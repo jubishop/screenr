@@ -71,6 +71,10 @@ struct CommentComposer<Context: View>: View {
     .onChange(of: focused) { _, focused in
       if focused { composerFocus?.took(place) } else { composerFocus?.lost(place) }
     }
+    // The field may grow a line, or a failure show beneath Post. A change of
+    // text size, which also resizes the composer, leaves the feed's place.
+    .onChange(of: text) { if focused { composerFocus?.changed(place) } }
+    .onChange(of: state) { if focused { composerFocus?.changed(place) } }
     .onDisappear { composerFocus?.lost(place) }
   }
 }

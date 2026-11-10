@@ -416,13 +416,14 @@ final class FeedTests: XCTestCase {
 
   // A composer that opens near the bottom of the screen shows whole above
   // the keyboard, as the keyboard rises or, for a reply opened while another
-  // composer has the keyboard, as focus moves. The caret stays above the
-  // keyboard as the field grows, and New activity keeps the composer still.
+  // composer has the keyboard, as focus moves. It stays whole above the
+  // keyboard as a refusal's message shows beneath Post and as its field
+  // grows, and New activity keeps it still.
   @MainActor
   func testOpensComposersAboveTheKeyboard() throws {
     let update = FixtureUpdate("screen/feed/incoming")
     let app = XCUIApplication()
-    app.launch(with: FixtureLaunch(update: update))
+    app.launch(with: FixtureLaunch(overrides: ["actions/comment/blocked-word"], update: update))
     let ben = app.entry(FeedFixture.benRecommend)
     XCTAssertTrue(ben.waitForExistence(timeout: 10))
     ben.buttons["View 1 reply"].tap()
@@ -433,10 +434,19 @@ final class FeedTests: XCTestCase {
     app.drag(comment, toY: app.tabBars.firstMatch.frame.minY - 60)
     comment.tap()
     let field = app.composerField("Add your reply")
-    app.expectAboveTheKeyboard(field, entry.buttons["Post reply"])
+    let post = entry.buttons["Post reply"]
+    app.expectAboveTheKeyboard(field, post)
 
-    field.typeText("One\nTwo\nThree\nFour\nFive\nSix")
-    app.expectAboveTheKeyboard(field)
+    // A tap on a hidden button scrolls it into view first, so Post must
+    // already show.
+    field.typeText("One")
+    XCTAssertTrue(post.isHittable)
+    post.tap()
+    let refusal = entry.staticTexts["Reply contains a word Screenr doesn’t allow."]
+    app.expectAboveTheKeyboard(field, post, refusal)
+
+    field.typeText("\nTwo\nThree\nFour\nFive\nSix")
+    app.expectAboveTheKeyboard(field, post, refusal)
 
     update.send()
     let newActivity = app.buttons["New activity"]

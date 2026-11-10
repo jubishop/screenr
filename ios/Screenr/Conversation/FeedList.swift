@@ -7,9 +7,9 @@ import SwiftUI
 // which shows it without moving the entry at the top of the screen; a
 // permalink's entry or reply scrolls into view highlighted; a reply that a
 // notification's Reply did not post opens in its composer; and destructive
-// actions ask first, in `feedConfirmation(_:)`; and a composer that takes
-// focus shows whole above the keyboard. The screen keeps `feed` and presents
-// its confirmation across reads, since a failed read replaces this view.
+// actions ask first, in `feedConfirmation(_:)`; and a composer with focus
+// shows whole above the keyboard. The screen keeps `feed` and presents its
+// confirmation across reads, since a failed read replaces this view.
 struct FeedList<Header: View>: View {
   let feed: FeedModel
   let snapshot: [FeedItem]
@@ -134,6 +134,10 @@ struct FeedList<Header: View>: View {
             // A composer that takes focus while the keyboard is already up
             // shows once it has its place.
             Task { reveal(proxy) }
+          },
+          changed: { composer in
+            // Once the composer has its new height.
+            if report.composer === composer { Task { reveal(proxy) } }
           },
           lost: { composer in
             if report.composer === composer { report.composer = nil }
@@ -339,9 +343,11 @@ private nonisolated struct FeedRoom: Equatable {
   }
 }
 
-// How a composer in the feed tells it that its field took or lost focus.
+// How a composer in the feed tells it that its field took or lost focus,
+// or that its text or its post's state changed while its field has focus.
 struct ComposerFocus {
   let took: (ComposerPlace) -> Void
+  let changed: (ComposerPlace) -> Void
   let lost: (ComposerPlace) -> Void
 }
 
