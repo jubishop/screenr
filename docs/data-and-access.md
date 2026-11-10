@@ -43,9 +43,9 @@ hash of each feed and profile screen it sent, as the
 ## API actions
 
 `/api/screenr/[action]` serves the actions declared in
-`src/server/actions.ts`. Each entry names its HTTP method, reads its fields
-from the query or JSON body, and calls the services that validate them. Its
-result becomes the JSON response; an action without one responds
+`src/server/actions.ts`. Each entry names its HTTP method and the fields it
+reads from the query or JSON body, and calls the services that validate them.
+Its result becomes the JSON response; an action without one responds
 `{ ok: true }`. The route applies the shared rules in this order:
 
 1. A `Screenr-Client` header must name an iPhone app build at or above the
@@ -67,11 +67,14 @@ result becomes the JSON response; an action without one responds
 Add an action as one entry, using `read` for a member GET, `write` for a
 member POST, `signup` for a POST that runs before profile setup,
 `signupRead` for a GET that runs before it, `photo`
-for a photo change, which works before and after setup, or `erasure` for
-account deletion, which also works either way and records no usage. Its
-`run` receives the user ID, the request's session ID, and the request
-headers. Give it an [iPhone API fixture](testing.md#iphone-api-fixtures)
-case in the same change.
+for a photo change, which works before and after setup, `photoUpload` for one
+whose body is the image itself, or `erasure` for
+account deletion, which also works either way and records no usage. List
+the `fields` it reads; only those reach its `input`, and a name ending in `?`
+marks one that a request may leave out. Its `run` receives the user ID, the
+request's session ID, and the request headers. Give it an
+[iPhone API fixture](testing.md#iphone-api-fixtures) case in the same
+change.
 
 Each entry keeps its result's type, and `ActionResult<Name>` gives it to the
 web ([issue #387](https://github.com/jubishop/screenr/issues/387)). The web
@@ -81,6 +84,17 @@ Each returns its action's result type, so `npm run typecheck` fails when a
 web reader expects a field that the action no longer returns. Read result
 fields by name rather than spreading a result into state, which would hide
 a renamed field from the check.
+
+Each entry's fields give `ActionInput<Name>` to the web as well
+([issue #579](https://github.com/jubishop/screenr/issues/579)): `api`,
+`read`, `readChanged`, and the screen's `mutate` accept only the action's
+fields and require each one without a `?`, so `npm run typecheck` fails when
+a web call misspells a field. A photo upload sends its image as a `Blob`.
+Values stay loose, since the services validate them. Name each field in the
+call rather than spreading another object into it: TypeScript checks a
+spread's fields only for the ones an action requires. The
+[iPhone fixture suite](testing.md#iphone-api-fixtures) checks the app's
+requests against the same fields.
 
 ### Single notification read
 
@@ -950,6 +964,53 @@ everything else.
 - **Records:** a suspension goes with its member's
   [account](#account-deletion). The member can still email the owner, which
   the refusal says.
+
+## Blocked words
+
+The server refuses a post, title comment, reply, review, display name, or
+username that contains a word from the blocked-word list
+([decision](product-brief.md#reports-review-and-suspension--2026-11-09),
+[issue #557](https://github.com/jubishop/screenr/issues/557)). The list is
+`blockedWords` in `src/server/blocked-words.ts`: slurs and hateful terms,
+such as racial, ethnic, religious, homophobic, transphobic, and ableist ones,
+and the most explicit sexual terms. Ordinary swearing, such as "fuck" and
+"shit", passes, since members are adults who talk that way about shows.
+`src/server/word-filter.ts` matches it, and `tests/app/blocked-words.test.ts`
+and `tests/browser/blocked-words.spec.ts` cover both.
+
+- **Matching:** whole words only, so "snigger", "spicy", and "Scunthorpe"
+  pass, though digits around a word don't join it, as in a username such as
+  "name99". It ignores case, accents, and hidden format characters such as
+  zero-width spaces, reads full-width letters as plain ones, and reads common
+  look-alikes as letters: `0` as o, `1` as i or l, `3` as e, `4` and `@` as
+  a, `5` and `$` as s, `7` as t, `8` as b, `!` as i, and `|` as l or i. A
+  plural ending, `s`, `es` after s, z, x, ch, or sh, or `ies` for `y`, also
+  matches. A phrase such as "porch monkey" matches with spaces, hyphens, or
+  underscores between its words, or nothing, but not across other
+  punctuation, so "On the other hand, job hunting" passes. An exclamation
+  mark before a space ends a phrase too, so "Lend a hand! Job well done"
+  passes. A term that dictionaries spell with a space, such as "gang bang",
+  is listed as a phrase so that each spelling matches, while one whose
+  spaced form is ordinary text, such as "creampie", is listed joined. An
+  entry whose ordinary sense or familiar name members are likely to write,
+  such as "dyke" in "Dick Van Dyke" or "queer" in "Queer Eye", stays off the
+  list, since it would refuse ordinary text. A slur whose other uses are rare
+  stays listed and refuses those too, such as "spic" in "spic and span".
+- **Where it applies:** every write that saves the text, through the shared
+  text check in `src/server/db.ts`: `discussion-post`, `title-comment`,
+  `comment`, `review`, both when saving and when editing, and the names in
+  `setup`, `display-name`, and `profile`. A refused signup creates no
+  profile and leaves its invitation unused, and a refused edit changes
+  nothing. Report notes, which only the owner reads, and profile photos,
+  which rely on [reports](#content-reports), aren't filtered. Text saved
+  before the list changes stays as it is until its author edits it.
+- **Message:** a 400 with "Post contains a word Screenr doesn’t allow.",
+  naming the field: Post, Comment, Reply, Review, Display name, or Username.
+  It doesn't repeat the word. Both clients show the server's message beneath
+  the form, as for any refused write, and keep what the member typed; the
+  iPhone app's `ScreenrUITests` cover it with the
+  `actions/discussion-post/blocked-word` and `actions/profile/blocked-word`
+  fixtures.
 
 ## Account deletion
 

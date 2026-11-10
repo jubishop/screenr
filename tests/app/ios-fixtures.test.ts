@@ -1018,6 +1018,13 @@ const actions: Record<Exclude<ActionName, "screen">, Record<string, Case>> = {
       { name: "Alice Park", username: "alicep" },
       "Changing the display name and username returns the profile.",
     ),
+    "blocked-word": write(
+      "profile",
+      "alice",
+      { name: "Alice Park", username: "alice_gangbang" },
+      "A username with a blocked word, which the server refuses in its own words.",
+      400,
+    ),
   },
   photo: {
     upload: {
@@ -1214,6 +1221,13 @@ const actions: Record<Exclude<ActionName, "screen">, Record<string, Case>> = {
       "alice",
       { body: "Movie night at my place on Friday?", spoiler: false },
       "Posting without a title returns the entry.",
+    ),
+    "blocked-word": write(
+      "discussion-post",
+      "alice",
+      { body: "Skip the hand job scene in episode two.", spoiler: false },
+      "A post with a blocked word, which the server refuses in its own words.",
+      400,
     ),
   },
   comment: {
@@ -1875,7 +1889,15 @@ const cases: [string, Case][] = [
         request: async (world) => {
           const request = await item.request(world);
           assert.equal(request.action, action);
-          assert.ok(findAction(action, item.method));
+          const declared = findAction(action, item.method);
+          assert.ok(declared);
+          // The app names only the fields that the action declares, as the
+          // web's type check requires of the web.
+          const fields = declared.fields.map((field) =>
+            field.replace(/\?$/, ""),
+          );
+          for (const name of Object.keys(request.query ?? request.body ?? {}))
+            assert.ok(fields.includes(name), `${action} reads no ${name}`);
           return request;
         },
       },
