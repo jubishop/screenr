@@ -54,22 +54,10 @@ output.
 ## Step 0: No reference given? List unresolved feedback
 
 When invoked with no feedback reference, and none is obvious from the
-conversation, list the unresolved feedback instead of asking for one:
-
-```bash
-sentry issue list artisanal-software/screenr-ios \
-  --query 'issue.category:feedback is:unresolved' \
-  --period 90d --limit 1000 --sort new --fresh --json \
-  --fields id,shortId,metadata.message
-```
-
-Stop and report it if the list fails or says it has more rows; never offer a
-partial list. Pass every numeric ID to one
-`find_tracking_issues.py --states --feedback <id> ...` call for each one's
-GitHub state. Present them newest first, one line each with the short ID,
-slug, message trimmed to one line, and GitHub state. Let the user choose one,
-and treat anything typed alongside the pick as triage notes. If nothing is
-unresolved, say so and stop.
+conversation, list the unresolved feedback with `bin/snfeedback --list`
+instead of asking for one, and let the user choose a row. Treat anything
+typed alongside the pick as triage notes. If nothing is unresolved, say so and
+stop.
 
 ## Step 1: Resolve the reference
 

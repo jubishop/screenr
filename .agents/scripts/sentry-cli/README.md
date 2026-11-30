@@ -178,7 +178,8 @@ or `untracked`. The canonical issue is a trusted match, open before closed,
 then with the marker, then the newest. An error issue's `## Sentry closeout`
 from before the marker counts as analysis.
 [`bin/snissue` and `bin/snfeedback`](../../../docs/development-workflow.md#sentry-triage-commands)
-show these states, and each skill's list of unresolved items uses them.
+show these states, and their `--list` mode prints the skills' lists of
+unresolved items.
 
 ## Tests
 

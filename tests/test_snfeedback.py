@@ -158,8 +158,13 @@ else:
                 self.assert_stopped(self.run_command(reference), "not a Screenr feedback slug")
         self.assertEqual(self.calls(), [])
 
-    def test_extra_arguments_show_usage(self):
+    def test_help_and_extra_arguments(self):
+        for flag in ("--help", "-h"):
+            result = self.run_command(flag)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("Usage: snfeedback", result.stdout)
         self.assert_stopped(self.run_command("2004", "2001"), "Usage: snfeedback")
+        self.assertEqual(self.calls(), [])
 
     def test_picker_sorts_and_shows_reports_and_tracking(self):
         self.assert_launched(self.run_command(), "screenr-ios:2004")
@@ -184,6 +189,35 @@ else:
                                   "-f", "owner=jubishop", "-f", "name=screenr"])
         self.assertTrue(gh[-1].startswith("query="), gh)
         self.assertEqual(self.calls(), ["sentry", "gh", "fzf", "claude"])
+
+    def test_list_prints_plain_rows_without_contact_picker_or_claude(self):
+        for command in ("fzf", "claude"):
+            (self.bin / command).unlink()
+        result = self.run_command("--list")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [
+            'SCREENR-IOS-FD  screenr-ios:2004 — "Synthetic new report"  (GitHub: jubishop/screenr#42 intake)',
+            'SCREENR-IOS-FC  screenr-ios:2003 — "Synthetic closed report"  (GitHub: jubishop/screenr#50 closed)',
+            'SCREENR-IOS-FB  screenr-ios:2002 — "Synthetic title fallback"  (GitHub: jubishop/screenr#61 analyzed)',
+            'SCREENR-IOS-FA  screenr-ios:2001 — "Synthetic old report"  (GitHub: untracked)',
+        ])
+        self.assertEqual(self.calls(), ["sentry", "gh"])
+
+    def test_list_with_nothing_unresolved_succeeds_without_github(self):
+        self.write("sentry.json", {"data": [], "hasMore": False})
+        result = self.run_command("--list")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout, "No unresolved Sentry feedback found.\n")
+        self.assertEqual(self.calls(), ["sentry"])
+
+    def test_list_fails_like_the_picker(self):
+        self.write("sentry.json", {"data": [], "hasMore": True})
+        self.assert_stopped(self.run_command("--list"), "refusing to show a partial list")
+        self.env["SNFEEDBACK_FAIL"] = "gh"
+        self.write("sentry.json", {"data": [{"id": "2001"}], "hasMore": False})
+        self.assert_stopped(self.run_command("--list"), "could not fetch Screenr GitHub issues")
+        self.assert_stopped(self.run_command("--list", "2001"), "Usage: snfeedback")
+        self.assertNotIn("fzf", self.calls())
 
     def test_picker_launches_selected_row(self):
         self.env["SNFEEDBACK_SELECT"] = "2"
