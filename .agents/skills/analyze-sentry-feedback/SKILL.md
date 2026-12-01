@@ -151,10 +151,10 @@ alike
 and check the product docs before calling intended behavior a defect.
 
 A test report sent on purpose, such as those that verified
-jubishop/screenr#567, names an environment such as `issue-<n>-verification`
-and an SDK such as `screenr-issue-<n>`, which the app never sends. It is not
-a member's report: record that, and close its issue as
-`track-sentry-findings` closes a stale build's.
+[#567](https://github.com/jubishop/screenr/issues/567), names an environment
+such as `issue-<n>-verification` and an SDK such as `screenr-issue-<n>`,
+which the app never sends. It is not a member's report: record that, and
+close its issue as `track-sentry-findings` closes a stale build's.
 
 ## Step 5: Synthesize
 
