@@ -23,14 +23,11 @@ event carries the message, up to three `screenshot-<n>.jpg` attachments, and
 a log tail for each process that has logged, such as `app.ndjson` and
 `notifications.ndjson`.
 
-Read the `track-sentry-findings` skill first and follow it throughout: it
-holds the rules this skill shares with the other Sentry analysis skills, the
-tracking review Step 2 runs, and the GitHub tracking Step 6 hands off to.
-Beyond those rules:
+Read the `track-sentry-findings` skill first and follow it throughout.
+Beyond its rules:
 
 - Treat user notes as scope, constraints, or hypotheses to test, not evidence.
-- Read the production host only, never change it: the journal helper runs only
-  `journalctl`.
+- Read the production host only, never change it.
 
 ## `fix-issue` prerequisite contract
 
@@ -61,9 +58,8 @@ stop.
 
 ## Step 1: Resolve the reference
 
-Take the numeric ID from a feedback URL's `feedbackSlug=` value, an issue
-URL's `/issues/<id>/` part, a slug's part after `screenr-ios:`, or a bare
-number, and read it with
+Read the numeric ID, after `screenr-ios:` in a slug or a feedback URL's
+`feedbackSlug=` value, with
 `sentry issue view <numeric-id> --fresh --json --fields id,shortId,project,issueCategory,permalink,status,substatus`.
 Stop unless the project is `screenr-ios` and the category is `feedback`; an
 error issue belongs to `analyze-sentry-issue`. Tell the user the slug and
@@ -78,75 +74,53 @@ continue from the GitHub history alone.
 ## Step 2: Find the tracking issue and history
 
 Review the tracking history as `track-sentry-findings` describes, listing the
-tracking issues, open and closed, with
-`find_tracking_issues.py --feedback <numeric-id>`, which marks the untrusted
-ones. The daily intake, `bin/sentry-intake`, titles its placeholder
+tracking issues with `find_tracking_issues.py --feedback <numeric-id>`. The
+daily intake, `bin/sentry-intake`, titles its placeholder
 `Triage Sentry feedback <shortId>`.
 
 ## Step 3: Fetch the evidence
 
 ### The feedback
 
-Fetch it into the triage's working directory, `<dir>`, with
-`fetch_feedback_bundle.sh screenr-ios:<numeric-id> --out <dir>/bundle`, and
-show the user its summary as a short private header. From the event, also
-read the member's opaque Screenr user ID, `user.id`; the device and OS
-contexts; and the linked error, `contexts.feedback.associated_event_id`,
-which Screenr's form never sets. Read the owner's notes in `notes.json` and
-Sentry's activity, such as a spam flag, in `activities.json`, in time order.
+Fetch it and its attachments into the triage's working directory, `<dir>`,
+with `fetch_feedback_bundle.sh screenr-ios:<numeric-id> --out <dir>/bundle`,
+and show the user its summary as a short private header. From the event, also
+read the member's opaque Screenr user ID, `user.id`, and the device and OS
+contexts. Read the owner's notes in `notes.json` and Sentry's activity, such
+as a spam flag, in `activities.json`, in time order.
 
 ### Attachments
 
-Download the feedback event's attachments into a fresh directory:
-
-```bash
-bash .agents/scripts/sentry-cli/download_event_attachments.sh \
-  --event <event-id> --issue-json <dir>/bundle/issue.json \
-  --dir <dir>/attachments --all
-```
-
-Analyze them only once the helper succeeds, retrying into a fresh directory
-after a failure. No attachments at all means the member sent none and the app
-had no log to attach; say so.
+No attachments at all means the member sent none and the app had no log to
+attach; say so.
 
 - **Screenshots:** view each `screenshot-<n>.jpg` for the screen and state the
   member describes.
-- **Log tails:** summarize them around the submission time:
-
-```bash
-python3 -I .agents/scripts/sentry-cli/summarize_log_tails.py \
-  --at <submission-time> <dir>/attachments/*.ndjson
-```
+- **Log tails:** summarize them around the submission time with
+  `summarize_log_tails.py --at <submission-time> <dir>/bundle/attachments/*.ndjson`.
 
 The app logs `Sending feedback` as it gathers the tails; when that line is
-missing or far from the submission, or the tail ends long before it, say so
-and weigh the timeline less. Tails hold info and above, at most 256 KB each:
-successful polls log only at debug, and a busy session may have pushed the
-problem's start out. Widen a sparse window with `--before 30`.
+missing or far from the submission, or a tail ends long before it, say so and
+weigh the timeline less. Tails keep info and above, up to 256 KB each, so
+successful polls, logged at debug, never appear, and a busy session may have
+lost the problem's start; widen a sparse window with `--before 30`.
 
 ### Build and known fixes
 
 Find the release's build commit, and test it against any fix that resembles
 the feedback, as
 [builds](../analyze-sentry-issue/references/screenr-correlation.md#builds-and-known-fixes)
-describes, stating each ancestry result: a build that predates the fix is a
-stale build, not a new defect, and one that contains it means the fix is
-incomplete. Look through what the app has shipped since, such as with
-`git log --oneline <build-commit>..origin/main -- ios/`, for a later change
-that already fixes or alters what the member saw.
+describes, stating each ancestry result: a build that contains the fix means
+the fix is incomplete. Look through what has shipped since the build for a
+later change that already fixes or alters what the member saw.
 
 ### Errors near the feedback
 
-Members usually write right after something goes wrong, so the error behind
-the feedback is often one that Sentry did not link to it. Search both projects
-from 10 minutes before the submission to 1 minute after, widening the start to
-30 minutes when that is empty:
-
-```bash
-bash .agents/scripts/sentry-cli/search_related_errors.sh \
-  --period '<start>Z..<end>Z' --query 'user.id:<id>' \
-  --out <dir>/related-user.json
-```
+Members usually write right after something goes wrong, but Screenr's form
+links no error to the feedback. Search both projects from 10 minutes before
+the submission to 1 minute after, widening the start to 30 minutes when that
+is empty, with
+`search_related_errors.sh --period '<start>Z..<end>Z' --query 'user.id:<id>' --out <dir>/related-user.json`.
 
 Server events carry no user, so also search by the request IDs of the tails'
 failed calls, such as `--query 'request_id:[<id>,<id>]'`. With no user, fall
@@ -177,20 +151,20 @@ alike
 and check the product docs before calling intended behavior a defect.
 
 A test report sent on purpose, such as those that verified
-[#567](https://github.com/jubishop/screenr/issues/567), names an environment
-such as `issue-<n>-verification` and an SDK such as `screenr-issue-<n>`,
-which the app never sends. It is not a member's report: record that, and
-close its issue as `track-sentry-findings` closes a stale build's.
+jubishop/screenr#567, names an environment such as `issue-<n>-verification`
+and an SDK such as `screenr-issue-<n>`, which the app never sends. It is not
+a member's report: record that, and close its issue as
+`track-sentry-findings` closes a stale build's.
 
 ## Step 5: Synthesize
 
 Give the user one private report. Lead with what the member experienced,
 quoting the message verbatim, then the evidence with a short timeline, the
 verdict, and the recommendation. Weigh the evidence roughly in this order:
-prior conclusions from Step 2; Sentry notes added after the report; a linked
-or nearby error event and its stack; failed requests and their journal lines;
-the log tails' timeline; the screenshots; and the message itself, which frames
-the experience but is often imprecise about cause. Include:
+prior conclusions from Step 2; Sentry notes added after the report; a nearby
+error event and its stack; failed requests and their journal lines; the log
+tails' timeline; the screenshots; and the message itself, which frames the
+experience but is often imprecise about cause. Include:
 
 - What kind of feedback it is, the inferred root cause, confidence, and what
   would raise confidence.
@@ -211,10 +185,10 @@ Sentry, within the privacy rules in `ios/README.md#sentry` and
 
 Beyond the shared labels:
 
-- **Type and area:** `area: ios`, plus `area: server` or `area: ui` when the
-  findings implicate them, and `investigation` while the outcome is a finding
-  or decision. When the findings define work, relabel it `bug`,
-  `improvement`, such as for diagnostics to add, or `feature`.
+- **Type and area:** `area: ios`, plus any other area the findings
+  implicate, and `investigation` while the outcome is a finding or decision.
+  When the findings define work, relabel it `bug`, `improvement`, such as for
+  diagnostics to add, or `feature`.
 - **Product choices:** a request for something new, or a report of behavior
   that works as designed, waits on the owner's product choice. Add
   `needs decision`, write any proposal as an option, never as a decision, and

@@ -9,7 +9,7 @@ verified with version 0.45.0, and accept only Screenr's projects,
 | Helper | Reads |
 | --- | --- |
 | `fetch_issue_bundle.sh` | An error issue, representative events, and tag distributions |
-| `fetch_feedback_bundle.sh` | A `screenr-ios` feedback item, its event, activity, notes, and attachment metadata |
+| `fetch_feedback_bundle.sh` | A `screenr-ios` feedback item, its event, activity, notes, and attachments |
 | `download_event_attachments.sh` | An event's attachment list, and the attachments named |
 | `search_related_errors.sh` | Error events in both projects that match a query in a time window |
 | `fetch_server_journal.py` | The `screenr-web` and `screenr-worker` journal for a time window, over SSH |
@@ -49,6 +49,7 @@ events without a user, under a null value, which the bundle summary shows as
 | `attachments.json` | List of attachment metadata |
 | `activities.json` | Object with an `activity` list |
 | `notes.json` | List of notes |
+| `attachments/` | A feedback event's attachments, which `download_event_attachments.sh` names safely |
 
 An error bundle reads the `environment`, `release`, `device`, `os`, and `user`
 tags of a `screenr-ios` issue, and the `environment`, `event`, and
@@ -65,9 +66,10 @@ summary, or `ai_categorization` tags, which only paraphrase it.
 Tag distributions, activities, and notes are optional evidence. A failed
 request prints its error and an unavailable warning, omits that payload file,
 and labels the evidence unavailable in the summary. Missing files do not mean
-zero results. Successful empty lists are saved and reported as empty. Required
-attachment metadata and feedback fallback failures stop the helper. Feedback
-with no events stops with an explicit diagnostic.
+zero results. Successful empty lists are saved and reported as empty. Failures
+of required attachment metadata, an attachment's download, or the feedback
+fallback stop the helper. Feedback with no events stops with an explicit
+diagnostic.
 
 Native issue and explore commands have separate contracts. They do not use
 the API envelope parser. Attachment download endpoints return raw bytes;

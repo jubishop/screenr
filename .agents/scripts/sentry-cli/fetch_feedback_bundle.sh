@@ -1,10 +1,10 @@
 #!/bin/bash
-# Fetch feedback issue, event, activity, notes, and attachment metadata via `sentry` CLI.
+# Fetch feedback issue, event, activity, notes, and attachments via `sentry` CLI.
 #
 # Usage:
 #   fetch_feedback_bundle.sh <slug-or-url> --out DIR
 #   The slug is screenr-ios:<numeric-id>. DIR must not already exist; use a
-#   fresh path for each fetch.
+#   fresh path for each fetch. Every attachment downloads into DIR/attachments.
 #   Prints the submission time, release, sign-in state, event, attachments, and
 #   the member's message, or "Message: unavailable", never Sentry's paraphrase.
 
@@ -167,6 +167,14 @@ fi
 
 sentry_api_json "projects/${SENTRY_ORG}/${FEEDBACK_PROJECT}/events/${EVENT_ID}/attachments/" \
   attachments "${OUT}/attachments.json"
+
+# Triage reads every attachment, the screenshots and the log tails, so download them all.
+ATTACHMENT_COUNT="$(python3 -I -c 'import json, sys; print(len(json.load(open(sys.argv[1]))))' \
+  "${OUT}/attachments.json")"
+if [[ "$ATTACHMENT_COUNT" != "0" ]]; then
+  bash "${SCRIPT_DIR}/download_event_attachments.sh" --event "$EVENT_ID" \
+    --issue-json "${OUT}/issue.json" --dir "${OUT}/attachments" --all >/dev/null
+fi
 
 python3 -I - "$OUT" "$ISSUE_ID" "$FEEDBACK_PROJECT" <<'PY'
 import json
