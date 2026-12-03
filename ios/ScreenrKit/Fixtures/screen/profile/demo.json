@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"Yips5Hiy3h11GyCv-KPpUNGZphOlaG9-4TfPCp6ccBk\"",
+    "etag": "W/\"ctNoO4-PhpUkizWc7CriWk-S3hvCStmBwtaLnnYeyJ4\"",
     "body": {
       "kind": "profile",
       "profile": {
@@ -91,6 +91,8 @@
           "viewer_recommended": false,
           "viewer_status": null,
           "viewer_top_ten_rank": null,
+          "viewer_finished_on": null,
+          "viewer_review": null,
           "visible_activity": "2026-10-13T12:00:00.000Z",
           "comments": [
             {
@@ -185,6 +187,8 @@
           "viewer_recommended": false,
           "viewer_status": null,
           "viewer_top_ten_rank": null,
+          "viewer_finished_on": null,
+          "viewer_review": null,
           "visible_activity": "2026-10-13T12:00:00.000Z",
           "comments": [],
           "reactions": []

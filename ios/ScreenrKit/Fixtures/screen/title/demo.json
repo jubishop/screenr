@@ -11,13 +11,12 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"z0PxntkPmlxUWoo-5ycqACO3r7bjx_8HVjqAvKy_wxQ\"",
+    "etag": "W/\"bEhw1uipp4b0l3ueMDRYzP1Wtl9RGxTw5EL-jQLE0g8\"",
     "body": {
       "kind": "title",
       "title": {
         "id": "tv:97546",
         "kind": "tv",
-        "tmdb_id": 97546,
         "name": "Ted Lasso",
         "overview": "An American football coach takes over a struggling English soccer club.",
         "poster_path": "/ted-lasso.jpg",
@@ -83,6 +82,8 @@
           "viewer_recommended": false,
           "viewer_status": "want_to_watch",
           "viewer_top_ten_rank": null,
+          "viewer_finished_on": null,
+          "viewer_review": null,
           "visible_activity": "2026-10-13T12:00:00.000Z",
           "comments": [
             {
@@ -132,6 +133,8 @@
           "viewer_recommended": false,
           "viewer_status": "want_to_watch",
           "viewer_top_ten_rank": null,
+          "viewer_finished_on": null,
+          "viewer_review": null,
           "visible_activity": "2026-10-13T12:00:00.000Z",
           "comments": [],
           "reactions": []
@@ -165,6 +168,8 @@
           "viewer_recommended": false,
           "viewer_status": "want_to_watch",
           "viewer_top_ten_rank": null,
+          "viewer_finished_on": null,
+          "viewer_review": null,
           "visible_activity": "2026-10-13T12:00:00.000Z",
           "comments": [],
           "reactions": []
