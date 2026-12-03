@@ -86,13 +86,9 @@ private struct TitleScreen: View {
       }
     }
     // A failed read replaces the content, so the sheets show the last header.
-    .keyboardSafeSheet(item: $page.sheet) { sheet in
-      if let header = page.header {
-        TitleSheet(sheet: sheet, header: header, model: page)
-      }
-    }
+    .titleSheets(page)
     .leavingConfirmation(page)
-    .feedConfirmation(feed)
+    .feedPrompts(feed)
     .reporting(feed.reports)
     // The header names the title, so the bar's title stays small.
     .toolbarTitleDisplayMode(.inline)
@@ -118,21 +114,6 @@ private struct ConversationHeading: View {
       if starter.visibility == .open {
         StartConversationComposer(starter: starter)
       }
-    }
-  }
-}
-
-// The status choices, the review form, or the full top 10's replacement.
-private struct TitleSheet: View {
-  let sheet: TitlePageModel.Sheet
-  let header: TitleHeader
-  let model: TitlePageModel
-
-  var body: some View {
-    switch sheet {
-    case .status: WatchStatusSheet(header: header, model: model)
-    case .review: ReviewSheet(header: header, model: model)
-    case .replace: TopTenReplaceSheet(header: header, model: model)
     }
   }
 }

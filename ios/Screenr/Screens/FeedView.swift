@@ -68,7 +68,7 @@ private struct FeedScreen: View {
         }
       }
     }
-    .feedConfirmation(feed)
+    .feedPrompts(feed)
     .reporting(feed.reports)
   }
 }
