@@ -341,9 +341,9 @@ async function googleIdTokenSignIn(t: TestContext, email: string) {
   t.after(() => delete process.env.GOOGLE_IOS_CLIENT_ID);
   serve(google);
   const auth = createAuth({ rateLimit: false });
-  // Better Auth reads every table's schema as soon as an instance is created,
+  // Better Auth reads every table's schema on an instance's first request,
   // and renaming any table during that read fails the check, so requests
-  // answer 500. A first request waits for the check before a test renames.
+  // answer 500. A first request finishes the check before a test renames.
   assert.equal(
     (await auth.handler(new Request("http://localhost:3000/api/auth/ok")))
       .status,
