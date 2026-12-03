@@ -74,12 +74,14 @@ const seededDemoAddress = (email: string) =>
 // email and other applications. The 40 split into two budgets, so that an
 // invitation holder, who alone can have codes sent to new addresses, can't
 // use up members' codes (docs/running-screenr.md#provider-configuration):
-// members, who have finished setup, share one, and every other address
-// shares the other, of which each client IP may use only a part. A larger
-// Resend plan only needs larger numbers here.
+// members, who have finished setup and aren't suspended, share one, and every
+// other address shares the other, of which each client IP may use only a
+// part. Each address's own daily limit keeps a few members' addresses from
+// using up the members' budget. A larger Resend plan only needs larger
+// numbers here.
 const codeLimits = {
   recipient15Minutes: 3,
-  recipientDay: 10,
+  recipientDay: 5,
   membersDay: 30,
   newAddressesDay: 10,
   newAddressesIPDay: 3,
@@ -464,8 +466,8 @@ export function createAuth(
     rateLimit?: boolean;
     // Tests replace Google's image servers.
     fetchPhoto?: typeof fetch;
-    // Better Auth checks its tables when an instance starts and on each
-    // request. Migrations turn that off and check after they run.
+    // Better Auth checks its tables before it answers a request.
+    // Migrations turn that off and check after they run.
     validateSchema?: boolean;
   } = {},
 ) {
@@ -602,10 +604,15 @@ export function createAuth(
             const token = invitationToken(headers);
             // A member has finished setup. An account without a profile is
             // still joining, so an invitation holder can't turn new addresses
-            // into ones that draw on members' budget.
+            // into ones that draw on members' budget. A suspended member's
+            // codes draw on the new addresses' budget too, so they can't
+            // spend members' codes. The code still sends, so that sign-in
+            // ends in the suspension message.
             const existing = await db.query(
               `SELECT EXISTS(SELECT 1 FROM profile
-                WHERE user_id="user".id) AS member
+                  WHERE user_id="user".id)
+                AND NOT EXISTS(SELECT 1 FROM member_suspension
+                  WHERE user_id="user".id) AS member
               FROM "user" WHERE email=$1`,
               [data.email],
             );

@@ -63,16 +63,33 @@ def hang(step):
         import time
         Path(os.environ['FAKE_HANG_' + step]).write_text(str(os.getpid()))
         time.sleep(600)
+def hold(step):
+    # Run, as a long step does, until the test makes the file FAKE_HOLD_<step>
+    # names, once this has written its process ID to that path with .started
+    # appended.
+    if os.environ.get('FAKE_HOLD_' + step):
+        import time
+        release = Path(os.environ['FAKE_HOLD_' + step])
+        release.with_name(release.name + '.started').write_text(str(os.getpid()))
+        deadline = time.monotonic() + 600
+        while not release.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
 def hang_with_child(step):
-    # Hang with a child that ignores SIGTERM, as a stuck build or test run can, and
-    # report both process IDs.
+    # Start as slowly as FAKE_DELAY_<step> seconds, as on a loaded Mac. Then hang
+    # with a child that ignores SIGTERM, as a stuck build or test run can, and
+    # report both process IDs only once it has said it started.
+    import time
+    time.sleep(float(os.environ.get('FAKE_DELAY_' + step, '0')))
     if os.environ.get('FAKE_HANG_' + step):
-        import signal, subprocess, time
+        import signal, subprocess
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         child = subprocess.Popen([sys.executable, '-c', 'import signal, time; '
                                   'signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(600)'])
         print(step + ' started', flush=True)
-        Path(os.environ['FAKE_HANG_' + step]).write_text(f'{os.getpid()} {child.pid}')
+        pids = Path(os.environ['FAKE_HANG_' + step])
+        written = pids.with_name(pids.name + '.tmp')
+        written.write_text(f'{os.getpid()} {child.pid}')
+        written.rename(pids)
         time.sleep(600)
 """ + EXTRACT
 XCODEBUILD = RECORD + """
@@ -116,6 +133,7 @@ if step == 'TEST' and os.environ.get('FAKE_PUSH'):
         print('PushTests.swift:70: error: -[PushTests testAcceptsAFriendRequestFromItsPush] : failed: '
               'xcrun simctl push failed: ' + text)
         sys.exit(65)
+hold(step)
 hang_with_child(step)
 finish(step)
 """
@@ -230,6 +248,32 @@ if Path(sys.argv[0]).name == 'check-ios':
     for name in ('open', 'rename', 'replace', 'remove', 'unlink'):
         setattr(os, name, pausing(getattr(os, name)))
 """
+# The check loads this sitecustomize when PYTHONPATH names its folder. It holds
+# the clock of each of the check's step time limits until the hung fake step
+# writes its process IDs, which it does only after it prints that it started.
+# However slowly a loaded Mac starts the fakes, that line reaches the step's log
+# before the limit stops the step, and a step that ends first is never stopped.
+# The hold ends after HOLD_CLOCK_SECONDS, so a fake that never starts is still
+# stopped within the test's own bound.
+HOLD_CLOCK = """import os, sys, threading, time
+from pathlib import Path
+if Path(sys.argv[0]).name == 'check-ios':
+    started = Path(os.environ['HOLD_CLOCK_UNTIL'])
+    class HeldTimer(threading.Timer):
+        def run(self):
+            end = time.monotonic() + float(os.environ['HOLD_CLOCK_SECONDS'])
+            while not (started.exists() or self.finished.is_set()) and time.monotonic() < end:
+                self.finished.wait(0.05)
+            super().run()
+    threading.Timer = HeldTimer
+"""
+# What a check prints when another run in its checkout holds it, and once it is free.
+WAITING_FOR_CHECKOUT = ("Waiting for the other bin/check-ios run in this checkout to finish, since both would "
+                        "use ios/build.\n")
+CHECKOUT_FREE = r"^The other bin/check-ios run in this checkout ended after a wait of \d+\.\d minutes\.$"
+# How long the hung step tests hold each fake step under their 0.01-minute
+# limit before it starts, as a loaded Mac can: longer than that limit.
+SLOW_START = "1"
 PINS = """{
   "pins" : [
     {
@@ -251,10 +295,7 @@ class CheckIOSTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory(prefix="screenr ios checks ")
         self.addCleanup(temporary.cleanup)
         base = Path(temporary.name).resolve()
-        self.repo = base / "checkout"
-        (self.repo / "bin").mkdir(parents=True)
-        for name in ("bin/check-ios", "bin/_build_slot.py", "bin/_ios_check_records.py", "bin/_ios_packages.py"):
-            shutil.copy2(SOURCE / name, self.repo / name)
+        self.repo = self.new_checkout(base / "checkout")
         self.events = base / "events.jsonl"
         # The check's machine-wide slots, kept apart from real checks on this Mac.
         self.slots = base / "slots"
@@ -273,6 +314,13 @@ class CheckIOSTests(unittest.TestCase):
                         SCREENR_IOS_PACKAGE_CACHE=str(self.cache),
                         SDKROOT="/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform")
 
+    def new_checkout(self, path):
+        """Copy the check and its modules to a checkout at this path, and return it."""
+        (path / "bin").mkdir(parents=True)
+        for name in ("bin/check-ios", "bin/_build_slot.py", "bin/_ios_check_records.py", "bin/_ios_packages.py"):
+            shutil.copy2(SOURCE / name, path / name)
+        return path
+
     def tool(self, name, body):
         path = self.tools / name
         path.write_text("#!" + sys.executable + "\n" + body)
@@ -288,6 +336,13 @@ class CheckIOSTests(unittest.TestCase):
         site.mkdir()
         (site / "sitecustomize.py").write_text(PAUSE_RELAY)
         return {"PYTHONPATH": str(site), "PAUSE_PUSH_RELAY": str(self.repo / "ios/build/check/push-relay")}
+
+    def holding_the_clock(self, pids):
+        """Return the environment that starts the check's step time limits once the hung fake step writes pids."""
+        site = self.events.parent / "clock-site"
+        site.mkdir(exist_ok=True)
+        (site / "sitecustomize.py").write_text(HOLD_CLOCK)
+        return {"PYTHONPATH": str(site), "HOLD_CLOCK_UNTIL": str(pids), "HOLD_CLOCK_SECONDS": str(HANG_SECONDS / 2)}
 
     def recorded(self):
         events = [json.loads(line) for line in self.events.read_text().splitlines()] if self.events.exists() else []
@@ -552,11 +607,12 @@ class CheckIOSTests(unittest.TestCase):
     def test_a_hung_test_run_is_stopped_with_its_processes_and_its_simulator_deleted(self):
         pids = self.events.parent / "hung.pids"
         started = time.monotonic()
-        result = self.check("--test-timeout", "0.05", FAKE_HANG_TEST=str(pids))
+        result = self.check("--test-timeout", "0.01", FAKE_HANG_TEST=str(pids), FAKE_DELAY_TEST=SLOW_START,
+                            **self.holding_the_clock(pids))
         self.assertNotEqual(result.returncode, 0)
         self.assertLess(time.monotonic() - started, 40)
         self.assertIn("TEST started", result.stderr)
-        self.assertIn("Simulator tests: stopped after 0.05 minutes without finishing", result.stderr)
+        self.assertIn("Simulator tests: stopped after 0.01 minutes without finishing", result.stderr)
         self.assert_stopped(pids)
         self.assertEqual(self.steps()[-2:], ["simctl shutdown", "simctl delete"])
 
@@ -567,12 +623,15 @@ class CheckIOSTests(unittest.TestCase):
                 self.events.unlink(missing_ok=True)
                 pids = self.events.parent / f"{step}.pids"
                 started = time.monotonic()
-                result = self.check(SCREENR_CHECK_IOS_BUILD_TIMEOUT="0.05", **{"FAKE_HANG_" + step: str(pids)})
+                # Each step under the limit starts slower than the limit allows.
+                result = self.check(SCREENR_CHECK_IOS_BUILD_TIMEOUT="0.01", FAKE_DELAY_SWIFT=SLOW_START,
+                                    FAKE_DELAY_BUILD=SLOW_START, **{"FAKE_HANG_" + step: str(pids)},
+                                    **self.holding_the_clock(pids))
                 self.assertLess(time.monotonic() - started, 40)
                 self.assertNotEqual(result.returncode, 0)
                 # The failure shows the end of the step's log.
                 self.assertIn(f"{step} started", result.stderr)
-                self.assertIn(f"{label}: stopped after 0.05 minutes without finishing", result.stderr)
+                self.assertIn(f"{label}: stopped after 0.01 minutes without finishing", result.stderr)
                 self.assert_stopped(pids)
                 self.assertEqual(self.steps(), steps)
 
@@ -709,9 +768,10 @@ class CheckIOSTests(unittest.TestCase):
                 self.assert_stopped(pids)
                 self.assertEqual(self.steps()[-2:], ["simctl shutdown", "simctl delete"])
 
-    def start(self, **extra):
-        """Start a check in the background, and stop it if the test ends first."""
-        process = subprocess.Popen([str(self.repo / "bin/check-ios")], cwd=self.repo, env=self.env | extra,
+    def start(self, *args, checkout=None, **extra):
+        """Start a check in the background, in this checkout or another, and stop it if the test ends first."""
+        checkout = checkout or self.repo
+        process = subprocess.Popen([str(checkout / "bin/check-ios"), *args], cwd=checkout, env=self.env | extra,
                                    text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                    preexec_fn=default_interrupt)
 
@@ -733,7 +793,9 @@ class CheckIOSTests(unittest.TestCase):
             while not (pids.exists() and pids.read_text()):
                 self.assertLess(time.monotonic(), deadline, "the first check's test run never started")
                 time.sleep(0.05)
-            second = self.start(CHECK_EVENTS=str(self.events.parent / "second.jsonl"))
+            # A check in another checkout, since one in this checkout would wait for the first.
+            second = self.start(checkout=self.new_checkout(self.repo.parent / "other"),
+                                CHECK_EVENTS=str(self.events.parent / "second.jsonl"))
             self.assertEqual(second.stdout.readline(), "Waiting for an iOS check slot: all 3 are in use "
                                                        "by other bin/check-ios runs on this Mac.\n")
             first.send_signal(signal.SIGTERM)
@@ -744,6 +806,83 @@ class CheckIOSTests(unittest.TestCase):
         lines = output.splitlines()
         self.assertRegex(lines[0], r"^Took iOS check slot 2 of 3 after waiting \d+\.\d minutes\.$")
         self.assertEqual(lines[1], "==> Package resolution")
+        self.assertIn("iOS checks passed with no warnings", output)
+
+    def wait_for(self, path, what):
+        """Wait until a fake step writes this file, failing after 30 seconds."""
+        deadline = time.monotonic() + 30
+        while not (path.exists() and path.read_text()):
+            self.assertLess(time.monotonic(), deadline, f"{what} never started")
+            time.sleep(0.05)
+
+    def test_a_second_run_in_a_checkout_waits_for_the_first_without_a_slot_while_other_checkouts_run(self):
+        self.committed_checkout()
+        linked = self.repo.parent / "linked"
+        subprocess.run(["git", "worktree", "add", "--quiet", "--detach", str(linked)], cwd=self.repo,
+                       env=self.env, check=True, capture_output=True)
+        pids = self.events.parent / "hung.pids"
+        second_events = self.events.parent / "second.jsonl"
+        # Another check holds slot 1, so the first check here takes slot 2 and
+        # holds it through its hung test run.
+        with self.holding_slots(1):
+            first = self.start(FAKE_HANG_TEST=str(pids))
+            self.assertEqual(first.stdout.readline(), "Took iOS check slot 2 of 3.\n")
+            self.wait_for(pids, "the first check's test run")
+            second = self.start(CHECK_EVENTS=str(second_events))
+            self.assertEqual(second.stdout.readline(), WAITING_FOR_CHECKOUT)
+            # A check in another worktree of the clone doesn't wait, and takes
+            # the last slot, which the waiting check left free.
+            elsewhere = subprocess.run([str(linked / "bin/check-ios")], cwd=linked,
+                                       env=self.env | {"CHECK_EVENTS": str(self.events.parent / "linked.jsonl")},
+                                       text=True, capture_output=True, timeout=HANG_SECONDS)
+            self.assertEqual(elsewhere.returncode, 0, elsewhere.stderr)
+            self.assertEqual(elsewhere.stdout.splitlines()[0], "Took iOS check slot 3 of 3.")
+            # The waiting check has run no step, so the first check's output is in place.
+            self.assertFalse(second_events.exists())
+            self.assertTrue((self.repo / "ios/build/check/simulator-tests.log").exists())
+            first.send_signal(signal.SIGTERM)
+            first.communicate(timeout=HANG_SECONDS)
+            output, error = second.communicate(timeout=HANG_SECONDS)
+        self.assertEqual(second.returncode, 0, error)
+        lines = output.splitlines()
+        self.assertRegex(lines[0], CHECKOUT_FREE)
+        self.assertEqual(lines[1], "Took iOS check slot 2 of 3.")
+        self.assertIn("iOS checks passed with no warnings", output)
+        # Each worktree's lock is in its own Git directory, where no step removes it.
+        self.assertTrue((self.repo / ".git/screenr-check-ios.lock").exists())
+        self.assertTrue((self.repo / ".git/worktrees/linked/screenr-check-ios.lock").exists())
+
+    def test_a_reuse_run_that_waited_reuses_the_pass_the_run_before_it_recorded(self):
+        self.committed_checkout()
+        release = self.events.parent / "release-tests"
+        second_events = self.events.parent / "second.jsonl"
+        first = self.start(FAKE_HOLD_TEST=str(release))
+        self.wait_for(release.with_name("release-tests.started"), "the first check's test run")
+        second = self.start("--reuse", CHECK_EVENTS=str(second_events))
+        self.assertEqual(second.stdout.readline(), WAITING_FOR_CHECKOUT)
+        release.write_text("done")
+        output, error = first.communicate(timeout=HANG_SECONDS)
+        self.assertEqual(first.returncode, 0, error)
+        self.assertIn("Recorded this pass for these iOS files", output)
+        output, error = second.communicate(timeout=HANG_SECONDS)
+        self.assertEqual(second.returncode, 0, error)
+        lines = output.splitlines()
+        self.assertEqual(len(lines), 2, output)
+        self.assertRegex(lines[0], CHECKOUT_FREE)
+        self.assertRegex(lines[1], r"^iOS checks already passed for these iOS files with Xcode 27\.0 .*; skipping\.")
+        # It took no slot and ran no step.
+        self.assertFalse(second_events.exists())
+
+    def test_outside_git_a_check_waits_for_the_checkouts_lock_in_ios_build(self):
+        lock = self.repo / "ios/build/screenr-check-ios.lock"
+        lock.parent.mkdir(parents=True)
+        with lock.open("w") as held:
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            check = self.start()
+            self.assertEqual(check.stdout.readline(), WAITING_FOR_CHECKOUT)
+        output, error = check.communicate(timeout=HANG_SECONDS)
+        self.assertEqual(check.returncode, 0, error)
+        self.assertRegex(output.splitlines()[0], CHECKOUT_FREE)
         self.assertIn("iOS checks passed with no warnings", output)
 
     def with_build_slot_wrappers(self):

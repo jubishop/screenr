@@ -107,6 +107,12 @@ removes both directories before it builds. Each checkout keeps one copy of
 each. The commands below that reuse those directories don't check; after a
 package update, run `bin/check-ios` first or remove them.
 
+One check at a time runs in a checkout, since each replaces
+`ios/build/check/` and builds in `ios/build/`. A second check in the same
+checkout waits for the first, printing that it is waiting, and with `--reuse`
+then skips itself when the first recorded a pass for the same files; see
+[one run per checkout](../docs/development-workflow.md#ios-checks-before-a-push).
+
 At most three checks run at once on the Mac, since more load it enough to
 make accessibility audits time out. Before its first step, a check waits for
 a free machine-wide slot, printing that it is waiting, and holds it until it

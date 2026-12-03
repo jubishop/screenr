@@ -395,7 +395,8 @@ autoplay, encrypted media, fullscreen, and picture-in-picture from
 `https://www.youtube.com`, and denies camera, microphone, location, payment,
 sensors, device access, and similar features. It lists only features that
 every supported browser build recognizes; Linux Chromium reports `bluetooth`
-as unrecognized, so it is left out. Clipboard access and sharing,
+as unrecognized, and Chromium 159 reports `browsing-topics`, so both are left
+out. Clipboard access and sharing,
 which Screenr uses, keep browser defaults; browsers already ask before a page
 reads the clipboard.
 
@@ -894,7 +895,12 @@ commit trailers; checks, including packaging, still run. Pull request runs
 never upload or deploy their release. **Run workflow** on `main` forces a
 checked deployment when needed. There is no local deployment command.
 
-The deployment job downloads the archive from its own run, checks its revision
+The deployment job first requires its run's `check` job to have passed. GitHub's
+jobs API can lag behind a finished job, so while it lists `check` without a
+conclusion, or not at all, the job waits up to 2 minutes for one and fails at
+once on any conclusion other than success
+([#669](https://github.com/jubishop/screenr/issues/669)).
+It downloads the archive from its own run, checks its revision
 and paths, and verifies the transfer checksum. It takes a backup unless the
 host has [no active release](#first-release-on-a-new-host), applies
 [host configuration](#host-configuration-drift), activates the release, and

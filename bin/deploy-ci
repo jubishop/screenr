@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 import tarfile
+import time
 
 from _deploy_kit import checked_kit, kit_digest
 
@@ -22,6 +23,11 @@ REPO = 'jubishop/screenr'
 ROOT = Path(__file__).resolve().parents[1]
 # The remote scripts exit with this status when no healthy release is running.
 PRODUCTION_DOWN = 69
+# GitHub's jobs API can show the finished check job without its conclusion for
+# a while after this job starts (#669), so the check gate waits this long for
+# one, reading the jobs this often. Tests shorten both through the environment.
+CHECK_WAIT_SECONDS = float(os.environ.get('SCREENR_DEPLOY_CHECK_WAIT', 120))
+CHECK_POLL_SECONDS = float(os.environ.get('SCREENR_DEPLOY_CHECK_POLL', 5))
 
 
 def run(*args, capture=False, text=True, stdin=None):
@@ -46,6 +52,32 @@ def contains(older, newer):
         return comparison['status'] in ('identical', 'ahead')
     except (subprocess.SubprocessError, ValueError, KeyError, TypeError) as error:
         raise ValueError(f'Could not compare {older} with {newer}.') from error
+
+
+def require_passed_checks(run_id):
+    """Require the run's check job to pass, waiting a bounded time while GitHub shows no conclusion."""
+    deadline = time.monotonic() + CHECK_WAIT_SECONDS
+    waiting = False
+    while True:
+        jobs = json.loads(run('gh', 'api', f'repos/{REPO}/actions/runs/{run_id}/jobs', capture=True))['jobs']
+        check = next((job for job in jobs if job['name'] == 'check'), None)
+        conclusion = check.get('conclusion') if check else None
+        if conclusion == 'success':
+            return
+        if conclusion:
+            raise ValueError('The release checks must pass before deployment; '
+                             f'the check job concluded {conclusion}.')
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ValueError('The release checks must pass before deployment; GitHub showed no conclusion for '
+                             f'the check job within {CHECK_WAIT_SECONDS:g} seconds.')
+        if not waiting:
+            state = (f"shows the check job {check.get('status')} without a conclusion" if check
+                     else 'does not list the check job')
+            print(f'GitHub {state} yet; waiting up to {CHECK_WAIT_SECONDS:g} seconds for its conclusion.',
+                  flush=True)
+            waiting = True
+        time.sleep(min(CHECK_POLL_SECONDS, remaining))
 
 
 def host_status(host):
@@ -100,9 +132,7 @@ def main():
     if (info.get('head_branch'), info.get('event'), info.get('path'), info.get('head_sha')) != (
             'main', os.environ['GITHUB_EVENT_NAME'], '.github/workflows/check.yml', revision):
         raise ValueError('Deployment requires the matching main workflow.')
-    jobs = json.loads(run('gh', 'api', f'repos/{REPO}/actions/runs/{run_id}/jobs', capture=True))['jobs']
-    if not any(job['name'] == 'check' and job.get('conclusion') == 'success' for job in jobs):
-        raise ValueError('The release checks must pass before deployment.')
+    require_passed_checks(run_id)
     if run('git', 'rev-parse', 'HEAD', capture=True).strip() != revision:
         raise ValueError('Checkout does not match the checked revision.')
     # Root and the backup services run only the deploy kit on the host. Its
