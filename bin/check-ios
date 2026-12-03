@@ -21,9 +21,16 @@ clones of the cache's identical files. The cache is in
 ~/Library/Caches/screenr-ios-packages, or in SCREENR_IOS_PACKAGE_CACHE, which
 tests set.
 
-At most SLOTS checks run at once on the Mac. Before its first step, a check
-waits for a free slot, saying so, and holds it until it exits. The slots are
-lock files in /tmp, or in SCREENR_CHECK_IOS_SLOT_DIR, which tests set.
+One check at a time uses a checkout's ios/build. Before its first step, a
+check waits, saying so, while another check in the same checkout runs, and
+holds the checkout until it exits. Its lock is a file in the checkout's own Git
+directory, so checks in other worktrees don't wait for it. With --reuse, a
+check that waited looks again for a recorded pass, which the check it waited
+for may have made.
+
+At most SLOTS checks run at once on the Mac. Once it holds its checkout, a
+check waits for a free slot, saying so, and holds it until it exits. The slots
+are lock files in /tmp, or in SCREENR_CHECK_IOS_SLOT_DIR, which tests set.
 
 Where xcodebuild on PATH is a build-slot wrapper, which limits heavy Xcode and
 Swift jobs Mac-wide, a check takes one build slot through it after resolving
@@ -113,7 +120,12 @@ TOOL_TIMEOUT_SECONDS = float(os.environ.get("SCREENR_CHECK_IOS_TOOL_TIMEOUT", 30
 # waits for a build slot, and a Mac without the wrappers has none.
 SLOTS = 3
 SLOT_DIRECTORY = Path(os.environ.get("SCREENR_CHECK_IOS_SLOT_DIR", "/tmp"))
-SLOT_POLL_SECONDS = 2
+# A second check in the same checkout would replace the first's ios/build/check
+# and build output while the first still used them, so it waits for this lock,
+# in a directory no step removes (checkout_lock()). It waits before taking a
+# slot, so it holds none that another checkout's check could use.
+CHECKOUT_LOCK = "screenr-check-ios.lock"
+LOCK_POLL_SECONDS = 2
 # How long a stopped step's processes get to exit before SIGKILL.
 STOP_GRACE_SECONDS = 5
 # UI tests ask for a push by writing its payload to <name>.json here, which the
@@ -304,10 +316,10 @@ class PushRelay:
         draft.replace(request.with_suffix(outcome))
 
 
-def lock_slot(path):
-    """Lock a slot's file without waiting, and report whether this check now holds it.
+def try_lock(path):
+    """Lock a file without waiting, and report whether this check now holds it.
 
-    The descriptor stays open, so the check holds the slot until it exits. The
+    The descriptor stays open, so the check holds the lock until it exits. The
     system releases the lock when the process ends, however it ends, and the
     check's child processes do not inherit the descriptor.
     """
@@ -327,13 +339,44 @@ def lock_slot(path):
     return False
 
 
+def checkout_lock():
+    """Return CHECKOUT_LOCK's path: in this checkout's own Git directory, or in BUILD outside Git.
+
+    A linked worktree's Git directory is its own, not the clone's shared one.
+    """
+    try:
+        directory = Path(records.git(ROOT, "rev-parse", "--path-format=absolute", "--git-dir").strip())
+    except (OSError, subprocess.CalledProcessError):
+        directory = BUILD
+        directory.mkdir(parents=True, exist_ok=True)
+    return directory / CHECKOUT_LOCK
+
+
+def hold_checkout():
+    """Wait while another check runs in this checkout, then hold it until this process exits.
+
+    Report whether it waited.
+    """
+    path = checkout_lock()
+    if try_lock(path):
+        return False
+    started = time.monotonic()
+    print("Waiting for the other bin/check-ios run in this checkout to finish, since both would use "
+          f"{BUILD.relative_to(ROOT)}.", flush=True)
+    while not try_lock(path):
+        time.sleep(LOCK_POLL_SECONDS)
+    print("The other bin/check-ios run in this checkout ended after a wait of "
+          f"{(time.monotonic() - started) / 60:.1f} minutes.", flush=True)
+    return True
+
+
 def take_slot():
     """Wait for one of the Mac's SLOTS check slots, and hold it until this process exits."""
     started = time.monotonic()
     waiting = False
     while True:
         for number in range(1, SLOTS + 1):
-            if lock_slot(SLOT_DIRECTORY / f"screenr-check-ios-slot-{number}.lock"):
+            if try_lock(SLOT_DIRECTORY / f"screenr-check-ios-slot-{number}.lock"):
                 waited = f" after waiting {(time.monotonic() - started) / 60:.1f} minutes" if waiting else ""
                 print(f"Took iOS check slot {number} of {SLOTS}{waited}.", flush=True)
                 return
@@ -341,7 +384,7 @@ def take_slot():
             print(f"Waiting for an iOS check slot: all {SLOTS} are in use by other bin/check-ios runs "
                   "on this Mac.", flush=True)
             waiting = True
-        time.sleep(SLOT_POLL_SECONDS)
+        time.sleep(LOCK_POLL_SECONDS)
 
 
 def take_build_slot():
@@ -520,6 +563,10 @@ def main():
     xcode = " ".join(xcode.split())
     key = records.working_key(ROOT)
     found = records.passed(ROOT, key, xcode) if args.reuse else None
+    if not found and hold_checkout():
+        # The check it waited for may have recorded a pass, and the files may have changed meanwhile.
+        key = records.working_key(ROOT)
+        found = records.passed(ROOT, key, xcode) if args.reuse else None
     if found:
         print(f"iOS checks already passed for these iOS files with {xcode} at {found['passedAt']} "
               f"in {found.get('checkout')}; skipping. Run bin/check-ios without --reuse to check again.",
