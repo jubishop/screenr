@@ -1606,8 +1606,9 @@ ScreenContent(model: model) { screen in
   against `screen/feed/newest-page` and `screen/feed/older-page`.
 - **Writes:** after a write, `FeedModel` calls `refresh`, which reads again
   even while a poll is in flight, since that poll may have started before the
-  write. Composers stay open with an empty draft after posting; Cancel keeps
-  the draft.
+  write. A post clears its draft and closes its composer, unless the member
+  changed the draft while it saved, which keeps the newer text with the
+  composer open; Cancel keeps the draft.
 - **Permalinks:** `FeedList` scrolls to the target entry, or to its reply
   once the reply shows, which can follow revealing a spoiler entry. The
   reply's discussion shows in full with its group open, and the target is

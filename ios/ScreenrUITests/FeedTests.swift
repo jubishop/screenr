@@ -122,9 +122,9 @@ final class FeedTests: XCTestCase {
       ],
       timeout: 10
     )
-    // The posted draft clears, so there is nothing to post until more text.
-    XCTAssertFalse(app.buttons["Post reply"].isEnabled)
-    entry.buttons["Cancel"].tap()
+    // A post closes its composer, and the keyboard goes with it.
+    XCTAssertTrue(reply.waitForNonExistence(timeout: 10))
+    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
 
     // A spoiler comment on the entry itself.
     entry.buttons["Comment"].tap()
@@ -145,6 +145,7 @@ final class FeedTests: XCTestCase {
       ],
       timeout: 10
     )
+    XCTAssertTrue(comment.waitForNonExistence(timeout: 10))
   }
 
   @MainActor
@@ -175,6 +176,7 @@ final class FeedTests: XCTestCase {
       ],
       timeout: 10
     )
+    XCTAssertTrue(field.waitForNonExistence(timeout: 10))
   }
 
   // The server refuses a post with a blocked word. Its message shows beneath

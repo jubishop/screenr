@@ -56,8 +56,8 @@ struct FeedModelTests {
     #expect(refreshes.count == 1)
     #expect(feed.draft(for: target) == CommentDraft())
     #expect(feed.state(of: target) == .idle)
-    // The composer stays open, and the reply's group opens.
-    #expect(feed.isOpen(target))
+    // The composer closes, and the reply's group opens.
+    #expect(!feed.isOpen(target))
     #expect(feed.thread(entry).groups.first { $0.id == "1" }?.disclosure == .expanded)
   }
 
@@ -76,6 +76,7 @@ struct FeedModelTests {
         "conversation": .string(alicePost), "body": "  The butler did it.  ", "spoiler": true,
       ]
     )
+    #expect(!feed.isOpen(target))
   }
 
   @Test func keepsTheDraftAndShowsWhyAPostFailed() async throws {
@@ -84,12 +85,69 @@ struct FeedModelTests {
     let feed = model(api, refreshes)
     let target = ComposerTarget.entry(alicePost)
 
+    feed.open(target)
     feed.setBody("Hello", for: target)
     await feed.post(target, in: try entry(alicePost))
 
+    #expect(feed.isOpen(target))
     #expect(feed.draft(for: target).body == "Hello")
     #expect(feed.state(of: target) == .failed("The comment failed."))
     #expect(refreshes.count == 0)
+  }
+
+  // A draft the reader changed while it posted keeps the newer text, so its
+  // composer stays open.
+  @Test func keepsTheComposerOpenWhenTheDraftChangesWhilePosting() async throws {
+    let api = GatedAPI(RecordingAPI(["comment": .success(["id": "13"])]))
+    defer { api.open() }
+    let feed = FeedModel(api: api) {}
+    let target = ComposerTarget.entry(alicePost)
+    let entry = try entry(alicePost)
+
+    feed.open(target)
+    feed.setBody("First thought", for: target)
+    let posting = Task { await feed.post(target, in: entry) }
+    await api.waitForRequests(1)
+    feed.setBody("First thought, and a second", for: target)
+    api.open()
+    await posting.value
+
+    #expect(feed.isOpen(target))
+    #expect(feed.draft(for: target).body == "First thought, and a second")
+    #expect(feed.state(of: target) == .idle)
+  }
+
+  // Posting a reply closes only its own composer, not the one the reader
+  // opened beneath another comment while it saved.
+  @Test func keepsTheReplyComposerTheReaderMovedToWhilePosting() async throws {
+    let item = try FeedFixtures.entry(
+      alicePost,
+      changing: [
+        "comments": [
+          FeedFixtures.comment("1", author: "ben"), FeedFixtures.comment("2", author: "cam"),
+        ]
+      ]
+    )
+    let entry = try #require(
+      FeedLayout(snapshot: [item], accepted: nil, viewer: alice).entries.first
+    )
+    let api = GatedAPI(RecordingAPI(["comment": .success(["id": "3"])]))
+    defer { api.open() }
+    let feed = FeedModel(api: api) {}
+    let toBen = ComposerTarget.reply(entry: alicePost, comment: "1")
+    let toCam = ComposerTarget.reply(entry: alicePost, comment: "2")
+
+    feed.open(toBen)
+    feed.setBody("Agreed.", for: toBen)
+    let posting = Task { await feed.post(toBen, in: entry) }
+    await api.waitForRequests(1)
+    feed.open(toCam)
+    api.open()
+    await posting.value
+
+    #expect(feed.draft(for: toBen) == CommentDraft())
+    #expect(!feed.isOpen(toBen))
+    #expect(feed.isOpen(toCam))
   }
 
   @Test func needsTextAndALiveTargetToPost() async throws {

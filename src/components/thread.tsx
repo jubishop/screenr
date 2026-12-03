@@ -1,6 +1,6 @@
 "use client";
 import { Link } from "./pending-navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Comment, Person, Thread } from "../shared";
 import { memberPath } from "../member-routes";
 import { api, useInteractive } from "./client";
@@ -13,6 +13,7 @@ import { around, useRemovalFocus, type FocusTarget } from "./removal-focus";
 import { ReportForm, type ReportedAuthor } from "./report";
 import { Icon } from "./icons";
 import {
+  closeComposer,
   CommentComposer,
   type CommentDraft as Draft,
 } from "./comment-composer";
@@ -80,6 +81,12 @@ export function ThreadView({
   // Each destination owns its draft. Switching or cancelling never retargets
   // unsent text, and temporarily losing access never copies server identities.
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  // The drafts as last shown, so a post can tell whether the reader changed
+  // its draft while it saved.
+  const shownDrafts = useRef(drafts);
+  useLayoutEffect(() => {
+    shownDrafts.current = drafts;
+  });
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [busy, setBusy] = useState(new Set<string>());
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -134,7 +141,23 @@ export function ThreadView({
   const activeReply = comments.find((c) => c.id === replyTo && live(c));
   const reportable = (comment: Comment) => reportableComment(comment, user);
   const replyCount = comments.filter(live).length;
+  const composerId = (destination: string) =>
+    `reply-${currentSnapshot.conversation.id}-${destination}`;
 
+  function close(destination: string) {
+    const nested = destination !== "direct";
+    closeComposer(
+      composerId(destination),
+      nested
+        ? `reply-action-${destination}`
+        : `comment-action-${currentSnapshot.conversation.id}`,
+      () => {
+        if (!nested) setCommenting(false);
+        else
+          setReplyTo((current) => (current === destination ? null : current));
+      },
+    );
+  }
   async function post(
     event: React.SubmitEvent<HTMLFormElement>,
     destination: string,
@@ -156,11 +179,16 @@ export function ThreadView({
         setGroups((current) =>
           new Map(current).set(activeReply.root_id ?? activeReply.id, true),
         );
-      setDrafts((current) =>
-        current[destination] === draft
-          ? { ...current, [destination]: emptyDraft }
-          : current,
-      );
+      // A draft the reader changed while it saved keeps its newer text, and
+      // its form stays open.
+      if (shownDrafts.current[destination] === draft) {
+        setDrafts((current) =>
+          current[destination] === draft
+            ? { ...current, [destination]: emptyDraft }
+            : current,
+        );
+        close(destination);
+      }
       await refresh();
     } catch (error) {
       setErrors((current) => ({
@@ -184,7 +212,7 @@ export function ThreadView({
         ? `Replying to @${activeReply.username}`
         : "Reply target unavailable."
       : "Reply to feed item";
-    const id = `reply-${currentSnapshot.conversation.id}-${destination}`;
+    const id = composerId(destination);
     const update = (change: Partial<Draft>) =>
       setDrafts((current) => ({
         ...current,
@@ -201,17 +229,7 @@ export function ThreadView({
         draft={draft}
         onChange={update}
         onSubmit={(event) => post(event, destination)}
-        onCancel={() => {
-          if (nested) setReplyTo(null);
-          else setCommenting(false);
-          document
-            .getElementById(
-              nested
-                ? `reply-action-${destination}`
-                : `comment-action-${currentSnapshot.conversation.id}`,
-            )
-            ?.focus();
-        }}
+        onCancel={() => close(destination)}
         busy={busy.has(destination)}
         error={errors[destination] ?? ""}
         disabled={nested && !activeReply}
