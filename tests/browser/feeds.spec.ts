@@ -757,7 +757,7 @@ test("slow and failed refreshes enforce access while preserving reply drafts", a
   await expect(draft).toHaveValue("Keep this unsent reply");
   await expect(replySpoiler).toBeChecked();
   await page.getByRole("button", { name: "Post reply", exact: true }).click();
-  await expect(draft).toHaveValue("");
+  await expect(draft).toHaveCount(0);
   await page.getByRole("button", { name: /Reveal comment/ }).click();
   await expect(
     page.getByText("Keep this unsent reply", { exact: true }),
@@ -887,6 +887,7 @@ test("posting preserves later typing and background refresh preserves action err
   await expect(
     page.getByText("First submitted reply", { exact: true }),
   ).toBeVisible();
+  // The composer stays open with the text typed while the post saved.
   await expect(draft).toHaveValue("Second unsent reply");
   await page.goto("/search");
   await page.route("**/api/screenr/search?**", (route) =>

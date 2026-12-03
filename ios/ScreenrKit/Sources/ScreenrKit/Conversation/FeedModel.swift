@@ -303,7 +303,8 @@ public final class FeedModel {
     }
   }
 
-  // Cancel closes the composer and keeps its draft for later.
+  // Cancel, or a successful post, closes the composer. Cancel keeps its draft
+  // for later.
   public func close(_ target: ComposerTarget) {
     switch target {
     case .entry(let entry): threads[entry, default: ThreadState()].directComposer = .closed
@@ -366,8 +367,9 @@ public final class FeedModel {
     return true
   }
 
-  // Posts the draft, clears it unless the member changed it meanwhile, and
-  // reads the screen again. A posted reply opens its group.
+  // Posts the draft, clears it and closes its composer unless the member
+  // changed it meanwhile, and reads the screen again. A posted reply opens its
+  // group.
   public func post(_ target: ComposerTarget, in entry: FeedEntry) async {
     guard canPost(target, in: entry) else { return }
     let draft = draft(for: target)
@@ -389,7 +391,10 @@ public final class FeedModel {
     if let replyTo {
       threads[entry.id, default: ThreadState()].groups[replyTo.rootId ?? replyTo.id] = .expanded
     }
-    if drafts[target] == draft { drafts[target] = CommentDraft() }
+    if drafts[target] == draft {
+      drafts[target] = CommentDraft()
+      close(target)
+    }
     composerStates[target] = .idle
     await refresh()
   }

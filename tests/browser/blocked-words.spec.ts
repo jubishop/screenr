@@ -32,7 +32,7 @@ test("a refused post, profile edit, or signup shows the server's message and kee
   // Ordinary text, with words that contain a blocked word, posts.
   await field.fill("The spicy finale made me snigger.");
   await post.click();
-  await expect(field).toHaveValue("");
+  await expect(composer).toHaveCount(0);
   await expect(
     writer
       .locator("[data-item-id]")

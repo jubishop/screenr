@@ -60,6 +60,11 @@ test("TV discussion posts take a season or episode label from TMDB pickers that 
   await composer
     .getByRole("button", { name: "Post comment", exact: true })
     .click();
+  // A post closes the composer and clears its draft, label included.
+  await expect(composer).toHaveCount(0);
+  await owner
+    .getByRole("button", { name: "Start a conversation", exact: true })
+    .click();
   await expect(
     composer.getByLabel("Your comment", { exact: true }),
   ).toHaveValue("");

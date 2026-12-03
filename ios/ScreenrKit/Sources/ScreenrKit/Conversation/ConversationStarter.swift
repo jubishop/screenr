@@ -33,7 +33,8 @@ public struct PickerOption: Hashable, Sendable, Identifiable {
 // Start a conversation: on the friends feed, a post without a title; on a
 // title page, a comment about the title, which on a TV show can name a season
 // or episode from TMDB's lists. Cancel closes the composer and keeps the
-// draft. Posting clears only the posted draft and reads the screen again.
+// draft. Posting clears the posted draft and closes the composer, unless the
+// member changed the draft meanwhile, and reads the screen again.
 @MainActor
 @Observable
 public final class ConversationStarter {
@@ -176,7 +177,10 @@ public final class ConversationStarter {
       state = .failed(error.explanation)
       return
     }
-    if draft == posted { draft = StarterDraft() }
+    if draft == posted {
+      draft = StarterDraft()
+      visibility = .closed
+    }
     state = .idle
     await refresh()
   }
