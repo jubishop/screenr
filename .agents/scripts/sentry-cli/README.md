@@ -9,13 +9,17 @@ verified with version 0.45.0, and accept only Screenr's projects,
 | Helper | Reads |
 | --- | --- |
 | `fetch_issue_bundle.sh` | An error issue, representative events, and tag distributions |
-| `fetch_feedback_bundle.sh` | A `screenr-ios` feedback item, its event, activity, notes, and attachment metadata |
+| `fetch_feedback_bundle.sh` | A `screenr-ios` feedback item, its event, activity, notes, and attachments |
 | `download_event_attachments.sh` | An event's attachment list, and the attachments named |
 | `search_related_errors.sh` | Error events in both projects that match a query in a time window |
 | `fetch_server_journal.py` | The `screenr-web` and `screenr-worker` journal for a time window, over SSH |
 | `summarize_log_tails.py` | The log tails that feedback attaches, around the time it was sent |
 | `summarize_metrickit_diagnostic.py` | The raw MetricKit diagnostic that a MetricKit event attaches, and Screenr's dSYM for it |
 | `find_tracking_issues.py` | The GitHub issues that track one Sentry issue or feedback item |
+
+`close_sentry_issue.sh`, the closeout, is the one helper that changes Sentry:
+it resolves an issue or feedback item, or archives it with `--archive`, then
+reads it back and fails unless Sentry recorded the closure.
 
 Each helper that saves evidence writes it to a fresh path that the caller
 names. Keep those paths outside the repository: they hold Sentry data and
@@ -45,17 +49,27 @@ events without a user, under a null value, which the bundle summary shows as
 | `attachments.json` | List of attachment metadata |
 | `activities.json` | Object with an `activity` list |
 | `notes.json` | List of notes |
+| `attachments/` | A feedback event's attachments, which `download_event_attachments.sh` names safely |
 
 An error bundle reads the `environment`, `release`, `device`, `os`, and `user`
 tags of a `screenr-ios` issue, and the `environment`, `event`, and
 `request_id` tags of a `screenr-server` issue, which names no release.
 
+A feedback bundle's summary gives the submission time, release, and
+environment; whether the member was signed in, from whether the event has a
+`user.id`, which it leaves out; the event ID; the attachments; the activity
+and note counts; and the member's message, quoted line by line. The message is
+the issue's `metadata.message`, or else the event's
+`contexts.feedback.message`, or else `unavailable`, never Sentry's title,
+summary, or `ai_categorization` tags, which only paraphrase it.
+
 Tag distributions, activities, and notes are optional evidence. A failed
 request prints its error and an unavailable warning, omits that payload file,
 and labels the evidence unavailable in the summary. Missing files do not mean
-zero results. Successful empty lists are saved and reported as empty. Required
-attachment metadata and feedback fallback failures stop the helper. Feedback
-with no events stops with an explicit diagnostic.
+zero results. Successful empty lists are saved and reported as empty. Failures
+of required attachment metadata, an attachment's download, or the feedback
+fallback stop the helper. Feedback with no events stops with an explicit
+diagnostic.
 
 Native issue and explore commands have separate contracts. They do not use
 the API envelope parser. Attachment download endpoints return raw bytes;
@@ -94,7 +108,7 @@ content by design, but their user and request IDs stay out of GitHub.
 
 `summarize_metrickit_diagnostic.py` reads a downloaded
 `MXDiagnosticPayload.json`, the raw diagnostic that a MetricKit event
-attaches ([MetricKit diagnostics](../../skills/analyze-sentry-issue/references/screenr-correlation.md#metrickit-diagnostics)).
+attaches ([MetricKit diagnostics](../../skills/analyze-sentry-issue/references/metrickit-diagnostics.md)).
 sentry-cocoa 9.32.0 attaches one diagnostic's `jsonRepresentation()`, with
 its `callStackTree` in Apple's `MXCallStackTree` format; the helper also reads
 a whole `MXDiagnosticPayload`, whose lists, such as `hangDiagnostics`, each
@@ -166,7 +180,8 @@ or `untracked`. The canonical issue is a trusted match, open before closed,
 then with the marker, then the newest. An error issue's `## Sentry closeout`
 from before the marker counts as analysis.
 [`bin/snissue` and `bin/snfeedback`](../../../docs/development-workflow.md#sentry-triage-commands)
-show these states, and each skill's list of unresolved items uses them.
+show these states, and their `--list` mode prints the skills' lists of
+unresolved items.
 
 ## Tests
 

@@ -26,13 +26,32 @@ with open(os.environ["FAKE_CALL_LOG"], "a") as stream:
 if args[:2] == ["auth", "status"]:
     raise SystemExit(int(os.environ.get("FAKE_SENTRY_AUTH_EXIT", "0")))
 
+# FAKE_SENTRY_STATUS_FILE holds the issue's status and any substatus, which resolve and archive set unless
+# FAKE_SENTRY_CLOSE_LOST is 1.
+status_file = os.environ.get("FAKE_SENTRY_STATUS_FILE")
+
+if args[:2] in (["issue", "resolve"], ["issue", "archive"]):
+    if status_file and os.environ.get("FAKE_SENTRY_CLOSE_LOST") != "1":
+        with open(status_file, "w") as stream:
+            stream.write("resolved" if args[1] == "resolve" else "ignored archived_until_escalating")
+    raise SystemExit(0)
+
 if args[:2] == ["issue", "view"]:
     project = os.environ.get("FAKE_SENTRY_PROJECT", "screenr-ios")
+    status, substatus = "unresolved", "ongoing"
+    if status_file:
+        with open(status_file) as stream:
+            status, _, substatus = stream.read().partition(" ")
+    # FAKE_SENTRY_ISSUE_MESSAGE sets the feedback message that Sentry keeps in the issue's metadata.
+    metadata = {"message": os.environ["FAKE_SENTRY_ISSUE_MESSAGE"]} if "FAKE_SENTRY_ISSUE_MESSAGE" in os.environ else {}
     print(json.dumps({
         "id": "123",
         "shortId": "SCREENR-IOS-ABC",
         "title": "Example failure",
-        "status": "unresolved",
+        "metadata": metadata,
+        "status": status,
+        "substatus": substatus or None,
+        "statusDetails": {},
         "level": "error",
         "count": "3",
         "userCount": 2,
@@ -47,18 +66,27 @@ if args[:2] == ["issue", "events"]:
     if os.environ.get("FAKE_SENTRY_EMPTY_EVENTS") == "1":
         print('{"data": []}')
     else:
-        print(json.dumps({"data": [{
+        # FAKE_SENTRY_EVENT_MESSAGE sets the event's feedback context, and FAKE_SENTRY_EVENT_USER its signed-in user.
+        event = {
             "id": os.environ.get("FAKE_SENTRY_EVENT_ID", "event-1"),
             "dateCreated": "2025-01-03T03:04:05Z",
             "title": "Example failure",
             "entries": [{"type": "exception", "data": {"values": [{"type": "ExampleError", "value": "failed"}]}}],
             "tags": [{"key": "release", "value": "example-release"}, {"key": "request_id", "value": "request-1"}],
-        }]}))
+            "user": {"id": os.environ["FAKE_SENTRY_EVENT_USER"]} if "FAKE_SENTRY_EVENT_USER" in os.environ else None,
+        }
+        if "FAKE_SENTRY_EVENT_MESSAGE" in os.environ:
+            event["contexts"] = {"feedback": {"message": os.environ["FAKE_SENTRY_EVENT_MESSAGE"]}}
+        print(json.dumps({"data": [event]}))
     raise SystemExit(0)
 
 if args and args[0] == "api":
     endpoint = args[1]
     if "/attachments/attachment-1/" in endpoint:
+        # FAKE_SENTRY_DOWNLOAD_EXIT fails the attachment's download.
+        if os.environ.get("FAKE_SENTRY_DOWNLOAD_EXIT"):
+            print("synthetic download failure", file=sys.stderr)
+            raise SystemExit(int(os.environ["FAKE_SENTRY_DOWNLOAD_EXIT"]))
         sys.stdout.buffer.write(bytes.fromhex(os.environ["FAKE_SENTRY_RAW_HEX"]))
         raise SystemExit(0)
     if "/attachments/attachment-2/" in endpoint:
@@ -372,6 +400,63 @@ class FeedbackAndAttachmentTests(SentryHelperTests):
         for call in attachment_calls:
             self.assertTrue(call[1].startswith("projects/artisanal-software/screenr-ios/events/event-1/"))
 
+    def test_feedback_fetch_downloads_every_attachment(self) -> None:
+        output = self.root / "feedback"
+        result = self.run_helper("fetch_feedback_bundle.sh", "123", "--out", str(output))
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        attachments = output / "attachments"
+        self.assertEqual(sorted(path.name for path in attachments.iterdir()),
+                         ["app.ndjson", "attachment-2-escape.txt"])
+        self.assertEqual((attachments / "app.ndjson").read_bytes(), b' {"message":"one"}\r\n{"message":"two"}\n')
+        self.assertFalse((self.root / "escape.txt").exists())
+        self.assertNotIn("Downloaded", result.stdout)
+
+        output = self.root / "no-attachments"
+        result = self.run_helper("fetch_feedback_bundle.sh", "123", "--out", str(output),
+                                 extra_environment={"FAKE_SENTRY_API_MATCH": "/attachments/",
+                                                    "FAKE_SENTRY_API_MODE": "empty"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Attachments: none", result.stdout)
+        self.assertFalse((output / "attachments").exists())
+
+    def test_feedback_fetch_fails_before_its_summary_when_a_download_fails(self) -> None:
+        output = self.root / "feedback"
+        result = self.run_helper("fetch_feedback_bundle.sh", "123", "--out", str(output),
+                                 extra_environment={"FAKE_SENTRY_DOWNLOAD_EXIT": "1"})
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("synthetic download failure", result.stderr)
+        self.assertNotIn("Message", result.stdout)
+        self.assertTrue((output / "attachments" / ".incomplete").exists())
+
+    def test_feedback_summary_quotes_the_members_message_never_sentrys_title(self) -> None:
+        for case, environment, expected in (
+            ("metadata", {"FAKE_SENTRY_ISSUE_MESSAGE": "From metadata", "FAKE_SENTRY_EVENT_MESSAGE": "From event"},
+             "Message:\n> From metadata\n"),
+            ("event", {"FAKE_SENTRY_EVENT_MESSAGE": "From event\n\nsecond line"},
+             "Message:\n> From event\n>\n> second line\n"),
+            ("neither", {}, "Message: unavailable\n"),
+        ):
+            with self.subTest(case=case):
+                result = self.run_helper("fetch_feedback_bundle.sh", "123", "--out", str(self.root / case),
+                                         extra_environment=environment)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertTrue(result.stdout.endswith(expected), result.stdout)
+                self.assertNotIn("Example failure", result.stdout)
+
+    def test_feedback_summary_says_whether_the_member_was_signed_in_without_their_id(self) -> None:
+        for case, environment, expected in (
+            ("signed-in", {"FAKE_SENTRY_EVENT_USER": "user-42"}, "  Member: signed in\n"),
+            ("signed-out", {}, "  Member: signed out\n"),
+        ):
+            with self.subTest(case=case):
+                result = self.run_helper("fetch_feedback_bundle.sh", "123", "--out", str(self.root / case),
+                                         extra_environment=environment)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(expected, result.stdout)
+                self.assertNotIn("user-42", result.stdout)
+
     def test_feedback_reference_forms_resolve_to_the_numeric_id(self) -> None:
         for index, reference in enumerate((
                 "123", "screenr-ios:123",
@@ -501,7 +586,8 @@ class FeedbackAndAttachmentTests(SentryHelperTests):
                 output = self.root / filename
                 result = self.run_helper(script, "123", "--out", str(output),
                                          extra_environment={"FAKE_SENTRY_API_MATCH": f"/{target}/",
-                                                            "FAKE_SENTRY_API_MODE": "empty"})
+                                                            "FAKE_SENTRY_API_MODE": "empty",
+                                                            "FAKE_SENTRY_ISSUE_MESSAGE": "Example feedback"})
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(json.loads((output / filename).read_text()), expected)
                 self.assertNotIn("unavailable", result.stdout + result.stderr)
@@ -1137,6 +1223,92 @@ class TrackingIssueTests(SentryHelperTests):
         result = self.run_helper("find_tracking_issues.py", "--issue", "SCREENR-IOS-2")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("numeric Sentry ID", result.stderr)
+        self.assertEqual(self.calls(), [])
+
+
+class CloseoutTests(SentryHelperTests):
+    def close(self, *arguments: str, status: str = "unresolved ongoing",
+              **environment: str) -> subprocess.CompletedProcess[str]:
+        self.status_file = self.root / "status"
+        self.status_file.write_text(status)
+        return self.run_helper("close_sentry_issue.sh", *arguments,
+                               extra_environment={"FAKE_SENTRY_STATUS_FILE": str(self.status_file), **environment})
+
+    def writes(self) -> list[list[str]]:
+        return [call for call in self.calls("sentry") if call[:2] in (["issue", "resolve"], ["issue", "archive"])]
+
+    def test_resolves_plainly_and_reads_the_resolution_back(self) -> None:
+        result = self.close("123")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.writes(), [["issue", "resolve", "artisanal-software/123"]])
+        self.assertEqual(self.calls("sentry")[-1],
+                         ["issue", "view", "artisanal-software/123", "--fresh", "--json",
+                          "--fields", "id,status,substatus,project.slug"])
+        self.assertEqual(result.stdout, "Sentry issue 123 is resolved.\n")
+
+    def test_archive_lasts_until_the_issue_escalates(self) -> None:
+        result = self.close("123", "--archive", FAKE_SENTRY_PROJECT="screenr-server")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.writes(), [["issue", "archive", "artisanal-software/123", "--until", "auto"]])
+        self.assertEqual(self.status_file.read_text(), "ignored archived_until_escalating")
+        self.assertEqual(result.stdout, "Sentry issue 123 is archived until it escalates.\n")
+
+    def test_an_issue_archived_another_way_is_archived_until_it_escalates(self) -> None:
+        for substatus in ("archived_forever", "archived_until_condition_met"):
+            with self.subTest(substatus=substatus):
+                self.call_log.unlink(missing_ok=True)
+                result = self.close("123", "--archive", status=f"ignored {substatus}")
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.writes(), [["issue", "archive", "artisanal-software/123", "--until", "auto"]])
+                self.assertEqual(result.stdout, "Sentry issue 123 is archived until it escalates.\n")
+
+    def test_an_issue_already_closed_gets_only_the_readback(self) -> None:
+        for arguments, status, message in ((("123",), "resolved", "resolved"),
+                                           (("123", "--archive"), "ignored archived_until_escalating",
+                                            "archived until it escalates")):
+            with self.subTest(status=status):
+                self.call_log.unlink(missing_ok=True)
+                result = self.close(*arguments, status=status)
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.writes(), [])
+                self.assertEqual(result.stdout, f"Sentry issue 123 was already {message}.\n")
+
+    def test_a_closure_that_sentry_did_not_record_fails(self) -> None:
+        for arguments in (("123",), ("123", "--archive")):
+            with self.subTest(arguments=arguments):
+                result = self.close(*arguments, FAKE_SENTRY_CLOSE_LOST="1")
+
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Sentry did not record the closure: issue 123 reads status unresolved (ongoing).",
+                              result.stderr)
+                self.assertEqual(result.stdout, "")
+
+    def test_an_issue_outside_screenr_stays_open(self) -> None:
+        result = self.close("123", FAKE_SENTRY_PROJECT="podhaven")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("is not a Screenr issue", result.stderr)
+        self.assertEqual(self.writes(), [])
+
+    def test_bad_arguments_stop_before_any_request(self) -> None:
+        for arguments in ((), ("SCREENR-IOS-2",), ("123", "456"), ("123", "--next")):
+            with self.subTest(arguments=arguments):
+                result = self.close(*arguments)
+
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Usage: close_sentry_issue.sh", result.stderr)
+                self.assertEqual(self.calls(), [])
+
+    def test_help_documents_the_modes(self) -> None:
+        result = self.close("--help")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--archive", result.stdout)
+        self.assertTrue(result.stdout.endswith("# gets only the readback.\n"), result.stdout)
         self.assertEqual(self.calls(), [])
 
 

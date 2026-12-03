@@ -1,8 +1,6 @@
 # Screenr Sentry correlation
 
-Load only the sections relevant to the issue being diagnosed. Keep every
-output in the invocation's working directory, and never copy what it shows
-into GitHub; see the skill's privacy rules.
+Load only the sections relevant to the issue being diagnosed.
 
 ## Builds and known fixes
 
@@ -18,11 +16,8 @@ into GitHub; see the skill's privacy rules.
   `deploy` job logs of the `check` runs on `main` before it: the job also
   succeeds when it skips a deployment.
 
-Search memory, docs, and closed GitHub issues for matching failures and
-concrete fix commits. Use
-`git merge-base --is-ancestor <fix-commit> <build-commit>` to determine whether
-the failing build contains a suspected fix. A recurrence in a containing build
-means the fix is incomplete.
+Test whether a build contains a suspected fix with
+`git merge-base --is-ancestor <fix-commit> <build-commit>`.
 
 ## Request IDs across the app and the server
 
@@ -75,11 +70,11 @@ python3 -I .agents/scripts/sentry-cli/fetch_server_journal.py \
   --request-id <id> --out <dir>/journal-<event-id>.txt
 ```
 
-Take the host from the owner's home instructions; public files keep the
-placeholder. Use a window of 10 minutes on either side of the event, or the
-whole hour before a folded report. The summary counts failure lines by
-`event`, and those of the request; read the output file for the surrounding
-lines, such as Next's `⨯` line or Better Auth's own line beside a failure. The
+Take the host from the owner's home instructions. Use a window of 10 minutes
+on either side of the event, or the whole hour before a folded report. The
+summary counts failure lines by `event`, and those of the request; read the
+output file for the surrounding lines, such as Next's `⨯` line or Better
+Auth's own line beside a failure. The
 [failure logs](../../../../docs/deployment.md#failure-logs) describe each
 event and its fields. A window that starts before the journal's oldest kept
 line has lost its earlier lines: report that the journal no longer reaches
@@ -97,43 +92,10 @@ the times of the checks, and close it as the skill's Step 6 says.
 ## Attachments
 
 Screenr's error events normally carry no attachments, since screenshots and
-the view hierarchy are off; feedback carries the log tails, and
-[MetricKit events](#metrickit-diagnostics) iOS's raw diagnostic. When an event
-does list attachments, list them with `download_event_attachments.sh` before
-downloading any, and download only those that can affect the diagnosis, each
-selection into a fresh, nonexistent directory. The helper leaves an
+the view hierarchy are off; feedback carries the log tails, and MetricKit
+events iOS's raw diagnostic. When an event does list attachments, list them
+with `download_event_attachments.sh` before downloading any, and download
+only those that can affect the diagnosis, each selection into a fresh,
+nonexistent directory. The helper leaves an
 `.incomplete` marker after a failed or interrupted download; analyze only a
 destination without one.
-
-## MetricKit diagnostics
-
-A MetricKit event has the mechanism `mx_hang_diagnostic`,
-`mx_cpu_exception`, or `mx_disk_write_exception`. For a hang, sentry-cocoa
-flattens MetricKit's call tree into one frame list per thread, each frame
-with a `parentIndex` and a `sampleCount`. Sentry trims a list over 250
-frames: of a hang's 2,123 main-thread frames it kept the first 50 and the
-last 200, and a `parentIndex` beyond the list shows the cut. Rebuild the
-tree from the `rawStacktrace` frames, whose `parentIndex` values still
-match, since symbolication can add inlined frames to `stacktrace`.
-
-Every build that contains the change from
-[#631](https://github.com/jubishop/screenr/issues/631), as
-[builds and known fixes](#builds-and-known-fixes) tests, also attaches iOS's
-raw diagnostic, `MXDiagnosticPayload.json` in sentry-cocoa 9.32.0, with the
-whole tree. Download it as above and summarize it:
-
-```bash
-python3 -I .agents/scripts/sentry-cli/summarize_metrickit_diagnostic.py \
-  <dir>/attachments/MXDiagnosticPayload.json
-```
-
-For each thread it prints the samples by binary, the heaviest path, and every
-frame in Screenr's binary, with the function that the build's dSYM in Sentry
-names for its offset
-([contract](../../../scripts/sentry-cli/README.md#metrickit-diagnostics)).
-For a hang, read the main thread first: the one whose heaviest path starts
-in `dyld`, Thread 0 in every hang seen so far. MetricKit's `attributed` mark
-need not fall on it. When the helper says the symbols are unavailable, it
-shows offsets alone; record why, and never guess a function from an offset.
-When a MetricKit event from such a build lists no raw diagnostic, record that
-the diagnostic failed to arrive.

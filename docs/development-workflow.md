@@ -15,9 +15,9 @@ bin/doctor
 bin/check --full
 ```
 
-Setup needs Git, Python 3.9 or later, and the latest Node.js LTS release;
-checks also need ShellCheck and fish.
-QMD and direnv are optional; setup reports skipped features.
+Setup needs Git, Python 3, QMD, and the latest Node.js LTS release, plus
+direnv for the project's `.envrc`; checks also need ShellCheck and fish. See
+[required tools](foundation/knowledge-search.md#required-tools).
 Complete [app setup](running-screenr.md#local-setup) before running
 `bin/check --full`. Review `.envrc` before running `direnv allow`, and add
 project-specific environment settings to it deliberately; search does not
@@ -38,13 +38,6 @@ removes browser versions that no remaining checkout uses. A failure fails
 `bin/setup` and `bin/prep-worktree`. In a new worktree, Git reports it and
 still creates the worktree; rerun `bin/setup-application` there.
 `tests/test_setup_application.py` covers it.
-
-For clones created before the 2026-09-04 knowledge foundation, copy any
-existing local `screenr.homeMemoryPath` value to `knowledge.homeMemoryPath`
-before rerunning setup. Preserve an already configured
-`knowledge.homeMemoryPath`. After verifying search, remove the old key. Review
-the updated `.envrc` and run `direnv allow` again if you use direnv; QMD no
-longer exports shell settings.
 
 ## Node runtime
 
@@ -1222,9 +1215,11 @@ between `<!-- analyze-sentry-feedback-findings:start -->` and
 it finds by the `<!-- sentry-feedback:screenr-ios:<numeric-id> -->` marker or
 the feedback link that `bin/sentry-intake` writes, creating one with
 `create-issue` when none exists. It sets the issue's priority from the
-findings, and labels a request for something new, or a report of intended
-behavior, `needs decision`. It changes no code and no Sentry status; the
-closeout resolves the feedback once the issue's work is done. An issue holding
+findings, and puts the owner's choice on a request for something new, or a
+report of intended behavior, under the body's `## Open questions` heading,
+which labels the issue `decision-needed`. It changes no code and no Sentry
+status; the closeout resolves the feedback once the issue's work is done. An
+issue holding
 `<!-- fix-issue-prerequisite: analyze-sentry-feedback screenr-ios:<numeric-id> -->`
 from `github-actions[bot]` makes `fix-issue` run the skill first. The
 findings never quote or closely reword what members write, name anyone,
@@ -1351,7 +1346,9 @@ contact is Sentry's contact email, which the app's
 [feedback form](../ios/README.md#feedback) never sends, so it reads
 `no contact`. A feedback URL, the slug `screenr-ios:<numeric-id>`, or a
 numeric ID skips its picker. When nothing is unresolved, each says so and
-exits.
+exits. With `--list`, each prints its rows and exits, for the analysis skills
+to offer: without colors, `fzf`, or `claude`, with full issue references such
+as `jubishop/screenr#42`, and without the contact.
 
 A tracking state is `#n intake`, `#n analyzed` once the issue holds the
 skill's complete findings block, `#n closed`, or `untracked`. Titles and
@@ -1364,51 +1361,39 @@ Unlike PodHaven's commands, which match tracking issues with their own `jq`,
 these run the skills' [`find_tracking_issues.py`](../.agents/scripts/sentry-cli/README.md#tracking-issues)
 with `--states`. That keeps one implementation of the markers, the Sentry
 links, the findings block, and the rule that trusts only issues the intake's
-`github-actions` bot or the owner opened, so a picker and a skill's own list
-of unresolved items agree. PodHaven's pickers trust any author. The rest,
-from reference parsing to the launch, follows PodHaven's, so fixes can move
-between the two.
+`github-actions` bot or the owner opened, so the pickers, the skills, and the
+intake agree. The rest, from reference parsing to the launch, follows
+PodHaven's, so fixes can move between the two.
 
 `tests/test_snissue.py` and `tests/test_snfeedback.py`, ported from
 PodHaven's, run the commands with fake `sentry`, `gh`, `fzf`, and `claude`:
-reference parsing, listing and matching, the numbered prompt, and the
-launch. The `static` part of `bin/check-application` checks the syntax of
+reference parsing, listing and matching, the list mode, the numbered
+prompt, and the launch. The `static` part of `bin/check-application` checks the syntax of
 every fish script in `bin/` and runs those tests, and CI installs fish for
 them, as [CI dependency sources](#ci-dependency-sources) describes.
 
 ## Scheduled memory audit
 
-A weekly local job checks every active [memory](../memory/README.md) note
-against the code and GitHub evidence, archives or updates stale notes, and
-commits validated changes to `main`
-([#309](https://github.com/jubishop/screenr/issues/309)). It is Project
-Starter's shared [memory audit](foundation/memory-audit.md) feature, whose
-page covers installing, running, inspecting, and stopping it, and its model,
-validation, and failure handling. Screenr's `memoryAudit` settings in
-`.config/knowledge.json` add:
+Home's nightly guidance review, `~/docs/guidance-review.md`, audits Screenr's
+[memory](../memory/README.md) notes against the code and GitHub evidence when
+they come due, in place of Project Starter's weekly memory audit
+([#309](https://github.com/jubishop/screenr/issues/309)), which 4.0.0
+retired. That page covers when it runs, its model and billing, how its
+changes land, and its failures. For Screenr:
 
-- **Schedule:** Saturday at 08:00 in the Mac's local time zone, two hours
-  after PodHaven's audit. Audits on the same Mac also take turns through the
-  feature's shared lock.
-- **Deployment:** each audit commit carries `Screenr-Deploy: skip` trailers,
-  so a memory-only commit never forces a
-  [deployment](#main-branch-delivery). CI still runs its checks on each audit
-  push, as on every push ([CI jobs](#ci-jobs)).
-- **Failure issue:** a new `Memory audit failing` issue gets the `bug` and
-  `area: tooling` labels.
-- **Index:** archiving a note removes its entry from the README's
-  "Active memory index" list.
+- **Deployment:** the review adds `Screenr-Deploy: skip` trailers to each
+  audit commit, from its `ADOPTER_SETTINGS`, so an audit that changes only
+  memory notes, guidance, or development tooling never forces a
+  [deployment](#main-branch-delivery). The audit files any production code
+  change as an issue instead.
+- **API key:** memory-note audits bill `ANTHROPIC_MEMORY_AUDIT_API_KEY` in
+  `~/.env`, the key every adopter's memory-note audits share. The same line
+  in the primary checkout's `.env`, even with an empty value, would override
+  the shared key for Screenr, so `.env.example`, which setup copies to
+  `.env`, leaves it out. The key stays out of production's `app.env`.
 
-Audits bill Screenr's own Anthropic API key, set as
-`MEMORY_AUDIT_ANTHROPIC_API_KEY` in the primary checkout's `.env` (mode 600),
-and fall back to the Claude subscription when the API refuses it, as the
-feature's [API key](foundation/memory-audit.md#api-key) section describes. The
-key is separate from PodHaven's and stays out of production's `app.env`.
-
-Run `bin/memory-audit install` in the primary checkout to register or update
-the LaunchAgent, and
-`launchctl print gui/$(id -u)/com.jubishop.screenr.memory-audit` to inspect
-it.
+The records below predate 4.0.0, which moved the audit from Project
+Starter's memory-audit feature to the guidance review.
 
 ### Audit decisions — 2026-10-25
 
@@ -1429,18 +1414,20 @@ The owner settled the two choices #309 left open
 
 ### Audit billing and model — 2026-10-28
 
-- **Billing:** audits bill Screenr's own Anthropic API key, with an automatic
-  fallback to the subscription when the key runs out of credit, reaches its
-  spend limit, or is rejected. Reason: the owner's Max plan includes $200 of
+- **Billing:** audits bill an Anthropic API key, with an automatic fallback
+  to the subscription when the key runs out of credit, reaches its spend
+  limit, or is rejected. Reason: the owner's Max plan includes $200 of
   Anthropic API credit each month, which expires if unused, so scheduled
-  `claude -p` jobs move onto it. Each project has its own key. This
-  supersedes subscription-only billing.
+  `claude -p` jobs move onto it. This supersedes subscription-only billing.
+  Each project had its own key until 2026-11-13, when the owner moved every
+  Project Starter memory audit, Screenr's included, onto one shared key in
+  `~/.env`, so there is one key to rotate
+  ([jubishop/project-starter#52](https://github.com/jubishop/project-starter/issues/52)).
 - **Model:** `claude-sonnet-5-5` at high effort replaces `claude-haiku-5-5`.
   Reason: the owner chose Sonnet for better audits.
 
 ## Project Starter
 
-`.project-starter.json` records the installed Project Starter release, the
-hashes of its managed files, and the enabled `memory-audit` feature. Update
-them with Project Starter's `bin/sync`, and record any intentional local
-change as an override with its reason.
+`.project-starter.json` records the installed Project Starter release and the
+hashes of its managed files. Update them with Project Starter's `bin/sync`,
+and record any intentional local change as an override with its reason.
