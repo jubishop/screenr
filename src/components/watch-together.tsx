@@ -23,9 +23,13 @@ export function WatchTogether({
   data,
   route,
 }: {
-  data: Page;
+  // Null while a failed read hides the page.
+  data: Page | null;
   route: ListRoute;
 }) {
+  // The title-type filter outlives a failed read, as the iPhone app's does.
+  const [filter, setFilter] = useState<TitleKindFilter>("all");
+  if (!data) return null;
   return (
     <>
       <div className="page-heading">
@@ -68,14 +72,21 @@ export function WatchTogether({
           from="watch_together"
         />
       ) : (
-        <AtHome data={data} />
+        <AtHome data={data} filter={filter} setFilter={setFilter} />
       )}
     </>
   );
 }
 
-function AtHome({ data: { titles, viewerHasServices } }: { data: AtHomePage }) {
-  const [filter, setFilter] = useState<TitleKindFilter>("all");
+function AtHome({
+  data: { titles, viewerHasServices },
+  filter,
+  setFilter,
+}: {
+  data: AtHomePage;
+  filter: TitleKindFilter;
+  setFilter: (filter: TitleKindFilter) => void;
+}) {
   const visible = titles.filter(ofKind(filter));
   return (
     <>

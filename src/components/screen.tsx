@@ -527,11 +527,18 @@ export function Screen({
             relationship={relationship}
           />
         )}
-        {data?.kind === "watch-together" && route.kind === "watch-together" && (
-          <WatchTogether data={data} route={route} />
+        {route.kind === "watch-together" && (
+          <WatchTogether
+            data={data?.kind === "watch-together" ? data : null}
+            route={route}
+          />
         )}
-        {data?.kind === "want-to-watch" && route.kind === "want-to-watch" && (
-          <WantToWatch data={data} user={user} route={route} />
+        {route.kind === "want-to-watch" && (
+          <WantToWatch
+            data={data?.kind === "want-to-watch" ? data : null}
+            user={user}
+            route={route}
+          />
         )}
         {route.kind === "profile" && (
           <ProfileView

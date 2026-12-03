@@ -69,6 +69,20 @@ test("watch together opens from a friend profile, filters shared titles, and ref
   await expect(results.getByRole("heading", { level: 3 })).toHaveText([
     "The Harbor Signal",
   ]);
+  // A failed read hides the list but keeps the chosen title type, which the
+  // next successful read applies again.
+  await owner.route("**/api/screenr/screen?**", (route) =>
+    route.fulfill({ status: 503, json: { error: "Refresh unavailable." } }),
+  );
+  await expect(owner.getByRole("main").locator(".error")).toContainText(
+    "Refresh unavailable.",
+  );
+  await expect(results).toHaveCount(0);
+  await owner.unroute("**/api/screenr/screen?**");
+  await expect(results.getByRole("heading", { level: 3 })).toHaveText([
+    "The Harbor Signal",
+  ]);
+  await expect(kind("TV")).toHaveAttribute("aria-pressed", "true");
   await owner.reload();
   await expect(results.getByRole("heading", { level: 3 })).toHaveText([
     "The Harbor Signal",
