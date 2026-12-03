@@ -31,6 +31,7 @@ struct ReactionControls: View {
     } label: {
       Label("React", systemImage: "face.smiling")
     }
+    .labelStyle(.iconOnly)
     .buttonStyle(.feedAction(chosen: feed.reactionPicker == target))
     .disabled(saving)
   }

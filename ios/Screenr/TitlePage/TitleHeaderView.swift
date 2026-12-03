@@ -86,10 +86,35 @@ private struct TitleActions: View {
 
 extension View {
   // The confirmation before a top 10 title's Recommend is withdrawn, for the
-  // page's latest header. The title page presents it outside its content, so
-  // a failed read beneath leaves it open. The status sheet asks for itself.
+  // model's latest header. A screen presents it outside its content, so a
+  // failed read beneath leaves it open. The status sheet asks for itself.
   func leavingConfirmation(_ model: TitlePageModel) -> some View {
     modifier(LeavingConfirmationDialog(model: model))
+  }
+
+  // The status choices, the review form, or the full top 10's replacement,
+  // for the model's latest header. A screen presents them outside its
+  // content, so a failed read beneath leaves them open with the last header
+  // and the review's draft.
+  func titleSheets(_ model: TitlePageModel) -> some View {
+    modifier(TitleSheets(model: model))
+  }
+}
+
+private struct TitleSheets: ViewModifier {
+  @Bindable var model: TitlePageModel
+
+  func body(content: Content) -> some View {
+    content
+      .keyboardSafeSheet(item: $model.sheet) { sheet in
+        if let header = model.header {
+          switch sheet {
+          case .status: WatchStatusSheet(header: header, model: model)
+          case .review: ReviewSheet(header: header, model: model)
+          case .replace: TopTenReplaceSheet(header: header, model: model)
+          }
+        }
+      }
   }
 }
 

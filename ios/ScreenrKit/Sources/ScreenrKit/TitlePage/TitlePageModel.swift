@@ -6,7 +6,9 @@ import Observation
 // date, and the review. One write runs at a time. A write that would take the
 // title out of the viewer's top 10 asks first, and each write reads the page
 // again. The screen's `ScreenModel` supplies the page; this model keeps what
-// the reader is doing, which outlives a failed read.
+// the reader is doing, which outlives a failed read. A feed's full entries
+// offer the same actions, without the top 10, through
+// `FeedModel.titleActions`.
 @MainActor
 @Observable
 public final class TitlePageModel {
@@ -40,11 +42,13 @@ public final class TitlePageModel {
   @ObservationIgnored private let api: any ScreenrAPI
   @ObservationIgnored private let refresh: @MainActor () async -> Void
 
-  // The surface a Want to watch save reports.
-  public let surface: SaveSurface
+  // The surface a Want to watch save reports, or nil for none, as from the
+  // reader's own feed entry. A feed sets it for each entry it acts for.
+  public internal(set) var surface: SaveSurface?
   public let review: ReviewEditor
   public private(set) var write = Write.idle
-  public private(set) var failure: Failure?
+  // A feed clears it once it acts for another entry.
+  public internal(set) var failure: Failure?
   // Closing the review form, however it closes, ends its draft.
   public var sheet: Sheet? {
     didSet { if oldValue == .review, sheet != .review { review.close() } }
@@ -61,7 +65,7 @@ public final class TitlePageModel {
   // `refresh` reads the page again, such as `ScreenModel.refresh()`.
   public init(
     api: any ScreenrAPI,
-    surface: SaveSurface = .title,
+    surface: SaveSurface? = .title,
     refresh: @escaping @MainActor () async -> Void
   ) {
     self.api = api
