@@ -64,15 +64,21 @@ def hang(step):
         Path(os.environ['FAKE_HANG_' + step]).write_text(str(os.getpid()))
         time.sleep(600)
 def hang_with_child(step):
-    # Hang with a child that ignores SIGTERM, as a stuck build or test run can, and
-    # report both process IDs.
+    # Start as slowly as FAKE_DELAY_<step> seconds, as on a loaded Mac. Then hang
+    # with a child that ignores SIGTERM, as a stuck build or test run can, and
+    # report both process IDs only once it has said it started.
+    import time
+    time.sleep(float(os.environ.get('FAKE_DELAY_' + step, '0')))
     if os.environ.get('FAKE_HANG_' + step):
-        import signal, subprocess, time
+        import signal, subprocess
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         child = subprocess.Popen([sys.executable, '-c', 'import signal, time; '
                                   'signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(600)'])
         print(step + ' started', flush=True)
-        Path(os.environ['FAKE_HANG_' + step]).write_text(f'{os.getpid()} {child.pid}')
+        pids = Path(os.environ['FAKE_HANG_' + step])
+        written = pids.with_name(pids.name + '.tmp')
+        written.write_text(f'{os.getpid()} {child.pid}')
+        written.rename(pids)
         time.sleep(600)
 """ + EXTRACT
 XCODEBUILD = RECORD + """
@@ -230,6 +236,28 @@ if Path(sys.argv[0]).name == 'check-ios':
     for name in ('open', 'rename', 'replace', 'remove', 'unlink'):
         setattr(os, name, pausing(getattr(os, name)))
 """
+# The check loads this sitecustomize when PYTHONPATH names its folder. It holds
+# the clock of each of the check's step time limits until the hung fake step
+# writes its process IDs, which it does only after it prints that it started.
+# However slowly a loaded Mac starts the fakes, that line reaches the step's log
+# before the limit stops the step, and a step that ends first is never stopped.
+# The hold ends after HOLD_CLOCK_SECONDS, so a fake that never starts is still
+# stopped within the test's own bound.
+HOLD_CLOCK = """import os, sys, threading, time
+from pathlib import Path
+if Path(sys.argv[0]).name == 'check-ios':
+    started = Path(os.environ['HOLD_CLOCK_UNTIL'])
+    class HeldTimer(threading.Timer):
+        def run(self):
+            end = time.monotonic() + float(os.environ['HOLD_CLOCK_SECONDS'])
+            while not (started.exists() or self.finished.is_set()) and time.monotonic() < end:
+                self.finished.wait(0.05)
+            super().run()
+    threading.Timer = HeldTimer
+"""
+# How long the hung step tests hold each fake step under their 0.01-minute
+# limit before it starts, as a loaded Mac can: longer than that limit.
+SLOW_START = "1"
 PINS = """{
   "pins" : [
     {
@@ -288,6 +316,13 @@ class CheckIOSTests(unittest.TestCase):
         site.mkdir()
         (site / "sitecustomize.py").write_text(PAUSE_RELAY)
         return {"PYTHONPATH": str(site), "PAUSE_PUSH_RELAY": str(self.repo / "ios/build/check/push-relay")}
+
+    def holding_the_clock(self, pids):
+        """Return the environment that starts the check's step time limits once the hung fake step writes pids."""
+        site = self.events.parent / "clock-site"
+        site.mkdir(exist_ok=True)
+        (site / "sitecustomize.py").write_text(HOLD_CLOCK)
+        return {"PYTHONPATH": str(site), "HOLD_CLOCK_UNTIL": str(pids), "HOLD_CLOCK_SECONDS": str(HANG_SECONDS / 2)}
 
     def recorded(self):
         events = [json.loads(line) for line in self.events.read_text().splitlines()] if self.events.exists() else []
@@ -552,11 +587,12 @@ class CheckIOSTests(unittest.TestCase):
     def test_a_hung_test_run_is_stopped_with_its_processes_and_its_simulator_deleted(self):
         pids = self.events.parent / "hung.pids"
         started = time.monotonic()
-        result = self.check("--test-timeout", "0.05", FAKE_HANG_TEST=str(pids))
+        result = self.check("--test-timeout", "0.01", FAKE_HANG_TEST=str(pids), FAKE_DELAY_TEST=SLOW_START,
+                            **self.holding_the_clock(pids))
         self.assertNotEqual(result.returncode, 0)
         self.assertLess(time.monotonic() - started, 40)
         self.assertIn("TEST started", result.stderr)
-        self.assertIn("Simulator tests: stopped after 0.05 minutes without finishing", result.stderr)
+        self.assertIn("Simulator tests: stopped after 0.01 minutes without finishing", result.stderr)
         self.assert_stopped(pids)
         self.assertEqual(self.steps()[-2:], ["simctl shutdown", "simctl delete"])
 
@@ -567,12 +603,15 @@ class CheckIOSTests(unittest.TestCase):
                 self.events.unlink(missing_ok=True)
                 pids = self.events.parent / f"{step}.pids"
                 started = time.monotonic()
-                result = self.check(SCREENR_CHECK_IOS_BUILD_TIMEOUT="0.05", **{"FAKE_HANG_" + step: str(pids)})
+                # Each step under the limit starts slower than the limit allows.
+                result = self.check(SCREENR_CHECK_IOS_BUILD_TIMEOUT="0.01", FAKE_DELAY_SWIFT=SLOW_START,
+                                    FAKE_DELAY_BUILD=SLOW_START, **{"FAKE_HANG_" + step: str(pids)},
+                                    **self.holding_the_clock(pids))
                 self.assertLess(time.monotonic() - started, 40)
                 self.assertNotEqual(result.returncode, 0)
                 # The failure shows the end of the step's log.
                 self.assertIn(f"{step} started", result.stderr)
-                self.assertIn(f"{label}: stopped after 0.05 minutes without finishing", result.stderr)
+                self.assertIn(f"{label}: stopped after 0.01 minutes without finishing", result.stderr)
                 self.assert_stopped(pids)
                 self.assertEqual(self.steps(), steps)
 
