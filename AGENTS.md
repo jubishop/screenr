@@ -40,8 +40,9 @@ and relabel it when its scope changes:
   Documentation-only issues may omit an area.
 - `security`, `privacy`, `accessibility`, or `performance` when that concern is
   central to the issue.
-- `needs decision` while the issue waits on the user's product or policy
-  choice. Remove it once the user decides.
+- `decision-needed` while the issue waits on the user's product or policy
+  choice. Put the pending choice under the body's `## Open questions`
+  heading, which the label follows; never add or remove the label by hand.
 - `sentry-feedback` or `sentry-issue` when the issue tracks a Sentry feedback
   item or error issue. The daily Sentry intake and the analysis skills add
   them; see [Sentry triage](docs/development-workflow.md#sentry-triage).
