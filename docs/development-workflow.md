@@ -1215,9 +1215,11 @@ between `<!-- analyze-sentry-feedback-findings:start -->` and
 it finds by the `<!-- sentry-feedback:screenr-ios:<numeric-id> -->` marker or
 the feedback link that `bin/sentry-intake` writes, creating one with
 `create-issue` when none exists. It sets the issue's priority from the
-findings, and labels a request for something new, or a report of intended
-behavior, `needs decision`. It changes no code and no Sentry status; the
-closeout resolves the feedback once the issue's work is done. An issue holding
+findings, and puts the owner's choice on a request for something new, or a
+report of intended behavior, under the body's `## Open questions` heading,
+which labels the issue `decision-needed`. It changes no code and no Sentry
+status; the closeout resolves the feedback once the issue's work is done. An
+issue holding
 `<!-- fix-issue-prerequisite: analyze-sentry-feedback screenr-ios:<numeric-id> -->`
 from `github-actions[bot]` makes `fix-issue` run the skill first. The
 findings never quote or closely reword what members write, name anyone,

@@ -190,8 +190,9 @@ Beyond the shared labels:
   When the findings define work, relabel it `bug`, `improvement`, such as for
   diagnostics to add, or `feature`.
 - **Product choices:** a request for something new, or a report of behavior
-  that works as designed, waits on the owner's product choice. Add
-  `needs decision`, write any proposal as an option, never as a decision, and
+  that works as designed, waits on the owner's product choice. Put that
+  choice under the body's `## Open questions` heading, which labels the issue
+  `decision-needed`, write any proposal as an option, never as a decision, and
   close the issue only on the owner's disposition.
 
 A new issue uses this body shape; an intake issue keeps its own lines in
