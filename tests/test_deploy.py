@@ -58,7 +58,17 @@ elif name == 'gh':
     elif args[:3] == ['api', '--method', 'DELETE']:
         pass
     elif args[-1].endswith('/jobs'):
-        print(json.dumps(dict(jobs=[dict(name='check', conclusion=os.environ.get('CHECK_RESULT', 'success'))])))
+        # CHECK_RESULT lists the check job's conclusion in successive reads,
+        # the last repeating: none while the job shows no conclusion, missing
+        # while the list leaves the job out.
+        results = os.environ.get('CHECK_RESULT', 'success').split(',')
+        result = results[min(sum(call[-1].endswith('/jobs') for call in calls), len(results)) - 1]
+        jobs = [dict(name='release', status='completed', conclusion='success')]
+        if result == 'none':
+            jobs.append(dict(name='check', status='in_progress', conclusion=None))
+        elif result != 'missing':
+            jobs.append(dict(name='check', status='completed', conclusion=result))
+        print(json.dumps(dict(jobs=jobs)))
     elif 'actions/runs/123' in args[-1]:
         print(json.dumps(dict(conclusion='success', head_branch=os.environ.get('RUN_BRANCH', 'main'),
                              event=os.environ.get('RUN_EVENT', 'push'), path='.github/workflows/check.yml',
@@ -231,6 +241,37 @@ class CIDeploymentTests(DeploymentFixture):
                 result = self.execute(**environment)
                 self.assertNotEqual(result.returncode, 0, result.stdout)
                 self.assertFalse(any(call[0] in ('ssh', 'scp') for call in self.calls()))
+
+    def jobs_reads(self):
+        return sum(call[0] == 'gh' and call[-1].endswith('/jobs') for call in self.calls())
+
+    def test_check_conclusion_that_lags_behind_the_job_still_deploys(self):
+        # GitHub's jobs API can show the finished check job without its
+        # conclusion, or without the job at all, for a while (#669).
+        result = self.execute(CHECK_RESULT='missing,none,success', SCREENR_DEPLOY_CHECK_POLL='0')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('DEPLOY SUCCEEDED', result.stdout)
+        self.assertIn('waiting', result.stdout)
+        self.assertEqual(self.jobs_reads(), 3)
+
+    def test_failed_check_conclusion_refuses_without_waiting(self):
+        for results in ('failure', 'none,cancelled'):
+            with self.subTest(results=results):
+                (self.base / 'calls').unlink(missing_ok=True)
+                result = self.execute(CHECK_RESULT=results, SCREENR_DEPLOY_CHECK_WAIT='5',
+                                      SCREENR_DEPLOY_CHECK_POLL='0')
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn(f"concluded {results.split(',')[-1]}", result.stderr)
+                self.assertEqual(self.jobs_reads(), len(results.split(',')))
+                self.assertFalse(any(call[0] == 'ssh' for call in self.calls()))
+
+    def test_check_conclusion_that_never_appears_refuses_after_the_bound(self):
+        result = self.execute(CHECK_RESULT='none', SCREENR_DEPLOY_CHECK_WAIT='0.2',
+                              SCREENR_DEPLOY_CHECK_POLL='0.05')
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn('no conclusion for the check job within 0.2 seconds', result.stderr)
+        self.assertGreater(self.jobs_reads(), 1)
+        self.assertFalse(any(call[0] == 'ssh' for call in self.calls()))
 
     def assert_protocol_only(self):
         """Every remote command is one the receiver accepts, and the kit digest comes from Git."""
