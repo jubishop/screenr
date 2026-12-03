@@ -117,7 +117,7 @@ private struct ProfilePage: View {
       }
     }
     .profileConfirmation(actions)
-    .feedConfirmation(feed)
+    .feedPrompts(feed)
     .reporting(feed.reports)
     // The header names the person, so the bar keeps the name small, from
     // the first read on.

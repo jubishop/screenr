@@ -6,10 +6,11 @@ import SwiftUI
 // screen's own header. Other people's new activity waits behind New activity,
 // which shows it without moving the entry at the top of the screen; a
 // permalink's entry or reply scrolls into view highlighted; a reply that a
-// notification's Reply did not post opens in its composer; and destructive
-// actions ask first, in `feedConfirmation(_:)`; and a composer with focus
-// shows whole above the keyboard. The screen keeps `feed` and presents its
-// confirmation across reads, since a failed read replaces this view.
+// notification's Reply did not post opens in its composer; destructive
+// actions ask first, and title actions open their sheets, in
+// `feedPrompts(_:)`; and a composer with focus shows whole above the
+// keyboard. The screen keeps `feed` and presents its prompts across reads,
+// since a failed read replaces this view.
 struct FeedList<Header: View>: View {
   let feed: FeedModel
   let snapshot: [FeedItem]
@@ -277,10 +278,13 @@ extension FeedList where Header == EmptyView {
 }
 
 extension View {
-  // The feed's confirmation of a destructive action. A screen presents it
-  // outside its content, so a failed read beneath leaves it open.
-  func feedConfirmation(_ feed: FeedModel) -> some View {
+  // The feed's prompts: the confirmation of a destructive action, and a full
+  // entry's title sheets and top 10 confirmation. A screen presents them
+  // outside its content, so a failed read beneath leaves them open.
+  func feedPrompts(_ feed: FeedModel) -> some View {
     modifier(FeedConfirmationDialog(feed: feed))
+      .titleSheets(feed.titleActions)
+      .leavingConfirmation(feed.titleActions)
   }
 }
 

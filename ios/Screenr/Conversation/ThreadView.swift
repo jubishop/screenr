@@ -3,8 +3,9 @@ import SwiftUI
 
 // An entry's discussion: the reply count, Show earlier comments, the direct
 // comments, each with its group of nested replies behind View N replies, and
-// Comment, which opens the composer for the entry itself. Reply opens a
-// composer beneath its comment.
+// the composer for the entry itself, which the entry's Comment opens. Reply
+// opens a composer beneath its comment. An entry without comments shows no
+// discussion until its composer opens.
 struct ThreadView: View {
   let feed: FeedModel
   let entry: FeedEntry
@@ -14,32 +15,29 @@ struct ThreadView: View {
 
   var body: some View {
     let thread = feed.thread(entry, targetReply: targetReply)
-    VStack(alignment: .leading, spacing: 8) {
-      if !entry.comments.isEmpty {
-        Text(thread.replyCount == 1 ? "1 reply" : "\(thread.replyCount) replies")
-          .font(.footnote)
-          .foregroundStyle(.muted)
-      }
-      if case .hidden(let live) = thread.earlier {
-        Button(live > 0 ? "Show earlier comments (\(live))" : "Show earlier comments") {
-          feed.showEarlier(in: entry.id)
+    let orphan = orphanedReply(in: thread)
+    if !entry.comments.isEmpty || orphan != nil || feed.isOpen(.entry(entry.id)) {
+      VStack(alignment: .leading, spacing: 8) {
+        if !entry.comments.isEmpty {
+          Text(thread.replyCount == 1 ? "1 reply" : "\(thread.replyCount) replies")
+            .font(.footnote)
+            .foregroundStyle(.muted)
         }
-        .buttonStyle(.feedText)
-      }
-      ForEach(thread.groups) { group in
-        groupView(group)
-      }
-      if let orphan = orphanedReply(in: thread) {
-        DiscussionComposer(feed: feed, target: orphan, entry: entry)
-      }
-      Button {
-        feed.open(.entry(entry.id))
-      } label: {
-        Label("Comment", systemImage: "bubble.left")
-      }
-      .buttonStyle(.feedAction)
-      if feed.isOpen(.entry(entry.id)) {
-        DiscussionComposer(feed: feed, target: .entry(entry.id), entry: entry)
+        if case .hidden(let live) = thread.earlier {
+          Button(live > 0 ? "Show earlier comments (\(live))" : "Show earlier comments") {
+            feed.showEarlier(in: entry.id)
+          }
+          .buttonStyle(.feedText)
+        }
+        ForEach(thread.groups) { group in
+          groupView(group)
+        }
+        if let orphan {
+          DiscussionComposer(feed: feed, target: orphan, entry: entry)
+        }
+        if feed.isOpen(.entry(entry.id)) {
+          DiscussionComposer(feed: feed, target: .entry(entry.id), entry: entry)
+        }
       }
     }
   }
