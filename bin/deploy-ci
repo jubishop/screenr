@@ -72,8 +72,9 @@ def require_passed_checks(run_id):
             raise ValueError('The release checks must pass before deployment; GitHub showed no conclusion for '
                              f'the check job within {CHECK_WAIT_SECONDS:g} seconds.')
         if not waiting:
-            state = f"shows the check job {check.get('status')}" if check else 'does not list the check job'
-            print(f'GitHub {state} with no conclusion yet; waiting up to {CHECK_WAIT_SECONDS:g} seconds for it.',
+            state = (f"shows the check job {check.get('status')} without a conclusion" if check
+                     else 'does not list the check job')
+            print(f'GitHub {state} yet; waiting up to {CHECK_WAIT_SECONDS:g} seconds for its conclusion.',
                   flush=True)
             waiting = True
         time.sleep(min(CHECK_POLL_SECONDS, remaining))
