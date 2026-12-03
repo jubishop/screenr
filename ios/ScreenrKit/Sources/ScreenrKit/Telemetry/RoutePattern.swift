@@ -73,8 +73,8 @@ public struct RoutePattern: Sendable, Hashable, CustomStringConvertible {
 
   // Pages whose single segment names no member or content.
   private static let pages: Set<String> = [
-    "search", "people", "invites", "account", "watch-together", "credits", "login", "privacy",
-    "setup",
+    "search", "people", "invites", "account", "watch-together", "credits", "login", "terms",
+    "privacy", "setup",
   ]
 
   private static func pattern(forPath path: String, query: [URLQueryItem]?) -> String {

@@ -255,6 +255,10 @@ test("every table a feed or profile screen reads advances the change mark", asyn
   );
   const changing = new Set(rows.map((row) => row.table));
   read.delete("screen_change");
+  // The terms agreement only decides whether the route answers at all, which
+  // it checks on every read, before any remembered version, so it changes no
+  // screen.
+  read.delete("terms_agreement");
   assert.ok(read.has("comment") && read.has("friendship"));
   for (const table of read) assert.ok(changing.has(table), table);
 });

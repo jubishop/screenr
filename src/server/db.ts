@@ -128,10 +128,13 @@ export async function settleAll<const T extends readonly unknown[]>(
   ) as { -readonly [K in keyof T]: Awaited<T[K]> };
 }
 
+// An error whose message a client shows as it is. A `code` lets clients
+// recognize one without reading its words, such as the terms refusal.
 export class AppError extends Error {
   constructor(
     message: string,
     public status = 400,
+    public code?: string,
   ) {
     super(message);
   }

@@ -8,6 +8,7 @@ const { POST, GET } = await import("../../src/app/api/screenr/[action]/route");
 const { createInvitation, invitationHash, completeSignup } =
   await import("../../src/server/invitations");
 const { changeRelationship } = await import("../../src/server/relationships");
+const { agreeToTerms } = await import("../../src/server/terms");
 const { thread } = await import("../../src/server/feed");
 const { updateTitleActivity } = await import("../../src/server/title-actions");
 
@@ -31,6 +32,7 @@ async function member(username = "member") {
      VALUES($1,'Member',$2,true,now(),now(),$3)`,
     [id, email, invitationHash(token)],
   );
+  await agreeToTerms(id);
   await completeSignup(id, "Member", username);
   return { id, cookie: await cookieFor(id) };
 }

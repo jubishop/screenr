@@ -125,6 +125,20 @@ function setup(username: string, headers: Fields) {
   );
 }
 
+// A new member agrees to the terms before setup
+// (docs/data-and-access.md#terms-agreement).
+async function agree(headers: Fields) {
+  const response = await POST(
+    new Request(`${origin}/api/screenr/agree-terms`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: "{}",
+    }),
+    { params: Promise.resolve({ action: "agree-terms" }) },
+  );
+  assert.equal(response.status, 200);
+}
+
 function setupDetails(headers: Fields) {
   return GET(new Request(`${origin}/api/screenr/setup-details`, { headers }), {
     params: Promise.resolve({ action: "setup-details" }),
@@ -155,6 +169,7 @@ test("the app joins by email code with its invitation in the Screenr-Invitation 
     ),
   );
   assert.equal(await uses(id), 0);
+  await agree({ Authorization: `Bearer ${session}` });
   const joined = await setup("appuser", {
     Authorization: `Bearer ${session}`,
     ...invited(token),
@@ -173,6 +188,7 @@ test("the app joins through Google with its invitation in the Screenr-Invitation
   const { token: session, userId } = await sessionToken(
     await methods.google("google@example.test", invited(token)),
   );
+  await agree({ Authorization: `Bearer ${session}` });
   // Setup without the header uses the invitation the account joined with.
   const joined = await setup("googleuser", {
     Authorization: `Bearer ${session}`,

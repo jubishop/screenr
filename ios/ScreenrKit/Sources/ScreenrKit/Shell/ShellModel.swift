@@ -11,6 +11,9 @@ public final class ShellModel {
   public enum Account: Hashable, Sendable {
     // Reading the friends feed to learn whether setup is done.
     case checking
+    // A member, new or existing, who hasn't agreed to the current terms of
+    // use, which comes before setup.
+    case needsTerms
     // A new member who has not chosen a name and username.
     case needsSetup
     case ready
@@ -64,9 +67,11 @@ public final class ShellModel {
     self.onScreen = onScreen
   }
 
-  // Reads the friends feed's newest page. A member without a profile gets
-  // 403 from every screen, which sends them to setup. Setup calls this again
-  // when it is done.
+  // Reads the friends feed's newest page. A member who hasn't agreed to the
+  // current terms gets 403 with the terms code from every screen, which
+  // sends them to the agreement, and then a member without a profile gets
+  // 403, which sends them to setup. The agreement and setup call this again
+  // when they are done.
   public func checkAccount() async {
     let session = endedSessions
     do throws(APIError) {
@@ -77,12 +82,20 @@ public final class ShellModel {
     } catch {
       guard session == endedSessions else { return }
       switch error.kind {
-      case .forbidden: account = .needsSetup
+      case .forbidden: account = error.asksForTerms ? .needsTerms : .needsSetup
       // The session's phase shows sign-in or the required update.
       case .signedOut, .updateRequired, .cancelled: account = .checking
       default: account = .failed(error)
       }
     }
+  }
+
+  // The server refused a request until the member agrees to the current
+  // terms, such as after the terms changed while the app was open, so the
+  // tabs give way to the agreement. Setup and the account check find out on
+  // their own. The app calls this from `SessionStore.onTermsRequired(_:)`.
+  public func termsRequired() {
+    if account == .ready { account = .needsTerms }
   }
 
   // The session ended, by signing out or on the server: the member leaves

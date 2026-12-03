@@ -216,7 +216,7 @@ test("invitation lifetime, revocation, ownership, limits, and email verification
       message: "Choose between 1 and 12 signups.",
     });
   const { token, id } = await createInvitation(owner);
-  const a = await pending("alice", token, false);
+  const a = await pending("alice", token, { verified: false });
   await assert.rejects(completeSignup(a, "Alice", "alice"), denied.unverified);
   await db.query('UPDATE "user" SET "emailVerified"=true WHERE id=$1', [a]);
   await assert.rejects(revokeInvitation(other, id), denied.invitation);
@@ -469,11 +469,9 @@ test("replacement invitations preserve verification, availability, and rollback 
   ] as const) {
     const original = await createInvitation(null);
     const replacement = await createInvitation(null);
-    const user = await pending(
-      condition,
-      original.token,
-      condition !== "unverified",
-    );
+    const user = await pending(condition, original.token, {
+      verified: condition !== "unverified",
+    });
     if (condition === "revoked")
       await db.query("UPDATE invitation SET revoked_at=now() WHERE id=$1", [
         replacement.id,

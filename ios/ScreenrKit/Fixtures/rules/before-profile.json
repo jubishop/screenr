@@ -1,6 +1,7 @@
 {
   "description": "The actions a signed-in member can use before setting up a profile. Every other action answers errors/incomplete-profile.",
   "actions": [
+    "agree-terms",
     "delete-account",
     "google-photo",
     "photo",

@@ -76,7 +76,7 @@ private struct SignInForm: View {
         .multilineTextAlignment(.center)
       Text(
         model.isInvited
-          ? "You’re invited. Sign in to find your people and something worth watching."
+          ? "You’re invited. Sign in to find your people and something worth watching. Screenr is for people 18 or older."
           : "Welcome back. Sign in to your circle. New members need an invitation."
       )
       .multilineTextAlignment(.center)

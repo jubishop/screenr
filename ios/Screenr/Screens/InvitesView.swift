@@ -81,6 +81,7 @@ private struct InvitationsScreen: View {
       SectionHeading("New invitation")
     } footer: {
       VStack(alignment: .leading, spacing: 6) {
+        Text("Only invite people 18 or older.")
         Text(
           "Invite someone to Screenr. Your link works for 30 days. When someone completes signup through it, you automatically become friends."
         )

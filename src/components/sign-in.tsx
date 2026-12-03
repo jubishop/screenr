@@ -75,7 +75,7 @@ export function SignIn({
         </h1>
         <p className="muted">
           {invited
-            ? "You’re invited. Sign in to find your people and something worth watching."
+            ? "You’re invited. Sign in to find your people and something worth watching. Screenr is for people 18 or older."
             : "Welcome back. Sign in to your circle. New members need an invitation."}
         </p>
         {notice && <p>{notice}</p>}
@@ -169,8 +169,104 @@ export function SignIn({
       </section>
       <p className="small muted auth-links">
         <a href="/credits">Catalog credits</a>
+        <a href="/terms">Terms of Use</a>
         <a href="/privacy">Privacy policy</a>
       </p>
+    </main>
+  );
+}
+
+// Sign out from setup or the terms agreement. A successful sign-out stays
+// busy while the sign-in page loads.
+function SetupSignOut({
+  busy,
+  setBusy,
+  setError,
+}: {
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
+  setError: (error: string) => void;
+}) {
+  const interactive = useInteractive();
+  return (
+    <ActionButton
+      disabled={!interactive}
+      unavailable={busy}
+      className="text-button"
+      onClick={async () => {
+        setBusy(true);
+        setError("");
+        try {
+          await signOut();
+        } catch (error) {
+          setError((error as Error).message);
+          setBusy(false);
+        }
+      }}
+    >
+      Sign out
+    </ActionButton>
+  );
+}
+
+// The terms agreement, which every member gives once before anything else,
+// so a new member before setup (docs/data-and-access.md#terms-agreement): one
+// checkbox confirming they're 18 or older and agree to the terms, and
+// Continue, which waits for it. Signing out is the only other way on.
+export function TermsAgreement({ next }: { next?: string }) {
+  const interactive = useInteractive();
+  const [agreed, setAgreed] = useState(false),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function submit(event: React.SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await api("agree-terms", {});
+      // The form stays busy while setup or the requested page loads.
+      return window.location.assign(setupPath(next));
+    } catch (error) {
+      setError((error as Error).message);
+    }
+    setBusy(false);
+  }
+  return (
+    <main className="auth-page">
+      <a className="brand" href="/">
+        screenr<span>●</span>
+      </a>
+      <section className="auth-card">
+        <p className="eyebrow">BEFORE YOU CONTINUE</p>
+        <h1>Screenr is for adults</h1>
+        <p className="muted terms-links">
+          Screenr is for people 18 or older, with zero tolerance for
+          objectionable content and abusive members. Read the{" "}
+          <a href="/terms">Terms of Use</a> and the{" "}
+          <a href="/privacy">Privacy policy</a>, then agree to continue.
+        </p>
+        <form onSubmit={submit}>
+          <label className="terms-agreement">
+            <input
+              type="checkbox"
+              required
+              checked={agreed}
+              disabled={!interactive}
+              onChange={(e) => setAgreed(e.target.checked)}
+            />
+            I’m 18 or older, and I agree to the Terms of Use.
+          </label>
+          {error && <p className="error">{error}</p>}
+          <ActionButton
+            className="primary wide"
+            disabled={!interactive || !agreed}
+            unavailable={busy}
+          >
+            {busy ? "One moment…" : "Continue"}
+          </ActionButton>
+        </form>
+        <SetupSignOut busy={busy} setBusy={setBusy} setError={setError} />
+      </section>
     </main>
   );
 }
@@ -314,24 +410,7 @@ export function Setup({
                   : "Send verification code"}
           </ActionButton>
         </form>
-        <ActionButton
-          disabled={!interactive}
-          unavailable={busy}
-          className="text-button"
-          onClick={async () => {
-            setBusy(true);
-            setError("");
-            // A successful sign-out stays busy while the sign-in page loads.
-            try {
-              await signOut();
-            } catch (error) {
-              setError((error as Error).message);
-              setBusy(false);
-            }
-          }}
-        >
-          Sign out
-        </ActionButton>
+        <SetupSignOut busy={busy} setBusy={setBusy} setError={setError} />
       </section>
     </main>
   );

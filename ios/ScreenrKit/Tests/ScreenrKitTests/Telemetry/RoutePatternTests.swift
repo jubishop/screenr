@@ -11,6 +11,7 @@ struct RoutePatternTests {
     ("/people", "/people"),
     ("/invites", "/invites"),
     ("/account", "/account"),
+    ("/terms", "/terms"),
     ("/watch-together?with=alice&with=bob", "/watch-together"),
     ("/titles/movie/438631?item=9&reply=4", "/titles/:kind/:id"),
     ("/people/alice", "/people/:username"),

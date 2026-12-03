@@ -11,6 +11,7 @@ import {
 import { hang } from "./process-waits";
 
 const { migrate } = await import("../../scripts/migrate");
+const { agreeToTerms } = await import("../../src/server/terms");
 const { initialScreen, loadScreen } = await import("../../src/server/screens");
 const { GET, POST } = await import("../../src/app/api/screenr/[action]/route");
 const {
@@ -138,6 +139,7 @@ beforeEach(async () => {
   await db.query(
     "INSERT INTO profile(user_id,username,display_name) VALUES('viewer','viewer','Viewer')",
   );
+  await agreeToTerms("viewer");
   await db.query(`INSERT INTO title(id,kind,tmdb_id,name) VALUES
     ('movie:42','movie',42,'Test Movie'), ('tv:42','tv',42,'Test Show')`);
   await db.query(`INSERT INTO conversation(id,owner_id,title_id)

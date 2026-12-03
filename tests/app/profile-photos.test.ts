@@ -21,6 +21,7 @@ const { createAuth } = await import("../../src/server/auth");
 const { createInvitation, completeSignup } =
   await import("../../src/server/invitations");
 const { member, profileFor } = await import("../../src/server/profiles");
+const { agreeToTerms } = await import("../../src/server/terms");
 const { people, changeRelationship } =
   await import("../../src/server/relationships");
 const { conversations } = await import("../../src/server/feed");
@@ -542,6 +543,7 @@ test("a Google signup copies the 512-pixel picture once, and a removed photo is 
   // The copy exists during setup, and Screenr serves it, not Google.
   const cookie = sessionCookie(signup);
   assert.equal((await fetchPhoto(cookie, user, copied.version)).status, 200);
+  await agreeToTerms(user);
   await completeSignup(user, "Google member", "googler");
   assert.equal((await member(user)).photo, copied.version);
 
@@ -584,6 +586,7 @@ test("linking Google after an email-code signup copies the ID token picture unle
       `screenr-invite=${token}`,
     );
     const user = (await signup.json()).user.id;
+    await agreeToTerms(user);
     await completeSignup(user, username, username);
     return { user, cookie: sessionCookie(signup) };
   }

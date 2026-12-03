@@ -102,6 +102,7 @@ struct ScreenrApp: App {
       shell.sessionEnded(ending)
       push.sessionEnded()
     }
+    services.session.onTermsRequired { shell.termsRequired() }
     // Siri and the Shortcuts app run the intents in this process, which
     // registers what their `@Dependency` properties read before any runs.
     // The framework declares its shared manager `nonisolated(unsafe)`.

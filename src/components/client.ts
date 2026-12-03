@@ -2,7 +2,8 @@
 import { useSyncExternalStore } from "react";
 import { createAuthClient } from "better-auth/react";
 import { emailOTPClient } from "better-auth/client/plugins";
-import { loginPath, returnPath } from "../member-routes";
+import { loginPath, returnPath, setupPath } from "../member-routes";
+import { termsCode } from "../shared";
 import type {
   ActionInput,
   ActionName,
@@ -195,17 +196,20 @@ export async function readChanged<Name extends ReadAction>(
   };
 }
 
+// This member page, or the one setup was continuing to, to return to after
+// signing in or agreeing to the terms.
+function currentReturn() {
+  const { pathname, search } = window.location;
+  return (
+    returnPath(pathname + search) ??
+    returnPath(new URLSearchParams(search).get("next"))
+  );
+}
+
 // The reply's JSON, which the caller types as its action's result.
 function readReply<T>(response: Response, text: string): T {
   if (response.status === 401) {
-    // Return to this member page, or to the one setup was continuing to.
-    const { pathname, search } = window.location;
-    window.location.replace(
-      loginPath(
-        returnPath(pathname + search) ??
-          returnPath(new URLSearchParams(search).get("next")),
-      ),
-    );
+    window.location.replace(loginPath(currentReturn()));
     throw new ApiError("Sign in to continue.", 401);
   }
   // Proxies can answer with HTML or an empty body, such as during a restart.
@@ -214,7 +218,12 @@ function readReply<T>(response: Response, text: string): T {
     result = JSON.parse(text);
   } catch {}
   if (response.ok && result !== undefined) return result as T;
-  const message = (result as { error?: unknown } | null | undefined)?.error;
+  const { error: message, code } =
+    (result as { error?: unknown; code?: unknown } | null | undefined) ?? {};
+  // A member asked to agree to the terms again, such as after they changed,
+  // agrees on setup and comes back.
+  if (response.status === 403 && code === termsCode)
+    window.location.replace(setupPath(currentReturn()));
   throw new ApiError(
     typeof message === "string" && message
       ? message

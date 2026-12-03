@@ -563,10 +563,12 @@ present. Production runs it with the
 [one-off command](deployment.md#build-and-activate-a-release) in the
 deployment guide. It creates:
 
-- **The reviewer:** `review@screenr.club`, username `demo_reviewer`.
-- **Three demo friends:** `demo_maya`, `demo_theo`, and `demo_priya`. Their
-  addresses use the reserved `demo.screenr.invalid` domain, which can never
-  receive email.
+- **The reviewer:** `review@screenr.club`, username `demo_reviewer`, without
+  a [terms agreement](data-and-access.md#terms-agreement), so App Review
+  meets the agreement at its first sign-in.
+- **Three demo friends:** `demo_maya`, `demo_theo`, and `demo_priya`, who
+  have agreed. Their addresses use the reserved `demo.screenr.invalid`
+  domain, which can never receive email.
 - **Activity:** everyone in the circle is an accepted friend of everyone else
   and of no one outside it. The friends recommend and review real TMDB
   titles, mark watch statuses, keep a top 10, and talk in a conversation. The

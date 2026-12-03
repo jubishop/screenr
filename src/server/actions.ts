@@ -37,6 +37,7 @@ import { loadScreen, screenResponse } from "./screens";
 import { screenKey } from "./screen-versions";
 import { resolveSharedTitle } from "./shared-links";
 import { saveServices } from "./streaming-services";
+import { agreeToTerms } from "./terms";
 import {
   setFinishedDate,
   updateTitleActivity,
@@ -48,8 +49,8 @@ import type { Person } from "../shared";
 
 // The actions served at /api/screenr/[action]. Each one is declared once,
 // with its method, how it reads its input, and what it does. The route
-// applies the shared rules: request origin, session, profile, usage
-// telemetry, body limits, and error responses.
+// applies the shared rules: request origin, session, terms agreement, profile,
+// usage telemetry, body limits, and error responses.
 
 type Query = URLSearchParams;
 type Body = Record<string, unknown>;
@@ -142,10 +143,14 @@ type MemberWrite<Field extends string, Output> = {
   fields: readonly Field[];
   respond: (body: Body, context: Member) => Promise<Output>;
 };
+// A member read or write needs the current terms agreement as well as a
+// profile. An action that runs without a profile declares with `terms`
+// whether it needs the agreement.
 type SignupRead<Field extends string, Output> = {
   method: "GET";
   profile: false;
   usage: false;
+  terms: false;
   fields: readonly Field[];
   respond: (query: Query, context: SignedIn) => Promise<Output>;
 };
@@ -154,6 +159,7 @@ type SignupWrite<Field extends string, Output> = {
   profile: false;
   // Records the day only once the person has a profile.
   usage: boolean;
+  terms: boolean;
   fields: readonly Field[];
   // Reads the raw request body, up to this many bytes, as `upload`.
   upload?: number;
@@ -197,7 +203,8 @@ function write<const Field extends string, Input, Output>(
 ): MemberWrite<Field, Output> {
   return { method: "POST", profile: true, usage: true, ...writes(definition) };
 }
-// Runs before the signed-in person has a profile, and records no usage.
+// Runs before the signed-in person has a profile, once they agree to the
+// terms, and records no usage.
 function signup<const Field extends string, Input, Output>(
   definition: Definition<Field, unknown, Input, SignedIn, Output>,
 ): SignupWrite<Field, Output> {
@@ -205,21 +212,44 @@ function signup<const Field extends string, Input, Output>(
     method: "POST",
     profile: false,
     usage: false,
+    terms: true,
     ...writes(definition),
   };
 }
 
-// A read that runs before the signed-in person has a profile, and records no
-// usage.
+// A read that runs before the signed-in person has a profile or agrees to
+// the terms, and records no usage.
 function signupRead<const Field extends string, Input, Output>(
   definition: Definition<Field, string | null, Input, SignedIn, Output>,
 ): SignupRead<Field, Output> {
   const { fields, respond } = reads(definition);
-  return { method: "GET", profile: false, usage: false, fields, respond };
+  return {
+    method: "GET",
+    profile: false,
+    usage: false,
+    terms: false,
+    fields,
+    respond,
+  };
 }
 
-// Account deletion works with or without a profile. It records no usage,
-// since it erases the person's usage rows with everything else.
+// Agreeing to the terms comes before everything else, profile setup
+// included, and records no usage.
+function agreement<const Field extends string, Input, Output>(
+  definition: Definition<Field, unknown, Input, SignedIn, Output>,
+): SignupWrite<Field, Output> {
+  return {
+    method: "POST",
+    profile: false,
+    usage: false,
+    terms: false,
+    ...writes(definition),
+  };
+}
+
+// Account deletion works with or without a profile or the terms agreement.
+// It records no usage, since it erases the person's usage rows with
+// everything else.
 function erasure<const Field extends string, Input, Output>(
   definition: Definition<Field, unknown, Input, SignedIn, Output>,
 ): SignupWrite<Field, Output> {
@@ -227,16 +257,24 @@ function erasure<const Field extends string, Input, Output>(
     method: "POST",
     profile: false,
     usage: false,
+    terms: false,
     ...writes(definition),
   };
 }
 
 // Photo changes work during setup, before the profile exists, and later on
-// Account. They count toward usage telemetry once the profile exists.
+// Account, once the person agrees to the terms. They count toward usage
+// telemetry once the profile exists.
 function photo<const Field extends string, Input, Output>(
   definition: Definition<Field, unknown, Input, SignedIn, Output>,
 ): SignupWrite<Field, Output> {
-  return { method: "POST", profile: false, usage: true, ...writes(definition) };
+  return {
+    method: "POST",
+    profile: false,
+    usage: true,
+    terms: true,
+    ...writes(definition),
+  };
 }
 // A photo change whose request body is the image itself, at most `upload`
 // bytes.
@@ -251,6 +289,7 @@ function photoUpload<Output>({
     method: "POST",
     profile: false,
     usage: true,
+    terms: true,
     fields: [],
     upload,
     respond: (body, context) => run(body.upload, context),
@@ -262,6 +301,13 @@ function photoUpload<Output>({
 const id = (value: unknown) => String(value);
 
 const actions = {
+  // Records the signed-in person's agreement to the current terms of use,
+  // with their confirmation that they're 18 or older.
+  "agree-terms": agreement({
+    fields: [],
+    input: () => undefined,
+    run: (_, { userId }) => agreeToTerms(userId),
+  }),
   setup: signup({
     fields: ["name", "username"],
     input: ({ name, username }) => ({ name, username }),

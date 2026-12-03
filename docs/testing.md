@@ -398,7 +398,9 @@ Each file holds one case, named for the state it shows, such as `default`,
 - `rules/<rule>.json`: a server rule that the app or its fixture API
   applies, written from the server's own definition. Each file holds a
   `description` and the rule: `before-profile` holds the `actions` a member
-  can use before setting up a profile, and `report-reasons` the `reasons`,
+  can use before setting up a profile, `before-terms` those a member can use
+  before agreeing to the [terms](data-and-access.md#terms-agreement), and
+  `report-reasons` the `reasons`,
   each a `reason` and its `label`, that a
   [report](data-and-access.md#content-reports) can give, in the form's
   order.
@@ -982,7 +984,7 @@ covers these reports.
 
 `tests/browser/security-headers.spec.ts` checks the exact headers on pages,
 redirects, API responses, and static files. The public pages `/login`,
-`/credits`, and `/privacy` answer 200 to a signed-out request, with no
+`/credits`, `/terms`, and `/privacy` answer 200 to a signed-out request, with no
 sign-in redirect. Every script a page renders
 carries that response's new nonce, even when the request supplies its own
 policy, and the browser reports unused features as denied.

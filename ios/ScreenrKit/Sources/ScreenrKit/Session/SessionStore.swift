@@ -3,8 +3,9 @@ import Observation
 
 // The device's session: the bearer token, kept in the Keychain, and the phase
 // the app shell shows. The client stores the token after a sign-in, removes it
-// on sign-out or when the server says the session is gone, and requires an
-// update when the server answers 426.
+// on sign-out or when the server says the session is gone, requires an update
+// when the server answers 426, and reports when the server asks the member to
+// agree to the terms.
 @MainActor
 @Observable
 public final class SessionStore {
@@ -33,6 +34,7 @@ public final class SessionStore {
   @ObservationIgnored private let keychain: any KeychainStorage
   @ObservationIgnored private(set) var token: String?
   @ObservationIgnored private var endHandlers: [@MainActor (Ending) -> Void] = []
+  @ObservationIgnored private var termsHandlers: [@MainActor () -> Void] = []
 
   public init(keychain: any KeychainStorage) throws(KeychainError) {
     self.keychain = keychain
@@ -84,5 +86,16 @@ public final class SessionStore {
 
   func requireUpdate(minimumBuild: Int?) {
     phase = .updateRequired(minimumBuild: minimumBuild)
+  }
+
+  // Runs `handler` each time the server refuses a request until the member
+  // agrees to the current terms, such as after the terms changed while the
+  // app was open, so the app can show the agreement at once, as the web does.
+  public func onTermsRequired(_ handler: @escaping @MainActor () -> Void) {
+    termsHandlers.append(handler)
+  }
+
+  func requireTerms() {
+    for handler in termsHandlers { handler() }
   }
 }

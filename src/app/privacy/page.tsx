@@ -15,14 +15,15 @@ export default function Privacy() {
       <article className="auth-card policy">
         <h1>Privacy policy</h1>
         <p className="muted">
-          Effective <time dateTime="2026-11-10">November 10, 2026</time>
+          Effective <time dateTime="2026-12-03">December 3, 2026</time>
         </p>
         <p>
           Screenr is a private, invite-only social app for TV and movies. Justin
           Bishop runs it as a non-commercial project. This policy covers the
           website at screenr.club and the Screenr iPhone app: what Screenr
           collects, who can see it, which services help run it, and how to
-          delete it.
+          delete it. Using Screenr also means agreeing to its{" "}
+          <Link href="/terms">Terms of Use</Link>.
         </p>
 
         <h2>What Screenr collects</h2>
@@ -31,6 +32,11 @@ export default function Privacy() {
             <strong>Account:</strong> your email address and the sign-in methods
             you use: email codes, Google, or Sign in with Apple. Every method
             for the same email address leads to one account.
+          </li>
+          <li>
+            <strong>Terms agreement:</strong> when you agreed to the Terms of
+            Use and confirmed you&rsquo;re 18 or older, and which version of the
+            terms you agreed to.
           </li>
           <li>
             <strong>Profile:</strong> your display name, username, and optional
@@ -269,8 +275,8 @@ export default function Privacy() {
         </p>
         <p>
           Deleting an account is permanent. It erases your sessions and push
-          devices, profile and photo, friendships, invitations, blocks,
-          recommendations, watch statuses, reviews, top 10, reactions,
+          devices, terms agreement, profile and photo, friendships, invitations,
+          blocks, recommendations, watch statuses, reviews, top 10, reactions,
           notifications, usage records, the reports you made, and reports about
           you or what you wrote. Your posts, reviews, and comments about titles
           are removed along with their conversations, as are the conversations
@@ -285,8 +291,11 @@ export default function Privacy() {
           takes about a month.
         </p>
 
-        <h2>Children</h2>
-        <p>Screenr is not meant for children under 13.</p>
+        <h2>Adults only</h2>
+        <p>
+          Screenr is for people 18 or older. Every member confirms they&rsquo;re
+          18 or older when they agree to the Terms of Use, before using Screenr.
+        </p>
         <p>
           Where the law requires it, the iPhone app asks Apple for your age
           category when it opens and doesn&rsquo;t let you in unless it shows

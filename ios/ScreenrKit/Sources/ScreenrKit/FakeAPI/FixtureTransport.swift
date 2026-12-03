@@ -22,6 +22,16 @@ public struct FixtureScenario: Hashable, Sendable {
     case pending
   }
 
+  // Whether the viewer has agreed to the current terms of use.
+  public enum Terms: String, Hashable, Sendable {
+    case agreed
+    // Like a member who hasn't agreed on the server, the viewer gets
+    // `errors/terms-required` from every action but those that
+    // `rules/before-terms` lists, such as agreeing, until an agreement
+    // request succeeds. Their profile's state applies after that.
+    case pending
+  }
+
   // The member whose fixtures answer first, such as `alice`, the usual
   // viewer, `nora`, who has no friends or activity, or `pat`, who has not
   // finished setup.
@@ -30,6 +40,7 @@ public struct FixtureScenario: Hashable, Sendable {
   // always succeeds.
   public var session: Session
   public var profile: Profile
+  public var terms: Terms
   // Fixtures that answer their action, and for `screen` their path, before
   // any other, such as `screen/feed/empty` or `actions/setup/username-taken`.
   public var overrides: [String]
@@ -88,6 +99,7 @@ public struct FixtureScenario: Hashable, Sendable {
     viewer: String = "alice",
     session: Session = .signedIn,
     profile: Profile = .complete,
+    terms: Terms = .agreed,
     overrides: [String] = [],
     failure: String? = nil,
     requestLog: URL? = nil,
@@ -103,6 +115,7 @@ public struct FixtureScenario: Hashable, Sendable {
     self.viewer = viewer
     self.session = session
     self.profile = profile
+    self.terms = terms
     self.overrides = overrides
     self.failure = failure
     self.requestLog = requestLog
@@ -195,8 +208,9 @@ final class FixtureAnswers: Sendable {
   }
 }
 
-// Whether a viewer who started without a profile has set one up.
-final class FixtureSetup: Sendable {
+// Whether the viewer has taken a step they started without, such as setting
+// up a profile or agreeing to the terms.
+final class FixtureStep: Sendable {
   private let done = Mutex(false)
 
   var isDone: Bool { done.withLock { $0 } }
@@ -217,6 +231,9 @@ final class FixtureSetup: Sendable {
 // - `/api/screenr` requests without a bearer token, or with
 //   `FixtureTransport.expiredToken`, get `errors/signed-out`.
 // - Once the scenario's update signal exists, its updates answer first.
+// - A viewer who hasn't agreed to the terms gets `errors/terms-required`
+//   from every action but those that `rules/before-terms` lists, as the
+//   server does, until an agreement request succeeds.
 // - A viewer whose profile is pending gets `errors/incomplete-profile` from
 //   every action but those that `rules/before-profile` lists, as the server
 //   does, until a setup request succeeds.
@@ -248,14 +265,18 @@ public struct FixtureTransport: HTTPTransport {
   public static let expiredToken = "fixture-expired-session"
 
   private let fixtures: [Fixture]
-  // The actions a member without a profile can use, which the server's tests
-  // record from its action table in `rules/before-profile`.
+  // The actions a member without a profile, or without the terms agreement,
+  // can use, which the server's tests record from its action table in
+  // `rules/before-profile` and `rules/before-terms`.
   private let beforeProfile: Set<String>
+  private let beforeTerms: Set<String>
   private let scenario: FixtureScenario
   private let log: FixtureRequestLog?
   private let answers = FixtureAnswers()
   // Set while the viewer's profile is pending.
-  private let setup: FixtureSetup?
+  private let setup: FixtureStep?
+  // Set while the viewer's agreement to the terms is pending.
+  private let agreement: FixtureStep?
 
   // The feedback form's sender, which writes each report to the request log.
   public var feedback: any FeedbackSender {
@@ -271,13 +292,15 @@ public struct FixtureTransport: HTTPTransport {
   ) throws {
     fixtures = try Fixture.all(in: directory)
     beforeProfile = try FixtureRule(named: "before-profile", in: directory).actions
+    beforeTerms = try FixtureRule(named: "before-terms", in: directory).actions
     self.scenario = scenario
     if let file = scenario.requestLog {
       log = try FixtureRequestLog(file: file, host: host)
     } else {
       log = nil
     }
-    setup = scenario.profile == .pending ? FixtureSetup() : nil
+    setup = scenario.profile == .pending ? FixtureStep() : nil
+    agreement = scenario.terms == .pending ? FixtureStep() : nil
     if !scenario.updates.isEmpty, scenario.updateSignal == nil {
       throw FixtureError("Fixture updates need a signal file")
     }
@@ -334,6 +357,11 @@ public struct FixtureTransport: HTTPTransport {
       return try reply(url: url, fixture: signedOut, requestID: requestID)
     }
     let action = String(path.dropFirst("/api/screenr/".count))
+    if let agreement, !agreement.isDone, !beforeTerms.contains(action),
+      let refusal = fixture(named: "errors/terms-required")
+    {
+      return try reply(url: url, fixture: refusal, requestID: requestID)
+    }
     if let setup, !setup.isDone, !beforeProfile.contains(action),
       let incomplete = fixture(named: "errors/incomplete-profile")
     {
@@ -354,7 +382,10 @@ public struct FixtureTransport: HTTPTransport {
     {
       return try reply(url: url, status: 304, etag: etag, requestID: requestID)
     }
-    if action == "setup", (200..<300).contains(fixture.response.status) { setup?.complete() }
+    if (200..<300).contains(fixture.response.status) {
+      if action == "agree-terms" { agreement?.complete() }
+      if action == "setup" { setup?.complete() }
+    }
     if action == "screen", let pathname = Self.pathname(incoming.query["path"]) {
       answers.record(fixture.name, for: pathname)
     }

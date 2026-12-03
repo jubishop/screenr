@@ -1,10 +1,15 @@
 import { bearerRequest, requestSession } from "../../../../server/auth";
 import { findAction } from "../../../../server/actions";
-import { apiRoute, requestClient } from "../../../../server/api-route";
+import {
+  apiRoute,
+  asksForTerms,
+  requestClient,
+} from "../../../../server/api-route";
 import { AppError } from "../../../../server/db";
 import { logFailure } from "../../../../server/log";
 import { member } from "../../../../server/profiles";
 import { readVersion } from "../../../../server/screens";
+import { requireAgreement } from "../../../../server/terms";
 import {
   changeMark,
   rememberedVersion,
@@ -85,7 +90,9 @@ async function handle(
       headers: request.headers,
     };
     const client = requestClient(request.headers);
+    const terms = asksForTerms(request.headers);
     if (action && !action.profile) {
+      if (action.terms && terms) await requireAgreement(context.userId);
       if (action.method === "GET") {
         const query = new URL(request.url).searchParams;
         return json((await action.respond(query, context)) ?? { ok: true });
@@ -104,7 +111,7 @@ async function handle(
         ? action.remembers?.(query, context.userId)
         : undefined;
     const remembered = key && { key, mark: await changeMark() };
-    const user = await member(context.userId);
+    const user = await member(context.userId, terms);
     if (!action) throw new AppError("Action not found.", 404);
     // A visit records the day before the read, so an unchanged screen's 304
     // records it too.
@@ -131,7 +138,10 @@ async function handle(
     return json(result ?? { ok: true });
   } catch (error) {
     if (error instanceof AppError)
-      return json({ error: error.message }, error.status);
+      return json(
+        { error: error.message, ...(error.code && { code: error.code }) },
+        error.status,
+      );
     // The path segment is client input; only a known action is named.
     logFailure(
       "request failed",
