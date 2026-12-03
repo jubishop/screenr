@@ -315,7 +315,7 @@ invite do not queue email.
 
 Screenr applies the
 [login-code limits](product-brief.md#sign-in-methods--2026-09-05) over rolling
-windows: 3 requests per address in 15 minutes, 10 per address in a day, and 40
+windows: 3 requests per address in 15 minutes, 5 per address in a day, and 40
 code emails across Screenr in a day. The per-address limits count every
 request, including those that send nothing, so a limited response does not
 reveal membership. Requests that send nothing do not use the Screenr-wide
@@ -327,8 +327,8 @@ who alone can have codes sent to new addresses, cannot use up members' codes
 
 | Budget | Code emails a day | Draws on it |
 | --- | --- | --- |
-| Members | 30 | A code sent to a member, who has finished setup |
-| New addresses | 10 | A code sent to any other address: one with no account, which gets a code only with a valid invitation, or one whose account has not finished setup |
+| Members | 30 | A code sent to a member, who has finished setup and is not suspended |
+| New addresses | 10 | A code sent to any other address: one with no account, which gets a code only with a valid invitation, one whose account has not finished setup, or a [suspended](data-and-access.md#member-suspension) member's |
 | Each IP | 3 of the new addresses' 10 | A code to a new address, counted for the client IP that requested it |
 
 - **Members' budget used up:** every code request is refused with the limit
@@ -348,8 +348,9 @@ larger Resend plan only means raising them. Each request the members' or the
 new addresses' budget refuses is [logged](deployment.md#failure-logs) as
 `code email cap reached` with its `budget`, since a used-up budget blocks
 email-code sign-in for every member or for everyone joining. A used-up IP
-budget is not logged. Someone who knows three members' addresses can still
-use up the members' budget with 10 requests for each.
+budget is not logged. Because each address accepts 5 codes a day, using up
+the members' budget takes requests for six members' addresses
+([issue #608](https://github.com/jubishop/screenr/issues/608)).
 
 Better Auth separately
 allows 3 code requests per IP each minute and five attempts per code. A limited request leaves the last delivered code

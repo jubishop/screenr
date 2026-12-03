@@ -46,7 +46,10 @@ the clipped-text check finished in under a second
 ([#571](https://github.com/jubishop/screenr/issues/571)). That Simulator's
 `testmanagerd` then kept using about 450% CPU after the test ended, until
 the Simulator shut down, and the Mac's load average rose past 200 while it
-ran. `performScreenrAudit()` now runs contrast before clipped text. If an
+ran. `performScreenrAudit()` now runs contrast before clipped text. That order
+did not cure every page: a profile page with one more button still hung in
+contrast, so one test skips that check until
+[#630](https://github.com/jubishop/screenr/issues/630) finds the cause. If an
 audit times out, check that Simulator's `testmanagerd` and shut the
 Simulator down if it is still busy, rather than rerunning beside it.
 
@@ -68,6 +71,16 @@ push from a scratch repository with its own `core.hooksPath`, as
 `tests/test_pre_push.py` does. Never repoint `core.hooksPath` from a
 worktree: worktrees share the clone's configuration, so it would change the
 hooks of every agent's pushes.
+
+`bin/doctor` and `bin/setup` accept this path in every checkout, and
+`bin/setup` leaves it unchanged
+([#580](https://github.com/jubishop/screenr/issues/580)). If `bin/doctor`
+says the primary checkout's `bin/hooks` differs from the worktree's for an
+event, fast-forward the primary checkout to `main` or merge `origin/main`
+into the worktree, whichever is behind. A worktree whose branch predates
+Project Starter 3.9.4 still reports "Bundled hooks are not active" there, and
+its `bin/setup` advises `knowledge.hooks external`, a clone-wide change:
+merge `origin/main` into it instead of following either.
 
 ## Shared processes and files
 
@@ -112,11 +125,12 @@ hooks of every agent's pushes.
 ## Waiting on CI
 
 Agents that left CI waiting to background monitors and ended their turn often
-stopped before merging. Wait in the foreground with
+stopped before merging. Wait in the foreground, as `~/AGENTS.md`'s waiting
+rule says, with `~/.agents/scripts/github/wait-results` or
 `gh pr checks <pr> --watch`. Remote CI is the Linux split workflow in
 `.github/workflows/check.yml`: `static`, `app`, `browser`, and `release`,
-with the `check` job as their one result. A normal run takes about
-three minutes ([CI jobs](../docs/development-workflow.md#ci-jobs)). There is
+with the `check` job as their one result. A normal run takes three to
+five minutes ([CI jobs](../docs/development-workflow.md#ci-jobs)). There is
 no iOS CI
 ([decision](../docs/ios-app.md#local-ios-checks-instead-of-ios-ci--2026-10-14)).
 

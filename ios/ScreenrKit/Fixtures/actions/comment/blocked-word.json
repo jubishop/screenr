@@ -1,0 +1,20 @@
+{
+  "description": "A comment with a blocked word, which the server refuses in its own words.",
+  "viewer": "alice",
+  "request": {
+    "method": "POST",
+    "action": "comment",
+    "path": "/api/screenr/comment",
+    "body": {
+      "conversation": "0601645c-005d-450f-8b22-ae05a508119d",
+      "body": "Skip the hand job scene in episode two.",
+      "spoiler": false
+    }
+  },
+  "response": {
+    "status": 400,
+    "body": {
+      "error": "Reply contains a word Screenr doesn’t allow."
+    }
+  }
+}

@@ -43,15 +43,16 @@ test flow, and [Testing Screenr](docs/testing.md) for the automated suites.
   add titles, and the profile's edit mode reorders and removes them. Top 10
   picks weigh more in suggestions and Friends recommend, and friends' ranks
   appear beside their names.
-- **Watch statuses:** A title page's status menu sets one current status:
-  Want to watch, Watching, Caught up (TV only), Finished, or Stopped watching,
-  with an optional last-finished date. Watching through Stopped watching share
-  one feed entry per person and title that updates as the status changes.
-  Recommend can go with any status except Want to watch.
-- **Reviews:** A title page's Rate or review button saves one review per
-  title: a rating from 1 to 5 stars, written text, or both, with an optional
-  spoiler flag. The review is a feed entry with replies and reactions; edits
-  update it in place with an Edited label, and removal asks first.
+- **Watch statuses:** A status menu on a title page or a full feed entry sets
+  one current status: Want to watch, Watching, Caught up (TV only), Finished,
+  or Stopped watching, with an optional last-finished date. Watching through
+  Stopped watching share one feed entry per person and title that updates as
+  the status changes. Recommend can go with any status except Want to watch.
+- **Reviews:** Rate or review on a title page or a full feed entry saves one
+  review per title: a rating from 1 to 5 stars, written text, or both, with an
+  optional spoiler flag. The review is a feed entry with replies and
+  reactions; edits update it in place with an Edited label, and removal asks
+  first.
 - **Feeds and conversations:** Members recommend titles or add them to Want to
   watch, which are mutually exclusive, and post standalone comments on title
   pages, where TV comments can name a season or episode. Posts started from
@@ -118,7 +119,8 @@ background reads and member actions go to the handler in
 `src/app/api/screenr/`, which serves the actions declared in
 `src/server/actions.ts`. `src/app/api/photos/` serves profile photos, and
 `src/app/(member)/reports/` with `src/app/api/reports/` is the owner's
-[review page](docs/data-and-access.md#content-reports). The page, the
+[review page](docs/data-and-access.md#content-reports), which also
+[suspends members](docs/data-and-access.md#member-suspension). The page, the
 screen loader, and the browser shell all read paths through
 `src/member-routes.ts`, which names each screen and the query parameters it
 keeps. Sign-in accepts only these paths as
@@ -149,22 +151,17 @@ Run once after cloning:
 ./bin/setup
 ```
 
-Setup requires Git, Python 3.9 or later, and the latest Node.js LTS release.
-QMD supplies optional local Markdown search. Direnv is optional for
-application environment settings; search does not need shell-wide exports.
-Missing optional tools produce notices.
+Setup requires Git, Python 3, QMD, and the latest Node.js LTS release, plus
+direnv for the project's `.envrc`; search does not need shell-wide exports.
+See [required tools](docs/foundation/knowledge-search.md#required-tools).
 
 Setup activates the tracked Git hooks without displacing another hook manager,
-prepares local caches, and builds the QMD index when QMD is available. It then
+prepares local caches, and builds the QMD index. It then
 installs the npm packages and Playwright's Chromium through
 `bin/setup-application`, which Git also runs in each new worktree. Run
 `bin/doctor` to inspect setup and search freshness.
 [Knowledge search](docs/foundation/knowledge-search.md) covers worktree
 commands, existing hook managers, and search recovery.
-
-Home-memory search is optional and uses a local Git setting. Follow the
-[search configuration instructions](docs/foundation/knowledge-search.md#optional-home-memory)
-to include your own notes.
 
 ## Repository checks
 

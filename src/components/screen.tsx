@@ -6,7 +6,7 @@ import {
 } from "./pending-navigation";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ActionResult, WriteAction } from "../server/actions";
+import type { ActionInput, ActionResult, WriteAction } from "../server/actions";
 import type { ScreenData } from "../server/screens";
 import type { Person, SaveSurface, TopTenChange, WatchStatus } from "../shared";
 import {
@@ -264,7 +264,7 @@ export function Screen({
   // A failed write rejects, so its caller shows the error beside the control.
   async function mutate<Name extends WriteAction>(
     action: Name,
-    body: unknown,
+    body: ActionInput<Name>,
   ): Promise<ActionResult<Name>> {
     pending.current?.abort();
     setBusy(true);
@@ -378,7 +378,12 @@ export function Screen({
     change: TopTenChange,
     options?: { replace?: string; rank?: number },
   ) {
-    return mutate("top-ten", { title, change, ...options });
+    return mutate("top-ten", {
+      title,
+      change,
+      replace: options?.replace,
+      rank: options?.rank,
+    });
   }
   const shell = (
     <div className="app-shell">
@@ -476,7 +481,8 @@ export function Screen({
             </button>
           </div>
         )}
-        {/* Keep draft-owning views mounted while failed reads clear their data. */}
+        {/* Keep views mounted while failed reads clear their data, so their
+            drafts and filters survive. */}
         {route.kind === "feed" && (
           <StartConversation
             title={null}
@@ -522,11 +528,18 @@ export function Screen({
             relationship={relationship}
           />
         )}
-        {data?.kind === "watch-together" && route.kind === "watch-together" && (
-          <WatchTogether data={data} route={route} />
+        {route.kind === "watch-together" && (
+          <WatchTogether
+            data={data?.kind === "watch-together" ? data : null}
+            route={route}
+          />
         )}
-        {data?.kind === "want-to-watch" && route.kind === "want-to-watch" && (
-          <WantToWatch data={data} user={user} route={route} />
+        {route.kind === "want-to-watch" && (
+          <WantToWatch
+            data={data?.kind === "want-to-watch" ? data : null}
+            user={user}
+            route={route}
+          />
         )}
         {route.kind === "profile" && (
           <ProfileView
@@ -552,6 +565,8 @@ export function Screen({
             user={user}
             refresh={refresh}
             activity={activity}
+            watchStatus={watchStatus}
+            finishedDate={finishedDate}
             busy={busy}
             target={data && "target" in data ? data.target : null}
             targetUnavailable={

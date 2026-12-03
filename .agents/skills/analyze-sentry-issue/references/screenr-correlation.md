@@ -1,8 +1,6 @@
 # Screenr Sentry correlation
 
-Load only the sections relevant to the issue being diagnosed. Keep every
-output in the invocation's working directory, and never copy what it shows
-into GitHub; see the skill's privacy rules.
+Load only the sections relevant to the issue being diagnosed.
 
 ## Builds and known fixes
 
@@ -18,11 +16,8 @@ into GitHub; see the skill's privacy rules.
   `deploy` job logs of the `check` runs on `main` before it: the job also
   succeeds when it skips a deployment.
 
-Search memory, docs, and closed GitHub issues for matching failures and
-concrete fix commits. Use
-`git merge-base --is-ancestor <fix-commit> <build-commit>` to determine whether
-the failing build contains a suspected fix. A recurrence in a containing build
-means the fix is incomplete.
+Test whether a build contains a suspected fix with
+`git merge-base --is-ancestor <fix-commit> <build-commit>`.
 
 ## Request IDs across the app and the server
 
@@ -75,11 +70,11 @@ python3 -I .agents/scripts/sentry-cli/fetch_server_journal.py \
   --request-id <id> --out <dir>/journal-<event-id>.txt
 ```
 
-Take the host from the owner's home instructions; public files keep the
-placeholder. Use a window of 10 minutes on either side of the event, or the
-whole hour before a folded report. The summary counts failure lines by
-`event`, and those of the request; read the output file for the surrounding
-lines, such as Next's `⨯` line or Better Auth's own line beside a failure. The
+Take the host from the owner's home instructions. Use a window of 10 minutes
+on either side of the event, or the whole hour before a folded report. The
+summary counts failure lines by `event`, and those of the request; read the
+output file for the surrounding lines, such as Next's `⨯` line or Better
+Auth's own line beside a failure. The
 [failure logs](../../../../docs/deployment.md#failure-logs) describe each
 event and its fields. A window that starts before the journal's oldest kept
 line has lost its earlier lines: report that the journal no longer reaches
@@ -97,9 +92,10 @@ the times of the checks, and close it as the skill's Step 6 says.
 ## Attachments
 
 Screenr's error events normally carry no attachments, since screenshots and
-the view hierarchy are off; feedback carries the log tails. When an event
-does list attachments, list them with `download_event_attachments.sh` before
-downloading any, and download only those that can affect the diagnosis, each
-selection into a fresh, nonexistent directory. The helper leaves an
+the view hierarchy are off; feedback carries the log tails, and MetricKit
+events iOS's raw diagnostic. When an event does list attachments, list them
+with `download_event_attachments.sh` before downloading any, and download
+only those that can affect the diagnosis, each selection into a fresh,
+nonexistent directory. The helper leaves an
 `.incomplete` marker after a failed or interrupted download; analyze only a
 destination without one.

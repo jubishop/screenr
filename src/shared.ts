@@ -5,10 +5,11 @@ export type Person = {
   // The profile photo's version for its avatar URL, or null for the initial.
   photo: string | null;
 };
+// A movie or show. `id` is `<kind>:<TMDB ID>`, so clients get no separate
+// TMDB number; the server keeps one in the stored row.
 export type Title = {
   id: string;
   kind: "movie" | "tv";
-  tmdb_id: number;
   name: string;
   overview: string;
   poster_path: string | null;
@@ -29,6 +30,12 @@ export const topTenChanges = ["add", "remove", "up", "down", "move"] as const;
 export type TopTenChange = (typeof topTenChanges)[number];
 export const codeLimitMessage =
   "Too many codes requested. Try again later, or continue with Google.";
+// Every sign-in method refuses a suspended member with this message and
+// code (docs/data-and-access.md#member-suspension). A refused web Google
+// sign-in returns to the sign-in page with the code as `error`.
+export const suspendedMessage =
+  "Your Screenr account is suspended. To ask about it, email screenr@jubishop.com.";
+export const suspendedCode = "ACCOUNT_SUSPENDED";
 export const watchCategories = [
   "flatrate",
   "free",
@@ -172,6 +179,12 @@ export const progressStatuses = [
 ] as const;
 export type ProgressStatus = (typeof progressStatuses)[number];
 export type WatchStatus = "want_to_watch" | ProgressStatus;
+// A member's current review of a title: a whole-star rating, text, or both.
+export type ViewerReview = {
+  rating: number | null;
+  body: string | null;
+  spoiler: boolean;
+};
 export type ReactionSummary = {
   kind: ReactionKind;
   count: number;
@@ -214,6 +227,11 @@ export type Conversation = {
   viewer_status: WatchStatus | null;
   // The entry's title's rank in the reader's own top 10.
   viewer_top_ten_rank: number | null;
+  // The reader's own stored last-finished date (YYYY-MM-DD) and current
+  // review for the entry's title, which its status menu and review editor
+  // start from.
+  viewer_finished_on: string | null;
+  viewer_review: ViewerReview | null;
   username: string;
   display_name: string;
   photo: string | null;

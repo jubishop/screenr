@@ -11,13 +11,12 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"MmPgMpgj_0A7WuDZuu7BauQ8L2mLK8koUZfJXbXRsS4\"",
+    "etag": "W/\"pMEvZyfno1N-xS0RbXfedhl0tew7CtIix_T_6wqIVqA\"",
     "body": {
       "kind": "title",
       "title": {
         "id": "movie:102",
         "kind": "movie",
-        "tmdb_id": 102,
         "name": "Paper Lanterns",
         "overview": "A festival of lights brings a scattered family home.",
         "poster_path": "/paper-lanterns.jpg",
@@ -126,6 +125,12 @@
           "viewer_recommended": true,
           "viewer_status": "finished",
           "viewer_top_ten_rank": 2,
+          "viewer_finished_on": "2026-09-20",
+          "viewer_review": {
+            "body": "Lovely score, slow middle.",
+            "rating": 3,
+            "spoiler": false
+          },
           "visible_activity": "2026-10-13T12:00:00.000Z",
           "comments": [],
           "reactions": [

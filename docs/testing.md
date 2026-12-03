@@ -52,12 +52,13 @@ With the latest Node LTS release selected, run one suite by its filename:
 
 ```sh
 npx tsx scripts/test-database.ts
-npx tsx --import ./tests/app/failure-guard.ts --test tests/app/reactions.test.ts
+npx tsx --import ./tests/app/failure-guard.ts --import ./tests/app/exit-guard.ts --test --test-timeout=210000 tests/app/reactions.test.ts
 npm run test:browser -- tests/browser/reactions.spec.ts
 ```
 
-The `--import` loads the [failure line](#failure-lines) guard, as `npm test`
-does.
+The `--import` options load the [failure line](#failure-lines) and
+[exit](#hung-tests-and-open-files) guards, and `--test-timeout` sets the
+[test timeout](#hung-tests-and-open-files), as `npm test` does.
 
 `npm test` discovers all application `*.test.ts` files and keeps file
 execution serial; `npm run test:browser` discovers all browser `*.spec.ts`
@@ -256,7 +257,9 @@ import these helpers instead of defining their own copies.
   title, or row that depends on one reaches the next test or file, and each
   test inserts the titles it names. The reset first
   waits for the pool to go idle, so a query that an earlier test left running
-  cannot deadlock with it; after 10 seconds it fails the test instead. A
+  cannot deadlock with it. Only a hang ends that wait: after the shared hang
+  bound in `tests/app/process-waits.ts` it fails the test, and later resets
+  fail at once while the pool stays busy. A
   suite that resets other tables imports `db` and registers its own hooks
   instead. Node isolates files in separate processes; keep
   `--test-concurrency=1` when running them together against one database.
@@ -333,7 +336,9 @@ stand-in for Google's signing keys. The pushes come from the worker's
 delivery, against a stand-in for APNs. The test compares each response with
 its file under `ios/ScreenrKit/Fixtures/`. It runs in `npm test`, so `bin/check --full` and
 CI fail when a response no longer matches its fixture, when a case has no
-file, or when a file has no case. The failure shows the changed fields.
+file, or when a file has no case. The failure shows the changed fields. Each
+action case's request may name only the fields that its action
+[declares](data-and-access.md#api-actions).
 
 On the Swift side, ScreenrKit's `FixtureDecodingTests` decode every file as
 the model its action returns, and `RequestTests` check that ScreenrKit
@@ -733,18 +738,29 @@ recipients. A full run checks:
   `movie:987690`.
 - Circle and profile feed cards and the title header switch the viewer
   between Want to watch and Recommend. Selecting either clears the other;
-  selecting the active action clears it. The inline Recommend action follows
-  Want to watch on other people's entries. Both controls show the viewer's
+  selecting the active action clears it. Both controls show the viewer's
   current state, including after reload. Clearing the last
   activity flag hides an empty card, while visible comments keep its thread
   listed. Restoring either action reuses its original entry and replies.
 - The title page's status menu sets, dates, and clears statuses by pointer
   and keyboard, lists Caught up only for TV shows, and stays on screen at
   phone and desktop widths. A friend sees one progress entry, saves its title
-  with one tap, and then sees their own status as a link. Clearing keeps an
-  entry with replies, marked as removed. The status button shows its menu
-  chevron after the label, with and without a status, at phone and desktop
-  widths, and flips it while open.
+  from the entry's status menu, and then sees their own status on its icon.
+  Clearing keeps an entry with replies, marked as removed. The status button
+  shows its menu chevron after the label, with and without a status, at phone
+  and desktop widths, and flips it while open.
+- Full feed entries in every feed offer Recommend, the watch status menu,
+  Rate or review, React, and Comment as icons whose names are also their
+  tooltips, with no top 10 action, on one line at 390px with the copy link
+  and Report; compact entries keep React, Comment, and Reply as icons. From
+  a feed, the status menu sets and clears every status and the
+  last-finished date, saves Want to watch with its surface, and moves focus
+  on when the reader's own entry leaves. Its panel stays between a phone's
+  header and bar, opening upward low on the screen and scrolling into view
+  when there is no room above. The review editor saves, edits, and
+  removes a review, a failed read keeps its Remove question, and removing it
+  from the reader's own review entry moves focus on too
+  (`tests/browser/feed-entry-actions.spec.ts`).
 - The title page's review form rates by pointer and keyboard, saves text, and
   fits phone and desktop widths. A failed save keeps the draft. A friend reads
   the review in the friends, profile, and title feeds, replies, and reacts, and
@@ -922,10 +938,11 @@ certificate and a fixture upstream that sends the app's security headers from
 `next.config.ts` and `src/proxy.ts`. It verifies the `screenr.club` site,
 client IP forwarding, that each security header reaches the client exactly
 once, and old invitation/title redirects with their paths and queries intact.
-Run it alone with `node --import tsx --test tests/app/proxy.test.ts`. It does not verify public DNS,
-Cloudflare certificates, or real provider configuration. Locally it uses any
-installed Caddy. In CI it also requires `caddy version` to report the release
-pinned to match production; see [CI Caddy](development-workflow.md#ci-caddy).
+Run it alone as [one suite](#running-one-suite) shows. It does not verify
+public DNS, Cloudflare certificates, or real provider configuration. Locally it
+uses any installed Caddy. In CI it also requires `caddy version` to report the
+release pinned to match production; see
+[CI Caddy](development-workflow.md#ci-caddy).
 The browser test writes mobile and desktop screenshots to `.cache/` and
 keeps failure traces in `test-results/`.
 
@@ -1118,3 +1135,58 @@ each line where it is caused is enough.
 
 **Rejected alternatives:** having the guard flag every `console.log` JSON
 record or every proxy line.
+
+## Hung tests and open files
+
+`npm test` and `npm run test:coverage` give every application test and hook
+node:test's `--test-timeout` of `testTimeout` from
+`tests/app/process-waits.ts`: 210 seconds, 30 above the shared `hang` bound
+that [process test waits](../memory/process-test-waits.md) describes. A wait
+bounded by `hang` fails first, with its own message, so the timeout ends only
+a test that awaits something with no bound, such as a pool event that never
+comes. node:test reports that test by name as it fails, with
+`test timed out after 210000ms` in the run's summary.
+
+Both commands also load `tests/app/exit-guard.ts` into every test file's
+process. node:test ends a file only once nothing holds its process open, so
+a timer, server, socket, or worker loop that a test left running kept the
+file, and the run, open with nothing failed. Once a file's tests finish, the
+guard ends a process that still runs:
+
+- If every test passed, it waits `hang`, then fails the file and lists what
+  held it open, as `process.getActiveResourcesInfo()` names it, such as
+  `Timeout` or `TCPSocketWrap`.
+- If a test failed, it ends the file as soon as the file's after hooks
+  finish, as `--test-force-exit` would. A test that times out never runs the
+  rest of its body, its `finally` included, so what it started still runs.
+
+The `hang` bound counts from the end of the file's last test, so it also
+ends a file whose root `after` hooks hang. When one of those hooks fails,
+node:test skips the rest, and the bound ends that file too.
+`tests/app/exit-guard.test.ts` covers each case.
+
+In CI, an app job takes under 4 minutes, setup included, so a hung test
+fails, naming itself, within the job's 8-minute limit, as
+`tests/app/process-waits.test.ts` checks. Later waits on what the hung test
+still holds, such as the next table reset's wait for the pool or a root
+`after` hook's `db.end()` waiting for a client the test never released, can
+each add up to `hang`, which can outlast the job. The log names the test
+before then, and a local run finishes with the whole summary.
+
+**Decision — 2026-11-10:** fail a file that its passing tests leave open,
+after `hang`, rather than end every file at once with `--test-force-exit`,
+and end a file at once only after one of its tests failed. Settled by the
+agent as routine in [#647](https://github.com/jubishop/screenr/issues/647);
+the user may override it.
+
+**Why:** `--test-force-exit` would also end a passing file that leaks a
+timer, server, or worker loop, which hides the leak. A file whose test failed
+already fails, and its test may have left a wait running that never ends;
+waiting `hang` for it after a test timeout would make one hang outlast the
+app job. Before [#637](https://github.com/jubishop/screenr/issues/637), a
+failed wait in `tests/app/failure-logs.test.ts` left its worker loop running,
+and the file ran until it was killed.
+
+**Tradeoff:** a file whose test failed ends without waiting for what its
+tests left closing, and without naming what held it open, so a leak in a
+failing file shows only once its tests pass.

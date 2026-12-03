@@ -51,6 +51,8 @@ const { createAuth } = await import("../../src/server/auth");
 const { completeSignup } = await import("../../src/server/invitations");
 const { uploadPhoto } = await import("../../src/server/photos");
 const { seal } = await import("../../src/server/sealing");
+const { transaction } = await import("../../src/server/db");
+const { suspend } = await import("../../src/server/suspensions");
 
 type Query = Record<string, string | string[]>;
 type Body = Record<string, unknown>;
@@ -1039,6 +1041,13 @@ const actions: Record<Exclude<ActionName, "screen">, Record<string, Case>> = {
       { name: "Alice Park", username: "alicep" },
       "Changing the display name and username returns the profile.",
     ),
+    "blocked-word": write(
+      "profile",
+      "alice",
+      { name: "Alice Park", username: "alice_gangbang" },
+      "A username with a blocked word, which the server refuses in its own words.",
+      400,
+    ),
   },
   photo: {
     upload: {
@@ -1236,6 +1245,13 @@ const actions: Record<Exclude<ActionName, "screen">, Record<string, Case>> = {
       { body: "Movie night at my place on Friday?", spoiler: false },
       "Posting without a title returns the entry.",
     ),
+    "blocked-word": write(
+      "discussion-post",
+      "alice",
+      { body: "Skip the hand job scene in episode two.", spoiler: false },
+      "A post with a blocked word, which the server refuses in its own words.",
+      400,
+    ),
   },
   comment: {
     reply: write(
@@ -1248,6 +1264,17 @@ const actions: Record<Exclude<ActionName, "screen">, Record<string, Case>> = {
         replyTo: world.ids.benAnswer,
       }),
       "Replying to a reply returns the new reply's ID.",
+    ),
+    "blocked-word": write(
+      "comment",
+      "alice",
+      (world) => ({
+        conversation: world.ids.benNight,
+        body: "Skip the hand job scene in episode two.",
+        spoiler: false,
+      }),
+      "A comment with a blocked word, which the server refuses in its own words.",
+      400,
     ),
   },
   "remove-comment": {
@@ -1450,6 +1477,10 @@ type AuthCase = {
 };
 type Google = ReturnType<typeof fakeGoogle>;
 const signInCode = { email: "alice@example.test", type: "sign-in" };
+// The owner suspends Alice, which ends her sessions
+// (docs/data-and-access.md#member-suspension). Each case restores them.
+const suspendAlice = () =>
+  transaction((client) => suspend(client, world.users.alice));
 const requestCodes = async (post: AuthPost, emails: string[], ip?: number) => {
   for (const [index, email] of emails.entries())
     assert.equal(
@@ -1542,6 +1573,16 @@ const authPosts: Record<string, Record<string, AuthCase>> = {
           );
       },
     },
+    suspended: {
+      description:
+        "The right code for a member the owner suspended, which is refused with Screenr's message, as every sign-in method is.",
+      status: 403,
+      body: (codes) => ({ email: "alice@example.test", otp: codes.at(-1)! }),
+      before: async (post) => {
+        await requestCodes(post, [signInCode.email]);
+        await suspendAlice();
+      },
+    },
   },
   "sign-in/social": {
     google: {
@@ -1556,6 +1597,13 @@ const authPosts: Record<string, Record<string, AuthCase>> = {
       status: 401,
       body: (_, google) => googleToken(google, { aud: "other-client" }),
       printed: ["WARN [Better Auth]: Invalid id token"],
+    },
+    suspended: {
+      description:
+        "A Google or Apple sign-in for a member the owner suspended, which is refused with Screenr's message, as every sign-in method is.",
+      status: 403,
+      body: (_, google) => googleToken(google),
+      before: () => suspendAlice(),
     },
   },
   "link-social": {
@@ -1875,7 +1923,15 @@ const cases: [string, Case][] = [
         request: async (world) => {
           const request = await item.request(world);
           assert.equal(request.action, action);
-          assert.ok(findAction(action, item.method));
+          const declared = findAction(action, item.method);
+          assert.ok(declared);
+          // The app names only the fields that the action declares, as the
+          // web's type check requires of the web.
+          const fields = declared.fields.map((field) =>
+            field.replace(/\?$/, ""),
+          );
+          for (const name of Object.keys(request.query ?? request.body ?? {}))
+            assert.ok(fields.includes(name), `${action} reads no ${name}`);
           return request;
         },
       },

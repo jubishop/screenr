@@ -75,9 +75,10 @@ QMD search.
 
 Link every active page from the index below or a linked README index.
 
-A weekly [memory audit](../docs/development-workflow.md#scheduled-memory-audit)
-checks every active page against the code and GitHub, and commits validated
-updates and archives to `main`. When it archives a page, it removes that
+Home's nightly guidance review, the
+[memory audit](../docs/development-workflow.md#scheduled-memory-audit),
+checks active pages against the code and GitHub when they come due, and
+updates and archives stale ones. When it archives a page, it removes that
 page's entry from the index below, so keep each entry one list item that
 links its page.
 
@@ -101,9 +102,11 @@ to ordinary memory pages. Create these records only when a review needs them.
   element, not its text or draft, before another page that must show it
   loads.
 - [Process test waits](process-test-waits.md): wait for a started process's
-  ready line or exit, and for a page's poll in browser expects, with a bound
-  only a hang reaches, since test-database drops and load from parallel
-  checks stalled them for many seconds.
+  ready line or exit, for a page's poll in browser expects, and for the
+  database and a test's own work, with a bound only a hang reaches, and
+  check production deadlines and fresh timestamps without timing them, since
+  test-database drops, checkpoints, and load from parallel checks stalled
+  them for many seconds.
 - [Parallel agent gotchas](parallel-agent-gotchas.md): cap concurrent iOS
   checks, keep hooks current in the primary checkout, avoid broad process
   kills, and register new extension App IDs through the Xcode account.

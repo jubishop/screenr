@@ -109,11 +109,21 @@ removes both directories before it builds. Each checkout keeps one copy of
 each. The commands below that reuse those directories don't check; after a
 package update, run `bin/check-ios` first or remove them.
 
+One check at a time runs in a checkout, since each replaces
+`ios/build/check/` and builds in `ios/build/`. A second check in the same
+checkout waits for the first, printing that it is waiting, and with `--reuse`
+then skips itself when the first recorded a pass for the same files; see
+[one run per checkout](../docs/development-workflow.md#ios-checks-before-a-push).
+
 At most three checks run at once on the Mac, since more load it enough to
 make accessibility audits time out. Before its first step, a check waits for
 a free machine-wide slot, printing that it is waiting, and holds it until it
 exits; see
-[slots](../docs/development-workflow.md#ios-checks-before-a-push).
+[slots](../docs/development-workflow.md#ios-checks-before-a-push). Where the
+Git config value `screenr.testHost` names a second Mac, a check of committed
+files runs there instead whenever that Mac's lane is free, and its pass is
+recorded here; see
+[iOS checks on a second Mac](../docs/development-workflow.md#ios-checks-on-a-second-mac).
 
 The check fails fast and never hangs:
 
@@ -732,7 +742,7 @@ Their behavior lives in ScreenrKit's `SignIn/` folder:
 
 | Piece | What it does |
 | --- | --- |
-| `SignInModel` | The screen's `@Observable` model. The email code takes two steps, and the second offers a new code. It shows the server's messages, such as the code limits, as the server words them. |
+| `SignInModel` | The screen's `@Observable` model. The email code takes two steps, and the second offers a new code. It shows the server's messages, such as the code limits and a [suspended member's](../docs/data-and-access.md#member-suspension) refusal, as the server words them, even while confirming the member. |
 | `PendingInvitation` | The token of the invitation link a new member opened, which every sign-in request sends as `Screenr-Invitation`. See [invitations and setup](#invitations-and-setup). |
 | `InvitationPickup` | Before a person without an invitation first signs in, asks Safari for the one an invitation link saved there before the app was installed. See [invitations and setup](#invitations-and-setup). |
 | `AppleNonce`, `AppleCredential` | Sign in with Apple's request gets the SHA-256 hex digest of a new nonce. The server gets the raw nonce, the identity token, the authorization code, and on the first sign-in the person's name. |
@@ -1506,7 +1516,7 @@ screen uses them:
 //     showOlder: { await model.showOlder() })
 //   ConversationStarter(subject: .title(id: id, kind: kind), api: api) { … }
 // The inner view keeps them in State, outside ScreenContent, and presents the
-// feed's confirmation there, so drafts, the reader's place, and an open
+// feed's prompts there, so drafts, the reader's place, and an open sheet or
 // confirmation outlive a failed read.
 init(model: ScreenModel, feed: FeedModel, starter: ConversationStarter) {
   self.model = model
@@ -1526,19 +1536,20 @@ ScreenContent(model: model) { screen in
     }
   }
 }
-.feedConfirmation(feed)
+.feedPrompts(feed)
 ```
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| `FeedList` | `Screenr/Conversation/` | The scrolling feed beneath a header: entries in visible-activity order, New activity, the permalink's scroll and highlight, "This activity is unavailable.", and the empty message. Its screen attaches the feed's confirmation dialog, `feedConfirmation(_:)`, outside `ScreenContent`. `style: .compact` drops the poster, title, Want to watch, and Recommend for title pages. Changing `headerRequests` scrolls back to the header, such as when Start a conversation opens. Its `ScrollPosition` keeps the reader's place; see Reading place below. |
+| `FeedList` | `Screenr/Conversation/` | The scrolling feed beneath a header: entries in visible-activity order, New activity, the permalink's scroll and highlight, "This activity is unavailable.", and the empty message. Its screen attaches the feed's prompts, `feedPrompts(_:)`, outside `ScreenContent`: the confirmation dialog, and the title actions' sheets and top 10 confirmation. `style: .compact` drops the poster, title, and title actions for title pages. Changing `headerRequests` scrolls back to the header, such as when Start a conversation opens. Its `ScrollPosition` keeps the reader's place; see Reading place below. It shows a composer that takes focus whole above the keyboard; see Composers and the keyboard below. |
+| `ComposerReveal` | ScreenrKit `Conversation/` | What the feed scrolls into view as a composer takes focus or the keyboard rises: the whole composer when it fits above the keyboard, its text field when only that fits, or nothing when even the field is taller, so the system's own scroll keeps the caret in view. |
 | `FeedAnchor` | ScreenrKit `Conversation/` | What the feed's scroll position names just before New activity shows: what it already names, the first entry before the reader scrolls, or nothing beneath a header that fills the screen. |
-| `EntryView`, `ThreadView`, `CommentView` | `Screenr/Conversation/` | An entry, its discussion, and one comment, following the web's `feed.tsx` and `thread.tsx`. Each entry and comment carries the accessibility identifier `entry-<id>` or `comment-<id>`. |
-| `CommentComposer`, `DiscussionComposer`, `StartConversationComposer` | `Screenr/Conversation/` | The one composer form, bound to a reply or comment target, or to a `ConversationStarter` with Season and Episode pickers on a TV title. Its field takes focus as it opens, and not again when its screen reappears; see the [keyboard deadlock](#toolchain-notes). |
+| `EntryView`, `ThreadView`, `CommentView` | `Screenr/Conversation/` | An entry, its discussion, and one comment, following the web's `feed.tsx` and `thread.tsx`. A full entry's title actions, Recommend, Watch status, and Rate or review, are [icons](../docs/interface-design.md#icon-actions-on-feed-entries--2026-11-09), as are React, Comment, Reply, Share, and Report; each keeps its action's name as its accessibility label. Each entry and comment carries the accessibility identifier `entry-<id>` or `comment-<id>`. |
+| `CommentComposer`, `DiscussionComposer`, `StartConversationComposer` | `Screenr/Conversation/` | The one composer form, bound to a reply or comment target, or to a `ConversationStarter` with Season and Episode pickers on a TV title. Its field takes focus as it opens, and not again when its screen reappears; see the [keyboard deadlock](#toolchain-notes). In a `FeedList`, it reports its focus, changes to its text and post state while focused, its IDs, and its heights through `\.composerFocus`. |
 | `ReactionControls`, `ReactionPicker`, `FeedActionStyle`, `WriteFailure` | `Screenr/Conversation/` | Reaction counts and React, which opens the seven reactions beneath its line, as on the web (a SwiftUI `Menu` label does not follow Dynamic Type); the compact actions with 44-point hit areas; and a failed write's message beneath its control. |
 | `Avatar`, `PosterImage`, `FlowLayout`, `.muted`, `.danger`, `.onAccent` | `Screenr/Shared/` | A member's photo, decoded at the avatar's size, or initial on the web's colors; a TMDB poster, or the title's initial only while no poster shows, so an audit never measures an initial beneath a poster; a row that wraps; and text colors that keep 4.5:1 contrast, which the system's secondary label and red miss at small sizes, and the system's white misses on the dark theme's lime accent. |
 | `.buttonStyle(.accent)` | `Screenr/Shared/AccentButtonStyle.swift` | The prominent accent-filled button, such as Accept, Send sign-in code, or Join Screenr, with its label in `.onAccent`. Use it in place of `.borderedProminent`. |
-| `FeedModel` | ScreenrKit `Conversation/` | `@Observable` page state: accepted activity (`layout(_:viewer:)`, `receive`, `showIncoming`, and `show(entry:in:viewer:)` for a title page's friend line), Show older (`showOlder(_:)`, through its `showOlder` closure), revealed spoilers, each discussion's preview and groups, composers and their drafts, with replies a notification's Reply did not post (`restoreReplies(from:in:viewer:)`), reactions, removals through `confirmation`, and Want to watch and Recommend with the top 10 confirmations. Every write reads the screen again through its `refresh` closure. Its `reports` is the screen's [`ReportModel`](#reports). |
+| `FeedModel` | ScreenrKit `Conversation/` | `@Observable` page state: accepted activity (`layout(_:viewer:)`, `receive`, `showIncoming`, and `show(entry:in:viewer:)` for a title page's friend line), Show older (`showOlder(_:)`, through its `showOlder` closure), revealed spoilers, each discussion's preview and groups, composers and their drafts, with replies a notification's Reply did not post (`restoreReplies(from:in:viewer:)`), reactions, removals through `confirmation`, and a full entry's title actions through `titleActions`, the title page's own `TitlePageModel`: `toggleRecommend`, `openStatus`, and `openReview` point it at the entry's title and Want to watch save surface, and `titleFailure(for:)` shows its failure beneath the entry last used. Every write reads the screen again through its `refresh` closure. Its `reports` is the screen's [`ReportModel`](#reports). |
 | `HistoryWindow`, `HistoryPage` | ScreenrKit `Conversation/` | A paged friends feed's or profile's window in its screen path (`before=now`, `since=<time>`, or `before=<time>`), and what a paged read sent besides its entries: `since` and `older`, as `screen.historyPage`. |
 | `FeedLayout`, `ThreadLayout` | ScreenrKit `Conversation/` | The web's rules as values: which entries and replies show, their order, the New activity count, the three-comment preview, Show earlier comments, and nested groups. `SharedFeedLayoutTests` runs `FeedLayout` on the [shared cases](#shared-cases) that the web's layout runs too. |
 | `ConversationStarter` | ScreenrKit `Conversation/` | Start a conversation: `.post` on the friends feed, or `.title(id:kind:)`, which loads a TV show's seasons and each chosen season's episodes. |
@@ -1560,6 +1571,32 @@ ScreenContent(model: model) { screen in
   the top, such as an open composer or a title page's details, stays put on
   its own, with new entries beneath it. `FeedTests` checks the second entry
   stays put, against `screen/feed/incoming`, which `FixtureUpdate` sends.
+- **Composers and the keyboard:** as a composer's field takes focus, the
+  system scrolls only the caret's line into view, which left the rest of
+  the field, Contains spoilers, and Post beneath the keyboard for a
+  composer low on the screen, and as the field grows it keeps only the
+  caret in view. So `FeedList` scrolls the composer with focus into view as
+  the keyboard rises or grows, read from its scroll geometry's bottom
+  inset, when a composer takes focus with the keyboard already up, and
+  when the reader's text or post changes the composer with focus, such as
+  a new line or a refusal beneath Post. A change of text size, which
+  resizes the composer too, leaves the feed's place to its scroll
+  position, so the accessibility audit's Dynamic Type check doesn't move
+  the feed. It scrolls the least that shows the composer, or its field
+  when the whole composer does not fit (`ComposerReveal`), with animations
+  disabled, since SwiftUI animating while the keyboard lays out can
+  deadlock the app (see the [keyboard deadlock](#toolchain-notes)). While
+  the feed scrolls, such as to the header or a permalink, the reveal waits
+  for it to stop; the reader's own drag cancels it. `FeedTests` checks a
+  comment opened near the bottom of the screen, its refusal against
+  `actions/comment/blocked-word`, its growing field, New activity with it
+  open, a nested reply opened while it has the keyboard, and a title
+  page's Start a conversation composer. A tap on a button beneath the
+  keyboard scrolls it into view first, so check that Post shows before
+  tapping it. `typeText` hides the keyboard's view, `inputView`, for about
+  a second, and its return scrolls the composer into view as a rising
+  keyboard does. So wait for it with `expectAboveTheKeyboard` before
+  posting; otherwise the return, not the change, reveals the refusal.
 - **Paged histories:** the friends feed and profiles read a page of their
   history at a time, as on the web
   ([paged histories](../docs/title-feed.md#paged-histories)).
@@ -1589,13 +1626,16 @@ ScreenContent(model: model) { screen in
 - **Times:** `FeedList` keeps one minute timeline, `\.feedNow`, for every
   "2h" in the list.
 - **Tests:** `ScreenrUITests/FeedQueries.swift` adds `app.entry(_:)`,
-  `app.comment(_:)`, `app.composerField(_:)`, `app.scrollTo(_:)`, and
-  `RequestLog.wrote(_:_:)`, which waits for a write's logged JSON body and a
-  read after it. `performShellAudit()` passes over what the audit cannot
-  measure in a scrolling screen: text beneath the glass bars, the floating
-  New activity control, or the keyboard, or past the screen's edges, and
-  Dynamic Type for scrolling content, which larger text moves past the
-  screen's ends. To check large
+  `app.comment(_:)`, `app.composerField(_:)`, `app.scrollTo(_:)`,
+  `app.drag(_:toY:)`, which moves the feed without a fling,
+  `app.expectAboveTheKeyboard(_:)`, which waits for elements to settle
+  between the navigation bar and the top of the keyboard's view, typing
+  predictions included, and `RequestLog.wrote(_:_:)`, which waits for a
+  write's logged JSON body and a read after it. `performShellAudit()`
+  passes over what the audit cannot measure in a scrolling screen: text
+  beneath the glass bars, the floating New activity control, or the
+  keyboard, or past the screen's edges, and Dynamic Type for scrolling
+  content, which larger text moves past the screen's ends. To check large
   text, launch with
   `FixtureLaunch(textSize: "UICTContentSizeCategoryAccessibilityXXXL")` and
   audit there, as `FeedTests` does. Audit a composer after typing, once the
@@ -1745,13 +1785,13 @@ ScreenrKit's `TitlePage/`:
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| `TitleHeader` | ScreenrKit | The viewer's place, read from the page: Recommend, the title's rank in their top 10, the status and last-finished date, and the review, with the header's labels, the status choices, and `topTenLimit`. |
-| `TitlePageModel` | ScreenrKit | `@Observable`: one write at a time, each followed by a read. Recommend (no surface), Add to top 10 and its removal, the status sheet's choices (Finished sends today; Want to watch sends `surface`), the finished date, the review, and the prompts: `leaving`, the confirmation before a ranked Recommend leaves the top 10, and `sheet` (`.status`, `.review`, or `.replace`). `reconcile(with:)` keeps the page's latest `header`, which the sheets show, and closes a prompt the page no longer needs. A failure shows beneath its control. |
+| `TitleHeader` | ScreenrKit | The viewer's place, read from the page, or from a feed entry's `viewer_*` fields with `TitleHeader(item)`: Recommend, the title's rank in their top 10, the status and last-finished date, and the review, with the header's labels, the feed's icon names and symbols, the status choices, and `topTenLimit`. |
+| `TitlePageModel` | ScreenrKit | `@Observable`: one write at a time, each followed by a read. Recommend (no surface), Add to top 10 and its removal, the status sheet's choices (Finished sends today; Want to watch sends `surface`, which a feed sets for each entry), the finished date, the review, and the prompts: `leaving`, the confirmation before a ranked Recommend leaves the top 10, and `sheet` (`.status`, `.review`, or `.replace`). `reconcile(with:)` keeps the page's latest `header`, which the sheets show, and closes a prompt the page no longer needs. A failure shows beneath its control. |
 | `ReviewEditor` | ScreenrKit | The review form's draft, which starts from the saved review when the form opens and lasts until it closes, its save and removal, and the removal's confirmation. |
 | `FriendActivity.lineParts`, `lineGroups`, `sentence` | ScreenrKit | The friend line in the web's words, such as "Recommended by Ben Ortiz (#1) · Cam Rivera wants to watch", as pieces that wrap between words. On a phone, each group starts its own line in place of " · ". |
 | `WatchAvailability.notice`, `emptyMessage`, `checkedLabel()` | ScreenrKit | Where to watch's messages, in the web's words. |
 | `CalendarDay` | ScreenrKit | `YYYY-MM-DD` days, such as today for Finished: Gregorian days in the reader's time zone, whatever calendar the phone uses. |
-| `TitleHeaderView`, `WatchStatusSheet`, `ReviewSheet`, `TopTenReplaceSheet`, `AvailabilitySection`, `TrailerSection` | `Screenr/TitlePage/` | The views. The status button opens a sheet of choices with Last finished, since a SwiftUI `Menu` holds no date field. It ends in `MenuChevron`, from `Screenr/Shared/`, the down chevron that marks a control as opening a menu of choices. |
+| `TitleHeaderView`, `WatchStatusSheet`, `ReviewSheet`, `TopTenReplaceSheet`, `AvailabilitySection`, `TrailerSection` | `Screenr/TitlePage/` | The views. The status button opens a sheet of choices with Last finished, since a SwiftUI `Menu` holds no date field. It ends in `MenuChevron`, from `Screenr/Shared/`, the down chevron that marks a control as opening a menu of choices. `titleSheets(_:)` and `leavingConfirmation(_:)` present a `TitlePageModel`'s sheets and Recommend confirmation, for the title page and for a feed's `titleActions`. |
 
 - **Surface:** `Destination.title(id:item:reply:from:)` carries the list that
   opened a title, as the web's `?from=` does; `destination.saveSurface` is
@@ -2186,8 +2226,9 @@ field is one of these:
   case.
 - **Opaque IDs:** `.identifier` for a request ID or a Screenr user ID. Never
   pass a username, email address, display name, or anything a member typed.
-- **Routes and errors:** `.route` for a `RoutePattern`, and `.error` for an
-  error's domain and code, without its message.
+- **Routes and errors:** `.route` for a `RoutePattern`, `.error` for an
+  error's domain and code, without its message, and `.codingPath` for where
+  a response body didn't decode, as keys and array indexes.
 
 Each line goes to the unified log under subsystem
 `com.artisanalsoftware.Screenr`. Lines at info and above also go to the log
@@ -2230,9 +2271,20 @@ Sentry organization `artisanal-software`, under these
   Release variant, with the project's public DSN in ScreenrKit. Screenr Dev
   never starts it, so Dev builds send nothing.
 - **Reports:** crashes, errors that `telemetry.capture(_:requestID:)`
-  reports, app hangs, MetricKit diagnostics, Sentry logs at warning and
-  above, and user feedback from the [feedback form](#feedback). Traces cover
-  app launch and API calls, for one launch in five.
+  reports, such as a response the app can't read, app hangs, MetricKit
+  diagnostics, Sentry logs at warning and above, and user feedback from the
+  [feedback form](#feedback). Traces cover app launch and API calls, for one
+  launch in five.
+- **MetricKit attachment:** each MetricKit event also attaches iOS's raw
+  diagnostic as JSON, `MXDiagnosticPayload.json` in sentry-cocoa 9.32.0,
+  through `enableMetricKitRawPayload`. Sentry keeps 250 frames of the call
+  tree that sentry-cocoa flattens into the event's stack trace, and a hang's
+  tree can run to thousands
+  ([#631](https://github.com/jubishop/screenr/issues/631)); the attachment
+  keeps every frame's binary, offset, and sample count. Besides stack
+  addresses, it holds metadata much like the event's contexts, such as the
+  app and OS versions, the device type, and the region, and no member
+  content.
 - **Build:** every report names its build with the release
   `com.artisanalsoftware.Screenr@<version>+<build>`, Sentry's default form,
   set from `AppConfiguration`, and with the build as its dist.
@@ -2251,12 +2303,32 @@ Sentry organization `artisanal-software`, under these
   records an `http.client` transaction named by its route, such as
   `GET /api/screenr/screen?path=/people/:username`. Both carry a `request_id`
   tag, the tag the server's failure reports use, as does an error captured
-  with its request ID. A failed call logs a warning, and a cancelled one logs
-  at info. A successful [poll](#polling), usually an unchanged 304 every
+  with its request ID.
+- **Failed calls:** a failed call's line adds `outcome=failed` and its
+  `error`, the `APIError` kind, such as `notFound`. A 4xx logs at info,
+  since most are expected answers, such as not found or an ended session,
+  and a cancelled call logs at info with `outcome=cancelled`. Any other
+  failure, such as a 5xx, a transport failure, or a response the app can't
+  read, logs a warning, whatever its status, and marks its breadcrumb and
+  trace as errors. A body that doesn't decode, such as a 200 after the
+  server's payload changed, also logs `decoding`, `DecodingError`'s case,
+  and `coding_path`, the keys and array indexes to the value, such as
+  `conversations[1].activityAt`, but never a value. A response the app
+  can't read also opens a Sentry issue through
+  `telemetry.capture(_:requestID:)`, once per route in a launch, since an
+  open screen polls the same route every three seconds.
+- **Polls:** a successful [poll](#polling), usually an unchanged 304 every
   three seconds, logs only at debug level, which the log file leaves out,
   and adds no breadcrumb or transaction, so polling cannot crowd the log
   tail that feedback attaches or the breadcrumbs before a crash. Writes,
   failures, and first reads are recorded in full.
+- **Sign-in failures:** Google's token endpoint is called on the transport
+  directly, so Telemetry never sees it. A Google or Sign in with Apple
+  attempt that fails before it reaches the server, other than by the person
+  cancelling, logs a `Log.session` warning. Google's names the
+  `GoogleSignInError` case, with the token endpoint's status when it refuses
+  the code, and Apple's names the error's domain and code. Neither holds
+  Google's OAuth error, an authorization code, or a token.
 - **Scrubbing:** `SentryPrivacy` runs as Sentry's `beforeSend`,
   `beforeBreadcrumb`, `beforeSendSpan`, and `beforeSendLog`. It keeps only the
   user ID, and reduces every URL to its `RoutePattern`, such as
@@ -2359,6 +2431,8 @@ accent.
     goes, and UIKit brings the keyboard back as the pop animates.
   - A composer takes focus only as it opens, not each time its screen
     appears again, such as after a pop or a tab switch.
+  - `FeedList` scrolls a composer above the keyboard without an animation,
+    as the keyboard rises and as the reader's text or post changes it.
 
   Samples on 2026-11-05 found the renderer animating during navigation
   transitions, sheets, and presses of toolbar glass buttons, and not during

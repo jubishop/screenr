@@ -2,8 +2,9 @@ import Foundation
 import XCTest
 
 // The Circle feed and its conversations against the fixture API: reading
-// entries and discussions, combined cards, posting, reacting, revealing
-// spoilers, removing a comment, permalinks, and every feed fixture. Writes
+// entries and discussions, combined cards, an entry's title actions,
+// posting, reacting, revealing spoilers, removing a comment, permalinks, and
+// every feed fixture. Writes
 // are checked in the fixture API's request log, which records each write's
 // body. Entries with the same time sort by ID, so tests that reach Alice's
 // later entries start from Hana's permalink to Alice's post, part way down,
@@ -26,7 +27,9 @@ final class FeedTests: XCTestCase {
     XCTAssertTrue(recommend.buttons(starting: "Night Crossing").label.contains("Movie · 2024"))
     XCTAssertTrue(recommend.buttons["Like"].exists)
     XCTAssertTrue(recommend.buttons["Love"].exists)
-    XCTAssertTrue(recommend.buttons["Recommended"].exists)
+    // Alice recommends Night Crossing. An icon's button carries its symbol's
+    // name.
+    XCTAssertEqual(recommend.buttons["Recommend"].identifier, "hand.thumbsup.fill")
     XCTAssertTrue(recommend.staticTexts["1 reply"].exists)
     XCTAssertTrue(recommend.staticTexts["Comment unavailable"].exists)
     XCTAssertFalse(app.comment("2").exists)
@@ -177,6 +180,35 @@ final class FeedTests: XCTestCase {
     )
   }
 
+  // The server refuses a post with a blocked word. Its message shows beneath
+  // the composer, which keeps the text. Comments and replies share the form.
+  @MainActor
+  func testShowsABlockedWordRefusalAndKeepsThePost() throws {
+    let log = RequestLog.temporary()
+    let app = XCUIApplication()
+    app.launch(with: FixtureLaunch(requestLog: log.file))
+    XCTAssertTrue(app.entry(FeedFixture.benRecommend).waitForExistence(timeout: 10))
+
+    app.buttons["Start a conversation"].tap()
+    let field = app.composerField("Your post")
+    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    let text = "Skip the hand job scene in episode two."
+    field.typeText(text)
+    app.buttons["Post"].tap()
+
+    wait(
+      for: [log.logged(#"POST /api/screenr/discussion-post {"body":"\#(text)","spoiler":false}"#)],
+      timeout: 10
+    )
+    XCTAssertTrue(
+      app.staticTexts["Post contains a word Screenr doesn’t allow."]
+        .waitForExistence(timeout: 10)
+    )
+    XCTAssertEqual(field.value as? String, text)
+    XCTAssertTrue(app.buttons["Post"].isEnabled)
+    try app.performShellAudit()
+  }
+
   // A permalink opens the feed at its reply, which shows highlighted, and
   // the reader reacts to it.
   @MainActor
@@ -255,6 +287,10 @@ final class FeedTests: XCTestCase {
       compact.buttons(starting: "Alice Park, finished, reviewed, and recommends · ").exists
     )
     XCTAssertTrue(compact.staticTexts["Lovely score, slow middle."].exists)
+    // A compact entry leaves the title actions to the page's header.
+    XCTAssertFalse(compact.buttons["Recommend"].exists)
+    XCTAssertFalse(compact.buttons(starting: "Watch status").exists)
+    XCTAssertTrue(compact.buttons["Comment"].exists)
 
     XCUIDevice.shared.system.open(try XCTUnwrap(URL(string: "screenr-dev://people/ben")))
     XCTAssertTrue(app.navigationBars["Ben Ortiz"].waitForExistence(timeout: 10))
@@ -275,6 +311,108 @@ final class FeedTests: XCTestCase {
     // ReportTests' testReportsAReviewAndBlocksItsAuthor checks the contrast
     // of the same Report controls.
     try app.performShellAudit(for: .screenr.subtracting(.contrast))
+  }
+
+  // A full entry, the reader's own included, offers its title's Recommend,
+  // watch status, and Rate or review as icons that show the reader's
+  // choices, and no top 10. The status opens the title page's choices, which
+  // ask before a top 10 title switches to Want to watch, and Rate or review
+  // opens the review form from the reader's saved review.
+  @MainActor
+  func testChangesAnEntrysTitle() throws {
+    let log = RequestLog.temporary()
+    let app = XCUIApplication()
+    app.launch(with: FixtureLaunch(requestLog: log.file))
+    // Alice recommends Night Crossing at #1, with no status or review.
+    let entry = app.entry(FeedFixture.benRecommend)
+    XCTAssertTrue(entry.waitForExistence(timeout: 10))
+    // An icon's button carries its symbol's name.
+    XCTAssertEqual(entry.buttons["Recommend"].identifier, "hand.thumbsup.fill")
+    let status = entry.buttons["Watch status"]
+    XCTAssertTrue(status.images["bookmark"].exists)
+    XCTAssertTrue(status.images["menu-chevron"].exists)
+    let review = entry.buttons["Rate or review"]
+    XCTAssertEqual(review.identifier, "star")
+    XCTAssertTrue(entry.buttons["React"].exists)
+    XCTAssertTrue(entry.buttons["Comment"].exists)
+    XCTAssertFalse(entry.buttons(starting: "Want to watch").exists)
+    try app.performShellAudit()
+
+    status.tap()
+    let watching = app.buttons["status-watching"]
+    XCTAssertTrue(watching.waitForExistence(timeout: 5))
+    XCTAssertFalse(app.buttons["status-caught_up"].exists)
+    try app.performSettingsAudit()
+    watching.tap()
+    wait(
+      for: [log.wrote("watch-status", #"{"status":"watching","title":"movie:101"}"#)],
+      timeout: 10
+    )
+
+    // Want to watch withdraws the Recommend, so a top 10 title asks first.
+    // Ben's entry is a Recommend, which the save reports.
+    status.tap()
+    app.buttons["status-want_to_watch"].tap()
+    XCTAssertTrue(
+      app.staticTexts[
+        "Switch to Want to watch? This removes your recommendation, and Night Crossing leaves your top 10 at #1."
+      ]
+      .waitForExistence(timeout: 5)
+    )
+    app.buttons["Switch to Want to watch"].tap()
+    wait(
+      for: [
+        log.wrote(
+          "watch-status",
+          #"{"status":"want_to_watch","surface":"friend_recommendation","title":"movie:101"}"#
+        )
+      ],
+      timeout: 10
+    )
+
+    review.tap()
+    let four = app.buttons["4 stars"]
+    XCTAssertTrue(four.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.navigationBars["Rate or review"].exists)
+    four.tap()
+    try app.performScreenrAudit()
+    app.buttons["Save review"].tap()
+    wait(
+      for: [
+        log.wrote("review", #"{"body":"","rating":4,"spoiler":false,"title":"movie:101"}"#)
+      ],
+      timeout: 10
+    )
+
+    // Alice's own card shows her Finished status, last-finished date, and
+    // review.
+    let own = app.entry(FeedFixture.aliceCard)
+    app.scrollTo(own)
+    XCTAssertEqual(own.buttons["Recommend"].identifier, "hand.thumbsup.fill")
+    let finished = own.buttons["Watch status: Finished"]
+    XCTAssertTrue(finished.images["checkmark.circle"].exists)
+    finished.tap()
+    let clear = app.buttons["Clear date"]
+    XCTAssertTrue(clear.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.descendants(matching: .any)["Last finished"].firstMatch.exists)
+    clear.tap()
+    wait(for: [log.wrote("finished-date", #"{"date":null,"title":"movie:102"}"#)], timeout: 10)
+
+    let edit = own.buttons["Edit your review"]
+    XCTAssertEqual(edit.identifier, "star.fill")
+    edit.tap()
+    let field = app.textFields["review-text"]
+    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    XCTAssertEqual(field.value as? String, "Lovely score, slow middle.")
+    app.buttons["Remove review"].tap()
+    // The feed beneath has Remove buttons of its own, for others' comments on
+    // Alice's entries.
+    XCTAssertTrue(
+      app.staticTexts["Remove your review? Its rating and text will be erased."]
+        .waitForExistence(timeout: 5)
+    )
+    app.confirmationButton("Remove").tap()
+    wait(for: [log.wrote("remove-review", #"{"title":"movie:102"}"#)], timeout: 10)
   }
 
   @MainActor
@@ -318,7 +456,7 @@ final class FeedTests: XCTestCase {
     let entry = app.entry(FeedFixture.benRecommend)
     XCTAssertTrue(entry.waitForExistence(timeout: 10))
     // Night Crossing is #1 in Alice's top 10, so withdrawing asks first.
-    entry.buttons["Recommended"].tap()
+    entry.buttons["Recommend"].tap()
     let question = app.staticTexts[
       "Remove your recommendation? Night Crossing also leaves your top 10 at #1."
     ]
@@ -359,8 +497,13 @@ final class FeedTests: XCTestCase {
     let field = app.composerField("Add your reply")
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     field.typeText("Saw it twice.")
+    // Showing the composer above the keyboard can move the title beneath the
+    // navigation bar; a drag brings it back without closing the keyboard.
+    app.expectAboveTheKeyboard(field)
+    let link = entry.buttons(starting: "Night Crossing")
+    app.drag(link, toY: app.navigationBars.firstMatch.frame.maxY + 60)
 
-    entry.buttons(starting: "Night Crossing").tap()
+    link.tap()
     let title = app.navigationBars["Night Crossing"]
     XCTAssertTrue(title.waitForExistence(timeout: 10))
     title.buttons["BackButton"].tap()
@@ -383,6 +526,75 @@ final class FeedTests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Your circle"].waitForExistence(timeout: 10))
     XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 2))
     XCTAssertEqual(field.value as? String, "Saw it twice.")
+  }
+
+  // A composer that opens near the bottom of the screen shows whole above
+  // the keyboard, as the keyboard rises or, for a reply opened while another
+  // composer has the keyboard, as focus moves. It stays whole above the
+  // keyboard as a refusal's message shows beneath Post and as its field
+  // grows, and New activity keeps it still.
+  @MainActor
+  func testOpensComposersAboveTheKeyboard() throws {
+    let update = FixtureUpdate("screen/feed/incoming")
+    let app = XCUIApplication()
+    app.launch(with: FixtureLaunch(overrides: ["actions/comment/blocked-word"], update: update))
+    let ben = app.entry(FeedFixture.benRecommend)
+    XCTAssertTrue(ben.waitForExistence(timeout: 10))
+    ben.buttons["View 1 reply"].tap()
+
+    let entry = app.entry(FeedFixture.aliceOrchard)
+    let comment = entry.buttons["Comment"]
+    app.scrollTo(comment)
+    app.drag(comment, toY: app.tabBars.firstMatch.frame.minY - 60)
+    comment.tap()
+    let field = app.composerField("Add your reply")
+    let post = entry.buttons["Post reply"]
+    app.expectAboveTheKeyboard(field, post)
+
+    // Typing hides the keyboard's view for about a second, and its return
+    // scrolls the composer into view as a rising keyboard does. Post once it
+    // is back, so the refusal shows with the keyboard up. A tap on a hidden
+    // button scrolls it into view first, so Post must already show.
+    field.typeText("One")
+    app.expectAboveTheKeyboard(field, post)
+    post.tap()
+    let refusal = entry.staticTexts["Reply contains a word Screenr doesn’t allow."]
+    app.expectAboveTheKeyboard(field, post, refusal)
+
+    field.typeText("\nTwo\nThree\nFour\nFive\nSix")
+    app.expectAboveTheKeyboard(field, post, refusal)
+
+    update.send()
+    let newActivity = app.buttons["New activity"]
+    XCTAssertTrue(newActivity.waitForExistence(timeout: 10))
+    let place = field.frame
+    newActivity.tap()
+    XCTAssertTrue(newActivity.waitForNonExistence(timeout: 5))
+    XCTAssertEqual(field.frame.minY, place.minY, accuracy: 1)
+
+    let reply = app.comment("2").buttons["Reply"]
+    app.drag(reply, toY: app.otherElements["inputView"].frame.minY - 40)
+    XCTAssertTrue(app.keyboards.firstMatch.exists)
+    reply.tap()
+    app.expectAboveTheKeyboard(app.composerField("Your nested reply"), ben.buttons["Post reply"])
+  }
+
+  // Start a conversation's composer on a title page, beneath the page's
+  // details, shows whole above the keyboard, its explanation included.
+  @MainActor
+  func testOpensATitleCommentAboveTheKeyboard() throws {
+    let app = XCUIApplication()
+    app.launch(with: FixtureLaunch(link: "screenr-dev://titles/movie/101"))
+    XCTAssertTrue(app.navigationBars["Night Crossing"].waitForExistence(timeout: 10))
+    let start = app.buttons["Start a conversation"]
+    app.scrollTo(start)
+    app.drag(start, toY: app.tabBars.firstMatch.frame.minY - 60)
+    start.tap()
+    app.expectAboveTheKeyboard(
+      app.staticTexts["Post a comment about this title. Only you and your friends can see it."],
+      app.composerField("Your comment"),
+      app.buttons["Post comment"]
+    )
   }
 
   // Ben posts while the reader is a little way down the feed, reading the

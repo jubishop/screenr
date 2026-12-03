@@ -11,13 +11,12 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"Bi_jFNuq1X-wfC1IhOgp3hMVjrgmluWSsSAoL_Bwmkk\"",
+    "etag": "W/\"aV1XlppExAjs6MyNITPBa6ivxQTbasQbZdBR_opdrh4\"",
     "body": {
       "kind": "title",
       "title": {
         "id": "movie:103",
         "kind": "movie",
-        "tmdb_id": 103,
         "name": "The Quiet Orchard",
         "overview": "An orchard keeper hears the trees whispering.",
         "poster_path": "/quiet-orchard.jpg",
@@ -108,6 +107,8 @@
           "viewer_recommended": false,
           "viewer_status": "want_to_watch",
           "viewer_top_ten_rank": null,
+          "viewer_finished_on": null,
+          "viewer_review": null,
           "visible_activity": "2026-10-13T12:00:00.000Z",
           "comments": [],
           "reactions": []
@@ -141,6 +142,8 @@
           "viewer_recommended": false,
           "viewer_status": "want_to_watch",
           "viewer_top_ten_rank": null,
+          "viewer_finished_on": null,
+          "viewer_review": null,
           "visible_activity": "2026-10-13T12:00:00.000Z",
           "comments": [],
           "reactions": []

@@ -190,6 +190,37 @@ else:
         self.assertTrue(gh[-1].startswith("query="), gh)
         self.assertEqual(self.calls(), ["sentry", "sentry", "gh", "fzf", "claude"])
 
+    def test_list_prints_plain_rows_without_picker_or_claude(self):
+        for command in ("fzf", "claude"):
+            (self.bin / command).unlink()
+        result = self.run_command("--list")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [
+            "SCREENR-IOS-C  1003 — Synthetic new issue  (error; 4 events; 2 users; GitHub: jubishop/screenr#42 closed)",
+            "SCREENR-SERVER-B  1002 — Synthetic middle issue  (unknown; ? events; ? users; "
+            "GitHub: jubishop/screenr#44 intake)",
+            "SCREENR-IOS-A  1001 — Synthetic old issue  (warning; 12 events; 3 users; "
+            "GitHub: jubishop/screenr#45 analyzed)",
+        ])
+        self.assertEqual(self.calls(), ["sentry", "sentry", "gh"])
+
+    def test_list_with_nothing_unresolved_succeeds_without_github(self):
+        for project in ("screenr-ios", "screenr-server"):
+            self.write(f"sentry-{project}.json", {"data": [], "hasMore": False})
+        result = self.run_command("--list")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout, "No unresolved Sentry issues found.\n")
+        self.assertEqual(self.calls(), ["sentry", "sentry"])
+
+    def test_list_fails_like_the_picker(self):
+        self.write("sentry-screenr-server.json", {"data": [], "hasMore": True})
+        self.assert_stopped(self.run_command("--list"), "refusing to show a partial list")
+        self.env["SNISSUE_FAIL"] = "gh"
+        self.write("sentry-screenr-server.json", {"data": [], "hasMore": False})
+        self.assert_stopped(self.run_command("--list"), "could not fetch Screenr GitHub issues")
+        self.assert_stopped(self.run_command("--list", "1003"), "Usage: snissue")
+        self.assertNotIn("fzf", self.calls())
+
     def test_mentions_and_untrusted_authors_do_not_track(self):
         self.write("gh.json", pages([
             issue(90, "OPEN", "<!-- sentry-issue:1003 -->\n" + FINDINGS, STRANGER),

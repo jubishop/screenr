@@ -64,7 +64,9 @@ applies to every feature.
   and ordering by recent visible activity.
 - Notifications cover friend requests and acceptances, comments on the
   user's posts or reviews, and replies to their comments. Watch updates,
-  ratings, and recommendations appear in the feed without alerts.
+  ratings, and recommendations appear in the feed without alerts, except
+  from friends the member chose to
+  [follow closely](notifications.md#friend-activity-notifications--2026-11-09).
 - Deliver activity notifications through an in-app inbox and opt-in email
   alerts. Browser push is outside the initial release.
 - Judge initial success through usage telemetry: repeat use, choosing titles
@@ -121,9 +123,11 @@ applies to every feature.
   comment is removed.
 - Members can report posts, reviews, comments, and profiles. The owner
   reviews reports on a private page on the website, alerted by email and
-  Pushover, and can remove the content or dismiss the report, following the
+  Pushover, and can remove the content, suspend its author, or dismiss the
+  report, following the
   [moderation decision](#reports-review-and-suspension--2026-11-09) and its
-  [implementation](data-and-access.md#content-reports).
+  implementation: [content reports](data-and-access.md#content-reports) and
+  [member suspension](data-and-access.md#member-suspension).
 - Ratings use whole stars from 1 to 5. Ratings and written review text are
   independently optional: users can provide either or both.
 - Each person has one editable review and rating per movie or show. Separate
@@ -764,6 +768,20 @@ splitting without a per-IP limit, and keeping the single cap.
 [How the budgets apply](running-screenr.md#provider-configuration) is in the
 running guide.
 
+**Updated — 2026-12-03:** Lower each address's limit to 5 codes a day, from
+10, for every address, member or new. Under the members' budget of 30,
+requests for three members' addresses could stop email-code sign-in for every
+member without Google or Apple linked for a day; it now takes six. The
+3-per-15-minutes limit and the budgets of 30 and 10 stay. The user chose this
+for [issue #608](https://github.com/jubishop/screenr/issues/608); rejected: a
+per-IP daily budget for members' codes, alone or with the lower limit, letting
+a signed-in device request codes outside the shared budget, and a larger
+Resend plan. A suspended member's codes draw on the new addresses' budget, a
+detail settled in the issue's decision pass, so a suspended member can't spend
+members' codes, while the code still sends and sign-in shows the suspension.
+Refusing to send would hide the suspension message, and exempting suspended
+addresses from both budgets would break the cap of 40.
+
 ### One account across sign-in methods — 2026-09-05
 
 **Decision:** Google sign-in and email-code sign-in for the same email
@@ -1149,9 +1167,10 @@ in the iPhone app, under
 added reports, the owner's review page with Remove and Dismiss, and the
 email and Pushover alerts; see
 [content reports](data-and-access.md#content-reports).
-[Issue #556](https://github.com/jubishop/screenr/issues/556) adds
-suspension, and [#557](https://github.com/jubishop/screenr/issues/557) the
-blocked-word filter.
+[Issue #556](https://github.com/jubishop/screenr/issues/556) added Suspend
+and Lift; see [member suspension](data-and-access.md#member-suspension).
+[Issue #557](https://github.com/jubishop/screenr/issues/557) added the
+blocked-word filter; see [blocked words](data-and-access.md#blocked-words).
 
 **Why:** The user wants Screenr on the App Store ("first we have to get it
 released in the app store", 2026-11-08), and guideline 1.2 requires
@@ -1215,6 +1234,48 @@ over free text, for consistent labels.
 **Implementation note:** [Season and episode labels](title-feed.md#season-and-episode-labels)
 describes the shipped behavior. The pickers leave out TMDB's Specials
 (season 0), which has no "Season N" label.
+
+### Mentions — 2026-11-12
+
+**Decision:** Members can mention friends with `@` and titles with `#`
+everywhere they write: title comments, replies, posts without a title, and
+reviews, on the web and in the iPhone app. Typing either symbol opens
+suggestions that narrow as the member types. Text becomes a mention only
+when picked from the suggestions, so "my #1 show" stays plain.
+
+- **Friends:** `@` suggests the writer's friends who can read the
+  conversation. On the writer's own content that is all their friends; in a
+  friend's conversation it is only those who are also that friend's friends.
+  A mention shows the friend's display name and opens their profile. It
+  notifies them through the bell, activity email, and iPhone push under a
+  new Mentions push setting that starts on. A comment or reply that already
+  notifies that person sends one notification, not two.
+- **Titles:** `#` suggests only titles the writer has interacted with:
+  given any watch status, including Want to watch, rated or reviewed,
+  recommended, put in their top 10, or commented or posted about. They are
+  listed most recent first, with no catalog search while typing. A mention
+  shows the title's name and opens its page. The mentioned title's page also
+  shows a compact mentioned-in card, such as "Maya mentioned Severance in a
+  post", with a short excerpt, which opens the original where it lives, so
+  each discussion stays in one place.
+
+**Why:** The user wants to mention friends and the titles they've interacted
+with while writing. The user accepted each recommendation offered during the
+interview, except that a title mention also appears on the mentioned title's
+page instead of being only a link; no further reason was given for that
+choice.
+
+**Rejected:** mentions only in comments and replies, or everywhere except
+reviews; suggesting all friends, or also people in the thread who aren't the
+writer's friends; mentions that notify no one, or push under the existing
+comment and reply settings; `+` or `!` for titles; catalog titles after the
+writer's own; title mentions that are only links; and showing the whole
+entry on the mentioned title's page with one shared discussion, whether for
+every mention or only top-level ones.
+
+[Issue #666](https://github.com/jubishop/screenr/issues/666) tracks friend
+mentions, and [issue #667](https://github.com/jubishop/screenr/issues/667)
+tracks title mentions and their cards.
 
 ### Finding and adding friends — 2026-09-04
 

@@ -31,7 +31,8 @@ other, for profiles, People suggestions, Friends recommend, and Find a title
 suggestions; each caller adds its own checks between the viewer and those
 friends. `screenr_blocked` also keeps the
 [demo circle for Apple review](running-screenr.md#demo-circle-for-apple-review)
-and real members apart. The title page friend line comes
+and real members apart, and hides a
+[suspended member](#member-suspension) from everyone. The title page friend line comes
 from the viewer's title feed read, so it names only friends whose entries
 that feed shows. Friendship pairs are ordered by
 PostgreSQL, including mixed-case auth IDs. No private feed or permission
@@ -42,9 +43,9 @@ hash of each feed and profile screen it sent, as the
 ## API actions
 
 `/api/screenr/[action]` serves the actions declared in
-`src/server/actions.ts`. Each entry names its HTTP method, reads its fields
-from the query or JSON body, and calls the services that validate them. Its
-result becomes the JSON response; an action without one responds
+`src/server/actions.ts`. Each entry names its HTTP method and the fields it
+reads from the query or JSON body, and calls the services that validate them.
+Its result becomes the JSON response; an action without one responds
 `{ ok: true }`. The route applies the shared rules in this order:
 
 1. A `Screenr-Client` header must name an iPhone app build at or above the
@@ -66,11 +67,14 @@ result becomes the JSON response; an action without one responds
 Add an action as one entry, using `read` for a member GET, `write` for a
 member POST, `signup` for a POST that runs before profile setup,
 `signupRead` for a GET that runs before it, `photo`
-for a photo change, which works before and after setup, or `erasure` for
-account deletion, which also works either way and records no usage. Its
-`run` receives the user ID, the request's session ID, and the request
-headers. Give it an [iPhone API fixture](testing.md#iphone-api-fixtures)
-case in the same change.
+for a photo change, which works before and after setup, `photoUpload` for one
+whose body is the image itself, or `erasure` for
+account deletion, which also works either way and records no usage. List
+the `fields` it reads; only those reach its `input`, and a name ending in `?`
+marks one that a request may leave out. Its `run` receives the user ID, the
+request's session ID, and the request headers. Give it an
+[iPhone API fixture](testing.md#iphone-api-fixtures) case in the same
+change.
 
 Each entry keeps its result's type, and `ActionResult<Name>` gives it to the
 web ([issue #387](https://github.com/jubishop/screenr/issues/387)). The web
@@ -80,6 +84,17 @@ Each returns its action's result type, so `npm run typecheck` fails when a
 web reader expects a field that the action no longer returns. Read result
 fields by name rather than spreading a result into state, which would hide
 a renamed field from the check.
+
+Each entry's fields give `ActionInput<Name>` to the web as well
+([issue #579](https://github.com/jubishop/screenr/issues/579)): `api`,
+`read`, `readChanged`, and the screen's `mutate` accept only the action's
+fields and require each one without a `?`, so `npm run typecheck` fails when
+a web call misspells a field. A photo upload sends its image as a `Blob`.
+Values stay loose, since the services validate them. Name each field in the
+call rather than spreading another object into it: TypeScript checks a
+spread's fields only for the ones an action requires. The
+[iPhone fixture suite](testing.md#iphone-api-fixtures) checks the app's
+requests against the same fields.
 
 ### Single notification read
 
@@ -193,9 +208,12 @@ restarts `screenr-web`, so both take effect together.
 **Minimum build:** production has required build 5 since 2026-11-09
 ([issue #554](https://github.com/jubishop/screenr/issues/554)). Build 5 is
 the first that shows [combined title-action cards](title-feed.md#combined-title-actions)
-and reads a title without `tmdb_id`. It replaced build 3, required since
-2026-11-05. Build 3 is the first that pages the friends feed and profiles, so
-the server stopped sending their whole history to reads without a window
+and reads a title without `tmdb_id`, so screen payloads and action results
+stopped sending it, though the server still stores it
+([issue #607](https://github.com/jubishop/screenr/issues/607)). It replaced
+build 3, required since 2026-11-05. Build 3 is the first that pages the
+friends feed and profiles, so the server stopped sending their whole history
+to reads without a window
 ([paged histories](title-feed.md#paged-histories),
 [issue #502](https://github.com/jubishop/screenr/issues/502)). Build 3 also
 reads a title's availability without TMDB's raw `providers` lists and
@@ -217,9 +235,7 @@ older builds allowed until TestFlight updates them.
 **`tmdb_id` — 2026-11-09:** neither client reads a title's `tmdb_id`, but
 builds before 5 require it. The owner chose to drop it at this raise, so
 build 5 is the first that reads a title without it
-([issue #594](https://github.com/jubishop/screenr/issues/594)). The server
-can now stop sending it
-([issue #607](https://github.com/jubishop/screenr/issues/607)). Rejected:
+([issue #594](https://github.com/jubishop/screenr/issues/594)). Rejected:
 making it optional without holding the raise and dropping it at some later
 raise, and keeping it for good. A service's `route_note` needed no raise:
 every build decoded it as optional.
@@ -336,6 +352,7 @@ Rejections answer with a JSON body naming a `code` from Better Auth or a
 | ------ | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | 401    | `code` `INVALID_TOKEN`                                                    | The signature, issuer, audience, expiry, age, or nonce check failed.                                         |
 | 403    | `message` "A valid invitation is required to join Screenr."               | A new person had no valid invitation.                                                                        |
+| 403    | `code` `ACCOUNT_SUSPENDED` and Screenr's `message`                        | The owner [suspended](#member-suspension) the account.                                                       |
 | 401    | `code` `OAUTH_LINK_ERROR`                                                 | The address belongs to an account without this provider ID linked.                                           |
 | 400    | `message` "Sign in with Apple needs its authorization code."              | No `additionalData.authorizationCode`.                                                                       |
 | 401    | `message` "Apple did not confirm this sign-in. Try again."                | Apple rejected the code, which expires after five minutes and works once, or it belongs to another Apple ID. |
@@ -377,7 +394,8 @@ the header falls back to the cookie, because Google's web sign-in callback
 also arrives without an `Origin`.
 
 The header follows the cookie's rules: the invitation must have uses
-remaining and must be neither expired nor revoked.
+remaining, must be neither expired nor revoked, and its creator must not be
+[suspended](#member-suspension).
 
 - **Code request:** an address without an account gets a code only with a
   valid invitation. Otherwise nothing is sent, and the response is the same
@@ -867,14 +885,15 @@ report covers the display name and photo.
   removal does: a post or comment shows "Post removed" or "Comment removed"
   for any replies, a review loses its rating and text, and a profile loses its
   photo and shows its username as its display name. Removal resolves every
-  open report of the item. **Dismiss** resolves only that report. Resolved
+  open report of the item. **Dismiss** resolves only that report.
+  **Suspend** [suspends the author](#member-suspension) and leaves the
+  report open, marked "… is suspended.", for Remove or Dismiss. Resolved
   reports keep their copy. The page's actions post
-  `{"report": id, "action": "remove" | "dismiss"}` to `/api/reports`, which
-  takes only the website's origin and the owner's session and answers 404 to
-  anyone else; the kept photo comes from `/api/reports/photo/<report>`. A new
-  action, such as suspending the author
-  ([issue #556](https://github.com/jubishop/screenr/issues/556)), adds an
-  entry to `reviewActions` in `src/server/reports.ts` and to `actionsFor` in
+  `{"report": id, "action": "remove" | "suspend" | "dismiss"}` to
+  `/api/reports`, which takes only the website's origin and the owner's
+  session and answers 404 to anyone else; the kept photo comes from
+  `/api/reports/photo/<report>`. A new action adds an entry to
+  `reviewActions` in `src/server/reports.ts` and to `actionsFor` in
   `src/components/report-review.tsx`.
 - **Alerts:** each new report queues one email to `SCREENR_OWNER_EMAIL` and,
   with `PUSHOVER_API_KEY` and `PUSHOVER_USER_KEY`, one Pushover alert, in the
@@ -890,6 +909,110 @@ report covers the display name and photo.
   once and the web queues no Pushover jobs; without `SCREENR_OWNER_EMAIL`
   nobody can open the review page and no email is queued. See
   [production settings](deployment.md#provisioning).
+
+## Member suspension
+
+The owner suspends a reported member from the review page and lifts the
+suspension there later
+([decision](product-brief.md#reports-review-and-suspension--2026-11-09),
+[issue #556](https://github.com/jubishop/screenr/issues/556)).
+`src/server/suspensions.ts` holds the rules, migration
+`043-member-suspension.sql` the table and the access rule, and
+`tests/app/suspensions.test.ts` and `tests/browser/reports.spec.ts` cover
+them. A suspension is a `member_suspension` row with its start. Apart from
+ending the member's sessions, it deletes nothing, so lifting it restores
+everything else.
+
+- **Suspend:** Suspend on a report, after an
+  [in-page confirmation](interface-design.md#confirm-other-destructive-actions--2026-10-12)
+  that says what it does, suspends the report's author. It ends all their
+  sessions, on the web and in the iPhone app, with the push devices those
+  sessions registered, and queues badge updates for members whose unread
+  notifications it hides. The owner can't suspend their own account. The
+  report stays open, and every open report of the author shows "… is
+  suspended." with Remove and Dismiss, and their name without a link to the
+  profile, which the owner can't open either.
+- **Sign-in:** every method refuses a suspended member after it confirms
+  who they are: the email code, Google, and Sign in with Apple, on the web and
+  in the app. Better Auth's session hook in `src/server/auth.ts` answers 403
+  with `{"code": "ACCOUNT_SUSPENDED", "message": "Your Screenr account is
+  suspended. To ask about it, email screenr@jubishop.com."}`, which both
+  clients show as it is. The web's Google sign-in returns to `/login` with
+  `?error=ACCOUNT_SUSPENDED`, and the page shows the same message. A code
+  request answers as for anyone, so it never reveals a suspension, and its
+  code draws on the new addresses'
+  [budget](running-screenr.md#provider-configuration). Suspending
+  holds the account's row while it deletes the sessions, and a trigger on
+  `session` waits for it and refuses a suspended member's new session, so a
+  sign-in already past the hook's check can't keep one.
+- **Signing up again:** the address still belongs to the suspended account,
+  so an invitation to it, on either client, reaches only that account and is
+  refused. A suspended member's own invitation links can't be used by anyone
+  while the suspension lasts.
+- **Hidden from everyone:** `screenr_blocked` treats a suspended member as
+  blocked by everyone, and everyone by them, so every read and write that
+  checks blocks hides them: their profile and photo, feed entries of every
+  kind, including Recommend, Want to watch, and statuses, their replies and
+  reactions, notifications they caused, friend lists and requests,
+  suggestions, and their part in Find's counts. The feed's own `hidden` set
+  includes every suspended member too, and blocked lists leave them out.
+  Nobody can reply to, react to, or befriend them meanwhile. Their
+  friendships, blocks, and content stay, and show again once lifted.
+- **Lift:** the review page lists suspended members, most recently
+  suspended first, with when each began and **Lift**, which posts
+  `{"member": userId, "action": "lift"}` to `/api/reports` under the same
+  owner-only rules and restores the member and their content for everyone.
+  The member then signs in again.
+- **Records:** a suspension goes with its member's
+  [account](#account-deletion). The member can still email the owner, which
+  the refusal says.
+
+## Blocked words
+
+The server refuses a post, title comment, reply, review, display name, or
+username that contains a word from the blocked-word list
+([decision](product-brief.md#reports-review-and-suspension--2026-11-09),
+[issue #557](https://github.com/jubishop/screenr/issues/557)). The list is
+`blockedWords` in `src/server/blocked-words.ts`: slurs and hateful terms,
+such as racial, ethnic, religious, homophobic, transphobic, and ableist ones,
+and the most explicit sexual terms. Ordinary swearing, such as "fuck" and
+"shit", passes, since members are adults who talk that way about shows.
+`src/server/word-filter.ts` matches it, and `tests/app/blocked-words.test.ts`
+and `tests/browser/blocked-words.spec.ts` cover both.
+
+- **Matching:** whole words only, so "snigger", "spicy", and "Scunthorpe"
+  pass, though digits around a word don't join it, as in a username such as
+  "name99". It ignores case, accents, and hidden format characters such as
+  zero-width spaces, reads full-width letters as plain ones, and reads common
+  look-alikes as letters: `0` as o, `1` as i or l, `3` as e, `4` and `@` as
+  a, `5` and `$` as s, `7` as t, `8` as b, `!` as i, and `|` as l or i. A
+  plural ending, `s`, `es` after s, z, x, ch, or sh, or `ies` for `y`, also
+  matches. A phrase such as "porch monkey" matches with spaces, hyphens, or
+  underscores between its words, or nothing, but not across other
+  punctuation, so "On the other hand, job hunting" passes. An exclamation
+  mark before a space ends a phrase too, so "Lend a hand! Job well done"
+  passes. A term that dictionaries spell with a space, such as "gang bang",
+  is listed as a phrase so that each spelling matches, while one whose
+  spaced form is ordinary text, such as "creampie", is listed joined. An
+  entry whose ordinary sense or familiar name members are likely to write,
+  such as "dyke" in "Dick Van Dyke" or "queer" in "Queer Eye", stays off the
+  list, since it would refuse ordinary text. A slur whose other uses are rare
+  stays listed and refuses those too, such as "spic" in "spic and span".
+- **Where it applies:** every write that saves the text, through the shared
+  text check in `src/server/db.ts`: `discussion-post`, `title-comment`,
+  `comment`, `review`, both when saving and when editing, and the names in
+  `setup`, `display-name`, and `profile`. A refused signup creates no
+  profile and leaves its invitation unused, and a refused edit changes
+  nothing. Report notes, which only the owner reads, and profile photos,
+  which rely on [reports](#content-reports), aren't filtered. Text saved
+  before the list changes stays as it is until its author edits it.
+- **Message:** a 400 with "Post contains a word Screenr doesn’t allow.",
+  naming the field: Post, Comment, Reply, Review, Display name, or Username.
+  It doesn't repeat the word. Both clients show the server's message beneath
+  the form, as for any refused write, and keep what the member typed; the
+  iPhone app's `ScreenrUITests` cover it with the
+  `actions/discussion-post/blocked-word`, `actions/comment/blocked-word`,
+  and `actions/profile/blocked-word` fixtures.
 
 ## Account deletion
 
