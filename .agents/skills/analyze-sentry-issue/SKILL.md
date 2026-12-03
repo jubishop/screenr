@@ -52,24 +52,9 @@ output.
 ## Step 0: No reference given? List unresolved issues
 
 When invoked with no issue reference, and none is obvious from the
-conversation, list the unresolved issues instead of asking for one. Run this
-for `screenr-ios` and for `screenr-server`:
-
-```bash
-sentry issue list artisanal-software/<project> \
-  --query 'is:unresolved !issue.category:feedback' \
-  --period 90d --limit 1000 --sort new --fresh --json \
-  --fields id,shortId,title,level,count,userCount
-```
-
-Stop and report it if either list fails or says it has more rows; never offer
-a partial list. Pass every numeric ID to one
-`find_tracking_issues.py --states --issue <id> ...` call for each one's GitHub
-state. Present the entries newest first, one line each:
-`SCREENR-IOS-2  <numeric-id> — <title> (<level>; <N> events; <N> users;
-GitHub: #N intake|#N analyzed|#N closed|untracked)`. Let the user choose one,
-and treat anything typed alongside the pick as triage notes. If nothing is
-unresolved, say so and stop.
+conversation, list the unresolved issues with `bin/snissue --list` instead of
+asking for one, and let the user choose a row. Treat anything typed alongside
+the pick as triage notes. If nothing is unresolved, say so and stop.
 
 ## Step 1: Resolve the reference
 

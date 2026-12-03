@@ -894,7 +894,12 @@ commit trailers; checks, including packaging, still run. Pull request runs
 never upload or deploy their release. **Run workflow** on `main` forces a
 checked deployment when needed. There is no local deployment command.
 
-The deployment job downloads the archive from its own run, checks its revision
+The deployment job first requires its run's `check` job to have passed. GitHub's
+jobs API can lag behind a finished job, so while it lists `check` without a
+conclusion, or not at all, the job waits up to 2 minutes for one and fails at
+once on any conclusion other than success
+([#669](https://github.com/jubishop/screenr/issues/669)).
+It downloads the archive from its own run, checks its revision
 and paths, and verifies the transfer checksum. It takes a backup unless the
 host has [no active release](#first-release-on-a-new-host), applies
 [host configuration](#host-configuration-drift), activates the release, and

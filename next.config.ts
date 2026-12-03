@@ -43,6 +43,9 @@ const permissionsPolicy = [
 const config: NextConfig = {
   output: "standalone",
   agentRules: false,
+  // Agent-run builds don't stop on Next advisories; Dependabot reports them:
+  // docs/development-workflow.md#dependency-updates
+  experimental: { agentUpgrade: false },
   poweredByHeader: false,
   async headers() {
     return [

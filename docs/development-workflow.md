@@ -141,6 +141,18 @@ pushes and manual runs on `main`, and the `production` environment accepts
 only `main`. Merging an update pull request pushes to `main`, which runs full
 CI and deploys.
 
+**Decision — 2026-12-03:** Agent-run builds don't stop on Next.js security
+advisories: `next.config.ts` sets `experimental.agentUpgrade: false`
+([#691](https://github.com/jubishop/screenr/issues/691)). Next's default
+`'security'` policy stops `next build` with `SecurityFatalError` whenever a
+coding agent runs it on a release with a published advisory, so every
+agent-run `bin/check --full` failed its browser build until the update landed,
+while hosted CI, which Next doesn't treat as an agent, passed. Dependabot
+alerts and update pull requests remain the signal for security updates.
+
+**Rejected alternative:** Keeping the default policy, which fails every
+agent's full check from an advisory's publication until its update lands.
+
 ## Dependency install scripts
 
 `allowScripts` in `package.json` records whether each dependency with an
@@ -1215,9 +1227,11 @@ between `<!-- analyze-sentry-feedback-findings:start -->` and
 it finds by the `<!-- sentry-feedback:screenr-ios:<numeric-id> -->` marker or
 the feedback link that `bin/sentry-intake` writes, creating one with
 `create-issue` when none exists. It sets the issue's priority from the
-findings, and labels a request for something new, or a report of intended
-behavior, `needs decision`. It changes no code and no Sentry status; the
-closeout resolves the feedback once the issue's work is done. An issue holding
+findings, and puts the owner's choice on a request for something new, or a
+report of intended behavior, under the body's `## Open questions` heading,
+which labels the issue `decision-needed`. It changes no code and no Sentry
+status; the closeout resolves the feedback once the issue's work is done. An
+issue holding
 `<!-- fix-issue-prerequisite: analyze-sentry-feedback screenr-ios:<numeric-id> -->`
 from `github-actions[bot]` makes `fix-issue` run the skill first. The
 findings never quote or closely reword what members write, name anyone,
@@ -1344,7 +1358,9 @@ contact is Sentry's contact email, which the app's
 [feedback form](../ios/README.md#feedback) never sends, so it reads
 `no contact`. A feedback URL, the slug `screenr-ios:<numeric-id>`, or a
 numeric ID skips its picker. When nothing is unresolved, each says so and
-exits.
+exits. With `--list`, each prints its rows and exits, for the analysis skills
+to offer: without colors, `fzf`, or `claude`, with full issue references such
+as `jubishop/screenr#42`, and without the contact.
 
 A tracking state is `#n intake`, `#n analyzed` once the issue holds the
 skill's complete findings block, `#n closed`, or `untracked`. Titles and
@@ -1357,15 +1373,14 @@ Unlike PodHaven's commands, which match tracking issues with their own `jq`,
 these run the skills' [`find_tracking_issues.py`](../.agents/scripts/sentry-cli/README.md#tracking-issues)
 with `--states`. That keeps one implementation of the markers, the Sentry
 links, the findings block, and the rule that trusts only issues the intake's
-`github-actions` bot or the owner opened, so a picker and a skill's own list
-of unresolved items agree. PodHaven's pickers trust any author. The rest,
-from reference parsing to the launch, follows PodHaven's, so fixes can move
-between the two.
+`github-actions` bot or the owner opened, so the pickers, the skills, and the
+intake agree. The rest, from reference parsing to the launch, follows
+PodHaven's, so fixes can move between the two.
 
 `tests/test_snissue.py` and `tests/test_snfeedback.py`, ported from
 PodHaven's, run the commands with fake `sentry`, `gh`, `fzf`, and `claude`:
-reference parsing, listing and matching, the numbered prompt, and the
-launch. The `static` part of `bin/check-application` checks the syntax of
+reference parsing, listing and matching, the list mode, the numbered
+prompt, and the launch. The `static` part of `bin/check-application` checks the syntax of
 every fish script in `bin/` and runs those tests, and CI installs fish for
 them, as [CI dependency sources](#ci-dependency-sources) describes.
 
