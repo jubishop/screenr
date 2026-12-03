@@ -306,6 +306,21 @@ changes, so the push finds that pass. Never bypass the hook with
   second. A failed UI test reports at once, and a stuck test run stops after
   60 minutes; see the
   [iPhone app guide](../ios/README.md#checks).
+- **One run per checkout:** a second `bin/check-ios` run in the same
+  checkout waits for the first, since it would replace the first's
+  `ios/build/check/` and build output. On 2026-11-10, `bin/check --full`
+  started its iOS step while a direct run was in its Simulator tests, and
+  the direct run's 40 minutes were lost
+  ([#657](https://github.com/jubishop/screenr/issues/657)). Before its check
+  slot, each run takes `screenr-check-ios.lock` in the checkout's own Git
+  directory, such as `.git/worktrees/<name>/` for a linked worktree, or in
+  `ios/build/` outside Git, and holds it until it exits. While another run
+  holds it, a run prints that it is waiting and checks again every 2
+  seconds, holding no check or build slot. With `--reuse`, a run that waited
+  then looks for a recorded pass again, so `bin/check --full` started during
+  a direct run skips its iOS step when that run records a pass for the same
+  files. Runs in other worktrees don't wait.
+  `tests/test_check_ios.py` covers the wait and the reuse.
 - **Slots:** at most three `bin/check-ios` runs check at once on a Mac.
   With five or more at once on 2026-10-14, the load average passed 200, and
   the UI tests' accessibility audits timed out ("Audit failed to complete in
