@@ -190,8 +190,9 @@ full settings or whose service matched.
 
 The page shares the search result title card in
 `src/components/title-card.tsx`. Its All / Movies / TV filter stays selected
-during successful background refreshes; opening or reloading the page starts
-with All. Empty states distinguish no shared choices from no matches for the
+during background refreshes, including a failed one that hides the list until
+the next read, as on the iPhone; opening or reloading the page starts with
+All. Empty states distinguish no shared choices from no matches for the
 selected title type. **Ready to watch** contains titles with a matching saved
 service or a free option. **Not on your services** keeps other known shared
 choices below. **Availability unknown** keeps failed lookups separate. Each

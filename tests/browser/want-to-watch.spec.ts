@@ -186,6 +186,20 @@ test("Want to watch opens from own and friends' profiles, lists what the viewer 
   await expect(unknown.getByRole("heading", { level: 3 })).toHaveText([
     "Night Signal",
   ]);
+  // A failed read hides the list but keeps the chosen title type.
+  await page.route("**/api/screenr/screen?**", (route) =>
+    route.fulfill({ status: 503, json: { error: "Refresh unavailable." } }),
+  );
+  await expect(page.getByRole("main").locator(".error")).toContainText(
+    "Refresh unavailable.",
+  );
+  await expect(unknown).toHaveCount(0);
+  await page.unroute("**/api/screenr/screen?**");
+  await expect(unknown.getByRole("heading", { level: 3 })).toHaveText([
+    "Night Signal",
+  ]);
+  await expect(filter("TV")).toHaveAttribute("aria-pressed", "true");
+  await expect(ready).toHaveCount(0);
   await filter("All").click();
 
   for (const width of [1440, 390, 320]) {
