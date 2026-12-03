@@ -113,6 +113,7 @@ struct CommentView: View {
       } label: {
         Label("Reply", systemImage: "arrowshape.turn.up.left")
       }
+      .labelStyle(.iconOnly)
       if let report = ReportSubject(reply: comment, in: entry.item, viewer: viewer) {
         Button {
           feed.reports.open(report)

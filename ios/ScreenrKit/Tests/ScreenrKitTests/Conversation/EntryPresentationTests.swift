@@ -257,6 +257,72 @@ struct EntryPresentationTests {
     #expect(ReviewStars.symbols(3) == "★★★☆☆")
   }
 
+  // A full entry's title actions read the reader's own place for its title
+  // from the entry, and name and mark it as icons.
+  @Test func readsTheReadersPlaceForAnEntrysTitle() throws {
+    let card = try #require(TitleHeader(try entry(aliceCard)))
+    #expect(card.title.id == "movie:102")
+    #expect(card.title.name == "Paper Lanterns")
+    #expect(card.recommended)
+    #expect(card.rank == 2)
+    #expect(card.status == .finished)
+    #expect(card.finishedOn == "2026-09-20")
+    #expect(card.review == ReviewDraft(rating: 3, body: "Lovely score, slow middle."))
+    #expect(card.recommendSymbol == "hand.thumbsup.fill")
+    #expect(card.statusName == "Watch status: Finished")
+    #expect(card.statusSymbol == "checkmark.circle")
+    #expect(card.reviewLabel == "Edit your review")
+    #expect(card.reviewSymbol == "star.fill")
+
+    // Alice has no status for Glass Meridian beyond Want to watch, and
+    // neither recommends nor reviews it.
+    let glass = try #require(TitleHeader(try entry(benWantToWatch)))
+    #expect(!glass.recommended)
+    #expect(glass.rank == nil)
+    #expect(glass.recommendSymbol == "hand.thumbsup")
+    #expect(glass.statusName == "Watch status: Want to watch")
+    #expect(glass.statusSymbol == "bookmark.fill")
+    #expect(glass.finishedOn == nil)
+    #expect(glass.review == nil)
+    #expect(glass.reviewLabel == "Rate or review")
+    #expect(glass.reviewSymbol == "star")
+
+    let symbols: [WatchStatus?: String] = [
+      nil: "bookmark", .watching: "play.circle", .caughtUp: "forward.end.circle",
+      .stopped: "stop.circle",
+    ]
+    for (status, symbol) in symbols {
+      let item = try FeedFixtures.entry(
+        aliceWatching,
+        changing: ["viewer_status": .orNull(status?.rawValue)]
+      )
+      #expect(try #require(TitleHeader(item)).statusSymbol == symbol)
+    }
+    let none = try FeedFixtures.entry(benWantToWatch, changing: ["viewer_status": .null])
+    #expect(try #require(TitleHeader(none)).statusName == "Watch status")
+
+    // A rank counts only with the Recommend that keeps it.
+    let unranked = try FeedFixtures.entry(benRecommend, changing: ["viewer_recommended": false])
+    #expect(try #require(TitleHeader(unranked)).rank == nil)
+    // A post has no title.
+    #expect(TitleHeader(try entry("872a205a-bab2-48f8-8c27-b737397eb469")) == nil)
+  }
+
+  // A server older than the reader's place in each entry sends neither the
+  // last-finished date nor the review, which, like every new field, are
+  // optional (docs/ios-app.md#additive-payloads-and-a-minimum-build--2026-10-13).
+  @Test func readsAnEntryWithoutTheReadersDateOrReview() throws {
+    guard case .object(var entry) = try FeedFixtures.json(aliceCard) else {
+      throw FixtureError("Alice's card is not an object")
+    }
+    entry["viewer_finished_on"] = nil
+    entry["viewer_review"] = nil
+    let header = try #require(TitleHeader(try FeedFixtures.decode(.object(entry))))
+    #expect(header.status == .finished)
+    #expect(header.finishedOn == nil)
+    #expect(header.review == nil)
+  }
+
   @Test func namesTitleActionsAndStatuses() {
     #expect(WatchStatus.caughtUp.label == "Caught up")
     #expect(WatchStatus.stopped.label == "Stopped watching")

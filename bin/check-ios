@@ -32,6 +32,19 @@ At most SLOTS checks run at once on the Mac. Once it holds its checkout, a
 check waits for a free slot, saying so, and holds it until it exits. The slots
 are lock files in /tmp, or in SCREENR_CHECK_IOS_SLOT_DIR, which tests set.
 
+Where the Git config value screenr.testHost names a second Mac, as an SSH
+destination, a check whose iOS files and own scripts match HEAD runs there
+whenever that Mac's one lane is free (bin/_ios_lane.py). Once it holds its
+checkout, it takes the second Mac's lane if it is free, else a free slot here,
+and otherwise waits, saying so, for whichever frees first, trying the lane
+every REMOTE_POLL_SECONDS. The second Mac checks out that exact commit and runs
+its bin/check-ios. The output streams back, the logs and result bundles come
+back into ios/build/check, and a pass there is recorded here. The check stays
+here, saying why, when the second Mac is unreachable, has no one logged in at
+its desktop, refuses commands there, or runs another Xcode, and comes back here
+when the connection fails during the run or the run ends without a result. A
+failure there fails the check, as one here would.
+
 Where xcodebuild on PATH is a build-slot wrapper, which limits heavy Xcode and
 Swift jobs Mac-wide, a check takes one build slot through it after resolving
 its packages and holds it until it exits. The wrapper says so while it waits,
@@ -81,6 +94,7 @@ import time
 sys.dont_write_bytecode = True
 import _build_slot as build_slot  # noqa: E402
 import _ios_check_records as records  # noqa: E402
+import _ios_lane as lanes  # noqa: E402
 import _ios_packages as packages  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -126,6 +140,13 @@ SLOT_DIRECTORY = Path(os.environ.get("SCREENR_CHECK_IOS_SLOT_DIR", "/tmp"))
 # slot, so it holds none that another checkout's check could use.
 CHECKOUT_LOCK = "screenr-check-ios.lock"
 LOCK_POLL_SECONDS = 2
+# Each try of the second Mac's lane opens two SSH connections, so a check waiting for a lane tries it less often
+# than the slots here. Tests shorten it with SCREENR_CHECK_IOS_REMOTE_POLL.
+REMOTE_POLL_SECONDS = float(os.environ.get("SCREENR_CHECK_IOS_REMOTE_POLL", 30))
+# The second Mac runs its check from the commit, so its own scripts, like the iOS files, must match HEAD.
+CHECK_SCRIPTS = ("bin/check-ios", "bin/_*.py")
+# Where the second Mac's logs and result bundles arrive before they replace OUTPUT.
+SECOND_MAC_OUTPUT = BUILD / "second-mac"
 # How long a stopped step's processes get to exit before SIGKILL.
 STOP_GRACE_SECONDS = 5
 # UI tests ask for a push by writing its payload to <name>.json here, which the
@@ -370,20 +391,128 @@ def hold_checkout():
     return True
 
 
+def try_slot():
+    """Take a free one of the Mac's SLOTS check slots without waiting, and return its number, or None."""
+    for number in range(1, SLOTS + 1):
+        if try_lock(SLOT_DIRECTORY / f"screenr-check-ios-slot-{number}.lock"):
+            return number
+    return None
+
+
+def waited(started, waiting):
+    return f" after waiting {(time.monotonic() - started) / 60:.1f} minutes" if waiting else ""
+
+
 def take_slot():
     """Wait for one of the Mac's SLOTS check slots, and hold it until this process exits."""
     started = time.monotonic()
     waiting = False
-    while True:
-        for number in range(1, SLOTS + 1):
-            if try_lock(SLOT_DIRECTORY / f"screenr-check-ios-slot-{number}.lock"):
-                waited = f" after waiting {(time.monotonic() - started) / 60:.1f} minutes" if waiting else ""
-                print(f"Took iOS check slot {number} of {SLOTS}{waited}.", flush=True)
-                return
+    while not (number := try_slot()):
         if not waiting:
             print(f"Waiting for an iOS check slot: all {SLOTS} are in use by other bin/check-ios runs "
                   "on this Mac.", flush=True)
             waiting = True
+        time.sleep(LOCK_POLL_SECONDS)
+    print(f"Took iOS check slot {number} of {SLOTS}{waited(started, waiting)}.", flush=True)
+
+
+def stay_here(reason):
+    """Say why the check runs on this Mac, then wait for a slot here."""
+    print(f"Running on this Mac: {reason}.", flush=True)
+    take_slot()
+
+
+def second_mac(args, key, xcode):
+    """Return the second Mac when screenr.testHost names one that can run this check, else None, saying why."""
+    host = lanes.configured_host(ROOT, ENVIRONMENT)
+    if not host:
+        return None
+    if args.simulator:
+        reason = "--simulator names a Simulator on this Mac"
+    elif not key or records.git(ROOT, "status", "--porcelain", "--untracked-files=all", "--", *CHECK_SCRIPTS):
+        reason = ("the iOS files or the check's own scripts differ from HEAD, and the second Mac checks only "
+                  "a commit")
+    else:
+        lane = lanes.SecondMac(host, ROOT, ENVIRONMENT)
+        refusal = lane.refusal(xcode)
+        if not refusal:
+            return lane
+        reason = f"the second Mac, {host}, can't run it: {refusal}"
+    print(f"Running on this Mac: {reason}.", flush=True)
+    return None
+
+
+def second_mac_result(lane, status):
+    """Keep the second Mac's logs and result bundles, and return None once the check passed there, or why it can't.
+
+    A failure there fails the check, as one here would.
+    """
+    if status in (0, 1):
+        shutil.rmtree(OUTPUT, ignore_errors=True)
+        SECOND_MAC_OUTPUT.rename(OUTPUT)
+        if status:
+            raise CheckFailure(f"bin/check-ios failed on the second Mac, {lane.host}; its logs and result bundles "
+                               f"are in {OUTPUT}.")
+        return None
+    shutil.rmtree(SECOND_MAC_OUTPUT, ignore_errors=True)
+    if status == lanes.UNREACHABLE:
+        return f"the connection to the second Mac, {lane.host}, failed during its run"
+    if status == lanes.host_side.STOPPED:
+        return f"the second Mac, {lane.host}, stopped its check when this Mac's heartbeat ended"
+    return f"the second Mac, {lane.host}, ended its run with exit status {status} and no result"
+
+
+def take_lane(args, key, xcode):
+    """Run the check on the second Mac when it can, and return its host once it passed there, or else take a slot here.
+
+    The second Mac's lane goes first, then a free slot here; while both are busy, the check waits for whichever
+    frees first, saying who holds the lane and then each new holder. Once it takes a slot here, or the second Mac
+    can't run it or ends its run without a result, it returns None, holding a slot here.
+    """
+    lane = second_mac(args, key, xcode)
+    if lane is None:
+        take_slot()
+        return None
+    revision = records.git(ROOT, "rev-parse", "HEAD").strip()
+    holder = f"Screenr bin/check-ios from {socket.gethostname()} for {revision[:12]}"
+    arguments = ["--test-timeout", f"{args.test_timeout:g}"]
+    started = time.monotonic()
+    attempted = shown = None
+    waiting = False
+
+    def took_lane():
+        if waiting:
+            print(f"Took the second Mac's lane{waited(started, waiting)}.", flush=True)
+
+    while True:
+        if attempted is None or time.monotonic() - attempted >= REMOTE_POLL_SECONDS:
+            attempted = time.monotonic()
+            failure = lane.push(revision)
+            if failure:
+                stay_here(f"the second Mac, {lane.host}, can't run it: {failure}")
+                return None
+            shutil.rmtree(SECOND_MAC_OUTPUT, ignore_errors=True)
+            SECOND_MAC_OUTPUT.mkdir(parents=True)
+            status = lane.attempt(revision, xcode, holder, arguments, SECOND_MAC_OUTPUT, took_lane)
+            if status is not None:
+                reason = second_mac_result(lane, status)
+                if reason is None:
+                    return lane.host
+                stay_here(reason)
+                return None
+            shutil.rmtree(SECOND_MAC_OUTPUT, ignore_errors=True)
+        holder_there = lane.holder or "another run"
+        if number := try_slot():
+            print(f"Running on this Mac: the second Mac's lane is held by {holder_there}.", flush=True)
+            print(f"Took iOS check slot {number} of {SLOTS}{waited(started, waiting)}.", flush=True)
+            return None
+        if not waiting:
+            print(f"Waiting for the second Mac's lane, held by {holder_there}, or an iOS check slot here: all "
+                  f"{SLOTS} are in use by other bin/check-ios runs on this Mac.", flush=True)
+            waiting = True
+        elif holder_there != shown:
+            print(f"The second Mac's lane is now held by {holder_there}.", flush=True)
+        shown = holder_there
         time.sleep(LOCK_POLL_SECONDS)
 
 
@@ -572,7 +701,25 @@ def main():
               f"in {found.get('checkout')}; skipping. Run bin/check-ios without --reuse to check again.",
               flush=True)
         return
-    take_slot()
+    host = take_lane(args, key, xcode)
+    if not host:
+        check_here(args)
+    if key and records.working_key(ROOT) == key:
+        try:
+            records.record(ROOT, key, xcode)
+        except (OSError, subprocess.CalledProcessError) as error:
+            print(f"This pass could not be recorded for reuse: {error}", flush=True)
+            return
+        whose = f"the pass on the second Mac, {host}," if host else "this pass"
+        print(f"Recorded {whose} for these iOS files, so the pre-push hook accepts pushes of them, "
+              "and bin/check-ios --reuse will not run the check again.", flush=True)
+    else:
+        print("This pass is not recorded for reuse, since ios/ or bin/format-swift differs from HEAD "
+              "or is not in Git.", flush=True)
+
+
+def check_here(args):
+    """Build and test on this Mac, in the slot the check holds, and fail unless every step passes."""
     clear_stale_package_builds()
     shutil.rmtree(OUTPUT, ignore_errors=True)
     OUTPUT.mkdir(parents=True)
@@ -613,17 +760,6 @@ def main():
         if not args.simulator:
             delete_simulator(udid)
     print(f"iOS checks passed with no warnings. Logs and result bundles are in {OUTPUT}.", flush=True)
-    if key and records.working_key(ROOT) == key:
-        try:
-            records.record(ROOT, key, xcode)
-        except (OSError, subprocess.CalledProcessError) as error:
-            print(f"This pass could not be recorded for reuse: {error}", flush=True)
-            return
-        print("Recorded this pass for these iOS files, so the pre-push hook accepts pushes of them, "
-              "and bin/check-ios --reuse will not run the check again.", flush=True)
-    else:
-        print("This pass is not recorded for reuse, since ios/ or bin/format-swift differs from HEAD "
-              "or is not in Git.", flush=True)
 
 
 def interrupt(signum, frame):

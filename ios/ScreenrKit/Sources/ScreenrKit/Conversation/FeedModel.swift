@@ -50,7 +50,7 @@ public struct ReactionTarget: Hashable, Sendable {
   }
 }
 
-// Where a failed title action or removal reports beneath its control.
+// Where a failed removal reports beneath its control.
 public enum FeedPlace: Hashable, Sendable {
   case entry(String)
   case comment(String)
@@ -79,13 +79,11 @@ public enum Removal: Hashable, Sendable {
 public enum FeedConfirmation: Hashable, Sendable, Identifiable {
   case deleteEntry(FeedItem)
   case removeComment(Comment, Removal)
-  case leaveTopTen(TopTenLeaving, FeedItem)
 
   public var id: String {
     switch self {
     case .deleteEntry(let item): "delete-\(item.id)"
     case .removeComment(let comment, _): "remove-\(comment.id)"
-    case .leaveTopTen(let leaving, let item): "top-ten-\(item.id)-\(leaving.action)"
     }
   }
 
@@ -94,7 +92,6 @@ public enum FeedConfirmation: Hashable, Sendable, Identifiable {
     case .deleteEntry(let item):
       "Delete this \(item.itemType == .post ? "post" : "comment")? Its text will be erased."
     case .removeComment(_, let removal): "\(removal.label) this comment? Its text will be erased."
-    case .leaveTopTen(let leaving, _): leaving.message
     }
   }
 
@@ -102,7 +99,6 @@ public enum FeedConfirmation: Hashable, Sendable, Identifiable {
     switch self {
     case .deleteEntry: "Delete"
     case .removeComment(_, let removal): removal.label
-    case .leaveTopTen(let leaving, _): leaving.action
     }
   }
 }
@@ -116,12 +112,6 @@ public enum FeedConfirmation: Hashable, Sendable, Identifiable {
 @MainActor
 @Observable
 public final class FeedModel {
-  public enum TitleActions: Hashable, Sendable {
-    case idle
-    // A Want to watch or Recommend save is in flight; the others wait.
-    case saving
-  }
-
   public enum OlderEntries: Hashable, Sendable {
     case idle
     // Show older's read is in flight.
@@ -146,7 +136,14 @@ public final class FeedModel {
   // The reactions whose picker is open beneath their action line.
   public private(set) var reactionPicker: ReactionTarget?
   private var failures: [FeedPlace: String] = [:]
-  public private(set) var titleActions = TitleActions.idle
+  // A full entry's title actions, the title page's own without the top 10:
+  // Recommend, the status choices with the last-finished date, and the
+  // review, one write at a time. They act for the entry the reader last used
+  // them on, whose action line shows their failure. The screen presents
+  // their sheets and the top 10 confirmation.
+  public let titleActions: TitlePageModel
+  // The entry the title actions last acted for.
+  private var titleEntry: String?
   // The action waiting for confirmation, which the screen presents.
   public var confirmation: FeedConfirmation?
   // The reader's reports of the page's entries and replies, and of a
@@ -167,6 +164,7 @@ public final class FeedModel {
     self.refresh = refresh
     readOlder = showOlder
     self.reports = reports ?? ReportModel(api: api, refresh: refresh)
+    titleActions = TitlePageModel(api: api, surface: nil, refresh: refresh)
   }
 
   // MARK: - Snapshots
@@ -181,6 +179,7 @@ public final class FeedModel {
   public func receive(_ snapshot: [FeedItem], viewer: String) {
     accepted = shown(snapshot) ?? AcceptedActivity(snapshot)
     keepPreviews(snapshot, viewer: viewer)
+    reconcileTitle(with: snapshot)
   }
 
   // The accepted activity, with the entries Show older brought.
@@ -469,10 +468,6 @@ public final class FeedModel {
       await remove(id: item.id, place: .entry(item.id))
     case .removeComment(let comment, _):
       await remove(id: comment.id, place: .comment(comment.id))
-    case .leaveTopTen(.withdraw, let item):
-      await saveActivity(item, .recommended, value: false)
-    case .leaveTopTen(.switchToWantToWatch, let item):
-      await saveWantToWatch(item)
     }
   }
 
@@ -489,50 +484,56 @@ public final class FeedModel {
 
   // MARK: - Title actions
 
-  // Recommends a friend's entry's title, or withdraws the reader's
-  // Recommend, asking first when that takes the title out of their top 10.
-  public func toggleRecommend(_ item: FeedItem) async {
-    if item.isRankedByViewer, let title = item.title, let rank = item.viewerTopTenRank {
-      confirmation = .leaveTopTen(.withdraw(name: title.name, rank: rank), item)
-      return
-    }
-    await saveActivity(item, .recommended, value: !item.viewerRecommended)
+  // Recommends the entry's title, or withdraws the reader's Recommend, asking
+  // first when that takes the title out of their top 10.
+  public func toggleRecommend(_ item: FeedItem, viewer: String) async {
+    guard let header = act(for: item, viewer: viewer) else { return }
+    await titleActions.toggleRecommend(header)
   }
 
-  // Saves the title to Want to watch or removes it. Saving withdraws a
-  // ranked Recommend, so that asks first.
-  public func toggleWantToWatch(_ item: FeedItem) async {
-    if item.isRankedByViewer, !item.viewerWantToWatch, let title = item.title,
-      let rank = item.viewerTopTenRank
-    {
-      confirmation = .leaveTopTen(.switchToWantToWatch(name: title.name, rank: rank), item)
-      return
-    }
-    await saveWantToWatch(item)
+  // Opens the status choices, with the last-finished date, for the entry's
+  // title.
+  public func openStatus(_ item: FeedItem, viewer: String) {
+    guard act(for: item, viewer: viewer) != nil else { return }
+    titleActions.sheet = .status
   }
 
-  // A card with an active Recommend counts as one, whichever entry holds it.
-  private func saveWantToWatch(_ item: FeedItem) async {
-    let surface: SaveSurface = item.recommended ? .friendRecommendation : .friendEntry
-    await saveActivity(item, .wantToWatch, value: !item.viewerWantToWatch, surface: surface)
+  // Opens the review form for the entry's title, from the reader's saved
+  // review.
+  public func openReview(_ item: FeedItem, viewer: String) {
+    guard let header = act(for: item, viewer: viewer) else { return }
+    titleActions.openReview(header)
   }
 
-  private func saveActivity(
-    _ item: FeedItem,
-    _ activity: TitleActivity,
-    value: Bool,
-    surface: SaveSurface? = nil
-  ) async {
-    guard titleActions == .idle, let title = item.title else { return }
-    titleActions = .saving
-    failures[.entry(item.id)] = nil
-    defer { titleActions = .idle }
-    do throws(APIError) {
-      _ = try await api.send(.activity(title: title.id, activity, value: value, surface: surface))
-    } catch {
-      failures[.entry(item.id)] = error.explanation
-      return
-    }
-    await refresh()
+  // The title actions' failure, beneath the entry they last acted for.
+  public func titleFailure(for item: FeedItem) -> String? {
+    guard titleEntry == item.id else { return nil }
+    return titleActions.failure?.message
+  }
+
+  // Points the title actions at an entry's title, unless a write is running
+  // or the entry is a post without a title. A Want to watch save from a
+  // friend's entry reports where it was saved: a card with an active
+  // Recommend counts as one, whichever entry holds it. The reader's own
+  // entry reports none.
+  private func act(for item: FeedItem, viewer: String) -> TitleHeader? {
+    guard titleActions.write == .idle, let header = TitleHeader(item) else { return nil }
+    if titleEntry != item.id { titleActions.failure = nil }
+    titleEntry = item.id
+    titleActions.surface =
+      item.ownerId == viewer ? nil : item.recommended ? .friendRecommendation : .friendEntry
+    titleActions.reconcile(with: header)
+    return header
+  }
+
+  // Keeps the title actions' header current, as a title page does with each
+  // read, while any entry for its title shows. Every entry carries the
+  // reader's own place for its title.
+  private func reconcileTitle(with snapshot: [FeedItem]) {
+    guard let title = titleActions.header?.title.id,
+      let item = snapshot.first(where: { $0.titleId == title }),
+      let header = TitleHeader(item)
+    else { return }
+    titleActions.reconcile(with: header)
   }
 }

@@ -14,6 +14,14 @@ struct FeedModelTests {
   private let benWantToWatch = "4300d142-345c-4077-8450-5146cef8a125"
   // Ben's review holds his card for Harbor Lights, with his Recommend.
   private let benReviewCard = "f0a222c0-d2f9-45e6-8f45-53413b726eed"
+  // Alice's Finished entry holds her Paper Lanterns card, with her review and
+  // Recommend at #2.
+  private let aliceCard = "e1989f51-e93f-414c-8ae3-30f8ac20f409"
+  // Alice is watching The Long Winter.
+  private let aliceLongWinter = "398a02bb-53fa-4ee7-826e-9aa009db3b58"
+  // Cam recommends Winter Garden, which Ben wants to watch.
+  private let camRecommend = "d0c7482e-da0a-433b-8cbc-3731b07eb57a"
+  private let today = "2026-12-03"
   private let snapshot: [FeedItem]
 
   init() throws {
@@ -327,88 +335,215 @@ struct FeedModelTests {
     #expect(api.requests.map(\.body) == [["id": .string(alicePost)]])
   }
 
-  @Test func savesAFriendsRecommendationToWantToWatch() async throws {
+  // Recommend shows on every full entry with a title, the reader's own
+  // included, and sends no surface.
+  @Test func recommendsFromAFriendsEntryAndTheReadersOwn() async throws {
     let api = RecordingAPI(["activity": .success(["id": "new"])])
     let refreshes = RefreshCounter()
     let feed = model(api, refreshes)
-    let recommend = try entry("d0c7482e-da0a-433b-8cbc-3731b07eb57a").item
-    let wantToWatch = try entry(benWantToWatch).item
 
-    await feed.toggleWantToWatch(recommend)
-    await feed.toggleRecommend(wantToWatch)
+    await feed.toggleRecommend(try entry(benWantToWatch).item, viewer: alice)
+    await feed.toggleRecommend(try entry(aliceLongWinter).item, viewer: alice)
+    await feed.toggleRecommend(try entry(alicePost).item, viewer: alice)
 
     #expect(
       api.requests.map(\.body) == [
-        [
-          "title": "movie:105", "field": "want_to_watch", "value": true,
-          "surface": "friend_recommendation",
-        ],
         ["title": "movie:105", "field": "recommended", "value": true],
+        ["title": "tv:202", "field": "recommended", "value": true],
       ]
     )
     #expect(refreshes.count == 2)
-    #expect(feed.titleActions == .idle)
+    #expect(feed.titleActions.write == .idle)
   }
 
-  // A card with a friend's Recommend counts as one, whichever entry holds it.
-  @Test func savesFromACardWithAFriendsRecommendation() async throws {
-    let api = RecordingAPI(["activity": .success(["id": "new"])])
-    let feed = model(api, RefreshCounter())
-    let card = try entry(benReviewCard).item
-    #expect(card.itemType == .review)
-    #expect(card.combined?.map(\.itemType) == [.recommended])
-
-    // Alice ranks the title, so saving it to Want to watch asks first.
-    await feed.toggleWantToWatch(card)
-    await feed.confirm(try #require(feed.confirmation))
-
-    #expect(
-      api.requests.map(\.body) == [
-        [
-          "title": "tv:201", "field": "want_to_watch", "value": true,
-          "surface": "friend_recommendation",
-        ]
-      ]
-    )
-  }
-
+  // As on the title page, withdrawing a ranked Recommend asks first, and so
+  // does switching it to Want to watch, inside the status choices.
   @Test func asksBeforeATitleLeavesTheTop10() async throws {
-    let api = RecordingAPI(["activity": .success(["id": "new"])])
+    let api = RecordingAPI([
+      "activity": .success(["id": "new"]), "watch-status": .success(["id": "1"]),
+    ])
     let feed = model(api, RefreshCounter())
     // Alice recommends Night Crossing at #1.
     let ranked = try entry(benRecommend).item
 
-    await feed.toggleRecommend(ranked)
+    await feed.toggleRecommend(ranked, viewer: alice)
+    let withdraw = try #require(feed.titleActions.leaving)
     #expect(
-      feed.confirmation?.message
+      withdraw.message
         == "Remove your recommendation? Night Crossing also leaves your top 10 at #1."
     )
     #expect(api.requests.isEmpty)
-    await feed.confirm(try #require(feed.confirmation))
+    await feed.titleActions.confirm(withdraw, for: try #require(feed.titleActions.header))
     #expect(
       api.requests.map(\.body) == [["title": "movie:101", "field": "recommended", "value": false]]
     )
 
-    await feed.toggleWantToWatch(ranked)
-    #expect(feed.confirmation?.action == "Switch to Want to watch")
-    await feed.confirm(try #require(feed.confirmation))
+    feed.openStatus(ranked, viewer: alice)
+    let header = try #require(feed.titleActions.header)
+    await feed.titleActions.choose(.wantToWatch, for: header, today: today)
+    let switching = try #require(feed.titleActions.leaving)
+    #expect(switching.action == "Switch to Want to watch")
+    #expect(feed.titleActions.sheet == .status)
+    await feed.titleActions.confirm(switching, for: header)
+    #expect(feed.titleActions.sheet == nil)
+    // Ben's entry is a Recommend.
     #expect(
       api.requests.last?.body == [
-        "title": "movie:101", "field": "want_to_watch", "value": true,
-        "surface": "friend_recommendation",
+        "title": "movie:101", "status": "want_to_watch", "surface": "friend_recommendation",
       ]
     )
   }
 
-  @Test func showsWhyATitleActionFailed() async throws {
-    let api = RecordingAPI(["activity": .failure(.server(status: 503))])
+  // The status icon opens the title page's choices for the entry's title.
+  // Want to watch from a friend's entry reports where it was saved; a card
+  // with a friend's Recommend counts as one, whichever entry holds it.
+  @Test func setsEachStatusWithTheEntrysSurface() async throws {
+    let api = RecordingAPI(["watch-status": .success(["id": "1"])])
+    let refreshes = RefreshCounter()
+    let feed = model(api, refreshes)
+
+    let winterGarden = try entry(benWantToWatch).item
+    feed.openStatus(winterGarden, viewer: alice)
+    #expect(feed.titleActions.sheet == .status)
+    let header = try #require(feed.titleActions.header)
+    #expect(header.title.id == "movie:105")
+    #expect(header.statusOptions == [.wantToWatch, .watching, .finished, .stopped])
+    await feed.titleActions.choose(.wantToWatch, for: header, today: today)
+    #expect(feed.titleActions.sheet == nil)
+
+    // Cam recommends Winter Garden.
+    feed.openStatus(try entry(camRecommend).item, viewer: alice)
+    await feed.titleActions.choose(.wantToWatch, for: header, today: today)
+
+    // Alice ranks Harbor Lights, so Ben's card asks first.
+    let card = try entry(benReviewCard).item
+    #expect(card.combined?.map(\.itemType) == [.recommended])
+    feed.openStatus(card, viewer: alice)
+    let harbor = try #require(feed.titleActions.header)
+    #expect(harbor.statusOptions.contains(.caughtUp))
+    await feed.titleActions.choose(.wantToWatch, for: harbor, today: today)
+    await feed.titleActions.confirm(try #require(feed.titleActions.leaving), for: harbor)
+    await feed.titleActions.choose(.finished, for: harbor, today: today)
+
+    #expect(
+      api.requests.map(\.body) == [
+        ["title": "movie:105", "status": "want_to_watch", "surface": "friend_entry"],
+        ["title": "movie:105", "status": "want_to_watch", "surface": "friend_recommendation"],
+        ["title": "tv:201", "status": "want_to_watch", "surface": "friend_recommendation"],
+        ["title": "tv:201", "status": "finished", "finishedOn": .string(today)],
+      ]
+    )
+    #expect(refreshes.count == 4)
+  }
+
+  // From the reader's own entry, a status sends no surface, and Clear status
+  // and the last-finished date work as on the title page.
+  @Test func changesAndClearsTheReadersOwnStatusAndDate() async throws {
+    let api = RecordingAPI([
+      "watch-status": .success(["id": "1"]), "finished-date": .success(["ok": true]),
+    ])
     let feed = model(api, RefreshCounter())
-    let item = try entry(benWantToWatch).item
 
-    await feed.toggleWantToWatch(item)
+    feed.openStatus(try entry(aliceLongWinter).item, viewer: alice)
+    let watching = try #require(feed.titleActions.header)
+    #expect(watching.status == .watching)
+    #expect(watching.showsFinishedDate)
+    await feed.titleActions.choose(.wantToWatch, for: watching, today: today)
+    await feed.titleActions.choose(nil, for: watching, today: today)
 
-    #expect(feed.failure(for: .entry(benWantToWatch)) == "The activity failed.")
-    #expect(feed.titleActions == .idle)
+    // Alice finished Paper Lanterns on Sep 20.
+    feed.openStatus(try entry(aliceCard).item, viewer: alice)
+    let finished = try #require(feed.titleActions.header)
+    #expect(finished.finishedOn == "2026-09-20")
+    await feed.titleActions.saveFinishedDate("2026-09-21", for: finished)
+    await feed.titleActions.saveFinishedDate(nil, for: finished)
+
+    #expect(
+      api.requests.map(\.body) == [
+        ["title": "tv:202", "status": "want_to_watch"],
+        ["title": "tv:202", "status": .null],
+        ["title": "movie:102", "date": "2026-09-21"],
+        ["title": "movie:102", "date": .null],
+      ]
+    )
+  }
+
+  // Rate or review opens the review form from the reader's saved review of
+  // the entry's title, or empty, and saves, edits, and removes it.
+  @Test func savesEditsAndRemovesAReview() async throws {
+    let api = RecordingAPI([
+      "review": .success(["id": "1"]), "remove-review": .success(["ok": true]),
+    ])
+    let refreshes = RefreshCounter()
+    let feed = model(api, refreshes)
+    let editor = feed.titleActions.review
+
+    feed.openReview(try entry(aliceCard).item, viewer: alice)
+    #expect(feed.titleActions.sheet == .review)
+    #expect(editor.draft == ReviewDraft(rating: 3, body: "Lovely score, slow middle."))
+    editor.rate(5)
+    await feed.titleActions.saveReview(for: try #require(feed.titleActions.header))
+    #expect(feed.titleActions.sheet == nil)
+
+    feed.openReview(try entry(benWantToWatch).item, viewer: alice)
+    #expect(editor.draft == ReviewDraft())
+    editor.setBody("Gorgeous.")
+    editor.setSpoiler(true)
+    await feed.titleActions.saveReview(for: try #require(feed.titleActions.header))
+
+    feed.openReview(try entry(aliceCard).item, viewer: alice)
+    await feed.titleActions.removeReview(for: try #require(feed.titleActions.header))
+    #expect(feed.titleActions.sheet == nil)
+
+    #expect(
+      api.requests.map(\.body) == [
+        [
+          "title": "movie:102", "rating": 5, "body": "Lovely score, slow middle.",
+          "spoiler": false,
+        ],
+        ["title": "movie:105", "rating": .null, "body": "Gorgeous.", "spoiler": true],
+        ["title": "movie:102"],
+      ]
+    )
+    #expect(refreshes.count == 3)
+  }
+
+  // A failure shows beneath the entry the actions last acted for, until
+  // they act for another.
+  @Test func showsWhyATitleActionFailedBeneathItsEntry() async throws {
+    let api = RecordingAPI(["watch-status": .failure(.server(status: 503))])
+    let feed = model(api, RefreshCounter())
+    let winterGarden = try entry(benWantToWatch).item
+    let longWinter = try entry(aliceLongWinter).item
+
+    feed.openStatus(winterGarden, viewer: alice)
+    let header = try #require(feed.titleActions.header)
+    await feed.titleActions.choose(.watching, for: header, today: today)
+
+    #expect(feed.titleFailure(for: winterGarden) == "The watch-status failed.")
+    #expect(feed.titleFailure(for: longWinter) == nil)
+    #expect(feed.titleActions.write == .idle)
+    feed.openStatus(longWinter, viewer: alice)
+    #expect(feed.titleFailure(for: winterGarden) == nil)
+    #expect(feed.titleFailure(for: longWinter) == nil)
+  }
+
+  // An open sheet follows the reader's place for its title in each new
+  // snapshot, as a title page's does with each read.
+  @Test func keepsTheTitlesPlaceCurrentAcrossSnapshots() throws {
+    let feed = model(RecordingAPI(), RefreshCounter())
+    feed.openStatus(try entry(benWantToWatch).item, viewer: alice)
+    #expect(feed.titleActions.header?.status == nil)
+
+    let watching = try FeedFixtures.entry(
+      camRecommend,
+      changing: ["viewer_status": "watching", "viewer_finished_on": "2026-11-30"]
+    )
+    feed.receive(snapshot.filter { $0.titleId != "movie:105" } + [watching], viewer: alice)
+
+    #expect(feed.titleActions.header?.status == .watching)
+    #expect(feed.titleActions.header?.finishedOn == "2026-11-30")
+    #expect(feed.titleActions.sheet == .status)
   }
 
   @Test func hidesSpoilersUntilRevealed() throws {

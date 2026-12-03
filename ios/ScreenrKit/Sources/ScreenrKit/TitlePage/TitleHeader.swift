@@ -40,6 +40,32 @@ public struct TitleHeader: Hashable, Sendable {
     }
   }
 
+  // The viewer's place from a feed entry, which carries their Recommend,
+  // rank, status, last-finished date, and review for its title, or nil for a
+  // post without a title. An entry has no synopsis or top 10, which only a
+  // title page shows; a rank counts only with the Recommend that keeps it.
+  public init?(_ item: FeedItem) {
+    guard let entryTitle = item.title else { return nil }
+    title = Title(
+      id: entryTitle.id,
+      kind: entryTitle.kind,
+      name: entryTitle.name,
+      overview: "",
+      posterPath: item.posterPath,
+      releaseDate: entryTitle.releaseDate
+    )
+    recommended = item.viewerRecommended
+    rank = item.viewerRecommended ? item.viewerTopTenRank : nil
+    topTen = []
+    status = item.viewerStatus
+    finishedOn = item.viewerFinishedOn
+    if let saved = item.viewerReview {
+      review = ReviewDraft(rating: saved.rating, body: saved.body ?? "", spoiler: saved.spoiler)
+    } else {
+      review = nil
+    }
+  }
+
   // Adding another title asks which listed title to remove.
   public var isTopTenFull: Bool { topTen.count >= Self.topTenLimit }
 
@@ -83,6 +109,35 @@ public struct TitleHeader: Hashable, Sendable {
     guard let status else { return false }
     return status != .wantToWatch
   }
+
+  // MARK: - Feed entry icons
+
+  // A feed entry's title actions are icons named for their actions, each
+  // filled or otherwise marked with the viewer's choice.
+
+  public var recommendSymbol: String { recommended ? "hand.thumbsup.fill" : "hand.thumbsup" }
+
+  // "Watch status", or with the current status, "Watch status: Watching".
+  public var statusName: String {
+    guard let status else { return "Watch status" }
+    return "Watch status: \(status.label)"
+  }
+
+  // A bookmark for none, filled for Want to watch, and a circled play,
+  // skip-to-end, check, or stop for the others.
+  public var statusSymbol: String {
+    switch status {
+    case nil: "bookmark"
+    case .wantToWatch: "bookmark.fill"
+    case .watching: "play.circle"
+    case .caughtUp: "forward.end.circle"
+    case .finished: "checkmark.circle"
+    case .stopped: "stop.circle"
+    case .unknown: "circle"
+    }
+  }
+
+  public var reviewSymbol: String { review == nil ? "star" : "star.fill" }
 }
 
 // A review's rating, text, and spoiler flag. A review needs a rating, text,

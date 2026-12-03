@@ -77,6 +77,11 @@ public struct FeedItem: Codable, Hashable, Sendable, Identifiable {
   public let viewerRecommended: Bool
   public let viewerStatus: WatchStatus?
   public let viewerTopTenRank: Int?
+  // The viewer's own stored last-finished date (YYYY-MM-DD) and current
+  // review for the entry's title, which its status choices and review form
+  // start from. A server without them sends neither.
+  public let viewerFinishedOn: String?
+  public let viewerReview: ViewerReview?
   public let username: String
   public let displayName: String
   public let photo: String?
@@ -94,6 +99,14 @@ public struct FeedItem: Codable, Hashable, Sendable, Identifiable {
   // and a server without cards sends none.
   public let combined: [CombinedEntry]?
   public let comments: [Comment]
+}
+
+// The viewer's current review of a feed entry's title: a rating from 1 to 5,
+// text, or both.
+public struct ViewerReview: Codable, Hashable, Sendable {
+  public let rating: Int?
+  public let body: String?
+  public let spoiler: Bool
 }
 
 // What another entry in a card contributes: its action, a progress status, a
