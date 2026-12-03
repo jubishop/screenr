@@ -1242,6 +1242,17 @@ const actions: Record<Exclude<ActionName, "screen">, Record<string, Case>> = {
       }),
       "Replying to a reply returns the new reply's ID.",
     ),
+    "blocked-word": write(
+      "comment",
+      "alice",
+      (world) => ({
+        conversation: world.ids.benNight,
+        body: "Skip the hand job scene in episode two.",
+        spoiler: false,
+      }),
+      "A comment with a blocked word, which the server refuses in its own words.",
+      400,
+    ),
   },
   "remove-comment": {
     default: write(
