@@ -15,6 +15,9 @@ const { loadScreen } = await import("../../src/server/screens");
 const { createInvitation, completeSignup, revokeInvitation } =
   await import("../../src/server/invitations");
 const { profileFor } = await import("../../src/server/profiles");
+const { transaction } = await import("../../src/server/db");
+const { suspend } = await import("../../src/server/suspensions");
+const { suspendedCode, suspendedMessage } = await import("../../src/shared");
 
 useDatabase();
 afterEach(() => mock.restoreAll());
@@ -180,7 +183,7 @@ test("email code requests are limited to three per IP each minute", async () => 
   assert.equal((await fromOneIP()).status, 200);
 });
 
-test("login codes are limited to three per address each 15 minutes and ten each day", async () => {
+test("login codes are limited to three per address each 15 minutes and five each day", async () => {
   await db.query('TRUNCATE "rateLimit", login_code_request');
   await person("capped");
   const sent: string[] = [];
@@ -201,17 +204,49 @@ test("login codes are limited to three per address each 15 minutes and ten each 
   for (let index = 0; index < 3; index++)
     assert.equal((await request("stranger@example.test")).status, 200);
   await assertCodeLimited(await request("stranger@example.test"));
-  for (const expected of [6, 9, 10]) {
-    await moveCodeRequestsBack("15 minutes");
-    while (sent.length < expected)
-      assert.equal((await request(member)).status, 200);
+  await moveCodeRequestsBack("15 minutes");
+  for (const expected of [4, 5]) {
+    assert.equal((await request(member)).status, 200);
+    assert.equal(sent.length, expected);
   }
   await moveCodeRequestsBack("15 minutes");
   await assertCodeLimited(await request(member));
-  assert.equal(sent.length, 10);
+  assert.equal(sent.length, 5, "An address gets five codes a day");
   await moveCodeRequestsBack("1 day");
   assert.equal((await request(member)).status, 200);
-  assert.equal(sent.length, 11);
+  assert.equal(sent.length, 6);
+});
+
+test("requests for three members' addresses from one client leave members their codes", async () => {
+  await db.query('TRUNCATE "rateLimit", login_code_request');
+  const sent: string[] = [];
+  const request = codeRequests(
+    createAuth({
+      sendCode: async ({ email }) => {
+        sent.push(email);
+      },
+    }),
+  );
+  const targets = ["first", "second", "third"];
+  for (const name of [...targets, "other"]) await person(name);
+  // Better Auth separately allows each IP three requests a minute.
+  const fromOneIP = async (name: string) => {
+    await db.query('TRUNCATE "rateLimit"');
+    return request(`${name}@example.test`, { ip: "192.0.2.10" });
+  };
+  const printed = captureFailures();
+  for (const batch of [3, 2]) {
+    for (const name of targets)
+      for (let index = 0; index < batch; index++)
+        assert.equal((await fromOneIP(name)).status, 200);
+    await moveCodeRequestsBack("15 minutes");
+  }
+  assert.equal(sent.length, 15);
+  for (const name of targets) await assertCodeLimited(await fromOneIP(name));
+  assert.equal(sent.length, 15, "Each address gets five codes a day");
+  assert.deepEqual(cappedLines(printed), []);
+  assert.equal((await fromOneIP("other")).status, 200);
+  assert.equal(sent.at(-1), "other@example.test");
 });
 
 // The lines the code email budgets logged, as parsed JSON.
@@ -344,6 +379,57 @@ test("new addresses share 10 login-code emails a day, three per IP, apart from m
   await moveCodeRequestsBack("1 day");
   assert.equal((await fromOneIP("late@example.test", token)).status, 200);
   assert.equal(sent.at(-1), "late@example.test");
+});
+
+test("a suspended member's codes draw on the new addresses' budget, and sign-in still shows the suspension", async () => {
+  await db.query('TRUNCATE "rateLimit", login_code_request');
+  const sent: string[] = [];
+  let code = "";
+  const auth = createAuth({
+    sendCode: async ({ email, otp }) => {
+      sent.push(email);
+      code = otp;
+    },
+  });
+  const request = codeRequests(auth);
+  const suspended = await person("suspended");
+  await person("member");
+  await transaction((client) => suspend(client, suspended));
+  const { token } = await createInvitation(null);
+  const ip = "192.0.2.10";
+  const fromOneIP = async (email: string, invitation?: string) => {
+    await db.query('TRUNCATE "rateLimit"');
+    return request(email, { token: invitation, ip });
+  };
+  for (let index = 0; index < 3; index++)
+    assert.equal((await fromOneIP("suspended@example.test")).status, 200);
+  assert.deepEqual(sent, Array(3).fill("suspended@example.test"));
+  const signin = await auth.handler(
+    new Request("http://localhost:3000/api/auth/sign-in/email-otp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:3000",
+        "X-Forwarded-For": ip,
+      },
+      body: JSON.stringify({ email: "suspended@example.test", otp: code }),
+    }),
+  );
+  await assertAuthError(signin, 403, {
+    message: suspendedMessage,
+    code: suspendedCode,
+  });
+  // The three codes used the IP's part of the new addresses' budget, while
+  // members' codes, which have no IP budget, still send.
+  assert.equal((await fromOneIP("guest@example.test", token)).status, 200);
+  assert.equal((await fromOneIP("member@example.test")).status, 200);
+  assert.deepEqual(sent.slice(3), ["member@example.test"]);
+  const { rows } = await db.query(
+    `SELECT count(*) FILTER (WHERE ip_hash IS NULL)::int AS members,
+      count(ip_hash)::int AS new_addresses
+    FROM login_code_request WHERE sent`,
+  );
+  assert.deepEqual(rows[0], { members: 1, new_addresses: 3 });
 });
 
 test("Better Auth password, code-check, and token routes are disabled", async () => {

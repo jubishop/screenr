@@ -768,6 +768,20 @@ splitting without a per-IP limit, and keeping the single cap.
 [How the budgets apply](running-screenr.md#provider-configuration) is in the
 running guide.
 
+**Updated — 2026-12-03:** Lower each address's limit to 5 codes a day, from
+10, for every address, member or new. Under the members' budget of 30,
+requests for three members' addresses could stop email-code sign-in for every
+member without Google or Apple linked for a day; it now takes six. The
+3-per-15-minutes limit and the budgets of 30 and 10 stay. The user chose this
+for [issue #608](https://github.com/jubishop/screenr/issues/608); rejected: a
+per-IP daily budget for members' codes, alone or with the lower limit, letting
+a signed-in device request codes outside the shared budget, and a larger
+Resend plan. A suspended member's codes draw on the new addresses' budget, a
+detail settled in the issue's decision pass, so a suspended member can't spend
+members' codes, while the code still sends and sign-in shows the suspension.
+Refusing to send would hide the suspension message, and exempting suspended
+addresses from both budgets would break the cap of 40.
+
 ### One account across sign-in methods — 2026-09-05
 
 **Decision:** Google sign-in and email-code sign-in for the same email
