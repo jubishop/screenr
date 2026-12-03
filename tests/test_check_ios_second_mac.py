@@ -10,9 +10,7 @@ import contextlib
 import fcntl
 import json
 import os
-from pathlib import Path
 import re
-import shutil
 import signal
 import subprocess
 import sys
@@ -23,7 +21,7 @@ from _process_waits import HANG_SECONDS
 from test_check_ios import RUNTIMES, SOURCE, CheckIOSFixture
 
 SSH = r'''
-import json, os, subprocess, sys, threading
+import json, os, subprocess, sys, threading, time
 args = sys.argv[1:]
 with open(os.environ['SSH_EVENTS'], 'a') as stream:
     stream.write(json.dumps(args) + '\n')
@@ -65,6 +63,11 @@ if lost:
         sys.stderr.buffer.flush()
         if lost.encode() in line:
             break
+    # It fails only once the file FAKE_SSH_LOST_AFTER_FILE names exists, as a held step there writes once it runs,
+    # so the host has a running step to stop however slowly a loaded Mac starts it.
+    started, deadline = os.environ.get('FAKE_SSH_LOST_AFTER_FILE'), time.monotonic() + 60
+    while started and not os.path.exists(started) and time.monotonic() < deadline:
+        time.sleep(0.05)
     print(f'Connection to {host} closed by remote host.', file=sys.stderr, flush=True)
     sys.exit(255)
 sys.exit(session.wait())
@@ -366,7 +369,9 @@ class SecondMacTests(CheckIOSFixture):
 
     def test_comes_back_here_when_the_connection_fails_during_the_run(self):
         release = self.events.parent / "release-remote-tests"
-        result = self.check(FAKE_SSH_CONNECTION_LOST="==> Simulator tests", REMOTE_FAKE_HOLD_TEST=str(release))
+        started = release.with_name(release.name + ".started")
+        result = self.check(FAKE_SSH_CONNECTION_LOST="==> Simulator tests", FAKE_SSH_LOST_AFTER_FILE=str(started),
+                            REMOTE_FAKE_HOLD_TEST=str(release))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         lines = result.stdout.splitlines()
         reason = f"Running on this Mac: the connection to the second Mac, {HOST}, failed during its run."
@@ -376,7 +381,7 @@ class SecondMacTests(CheckIOSFixture):
         self.assertIn("Recorded this pass for these iOS files", result.stdout)
         # The host stopped its check once the connection's input ended, and freed the lane.
         self.wait_for_free_lane()
-        self.assert_stopped(release.with_name(release.name + ".started"))
+        self.assert_stopped(started)
 
     def test_comes_back_here_when_the_run_there_ends_without_a_result(self):
         # A file where the lane's checkout goes keeps the host from preparing it.
