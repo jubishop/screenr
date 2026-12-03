@@ -141,6 +141,18 @@ pushes and manual runs on `main`, and the `production` environment accepts
 only `main`. Merging an update pull request pushes to `main`, which runs full
 CI and deploys.
 
+**Decision — 2026-12-03:** Agent-run builds don't stop on Next.js security
+advisories: `next.config.ts` sets `experimental.agentUpgrade: false`
+([#691](https://github.com/jubishop/screenr/issues/691)). Next's default
+`'security'` policy stops `next build` with `SecurityFatalError` whenever a
+coding agent runs it on a release with a published advisory, so every
+agent-run `bin/check --full` failed its browser build until the update landed,
+while hosted CI, which Next doesn't treat as an agent, passed. Dependabot
+alerts and update pull requests remain the signal for security updates.
+
+**Rejected alternative:** Keeping the default policy, which fails every
+agent's full check from an advisory's publication until its update lands.
+
 ## Dependency install scripts
 
 `allowScripts` in `package.json` records whether each dependency with an
