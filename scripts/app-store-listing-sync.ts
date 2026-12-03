@@ -536,12 +536,19 @@ async function syncReview(
     throw new Error(
       `TestFlight's Test Information has no ${unset.join(", ")}, which the review information copies. Fill them in in App Store Connect, then run this again.`,
     );
-  const current =
-    (
-      await api.get<{ data: Resource<Attributes> | null }>(
-        `/v1/appStoreVersions/${version}/appStoreReviewDetail`,
-      )
-    ).data ?? undefined;
+  // A version without review information reads as no data or as a 404.
+  let current: Resource<Attributes> | undefined;
+  try {
+    current =
+      (
+        await api.get<{ data: Resource<Attributes> | null }>(
+          `/v1/appStoreVersions/${version}/appStoreReviewDetail`,
+        )
+      ).data ?? undefined;
+  } catch (error) {
+    if (!(error instanceof AppStoreConnectError && error.status === 404))
+      throw error;
+  }
   await settle(api, sync, changes, `${label}'s review information`, {
     type: "appStoreReviewDetails",
     current,

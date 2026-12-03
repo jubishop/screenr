@@ -532,6 +532,16 @@ test("the review information needs TestFlight's contact and a demo invitation th
     without.lines.includes("==> Leaving the review information as it is"),
   );
 
+  // A version without review information gets it, whether App Store Connect
+  // answers with no data or with a 404.
+  const unset = await connected({ missingReviewDetail: "not found" });
+  await unset.sync();
+  assert.ok(unset.connect.writes().includes("POST /v1/appStoreReviewDetails"));
+  assert.equal(
+    unset.connect.reviewDetail()?.attributes.demoAccountName,
+    "review@screenr.club",
+  );
+
   // An existing review detail changes only where it differs.
   const existing = await connected({
     reviewDetail: {

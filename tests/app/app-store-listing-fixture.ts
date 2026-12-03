@@ -34,6 +34,9 @@ export type ListingOptions = {
   territories?: string[];
   contact?: Attributes;
   reviewDetail?: Attributes;
+  // How App Store Connect answers for a version without review information:
+  // with no data, or, as it also does, with a 404.
+  missingReviewDetail?: "null" | "not found";
   // Whether App Store Connect stores URLs with a trailing slash.
   slashUrls?: boolean;
   // The state a committed screenshot reaches on each poll, last repeating.
@@ -388,11 +391,13 @@ export function fakeListing(options: ListingOptions = {}) {
         path,
       ))
     )
-      return json(200, {
-        data: reviewDetail
-          ? { type: "appStoreReviewDetails", ...reviewDetail }
-          : null,
-      });
+      return !reviewDetail && options.missingReviewDetail === "not found"
+        ? notFound()
+        : json(200, {
+            data: reviewDetail
+              ? { type: "appStoreReviewDetails", ...reviewDetail }
+              : null,
+          });
     if (route === "POST /v1/appStoreReviewDetails") {
       assert.equal(
         body.data.relationships.appStoreVersion.data.id,
