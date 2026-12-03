@@ -361,8 +361,9 @@ class Knowledge:
             git("config", "--local", "core.hooksPath", "bin/hooks", root=self.root)
         print("Active hooks: " + (configured or "bin/hooks"))
 
-    def changes_markdown(self, remote, commit):
-        """Report whether pushing commit over the remote's old commit, or as a new ref, changes a Markdown file."""
+    def needs_document_checks(self, remote, commit):
+        """Report whether pushing commit over the remote's old commit, or as a new ref, changes a file the document
+        checks read: a Markdown file or the root .project-starter.json, which they compare with the managed files."""
         known = set(remote) != {"0"} and git("rev-parse", "--verify", "--quiet", remote + "^{commit}",
                                              root=self.root, optional=True)
         # Without renames, a page renamed away still counts as removed.
@@ -371,10 +372,10 @@ class Knowledge:
         else:
             paths = git("log", "-m", "--no-renames", "--name-only", "-z", "--format=", commit, "--not", "--remotes",
                         root=self.root)
-        return any(path.endswith(".md") for path in paths.split("\0"))
+        return any(path.endswith(".md") or path == ".project-starter.json" for path in paths.split("\0"))
 
     def check_push(self, updates):
-        """Run bin/check --documents-only on each pushed revision that changes Markdown; return the exit status."""
+        """Run bin/check --documents-only on each pushed revision that needs it; return the exit status."""
         revisions = {}
         for line in updates.splitlines():
             # Git passes the local ref as typed, such as ":/Fix the index", so only it can hold spaces.
@@ -385,7 +386,7 @@ class Knowledge:
             _, local, remote_ref, remote = fields
             commit = set(local) != {"0"} and git("rev-parse", "--verify", "--quiet", local + "^{commit}",
                                                  root=self.root, optional=True)
-            if commit and commit not in revisions and self.changes_markdown(remote, commit):
+            if commit and commit not in revisions and self.needs_document_checks(remote, commit):
                 revisions[commit] = remote_ref
         status = 0
         for commit, remote_ref in revisions.items():
@@ -404,7 +405,7 @@ class Knowledge:
             if result.returncode:
                 print("bin/check --documents-only failed for " + commit[:12] + ", pushed to " + remote_ref +
                       ", so Git refused the push:\n" + (result.stderr or result.stdout).rstrip() +
-                      "\nFix the pages, commit, and push again.", file=sys.stderr)
+                      "\nFix what it names, commit, and push again.", file=sys.stderr)
                 status = 1
         return status
 
@@ -456,8 +457,11 @@ class Knowledge:
 
     def refresh(self, force):
         previous = read_json(self.cache / "state.json")
+        # The collections whose pages the index may hold, which a failed refresh can add to. State written before
+        # the engine recorded them names only the last success's.
+        held = set(previous.get("indexed", (previous.get("last_success") or {}).get("counts", {})))
         result = {"finished_at": stamp(), "status": "failed", "exit_code": 1,
-                  "last_success": previous.get("last_success")}
+                  "last_success": previous.get("last_success"), "indexed": sorted(held)}
         changed_during_run = False
         try:
             rendered = self.config()
@@ -472,6 +476,15 @@ class Knowledge:
             unchanged = (not force and prior.get("fingerprint") == before and
                          (self.cache / "index.sqlite").is_file() and previous.get("status") == "success")
             if not unchanged:
+                configured = set(rendered["collections"])
+                if held - configured:
+                    # QMD keeps a collection's pages and vectors until qmd collection remove deletes them, and the
+                    # configuration this renders drops a collection without it, so rebuild. A write-ahead log a
+                    # crashed QMD left beside the index could be replayed into the new one.
+                    for name in ("index.sqlite", "index.sqlite-wal", "index.sqlite-shm"):
+                        (self.cache / name).unlink(missing_ok=True)
+                    held = set()
+                result["indexed"] = sorted(held | configured)
                 # Cleanup drops vectors of replaced or removed pages, which update and embed keep.
                 for command in ("update", "embed", "cleanup"):
                     with self.command_environment() as env:

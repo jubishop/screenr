@@ -1344,7 +1344,9 @@ contact is Sentry's contact email, which the app's
 [feedback form](../ios/README.md#feedback) never sends, so it reads
 `no contact`. A feedback URL, the slug `screenr-ios:<numeric-id>`, or a
 numeric ID skips its picker. When nothing is unresolved, each says so and
-exits.
+exits. With `--list`, each prints its rows and exits, for the analysis skills
+to offer: without colors, `fzf`, or `claude`, with full issue references such
+as `jubishop/screenr#42`, and without the contact.
 
 A tracking state is `#n intake`, `#n analyzed` once the issue holds the
 skill's complete findings block, `#n closed`, or `untracked`. Titles and
@@ -1357,15 +1359,14 @@ Unlike PodHaven's commands, which match tracking issues with their own `jq`,
 these run the skills' [`find_tracking_issues.py`](../.agents/scripts/sentry-cli/README.md#tracking-issues)
 with `--states`. That keeps one implementation of the markers, the Sentry
 links, the findings block, and the rule that trusts only issues the intake's
-`github-actions` bot or the owner opened, so a picker and a skill's own list
-of unresolved items agree. PodHaven's pickers trust any author. The rest,
-from reference parsing to the launch, follows PodHaven's, so fixes can move
-between the two.
+`github-actions` bot or the owner opened, so the pickers, the skills, and the
+intake agree. The rest, from reference parsing to the launch, follows
+PodHaven's, so fixes can move between the two.
 
 `tests/test_snissue.py` and `tests/test_snfeedback.py`, ported from
 PodHaven's, run the commands with fake `sentry`, `gh`, `fzf`, and `claude`:
-reference parsing, listing and matching, the numbered prompt, and the
-launch. The `static` part of `bin/check-application` checks the syntax of
+reference parsing, listing and matching, the list mode, the numbered
+prompt, and the launch. The `static` part of `bin/check-application` checks the syntax of
 every fish script in `bin/` and runs those tests, and CI installs fish for
 them, as [CI dependency sources](#ci-dependency-sources) describes.
 
@@ -1380,8 +1381,9 @@ changes land, and its failures. For Screenr:
 
 - **Deployment:** the review adds `Screenr-Deploy: skip` trailers to each
   audit commit, from its `ADOPTER_SETTINGS`, so an audit that changes only
-  memory notes or guidance never forces a
-  [deployment](#main-branch-delivery).
+  memory notes, guidance, or development tooling never forces a
+  [deployment](#main-branch-delivery). The audit files any production code
+  change as an issue instead.
 - **API key:** memory-note audits bill `ANTHROPIC_MEMORY_AUDIT_API_KEY` in
   `~/.env`, the key every adopter's memory-note audits share. The same line
   in the primary checkout's `.env`, even with an empty value, would override

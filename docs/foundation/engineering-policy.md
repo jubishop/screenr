@@ -150,7 +150,7 @@ allow direct pushes of production code.
 
 | Command | Runs |
 | --- | --- |
-| `bin/check --documents-only` | Managed-file hashes, document metadata, index coverage, local links, and heading anchors. |
+| `bin/check --documents-only` | Managed-file hashes, document metadata, index coverage, local links, heading anchors, and the frontmatter fields Agent Skills runtimes read in each `.agents/skills/<name>/SKILL.md`. |
 | `bin/check` | The documents-only checks, plus Python syntax, ShellCheck, and Git whitespace checks. ShellCheck lints `.envrc` and each `bin/` script whose shebang names `sh`, `bash`, `dash`, or `ksh`, in that dialect. |
 | `bin/check --full` | The `bin/check` checks, then the project's executable `bin/check-application`, when present. |
 | `bin/check --fetch-base` | No checks; in a GitHub Actions partial clone, it fetches what the whitespace checks read, as [hosted CI](#hosted-ci) describes. |
@@ -215,13 +215,13 @@ run, such as a temporary path, since no pass would match.
 
 ### Pre-push hook
 
-The managed `pre-push` hook enforces the document checks for text. When a
-push changes a Markdown file, it runs `bin/check --documents-only` on each
-pushed revision in a disposable clone, so uncommitted edits neither hide nor
-cause a failure, and Git refuses the push when the check fails or cannot run.
-A new branch counts as changing Markdown when one of its commits that no
-remote-tracking branch holds does. Other pushes skip it; their kind of change
-already runs `bin/check`.
+The managed `pre-push` hook enforces the document checks for text and the
+manifest. When a push changes a Markdown file or `.project-starter.json`, it
+runs `bin/check --documents-only` on each pushed revision in a disposable
+clone, so uncommitted edits neither hide nor cause a failure, and Git refuses
+the push when the check fails or cannot run. A new branch counts as changing
+them when one of its commits that no remote-tracking branch holds does. Other
+pushes skip it; their kind of change already runs `bin/check`.
 
 Put a project's own pre-push checks in an executable
 `bin/pre-push-application`. Once the document checks pass, the hook runs it
@@ -289,7 +289,7 @@ bypass failures in hand-written pages.
 A Project Starter sync writes text and development code that Project
 Starter's release checks already exercised, so it goes directly to the default
 branch without further checks; the [pre-push hook](#pre-push-hook) still
-checks the pages it changes. With no manual follow-up, commit only the
+checks the manifest and pages it changes. With no manual follow-up, commit only the
 synced files, with `[skip ci]` in the message, such as at the end of its
 subject, so GitHub Actions starts no push workflows. End the message with any
 `syncCommitTrailers` the project records, which `bin/sync` prints after the
@@ -300,8 +300,8 @@ enforced branch protection.
 
 ## Deployment decisions
 
-Documentation, agent instructions, task setup, comments, and other
-nonfunctional changes may be pushed without a deployment or release. A
+Documentation, agent instructions, comments, and other nonfunctional
+changes may be pushed without a deployment or release. A
 Project Starter sync with no manual follow-up needs no deployment. Assess every change since the last successful release.
 Deploy when behavior, dependencies, assets, migrations, configuration, or
 operations change, when uncertain, or when asked. A project that deploys on
