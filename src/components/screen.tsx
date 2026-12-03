@@ -481,7 +481,8 @@ export function Screen({
             </button>
           </div>
         )}
-        {/* Keep draft-owning views mounted while failed reads clear their data. */}
+        {/* Keep views mounted while failed reads clear their data, so their
+            drafts and filters survive. */}
         {route.kind === "feed" && (
           <StartConversation
             title={null}
