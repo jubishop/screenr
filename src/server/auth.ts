@@ -466,8 +466,8 @@ export function createAuth(
     rateLimit?: boolean;
     // Tests replace Google's image servers.
     fetchPhoto?: typeof fetch;
-    // Better Auth checks its tables when an instance starts and on each
-    // request. Migrations turn that off and check after they run.
+    // Better Auth checks its tables before it answers a request.
+    // Migrations turn that off and check after they run.
     validateSchema?: boolean;
   } = {},
 ) {

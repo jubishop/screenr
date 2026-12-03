@@ -395,7 +395,8 @@ autoplay, encrypted media, fullscreen, and picture-in-picture from
 `https://www.youtube.com`, and denies camera, microphone, location, payment,
 sensors, device access, and similar features. It lists only features that
 every supported browser build recognizes; Linux Chromium reports `bluetooth`
-as unrecognized, so it is left out. Clipboard access and sharing,
+as unrecognized, and Chromium 159 reports `browsing-topics`, so both are left
+out. Clipboard access and sharing,
 which Screenr uses, keep browser defaults; browsers already ask before a page
 reads the clipboard.
 
