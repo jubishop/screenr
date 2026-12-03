@@ -59,6 +59,10 @@ test("standalone title comments persist and share replies across all three mobil
     await expect(
       owner.locator("[data-item-id]").filter({ hasText: body }),
     ).toBeVisible();
+    // A post closes the composer and clears its draft.
+    await expect(composer).toHaveCount(0);
+    await expect(start).toBeFocused();
+    await start.click();
     await expect(
       composer.getByLabel("Your comment", { exact: true }),
     ).toHaveValue("");
@@ -475,10 +479,14 @@ test("standalone composition retains drafts through posting and refresh failures
   await expect(input).toHaveValue("A later thought typed while saving");
   await page.unroute("**/api/screenr/title-comment");
   await submit.click();
+  // A text match alone would also find the draft that stays in the composer
+  // until the save finishes.
   await expect(
-    page.getByText("A later thought typed while saving", { exact: true }),
+    page
+      .locator("[data-item-id]")
+      .filter({ hasText: "A later thought typed while saving" }),
   ).toBeVisible();
-  await expect(input).toHaveValue("");
+  await expect(composer).toHaveCount(0);
   await page.reload();
   await expect(page.locator("[data-item-id]")).toHaveCount(2);
   await page
