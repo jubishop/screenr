@@ -27,10 +27,14 @@ export function WantToWatch({
   user,
   route,
 }: {
-  data: Page;
+  // Null while a failed read hides the page.
+  data: Page | null;
   user: Person;
   route: ListRoute;
 }) {
+  // The title-type filter outlives a failed read, as the iPhone app's does.
+  const [filter, setFilter] = useState<TitleKindFilter>("all");
+  if (!data) return null;
   const { owner } = data;
   const own = owner.user_id === user.user_id;
   return (
@@ -81,14 +85,23 @@ export function WantToWatch({
           }
         />
       ) : (
-        <AtHome data={data} own={own} />
+        <AtHome data={data} own={own} filter={filter} setFilter={setFilter} />
       )}
     </>
   );
 }
 
-function AtHome({ data, own }: { data: AtHomePage; own: boolean }) {
-  const [filter, setFilter] = useState<TitleKindFilter>("all");
+function AtHome({
+  data,
+  own,
+  filter,
+  setFilter,
+}: {
+  data: AtHomePage;
+  own: boolean;
+  filter: TitleKindFilter;
+  setFilter: (filter: TitleKindFilter) => void;
+}) {
   const { owner, titles } = data;
   const shown = titles.filter(ofKind(filter));
   const ready = shown.filter((title) => title.access === "available");
