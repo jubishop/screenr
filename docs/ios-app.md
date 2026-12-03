@@ -761,12 +761,14 @@ script.
   email.
 - Entering the first submission's details on the App Store Connect website.
 
-**Implemented for the listing — 2026-11-09:** `app-store/listing.json` holds
+**Implemented for the listing — 2026-12-03:** `app-store/listing.json` holds
 the listing's text, declarations, and review notes, UI tests take its
 screenshots from the demo circle, and `bin/app-store-listing` uploads them
 ([issue #563](https://github.com/jubishop/screenr/issues/563));
 [App Store listing](running-screenr.md#app-store-listing) describes them.
-Where they differ from the decision:
+The owner approved the agent-drafted subtitle, promotional text,
+description, keywords, categories, 18+ age rating, and four screenshots on
+2026-12-03. Where they differ from the decision:
 
 - **Mac and Vision Pro:** the App Store Connect API has no setting for an
   iPhone app's availability on Apple silicon Macs or Apple Vision Pro, so
