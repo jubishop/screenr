@@ -1581,7 +1581,10 @@ ScreenContent(model: model) { screen in
   open, a nested reply opened while it has the keyboard, and a title
   page's Start a conversation composer. A tap on a button beneath the
   keyboard scrolls it into view first, so check that Post shows before
-  tapping it.
+  tapping it. `typeText` hides the keyboard's view, `inputView`, for about
+  a second, and its return scrolls the composer into view as a rising
+  keyboard does. So wait for it with `expectAboveTheKeyboard` before
+  posting; otherwise the return, not the change, reveals the refusal.
 - **Paged histories:** the friends feed and profiles read a page of their
   history at a time, as on the web
   ([paged histories](../docs/title-feed.md#paged-histories)).

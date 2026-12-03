@@ -437,10 +437,12 @@ final class FeedTests: XCTestCase {
     let post = entry.buttons["Post reply"]
     app.expectAboveTheKeyboard(field, post)
 
-    // A tap on a hidden button scrolls it into view first, so Post must
-    // already show.
+    // Typing hides the keyboard's view for about a second, and its return
+    // scrolls the composer into view as a rising keyboard does. Post once it
+    // is back, so the refusal shows with the keyboard up. A tap on a hidden
+    // button scrolls it into view first, so Post must already show.
     field.typeText("One")
-    XCTAssertTrue(post.isHittable)
+    app.expectAboveTheKeyboard(field, post)
     post.tap()
     let refusal = entry.staticTexts["Reply contains a word Screenr doesn’t allow."]
     app.expectAboveTheKeyboard(field, post, refusal)
