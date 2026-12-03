@@ -117,7 +117,11 @@ At most three checks run at once on the Mac, since more load it enough to
 make accessibility audits time out. Before its first step, a check waits for
 a free machine-wide slot, printing that it is waiting, and holds it until it
 exits; see
-[slots](../docs/development-workflow.md#ios-checks-before-a-push).
+[slots](../docs/development-workflow.md#ios-checks-before-a-push). Where the
+Git config value `screenr.testHost` names a second Mac, a check of committed
+files runs there instead whenever that Mac's lane is free, and its pass is
+recorded here; see
+[iOS checks on a second Mac](../docs/development-workflow.md#ios-checks-on-a-second-mac).
 
 The check fails fast and never hangs:
 

@@ -332,8 +332,9 @@ changes, so the push finds that pass. Never bypass the hook with
   all three are taken, it prints that it is waiting and checks again every 2
   seconds, so parallel agents queue instead of failing. The slot covers the
   build as well as the Simulator tests, since building loads the Mac too. A
-  reused pass skips the check without a slot. If audits still time out with
-  three runs at once, lower `SLOTS` in `bin/check-ios`.
+  reused pass skips the check without a slot, and a check on the
+  [second Mac](#ios-checks-on-a-second-mac) holds none here. If audits still
+  time out with three runs at once, lower `SLOTS` in `bin/check-ios`.
   `tests/test_check_ios.py` covers the wait. Load was not the only cause:
   on 2026-11-01, with another Simulator running UI tests at a load average
   of 7 to 15, an audit of all four checks on the Find screen timed out on
@@ -395,6 +396,71 @@ changes, so the push finds that pass. Never bypass the hook with
   refusal without a pass and the push after one.
   `tests/test_check_ios.py` covers the records and the check's
   environment.
+
+### iOS checks on a second Mac
+
+**Decision — 2026-11-10:** `bin/check-ios` sends a check to a second Mac
+whenever that Mac's lane is free, not only when every slot here is in use, to
+take load off this Mac, whose load comes from all its sessions. Checks there
+are somewhat slower, which the owner accepted
+([#629](https://github.com/jubishop/screenr/issues/629)). The second Mac is
+the Mac mini that the private jubishop/home-infra repository keeps as a test
+host, which PodHaven's `bin/test-all` uses the same way; its
+`memory/mac-mini.md` covers the host's toolchain and scheduled jobs.
+
+The Git config value `screenr.testHost` names the host as an SSH
+destination, such as `mac-mini`. Set it in the primary checkout with
+`git config screenr.testHost mac-mini`, so every worktree shares it; the
+repository is public, so the destination stays out of it. With no value set,
+`bin/check-ios` runs here as it always has.
+
+- **What goes there:** a check whose [iOS files](#ios-checks-before-a-push)
+  and own scripts, `bin/check-ios` and the `bin/_*.py` modules, match
+  `HEAD`, since only a commit can be sent there, and only a pass on `HEAD`'s
+  iOS files is recorded. A check with uncommitted changes to them, or with
+  `--simulator`, which names a Simulator here, stays here.
+- **Choosing a lane:** once it holds its checkout, a check takes the second
+  Mac's lane when it is free, otherwise a free [slot](#ios-checks-before-a-push)
+  here, and otherwise waits for whichever frees first, saying who holds the
+  lane and then each new holder. While it waits, it tries the lane every 30
+  seconds and the slots every 2. It says which Mac it uses, and why when it
+  stays here.
+- **One lane:** the host runs one test lane at a time, Screenr's or
+  PodHaven's. On 2026-11-24, a Screenr check beside PodHaven runs didn't show
+  a second lane safe, as home-infra's page records, and
+  jubishop/home-infra#220 measures again. The lane holds the host's
+  scheduled-jobs lock through `lockf -t 0`, so a held lock is a busy lane,
+  and the host's own jobs, such as its Xcode updates and nightly test runs,
+  can't start under a check. A check writes a line naming itself into the
+  lock file, which a check that finds the lane busy prints.
+- **The lane:** the check pushes its commit to a mirror on the host,
+  `~/Library/Caches/screenr/check-ios-lanes/mirror.git`, and runs
+  `bin/_ios_lane_host.py` there over SSH. That checks the commit out in the
+  lane's own worktree, `check-ios-lanes/lane-1`, removing every untracked and
+  ignored file except the build output in `ios/build`, which every checkout
+  keeps between checks. It then runs that checkout's `bin/check-ios` in the
+  host's desktop session under `nice`, as the host's nightly test runs do, so
+  the push relay runs there beside the UI tests. The mirror keeps the newest
+  20 commits pushed to it, and the lane only its latest check's files, so
+  the host's disk use stays bounded.
+- **Results:** the output streams back as the check runs, with the lane's
+  paths shown as this checkout's, and the logs and result bundles come back
+  into this checkout's `ios/build/check`. A pass there is recorded here for
+  the same iOS files and Xcode, so the pre-push hook and `bin/testflight`
+  accept it; the host refuses to run with another Xcode than this Mac's. A
+  failure there fails the check, as one here would.
+- **Falling back:** the check stays here, saying why, when the host is
+  unreachable, has no one logged in at its desktop, as after a restart that
+  FileVault holds at its login window, refuses commands in its desktop
+  session, runs another Xcode, or can't take the commit. It comes back here
+  when the connection fails during its run or the run ends without a result.
+- **Long runs:** SSH keepalives end the client when the host stops
+  answering, and the check writes a heartbeat to the session every 15
+  seconds. When the session's input ends, as when the check stops, or the
+  heartbeat stops for 2 minutes, the host stops its check, and `lockf` then
+  frees the lane.
+- **Tests:** `tests/test_check_ios_second_mac.py` covers the lane and each
+  fallback with a fake `ssh` that runs the host's side on this Mac.
 
 ### iOS release gate
 

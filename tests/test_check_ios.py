@@ -290,7 +290,9 @@ def default_interrupt():
     """Give a child the default SIGINT handling, which an ignored SIGINT in this suite's parent would replace."""
     signal.signal(signal.SIGINT, signal.SIG_DFL)
 
-class CheckIOSTests(unittest.TestCase):
+class CheckIOSFixture(unittest.TestCase):
+    """A checkout with the check and its modules, simulated Xcode tools, and slots and a package cache of its own."""
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix="screenr ios checks ")
         self.addCleanup(temporary.cleanup)
@@ -317,7 +319,8 @@ class CheckIOSTests(unittest.TestCase):
     def new_checkout(self, path):
         """Copy the check and its modules to a checkout at this path, and return it."""
         (path / "bin").mkdir(parents=True)
-        for name in ("bin/check-ios", "bin/_build_slot.py", "bin/_ios_check_records.py", "bin/_ios_packages.py"):
+        for name in ("bin/check-ios", "bin/_build_slot.py", "bin/_ios_check_records.py", "bin/_ios_lane.py",
+                     "bin/_ios_lane_host.py", "bin/_ios_packages.py"):
             shutil.copy2(SOURCE / name, path / name)
         return path
 
@@ -366,6 +369,53 @@ class CheckIOSTests(unittest.TestCase):
                 fcntl.flock(slot, fcntl.LOCK_EX | fcntl.LOCK_NB)
             yield
 
+    def assert_stopped(self, pids):
+        """Require that a hung fake tool and any child it started have exited."""
+        for pid in pids.read_text().split():
+            deadline = time.monotonic() + 5
+            while True:
+                state = subprocess.run(["ps", "-o", "stat=", "-p", pid], capture_output=True, text=True)
+                if state.returncode or state.stdout.strip().startswith("Z"):
+                    break
+                self.assertLess(time.monotonic(), deadline, f"process {pid} is still running")
+                time.sleep(0.05)
+
+    def start(self, *args, checkout=None, **extra):
+        """Start a check in the background, in this checkout or another, and stop it if the test ends first."""
+        checkout = checkout or self.repo
+        process = subprocess.Popen([str(checkout / "bin/check-ios"), *args], cwd=checkout, env=self.env | extra,
+                                   text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                   preexec_fn=default_interrupt)
+
+        def stop():
+            if process.poll() is None:
+                process.terminate()
+                process.communicate(timeout=HANG_SECONDS)
+        self.addCleanup(stop)
+        return process
+
+    def wait_for(self, path, what):
+        """Wait until a fake step writes this file, failing after 30 seconds."""
+        deadline = time.monotonic() + 30
+        while not (path.exists() and path.read_text()):
+            self.assertLess(time.monotonic(), deadline, f"{what} never started")
+            time.sleep(0.05)
+
+    def committed_checkout(self):
+        """Commit the checkout, with an app and the formatter, to a Git repository."""
+        (self.tools / "git").symlink_to(shutil.which("git"))
+        self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+        (self.repo / "ios").mkdir()
+        (self.repo / "ios/App.swift").write_text("struct App {}\n")
+        (self.repo / "bin/format-swift").write_text("#!/bin/sh\n")
+        (self.repo / ".gitignore").write_text("/ios/build/\n")
+        for args in (("init", "--quiet", "--initial-branch=main"), ("add", "--all"),
+                     ("-c", "user.name=Check", "-c", "user.email=check@example.invalid", "commit",
+                      "--quiet", "--message", "Main")):
+            subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True, capture_output=True)
+
+
+class CheckIOSTests(CheckIOSFixture):
     def test_resolves_packages_then_runs_package_tests_a_release_build_and_simulator_tests_on_its_own_simulator(self):
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -593,17 +643,6 @@ class CheckIOSTests(unittest.TestCase):
                 self.assertTrue((build / "ScreenrKit/built").exists())
                 self.assertTrue((build / "DerivedData/built").exists())
 
-    def assert_stopped(self, pids):
-        """Require that a hung fake tool and any child it started have exited."""
-        for pid in pids.read_text().split():
-            deadline = time.monotonic() + 5
-            while True:
-                state = subprocess.run(["ps", "-o", "stat=", "-p", pid], capture_output=True, text=True)
-                if state.returncode or state.stdout.strip().startswith("Z"):
-                    break
-                self.assertLess(time.monotonic(), deadline, f"process {pid} is still running")
-                time.sleep(0.05)
-
     def test_a_hung_test_run_is_stopped_with_its_processes_and_its_simulator_deleted(self):
         pids = self.events.parent / "hung.pids"
         started = time.monotonic()
@@ -768,20 +807,6 @@ class CheckIOSTests(unittest.TestCase):
                 self.assert_stopped(pids)
                 self.assertEqual(self.steps()[-2:], ["simctl shutdown", "simctl delete"])
 
-    def start(self, *args, checkout=None, **extra):
-        """Start a check in the background, in this checkout or another, and stop it if the test ends first."""
-        checkout = checkout or self.repo
-        process = subprocess.Popen([str(checkout / "bin/check-ios"), *args], cwd=checkout, env=self.env | extra,
-                                   text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                   preexec_fn=default_interrupt)
-
-        def stop():
-            if process.poll() is None:
-                process.terminate()
-                process.communicate(timeout=HANG_SECONDS)
-        self.addCleanup(stop)
-        return process
-
     def test_waits_for_a_free_slot_and_holds_its_own_until_it_exits(self):
         pids = self.events.parent / "hung.pids"
         # Other checks hold slots 1 and 3, so the first check here takes slot 2
@@ -807,13 +832,6 @@ class CheckIOSTests(unittest.TestCase):
         self.assertRegex(lines[0], r"^Took iOS check slot 2 of 3 after waiting \d+\.\d minutes\.$")
         self.assertEqual(lines[1], "==> Package resolution")
         self.assertIn("iOS checks passed with no warnings", output)
-
-    def wait_for(self, path, what):
-        """Wait until a fake step writes this file, failing after 30 seconds."""
-        deadline = time.monotonic() + 30
-        while not (path.exists() and path.read_text()):
-            self.assertLess(time.monotonic(), deadline, f"{what} never started")
-            time.sleep(0.05)
 
     def test_a_second_run_in_a_checkout_waits_for_the_first_without_a_slot_while_other_checkouts_run(self):
         self.committed_checkout()
@@ -993,19 +1011,6 @@ class CheckIOSTests(unittest.TestCase):
         result = self.check()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("bin/check-ios needs macOS with Xcode 27 or later.", result.stderr)
-
-    def committed_checkout(self):
-        """Commit the checkout, with an app and the formatter, to a Git repository."""
-        (self.tools / "git").symlink_to(shutil.which("git"))
-        self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
-        (self.repo / "ios").mkdir()
-        (self.repo / "ios/App.swift").write_text("struct App {}\n")
-        (self.repo / "bin/format-swift").write_text("#!/bin/sh\n")
-        (self.repo / ".gitignore").write_text("/ios/build/\n")
-        for args in (("init", "--quiet", "--initial-branch=main"), ("add", "--all"),
-                     ("-c", "user.name=Check", "-c", "user.email=check@example.invalid", "commit",
-                      "--quiet", "--message", "Main")):
-            subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True, capture_output=True)
 
     def test_a_pass_on_committed_files_is_recorded_and_reused_with_the_same_xcode(self):
         self.committed_checkout()
