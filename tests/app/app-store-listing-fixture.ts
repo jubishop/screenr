@@ -97,6 +97,8 @@ export function fakeListing(options: ListingOptions = {}) {
     ageRating: {
       ageRatingOverrideV2: "NONE",
       userGeneratedContent: null,
+      sharedLocation: null,
+      datingAndRelationships: null,
     } as Attributes,
   }));
   const territories = options.territories ?? ["CAN", "GBR", "USA"];
@@ -284,6 +286,18 @@ export function fakeListing(options: ListingOptions = {}) {
     if ((match = /^\/v1\/ageRatingDeclarations\/([^/]+)$/.exec(path))) {
       const row = infos.find((item) => item.id === match![1]);
       if (!row) return notFound();
+      // Since 2026-11-16, App Store Connect takes a change to the age rating
+      // only with these declarations answered
+      // (https://developer.apple.com/news/?id=yxkh08us).
+      const unanswered = ["sharedLocation", "datingAndRelationships"].filter(
+        (key) => (body.data.attributes[key] ?? row.ageRating[key]) == null,
+      );
+      if (unanswered.length)
+        return refusal(
+          409,
+          "The provided entity includes an attribute with an invalid value",
+          `The age rating declaration must answer ${unanswered.join(", ")}.`,
+        );
       store(row.ageRating, body.data.attributes);
       return one("ageRatingDeclarations", {
         id: row.id,
