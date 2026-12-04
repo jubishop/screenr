@@ -720,6 +720,29 @@ class RelatedErrorSearchTests(SentryHelperTests):
         saved = json.loads((self.root / "related.json").read_text())
         self.assertEqual(saved["failed_calls"]["period"], self.WIDE)
 
+    def test_bundle_search_holds_the_latest_failed_calls_that_fit_in_one_query(self) -> None:
+        # A screen polls every 3 seconds without backing off, so an outage fills the tails with failed calls,
+        # and Sentry refused a query of 200 request IDs.
+        request_ids = [str(uuid.UUID(int=number)) for number in range(120)]
+        app = "".join(request_line(f"2026-11-09T23:{29 + number // 6}:{number % 6 * 10:02d}.000Z", request_id,
+                                   outcome="failed")
+                      for number, request_id in enumerate(request_ids))
+
+        result = self.bundle_search(self.feedback_bundle(app=app))
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        query = self.searches()[1][0]
+        searched = query.removeprefix("project:[screenr-ios,screenr-server] request_id:[").removesuffix("]")
+        self.assertLess(len(query), 4000)
+        kept = searched.split(",")
+        self.assertTrue(0 < len(kept) < len(request_ids))
+        self.assertEqual(kept, request_ids[-len(kept):])
+        left_out = len(request_ids) - len(kept)
+        self.assertIn(f"  Left out the {left_out} earliest request IDs, which would make the search too long\n",
+                      result.stdout)
+        saved = json.loads((self.root / "related.json").read_text())
+        self.assertEqual(saved["left_out_request_ids"], left_out)
+
     def test_bundle_search_rejects_bad_arguments_and_bundles_before_requests(self) -> None:
         bundle = self.feedback_bundle()
         for arguments, diagnostic in (

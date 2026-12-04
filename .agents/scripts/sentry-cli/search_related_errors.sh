@@ -14,9 +14,9 @@
 # errors by user.id, or by release, release-wide, when they were signed out,
 # from 10 minutes before the submission to 1 minute after, widening the start
 # to 30 minutes when that finds nothing, and searches the request IDs of the
-# failed API calls that its log tails record in that wider window. It prints
-# each search's window, query, and matches, nearest the submission first, and
-# saves both searches to FILE.
+# failed API calls that its log tails record in that wider window, the latest
+# that fit in one query. It prints each search's window, query, and matches,
+# nearest the submission first, and saves both searches to FILE.
 #
 # Examples:
 #   search_related_errors.sh --period '2026-11-08T20:00:00Z..2026-11-08T20:30:00Z' \
@@ -119,7 +119,8 @@ WORK="$(mktemp -d)"
 trap 'rm -rf -- "$WORK"' EXIT
 
 # The plan's lines: the submission time, the narrow and wide windows, the member's query and its scope,
-# the failed calls' query or an empty line, and how many request IDs a search could not hold.
+# the failed calls' query or an empty line, how many request IDs a search could not hold, and how many
+# earlier ones the query left out.
 python3 -I - "$SCRIPT_DIR" "$BUNDLE" >"${WORK}/plan" <<'PY'
 from datetime import timedelta, timezone
 import json
@@ -134,6 +135,9 @@ from summarize_log_tails import entries, failed_call, moment, utc  # noqa: E402
 bundle = Path(sys.argv[2])
 # Values that a search term holds as one token, such as a UUID or com.artisanalsoftware.Screenr@1.0+5.
 SAFE = re.compile(r"[A-Za-z0-9._@+:-]{1,200}", re.ASCII)
+# The longest list of request IDs a query holds, about 80 UUIDs: Sentry's API failed on 200 of them, a 7.4 KB query,
+# and a screen that polls every 3 seconds during an outage logs far more.
+LONGEST_LIST = 3000
 
 path = bundle / "events.json"
 try:
@@ -165,6 +169,14 @@ for tail in sorted((bundle / "attachments").glob("*.ndjson")):
             else:
                 skipped += 1
 request_ids = list(dict.fromkeys(request_id for _, request_id in sorted(failures)))
+fitting, length = 0, -1
+for request_id in reversed(request_ids):
+    length += len(request_id) + 1
+    if length > LONGEST_LIST:
+        break
+    fitting += 1
+left_out = len(request_ids) - fitting
+request_ids = request_ids[left_out:]
 
 
 def window(since):
@@ -172,7 +184,7 @@ def window(since):
 
 
 print(utc(submitted), window(start), window(wide_start), f"{term}:{value}", scope,
-      f"request_id:[{','.join(request_ids)}]" if request_ids else "", skipped, sep="\n")
+      f"request_id:[{','.join(request_ids)}]" if request_ids else "", skipped, left_out, sep="\n")
 PY
 
 {
@@ -183,6 +195,7 @@ PY
   read -r SCOPE
   read -r REQUESTS
   read -r SKIPPED
+  read -r LEFT_OUT
 } <"${WORK}/plan"
 
 require_sentry_auth
@@ -198,7 +211,7 @@ if [[ -n "$REQUESTS" ]]; then
 fi
 
 python3 -I - "$SCRIPT_DIR" "$WORK" "$OUT" "$SUBMITTED" "$QUERY" "$SCOPE" "$PERIODS" "$REQUESTS" "$WIDE" \
-  "$SKIPPED" <<'PY'
+  "$SKIPPED" "$LEFT_OUT" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -208,7 +221,7 @@ sys.path.insert(0, sys.argv[1])
 from summarize_log_tails import moment, text  # noqa: E402
 
 work, out = Path(sys.argv[2]), sys.argv[3]
-submitted, query, scope, periods, requests, wide, skipped = sys.argv[4:11]
+submitted, query, scope, periods, requests, wide, skipped, left_out = sys.argv[4:12]
 at = moment(submitted)
 
 
@@ -235,7 +248,7 @@ member = {"query": query, "scope": scope, "periods": periods.split(), "data": ro
 failed_calls = {"query": requests, "period": wide, "data": rows("requests.json")} if requests else None
 with open(out, "w") as stream:
     json.dump({"submitted": submitted, "member": member, "failed_calls": failed_calls,
-               "skipped_request_ids": int(skipped)}, stream, indent=2)
+               "skipped_request_ids": int(skipped), "left_out_request_ids": int(left_out)}, stream, indent=2)
     stream.write("\n")
 
 print(f"Feedback sent at {submitted}")
@@ -244,6 +257,9 @@ show(member["data"], member["periods"])
 if failed_calls:
     print(f"Failed calls' errors: {requests}")
     show(failed_calls["data"], [wide])
+    if int(left_out):
+        print(f"  Left out the {left_out} earliest request ID{'s' if int(left_out) != 1 else ''}, "
+              "which would make the search too long")
 elif not int(skipped):
     print("Failed calls' errors: the log tails record no failed API call in the wider window")
 else:
