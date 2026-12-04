@@ -330,8 +330,28 @@ test("a friend's profile bell turns activity notifications on and off, and their
   });
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   await expect(toggle).toHaveAttribute("title", "Activity notifications");
+  // The bell shows the choice while it saves, and a failed save restores the
+  // saved setting with its message.
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  await follower.route(
+    "**/api/screenr/activity-notifications",
+    async (route) => {
+      await gate;
+      await route.abort("failed");
+    },
+    { times: 1 },
+  );
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(toggle).toHaveAttribute("aria-disabled", "true");
+  release();
+  await expect(follower.locator(".action-error")).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(toggle).toHaveAttribute("aria-disabled", "false");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(follower.locator(".action-error")).toHaveCount(0);
   await expect(toggle).toBeFocused();
   await expect(
     follower.getByText("You’ll be notified about activityfollowed’s activity."),

@@ -247,10 +247,11 @@ Migration `044-friend-activity.sql` adds the storage, and
   account deletion, in the same transaction.
 - **Profile:** on an accepted friend's profile, a bell beside Watch together
   is a toggle named "Activity notifications", outlined when off and filled
-  when on. A tap saves it and shows "You’ll be notified about Maya Chen’s
-  activity." or "You won’t be notified about Maya Chen’s activity." beneath
-  the actions until the next one. The web's is in
-  `src/components/profile-view.tsx`; the
+  when on. While a tap saves, the bell shows the new choice and ignores
+  taps, and a failure restores the saved one with its message. A save shows
+  "You’ll be notified about Maya Chen’s activity." or "You won’t be notified
+  about Maya Chen’s activity." beneath the actions until the next one. The
+  web's is in `src/components/profile-view.tsx`; the
   [iPhone guide](../ios/README.md) describes the app's.
 - **Trigger:** each new action calls `notifyFriendActivity` in its
   transaction: a new or changed watch status, a new or restored review,

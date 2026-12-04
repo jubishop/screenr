@@ -185,7 +185,10 @@ function ProfileActions({
   // ends (docs/notifications.md#friend-activity-notifications--2026-11-09).
   const [notice, setNotice] = useState("");
   if (notice && !profile.accepted_at) setNotice("");
-  const following = profile.activity_notifications;
+  // The bell shows the choice being saved, and the saved one once the
+  // profile reads again or the save fails.
+  const [saving, setSaving] = useState<boolean | null>(null);
+  const following = saving ?? profile.activity_notifications;
   // Pending actions keep focus. Once a focused action finishes, focus moves
   // to the control that replaced it, such as Watch together after Accept.
   // It returns to More actions when a confirmation closes.
@@ -210,9 +213,12 @@ function ProfileActions({
   });
   async function follow(enabled: boolean) {
     setNotice("");
-    if (
-      await failure.run(() => activityNotifications(profile.user_id, enabled))
-    )
+    setSaving(enabled);
+    const saved = await failure.run(() =>
+      activityNotifications(profile.user_id, enabled),
+    );
+    setSaving(null);
+    if (saved)
       setNotice(
         enabled
           ? `You’ll be notified about ${name}’s activity.`
@@ -251,7 +257,7 @@ function ProfileActions({
                 aria-pressed={following}
                 title="Activity notifications"
                 disabled={!interactive}
-                unavailable={busy}
+                unavailable={busy || saving !== null}
                 onClick={() => void follow(!following)}
               >
                 <Icon name="bell" filled={following} />
