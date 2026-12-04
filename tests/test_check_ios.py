@@ -835,6 +835,19 @@ class CheckIOSTests(CheckIOSFixture):
         name = "artifacts/sentry-cocoa/Sentry/Sentry.xcframework/Info.plist"
         self.assertEqual(data_id(self.repo / "ios/build/ScreenrKit" / name), data_id(sources / name))
 
+    def test_writes_each_line_a_step_prints_to_its_log_while_the_step_runs(self):
+        pids = self.events.parent / "hung.pids"
+        check = self.start(FAKE_HANG_TEST=str(pids))
+        log = self.repo / "ios/build/check/simulator-tests.log"
+        # The hung test run printed its first line before it reported its process IDs.
+        deadline = time.monotonic() + 30
+        while not (log.exists() and "TEST started" in log.read_text()):
+            self.assertLess(time.monotonic(), deadline, "the running step's log never showed its line")
+            time.sleep(0.05)
+        self.assertIsNone(check.poll())
+        check.send_signal(signal.SIGTERM)
+        check.communicate(timeout=HANG_SECONDS)
+
     def test_holds_the_shared_package_cache_in_use_until_it_exits(self):
         pids = self.events.parent / "hung.pids"
         check = self.start(FAKE_HANG_TEST=str(pids))

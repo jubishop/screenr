@@ -301,7 +301,9 @@ def run(label, command, timeout_minutes=None, environment=None, quiet_minutes=No
     longest_quiet = 0.0
     # A build-slot wrapper runs a call that inherits the check's slot at once.
     slot = {} if held_build_slot is None else {build_slot.DESCRIPTOR: str(held_build_slot)}
-    with log.open("w") as stream:
+    # Line-buffered, so the log of a running step is current: an agent reads it to tell a slow step from a stuck
+    # one, and Python's default buffer, 128 KiB in Python 3.15, held minutes of a test run's output (#638).
+    with log.open("w", buffering=1) as stream:
         # Its own process group, so stopping the step reaches every process it started.
         process = subprocess.Popen(command, cwd=ROOT, env=ENVIRONMENT | slot | (environment or {}), text=True,
                                    start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
