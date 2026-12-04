@@ -324,6 +324,11 @@ page, the agreement and its record, and the invitation and join lines. The
 agreement's version is the terms' effective date, so a new effective date asks
 every member to agree again.
 
+**Superseded — 2026-12-04:** The
+[TestFlight-only decision](#testflight-only--2026-12-04) removes the terms,
+the agreement, the 18+ lines, and the age check
+([#734](https://github.com/jubishop/screenr/issues/734)).
+
 ### Mutual friendships — 2026-09-04
 
 **Decision:** A friendship exists only after one user requests it and the
@@ -406,6 +411,10 @@ content.
 **Why:** The user accepted blocking that also applies within shared
 conversations, while preserving those comments for other participants.
 
+**Superseded — 2026-12-04:** The
+[TestFlight-only decision](#testflight-only--2026-12-04) removes blocking
+([#738](https://github.com/jubishop/screenr/issues/738)).
+
 ### Launch platform — 2026-09-04
 
 **Decision:** Launch as a mobile-friendly web app that people can use from
@@ -449,6 +458,70 @@ questions.
 
 **Why:** The user proposed the app. They named two things it should
 deliver: real push notifications, and touch drag reordering of the top 10.
+
+### TestFlight only — 2026-12-04
+
+**Decision:** Screenr never goes to the App Store. The iPhone app ships only
+through TestFlight's external group and its public link, for the owner and
+their friends. What was built only for an App Store listing is removed, on
+the web and in the iPhone app
+([issue #739](https://github.com/jubishop/screenr/issues/739)):
+
+- **Moderation:** content reports, the owner's review page, its email and
+  Pushover alerts, and member suspension
+  ([#737](https://github.com/jubishop/screenr/issues/737)).
+- **Filtering:** the blocked-word filter
+  ([#733](https://github.com/jubishop/screenr/issues/733)).
+- **Blocking:** Block, Unblock, and everything they hide
+  ([#738](https://github.com/jubishop/screenr/issues/738)). The demo
+  circle's separation from real members stays.
+- **Terms and age:** the terms of use, the 18+ agreement and its record, the
+  invitation and join pages' 18+ lines, and the iPhone app's Declared Age
+  Range check ([#734](https://github.com/jubishop/screenr/issues/734)).
+- **In-app account deletion:** Delete account on both clients, with its
+  fresh sign-in and Sign in with Apple token revocation. A member who wants
+  their account erased emails the owner, who erases it with an operator
+  command that uses the same erasure
+  ([#735](https://github.com/jubishop/screenr/issues/735)).
+- **App Store listing:** the listing text, screenshots, upload tooling, and
+  the rest of the App Store milestone
+  ([#736](https://github.com/jubishop/screenr/issues/736)).
+
+**What stays:** the
+[demo circle](ios-app.md#isolated-demo-circle-for-apple-review--2026-10-13),
+since Beta App Review signs in there to approve each new external version;
+Sign in with Apple, which Beta App Review requires beside Google sign-in;
+the privacy policy; the public TestFlight link and `bin/testflight`'s
+tester flags; and author comment removal and unfriending.
+
+**Why:** The user said: "I've decided I'm never going to try and publish
+this to the App Store. It's going to be test flight only." Screenr is "just
+between me and my friends", so it needs no moderation, word filter,
+reporting, or blocking. The user kept the demo circle after learning that
+Beta App Review signs in there, and chose to remove in-app deletion.
+
+**Tradeoff:** Beta App Review applies the App Store guidelines to external
+builds. It approved 1.0 (2) on 2026-11-04 without reports, a filter, or
+terms, but a version without blocking or in-app deletion could be rejected
+under guideline 1.2 or 5.1.1(v). Friends keep the last approved build until
+it expires after 90 days.
+
+**Rejected alternatives:**
+
+- Removing the demo circle too, which would leave Beta App Review no way in.
+- Internal TestFlight testing, which skips Beta App Review but needs an App
+  Store Connect team account for each friend, and stops invitation links
+  from installing the app.
+- Keeping in-app deletion, with or without Apple token revocation.
+
+**Supersedes:** the
+[App Store listing decision](ios-app.md#app-store-listing--2026-11-09), the
+[moderation decision](#reports-review-and-suspension--2026-11-09), the
+[terms decision](#terms-of-use-and-adults-only--2026-11-09), the
+[blocking](#blocking--2026-09-04) and
+[nested replies beneath a blocked author](#nested-replies-beneath-a-blocked-author--2026-09-07)
+decisions, and the in-app part of the
+[account deletion decision](#account-deletion--2026-10-13).
 
 ### Interface design — 2026-10-12
 
@@ -724,6 +797,13 @@ owner reviewed its choices
   ID, and the
   [restore runbook](restore-and-patching.md#repeat-account-deletions) uses
   those lines to erase the accounts again after a restore.
+
+**Superseded in part — 2026-12-04:** Under the
+[TestFlight-only decision](#testflight-only--2026-12-04), members no longer
+delete their own account. The owner erases one on request with an operator
+command that uses the same erasure, and Sign in with Apple tokens are no
+longer revoked ([#735](https://github.com/jubishop/screenr/issues/735)).
+What erasure removes stays as above.
 
 ### Automatic inviter friendship — 2026-09-07
 
@@ -1092,6 +1172,10 @@ hidden parent comment or to the feed item itself.
 and their grouping. Hiding the entire nested group would also hide replies
 from people the reader can still see.
 
+**Superseded — 2026-12-04:** Blocking goes under the
+[TestFlight-only decision](#testflight-only--2026-12-04)
+([#738](https://github.com/jubishop/screenr/issues/738)).
+
 ### Incoming replies in an open conversation — 2026-09-05
 
 **Decision:** When other people add comments or replies to an open
@@ -1200,6 +1284,12 @@ and the blocked-word filter.
   no equivalent.
 - No filter beyond the invite-only circle, which risks a guideline 1.2
   rejection.
+
+**Superseded — 2026-12-04:** The
+[TestFlight-only decision](#testflight-only--2026-12-04) removes reports,
+the review page, its alerts, suspension
+([#737](https://github.com/jubishop/screenr/issues/737)), and the
+blocked-word filter ([#733](https://github.com/jubishop/screenr/issues/733)).
 
 ### Discussions without an attached title — 2026-09-04
 

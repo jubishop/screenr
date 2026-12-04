@@ -713,7 +713,20 @@ age-assurance obligations.
 [App Store listing decision](#app-store-listing--2026-11-09) starts the App
 Store milestone now and replaces the public TestFlight link after launch.
 
+**Updated — 2026-12-04:** Under the
+[TestFlight-only decision](product-brief.md#testflight-only--2026-12-04),
+there is no App Store milestone. TestFlight external testing with the public
+link is the app's only distribution, and the work built only for the App
+Store is removed ([#739](https://github.com/jubishop/screenr/issues/739)).
+
 ### App Store listing — 2026-11-09
+
+**Superseded — 2026-12-04:** The
+[TestFlight-only decision](product-brief.md#testflight-only--2026-12-04)
+drops the App Store listing. The public TestFlight link stays on, and the
+listing's files and tooling are removed
+([#736](https://github.com/jubishop/screenr/issues/736)). The rest of this
+section records what was decided and built.
 
 **Decision:** Screenr goes to the App Store now, tracked in
 [issue #251](https://github.com/jubishop/screenr/issues/251) and its
@@ -1452,8 +1465,14 @@ leave the reviewer with no way in.
 the command, its environment variable, and the reset
 ([issue #247](https://github.com/jubishop/screenr/issues/247)).
 
+**Kept — 2026-12-04:** Under the
+[TestFlight-only decision](product-brief.md#testflight-only--2026-12-04),
+the demo circle stays for Beta App Review, which approves each new external
+version. Only Maya's demo invitation, which the App Store review notes gave,
+goes ([#736](https://github.com/jubishop/screenr/issues/736)).
+
 ## Open questions
 
-None remain from the planning interview. The user started the App Store
-milestone on 2026-11-09 under the
-[App Store listing decision](#app-store-listing--2026-11-09).
+None remain from the planning interview. On 2026-12-04 the user chose
+TestFlight only, which replaced the App Store milestone; see the
+[TestFlight-only decision](product-brief.md#testflight-only--2026-12-04).
