@@ -966,8 +966,8 @@ marks the visit for `ShellTests`.
    shut down. Each check runs as an activity of its own, so the test log
    times it, and a check that cannot finish fails as an `AuditFailure` that
    names the check and the test line that asked for the audit, with what
-   failed a settled audit's first attempt. Where a check stops depends on
-   the layout, not the load: on Find, the contrast check never finished
+   failed a settled audit's first attempt. On Find, whether the contrast
+   check finished depended on the layout, not the load: it never finished
    whenever a swipe left a long list at one place, and finished in under a
    second elsewhere, so audit a long list where every run stops the same way,
    such as its end, as `FindTests` does.
