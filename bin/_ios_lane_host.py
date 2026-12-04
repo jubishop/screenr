@@ -3,16 +3,17 @@
 It runs under the host's Python 3.9, so it uses nothing newer.
 
 probe prints, as one JSON line, who holds the host's desktop, whether FileVault is on, whether the desktop session
-takes commands, the host's Xcode, and the lane's checkout, so bin/check-ios can refuse the host. It also creates the
-mirror that bin/check-ios pushes the commit to.
+takes commands, the host's Xcode, whether it has home-infra's lane lock helper, and the lane's checkout, so
+bin/check-ios can refuse the host. It also creates the mirror that bin/check-ios pushes the commit to.
 
-run REVISION XCODE HOLDER [ARGUMENTS...] runs once lockf holds the host's scheduled-jobs lock. It records HOLDER in
-the lock file, refuses an Xcode other than XCODE, checks out REVISION in the lane's checkout with only that commit's
-files besides the build output in ios/build, and runs that checkout's bin/check-ios with ARGUMENTS in the desktop
-session under nice. It prefixes each line of the check's output with 1 or 2 for the stream it came from, and each of
-its own messages with h, and writes them to stderr, then writes the check's ios/build/check to stdout as a tar
-archive. bin/check-ios writes a line to stdin every few seconds; when stdin ends or goes quiet for
-HEARTBEAT_TIMEOUT_SECONDS, the connection is gone, so it stops the check, and lockf then releases the lock."""
+run REVISION XCODE [ARGUMENTS...] runs once that helper holds Screenr's lane on the host, which records the check's
+holder line, and the host's scheduled-jobs lock, shared. It refuses an Xcode other than XCODE, checks out REVISION in
+the lane's checkout with only that commit's files besides the build output in ios/build, and runs that checkout's
+bin/check-ios with ARGUMENTS in the desktop session under nice. It prefixes each line of the check's output with 1 or
+2 for the stream it came from, and each of its own messages with h, and writes them to stderr, then writes the
+check's ios/build/check to stdout as a tar archive. bin/check-ios writes a line to stdin every few seconds; when stdin
+ends or goes quiet for HEARTBEAT_TIMEOUT_SECONDS, the connection is gone, so it stops the check, and the helper then
+frees the lane."""
 
 import json
 import os
@@ -23,11 +24,11 @@ import sys
 import tarfile
 import threading
 import time
-from datetime import datetime
 from pathlib import Path
 
-# Relative to the host's home folder. home-infra's jobs on the host take the same lock.
-LOCK = "Library/Application Support/home-infra/mac-mini/scheduled-jobs.lock"
+# Relative to the host's home folder: home-infra's helper, which bin/deploy-mac-mini there installs, holds Screenr's
+# lane and the scheduled-jobs lock that home-infra's jobs on the host take, so none starts under a check.
+LANE_LOCK = "Library/Application Support/home-infra/mac-mini/mac_mini_lane_lock.py"
 LANES = "Library/Caches/screenr/check-ios-lanes"
 MIRROR = LANES + "/mirror.git"
 LANE = LANES + "/lane-1"
@@ -43,7 +44,8 @@ STOP_GRACE_SECONDS = 20
 HOMEBREW = ("/opt/homebrew/bin", "/usr/local/bin")
 # Its owner is the user at the desktop.
 CONSOLE = "/dev/console"
-# Exit statuses besides bin/check-ios's 0 and 1; lockf adds 75 for a held lock, and ssh 255 for a failed connection.
+# Exit statuses besides bin/check-ios's 0 and 1; the helper adds 75 for a busy lane, and ssh 255 for a failed
+# connection.
 LANE_FAILED = 3
 STOPPED = 4
 WRITE = threading.Lock()
@@ -95,7 +97,6 @@ def xcode():
 def probe():
     user = pwd.getpwuid(os.getuid())
     home = Path.home()
-    (home / LOCK).parent.mkdir(parents=True, exist_ok=True)
     if not (home / MIRROR / "HEAD").exists():
         (home / MIRROR).mkdir(parents=True, exist_ok=True)
         git("init", "--quiet", "--bare", str(home / MIRROR))
@@ -107,6 +108,7 @@ def probe():
         status, text = output_of(desktop(user, ["true"]))
         report["desktop"] = "" if status == 0 else text or f"exit status {status}"
     report["xcode"] = xcode()
+    report["lane_lock"] = (home / LANE_LOCK).is_file()
     print(json.dumps(report))
     return 0
 
@@ -180,11 +182,9 @@ def send_evidence(lane):
     sys.stdout.buffer.flush()
 
 
-def run(revision, expected_xcode, holder, *arguments):
+def run(revision, expected_xcode, *arguments):
     user = pwd.getpwuid(os.getuid())
-    started = datetime.now().astimezone()
-    (Path.home() / LOCK).write_text(f"{holder}, pid {os.getpid()}, since {started:%Y-%m-%d %H:%M %Z}\n")
-    # The Xcode mirror swaps Xcode only under this lock, so it can't change during the check.
+    # The Xcode mirror swaps Xcode only under the scheduled-jobs lock, so it can't change during the check.
     selected = xcode()
     if selected != expected_xcode:
         say(f"The second Mac's Xcode is now {selected!r}, not {expected_xcode!r}")

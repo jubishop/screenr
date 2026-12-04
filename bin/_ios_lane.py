@@ -1,10 +1,11 @@
 """bin/check-ios's lane on the second Mac that the Git config value screenr.testHost names.
 
 The value is an SSH destination, set outside the repository, which is public. bin/check-ios probes the host, pushes
-the exact commit to the host's mirror, and runs _ios_lane_host.py there under the host's scheduled-jobs lock, which
-lockf takes without waiting, so a held lock means a busy lane. The check's output streams back as it happens, and its
-logs and result bundles come back as a tar archive once it ends. While the check lasts, a heartbeat on the SSH
-session's input tells the host the connection is alive."""
+the exact commit to the host's mirror, and runs _ios_lane_host.py there under home-infra's lane lock helper. That
+holds Screenr's lane, one check at a time beside one PodHaven run, and the host's scheduled-jobs lock, shared, both
+without waiting, so another Screenr check there, or a host job holding or waiting for that lock, means a busy lane.
+The check's output streams back as it happens, and its logs and result bundles come back as a tar archive once it
+ends. While the check lasts, a heartbeat on the SSH session's input tells the host the connection is alive."""
 
 import contextlib
 import json
@@ -26,7 +27,9 @@ PUSH_TIMEOUT_SECONDS = 900
 HEARTBEAT_SECONDS = 15
 # How long ssh gets to exit after SIGTERM when this check stops.
 STOP_SECONDS = 5
-# lockf's exit status when the lock is held.
+# Screenr's lane in the host's helper, and the helper's exit status, after a "busy: " line naming the holder, when
+# the lane is busy.
+SLOT = "screenr"
 BUSY = 75
 UNREACHABLE = 255
 # The host's run tags each line it writes to stderr: 1 and 2 for the check's stdout and stderr, h for its own.
@@ -84,6 +87,8 @@ class SecondMac:
             return f"its desktop session refused a command: {last_line(facts['desktop'])}"
         if facts.get("xcode") != xcode:
             return f"its Xcode is {facts.get('xcode')!r}, not this Mac's {xcode!r}"
+        if not facts.get("lane_lock"):
+            return "it lacks home-infra's lane lock helper, which home-infra's bin/deploy-mac-mini installs"
         self.lane = facts.get("lane")
         return None
 
@@ -108,10 +113,9 @@ class SecondMac:
 
         Call started once the run there holds the lane. Return None for a held lane, else the SSH session's exit
         status, with the check's logs and result bundles, if it sent them, in the folder evidence."""
-        lock = '"$HOME"/' + shlex.quote(host_side.LOCK)
-        command = (f"lockf -s -k -t 0 {lock} {self.host_command('run', revision, xcode, holder, *arguments)}; "
-                   f"lane=$?; if [ $lane -eq {BUSY} ]; then printf 'busy: %s\\n' \"$(cat {lock})\" >&2; fi; "
-                   "exit $lane")
+        helper = '"$HOME"/' + shlex.quote(host_side.LANE_LOCK)
+        command = (f"/usr/bin/python3 {helper} {SLOT} {shlex.quote(holder)} "
+                   f"{self.host_command('run', revision, xcode, *arguments)}")
         process = subprocess.Popen(self.ssh(command), cwd=self.root, env=self.environment, stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         ended = threading.Event()
@@ -159,7 +163,8 @@ class SecondMac:
                 print(text, file=TAGS[tag], flush=True)
             status = process.wait()
         except BaseException:
-            # Ending the session closes its input, which tells the host to stop the check; lockf then frees the lane.
+            # Ending the session closes its input, which tells the host to stop the check; the helper then frees the
+            # lane.
             process.terminate()
             try:
                 process.wait(STOP_SECONDS)

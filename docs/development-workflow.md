@@ -512,14 +512,16 @@ repository is public, so the destination stays out of it. With no value set,
   lane and then each new holder. While it waits, it tries the lane every 30
   seconds and the slots every 2. It says which Mac it uses, and why when it
   stays here.
-- **One lane:** the host runs one test lane at a time, Screenr's or
-  PodHaven's. On 2026-11-24, a Screenr check beside PodHaven runs didn't show
-  a second lane safe, as home-infra's page records, and
-  jubishop/home-infra#220 measures again. The lane holds the host's
-  scheduled-jobs lock through `lockf -t 0`, so a held lock is a busy lane,
-  and the host's own jobs, such as its Xcode updates and nightly test runs,
-  can't start under a check. A check writes a line naming itself into the
-  lock file, which a check that finds the lane busy prints.
+- **Lanes:** the host runs one Screenr check at a time, beside one PodHaven
+  run, which a measurement of the two together allowed on 2026-12-03
+  (jubishop/home-infra#220), as home-infra's page records. The check runs
+  under home-infra's lane lock helper on the host, which takes Screenr's lane
+  and the host's scheduled-jobs lock, shared with PodHaven's lane, both
+  without waiting. So another Screenr check there, or a host job that holds
+  that lock or waits for it, such as its Xcode updates and nightly test runs,
+  is a busy lane, and no host job starts under a check. The helper records a
+  line naming the check, which a check that finds the lane busy prints, as it
+  does a job's.
 - **The lane:** the check pushes its commit to a mirror on the host,
   `~/Library/Caches/screenr/check-ios-lanes/mirror.git`, and runs
   `bin/_ios_lane_host.py` there over SSH. That checks the commit out in the
@@ -539,13 +541,14 @@ repository is public, so the destination stays out of it. With no value set,
 - **Falling back:** the check stays here, saying why, when the host is
   unreachable, has no one logged in at its desktop, as after a restart that
   FileVault holds at its login window, refuses commands in its desktop
-  session, runs another Xcode, or can't take the commit. It comes back here
+  session, runs another Xcode, lacks the lane lock helper, which home-infra's
+  `bin/deploy-mac-mini` installs, or can't take the commit. It comes back here
   when the connection fails during its run or the run ends without a result.
 - **Long runs:** SSH keepalives end the client when the host stops
   answering, and the check writes a heartbeat to the session every 15
   seconds. When the session's input ends, as when the check stops, or the
-  heartbeat stops for 2 minutes, the host stops its check, and `lockf` then
-  frees the lane.
+  heartbeat stops for 2 minutes, the host stops its check, and the helper
+  then frees the lane.
 - **Tests:** `tests/test_check_ios_second_mac.py` covers the lane and each
   fallback with a fake `ssh` that runs the host's side on this Mac.
 

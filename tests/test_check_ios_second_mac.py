@@ -1,8 +1,8 @@
 """Exercise bin/check-ios's lane on a second Mac, which a fake ssh stands in for on this Mac.
 
 The fake runs each remote command with /bin/sh in a session of its own, in the host's own home folder, with the
-host's fakes for lockf and for the commands that only the host's desktop session takes ahead of the simulated Xcode
-tools on PATH. It passes on none of the check's test settings except those spelled REMOTE_*, which reach the host
+host's fakes for home-infra's lane lock helper and for the commands that only the host's desktop session takes ahead
+of the simulated Xcode tools on PATH. It passes on none of the check's test settings except those spelled REMOTE_*, which reach the host
 without REMOTE_. Like a real client, it relays its input to the session and closes the session's input when it
 exits."""
 
@@ -20,7 +20,9 @@ import unittest
 from _process_waits import HANG_SECONDS
 from test_check_ios import RUNTIMES, SOURCE, CheckIOSFixture
 
-SSH = r'''
+# How the lane's command starts: home-infra's lane lock helper, in the host's home.
+LANE_COMMAND = '/usr/bin/python3 "$HOME"/'
+SSH = f"LANE_COMMAND = {LANE_COMMAND!r}\n" + r'''
 import json, os, subprocess, sys, threading, time
 args = sys.argv[1:]
 with open(os.environ['SSH_EVENTS'], 'a') as stream:
@@ -40,7 +42,7 @@ env = {key: value for key, value in os.environ.items() if not key.startswith(loc
 env.update({key[len('REMOTE_'):]: value for key, value in os.environ.items() if key.startswith('REMOTE_')})
 env.update(HOME=os.environ['FAKE_SSH_HOME'], PATH=os.environ['FAKE_SSH_PATH'])
 # A connection that fails once the check there prints this: the client exits, and the session's streams close with it.
-lost = os.environ.get('FAKE_SSH_CONNECTION_LOST') if command.startswith('lockf ') else None
+lost = os.environ.get('FAKE_SSH_CONNECTION_LOST') if command.startswith(LANE_COMMAND) else None
 streams = subprocess.PIPE if lost else None
 session = subprocess.Popen(['/bin/sh', '-c', command], cwd=env['HOME'], env=env, stdin=subprocess.PIPE,
                            stdout=streams, stderr=streams, start_new_session=True)
@@ -72,23 +74,33 @@ if lost:
     sys.exit(255)
 sys.exit(session.wait())
 '''
-# lockf(1) as the host's scheduled-jobs lock uses it: -t seconds to wait, exit 75 while it is still held.
-LOCKF = r'''
-import fcntl, os, subprocess, sys, time
-args, wait = sys.argv[1:], 0.0
-while args[0].startswith('-'):
-    wait, args = (float(args[1]), args[2:]) if args[0] == '-t' else (wait, args[1:])
-lock = os.open(args[0], os.O_RDWR | os.O_CREAT, 0o666)
-deadline = time.monotonic() + wait
-while True:
+# Relative to the host's home folder, where home-infra's bin/deploy-mac-mini installs its lane lock helper.
+HELPER = "Library/Application Support/home-infra/mac-mini/mac_mini_lane_lock.py"
+# The helper as the lanes use it, under the host's Python 3.9: SLOT HOLDER COMMAND... takes the lane's slot
+# exclusively, then the scheduled-jobs lock shared, both without waiting; while either is held, it runs nothing and
+# exits 75 after printing "busy: " and that holder's lines. Otherwise it writes HOLDER's line into its slot's file and
+# exits with COMMAND's status.
+LANE_LOCK = r'''
+import datetime, fcntl, os, subprocess, sys
+slot, holder, command = sys.argv[1], sys.argv[2], sys.argv[3:]
+folder = os.path.dirname(os.path.abspath(__file__))
+os.makedirs(os.path.join(folder, 'lanes'), exist_ok=True)
+own = open(os.path.join(folder, 'lanes', slot + '.lock'), 'a+')
+jobs = open(os.path.join(folder, 'scheduled-jobs.lock'), 'a+')
+for handle, operation in ((own, fcntl.LOCK_EX), (jobs, fcntl.LOCK_SH)):
     try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        break
+        fcntl.flock(handle, operation | fcntl.LOCK_NB)
     except BlockingIOError:
-        if time.monotonic() >= deadline:
-            sys.exit(75)
-        time.sleep(0.05)
-sys.exit(subprocess.run(args[1:]).returncode)
+        handle.seek(0)
+        lines = '; '.join(line.strip() for line in handle.read().splitlines() if line.strip())
+        print('busy: ' + (lines or 'another job'), file=sys.stderr, flush=True)
+        sys.exit(75)
+own.seek(0)
+own.truncate()
+own.write('%s, pid %d, since %s\n' % (holder, os.getpid(), datetime.datetime.now().astimezone().strftime('%Y-%m-%d %H:%M %Z')))
+own.flush()
+status = subprocess.run(command).returncode
+sys.exit(128 - status if status < 0 else status)
 '''
 SUDO = r'''
 import os, sys
@@ -115,6 +127,7 @@ sys.exit(0 if os.environ.get('FAKE_FILEVAULT') else 1)
 '''
 HOST = "mini"
 NIGHTLY = "nightly test runs, pid 1, since 2026-12-03 04:00 PST"
+PODHAVEN = "PodHaven bin/test-all from studio for 0123456789ab, pid 2, since 2026-12-03 10:00 PST"
 LOCAL_XCODE = "Xcode 27.0 Build version 27A266a"
 STEPS = ["xcodebuild", "swift", "xcodebuild", "simctl create", "simctl bootstatus", "simctl spawn", "xcodebuild",
          "simctl shutdown", "simctl delete"]
@@ -128,10 +141,14 @@ class SecondMacTests(CheckIOSFixture):
         self.remote_home.mkdir()
         self.lanes = self.remote_home / "Library/Caches/screenr/check-ios-lanes"
         self.lane, self.mirror = self.lanes / "lane-1", self.lanes / "mirror.git"
-        self.lock = self.remote_home / "Library/Application Support/home-infra/mac-mini/scheduled-jobs.lock"
+        self.helper = self.remote_home / HELPER
+        self.lock = self.helper.with_name("scheduled-jobs.lock")
+        self.slot = self.helper.with_name("lanes") / "screenr.lock"
+        self.helper.parent.mkdir(parents=True)
+        self.helper.write_text(LANE_LOCK)
         commands = base / "remote-commands"
         commands.mkdir()
-        for path, script in ((commands / "lockf", LOCKF), (commands / "sudo", SUDO),
+        for path, script in ((commands / "sudo", SUDO),
                              (commands / "launchctl", LAUNCHCTL), (commands / "fdesetup", FDESETUP)):
             path.write_text(f"#!{sys.executable}\n" + script)
             path.chmod(0o755)
@@ -187,16 +204,17 @@ class SecondMacTests(CheckIOSFixture):
         return [json.loads(line)[-1] for line in self.ssh_events.read_text().splitlines()]
 
     def lane_attempts(self):
-        return [command for command in self.ssh_commands() if command.startswith("lockf ")]
+        return [command for command in self.ssh_commands() if command.startswith(LANE_COMMAND)]
 
     @contextlib.contextmanager
-    def holding_lane(self, holder=NIGHTLY):
-        """Hold the host's scheduled-jobs lock, as its nightly test runs would, until the block ends."""
-        self.lock.parent.mkdir(parents=True, exist_ok=True)
-        with self.lock.open("w") as lock:
+    def holding_lane(self, holder=NIGHTLY, path=None, operation=fcntl.LOCK_EX):
+        """Hold the host's scheduled-jobs lock, as its nightly test runs would, or path, until the block ends."""
+        path = path or self.lock
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("w") as lock:
             lock.write(holder + "\n")
             lock.flush()
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(lock, operation | fcntl.LOCK_NB)
             yield
 
     def lane_free(self):
@@ -245,9 +263,11 @@ class SecondMacTests(CheckIOSFixture):
         events = [json.loads(line) for line in self.remote_events.read_text().splitlines()]
         test_run = next(event for event in events if event[-2] == "test")
         self.assertIn(str(self.lane / "ios/build/check/Tests.xcresult"), test_run)
-        # The lane holds exactly the commit, and the host's lock named the run while it held it.
+        # The lane holds exactly the commit, and the helper held Screenr's slot in the run's name.
         self.assertEqual(self.git("rev-parse", "HEAD", cwd=self.lane), revision)
-        self.assertRegex(self.lock.read_text(), rf"^Screenr bin/check-ios from .+ for {revision[:12]}, pid \d+, "
+        [attempt] = self.lane_attempts()
+        self.assertTrue(attempt.startswith(f"{LANE_COMMAND}'{HELPER}' screenr "), attempt)
+        self.assertRegex(self.slot.read_text(), rf"^Screenr bin/check-ios from .+ for {revision[:12]}, pid \d+, "
                                                 r"since \d{4}-\d\d-\d\d \d\d:\d\d")
         self.assertEqual(self.git("for-each-ref", "--format=%(refname)", cwd=self.mirror),
                          f"refs/check-ios/{revision}")
@@ -282,12 +302,27 @@ class SecondMacTests(CheckIOSFixture):
                 self.assertEqual(desktop[-2:], ["--workers", sent])
 
     def test_a_held_lane_sends_the_check_to_a_free_slot_here(self):
-        with self.holding_lane():
+        other = "Screenr bin/check-ios from studio for ba9876543210, pid 3, since 2026-12-03 10:05 PST"
+        for case, holder, path in (("a host job holds the lock", NIGHTLY, None),
+                                   ("another Screenr check holds the slot", other, "slot")):
+            with self.subTest(case=case):
+                self.events.unlink(missing_ok=True)
+                self.ssh_events.unlink(missing_ok=True)
+                with self.holding_lane(holder, path and self.slot):
+                    result = self.check()
+                self.assert_ran_here(result, f"Running on this Mac: the second Mac's lane is held by {holder}.",
+                                     "Took iOS check slot 1 of 3.")
+                self.assertEqual(len(self.lane_attempts()), 1)
+                self.assertIn("Recorded this pass for these iOS files", result.stdout)
+
+    def test_runs_on_the_second_mac_beside_a_podhaven_run_there(self):
+        # PodHaven's lane holds its own slot and the scheduled-jobs lock shared, which leaves Screenr's lane free.
+        with self.holding_lane(PODHAVEN, self.slot.with_name("podhaven.lock")), \
+                self.holding_lane(PODHAVEN, operation=fcntl.LOCK_SH):
             result = self.check()
-        self.assert_ran_here(result, f"Running on this Mac: the second Mac's lane is held by {NIGHTLY}.",
-                             "Took iOS check slot 1 of 3.")
-        self.assertEqual(len(self.lane_attempts()), 1)
-        self.assertIn("Recorded this pass for these iOS files", result.stdout)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.recorded(), [])
+        self.assertEqual(self.remote_steps(), STEPS)
 
     def wait_for_both(self, **extra):
         """Start a check while the second Mac's lane and every slot here are held, once it says it waits."""
@@ -298,13 +333,13 @@ class SecondMacTests(CheckIOSFixture):
         return check
 
     def test_a_check_waiting_for_both_takes_the_second_macs_lane_when_it_frees_first(self):
-        podhaven = "PodHaven bin/test-all from studio for 0123456789ab, pid 2, since 2026-12-03 04:40 PST"
+        updater = "mac-mini update, pid 2, since 2026-12-03 04:40 PST"
         with self.holding_slots(1, 2, 3):
             with self.holding_lane():
                 check = self.wait_for_both(SCREENR_CHECK_IOS_REMOTE_POLL="0.2")
-                # Another run takes the lane as the nightly runs let go, and the check says so once.
-                self.lock.write_text(podhaven + "\n")
-                self.assertEqual(check.stdout.readline(), f"The second Mac's lane is now held by {podhaven}.\n")
+                # Another job takes the lock as the nightly runs let go, and the check says so once.
+                self.lock.write_text(updater + "\n")
+                self.assertEqual(check.stdout.readline(), f"The second Mac's lane is now held by {updater}.\n")
             output, error = check.communicate(timeout=HANG_SECONDS)
         self.assertEqual(check.returncode, 0, output + error)
         self.assertRegex(output.splitlines()[0], r"^Took the second Mac's lane after waiting \d+\.\d minutes\.$")
@@ -376,6 +411,15 @@ class SecondMacTests(CheckIOSFixture):
                 self.ssh_events.unlink(missing_ok=True)
                 self.assert_ran_here(self.check(**extra), refused + reason + ".", "Took iOS check slot 1 of 3.")
                 self.assertEqual(self.lane_attempts(), [])
+        # A host that home-infra's bin/deploy-mac-mini hasn't given the lane lock helper.
+        self.set_host_constants(CONSOLE=repr(str(self.remote_home)))
+        self.commit("Log back in at the second Mac's desktop")
+        self.helper.unlink()
+        self.events.unlink(missing_ok=True)
+        self.ssh_events.unlink(missing_ok=True)
+        self.assert_ran_here(self.check(), refused + "it lacks home-infra's lane lock helper, which home-infra's "
+                                           "bin/deploy-mac-mini installs.", "Took iOS check slot 1 of 3.")
+        self.assertEqual(self.lane_attempts(), [])
 
     def test_comes_back_here_when_the_connection_fails_during_the_run(self):
         release = self.events.parent / "release-remote-tests"

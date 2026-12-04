@@ -40,16 +40,17 @@ SCREENR_CHECK_IOS_SLOT_DIR, which tests set.
 
 Where the Git config value screenr.testHost names a second Mac, as an SSH
 destination, a check whose iOS files and own scripts match HEAD runs there
-whenever that Mac's one lane is free (bin/_ios_lane.py). Once it holds its
+whenever Screenr's lane there is free (bin/_ios_lane.py). Once it holds its
 checkout, it takes the second Mac's lane if it is free, else a free slot here,
 and otherwise waits, saying so, for whichever frees first, trying the lane
 every REMOTE_POLL_SECONDS. The second Mac checks out that exact commit and runs
 its bin/check-ios. The output streams back, the logs and result bundles come
 back into ios/build/check, and a pass there is recorded here. The check stays
 here, saying why, when the second Mac is unreachable, has no one logged in at
-its desktop, refuses commands there, or runs another Xcode, and comes back here
-when the connection fails during the run or the run ends without a result. A
-failure there fails the check, as one here would.
+its desktop, refuses commands there, runs another Xcode, or lacks home-infra's
+lane lock helper, and comes back here when the connection fails during the run
+or the run ends without a result. A failure there fails the check, as one here
+would.
 
 Where xcodebuild on PATH is a build-slot wrapper, which limits heavy Xcode and
 Swift jobs Mac-wide, a check takes one build slot through it after resolving
