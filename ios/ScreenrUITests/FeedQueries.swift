@@ -143,8 +143,10 @@ extension RequestLog {
     try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map(String.init)
   }
 
-  // Fulfilled once the app sent this write and then read its screen again.
-  // `body` is the JSON the fixture API logs, with sorted keys.
+  // Fulfilled once the app sent this write and then read a screen. `body` is
+  // the JSON the fixture API logs, with sorted keys. A poll counts too, even
+  // one logged before the write answers, so a test whose write may answer
+  // late waits for what its answer shows instead.
   func wrote(_ action: String, _ body: String) -> XCTestExpectation {
     let write = "POST /api/screenr/\(action) \(body)"
     return XCTNSPredicateExpectation(
