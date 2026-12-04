@@ -245,6 +245,26 @@ test("actions that join a card while its notification is unread update it, and a
     "ben rated Movie Three.",
     "ben recommends Movie Three.",
   ]);
+
+  // Days later, the show's next status is new activity, not part of the
+  // card its unread notification announced, so it notifies again.
+  const caughtUp = (await activity(alice)).find(
+    (item) => item.message === "ben is caught up on Show Seven.",
+  )!;
+  await db.query(
+    "UPDATE notification SET created_at=created_at-interval '2 days' WHERE id=$1",
+    [caughtUp.id],
+  );
+  await db.query(
+    "UPDATE watch_progress SET activity_at=activity_at-interval '2 days' WHERE owner_id=$1 AND title_id='tv:7'",
+    [ben],
+  );
+  const unread = await unreadNotifications(alice);
+  await updateWatchStatus(ben, "tv:7", "finished");
+  const [finished] = await activity(alice);
+  assert.notEqual(finished.id, caughtUp.id);
+  assert.equal(finished.message, "ben finished Show Seven.");
+  assert.equal(await unreadNotifications(alice), unread + 1);
 });
 
 test("friend activity follows access, blocks, reports, and withdrawals, and ending the friendship ends the setting", async () => {

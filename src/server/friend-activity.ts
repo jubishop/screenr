@@ -50,6 +50,9 @@ export async function saveActivityNotifications(
 // combined card of an entry whose notification a member hasn't read moves
 // that notification to the newest action's time instead of adding one, so
 // its pending push, which waits two minutes, sends one alert for the card.
+// Like a card's actions, it must fall within 24 hours of the notification's
+// last action: an entry that acts again days later, such as a show's next
+// status, notifies again.
 export async function notifyFriendActivity(
   client: PoolClient,
   owner: string,
@@ -67,6 +70,7 @@ export async function notifyFriendActivity(
       UPDATE notification n SET created_at=now() FROM followers f
       WHERE n.recipient_id=f.member_id AND n.actor_id=$1 AND n.kind='friend_activity'
         AND n.read_at IS NULL AND n.entry_id=ANY($3::uuid[])
+        AND n.created_at>=now()-interval '24 hours'
       RETURNING n.recipient_id
     )
     INSERT INTO notification(recipient_id,actor_id,kind,entry_id,email_pending)

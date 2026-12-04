@@ -263,8 +263,10 @@ Migration `045-friend-activity.sql` adds the storage, and
 - **Combined cards:** when the follower has an unread friend activity
   notification about any entry in the new entry's
   [combined card](title-feed.md#combined-title-actions), including the same
-  entry, its `created_at` moves to the new action's time instead of a new
-  notification. It keeps its place in the bell, which lists by arrival, so
+  entry, and its `created_at` is within the last 24 hours, as a card's
+  actions are, that `created_at` moves to the new action's time instead of a
+  new notification. An entry that acts again later, such as a show's next
+  status days on, notifies again. It keeps its place in the bell, which lists by arrival, so
   an alert already delivered still opens it. `cardEntries` in
   `src/server/feed.ts` reads a card's entries with the feed's own grouping.
 - **Visibility:** `visible_notification` shows one while its entry is
