@@ -25,6 +25,13 @@ struct FixtureLaunch {
     case pending
   }
 
+  enum Terms: String {
+    case agreed
+    // The viewer hasn't agreed to the current terms until an agreement
+    // request succeeds.
+    case pending
+  }
+
   enum AuditProbe: String {
     // One line of faint text, cut off at its width, over every screen.
     case faintClippedText
@@ -71,6 +78,7 @@ struct FixtureLaunch {
   var viewer = "alice"
   var session = Session.signedIn
   var profile = Profile.complete
+  var terms = Terms.agreed
   // Fixture names that answer first, such as "screen/feed/empty".
   var overrides: [String] = []
   // A fixture that answers every API request, such as "errors/update-required".
@@ -113,6 +121,7 @@ struct FixtureLaunch {
     var arguments = [
       "-ScreenrFixtures", Self.directory.path(), "-ScreenrFixtureViewer", viewer,
       "-ScreenrFixtureSession", session.rawValue, "-ScreenrFixtureProfile", profile.rawValue,
+      "-ScreenrFixtureTerms", terms.rawValue,
     ]
     for name in overrides { arguments += ["-ScreenrFixtureOverride", name] }
     if let failure { arguments += ["-ScreenrFixtureFailure", failure] }

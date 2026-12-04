@@ -67,21 +67,30 @@ bin/check-ios
 bin/check-ios --simulator <UDID>
 bin/check-ios --reuse
 bin/check-ios --test-timeout <minutes>
+bin/check-ios --workers <count>
 ```
 
 `bin/check-ios` fails on any failed or skipped test and on any warning, from
-the compiler, linker, or tools. It resolves the app's packages into the
+the compiler, linker, or tools, with one exception. When every failed test
+failed only because its test runner ended from `SIGTERM` or `SIGKILL`, as
+when something shuts down its Simulator, the check runs those tests once
+more, and passes, saying so, if they pass; see
+[stopped test runners](../docs/development-workflow.md#ios-checks-before-a-push).
+It resolves the app's packages into the
 [shared package cache](#package-cache), then runs:
 
 1. ScreenrKit's tests on the Mac with `swift test`.
 2. A Release build for the Simulator.
 3. The Screenr scheme's tests in an iPhone Simulator: ScreenrKit's tests
-   again, on iOS, the [hosted tests](#hosted-tests), and the UI tests. It
-   first boots the Simulator and waits with `xcrun simctl bootstatus` until
-   the boot finishes, since a new Simulator's first boot can otherwise
-   outlast a UI test's launch timeout on a slow Mac. Then it marks the
-   keyboard's slide-to-type introduction as shown
-   (`DidShowContinuousPathIntroduction` in
+   again, on iOS, the [hosted tests](#hosted-tests), and the UI tests, on up
+   to three clones of the Simulator at once, one per free check slot, or one
+   at a time on the Simulator itself with no other slot free; see
+   [parallel Simulator tests](../docs/development-workflow.md#parallel-simulator-tests).
+   `--workers <count>` lowers that most. It first boots the Simulator and
+   waits with `xcrun simctl bootstatus` until the boot finishes, since a new
+   Simulator's first boot can otherwise outlast a UI test's launch timeout on
+   a slow Mac. Then it marks the keyboard's slide-to-type introduction as
+   shown (`DidShowContinuousPathIntroduction` in
    `com.apple.keyboard.preferences`). A Simulator shows it once, over the
    keyboard, at an early keyboard appearance, and the test that meets it
    depends on every earlier test's keyboard. On 2026-11-05 it covered the
@@ -115,10 +124,10 @@ checkout waits for the first, printing that it is waiting, and with `--reuse`
 then skips itself when the first recorded a pass for the same files; see
 [one run per checkout](../docs/development-workflow.md#ios-checks-before-a-push).
 
-At most three checks run at once on the Mac, since more load it enough to
-make accessibility audits time out. Before its first step, a check waits for
-a free machine-wide slot, printing that it is waiting, and holds it until it
-exits; see
+At most three Simulators run checks' tests at once on the Mac, since more
+load it enough to make accessibility audits time out. Before its first step,
+a check waits for a free machine-wide slot, printing that it is waiting, and
+holds it until it exits, with any it takes for clones; see
 [slots](../docs/development-workflow.md#ios-checks-before-a-push). Where the
 Git config value `screenr.testHost` names a second Mac, a check of committed
 files runs there instead whenever that Mac's lane is free, and its pass is
@@ -130,11 +139,15 @@ The check fails fast and never hangs:
 - **Diagnostics:** the test run passes `-collect-test-diagnostics never`.
   Collecting a sysdiagnose after a failed UI test took about 10 minutes and
   sometimes never finished.
-- **Timeouts:** the Simulator tests stop and fail after 60 minutes, or after
-  `--test-timeout <minutes>`, the ScreenrKit tests and the Release build
-  after 30 minutes each, the Simulator boot after 10, and the package
+- **Timeouts:** the Simulator tests stop and fail once they print nothing
+  for 10 minutes, as a stuck run does, or after 120 minutes in all, or
+  `--test-timeout <minutes>`. The ScreenrKit tests and the Release build
+  stop after 30 minutes each, the Simulator boot after 10, and the package
   resolution after 15. The failure names the step and shows the end of its
-  log. Simulator tools can hang under heavy load, so each tool call, such as
+  log. A passing check says how near its Simulator tests came to both
+  limits, and warns past two-thirds of either; see
+  [time limits](../docs/development-workflow.md#ios-checks-before-a-push).
+  Simulator tools can hang under heavy load, so each tool call, such as
   `xcrun simctl create` or `xcrun xcresulttool get`, stops after 5 minutes
   and fails the check with its command. A push that `xcrun simctl push` has
   not sent within 20 seconds fails the test that asked for it.
@@ -143,7 +156,9 @@ The check fails fast and never hangs:
   could not delete is reported with its UDID and the command that deletes
   it. A check stopped with `SIGKILL` never deletes its Simulator, which held
   about 3 GB on 2026-11-05. So before a check creates its Simulator, it
-  deletes any that earlier checks left behind, the same way, and names them.
+  deletes any that earlier checks left behind, and their clones, the same
+  way, and names them. xcodebuild deletes the clones it makes when the tests
+  end; a check that stops its tests deletes those xcodebuild left.
   Each check names its Simulator `screenr-check-<checkout>-<pid>` after its
   process ID. One whose process has ended is deleted. One whose process ID is
   in use may be another checkout's running check and is left alone, so a
@@ -611,6 +626,7 @@ uses it when launched with these arguments; Release builds ignore them:
 | `-ScreenrFixtureViewer` | The member whose fixtures answer first: `alice` (default), `nora` for empty screens, or `demo_reviewer` for the demo circle's `demo` screens. |
 | `-ScreenrFixtureSession` | `signedIn` (default), `signedOut`, or `expired`: a saved session that gets `errors/signed-out` until the next sign-in. |
 | `-ScreenrFixtureProfile` | `complete` (default), or `pending` for a viewer without a profile, such as `pat`: every action but those `rules/before-profile` lists, such as setup, gets `errors/incomplete-profile`, as on the server, until a setup request succeeds. |
+| `-ScreenrFixtureTerms` | `agreed` (default), or `pending` for a viewer who hasn't agreed to the current [terms](../docs/data-and-access.md#terms-agreement): every action but those `rules/before-terms` lists gets `errors/terms-required`, before the missing profile, as on the server, until an `agree-terms` request succeeds. |
 | `-ScreenrFixtureOverride` | A fixture that answers first, such as `screen/feed/empty`. Repeatable. |
 | `-ScreenrFixtureUpdate` | A fixture that answers before any other, overrides included, once the `-ScreenrFixtureUpdateSignal` file exists, such as `screen/feed/incoming`, so the app's next read, such as a poll, brings new activity. Repeatable. |
 | `-ScreenrFixtureUpdateSignal` | The file whose creation sends the `-ScreenrFixtureUpdate` fixtures. |
@@ -803,6 +819,7 @@ ScreenrApp            builds AppServices and ShellModel, opens -ScreenrOpenURL
       ├─ RequiredUpdateView     .updateRequired (a 426)
       ├─ SignInView             .signedOut (SignIn/)
       └─ signed in, by ShellModel.account
+         ├─ TermsAgreementView  .needsTerms (a 403 with TERMS_NOT_AGREED)
          ├─ SetupView           .needsSetup (a 403 on the feed; Screens/)
          └─ MainTabView         .ready
             ├─ Circle, Friends, You, Find a title (the search-role tab)
@@ -812,8 +829,13 @@ ScreenrApp            builds AppServices and ShellModel, opens -ScreenrOpenURL
             └─ sheets: NotificationsSheet, SettingsSheet (the /account screen)
 ```
 
-The account check reads the friends feed once after sign-in. A 403, which the
-server sends every member without a profile, shows setup; otherwise the
+The account check reads the friends feed once after sign-in. A 403 with the
+code `TERMS_NOT_AGREED`, which the server sends every member who hasn't agreed
+to the current [terms](../docs/data-and-access.md#terms-agreement), shows the
+agreement, and agreeing checks again. Later, the client reports any request
+refused with that code through `SessionStore.onTermsRequired`, and
+`ShellModel.termsRequired()` replaces the tabs with the agreement. Any other 403, which the server sends
+every member without a profile, shows setup; otherwise the
 feed's `user` is the viewer, whose opaque user ID the app gives error
 reporting, and whose username makes the You tab. When the session ends,
 `SessionStore.onEnd` resets the shell, so the next member starts at Circle.
@@ -1200,18 +1222,19 @@ a badge-only update. `PushPayloadTests` check that each alert is mutable and
 names the notification its `actions/notification/` fixture reads, and that
 the alerts use the categories the app registers.
 
-`PushTests` deliver those pushes to the app delegate through `PushRelay`:
-the test writes the payload to the folder bin/check-ios names in
-`SCREENR_PUSH_RELAY`, and the check sends it with `xcrun simctl push` while
-the test waits; run outside the check, these tests skip. The app launches
-with `FixtureLaunch(push: .system)` and allows notifications at iOS's prompt
-when the bell first opens. On a new Simulator under load the prompt can take
-over half a minute to come up, so the run's first test keeps the bell's sheet
-open until Springboard shows it, for up to two minutes. Tapping the banner
-opens the item, and pressing and holding it offers Accept and Decline on a
-friend request and the Reply field on a comment, whose requests the request
-log shows. A tap that launches the app follows `FixtureLaunch(pushTap: "19")`,
-which passes `-ScreenrPushTap`.
+`PushTests` deliver those pushes to the app delegate through `PushRelay`: the
+test writes the payload to the folder bin/check-ios names in
+`SCREENR_PUSH_RELAY`, under its Simulator's `SIMULATOR_UDID`, and the check
+sends it to that Simulator, the check's own or a clone, with `xcrun simctl
+push` while the test waits; run outside the check, these tests skip. The app
+launches with `FixtureLaunch(push: .system)` and allows notifications at iOS's
+prompt when the bell first opens. On a new Simulator under load the prompt can
+take over half a minute to come up, so the run's first test keeps the bell's
+sheet open until Springboard shows it, for up to two minutes. Tapping the
+banner opens the item, and pressing and holding it offers Accept and Decline
+on a friend request and the Reply field on a comment, whose requests the
+request log shows. A tap that launches the app follows `FixtureLaunch(pushTap:
+"19")`, which passes `-ScreenrPushTap`.
 
 `PushContentTests`, `PushContentLoaderTests`, and `NotificationServicesTests`
 cover [push content](#push-content) from the single-notification fixtures:
@@ -1276,10 +1299,13 @@ in Screenr or `screenr-dev://join/<token>` in Screenr Dev
    ([invitation tokens](../docs/data-and-access.md#invitation-tokens)). Its
    `status` is `checking`, `available`, `unconfirmed` when the check failed,
    such as offline, or `unavailable`, which forgets the token.
-2. **Sign-in:** `SignInView` says "You’re invited" while a token waits, or
-   the web's "That invitation is no longer available" notice. Every sign-in
-   request sends the token.
-3. **Setup:** a signed-in person without a profile gets `SetupView`, whose
+2. **Sign-in:** `SignInView` says "You’re invited" and that Screenr is for
+   people 18 or older while a token waits, or the web's "That invitation is
+   no longer available" notice. Every sign-in request sends the token.
+3. **Terms:** `TermsAgreementView` asks the new member to agree to the
+   [terms](../docs/data-and-access.md#terms-agreement) and confirm they're 18
+   or older, as on the web, before setup.
+4. **Setup:** a signed-in person without a profile gets `SetupView`, whose
    `SetupModel` starts from `setup-details`: the name the sign-in gave the
    account, and its photo. Joining sends the name, username, and token to
    `setup`, and shows the server's words for any problem. A 403 checks the
@@ -1379,8 +1405,8 @@ keeps those models and presents those sheets and the sign-out failure alert
 outside `ScreenContent`, so a failed read, which replaces the sections with
 the error, keeps an open draft or alert, a change still saving, such as a
 photo upload or a link, and the last change's failure or confirmation, as on
-the web. Setup shows `SignOutButton` too and presents the same alert; no
-read replaces its content.
+the web. Setup and the terms agreement show `SignOutButton` too and present
+the same alert; no read replaces their content.
 
 Section headings use `SectionHeading`, and a setting's value `SettingRow`,
 which keep the primary color: the system's gray falls short of the contrast
@@ -1555,7 +1581,7 @@ ScreenContent(model: model) { screen in
 | `FeedList` | `Screenr/Conversation/` | The scrolling feed beneath a header: entries in visible-activity order, New activity, the permalink's scroll and highlight, "This activity is unavailable.", and the empty message. Its screen attaches the feed's prompts, `feedPrompts(_:)`, outside `ScreenContent`: the confirmation dialog, and the title actions' sheets and top 10 confirmation. `style: .compact` drops the poster, title, and title actions for title pages. Changing `headerRequests` scrolls back to the header, such as when Start a conversation opens. Its `ScrollPosition` keeps the reader's place; see Reading place below. It shows a composer that takes focus whole above the keyboard; see Composers and the keyboard below. |
 | `ComposerReveal` | ScreenrKit `Conversation/` | What the feed scrolls into view as a composer takes focus or the keyboard rises: the whole composer when it fits above the keyboard, its text field when only that fits, or nothing when even the field is taller, so the system's own scroll keeps the caret in view. |
 | `FeedAnchor` | ScreenrKit `Conversation/` | What the feed's scroll position names just before New activity shows: what it already names, the first entry before the reader scrolls, or nothing beneath a header that fills the screen. |
-| `EntryView`, `ThreadView`, `CommentView` | `Screenr/Conversation/` | An entry, its discussion, and one comment, following the web's `feed.tsx` and `thread.tsx`. A full entry's title actions, Recommend, Watch status, and Rate or review, are [icons](../docs/interface-design.md#icon-actions-on-feed-entries--2026-11-09), as are React, Comment, Reply, Share, and Report; each keeps its action's name as its accessibility label. Each entry and comment carries the accessibility identifier `entry-<id>` or `comment-<id>`. |
+| `EntryView`, `ThreadView`, `CommentView` | `Screenr/Conversation/` | An entry, its discussion, and one comment, following the web's `feed.tsx` and `thread.tsx`. A full entry's title actions, Recommend, Watch status, and Rate or review, are [icons](../docs/interface-design.md#icon-actions-on-feed-entries--2026-11-09), as are React, Comment, Reply, Share, and Report; each keeps its action's name as its accessibility label. At accessibility sizes an entry's poster moves above its byline and title, and the author's photo above their name and action. Each entry and comment carries the accessibility identifier `entry-<id>` or `comment-<id>`. |
 | `CommentComposer`, `DiscussionComposer`, `StartConversationComposer` | `Screenr/Conversation/` | The one composer form, bound to a reply or comment target, or to a `ConversationStarter` with Season and Episode pickers on a TV title. Its field takes focus as it opens, and not again when its screen reappears; see the [keyboard deadlock](#toolchain-notes). In a `FeedList`, it reports its focus, changes to its text and post state while focused, its IDs, and its heights through `\.composerFocus`. |
 | `ReactionControls`, `ReactionPicker`, `FeedActionStyle`, `WriteFailure` | `Screenr/Conversation/` | Reaction counts and React, which opens the seven reactions beneath its line, as on the web (a SwiftUI `Menu` label does not follow Dynamic Type); the compact actions with 44-point hit areas; and a failed write's message beneath its control. |
 | `Avatar`, `PosterImage`, `FlowLayout`, `.muted`, `.danger`, `.onAccent` | `Screenr/Shared/` | A member's photo, decoded at the avatar's size, or initial on the web's colors; a TMDB poster, or the title's initial only while no poster shows, so an audit never measures an initial beneath a poster; a row that wraps; and text colors that keep 4.5:1 contrast, which the system's secondary label and red miss at small sizes, and the system's white misses on the dark theme's lime accent. |
@@ -2193,8 +2219,9 @@ Auth's recorded answers: a sign-in's `set-auth-token` and the `user.id` that
 a confirming sign-in checks. Two folders hold the server's other
 recordings, which `Fixture.all(in:)` leaves out: `push/`, the pushes the
 worker sent (see [push tests](#push-tests)), and `rules/`, the server's
-rules, such as `before-profile`, the actions a member can use before setup,
-which the fixture API applies, and `report-reasons`, the report form's
+rules, such as `before-profile` and `before-terms`, the actions a member can
+use before setup and before agreeing to the terms, which the fixture API
+applies, and `report-reasons`, the report form's
 reasons, which `ReportModelTests` checks the app's against.
 
 ## Hosted tests
@@ -2299,9 +2326,10 @@ Sentry organization `artisanal-software`, under these
   diagnostics, Sentry logs at warning and above, and user feedback from the
   [feedback form](#feedback). Traces cover app launch and API calls, for one
   launch in five.
-- **MetricKit attachment:** each MetricKit event also attaches iOS's raw
-  diagnostic as JSON, `MXDiagnosticPayload.json` in sentry-cocoa 9.32.0,
-  through `enableMetricKitRawPayload`. Sentry keeps 250 frames of the call
+- **MetricKit attachment:** through `enableMetricKitRawPayload`, each
+  MetricKit event also attaches iOS's raw diagnostic as JSON, named
+  `DiagnosticReport.json` on iOS 27 from sentry-cocoa 9.33.0 on, and
+  `MXDiagnosticPayload.json` in 9.32.0. Sentry keeps 250 frames of the call
   tree that sentry-cocoa flattens into the event's stack trace, and a hang's
   tree can run to thousands
   ([#631](https://github.com/jubishop/screenr/issues/631)); the attachment

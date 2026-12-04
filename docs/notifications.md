@@ -233,7 +233,7 @@ access preserves the notification's read state.
 
 [Issue #648](https://github.com/jubishop/screenr/issues/648) built
 [friend activity notifications](#friend-activity-notifications--2026-11-09).
-Migration `044-friend-activity.sql` adds the storage, and
+Migration `045-friend-activity.sql` adds the storage, and
 `src/server/friend-activity.ts` the setting and the notifications.
 
 - **Setting:** `friend_activity_follow` holds one row per member and

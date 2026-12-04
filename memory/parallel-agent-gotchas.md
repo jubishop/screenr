@@ -12,15 +12,19 @@ to 12 agents worked in separate worktrees on the owner's Mac.
 
 ## Limit concurrent iOS checks
 
-`bin/check-ios` took about 16 minutes then, and about 31 on 2026-11-01, once
-its audits ran one check at a time. With five or more running at once, the
-load average passed 200 and Xcode's accessibility audits failed with "Audit
-failed to complete in time" or with false contrast failures. Three at a time
-kept the load below 30 with clean results.
+`bin/check-ios` took about 16 minutes then; see its
+[current duration](../docs/development-workflow.md#ios-checks-before-a-push).
+With five or more running at once, the load average passed 200 and Xcode's
+accessibility audits failed with "Audit failed to complete in time" or with
+false contrast failures. Three at a time kept the load below 30 with clean
+results.
 
 `bin/check-ios` enforces that limit itself: each run waits for one of three
 machine-wide slots before its first step and says that it is waiting
 ([check slots](../docs/development-workflow.md#ios-checks-before-a-push)).
+Each slot is one Simulator: a run that finds other slots free takes them for
+its [parallel tests](../docs/development-workflow.md#parallel-simulator-tests),
+so a lone run uses three Simulators and three runs use one each.
 Run it directly. The `lockf` wrapper that agents used before
 [#308](https://github.com/jubishop/screenr/issues/308) would now hold a
 second slot for the same run. If audits still time out with three runs at

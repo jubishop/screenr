@@ -101,7 +101,7 @@ struct DestinationTests {
       "/unknown", "/search/extra", "/watch-together/ben", "/titles/movie", "/titles/movie/42/extra",
       "/people/alice/friends", "/people/alice/want-to-watch/extra", "/people/alice/Want-To-Watch",
       "/conversations", "/join", "/join/token/extra", "/login", "/setup",
-      "/credits", "/privacy", "/api/screenr/screen", "/%E0%A4%A",
+      "/credits", "/terms", "/privacy", "/api/screenr/screen", "/%E0%A4%A",
     ]
   )
   func rejectsUnknownPathsAndExtraSegments(path: String) {

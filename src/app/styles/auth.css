@@ -1,4 +1,4 @@
-/* Sign-in, signup, and the public credits and privacy pages. */
+/* Sign-in, signup, and the public credits, terms, and privacy pages. */
 .auth-page {
   max-width: 620px;
   margin: 45px auto;
@@ -29,7 +29,27 @@
   flex-wrap: wrap;
   gap: 4px 18px;
 }
-/* The privacy policy's sections. */
+/* The terms agreement's links and its one checkbox, which the whole label
+   toggles. */
+.terms-links a {
+  text-decoration: underline;
+}
+.terms-agreement {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 44px;
+  margin: 0 0 18px;
+  font-weight: 600;
+}
+.terms-agreement input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+/* The terms' and the privacy policy's sections. */
 .policy h2 {
   margin-top: 28px;
 }

@@ -53,23 +53,28 @@ Its result becomes the JSON response; an action without one responds
 2. A POST must come from the app's origin (403), unless it carries a
    [bearer token](#native-client-sessions).
 3. The request needs a session (401).
-4. Every action except profile setup and its
-   [details](#invitation-tokens), photo changes, and
+4. Every action except the [terms agreement](#terms-agreement) itself,
+   setup details, and account deletion needs an agreement to the current
+   terms (403 with code `TERMS_NOT_AGREED`), except from an iPhone build
+   older than the agreement screen.
+5. Every action except profile setup and its
+   [details](#invitation-tokens), photo changes, the terms agreement, and
    [account deletion](#account-deletion) needs a completed profile (403).
-5. An unknown action, or a known one with another method, returns 404.
-6. Usage telemetry records the day, with the client that sent the request,
+6. An unknown action, or a known one with another method, returns 404.
+7. Usage telemetry records the day, with the client that sent the request,
    for member POST actions, photo changes by members, title searches, and
    `screen` reads flagged as the app's visits
    ([active days](usage-telemetry.md#active-days)).
-7. A POST body must be a JSON object of at most 16,000 bytes (400 or 413).
+8. A POST body must be a JSON object of at most 16,000 bytes (400 or 413).
    A photo upload's body is the image itself, at most 200 KB.
 
 Add an action as one entry, using `read` for a member GET, `write` for a
 member POST, `signup` for a POST that runs before profile setup,
 `signupRead` for a GET that runs before it, `photo`
 for a photo change, which works before and after setup, `photoUpload` for one
-whose body is the image itself, or `erasure` for
-account deletion, which also works either way and records no usage. List
+whose body is the image itself, `agreement` for the terms agreement, or
+`erasure` for account deletion, which also works either way and records no
+usage. List
 the `fields` it reads; only those reach its `input`, and a name ending in `?`
 marks one that a request may leave out. Its `run` receives the user ID, the
 request's session ID, and the request headers. Give it an
@@ -554,6 +559,52 @@ PostgreSQL prints for that type is an ID: a lowercase, hyphenated UUID, or a
 positive integer in the `bigint` range without leading zeros. Any other value
 returns the same not-found error as a missing record
 ([issue #129](https://github.com/jubishop/screenr/issues/129)).
+
+## Terms agreement
+
+Every member agrees to the public [Terms of Use](../src/app/terms/page.tsx)
+once, confirming they're 18 or older, before anything else in Screenr: a new
+member before setup, and an existing one on their next visit
+([decision](product-brief.md#terms-of-use-and-adults-only--2026-11-09),
+[issue #558](https://github.com/jubishop/screenr/issues/558)).
+`src/server/terms.ts` holds the rules, migration `044-terms-agreement.sql`
+the table, and `tests/app/terms.test.ts`, `tests/browser/terms.spec.ts`, and
+the iPhone app's `TermsAgreementTests` cover them.
+
+- **Record:** `terms_agreement` keeps one row for each member: the `version`
+  agreed to and `agreed_at`. The version is the terms' effective date,
+  `termsVersion` in `src/shared.ts`. Agreeing to the current version again
+  keeps the first time; agreeing after a new version replaces both.
+- **Refusal:** the [action route](#api-actions) answers every member action
+  from someone without an agreement to the current version with 403,
+  "Agree to the Terms of Use to continue.", and code `TERMS_NOT_AGREED`,
+  before the missing-profile check, so a new member agrees first. Only
+  `agree-terms`, `setup-details`, and `delete-account` work without it. The
+  refusal covers the iPhone app's share extension, notification actions,
+  and shortcuts, which call the same actions.
+- **Web:** `/setup` shows the agreement before setup to a member without
+  one, with links to `/terms` and `/privacy`, one checkbox, "I’m 18 or older,
+  and I agree to the Terms of Use.", Continue, which waits for it, and Sign
+  out. Agreeing reloads `/setup` with its return path, which goes on to
+  setup or the [requested page](#sign-in-return-path). Member pages send
+  anyone the route refuses to `/setup`, and the web client sends the open
+  page there when an action answers with the code, such as after the terms
+  change.
+- **iPhone app:** the account check reads the code and shows the same
+  agreement before setup or the tabs; agreeing checks the account again. Any
+  later request the server refuses with the code, such as after the terms
+  change while the app is open, replaces the tabs with the agreement. The
+  share extension, notification actions, and shortcuts show the server's
+  refusal.
+- **Older iPhone builds:** builds before `termsBuild`, 7, in
+  `src/server/api-route.ts`, have no agreement screen, so the route doesn't
+  ask them to agree, and they can still set up a profile. Once
+  `SCREENR_IOS_MINIMUM_BUILD` reaches `termsBuild`, every client is asked.
+- **Changing the terms:** a material change sets a new effective date on the
+  page and in `termsVersion`, which asks every member to agree again.
+- **Demo circle:** the [review demo](running-screenr.md#demo-circle-for-apple-review) seeds
+  App Review's account without an agreement, so the reviewer meets it at the
+  first sign-in, and the demo friends with one.
 
 ## Display names
 
@@ -1103,7 +1154,8 @@ then erases the person with `eraseAccounts`:
 - **The account:** deleting the `user` row cascades to the profile with its
   settings, push settings, and demo flag, and to the photo, sessions, push
   devices, sign-in accounts, saved services, notifications, reactions, usage
-  rows, activity emails, and [reports](#content-reports) they made or that
+  rows, activity emails, [terms agreement](#terms-agreement), and
+  [reports](#content-reports) they made or that
   name them as the author, with any pending Pushover alerts. Other members whose unread count drops get a
   [badge-only update](notifications.md#badge-only-updates).
 

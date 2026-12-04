@@ -5,7 +5,7 @@ import { readFile, rm } from "node:fs/promises";
 import { browserConfig } from "../../scripts/browser-config";
 import { db } from "./database-fixture";
 import { test } from "./monitored-test";
-import { join, signInWithCode } from "./journey-helpers";
+import { agreeToTheTerms, join, signInWithCode } from "./journey-helpers";
 import { friend, person } from "./member-fixture";
 import {
   countRequests,
@@ -207,6 +207,7 @@ test("Google signup preserves edited display names across email and Google sign-
   await page.goto(`/join/${token}`);
   await page.getByRole("button", { name: "Continue with Google" }).click();
   await approveGoogle(page, email);
+  await agreeToTheTerms(page);
   await page.getByLabel("Display name").fill("Google First");
   await page.getByLabel("Username", { exact: true }).fill("googlefirst");
   await page.getByRole("button", { name: "Join Screenr", exact: true }).click();
@@ -474,7 +475,10 @@ test("Google sign-in recovers from transport failure and an empty redirect", asy
   }
   await google.click();
   await approveGoogle(page, "googleretry.browser@example.test");
-  await expect(page.getByLabel("Username", { exact: true })).toBeVisible();
+  // The new member arrives at the terms agreement, which comes before setup.
+  await expect(
+    page.getByRole("heading", { name: "Screenr is for adults", exact: true }),
+  ).toBeVisible();
 });
 
 test("a signed-out pending member can finish with one visit to a replacement invitation", async ({
@@ -614,8 +618,11 @@ test("an invited Google signup returns to a linked reply, and sign-in ignores ex
   await page.getByRole("button", { name: "Continue with Google" }).click();
   await approveGoogle(page, "googlereturn.browser@example.test");
   await expect(page).toHaveURL(link.setup);
-  // A signed-in account without a profile finishes setup first.
+  // A signed-in account that hasn't agreed to the terms or set up a profile
+  // does both first, and keeps the return path through them.
   await page.goto(link.path);
+  await expect(page).toHaveURL(link.setup);
+  await agreeToTheTerms(page);
   await expect(page).toHaveURL(link.setup);
   await page.getByLabel("Display name").fill("Google Return");
   await page.getByLabel("Username", { exact: true }).fill("googlereturn");

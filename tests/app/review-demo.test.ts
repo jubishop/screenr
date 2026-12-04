@@ -28,6 +28,7 @@ const { friendsRecommend } = await import("../../src/server/friends-recommend");
 const { updateTitleActivity } = await import("../../src/server/title-actions");
 const { addComment } = await import("../../src/server/comments");
 const { recordActiveDay, usageReport } = await import("../../src/server/usage");
+const { agreeToTerms, hasAgreed } = await import("../../src/server/terms");
 
 useDatabase();
 
@@ -74,6 +75,13 @@ async function reviewerAccount() {
   );
   assert.equal(rows.length, 1);
   return rows[0];
+}
+
+// The demo accounts that have agreed to the current terms.
+async function agreed(ids: string[]) {
+  const result: string[] = [];
+  for (const id of ids) if (await hasAgreed(id)) result.push(id);
+  return result;
 }
 
 // The reviewer's friends, as the reviewer sees them.
@@ -202,6 +210,9 @@ test("the seed command creates a closed demo circle with real activity, and rese
     assert.ok(pair.accepted);
     assert.ok(circle.includes(pair.low_id) && circle.includes(pair.high_id));
   }
+  // App Review meets the terms at its first sign-in; the demo friends have
+  // agreed (docs/data-and-access.md#terms-agreement).
+  assert.deepEqual(await agreed(circle), circle.slice(1));
 
   // Recommendations, reviews, and a conversation between demo friends, on
   // titles resolved through the catalog.
@@ -253,6 +264,7 @@ test("the seed command creates a closed demo circle with real activity, and rese
   await db.query("UPDATE profile SET display_name='Changed' WHERE user_id=$1", [
     first.id,
   ]);
+  await agreeToTerms(first.id);
   assert.equal(
     await seed(""),
     `Seeded the demo circle: review@screenr.club and 3 demo friends.
@@ -272,6 +284,8 @@ REVIEW_SIGN_IN_CODE is not six digits, so the reviewer cannot sign in.
     ...(await demoFriends(second.id)).map((member) => member.user_id),
   ];
   assert.equal(reseeded.length, circle.length);
+  // Reseeding asks the new reviewer account to agree again.
+  assert.deepEqual(await agreed(reseeded), reseeded.slice(1));
   circle.splice(0, circle.length, ...reseeded);
   assert.deepEqual(await content(), seeded);
   assert.notEqual(

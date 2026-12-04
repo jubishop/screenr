@@ -47,6 +47,37 @@ struct ShellModelTests {
     #expect(shell.viewer == nil)
   }
 
+  // The terms come before setup, so a new member who hasn't agreed is asked
+  // to agree first, and then to set up a profile.
+  @Test func sendsAMemberWhoHasNotAgreedToTheTermsFirst() async throws {
+    let (shell, _) = try shell(
+      FixtureScenario(viewer: "pat", profile: .pending, terms: .pending)
+    )
+
+    await shell.checkAccount()
+    #expect(shell.account == .needsTerms)
+    #expect(shell.viewer == nil)
+
+    _ = try await shell.api.send(.agreeTerms)
+    await shell.checkAccount()
+    #expect(shell.account == .needsSetup)
+  }
+
+  // A refusal mid-session, such as after the terms changed, replaces the tabs
+  // with the agreement, and agreeing brings them back.
+  @Test func showsTheAgreementWhenTheTermsChangeWhileReady() async throws {
+    let (shell, _) = try shell()
+    shell.termsRequired()
+    #expect(shell.account == .checking)
+
+    await shell.checkAccount()
+    shell.termsRequired()
+    #expect(shell.account == .needsTerms)
+
+    await shell.checkAccount()
+    #expect(shell.account == .ready)
+  }
+
   @Test func offersToTryAgainWhenTheCheckFails() async throws {
     let api = ScriptedAPI([.failure(.offline), .screen(try screen("screen/feed/default"))])
     let shell = ShellModel(api: api, clock: TestClock())

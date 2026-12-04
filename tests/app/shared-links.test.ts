@@ -15,6 +15,7 @@ import {
 // leave a search for the member to start from.
 
 const { migrate } = await import("../../scripts/migrate");
+const { agreeToTerms } = await import("../../src/server/terms");
 const { GET } = await import("../../src/app/api/screenr/[action]/route");
 const { resolveSharedTitle, sharedSearchText } =
   await import("../../src/server/shared-links");
@@ -446,6 +447,7 @@ test("resolve-title answers the share extension with a title or a search", async
   await db.query(
     "INSERT INTO profile(user_id,username,display_name) VALUES('viewer','viewer','Viewer')",
   );
+  await agreeToTerms("viewer");
   const token = await bearerFor("viewer");
   const resolve = async (query: Record<string, string>) => {
     const response = await GET(

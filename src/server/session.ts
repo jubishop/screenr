@@ -16,7 +16,8 @@ export async function signedIn(next?: string) {
 // Member page renders, including client navigation, count as an active day
 // on the website for usage telemetry. Background screen refreshes use the
 // API instead. The member page and its not-found view share this lookup in
-// each request.
+// each request. Someone who hasn't agreed to the current terms or has no
+// profile goes to setup, which asks for whichever is missing.
 const requestMember = cache(async () => {
   const session = await auth().api.getSession({ headers: await headers() });
   if (!session) return "signed out" as const;
@@ -26,14 +27,14 @@ const requestMember = cache(async () => {
     return person;
   } catch (error) {
     if (error instanceof AppError && error.status === 403)
-      return "no profile" as const;
+      return "needs setup" as const;
     throw error;
   }
 });
 export async function currentMember(path: string) {
   const person = await requestMember();
   if (person === "signed out") redirect(loginPath(path));
-  if (person === "no profile") redirect(setupPath(path));
+  if (person === "needs setup") redirect(setupPath(path));
   return person;
 }
 // The not-found view appears only after the page admitted the member, so it

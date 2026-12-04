@@ -1,15 +1,24 @@
 import { AppError, db, displayNameText, transaction, usernameText } from "./db";
-import type { Person } from "../shared";
+import { termsVersion, type Person } from "../shared";
+import { termsRefusal } from "./terms";
 
-export async function member(userId: string): Promise<Person> {
-  const profile = (
+// The signed-in person's profile, for member pages and actions. Someone who
+// hasn't agreed to the current terms is refused first, then someone without a
+// profile, so a new member agrees before setup. `terms` is false only for an
+// iPhone app build too old to show the agreement
+// (docs/data-and-access.md#terms-agreement).
+export async function member(userId: string, terms = true): Promise<Person> {
+  const { agreed, ...profile } = (
     await db.query(
-      "SELECT user_id,username,display_name,screenr_photo(user_id) AS photo FROM profile WHERE user_id=$1",
-      [userId],
+      `SELECT EXISTS (SELECT 1 FROM terms_agreement WHERE user_id=$1 AND version=$2) AS agreed,
+      p.user_id,p.username,p.display_name,screenr_photo(p.user_id) AS photo
+      FROM (SELECT) one LEFT JOIN profile p ON p.user_id=$1`,
+      [userId, termsVersion],
     )
   ).rows[0];
-  if (!profile) throw new AppError("Complete your profile first.", 403);
-  return profile;
+  if (terms && !agreed) throw termsRefusal();
+  if (!profile.user_id) throw new AppError("Complete your profile first.", 403);
+  return profile as Person;
 }
 export async function updateDisplayName(
   userId: string,

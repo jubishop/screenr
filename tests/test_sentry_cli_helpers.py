@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import uuid
 
 from _process_waits import HANG_SECONDS
 
@@ -850,6 +851,32 @@ def mx_diagnostic(*stacks: tuple[bool, list], per_thread: bool = True, **metadat
                                              for attributed, roots in stacks]}}
 
 
+
+def ios27_report(result: str, *stacks: tuple[bool, list], per_thread: bool = True, **measurements: object) -> dict:
+    """One synthetic DiagnosticReport as sentry-cocoa 9.33.0 and later attach it on iOS 27: MetricKit's Codable
+    form, with the result under a key such as hangDiagnostic, frames without names, and binaryInfo naming them."""
+    names: dict[str, str] = {}
+
+    def frame(legacy: dict) -> dict:
+        name = legacy["binaryName"]
+        binary_uuid = SCREENR_UUID if name == "Screenr" else str(uuid.uuid5(uuid.NAMESPACE_URL, name)).upper()
+        names[binary_uuid] = name
+        converted = {key: value for key, value in legacy.items() if key not in ("binaryName", "subFrames")}
+        return {**converted, "binaryUUID": binary_uuid,
+                "subFrames": [frame(callee) for callee in legacy.get("subFrames", [])]}
+
+    threads = [{"threadAttributed": attributed, "rootFrames": [frame(root) for root in roots]}
+               for attributed, roots in stacks]
+    environment = {"applicationVersion": DEVICE["appVersion"], "applicationBuildVersion": DEVICE["appBuildVersion"],
+                   "deviceType": DEVICE["deviceType"], "regionFormat": DEVICE["regionFormat"],
+                   "osVersion": {"platform": "iOS", "number": "99.0", "buildNumber": "99A999"},
+                   "platformArchitecture": "arm64e", "bundleIdentifier": "com.example.private",
+                   "isTestFlightApp": False, "lowPowerModeEnabled": False, "signpostData": [], "states": []}
+    return {"version": "2.0.0", "timeRange": {"begin": 786_000_000, "end": 786_000_060}, "environment": environment,
+            result: {**measurements, "callStackTree": {
+                "callStackPerThread": per_thread, "callStackThreads": threads,
+                "binaryInfo": [{"uuid": binary_uuid, "name": name} for binary_uuid, name in names.items()]}}}
+
 # A hang's main thread: Screenr's main calls UIKit, which spends 70 samples in a Screenr view, whose
 # rendering calls back into it for 10, and 30 waiting in the run loop.
 MAIN_THREAD = (True, [mx_frame("dyld", 0x1000, 100, mx_frame("Screenr", 0x2000, 100, mx_frame(
@@ -884,8 +911,9 @@ OFFSETS_ONLY = {"main": "", "body": ""}
 
 
 class MetricKitDiagnosticTests(SentryHelperTests):
-    def summarize(self, document: object, *arguments: str, **environment: str) -> subprocess.CompletedProcess[str]:
-        path = self.root / "MXDiagnosticPayload.json"
+    def summarize(self, document: object, *arguments: str, name: str = "MXDiagnosticPayload.json",
+                  **environment: str) -> subprocess.CompletedProcess[str]:
+        path = self.root / name
         path.write_bytes(document if isinstance(document, bytes) else json.dumps(document).encode())
         environment = {"FAKE_SENTRY_DSYMS": json.dumps(DEBUG_FILES), "FAKE_ATOS_FUNCTIONS": json.dumps(FUNCTIONS),
                        **environment}
@@ -1000,6 +1028,52 @@ class MetricKitDiagnosticTests(SentryHelperTests):
             "  Call stack 0: 40 samples, 2 frames\n"), result.stdout)
         self.assertEqual(len(self.calls("atos")), 1)
 
+    def test_an_ios_27_report_summarizes_like_the_diagnostic_earlier_sdks_attached(self) -> None:
+        report = ios27_report("hangDiagnostic", MAIN_THREAD, WAITING_THREAD, hangDuration={"value": 9.9, "unit": "s"})
+
+        result = self.summarize(report, name="DiagnosticReport.json")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, (
+            "DiagnosticReport.json: 1 diagnostic\n"
+            "Symbols for Screenr 0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d: Sentry's debug file dsym-1, a dSYM; "
+            "atos placed 2 of 3 offsets\n"
+            "Diagnostic 1 of 1, hang: 2 call stacks, one per thread\n"
+            + MAIN_SUMMARY.format(**SYMBOLS) +
+            "  Thread 1: 40 samples, 2 frames\n"
+            "    Samples by binary, in its own frames and anywhere on the stack:\n"
+            "      libsystem_kernel.dylib  40 own, 40 on the stack\n"
+            "      libsystem_pthread.dylib  0 own, 40 on the stack\n"
+            "    Heaviest path, outermost first, 2 frames:\n"
+            "        0  libsystem_pthread.dylib  0x100  40\n"
+            "        1  libsystem_kernel.dylib  0x200  40\n"
+            "    Screenr frames: none\n"))
+        for value in (*DEVICE.values(), "99A999", "com.example.private"):
+            self.assertNotIn(value, result.stdout)
+
+    def test_an_ios_27_report_names_its_kind_from_its_result(self) -> None:
+        for result_key, kind in (("cpuExceptionDiagnostic", "CPU exception"),
+                                 ("memoryExceptionDiagnostic", "memoryException")):
+            with self.subTest(kind=kind):
+                report = ios27_report(result_key, WAITING_THREAD, per_thread=False)
+                result = self.summarize(report, "--offline", name="DiagnosticReport.json")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f"Diagnostic 1 of 1, {kind}: 1 call stack, all threads together\n"
+                              "  Call stack 0: 40 samples, 2 frames\n", result.stdout)
+
+    def test_an_ios_27_binary_name_is_neutralized_and_an_unnamed_binary_stays_unnamed(self) -> None:
+        report = ios27_report("hangDiagnostic", (True, [mx_frame("Hostile\x1b[2J", 0x10, 5)]),
+                              (False, [mx_frame("Lost", 0x20, 3)]))
+        info = report["hangDiagnostic"]["callStackTree"]["binaryInfo"]
+        info[:] = [entry for entry in info if entry["name"] != "Lost"] + ["not an entry", {"uuid": "bad", "name": "X"}]
+
+        result = self.summarize(report, "--offline", name="DiagnosticReport.json")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("      Hostile?[2J  5 own, 5 on the stack\n", result.stdout)
+        self.assertIn("      (no binary)  3 own, 3 on the stack\n", result.stdout)
+        self.assertNotIn("\x1b", result.stdout)
+
     def test_a_lone_diagnostic_names_its_kind_from_its_metadata(self) -> None:
         for metadata, kind in (({"writesCaused": "1 GB"}, "disk write exception"), ({}, "unknown kind")):
             with self.subTest(kind=kind):
@@ -1040,7 +1114,10 @@ class MetricKitDiagnosticTests(SentryHelperTests):
                 ({"timeStampBegin": "2026-11-09 23:00:00"}, "holds no MetricKit diagnostic"),
                 ({"hangDiagnostics": "bad"}, "has a hangDiagnostics that is not a list"),
                 ({"hangDiagnostics": ["bad"]}, "has a diagnostic without a readable callStackTree"),
-                ({"callStackTree": {"callStacks": "bad"}}, "has a diagnostic without a readable callStackTree")):
+                ({"callStackTree": {"callStacks": "bad"}}, "has a diagnostic without a readable callStackTree"),
+                ({"hangDiagnostic": "bad"}, "has a diagnostic without a readable callStackTree"),
+                ({"hangDiagnostic": {"callStackTree": {"callStackThreads": "bad"}}},
+                 "has a diagnostic without a readable callStackTree")):
             with self.subTest(document=repr(document)[:40]):
                 result = self.summarize(document)
                 self.assertEqual(result.returncode, 1)

@@ -9,7 +9,7 @@ import { cardEntries } from "./feed";
 
 // Turns notifications about `friend`'s activity on or off for the viewer.
 // Only an accepted friend's can be turned on. Ending the friendship deletes
-// the setting (db/044-friend-activity.sql).
+// the setting (db/045-friend-activity.sql).
 export async function saveActivityNotifications(
   viewer: string,
   friend: string,

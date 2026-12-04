@@ -1,0 +1,8 @@
+{
+  "description": "The actions a signed-in person can use before agreeing to the current terms. Every other action answers errors/terms-required.",
+  "actions": [
+    "agree-terms",
+    "delete-account",
+    "setup-details"
+  ]
+}

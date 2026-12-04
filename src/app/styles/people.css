@@ -258,8 +258,9 @@ a.person:hover strong {
   flex-shrink: 0;
   accent-color: var(--ink);
 }
-/* Labels and card headings already leave space above these. */
+/* Labels, card headings, and errors already leave space above these. */
 .invite-form + .action-error,
+.invite-age,
 .invite-card > .confirmation {
   margin: 0 0 18px;
 }

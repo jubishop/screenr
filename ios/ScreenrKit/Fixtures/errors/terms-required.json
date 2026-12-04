@@ -1,0 +1,19 @@
+{
+  "description": "A member action before agreeing to the current terms, which shows the agreement.",
+  "viewer": "alice",
+  "request": {
+    "method": "GET",
+    "action": "screen",
+    "path": "/api/screenr/screen?path=%2F",
+    "query": {
+      "path": "/"
+    }
+  },
+  "response": {
+    "status": 403,
+    "body": {
+      "error": "Agree to the Terms of Use to continue.",
+      "code": "TERMS_NOT_AGREED"
+    }
+  }
+}

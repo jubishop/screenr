@@ -4,7 +4,8 @@
 Runs ScreenrKit's tests with swift test on the Mac, builds the Release variant
 for the Simulator, then boots an iPhone Simulator, waits for it to finish
 booting, marks the keyboard's one-time slide-to-type introduction as shown,
-and runs the Screenr scheme's tests (ScreenrKit and the UI tests) in it.
+and runs the Screenr scheme's tests (ScreenrKit and the UI tests) on it, or on
+clones of it at once.
 Without --simulator, the check creates its own Simulator and deletes it
 afterward, so concurrent checkouts never share one.
 Build output, logs, and result bundles stay in ios/build/, which Git ignores.
@@ -28,9 +29,14 @@ directory, so checks in other worktrees don't wait for it. With --reuse, a
 check that waited looks again for a recorded pass, which the check it waited
 for may have made.
 
-At most SLOTS checks run at once on the Mac. Once it holds its checkout, a
-check waits for a free slot, saying so, and holds it until it exits. The slots
-are lock files in /tmp, or in SCREENR_CHECK_IOS_SLOT_DIR, which tests set.
+At most SLOTS Simulators run a check's tests at once on the Mac, one for each
+check slot. Once it holds its checkout, a check waits for a free slot, saying
+so, and holds it until it exits. Just before its Simulator tests, it takes the
+free slots it finds, without waiting, up to --workers in all, and runs the tests
+on that many clones of its Simulator at once, which xcodebuild makes, splitting
+them by test class, and deletes. With one slot, or --simulator, they run on its
+Simulator one at a time. The slots are lock files in /tmp, or in
+SCREENR_CHECK_IOS_SLOT_DIR, which tests set.
 
 Where the Git config value screenr.testHost names a second Mac, as an SSH
 destination, a check whose iOS files and own scripts match HEAD runs there
@@ -52,23 +58,28 @@ and a wait it gives up on fails the check. The check's builds, Simulator boot, a
 tests run under that slot, so no step waits for one within its time limit
 (bin/_build_slot.py).
 
-A failing test reports at once, without collecting a sysdiagnose. Each step
-runs in its own process group, and a step that outlasts its time limit, such
-as --test-timeout for the Simulator tests, or an interrupted check, stops that
-whole group. A tool call, such as xcrun simctl create, that has not finished
-within TOOL_TIMEOUT_SECONDS is stopped, and the check fails with its command.
+A failing test reports at once, without collecting a sysdiagnose. When every
+failed test failed only because its test runner ended from SIGTERM or SIGKILL,
+which come from outside the test, as when its Simulator shuts down, the check
+runs those tests once more on the same Simulator, and its pass then says so.
+Each step runs in its own process group, and a step that outlasts its time
+limit, such as --test-timeout for the Simulator tests, or an interrupted check,
+stops that whole group, as do Simulator tests that print nothing for
+QUIET_MINUTES. A passing check says how near its Simulator tests came to both
+limits. A tool call, such as xcrun simctl create, that has not finished within
+TOOL_TIMEOUT_SECONDS is stopped, and the check fails with its command.
 Shutting down and deleting the check's Simulator have the same limit but never
 change the check's result: a Simulator it could not delete is reported with
 its UDID. Before it creates its Simulator, a check deletes, the same way, those
-that earlier checks left behind: each is named for its check's process ID, and
-one whose ID no process holds is left over. One whose ID is in use may be
-another checkout's running check, so it stays.
+that earlier checks left behind, and their clones: each is named for its
+check's process ID, and one whose ID no process holds is left over. One whose
+ID is in use may be another checkout's running check, so it stays.
 
 UI tests that need a push, which a test cannot send, write its payload to the
-push relay directory, and the check delivers it to the Simulator with xcrun
-simctl push while the tests run. A push that simctl has not sent within
-PUSH_TIMEOUT_SECONDS is stopped, and the test that asked for it fails with
-that reason.
+push relay directory, in a folder named for the Simulator they run on, and the
+check delivers it to that Simulator with xcrun simctl push while the tests run.
+A push that simctl has not sent within PUSH_TIMEOUT_SECONDS is stopped, and the
+test that asked for it fails with that reason.
 
 A pass on a checkout whose iOS files match HEAD is recorded for those exact
 files and this Xcode. With --reuse, the check skips itself when such a pass
@@ -90,6 +101,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 
 sys.dont_write_bytecode = True
 import _build_slot as build_slot  # noqa: E402
@@ -110,10 +122,27 @@ OUTPUT = BUILD / "check"
 PACKAGE_BUILDS = (BUILD / "ScreenrKit", BUILD / "DerivedData")
 PACKAGE_STAMP = BUILD / "packages.stamp"
 MINIMUM_XCODE = 27
-# The Simulator tests took 13 minutes on the user's Mac on 2026-10-14, and 30
-# on 2026-11-01 once the UI tests audited one check at a time; a run that takes
-# much longer is stuck.
-TEST_TIMEOUT_MINUTES = 60
+# One at a time, the UI tests take about 25 seconds each. On 2026-12-03 they
+# took 49 to 56 minutes for 122 to 124 UI tests on both Macs. A check with
+# fewer slots than WORKERS runs them on fewer clones, down to one at a time. A
+# stuck run goes quiet, so QUIET_MINUTES stops it; this limit is a backstop,
+# with room for the suite to grow. A passing run warns past two-thirds of
+# either limit (report_test_time()).
+TEST_TIMEOUT_MINUTES = 120
+# One at a time, a UI test prints each step it takes, and in a passing run on
+# the user's Mac on 2026-12-03 the Simulator tests went at most 0.1 minutes
+# without a line. On clones, xcodebuild prints a line as each test ends, and
+# passing runs went at most 0.5 to 1.4 minutes without one. The slowest UI test
+# took 88 seconds. Tests shorten this with SCREENR_CHECK_IOS_QUIET_TIMEOUT.
+QUIET_MINUTES = float(os.environ.get("SCREENR_CHECK_IOS_QUIET_TIMEOUT", 10))
+# The whole failure text xcresulttool gives a test whose test runner ended from
+# SIGTERM or SIGKILL. Neither comes from the test: on 2026-12-03, Device Hub,
+# Xcode's Simulator app, shut down every booted Simulator as it quit, and
+# launchd stopped each Simulator's processes with SIGTERM. xcodebuild then
+# booted the Simulator again and ran the remaining tests, which passed. A
+# test's own crash ends with a signal such as SIGABRT or SIGSEGV. So such tests
+# run once more (stopped_tests()).
+STOPPED_RUNNER = re.compile(r"Test crashed with signal (term|kill)\.")
 BOOT_TIMEOUT_MINUTES = 10
 # The ScreenrKit tests and the Release build each took about 40 seconds from an
 # empty build directory on the user's Mac on 2026-11-05, at a load average near
@@ -129,10 +158,20 @@ BUILD_TIMEOUT_MINUTES = float(os.environ.get("SCREENR_CHECK_IOS_BUILD_TIMEOUT", 
 TOOL_TIMEOUT_SECONDS = float(os.environ.get("SCREENR_CHECK_IOS_TOOL_TIMEOUT", 300))
 # With five or more checks at once, the Mac's load average passed 200, and the
 # UI tests' accessibility audits timed out or measured contrast wrongly. Three
-# kept it below 30 on 2026-10-14. Building loads the Mac too, so a slot covers
-# the whole check. Build slots don't replace these: an interactive run never
-# waits for a build slot, and a Mac without the wrappers has none.
+# kept it below 30 on 2026-10-14. So each slot is one Simulator running tests:
+# a check takes one for its whole run, since building loads the Mac too, and
+# more for test workers (take_workers()). Build slots don't replace these: an
+# interactive run never waits for a build slot, and a Mac without the wrappers
+# has none.
 SLOTS = 3
+# The most clones of its Simulator a check runs its Simulator tests on at once,
+# one per check slot it holds. xcodebuild gives each clone whole test classes.
+WORKERS = 3
+# The most a check sends to the second Mac. Its lane holds that Mac alone, where
+# three clones measured fine on 2026-12-03 (#716). A lane that shares it with
+# PodHaven's needs clones measured beside a PodHaven run first, as
+# jubishop/home-infra#226 says, so such a lane sends 1 until #723 measures them.
+SECOND_MAC_WORKERS = 3
 SLOT_DIRECTORY = Path(os.environ.get("SCREENR_CHECK_IOS_SLOT_DIR", "/tmp"))
 # A second check in the same checkout would replace the first's ios/build/check
 # and build output while the first still used them, so it waits for this lock,
@@ -149,10 +188,11 @@ CHECK_SCRIPTS = ("bin/check-ios", "bin/_*.py")
 SECOND_MAC_OUTPUT = BUILD / "second-mac"
 # How long a stopped step's processes get to exit before SIGKILL.
 STOP_GRACE_SECONDS = 5
-# UI tests ask for a push by writing its payload to <name>.json here, which the
-# check sends to Screenr Dev with xcrun simctl push, then removes and answers
-# with <name>.sent, or <name>.failed with simctl's output or why it stopped
-# simctl. The answer appears whole, and only once the request is gone.
+# UI tests ask for a push by writing its payload to <udid>/<name>.json here,
+# under the SIMULATOR_UDID of the Simulator they run on, which the check sends
+# to Screenr Dev on that Simulator with xcrun simctl push, then removes and
+# answers with <name>.sent, or <name>.failed with simctl's output or why it
+# stopped simctl. The answer appears whole, and only once the request is gone.
 # xcodebuild passes the directory to the tests in SCREENR_PUSH_RELAY. It is
 # inside OUTPUT, which each run removes.
 PUSH_RELAY = OUTPUT / "push-relay"
@@ -170,7 +210,13 @@ PUSH_POLL_SECONDS = 0.5
 PUSH_TIMEOUT_SECONDS = float(os.environ.get("SCREENR_CHECK_IOS_PUSH_TIMEOUT", 20))
 # Each check names its Simulator screenr-check-<checkout>-<pid> after its own
 # process ID, so a later check can tell whether the check that made it has ended.
-CHECK_SIMULATOR = re.compile(r"screenr-check-.+-(?P<pid>\d+)")
+# xcodebuild names the clones it makes of it for parallel tests Clone <n> of
+# <name>, in Xcode's device set for testing, and deletes them once the tests end.
+CHECK_SIMULATOR = re.compile(r"(?:Clone \d+ of )?screenr-check-.+-(?P<pid>\d+)")
+TESTING = ("--set", "testing")
+# What simctl says, failing, for a device set whose folder doesn't exist, as the testing set's doesn't on a Mac where
+# xcodebuild has never made a clone, checked on 2026-12-04 with Xcode 27. Such a set holds no clones.
+MISSING_SET = "Provided set path does not exist"
 WARNING =re.compile(r"warning:", re.IGNORECASE)
 # The App Intents extractor prints this for targets that do not link App
 # Intents. It is not a build diagnostic, and result bundles do not count it.
@@ -191,6 +237,15 @@ held_build_slot = None
 
 class CheckFailure(Exception):
     pass
+
+
+class StepFailed(CheckFailure):
+    """A step that ended with an error status, with the minutes it took, the most it went without printing, and its
+    warning lines."""
+
+    def __init__(self, message, minutes, quiet, warnings):
+        super().__init__(message)
+        self.minutes, self.quiet, self.warnings = minutes, quiet, warnings
 
 
 def call(command):
@@ -235,30 +290,57 @@ def stop(process):
             continue
 
 
-def run(label, command, timeout_minutes=None, environment=None):
-    """Run a step with its output in a log, and fail on an error status, a warning line, or a timeout."""
+def run(label, command, timeout_minutes=None, environment=None, quiet_minutes=None):
+    """Run a step with its output in a log, and fail on an error status, a warning line, or a timeout.
+
+    With quiet_minutes, the step also fails once it prints nothing for that long. Return the minutes the step
+    took and the most it went without printing.
+    """
     print(f"==> {label}", flush=True)
     log = OUTPUT / (label.lower().replace(" ", "-") + ".log")
     warnings = []
     expired = threading.Event()
+    silent = threading.Event()
+    started = last_line = time.monotonic()
+    longest_quiet = 0.0
     # A build-slot wrapper runs a call that inherits the check's slot at once.
     slot = {} if held_build_slot is None else {build_slot.DESCRIPTOR: str(held_build_slot)}
-    with log.open("w") as stream:
+    # Line-buffered, so the log of a running step is current: an agent reads it to tell a slow step from a stuck
+    # one, and Python's default buffer, 128 KiB in Python 3.15, held minutes of a test run's output (#638).
+    with log.open("w", buffering=1) as stream:
         # Its own process group, so stopping the step reaches every process it started.
         process = subprocess.Popen(command, cwd=ROOT, env=ENVIRONMENT | slot | (environment or {}), text=True,
                                    start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                    pass_fds=() if held_build_slot is None else (held_build_slot,))
-        watchdog = None
-        if timeout_minutes:
-            def expire():
-                if process.poll() is None:
-                    expired.set()
-                    stop(process)
-            watchdog = threading.Timer(timeout_minutes * 60, expire)
+        watchdogs = []
+
+        def watch(seconds, check):
+            watchdog = threading.Timer(seconds, check)
             watchdog.daemon = True
+            watchdogs.append(watchdog)
             watchdog.start()
+
+        def expire(reason):
+            if process.poll() is None:
+                reason.set()
+                stop(process)
+        if timeout_minutes:
+            watch(timeout_minutes * 60, lambda: expire(expired))
+        if quiet_minutes:
+            # One watchdog at a time. When the step has printed since it started, it waits out the rest of the
+            # limit after the last line, rather than a new watchdog for each line.
+            def listen():
+                quiet = time.monotonic() - last_line
+                if quiet >= quiet_minutes * 60:
+                    expire(silent)
+                elif process.poll() is None:
+                    watch(quiet_minutes * 60 - quiet, listen)
+            watch(quiet_minutes * 60, listen)
         try:
             for line in process.stdout:
+                now = time.monotonic()
+                longest_quiet = max(longest_quiet, now - last_line)
+                last_line = now
                 stream.write(line)
                 if WARNING.search(line) and not NOT_A_WARNING.search(line.rstrip()):
                     warnings.append(line.rstrip())
@@ -267,28 +349,49 @@ def run(label, command, timeout_minutes=None, environment=None):
             stop(process)
             raise
         finally:
-            if watchdog:
+            for watchdog in watchdogs:
                 watchdog.cancel()
-    if expired.is_set():
+    ended = time.monotonic()
+    minutes, quiet = (ended - started) / 60, max(longest_quiet, ended - last_line) / 60
+    if expired.is_set() or silent.is_set():
         tail = log.read_text().splitlines()[-40:]
-        raise CheckFailure("\n".join([*tail, f"{label}: stopped after {timeout_minutes:g} minutes without "
-                                             f"finishing; see {log}"]))
+        reason = (f"{timeout_minutes:g} minutes without finishing" if expired.is_set()
+                  else f"{quiet_minutes:g} minutes without output")
+        raise CheckFailure("\n".join([*tail, f"{label}: stopped after {reason}; see {log}"]))
     if status:
         tail = log.read_text().splitlines()[-40:]
-        raise CheckFailure("\n".join([*tail, f"{label} failed with status {status}; see {log}"]))
+        raise StepFailed("\n".join([*tail, f"{label} failed with status {status}; see {log}"]), minutes, quiet,
+                         warnings)
     if warnings:
         raise CheckFailure("\n".join([*warnings, f"{label} reported {len(warnings)} warning(s); see {log}"]))
+    return minutes, quiet
 
 
-def check_results(label, bundle, tests):
-    """Require a clean build, and for test runs, at least one test with none failed or skipped."""
+def report_test_time(minutes, quiet, limit):
+    """Say how near the passing Simulator tests came to their limits, and warn past two-thirds of either."""
+    print(f"The Simulator tests took {minutes:.1f} of their {limit:g} minutes, and went at most {quiet:.1f} "
+          f"of {QUIET_MINUTES:g} minutes without output.", flush=True)
+    if minutes > limit * 2 / 3 or quiet > QUIET_MINUTES * 2 / 3:
+        print("That is over two-thirds of a limit, so a slower healthy run could fail as stuck. Cut the run time, "
+              "or raise the limit in bin/check-ios from measured runs.", flush=True)
+
+
+def test_summary(bundle):
+    return json.loads(capture("xcrun", "xcresulttool", "get", "test-results", "summary", "--path", str(bundle)))
+
+
+def check_results(label, bundle, tests, rerun=()):
+    """Require a clean build, and for test runs, at least one test with none failed or skipped.
+
+    The tests in rerun, which stopped_tests() found in this bundle and the check runs again, don't count as failed.
+    """
     build = json.loads(capture("xcrun", "xcresulttool", "get", "build-results", "--path", str(bundle)))
     counts = {key: build.get(key) for key in ("errorCount", "warningCount", "analyzerWarningCount")}
     problems = [f"{key} is {value}" for key, value in counts.items() if value != 0]
     if tests:
-        summary = json.loads(capture("xcrun", "xcresulttool", "get", "test-results", "summary",
-                                     "--path", str(bundle)))
-        if summary.get("result") != "Passed" or summary.get("failedTests") != 0:
+        summary = test_summary(bundle)
+        if (summary.get("result") != ("Failed" if rerun else "Passed")
+                or summary.get("failedTests") != len(rerun)):
             problems.append(f"the result is {summary.get('result')} with "
                             f"{summary.get('failedTests')} failed test(s)")
         if summary.get("skippedTests") != 0:
@@ -299,8 +402,32 @@ def check_results(label, bundle, tests):
         raise CheckFailure(f"{label}: " + "; ".join(problems) + f"; see {bundle}")
 
 
+def stopped_tests(bundle):
+    """Return the failed tests' -only-testing names when each failed only because its test runner was stopped.
+
+    Return none when any failure is another, the summary's count of failed tests
+    differs from the tests it names, or it can't be read. A test's name comes
+    from its URL, such as
+    test://com.apple.xcode/Screenr/ScreenrUITests/ReportTests/testReports, which
+    xcodebuild's -only-testing takes after the project: without an XCTest
+    method's parentheses, and with a Swift Testing function's.
+    """
+    try:
+        summary = test_summary(bundle)
+    except (CheckFailure, ValueError, subprocess.CalledProcessError):
+        return ()
+    failures = {}
+    for failure in summary.get("testFailures") or []:
+        failures.setdefault(failure.get("testIdentifierURL"), []).append(failure.get("failureText"))
+    if (not failures or None in failures or summary.get("failedTests") != len(failures)
+            or not all(STOPPED_RUNNER.fullmatch(text or "") for texts in failures.values() for text in texts)):
+        return ()
+    return tuple("/".join(urllib.parse.unquote(part) for part in urllib.parse.urlsplit(url).path.split("/")[2:])
+                 for url in failures)
+
+
 class PushRelay:
-    """Deliver the pushes UI tests ask for to the Simulator while the block runs."""
+    """Deliver the pushes UI tests ask for to their Simulators while the block runs."""
 
     def __init__(self, udid):
         self.udid = udid
@@ -319,13 +446,16 @@ class PushRelay:
 
     def relay(self):
         while not self.stopped.wait(PUSH_POLL_SECONDS):
-            for request in sorted(PUSH_RELAY.glob("*.json")):
+            for request in sorted(PUSH_RELAY.glob("*/*.json")):
                 self.send(request)
 
     def send(self, request):
+        # A test asks in the folder named for the Simulator it runs on: the check's own, or a clone of it.
+        device = request.parent.name
+        device_set = () if device == self.udid else TESTING
         try:
             # xcrun replaces itself with simctl, so the timeout's SIGKILL stops simctl itself.
-            result = subprocess.run(["xcrun", "simctl", "push", self.udid, PUSH_TOPIC, str(request)],
+            result = subprocess.run(["xcrun", "simctl", *device_set, "push", device, PUSH_TOPIC, str(request)],
                                     cwd=ROOT, env=ENVIRONMENT, capture_output=True, text=True,
                                     timeout=PUSH_TIMEOUT_SECONDS)
             outcome = ".sent" if result.returncode == 0 else ".failed"
@@ -420,6 +550,24 @@ def take_slot():
     print(f"Took iOS check slot {number} of {SLOTS}{waited(started, waiting)}.", flush=True)
 
 
+def take_workers(wanted):
+    """Take free check slots, without waiting, until the check holds one per test worker, up to wanted, and return
+    how many it holds.
+
+    Each is held until the check exits. The check already holds one.
+    """
+    workers = 1
+    while workers < wanted and try_slot():
+        workers += 1
+    if workers > 1:
+        print(f"Took {workers - 1} more iOS check slot(s), so the Simulator tests run on {workers} clones of its "
+              "Simulator at once.", flush=True)
+    elif wanted > 1:
+        print("The Simulator tests run one at a time on its Simulator: the other iOS check slots are in use.",
+              flush=True)
+    return workers
+
+
 def stay_here(reason):
     """Say why the check runs on this Mac, then wait for a slot here."""
     print(f"Running on this Mac: {reason}.", flush=True)
@@ -479,7 +627,7 @@ def take_lane(args, key, xcode):
         return None
     revision = records.git(ROOT, "rev-parse", "HEAD").strip()
     holder = f"Screenr bin/check-ios from {socket.gethostname()} for {revision[:12]}"
-    arguments = ["--test-timeout", f"{args.test_timeout:g}"]
+    arguments = ["--test-timeout", f"{args.test_timeout:g}", "--workers", str(min(args.workers, SECOND_MAC_WORKERS))]
     started = time.monotonic()
     attempted = shown = None
     waiting = False
@@ -602,23 +750,40 @@ def ended(pid):
     return False
 
 
+def check_simulators(device_set=()):
+    """Return the Simulators, with their names and UDIDs, that checks named, in the default set or another.
+
+    Another set that doesn't exist yet has none.
+    """
+    try:
+        listing = json.loads(capture("xcrun", "simctl", *device_set, "list", "--json", "devices"))
+    except subprocess.CalledProcessError as error:
+        if device_set and MISSING_SET in (error.stderr or ""):
+            return []
+        raise
+    return [(match, device["udid"]) for devices in listing.get("devices", {}).values() for device in devices
+            if (match := CHECK_SIMULATOR.fullmatch(device.get("name", "")))]
+
+
 def delete_left_behind_simulators():
-    """Delete the Simulators of earlier checks whose processes have ended.
+    """Delete the Simulators of earlier checks whose processes have ended, and their clones.
 
     A check stopped with SIGKILL never deletes its Simulator, and neither does
-    one whose simctl delete failed or outlasted its time limit. A Simulator
-    whose check's process ID is in use is left alone, since it may be another
-    checkout's running check; a reused ID only delays its deletion until a
-    later check. Simulators that no check named, such as other projects', are
-    never touched.
+    one whose simctl delete failed or outlasted its time limit. xcodebuild
+    stopped during parallel tests leaves its clones. A Simulator whose check's
+    process ID is in use is left alone, since it may be another checkout's
+    running check; a reused ID only delays its deletion until a later check.
+    Simulators that no check named, such as other projects', are never touched.
     """
-    listing = json.loads(capture("xcrun", "simctl", "list", "--json", "devices"))
-    for devices in listing.get("devices", {}).values():
-        for device in devices:
-            check = CHECK_SIMULATOR.fullmatch(device.get("name", ""))
-            if check and ended(int(check["pid"])) and delete_simulator(device["udid"]):
-                print(f"Deleted Simulator {device['name']} ({device['udid']}), which an earlier check left "
-                      f"behind: its process {check['pid']} has ended.", flush=True)
+    for device_set in ((), TESTING):
+        for check, udid in check_simulators(device_set):
+            if ended(int(check["pid"])) and delete_simulator(udid, device_set):
+                print(f"Deleted Simulator {check[0]} ({udid}), which an earlier check left behind: its process "
+                      f"{check['pid']} has ended.", flush=True)
+
+
+def simulator_name():
+    return f"screenr-check-{ROOT.name}-{os.getpid()}"
 
 
 def create_simulator():
@@ -639,21 +804,37 @@ def create_simulator():
                if kind.get("productFamily") == "iPhone"]
     if not iphones:
         raise CheckFailure(f"{runtime['name']} supports no iPhone Simulator.")
-    name = f"screenr-check-{ROOT.name}-{os.getpid()}"
+    name = simulator_name()
     udid = capture("xcrun", "simctl", "create", name, iphones[0]["identifier"],
                    runtime["identifier"]).strip()
     print(f"Created {iphones[0]['name']} Simulator {name} ({udid}) on {runtime['name']}.", flush=True)
     return udid
 
 
-def delete_simulator(udid):
+def delete_clones():
+    """Delete the clones of the check's Simulator that xcodebuild left, as when the check stopped its tests.
+
+    Like delete_simulator(), it never raises.
+    """
+    own = re.compile(r"Clone \d+ of " + re.escape(simulator_name()))
+    try:
+        clones = [(check[0], udid) for check, udid in check_simulators(TESTING) if own.fullmatch(check[0])]
+    except (CheckFailure, ValueError, KeyError, subprocess.CalledProcessError) as error:
+        print(f"The check's Simulator clones could not be listed: {error}", file=sys.stderr, flush=True)
+        return
+    for name, udid in clones:
+        if delete_simulator(udid, TESTING):
+            print(f"Deleted {name} ({udid}), which xcodebuild left behind.", flush=True)
+
+
+def delete_simulator(udid, device_set=()):
     """Shut down and delete a Simulator, report what simctl could not do, and return whether it is deleted.
 
     It runs after every Simulator test run, passing or failing, so it never
     raises: a Simulator left behind does not change the check's result.
     """
     for action in ("shutdown", "delete"):
-        command = ["xcrun", "simctl", action, udid]
+        command = ["xcrun", "simctl", *device_set, action, udid]
         try:
             result = call(command)
         except subprocess.TimeoutExpired:
@@ -666,8 +847,8 @@ def delete_simulator(udid):
                        f"{(result.stdout + result.stderr).strip()}")
         print(problem, file=sys.stderr, flush=True)
         if action == "delete":
-            print(f"Simulator {udid} was not deleted. Delete it with: xcrun simctl delete {udid}",
-                  file=sys.stderr, flush=True)
+            print(f"Simulator {udid} was not deleted. Delete it with: "
+                  f"{shlex.join(['xcrun', 'simctl', *device_set, 'delete', udid])}", file=sys.stderr, flush=True)
             return False
     return True
 
@@ -680,12 +861,17 @@ def main():
     parser.add_argument("--reuse", action="store_true",
                         help="skip the check when these exact iOS files passed it with this Xcode "
                              f"in the last {records.LIFETIME.days} days")
+    parser.add_argument("--workers", type=int, default=WORKERS, metavar="COUNT",
+                        help="run the Simulator tests on at most this many clones of the check's Simulator at "
+                             f"once, one per free check slot (default {WORKERS}); 1 runs them one at a time")
     parser.add_argument("--test-timeout", type=float, default=TEST_TIMEOUT_MINUTES, metavar="MINUTES",
                         help="stop the Simulator tests and fail after this many minutes "
                              f"(default {TEST_TIMEOUT_MINUTES})")
     args = parser.parse_args()
     if args.test_timeout <= 0:
         parser.error("--test-timeout must be positive")
+    if args.workers < 1:
+        parser.error("--workers must be at least 1")
     if not shutil.which("xcodebuild"):
         raise CheckFailure("bin/check-ios needs macOS with Xcode 27 or later.")
     xcode = capture("xcodebuild", "-version")
@@ -750,21 +936,51 @@ def check_here(args):
         capture("xcrun", "simctl", "spawn", udid, "defaults", "write", "com.apple.keyboard.preferences",
                 "DidShowContinuousPathIntroduction", "-bool", "true")
         tests = OUTPUT / "Tests.xcresult"
-        # Collecting diagnostics after a failed UI test took about 10 minutes
-        # and sometimes never finished.
+        serial = ["-parallel-testing-enabled", "NO"]
+        # Clones of a given Simulator would shut it down while they run.
+        workers = 1 if args.simulator else take_workers(args.workers)
+        parallel = (["-parallel-testing-enabled", "YES", "-parallel-testing-worker-count", str(workers)]
+                    if workers > 1 else serial)
+
+        def test_run(workers_option, *arguments):
+            # Collecting diagnostics after a failed UI test took about 10 minutes
+            # and sometimes never finished.
+            return [*XCODEBUILD, "-configuration", "Debug", "-destination", f"platform=iOS Simulator,id={udid}",
+                    *workers_option, "-collect-test-diagnostics", "never", *arguments]
         # xcodebuild passes TEST_RUNNER_ variables to the tests without the prefix.
+        environment = {"TEST_RUNNER_SCREENR_PUSH_RELAY": str(PUSH_RELAY),
+                       "TEST_RUNNER_SCREENR_SCREENSHOTS": str(SCREENSHOTS)}
+        rerun = ()
         with PushRelay(udid):
-            run("Simulator tests", [*XCODEBUILD, "-configuration", "Debug", "-destination",
-                                    f"platform=iOS Simulator,id={udid}", "-parallel-testing-enabled", "NO",
-                                    "-collect-test-diagnostics", "never",
-                                    "-resultBundlePath", str(tests), "test"], args.test_timeout,
-                {"TEST_RUNNER_SCREENR_PUSH_RELAY": str(PUSH_RELAY),
-                 "TEST_RUNNER_SCREENR_SCREENSHOTS": str(SCREENSHOTS)})
-        check_results("Simulator tests", tests, tests=True)
+            try:
+                minutes, quiet = run("Simulator tests", test_run(parallel, "-resultBundlePath", str(tests), "test"),
+                                     args.test_timeout, environment, QUIET_MINUTES)
+            except StepFailed as failure:
+                if failure.warnings or not (rerun := stopped_tests(tests)):
+                    raise
+                minutes, quiet = failure.minutes, failure.quiet
+            check_results("Simulator tests", tests, tests=True, rerun=rerun)
+            if rerun:
+                # Once only, one at a time on the check's Simulator, which xcodebuild boots again if it was shut
+                # down, as for clones.
+                print(f"Simulator tests: {len(rerun)} test(s) failed only because something outside them stopped "
+                      "their test runner, with SIGTERM or SIGKILL, as quitting Device Hub, Xcode's Simulator app, "
+                      "does by shutting down every booted Simulator. Running them once more:\n  "
+                      + "\n  ".join(rerun), flush=True)
+                again = OUTPUT / "Rerun.xcresult"
+                run("Simulator test rerun", test_run(serial, "-resultBundlePath", str(again),
+                                                     *(f"-only-testing:{test}" for test in rerun),
+                                                     "test-without-building"),
+                    args.test_timeout, environment, QUIET_MINUTES)
+                check_results("Simulator test rerun", again, tests=True)
+        report_test_time(minutes, quiet, args.test_timeout)
     finally:
         if not args.simulator:
+            delete_clones()
             delete_simulator(udid)
-    print(f"iOS checks passed with no warnings. Logs and result bundles are in {OUTPUT}.", flush=True)
+    reran = (f", with {len(rerun)} test(s) passing on a rerun after something outside them stopped their test "
+             "runner" if rerun else "")
+    print(f"iOS checks passed with no warnings{reran}. Logs and result bundles are in {OUTPUT}.", flush=True)
 
 
 def interrupt(signum, frame):

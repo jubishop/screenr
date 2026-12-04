@@ -7,7 +7,10 @@ import SwiftUI
 // line and shows its review's rating and text. A spoiler hides the text,
 // reactions, and discussion until the reader reveals them; the label and
 // rating stay outside the cover. Compact entries, on title pages, leave the
-// title's details and actions to the page header.
+// title's details and actions to the page header. At accessibility sizes the
+// poster moves above the byline and title, and the author's photo above
+// their name and action, so the text gets the entry's full width rather than
+// a few letters per line.
 struct EntryView: View {
   let feed: FeedModel
   let entry: FeedEntry
@@ -19,12 +22,17 @@ struct EntryView: View {
   var highlighted = false
 
   @Environment(\.feedNow) private var now
+  @Environment(\.dynamicTypeSize) private var size
 
   private var item: FeedItem { entry.item }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
-      HStack(alignment: .top, spacing: 12) {
+      let layout =
+        size.isAccessibilitySize
+        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+        : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+      layout {
         if style == .full, let title = item.title {
           NavigationLink(value: title.destination) {
             PosterImage(path: item.posterPath, name: title.name)
@@ -72,7 +80,11 @@ struct EntryView: View {
   // The author, linked to their profile, and what they did when.
   private var byline: some View {
     NavigationLink(value: Destination.profile(username: item.username)) {
-      HStack(alignment: .center, spacing: 8) {
+      let layout =
+        size.isAccessibilitySize
+        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+        : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+      layout {
         Avatar(Avatar.Member(item))
         VStack(alignment: .leading, spacing: 0) {
           Text(item.displayName)

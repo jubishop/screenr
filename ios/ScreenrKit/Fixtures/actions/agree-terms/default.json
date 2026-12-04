@@ -1,0 +1,16 @@
+{
+  "description": "Agreeing to the terms of use and confirming being 18 or older, which a new member does before setup.",
+  "viewer": "pat",
+  "request": {
+    "method": "POST",
+    "action": "agree-terms",
+    "path": "/api/screenr/agree-terms",
+    "body": {}
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "ok": true
+    }
+  }
+}

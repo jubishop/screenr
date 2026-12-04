@@ -26,6 +26,7 @@ struct RequestTests {
   }
 
   static let shapes: [Shape] = [
+    Shape("actions/agree-terms/default", .agreeTerms),
     Shape("actions/activity-email/default", .activityEmail(enabled: false)),
     Shape(
       "actions/activity-notifications/on",

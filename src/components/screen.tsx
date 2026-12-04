@@ -471,6 +471,7 @@ export function Screen({
           </Link>
           <p className="small muted sidebar-links">
             <Link href="/credits">Catalog credits</Link>
+            <Link href="/terms">Terms of Use</Link>
             <Link href="/privacy">Privacy policy</Link>
           </p>
         </div>

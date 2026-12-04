@@ -341,6 +341,7 @@ test("return paths ignore external, ambiguous, and non-member values", () => {
     "/api/screenr/screen",
     "/credits",
     "/privacy",
+    "/terms",
     "/titles/movie",
     "/unknown",
     "/%E0%A4%A",

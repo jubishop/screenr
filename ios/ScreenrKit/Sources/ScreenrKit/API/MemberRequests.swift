@@ -154,6 +154,10 @@ extension APIRequest where Response == SetupDetails {
 }
 
 extension APIRequest where Response == Acknowledgement {
+  // Agrees to the current terms of use, confirming the member is 18 or older.
+  // It comes before everything else, setup included.
+  public static var agreeTerms: Self { .write("agree-terms", [:]) }
+
   // Completes a new member's profile. `invitation` is the token of the link
   // they joined through.
   public static func setup(name: String, username: String, invitation: String? = nil) -> Self {

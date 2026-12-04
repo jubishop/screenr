@@ -61,6 +61,23 @@ for (const colorScheme of schemes)
         path: `.cache/contrast-privacy-${colorScheme}-${width}.png`,
         fullPage: true,
       });
+      // So do the signed-out terms of use.
+      await page.goBack();
+      const terms = page.getByRole("link", {
+        name: "Terms of Use",
+        exact: true,
+      });
+      await expectTextContrast(terms);
+      await terms.click();
+      await expect(page).toHaveURL("/terms");
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Terms of Use" }),
+      ).toBeVisible();
+      await expectThemedPage(page, `terms ${colorScheme}`);
+      await page.screenshot({
+        path: `.cache/contrast-terms-${colorScheme}-${width}.png`,
+        fullPage: true,
+      });
       await page.goto("/credits");
       await expect(
         page.getByRole("heading", { name: "Catalog credits" }),
@@ -89,6 +106,21 @@ test("profile setup keeps readable text and theme colors in both themes", async 
     await page.setViewportSize({ width, height: 900 });
     await signIn(page, `themesetup${width}`, { complete: false });
     await expectBothThemes(page, `setup-${width}`);
+    await page.context().clearCookies();
+  }
+});
+
+test("the terms agreement keeps readable text and theme colors in both themes", async ({
+  page,
+  signIn,
+}) => {
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await signIn(page, `themeterms${width}`, { agreed: false });
+    await expectTextContrast(
+      page.getByText("Screenr is for people 18 or older", { exact: false }),
+    );
+    await expectBothThemes(page, `terms-agreement-${width}`);
     await page.context().clearCookies();
   }
 });

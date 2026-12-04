@@ -42,6 +42,7 @@ export async function join(
   const token = options.token ?? (await createInvitation(null, 1)).token;
   await page.goto(`/join/${token}`);
   await signInWithCode(page, email);
+  await agreeToTheTerms(page);
   if (options.complete === false) {
     await expect(page.getByLabel("Username", { exact: true })).toBeVisible();
     return page;
@@ -62,6 +63,30 @@ export async function join(
     page.getByRole("heading", { name: "Your circle", exact: true }),
   ).toBeVisible();
   return page;
+}
+
+// Agree on the terms agreement, which a new member gives before setup
+// (docs/data-and-access.md#terms-agreement). Continue waits for the checkbox.
+export async function agreeToTheTerms(page: Page) {
+  await expect(
+    page.getByRole("heading", { name: "Screenr is for adults", exact: true }),
+  ).toBeVisible();
+  const proceed = page.getByRole("button", { name: "Continue", exact: true });
+  await expect(proceed).toBeDisabled();
+  await page
+    .getByLabel("I’m 18 or older, and I agree to the Terms of Use.", {
+      exact: true,
+    })
+    .check();
+  const [agreed] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/screenr/agree-terms") &&
+        response.request().method() === "POST",
+    ),
+    proceed.click(),
+  ]);
+  expect(agreed.status()).toBe(200);
 }
 
 // Sign in on the sign-in page with the code the file transport delivered.

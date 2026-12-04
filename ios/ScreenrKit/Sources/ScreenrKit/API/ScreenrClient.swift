@@ -225,6 +225,8 @@ public final class ScreenrClient: ScreenrAPI {
         }
       case .updateRequired(let minimumBuild):
         await session.requireUpdate(minimumBuild: minimumBuild)
+      case .forbidden where error.asksForTerms:
+        await session.requireTerms()
       default:
         break
       }
