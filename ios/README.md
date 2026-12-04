@@ -70,7 +70,12 @@ bin/check-ios --test-timeout <minutes>
 ```
 
 `bin/check-ios` fails on any failed or skipped test and on any warning, from
-the compiler, linker, or tools. It resolves the app's packages into the
+the compiler, linker, or tools, with one exception. When every failed test
+failed only because its test runner ended from `SIGTERM` or `SIGKILL`, as
+when something shuts down its Simulator, the check runs those tests once
+more, and passes, saying so, if they pass; see
+[stopped test runners](../docs/development-workflow.md#ios-checks-before-a-push).
+It resolves the app's packages into the
 [shared package cache](#package-cache), then runs:
 
 1. ScreenrKit's tests on the Mac with `swift test`.
@@ -130,11 +135,15 @@ The check fails fast and never hangs:
 - **Diagnostics:** the test run passes `-collect-test-diagnostics never`.
   Collecting a sysdiagnose after a failed UI test took about 10 minutes and
   sometimes never finished.
-- **Timeouts:** the Simulator tests stop and fail after 60 minutes, or after
-  `--test-timeout <minutes>`, the ScreenrKit tests and the Release build
-  after 30 minutes each, the Simulator boot after 10, and the package
+- **Timeouts:** the Simulator tests stop and fail once they print nothing
+  for 10 minutes, as a stuck run does, or after 120 minutes in all, or
+  `--test-timeout <minutes>`. The ScreenrKit tests and the Release build
+  stop after 30 minutes each, the Simulator boot after 10, and the package
   resolution after 15. The failure names the step and shows the end of its
-  log. Simulator tools can hang under heavy load, so each tool call, such as
+  log. A passing check says how near its Simulator tests came to both
+  limits, and warns past two-thirds of either; see
+  [time limits](../docs/development-workflow.md#ios-checks-before-a-push).
+  Simulator tools can hang under heavy load, so each tool call, such as
   `xcrun simctl create` or `xcrun xcresulttool get`, stops after 5 minutes
   and fails the check with its command. A push that `xcrun simctl push` has
   not sent within 20 seconds fails the test that asked for it.
@@ -2283,9 +2292,10 @@ Sentry organization `artisanal-software`, under these
   diagnostics, Sentry logs at warning and above, and user feedback from the
   [feedback form](#feedback). Traces cover app launch and API calls, for one
   launch in five.
-- **MetricKit attachment:** each MetricKit event also attaches iOS's raw
-  diagnostic as JSON, `MXDiagnosticPayload.json` in sentry-cocoa 9.32.0,
-  through `enableMetricKitRawPayload`. Sentry keeps 250 frames of the call
+- **MetricKit attachment:** through `enableMetricKitRawPayload`, each
+  MetricKit event also attaches iOS's raw diagnostic as JSON, named
+  `DiagnosticReport.json` on iOS 27 from sentry-cocoa 9.33.0 on, and
+  `MXDiagnosticPayload.json` in 9.32.0. Sentry keeps 250 frames of the call
   tree that sentry-cocoa flattens into the event's stack trace, and a hang's
   tree can run to thousands
   ([#631](https://github.com/jubishop/screenr/issues/631)); the attachment

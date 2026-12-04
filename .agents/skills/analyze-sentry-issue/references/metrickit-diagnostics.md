@@ -12,13 +12,15 @@ match, since symbolication can add inlined frames to `stacktrace`.
 Every build that contains the change from
 [#631](https://github.com/jubishop/screenr/issues/631), as
 [builds and known fixes](screenr-correlation.md#builds-and-known-fixes)
-tests, also attaches iOS's raw diagnostic, `MXDiagnosticPayload.json` in
-sentry-cocoa 9.32.0, with the whole tree. Download it as
-[attachments](screenr-correlation.md#attachments) says and summarize it:
+tests, also attaches iOS's raw diagnostic with the whole tree:
+`DiagnosticReport.json` from sentry-cocoa 9.33.0 on, and
+`MXDiagnosticPayload.json` from 9.32.0. Download it as
+[attachments](screenr-correlation.md#attachments) says and summarize it,
+whichever its name:
 
 ```bash
 python3 -I .agents/scripts/sentry-cli/summarize_metrickit_diagnostic.py \
-  <dir>/attachments/MXDiagnosticPayload.json
+  <dir>/attachments/DiagnosticReport.json
 ```
 
 For each thread it prints the samples by binary, the heaviest path, and every
