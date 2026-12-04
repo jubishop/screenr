@@ -966,7 +966,11 @@ marks the visit for `ShellTests`.
    shut down. Each check runs as an activity of its own, so the test log
    times it, and a check that cannot finish fails as an `AuditFailure` that
    names the check and the test line that asked for the audit, with what
-   failed a settled audit's first attempt.
+   failed a settled audit's first attempt. Where a check stops depends on
+   the layout, not the load: on Find, the contrast check never finished
+   whenever a swipe left a long list at one place, and finished in under a
+   second elsewhere, so audit a long list where every run stops the same way,
+   such as its end, as `FindTests` does.
    `performShellAudit()` passes over
    what the audit cannot measure in a scrolling screen, as
    [Conversations](#conversations) describes. While a list row or control
