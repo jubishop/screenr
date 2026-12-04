@@ -6,6 +6,7 @@ import { ensureTitle } from "./catalog";
 import { addComment } from "./comments";
 import { db, transaction } from "./db";
 import { invitationHash, invitationUrl, shareToken } from "./invitations";
+import { termsVersion } from "../shared";
 import { saveReview } from "./reviews";
 import {
   updateTitleActivity,
@@ -17,7 +18,10 @@ import {
 // (docs/ios-app.md#isolated-demo-circle-for-apple-review--2026-10-13): the
 // reviewer and three demo friends, who are friends only with one another.
 // Demo profiles and real members never see each other. Seeding replaces every
-// demo account, and everything demo accounts made, with a fresh circle.
+// demo account, and everything demo accounts made, with a fresh circle. The
+// demo friends have agreed to the terms, but the reviewer hasn't, so App
+// Review meets the agreement at its first sign-in after each seeding
+// (docs/data-and-access.md#terms-agreement).
 const members = {
   reviewer: {
     email: reviewerEmail,
@@ -153,6 +157,11 @@ async function createMembers(client: PoolClient) {
       "INSERT INTO profile(user_id,username,display_name,demo) VALUES($1,$2,$3,true)",
       [id, member.username, member.name],
     );
+    if (member.email !== reviewerEmail)
+      await client.query(
+        "INSERT INTO terms_agreement(user_id,version) VALUES($1,$2)",
+        [id, termsVersion],
+      );
   }
   const everyone = Object.values(ids);
   for (const [index, one] of everyone.entries())

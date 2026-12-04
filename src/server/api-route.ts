@@ -31,6 +31,17 @@ export function requestClient(headers: Headers): UsageClient {
   return iosClient.test(headers.get("Screenr-Client") ?? "") ? "ios" : "web";
 }
 
+// The first iPhone app build that shows the terms agreement
+// (docs/data-and-access.md#terms-agreement). An older build can't, so its
+// members aren't asked to agree, and it can still finish setup without
+// agreeing, until SCREENR_IOS_MINIMUM_BUILD reaches this build. The web and
+// every request without the header are always asked.
+export const termsBuild = 7;
+export function asksForTerms(headers: Headers) {
+  const build = iosClient.exec(headers.get("Screenr-Client") ?? "")?.[1];
+  return build === undefined || Number(build) >= termsBuild;
+}
+
 function checkClient(request: Request) {
   const client = request.headers.get("Screenr-Client");
   if (client === null) return;

@@ -1,5 +1,6 @@
 import Foundation
 import ScreenrKit
+import Synchronization
 import Testing
 
 @MainActor
@@ -344,6 +345,35 @@ struct ScreenrClientTests {
     #expect(error?.message == "Update Screenr to continue.")
     #expect(error?.isPermanent == true)
     #expect(test.session.phase == .updateRequired(minimumBuild: 42))
+    #expect(try test.keychain.read() == "signed-token")
+  }
+
+  // Any request the server refuses until the member agrees to the current
+  // terms tells the app, which shows the agreement; other refusals don't.
+  @Test func reportsARefusalUntilTheMemberAgreesToTheTerms() async throws {
+    let test = try TestClient(
+      token: "signed-token",
+      replies: [
+        .response(status: 403, body: try TestFixtures.body("errors/terms-required")),
+        try .json(403, ["error": "Complete your profile first."]),
+      ]
+    )
+    let reports = Mutex(0)
+    test.session.onTermsRequired { reports.withLock { $0 += 1 } }
+
+    let refusal = await #expect(throws: APIError.self) {
+      try await test.client.send(.setupDetails)
+    }
+    #expect(refusal?.asksForTerms == true)
+    #expect(reports.withLock { $0 } == 1)
+    let other = await #expect(throws: APIError.self) {
+      try await test.client.send(.screen(path: "/"))
+    }
+
+    #expect(other?.kind == .forbidden)
+    #expect(other?.asksForTerms == false)
+    #expect(reports.withLock { $0 } == 1)
+    #expect(test.session.phase == .signedIn)
     #expect(try test.keychain.read() == "signed-token")
   }
 

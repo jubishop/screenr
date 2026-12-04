@@ -284,6 +284,7 @@ public struct AppServices: Sendable {
 //   -ScreenrFixtureViewer <username>          (default alice)
 //   -ScreenrFixtureSession signedIn|signedOut|expired (default signedIn)
 //   -ScreenrFixtureProfile complete|pending   (default complete)
+//   -ScreenrFixtureTerms agreed|pending       (default agreed)
 //   -ScreenrFixtureOverride <fixture name>    (repeatable)
 //   -ScreenrFixtureFailure <fixture name>
 //   -ScreenrFixtureLog <file for a line per API request>
@@ -365,6 +366,11 @@ public enum APISource: Hashable, Sendable {
           throw ArgumentError(description: "\(argument) is complete or pending, not \(value)")
         }
         scenario.profile = profile
+      case "-ScreenrFixtureTerms":
+        guard let terms = FixtureScenario.Terms(rawValue: value) else {
+          throw ArgumentError(description: "\(argument) is agreed or pending, not \(value)")
+        }
+        scenario.terms = terms
       default:
         throw ArgumentError(description: "Unknown launch argument \(argument)")
       }

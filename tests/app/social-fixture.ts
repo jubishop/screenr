@@ -49,6 +49,7 @@ const { migrate } = await import("../../scripts/migrate");
 const { createInvitation, invitationHash, completeSignup } =
   await import("../../src/server/invitations");
 const { changeRelationship } = await import("../../src/server/relationships");
+const { agreeToTerms } = await import("../../src/server/terms");
 const { updateTitleActivity } = await import("../../src/server/title-actions");
 
 // Call once in each feature suite. Node runs test files in separate processes;
@@ -191,13 +192,20 @@ export async function withFailingDeletes(
 // them all in one shared bucket per path, as one address does.
 export const clientAddress = { "X-Forwarded-For": "192.0.2.1" };
 
-export async function pending(name: string, token: string, verified = true) {
+// An account that signed in through the invitation `token` but hasn't set up
+// a profile. It has agreed to the current terms unless `agreed` is false.
+export async function pending(
+  name: string,
+  token: string,
+  { verified = true, agreed = true } = {},
+) {
   const id = randomBytes(24).toString("base64url");
   await db.query(
     `INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt","invitationHash")
     VALUES($1,$2,$3,$4,now(),now(),$5)`,
     [id, name, `${name}@example.test`, verified, invitationHash(token)],
   );
+  if (agreed) await agreeToTerms(id);
   return id;
 }
 
@@ -281,6 +289,11 @@ export const denied = {
   },
   unverified: { status: 403, message: "Verify your email before joining." },
   incompleteProfile: { status: 403, message: "Complete your profile first." },
+  terms: {
+    status: 403,
+    message: "Agree to the Terms of Use to continue.",
+    code: "TERMS_NOT_AGREED",
+  },
   origin: { status: 403, message: "Invalid request origin." },
   signedOut: { status: 401, message: "Sign in to continue." },
 } as const;
@@ -301,13 +314,17 @@ export const invitationRequired = {
   message: "A valid invitation is required to join Screenr.",
 };
 
-// Asserts the exact JSON error that an API route returns.
+// Asserts the exact JSON error that an API route returns, with its code when
+// it has one.
 export async function assertRouteError(
   response: Response,
-  expected: { status: number; message: string },
+  expected: { status: number; message: string; code?: string },
 ) {
   assert.equal(response.status, expected.status);
-  assert.deepEqual(await response.json(), { error: expected.message });
+  assert.deepEqual(await response.json(), {
+    error: expected.message,
+    ...(expected.code && { code: expected.code }),
+  });
 }
 
 export async function friend(a: string, b: string) {

@@ -620,6 +620,7 @@ uses it when launched with these arguments; Release builds ignore them:
 | `-ScreenrFixtureViewer` | The member whose fixtures answer first: `alice` (default), `nora` for empty screens, or `demo_reviewer` for the demo circle's `demo` screens. |
 | `-ScreenrFixtureSession` | `signedIn` (default), `signedOut`, or `expired`: a saved session that gets `errors/signed-out` until the next sign-in. |
 | `-ScreenrFixtureProfile` | `complete` (default), or `pending` for a viewer without a profile, such as `pat`: every action but those `rules/before-profile` lists, such as setup, gets `errors/incomplete-profile`, as on the server, until a setup request succeeds. |
+| `-ScreenrFixtureTerms` | `agreed` (default), or `pending` for a viewer who hasn't agreed to the current [terms](../docs/data-and-access.md#terms-agreement): every action but those `rules/before-terms` lists gets `errors/terms-required`, before the missing profile, as on the server, until an `agree-terms` request succeeds. |
 | `-ScreenrFixtureOverride` | A fixture that answers first, such as `screen/feed/empty`. Repeatable. |
 | `-ScreenrFixtureUpdate` | A fixture that answers before any other, overrides included, once the `-ScreenrFixtureUpdateSignal` file exists, such as `screen/feed/incoming`, so the app's next read, such as a poll, brings new activity. Repeatable. |
 | `-ScreenrFixtureUpdateSignal` | The file whose creation sends the `-ScreenrFixtureUpdate` fixtures. |
@@ -812,6 +813,7 @@ ScreenrApp            builds AppServices and ShellModel, opens -ScreenrOpenURL
       ├─ RequiredUpdateView     .updateRequired (a 426)
       ├─ SignInView             .signedOut (SignIn/)
       └─ signed in, by ShellModel.account
+         ├─ TermsAgreementView  .needsTerms (a 403 with TERMS_NOT_AGREED)
          ├─ SetupView           .needsSetup (a 403 on the feed; Screens/)
          └─ MainTabView         .ready
             ├─ Circle, Friends, You, Find a title (the search-role tab)
@@ -821,8 +823,13 @@ ScreenrApp            builds AppServices and ShellModel, opens -ScreenrOpenURL
             └─ sheets: NotificationsSheet, SettingsSheet (the /account screen)
 ```
 
-The account check reads the friends feed once after sign-in. A 403, which the
-server sends every member without a profile, shows setup; otherwise the
+The account check reads the friends feed once after sign-in. A 403 with the
+code `TERMS_NOT_AGREED`, which the server sends every member who hasn't agreed
+to the current [terms](../docs/data-and-access.md#terms-agreement), shows the
+agreement, and agreeing checks again. Later, the client reports any request
+refused with that code through `SessionStore.onTermsRequired`, and
+`ShellModel.termsRequired()` replaces the tabs with the agreement. Any other 403, which the server sends
+every member without a profile, shows setup; otherwise the
 feed's `user` is the viewer, whose opaque user ID the app gives error
 reporting, and whose username makes the You tab. When the session ends,
 `SessionStore.onEnd` resets the shell, so the next member starts at Circle.
@@ -1281,10 +1288,13 @@ in Screenr or `screenr-dev://join/<token>` in Screenr Dev
    ([invitation tokens](../docs/data-and-access.md#invitation-tokens)). Its
    `status` is `checking`, `available`, `unconfirmed` when the check failed,
    such as offline, or `unavailable`, which forgets the token.
-2. **Sign-in:** `SignInView` says "You’re invited" while a token waits, or
-   the web's "That invitation is no longer available" notice. Every sign-in
-   request sends the token.
-3. **Setup:** a signed-in person without a profile gets `SetupView`, whose
+2. **Sign-in:** `SignInView` says "You’re invited" and that Screenr is for
+   people 18 or older while a token waits, or the web's "That invitation is
+   no longer available" notice. Every sign-in request sends the token.
+3. **Terms:** `TermsAgreementView` asks the new member to agree to the
+   [terms](../docs/data-and-access.md#terms-agreement) and confirm they're 18
+   or older, as on the web, before setup.
+4. **Setup:** a signed-in person without a profile gets `SetupView`, whose
    `SetupModel` starts from `setup-details`: the name the sign-in gave the
    account, and its photo. Joining sends the name, username, and token to
    `setup`, and shows the server's words for any problem. A 403 checks the
@@ -1384,8 +1394,8 @@ keeps those models and presents those sheets and the sign-out failure alert
 outside `ScreenContent`, so a failed read, which replaces the sections with
 the error, keeps an open draft or alert, a change still saving, such as a
 photo upload or a link, and the last change's failure or confirmation, as on
-the web. Setup shows `SignOutButton` too and presents the same alert; no
-read replaces its content.
+the web. Setup and the terms agreement show `SignOutButton` too and present
+the same alert; no read replaces their content.
 
 Section headings use `SectionHeading`, and a setting's value `SettingRow`,
 which keep the primary color: the system's gray falls short of the contrast
@@ -2186,8 +2196,9 @@ Auth's recorded answers: a sign-in's `set-auth-token` and the `user.id` that
 a confirming sign-in checks. Two folders hold the server's other
 recordings, which `Fixture.all(in:)` leaves out: `push/`, the pushes the
 worker sent (see [push tests](#push-tests)), and `rules/`, the server's
-rules, such as `before-profile`, the actions a member can use before setup,
-which the fixture API applies, and `report-reasons`, the report form's
+rules, such as `before-profile` and `before-terms`, the actions a member can
+use before setup and before agreeing to the terms, which the fixture API
+applies, and `report-reasons`, the report form's
 reasons, which `ReportModelTests` checks the app's against.
 
 ## Hosted tests

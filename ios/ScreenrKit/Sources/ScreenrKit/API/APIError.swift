@@ -80,6 +80,13 @@ public struct APIError: Error, Hashable, Sendable {
     decodingFailure = DecodingFailure(error)
   }
 
+  // The code of the server's refusal for a member who hasn't agreed to the
+  // current terms of use.
+  static let termsCode = "TERMS_NOT_AGREED"
+
+  // The server refused the member until they agree to the current terms.
+  public var asksForTerms: Bool { kind == .forbidden && code == Self.termsCode }
+
   // Repeating the request cannot help, so background reads stop until the
   // member acts. Timeouts, rate limits, server errors, and network failures
   // can pass, so polling continues through them.

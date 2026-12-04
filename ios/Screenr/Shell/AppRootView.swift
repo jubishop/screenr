@@ -3,8 +3,8 @@ import SwiftUI
 
 // The app's root. At each launch the age check runs first, and where the law
 // requires it, the app goes no further for anyone not shown to be an adult.
-// Then it follows the session: the required update, sign-in, first-time
-// setup, or the tabs. Sign-in and setup are their own screens, so they change
+// Then it follows the session: the required update, sign-in, the terms
+// agreement, first-time setup, or the tabs. Sign-in and setup are their own screens, so they change
 // without touching the tabs. Links open here in every state; the router keeps
 // them until the tabs show, even when the age check or an expired session
 // comes first, and an invitation's token waits in `PendingInvitation` for
@@ -65,8 +65,9 @@ private struct SessionView: View {
   }
 }
 
-// A signed-in member: setup until they have a profile, then the tabs. A new
-// member who just joined is asked to allow notifications as Circle opens.
+// A signed-in member: the terms agreement until they agree to the current
+// terms, setup until they have a profile, then the tabs. A new member who
+// just joined is asked to allow notifications as Circle opens.
 private struct SignedInView: View {
   @Environment(ShellModel.self) private var shell
   @Environment(PushNotifications.self) private var push
@@ -86,6 +87,8 @@ private struct SignedInView: View {
       ProgressView("Loading")
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task { await shell.checkAccount() }
+    case .needsTerms:
+      TermsAgreementView()
     case .needsSetup:
       SetupView()
     case .failed(let error):

@@ -228,7 +228,7 @@ final class ShellTests: XCTestCase {
     XCTAssertTrue(app.textFields["Email address"].waitForExistence(timeout: 10))
     XCTAssertTrue(
       app.staticTexts[
-        "You’re invited. Sign in to find your people and something worth watching."
+        "You’re invited. Sign in to find your people and something worth watching. Screenr is for people 18 or older."
       ]
       .exists
     )

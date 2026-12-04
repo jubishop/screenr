@@ -90,6 +90,25 @@ struct FixtureTransportTests {
     #expect(error?.message == "That username is already taken.")
   }
 
+  // A viewer who hasn't agreed to the terms gets the server's refusal from
+  // every action but those it allows before the agreement, until agreeing
+  // succeeds.
+  @Test func refusesAViewerWhoHasNotAgreedUntilTheyAgree() async throws {
+    let services = try services("-ScreenrFixtureTerms", "pending")
+
+    let refusal = await #expect(throws: APIError.self) {
+      try await services.api.send(.screen(path: "/"))
+    }
+    #expect(refusal?.asksForTerms == true)
+    #expect(refusal?.message == "Agree to the Terms of Use to continue.")
+    _ = try await services.api.send(.setupDetails)
+
+    _ = try await services.api.send(.agreeTerms)
+    let feed = try await services.api.send(.screen(path: "/"))
+
+    #expect(feed.user.username == "alice")
+  }
+
   // A UI test brings new activity at a moment it chooses: once the signal
   // file exists, the update answers before the scenario's other fixtures.
   @Test func answersWithUpdatesOnceTheirSignalExists() async throws {
@@ -608,6 +627,7 @@ struct APISourceTests {
         "-ScreenrFixturePush", "denied", "-ScreenrFixtureUpdate", "screen/feed/incoming",
         "-ScreenrFixtureUpdateSignal", "/tmp/update", "-ScreenrFixturePosters", "solid",
         "-ScreenrFixtureOutageSignal", "/tmp/outage", "-ScreenrFixtureHolds", "/tmp/holds",
+        "-ScreenrFixtureTerms", "pending",
       ],
       variant: .dev
     )
@@ -620,6 +640,7 @@ struct APISourceTests {
             viewer: "nora",
             session: .signedOut,
             profile: .pending,
+            terms: .pending,
             overrides: ["screen/feed/empty", "screen/people/empty"],
             failure: "errors/signed-out",
             requestLog: URL(filePath: "/tmp/requests.log"),

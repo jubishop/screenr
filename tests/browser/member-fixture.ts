@@ -7,10 +7,14 @@ const { createAuth } = await import("../../src/server/auth");
 const { createInvitation, invitationHash, completeSignup } =
   await import("../../src/server/invitations");
 const { changeRelationship } = await import("../../src/server/relationships");
+const { agreeToTerms } = await import("../../src/server/terms");
 
 type MemberOptions = {
   displayName?: string;
   complete?: boolean;
+  // False for someone who hasn't agreed to the current terms, whom sign-in
+  // leaves on the agreement.
+  agreed?: boolean;
   token?: string;
   hasTouch?: boolean;
   // Playwright can't route page loads that the offline worker answers.
@@ -61,6 +65,8 @@ export const test = databaseTest.extend<{ signIn: SignIn; member: Member }>({
            VALUES($1,$2,$3,true,now(),now(),$4)`,
           [id, username, email, invitationHash(token)],
         );
+        const agreed = options.agreed !== false;
+        if (agreed) await agreeToTerms(id);
         if (options.complete !== false)
           await completeSignup(
             id,
@@ -108,7 +114,11 @@ export const test = databaseTest.extend<{ signIn: SignIn; member: Member }>({
           }),
         );
         await page.goto(options.complete === false ? "/setup" : "/");
-        if (options.complete === false)
+        if (!agreed)
+          await expect(
+            page.getByRole("heading", { name: "Screenr is for adults" }),
+          ).toBeVisible();
+        else if (options.complete === false)
           await expect(
             page.getByLabel("Username", { exact: true }),
           ).toBeVisible();
@@ -155,6 +165,7 @@ export async function person(username: string, displayName = username) {
     "INSERT INTO profile(user_id,username,display_name) VALUES($1,$2,$3)",
     [id, username, displayName],
   );
+  await agreeToTerms(id);
   return id;
 }
 

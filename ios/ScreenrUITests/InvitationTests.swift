@@ -1,13 +1,13 @@
 import XCTest
 
 // Joining Screenr from an invitation link: the link opens the app, the person
-// signs in, sets up a profile, and lands in Circle as the inviter's friend.
-// Pat is the fixtures' new member, and the link is Alice's.
+// signs in, agrees to the terms, sets up a profile, and lands in Circle as the
+// inviter's friend. Pat is the fixtures' new member, and the link is Alice's.
 final class InvitationTests: XCTestCase {
   private static let token = "8FdwRYhlFy9tcqxOibjISU88FZTgsFeusFjHMbgJ1As"
   private static let link = "screenr-dev://join/\(token)"
   private static let invited =
-    "You’re invited. Sign in to find your people and something worth watching."
+    "You’re invited. Sign in to find your people and something worth watching. Screenr is for people 18 or older."
   private static let welcome =
     "Welcome back. Sign in to your circle. New members need an invitation."
   private static let tapAgain =
@@ -26,6 +26,7 @@ final class InvitationTests: XCTestCase {
         viewer: "pat",
         session: .signedOut,
         profile: .pending,
+        terms: .pending,
         link: Self.link,
         requestLog: log.file
       )
@@ -43,6 +44,19 @@ final class InvitationTests: XCTestCase {
     code.typeText("123456")
     app.buttons["Sign in"].tap()
 
+    // The terms come first, and setup waits until Pat agrees.
+    XCTAssertTrue(app.staticTexts["Screenr is for adults"].waitForExistence(timeout: 10))
+    let agree = app.switches["I’m 18 or older, and I agree to the Terms of Use."]
+    XCTAssertTrue(app.links["Terms of Use"].exists)
+    XCTAssertTrue(app.links["Privacy policy"].exists)
+    XCTAssertFalse(app.buttons["Continue"].isEnabled)
+    XCTAssertFalse(app.textFields["Username"].exists)
+    try app.performScreenrAudit()
+    agree.switches.firstMatch.tap()
+    XCTAssertTrue(app.buttons["Continue"].isEnabled)
+    app.buttons["Continue"].tap()
+    wait(for: [log.logged("POST /api/screenr/agree-terms {}")], timeout: 10)
+
     // Setup starts from the name the sign-in gave the account.
     XCTAssertTrue(app.staticTexts["What should friends call you?"].waitForExistence(timeout: 10))
     waitForName(in: app)
@@ -55,12 +69,13 @@ final class InvitationTests: XCTestCase {
     app.buttons["Join Screenr"].tap()
 
     // Pat lands in Circle, with Alice, who invited him, as his friend: the
-    // feed the app reads after setup holds her entries. Before setup, the
-    // feed answered that he had no profile.
+    // feed the app reads after setup holds her entries. Before he agreed,
+    // the feed answered that he had to agree to the terms, and before setup,
+    // that he had no profile.
     XCTAssertTrue(app.navigationBars["Your circle"].waitForExistence(timeout: 10))
     XCTAssertTrue(app.tab("Circle").isSelected)
     XCTAssertFalse(app.textFields["Username"].exists)
-    wait(for: [log.read("/", after: 1)], timeout: 10)
+    wait(for: [log.read("/", after: 2)], timeout: 10)
     app.tab("You").tap()
     XCTAssertTrue(app.navigationBars["Pat Morgan"].waitForExistence(timeout: 10))
   }

@@ -108,6 +108,8 @@ final class SettingsTests: XCTestCase {
     )
     XCTAssertTrue(used.firstMatch.waitForExistence(timeout: 10))
     XCTAssertTrue(app.buttons["Share invitation link"].firstMatch.exists)
+    // The age line stays beside Create, with no dialog.
+    XCTAssertTrue(app.staticTexts["Only invite people 18 or older."].exists)
     try app.performSettingsAudit()
 
     let increment = app.steppers.firstMatch.buttons["Increment"]

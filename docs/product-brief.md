@@ -267,6 +267,11 @@ effective date in the same change. `src/app/privacy/page.tsx` holds the text.
 - **Usage telemetry:** the policy describes the
   [usage measurement](usage-telemetry.md), although that decision added no
   notice inside the app.
+- **Terms and adults only:** with the
+  [terms of use](#terms-of-use-and-adults-only--2026-11-09), the policy
+  replaced its under-13 section with Screenr being for adults, and lists the
+  terms agreement it records
+  ([issue #558](https://github.com/jubishop/screenr/issues/558)).
 
 **Why:** Publishing Google sign-in to production needs a privacy policy link
 on the Google Auth Platform Branding page. TestFlight external testing and
@@ -311,6 +316,12 @@ legal counsel for compliance questions.
   significant update.
 - A confirmation dialog each time, or only the first time, a member creates
   an invitation link.
+
+**Implementation note:** [Terms agreement](data-and-access.md#terms-agreement)
+([issue #558](https://github.com/jubishop/screenr/issues/558)) covers the
+page, the agreement and its record, and the invitation and join lines. The
+agreement's version is the terms' effective date, so a new effective date asks
+every member to agree again.
 
 ### Mutual friendships — 2026-09-04
 

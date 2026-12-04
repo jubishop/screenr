@@ -25,7 +25,7 @@ import {
   type Viewer,
   type World,
 } from "./ios-fixture-world";
-import type { ActionName } from "../../src/server/actions";
+import type { Action, ActionName } from "../../src/server/actions";
 import type { Apns, ApnsPush } from "../../src/server/apns";
 import type { MemberRoute } from "../../src/member-routes";
 import { reportReasons } from "../../src/shared";
@@ -737,8 +737,32 @@ const pushDevice = {
   build: 42,
 };
 
+// Removes a member's agreement to the terms, as for someone who hasn't
+// agreed to the current version (docs/data-and-access.md#terms-agreement).
+const withoutAgreement = (item: Case, viewer: Viewer): Case => ({
+  ...item,
+  changesWorld: true,
+  request: async (world) => {
+    await db.query("DELETE FROM terms_agreement WHERE user_id=$1", [
+      world.users[viewer],
+    ]);
+    return item.request(world);
+  },
+});
+
 // The screen action's cases are the screens above.
 const actions: Record<Exclude<ActionName, "screen">, Record<string, Case>> = {
+  "agree-terms": {
+    default: withoutAgreement(
+      write(
+        "agree-terms",
+        "pat",
+        {},
+        "Agreeing to the terms of use and confirming being 18 or older, which a new member does before setup.",
+      ),
+      "pat",
+    ),
+  },
   setup: {
     complete: write(
       "setup",
@@ -1411,6 +1435,15 @@ const errors: Record<string, Case> = {
     "A member action before profile setup.",
     403,
   ),
+  "terms-required": withoutAgreement(
+    screen(
+      "alice",
+      "/",
+      "A member action before agreeing to the current terms, which shows the agreement.",
+      403,
+    ),
+    "alice",
+  ),
   "unknown-action": read(
     "unknown",
     "alice",
@@ -1876,24 +1909,41 @@ const pushCases = Object.entries(pushes).map(
   ([name, item]): [string, PushCase] => [`push/${name}.json`, item],
 );
 
+// The actions with fixture cases that the server's action table lets a
+// signed-in person use as `allowed` says.
+const actionsWhere = (allowed: (action: Action) => boolean) =>
+  Object.entries(actions)
+    .filter(([action, variants]) =>
+      Object.values(variants).some((item) => {
+        const declared = findAction(action, item.method);
+        return declared && allowed(declared);
+      }),
+    )
+    .map(([action]) => action)
+    .sort();
+
 // The actions a signed-in member can use before setting up a profile, as the
 // server's action table declares them. The app's fixture API answers every
 // other action with errors/incomplete-profile until setup succeeds.
 const ruleFile = "rules/before-profile.json";
 async function recordRules() {
-  const allowed = Object.entries(actions)
-    .filter(([action, variants]) =>
-      Object.values(variants).some(
-        (item) => findAction(action, item.method)?.profile === false,
-      ),
-    )
-    .map(([action]) => action)
-    .sort();
   assert.ok(findAction("screen", "GET")?.profile);
   await verifyFixture(ruleFile, {
     description:
       "The actions a signed-in member can use before setting up a profile. Every other action answers errors/incomplete-profile.",
-    actions: allowed,
+    actions: actionsWhere((action) => !action.profile),
+  });
+}
+
+// The actions a signed-in person can use before agreeing to the current
+// terms. The app's fixture API answers every other action with
+// errors/terms-required until an agreement succeeds.
+const termsRuleFile = "rules/before-terms.json";
+async function recordTermsRule() {
+  await verifyFixture(termsRuleFile, {
+    description:
+      "The actions a signed-in person can use before agreeing to the current terms. Every other action answers errors/terms-required.",
+    actions: actionsWhere((action) => !action.profile && !action.terms),
   });
 }
 
@@ -2036,6 +2086,7 @@ for (const [file, item] of pushCases)
     await recordPush(file, item);
   });
 test(ruleFile, recordRules);
+test(termsRuleFile, recordTermsRule);
 
 // The reasons a member can give for a report, which the app offers in this
 // order with these labels.
@@ -2064,6 +2115,7 @@ test("every iPhone fixture has a case", () =>
         ([file]) => file,
       ),
       ruleFile,
+      termsRuleFile,
       reasonsFile,
     ]),
   ));

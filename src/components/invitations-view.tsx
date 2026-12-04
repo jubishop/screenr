@@ -81,6 +81,10 @@ export function InvitationsView({
             </ActionButton>
           </form>
           {failure.alert}
+          {/* Below Create, and below its error, which stays beside it. */}
+          <p className="small muted invite-age">
+            Only invite people 18 or older.
+          </p>
         </>
       )}
       <div className="invite-list">

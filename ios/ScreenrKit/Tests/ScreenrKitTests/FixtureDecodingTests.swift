@@ -43,6 +43,7 @@ struct FixtureDecodingTests {
       model(.removeComment(id: "")),
       model(.reaction(item: "", kind: nil)),
       model(.report(.profile(""), reason: .other)),
+      model(.agreeTerms),
       model(.setup(name: "", username: "")),
       model(.setupDetails),
       model(.invitation(token: "")),
@@ -87,7 +88,7 @@ struct FixtureDecodingTests {
   // The server's tests keep exactly one file for each of their cases, so
   // this floor is the count checked in, lowered only when a case is removed.
   @Test func findsTheFixtures() {
-    #expect(Self.fixtureNames().count >= 139)
+    #expect(Self.fixtureNames().count >= 152)
   }
 
   @Test(arguments: fixtureNames())
