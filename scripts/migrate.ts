@@ -58,9 +58,9 @@ export async function migrateFrom(
       };
     }),
   );
-  // Better Auth would check its tables as this instance starts, before the
-  // migrations below create or update them, and report what they are about
-  // to add. The check runs once they finish instead.
+  // Better Auth checks its tables before it answers a request. Its check
+  // stays off here, where the migrations below create or update those
+  // tables, and runs once they finish instead.
   const auth = createAuth({ validateSchema: false });
   const client = await db.connect();
   try {
@@ -136,7 +136,7 @@ export async function migrateFrom(
     client.release(true);
   }
   // A mismatch that remains, such as a required column Better Auth never
-  // writes, prints as Better Auth's startup check prints it.
+  // writes, prints Better Auth's own mismatch message.
   const context = await auth.$context;
   await context.explicitSchemaCheck?.()?.catch((error) => {
     if (error?.code !== "SCHEMA_MISMATCH") throw error;

@@ -141,6 +141,18 @@ pushes and manual runs on `main`, and the `production` environment accepts
 only `main`. Merging an update pull request pushes to `main`, which runs full
 CI and deploys.
 
+**Decision — 2026-12-03:** Agent-run builds don't stop on Next.js security
+advisories: `next.config.ts` sets `experimental.agentUpgrade: false`
+([#691](https://github.com/jubishop/screenr/issues/691)). Next's default
+`'security'` policy stops `next build` with `SecurityFatalError` whenever a
+coding agent runs it on a release with a published advisory, so every
+agent-run `bin/check --full` failed its browser build until the update landed,
+while hosted CI, which Next doesn't treat as an agent, passed. Dependabot
+alerts and update pull requests remain the signal for security updates.
+
+**Rejected alternative:** Keeping the default policy, which fails every
+agent's full check from an advisory's publication until its update lands.
+
 ## Dependency install scripts
 
 `allowScripts` in `package.json` records whether each dependency with an
@@ -294,6 +306,21 @@ changes, so the push finds that pass. Never bypass the hook with
   second. A failed UI test reports at once, and a stuck test run stops after
   60 minutes; see the
   [iPhone app guide](../ios/README.md#checks).
+- **One run per checkout:** a second `bin/check-ios` run in the same
+  checkout waits for the first, since it would replace the first's
+  `ios/build/check/` and build output. On 2026-11-10, `bin/check --full`
+  started its iOS step while a direct run was in its Simulator tests, and
+  the direct run's 40 minutes were lost
+  ([#657](https://github.com/jubishop/screenr/issues/657)). Before its check
+  slot, each run takes `screenr-check-ios.lock` in the checkout's own Git
+  directory, such as `.git/worktrees/<name>/` for a linked worktree, or in
+  `ios/build/` outside Git, and holds it until it exits. While another run
+  holds it, a run prints that it is waiting and checks again every 2
+  seconds, holding no check or build slot. With `--reuse`, a run that waited
+  then looks for a recorded pass again, so `bin/check --full` started during
+  a direct run skips its iOS step when that run records a pass for the same
+  files. Runs in other worktrees don't wait.
+  `tests/test_check_ios.py` covers the wait and the reuse.
 - **Slots:** at most three `bin/check-ios` runs check at once on a Mac.
   With five or more at once on 2026-10-14, the load average passed 200, and
   the UI tests' accessibility audits timed out ("Audit failed to complete in
@@ -305,8 +332,9 @@ changes, so the push finds that pass. Never bypass the hook with
   all three are taken, it prints that it is waiting and checks again every 2
   seconds, so parallel agents queue instead of failing. The slot covers the
   build as well as the Simulator tests, since building loads the Mac too. A
-  reused pass skips the check without a slot. If audits still time out with
-  three runs at once, lower `SLOTS` in `bin/check-ios`.
+  reused pass skips the check without a slot, and a check on the
+  [second Mac](#ios-checks-on-a-second-mac) holds none here. If audits still
+  time out with three runs at once, lower `SLOTS` in `bin/check-ios`.
   `tests/test_check_ios.py` covers the wait. Load was not the only cause:
   on 2026-11-01, with another Simulator running UI tests at a load average
   of 7 to 15, an audit of all four checks on the Find screen timed out on
@@ -368,6 +396,71 @@ changes, so the push finds that pass. Never bypass the hook with
   refusal without a pass and the push after one.
   `tests/test_check_ios.py` covers the records and the check's
   environment.
+
+### iOS checks on a second Mac
+
+**Decision — 2026-11-10:** `bin/check-ios` sends a check to a second Mac
+whenever that Mac's lane is free, not only when every slot here is in use, to
+take load off this Mac, whose load comes from all its sessions. Checks there
+are somewhat slower, which the owner accepted
+([#629](https://github.com/jubishop/screenr/issues/629)). The second Mac is
+the Mac mini that the private jubishop/home-infra repository keeps as a test
+host, which PodHaven's `bin/test-all` uses the same way; its
+`memory/mac-mini.md` covers the host's toolchain and scheduled jobs.
+
+The Git config value `screenr.testHost` names the host as an SSH
+destination, such as `mac-mini`. Set it in the primary checkout with
+`git config screenr.testHost mac-mini`, so every worktree shares it; the
+repository is public, so the destination stays out of it. With no value set,
+`bin/check-ios` runs here as it always has.
+
+- **What goes there:** a check whose [iOS files](#ios-checks-before-a-push)
+  and own scripts, `bin/check-ios` and the `bin/_*.py` modules, match
+  `HEAD`, since only a commit can be sent there, and only a pass on `HEAD`'s
+  iOS files is recorded. A check with uncommitted changes to them, or with
+  `--simulator`, which names a Simulator here, stays here.
+- **Choosing a lane:** once it holds its checkout, a check takes the second
+  Mac's lane when it is free, otherwise a free [slot](#ios-checks-before-a-push)
+  here, and otherwise waits for whichever frees first, saying who holds the
+  lane and then each new holder. While it waits, it tries the lane every 30
+  seconds and the slots every 2. It says which Mac it uses, and why when it
+  stays here.
+- **One lane:** the host runs one test lane at a time, Screenr's or
+  PodHaven's. On 2026-11-24, a Screenr check beside PodHaven runs didn't show
+  a second lane safe, as home-infra's page records, and
+  jubishop/home-infra#220 measures again. The lane holds the host's
+  scheduled-jobs lock through `lockf -t 0`, so a held lock is a busy lane,
+  and the host's own jobs, such as its Xcode updates and nightly test runs,
+  can't start under a check. A check writes a line naming itself into the
+  lock file, which a check that finds the lane busy prints.
+- **The lane:** the check pushes its commit to a mirror on the host,
+  `~/Library/Caches/screenr/check-ios-lanes/mirror.git`, and runs
+  `bin/_ios_lane_host.py` there over SSH. That checks the commit out in the
+  lane's own worktree, `check-ios-lanes/lane-1`, removing every untracked and
+  ignored file except the build output in `ios/build`, which every checkout
+  keeps between checks. It then runs that checkout's `bin/check-ios` in the
+  host's desktop session under `nice`, as the host's nightly test runs do, so
+  the push relay runs there beside the UI tests. The mirror keeps the newest
+  20 commits pushed to it, and the lane only its latest check's files, so
+  the host's disk use stays bounded.
+- **Results:** the output streams back as the check runs, with the lane's
+  paths shown as this checkout's, and the logs and result bundles come back
+  into this checkout's `ios/build/check`. A pass there is recorded here for
+  the same iOS files and Xcode, so the pre-push hook and `bin/testflight`
+  accept it; the host refuses to run with another Xcode than this Mac's. A
+  failure there fails the check, as one here would.
+- **Falling back:** the check stays here, saying why, when the host is
+  unreachable, has no one logged in at its desktop, as after a restart that
+  FileVault holds at its login window, refuses commands in its desktop
+  session, runs another Xcode, or can't take the commit. It comes back here
+  when the connection fails during its run or the run ends without a result.
+- **Long runs:** SSH keepalives end the client when the host stops
+  answering, and the check writes a heartbeat to the session every 15
+  seconds. When the session's input ends, as when the check stops, or the
+  heartbeat stops for 2 minutes, the host stops its check, and `lockf` then
+  frees the lane.
+- **Tests:** `tests/test_check_ios_second_mac.py` covers the lane and each
+  fallback with a fake `ssh` that runs the host's side on this Mac.
 
 ### iOS release gate
 
@@ -1215,9 +1308,11 @@ between `<!-- analyze-sentry-feedback-findings:start -->` and
 it finds by the `<!-- sentry-feedback:screenr-ios:<numeric-id> -->` marker or
 the feedback link that `bin/sentry-intake` writes, creating one with
 `create-issue` when none exists. It sets the issue's priority from the
-findings, and labels a request for something new, or a report of intended
-behavior, `needs decision`. It changes no code and no Sentry status; the
-closeout resolves the feedback once the issue's work is done. An issue holding
+findings, and puts the owner's choice on a request for something new, or a
+report of intended behavior, under the body's `## Open questions` heading,
+which labels the issue `decision-needed`. It changes no code and no Sentry
+status; the closeout resolves the feedback once the issue's work is done. An
+issue holding
 `<!-- fix-issue-prerequisite: analyze-sentry-feedback screenr-ios:<numeric-id> -->`
 from `github-actions[bot]` makes `fix-issue` run the skill first. The
 findings never quote or closely reword what members write, name anyone,
@@ -1344,7 +1439,9 @@ contact is Sentry's contact email, which the app's
 [feedback form](../ios/README.md#feedback) never sends, so it reads
 `no contact`. A feedback URL, the slug `screenr-ios:<numeric-id>`, or a
 numeric ID skips its picker. When nothing is unresolved, each says so and
-exits.
+exits. With `--list`, each prints its rows and exits, for the analysis skills
+to offer: without colors, `fzf`, or `claude`, with full issue references such
+as `jubishop/screenr#42`, and without the contact.
 
 A tracking state is `#n intake`, `#n analyzed` once the issue holds the
 skill's complete findings block, `#n closed`, or `untracked`. Titles and
@@ -1357,15 +1454,14 @@ Unlike PodHaven's commands, which match tracking issues with their own `jq`,
 these run the skills' [`find_tracking_issues.py`](../.agents/scripts/sentry-cli/README.md#tracking-issues)
 with `--states`. That keeps one implementation of the markers, the Sentry
 links, the findings block, and the rule that trusts only issues the intake's
-`github-actions` bot or the owner opened, so a picker and a skill's own list
-of unresolved items agree. PodHaven's pickers trust any author. The rest,
-from reference parsing to the launch, follows PodHaven's, so fixes can move
-between the two.
+`github-actions` bot or the owner opened, so the pickers, the skills, and the
+intake agree. The rest, from reference parsing to the launch, follows
+PodHaven's, so fixes can move between the two.
 
 `tests/test_snissue.py` and `tests/test_snfeedback.py`, ported from
 PodHaven's, run the commands with fake `sentry`, `gh`, `fzf`, and `claude`:
-reference parsing, listing and matching, the numbered prompt, and the
-launch. The `static` part of `bin/check-application` checks the syntax of
+reference parsing, listing and matching, the list mode, the numbered
+prompt, and the launch. The `static` part of `bin/check-application` checks the syntax of
 every fish script in `bin/` and runs those tests, and CI installs fish for
 them, as [CI dependency sources](#ci-dependency-sources) describes.
 

@@ -232,9 +232,10 @@ test("nested discussions group stored replies, preview direct comments, and keep
       .locator("[data-comment-id]")
       .getByText("Direct draft", { exact: true }),
   ).toBeVisible();
+  // The post closes only its own composer.
+  await expect(direct).toHaveCount(0);
   await expect(nested().getByRole("textbox")).toHaveValue("Draft for parent");
   // Removing a comment must still report errors with its composer closed.
-  await direct.getByRole("button", { name: "Cancel", exact: true }).click();
   await reader.route("**/api/screenr/remove-comment", (route) =>
     route.fulfill({ status: 503, json: { error: "Removal unavailable" } }),
   );
@@ -263,6 +264,7 @@ test("nested discussions group stored replies, preview direct comments, and keep
       .locator("[data-comment-id]")
       .getByText("Draft for parent", { exact: true }),
   ).toBeVisible();
+  await expect(nested()).toHaveCount(0);
   await comment(child)
     .getByRole("button", { name: "Reply", exact: true })
     .click();

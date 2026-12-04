@@ -54,6 +54,7 @@ struct EntryView: View {
       }
       actions
       ReactionPicker(feed: feed, target: ReactionTarget(entry: item.id), summary: item.reactions)
+      WriteFailure(message: feed.titleFailure(for: item))
       WriteFailure(message: feed.failure(for: .entry(item.id)))
       WriteFailure(message: feed.state(of: ReactionTarget(entry: item.id)).failure)
       if !feed.isHidden(item) {
@@ -124,10 +125,11 @@ struct EntryView: View {
     }
   }
 
-  // Delete for the author's comment or post; Want to watch and Recommend on
-  // a friend's entry; reactions unless the spoiler cover or a removal hides
-  // them; sharing the entry's link; and Report for another member's post,
-  // comment, or review.
+  // Delete for the author's comment or post; Recommend, the watch status, and
+  // Rate or review on a full entry's title; reactions unless the spoiler
+  // cover or a removal hides them; Comment unless the cover hides the
+  // discussion; sharing the entry's link; and Report for another member's
+  // post, comment, or review.
   private var actions: some View {
     FlowLayout {
       if feed.canDelete(item, viewer: viewer) {
@@ -137,8 +139,8 @@ struct EntryView: View {
           Label("Delete", systemImage: "trash")
         }
       }
-      if style == .full, let title = item.title, item.ownerId != viewer {
-        TitleActionButtons(feed: feed, item: item, title: title)
+      if style == .full, let header = TitleHeader(item) {
+        TitleActionIcons(feed: feed, item: item, viewer: viewer, header: header)
       }
       if !feed.isHidden(item), !item.isErased {
         ReactionControls(
@@ -146,6 +148,15 @@ struct EntryView: View {
           target: ReactionTarget(entry: item.id),
           summary: item.reactions
         )
+      }
+      if !feed.isHidden(item) {
+        // Opens the composer beneath the discussion.
+        Button {
+          feed.open(.entry(item.id))
+        } label: {
+          Label("Comment", systemImage: "bubble.left")
+        }
+        .labelStyle(.iconOnly)
       }
       ShareButton(destination: item.link(), subject: item.title?.name ?? "A post on Screenr")
         .labelStyle(.iconOnly)
@@ -162,37 +173,44 @@ struct EntryView: View {
   }
 }
 
-// Want to watch and Recommend on a friend's entry. A reader with another
-// status sees it, linked to the title page, instead of Want to watch.
-private struct TitleActionButtons: View {
+// A full entry's title actions, the reader's own entries included, as icons
+// that show the reader's choices for its title: Recommend, the watch status,
+// which opens the title page's status choices, and Rate or review, which
+// opens its review form. They follow the title page's rules, such as asking
+// before a top 10 title's Recommend is withdrawn, and one write runs at a
+// time.
+private struct TitleActionIcons: View {
   let feed: FeedModel
   let item: FeedItem
-  let title: EntryTitle
+  let viewer: String
+  let header: TitleHeader
 
   var body: some View {
-    let saving = feed.titleActions == .saving
-    if let status = item.viewerStatus, status != .wantToWatch, status != .unknown {
-      NavigationLink(value: title.destination) {
-        Label(status.label, systemImage: "checkmark")
-      }
-    } else {
+    Group {
       Button {
-        Task { await feed.toggleWantToWatch(item) }
+        Task { await feed.toggleRecommend(item, viewer: viewer) }
       } label: {
-        Label("Want to watch", systemImage: item.viewerWantToWatch ? "checkmark" : "plus")
+        Label("Recommend", systemImage: header.recommendSymbol)
       }
-      .buttonStyle(.feedAction(chosen: item.viewerWantToWatch))
-      .disabled(saving)
+      .buttonStyle(.feedAction(chosen: header.recommended))
+      // The chevron marks it as a menu of statuses, unlike its neighbors.
+      Button {
+        feed.openStatus(item, viewer: viewer)
+      } label: {
+        HStack(spacing: 6) {
+          Label(header.statusName, systemImage: header.statusSymbol)
+          MenuChevron()
+        }
+      }
+      .buttonStyle(.feedAction(chosen: header.status != nil))
+      Button {
+        feed.openReview(item, viewer: viewer)
+      } label: {
+        Label(header.reviewLabel, systemImage: header.reviewSymbol)
+      }
+      .buttonStyle(.feedAction(chosen: header.review != nil))
     }
-    Button {
-      Task { await feed.toggleRecommend(item) }
-    } label: {
-      Label(
-        item.viewerRecommended ? "Recommended" : "Recommend",
-        systemImage: item.viewerRecommended ? "checkmark" : "plus"
-      )
-    }
-    .buttonStyle(.feedAction(chosen: item.viewerRecommended))
-    .disabled(saving)
+    .labelStyle(.iconOnly)
+    .disabled(feed.titleActions.write == .saving)
   }
 }

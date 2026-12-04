@@ -83,6 +83,10 @@ if args[:2] == ["issue", "events"]:
 if args and args[0] == "api":
     endpoint = args[1]
     if "/attachments/attachment-1/" in endpoint:
+        # FAKE_SENTRY_DOWNLOAD_EXIT fails the attachment's download.
+        if os.environ.get("FAKE_SENTRY_DOWNLOAD_EXIT"):
+            print("synthetic download failure", file=sys.stderr)
+            raise SystemExit(int(os.environ["FAKE_SENTRY_DOWNLOAD_EXIT"]))
         sys.stdout.buffer.write(bytes.fromhex(os.environ["FAKE_SENTRY_RAW_HEX"]))
         raise SystemExit(0)
     if "/attachments/attachment-2/" in endpoint:
@@ -395,6 +399,36 @@ class FeedbackAndAttachmentTests(SentryHelperTests):
         self.assertTrue(attachment_calls)
         for call in attachment_calls:
             self.assertTrue(call[1].startswith("projects/artisanal-software/screenr-ios/events/event-1/"))
+
+    def test_feedback_fetch_downloads_every_attachment(self) -> None:
+        output = self.root / "feedback"
+        result = self.run_helper("fetch_feedback_bundle.sh", "123", "--out", str(output))
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        attachments = output / "attachments"
+        self.assertEqual(sorted(path.name for path in attachments.iterdir()),
+                         ["app.ndjson", "attachment-2-escape.txt"])
+        self.assertEqual((attachments / "app.ndjson").read_bytes(), b' {"message":"one"}\r\n{"message":"two"}\n')
+        self.assertFalse((self.root / "escape.txt").exists())
+        self.assertNotIn("Downloaded", result.stdout)
+
+        output = self.root / "no-attachments"
+        result = self.run_helper("fetch_feedback_bundle.sh", "123", "--out", str(output),
+                                 extra_environment={"FAKE_SENTRY_API_MATCH": "/attachments/",
+                                                    "FAKE_SENTRY_API_MODE": "empty"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Attachments: none", result.stdout)
+        self.assertFalse((output / "attachments").exists())
+
+    def test_feedback_fetch_fails_before_its_summary_when_a_download_fails(self) -> None:
+        output = self.root / "feedback"
+        result = self.run_helper("fetch_feedback_bundle.sh", "123", "--out", str(output),
+                                 extra_environment={"FAKE_SENTRY_DOWNLOAD_EXIT": "1"})
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("synthetic download failure", result.stderr)
+        self.assertNotIn("Message", result.stdout)
+        self.assertTrue((output / "attachments" / ".incomplete").exists())
 
     def test_feedback_summary_quotes_the_members_message_never_sentrys_title(self) -> None:
         for case, environment, expected in (

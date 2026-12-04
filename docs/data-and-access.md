@@ -939,7 +939,9 @@ everything else.
   suspended. To ask about it, email screenr@jubishop.com."}`, which both
   clients show as it is. The web's Google sign-in returns to `/login` with
   `?error=ACCOUNT_SUSPENDED`, and the page shows the same message. A code
-  request answers as for anyone, so it never reveals a suspension. Suspending
+  request answers as for anyone, so it never reveals a suspension, and its
+  code draws on the new addresses'
+  [budget](running-screenr.md#provider-configuration). Suspending
   holds the account's row while it deletes the sessions, and a trigger on
   `session` waits for it and refuses a suspended member's new session, so a
   sign-in already past the hook's check can't keep one.
@@ -1009,8 +1011,8 @@ and `tests/browser/blocked-words.spec.ts` cover both.
   It doesn't repeat the word. Both clients show the server's message beneath
   the form, as for any refused write, and keep what the member typed; the
   iPhone app's `ScreenrUITests` cover it with the
-  `actions/discussion-post/blocked-word` and `actions/profile/blocked-word`
-  fixtures.
+  `actions/discussion-post/blocked-word`, `actions/comment/blocked-word`,
+  and `actions/profile/blocked-word` fixtures.
 
 ## Account deletion
 

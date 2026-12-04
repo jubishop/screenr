@@ -146,10 +146,6 @@ extension FeedItem {
     guard let titleId else { return .feed(item: id, reply: reply) }
     return .title(id: titleId, item: id, reply: reply)
   }
-
-  // Whether the viewer's Recommend of this entry's title holds a top 10 rank,
-  // so withdrawing it asks first.
-  public var isRankedByViewer: Bool { viewerRecommended && viewerTopTenRank != nil }
 }
 
 // What an entry's body and author line show from it, or from its card's
