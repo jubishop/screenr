@@ -38,6 +38,7 @@ const { readNotification } = await import("../../src/server/notifications");
 const { releaseCalendar } = await import("../../src/server/title-release");
 const { seedDemoCircle } = await import("../../src/server/demo-circle");
 const { createAuth, reviewerEmail } = await import("../../src/server/auth");
+const { agreeToTerms } = await import("../../src/server/terms");
 import type { StoredRelease } from "../../src/server/title-release";
 
 // Release status is derived on the fixtures' own date, so it never drifts.
@@ -746,7 +747,8 @@ async function labelRecords(placeholders: Placeholders) {
 
 // Seeds the demo circle for Apple's review into the world, as the App Store
 // screenshots' fixtures read it: every demo account keeps its username as its
-// placeholder, and the reviewer signs in.
+// placeholder, and the reviewer signs in and agrees to the terms, as App
+// Review does at its first sign-in (docs/data-and-access.md#terms-agreement).
 export async function seedDemo(world: World) {
   for (const title of demoTitles) await storeTitle(title);
   await seedDemoCircle(tick);
@@ -758,6 +760,7 @@ export async function seedDemo(world: World) {
   await labelRecords(world.placeholders);
   const reviewer = rows.find(({ username }) => username === "demo_reviewer");
   world.users.demo_reviewer = reviewer!.user_id;
+  await agreeToTerms(reviewer!.user_id);
   world.tokens.demo_reviewer = await reviewerBearer();
 }
 
