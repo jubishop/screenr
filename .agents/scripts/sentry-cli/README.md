@@ -109,11 +109,12 @@ content by design, but their user and request IDs stay out of GitHub.
 `summarize_metrickit_diagnostic.py` reads a downloaded
 `MXDiagnosticPayload.json`, the raw diagnostic that a MetricKit event
 attaches ([MetricKit diagnostics](../../skills/analyze-sentry-issue/references/metrickit-diagnostics.md)).
-sentry-cocoa 9.32.0 attaches one diagnostic's `jsonRepresentation()`, with
-its `callStackTree` in Apple's `MXCallStackTree` format; the helper also reads
-a whole `MXDiagnosticPayload`, whose lists, such as `hangDiagnostics`, each
-hold diagnostics, and prints each one. It names a lone diagnostic's kind from
-its metadata's measurement, such as `hangDuration`, without printing it.
+sentry-cocoa 9.32.0 through 9.36.0 attach one diagnostic's
+`jsonRepresentation()`, with its `callStackTree` in Apple's `MXCallStackTree`
+format; the helper also reads a whole `MXDiagnosticPayload`, whose lists, such
+as `hangDiagnostics`, each hold diagnostics, and prints each one. It names a
+lone diagnostic's kind from its metadata's measurement, such as
+`hangDuration`, without printing it.
 
 Each call stack is one thread, numbered as in the event's threads, when
 `callStackPerThread` is true, and all threads together otherwise.

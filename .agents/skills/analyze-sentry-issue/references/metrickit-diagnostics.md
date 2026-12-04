@@ -13,7 +13,7 @@ Every build that contains the change from
 [#631](https://github.com/jubishop/screenr/issues/631), as
 [builds and known fixes](screenr-correlation.md#builds-and-known-fixes)
 tests, also attaches iOS's raw diagnostic, `MXDiagnosticPayload.json` in
-sentry-cocoa 9.32.0, with the whole tree. Download it as
+sentry-cocoa 9.32.0 through 9.36.0, with the whole tree. Download it as
 [attachments](screenr-correlation.md#attachments) says and summarize it:
 
 ```bash
