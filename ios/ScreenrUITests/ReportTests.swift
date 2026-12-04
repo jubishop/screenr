@@ -94,6 +94,9 @@ final class ReportTests: XCTestCase {
     let replyReports = app.buttons.matching(identifier: "Report").allElementsBoundByIndex
     XCTAssertTrue(replyReports.contains(where: \.isHittable))
     try app.performShellAudit()
+    // The audit's Dynamic Type check changes the text size, which restacks
+    // entries and can scroll the review away.
+    app.scrollTo(review.buttons["Report review"])
     review.buttons["Report review"].tap()
     let form = app.navigationBars["Report this review"]
     XCTAssertTrue(form.waitForExistence(timeout: 10))

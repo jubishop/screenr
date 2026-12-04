@@ -532,8 +532,12 @@ extension XCUIApplication {
   // edge, as `performShellAudit` does. A failure on an element in view still
   // fails, once `performSettledAudit` has audited the settled screen again.
   @MainActor
-  func performSettingsAudit() throws {
-    try performSettledAudit(for: .screenr.subtracting([.dynamicType, .textClipped])) {
+  func performSettingsAudit(file: StaticString = #fileID, line: UInt = #line) throws {
+    try performSettledAudit(
+      for: .screenr.subtracting([.dynamicType, .textClipped]),
+      file: file,
+      line: line
+    ) {
       let screen = windows.firstMatch.frame
       let covers = glassCovers()
       return { issue in

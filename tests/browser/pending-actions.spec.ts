@@ -174,14 +174,16 @@ test("feed entry and title actions keep keyboard focus while their writes are pe
   }
 });
 
-test("posting a comment or reply keeps keyboard focus on Post while pending and after the draft clears", async ({
+test("posting a comment or reply keeps keyboard focus on Post while pending, then closes the form and returns focus to the action that opened it", async ({
   member,
 }) => {
   const page = await member("pendingposter");
   await page.goto("/titles/movie/987654");
-  await page
-    .getByRole("button", { name: "Start a conversation", exact: true })
-    .click();
+  const start = page.getByRole("button", {
+    name: "Start a conversation",
+    exact: true,
+  });
+  await start.click();
   const composer = page.getByRole("form", { name: "New title comment" });
   await composer.getByRole("textbox").fill("A pending title comment");
   let pending = await pressWhilePending(
@@ -194,17 +196,13 @@ test("posting a comment or reply keeps keyboard focus on Post while pending and 
     .locator("[data-item-id]")
     .filter({ hasText: "A pending title comment" });
   await expect(entry).toBeVisible();
-  await expect(composer.getByRole("textbox")).toHaveValue("");
-  await expect(pending.pressed).toHaveText("Post comment");
-  await expect(pending.pressed).toBeFocused();
-  // An empty draft leaves Post focusable but unavailable.
-  await expect(pending.pressed).toHaveAttribute("aria-disabled", "true");
-  await page.keyboard.press("Enter");
-  await expect(pending.pressed).toBeFocused();
+  await expect(composer).toHaveCount(0);
+  await expect(start).toBeFocused();
   expect(pending.requests()).toBe(1);
 
   await page.setViewportSize({ width: 1366, height: 844 });
-  await entry.getByRole("button", { name: "Comment", exact: true }).click();
+  const comment = entry.getByRole("button", { name: "Comment", exact: true });
+  await comment.click();
   const reply = entry.getByRole("form", { name: "Reply to feed item" });
   await reply.getByRole("textbox").fill("A pending reply");
   pending = await pressWhilePending(
@@ -215,11 +213,37 @@ test("posting a comment or reply keeps keyboard focus on Post while pending and 
   );
   // A text match alone would also find the draft that stays in the composer
   // until the save finishes.
+  const posted = entry
+    .locator("[data-comment-id]")
+    .filter({ hasText: "A pending reply" });
+  await expect(posted).toBeVisible();
+  await expect(reply).toHaveCount(0);
+  await expect(comment).toBeFocused();
+  expect(pending.requests()).toBe(1);
+
+  const replyAction = posted.getByRole("button", {
+    name: "Reply",
+    exact: true,
+  });
+  await replyAction.click();
+  const nested = entry.getByRole("form", { name: /^Replying to @/ });
+  const nestedPost = nested.getByRole("button", {
+    name: /^(Post reply|Posting…)$/,
+  });
+  // An empty draft leaves Post focusable but unavailable.
+  await nestedPost.focus();
+  await expect(nestedPost).toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("Enter");
+  await expect(nestedPost).toBeFocused();
+  await nested.getByRole("textbox").fill("A pending nested reply");
+  pending = await pressWhilePending(page, nestedPost, "comment");
   await expect(
-    entry.locator("[data-comment-id]").filter({ hasText: "A pending reply" }),
+    entry
+      .locator("[data-comment-id]")
+      .filter({ hasText: "A pending nested reply" }),
   ).toBeVisible();
-  await expect(reply.getByRole("textbox")).toHaveValue("");
-  await expect(pending.pressed).toBeFocused();
+  await expect(nested).toHaveCount(0);
+  await expect(replyAction).toBeFocused();
   expect(pending.requests()).toBe(1);
 });
 

@@ -4,6 +4,17 @@ import { ActionButton } from "./action-button";
 
 export type CommentDraft = { body: string; spoiler: boolean };
 
+// Closes the composer `id` with `close`, for Cancel or a successful post.
+// Focus returns to the action that opened it, `opener`, unless the reader has
+// since moved focus elsewhere, such as into another form.
+export function closeComposer(id: string, opener: string, close: () => void) {
+  const form = document.getElementById(`${id}-form`);
+  const active = document.activeElement;
+  close();
+  if (form && (!active || active === document.body || form.contains(active)))
+    document.getElementById(opener)?.focus();
+}
+
 export function CommentComposer({
   id,
   inputRef,
@@ -77,7 +88,9 @@ export function CommentComposer({
           >
             Cancel
           </button>
-          {/* Post stays focusable while posting and once the draft clears. */}
+          {/* Post stays focusable while posting and while the draft is
+              empty. A successful post closes the form, and focus returns to
+              the action that opened it. */}
           <ActionButton
             className="primary"
             disabled={!interactive}

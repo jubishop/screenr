@@ -63,7 +63,9 @@ test("members start conversations without a title from Your circle, and friends 
   await owner.screenshot({ path: ".cache/post-composer-320.png" });
   await noOverflow(owner, 390);
   await composer.getByRole("button", { name: "Post", exact: true }).click();
-  await expect(field).toHaveValue("");
+  // A post closes its composer and returns focus to the action that opened it.
+  await expect(composer).toHaveCount(0);
+  await expect(start).toBeFocused();
   const entry = owner
     .locator("[data-item-id]")
     .filter({ hasText: "Any good comedies for tonight?" });

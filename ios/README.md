@@ -70,7 +70,12 @@ bin/check-ios --test-timeout <minutes>
 ```
 
 `bin/check-ios` fails on any failed or skipped test and on any warning, from
-the compiler, linker, or tools. It resolves the app's packages into the
+the compiler, linker, or tools, with one exception. When every failed test
+failed only because its test runner ended from `SIGTERM` or `SIGKILL`, as
+when something shuts down its Simulator, the check runs those tests once
+more, and passes, saying so, if they pass; see
+[stopped test runners](../docs/development-workflow.md#ios-checks-before-a-push).
+It resolves the app's packages into the
 [shared package cache](#package-cache), then runs:
 
 1. ScreenrKit's tests on the Mac with `swift test`.
@@ -88,7 +93,9 @@ the compiler, linker, or tools. It resolves the app's packages into the
    Post button of a push's reply field in `PushTests`; see
    [run one test](#run-one-test) for a Simulator of your own. Meanwhile
    it delivers the pushes the UI tests ask for; see
-   [push tests](#push-tests).
+   [push tests](#push-tests). `AppStoreScreenshotTests` writes the
+   [App Store listing's screenshots](../docs/running-screenr.md#app-store-listing)
+   to `ios/build/check/screenshots/`, which `SCREENR_SCREENSHOTS` names.
 
 Without `--simulator`, it creates a Simulator on the newest iOS runtime and
 deletes it afterward, so several checkouts can check at once. With
@@ -128,11 +135,15 @@ The check fails fast and never hangs:
 - **Diagnostics:** the test run passes `-collect-test-diagnostics never`.
   Collecting a sysdiagnose after a failed UI test took about 10 minutes and
   sometimes never finished.
-- **Timeouts:** the Simulator tests stop and fail after 60 minutes, or after
-  `--test-timeout <minutes>`, the ScreenrKit tests and the Release build
-  after 30 minutes each, the Simulator boot after 10, and the package
+- **Timeouts:** the Simulator tests stop and fail once they print nothing
+  for 10 minutes, as a stuck run does, or after 120 minutes in all, or
+  `--test-timeout <minutes>`. The ScreenrKit tests and the Release build
+  stop after 30 minutes each, the Simulator boot after 10, and the package
   resolution after 15. The failure names the step and shows the end of its
-  log. Simulator tools can hang under heavy load, so each tool call, such as
+  log. A passing check says how near its Simulator tests came to both
+  limits, and warns past two-thirds of either; see
+  [time limits](../docs/development-workflow.md#ios-checks-before-a-push).
+  Simulator tools can hang under heavy load, so each tool call, such as
   `xcrun simctl create` or `xcrun xcresulttool get`, stops after 5 minutes
   and fails the check with its command. A push that `xcrun simctl push` has
   not sent within 20 seconds fails the test that asked for it.
@@ -606,7 +617,7 @@ uses it when launched with these arguments; Release builds ignore them:
 | Argument | Value |
 | --- | --- |
 | `-ScreenrFixtures` | The fixtures directory. |
-| `-ScreenrFixtureViewer` | The member whose fixtures answer first: `alice` (default), or `nora` for empty screens. |
+| `-ScreenrFixtureViewer` | The member whose fixtures answer first: `alice` (default), `nora` for empty screens, or `demo_reviewer` for the demo circle's `demo` screens. |
 | `-ScreenrFixtureSession` | `signedIn` (default), `signedOut`, or `expired`: a saved session that gets `errors/signed-out` until the next sign-in. |
 | `-ScreenrFixtureProfile` | `complete` (default), or `pending` for a viewer without a profile, such as `pat`: every action but those `rules/before-profile` lists, such as setup, gets `errors/incomplete-profile`, as on the server, until a setup request succeeds. |
 | `-ScreenrFixtureTerms` | `agreed` (default), or `pending` for a viewer who hasn't agreed to the current [terms](../docs/data-and-access.md#terms-agreement): every action but those `rules/before-terms` lists gets `errors/terms-required`, before the missing profile, as on the server, until an `agree-terms` request succeeds. |
@@ -968,7 +979,14 @@ marks the visit for `ShellTests`.
    On a title page scrolled by hand, a contrast check right after the
    clipped-text check's scroll never finished, at any load, and the
    Simulator's `testmanagerd` kept using several cores until the Simulator
-   shut down.
+   shut down. Each check runs as an activity of its own, so the test log
+   times it, and a check that cannot finish fails as an `AuditFailure` that
+   names the check and the test line that asked for the audit, with what
+   failed a settled audit's first attempt. On Find, whether the contrast
+   check finished depended on the layout, not the load: it never finished
+   whenever a swipe left a long list at one place, and finished in under a
+   second elsewhere, so audit a long list where every run stops the same way,
+   such as its end, as `FindTests` does.
    `performShellAudit()` passes over
    what the audit cannot measure in a scrolling screen, as
    [Conversations](#conversations) describes. While a list row or control
@@ -1552,7 +1570,7 @@ ScreenContent(model: model) { screen in
 | `FeedList` | `Screenr/Conversation/` | The scrolling feed beneath a header: entries in visible-activity order, New activity, the permalink's scroll and highlight, "This activity is unavailable.", and the empty message. Its screen attaches the feed's prompts, `feedPrompts(_:)`, outside `ScreenContent`: the confirmation dialog, and the title actions' sheets and top 10 confirmation. `style: .compact` drops the poster, title, and title actions for title pages. Changing `headerRequests` scrolls back to the header, such as when Start a conversation opens. Its `ScrollPosition` keeps the reader's place; see Reading place below. It shows a composer that takes focus whole above the keyboard; see Composers and the keyboard below. |
 | `ComposerReveal` | ScreenrKit `Conversation/` | What the feed scrolls into view as a composer takes focus or the keyboard rises: the whole composer when it fits above the keyboard, its text field when only that fits, or nothing when even the field is taller, so the system's own scroll keeps the caret in view. |
 | `FeedAnchor` | ScreenrKit `Conversation/` | What the feed's scroll position names just before New activity shows: what it already names, the first entry before the reader scrolls, or nothing beneath a header that fills the screen. |
-| `EntryView`, `ThreadView`, `CommentView` | `Screenr/Conversation/` | An entry, its discussion, and one comment, following the web's `feed.tsx` and `thread.tsx`. A full entry's title actions, Recommend, Watch status, and Rate or review, are [icons](../docs/interface-design.md#icon-actions-on-feed-entries--2026-11-09), as are React, Comment, Reply, Share, and Report; each keeps its action's name as its accessibility label. Each entry and comment carries the accessibility identifier `entry-<id>` or `comment-<id>`. |
+| `EntryView`, `ThreadView`, `CommentView` | `Screenr/Conversation/` | An entry, its discussion, and one comment, following the web's `feed.tsx` and `thread.tsx`. A full entry's title actions, Recommend, Watch status, and Rate or review, are [icons](../docs/interface-design.md#icon-actions-on-feed-entries--2026-11-09), as are React, Comment, Reply, Share, and Report; each keeps its action's name as its accessibility label. At accessibility sizes an entry's poster moves above its byline and title, and the author's photo above their name and action. Each entry and comment carries the accessibility identifier `entry-<id>` or `comment-<id>`. |
 | `CommentComposer`, `DiscussionComposer`, `StartConversationComposer` | `Screenr/Conversation/` | The one composer form, bound to a reply or comment target, or to a `ConversationStarter` with Season and Episode pickers on a TV title. Its field takes focus as it opens, and not again when its screen reappears; see the [keyboard deadlock](#toolchain-notes). In a `FeedList`, it reports its focus, changes to its text and post state while focused, its IDs, and its heights through `\.composerFocus`. |
 | `ReactionControls`, `ReactionPicker`, `FeedActionStyle`, `WriteFailure` | `Screenr/Conversation/` | Reaction counts and React, which opens the seven reactions beneath its line, as on the web (a SwiftUI `Menu` label does not follow Dynamic Type); the compact actions with 44-point hit areas; and a failed write's message beneath its control. |
 | `Avatar`, `PosterImage`, `FlowLayout`, `.muted`, `.danger`, `.onAccent` | `Screenr/Shared/` | A member's photo, decoded at the avatar's size, or initial on the web's colors; a TMDB poster, or the title's initial only while no poster shows, so an audit never measures an initial beneath a poster; a row that wraps; and text colors that keep 4.5:1 contrast, which the system's secondary label and red miss at small sizes, and the system's white misses on the dark theme's lime accent. |
@@ -1620,8 +1638,9 @@ ScreenContent(model: model) { screen in
   against `screen/feed/newest-page` and `screen/feed/older-page`.
 - **Writes:** after a write, `FeedModel` calls `refresh`, which reads again
   even while a poll is in flight, since that poll may have started before the
-  write. Composers stay open with an empty draft after posting; Cancel keeps
-  the draft.
+  write. A post clears its draft and closes its composer, unless the member
+  changed the draft while it saved, which keeps the newer text with the
+  composer open; Cancel keeps the draft.
 - **Permalinks:** `FeedList` scrolls to the target entry, or to its reply
   once the reply shows, which can follow revealing a spoiler entry. The
   reply's discussion shows in full with its group open, and the target is
@@ -2284,9 +2303,10 @@ Sentry organization `artisanal-software`, under these
   diagnostics, Sentry logs at warning and above, and user feedback from the
   [feedback form](#feedback). Traces cover app launch and API calls, for one
   launch in five.
-- **MetricKit attachment:** each MetricKit event also attaches iOS's raw
-  diagnostic as JSON, `MXDiagnosticPayload.json` in sentry-cocoa 9.32.0,
-  through `enableMetricKitRawPayload`. Sentry keeps 250 frames of the call
+- **MetricKit attachment:** through `enableMetricKitRawPayload`, each
+  MetricKit event also attaches iOS's raw diagnostic as JSON, named
+  `DiagnosticReport.json` on iOS 27 from sentry-cocoa 9.33.0 on, and
+  `MXDiagnosticPayload.json` in 9.32.0. Sentry keeps 250 frames of the call
   tree that sentry-cocoa flattens into the event's stack trace, and a hang's
   tree can run to thousands
   ([#631](https://github.com/jubishop/screenr/issues/631)); the attachment

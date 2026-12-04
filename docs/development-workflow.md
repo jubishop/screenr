@@ -299,13 +299,39 @@ changes, so the push finds that pass. Never bypass the hook with
   the iOS files alone, or a push right after `bin/check-ios` or
   `bin/check --full` goes ahead. `bin/check-ios --reuse` skips itself the
   same way. Delete the directory to forget every pass.
-- **Duration:** a full `bin/check-ios` took 16 minutes on the user's Mac on
-  2026-10-14, while other checkouts ran checks, and most of it was the
-  Simulator tests. Auditing one check at a time made it about 31 minutes on
-  2026-11-01, 30 of them the Simulator tests. A reused pass takes under a
-  second. A failed UI test reports at once, and a stuck test run stops after
-  60 minutes; see the
+- **Duration:** most of a full `bin/check-ios` is the Simulator tests, which
+  run the UI tests one at a time, at about 25 seconds each. On 2026-12-03
+  they took 51 minutes for 122 UI tests on the second Mac, and 49 and 56 for
+  124 on the user's Mac. They took 30 minutes for 87 UI tests on 2026-11-01,
+  once audits ran one check at a time, and 13 on 2026-10-14. The 35 to 37
+  tests added since 2026-11-01 took 17 to 19 minutes, and the 87 older ones
+  about 5 minutes more than before
+  ([#715](https://github.com/jubishop/screenr/issues/715)). Running them on
+  parallel Simulator clones is under evaluation
+  ([#716](https://github.com/jubishop/screenr/issues/716)). A reused pass
+  takes under a second.
+- **Time limits:** a failed UI test reports at once. A stuck test run goes
+  quiet, so the Simulator tests stop after 10 minutes without output; in a
+  passing run on 2026-12-03 the longest silence was 0.1 minutes, and the
+  slowest UI test took 88 seconds. They also stop after 120 minutes, a
+  backstop with room for the suite to grow. A passing check prints how near
+  its Simulator tests came to both limits, and past two-thirds of either
+  warns to cut the run time or raise the limit from measured runs; see the
   [iPhone app guide](../ios/README.md#checks).
+- **Stopped test runners:** a test whose only failure is "Test crashed with
+  signal term." or "signal kill." ended because its test runner got
+  `SIGTERM` or `SIGKILL`, which come from outside the test. When every failed
+  test is such a test, the check runs them once more on the same Simulator,
+  names them, and passes if they pass; a failure in that rerun fails it. On
+  2026-12-03, two checks failed this way within a second of each other.
+  Quitting Device Hub, Xcode's Simulator app, from the Dock, with its "Stop
+  simulators on quit" setting on, as by default, shut down every booted
+  Simulator, both checks' included, and launchd stopped their processes with
+  `SIGTERM`. xcodebuild noticed about 2.4 minutes later, at a load average
+  near 78, booted each Simulator again, and ran the remaining tests, which
+  passed. Load caused neither failure; shutting down a check's Simulator
+  during a UI test reproduced it
+  ([#714](https://github.com/jubishop/screenr/issues/714)).
 - **One run per checkout:** a second `bin/check-ios` run in the same
   checkout waits for the first, since it would replace the first's
   `ios/build/check/` and build output. On 2026-11-10, `bin/check --full`

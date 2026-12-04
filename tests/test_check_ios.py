@@ -58,10 +58,16 @@ def build_into(option):
     (output / 'built').touch()
     extract(output)
 def hang(step):
-    # Never return, as Simulator tools can under heavy load, and report the process ID.
+    # Start as slowly as FAKE_DELAY_<step> seconds, as on a loaded Mac. Then
+    # never return, as Simulator tools can under heavy load, and report the
+    # process ID.
+    import time
+    time.sleep(float(os.environ.get('FAKE_DELAY_' + step, '0')))
     if os.environ.get('FAKE_HANG_' + step):
-        import time
-        Path(os.environ['FAKE_HANG_' + step]).write_text(str(os.getpid()))
+        pid = Path(os.environ['FAKE_HANG_' + step])
+        written = pid.with_name(pid.name + '.tmp')
+        written.write_text(str(os.getpid()))
+        written.rename(pid)
         time.sleep(600)
 def hold(step):
     # Run, as a long step does, until the test makes the file FAKE_HOLD_<step>
@@ -101,13 +107,14 @@ if '-resolvePackageDependencies' in sys.argv:
     build_into('-clonedSourcePackagesDirPath')
     finish('RESOLVE')
 build_into('-derivedDataPath')
-step = sys.argv[-1].upper()
+# BUILD, TEST, or TEST_WITHOUT_BUILDING.
+step = sys.argv[-1].upper().replace('-', '_')
 bundle = Path(sys.argv[sys.argv.index('-resultBundlePath') + 1])
 bundle.mkdir(parents=True)
 (bundle / 'build.json').write_text(os.environ.get('FAKE_BUILD_RESULTS_' + step, json.dumps(
     {'errorCount': 0, 'warningCount': 0, 'analyzerWarningCount': 0})))
-(bundle / 'summary.json').write_text(os.environ.get('FAKE_TEST_SUMMARY', json.dumps(
-    {'result': 'Passed', 'passedTests': 6, 'failedTests': 0, 'skippedTests': 0})))
+(bundle / 'summary.json').write_text(os.environ.get('FAKE_TEST_SUMMARY_' + step, os.environ.get(
+    'FAKE_TEST_SUMMARY', json.dumps({'result': 'Passed', 'passedTests': 6, 'failedTests': 0, 'skippedTests': 0}))))
 if step == 'TEST' and os.environ.get('FAKE_PUSH'):
     # Ask for a push as a UI test does, wait until the check delivers it or
     # gives up, and fail with the check's reason, as PushRelay.swift does.
@@ -133,6 +140,11 @@ if step == 'TEST' and os.environ.get('FAKE_PUSH'):
         print('PushTests.swift:70: error: -[PushTests testAcceptsAFriendRequestFromItsPush] : failed: '
               'xcrun simctl push failed: ' + text)
         sys.exit(65)
+if step == 'TEST' and os.environ.get('FAKE_SCREENSHOT'):
+    # Take a screenshot as AppStoreScreenshotTests does, where the check says.
+    shots = Path(os.environ['TEST_RUNNER_SCREENR_SCREENSHOTS'])
+    shots.mkdir(parents=True, exist_ok=True)
+    (shots / '1-feed.png').write_text(os.environ['FAKE_SCREENSHOT'])
 hold(step)
 hang_with_child(step)
 finish(step)
@@ -249,31 +261,84 @@ if Path(sys.argv[0]).name == 'check-ios':
         setattr(os, name, pausing(getattr(os, name)))
 """
 # The check loads this sitecustomize when PYTHONPATH names its folder. It holds
-# the clock of each of the check's step time limits until the hung fake step
-# writes its process IDs, which it does only after it prints that it started.
-# However slowly a loaded Mac starts the fakes, that line reaches the step's log
-# before the limit stops the step, and a step that ends first is never stopped.
-# The hold ends after HOLD_CLOCK_SECONDS, so a fake that never starts is still
-# stopped within the test's own bound.
-HOLD_CLOCK = """import os, sys, threading, time
+# the clock of each of the check's time limits until the hung fake writes its
+# process IDs, which a hung step does only after it prints that it started. A
+# step's limit waits for the file to exist. A tool call's or push's limit, the
+# timeout of subprocess.run, waits for the file to name that call's own
+# process, while the call's output is still read. However slowly a loaded Mac
+# starts the fakes, the step's line reaches its log before the limit stops it,
+# the hung tool writes its process ID before the limit stops it, and a step or
+# call that ends first is never stopped. The hold ends after
+# HOLD_CLOCK_SECONDS, so a fake that never starts is still stopped within the
+# test's own bound.
+HOLD_CLOCK = """import os, subprocess, sys, threading, time
 from pathlib import Path
 if Path(sys.argv[0]).name == 'check-ios':
     started = Path(os.environ['HOLD_CLOCK_UNTIL'])
+    hold = float(os.environ['HOLD_CLOCK_SECONDS'])
     class HeldTimer(threading.Timer):
         def run(self):
-            end = time.monotonic() + float(os.environ['HOLD_CLOCK_SECONDS'])
+            end = time.monotonic() + hold
             while not (started.exists() or self.finished.is_set()) and time.monotonic() < end:
                 self.finished.wait(0.05)
             super().run()
     threading.Timer = HeldTimer
+    def hung(process):
+        try:
+            return str(process.pid) in started.read_text().split()
+        except FileNotFoundError:
+            return False
+    communicate = subprocess.Popen.communicate
+    def held_communicate(self, input=None, timeout=None):
+        # Read the output in short slices, which Popen allows, until the call
+        # ends or its fake reports itself hung; only then start its timeout.
+        end = time.monotonic() + hold
+        while timeout is not None and not hung(self) and time.monotonic() < end:
+            try:
+                return communicate(self, input, 0.05)
+            except subprocess.TimeoutExpired:
+                pass
+        return communicate(self, input, timeout)
+    subprocess.Popen.communicate = held_communicate
 """
 # What a check prints when another run in its checkout holds it, and once it is free.
 WAITING_FOR_CHECKOUT = ("Waiting for the other bin/check-ios run in this checkout to finish, since both would "
                         "use ios/build.\n")
 CHECKOUT_FREE = r"^The other bin/check-ios run in this checkout ended after a wait of \d+\.\d minutes\.$"
-# How long the hung step tests hold each fake step under their 0.01-minute
-# limit before it starts, as a loaded Mac can: longer than that limit.
+# How long the hung step, tool, and push tests hold each hung fake before it
+# starts, as a loaded Mac can: longer than their limits of 0.01 minutes for a
+# step and half a second for a tool call or push.
 SLOW_START = "1"
+# A UI test and a Swift Testing test whose runners something outside them
+# stopped, as a Simulator's shutdown does, as xcresulttool summarizes them.
+# Their -only-testing names come from their URLs, which leave out an XCTest
+# method's parentheses and keep a Swift Testing function's.
+STOPPED_TESTS = [
+    {"testName": "testKeepsTheFormWithTheServersReason()", "targetName": "ScreenrUITests",
+     "failureText": "Test crashed with signal term.",
+     "testIdentifierString": "ReportTests/testKeepsTheFormWithTheServersReason()",
+     "testIdentifierURL": "test://com.apple.xcode/Screenr/ScreenrUITests/ReportTests/"
+                          "testKeepsTheFormWithTheServersReason"},
+    {"testName": "readsTheAppsSettings(_:)", "targetName": "ScreenrAppTests",
+     "failureText": "Test crashed with signal kill.",
+     "testIdentifierString": "EmbeddedExtensionTests/readsTheAppsSettings(_:)",
+     "testIdentifierURL": "test://com.apple.xcode/Screenr/ScreenrAppTests/EmbeddedExtensionTests/"
+                          "readsTheAppsSettings(_:)"}]
+STOPPED_NAMES = ["ScreenrUITests/ReportTests/testKeepsTheFormWithTheServersReason",
+                 "ScreenrAppTests/EmbeddedExtensionTests/readsTheAppsSettings(_:)"]
+ASSERTION = {"testName": "testRendersEveryFindFixture()", "targetName": "ScreenrUITests",
+             "failureText": "XCTAssertTrue failed",
+             "testIdentifierString": "FindTests/testRendersEveryFindFixture()",
+             "testIdentifierURL": "test://com.apple.xcode/Screenr/ScreenrUITests/FindTests/testRendersEveryFindFixture"}
+
+
+def failed_summary(failures, failed=None):
+    """Return the summary of a test run with these failures, one test each unless failed says how many."""
+    tests = {failure["testIdentifierURL"] for failure in failures}
+    return json.dumps({"result": "Failed", "passedTests": 5, "failedTests": len(tests) if failed is None else failed,
+                       "skippedTests": 0, "testFailures": failures})
+
+
 PINS = """{
   "pins" : [
     {
@@ -333,19 +398,24 @@ class CheckIOSFixture(unittest.TestCase):
         return subprocess.run([str(self.repo / "bin/check-ios"), *args], cwd=self.repo, env=self.env | extra,
                               text=True, capture_output=True, timeout=HANG_SECONDS)
 
+    def customizing(self, code):
+        """Return the environment that loads this code into the check, with what the test loaded before it."""
+        site = self.events.parent / "site"
+        site.mkdir(exist_ok=True)
+        module = site / "sitecustomize.py"
+        loaded = module.read_text() if module.exists() else ""
+        if code not in loaded:
+            module.write_text(loaded + code)
+        return {"PYTHONPATH": str(site)}
+
     def pausing_the_relay(self):
         """Return the environment that holds the check's push relay after each change it makes to the folder."""
-        site = self.events.parent / "site"
-        site.mkdir()
-        (site / "sitecustomize.py").write_text(PAUSE_RELAY)
-        return {"PYTHONPATH": str(site), "PAUSE_PUSH_RELAY": str(self.repo / "ios/build/check/push-relay")}
+        return self.customizing(PAUSE_RELAY) | {"PAUSE_PUSH_RELAY": str(self.repo / "ios/build/check/push-relay")}
 
     def holding_the_clock(self, pids):
-        """Return the environment that starts the check's step time limits once the hung fake step writes pids."""
-        site = self.events.parent / "clock-site"
-        site.mkdir(exist_ok=True)
-        (site / "sitecustomize.py").write_text(HOLD_CLOCK)
-        return {"PYTHONPATH": str(site), "HOLD_CLOCK_UNTIL": str(pids), "HOLD_CLOCK_SECONDS": str(HANG_SECONDS / 2)}
+        """Return the environment that starts the check's time limits once the hung fake writes pids."""
+        return self.customizing(HOLD_CLOCK) | {"HOLD_CLOCK_UNTIL": str(pids),
+                                               "HOLD_CLOCK_SECONDS": str(HANG_SECONDS / 2)}
 
     def recorded(self):
         events = [json.loads(line) for line in self.events.read_text().splitlines()] if self.events.exists() else []
@@ -454,6 +524,15 @@ class CheckIOSTests(CheckIOSFixture):
         self.assertEqual(events[7:], [["xcrun", "simctl", "shutdown", "NEW-UDID"],
                                       ["xcrun", "simctl", "delete", "NEW-UDID"]])
 
+    def test_keeps_the_app_store_screenshots_the_ui_tests_take_until_its_next_run(self):
+        result = self.check(FAKE_SCREENSHOT="feed")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        shots = self.repo / "ios/build/check/screenshots"
+        self.assertEqual((shots / "1-feed.png").read_text(), "feed")
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(shots.exists())
+
     def test_delivers_the_pushes_ui_tests_ask_for_to_its_simulator(self):
         payload = json.dumps({"aps": {"alert": {"body": "New activity on Screenr"}}, "notificationId": "14"})
         result = self.check(FAKE_PUSH=payload, **self.pausing_the_relay())
@@ -475,7 +554,8 @@ class CheckIOSTests(CheckIOSFixture):
         pid = self.events.parent / "push.pid"
         started = time.monotonic()
         result = self.check(FAKE_PUSH=json.dumps({"aps": {"badge": 3}}), FAKE_HANG_PUSH=str(pid),
-                            SCREENR_CHECK_IOS_PUSH_TIMEOUT="0.5", **self.pausing_the_relay())
+                            FAKE_DELAY_PUSH=SLOW_START, SCREENR_CHECK_IOS_PUSH_TIMEOUT="0.5",
+                            **self.pausing_the_relay() | self.holding_the_clock(pid))
         self.assertLess(time.monotonic() - started, 30)
         self.assertNotEqual(result.returncode, 0)
         # The test that asked for the push failed with the check's reason for
@@ -570,6 +650,67 @@ class CheckIOSTests(CheckIOSFixture):
                 self.assertIn("Simulator tests: " + message, result.stderr)
                 self.assertEqual(self.steps()[-1], "simctl delete")
 
+    def reruns(self):
+        return [event for event in self.recorded() if event[-1] == "test-without-building"]
+
+    def test_reruns_once_the_tests_that_failed_only_because_something_stopped_their_runner(self):
+        # On 2026-12-03, quitting Device Hub shut down two checks' Simulators,
+        # and each check failed on the one test its Simulator was running.
+        result = self.check(FAKE_TEST_SUMMARY_TEST=failed_summary(STOPPED_TESTS), FAKE_STATUS_TEST="65")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        build = str(self.repo / "ios/build")
+        test_run = next(event for event in self.recorded() if event[-1] == "test")
+        options = test_run[:test_run.index("-resultBundlePath")]
+        # The same Simulator and options, with the build the test run made.
+        self.assertEqual(self.reruns(), [[*options, "-resultBundlePath", build + "/check/Rerun.xcresult",
+                                          *("-only-testing:" + name for name in STOPPED_NAMES),
+                                          "test-without-building"]])
+        self.assertIn("Simulator tests: 2 test(s) failed only because something outside them stopped their test "
+                      "runner", result.stdout)
+        self.assertIn("\n  " + "\n  ".join(STOPPED_NAMES) + "\n", result.stdout)
+        self.assertIn("==> Simulator test rerun", result.stdout)
+        self.assertIn("iOS checks passed with no warnings, with 2 test(s) passing on a rerun after something outside "
+                      "them stopped their test runner.", result.stdout)
+        self.assertEqual(self.steps()[-2:], ["simctl shutdown", "simctl delete"])
+
+    def test_reruns_no_test_that_failed_on_its_own(self):
+        signaled_abort = dict(STOPPED_TESTS[0], failureText="Test crashed with signal abrt.")
+        for case, failures, extra in (
+                ("an assertion", [ASSERTION], {}),
+                ("a test of its own crash", [signaled_abort], {}),
+                ("a stopped runner and another test's assertion", [STOPPED_TESTS[0], ASSERTION], {}),
+                ("an assertion before its runner stopped",
+                 [dict(ASSERTION, testIdentifierURL=STOPPED_TESTS[0]["testIdentifierURL"]), STOPPED_TESTS[0]], {}),
+                ("a failed test the summary does not list", STOPPED_TESTS[:1], {"failed": 2}),
+                ("a warning", STOPPED_TESTS[:1], {"warning": True})):
+            with self.subTest(case=case):
+                self.events.unlink(missing_ok=True)
+                warning = "/checkout/ios/Screenr/App.swift:3:7: warning: variable 'x' was never used"
+                result = self.check(FAKE_TEST_SUMMARY_TEST=failed_summary(failures, extra.get("failed")),
+                                    FAKE_STATUS_TEST="65", FAKE_OUTPUT_TEST=warning if extra.get("warning") else "")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Simulator tests failed with status 65", result.stderr)
+                self.assertEqual(self.reruns(), [])
+                self.assertEqual(self.steps()[-2:], ["simctl shutdown", "simctl delete"])
+
+    def test_a_failed_rerun_fails_the_check_without_another(self):
+        for case, extra, message in (
+                ("fails", {"FAKE_STATUS_TEST_WITHOUT_BUILDING": "65",
+                           "FAKE_TEST_SUMMARY_TEST_WITHOUT_BUILDING": failed_summary(STOPPED_TESTS[:1])},
+                 "Simulator test rerun failed with status 65"),
+                ("skips its test", {"FAKE_TEST_SUMMARY_TEST_WITHOUT_BUILDING": json.dumps(
+                    {"result": "Passed", "passedTests": 0, "failedTests": 0, "skippedTests": 1})},
+                 "Simulator test rerun: 1 test(s) were skipped")):
+            with self.subTest(case=case):
+                self.events.unlink(missing_ok=True)
+                result = self.check(FAKE_TEST_SUMMARY_TEST=failed_summary(STOPPED_TESTS[:1]), FAKE_STATUS_TEST="65",
+                                    **extra)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+                self.assertEqual(len(self.reruns()), 1)
+                self.assertNotIn("iOS checks passed", result.stdout)
+                self.assertEqual(self.steps()[-2:], ["simctl shutdown", "simctl delete"])
+
     def test_builds_against_other_package_sources_start_over(self):
         # A checkout's builds from before the shared cache used xcodebuild's
         # own copy of the sources in ios/build/DerivedData/SourcePackages.
@@ -655,6 +796,31 @@ class CheckIOSTests(CheckIOSFixture):
         self.assert_stopped(pids)
         self.assertEqual(self.steps()[-2:], ["simctl shutdown", "simctl delete"])
 
+    def test_a_silent_test_run_is_stopped_at_the_quiet_limit_long_before_its_time_limit(self):
+        pids = self.events.parent / "hung.pids"
+        # Only the quiet limit can stop it before HANG_SECONDS, since the time limit is the default.
+        result = self.check(SCREENR_CHECK_IOS_QUIET_TIMEOUT="0.01", FAKE_HANG_TEST=str(pids),
+                            FAKE_DELAY_TEST=SLOW_START, **self.holding_the_clock(pids))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("TEST started", result.stderr)
+        self.assertIn("Simulator tests: stopped after 0.01 minutes without output", result.stderr)
+        self.assert_stopped(pids)
+        self.assertEqual(self.steps()[-2:], ["simctl shutdown", "simctl delete"])
+
+    def test_passing_simulator_tests_say_how_near_they_came_to_their_limits(self):
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertRegex(result.stdout, r"The Simulator tests took \d+\.\d of their 120 minutes, and went at most "
+                                        r"\d+\.\d of 10 minutes without output\.")
+        self.assertNotIn("over two-thirds", result.stdout)
+        # A test run that takes a second, against a limit of 0.6 seconds whose clock never starts, so the limit
+        # never stops it.
+        result = self.check("--test-timeout", "0.01", FAKE_DELAY_TEST=SLOW_START,
+                            **self.holding_the_clock(self.events.parent / "never"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("of their 0.01 minutes", result.stdout)
+        self.assertIn("over two-thirds", result.stdout)
+
     def test_hung_package_tests_or_release_build_stop_with_their_processes_at_the_build_limit(self):
         for step, label, steps in (("SWIFT", "ScreenrKit tests", ["xcodebuild", "swift"]),
                                    ("BUILD", "Release build", ["xcodebuild", "swift", "xcodebuild"])):
@@ -689,10 +855,11 @@ class CheckIOSTests(CheckIOSFixture):
                 self.events.unlink(missing_ok=True)
                 pid = self.events.parent / f"{step}.pid"
                 started = time.monotonic()
-                result = self.check(SCREENR_CHECK_IOS_TOOL_TIMEOUT="2", **{"FAKE_HANG_" + step: str(pid)})
+                result = self.check(SCREENR_CHECK_IOS_TOOL_TIMEOUT="0.5", **{"FAKE_HANG_" + step: str(pid)},
+                                    **{"FAKE_DELAY_" + step: SLOW_START}, **self.holding_the_clock(pid))
                 self.assertLess(time.monotonic() - started, 30)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertRegex(result.stderr, command + " did not finish within 2 seconds, so bin/check-ios "
+                self.assertRegex(result.stderr, command + " did not finish within 0.5 seconds, so bin/check-ios "
                                                           r"stopped it\.")
                 self.assert_stopped(pid)
                 self.assertNotIn("iOS checks passed", result.stdout)
@@ -700,12 +867,12 @@ class CheckIOSTests(CheckIOSFixture):
 
     def test_a_simulator_it_cannot_shut_down_or_delete_is_reported_and_leaves_the_result_alone(self):
         pid = self.events.parent / "cleanup.pid"
-        stopped = "did not finish within 2 seconds, so bin/check-ios stopped it."
+        stopped = "did not finish within 0.5 seconds, so bin/check-ios stopped it."
         left = "Simulator NEW-UDID was not deleted. Delete it with: xcrun simctl delete NEW-UDID"
         for case, extra, passes, reports in (
-                ("shutdown hangs", {"FAKE_HANG_SHUTDOWN": str(pid)}, True,
+                ("shutdown hangs", {"FAKE_HANG_SHUTDOWN": str(pid), "FAKE_DELAY_SHUTDOWN": SLOW_START}, True,
                  [f"xcrun simctl shutdown NEW-UDID {stopped}"]),
-                ("delete hangs", {"FAKE_HANG_DELETE": str(pid)}, True,
+                ("delete hangs", {"FAKE_HANG_DELETE": str(pid), "FAKE_DELAY_DELETE": SLOW_START}, True,
                  [f"xcrun simctl delete NEW-UDID {stopped}", left]),
                 ("delete fails", {"FAKE_STATUS_DELETE": "1", "FAKE_OUTPUT_DELETE": "Invalid device: NEW-UDID"},
                  True, ["xcrun simctl delete NEW-UDID failed with status 1: Invalid device: NEW-UDID", left]),
@@ -716,7 +883,7 @@ class CheckIOSTests(CheckIOSFixture):
                 self.events.unlink(missing_ok=True)
                 pid.unlink(missing_ok=True)
                 started = time.monotonic()
-                result = self.check(SCREENR_CHECK_IOS_TOOL_TIMEOUT="2", **extra)
+                result = self.check(SCREENR_CHECK_IOS_TOOL_TIMEOUT="0.5", **extra, **self.holding_the_clock(pid))
                 self.assertLess(time.monotonic() - started, 30)
                 self.assertEqual(result.returncode == 0, passes, result.stderr)
                 self.assertEqual("iOS checks passed with no warnings" in result.stdout, passes)
@@ -725,7 +892,7 @@ class CheckIOSTests(CheckIOSFixture):
                 if case == "shutdown hangs":
                     # The delete still ran, and it worked.
                     self.assertNotIn("was not deleted", result.stderr)
-                if pid.exists():
+                if any(name.startswith("FAKE_HANG_") for name in extra):
                     self.assert_stopped(pid)
                 self.assertEqual(self.steps()[-2:], ["simctl shutdown", "simctl delete"])
 
@@ -773,10 +940,11 @@ class CheckIOSTests(CheckIOSFixture):
             {"name": f"screenr-check-checkout-{self.ended_process()}", "udid": "LEFT-BEHIND", "state": "Booted"}]}}
         started = time.monotonic()
         result = self.check(FAKE_DEVICES=json.dumps(devices), FAKE_HANG_DELETE=str(pid),
-                            SCREENR_CHECK_IOS_TOOL_TIMEOUT="2")
+                            FAKE_DELAY_DELETE=SLOW_START, SCREENR_CHECK_IOS_TOOL_TIMEOUT="0.5",
+                            **self.holding_the_clock(pid))
         self.assertLess(time.monotonic() - started, 30)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("xcrun simctl delete LEFT-BEHIND did not finish within 2 seconds, so bin/check-ios "
+        self.assertIn("xcrun simctl delete LEFT-BEHIND did not finish within 0.5 seconds, so bin/check-ios "
                       "stopped it.", result.stderr)
         self.assertIn("Simulator LEFT-BEHIND was not deleted. Delete it with: xcrun simctl delete LEFT-BEHIND",
                       result.stderr)

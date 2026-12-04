@@ -46,12 +46,36 @@ final class FeedTests: XCTestCase {
     XCTAssertEqual(deleted.buttons.matching(NSPredicate(format: "label == 'React'")).count, 1)
   }
 
-  // At the largest accessibility text size, nothing clips or loses contrast.
+  // At the largest accessibility text size, nothing clips or loses contrast,
+  // and an entry's byline starts at its edge, beneath its poster, so it
+  // wraps between words rather than a few letters per line beside the
+  // poster, even when it is long, as a card's is.
   @MainActor
   func testReadsAtTheLargestTextSize() throws {
     let app = XCUIApplication()
     app.launch(with: FixtureLaunch(textSize: "UICTContentSizeCategoryAccessibilityXXXL"))
     XCTAssertTrue(app.entry(FeedFixture.benRecommend).waitForExistence(timeout: 10))
+    try app.performShellAudit()
+    let card = "Alice Park, finished, reviewed, and recommends · "
+    let bylines = [
+      (FeedFixture.benWantToWatch, "Ben Ortiz, wants to watch · "),
+      (FeedFixture.aliceCard, card),
+    ]
+    for (id, byline) in bylines {
+      let entry = app.entry(id)
+      let line = entry.buttons(starting: byline)
+      app.scrollTo(line)
+      app.drag(line, toY: app.frame.midY)
+      XCTAssertLessThan(line.frame.minX - entry.frame.minX, entry.frame.width / 4, byline)
+      try app.performShellAudit()
+    }
+
+    // A title page's compact entries have no poster.
+    XCUIDevice.shared.system.open(try XCTUnwrap(URL(string: "screenr-dev://titles/movie/102")))
+    XCTAssertTrue(app.navigationBars["Paper Lanterns"].waitForExistence(timeout: 10))
+    let compact = app.entry(FeedFixture.aliceCard).buttons(starting: card)
+    app.scrollTo(compact)
+    app.drag(compact, toY: app.frame.midY)
     try app.performShellAudit()
   }
 
@@ -125,9 +149,9 @@ final class FeedTests: XCTestCase {
       ],
       timeout: 10
     )
-    // The posted draft clears, so there is nothing to post until more text.
-    XCTAssertFalse(app.buttons["Post reply"].isEnabled)
-    entry.buttons["Cancel"].tap()
+    // A post closes its composer, and the keyboard goes with it.
+    XCTAssertTrue(reply.waitForNonExistence(timeout: 10))
+    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
 
     // A spoiler comment on the entry itself.
     entry.buttons["Comment"].tap()
@@ -148,6 +172,7 @@ final class FeedTests: XCTestCase {
       ],
       timeout: 10
     )
+    XCTAssertTrue(comment.waitForNonExistence(timeout: 10))
   }
 
   @MainActor
@@ -178,6 +203,7 @@ final class FeedTests: XCTestCase {
       ],
       timeout: 10
     )
+    XCTAssertTrue(field.waitForNonExistence(timeout: 10))
   }
 
   // The server refuses a post with a blocked word. Its message shows beneath
@@ -653,7 +679,8 @@ final class FeedTests: XCTestCase {
     XCTAssertEqual(
       names,
       [
-        "default", "empty", "incoming", "joined", "linked-reply", "newest-page", "older-page",
+        "default", "demo", "empty", "incoming", "joined", "linked-reply", "newest-page",
+        "older-page",
         "page", "unavailable-link",
       ]
     )

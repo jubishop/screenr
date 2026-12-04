@@ -12,11 +12,12 @@ to 12 agents worked in separate worktrees on the owner's Mac.
 
 ## Limit concurrent iOS checks
 
-`bin/check-ios` took about 16 minutes then, and about 31 on 2026-11-01, once
-its audits ran one check at a time. With five or more running at once, the
-load average passed 200 and Xcode's accessibility audits failed with "Audit
-failed to complete in time" or with false contrast failures. Three at a time
-kept the load below 30 with clean results.
+`bin/check-ios` took about 16 minutes then; see its
+[current duration](../docs/development-workflow.md#ios-checks-before-a-push).
+With five or more running at once, the load average passed 200 and Xcode's
+accessibility audits failed with "Audit failed to complete in time" or with
+false contrast failures. Three at a time kept the load below 30 with clean
+results.
 
 `bin/check-ios` enforces that limit itself: each run waits for one of three
 machine-wide slots before its first step and says that it is waiting
@@ -52,6 +53,17 @@ contrast, so one test skips that check until
 [#630](https://github.com/jubishop/screenr/issues/630) finds the cause. If an
 audit times out, check that Simulator's `testmanagerd` and shut the
 Simulator down if it is still busy, rather than rerunning beside it.
+
+Scroll position decides it on scrolled lists. On 2026-12-03, Find's contrast
+check hung all three times a swipe left Cam's Friends recommend list at one
+particular place, two of them in fresh Simulators, and finished in under a
+second at every other place tried, at load averages from 5 to 495, so the
+flake followed where the swipe stopped, not the load
+([#668](https://github.com/jubishop/screenr/issues/668)). `sample` on the
+spinning `testmanagerd` showed each stuck audit thread in AccessibilityAudit's
+`-[AXAuditContrastDetectionManager _topColorsForImageData:optimized:]`,
+counting colors through a hash table. Audit a long list where every run
+stops the same way, such as its end, as `FindTests` now does.
 
 ## Hooks start in the primary checkout
 

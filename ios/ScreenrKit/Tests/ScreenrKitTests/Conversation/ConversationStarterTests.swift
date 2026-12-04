@@ -7,7 +7,7 @@ import Testing
 // title comment, optionally labeled with a season or episode, on a title page.
 @MainActor
 struct ConversationStarterTests {
-  @Test func postsWithoutATitleAndClearsTheDraft() async {
+  @Test func postsWithoutATitleThenClearsTheDraftAndCloses() async {
     let api = RecordingAPI(["discussion-post": .success(["id": "post"])])
     let refreshes = RefreshCounter()
     let starter = ConversationStarter(subject: .post, api: api) { await refreshes.refresh() }
@@ -26,7 +26,7 @@ struct ConversationStarterTests {
     )
     #expect(starter.draft == StarterDraft())
     #expect(starter.state == .idle)
-    #expect(starter.visibility == .open)
+    #expect(starter.visibility == .closed)
     #expect(refreshes.count == 1)
   }
 
@@ -43,8 +43,29 @@ struct ConversationStarterTests {
 
     await starter.open()
     await starter.post()
+    #expect(starter.visibility == .open)
     #expect(starter.draft.body == "Hello")
     #expect(starter.state == .failed("The discussion-post failed."))
+  }
+
+  // A draft the member changed while it posted keeps the newer text, so the
+  // composer stays open.
+  @Test func staysOpenWhenTheDraftChangesWhilePosting() async {
+    let api = GatedAPI(RecordingAPI(["discussion-post": .success(["id": "post"])]))
+    defer { api.open() }
+    let starter = ConversationStarter(subject: .post, api: api) {}
+
+    await starter.open()
+    starter.setBody("Movie night?")
+    let posting = Task { await starter.post() }
+    await api.waitForRequests(1)
+    starter.setBody("Movie night on Friday?")
+    api.open()
+    await posting.value
+
+    #expect(starter.visibility == .open)
+    #expect(starter.draft.body == "Movie night on Friday?")
+    #expect(starter.state == .idle)
   }
 
   // The server counts a post's length in UTF-16 code units, as JavaScript

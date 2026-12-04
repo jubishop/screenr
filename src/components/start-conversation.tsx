@@ -1,8 +1,12 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Episode, Season } from "../shared";
 import { api, read, useInteractive } from "./client";
-import { CommentComposer, type CommentDraft } from "./comment-composer";
+import {
+  closeComposer,
+  CommentComposer,
+  type CommentDraft,
+} from "./comment-composer";
 
 type Draft = CommentDraft & { season: number | null; episode: number | null };
 const emptyDraft: Draft = {
@@ -28,6 +32,12 @@ export function StartConversation({
 }) {
   const interactive = useInteractive();
   const [draft, setDraft] = useState(emptyDraft);
+  // The draft as last shown, so a post can tell whether the member changed it
+  // while it saved.
+  const shownDraft = useRef(draft);
+  useLayoutEffect(() => {
+    shownDraft.current = draft;
+  });
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -41,6 +51,7 @@ export function StartConversation({
   }, [open]);
   if (!available) return null;
   const id = title ? "title-comment" : "discussion-post";
+  const close = () => closeComposer(id, `${id}-action`, () => setOpen(false));
   async function post(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -57,7 +68,12 @@ export function StartConversation({
           episode,
         });
       else await api("discussion-post", { body, spoiler });
-      setDraft((current) => (current === draft ? emptyDraft : current));
+      // A draft the member changed while it saved keeps its newer text, and
+      // the composer stays open.
+      if (shownDraft.current === draft) {
+        setDraft((current) => (current === draft ? emptyDraft : current));
+        close();
+      }
       await refresh();
     } catch (error) {
       setError((error as Error).message);
@@ -108,10 +124,7 @@ export function StartConversation({
               setDraft((current) => ({ ...current, ...change }))
             }
             onSubmit={post}
-            onCancel={() => {
-              setOpen(false);
-              document.getElementById(`${id}-action`)?.focus();
-            }}
+            onCancel={close}
             busy={busy}
             error={error}
           >

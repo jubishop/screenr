@@ -141,6 +141,15 @@ and the appropriate posting action.
 **Why:** In [issue #56](https://github.com/jubishop/screenr/issues/56), the user
 requested tighter content displays and a consistent writing experience.
 
+**Updated — 2026-11-09:** A successful post clears its draft and closes its
+form, as Cancel does, on the web and in the iPhone app. On the web, focus
+returns to the action that opened the form; on iPhone, the keyboard goes away
+with it. A failed post keeps the form open with its draft and error. A post
+whose text the reader changed while it saved keeps the newer text, and its
+form stays open. **Why:** As
+[issue #640](https://github.com/jubishop/screenr/issues/640) found, a form left
+open after every post undid the tighter layout that issue #56 asked for.
+
 ### Review edits update and move the existing item — 2026-09-06
 
 **Decision:** Editing a review updates its existing feed item in place
@@ -639,9 +648,10 @@ Selecting **Reply** opens and focuses a composer immediately below that
 comment. **Replying to @name** identifies its destination. The entry's
 **Comment** icon, on its action line, opens the **Add your reply** composer
 beneath the discussion, which always posts directly to the feed item. Both
-start closed. **Cancel** closes the form and
-returns focus to its opening button. Each destination keeps its own local
-draft and spoiler flag. Cancel or switching targets retains that
+start closed. **Cancel**, or a successful post, closes the form and
+returns focus to its opening button; a post whose draft the reader changed
+while it saved leaves the form open with the newer text. Each destination keeps
+its own local draft and spoiler flag. Cancel or switching targets retains that
 destination's draft for later use on the same page. A target that becomes
 unavailable loses its identity label and cannot accept a post; its unsent draft
 remains available. A successful nested post expands its parent group.
@@ -834,8 +844,9 @@ places the form behind **Start a conversation**, which issue #169 moves to the
 "Around this title" heading row. The form uses the same three-line
 text field, spoiler checkbox, **Cancel**, and posting controls as replies.
 Opening focuses the text field. Cancelling closes the form and preserves
-its draft and spoiler flag for reopening on the same page. Successful posts
-clear only the submitted draft; later typing remains intact. Each saved
+its draft and spoiler flag for reopening on the same page. A successful post
+clears the submitted draft and closes the form, unless the reader typed more
+while it saved; that later typing remains, with the form open. Each saved
 comment has its own item ID and reply group. It uses the same shared feed,
 access checks, ordering, preview, expansion, and removal controls as other
 entries. Friends and profile pages show eligible comments and inline replies;
