@@ -22,8 +22,9 @@ final class LaunchTests: XCTestCase {
   }
 
   // An audit check that cannot finish names itself and the test line that
-  // asked for the audit. A handler that throws at the probe's faint text
-  // stands in for a check that runs out of time.
+  // asked for the audit. A handler that throws at the first contrast issue,
+  // which the probe's faint text guarantees, stands in for a check that runs
+  // out of time.
   @MainActor
   func testAuditNamesACheckThatCannotFinish() throws {
     let app = XCUIApplication()
