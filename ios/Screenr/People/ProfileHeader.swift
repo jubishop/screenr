@@ -3,8 +3,9 @@ import SwiftUI
 
 // The top of a profile: the person's photo and @username beneath the
 // navigation title's name, and the action their relationship offers: Watch
-// together with a friend, or the friend request's next step. A failed
-// action's message follows.
+// together with a friend, beside the bell for their activity, or the friend
+// request's next step. A failed action's message, or what the bell did,
+// follows.
 struct ProfileHeader: View {
   let profile: Profile
   let relationship: Relationship
@@ -22,15 +23,44 @@ struct ProfileHeader: View {
         }
       }
       if let action = relationship.action {
-        actionButton(action)
-          .controlSize(.large)
+        HStack(spacing: 12) {
+          actionButton(action)
+          if let isOn = actions.activityNotifications(profile, relationship) {
+            activityNotifications(isOn)
+          }
+        }
+        .controlSize(.large)
       }
       if let failure = actions.failure {
         Text(failure)
           .foregroundStyle(.danger)
       }
+      if let notice = actions.notice {
+        Text(notice)
+      }
     }
     .padding(.horizontal)
+  }
+
+  // The bell, filled while the viewer gets notifications about all of the
+  // friend's activity. While a change saves, it shows the new choice and
+  // ignores taps.
+  private func activityNotifications(_ isOn: Bool) -> some View {
+    Toggle(
+      isOn: Binding(
+        get: { isOn },
+        set: { enabled in
+          Task { await actions.setActivityNotifications(enabled, for: profile.person) }
+        }
+      )
+    ) {
+      Label("Activity notifications", systemImage: isOn ? "bell.fill" : "bell")
+        .labelStyle(.iconOnly)
+    }
+    .toggleStyle(.button)
+    // A button toggle is borderless while off; bordered keeps its capsule,
+    // and the size of its hit region, in both states.
+    .buttonStyle(.bordered)
   }
 
   @ViewBuilder

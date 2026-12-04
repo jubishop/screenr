@@ -23,21 +23,25 @@ final class NotificationsTests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Notifications"].waitForExistence(timeout: 10))
     let row = app.notification(comment)
     XCTAssertTrue(row.waitForExistence(timeout: 10))
-    XCTAssertTrue(app.notification("Ben Ortiz became your friend.").exists)
-    XCTAssertTrue(app.buttons["Accept"].exists)
+    XCTAssertTrue(app.notification("Ben Ortiz wants to watch Glass Meridian.").exists)
     XCTAssertTrue(app.buttons["Mark all as read"].isEnabled)
     try app.performShellAudit()
     wait(for: [log.requests { $0.filter(Self.isNotificationsRead).count >= 2 }], timeout: 10)
+    // Older notifications follow: Fay's request with its answers, then the
+    // read one.
+    app.scrollTo(app.buttons["Accept"])
+    let read = app.notification("Ben Ortiz became your friend.")
+    app.scrollTo(read)
 
     app.buttons["Unread"].tap()
     wait(
       for: [log.requests { $0.contains("GET /api/screenr/notifications?unread=true") }],
       timeout: 10
     )
-    XCTAssertTrue(
-      app.notification("Ben Ortiz became your friend.").waitForNonExistence(timeout: 10)
-    )
-    XCTAssertTrue(row.exists)
+    XCTAssertTrue(row.waitForExistence(timeout: 10))
+    // Down to the oldest unread notification, the read one stays out.
+    app.scrollTo(app.notification("Hana Ito became your friend."))
+    XCTAssertFalse(read.exists)
 
     app.buttons["Close"].tap()
     XCTAssertTrue(app.navigationBars["Your circle"].waitForExistence(timeout: 10))
@@ -65,7 +69,7 @@ final class NotificationsTests: XCTestCase {
     row.tap()
 
     wait(
-      for: [log.requests { $0.contains("POST /api/screenr/read-notification {\"id\":\"18\"}") }],
+      for: [log.requests { $0.contains("POST /api/screenr/read-notification {\"id\":\"19\"}") }],
       timeout: 10
     )
     XCTAssertTrue(app.navigationBars["Harbor Lights"].waitForExistence(timeout: 10))
@@ -90,7 +94,7 @@ final class NotificationsTests: XCTestCase {
 
     app.buttons["Mark all as read"].tap()
 
-    let markAll = "POST /api/screenr/read-notifications {\"through\":\"23\"}"
+    let markAll = "POST /api/screenr/read-notifications {\"through\":\"27\"}"
     wait(
       for: [
         log.requests { lines in
@@ -269,7 +273,7 @@ extension XCUIApplication {
 
 extension RequestLog {
   // Every request so far, such as `GET /api/screenr/notifications` or
-  // `POST /api/screenr/read-notification {"id":"18"}`.
+  // `POST /api/screenr/read-notification {"id":"19"}`.
   fileprivate func lines() throws -> [String] {
     try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map(String.init)
   }

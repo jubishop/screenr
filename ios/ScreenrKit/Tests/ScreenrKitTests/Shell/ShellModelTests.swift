@@ -33,7 +33,7 @@ struct ShellModelTests {
     #expect(shell.viewer?.username == "alice")
     #expect(shell.router.viewerUsername == "alice")
     #expect(shell.router.root(of: .you) == .profile(username: "alice"))
-    #expect(shell.unreadNotifications == 6)
+    #expect(shell.unreadNotifications == 9)
   }
 
   @Test func sendsAMemberWithoutAProfileToSetup() async throws {
@@ -82,7 +82,7 @@ struct ShellModelTests {
     let alice = try screen("screen/people/default")
     shell.screenLoaded(alice)
 
-    #expect(shell.unreadNotifications == 6)
+    #expect(shell.unreadNotifications == 9)
     #expect(shell.viewer?.username == "alice")
     shell.setUnreadNotifications(2)
     #expect(shell.unreadNotifications == 2)
@@ -97,7 +97,7 @@ struct ShellModelTests {
     await clock.waitForSleep(until: .seconds(3))
 
     #expect(model.path == "/titles/tv/201")
-    #expect(shell.unreadNotifications == 6)
+    #expect(shell.unreadNotifications == 9)
     #expect(shell.screenModel(for: .join(token: "token")) == nil)
     #expect(shell.screenModel(for: .notFound(path: "/unknown")) == nil)
     // The friends feed and profiles start from their newest page.

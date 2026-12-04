@@ -21,12 +21,16 @@ public struct Profile: Decodable, Hashable, Sendable {
   // Who sent the friend request, when there is one, and when it was accepted.
   public let requestedBy: String?
   public let acceptedAt: Date?
+  // Whether the viewer gets notifications about all of this friend's
+  // activity; false for anyone else. Nil from a server without the setting.
+  public let activityNotifications: Bool?
   public let friends: [Person]
 
   private enum CodingKeys: CodingKey {
     case canRead
     case requestedBy
     case acceptedAt
+    case activityNotifications
     case friends
   }
 
@@ -36,6 +40,10 @@ public struct Profile: Decodable, Hashable, Sendable {
     canRead = try container.decode(Bool.self, forKey: .canRead)
     requestedBy = try container.decodeIfPresent(String.self, forKey: .requestedBy)
     acceptedAt = try container.decodeIfPresent(Date.self, forKey: .acceptedAt)
+    activityNotifications = try container.decodeIfPresent(
+      Bool.self,
+      forKey: .activityNotifications
+    )
     friends = try container.decode([Person].self, forKey: .friends)
   }
 }
@@ -95,6 +103,8 @@ public enum NotificationKind: String, ServerEnum {
   case friendAccepted = "friend_accepted"
   case comment
   case reply
+  // A new entry from a friend whose activity the member follows.
+  case friendActivity = "friend_activity"
   case unknown
 }
 
@@ -115,10 +125,15 @@ public struct NotificationItem: Codable, Hashable, Sendable, Identifiable {
 public struct PushNotification: Decodable, Hashable, Sendable {
   public let item: NotificationItem
   public let title: String?
-  // Up to 160 characters of the comment. Nil for friendships and spoilers.
+  // Up to 160 characters of the comment, or of a friend's comment or post.
+  // Nil for friendships, spoilers, and a friend's other activity.
   public let excerpt: String?
   public let spoiler: Bool
-  // The entry a comment belongs to, which groups its alerts. Reply to it with
+  // What a friend did, for friend activity, such as "reviewed and recommends
+  // Harbor Lights" or "posted". Nil for other kinds.
+  public let activity: String?
+  // The entry a comment or a friend's activity belongs to, which groups its
+  // alerts. Reply to a comment with
   // `.comment(conversation: thread, …, replyTo: comment)`.
   public let thread: String?
   public let comment: String?
@@ -127,6 +142,7 @@ public struct PushNotification: Decodable, Hashable, Sendable {
     case title
     case excerpt
     case spoiler
+    case activity
     case thread
     case comment
   }
@@ -137,6 +153,7 @@ public struct PushNotification: Decodable, Hashable, Sendable {
     title = try container.decodeIfPresent(String.self, forKey: .title)
     excerpt = try container.decodeIfPresent(String.self, forKey: .excerpt)
     spoiler = try container.decode(Bool.self, forKey: .spoiler)
+    activity = try container.decodeIfPresent(String.self, forKey: .activity)
     thread = try container.decodeIfPresent(String.self, forKey: .thread)
     comment = try container.decodeIfPresent(String.self, forKey: .comment)
   }
@@ -169,6 +186,8 @@ public struct PushSettings: Codable, Hashable, Sendable {
   public let friendAccepted: Bool
   public let comment: Bool
   public let reply: Bool
+  // Nil from a server without the setting.
+  public let friendActivity: Bool?
 }
 
 // A page of notifications, newest first. Pass `next` as `before` for the next

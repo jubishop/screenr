@@ -25,6 +25,18 @@ struct NotificationServiceTests {
     #expect(shown.body == "Commented on your post about Harbor Lights: Wait until season 2.")
     #expect(shown.categoryIdentifier == "COMMENT")
     #expect(shown.threadIdentifier == "e22cb5a7-a2dd-4582-8f62-db3e31f2761b")
+    #expect(shown.notificationID == "19")
+  }
+
+  // A friend's activity names what they did, with no actions.
+  @Test func showsAFriendsActivityAsAMessageFromThem() async throws {
+    let push = try RecordedPush("friend-activity")
+
+    let shown = await deliver(push, fixtures: [])
+
+    #expect(shown.body == "Reviewed and recommends Harbor Lights. Contains spoilers.")
+    #expect(shown.categoryIdentifier.isEmpty)
+    #expect(shown.threadIdentifier == "f0a222c0-d2f9-45e6-8f45-53413b726eed")
     #expect(shown.notificationID == "18")
   }
 

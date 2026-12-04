@@ -270,6 +270,14 @@ extension APIRequest where Response == ActivityEmailSetting {
   }
 }
 
+extension APIRequest where Response == ActivityNotificationsSetting {
+  // Turns notifications about all of a friend's activity on or off. `target`
+  // is the friend's user ID; anyone else gets 404.
+  public static func activityNotifications(target: String, enabled: Bool) -> Self {
+    .write("activity-notifications", ["target": .string(target), "enabled": .bool(enabled)])
+  }
+}
+
 // The APNs environment a device token belongs to: Screenr Dev's is sandbox.
 public enum PushEnvironment: String, Hashable, Sendable {
   case sandbox
@@ -306,13 +314,15 @@ extension APIRequest where Response == SavedPushSettings {
     friendRequest: Bool? = nil,
     friendAccepted: Bool? = nil,
     comment: Bool? = nil,
-    reply: Bool? = nil
+    reply: Bool? = nil,
+    friendActivity: Bool? = nil
   ) -> Self {
     .write(
       "push-settings",
       [
         "friendRequest": .optional(friendRequest), "friendAccepted": .optional(friendAccepted),
         "comment": .optional(comment), "reply": .optional(reply),
+        "friendActivity": .optional(friendActivity),
       ]
     )
   }

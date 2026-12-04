@@ -172,6 +172,135 @@ struct ProfileModelTests {
     #expect(shell.notices[.people] == "You blocked Ben Ortiz.")
   }
 
+  // The bell is only on an accepted friend's profile, from a server that
+  // reports the setting.
+  @Test(arguments: [
+    ("screen/profile/friend", true), ("screen/profile/own", nil),
+    ("screen/profile/full-top-ten", nil), ("screen/profile/pending-request", nil),
+    ("screen/profile/sent-request", nil),
+  ])
+  func offersTheBellOnlyToAFriend(_ fixture: String, _ expected: Bool?) throws {
+    let (profile, viewer) = try profile(fixture)
+    let model = ProfileModel(shell: ShellModel(api: RecordingAPI())) {}
+    #expect(model.activityNotifications(profile, Relationship(profile, viewer: viewer)) == expected)
+  }
+
+  @Test func showsNoBellFromAServerWithoutTheSetting() throws {
+    let body = try JSONDecoder()
+      .decode(JSONValue.self, from: try TestFixtures.body("screen/profile/friend"))
+    guard case .object(var fields) = try #require(body.member("profile")) else {
+      throw FeedFixtureError(description: "screen/profile/friend has no profile")
+    }
+    fields["activity_notifications"] = nil
+    let profile = try ScreenrJSON.decoder()
+      .decode(Profile.self, from: try JSONEncoder().encode(JSONValue.object(fields)))
+    let model = ProfileModel(shell: ShellModel(api: RecordingAPI())) {}
+
+    #expect(profile.activityNotifications == nil)
+    #expect(model.activityNotifications(profile, .friend) == nil)
+  }
+
+  @Test(arguments: [
+    (true, "on", "You’ll be notified about Ben Ortiz’s activity."),
+    (false, "off", "You won’t be notified about Ben Ortiz’s activity."),
+  ])
+  func turnsTheBellOnOrOffAndSaysWhichItDid(
+    _ enabled: Bool,
+    _ fixture: String,
+    _ notice: String
+  ) async throws {
+    let api = RecordingAPI([
+      "activity-notifications": try .fixture("actions/activity-notifications/\(fixture)")
+    ])
+    let refreshes = RefreshCounter()
+    let model = ProfileModel(shell: ShellModel(api: api)) { await refreshes.refresh() }
+
+    await model.setActivityNotifications(enabled, for: ben)
+
+    #expect(
+      api.requests == [
+        RecordingAPI.Sent(
+          method: .post,
+          action: "activity-notifications",
+          query: [:],
+          body: ["target": "user-ben", "enabled": .bool(enabled)]
+        )
+      ]
+    )
+    #expect(refreshes.count == 1)
+    #expect(model.notice == notice)
+    #expect(model.failure == nil)
+    #expect(model.activity == .idle)
+  }
+
+  // The bell shows the choice being saved until the profile reads again,
+  // and every action waits for it.
+  @Test func showsTheBellsChoiceUntilTheProfileReadsAgain() async throws {
+    let (friend, _) = try profile("screen/profile/friend")
+    #expect(friend.activityNotifications == true)
+    let api = RecordingAPI([
+      "activity-notifications": try .fixture("actions/activity-notifications/off"),
+      "relationship": .success(["ok": true]),
+    ])
+    let reads = AsyncStream<Void>.makeStream()
+    let release = AsyncStream<Void>.makeStream()
+    let model = ProfileModel(shell: ShellModel(api: api)) {
+      reads.continuation.yield()
+      for await _ in release.stream { break }
+    }
+
+    let saving = Task { await model.setActivityNotifications(false, for: ben) }
+    var started = reads.stream.makeAsyncIterator()
+    _ = await started.next()
+    #expect(model.activityNotifications(friend, .friend) == false)
+    #expect(model.notice == "You won’t be notified about Ben Ortiz’s activity.")
+    await model.setActivityNotifications(true, for: ben)
+    await model.run(.sendRequest, for: ben)
+    model.ask(.unfriend, about: ben, .friend)
+    #expect(api.requests.count == 1)
+    #expect(model.confirmation == nil)
+
+    release.continuation.yield()
+    await finish(saving)
+    #expect(model.activity == .idle)
+    // The read's value, which the fixture keeps on.
+    #expect(model.activityNotifications(friend, .friend) == true)
+  }
+
+  @Test func aFailedBellChangeShowsItsMessage() async {
+    let api = RecordingAPI(["activity-notifications": .failure(.notFound)])
+    let refreshes = RefreshCounter()
+    let model = ProfileModel(shell: ShellModel(api: api)) { await refreshes.refresh() }
+
+    await model.setActivityNotifications(true, for: ben)
+
+    #expect(model.failure == "The activity-notifications failed.")
+    #expect(model.notice == nil)
+    #expect(model.activity == .idle)
+    #expect(refreshes.count == 0)
+  }
+
+  // The bell's notice stays until another action starts or the friendship
+  // ends.
+  @Test func theBellsNoticeLastsUntilTheNextActionOrTheFriendshipEnds() async throws {
+    let api = RecordingAPI([
+      "activity-notifications": try .fixture("actions/activity-notifications/on"),
+      "relationship": .success(["ok": true]),
+    ])
+    let model = ProfileModel(shell: ShellModel(api: api)) {}
+
+    await model.setActivityNotifications(true, for: ben)
+    model.reconcile(with: .friend)
+    #expect(model.notice == "You’ll be notified about Ben Ortiz’s activity.")
+    await model.run(.sendRequest, for: ben)
+    #expect(model.notice == nil)
+
+    await model.setActivityNotifications(true, for: ben)
+    #expect(model.notice != nil)
+    model.reconcile(with: .none)
+    #expect(model.notice == nil)
+  }
+
   @Test func aFailedActionShowsItsMessageAndStays() async throws {
     let api = RecordingAPI(["relationship": .failure(.server(status: 503))])
     let shell = ShellModel(api: api)

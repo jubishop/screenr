@@ -120,7 +120,7 @@ struct SignOutTests {
     #expect(shell.router.viewerUsername == nil)
     #expect(shell.unreadNotifications == 0)
     #expect(viewers == ["user-alice"])
-    #expect(system.badges == [6, 0])
+    #expect(system.badges == [9, 0])
   }
 
   @Test func keepsTheSessionWhenTheServerDoesNotConfirm() async throws {

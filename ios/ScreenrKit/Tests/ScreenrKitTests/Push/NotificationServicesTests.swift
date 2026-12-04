@@ -40,14 +40,14 @@ struct NotificationServicesTests {
       host: .notificationExtension
     )
 
-    let lookup = try await services.api.send(.notification(id: "18"))
+    let lookup = try await services.api.send(.notification(id: "19"))
 
     guard case .visible(let notification) = lookup else {
-      Issue.record("Notification 18 should be visible")
+      Issue.record("Notification 19 should be visible")
       return
     }
     #expect(notification.item.kind == .comment)
-    #expect(try String(contentsOf: log, encoding: .utf8) == "GET /api/screenr/notification?id=18\n")
+    #expect(try String(contentsOf: log, encoding: .utf8) == "GET /api/screenr/notification?id=19\n")
   }
 
   @Test func theExtensionHasNoPushSystem() throws {

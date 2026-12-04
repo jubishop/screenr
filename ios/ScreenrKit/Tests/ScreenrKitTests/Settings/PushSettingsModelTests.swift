@@ -13,7 +13,8 @@ struct PushSettingsModelTests {
     friendRequest: true,
     friendAccepted: true,
     comment: true,
-    reply: true
+    reply: true,
+    friendActivity: true
   )
 
   @Test func readsTheAccountScreensSettings() throws {
@@ -22,14 +23,32 @@ struct PushSettingsModelTests {
       return
     }
     let settings = try #require(page.pushSettings)
-    #expect(PushKind.allCases.map { settings.isOn($0) } == [true, true, true, true])
+    #expect(settings.kinds == PushKind.allCases)
+    #expect(settings.kinds.map { settings.isOn($0) } == [true, true, true, true, true])
+  }
+
+  // A server from before Friend activity reports no such setting, so it
+  // shows no switch.
+  @Test func leavesOutFriendActivityWhenTheServerDoesNotReportIt() {
+    let older = PushSettings(
+      friendRequest: true,
+      friendAccepted: false,
+      comment: true,
+      reply: true,
+      friendActivity: nil
+    )
+    let model = PushSettingsModel(api: RecordingAPI()) {}
+
+    #expect(older.kinds == [.friendRequest, .friendAccepted, .comment, .reply])
+    #expect(model.isOn(.friendActivity, saved: older) == nil)
+    #expect(model.isOn(.friendAccepted, saved: older) == false)
   }
 
   @Test func savesOneKindAndReadsAgain() async throws {
     let api = RecordingAPI(["push-settings": try .fixture("actions/push-settings/default")])
     let refresh = RefreshCounter()
     let model = PushSettingsModel(api: api) { await refresh.refresh() }
-    #expect(model.isOn(.comment, saved: saved))
+    #expect(model.isOn(.comment, saved: saved) == true)
 
     await model.set(.comment, false)
 
@@ -50,7 +69,7 @@ struct PushSettingsModelTests {
 
   @Test(arguments: [
     (PushKind.friendRequest, "friendRequest"), (.friendAccepted, "friendAccepted"),
-    (.comment, "comment"), (.reply, "reply"),
+    (.comment, "comment"), (.reply, "reply"), (.friendActivity, "friendActivity"),
   ])
   func namesEachKind(kind: PushKind, key: String) async throws {
     let api = RecordingAPI(["push-settings": try .fixture("actions/push-settings/default")])
@@ -68,7 +87,7 @@ struct PushSettingsModelTests {
     let saving = Task { await model.set(.reply, false) }
     await api.waitForRequest()
     #expect(model.isOn(.reply, saved: saved) == false)
-    #expect(model.isOn(.comment, saved: saved))
+    #expect(model.isOn(.comment, saved: saved) == true)
 
     // A second change to the same kind waits for the first.
     await model.set(.reply, true)
@@ -76,7 +95,7 @@ struct PushSettingsModelTests {
 
     saving.cancel()
     await saving.value
-    #expect(model.isOn(.reply, saved: saved))
+    #expect(model.isOn(.reply, saved: saved) == true)
     #expect(model.failure == nil)
   }
 
@@ -87,7 +106,7 @@ struct PushSettingsModelTests {
 
     await model.set(.friendRequest, false)
 
-    #expect(model.isOn(.friendRequest, saved: saved))
+    #expect(model.isOn(.friendRequest, saved: saved) == true)
     // The server's message, which the fake names after the action.
     #expect(model.failure == "The push-settings failed.")
     #expect(refresh.count == 0)

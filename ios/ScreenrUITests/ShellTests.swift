@@ -22,7 +22,7 @@ final class ShellTests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Your circle"].waitForExistence(timeout: 10))
     XCTAssertTrue(app.staticTexts["screenr"].exists)
     XCTAssertTrue(app.tab("Circle").isSelected)
-    XCTAssertEqual(app.buttons["bell"].value as? String, "6 items")
+    XCTAssertEqual(app.buttons["bell"].value as? String, "9 items")
     try app.performShellAudit()
 
     app.tab("Friends").tap()

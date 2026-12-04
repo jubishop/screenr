@@ -5,12 +5,13 @@ import Foundation
 // payload's generic alert leaves out. iOS shows it as a Communication
 // Notification: a direct message from the sender, with their name in place of
 // a title and subtitle and their photo as its avatar. So the body leads with
-// the action, such as "Replied to your comment about Harbor Lights: …".
+// the action, such as "Replied to your comment about Harbor Lights: …", or
+// with what a friend did, such as "Reviewed and recommends Harbor Lights".
 public struct PushContent: Hashable, Sendable {
   public let sender: PushSender
   public let body: String
-  // Groups one conversation's alerts: a comment's entry, the APNs thread, or
-  // for a friendship, its sender.
+  // Groups one conversation's alerts: a comment's or a friend's entry, the
+  // APNs thread, or for a friendship, its sender.
   public let conversation: String
 
   public init(_ notification: PushNotification) {
@@ -19,7 +20,7 @@ public struct PushContent: Hashable, Sendable {
     conversation = notification.thread ?? item.actorId
     var about = ""
     if let title = notification.title { about = " about \(title)" }
-    let comment: String
+    let action: String
     switch item.kind {
     case .friendRequest:
       body = "Sent you a friend request."
@@ -27,20 +28,27 @@ public struct PushContent: Hashable, Sendable {
     case .friendAccepted:
       body = "Became your friend."
       return
+    case .comment: action = "Commented on your post" + about
+    case .reply: action = "Replied to your comment" + about
+    // What the friend did, or without it, the bell's sentence.
+    case .friendActivity:
+      guard let activity = notification.activity, let first = activity.first else {
+        body = item.message
+        return
+      }
+      action = first.uppercased() + activity.dropFirst()
     // A kind this build does not know shows the bell's sentence for it.
     case .unknown:
       body = item.message
       return
-    case .comment: comment = "Commented on your post" + about
-    case .reply: comment = "Replied to your comment" + about
     }
     // The server leaves a spoiler's text out; the alert never shows one.
     if notification.spoiler {
-      body = comment + ". Contains spoilers."
+      body = action + ". Contains spoilers."
     } else if let excerpt = notification.excerpt {
-      body = comment + ": " + excerpt
+      body = action + ": " + excerpt
     } else {
-      body = comment + "."
+      body = action + "."
     }
   }
 }
