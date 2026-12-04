@@ -13,7 +13,15 @@ struct PushRelay {
     guard let path = ProcessInfo.processInfo.environment["SCREENR_PUSH_RELAY"] else {
       throw XCTSkip("Only bin/check-ios delivers pushes to the Simulator.")
     }
+    // Each test asks in the folder named for the Simulator it runs on, which
+    // is one of the check's clones of its Simulator when tests run in parallel.
+    let device = try XCTUnwrap(
+      ProcessInfo.processInfo.environment["SIMULATOR_UDID"],
+      "The test runner names no Simulator in SIMULATOR_UDID."
+    )
     folder = URL(filePath: path, directoryHint: .isDirectory)
+      .appending(path: device, directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
   }
 
   // Sends the push the server's tests recorded as `push/<name>`, such as

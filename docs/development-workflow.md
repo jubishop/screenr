@@ -299,33 +299,32 @@ changes, so the push finds that pass. Never bypass the hook with
   the iOS files alone, or a push right after `bin/check-ios` or
   `bin/check --full` goes ahead. `bin/check-ios --reuse` skips itself the
   same way. Delete the directory to forget every pass.
-- **Duration:** most of a full `bin/check-ios` is the Simulator tests, which
-  run the UI tests one at a time, at about 25 seconds each. On 2026-12-03
-  they took 51 minutes for 122 UI tests on the second Mac, and 49 and 56 for
-  124 on the user's Mac. They took 30 minutes for 87 UI tests on 2026-11-01,
-  once audits ran one check at a time, and 13 on 2026-10-14. The 35 to 37
-  tests added since 2026-11-01 took 17 to 19 minutes, and the 87 older ones
-  about 5 minutes more than before
-  ([#715](https://github.com/jubishop/screenr/issues/715)). Running them on
-  parallel Simulator clones is under evaluation
-  ([#716](https://github.com/jubishop/screenr/issues/716)). A reused pass
-  takes under a second.
+- **Duration:** most of a full `bin/check-ios` is the Simulator tests. One at
+  a time, the UI tests take about 25 seconds each: on 2026-12-03 they took
+  51 minutes for 122 UI tests on the second Mac, and 49 and 56 for 124 on
+  the user's Mac, up from 30 minutes for 87 on 2026-11-01
+  ([#715](https://github.com/jubishop/screenr/issues/715)). On
+  [three clones at once](#parallel-simulator-tests), they took 17.3 minutes
+  on the user's Mac and 20.1 on the second Mac. A reused pass takes under a
+  second.
 - **Time limits:** a failed UI test reports at once. A stuck test run goes
-  quiet, so the Simulator tests stop after 10 minutes without output; in a
-  passing run on 2026-12-03 the longest silence was 0.1 minutes, and the
-  slowest UI test took 88 seconds. They also stop after 120 minutes, a
-  backstop with room for the suite to grow. A passing check prints how near
-  its Simulator tests came to both limits, and past two-thirds of either
-  warns to cut the run time or raise the limit from measured runs; see the
-  [iPhone app guide](../ios/README.md#checks).
+  quiet, so the Simulator tests stop after 10 minutes without output. One at a
+  time, a UI test prints each step it takes, and in a passing run on
+  2026-12-03 the longest silence was 0.1 minutes. On clones, xcodebuild prints
+  a line only as each test ends, and passing runs went at most 0.5 to 1.4
+  minutes without output; the slowest UI test took 88 seconds. They also stop
+  after 120 minutes, a backstop with room for the suite to grow. A passing
+  check prints how near its Simulator tests came to both limits, and past
+  two-thirds of either warns to cut the run time or raise the limit from
+  measured runs; see the [iPhone app guide](../ios/README.md#checks).
 - **Stopped test runners:** a test whose only failure is "Test crashed with
-  signal term." or "signal kill." ended because its test runner got
-  `SIGTERM` or `SIGKILL`, which come from outside the test. When every failed
-  test is such a test, the check runs them once more on the same Simulator,
-  names them, and passes if they pass; a failure in that rerun fails it. On
-  2026-12-03, two checks failed this way within a second of each other.
-  Quitting Device Hub, Xcode's Simulator app, from the Dock, with its "Stop
-  simulators on quit" setting on, as by default, shut down every booted
+  signal term." or "signal kill." ended because its test runner got `SIGTERM`
+  or `SIGKILL`, which come from outside the test. When every failed test is
+  such a test, the check runs them once more, one at a time on its own
+  Simulator, names them, and passes if they pass; a failure in that rerun
+  fails it. On 2026-12-03, two checks failed this way within a second of each
+  other. Quitting Device Hub, Xcode's Simulator app, from the Dock, with its
+  "Stop simulators on quit" setting on, as by default, shut down every booted
   Simulator, both checks' included, and launchd stopped their processes with
   `SIGTERM`. xcodebuild noticed about 2.4 minutes later, at a load average
   near 78, booted each Simulator again, and ran the remaining tests, which
@@ -347,26 +346,29 @@ changes, so the push finds that pass. Never bypass the hook with
   a direct run skips its iOS step when that run records a pass for the same
   files. Runs in other worktrees don't wait.
   `tests/test_check_ios.py` covers the wait and the reuse.
-- **Slots:** at most three `bin/check-ios` runs check at once on a Mac.
-  With five or more at once on 2026-10-14, the load average passed 200, and
-  the UI tests' accessibility audits timed out ("Audit failed to complete in
-  time") or measured contrast wrongly; three kept it below 30
-  ([#308](https://github.com/jubishop/screenr/issues/308)). Before its first
-  step, each run takes one of three lock files,
+- **Slots:** at most three Simulators run `bin/check-ios` tests at once on a
+  Mac, one per check slot. With five or more checks at once on 2026-10-14, the
+  load average passed 200, and the UI tests' accessibility audits timed out
+  ("Audit failed to complete in time") or measured contrast wrongly; three
+  kept it below 30 ([#308](https://github.com/jubishop/screenr/issues/308)).
+  Before its first step, each run takes one of three lock files,
   `/tmp/screenr-check-ios-slot-<n>.lock`, and holds it until it exits, even
-  when stopped, since the system releases the lock with the process. While
-  all three are taken, it prints that it is waiting and checks again every 2
+  when stopped, since the system releases the lock with the process. While all
+  three are taken, it prints that it is waiting and checks again every 2
   seconds, so parallel agents queue instead of failing. The slot covers the
-  build as well as the Simulator tests, since building loads the Mac too. A
-  reused pass skips the check without a slot, and a check on the
-  [second Mac](#ios-checks-on-a-second-mac) holds none here. If audits still
-  time out with three runs at once, lower `SLOTS` in `bin/check-ios`.
-  `tests/test_check_ios.py` covers the wait. Load was not the only cause:
-  on 2026-11-01, with another Simulator running UI tests at a load average
-  of 7 to 15, an audit of all four checks on the Find screen timed out on
-  both attempts in 3 of 30 runs, and in none of 10 runs alone. Auditing one
-  check at a time passed 80 of 80, 20 of them with three Simulators at once
-  ([iPhone app guide](../ios/README.md#add-a-feature-screen)).
+  build as well as the Simulator tests, since building loads the Mac too. Just
+  before its Simulator tests, a run also takes whatever other slots are free,
+  without waiting, one per [clone](#parallel-simulator-tests). A reused pass
+  skips the check without a slot, and a check on the [second
+  Mac](#ios-checks-on-a-second-mac) holds none here. If audits still time out
+  with three Simulators at once, lower `SLOTS` in `bin/check-ios`.
+  `tests/test_check_ios.py` covers the wait and the extra slots. Load was not
+  the only cause: on 2026-11-01, with another Simulator running UI tests at a
+  load average of 7 to 15, an audit of all four checks on the Find screen
+  timed out on both attempts in 3 of 30 runs, and in none of 10 runs alone.
+  Auditing one check at a time passed 80 of 80, 20 of them with three
+  Simulators at once ([iPhone app
+  guide](../ios/README.md#add-a-feature-screen)).
 - **Build slots:** some Macs limit heavy Xcode and Swift jobs Mac-wide with
   build-slot wrappers: `xcodebuild` and `swift` on `PATH` link to a script
   named `build-slots`, and a heavy call takes a slot first. In an unattended
@@ -422,6 +424,65 @@ changes, so the push finds that pass. Never bypass the hook with
   refusal without a pass and the push after one.
   `tests/test_check_ios.py` covers the records and the check's
   environment.
+
+### Parallel Simulator tests
+
+**Decision — 2026-12-03:** `bin/check-ios` runs its Simulator tests on up to
+three clones of its Simulator at once, one per free check slot, rather than
+one at a time, which took about 50 minutes and grew with each test. Slots
+count Simulators, so a Mac still runs at most three at once, the load that
+kept audits passing in [#308](https://github.com/jubishop/screenr/issues/308)
+([#716](https://github.com/jubishop/screenr/issues/716)).
+
+- **Workers:** just before its Simulator tests, a check takes the free
+  [slots](#ios-checks-before-a-push) it finds, without waiting, up to three
+  with the one it holds, and passes `-parallel-testing-worker-count` with
+  that many. With every other slot in use, it says so and runs them one at
+  a time on its own Simulator, as before, and so does a check with
+  `--simulator`. `--workers <count>` sets a lower most, which a check on the
+  [second Mac](#ios-checks-on-a-second-mac) passes along, up to
+  `SECOND_MAC_WORKERS`. Three clones measured fine there with Screenr's lane
+  alone; a lane sharing the Mac mini with PodHaven's sends one until
+  [#723](https://github.com/jubishop/screenr/issues/723) measures clones
+  beside a PodHaven run, as jubishop/home-infra#226 asks.
+- **Clones:** xcodebuild shuts the check's Simulator down after its boot,
+  makes the clones from it, named `Clone <n> of <Simulator>`, in Xcode's
+  device set for testing (`xcrun simctl --set testing`), boots them, and
+  deletes them once the tests end. It gives each clone whole test classes,
+  longest first, so the run takes at least as long as the longest class,
+  `FeedTests`, about 9 minutes. The clones keep the keyboard setting the
+  check writes. A check that stops during its tests deletes the clones
+  xcodebuild left, and one stopped with `SIGKILL` leaves them for the next
+  check to delete with its Simulator.
+- **Pushes:** a UI test asks for a push in a folder of the push relay named
+  for the Simulator it runs on, from `SIMULATOR_UDID`, and the check sends
+  the push to that clone, through the testing device set.
+- **Load:** booting the clones at once pushes the load average far past
+  where audits failed in #308, briefly: in the runs below it peaked at 585
+  on the user's Mac and at 675 on the second Mac with three clones, and fell
+  below 30 within about 8 minutes, while the tests that ran meanwhile passed,
+  audits included. Four clones on the second Mac peaked at 1,006 and stayed
+  above 200 for about 12 minutes, for 3.4 minutes saved, so the most stays
+  three. Every 5-minute camera sample of the second Mac's Scrypted stayed
+  `ok` throughout.
+
+Full runs on 2026-12-03, timing the Simulator tests; one Simulator is the
+check's own, running them one at a time, and more are clones:
+
+| Mac | Simulators | Minutes | Load average peak | Failures |
+| --- | --- | --- | --- | --- |
+| User's | 1 | 48.5 | 106 | none |
+| User's | 2 | 26.1 | 345 | 3 push tests, from the relay's first form |
+| User's | 3 | 17.3 | 585 | none |
+| Second | 1 | 52.3 | 131 | none |
+| Second | 2 | 27.2 | 584 | 3 push tests, from the relay's first form |
+| Second | 3 | 20.1 | 675 | none |
+| Second | 4 | 16.7 | 1,006 | none |
+
+The user's Mac's load includes its other sessions' work, such as another
+check's Simulator during the one-at-a-time run. The relay's first form sent
+each push to its clone in the default device set, where `simctl push` finds
+no clone ("Invalid device"); sending through the testing set fixed it.
 
 ### iOS checks on a second Mac
 

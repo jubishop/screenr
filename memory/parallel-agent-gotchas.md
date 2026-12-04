@@ -22,6 +22,9 @@ results.
 `bin/check-ios` enforces that limit itself: each run waits for one of three
 machine-wide slots before its first step and says that it is waiting
 ([check slots](../docs/development-workflow.md#ios-checks-before-a-push)).
+Each slot is one Simulator: a run that finds other slots free takes them for
+its [parallel tests](../docs/development-workflow.md#parallel-simulator-tests),
+so a lone run uses three Simulators and three runs use one each.
 Run it directly. The `lockf` wrapper that agents used before
 [#308](https://github.com/jubishop/screenr/issues/308) would now hold a
 second slot for the same run. If audits still time out with three runs at

@@ -67,6 +67,7 @@ bin/check-ios
 bin/check-ios --simulator <UDID>
 bin/check-ios --reuse
 bin/check-ios --test-timeout <minutes>
+bin/check-ios --workers <count>
 ```
 
 `bin/check-ios` fails on any failed or skipped test and on any warning, from
@@ -81,12 +82,15 @@ It resolves the app's packages into the
 1. ScreenrKit's tests on the Mac with `swift test`.
 2. A Release build for the Simulator.
 3. The Screenr scheme's tests in an iPhone Simulator: ScreenrKit's tests
-   again, on iOS, the [hosted tests](#hosted-tests), and the UI tests. It
-   first boots the Simulator and waits with `xcrun simctl bootstatus` until
-   the boot finishes, since a new Simulator's first boot can otherwise
-   outlast a UI test's launch timeout on a slow Mac. Then it marks the
-   keyboard's slide-to-type introduction as shown
-   (`DidShowContinuousPathIntroduction` in
+   again, on iOS, the [hosted tests](#hosted-tests), and the UI tests, on up
+   to three clones of the Simulator at once, one per free check slot, or one
+   at a time on the Simulator itself with no other slot free; see
+   [parallel Simulator tests](../docs/development-workflow.md#parallel-simulator-tests).
+   `--workers <count>` lowers that most. It first boots the Simulator and
+   waits with `xcrun simctl bootstatus` until the boot finishes, since a new
+   Simulator's first boot can otherwise outlast a UI test's launch timeout on
+   a slow Mac. Then it marks the keyboard's slide-to-type introduction as
+   shown (`DidShowContinuousPathIntroduction` in
    `com.apple.keyboard.preferences`). A Simulator shows it once, over the
    keyboard, at an early keyboard appearance, and the test that meets it
    depends on every earlier test's keyboard. On 2026-11-05 it covered the
@@ -120,10 +124,10 @@ checkout waits for the first, printing that it is waiting, and with `--reuse`
 then skips itself when the first recorded a pass for the same files; see
 [one run per checkout](../docs/development-workflow.md#ios-checks-before-a-push).
 
-At most three checks run at once on the Mac, since more load it enough to
-make accessibility audits time out. Before its first step, a check waits for
-a free machine-wide slot, printing that it is waiting, and holds it until it
-exits; see
+At most three Simulators run checks' tests at once on the Mac, since more
+load it enough to make accessibility audits time out. Before its first step,
+a check waits for a free machine-wide slot, printing that it is waiting, and
+holds it until it exits, with any it takes for clones; see
 [slots](../docs/development-workflow.md#ios-checks-before-a-push). Where the
 Git config value `screenr.testHost` names a second Mac, a check of committed
 files runs there instead whenever that Mac's lane is free, and its pass is
@@ -152,7 +156,9 @@ The check fails fast and never hangs:
   could not delete is reported with its UDID and the command that deletes
   it. A check stopped with `SIGKILL` never deletes its Simulator, which held
   about 3 GB on 2026-11-05. So before a check creates its Simulator, it
-  deletes any that earlier checks left behind, the same way, and names them.
+  deletes any that earlier checks left behind, and their clones, the same
+  way, and names them. xcodebuild deletes the clones it makes when the tests
+  end; a check that stops its tests deletes those xcodebuild left.
   Each check names its Simulator `screenr-check-<checkout>-<pid>` after its
   process ID. One whose process has ended is deleted. One whose process ID is
   in use may be another checkout's running check and is left alone, so a
@@ -1212,18 +1218,19 @@ a badge-only update. `PushPayloadTests` check that each alert is mutable and
 names the notification its `actions/notification/` fixture reads, and that
 the alerts use the categories the app registers.
 
-`PushTests` deliver those pushes to the app delegate through `PushRelay`:
-the test writes the payload to the folder bin/check-ios names in
-`SCREENR_PUSH_RELAY`, and the check sends it with `xcrun simctl push` while
-the test waits; run outside the check, these tests skip. The app launches
-with `FixtureLaunch(push: .system)` and allows notifications at iOS's prompt
-when the bell first opens. On a new Simulator under load the prompt can take
-over half a minute to come up, so the run's first test keeps the bell's sheet
-open until Springboard shows it, for up to two minutes. Tapping the banner
-opens the item, and pressing and holding it offers Accept and Decline on a
-friend request and the Reply field on a comment, whose requests the request
-log shows. A tap that launches the app follows `FixtureLaunch(pushTap: "18")`,
-which passes `-ScreenrPushTap`.
+`PushTests` deliver those pushes to the app delegate through `PushRelay`: the
+test writes the payload to the folder bin/check-ios names in
+`SCREENR_PUSH_RELAY`, under its Simulator's `SIMULATOR_UDID`, and the check
+sends it to that Simulator, the check's own or a clone, with `xcrun simctl
+push` while the test waits; run outside the check, these tests skip. The app
+launches with `FixtureLaunch(push: .system)` and allows notifications at iOS's
+prompt when the bell first opens. On a new Simulator under load the prompt can
+take over half a minute to come up, so the run's first test keeps the bell's
+sheet open until Springboard shows it, for up to two minutes. Tapping the
+banner opens the item, and pressing and holding it offers Accept and Decline
+on a friend request and the Reply field on a comment, whose requests the
+request log shows. A tap that launches the app follows `FixtureLaunch(pushTap:
+"18")`, which passes `-ScreenrPushTap`.
 
 `PushContentTests`, `PushContentLoaderTests`, and `NotificationServicesTests`
 cover [push content](#push-content) from the single-notification fixtures:
