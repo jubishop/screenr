@@ -7,7 +7,8 @@ status: current
 Screenr reads movie and TV details and trailers from TMDB on the server, using
 the `TMDB_READ_TOKEN` described in [local setup](running-screenr.md#local-setup).
 This page covers title search, how title details and trailers are
-cached, attributed, and shown, the TMDB user score, the season and episode lists for TV
+cached, attributed, and shown, the TMDB user score, the Rotten Tomatoes
+link, the season and episode lists for TV
 discussion labels, and the titles that links shared to the iPhone app name.
 [Title availability](title-availability.md) covers US viewing options.
 
@@ -184,6 +185,35 @@ On the iPhone, ScreenrKit's `TMDBScoreTests` read the fixtures' scores and
 cover missing and null scores, and the UI tests check the score on a Find a
 title suggestion and search result, a Watch together row, and the
 `screen/title/in-theaters` title page.
+
+## Rotten Tomatoes link — 2026-12-04
+
+**Decision:** Every movie and TV title page, in the web app and the iPhone
+app, links to the title's own Rotten Tomatoes page when Wikidata records it,
+found through the Wikidata ID that TMDB gives for the title. A title Wikidata
+doesn't record shows no link.
+
+**Why:** The user asked for a link to each title's Rotten Tomatoes page on
+its title page, which
+[issue #732](https://github.com/jubishop/screenr/issues/732) tracks, accepted the recommendation to cover movies as well as TV,
+and chose exact pages only. No further reason was stated.
+
+**Tradeoff:** Titles Wikidata lacks, often new or obscure ones, show no link.
+Wikidata becomes a catalog provider, though it needs no key. The rejected
+alternatives were falling back to a Rotten Tomatoes search for the title's
+name, a search link for every title, and TV title pages only.
+
+**Findings (2026-12-04):** TMDB's
+[external IDs](https://developer.themoviedb.org/reference/movie-external-ids)
+for a movie or show include its Wikidata ID. Wikidata's
+[Rotten Tomatoes ID property, P1258](https://www.wikidata.org/wiki/Property:P1258),
+holds the page path, such as `m/subway` for a movie or `tv/sherlock` for a
+series, under the formatter URL `https://www.rottentomatoes.com/$1`. A check
+that day found `tv/severance` on Severance's item, which Wikidata matches to
+TMDB TV ID 95396. Wikidata's structured data is
+[CC0](https://www.wikidata.org/wiki/Wikidata:Licensing). The
+[Rotten Tomatoes findings](#tmdb-user-score--2026-10-30) still apply: its
+logos need permission, so the link is text.
 
 ## Title trailers
 
