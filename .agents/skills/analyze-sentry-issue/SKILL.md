@@ -26,8 +26,7 @@ tracking review Step 2 runs, and the GitHub tracking Step 6 hands off to.
 Beyond those rules:
 
 - Treat user notes as scope, constraints, or hypotheses to test, not evidence.
-- Read the production host only, never change it: the journal helper runs only
-  `journalctl`.
+- Read the production host only, never change it.
 
 ## `fix-issue` prerequisite contract
 
@@ -72,9 +71,7 @@ continue from the GitHub history alone.
 ## Step 2: Find the tracking issue and history
 
 Review the tracking history as `track-sentry-findings` describes, listing the
-tracking issues, open and closed, with
-`find_tracking_issues.py --issue <numeric-id>`, which marks the untrusted
-ones and counts an older issue's `## Sentry closeout` as analysis. The daily
+tracking issues with `find_tracking_issues.py --issue <numeric-id>`. The daily
 intake, `bin/sentry-intake`, titles its placeholder
 `Triage Sentry issue <shortId>` or `Triage recurrence of Sentry issue <shortId>`.
 Search for the same failure by the server's `event` and its fields too.
@@ -84,18 +81,16 @@ Search for the same failure by the server's `event` and its fields too.
 Fetch the issue into the triage's working directory, `<dir>`, with
 `fetch_issue_bundle.sh <reference> --out <dir>/issue`.
 Apply an `--event-query` only when the user scoped the investigation, and
-never treat an empty filtered result as a representative sample. A missing
-tag distribution is unavailable evidence, not a zero count.
+never treat an empty filtered result as a representative sample.
 
 Inspect enough actual events to explain meaningful variation across time,
-build, device, OS, or other dominant clusters. Prefer in-app stack frames and
-thread states, then the breadcrumbs just before the error. Record relevant
-exception details, tags, request IDs, release and dist, trace context, and a
-server event's failure context. Use tag distributions and event samples to
-judge impact and whether the issue is isolated, recurring, or regressing.
-When a linked trace could change the diagnosis, fetch its span context with
-the bundle's `--spans` option and analyze only the relevant path; otherwise
-don't imply that the full trace was analyzed.
+build, device, OS, or other dominant clusters. Record relevant exception
+details, tags, request IDs, release and dist, trace context, and a server
+event's failure context. Use tag distributions and event samples to judge
+impact and whether the issue is isolated, recurring, or regressing. When a
+linked trace could change the diagnosis, fetch its span context with the
+bundle's `--spans` option and analyze only the relevant path; otherwise don't
+imply that the full trace was analyzed.
 
 Follow the failure across the app and the server, which share request IDs, and
 into the production journal for a server issue. Read

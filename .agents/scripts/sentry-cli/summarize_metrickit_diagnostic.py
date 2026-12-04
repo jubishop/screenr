@@ -1,24 +1,31 @@
 #!/usr/bin/env python3
 """Summarize the raw MetricKit diagnostic that a Screenr MetricKit event attaches.
 
-Usage:
-  summarize_metrickit_diagnostic.py [--offline] FILE
-
 FILE is a downloaded raw diagnostic attachment: DiagnosticReport.json, the
 Codable form of MetricKit's DiagnosticReport that sentry-cocoa 9.33.0 and later
 attach on iOS 27, whose result, such as hangDiagnostic, holds a callStackTree
 with every sampled frame; MXDiagnosticPayload.json, one diagnostic's
 jsonRepresentation() from earlier SDKs, whose callStackTree holds the same in
 Apple's MXCallStackTree format; or a whole MXDiagnosticPayload, whose lists of
-diagnostics each hold one. For each
-call stack, one per thread when callStackPerThread is true, it prints its
-samples, the samples in each binary, its heaviest path, and every frame in
-Screenr's binary with its offset and samples. A frame's samples include its
-callees', and a root frame is the outermost caller. It finds Screenr's dSYM by
-the binary's UUID in Sentry's screenr-ios project through the sentry CLI and
-turns offsets into functions with atos; with --offline, or when either fails,
-it prints the offsets and says why. It prints counts, binary names, offsets,
-and function names, and nothing that identifies a member.
+diagnostics each hold one.
+
+For each call stack, one per thread, numbered as in the event's threads, when
+callStackPerThread is true, it prints its samples, the samples in each binary,
+its heaviest path, and every frame in Screenr's binary with its offset and
+samples. A frame's samples include its callees', and a root frame is the
+outermost caller. "attributed" marks a stack that MetricKit flagged with
+threadAttributed, which need not be the main thread. Offsets are MetricKit's
+offsetIntoBinaryTextSegment, in hexadecimal. It counts the frames and call
+stacks it cannot read and skips them.
+
+It finds Screenr's dSYM, or else an executable with only its symbol table, by
+the binary's UUID in Sentry's screenr-ios project through the sentry CLI, and
+turns offsets into functions with atos, which comes with Xcode; atos names a
+thunk that the linker merged with identical code <deduplicated_symbol>. With
+--offline, or when either step fails, it prints the offsets and says why. Only
+an unreadable FILE exits 1. It prints counts, binary names, offsets, and
+function names, nothing that identifies a member, and none of the
+diagnostic's device metadata.
 """
 
 import argparse
@@ -358,7 +365,8 @@ def summarize(label, roots, functions):
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="summarize_metrickit_diagnostic.py", description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(prog="summarize_metrickit_diagnostic.py", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--offline", action="store_true", help="show offsets without looking up Screenr's dSYM")
     parser.add_argument("file", type=Path, metavar="FILE")
     args = parser.parse_args()

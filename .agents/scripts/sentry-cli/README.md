@@ -84,11 +84,8 @@ such as `2026-11-08T20:00:00Z..2026-11-08T20:30:00Z`.
 there. It takes the window's start and end in UTC, writes every line in the
 window to its output file, and prints only counts: failure lines by `event`,
 those whose `requestId` matches `--request-id`, and the oldest line the
-journal still keeps. A window that starts before that line has lost its
-earlier lines, so an empty result there is not evidence of no failures. The
-[failure logs](../../../docs/deployment.md#failure-logs) describe the lines.
-Public files write the host as `root@YOUR_SSH_HOST`; the owner's home
-instructions say where to find it.
+journal still keeps. The [failure logs](../../../docs/deployment.md#failure-logs)
+describe the lines.
 
 ## Log tails
 
@@ -106,63 +103,12 @@ content by design, but their user and request IDs stay out of GitHub.
 
 ## MetricKit diagnostics
 
-`summarize_metrickit_diagnostic.py` reads a downloaded raw diagnostic, which
-a MetricKit event attaches ([MetricKit diagnostics](../../skills/analyze-sentry-issue/references/metrickit-diagnostics.md)).
-On iOS 27, sentry-cocoa 9.33.0 and later attach `DiagnosticReport.json`, the
-`Codable` form of MetricKit's `DiagnosticReport`: its result, such as
-`hangDiagnostic`, names the kind and holds a `callStackTree` of
-`callStackThreads`, whose frames' binaries `binaryInfo` names. sentry-cocoa
-9.32.0 attaches `MXDiagnosticPayload.json`, one diagnostic's
-`jsonRepresentation()`, with its `callStackTree` in Apple's `MXCallStackTree`
-format, and the helper names its kind from its metadata's measurement, such
-as `hangDuration`, without printing it. The helper also reads a whole
-`MXDiagnosticPayload`, whose lists, such as `hangDiagnostics`, each hold
-diagnostics, and prints each one.
-
-Each call stack is one thread, numbered as in the event's threads, when
-`callStackPerThread` is true, and all threads together otherwise.
-`attributed` marks a stack whose `threadAttributed` MetricKit sets, which
-need not be the main thread: in a real PodHaven hang, whose attachment
-sentry-cocoa builds the same way, MetricKit flagged two worker threads and
-not the main thread. The main thread is the stack whose root frame is in
-`dyld`, Thread 0 in every hang seen so far. Root frames are the outermost
-callers, and a frame's samples include its callees', as sentry-cocoa reads
-the tree. For each stack it prints:
-
-- its samples and frames;
-- each binary's samples in its own frames, where the thread was, which add up
-  to the stack's samples, and anywhere on the stack, counted once when the
-  binary calls back into itself;
-- its heaviest path, outermost first: at each level the frame with the most
-  samples, the first one on a tie, with its binary, offset, and samples;
-- every offset in Screenr's binary, `Screenr`, with its samples anywhere on
-  the stack and in the frame itself, most samples first.
-
-Offsets are MetricKit's `offsetIntoBinaryTextSegment`, in hexadecimal. The
-helper skips frames and call stacks it cannot read, counts a frame without a
-sample count as 0 samples, and prints how many of each. It replaces control
-characters in binary names. It prints counts, binary names, offsets, and
-function names, nothing that identifies a member, and none of the
-diagnostic's device metadata.
-
-For each UUID of Screenr's binary, it lists `screenr-ios`'s debug files with
-`sentry api projects/artisanal-software/screenr-ios/files/dsyms/?debug_id=<uuid> --json`,
-downloads the dSYM, or an executable with only its symbol table when Sentry
-holds no dSYM, with `?id=<id>`, and runs `atos -o <file> -offset` on every
-offset. It prints which file it used and how many offsets atos placed, and
-shows each placed offset's function beside it. atos answers an offset that no
-named function covers with its address, which an executable that marks where
-a nameless function starts follows with the distance from it; either answer
-counts as unplaced. The `sentry` CLI's token can list and download debug
-files: on 2026-11-10 it fetched the dSYM of build `1.0+5`, and atos named the
-functions that Sentry showed for the Screenr frames of `SCREENR-IOS-3`, except
-a thunk that the linker had merged with identical code, which atos calls
-`<deduplicated_symbol>`. The download lives in a temporary directory that the
-helper deletes before it exits. With `--offline`, without the `sentry` CLI or
-`atos`, which comes with Xcode, or when Sentry has no debug file or a request
-fails, it says why and shows the offsets alone. Only an unreadable file stops
-it, with exit status 1. `bin/upload-ios-symbols` uploads each archive's dSYMs
-([symbols](../../../ios/README.md#symbols)).
+`summarize_metrickit_diagnostic.py` reads the raw diagnostic that a MetricKit
+event attaches
+([MetricKit diagnostics](../../skills/analyze-sentry-issue/references/metrickit-diagnostics.md)),
+and its `--help` gives the formats it reads and what it prints. It names
+Screenr's frames from the build's debug files in Sentry, which
+`bin/upload-ios-symbols` uploads ([symbols](../../../ios/README.md#symbols)).
 
 ## Tracking issues
 

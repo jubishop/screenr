@@ -1255,6 +1255,16 @@ class MetricKitDiagnosticTests(SentryHelperTests):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("no such diagnostic", result.stderr)
 
+    def test_help_gives_the_formats_and_the_output(self) -> None:
+        result = self.run_helper("summarize_metrickit_diagnostic.py", "--help")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for term in ("DiagnosticReport.json", "MXDiagnosticPayload.json", "attributed",
+                     "offsetIntoBinaryTextSegment", "<deduplicated_symbol>", "exits 1"):
+            self.assertIn(term, result.stdout)
+        self.assertEqual(result.stdout.count("usage:"), 1, result.stdout)
+        self.assertEqual(self.calls(), [])
+
 
 class TrackingIssueTests(SentryHelperTests):
     def find(self, *arguments: str, issues: list[dict], **environment: str):
