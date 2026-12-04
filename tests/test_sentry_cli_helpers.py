@@ -150,9 +150,12 @@ if args and args[0] == "api":
     raise SystemExit(0)
 
 if args and args[0] == "explore":
-    print(json.dumps({"data": [{"project": "screenr-server", "issue": "SCREENR-SERVER-ABC",
-                                "title": "Example failure", "timestamp": "2025-01-03T03:04:05Z",
-                                "request_id": "request-1", "user.id": "user-1"}]}))
+    # FAKE_SENTRY_EXPLORE_ROWS replaces the matching events.
+    rows = [{"project": "screenr-server", "issue": "SCREENR-SERVER-ABC", "title": "Example failure",
+             "timestamp": "2025-01-03T03:04:05Z", "request_id": "request-1", "user.id": "user-1"}]
+    if "FAKE_SENTRY_EXPLORE_ROWS" in os.environ:
+        rows = json.loads(os.environ["FAKE_SENTRY_EXPLORE_ROWS"])
+    print(json.dumps({"data": rows}))
     raise SystemExit(0)
 
 print(f"unsupported fake sentry command: {args}", file=sys.stderr)
@@ -635,6 +638,105 @@ class RelatedErrorSearchTests(SentryHelperTests):
         self.assertIn("must not already exist", result.stderr)
         self.assertEqual(output.read_text(), "{}")
         self.assertEqual(self.calls(), [])
+
+    NARROW = "2026-11-09T23:40:00Z..2026-11-09T23:51:00Z"
+    WIDE = "2026-11-09T23:20:00Z..2026-11-09T23:51:00Z"
+
+    def feedback_bundle(self, user: str | None = "user-7", **tails: str) -> Path:
+        """A fetch_feedback_bundle.sh directory for feedback sent at 2026-11-09T23:50:00.123Z."""
+        bundle = self.root / "bundle"
+        (bundle / "attachments").mkdir(parents=True)
+        event = {"id": "event-1", "dateCreated": "2026-11-09T23:50:00.123000Z",
+                 "tags": [{"key": "release", "value": "com.artisanalsoftware.Screenr@1.0+5"}],
+                 "user": {"id": user} if user else None}
+        (bundle / "events.json").write_text(json.dumps({"data": [event]}))
+        for name, body in tails.items():
+            (bundle / "attachments" / f"{name}.ndjson").write_text(body)
+        return bundle
+
+    def bundle_search(self, bundle: Path, rows: list[dict] | None = None) -> subprocess.CompletedProcess[str]:
+        environment = {} if rows is None else {"FAKE_SENTRY_EXPLORE_ROWS": json.dumps(rows)}
+        return self.run_helper("search_related_errors.sh", "--bundle", str(bundle),
+                               "--out", str(self.root / "related.json"), extra_environment=environment)
+
+    def searches(self) -> list[tuple[str, str]]:
+        """Each explore call's query and period."""
+        return [(call[call.index("--query") + 1], call[call.index("--period") + 1])
+                for call in self.calls("sentry") if call[:1] == ["explore"]]
+
+    def test_bundle_search_lists_the_members_errors_nearest_the_submission(self) -> None:
+        rows = [{"project": "screenr-ios", "issue": "SCREENR-IOS-ABC", "title": "Earlier \x1b[2Jfailure",
+                 "timestamp": "2026-11-09T23:47:55+00:00", "request_id": "request-2"},
+                {"project": "screenr-ios", "issue": "SCREENR-IOS-DEF", "title": "Later failure",
+                 "timestamp": "2026-11-09T23:49:30+00:00", "request_id": None}]
+
+        result = self.bundle_search(self.feedback_bundle(), rows)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.searches(), [("project:[screenr-ios,screenr-server] user.id:user-7", self.NARROW)])
+        self.assertIn("Feedback sent at 2026-11-09T23:50:00.123Z\n"
+                      "Member's errors: user.id:user-7, the same member\n"
+                      f"  Window: {self.NARROW}\n"
+                      "  Matched 2 events, nearest the submission first:\n"
+                      "    -0m30s  2026-11-09T23:49:30+00:00  screenr-ios  SCREENR-IOS-DEF  Later failure"
+                      "  request_id=none\n"
+                      "    -2m05s  2026-11-09T23:47:55+00:00  screenr-ios  SCREENR-IOS-ABC  Earlier ?[2Jfailure"
+                      "  request_id=request-2\n"
+                      "Failed calls' errors: the log tails record no failed API call in the wider window\n",
+                      result.stdout)
+        saved = json.loads((self.root / "related.json").read_text())
+        self.assertEqual(saved["member"]["periods"], [self.NARROW])
+        self.assertEqual([row["issue"] for row in saved["member"]["data"]], ["SCREENR-IOS-ABC", "SCREENR-IOS-DEF"])
+        self.assertIsNone(saved["failed_calls"])
+
+    def test_bundle_search_widens_an_empty_window(self) -> None:
+        result = self.bundle_search(self.feedback_bundle(), rows=[])
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        query = "project:[screenr-ios,screenr-server] user.id:user-7"
+        self.assertEqual(self.searches(), [(query, self.NARROW), (query, self.WIDE)])
+        self.assertIn(f"  Window: {self.NARROW}, then {self.WIDE}\n  Matched 0 events\n", result.stdout)
+
+    def test_bundle_search_covers_a_signed_out_release_and_the_tails_failed_calls(self) -> None:
+        app = (request_line("2026-11-09T23:10:00.000Z", "request-0", status=500)
+               + request_line("2026-11-09T23:25:00.000Z", "request-3", outcome="failed")
+               + request_line("2026-11-09T23:30:00.000Z", "request-1", status=200)
+               + request_line("2026-11-09T23:45:00.000Z", "request-2", status=503)
+               + request_line("2026-11-09T23:46:00.000Z", "bad id] OR user.id:x", status=500)
+               + request_line("2026-11-09T23:47:00.000Z", "request-2", status=503))
+        notifications = request_line("2026-11-09T23:48:00.000Z", "request-5", status=404)
+
+        result = self.bundle_search(self.feedback_bundle(user=None, app=app, notifications=notifications))
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.searches(), [
+            ("project:[screenr-ios,screenr-server] release:com.artisanalsoftware.Screenr@1.0+5", self.NARROW),
+            ("project:[screenr-ios,screenr-server] request_id:[request-3,request-2,request-5]", self.WIDE)])
+        self.assertIn("Member's errors: release:com.artisanalsoftware.Screenr@1.0+5, release-wide since the member "
+                      "was signed out\n", result.stdout)
+        self.assertIn("Failed calls' errors: request_id:[request-3,request-2,request-5]\n"
+                      f"  Window: {self.WIDE}\n  Matched 1 events", result.stdout)
+        self.assertIn("  Skipped 1 request ID that a search cannot hold\n", result.stdout)
+        saved = json.loads((self.root / "related.json").read_text())
+        self.assertEqual(saved["failed_calls"]["period"], self.WIDE)
+
+    def test_bundle_search_rejects_bad_arguments_and_bundles_before_requests(self) -> None:
+        bundle = self.feedback_bundle()
+        for arguments, diagnostic in (
+                (("--bundle", str(bundle), "--period", "90d", "--out", str(self.root / "a.json")), "drop --period"),
+                (("--bundle", str(bundle)), "Usage: search_related_errors.sh"),
+                (("--bundle", str(self.root / "missing"), "--out", str(self.root / "b.json")), "no feedback event")):
+            with self.subTest(arguments=arguments):
+                result = self.run_helper("search_related_errors.sh", *arguments)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(diagnostic, result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+        (bundle / "events.json").write_text(json.dumps({"data": [{"dateCreated": "2026-11-09T23:50:00Z"}]}))
+        result = self.bundle_search(bundle)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("neither a user ID nor a release", result.stderr)
+        self.assertEqual(self.calls(), [])
+        self.assertFalse((self.root / "related.json").exists())
 
 
 class ServerJournalTests(SentryHelperTests):

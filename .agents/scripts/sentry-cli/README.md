@@ -11,7 +11,7 @@ verified with version 0.45.0, and accept only Screenr's projects,
 | `fetch_issue_bundle.sh` | An error issue, representative events, and tag distributions |
 | `fetch_feedback_bundle.sh` | A `screenr-ios` feedback item, its event, activity, notes, and attachments |
 | `download_event_attachments.sh` | An event's attachment list, and the attachments named |
-| `search_related_errors.sh` | Error events in both projects that match a query in a time window |
+| `search_related_errors.sh` | Error events in both projects that match a query in a time window, or a feedback bundle's member and its log tails' failed calls near the submission |
 | `fetch_server_journal.py` | The `screenr-web` and `screenr-worker` journal for a time window, over SSH |
 | `summarize_log_tails.py` | The log tails that feedback attaches, around the time it was sent |
 | `summarize_metrickit_diagnostic.py` | The raw MetricKit diagnostic that a MetricKit event attaches, and Screenr's dSYM for it |

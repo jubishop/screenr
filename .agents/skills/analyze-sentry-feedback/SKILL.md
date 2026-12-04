@@ -117,15 +117,10 @@ later change that already fixes or alters what the member saw.
 ### Errors near the feedback
 
 Members usually write right after something goes wrong, but Screenr's form
-links no error to the feedback. Search both projects from 10 minutes before
-the submission to 1 minute after, widening the start to 30 minutes when that
-is empty, with
-`search_related_errors.sh --period '<start>Z..<end>Z' --query 'user.id:<id>' --out <dir>/related-user.json`.
-
-Server events carry no user, so also search by the request IDs of the tails'
-failed calls, such as `--query 'request_id:[<id>,<id>]'`. With no user, fall
-back to `release:<release>` and say that matches are release-wide. Read the
-member's Sentry logs as
+links no error to the feedback. List the member's errors near the submission,
+and those of the tails' failed calls, with
+`search_related_errors.sh --bundle <dir>/bundle --out <dir>/related.json`,
+and read the member's Sentry logs over the window it prints as
 [request IDs](../analyze-sentry-issue/references/screenr-correlation.md#request-ids-across-the-app-and-the-server)
 shows. Read each related issue only far enough to connect it to the feedback,
 and find its tracking issue with `find_tracking_issues.py --issue <id> ...`;
