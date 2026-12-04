@@ -214,12 +214,28 @@ final class FindTests: XCTestCase {
 
   // Audits the list scrolled to its end. Scrolling puts the keyboard away,
   // since the audit cannot read the list through it, and at the end, rows
-  // that grow with Dynamic Type stay on screen for the audit to measure.
+  // that grow with Dynamic Type stay on screen for the audit to measure. It
+  // swipes until the list's last row stops moving, since one swipe leaves a
+  // long list somewhere in its middle, at a place that varies from run to
+  // run, and at some of those places the iOS 27 Simulator's contrast check
+  // never finishes. At the end, every run audits the same layout.
   @MainActor
-  private func audit(_ app: XCUIApplication) throws {
-    app.swipeUp()
+  private func audit(
+    _ app: XCUIApplication,
+    file: StaticString = #fileID,
+    line: UInt = #line
+  ) throws {
+    let list = app.collectionViews.firstMatch
+    var end: (String, CGRect)?
+    for _ in 0..<10 {
+      app.swipeUp()
+      guard let row = list.buttons.allElementsBoundByIndex.last else { break }
+      let place = (row.label, row.frame)
+      if let end, end == place { break }
+      end = place
+    }
     XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10))
-    try app.performShellAudit()
+    try app.performShellAudit(file: file, line: line)
   }
 
   // A title's row, whose label starts with its name.

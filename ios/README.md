@@ -963,7 +963,14 @@ marks the visit for `ShellTests`.
    On a title page scrolled by hand, a contrast check right after the
    clipped-text check's scroll never finished, at any load, and the
    Simulator's `testmanagerd` kept using several cores until the Simulator
-   shut down.
+   shut down. Each check runs as an activity of its own, so the test log
+   times it, and a check that cannot finish fails as an `AuditFailure` that
+   names the check and the test line that asked for the audit, with what
+   failed a settled audit's first attempt. On Find, whether the contrast
+   check finished depended on the layout, not the load: it never finished
+   whenever a swipe left a long list at one place, and finished in under a
+   second elsewhere, so audit a long list where every run stops the same way,
+   such as its end, as `FindTests` does.
    `performShellAudit()` passes over
    what the audit cannot measure in a scrolling screen, as
    [Conversations](#conversations) describes. While a list row or control

@@ -8,6 +8,35 @@ extension XCUIAccessibilityAuditType {
   static let screenr: XCUIAccessibilityAuditType = [
     .contrast, .dynamicType, .textClipped, .hitRegion,
   ]
+
+  // The name of one of Screenr's checks, such as "contrast", for a report.
+  var checkName: String {
+    switch self {
+    case .contrast: "contrast"
+    case .dynamicType: "Dynamic Type"
+    case .textClipped: "clipped-text"
+    case .hitRegion: "hit-region"
+    default: "other"
+    }
+  }
+}
+
+// An audit that could not finish one of its checks, as when the check ran out
+// of time. It names the check and the test line that asked for the audit, and
+// for a settled audit's second attempt, what failed the first.
+struct AuditFailure: LocalizedError, CustomStringConvertible {
+  let check: String
+  let caller: String
+  let reason: String
+  var firstAttempt: String?
+
+  var description: String {
+    let failure = "The audit at \(caller) failed in its \(check) check: \(reason)."
+    guard let firstAttempt else { return failure }
+    return failure + " Its first attempt, before the screen settled, \(firstAttempt)."
+  }
+
+  var errorDescription: String? { description }
 }
 
 extension XCUIApplication {
@@ -56,9 +85,14 @@ extension XCUIApplication {
   // never finished, even at a modest load, and failed with "Audit failed to
   // complete in time", as did an audit of the same screen right after it.
   // Audits of one check each finished every time. Use it in place of
-  // `performAccessibilityAudit(for:_:)`.
+  // `performAccessibilityAudit(for:_:)`. Each check runs as an activity of
+  // its own, so the test's log shows how long each took, and a check that
+  // cannot finish throws an `AuditFailure` naming it and the test line at
+  // `file` and `line`.
   func performScreenrAudit(
     for types: XCUIAccessibilityAuditType = .screenr,
+    file: StaticString = #fileID,
+    line: UInt = #line,
     _ handler: ((XCUIAccessibilityAuditIssue) throws -> Bool)? = nil
   ) throws {
     // Clipped text and Dynamic Type go last, since both can move what the
@@ -67,13 +101,22 @@ extension XCUIApplication {
     // a list. On a title page scrolled by hand, a contrast check right after
     // the clipped-text check's scroll never finished in the iOS 27
     // Simulator, at any load.
-    let checks: [XCUIAccessibilityAuditType] = [.hitRegion, .contrast, .textClipped, .dynamicType]
-    for check in checks where types.contains(check) {
-      try performAccessibilityAudit(for: check, handler)
-    }
+    let order: [XCUIAccessibilityAuditType] = [.hitRegion, .contrast, .textClipped, .dynamicType]
+    var checks = order.filter { types.contains($0) }
     let others = types.subtracting(.screenr)
-    if !others.isEmpty {
-      try performAccessibilityAudit(for: others, handler)
+    if !others.isEmpty { checks.append(others) }
+    for check in checks {
+      try XCTContext.runActivity(named: "Run the \(check.checkName) check") { _ in
+        do {
+          try performAccessibilityAudit(for: check, handler)
+        } catch {
+          throw AuditFailure(
+            check: check.checkName,
+            caller: "\(file):\(line)",
+            reason: error.localizedDescription
+          )
+        }
+      }
     }
   }
 
@@ -87,8 +130,12 @@ extension XCUIApplication {
   // scrolling content, which larger text moves past the screen's ends. Launch
   // with `FixtureLaunch(textSize:)` to audit a screen at the largest text size
   // instead. `types` narrows the checks, as for a screen where one hangs.
-  func performShellAudit(for types: XCUIAccessibilityAuditType = .screenr) throws {
-    try performSettledAudit(for: types) {
+  func performShellAudit(
+    for types: XCUIAccessibilityAuditType = .screenr,
+    file: StaticString = #fileID,
+    line: UInt = #line
+  ) throws {
+    try performSettledAudit(for: types, file: file, line: line) {
       let screen = windows.firstMatch.frame
       // Content also scrolls beneath the tab bar.
       var covers = glassCovers()
@@ -163,28 +210,43 @@ extension XCUIApplication {
   // swipe, can fail contrast, and a busy Mac can run the audit out of time.
   // After such a failure, the screen settles and the audit runs once more
   // with a new handler, and only a second failure fails the test, so a real
-  // problem, which fails both times, still does. `types` limits the audit.
+  // problem, which fails both times, still does. The second attempt's
+  // activity, and its failure, say what failed the first. `types` limits the
+  // audit.
   func performSettledAudit(
     for types: XCUIAccessibilityAuditType = .screenr,
+    file: StaticString = #fileID,
+    line: UInt = #line,
     expecting: () throws -> (XCUIAccessibilityAuditIssue) -> Bool
   ) throws {
-    var failed = false
+    var firstAttempt: String?
     do {
       let isExpected = try expecting()
-      try performScreenrAudit(for: types) { issue in
-        if !isExpected(issue) { failed = true }
+      try performScreenrAudit(for: types, file: file, line: line) { issue in
+        if !isExpected(issue), firstAttempt == nil {
+          firstAttempt = "found an unexpected \(issue.auditType.checkName) issue"
+        }
         return true
       }
+    } catch let failure as AuditFailure {
+      firstAttempt = "failed in its \(failure.check) check: \(failure.reason)"
     } catch {
-      failed = true
+      firstAttempt = "failed: \(error.localizedDescription)"
     }
-    guard failed else { return }
-    try XCTContext.runActivity(named: "Audit again once the screen settles") { _ in
+    guard let firstAttempt else { return }
+    try XCTContext.runActivity(
+      named: "Audit again once the screen settles, since the first attempt \(firstAttempt)"
+    ) { _ in
       let settled = XCTestExpectation(description: "The screen settles")
       settled.isInverted = true
       _ = XCTWaiter.wait(for: [settled], timeout: 2)
       let isExpected = try expecting()
-      try performScreenrAudit(for: types) { issue in isExpected(issue) }
+      do {
+        try performScreenrAudit(for: types, file: file, line: line) { issue in isExpected(issue) }
+      } catch var failure as AuditFailure {
+        failure.firstAttempt = firstAttempt
+        throw failure
+      }
     }
   }
 
