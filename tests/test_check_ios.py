@@ -160,6 +160,12 @@ arguments = sys.argv[1:]
 # clones xcodebuild makes for parallel tests, as FAKE_CLONES lists them.
 testing = arguments[1:3] == ['--set', 'testing']
 command = [arguments[0], *arguments[3:]] if testing else arguments
+if testing and os.environ.get('FAKE_NO_TESTING_SET'):
+    # What simctl says, to stderr with status 1, for the testing set of a Mac
+    # where xcodebuild has never made a clone, whose folder doesn't exist.
+    folder = os.environ['FAKE_NO_TESTING_SET']
+    sys.exit(f"Using Parallel Testing Device Clones Device Set: '{folder}'\\n"
+             f"Provided set path does not exist: {folder}")
 if command == ['simctl', 'list', '--json', 'devices']:
     hang('DEVICES')
     # CHECK-PID stands for the running check's process ID, the fake's parent's.
@@ -670,6 +676,14 @@ class CheckIOSTests(CheckIOSFixture):
                                                "create", "shutdown --set testing OWN-CLONE",
                                                "delete --set testing OWN-CLONE", "shutdown NEW-UDID",
                                                "delete NEW-UDID"])
+
+    def test_finds_no_clones_to_delete_on_a_mac_where_xcodebuild_never_made_one(self):
+        # Until xcodebuild first makes clones, the testing set's folder doesn't exist, and simctl fails to list it,
+        # as on 2026-12-04 for a home without ~/Library/Developer/XCTestDevices.
+        result = self.check(FAKE_NO_TESTING_SET="/Users/tester/Library/Developer/XCTestDevices")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("could not be listed", result.stderr)
+        self.assertEqual(self.simctl_calls(), ["create", "shutdown NEW-UDID", "delete NEW-UDID"])
 
     def test_a_failed_package_resolution_stops_before_the_package_tests(self):
         result = self.check(FAKE_OUTPUT_RESOLVE="xcodebuild: error: an out-of-date resolved file was detected",

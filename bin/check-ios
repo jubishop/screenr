@@ -213,6 +213,9 @@ PUSH_TIMEOUT_SECONDS = float(os.environ.get("SCREENR_CHECK_IOS_PUSH_TIMEOUT", 20
 # <name>, in Xcode's device set for testing, and deletes them once the tests end.
 CHECK_SIMULATOR = re.compile(r"(?:Clone \d+ of )?screenr-check-.+-(?P<pid>\d+)")
 TESTING = ("--set", "testing")
+# What simctl says, failing, for a device set whose folder doesn't exist, as the testing set's doesn't on a Mac where
+# xcodebuild has never made a clone, checked on 2026-12-04 with Xcode 27. Such a set holds no clones.
+MISSING_SET = "Provided set path does not exist"
 WARNING =re.compile(r"warning:", re.IGNORECASE)
 # The App Intents extractor prints this for targets that do not link App
 # Intents. It is not a build diagnostic, and result bundles do not count it.
@@ -747,8 +750,16 @@ def ended(pid):
 
 
 def check_simulators(device_set=()):
-    """Return the Simulators, with their names and UDIDs, that checks named, in the default set or another."""
-    listing = json.loads(capture("xcrun", "simctl", *device_set, "list", "--json", "devices"))
+    """Return the Simulators, with their names and UDIDs, that checks named, in the default set or another.
+
+    Another set that doesn't exist yet has none.
+    """
+    try:
+        listing = json.loads(capture("xcrun", "simctl", *device_set, "list", "--json", "devices"))
+    except subprocess.CalledProcessError as error:
+        if device_set and MISSING_SET in (error.stderr or ""):
+            return []
+        raise
     return [(match, device["udid"]) for devices in listing.get("devices", {}).values() for device in devices
             if (match := CHECK_SIMULATOR.fullmatch(device.get("name", "")))]
 
