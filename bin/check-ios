@@ -188,10 +188,11 @@ CHECK_SCRIPTS = ("bin/check-ios", "bin/_*.py")
 SECOND_MAC_OUTPUT = BUILD / "second-mac"
 # How long a stopped step's processes get to exit before SIGKILL.
 STOP_GRACE_SECONDS = 5
-# UI tests ask for a push by writing its payload to <name>.json here, which the
-# check sends to Screenr Dev with xcrun simctl push, then removes and answers
-# with <name>.sent, or <name>.failed with simctl's output or why it stopped
-# simctl. The answer appears whole, and only once the request is gone.
+# UI tests ask for a push by writing its payload to <udid>/<name>.json here,
+# under the SIMULATOR_UDID of the Simulator they run on, which the check sends
+# to Screenr Dev on that Simulator with xcrun simctl push, then removes and
+# answers with <name>.sent, or <name>.failed with simctl's output or why it
+# stopped simctl. The answer appears whole, and only once the request is gone.
 # xcodebuild passes the directory to the tests in SCREENR_PUSH_RELAY. It is
 # inside OUTPUT, which each run removes.
 PUSH_RELAY = OUTPUT / "push-relay"
