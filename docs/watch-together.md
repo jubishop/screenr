@@ -93,6 +93,9 @@ not qualify.
 **Why:** The user accepted including these options because they do not
 require a paid subscription.
 
+The [optional free services decision](product-brief.md#optional-free-services--2026-12-04)
+lets the viewer turn this off.
+
 ### Prompt to save streaming services — 2026-10-12
 
 **Decision:** When the viewer has no saved streaming services, show a short

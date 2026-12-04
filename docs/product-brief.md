@@ -56,8 +56,9 @@ applies to every feature.
   following the [TMDB user score decision](title-catalog.md#tmdb-user-score--2026-10-30).
 - Let members save their streaming services. On Find a title, mark matches
   in search results and suggestions, and offer an optional My services filter.
-  Include free options automatically. Keep all titles available when the
-  filter is off.
+  Include free options automatically unless the member
+  [turns them off](#optional-free-services--2026-12-04). Keep all titles
+  available when the filter is off.
 - The friends feed automatically includes watch-status changes and ratings,
   alongside reviews, recommendations, and discussion posts. The
   [shared feed rules](title-feed.md) define item identity, visibility,
@@ -1456,6 +1457,29 @@ accepted including free options automatically in the filter.
 
 **Tradeoff:** Saving services does not automatically hide other titles from
 Find a title. Members choose when to narrow the results.
+
+The [optional free services decision](#optional-free-services--2026-12-04)
+lets a member stop counting free options automatically.
+
+### Optional free services — 2026-12-04
+
+**Decision:** Add a saved, private setting to the member's streaming
+services that turns off counting free and ad-supported options
+automatically. It applies everywhere free options count toward what the
+viewer can watch: Find a title's My services filter, Want to watch pages,
+and Watch together. With it off, a service the member saved still counts
+whether its offer for a title is a subscription or free, so a member can
+keep an ad-free library service such as Kanopy while dropping Tubi.
+Title pages keep showing their Free section.
+
+**Why:** The user doesn't want ads. They chose one saved setting over a
+toggle on Find a title alone, and chose to keep saved free services
+counting.
+
+**Rejected alternatives:** A switch beside My services that affects only
+Find a title. Dropping every free offer, including saved services'.
+
+Implementation is tracked in [issue #731](https://github.com/jubishop/screenr/issues/731).
 
 ### Streaming service selection level — 2026-09-10
 
