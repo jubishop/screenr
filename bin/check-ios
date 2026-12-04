@@ -55,8 +55,10 @@ tests run under that slot, so no step waits for one within its time limit
 A failing test reports at once, without collecting a sysdiagnose. Each step
 runs in its own process group, and a step that outlasts its time limit, such
 as --test-timeout for the Simulator tests, or an interrupted check, stops that
-whole group. A tool call, such as xcrun simctl create, that has not finished
-within TOOL_TIMEOUT_SECONDS is stopped, and the check fails with its command.
+whole group, as do Simulator tests that print nothing for QUIET_MINUTES. A
+passing check says how near its Simulator tests came to both limits. A tool
+call, such as xcrun simctl create, that has not finished within
+TOOL_TIMEOUT_SECONDS is stopped, and the check fails with its command.
 Shutting down and deleting the check's Simulator have the same limit but never
 change the check's result: a Simulator it could not delete is reported with
 its UDID. Before it creates its Simulator, a check deletes, the same way, those
@@ -110,10 +112,17 @@ OUTPUT = BUILD / "check"
 PACKAGE_BUILDS = (BUILD / "ScreenrKit", BUILD / "DerivedData")
 PACKAGE_STAMP = BUILD / "packages.stamp"
 MINIMUM_XCODE = 27
-# The Simulator tests took 13 minutes on the user's Mac on 2026-10-14, and 30
-# on 2026-11-01 once the UI tests audited one check at a time; a run that takes
-# much longer is stuck.
-TEST_TIMEOUT_MINUTES = 60
+# The Simulator tests run the UI tests one at a time, at about 25 seconds each.
+# On 2026-12-03 they took 49 to 56 minutes for 122 to 124 UI tests on both
+# Macs. A stuck run goes quiet, so QUIET_MINUTES stops it; this limit is a
+# backstop, with room for the suite to grow. A passing run warns past
+# two-thirds of either limit (report_test_time()).
+TEST_TIMEOUT_MINUTES = 120
+# A UI test prints each step it takes. In a passing run on the user's Mac on
+# 2026-12-03, the Simulator tests went at most 0.1 minutes without a line, and
+# the slowest UI test took 88 seconds. Tests shorten this with
+# SCREENR_CHECK_IOS_QUIET_TIMEOUT.
+QUIET_MINUTES = float(os.environ.get("SCREENR_CHECK_IOS_QUIET_TIMEOUT", 10))
 BOOT_TIMEOUT_MINUTES = 10
 # The ScreenrKit tests and the Release build each took about 40 seconds from an
 # empty build directory on the user's Mac on 2026-11-05, at a load average near
@@ -235,12 +244,19 @@ def stop(process):
             continue
 
 
-def run(label, command, timeout_minutes=None, environment=None):
-    """Run a step with its output in a log, and fail on an error status, a warning line, or a timeout."""
+def run(label, command, timeout_minutes=None, environment=None, quiet_minutes=None):
+    """Run a step with its output in a log, and fail on an error status, a warning line, or a timeout.
+
+    With quiet_minutes, the step also fails once it prints nothing for that long. Return the minutes the step
+    took and the most it went without printing.
+    """
     print(f"==> {label}", flush=True)
     log = OUTPUT / (label.lower().replace(" ", "-") + ".log")
     warnings = []
     expired = threading.Event()
+    silent = threading.Event()
+    started = last_line = time.monotonic()
+    longest_quiet = 0.0
     # A build-slot wrapper runs a call that inherits the check's slot at once.
     slot = {} if held_build_slot is None else {build_slot.DESCRIPTOR: str(held_build_slot)}
     with log.open("w") as stream:
@@ -248,17 +264,35 @@ def run(label, command, timeout_minutes=None, environment=None):
         process = subprocess.Popen(command, cwd=ROOT, env=ENVIRONMENT | slot | (environment or {}), text=True,
                                    start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                    pass_fds=() if held_build_slot is None else (held_build_slot,))
-        watchdog = None
-        if timeout_minutes:
-            def expire():
-                if process.poll() is None:
-                    expired.set()
-                    stop(process)
-            watchdog = threading.Timer(timeout_minutes * 60, expire)
+        watchdogs = []
+
+        def watch(seconds, check):
+            watchdog = threading.Timer(seconds, check)
             watchdog.daemon = True
+            watchdogs.append(watchdog)
             watchdog.start()
+
+        def expire(reason):
+            if process.poll() is None:
+                reason.set()
+                stop(process)
+        if timeout_minutes:
+            watch(timeout_minutes * 60, lambda: expire(expired))
+        if quiet_minutes:
+            # One watchdog at a time. When the step has printed since it started, it waits out the rest of the
+            # limit after the last line, rather than a new watchdog for each line.
+            def listen():
+                quiet = time.monotonic() - last_line
+                if quiet >= quiet_minutes * 60:
+                    expire(silent)
+                elif process.poll() is None:
+                    watch(quiet_minutes * 60 - quiet, listen)
+            watch(quiet_minutes * 60, listen)
         try:
             for line in process.stdout:
+                now = time.monotonic()
+                longest_quiet = max(longest_quiet, now - last_line)
+                last_line = now
                 stream.write(line)
                 if WARNING.search(line) and not NOT_A_WARNING.search(line.rstrip()):
                     warnings.append(line.rstrip())
@@ -267,17 +301,29 @@ def run(label, command, timeout_minutes=None, environment=None):
             stop(process)
             raise
         finally:
-            if watchdog:
+            for watchdog in watchdogs:
                 watchdog.cancel()
-    if expired.is_set():
+    ended = time.monotonic()
+    if expired.is_set() or silent.is_set():
         tail = log.read_text().splitlines()[-40:]
-        raise CheckFailure("\n".join([*tail, f"{label}: stopped after {timeout_minutes:g} minutes without "
-                                             f"finishing; see {log}"]))
+        reason = (f"{timeout_minutes:g} minutes without finishing" if expired.is_set()
+                  else f"{quiet_minutes:g} minutes without output")
+        raise CheckFailure("\n".join([*tail, f"{label}: stopped after {reason}; see {log}"]))
     if status:
         tail = log.read_text().splitlines()[-40:]
         raise CheckFailure("\n".join([*tail, f"{label} failed with status {status}; see {log}"]))
     if warnings:
         raise CheckFailure("\n".join([*warnings, f"{label} reported {len(warnings)} warning(s); see {log}"]))
+    return (ended - started) / 60, max(longest_quiet, ended - last_line) / 60
+
+
+def report_test_time(minutes, quiet, limit):
+    """Say how near the passing Simulator tests came to their limits, and warn past two-thirds of either."""
+    print(f"The Simulator tests took {minutes:.1f} of their {limit:g} minutes, and went at most {quiet:.1f} "
+          f"of {QUIET_MINUTES:g} minutes without output.", flush=True)
+    if minutes > limit * 2 / 3 or quiet > QUIET_MINUTES * 2 / 3:
+        print("That is over two-thirds of a limit, so a slower healthy run could fail as stuck. Cut the run time, "
+              "or raise the limit in bin/check-ios from measured runs.", flush=True)
 
 
 def check_results(label, bundle, tests):
@@ -754,13 +800,14 @@ def check_here(args):
         # and sometimes never finished.
         # xcodebuild passes TEST_RUNNER_ variables to the tests without the prefix.
         with PushRelay(udid):
-            run("Simulator tests", [*XCODEBUILD, "-configuration", "Debug", "-destination",
-                                    f"platform=iOS Simulator,id={udid}", "-parallel-testing-enabled", "NO",
-                                    "-collect-test-diagnostics", "never",
-                                    "-resultBundlePath", str(tests), "test"], args.test_timeout,
+            minutes, quiet = run("Simulator tests", [
+                *XCODEBUILD, "-configuration", "Debug", "-destination", f"platform=iOS Simulator,id={udid}",
+                "-parallel-testing-enabled", "NO", "-collect-test-diagnostics", "never",
+                "-resultBundlePath", str(tests), "test"], args.test_timeout,
                 {"TEST_RUNNER_SCREENR_PUSH_RELAY": str(PUSH_RELAY),
-                 "TEST_RUNNER_SCREENR_SCREENSHOTS": str(SCREENSHOTS)})
+                 "TEST_RUNNER_SCREENR_SCREENSHOTS": str(SCREENSHOTS)}, QUIET_MINUTES)
         check_results("Simulator tests", tests, tests=True)
+        report_test_time(minutes, quiet, args.test_timeout)
     finally:
         if not args.simulator:
             delete_simulator(udid)

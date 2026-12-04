@@ -130,11 +130,15 @@ The check fails fast and never hangs:
 - **Diagnostics:** the test run passes `-collect-test-diagnostics never`.
   Collecting a sysdiagnose after a failed UI test took about 10 minutes and
   sometimes never finished.
-- **Timeouts:** the Simulator tests stop and fail after 60 minutes, or after
-  `--test-timeout <minutes>`, the ScreenrKit tests and the Release build
-  after 30 minutes each, the Simulator boot after 10, and the package
+- **Timeouts:** the Simulator tests stop and fail once they print nothing
+  for 10 minutes, as a stuck run does, or after 120 minutes in all, or
+  `--test-timeout <minutes>`. The ScreenrKit tests and the Release build
+  stop after 30 minutes each, the Simulator boot after 10, and the package
   resolution after 15. The failure names the step and shows the end of its
-  log. Simulator tools can hang under heavy load, so each tool call, such as
+  log. A passing check says how near its Simulator tests came to both
+  limits, and warns past two-thirds of either; see
+  [time limits](../docs/development-workflow.md#ios-checks-before-a-push).
+  Simulator tools can hang under heavy load, so each tool call, such as
   `xcrun simctl create` or `xcrun xcresulttool get`, stops after 5 minutes
   and fails the check with its command. A push that `xcrun simctl push` has
   not sent within 20 seconds fails the test that asked for it.

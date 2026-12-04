@@ -704,6 +704,31 @@ class CheckIOSTests(CheckIOSFixture):
         self.assert_stopped(pids)
         self.assertEqual(self.steps()[-2:], ["simctl shutdown", "simctl delete"])
 
+    def test_a_silent_test_run_is_stopped_at_the_quiet_limit_long_before_its_time_limit(self):
+        pids = self.events.parent / "hung.pids"
+        # Only the quiet limit can stop it before HANG_SECONDS, since the time limit is the default.
+        result = self.check(SCREENR_CHECK_IOS_QUIET_TIMEOUT="0.01", FAKE_HANG_TEST=str(pids),
+                            FAKE_DELAY_TEST=SLOW_START, **self.holding_the_clock(pids))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("TEST started", result.stderr)
+        self.assertIn("Simulator tests: stopped after 0.01 minutes without output", result.stderr)
+        self.assert_stopped(pids)
+        self.assertEqual(self.steps()[-2:], ["simctl shutdown", "simctl delete"])
+
+    def test_passing_simulator_tests_say_how_near_they_came_to_their_limits(self):
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertRegex(result.stdout, r"The Simulator tests took \d+\.\d of their 120 minutes, and went at most "
+                                        r"\d+\.\d of 10 minutes without output\.")
+        self.assertNotIn("over two-thirds", result.stdout)
+        # A test run that takes a second, against a limit of 0.6 seconds whose clock never starts, so the limit
+        # never stops it.
+        result = self.check("--test-timeout", "0.01", FAKE_DELAY_TEST=SLOW_START,
+                            **self.holding_the_clock(self.events.parent / "never"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("of their 0.01 minutes", result.stdout)
+        self.assertIn("over two-thirds", result.stdout)
+
     def test_hung_package_tests_or_release_build_stop_with_their_processes_at_the_build_limit(self):
         for step, label, steps in (("SWIFT", "ScreenrKit tests", ["xcodebuild", "swift"]),
                                    ("BUILD", "Release build", ["xcodebuild", "swift", "xcodebuild"])):
