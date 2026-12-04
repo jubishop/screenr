@@ -30,25 +30,21 @@ take precedence over this block and the foundation pages wherever they differ.
 ## Project
 
 Track TODOs and bugs in GitHub issues. Label each issue when you create it,
-and relabel it when its scope changes:
+and relabel it when its scope changes, using only existing labels as their
+descriptions define them:
 
 - Exactly one type: `bug`, `feature`, `improvement`, `documentation`, or
   `investigation`.
-- Each affected area: `area: ui` (web client), `area: ios` (native iPhone
-  app), `area: server`, `area: ops` (hosting, deployment, backups,
-  monitoring), or `area: tooling` (tests, CI, development scripts).
-  Documentation-only issues may omit an area.
-- `security`, `privacy`, `accessibility`, or `performance` when that concern is
-  central to the issue.
-- `decision-needed` while the issue waits on the user's product or policy
-  choice. Put the pending choice under the body's `## Open questions`
-  heading, which the label follows; never add or remove the label by hand.
-- `sentry-feedback` or `sentry-issue` when the issue tracks a Sentry feedback
-  item or error issue. The daily Sentry intake and the analysis skills add
-  them; see [Sentry triage](docs/development-workflow.md#sentry-triage).
+- Each affected area: `area: ui` (web client), `area: ios`, `area: server`,
+  `area: ops`, or `area: tooling`. Documentation-only issues may omit one.
+- `security`, `privacy`, `accessibility`, or `performance` when that concern
+  is central.
 
-Label descriptions in the repository define each label. Use only existing
-labels, and change the label set only with the user's approval.
+`decision-needed` follows the body's `## Open questions` heading, never a hand
+edit, and the Sentry intake and
+[analysis skills](docs/development-workflow.md#sentry-triage) add
+`sentry-feedback` and `sentry-issue`. Change the label set only with the
+user's approval.
 
 The native iPhone app lives in `ios/`. For work there, also follow
 [`ios/AGENTS.md`](ios/AGENTS.md).
@@ -66,8 +62,8 @@ application commands, CI, and production. See the
 `bin/check --full` runs
 [`bin/check-application`](docs/development-workflow.md#checks), which on a
 Mac also runs `bin/check-ios` when `ios/` changed. CI runs the same checks,
-except iOS, in parallel jobs. Require successful full CI before merge and deployment, and
-follow the
+except iOS, in parallel jobs. Require successful full CI before merge and
+deployment, and follow the
 [validation policy](docs/development-workflow.md#local-and-ci-validation).
 
 Run `bin/check-ios` before every push that changes `ios/`; a pre-push hook
@@ -83,8 +79,8 @@ Each push to `main` deploys after CI unless every commit since the last
 deployment carries the skip trailers of the
 [release workflow](docs/development-workflow.md#main-branch-delivery). Add
 them to a nonfunctional change only after checking every change since the
-last successful release, and keep CI running. The iPhone release commands may push
-their own version-file bump to `main` directly, under the
+last successful release, and keep CI running. The iPhone release commands may
+push their own version-file bump to `main` directly, under the
 [shared release behavior decision](docs/ios-app.md#release-commands-shared-with-podhaven--2026-11-09).
 
 ## Testing
