@@ -318,6 +318,20 @@ changes, so the push finds that pass. Never bypass the hook with
   its Simulator tests came to both limits, and past two-thirds of either
   warns to cut the run time or raise the limit from measured runs; see the
   [iPhone app guide](../ios/README.md#checks).
+- **Stopped test runners:** a test whose only failure is "Test crashed with
+  signal term." or "signal kill." ended because its test runner got
+  `SIGTERM` or `SIGKILL`, which come from outside the test. When every failed
+  test is such a test, the check runs them once more on the same Simulator,
+  names them, and passes if they pass; a failure in that rerun fails it. On
+  2026-12-03, two checks failed this way within a second of each other.
+  Quitting Device Hub, Xcode's Simulator app, from the Dock, with its "Stop
+  simulators on quit" setting on, as by default, shut down every booted
+  Simulator, both checks' included, and launchd stopped their processes with
+  `SIGTERM`. xcodebuild noticed about 2.4 minutes later, at a load average
+  near 78, booted each Simulator again, and ran the remaining tests, which
+  passed. Load caused neither failure; shutting down a check's Simulator
+  during a UI test reproduced it
+  ([#714](https://github.com/jubishop/screenr/issues/714)).
 - **One run per checkout:** a second `bin/check-ios` run in the same
   checkout waits for the first, since it would replace the first's
   `ios/build/check/` and build output. On 2026-11-10, `bin/check --full`

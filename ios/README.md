@@ -70,7 +70,12 @@ bin/check-ios --test-timeout <minutes>
 ```
 
 `bin/check-ios` fails on any failed or skipped test and on any warning, from
-the compiler, linker, or tools. It resolves the app's packages into the
+the compiler, linker, or tools, with one exception. When every failed test
+failed only because its test runner ended from `SIGTERM` or `SIGKILL`, as
+when something shuts down its Simulator, the check runs those tests once
+more, and passes, saying so, if they pass; see
+[stopped test runners](../docs/development-workflow.md#ios-checks-before-a-push).
+It resolves the app's packages into the
 [shared package cache](#package-cache), then runs:
 
 1. ScreenrKit's tests on the Mac with `swift test`.
