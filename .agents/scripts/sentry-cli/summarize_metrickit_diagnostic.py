@@ -4,9 +4,13 @@
 Usage:
   summarize_metrickit_diagnostic.py [--offline] FILE
 
-FILE is a downloaded MXDiagnosticPayload.json attachment: one diagnostic's
-jsonRepresentation(), whose callStackTree holds every sampled frame, or a
-whole MXDiagnosticPayload, whose lists of diagnostics each hold one. For each
+FILE is a downloaded raw diagnostic attachment: DiagnosticReport.json, the
+Codable form of MetricKit's DiagnosticReport that sentry-cocoa 9.33.0 and later
+attach on iOS 27, whose result, such as hangDiagnostic, holds a callStackTree
+with every sampled frame; MXDiagnosticPayload.json, one diagnostic's
+jsonRepresentation() from earlier SDKs, whose callStackTree holds the same in
+Apple's MXCallStackTree format; or a whole MXDiagnosticPayload, whose lists of
+diagnostics each hold one. For each
 call stack, one per thread when callStackPerThread is true, it prints its
 samples, the samples in each binary, its heaviest path, and every frame in
 Screenr's binary with its offset and samples. A frame's samples include its
@@ -63,10 +67,12 @@ class Unreadable(Exception):
 class Frame:
     __slots__ = ("binary", "uuid", "offset", "samples", "children")
 
-    def __init__(self, raw, notes):
-        name = raw.get("binaryName")
-        self.binary = text(name) if isinstance(name, str) and name else None
+    def __init__(self, raw, notes, names):
         self.uuid = debug_id(raw.get("binaryUUID"))
+        name = raw.get("binaryName")
+        if not (isinstance(name, str) and name):
+            name = names.get(self.uuid)
+        self.binary = text(name) if name else None
         self.offset = count(raw.get("offsetIntoBinaryTextSegment"))
         self.samples = count(raw.get("sampleCount"))
         if self.samples is None:
@@ -112,6 +118,10 @@ def diagnostics(document):
         metadata = document.get("diagnosticMetaData")
         keys = metadata if isinstance(metadata, dict) else {}
         return [(next((kind for key, kind in KIND_KEYS if key in keys), "unknown kind"), document)]
+    # iOS 27's DiagnosticReport holds one diagnostic, under its result's key, such as hangDiagnostic.
+    results = sorted(key for key in document if key.endswith("Diagnostic"))
+    if results:
+        return [(PAYLOAD_LISTS.get(key + "s", key.removesuffix("Diagnostic")), document[key]) for key in results]
     lists = [key for key in PAYLOAD_LISTS if key in document]
     lists += sorted(key for key in document if key.endswith("Diagnostics") and key not in PAYLOAD_LISTS)
     found = []
@@ -124,17 +134,33 @@ def diagnostics(document):
     return found
 
 
+def binary_names(info):
+    """Return the binary names that iOS 27's binaryInfo lists, by UUID in debug ID form."""
+    names = {}
+    for entry in info if isinstance(info, list) else []:
+        name = entry.get("name") if isinstance(entry, dict) else None
+        binary_uuid = debug_id(entry.get("uuid")) if isinstance(name, str) and name else None
+        if binary_uuid:
+            names[binary_uuid] = name
+    return names
+
+
 def call_stacks(diagnostic, notes):
     """Parse a diagnostic's call stack tree, without recursion. Return whether it has one stack per thread, how
     many stacks it has, and each readable stack's index, whether MetricKit attributes the diagnostic to it, and
     its root frames."""
     tree = diagnostic.get("callStackTree") if isinstance(diagnostic, dict) else None
-    stacks = tree.get("callStacks") if isinstance(tree, dict) else None
+    if not isinstance(tree, dict):
+        raise Unreadable("has a diagnostic without a readable callStackTree")
+    # iOS 27's CallStackTree names its lists differently and its binaries in binaryInfo, not in each frame.
+    modern = "callStackThreads" in tree
+    stacks = tree.get("callStackThreads" if modern else "callStacks")
     if not isinstance(stacks, list):
         raise Unreadable("has a diagnostic without a readable callStackTree")
+    names = binary_names(tree.get("binaryInfo"))
     parsed = []
     for index, stack in enumerate(stacks):
-        raw_roots = stack.get("callStackRootFrames") if isinstance(stack, dict) else None
+        raw_roots = stack.get("rootFrames" if modern else "callStackRootFrames") if isinstance(stack, dict) else None
         if not isinstance(raw_roots, list):
             notes[SKIPPED_STACKS] += 1
             continue
@@ -146,7 +172,7 @@ def call_stacks(diagnostic, notes):
             if not isinstance(subframes, list):
                 notes[SKIPPED_FRAMES] += 1
                 continue
-            frame = Frame(raw, notes)
+            frame = Frame(raw, notes, names)
             siblings.append(frame)
             pending += [(sub, frame.children) for sub in reversed(subframes)]
         parsed.append((index, stack.get("threadAttributed") is True, roots))
