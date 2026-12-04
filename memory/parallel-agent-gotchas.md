@@ -53,6 +53,17 @@ contrast, so one test skips that check until
 audit times out, check that Simulator's `testmanagerd` and shut the
 Simulator down if it is still busy, rather than rerunning beside it.
 
+Scroll position decides it on scrolled lists. On 2026-12-03, Find's contrast
+check hung all three times a swipe left Cam's Friends recommend list at one
+particular place, two of them in fresh Simulators, and finished in under a
+second at every other place tried, at load averages from 5 to 495, so the
+flake followed where the swipe stopped, not the load
+([#668](https://github.com/jubishop/screenr/issues/668)). `sample` on the
+spinning `testmanagerd` showed each stuck audit thread in AccessibilityAudit's
+`-[AXAuditContrastDetectionManager _topColorsForImageData:optimized:]`,
+counting colors through a hash table. Audit a long list where every run
+stops the same way, such as its end, as `FindTests` now does.
+
 ## Hooks start in the primary checkout
 
 `core.hooksPath` points at the primary checkout's `bin/hooks`, so Git runs

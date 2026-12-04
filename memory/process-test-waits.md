@@ -148,13 +148,18 @@ when its deadline grows or its timestamp is left stale.
   `tests/app/invitations.test.ts` reads the `lock_timeout` its transaction
   sets. Polls under that clock keep their own time, since `Date.now` reads it.
 - When a test lets a production time limit stop a fake and checks what the
-  fake printed first, start the limit's clock only once the fake has printed.
+  fake printed or recorded first, such as its process ID, start the limit's
+  clock only once the fake has done so, and keep the limit from stopping any
+  other call that runs under it.
   On 2026-11-27, during `bin/check --full`, a 3-second `bin/check-ios` limit
   that counted a fake's start stopped it before it printed
-  ([#694](https://github.com/jubishop/screenr/issues/694)). The hung step
-  tests in `tests/test_check_ios.py` now hold the check's limits until the
-  fake writes its process IDs, and hold each fake past the limit before it
-  starts, so a clock that counts the start fails them every time.
+  ([#694](https://github.com/jubishop/screenr/issues/694)). The hung step,
+  tool call, and push tests in `tests/test_check_ios.py` now hold the check's
+  limits until the hung fake writes its process IDs, and a tool call's until
+  the file names that call's process
+  ([#704](https://github.com/jubishop/screenr/issues/704)). They hold each
+  hung fake past the limit before it starts, so a clock that counts the start
+  fails them every time.
 - Don't require a timestamp to be recent. Read `databaseTime()` from
   `tests/app/social-fixture.ts` before the work, and check that the work's
   timestamp is no earlier, as `tests/app/availability.test.ts` and
