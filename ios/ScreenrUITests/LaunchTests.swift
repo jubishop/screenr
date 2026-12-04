@@ -20,4 +20,28 @@ final class LaunchTests: XCTestCase {
     XCTAssertTrue(app.staticTexts["screenr"].waitForExistence(timeout: 10))
     XCTAssertEqual(app.state, .runningForeground)
   }
+
+  // An audit check that cannot finish names itself and the test line that
+  // asked for the audit. A handler that throws at the probe's faint text
+  // stands in for a check that runs out of time.
+  @MainActor
+  func testAuditNamesACheckThatCannotFinish() throws {
+    let app = XCUIApplication()
+    app.launch(with: FixtureLaunch(auditProbe: .faintClippedText))
+    XCTAssertTrue(app.staticTexts["screenr"].waitForExistence(timeout: 10))
+    XCTAssertThrowsError(
+      try app.performScreenrAudit(for: .contrast, file: "Probe.swift", line: 7) { _ in
+        throw Stop()
+      }
+    ) { error in
+      XCTAssertEqual(
+        "\(error)",
+        "The audit at Probe.swift:7 failed in its contrast check: The handler stopped the audit."
+      )
+    }
+  }
+
+  private struct Stop: LocalizedError {
+    var errorDescription: String? { "The handler stopped the audit" }
+  }
 }

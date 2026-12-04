@@ -216,10 +216,14 @@ final class FindTests: XCTestCase {
   // since the audit cannot read the list through it, and at the end, rows
   // that grow with Dynamic Type stay on screen for the audit to measure.
   @MainActor
-  private func audit(_ app: XCUIApplication) throws {
+  private func audit(
+    _ app: XCUIApplication,
+    file: StaticString = #fileID,
+    line: UInt = #line
+  ) throws {
     app.swipeUp()
     XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10))
-    try app.performShellAudit()
+    try app.performShellAudit(file: file, line: line)
   }
 
   // A title's row, whose label starts with its name.
