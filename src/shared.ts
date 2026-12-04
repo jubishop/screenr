@@ -40,7 +40,7 @@ export const suspendedCode = "ACCOUNT_SUSPENDED";
 // terms page (src/app/terms/page.tsx). Every member agrees to this version
 // and confirms they're 18 or older before using Screenr; changing it asks
 // every member to agree again (docs/data-and-access.md#terms-agreement).
-export const termsVersion = "2026-12-03";
+export const termsVersion = "2026-12-04";
 // The server refuses a member who hasn't agreed to the current terms with
 // this message and code, which sends the clients to the agreement screen.
 export const termsMessage = "Agree to the Terms of Use to continue.";
