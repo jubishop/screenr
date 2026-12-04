@@ -215,17 +215,23 @@ final class SettingsTests: XCTestCase {
 
   @MainActor
   func testConnectsSignInWithApple() throws {
-    let app = openSettings(log: RequestLog.temporary())
+    let log = RequestLog.temporary()
+    let app = openSettings(log: log)
+    // The section's footer reports the link once the link and the screen's
+    // next read answer, which can take longer than `scrollTo`'s swipes. Send
+    // feedback, the next control, brings the footer on screen with the
+    // button, so the test can wait for the report without scrolling.
+    app.scrollTo(app.buttons["Send feedback"])
     let connect = app.buttons["Connect Apple"]
     app.scrollTo(connect)
 
     connect.tap()
 
-    // The section's footer reports it, which the screen's next read can
-    // leave below the bottom of the list.
+    wait(for: [log.logged(where: { $0.hasPrefix("POST /api/auth/link-social ") })], timeout: 10)
     let connected = app.staticTexts["Apple connected."]
+    // Sized for a hang, not for a slow Simulator.
+    XCTAssertTrue(connected.waitForExistence(timeout: 60))
     app.scrollTo(connected)
-    XCTAssertTrue(connected.exists)
   }
 
   // Under the fixture API, feedback goes to the request log instead of
