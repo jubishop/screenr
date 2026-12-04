@@ -6,7 +6,7 @@
     "action": "read-notification",
     "path": "/api/screenr/read-notification",
     "body": {
-      "id": "18"
+      "id": "19"
     }
   },
   "response": {

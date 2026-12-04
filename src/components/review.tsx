@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
-import type { FeedItem, ViewerReview } from "../shared";
+import type { ViewerReview } from "../shared";
 import { api, useInteractive } from "./client";
 import { ActionButton } from "./action-button";
 import { ConfirmAction } from "./confirmation";
@@ -22,16 +22,6 @@ export const reviewDraft = ({
 const stars = [1, 2, 3, 4, 5];
 const starLabel = (rating: number) =>
   `${rating} star${rating === 1 ? "" : "s"}`;
-
-// The author line of a review entry: "reviewed" with text, "rated" with only
-// stars. A removed review kept for its replies says so.
-export function reviewPhrase(item: Pick<FeedItem, "active" | "body">) {
-  return !item.active
-    ? "removed their review"
-    : item.body
-      ? "reviewed"
-      : "rated";
-}
 
 // A review's rating as filled and empty stars.
 export function ReviewStars({ rating }: { rating: number }) {

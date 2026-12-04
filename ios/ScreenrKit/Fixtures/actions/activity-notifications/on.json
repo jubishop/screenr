@@ -1,0 +1,19 @@
+{
+  "description": "Turning on notifications about a friend's activity.",
+  "viewer": "alice",
+  "request": {
+    "method": "POST",
+    "action": "activity-notifications",
+    "path": "/api/screenr/activity-notifications",
+    "body": {
+      "target": "user-cam",
+      "enabled": true
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "activityNotifications": true
+    }
+  }
+}

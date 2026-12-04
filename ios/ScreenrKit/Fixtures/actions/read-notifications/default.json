@@ -6,7 +6,7 @@
     "action": "read-notifications",
     "path": "/api/screenr/read-notifications",
     "body": {
-      "through": "23"
+      "through": "27"
     }
   },
   "response": {

@@ -4,8 +4,9 @@ status: current
 
 # Notifications
 
-Screenr notifies members about friend requests, acceptances, and comments
-through a bell panel, optional activity email, and iPhone push notifications.
+Screenr notifies members about friend requests, acceptances, comments, and
+the activity of friends they choose through a bell panel, optional activity
+email, and iPhone push notifications.
 This page holds the accepted notification decisions and describes their
 implementation. The [email worker](running-screenr.md#email-worker) and
 [provider configuration](running-screenr.md#provider-configuration) describe
@@ -76,8 +77,8 @@ or out of push and email both; a checked item in the profile's More actions
 menu; pausing the setting while not friends and resuming it on refriending;
 and notifying for review or rating edits.
 
-[Issue #648](https://github.com/jubishop/screenr/issues/648) tracks the
-work.
+[Issue #648](https://github.com/jubishop/screenr/issues/648) built it; see
+[friend activity](#friend-activity).
 
 ## Notification delivery — 2026-09-04
 
@@ -216,9 +217,10 @@ triggers for friendship and comment events. It seeds existing pending friend
 requests without sending email. It does not backfill old comments or accepted
 friendships. Invited signup creates one new-friend notification for the inviter.
 Comments notify their content owner and addressed commenter, excluding the
-actor and duplicate recipients. Watch status changes and reviews notify no
-one; comments on a progress entry, review, or post without a title notify like
-comments on other entries. Migration `024-discussion-posts.sql` finds a post's
+actor and duplicate recipients. Watch status changes and reviews notify only
+members who follow the friend's [activity](#friend-activity); comments on a
+progress entry, review, or post without a title notify like comments on other
+entries. Migration `024-discussion-posts.sql` finds a post's
 owner for the trigger and the visible list. Notifications use current names
 and access. The bell and activity email contain no comment text; the iPhone
 push extension's
@@ -226,6 +228,70 @@ push extension's
 a short excerpt, except for spoilers. Withdrawn requests and deleted or
 inaccessible comments disappear from lists and counts. Restoring comment
 access preserves the notification's read state.
+
+### Friend activity
+
+[Issue #648](https://github.com/jubishop/screenr/issues/648) built
+[friend activity notifications](#friend-activity-notifications--2026-11-09).
+Migration `044-friend-activity.sql` adds the storage, and
+`src/server/friend-activity.ts` the setting and the notifications.
+
+- **Setting:** `friend_activity_follow` holds one row per member and
+  followed friend. The `activity-notifications` action, with the friend's
+  user ID as `target` and `enabled`, turns it on only for an accepted
+  friend, else answering 404 "Friend not found.", and responds
+  `{"activityNotifications": true}` or `false`. The profile screen's
+  `profile.activity_notifications` reports the viewer's own setting, so the
+  friend's reads never show it. A trigger on `friendship` deletes both
+  members' rows when the friendship ends, by unfriending, a block, or
+  account deletion, in the same transaction.
+- **Profile:** on an accepted friend's profile, a bell beside Watch together
+  is a toggle named "Activity notifications", outlined when off and filled
+  when on. A tap saves it and shows "You’ll be notified about Maya Chen’s
+  activity." or "You won’t be notified about Maya Chen’s activity." beneath
+  the actions until the next one. The web's is in
+  `src/components/profile-view.tsx`; the
+  [iPhone guide](../ios/README.md) describes the app's.
+- **Trigger:** each new action calls `notifyFriendActivity` in its
+  transaction: a new or changed watch status, a new or restored review,
+  Recommend or Want to watch turned on, a title comment, or a post. Edits,
+  unchanged statuses, replies, and withdrawals don't. Each follower who can
+  still read the friend's entries gets a `friend_activity` notification
+  naming the entry in `entry_id`, with `email_pending` from their activity
+  email setting.
+- **Combined cards:** when the follower has an unread friend activity
+  notification about any entry in the new entry's
+  [combined card](title-feed.md#combined-title-actions), including the same
+  entry, its `created_at` moves to the new action's time instead of a new
+  notification. It keeps its place in the bell, which lists by arrival, so
+  an alert already delivered still opens it. `cardEntries` in
+  `src/server/feed.ts` reads a card's entries with the feed's own grouping.
+- **Visibility:** `visible_notification` shows one while its entry is
+  active, the recipient can read the friend's entries, neither has blocked
+  the other, and the recipient hasn't reported the entry. A withdrawn entry
+  hides it, and taking the action again brings it back.
+- **Wording:** the bell and activity email name the card's current actions,
+  in the feed's author-line words from `actionsPhrase` in `src/shared.ts`,
+  then the title, such as "Theo Park finished and reviewed Harbor Lights.",
+  "Theo Park is caught up on Harbor Lights.", "Theo Park commented on Harbor
+  Lights.", or "Theo Park posted.". Selecting one opens its entry, which
+  opens the card it is in.
+- **Push:** the `friendActivity` push setting, on by default, decides between
+  an alert and a badge-only update. The push waits two minutes, so the
+  actions of one card in that time send one alert, and an update to a
+  notification whose alert already went sends nothing. The alert has no
+  category and threads by its entry. The extension's
+  [single notification read](data-and-access.md#single-notification-read)
+  adds `activity`, such as "finished and reviewed Harbor Lights", and the
+  excerpt of a title comment or post.
+- **Older iPhone builds:** builds that predate the kind decode it as
+  `unknown` and show its `message` in the bell and as the push body, so the
+  minimum build stays as it is.
+
+`tests/app/friend-activity.test.ts` covers the setting, the trigger,
+combining, visibility, and the lifecycle, `tests/app/push-delivery.test.ts`
+and `tests/app/notification-email.test.ts` the push and email, and
+`tests/browser/notifications.spec.ts` the web toggle.
 
 ### Bounded reads
 
@@ -288,8 +354,8 @@ The current worker and Resend configuration need no new service or credentials.
 ### Push notifications
 
 The server stores each member's iPhone push devices and per-kind push
-settings for friend requests, acceptances, comments, and replies. Every kind
-is on by default, and the settings are separate from activity email. The
+settings for friend requests, acceptances, comments, replies, and friend
+activity. Every kind is on by default, and the settings are separate from activity email. The
 account screen payload includes them, and the `push-settings` action saves
 them; see
 [push devices and settings](data-and-access.md#push-devices-and-settings).
@@ -311,8 +377,9 @@ the jobs and their delivery.
 
 - **Jobs:** migration `029-push-jobs.sql` adds `push_job`. A trigger on
   `notification` queues one job per device of the recipient when the bell
-  receives a notification, in the same transaction. Deleting the device or
-  the notification deletes its jobs.
+  receives a notification, in the same transaction, due at once, or two
+  minutes later for [friend activity](#friend-activity). Deleting the device
+  or the notification deletes its jobs.
 - **When it sends:** a separate loop in `screenr-worker` claims due jobs about
   once a second and sends up to 50 at a time. It sends a notification's push
   only while the notification is visible to the device's current member under
@@ -377,7 +444,7 @@ build the visible alert
   | --- | --- | --- |
   | `friend_request` | `FRIEND_REQUEST` | Accept and Decline |
   | `comment`, `reply` | `COMMENT` | Reply, with a text field |
-  | `friend_accepted` | none | none |
+  | `friend_accepted`, `friend_activity` | none | none |
 
   The actions run in the background without opening the app, after the
   member unlocks the phone. Accept and Decline send
@@ -390,9 +457,10 @@ build the visible alert
   each count these change. See
   [iPhone push notifications](../ios/README.md#push-notifications).
 
-- **Thread:** comments and replies use their entry's ID as the `thread-id`,
-  the `thread` of the single-notification read, so the phone groups them by
-  conversation. Friendship notifications have no `thread-id`.
+- **Thread:** comments, replies, and friend activity use their entry's ID
+  as the `thread-id`, the `thread` of the single-notification read, so the
+  phone groups them by conversation. Friendship notifications have no
+  `thread-id`.
 - **Headers:** `apns-push-type: alert`, `apns-priority: 10`, the device's
   bundle ID as `apns-topic`, and an `apns-expiration` 24 hours after the job
   was queued. The notification ID is also the `apns-collapse-id`, so a
@@ -412,6 +480,8 @@ their name, and a body that leads with the action and ends with the excerpt.
 | Spoiler comment or reply | "Replied to your comment about Harbor Lights. Contains spoilers." |
 | `friend_request` | "Sent you a friend request." |
 | `friend_accepted` | "Became your friend." |
+| `friend_activity` | "Finished and reviewed Harbor Lights." |
+| `friend_activity`, a title comment or post | "Commented on Harbor Lights: A gorgeous score." |
 
 A post without a title drops "about …". The alert keeps the payload's
 generic "New activity on Screenr" when the payload has no notification ID,

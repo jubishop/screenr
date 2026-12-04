@@ -1,0 +1,36 @@
+{
+  "description": "A friend's activity names what they did: Ben's spoiler review, which joined his Recommend, has no excerpt.",
+  "viewer": "alice",
+  "request": {
+    "method": "GET",
+    "action": "notification",
+    "path": "/api/screenr/notification?id=18",
+    "query": {
+      "id": "18"
+    }
+  },
+  "response": {
+    "status": 200,
+    "etag": "W/\"Hu0zfe7JN1iQAQXv7YPjg5YBhbh8jN1eZJ1rWEAYSZw\"",
+    "body": {
+      "visible": true,
+      "notification": {
+        "id": "18",
+        "kind": "friend_activity",
+        "actor": "Ben Ortiz",
+        "actorId": "user-ben",
+        "actorPhoto": "8fc275dfeaca5cf8",
+        "message": "Ben Ortiz reviewed and recommends Harbor Lights.",
+        "href": "/titles/tv/201?item=f0a222c0-d2f9-45e6-8f45-53413b726eed",
+        "createdAt": "2026-10-13T12:00:00.000000+00:00",
+        "read": false,
+        "title": "Harbor Lights",
+        "excerpt": null,
+        "spoiler": true,
+        "activity": "reviewed and recommends Harbor Lights",
+        "thread": "f0a222c0-d2f9-45e6-8f45-53413b726eed",
+        "comment": null
+      }
+    }
+  }
+}

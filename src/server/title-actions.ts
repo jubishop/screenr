@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { AppError, db, transaction } from "./db";
 import { viewerStatus } from "./feed";
+import { notifyFriendActivity } from "./friend-activity";
 import {
   joinTopTen,
   leaveTopTen,
@@ -89,10 +90,12 @@ export async function updateWatchStatus(
             AND watch_progress.status='finished') THEN excluded.finished_on ELSE watch_progress.finished_on END,
           activity_at=CASE WHEN watch_progress.active AND watch_progress.status=excluded.status
             THEN watch_progress.activity_at ELSE now() END
-        RETURNING id`,
+        RETURNING id,old.id IS NULL OR NOT old.active OR old.status<>new.status AS acted`,
         [randomUUID(), viewer, titleId, status, finishedOn ?? null],
       )
     ).rows[0];
+    // A new or changed status notifies the friends who follow the member.
+    if (row.acted) await notifyFriendActivity(client, viewer, row.id);
     // Usage telemetry: the member's earlier saves of this title now count as
     // followed through. Stopped watching alone does not.
     if (status !== "stopped")
@@ -263,9 +266,13 @@ async function setAction(
       `INSERT INTO feed_item(id,conversation_id,owner_id,title_id,item_type,active)
       SELECT $1,id,owner_id,title_id,$4,$5 FROM conversation WHERE owner_id=$2 AND title_id=$3
       ON CONFLICT(owner_id,title_id,item_type) DO UPDATE SET active=$5,
-      activity_at=CASE WHEN $5 AND NOT feed_item.active THEN now() ELSE feed_item.activity_at END RETURNING id`,
+      activity_at=CASE WHEN $5 AND NOT feed_item.active THEN now() ELSE feed_item.activity_at END
+      RETURNING id,new.active AND (old.id IS NULL OR NOT old.active) AS acted`,
       [randomUUID(), viewer, titleId, field, value],
     )
   ).rows[0];
+  // Turning Recommend or Want to watch on notifies the friends who follow
+  // the member; withdrawing it doesn't.
+  if (row.acted) await notifyFriendActivity(client, viewer, row.id);
   return row.id as string;
 }

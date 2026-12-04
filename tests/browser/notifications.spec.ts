@@ -316,6 +316,69 @@ test("open panel removes blocked activity, recovers from failed reads, and activ
   await expect(panel.getByText(/noticeblocked/)).toHaveCount(0);
 });
 
+test("a friend's profile bell turns activity notifications on and off, and their new entries reach the bell", async ({
+  member,
+}) => {
+  const follower = await member("activityfollower");
+  const followed = await member("activityfollowed");
+  const stranger = await member("activitystranger");
+  await prepareFriendship(follower, followed);
+  await follower.goto("/people/activityfollowed");
+  const toggle = follower.getByRole("button", {
+    name: "Activity notifications",
+    exact: true,
+  });
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(toggle).toHaveAttribute("title", "Activity notifications");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(toggle).toBeFocused();
+  await expect(
+    follower.getByText("You’ll be notified about activityfollowed’s activity."),
+  ).toBeVisible();
+
+  // The friend's new entry reaches the bell and opens on its title page.
+  const { id } = await post(followed, "activity", {
+    title: "movie:987654",
+    field: "recommended",
+    value: true,
+  });
+  await bell(follower).click();
+  const panel = follower.getByRole("dialog");
+  await panel
+    .getByRole("button", {
+      name: /activityfollowed recommends The Lantern Room\./,
+    })
+    .click();
+  await expect(follower).toHaveURL(`/titles/movie/987654?item=${id}`);
+
+  // Turning it off says so and stays off.
+  await follower.goto("/people/activityfollowed");
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(
+    follower.getByText(
+      "You won’t be notified about activityfollowed’s activity.",
+    ),
+  ).toBeVisible();
+  await follower.reload();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  // Only an accepted friend's profile offers it.
+  await follower.goto("/people/activitystranger");
+  await expect(
+    follower.getByRole("button", { name: "Send friend request" }),
+  ).toBeVisible();
+  await expect(toggle).toHaveCount(0);
+  await stranger.goto("/people/activityfollower");
+  await expect(
+    stranger.getByRole("button", { name: "Send friend request" }),
+  ).toBeVisible();
+  await expect(
+    stranger.getByRole("button", { name: "Activity notifications" }),
+  ).toHaveCount(0);
+});
+
 test("mark all on a polled older page preserves new arrivals until Latest is displayed", async ({
   member,
 }) => {

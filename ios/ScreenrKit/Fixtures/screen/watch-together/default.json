@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"2zR87AsKHCfGqz_X8khdCUdtiefnwhrmihdYjpiKJcY\"",
+    "etag": "W/\"02OPl0n28Zeu4qtze8M7ZcoxAdav8t9HKBBRU6AdsLw\"",
     "body": {
       "kind": "watch-together",
       "participants": [
@@ -93,7 +93,7 @@
           ]
         }
       ],
-      "unreadNotifications": 6,
+      "unreadNotifications": 9,
       "user": {
         "user_id": "user-alice",
         "username": "alice",

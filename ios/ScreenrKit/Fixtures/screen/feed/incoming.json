@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"_nzVztWfhmBHdhtqSXAG-Ijl2KwDmHixPoyllxLI9NU\"",
+    "etag": "W/\"dcSac9JLmI3ayoncmorpH6YrCApgs3Z_S4TkwX2SQF8\"",
     "body": {
       "kind": "feed",
       "conversations": [
@@ -915,7 +915,7 @@
       "targetUnavailable": false,
       "since": "2026-10-13T12:00:00.000Z",
       "older": false,
-      "unreadNotifications": 6,
+      "unreadNotifications": 10,
       "user": {
         "user_id": "user-alice",
         "username": "alice",

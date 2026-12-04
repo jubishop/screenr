@@ -1,0 +1,19 @@
+{
+  "description": "Turning them off.",
+  "viewer": "alice",
+  "request": {
+    "method": "POST",
+    "action": "activity-notifications",
+    "path": "/api/screenr/activity-notifications",
+    "body": {
+      "target": "user-ben",
+      "enabled": false
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "activityNotifications": false
+    }
+  }
+}

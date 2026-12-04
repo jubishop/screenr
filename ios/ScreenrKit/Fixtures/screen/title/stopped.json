@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"YJ-VhC0WbTDPXCrL3arP5ksjl54hWd2eXwomTWYvr1g\"",
+    "etag": "W/\"hvfAjS8OMENProhHn-YutmQV3KA8ojIBqtRHdhwByjQ\"",
     "body": {
       "kind": "title",
       "title": {
@@ -102,7 +102,7 @@
       },
       "target": null,
       "targetUnavailable": false,
-      "unreadNotifications": 6,
+      "unreadNotifications": 9,
       "user": {
         "user_id": "user-alice",
         "username": "alice",

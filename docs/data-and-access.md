@@ -112,8 +112,9 @@ fields (`id`, `kind`, `actor`, `actorId`, `actorPhoto`, `message`, `href`,
 `createdAt`, and `read`) and these:
 
 - `title`: the movie or show's name, or `null`.
-- `excerpt`: the comment's text on one line, at most 160 characters, ending
-  at a word with "…" when cut. It is `null` for friendships and spoilers.
+- `excerpt`: the comment's text, or a friend's title comment or post, on
+  one line, at most 160 characters, ending at a word with "…" when cut. It
+  is `null` for friendships, spoilers, and a friend's other activity.
 - `spoiler`: whether the comment or its entry is marked as a spoiler. A flag
   on a post or review covers its whole thread, and a review's flag covers the
   [combined card](title-feed.md#combined-title-actions) it is in. The server
@@ -122,9 +123,15 @@ fields (`id`, `kind`, `actor`, `actorId`, `actorPhoto`, `message`, `href`,
 - `thread`: the entry's ID, or `null` for friendships. It groups an entry's
   notifications and is the `conversation` of a reply.
 - `comment`: the comment's ID, or `null`; a reply's `replyTo`.
+- `activity`: for a friend's activity, what they did, from their
+  [combined card](title-feed.md#combined-title-actions)'s current entries,
+  such as "finished and reviewed Harbor Lights" or "posted"; `null` for
+  other kinds. A spoiler-flagged review in the card sets `spoiler`.
 
 `kind` is `friend_request`, `friend_accepted`, `comment` (on the
-recipient's entry), or `reply` (addressed to the recipient). `actorPhoto` is
+recipient's entry), `reply` (addressed to the recipient), or
+`friend_activity` (a new entry of a friend whose
+[activity](notifications.md#friend-activity) the recipient follows). `actorPhoto` is
 the photo version for `/api/photos/<actorId>/<version>`, or `null`.
 
 Every notification the viewer cannot see answers `200` with
@@ -490,10 +497,11 @@ reads and writes.
   session, deletes the device even when the app cannot reach the API. A
   device whose session expired but remains stored receives nothing.
 - **Settings:** the `profile` columns `push_friend_request`,
-  `push_friend_accepted`, `push_comment`, and `push_reply` hold the per-kind
-  settings, all on by default. The account screen reports them as
-  `pushSettings`, an object with the `friendRequest`, `friendAccepted`,
-  `comment`, and `reply` booleans.
+  `push_friend_accepted`, `push_comment`, `push_reply`, and
+  `push_friend_activity` hold the per-kind settings, all on by default. The
+  account screen reports them as `pushSettings`, an object with the
+  `friendRequest`, `friendAccepted`, `comment`, `reply`, and
+  `friendActivity` booleans.
 
 Both actions are member writes, so they need a completed profile and accept
 the bearer token or the cookie. Invalid values return 400 with the usual error
@@ -510,9 +518,10 @@ body.
   when the member turns Screenr's notifications off in iOS Settings; signing
   out needs no request, since deleting the session deletes its devices.
 - **Save settings:** `push-settings` with one or more of `friendRequest`,
-  `friendAccepted`, `comment`, and `reply`, each a boolean, responds
-  `{"pushSettings": {...}}` with all four. Kinds the body leaves out keep
-  their values.
+  `friendAccepted`, `comment`, `reply`, and `friendActivity`, each a
+  boolean, responds `{"pushSettings": {...}}` with all five. Kinds the body
+  leaves out keep their values, so builds that don't know
+  `friendActivity` leave it as it is.
 
 Two helpers read and clean up the records. `removePushDevice(token,
 client?)` deletes a token that APNs rejects, and `pushSettings(userId)` reads

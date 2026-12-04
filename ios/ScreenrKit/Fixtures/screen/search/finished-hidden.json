@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"X-4VVVFiycdc_DBxJwHYkw35j3d22GuznwMvfTXvntM\"",
+    "etag": "W/\"AA_elfebiu0jcay5iZHVBYuEPyfOXXXjHfuooYkRSSo\"",
     "body": {
       "kind": "search",
       "suggestions": [
@@ -75,7 +75,7 @@
       ],
       "recommendationCount": 0,
       "finishedRecommendations": 2,
-      "unreadNotifications": 6,
+      "unreadNotifications": 9,
       "user": {
         "user_id": "user-alice",
         "username": "alice",

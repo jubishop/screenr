@@ -576,6 +576,7 @@ test("the push extension's read gives the bell's notification with its excerpt a
       title: "Test Movie",
       excerpt: "Loved this one.",
       spoiler: false,
+      activity: null,
       thread: conversation,
       comment,
     },
@@ -598,7 +599,7 @@ test("the push extension's read gives the bell's notification with its excerpt a
   assert.ok([...new Intl.Segmenter().segment(excerpt)].length <= 160);
   assert.ok(words.startsWith(excerpt.slice(0, -1)));
 
-  // Friendships have no title, excerpt, thread, or comment.
+  // Friendships have no title, excerpt, activity, thread, or comment.
   await changeRelationship(ben, alice, "remove");
   await changeRelationship(ben, alice, "request");
   const [request] = (await notifications(alice)).items;
@@ -610,6 +611,7 @@ test("the push extension's read gives the bell's notification with its excerpt a
       title: null,
       excerpt: null,
       spoiler: false,
+      activity: null,
       thread: null,
       comment: null,
     },

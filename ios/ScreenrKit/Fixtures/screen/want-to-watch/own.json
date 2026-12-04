@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"b2XA0uJ_duqV1RQvmzgHs4p3fWIFvRxxJebuz7SaJ88\"",
+    "etag": "W/\"7dWPNCqLktPqYaFktlIdVf7Gxl-0OvTa4It8Zk6E0G0\"",
     "body": {
       "kind": "want-to-watch",
       "owner": {
@@ -86,7 +86,7 @@
           ]
         }
       ],
-      "unreadNotifications": 6,
+      "unreadNotifications": 9,
       "user": {
         "user_id": "user-alice",
         "username": "alice",

@@ -23,6 +23,20 @@
 .profile-actions {
   margin-top: 20px;
 }
+/* A friend's Activity notifications bell, sized like More actions. */
+.profile-actions .activity-toggle {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.profile-actions .activity-toggle[aria-pressed="true"] {
+  background: var(--pressed);
+}
+.activity-notice {
+  margin: 10px 0 0;
+  color: var(--muted);
+}
 .more-actions {
   position: relative;
 }

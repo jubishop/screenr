@@ -904,6 +904,12 @@ const actions: Record<Exclude<ActionName, "screen">, Record<string, Case>> = {
       (world) => ({ id: world.ids.friendRequest }),
       "A friend request has no title, excerpt, thread, or comment.",
     ),
+    "friend-activity": read(
+      "notification",
+      "alice",
+      (world) => ({ id: world.ids.friendActivityNotification }),
+      "A friend's activity names what they did: Ben's spoiler review, which joined his Recommend, has no excerpt.",
+    ),
     hidden: read(
       "notification",
       "alice",
@@ -941,6 +947,27 @@ const actions: Record<Exclude<ActionName, "screen">, Record<string, Case>> = {
       "alice",
       { enabled: false },
       "Turning activity email off.",
+    ),
+  },
+  "activity-notifications": {
+    on: write(
+      "activity-notifications",
+      "alice",
+      (world) => ({ target: world.users.cam, enabled: true }),
+      "Turning on notifications about a friend's activity.",
+    ),
+    off: write(
+      "activity-notifications",
+      "alice",
+      (world) => ({ target: world.users.ben, enabled: false }),
+      "Turning them off.",
+    ),
+    "not-friend": write(
+      "activity-notifications",
+      "alice",
+      (world) => ({ target: world.users.fay, enabled: true }),
+      "Only an accepted friend's activity can notify the member.",
+      404,
     ),
   },
   "push-device": {
@@ -1797,6 +1824,11 @@ const pushes: Record<string, PushCase> = {
     description:
       "Ben's spoiler reply to Alice's comment, a reply with the same category as a comment.",
     notification: async (world) => world.ids.spoilerNotification,
+  },
+  "friend-activity": {
+    description:
+      "Ben's activity, which has no category and no actions, threaded by its entry.",
+    notification: async (world) => world.ids.friendActivityNotification,
   },
   "friend-accepted": {
     description:

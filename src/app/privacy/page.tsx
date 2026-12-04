@@ -15,7 +15,7 @@ export default function Privacy() {
       <article className="auth-card policy">
         <h1>Privacy policy</h1>
         <p className="muted">
-          Effective <time dateTime="2026-11-10">November 10, 2026</time>
+          Effective <time dateTime="2026-12-03">December 3, 2026</time>
         </p>
         <p>
           Screenr is a private, invite-only social app for TV and movies. Justin
@@ -49,10 +49,12 @@ export default function Privacy() {
           </li>
           <li>
             <strong>Notifications:</strong> your notifications and which ones
-            you have read, your activity email setting, and in the iPhone app,
-            your push notification settings and devices. Screenr deletes a
-            notification once you have read it and it is more than a year old;
-            unread notifications stay until you read them.
+            you have read, your activity email setting, the friends whose
+            activity you chose to be notified about, and in the iPhone app, your
+            push notification settings and devices. Only you can see which
+            friends&rsquo; activity notifies you; ending a friendship turns it
+            off. Screenr deletes a notification once you have read it and it is
+            more than a year old; unread notifications stay until you read them.
           </li>
           <li>
             <strong>Reports:</strong> when you report a post, comment, review,
@@ -251,8 +253,9 @@ export default function Privacy() {
             you.
           </li>
           <li>
-            Turn activity emails on or off in Account. In the iPhone app, choose
-            which kinds of push notifications you receive.
+            Turn activity emails on or off in Account, and notifications about a
+            friend&rsquo;s activity on or off on their profile. In the iPhone
+            app, choose which kinds of push notifications you receive.
           </li>
         </ul>
 

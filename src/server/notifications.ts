@@ -1,13 +1,19 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { AppError, db, isBigintId, transaction } from "./db";
-import { spoilerCovered } from "./feed";
+import { cardEntries, spoilerCovered, type CardEntry } from "./feed";
 import { queueBadgePush, trackRelationshipBadges } from "./push";
 import { entryPath, memberPath } from "../member-routes";
+import { actionsPhrase } from "../shared";
 
 type NotificationRow = {
   id: string;
-  kind: "friend_request" | "friend_accepted" | "comment" | "reply";
+  kind:
+    | "friend_request"
+    | "friend_accepted"
+    | "comment"
+    | "reply"
+    | "friend_activity";
   actor_id: string;
   display_name: string;
   username: string;
@@ -24,7 +30,26 @@ const columns = `id::text,kind,actor_id,display_name,username,
   screenr_photo(actor_id) AS photo,title_id,title_name,
   item_id::text,comment_id::text,created_at,read_at`;
 
-function present(row: NotificationRow) {
+// What a friend did in a friend activity notification, from the current
+// entries of its card (`card`), with the title they did it to, such as
+// "finished and reviewed Harbor Lights", "commented on Harbor Lights", or
+// "posted" (docs/notifications.md#friend-activity-notifications--2026-11-09).
+function activity(card: CardEntry[], title: string | null) {
+  const [entry] = card;
+  const phrase = !entry
+    ? "shared something new"
+    : entry.item_type === "comment"
+      ? "commented on"
+      : entry.item_type === "post"
+        ? "posted"
+        : actionsPhrase(card);
+  if (!title || entry?.item_type === "post") return phrase;
+  return `${phrase}${phrase.endsWith("is caught up") ? " on" : ""} ${title}`;
+}
+
+// A notification as the bell shows it. A friend activity notification needs
+// its card's entries (`card`) for its sentence.
+function present(row: NotificationRow, card: CardEntry[] = []) {
   const action =
     row.kind === "friend_request"
       ? "sent you a friend request"
@@ -39,9 +64,12 @@ function present(row: NotificationRow) {
     actor: row.display_name,
     actorId: row.actor_id,
     actorPhoto: row.photo,
-    message: `${row.display_name} ${action}${row.title_name ? ` about ${row.title_name}` : ""}.`,
-    // Comments open their reply in the entry's feed; friendships open the
-    // person's profile.
+    message:
+      row.kind === "friend_activity"
+        ? `${row.display_name} ${activity(card, row.title_name)}.`
+        : `${row.display_name} ${action}${row.title_name ? ` about ${row.title_name}` : ""}.`,
+    // Comments open their reply in the entry's feed, and friend activity its
+    // entry or card; friendships open the person's profile.
     href: row.item_id
       ? entryPath(
           { id: row.item_id, title_id: row.title_id },
@@ -51,6 +79,23 @@ function present(row: NotificationRow) {
     createdAt: row.created_at,
     read: row.read_at !== null,
   };
+}
+
+// The rows as the bell shows them, with the current card of each friend
+// activity notification's entry.
+async function presentAll(
+  rows: NotificationRow[],
+  client: Pick<PoolClient, "query"> = db,
+) {
+  const entries = rows
+    .filter((row) => row.kind === "friend_activity")
+    .map((row) => row.item_id!);
+  const cards = entries.length
+    ? await cardEntries(entries, client)
+    : new Map<string, CardEntry[]>();
+  return rows.map((row) =>
+    present(row, row.item_id ? cards.get(row.item_id) : undefined),
+  );
 }
 
 function identifier(value: unknown): string {
@@ -114,7 +159,7 @@ export async function notifications(
     )
   ).rows[0];
   const hasMore = result.items.length > 30;
-  const items = result.items.slice(0, 30).map(present);
+  const items = await presentAll(result.items.slice(0, 30));
   return {
     items,
     through: result.through,
@@ -164,9 +209,10 @@ function excerpt(body: string) {
 // One notification for the iPhone Notification Service Extension
 // (docs/data-and-access.md#single-notification-read). It is the bell's item
 // under the same visibility rules, with the comment's excerpt and what a reply
-// needs. A spoiler flag on the comment or on its entry omits the excerpt.
-// Every notification the viewer cannot see, for any reason, gets the same
-// answer. Reading it marks nothing read.
+// needs. A spoiler flag on the comment or on its entry omits the excerpt. A
+// friend's activity adds what they did, and the excerpt of their title
+// comment or post. Every notification the viewer cannot see, for any reason,
+// gets the same answer. Reading it marks nothing read.
 export async function notification(viewer: string, id: unknown) {
   const notificationId = identifier(id);
   const row = (
@@ -193,18 +239,37 @@ export async function notification(viewer: string, id: unknown) {
     )
   ).rows[0]?.content;
   if (!row) return { visible: false } as const;
+  // A friend's activity names its card's actions. Its excerpt is its title
+  // comment's or post's text, which no card holds, and a spoiler-flagged
+  // review in its card covers it.
+  const card =
+    row.kind === "friend_activity"
+      ? ((await cardEntries([row.item_id!])).get(row.item_id!) ?? [])
+      : [];
+  const body =
+    row.kind === "friend_activity"
+      ? (card.find(
+          (entry) =>
+            entry.item_type === "comment" || entry.item_type === "post",
+        )?.body ?? null)
+      : row.body;
   // A status or Recommend entry can hold a card, which a spoiler-flagged
   // review in it covers too (docs/title-feed.md#combined-title-actions).
   const spoiler =
     (row.spoiler ?? false) ||
+    card.some((entry) => entry.spoiler) ||
     (row.carded && (await spoilerCovered(viewer, row.item_id!)));
   return {
     visible: true,
     notification: {
-      ...present(row),
+      ...present(row, card),
       title: row.title_name,
-      excerpt: row.body === null || spoiler ? null : excerpt(row.body),
+      excerpt: body === null || spoiler ? null : excerpt(body),
       spoiler,
+      // What a friend did, such as "finished and reviewed Harbor Lights",
+      // for their activity, and null for other kinds.
+      activity:
+        row.kind === "friend_activity" ? activity(card, row.title_name) : null,
       // The entry, which groups its notifications and is the `conversation`
       // of a reply; the comment is its `replyTo`.
       thread: row.item_id,
@@ -357,7 +422,7 @@ export async function notificationEmail(
   ).rows;
   if (!rows.length) return null;
   const origin = new URL(process.env.BETTER_AUTH_URL!).origin;
-  const entries = rows.map(present);
+  const entries = await presentAll(rows, client);
   return {
     to: user.email,
     subject: `${entries.length} unread ${entries.length === 1 ? "notification" : "notifications"} on Screenr`,

@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"3lqJaJKGKVN1zV3S8WX5KtHgSOPXKF1-XasDgLdgAhE\"",
+    "etag": "W/\"4iOyXWt_BfhAQ19QEKaHLh0t570EX3ZVCz4BDRcASb8\"",
     "body": {
       "kind": "invites",
       "invitations": [
@@ -37,7 +37,7 @@
           "url": "http://localhost:3000/join/nuG3v-llEhmpwqUtOjBjqXWCUdJth3HSaJpe1MEPtLA"
         }
       ],
-      "unreadNotifications": 6,
+      "unreadNotifications": 9,
       "user": {
         "user_id": "user-alice",
         "username": "alice",

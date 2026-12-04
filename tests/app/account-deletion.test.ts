@@ -33,6 +33,8 @@ const { changeRelationship } = await import("../../src/server/relationships");
 const { updateTitleActivity, updateWatchStatus, updateTopTen } =
   await import("../../src/server/title-actions");
 const { saveReview } = await import("../../src/server/reviews");
+const { saveActivityNotifications } =
+  await import("../../src/server/friend-activity");
 const { setReaction } = await import("../../src/server/reactions");
 const { reportContent } = await import("../../src/server/reports");
 const { uploadPhoto } = await import("../../src/server/photos");
@@ -245,6 +247,10 @@ async function departingMember(t: TestContext) {
   await friend(alice, ben);
   await friend(alice, departing);
   await friend(ben, departing);
+  // Alice and the departing member follow each other's activity, so the
+  // departing member's entries notify Alice.
+  await saveActivityNotifications(alice, departing, true);
+  await saveActivityNotifications(departing, alice, true);
   await changeRelationship(departing, cam, "request");
   await changeRelationship(departing, blocked, "block");
   await changeRelationship(blocker, departing, "block");
@@ -445,6 +451,8 @@ test("deleting an account erases every row that refers to the member, keeping re
     "profile_photo.user_id",
     "content_report.reporter_id",
     "content_report.author_id",
+    "friend_activity_follow.member_id",
+    "friend_activity_follow.friend_id",
   ])
     assert.ok(columns.includes(column), column);
   assert.notDeepEqual(await references(departing), []);

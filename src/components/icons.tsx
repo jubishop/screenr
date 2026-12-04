@@ -67,6 +67,13 @@ const icons = {
       <path d="M5 4h11l-2 4.5 2 4.5H5" />
     </>
   ),
+  // A friend's activity notifications on their profile, filled while on.
+  bell: (
+    <>
+      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z" />
+      <path d="M9 20a3 3 0 0 0 6 0" />
+    </>
+  ),
   // Placeholder avatar for a person who is not available.
   person: (
     <>

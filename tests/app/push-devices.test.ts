@@ -319,15 +319,17 @@ test("push settings default to on and save per kind", async () => {
     friendAccepted: true,
     comment: true,
     reply: true,
+    friendActivity: true,
   };
   assert.deepEqual(await accountSettings(alice), on);
 
   const saved = await post("push-settings", session, {
     comment: false,
     reply: false,
+    friendActivity: false,
   });
   assert.equal(saved.status, 200);
-  const off = { ...on, comment: false, reply: false };
+  const off = { ...on, comment: false, reply: false, friendActivity: false };
   assert.deepEqual(await saved.json(), { pushSettings: off });
   assert.deepEqual(await accountSettings(alice), off);
   // Kinds left out keep their saved values.
@@ -342,6 +344,7 @@ test("push settings default to on and save per kind", async () => {
     { comment: "false" },
     { reply: null },
     { comment: false, friendRequest: 1 },
+    { friendActivity: "on" },
   ])
     await assertRouteError(await post("push-settings", session, body), {
       status: 400,

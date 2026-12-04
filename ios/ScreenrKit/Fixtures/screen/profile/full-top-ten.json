@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"R0v0u6t6-jjqnif9OF7pdMwFmFYm5mxYuO0hdf7y95A\"",
+    "etag": "W/\"rZPOmFf9wAyeLHAOWLQ0hKv2CkugZ9OQOsFmB-O0RlI\"",
     "body": {
       "kind": "profile",
       "profile": {
@@ -22,6 +22,7 @@
         "can_read": false,
         "requested_by": null,
         "accepted_at": null,
+        "activity_notifications": false,
         "friends": [
           {
             "photo": "8fc275dfeaca5cf8",
@@ -102,7 +103,7 @@
       "conversations": [],
       "since": null,
       "older": false,
-      "unreadNotifications": 6,
+      "unreadNotifications": 9,
       "user": {
         "user_id": "user-alice",
         "username": "alice",

@@ -194,6 +194,12 @@ for (const width of [390, 1366])
     await expect(page.getByLabel("Last finished")).toBeVisible();
     await expectBothThemes(page, `status-menu-${width}`);
     await page.goto(`/people/${name("maya")}`);
+    // The Activity notifications bell, pressed or not, and its confirmation.
+    await page
+      .getByRole("button", { name: "Activity notifications", exact: true })
+      .click();
+    await expect(page.locator(".activity-notice")).toBeVisible();
+    await expectBothThemes(page, `profile-activity-${width}`);
     await page
       .getByRole("button", { name: "More actions for Maya Chen", exact: true })
       .click();
