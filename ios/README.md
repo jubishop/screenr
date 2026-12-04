@@ -2283,9 +2283,10 @@ Sentry organization `artisanal-software`, under these
   diagnostics, Sentry logs at warning and above, and user feedback from the
   [feedback form](#feedback). Traces cover app launch and API calls, for one
   launch in five.
-- **MetricKit attachment:** each MetricKit event also attaches iOS's raw
-  diagnostic as JSON, `MXDiagnosticPayload.json` in sentry-cocoa 9.32.0,
-  through `enableMetricKitRawPayload`. Sentry keeps 250 frames of the call
+- **MetricKit attachment:** through `enableMetricKitRawPayload`, each
+  MetricKit event also attaches iOS's raw diagnostic as JSON, named
+  `DiagnosticReport.json` on iOS 27 from sentry-cocoa 9.33.0 on, and
+  `MXDiagnosticPayload.json` in 9.32.0. Sentry keeps 250 frames of the call
   tree that sentry-cocoa flattens into the event's stack trace, and a hang's
   tree can run to thousands
   ([#631](https://github.com/jubishop/screenr/issues/631)); the attachment
