@@ -1,0 +1,15 @@
+{
+  "description": "Ben's activity, which has no category and no actions, threaded by its entry.",
+  "payload": {
+    "aps": {
+      "alert": {
+        "body": "New activity on Screenr"
+      },
+      "badge": 9,
+      "sound": "default",
+      "mutable-content": 1,
+      "thread-id": "f0a222c0-d2f9-45e6-8f45-53413b726eed"
+    },
+    "notificationId": "18"
+  }
+}

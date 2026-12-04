@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"_GROVPS8SdtVLNkMYdIxMGkLICsq0YwMAzKvAJ1qv2A\"",
+    "etag": "W/\"l43ud6aMHvP6-pzyEJ1cloyl2OOvf5TbM3HEPHCnPDc\"",
     "body": {
       "kind": "watch-together",
       "participants": [
@@ -30,7 +30,7 @@
       ],
       "viewerHasServices": true,
       "titles": [],
-      "unreadNotifications": 6,
+      "unreadNotifications": 9,
       "user": {
         "user_id": "user-alice",
         "username": "alice",

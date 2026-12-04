@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { AppError, isBigintId, isUuid, text, transaction } from "./db";
 import { belongsTo, entryColumn, feedEntries, itemQuery } from "./feed";
+import { notifyFriendActivity } from "./friend-activity";
 import { queueBadgePush } from "./push";
 
 export async function addComment(
@@ -129,12 +130,13 @@ export async function createDiscussionPost(
   const content = text(body, "Post", 2000);
   if (typeof spoiler !== "boolean") throw new AppError("Invalid spoiler flag.");
   const id = randomUUID();
-  await transaction((client) =>
-    client.query(
+  await transaction(async (client) => {
+    await client.query(
       "INSERT INTO discussion_post(id,owner_id,body,spoiler) VALUES($1,$2,$3,$4)",
       [id, viewer, content, spoiler],
-    ),
-  );
+    );
+    await notifyFriendActivity(client, viewer, id);
+  });
   return id;
 }
 
@@ -180,6 +182,7 @@ export async function createTitleComment(
        SELECT $1,id,owner_id,title_id,$4,$5,$6,$7 FROM conversation WHERE owner_id=$2 AND title_id=$3`,
       [id, viewer, titleId, content, spoiler, season, episode],
     );
+    await notifyFriendActivity(client, viewer, id);
     return id;
   });
 }

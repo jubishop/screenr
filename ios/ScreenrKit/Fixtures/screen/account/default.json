@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"ZasDqVzQ8ijWp1hlTozrucUSyCzYJOMvoESOPH4z-mU\"",
+    "etag": "W/\"-HqwsfdiR6LsQ6zPsGgrekk3W8DyAGAIE3LPCLF_TxU\"",
     "body": {
       "kind": "account",
       "email": "alice@example.test",
@@ -20,7 +20,8 @@
         "friendRequest": true,
         "friendAccepted": true,
         "comment": true,
-        "reply": true
+        "reply": true,
+        "friendActivity": true
       },
       "services": [
         {
@@ -1092,7 +1093,7 @@
       "googleConnected": true,
       "appleEnabled": true,
       "appleConnected": false,
-      "unreadNotifications": 6,
+      "unreadNotifications": 9,
       "user": {
         "user_id": "user-alice",
         "username": "alice",

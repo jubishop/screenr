@@ -31,12 +31,12 @@ struct PushSettingsSection: View {
         EmptyView()
       }
       if let saved = settings.page.pushSettings {
-        ForEach(PushKind.allCases, id: \.self) { kind in
+        ForEach(saved.kinds, id: \.self) { kind in
           // While a change saves, its switch keeps focus but ignores changes.
           Toggle(
             kind.title,
             isOn: Binding(
-              get: { model.isOn(kind, saved: saved) },
+              get: { model.isOn(kind, saved: saved) == true },
               set: { enabled in Task { await model.set(kind, enabled) } }
             )
           )
@@ -70,6 +70,7 @@ extension PushKind {
     case .friendAccepted: "Accepted friend requests"
     case .comment: "Comments on your posts"
     case .reply: "Replies to your comments"
+    case .friendActivity: "Friend activity"
     }
   }
 }

@@ -7,15 +7,24 @@ public enum PushKind: String, Hashable, Sendable, CaseIterable {
   case friendAccepted
   case comment
   case reply
+  case friendActivity
 }
 
 extension PushSettings {
-  public func isOn(_ kind: PushKind) -> Bool {
+  // The kinds the server reports, in Settings' order. A server without
+  // Friend activity leaves it out.
+  public var kinds: [PushKind] {
+    PushKind.allCases.filter { isOn($0) != nil }
+  }
+
+  // Nil for a kind the server doesn't report.
+  public func isOn(_ kind: PushKind) -> Bool? {
     switch kind {
     case .friendRequest: friendRequest
     case .friendAccepted: friendAccepted
     case .comment: comment
     case .reply: reply
+    case .friendActivity: friendActivity
     }
   }
 }
@@ -40,9 +49,11 @@ public final class PushSettingsModel {
     self.onSave = onSave
   }
 
-  // A switch's position, given the saved settings.
-  public func isOn(_ kind: PushKind, saved: PushSettings) -> Bool {
-    saving[kind] ?? saved.isOn(kind)
+  // A switch's position, given the saved settings; nil for a kind the server
+  // doesn't report, which shows no switch.
+  public func isOn(_ kind: PushKind, saved: PushSettings) -> Bool? {
+    guard let savedChoice = saved.isOn(kind) else { return nil }
+    return saving[kind] ?? savedChoice
   }
 
   public func set(_ kind: PushKind, _ enabled: Bool) async {
@@ -56,6 +67,7 @@ public final class PushSettingsModel {
       case .friendAccepted: .pushSettings(friendAccepted: enabled)
       case .comment: .pushSettings(comment: enabled)
       case .reply: .pushSettings(reply: enabled)
+      case .friendActivity: .pushSettings(friendActivity: enabled)
       }
     do {
       _ = try await api.send(request)

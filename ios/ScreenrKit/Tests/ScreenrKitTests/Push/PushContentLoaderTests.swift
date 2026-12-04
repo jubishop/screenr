@@ -17,12 +17,12 @@ struct PushContentLoaderTests {
     let deliveries = Deliveries()
 
     await PushContentLoader(deliver: deliveries.record)
-      .load(PushTap(notificationID: "18"), api: api, avatars: photos.avatars)
+      .load(PushTap(notificationID: "19"), api: api, avatars: photos.avatars)
 
     let content = PushContent(try pushNotification("comment"))
     #expect(deliveries.alerts == [.rich(content, avatar: photo)])
     #expect(
-      api.requests == [.init(method: .get, action: "notification", query: ["id": "18"], body: nil)]
+      api.requests == [.init(method: .get, action: "notification", query: ["id": "19"], body: nil)]
     )
     #expect(photos.requested == ["user-ben/8fc275dfeaca5cf8"])
   }
@@ -46,7 +46,7 @@ struct PushContentLoaderTests {
     let deliveries = Deliveries()
 
     await PushContentLoader(deliver: deliveries.record)
-      .load(PushTap(notificationID: "20"), api: api, avatars: photos.avatars)
+      .load(PushTap(notificationID: "21"), api: api, avatars: photos.avatars)
 
     let content = PushContent(try pushNotification("spoiler"))
     #expect(deliveries.alerts == [.rich(content, avatar: nil)])
@@ -74,7 +74,7 @@ struct PushContentLoaderTests {
 
     await PushContentLoader(deliver: deliveries.record)
       .load(
-        PushTap(notificationID: "18"),
+        PushTap(notificationID: "19"),
         api: api,
         avatars: PhotoRequests(answer: .success(photo)).avatars
       )
@@ -111,7 +111,7 @@ struct PushContentLoaderTests {
     let loader = PushContentLoader(deliver: deliveries.record)
     let load = Task {
       await loader.load(
-        PushTap(notificationID: "18"),
+        PushTap(notificationID: "19"),
         api: api,
         avatars: PhotoRequests(answer: .success(photo)).avatars
       )
@@ -136,7 +136,7 @@ struct PushContentLoaderTests {
     let deliveries = Deliveries()
     let loader = PushContentLoader(deliver: deliveries.record)
     let load = Task {
-      await loader.load(PushTap(notificationID: "18"), api: api, avatars: photos.avatars)
+      await loader.load(PushTap(notificationID: "19"), api: api, avatars: photos.avatars)
     }
     await api.waitForRequests(1)
 
@@ -154,7 +154,7 @@ struct PushContentLoaderTests {
     let deliveries = Deliveries()
     let loader = PushContentLoader(deliver: deliveries.record)
     let load = Task {
-      await loader.load(PushTap(notificationID: "18"), api: api, avatars: photos.avatars)
+      await loader.load(PushTap(notificationID: "19"), api: api, avatars: photos.avatars)
     }
     await photos.waitForRequest()
 

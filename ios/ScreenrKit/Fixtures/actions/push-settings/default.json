@@ -16,7 +16,8 @@
         "friendRequest": true,
         "friendAccepted": true,
         "comment": false,
-        "reply": true
+        "reply": true,
+        "friendActivity": true
       }
     }
   }

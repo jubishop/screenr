@@ -29,11 +29,13 @@ struct NotificationsModelTests {
 
     await model.live.refresh()
 
-    #expect(model.rows.map(\.id) == ["23", "20", "18", "14", "5", "3", "1"])
-    #expect(model.rows.filter(\.isUnread).count == 6)
+    #expect(
+      model.rows.map(\.id) == ["27", "26", "24", "21", "19", "18", "14", "5", "3", "1"]
+    )
+    #expect(model.rows.filter(\.isUnread).count == 9)
     #expect(model.rows.filter(\.offersAnswer).map(\.id) == ["14"])
     #expect(model.canMarkAllRead)
-    #expect(shell.unreadNotifications == 6)
+    #expect(shell.unreadNotifications == 9)
     #expect(api.sent == [.get("notifications")])
   }
 
@@ -48,13 +50,13 @@ struct NotificationsModelTests {
     #expect(model.live !== all)
     await model.live.refresh()
 
-    #expect(model.rows.count == 6)
-    #expect(model.rows.filter(\.isUnread).count == 6)
+    #expect(model.rows.count == 9)
+    #expect(model.rows.filter(\.isUnread).count == 9)
     #expect(api.sent == [.get("notifications"), .get("notifications", ["unread": "true"])])
 
     model.show(.all)
     await model.live.refresh()
-    #expect(model.rows.count == 7)
+    #expect(model.rows.count == 10)
   }
 
   @Test func selectingOneMarksItReadAndOpensItsItem() async throws {
@@ -62,11 +64,11 @@ struct NotificationsModelTests {
     let (model, shell) = sheet(api)
     await model.live.refresh()
     let refreshes = shell.liveRefreshes
-    let row = try #require(model.rows.first { $0.id == "18" })
+    let row = try #require(model.rows.first { $0.id == "19" })
 
     await model.select(row)
 
-    #expect(api.sent.last == .post("read-notification", ["id": "18"]))
+    #expect(api.sent.last == .post("read-notification", ["id": "19"]))
     #expect(shell.router.sheet == nil)
     #expect(shell.router[stack: .circle] == [.title(id: "tv:201", item: entry, reply: "3")])
     // The screen beneath reads again, which updates the bell's count.
@@ -85,7 +87,7 @@ struct NotificationsModelTests {
 
     #expect(
       api.sent == [
-        .get("notifications"), .post("read-notifications", ["through": "23"]),
+        .get("notifications"), .post("read-notifications", ["through": "27"]),
         .get("notifications"),
       ]
     )

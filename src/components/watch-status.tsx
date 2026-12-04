@@ -7,7 +7,7 @@ import {
   useState,
   type RefObject,
 } from "react";
-import type { ProgressStatus, WatchStatus } from "../shared";
+import type { WatchStatus } from "../shared";
 import { Icon } from "./icons";
 import { ActionButton } from "./action-button";
 
@@ -18,21 +18,6 @@ export const statusLabels: Record<WatchStatus, string> = {
   finished: "Finished",
   stopped: "Stopped watching",
 };
-
-// The author line of a progress entry, such as "Theo Park is watching" or
-// "Theo Park finished". The entry shows only its own time, never the
-// last-finished date. A cleared entry kept for its replies says the status is
-// no longer current.
-export function progressPhrase(status: ProgressStatus, active: boolean) {
-  if (!active) return "removed their watch status";
-  return status === "watching"
-    ? "is watching"
-    : status === "caught_up"
-      ? "is caught up"
-      : status === "finished"
-        ? "finished"
-        : "stopped watching";
-}
 
 // Today in the reader's time zone, as YYYY-MM-DD.
 export function localToday() {

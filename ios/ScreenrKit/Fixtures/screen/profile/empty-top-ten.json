@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"hkzEF0ynHMt_NPIH8b6eJHOpI1dT18jWyiI_7cGU4xI\"",
+    "etag": "W/\"46L0q_7fPJ0fzN4EH7WO6z2yhKCQ7YJLaI2PHdSzCNw\"",
     "body": {
       "kind": "profile",
       "profile": {
@@ -22,6 +22,7 @@
         "can_read": true,
         "requested_by": null,
         "accepted_at": null,
+        "activity_notifications": false,
         "friends": []
       },
       "topTen": [],

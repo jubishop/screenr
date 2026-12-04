@@ -20,6 +20,7 @@ struct FixtureDecodingTests {
       model(.readNotifications(through: "")),
       model(.respondToFriendRequest(notification: "", .accept)),
       model(.activityEmail(enabled: true)),
+      model(.activityNotifications(target: "", enabled: true)),
       model(.registerPushDevice(token: "", environment: .sandbox, topic: "", build: 1)),
       model(.pushSettings()),
       model(.streamingServices([])),
@@ -121,7 +122,7 @@ struct FixtureDecodingTests {
   @Test func readsTheFeed() throws {
     let screen = try Self.screen("screen/feed/default")
     #expect(screen.user.username == "alice")
-    #expect(screen.unreadNotifications == 6)
+    #expect(screen.unreadNotifications == 9)
     let feed = try #require(screen.feed)
     // Alice's finished, reviewed, and recommended Paper Lanterns, and Ben's
     // reviewed and recommended Harbor Lights, each show as one card. Ben's
@@ -319,14 +320,15 @@ struct FixtureDecodingTests {
     let page = try Self.decodeBody(NotificationPage.self, from: data)
     #expect(
       page.items.map(\.kind) == [
-        .comment, .reply, .comment, .friendRequest, .friendAccepted, .friendAccepted,
-        .friendAccepted,
+        .friendActivity, .friendActivity, .comment, .reply, .comment, .friendActivity,
+        .friendRequest, .friendAccepted, .friendAccepted, .friendAccepted,
       ]
     )
     #expect(page.items.first?.createdAt == Self.instant)
     #expect(page.items.first?.actorPhoto == "8fc275dfeaca5cf8")
-    #expect(page.through == "23")
-    #expect(page.unread == 6)
+    #expect(page.items.first?.message == "Ben Ortiz wants to watch Glass Meridian.")
+    #expect(page.through == "27")
+    #expect(page.unread == 9)
     #expect(page.next == nil)
   }
 
@@ -403,6 +405,22 @@ struct FixtureDecodingTests {
     #expect(push.excerpt == "Wait until season 2.")
     #expect(push.thread == "e22cb5a7-a2dd-4582-8f62-db3e31f2761b")
     #expect(push.comment == "3")
+    #expect(push.activity == nil)
+
+    let friend = try Self.decodeBody(
+      NotificationLookup.self,
+      from: try Self.data("actions/notification/friend-activity")
+    )
+    guard case .visible(let activity) = friend else {
+      Issue.record("Expected a visible notification")
+      return
+    }
+    #expect(activity.item.kind == .friendActivity)
+    #expect(activity.activity == "reviewed and recommends Harbor Lights")
+    #expect(activity.spoiler)
+    #expect(activity.excerpt == nil)
+    #expect(activity.thread == "f0a222c0-d2f9-45e6-8f45-53413b726eed")
+    #expect(activity.comment == nil)
 
     let spoiler = try Self.decodeBody(
       NotificationLookup.self,
@@ -428,6 +446,7 @@ struct FixtureDecodingTests {
       return
     }
     #expect(account.pushSettings?.comment == true)
+    #expect(account.pushSettings?.friendActivity == true)
     #expect(account.email == "alice@example.test")
     let saved = try Self.decodeBody(
       SavedPushSettings.self,
@@ -435,6 +454,30 @@ struct FixtureDecodingTests {
     )
     #expect(!saved.pushSettings.comment)
     #expect(saved.pushSettings.reply)
+  }
+
+  // Only a friend's profile can have the bell on.
+  @Test func readsActivityNotifications() throws {
+    for (fixture, expected) in [
+      ("screen/profile/friend", true), ("screen/profile/own", false),
+      ("screen/profile/full-top-ten", false),
+    ] {
+      guard case .profile(let page) = try Self.screen(fixture).content else {
+        Issue.record("Expected a profile in \(fixture)")
+        continue
+      }
+      #expect(page.profile.activityNotifications == expected, "\(fixture)")
+    }
+    let on = try Self.decodeBody(
+      ActivityNotificationsSetting.self,
+      from: try Self.data("actions/activity-notifications/on")
+    )
+    #expect(on.activityNotifications)
+    let refused = try Self.decodeBody(
+      ErrorBody.self,
+      from: try Self.data("actions/activity-notifications/not-friend")
+    )
+    #expect(refused.error == "Friend not found.")
   }
 
   @Test func readsErrors() throws {

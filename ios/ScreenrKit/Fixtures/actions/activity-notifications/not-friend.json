@@ -1,0 +1,19 @@
+{
+  "description": "Only an accepted friend's activity can notify the member.",
+  "viewer": "alice",
+  "request": {
+    "method": "POST",
+    "action": "activity-notifications",
+    "path": "/api/screenr/activity-notifications",
+    "body": {
+      "target": "user-fay",
+      "enabled": true
+    }
+  },
+  "response": {
+    "status": 404,
+    "body": {
+      "error": "Friend not found."
+    }
+  }
+}

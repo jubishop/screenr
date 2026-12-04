@@ -25,7 +25,11 @@ import {
 const { POST } = await import("../../src/app/api/screenr/[action]/route");
 const { changeRelationship } = await import("../../src/server/relationships");
 const { addComment, removeComment } = await import("../../src/server/comments");
-const { updateTitleActivity } = await import("../../src/server/title-actions");
+const { updateTitleActivity, updateWatchStatus } =
+  await import("../../src/server/title-actions");
+const { saveReview } = await import("../../src/server/reviews");
+const { saveActivityNotifications } =
+  await import("../../src/server/friend-activity");
 const { notifications, readNotification } =
   await import("../../src/server/notifications");
 const { savePushSettings, queueBadgePush, deliverPushes, runPushPass } =
@@ -515,6 +519,62 @@ test("only kinds the member left on are pushed as alerts, and the others update 
     [4, 7, 7],
   );
   assert.deepEqual(updates(), [4, 4, 7]);
+});
+
+test("a friend's activity pushes once per card about two minutes later, and only updates the badge when its setting is off", async () => {
+  const { alice, ben } = await setup();
+  await friend(alice, ben);
+  await readNotification(alice, await latest(alice));
+  await saveActivityNotifications(alice, ben, true);
+  await device(alice, tokenA);
+  const due = () => db.query("UPDATE push_job SET available_at=now()");
+
+  // Finishing and reviewing a title in the same minute queue one push, which
+  // waits about two minutes.
+  const finished = await updateWatchStatus(ben, "movie:1", "finished");
+  await saveReview(ben, "movie:1", 5, "Loved it.", false);
+  const { rows } = await db.query<{ wait: number }>(
+    "SELECT extract(epoch FROM available_at-now())::float AS wait FROM push_job",
+  );
+  assert.equal(rows.length, 1);
+  assert.ok(rows[0].wait > 110 && rows[0].wait <= 120, `${rows[0].wait}s`);
+  assert.equal(await deliverPushes(apns), 0);
+  await due();
+  assert.equal(await deliverPushes(apns), 1);
+  // It has no actions, and threads by its entry.
+  const activity = await latest(alice);
+  assert.deepEqual(bodies(sandbox), [
+    {
+      token: tokenA,
+      body: {
+        aps: {
+          alert,
+          badge: 1,
+          sound,
+          "mutable-content": 1,
+          "thread-id": finished,
+        },
+        notificationId: activity,
+      },
+    },
+  ]);
+  // A later action in the card, while it is unread, sends nothing more.
+  await updateTitleActivity(ben, "movie:1", "recommended", true);
+  await due();
+  assert.equal(await deliverPushes(apns), 0);
+  assert.equal(await latest(alice), activity);
+
+  // Turned off, a friend's activity only updates the badge.
+  await savePushSettings(alice, { friendActivity: false });
+  await readNotification(alice, activity);
+  await deliverPushes(apns);
+  sandbox.received.length = 0;
+  await updateWatchStatus(ben, "movie:1", "stopped");
+  await due();
+  await deliverPushes(apns);
+  assert.deepEqual(bodies(sandbox), [
+    { token: tokenA, body: { aps: { badge: 1 } } },
+  ]);
 });
 
 test("pushes go only to notifications still visible and unread when sent, on the recipient's live devices", async () => {

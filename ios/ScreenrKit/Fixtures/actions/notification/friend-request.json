@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"xP1ydGnbH8BnuauYYnGorD4gGZPdL6HrO77YFAlnJ0A\"",
+    "etag": "W/\"ad4D7KE2RIT7kjXXcrWrX__I-mO22ihvPBDhIPvULdI\"",
     "body": {
       "visible": true,
       "notification": {
@@ -27,6 +27,7 @@
         "title": null,
         "excerpt": null,
         "spoiler": false,
+        "activity": null,
         "thread": null,
         "comment": null
       }

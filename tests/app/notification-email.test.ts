@@ -19,7 +19,12 @@ import {
   saveActivityEmail,
 } from "../../src/server/notifications";
 import { setReaction } from "../../src/server/reactions";
-import { updateTitleActivity } from "../../src/server/title-actions";
+import {
+  updateTitleActivity,
+  updateWatchStatus,
+} from "../../src/server/title-actions";
+import { saveReview } from "../../src/server/reviews";
+import { saveActivityNotifications } from "../../src/server/friend-activity";
 import { deliverOne, queueCode } from "../../src/server/email";
 import { domainLock } from "../../src/server/db";
 
@@ -105,6 +110,33 @@ test("email is opt-in without a backlog, waits ten minutes, groups unread events
     /Manage activity emails: http:\/\/localhost:3000\/account/,
   );
   assert.equal(await deliverOne(), false);
+});
+
+test("a friend's activity reaches activity email under the opt-in, naming its card's current actions", async () => {
+  const { alice, ben } = await setup();
+  await friend(alice, ben);
+  await readNotification(alice, (await notifications(alice)).items[0].id);
+  await saveActivityNotifications(alice, ben, true);
+  await updateWatchStatus(ben, "movie:1", "finished");
+  await due();
+  await deliverOne();
+  assert.equal(sent.length, 0, "Activity email stays off until turned on");
+  await readNotification(alice, (await notifications(alice)).items[0].id);
+
+  await saveActivityEmail(alice, true);
+  const finished = await updateWatchStatus(ben, "movie:1", "watching");
+  await saveReview(ben, "movie:1", 5, "Secret ending", true);
+  await due();
+  await deliverOne();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].subject, "1 unread notification on Screenr");
+  assert.match(
+    sent[0].text,
+    new RegExp(
+      `^ben is watching and reviewed Test Movie\\.\\nhttp://localhost:3000/titles/movie/1\\?item=${finished}\\n`,
+    ),
+  );
+  assert.ok(!sent[0].text.includes("Secret ending"));
 });
 
 test("pending emails recheck removal, blocking, friendship, and read state before retry", async () => {

@@ -79,6 +79,55 @@ struct PushContentTests {
     #expect(content.conversation == "user-fay")
   }
 
+  // A friend's activity leads with what they did, and a review that may
+  // spoil says so.
+  @Test func aFriendsActivityShowsWhatTheyDid() throws {
+    let content = PushContent(try pushNotification("friend-activity"))
+
+    #expect(
+      content.sender == PushSender(id: "user-ben", name: "Ben Ortiz", photo: "8fc275dfeaca5cf8")
+    )
+    #expect(content.body == "Reviewed and recommends Harbor Lights. Contains spoilers.")
+    #expect(content.conversation == "f0a222c0-d2f9-45e6-8f45-53413b726eed")
+
+    let plain = PushContent(try pushNotification("friend-activity", changes: ["spoiler": false]))
+    #expect(plain.body == "Reviewed and recommends Harbor Lights.")
+  }
+
+  // A friend's comment or post shows its excerpt, unless it may spoil.
+  @Test(arguments: [
+    (
+      "commented on Harbor Lights", "A gorgeous score.", false,
+      "Commented on Harbor Lights: A gorgeous score."
+    ),
+    ("posted", "Movie night?", false, "Posted: Movie night?"),
+    ("commented on Harbor Lights", nil, true, "Commented on Harbor Lights. Contains spoilers."),
+  ])
+  func aFriendsCommentOrPostShowsItsExcerpt(
+    _ activity: String,
+    _ excerpt: String?,
+    _ spoiler: Bool,
+    _ body: String
+  ) throws {
+    let content = PushContent(
+      try pushNotification(
+        "friend-activity",
+        changes: [
+          "activity": .string(activity), "excerpt": .orNull(excerpt), "spoiler": .bool(spoiler),
+        ]
+      )
+    )
+
+    #expect(content.body == body)
+  }
+
+  // Without what the friend did, the alert shows the bell's sentence.
+  @Test func aFriendsActivityWithoutItsActivityShowsTheBellsMessage() throws {
+    let content = PushContent(try pushNotification("friend-activity", changes: ["activity": .null]))
+
+    #expect(content.body == "Ben Ortiz reviewed and recommends Harbor Lights.")
+  }
+
   // A kind this build does not know shows the bell's sentence for it.
   @Test func anUnknownKindShowsTheBellsMessage() throws {
     let content = PushContent(

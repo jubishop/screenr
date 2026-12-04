@@ -633,12 +633,12 @@ uses it when launched with these arguments; Release builds ignore them:
 | `-ScreenrFixtureFailure` | A fixture that answers every `/api/screenr` request, such as `errors/update-required`. |
 | `-ScreenrFixtureOutageSignal` | A file whose existence fails every `/api/screenr` request with a 502 and no body, as from the proxy during a deploy, so the app's next reads, such as a poll, fail until the file is removed. |
 | `-ScreenrFixtureHolds` | A directory where a file at a request's path holds the app's requests to that path, such as `api/screenr/photo` for a photo upload or `api/auth/link-social` for a link, until the file is removed, so a change stays in flight, such as through a failed read. A request the file releases then answers as any other. |
-| `-ScreenrFixtureLog` | A file that gets a line per `/api/screenr` and `/api/auth` request, such as `GET /api/screenr/screen?path=%2F`, with ` visit` after the app's [visit](#visits) and a write's JSON body, keys sorted, after the write: `POST /api/screenr/read-notification {"id":"18"}`. An upload has its type and size instead: `POST /api/screenr/photo image/jpeg 41250 bytes`. Sent [feedback](#feedback) adds a `FEEDBACK` line. A [trailer](#trailers)'s player adds `WEB <url>` for each page it asks for. The [share extension](#share-extension) adds `SHARE completed` or `SHARE cancelled` as it ends each request. The [age check](#age-check) adds `AGE required` and, where the scenario's law requires it, `AGE range 18`. The app's launch starts the file empty; the share and [notification](#push-content) extensions add their requests to it. |
+| `-ScreenrFixtureLog` | A file that gets a line per `/api/screenr` and `/api/auth` request, such as `GET /api/screenr/screen?path=%2F`, with ` visit` after the app's [visit](#visits) and a write's JSON body, keys sorted, after the write: `POST /api/screenr/read-notification {"id":"19"}`. An upload has its type and size instead: `POST /api/screenr/photo image/jpeg 41250 bytes`. Sent [feedback](#feedback) adds a `FEEDBACK` line. A [trailer](#trailers)'s player adds `WEB <url>` for each page it asks for. The [share extension](#share-extension) adds `SHARE completed` or `SHARE cancelled` as it ends each request. The [age check](#age-check) adds `AGE required` and, where the scenario's law requires it, `AGE range 18`. The app's launch starts the file empty; the share and [notification](#push-content) extensions add their requests to it. |
 | `-ScreenrFixtureAge` | What the [age check](#age-check) finds: `notRequired` (default), where the law doesn't require it, or where it does, `adult`, `minor`, `declined`, or `failing`. |
 | `-ScreenrFixturePush` | The notification permission the app finds: `undecided` (default), `allowed`, or `denied`; or `system` for iOS's own permission and APNs registration. See [push notifications](#push-notifications). |
 | `-ScreenrOpenURL` | A link the app opens at launch, as if the system delivered it, such as `screenr-dev://titles/tv/201`. |
 | `-ScreenrAppearance` | `dark` or `light`, in place of the system's appearance, which a Simulator changes for its apps only after it restarts. |
-| `-ScreenrPushTap` | A notification ID the app opens at launch, as if the member had tapped its push, such as `18`. |
+| `-ScreenrPushTap` | A notification ID the app opens at launch, as if the member had tapped its push, such as `19`. |
 | `-ScreenrFixturePosters` | `placeholders` (default), so every poster shows its title's initial, or `solid` for a solid gray poster, from a data URL, for every poster path. |
 | `-ScreenrAuditProbe` | `faintClippedText` shows one line of faint, cut-off text over every screen, which the accessibility audit must fail. |
 
@@ -1162,8 +1162,12 @@ notification's actor before iOS shows it
 2. **Wording:** `PushContent` holds the sender and the body. iOS shows a
    direct message's sender in place of the alert's title and subtitle, so
    the body leads with the action, such as "Replied to your comment about
-   Harbor Lights: Did you see the end?". A spoiler's body ends "Contains
-   spoilers." even if an excerpt arrives with it.
+   Harbor Lights: Did you see the end?". Friend activity leads with the
+   notification's `activity`, capitalized, such as "Reviewed and recommends
+   Harbor Lights." or, with a comment's or post's excerpt, "Posted: Movie
+   night?"; without an `activity`, it shows the bell's `message`, as an
+   unknown kind does. A spoiler's body ends "Contains spoilers." even if an
+   excerpt arrives with it.
 3. **Avatar:** `PushAvatars.network(images:session:)` loads the actor's
    `/api/photos/<actorId>/<actorPhoto>` with the bearer token, as
    `ImageSource` requests every photo. Without a photo, iOS shows the app
@@ -1230,7 +1234,7 @@ sheet open until Springboard shows it, for up to two minutes. Tapping the
 banner opens the item, and pressing and holding it offers Accept and Decline
 on a friend request and the Reply field on a comment, whose requests the
 request log shows. A tap that launches the app follows `FixtureLaunch(pushTap:
-"18")`, which passes `-ScreenrPushTap`.
+"19")`, which passes `-ScreenrPushTap`.
 
 `PushContentTests`, `PushContentLoaderTests`, and `NotificationServicesTests`
 cover [push content](#push-content) from the single-notification fixtures:
@@ -1256,13 +1260,13 @@ cat > payload.apns <<'EOF'
 {
   "aps": {
     "alert": { "body": "New activity on Screenr" },
-    "badge": 6,
+    "badge": 9,
     "sound": "default",
     "mutable-content": 1,
     "category": "COMMENT",
     "thread-id": "e22cb5a7-a2dd-4582-8f62-db3e31f2761b"
   },
-  "notificationId": "18"
+  "notificationId": "19"
 }
 EOF
 xcrun simctl push "$udid" com.artisanalsoftware.Screenr.dev payload.apns
@@ -1384,7 +1388,7 @@ Profile photo to Sign out. Its behavior lives in ScreenrKit's `Settings/`,
 | Your profile | `ProfileEditorModel` | Edit profile opens a sheet that saves the display name and username together, with signup's rules and the server's messages. |
 | Profile photo | `ProfilePhotoModel` | The [photo editor](#profile-photos) that setup shares. |
 | Invitations | `InvitationsModel` | Invite friends pushes `/invites`: a link for 1 to 12 signups, `ShareLink` for each active link, and Revoke with a confirmation. |
-| Push notifications | `PushSettingsModel`, `PushNotifications` | A switch for each kind (friend requests, acceptances, comments, replies) through `push-settings`; each shows the choice being saved and ignores changes until its save finishes. Turn on notifications shows iOS's prompt while the member has not decided, and Open iOS Settings goes to Screenr's notification settings once they turned them off. See [push notifications](#push-notifications). |
+| Push notifications | `PushSettingsModel`, `PushNotifications` | A switch for each kind (friend requests, acceptances, comments, replies, and friend activity, which shows only when the server reports it) through `push-settings`; each shows the choice being saved and ignores changes until its save finishes. Turn on notifications shows iOS's prompt while the member has not decided, and Open iOS Settings goes to Screenr's notification settings once they turned them off. See [push notifications](#push-notifications). |
 | Activity emails | `ActivityEmailModel` | The switch shows the choice being saved and ignores changes until the save finishes. |
 | Streaming services | `StreamingServicesModel` | A sheet with search, the selection, and Clear selections. |
 | Sign-in methods | `AccountLinkModel` | Connect Google runs the sign-in flow's PKCE code flow, and Sign in with Apple uses the system button; each posts the credential to `link-social`. Against the fixture API, both use the sign-in stubs. |
@@ -1896,7 +1900,7 @@ parts in `Screenr/People/`, and their behavior is in ScreenrKit's `People/`.
 | Piece | Where | What it does |
 | --- | --- | --- |
 | `FriendsSections`, `FriendsModel` | ScreenrKit `People/` | Friends in the web's order: Requests, Friends, Sent requests, People you may know with their mutual friends, and Blocked people. Accept, Decline after a confirmation, Cancel, Send friend request, and Unblock go through `relationship`, one at a time, and the page reads again after each. `reconcile(with:)` closes Decline's confirmation once a read no longer has the request. A failed action's message stays with its person. `searchDestination` opens an exact username's profile. |
-| `Relationship`, `ProfileModel` | ScreenrKit `People/` | `Relationship(profile, viewer:)` is `own`, `friend`, `requestSent`, `requestReceived`, or `none`, and gives the visible `action`, such as Watch together or Accept friend request, and the More actions `menu`. Unfriend and Block confirm in the web's words, and `reconcile(with:)` closes Unfriend's confirmation once a read shows the friendship ended. Report follows them in More actions; see [Reports](#reports). |
+| `Relationship`, `ProfileModel` | ScreenrKit `People/` | `Relationship(profile, viewer:)` is `own`, `friend`, `requestSent`, `requestReceived`, or `none`, and gives the visible `action`, such as Watch together or Accept friend request, and the More actions `menu`. `activityNotifications(_:_:)` gives the bell beside an accepted friend's Watch together. Unfriend and Block confirm in the web's words, and `reconcile(with:)` closes Unfriend's confirmation once a read shows the friendship ended. Report follows them in More actions; see [Reports](#reports). |
 | `WatchTogetherSection` | ScreenrKit `People/` | Ready to watch, Not on your services, and Availability unknown, filtered by [`TitleKindFilter`](#title-lists); and the count and empty states. Each shared title is a [`TitleRow`](#title-lists) that marks the services either person saved. |
 | `WantToWatchSection`, `WantToWatchEmpty` | ScreenrKit `People/` | A Want to watch page's Ready to watch and Availability unknown, filtered by `TitleKindFilter`; the count of titles to watch now; and why nothing is ready, worded for the viewer's own page or a friend's. Each title is a `TitleRow` that marks the viewer's saved services. |
 | `ListModePicker`, `Destination.ListMode` | `Screenr/Shared/Titles/`, ScreenrKit `Navigation/` | The At home and In theaters switch between the introduction and the filter on Want to watch pages and Watch together. Each mode is its own destination, `mode=theaters` in its path, and choosing one replaces the screen on top of the tab with `Router.replace(_:with:)`, so Back leaves the page. |
@@ -1913,6 +1917,17 @@ parts in `Screenr/People/`, and their behavior is in ScreenrKit's `People/`.
   top 10, and the friends list. Activity shows only when `canRead`; others
   read "You’ll see their activity after you become friends." A blocked
   person shows only their name, without a link.
+- **Activity notifications:** beside an accepted friend's Watch together, a
+  bell toggle, `bell` while off and `bell.fill` while on, whose accessible
+  name is "Activity notifications", turns notifications about all of the
+  friend's activity on or off with `activity-notifications`, following the
+  [decision](../docs/notifications.md#friend-activity-notifications--2026-11-09).
+  It shows the choice being saved until the profile reads again, then
+  shows the read's setting, and ignores taps meanwhile. A success shows
+  "You’ll be notified about Ben Ortiz’s activity." or "You won’t …"
+  beneath the actions until another action starts or the friendship ends;
+  a failure shows where the profile's other failures do. Other profiles,
+  and a server that doesn't report `activity_notifications`, show no bell.
 - **Activity:** a profile's entries use the shared `FeedList` in its full
   style, with the profile's header, top 10, and friends above them.
 - **Block:** Block hides the profile, so after it succeeds, `ProfileModel`
@@ -1958,9 +1973,10 @@ parts in `Screenr/People/`, and their behavior is in ScreenrKit's `People/`.
   finds a Friends row by username, `ScreenFixtureFile` reads a screen
   fixture's viewer, path, and body, and `app.openFixture(_:)` opens its link
   in the running app, so one launch for each viewer renders all of that
-  viewer's fixtures. Accept, Send friend request, and Watch together use
-  `.buttonStyle(.accent)`, and `FriendsTests` measures their labels with
-  `labelContrast()` in dark mode.
+  viewer's fixtures. `ProfileTests` holds the bell's save with
+  `FixtureHolds` to see the choice it shows meanwhile. Accept, Send friend
+  request, and Watch together use `.buttonStyle(.accent)`, and
+  `FriendsTests` measures their labels with `labelContrast()` in dark mode.
 - **Confirmations:** Unfriend's, Block's, and Decline's confirmations sit
   outside the screens' content, as the feed's do, so a failed read beneath
   leaves them open, and `reconcile(with:)` closes one that a read makes

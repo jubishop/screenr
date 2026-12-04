@@ -19,21 +19,21 @@ final class PushTests: XCTestCase {
   func testATappedNotificationOpensItsItemAndMarksItRead() throws {
     let log = RequestLog.temporary()
     let app = XCUIApplication()
-    app.launch(with: FixtureLaunch(requestLog: log.file, pushTap: "18"))
+    app.launch(with: FixtureLaunch(requestLog: log.file, pushTap: "19"))
 
     XCTAssertTrue(app.navigationBars["Harbor Lights"].waitForExistence(timeout: 10))
     XCTAssertTrue(app.tab("Circle").isSelected)
     wait(
       for: [
         log.read("/titles/tv/201?item=e22cb5a7-a2dd-4582-8f62-db3e31f2761b&reply=3"),
-        log.wrote("read-notification", #"{"id":"18"}"#),
+        log.wrote("read-notification", #"{"id":"19"}"#),
       ],
       timeout: 10
     )
     let lines = try log.loggedLines()
-    let lookup = try XCTUnwrap(lines.firstIndex(of: "GET /api/screenr/notification?id=18"))
+    let lookup = try XCTUnwrap(lines.firstIndex(of: "GET /api/screenr/notification?id=19"))
     let read = try XCTUnwrap(
-      lines.firstIndex(of: #"POST /api/screenr/read-notification {"id":"18"}"#)
+      lines.firstIndex(of: #"POST /api/screenr/read-notification {"id":"19"}"#)
     )
     XCTAssertLessThan(lookup, read)
     XCTAssertFalse(app.navigationBars["Notifications"].exists)
@@ -56,11 +56,11 @@ final class PushTests: XCTestCase {
     wait(
       for: [
         log.read("/titles/tv/201?item=e22cb5a7-a2dd-4582-8f62-db3e31f2761b&reply=3"),
-        log.wrote("read-notification", #"{"id":"18"}"#),
+        log.wrote("read-notification", #"{"id":"19"}"#),
       ],
       timeout: 10
     )
-    XCTAssertTrue(try log.loggedLines().contains("GET /api/screenr/notification?id=18"))
+    XCTAssertTrue(try log.loggedLines().contains("GET /api/screenr/notification?id=19"))
   }
 
   // Accept on a friend request's push answers it in the background; nothing
@@ -111,11 +111,11 @@ final class PushTests: XCTestCase {
     let comment =
       #"POST /api/screenr/comment {"body":"Same here","conversation":"e22cb5a7-a2dd-4582-8f62-db3e31f2761b","replyTo":"3","spoiler":false}"#
     wait(
-      for: [log.logged(comment), log.logged(#"POST /api/screenr/read-notification {"id":"18"}"#)],
+      for: [log.logged(comment), log.logged(#"POST /api/screenr/read-notification {"id":"19"}"#)],
       timeout: 20
     )
     let lines = try log.loggedLines()
-    let lookup = try XCTUnwrap(lines.lastIndex(of: "GET /api/screenr/notification?id=18"))
+    let lookup = try XCTUnwrap(lines.lastIndex(of: "GET /api/screenr/notification?id=19"))
     XCTAssertLessThan(lookup, try XCTUnwrap(lines.firstIndex(of: comment)))
   }
 

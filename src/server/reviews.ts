@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { AppError, text, transaction } from "./db";
+import { notifyFriendActivity } from "./friend-activity";
 
 // Each member has one review per title: a whole-star rating from 1 to 5,
 // text, or both, with a spoiler flag that covers the text and discussion
@@ -47,10 +48,13 @@ export async function saveReview(
           activity_at=CASE WHEN review.active AND review.rating IS NOT DISTINCT FROM excluded.rating
             AND review.body IS NOT DISTINCT FROM excluded.body AND review.spoiler=excluded.spoiler
             THEN review.activity_at ELSE now() END
-        RETURNING id`,
+        RETURNING id,old.id IS NULL OR NOT old.active AS acted`,
         [randomUUID(), viewer, titleId, rating ?? null, content, spoiler],
       )
     ).rows[0];
+    // A new review notifies the friends who follow the member; an edit
+    // doesn't.
+    if (row.acted) await notifyFriendActivity(client, viewer, row.id);
     return row.id as string;
   });
 }

@@ -35,6 +35,8 @@ const { setReaction } = await import("../../src/server/reactions");
 const { uploadPhoto } = await import("../../src/server/photos");
 const { saveServices } = await import("../../src/server/streaming-services");
 const { readNotification } = await import("../../src/server/notifications");
+const { saveActivityNotifications } =
+  await import("../../src/server/friend-activity");
 const { releaseCalendar } = await import("../../src/server/title-release");
 const { seedDemoCircle } = await import("../../src/server/demo-circle");
 const { createAuth, reviewerEmail } = await import("../../src/server/auth");
@@ -479,8 +481,8 @@ async function storeTitle(title: CatalogTitle) {
 // The members, relationships, and activity every case reads. Alice is the
 // usual viewer: Ben and Cam are her friends, Hana joined through her link,
 // Fay has asked to be her friend, she has asked Gus, and she blocked Dana,
-// Ben's friend. Erin, a friend of Ben and Cam, fills her top 10. Nora has
-// no friends or activity.
+// Ben's friend. She gets notifications about Ben's activity. Erin, a friend
+// of Ben and Cam, fills her top 10. Nora has no friends or activity.
 export async function buildWorld() {
   await db.query(
     'TRUNCATE "user", verification, title RESTART IDENTITY CASCADE',
@@ -581,6 +583,10 @@ export async function buildWorld() {
   await setReaction(u.alice, benNight, benAnswer, "haha");
   const spoiler =
     "The finale reveals that the lighthouse keeper narrated every episode.";
+  // Alice follows Ben's activity from here on, so his review notifies her,
+  // naming the card it joins with his Recommend, and so do his later Want to
+  // watch saves. His edit and replies don't.
+  await saveActivityNotifications(u.alice, u.ben, true);
   await step(saveReview(u.ben, "tv:201", 4, spoiler, true));
   // Changing the rating marks the review edited.
   const benReview = await step(saveReview(u.ben, "tv:201", 5, spoiler, true));
@@ -694,6 +700,7 @@ export async function buildWorld() {
     spareInvitation: spare.id,
     friendRequest: notification("friend_request", u.fay),
     commentNotification: notification("comment", u.ben),
+    friendActivityNotification: notification("friend_activity", u.ben),
     latestNotification: notifications.at(-1)!.id,
     spoilerNotification: about(benSpoiler),
     postNotification: about(benSuggestion),

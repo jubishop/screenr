@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"eDhAbwe5pqOjMS2COOJJR6iJOOciJMH871I8JqwuMzo\"",
+    "etag": "W/\"RJYiNXLZSWChTy55vBvFk4wBerFYBzZPG1niMFxFbnw\"",
     "body": {
       "kind": "want-to-watch",
       "mode": "theaters",
@@ -58,7 +58,7 @@
           "tmdb_score": 73
         }
       ],
-      "unreadNotifications": 6,
+      "unreadNotifications": 9,
       "user": {
         "user_id": "user-alice",
         "username": "alice",

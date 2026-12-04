@@ -5,7 +5,7 @@
       "alert": {
         "body": "New activity on Screenr"
       },
-      "badge": 6,
+      "badge": 9,
       "sound": "default",
       "mutable-content": 1
     },

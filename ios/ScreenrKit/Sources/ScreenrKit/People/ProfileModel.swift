@@ -134,6 +134,8 @@ public enum ProfileConfirmation: Hashable, Sendable, Identifiable {
 // A profile's relationship actions, as on the web:
 //
 // - Watch together and the friend request's next step stay visible.
+// - Beside Watch together, a friend's bell turns notifications about all of
+//   their activity on or off, and says which it did.
 // - Unfriend and Block wait in More actions, and each asks first.
 // - Block hides the profile, so a confirmed Block closes it, and anything
 //   opened from it, on every tab, and opens Friends with "You blocked …".
@@ -146,12 +148,17 @@ public final class ProfileModel {
   public enum Activity: Hashable, Sendable {
     case idle
     case sending
+    // The bell's new choice, which it shows until the profile reads again.
+    case savingActivityNotifications(Bool)
     // Block succeeded, and Friends replaces the profile.
     case leaving
   }
 
   public private(set) var activity = Activity.idle
   public private(set) var failure: String?
+  // What the bell's last change did, such as "You’ll be notified about Ben
+  // Ortiz’s activity.", until another action starts or the friendship ends.
+  public private(set) var notice: String?
   // Unfriend or Block, waiting for the viewer to confirm.
   public private(set) var confirmation: ProfileConfirmation?
 
@@ -165,11 +172,48 @@ public final class ProfileModel {
     self.refresh = refresh
   }
 
-  // Takes each relationship the profile reads. The open confirmation closes
-  // once it no longer applies: a friendship that ended elsewhere no longer
-  // offers Unfriend.
+  // Takes each relationship the profile reads. A friendship that ended
+  // elsewhere no longer offers Unfriend, so its confirmation closes, and
+  // drops the bell's notice.
   public func reconcile(with relationship: Relationship) {
-    if case .unfriend = confirmation, relationship != .friend { confirmation = nil }
+    guard relationship != .friend else { return }
+    if case .unfriend = confirmation { confirmation = nil }
+    notice = nil
+  }
+
+  // The bell's position on an accepted friend's profile: the choice being
+  // saved, until the profile reads again, or the read's. Nil where there is
+  // no bell: anyone but a friend, or a server without the setting.
+  public func activityNotifications(_ profile: Profile, _ relationship: Relationship) -> Bool? {
+    guard relationship == .friend, let saved = profile.activityNotifications else { return nil }
+    if case .savingActivityNotifications(let choice) = activity { return choice }
+    return saved
+  }
+
+  // Turns notifications about all of the friend's activity on or off, says
+  // which, and reads the profile again.
+  public func setActivityNotifications(_ enabled: Bool, for person: Person) async {
+    guard activity == .idle else { return }
+    activity = .savingActivityNotifications(enabled)
+    failure = nil
+    notice = nil
+    let saved: ActivityNotificationsSetting
+    do throws(APIError) {
+      saved = try await shell.api.send(
+        .activityNotifications(target: person.userId, enabled: enabled)
+      )
+    } catch {
+      activity = .idle
+      if error.kind != .cancelled { failure = error.explanation }
+      return
+    }
+    let name = person.displayName
+    notice =
+      saved.activityNotifications
+      ? "You’ll be notified about \(name)’s activity."
+      : "You won’t be notified about \(name)’s activity."
+    await refresh()
+    activity = .idle
   }
 
   public func ask(_ item: ProfileMenuItem, about person: Person, _ relationship: Relationship) {
@@ -227,6 +271,7 @@ public final class ProfileModel {
     guard activity == .idle else { return false }
     activity = .sending
     failure = nil
+    notice = nil
     do throws(APIError) {
       _ = try await shell.api.send(.relationship(target: person.userId, change))
     } catch {

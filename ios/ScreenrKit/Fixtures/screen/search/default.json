@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"aRDl8uLkdNccN2G8UXUc014-9w_3jc10UyHqsljiU3U\"",
+    "etag": "W/\"nghIFpRzRFIIJbF4I-VlZMRYTtrdkYMz6eNW8KHP_nw\"",
     "body": {
       "kind": "search",
       "suggestions": [
@@ -262,7 +262,7 @@
         "service:netflix"
       ],
       "recommendationCount": 3,
-      "unreadNotifications": 6,
+      "unreadNotifications": 9,
       "user": {
         "user_id": "user-alice",
         "username": "alice",

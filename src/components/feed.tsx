@@ -1,7 +1,13 @@
 "use client";
 import { Link } from "./pending-navigation";
 import { useEffect, useRef, useState } from "react";
-import type { FeedItem, Person } from "../shared";
+import {
+  actionsPhrase,
+  progressPhrase,
+  reviewPhrase,
+  type FeedItem,
+  type Person,
+} from "../shared";
 import { api, useInteractive } from "./client";
 import { Poster } from "./poster";
 import { live, removable, reportableComment, ThreadView } from "./thread";
@@ -12,10 +18,9 @@ import { Avatar } from "./avatar";
 import { ActivityTime } from "./activity-time";
 import { titleDetails } from "./title-card";
 import { ActionButton } from "./action-button";
-import { progressPhrase } from "./watch-status";
 import { ConfirmAction } from "./confirmation";
 import { around, useRemovalFocus, type FocusTarget } from "./removal-focus";
-import { ReviewStars, reviewPhrase } from "./review";
+import { ReviewStars } from "./review";
 import { entryPath, memberPath } from "../member-routes";
 import {
   useEntryTitleActions,
@@ -41,35 +46,11 @@ function discussionLabel(season: number, episode: number | null) {
   return `Season ${season}${episode === null ? "" : `, Episode ${episode}`}`;
 }
 
-// The order a card names its actions in: status, review, then Recommend or
-// Want to watch.
-const cardOrder: Partial<Record<FeedItem["item_type"], number>> = {
-  progress: 0,
-  review: 1,
-  recommended: 2,
-  want_to_watch: 2,
-};
-
 // The author line of a card that combines one person's close-together
-// actions for a title, joined like a sentence, such as "finished, reviewed,
-// and recommends" (docs/title-feed.md#combined-title-actions). The card has
-// one date, so no action names its own.
-export function cardPhrase(item: FeedItem) {
-  const phrases = [item, ...item.combined]
-    .sort((a, b) => cardOrder[a.item_type]! - cardOrder[b.item_type]!)
-    .map((entry) =>
-      entry.item_type === "progress"
-        ? progressPhrase(entry.status!, true)
-        : entry.item_type === "review"
-          ? reviewPhrase({ active: true, body: entry.body })
-          : entry.item_type === "recommended"
-            ? "recommends"
-            : "wants to watch",
-    );
-  return phrases.length > 2
-    ? `${phrases.slice(0, -1).join(", ")}, and ${phrases.at(-1)}`
-    : phrases.join(" and ");
-}
+// actions for a title, such as "finished, reviewed, and recommends". The card
+// has one date, so no action names its own.
+export const cardPhrase = (item: FeedItem) =>
+  actionsPhrase([item, ...item.combined]);
 
 // The entry whose review a card shows, or the entry itself.
 const reviewOf = (item: FeedItem) =>

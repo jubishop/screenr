@@ -77,6 +77,12 @@ public struct ActivityEmailSetting: Codable, Hashable, Sendable {
   public let activityEmail: Bool
 }
 
+// `activity-notifications`: whether the member now gets notifications about
+// the friend's activity.
+public struct ActivityNotificationsSetting: Codable, Hashable, Sendable {
+  public let activityNotifications: Bool
+}
+
 // `push-settings`: every push setting after the change.
 public struct SavedPushSettings: Codable, Hashable, Sendable {
   public let pushSettings: PushSettings

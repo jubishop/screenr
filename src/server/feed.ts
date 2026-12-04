@@ -1,5 +1,11 @@
+import type { PoolClient } from "pg";
 import { AppError, db, isUuid } from "./db";
-import type { FeedItem, FriendActivity, Thread } from "../shared";
+import type {
+  CombinedEntry,
+  FeedItem,
+  FriendActivity,
+  Thread,
+} from "../shared";
 import { entryPath, memberPath } from "../member-routes";
 
 // Access, replies, counts, and activity are read in one PostgreSQL snapshot.
@@ -294,6 +300,42 @@ export const itemQuery = (
   )
   ${items(readableEntries)} AND (${scope}
     OR c.id=ANY(ARRAY(SELECT k.holder FROM cards k JOIN scoped s ON s.id=k.id)))`;
+
+// What a card entry did, for naming the card's actions.
+export type CardEntry = Pick<
+  CombinedEntry,
+  "id" | "item_type" | "status" | "body" | "spoiler"
+>;
+
+// Each entry of `ids` with the entries of the card it is in, in the author
+// line's order, or with only itself when it is in none, whatever its access:
+// a friend activity notification names a card's actions from them
+// (docs/notifications.md#friend-activity-notifications--2026-11-09).
+export async function cardEntries(
+  ids: string[],
+  client: Pick<PoolClient, "query"> = db,
+) {
+  const { rows } = await client.query<{ id: string; entries: CardEntry[] }>(
+    `WITH scoped AS MATERIALIZED (
+      SELECT c.id,c.owner_id,c.title_id FROM ${feedEntries} c WHERE c.id=ANY($1::uuid[])
+    ), cards AS MATERIALIZED (
+      SELECT id,holder FROM (${cardsOf(
+        `SELECT c.* FROM (SELECT DISTINCT owner_id,title_id FROM scoped) s CROSS JOIN LATERAL (SELECT * FROM ${feedEntries} c
+          WHERE c.owner_id=s.owner_id AND c.title_id=s.title_id AND ${combinable("c")} OFFSET 0) c`,
+      )}) k WHERE holder IS NOT NULL
+    ), members AS (
+      SELECT s.id,coalesce(k.id,s.id) AS member FROM scoped s
+      LEFT JOIN cards own ON own.id=s.id LEFT JOIN cards k ON k.holder=own.holder
+    )
+    SELECT mb.id::text,jsonb_agg(jsonb_build_object('id',m.id::text,'item_type',m.item_type,
+        'status',m.status,'body',m.body,'spoiler',m.spoiler)
+      ORDER BY CASE m.item_type WHEN 'progress' THEN 0 WHEN 'review' THEN 1 ELSE 2 END) AS entries
+    FROM members mb CROSS JOIN LATERAL (SELECT * FROM ${feedEntries} m WHERE m.id=mb.member LIMIT 1) m
+    GROUP BY mb.id`,
+    [ids],
+  );
+  return new Map(rows.map(({ id, entries }) => [id, entries]));
+}
 
 export async function conversations(
   viewer: string,

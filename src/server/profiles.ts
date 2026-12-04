@@ -63,12 +63,17 @@ export async function profileFor(viewer: string, username: string) {
         can_read: boolean;
         requested_by: string | null;
         accepted_at: Date | null;
+        activity_notifications: boolean;
         friends: Person[];
       }
     >(
       `SELECT p.user_id,p.username,p.display_name,screenr_photo(p.user_id) AS photo,
     screenr_can_read($1,p.user_id) AS can_read,
     f.requested_by,f.accepted_at,
+    -- Whether the viewer gets notifications about this friend's activity,
+    -- which only the viewer reads (docs/notifications.md#friend-activity-notifications--2026-11-09).
+    EXISTS (SELECT 1 FROM friend_activity_follow a
+      WHERE a.member_id=$1 AND a.friend_id=p.user_id) AS activity_notifications,
     coalesce((SELECT jsonb_agg(jsonb_build_object(
       'user_id',friend.user_id,'username',friend.username,'display_name',friend.display_name,
       'photo',screenr_photo(friend.user_id)

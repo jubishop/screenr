@@ -29,6 +29,18 @@ struct RequestTests {
     Shape("actions/agree-terms/default", .agreeTerms),
     Shape("actions/activity-email/default", .activityEmail(enabled: false)),
     Shape(
+      "actions/activity-notifications/on",
+      .activityNotifications(target: "user-cam", enabled: true)
+    ),
+    Shape(
+      "actions/activity-notifications/off",
+      .activityNotifications(target: "user-ben", enabled: false)
+    ),
+    Shape(
+      "actions/activity-notifications/not-friend",
+      .activityNotifications(target: "user-fay", enabled: true)
+    ),
+    Shape(
       "auth/email-otp/send-verification-otp/default",
       .sendCode(email: "alice@example.test")
     ),
@@ -90,10 +102,10 @@ struct RequestTests {
     Shape("actions/finished-date/default", .finishedDate(title: "movie:102", date: "2026-09-21")),
     Shape("actions/google-photo/default", .googlePhoto),
     Shape("actions/invite/default", .invite(limit: 3)),
-    Shape("actions/notification/comment", .notification(id: "18")),
+    Shape("actions/notification/comment", .notification(id: "19")),
     Shape("actions/notifications/default", .notifications()),
     Shape("actions/notifications/unread", .notifications(filter: .unread)),
-    Shape("actions/notifications/next-page", .notifications(before: "25", through: "54")),
+    Shape("actions/notifications/next-page", .notifications(before: "28", through: "57")),
     Shape("actions/photo/upload", .uploadPhoto(jpeg: Data(count: 4000))),
     Shape("actions/profile/default", .profile(name: "Alice Park", username: "alicep")),
     Shape(
@@ -119,8 +131,8 @@ struct RequestTests {
       "actions/reaction/default",
       .reaction(item: "872a205a-bab2-48f8-8c27-b737397eb469", reply: "8", kind: .care)
     ),
-    Shape("actions/read-notification/default", .readNotification(id: "18")),
-    Shape("actions/read-notifications/default", .readNotifications(through: "23")),
+    Shape("actions/read-notification/default", .readNotification(id: "19")),
+    Shape("actions/read-notifications/default", .readNotifications(through: "27")),
     Shape("actions/relationship/request", .relationship(target: "user-erin", .request)),
     Shape("actions/remove-comment/default", .removeComment(id: "4")),
     Shape("actions/remove-photo/default", .removePhoto),

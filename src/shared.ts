@@ -264,6 +264,65 @@ export type CombinedEntry = Pick<
   Conversation,
   "id" | "item_type" | "status" | "rating" | "body" | "spoiler" | "edited"
 >;
+
+// The author line of a progress entry, such as "Theo Park is watching" or
+// "Theo Park finished". The entry shows only its own time, never the
+// last-finished date. A cleared entry kept for its replies says the status is
+// no longer current.
+export function progressPhrase(status: ProgressStatus, active: boolean) {
+  if (!active) return "removed their watch status";
+  return status === "watching"
+    ? "is watching"
+    : status === "caught_up"
+      ? "is caught up"
+      : status === "finished"
+        ? "finished"
+        : "stopped watching";
+}
+
+// The author line of a review entry: "reviewed" with text, "rated" with only
+// stars. A removed review kept for its replies says so.
+export function reviewPhrase(item: Pick<Conversation, "active" | "body">) {
+  return !item.active
+    ? "removed their review"
+    : item.body
+      ? "reviewed"
+      : "rated";
+}
+
+// The order a card names its actions in: status, review, then Recommend or
+// Want to watch.
+const cardOrder: Partial<Record<Conversation["item_type"], number>> = {
+  progress: 0,
+  review: 1,
+  recommended: 2,
+  want_to_watch: 2,
+};
+
+// The actions of a card that combines one person's close-together active
+// entries for a title, joined like a sentence in the card's order, such as
+// "finished, reviewed, and recommends"
+// (docs/title-feed.md#combined-title-actions). Friend activity
+// notifications name a card's actions with it too.
+export function actionsPhrase(
+  entries: Pick<CombinedEntry, "item_type" | "status" | "body">[],
+) {
+  const phrases = [...entries]
+    .sort((a, b) => cardOrder[a.item_type]! - cardOrder[b.item_type]!)
+    .map((entry) =>
+      entry.item_type === "progress"
+        ? progressPhrase(entry.status!, true)
+        : entry.item_type === "review"
+          ? reviewPhrase({ active: true, body: entry.body })
+          : entry.item_type === "recommended"
+            ? "recommends"
+            : "wants to watch",
+    );
+  return phrases.length > 2
+    ? `${phrases.slice(0, -1).join(", ")}, and ${phrases.at(-1)}`
+    : phrases.join(" and ");
+}
+
 export type Comment = {
   id: string;
   author_id: string | null;

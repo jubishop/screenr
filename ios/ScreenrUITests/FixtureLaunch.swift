@@ -94,7 +94,7 @@ struct FixtureLaunch {
   // only after it restarts.
   var appearance: Appearance?
   // A notification the app opens at launch, as if the member had tapped its
-  // push, such as "18".
+  // push, such as "19".
   var pushTap: String?
   // The notification permission the app finds, in place of the fixture
   // API's own.

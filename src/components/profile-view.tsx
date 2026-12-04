@@ -15,6 +15,11 @@ import { TopTenSection, type ChangeTopTen } from "./top-ten";
 import { ReportFollowUp, ReportForm } from "./report";
 
 type Profile = Extract<ScreenData, { kind: "profile" }>["profile"];
+// Turns notifications about a friend's activity on or off.
+type ChangeActivityNotifications = (
+  target: string,
+  enabled: boolean,
+) => Promise<void>;
 // More actions' choices, and the offer to block after a sent report.
 type Guarded = "remove" | "block" | "report" | "reported";
 
@@ -24,6 +29,7 @@ export function ProfileView({
   ownProfile,
   busy,
   relationship,
+  activityNotifications,
   block,
   saveDisplayName,
   topTen,
@@ -33,6 +39,7 @@ export function ProfileView({
   ownProfile: boolean;
   busy: boolean;
   relationship: (target: string, action: string) => Promise<void>;
+  activityNotifications: ChangeActivityNotifications;
   block: (person: Person) => Promise<void>;
   saveDisplayName: (name: string) => Promise<void>;
   topTen: ChangeTopTen;
@@ -72,6 +79,7 @@ export function ProfileView({
               available={!!data}
               busy={busy}
               relationship={relationship}
+              activityNotifications={activityNotifications}
               block={block}
             />
           )}
@@ -137,7 +145,8 @@ export function ProfileView({
   );
 }
 
-// Watch together and friend-request actions stay visible. Unfriend, Block,
+// Watch together and friend-request actions stay visible, and a friend's
+// Activity notifications bell sits beside Watch together. Unfriend, Block,
 // and Report sit in More actions. Unfriend and Block each need an in-page
 // confirmation, and Report opens its form, then offers to block. A confirmed
 // Block opens the Friends page. While the profile is not `available`, only an
@@ -148,6 +157,7 @@ function ProfileActions({
   available,
   busy,
   relationship,
+  activityNotifications,
   block,
 }: {
   profile: Profile;
@@ -155,6 +165,7 @@ function ProfileActions({
   available: boolean;
   busy: boolean;
   relationship: (target: string, action: string) => Promise<void>;
+  activityNotifications: ChangeActivityNotifications;
   block: (person: Person) => Promise<void>;
 }) {
   const interactive = useInteractive();
@@ -170,6 +181,14 @@ function ProfileActions({
   // The visible actions share one message beneath their row. The open
   // confirmation keeps its own until it closes.
   const failure = useActionError();
+  // The bell's confirmation, until the row's next action or the friendship
+  // ends (docs/notifications.md#friend-activity-notifications--2026-11-09).
+  const [notice, setNotice] = useState("");
+  if (notice && !profile.accepted_at) setNotice("");
+  // The bell shows the choice being saved, and the saved one once the
+  // profile reads again or the save fails.
+  const [saving, setSaving] = useState<boolean | null>(null);
+  const following = saving ?? profile.activity_notifications;
   // Pending actions keep focus. Once a focused action finishes, focus moves
   // to the control that replaced it, such as Watch together after Accept.
   // It returns to More actions when a confirmation closes.
@@ -188,9 +207,24 @@ function ProfileActions({
     onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
       if (event.currentTarget === document.activeElement)
         restoreFocus.current = "row";
+      setNotice("");
       void failure.run(() => relationship(profile.user_id, action));
     },
   });
+  async function follow(enabled: boolean) {
+    setNotice("");
+    setSaving(enabled);
+    const saved = await failure.run(() =>
+      activityNotifications(profile.user_id, enabled),
+    );
+    setSaving(null);
+    if (saved)
+      setNotice(
+        enabled
+          ? `You’ll be notified about ${name}’s activity.`
+          : `You won’t be notified about ${name}’s activity.`,
+      );
+  }
   function close() {
     restoreFocus.current = "more";
     setChoice(null);
@@ -205,16 +239,30 @@ function ProfileActions({
       {available && (
         <div className="inline-actions profile-actions" ref={row}>
           {profile.accepted_at ? (
-            <Link
-              className="primary button"
-              href={memberPath({
-                kind: "watch-together",
-                with: [profile.username],
-              })}
-              prefetch={false}
-            >
-              Watch together
-            </Link>
+            <>
+              <Link
+                className="primary button"
+                href={memberPath({
+                  kind: "watch-together",
+                  with: [profile.username],
+                })}
+                prefetch={false}
+              >
+                Watch together
+              </Link>
+              <ActionButton
+                type="button"
+                className="icon-button activity-toggle"
+                aria-label="Activity notifications"
+                aria-pressed={following}
+                title="Activity notifications"
+                disabled={!interactive}
+                unavailable={busy || saving !== null}
+                onClick={() => void follow(!following)}
+              >
+                <Icon name="bell" filled={following} />
+              </ActionButton>
+            </>
           ) : profile.requested_by === user.user_id ? (
             <ActionButton className="secondary" {...act("remove")}>
               Cancel friend request
@@ -245,6 +293,7 @@ function ProfileActions({
         </div>
       )}
       {available && failure.alert}
+      {available && notice && <p className="activity-notice">{notice}</p>}
       {confirming === "remove" && (
         <ConfirmAction
           key="remove"

@@ -26,6 +26,7 @@ const settings = {
   friend_accepted: ["friendAccepted", "push_friend_accepted"],
   comment: ["comment", "push_comment"],
   reply: ["reply", "push_reply"],
+  friend_activity: ["friendActivity", "push_friend_activity"],
 } as const;
 export type PushKind = keyof typeof settings;
 type SettingKey = (typeof settings)[PushKind][0];
@@ -234,7 +235,8 @@ type PushJob = {
 
 const alert = { body: "New activity on Screenr" };
 // The app registers these categories with the notification actions: Accept
-// and Decline for friend requests, and Reply for comments and replies.
+// and Decline for friend requests, and Reply for comments and replies. A
+// friend's activity has none.
 const categories: Partial<Record<PushKind, string>> = {
   friend_request: "FRIEND_REQUEST",
   comment: "COMMENT",

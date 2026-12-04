@@ -279,6 +279,9 @@ export function Screen({
   async function relationship(target: string, action: string) {
     await mutate("relationship", { target, action });
   }
+  async function activityNotifications(target: string, enabled: boolean) {
+    await mutate("activity-notifications", { target, enabled });
+  }
   // Blocking hides the profile, so a confirmed Block opens Friends with its
   // result instead of refreshing a page that no longer loads. The page stays
   // busy until it changes.
@@ -549,6 +552,7 @@ export function Screen({
             ownProfile={ownProfile}
             busy={busy}
             relationship={relationship}
+            activityNotifications={activityNotifications}
             block={block}
             saveDisplayName={saveDisplayName}
             topTen={topTen}

@@ -405,16 +405,16 @@ struct PushNotificationsTests {
     let (push, shell) = push(RecordingPushSystem(.allowed), api: api)
     let refreshes = shell.liveRefreshes
 
-    await push.open(PushTap(notificationID: "18"))
+    await push.open(PushTap(notificationID: "19"))
 
     #expect(
       api.requests == [
-        RecordingAPI.Sent(method: .get, action: "notification", query: ["id": "18"], body: nil),
+        RecordingAPI.Sent(method: .get, action: "notification", query: ["id": "19"], body: nil),
         RecordingAPI.Sent(
           method: .post,
           action: "read-notification",
           query: [:],
-          body: ["id": "18"]
+          body: ["id": "19"]
         ),
       ]
     )
@@ -460,7 +460,7 @@ struct PushNotificationsTests {
     let api = RecordingAPI(["notification": .failure(.offline)])
     let (push, shell) = push(RecordingPushSystem(.allowed), api: api)
 
-    await push.open(PushTap(notificationID: "18"))
+    await push.open(PushTap(notificationID: "19"))
 
     #expect(shell.router.sheet == .notifications)
     #expect(api.requests.map(\.action) == ["notification"])
@@ -473,7 +473,7 @@ struct PushNotificationsTests {
     let api = RecordingAPI(["notification": .failure(failure)])
     let (push, shell) = push(RecordingPushSystem(.allowed), api: api)
 
-    await push.open(PushTap(notificationID: "18"))
+    await push.open(PushTap(notificationID: "19"))
 
     #expect(shell.router.sheet == nil)
     #expect(shell.router[stack: .circle].isEmpty)
@@ -496,7 +496,7 @@ struct PushNotificationsTests {
     ])
     let (push, shell) = push(RecordingPushSystem(.allowed), api: api)
 
-    await push.open(PushTap(notificationID: "18"))
+    await push.open(PushTap(notificationID: "19"))
 
     #expect(shell.router[stack: .circle] == [.title(id: "tv:201", item: entry, reply: "3")])
     #expect(api.requests.map(\.action) == ["notification", "read-notification"])
@@ -604,11 +604,11 @@ struct PushNotificationsTests {
     let (push, shell) = push(RecordingPushSystem(.allowed), api: api)
     let refreshes = shell.liveRefreshes
 
-    await push.perform(.reply("Season 2 is worth it."), notificationID: "18")
+    await push.perform(.reply("Season 2 is worth it."), notificationID: "19")
 
     #expect(
       api.requests == [
-        lookUp("18"), replying("Season 2 is worth it.", to: "3"), markRead("18"),
+        lookUp("19"), replying("Season 2 is worth it.", to: "3"), markRead("19"),
       ]
     )
     #expect(shell.liveRefreshes == refreshes + 1)
@@ -627,10 +627,10 @@ struct PushNotificationsTests {
     ])
     let (push, _) = push(RecordingPushSystem(.allowed), api: api)
 
-    await push.perform(.reply("No spoilers here."), notificationID: "20")
+    await push.perform(.reply("No spoilers here."), notificationID: "21")
 
     #expect(
-      api.requests == [lookUp("20"), replying("No spoilers here.", to: "5"), markRead("20")]
+      api.requests == [lookUp("21"), replying("No spoilers here.", to: "5"), markRead("21")]
     )
   }
 
@@ -658,9 +658,9 @@ struct PushNotificationsTests {
     let (push, shell) = push(RecordingPushSystem(.allowed), api: api)
     let refreshes = shell.liveRefreshes
 
-    await push.perform(.reply("Agreed."), notificationID: "18")
+    await push.perform(.reply("Agreed."), notificationID: "19")
 
-    #expect(api.requests == [lookUp("18"), replying("Agreed.", to: "3")])
+    #expect(api.requests == [lookUp("19"), replying("Agreed.", to: "3")])
     #expect(shell.liveRefreshes == refreshes)
   }
 
@@ -676,14 +676,14 @@ struct PushNotificationsTests {
     let system = RecordingPushSystem(.allowed)
     let (push, shell) = push(system, api: api)
 
-    await push.perform(.reply("Agreed."), notificationID: "18")
+    await push.perform(.reply("Agreed."), notificationID: "19")
 
     let alert = try #require(system.alerts.first)
     #expect(system.alerts.count == 1)
     #expect(alert.title == "Your reply wasn’t posted")
     #expect(alert.body == "The comment failed.")
     let tap = PushTap(userInfo: alert.content.userInfo)
-    #expect(tap == PushTap(notificationID: "18", unpostedReply: "Agreed."))
+    #expect(tap == PushTap(notificationID: "19", unpostedReply: "Agreed."))
 
     await push.open(tap)
 
@@ -701,13 +701,13 @@ struct PushNotificationsTests {
     let system = RecordingPushSystem(.allowed)
     let (push, _) = push(system, api: api)
 
-    await push.perform(.reply("Agreed."), notificationID: "18")
+    await push.perform(.reply("Agreed."), notificationID: "19")
 
     let alert = try #require(system.alerts.first)
     #expect(alert.title == "Your reply wasn’t posted")
     #expect(
       PushTap(userInfo: alert.content.userInfo)
-        == PushTap(notificationID: "18", unpostedReply: "Agreed.")
+        == PushTap(notificationID: "19", unpostedReply: "Agreed.")
     )
   }
 
@@ -721,10 +721,10 @@ struct PushNotificationsTests {
 
     await push.perform(
       .reply(" " + String(repeating: "🎬", count: 1_000) + "\n"),
-      notificationID: "18"
+      notificationID: "19"
     )
     #expect(system.alerts.isEmpty)
-    await push.perform(.reply(text), notificationID: "18")
+    await push.perform(.reply(text), notificationID: "19")
 
     #expect(api.requests.map(\.action) == ["notification"])
     let alert = try #require(system.alerts.first)
@@ -743,9 +743,9 @@ struct PushNotificationsTests {
     let (push, shell) = push(RecordingPushSystem(.allowed), api: api)
     let refreshes = shell.liveRefreshes
 
-    await push.perform(.reply("Agreed."), notificationID: "18")
+    await push.perform(.reply("Agreed."), notificationID: "19")
 
-    #expect(api.requests == [lookUp("18"), replying("Agreed.", to: "3"), markRead("18")])
+    #expect(api.requests == [lookUp("19"), replying("Agreed.", to: "3"), markRead("19")])
     #expect(shell.liveRefreshes == refreshes + 1)
   }
 
@@ -753,7 +753,7 @@ struct PushNotificationsTests {
     let api = RecordingAPI()
     let (push, _) = push(RecordingPushSystem(.allowed), api: api)
 
-    await push.perform(.reply(" \n "), notificationID: "18")
+    await push.perform(.reply(" \n "), notificationID: "19")
 
     #expect(api.requests.isEmpty)
   }
@@ -767,10 +767,10 @@ struct PushNotificationsTests {
     let system = RecordingPushSystem(.allowed)
     let (push, _) = push(system, api: api)
 
-    await push.perform(.reply("Agreed."), notificationID: "18")
+    await push.perform(.reply("Agreed."), notificationID: "19")
     await push.perform(.respond(.decline), notificationID: "14")
 
-    #expect(api.requests == [lookUp("18"), respond("14", "decline")])
+    #expect(api.requests == [lookUp("19"), respond("14", "decline")])
     #expect(system.alerts.isEmpty)
   }
 
@@ -813,18 +813,18 @@ struct PushNotificationsTests {
   // its own, and names its notification and the text for the tap.
   @Test func buildsAFailedActionsAlert() {
     let alert = FailedActionAlert(
-      notificationID: "18",
+      notificationID: "19",
       action: .reply("Agreed."),
       error: APIError(kind: .offline, requestID: "request-1")
     )
 
-    #expect(alert.identifier == "failed-action-18")
+    #expect(alert.identifier == "failed-action-19")
     let content = alert.content
     #expect(content.title == "Your reply wasn’t posted")
     #expect(content.body == "Could not reach Screenr. Check your connection and try again.")
     #expect(content.categoryIdentifier.isEmpty)
     #expect(
-      PushTap(userInfo: content.userInfo) == PushTap(notificationID: "18", unpostedReply: "Agreed.")
+      PushTap(userInfo: content.userInfo) == PushTap(notificationID: "19", unpostedReply: "Agreed.")
     )
   }
 
@@ -869,8 +869,8 @@ struct PushNotificationsTests {
   }
 
   @Test func readsALaunchTapOnlyInScreenrDev() {
-    let arguments = ["Screenr", "-ScreenrPushTap", "18"]
-    #expect(PushTap.launch(arguments, variant: .dev) == PushTap(notificationID: "18"))
+    let arguments = ["Screenr", "-ScreenrPushTap", "19"]
+    #expect(PushTap.launch(arguments, variant: .dev) == PushTap(notificationID: "19"))
     #expect(PushTap.launch(arguments, variant: .release) == nil)
     #expect(PushTap.launch(["Screenr"], variant: .dev) == nil)
     #expect(PushTap.launch(["Screenr", "-ScreenrPushTap"], variant: .dev) == nil)

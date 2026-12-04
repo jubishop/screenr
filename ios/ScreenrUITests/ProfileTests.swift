@@ -2,9 +2,10 @@ import Foundation
 import XCTest
 
 // Profiles against the fixture API: a friend's profile with their top 10,
-// friends, and activity; a member who is not a friend, who sees only the
-// profile and top 10; Unfriend and Block, which ask first; and every profile
-// fixture. Writes are checked in the fixture API's request log.
+// friends, and activity, and the bell for their activity notifications; a
+// member who is not a friend, who sees only the profile and top 10; Unfriend
+// and Block, which ask first; and every profile fixture. Writes are checked
+// in the fixture API's request log.
 final class ProfileTests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
@@ -39,6 +40,60 @@ final class ProfileTests: XCTestCase {
     app.buttons["#1 Night Crossing"].tap()
     XCTAssertTrue(app.navigationBars["Night Crossing"].waitForExistence(timeout: 10))
     wait(for: [log.read("/titles/movie/101")], timeout: 10)
+  }
+
+  // Ben's bell is on. One tap turns his activity notifications off: the bell
+  // shows the choice while it saves, then says what it did. The fixture API
+  // keeps no state, so the profile's next read has the bell on again.
+  @MainActor
+  func testTurnsOffAFriendsActivityNotifications() throws {
+    let log = RequestLog.temporary()
+    let holds = FixtureHolds()
+    let app = XCUIApplication()
+    app.launch(
+      with: FixtureLaunch(link: "screenr-dev://people/ben", requestLog: log.file, holds: holds)
+    )
+    let bell = app.switches["Activity notifications"]
+    XCTAssertTrue(bell.waitForExistence(timeout: 10))
+    XCTAssertEqual(bell.value as? String, "1")
+    XCTAssertTrue(app.buttons["Watch together"].exists)
+
+    holds.hold("/api/screenr/activity-notifications")
+    bell.tap()
+    wait(
+      for: [log.wrote("activity-notifications", #"{"enabled":false,"target":"user-ben"}"#)],
+      timeout: 10
+    )
+    XCTAssertEqual(bell.value as? String, "0")
+    try app.performShellAudit()
+    // A second tap while it saves sends nothing.
+    bell.tap()
+
+    holds.release("/api/screenr/activity-notifications")
+    let notice = app.staticTexts["You won’t be notified about Ben Ortiz’s activity."]
+    XCTAssertTrue(notice.waitForExistence(timeout: 10))
+    try app.performShellAudit()
+    XCTAssertEqual(try log.loggedLines().filter { $0.hasPrefix("POST") }.count, 1)
+  }
+
+  // A refused change shows the server's message where the profile's other
+  // failures show.
+  @MainActor
+  func testShowsAFailedActivityNotificationsChange() throws {
+    let app = XCUIApplication()
+    app.launch(
+      with: FixtureLaunch(
+        overrides: ["actions/activity-notifications/not-friend"],
+        link: "screenr-dev://people/ben"
+      )
+    )
+    let bell = app.switches["Activity notifications"]
+    XCTAssertTrue(bell.waitForExistence(timeout: 10))
+    bell.tap()
+
+    XCTAssertTrue(app.staticTexts["Friend not found."].waitForExistence(timeout: 10))
+    XCTAssertFalse(app.staticTexts["You won’t be notified about Ben Ortiz’s activity."].exists)
+    XCTAssertEqual(bell.value as? String, "1")
   }
 
   // Unfriend waits in More actions and asks first; tapping outside its
@@ -154,6 +209,12 @@ final class ProfileTests: XCTestCase {
     )
     XCTAssertTrue(app.buttons["Send friend request"].waitForExistence(timeout: 10))
     try app.performShellAudit()
+
+    // A friend's Watch together and bell share a row.
+    try app.openFixture(ScreenFixtureFile("screen/profile/friend"))
+    XCTAssertTrue(app.switches["Activity notifications"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["Watch together"].exists)
+    try app.performShellAudit()
   }
 
   // Each profile fixture loads with its person, relationship action, top 10,
@@ -222,6 +283,14 @@ final class ProfileTests: XCTestCase {
           "Send friend request"
         }
       XCTAssertTrue(app.buttons[action].exists, label)
+    }
+    // Only an accepted friend's profile has the bell, showing the setting.
+    let bell = app.switches["Activity notifications"]
+    if profile["accepted_at"] is String {
+      let on = try XCTUnwrap(profile["activity_notifications"] as? Bool, label)
+      XCTAssertEqual(bell.value as? String, on ? "1" : "0", label)
+    } else {
+      XCTAssertFalse(bell.exists, label)
     }
     if profile["can_read"] as? Bool == false {
       XCTAssertTrue(

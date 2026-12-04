@@ -9,11 +9,33 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"_F7xN6m5z3y8nU-TRX39GOPIyJJYNBJouBstq5BE5QM\"",
+    "etag": "W/\"x9vWaX2K85KIhcMCBpxkfAO-bEdWPl3DD7dKgigz73o\"",
     "body": {
       "items": [
         {
-          "id": "23",
+          "id": "27",
+          "kind": "friend_activity",
+          "actor": "Ben Ortiz",
+          "actorId": "user-ben",
+          "actorPhoto": "8fc275dfeaca5cf8",
+          "message": "Ben Ortiz wants to watch Glass Meridian.",
+          "href": "/titles/movie/104?item=d96511cd-0569-4f0c-8c20-402a2422ce98",
+          "createdAt": "2026-10-13T12:00:00.000000+00:00",
+          "read": false
+        },
+        {
+          "id": "26",
+          "kind": "friend_activity",
+          "actor": "Ben Ortiz",
+          "actorId": "user-ben",
+          "actorPhoto": "8fc275dfeaca5cf8",
+          "message": "Ben Ortiz wants to watch The Quiet Orchard.",
+          "href": "/titles/movie/103?item=90140334-3d69-478b-8869-17fe1ae4a2a9",
+          "createdAt": "2026-10-13T12:00:00.000000+00:00",
+          "read": false
+        },
+        {
+          "id": "24",
           "kind": "comment",
           "actor": "Ben Ortiz",
           "actorId": "user-ben",
@@ -24,7 +46,7 @@
           "read": false
         },
         {
-          "id": "20",
+          "id": "21",
           "kind": "reply",
           "actor": "Ben Ortiz",
           "actorId": "user-ben",
@@ -35,13 +57,24 @@
           "read": false
         },
         {
-          "id": "18",
+          "id": "19",
           "kind": "comment",
           "actor": "Ben Ortiz",
           "actorId": "user-ben",
           "actorPhoto": "8fc275dfeaca5cf8",
           "message": "Ben Ortiz commented on your post about Harbor Lights.",
           "href": "/titles/tv/201?item=e22cb5a7-a2dd-4582-8f62-db3e31f2761b&reply=3",
+          "createdAt": "2026-10-13T12:00:00.000000+00:00",
+          "read": false
+        },
+        {
+          "id": "18",
+          "kind": "friend_activity",
+          "actor": "Ben Ortiz",
+          "actorId": "user-ben",
+          "actorPhoto": "8fc275dfeaca5cf8",
+          "message": "Ben Ortiz reviewed and recommends Harbor Lights.",
+          "href": "/titles/tv/201?item=f0a222c0-d2f9-45e6-8f45-53413b726eed",
           "createdAt": "2026-10-13T12:00:00.000000+00:00",
           "read": false
         },
@@ -90,8 +123,8 @@
           "read": false
         }
       ],
-      "through": "23",
-      "unread": 6,
+      "through": "27",
+      "unread": 9,
       "next": null
     }
   }

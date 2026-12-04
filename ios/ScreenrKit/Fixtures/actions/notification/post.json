@@ -4,18 +4,18 @@
   "request": {
     "method": "GET",
     "action": "notification",
-    "path": "/api/screenr/notification?id=23",
+    "path": "/api/screenr/notification?id=24",
     "query": {
-      "id": "23"
+      "id": "24"
     }
   },
   "response": {
     "status": 200,
-    "etag": "W/\"ORyC0RDph_Xc2ZoFhPfh9VMqgil24w52uoI-z10mN4s\"",
+    "etag": "W/\"tcqY_r7QHm_6l5C4AAB_0_Yzl41Vn-omiDluc7d-ZzU\"",
     "body": {
       "visible": true,
       "notification": {
-        "id": "23",
+        "id": "24",
         "kind": "comment",
         "actor": "Ben Ortiz",
         "actorId": "user-ben",
@@ -27,6 +27,7 @@
         "title": null,
         "excerpt": "Try Paper Lanterns.",
         "spoiler": false,
+        "activity": null,
         "thread": "872a205a-bab2-48f8-8c27-b737397eb469",
         "comment": "8"
       }

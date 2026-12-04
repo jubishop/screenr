@@ -28,6 +28,7 @@ import {
   uploadPhoto,
 } from "./photos";
 import { updateDisplayName, updateProfile } from "./profiles";
+import { saveActivityNotifications } from "./friend-activity";
 import { changePushDevice, savePushSettings } from "./push";
 import { setReaction } from "./reactions";
 import { changeRelationship } from "./relationships";
@@ -421,12 +422,25 @@ const actions = {
   }),
   // Turns push kinds on or off; kinds the body leaves out keep their values.
   "push-settings": write({
-    fields: ["friendRequest?", "friendAccepted?", "comment?", "reply?"],
-    input: ({ friendRequest, friendAccepted, comment, reply }) => ({
+    fields: [
+      "friendRequest?",
+      "friendAccepted?",
+      "comment?",
+      "reply?",
+      "friendActivity?",
+    ],
+    input: ({
       friendRequest,
       friendAccepted,
       comment,
       reply,
+      friendActivity,
+    }) => ({
+      friendRequest,
+      friendAccepted,
+      comment,
+      reply,
+      friendActivity,
     }),
     run: (fields, { userId }) => savePushSettings(userId, fields),
   }),
@@ -470,6 +484,13 @@ const actions = {
     fields: ["id"],
     input: (body) => id(body.id),
     run: (invitation, { userId }) => revokeInvitation(userId, invitation),
+  }),
+  // Turns notifications about an accepted friend's activity on or off.
+  "activity-notifications": write({
+    fields: ["target", "enabled"],
+    input: ({ target, enabled }) => ({ target: id(target), enabled }),
+    run: ({ target, enabled }, { userId }) =>
+      saveActivityNotifications(userId, target, enabled),
   }),
   relationship: write({
     fields: ["target", "action"],
