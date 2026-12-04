@@ -229,8 +229,9 @@ final class SettingsTests: XCTestCase {
 
     wait(for: [log.logged(where: { $0.hasPrefix("POST /api/auth/link-social ") })], timeout: 10)
     let connected = app.staticTexts["Apple connected."]
-    // Sized for a hang, not for a slow Simulator.
-    XCTAssertTrue(connected.waitForExistence(timeout: 60))
+    // Sized for a hang, not for a slow Simulator, and well past the minute
+    // or more that `scrollTo`'s 25 swipes take on a loaded Mac.
+    XCTAssertTrue(connected.waitForExistence(timeout: 120))
     app.scrollTo(connected)
   }
 
