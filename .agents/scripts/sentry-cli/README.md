@@ -14,8 +14,11 @@ verified with version 0.45.0, and accept only Screenr's projects,
 | `search_related_errors.sh` | Error events in both projects that match a query in a time window, or a feedback bundle's member and its log tails' failed calls near the submission |
 | `fetch_server_journal.py` | The `screenr-web` and `screenr-worker` journal for a time window, over SSH |
 | `summarize_log_tails.py` | The log tails that feedback attaches, around the time it was sent |
-| `summarize_metrickit_diagnostic.py` | The raw MetricKit diagnostic that a MetricKit event attaches, and Screenr's dSYM for it |
+| `summarize_metrickit_diagnostic.py` | The raw MetricKit diagnostic that a MetricKit event attaches, and Screenr's dSYM for it, which `bin/upload-ios-symbols` uploads ([symbols](../../../ios/README.md#symbols)) |
 | `find_tracking_issues.py` | The GitHub issues that track one Sentry issue or feedback item |
+
+Each helper's `--help` gives its usage, and each Python helper's gives its
+whole contract.
 
 `close_sentry_issue.sh`, the closeout, is the one helper that changes Sentry:
 it resolves an issue or feedback item, or archives it with `--archive`, then
@@ -77,61 +80,11 @@ downloads bypass JSON parsing and preserve those bytes exactly. The CLI reads
 a period's times without a zone as local time, so give them in UTC with `Z`,
 such as `2026-11-08T20:00:00Z..2026-11-08T20:30:00Z`.
 
-## Server journal
-
-`fetch_server_journal.py` runs only `journalctl` for `screenr-web` and
-`screenr-worker` on the host, over SSH as the owner, and changes nothing
-there. It takes the window's start and end in UTC, writes every line in the
-window to its output file, and prints only counts: failure lines by `event`,
-those whose `requestId` matches `--request-id`, and the oldest line the
-journal still keeps. The [failure logs](../../../docs/deployment.md#failure-logs)
-describe the lines.
-
-## Log tails
-
-`summarize_log_tails.py` reads downloaded log tails, such as `app.ndjson`
-and `notifications.ndjson`, whose lines the
-[logging section](../../../ios/README.md#logging) describes, and the
-feedback's submission time in UTC. For each file it prints its time span and
-how far its last line is from that time, its launches with the one the
-feedback came from marked, when the app logged `Sending feedback`, every line
-in a window around the submission, 10 minutes before to 1 minute after by
-default, and the window's failed API calls: a 4xx or 5xx answer, or none,
-with their request IDs. It counts lines it cannot read without printing them,
-and replaces control characters in what it prints. The lines hold no member
-content by design, but their user and request IDs stay out of GitHub.
-
-## MetricKit diagnostics
-
-`summarize_metrickit_diagnostic.py` reads the raw diagnostic that a MetricKit
-event attaches
-([MetricKit diagnostics](../../skills/analyze-sentry-issue/references/metrickit-diagnostics.md)),
-and its `--help` gives the formats it reads and what it prints. It names
-Screenr's frames from the build's debug files in Sentry, which
-`bin/upload-ios-symbols` uploads ([symbols](../../../ios/README.md#symbols)).
-
 ## Tracking issues
 
-`find_tracking_issues.py` reads every issue in `GH_REPO`, or
-`jubishop/screenr`, through `gh`. It matches the
-`<!-- sentry-issue:<numeric-id> -->` marker or a Sentry link to the issue, or
-for feedback the `<!-- sentry-feedback:screenr-ios:<numeric-id> -->` marker or
-a feedback link, and trusts a match only when the intake's `github-actions`
-bot or the repository's owner opened the issue. It lists untrusted matches
-separately. Each issue shows whether its body holds the skill's complete
-findings block. The
-[daily Sentry intake](../../../docs/development-workflow.md#daily-sentry-intake),
-`bin/sentry-intake`, imports its matching, so the intake, the skills, and the
-pickers agree on which issue tracks an item.
-
-With `--states`, it prints one line per ID instead, the ID, a tab, and the
-state of its canonical issue: `#<n> intake`, `#<n> analyzed`, `#<n> closed`,
-or `untracked`. The canonical issue is a trusted match, open before closed,
-then with the marker, then the newest. An error issue's `## Sentry closeout`
-from before the marker counts as analysis.
-[`bin/snissue` and `bin/snfeedback`](../../../docs/development-workflow.md#sentry-triage-commands)
-show these states, and their `--list` mode prints the skills' lists of
-unresolved items.
+`find_tracking_issues.py --help` says which issues it trusts as tracking an
+item, what it shows of each, and the states its `--states` mode gives the
+pickers.
 
 ## Tests
 

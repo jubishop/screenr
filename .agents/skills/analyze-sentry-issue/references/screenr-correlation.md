@@ -71,14 +71,13 @@ python3 -I .agents/scripts/sentry-cli/fetch_server_journal.py \
 ```
 
 Take the host from the owner's home instructions. Use a window of 10 minutes
-on either side of the event, or the whole hour before a folded report. The
-summary counts failure lines by `event`, and those of the request; read the
-output file for the surrounding lines, such as Next's `⨯` line or Better
-Auth's own line beside a failure. The
+on either side of the event, or the whole hour before a folded report. Read
+the output file for the lines around a failure, such as Next's `⨯` line or
+Better Auth's own line. The
 [failure logs](../../../../docs/deployment.md#failure-logs) describe each
-event and its fields. A window that starts before the journal's oldest kept
-line has lost its earlier lines: report that the journal no longer reaches
-the event rather than that no failures happened.
+event and its fields. When the helper says the window has lost its earlier
+lines, report that the journal no longer reaches the event, not that no
+failures happened.
 
 ## Reporting checks
 

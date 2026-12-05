@@ -848,6 +848,17 @@ class ServerJournalTests(SentryHelperTests):
                 self.assertNotIn("Traceback", result.stderr)
                 self.assertFalse(output.exists())
 
+    def test_help_gives_the_window_the_output_and_the_summary(self) -> None:
+        result = self.run_helper("fetch_server_journal.py", "--help")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for term in ("--host USER@HOST", "--since TIME", "--out FILE", "--request-id ID", "journalctl",
+                     "must not exist", "oldest line", "never prints a journal line",
+                     "docs/deployment.md#failure-logs"):
+            self.assertIn(term, result.stdout)
+        self.assertEqual(result.stdout.count("usage:"), 1, result.stdout)
+        self.assertEqual(self.calls(), [])
+
 
 def log_line(time: str, message: str, level: str = "info", category: str = "app", launch: str = "launch-2",
              **fields: object) -> str:
@@ -944,6 +955,16 @@ class LogTailSummaryTests(SentryHelperTests):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(diagnostic, result.stderr)
                 self.assertNotIn("Traceback", result.stderr)
+
+    def test_help_gives_the_tails_the_window_and_the_summary(self) -> None:
+        result = self.run_helper("summarize_log_tails.py", "--help")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for term in ("--at TIME", "--before MINUTES", "ios/README.md#logging", "how far its last line",
+                     "Sending feedback", "4xx or 5xx", "control characters", "out of GitHub"):
+            self.assertIn(term, result.stdout)
+        self.assertEqual(result.stdout.count("usage:"), 1, result.stdout)
+        self.assertEqual(self.calls(), [])
 
 
 SCREENR_UUID = "0A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D"
@@ -1435,6 +1456,16 @@ class TrackingIssueTests(SentryHelperTests):
         result = self.run_helper("find_tracking_issues.py", "--issue", "SCREENR-IOS-2")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("numeric Sentry ID", result.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_help_gives_the_matching_the_analysis_and_the_states(self) -> None:
+        result = self.run_helper("find_tracking_issues.py", "--help")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for term in ("<!-- sentry-issue:NUMERIC_ID -->", "<!-- sentry-feedback:screenr-ios:NUMERIC_ID -->",
+                     "github-actions", "findings block", "## Sentry closeout", "untracked", "canonical"):
+            self.assertIn(term, result.stdout)
+        self.assertEqual(result.stdout.count("usage:"), 1, result.stdout)
         self.assertEqual(self.calls(), [])
 
 

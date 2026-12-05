@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """List the GitHub issues, open and closed, that track one Sentry issue or feedback item.
 
-Usage:
-  find_tracking_issues.py [--states] --issue NUMERIC_ID [NUMERIC_ID ...]
-  find_tracking_issues.py [--states] --feedback NUMERIC_ID [NUMERIC_ID ...]
+It reads the issues of GH_REPO, or jubishop/screenr, once through gh, however
+many IDs it is given.
 
-It reads the repository's issues once, however many IDs it is given.
-
-An issue tracks the item through its hidden marker or a Sentry link in its
-body, but only when the intake's github-actions bot or the repository's owner
+An issue tracks the item through a Sentry link to it or its hidden marker,
+<!-- sentry-issue:NUMERIC_ID --> or <!-- sentry-feedback:screenr-ios:NUMERIC_ID -->,
+but only when the intake's github-actions bot or the repository's owner
 opened it: in a public repository anyone can open an issue that holds a
-marker or a link. Matches from other authors are listed as untrusted. The
-repository is GH_REPO, or jubishop/screenr. The daily intake, bin/sentry-intake,
-imports its matching, so the intake, the skills, and the pickers agree.
+marker or a link. Matches from other authors are listed as untrusted. For
+each tracking issue it shows its state, whether it holds the marker or only
+a link, and whether its body holds the complete findings block of
+analyze-sentry-issue or analyze-sentry-feedback; an error issue's
+## Sentry closeout from before the marker counts as analysis.
+The daily intake, bin/sentry-intake, imports this matching, so the intake,
+the skills, and the pickers agree.
 
 With --states, it prints one line per ID instead: the ID, a tab, and the
 state that bin/snissue and bin/snfeedback show, `#<n> intake`,
@@ -155,7 +157,8 @@ def picker_state(kind, numeric_id, found, repository):
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="find_tracking_issues.py", description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(prog="find_tracking_issues.py", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--states", action="store_true",
                         help="print each ID and its canonical issue's state, as bin/snissue and bin/snfeedback show it")
     item = parser.add_mutually_exclusive_group(required=True)

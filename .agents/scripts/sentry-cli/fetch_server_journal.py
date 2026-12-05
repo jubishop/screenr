@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
 """Read the screenr-web and screenr-worker journal for one time window over SSH, read-only.
 
-Usage:
-  fetch_server_journal.py --host USER@HOST --since TIME --until TIME --out FILE
-                          [--request-id ID]
-
-TIME is UTC, such as 2026-11-08T20:14:48Z. The window's lines go to FILE,
+It runs only journalctl for those units on USER@HOST, in batch mode. TIME is
+UTC, such as 2026-11-08T20:14:48Z. Every line in the window goes to FILE,
 which must not exist yet; keep it outside the repository, since failure lines
-can carry member IDs. The summary counts the window's failure lines by event,
-and those for --request-id, and says when the window starts before the oldest
-line the journal still keeps. It never prints a journal line.
-See docs/deployment.md#failure-logs for the lines.
+can carry member IDs. It prints the time of the oldest line the journal still
+keeps, saying when the window starts before it and so has lost its earlier
+lines, and counts: the window's lines, its failure lines by event, and those
+whose requestId is --request-id. It never prints a journal line.
+docs/deployment.md#failure-logs describes the lines.
 """
 
 import argparse
@@ -45,12 +43,14 @@ def matching(pattern, description):
 
 
 def arguments():
-    parser = argparse.ArgumentParser(prog="fetch_server_journal.py", description=__doc__.splitlines()[0])
-    parser.add_argument("--host", required=True, type=matching(HOST, "USER@HOST"))
-    parser.add_argument("--since", required=True, type=utc)
-    parser.add_argument("--until", required=True, type=utc)
-    parser.add_argument("--out", required=True, type=Path)
-    parser.add_argument("--request-id", type=matching(REQUEST_ID, "a request ID of letters, digits, _, and -"))
+    parser = argparse.ArgumentParser(prog="fetch_server_journal.py", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--host", required=True, type=matching(HOST, "USER@HOST"), metavar="USER@HOST")
+    parser.add_argument("--since", required=True, type=utc, metavar="TIME")
+    parser.add_argument("--until", required=True, type=utc, metavar="TIME")
+    parser.add_argument("--out", required=True, type=Path, metavar="FILE")
+    parser.add_argument("--request-id", type=matching(REQUEST_ID, "a request ID of letters, digits, _, and -"),
+                        metavar="ID")
     args = parser.parse_args()
     if args.since >= args.until:
         parser.error("--since must come before --until")

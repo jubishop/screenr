@@ -1,19 +1,17 @@
 #!/usr/bin/env python3
 """Summarize the log tails that feedback attaches, around the time the member sent it.
 
-Usage:
-  summarize_log_tails.py --at TIME [--before MINUTES] [--after MINUTES] FILE [FILE ...]
-
 FILE is a downloaded log tail, such as app.ndjson or notifications.ndjson: one
 JSON object per line with time, level, category, message, launch, and fields,
-as ios/README.md#logging describes. TIME is the feedback's submission time in
-UTC, such as 2026-11-09T23:50:12Z. For each file it prints its time span and
-launches, marking the launch the feedback came from, when the app logged
-"Sending feedback", every line from MINUTES before TIME (10 by default) to
-MINUTES after it (1 by default), and that window's failed API calls with their
-request IDs, which the server's journal and Sentry share. It counts unreadable
-lines without printing them. The lines hold no member content, but the user
-and request IDs they print must stay out of GitHub.
+as ios/README.md#logging describes. TIME is the feedback's submission time
+with a zone, such as 2026-11-09T23:50:12Z. For each file it prints its time
+span and how far its last line is from TIME; its launches, marking the one
+the feedback came from; when the app logged "Sending feedback"; every line in
+the window around TIME; and that window's failed API calls, those answered
+4xx or 5xx or not at all, with their request IDs, which the server's journal
+and Sentry share. It counts unreadable lines without printing them, and
+replaces control characters in what it prints. The lines hold no member
+content, but the user and request IDs they print must stay out of GitHub.
 """
 
 import argparse
@@ -156,12 +154,13 @@ def summarize(path, at, before, after):
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="summarize_log_tails.py", description=__doc__.splitlines()[0])
-    parser.add_argument("--at", required=True, type=submission, help="the feedback's submission time")
-    parser.add_argument("--before", type=minutes, default=timedelta(minutes=10),
-                        help="minutes of the window before --at (default 10)")
-    parser.add_argument("--after", type=minutes, default=timedelta(minutes=1),
-                        help="minutes of the window after --at (default 1)")
+    parser = argparse.ArgumentParser(prog="summarize_log_tails.py", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--at", required=True, type=submission, metavar="TIME", help="the feedback's submission time")
+    parser.add_argument("--before", type=minutes, default=timedelta(minutes=10), metavar="MINUTES",
+                        help="minutes of the window before TIME (default 10)")
+    parser.add_argument("--after", type=minutes, default=timedelta(minutes=1), metavar="MINUTES",
+                        help="minutes of the window after TIME (default 1)")
     parser.add_argument("files", nargs="+", type=Path, metavar="FILE")
     args = parser.parse_args()
     missing = [str(path) for path in args.files if not path.is_file()]
