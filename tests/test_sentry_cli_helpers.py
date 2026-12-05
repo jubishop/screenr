@@ -856,7 +856,7 @@ class ServerJournalTests(SentryHelperTests):
                      "must not exist", "oldest line", "never prints a journal line",
                      "docs/deployment.md#failure-logs"):
             self.assertIn(term, result.stdout)
-        self.assertEqual(result.stdout.count("usage:"), 1, result.stdout)
+        self.assertEqual(result.stdout.lower().count("usage:"), 1, result.stdout)
         self.assertEqual(self.calls(), [])
 
 
@@ -963,7 +963,7 @@ class LogTailSummaryTests(SentryHelperTests):
         for term in ("--at TIME", "--before MINUTES", "ios/README.md#logging", "how far its last line",
                      "Sending feedback", "4xx or 5xx", "control characters", "out of GitHub"):
             self.assertIn(term, result.stdout)
-        self.assertEqual(result.stdout.count("usage:"), 1, result.stdout)
+        self.assertEqual(result.stdout.lower().count("usage:"), 1, result.stdout)
         self.assertEqual(self.calls(), [])
 
 
@@ -1283,7 +1283,7 @@ class MetricKitDiagnosticTests(SentryHelperTests):
         for term in ("DiagnosticReport.json", "MXDiagnosticPayload.json", "attributed",
                      "offsetIntoBinaryTextSegment", "<deduplicated_symbol>", "exits 1"):
             self.assertIn(term, result.stdout)
-        self.assertEqual(result.stdout.count("usage:"), 1, result.stdout)
+        self.assertEqual(result.stdout.lower().count("usage:"), 1, result.stdout)
         self.assertEqual(self.calls(), [])
 
 
@@ -1465,7 +1465,7 @@ class TrackingIssueTests(SentryHelperTests):
         for term in ("<!-- sentry-issue:NUMERIC_ID -->", "<!-- sentry-feedback:screenr-ios:NUMERIC_ID -->",
                      "github-actions", "findings block", "## Sentry closeout", "untracked", "canonical"):
             self.assertIn(term, result.stdout)
-        self.assertEqual(result.stdout.count("usage:"), 1, result.stdout)
+        self.assertEqual(result.stdout.lower().count("usage:"), 1, result.stdout)
         self.assertEqual(self.calls(), [])
 
 

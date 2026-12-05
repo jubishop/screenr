@@ -1417,8 +1417,9 @@ raw diagnostic that a MetricKit event attaches, with the functions of
 Screenr's frames from the build's dSYM in Sentry
 ([#635](https://github.com/jubishop/screenr/issues/635)). They need the
 installed, authenticated `sentry` CLI, `gh`, Xcode's `atos` for those
-functions, and for the journal the owner's SSH access; their
-[README](../.agents/scripts/sentry-cli/README.md) gives each one's output.
+functions, and for the journal the owner's SSH access. Each Python helper's
+`--help` gives its output, and their
+[README](../.agents/scripts/sentry-cli/README.md) gives the Bash helpers'.
 `tests/test_sentry_cli_helpers.py` runs them against fake `sentry`, `gh`,
 `ssh`, and `atos` commands, synthetic log tails, and synthetic MetricKit
 diagnostics, and the `static` part of `bin/check-application` runs those tests
