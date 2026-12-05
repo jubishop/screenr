@@ -259,7 +259,7 @@ class SecondMacTests(CheckIOSFixture):
                      if command[-1] != "true"]
         self.assertEqual(desktop[:4], ["sudo", "-n", "-H", "-u"])
         self.assertEqual(desktop[-8:], ["nice", "-n", "10", str(self.lane / "bin/check-ios"), "--test-timeout", "45",
-                                        "--workers", "3"])
+                                        "--workers", "1"])
         events = [json.loads(line) for line in self.remote_events.read_text().splitlines()]
         test_run = next(event for event in events if event[-2] == "test")
         self.assertIn(str(self.lane / "ios/build/check/Tests.xcresult"), test_run)
@@ -292,8 +292,8 @@ class SecondMacTests(CheckIOSFixture):
         self.assertIn(f"pre-push: the iOS files in feature passed bin/check-ios with {LOCAL_XCODE}", accepted.stderr)
         self.assertTrue(self.lane_free())
 
-    def test_sends_its_workers_to_the_second_mac_up_to_the_most_measured_there(self):
-        for given, sent in (("2", "2"), ("5", "3")):
+    def test_sends_one_worker_to_the_second_mac_until_clones_are_measured_beside_podhaven(self):
+        for given, sent in (("1", "1"), ("3", "1")):
             with self.subTest(workers=given):
                 result = self.check("--workers", given)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

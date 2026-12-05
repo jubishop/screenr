@@ -441,10 +441,10 @@ kept audits passing in [#308](https://github.com/jubishop/screenr/issues/308)
   a time on its own Simulator, as before, and so does a check with
   `--simulator`. `--workers <count>` sets a lower most, which a check on the
   [second Mac](#ios-checks-on-a-second-mac) passes along, up to
-  `SECOND_MAC_WORKERS`. Three clones measured fine there with Screenr's lane
-  alone; a lane sharing the Mac mini with PodHaven's sends one until
-  [#723](https://github.com/jubishop/screenr/issues/723) measures clones
-  beside a PodHaven run, as jubishop/home-infra#226 asks.
+  `SECOND_MAC_WORKERS`, which is one. Three clones measured fine there with
+  Screenr's lane alone, but the lane shares the Mac mini with PodHaven's, so
+  it sends one until [#723](https://github.com/jubishop/screenr/issues/723)
+  measures clones beside a PodHaven run, as jubishop/home-infra#226 asks.
 - **Clones:** xcodebuild shuts the check's Simulator down after its boot,
   makes the clones from it, named `Clone <n> of <Simulator>`, in Xcode's
   device set for testing (`xcrun simctl --set testing`), boots them, and
@@ -514,7 +514,9 @@ repository is public, so the destination stays out of it. With no value set,
   stays here.
 - **Lanes:** the host runs one Screenr check at a time, beside one PodHaven
   run, which a measurement of the two together allowed on 2026-12-03
-  (jubishop/home-infra#220), as home-infra's page records. The check runs
+  (jubishop/home-infra#220), as home-infra's page records. That check ran its
+  Simulator tests one at a time, so checks there still do, as
+  [parallel Simulator tests](#parallel-simulator-tests) says. The check runs
   under home-infra's lane lock helper on the host, which takes Screenr's lane
   and the host's scheduled-jobs lock, shared with PodHaven's lane, both
   without waiting. So another Screenr check there, or a host job that holds
