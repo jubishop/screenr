@@ -1022,6 +1022,18 @@ chose the same for the Want to watch page so all three pages match.
 **Rejected alternatives:** Listing only titles the viewer can watch now, as
 the Want to watch page did. Listing every title without a filter.
 
+**Caught up — 2026-12-05:** The Watching page also lists the owner's Caught
+up shows among the Watching titles, each marked Caught up on its card. The
+user accepted this because both statuses mean the person is still following
+the show. They rejected listing only Watching titles, and listing Caught up
+shows in a separate section.
+
+**Link layout — 2026-12-05:** The three links stack as full-width rows in
+the Want to watch link's place, below the top 10 and above Friends, in the
+order Want to watch, Watching, Recommends, each styled like today's Want to
+watch link. The user chose this over one compact row of three links, which
+would add no height.
+
 ### Ratings and written reviews — 2026-09-04
 
 **Decision:** Support optional whole-star ratings from 1 to 5 and optional
