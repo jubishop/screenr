@@ -967,6 +967,11 @@ order.
 [Want to watch pages](want-to-watch.md) describes the implementation from
 [issue #313](https://github.com/jubishop/screenr/issues/313).
 
+**Updated — 2026-12-04:** The page lists all of the owner's Want to watch
+titles, with an optional My services filter, under the
+[Watching and Recommends pages decision](#watching-and-recommends-pages--2026-12-04).
+That supersedes listing only titles the viewer can watch now.
+
 ### In theaters on Want to watch pages — 2026-10-16
 
 **Decision:** Every Want to watch page, on the viewer's own profile and on
@@ -997,6 +1002,25 @@ follow the Watch together decisions.
 from [issue #311](https://github.com/jubishop/screenr/issues/311).
 [Issue #312](https://github.com/jubishop/screenr/issues/312) brought it to
 the [iPhone app](want-to-watch.md#iphone-app).
+
+### Watching and Recommends pages — 2026-12-04
+
+**Decision:** Add Watching and Recommends links to profiles, beside Want to
+watch. Each opens a page listing the profile owner's current Watching or
+Recommend titles. These two pages and the
+[Want to watch page](#want-to-watch-page--2026-10-16) list all of the
+owner's titles, marking the viewer's matching services, with an optional
+**My services** filter that narrows the list to titles on the viewer's saved
+services or free options, as the
+[Find a title filter](#saved-streaming-services-and-discovery--2026-09-10)
+counts them. The filter is off by default, as on Find a title.
+
+**Why:** The user wants Watching and Recommends links in addition to Want
+to watch. They chose listing every title with a My services filter, and
+chose the same for the Want to watch page so all three pages match.
+
+**Rejected alternatives:** Listing only titles the viewer can watch now, as
+the Want to watch page did. Listing every title without a filter.
 
 ### Ratings and written reviews — 2026-09-04
 
