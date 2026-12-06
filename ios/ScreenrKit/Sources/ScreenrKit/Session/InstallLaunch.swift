@@ -18,6 +18,10 @@ public enum InstallLaunch: Hashable, Sendable {
   // Only the app's own log counts, since an extension may run before the
   // app's first launch. Call it before this launch logs to `appLog`.
   public static func record(defaults: UserDefaults, appLog: LogFile?) -> InstallLaunch {
+    record(defaults: SystemDefaults(defaults), appLog: appLog)
+  }
+
+  static func record(defaults: any DefaultsStorage, appLog: LogFile?) -> InstallLaunch {
     guard !defaults.bool(forKey: launchedKey) else { return .later }
     defaults.set(true, forKey: launchedKey)
     let files = FileManager.default

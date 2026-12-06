@@ -8,14 +8,10 @@ import Testing
 // visits, and shares in one process reuse one set of services.
 @MainActor
 struct ShareServicesTests {
-  private let suite = "ScreenrKitTests.\(UUID().uuidString)"
+  private let defaults = InMemoryDefaults()
 
-  private func handoff(_ variant: AppConfiguration.Variant) throws -> FixtureHandoff {
-    FixtureHandoff(defaults: try #require(UserDefaults(suiteName: suite)), variant: variant)
-  }
-
-  private func forget() {
-    UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
+  private func handoff(_ variant: AppConfiguration.Variant) -> FixtureHandoff {
+    FixtureHandoff(defaults: defaults, variant: variant)
   }
 
   // The extension's Info.plist settings, which have no APNs environment.
@@ -30,37 +26,34 @@ struct ShareServicesTests {
     ])
   }
 
-  @Test func devHandsTheAppsFixtureArgumentsToItsExtension() throws {
-    defer { forget() }
-    try handoff(.dev)
+  @Test func devHandsTheAppsFixtureArgumentsToItsExtension() {
+    handoff(.dev)
       .keep([
         "Screenr", "-ScreenrFixtures", "/fixtures", "-ApplePersistenceIgnoreState", "YES",
         "-ScreenrFixtureViewer", "nora", "-ScreenrFixtureLog", "/tmp/requests.log",
       ])
 
     #expect(
-      try handoff(.dev).arguments(["ScreenrShare"]) == [
+      handoff(.dev).arguments(["ScreenrShare"]) == [
         "ScreenrShare", "-ScreenrFixtures", "/fixtures", "-ScreenrFixtureViewer", "nora",
         "-ScreenrFixtureLog", "/tmp/requests.log",
       ]
     )
   }
 
-  @Test func aLaunchWithoutFixturesForgetsThem() throws {
-    defer { forget() }
-    try handoff(.dev).keep(["Screenr", "-ScreenrFixtures", "/fixtures"])
-    try handoff(.dev).keep(["Screenr"])
+  @Test func aLaunchWithoutFixturesForgetsThem() {
+    handoff(.dev).keep(["Screenr", "-ScreenrFixtures", "/fixtures"])
+    handoff(.dev).keep(["Screenr"])
 
-    #expect(try handoff(.dev).arguments(["ScreenrShare"]) == ["ScreenrShare"])
+    #expect(handoff(.dev).arguments(["ScreenrShare"]) == ["ScreenrShare"])
   }
 
-  @Test func releaseBuildsNeitherKeepNorReadThem() throws {
-    defer { forget() }
-    try handoff(.release).keep(["Screenr", "-ScreenrFixtures", "/fixtures"])
-    #expect(try handoff(.dev).arguments(["ScreenrShare"]) == ["ScreenrShare"])
+  @Test func releaseBuildsNeitherKeepNorReadThem() {
+    handoff(.release).keep(["Screenr", "-ScreenrFixtures", "/fixtures"])
+    #expect(handoff(.dev).arguments(["ScreenrShare"]) == ["ScreenrShare"])
 
-    try handoff(.dev).keep(["Screenr", "-ScreenrFixtures", "/fixtures"])
-    #expect(try handoff(.release).arguments(["ScreenrShare"]) == ["ScreenrShare"])
+    handoff(.dev).keep(["Screenr", "-ScreenrFixtures", "/fixtures"])
+    #expect(handoff(.release).arguments(["ScreenrShare"]) == ["ScreenrShare"])
   }
 
   @Test func theExtensionsClientMarksNoVisit() async throws {
