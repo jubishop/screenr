@@ -324,11 +324,6 @@ page, the agreement and its record, and the invitation and join lines. The
 agreement's version is the terms' effective date, so a new effective date asks
 every member to agree again.
 
-**Superseded — 2026-12-04:** The
-[TestFlight-only decision](#testflight-only--2026-12-04) removes the terms,
-the agreement, the 18+ lines, and the age check
-([#734](https://github.com/jubishop/screenr/issues/734)).
-
 ### Mutual friendships — 2026-09-04
 
 **Decision:** A friendship exists only after one user requests it and the
@@ -411,10 +406,6 @@ content.
 **Why:** The user accepted blocking that also applies within shared
 conversations, while preserving those comments for other participants.
 
-**Superseded — 2026-12-04:** The
-[TestFlight-only decision](#testflight-only--2026-12-04) removes blocking
-([#738](https://github.com/jubishop/screenr/issues/738)).
-
 ### Launch platform — 2026-09-04
 
 **Decision:** Launch as a mobile-friendly web app that people can use from
@@ -460,6 +451,16 @@ questions.
 deliver: real push notifications, and touch drag reordering of the top 10.
 
 ### TestFlight only — 2026-12-04
+
+**Reversed — 2026-12-06:** Screenr returns to the
+[App Store listing decision](ios-app.md#app-store-listing--2026-11-09) because
+most of the work for App Store review and a public launch is already done.
+The removal issues ([issue #739](https://github.com/jubishop/screenr/issues/739)
+and its sub-issues [#733](https://github.com/jubishop/screenr/issues/733)–[#738](https://github.com/jubishop/screenr/issues/738))
+were closed as not planned before any removal landed, and
+[#251](https://github.com/jubishop/screenr/issues/251) and the remaining App
+Store and compliance issues were reopened. The rest of this section records
+the temporary 2026-12-04 decision.
 
 **Decision:** Screenr never goes to the App Store. The iPhone app ships only
 through TestFlight's external group and its public link, for the owner and
@@ -797,13 +798,6 @@ owner reviewed its choices
   ID, and the
   [restore runbook](restore-and-patching.md#repeat-account-deletions) uses
   those lines to erase the accounts again after a restore.
-
-**Superseded in part — 2026-12-04:** Under the
-[TestFlight-only decision](#testflight-only--2026-12-04), members no longer
-delete their own account. The owner erases one on request with an operator
-command that uses the same erasure, and Sign in with Apple tokens are no
-longer revoked ([#735](https://github.com/jubishop/screenr/issues/735)).
-What erasure removes stays as above.
 
 ### Automatic inviter friendship — 2026-09-07
 
@@ -1208,10 +1202,6 @@ hidden parent comment or to the feed item itself.
 and their grouping. Hiding the entire nested group would also hide replies
 from people the reader can still see.
 
-**Superseded — 2026-12-04:** Blocking goes under the
-[TestFlight-only decision](#testflight-only--2026-12-04)
-([#738](https://github.com/jubishop/screenr/issues/738)).
-
 ### Incoming replies in an open conversation — 2026-09-05
 
 **Decision:** When other people add comments or replies to an open
@@ -1320,12 +1310,6 @@ and the blocked-word filter.
   no equivalent.
 - No filter beyond the invite-only circle, which risks a guideline 1.2
   rejection.
-
-**Superseded — 2026-12-04:** The
-[TestFlight-only decision](#testflight-only--2026-12-04) removes reports,
-the review page, its alerts, suspension
-([#737](https://github.com/jubishop/screenr/issues/737)), and the
-blocked-word filter ([#733](https://github.com/jubishop/screenr/issues/733)).
 
 ### Discussions without an attached title — 2026-09-04
 
