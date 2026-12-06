@@ -7,16 +7,16 @@ import Foundation
 public struct FixtureHandoff {
   static let key = "ScreenrFixtureArguments"
 
-  private let defaults: UserDefaults
+  private let defaults: any DefaultsStorage
   private let variant: AppConfiguration.Variant
 
   // Nil when the app group's defaults are unavailable.
   public init?(configuration: AppConfiguration) {
     guard let defaults = UserDefaults(suiteName: configuration.appGroup) else { return nil }
-    self.init(defaults: defaults, variant: configuration.variant)
+    self.init(defaults: SystemDefaults(defaults), variant: configuration.variant)
   }
 
-  init(defaults: UserDefaults, variant: AppConfiguration.Variant) {
+  init(defaults: any DefaultsStorage, variant: AppConfiguration.Variant) {
     self.defaults = defaults
     self.variant = variant
   }

@@ -10,48 +10,39 @@ import Testing
 @MainActor
 @Suite(.timeLimit(.minutes(1)))
 struct InstallLaunchTests {
-  private let suite = "ScreenrKitTests-\(UUID().uuidString)"
+  private let defaults = InMemoryDefaults()
   private let directory = TemporaryDirectory()
 
-  private func defaults() throws -> UserDefaults {
-    try #require(UserDefaults(suiteName: suite))
-  }
-
-  private func cleanUp() {
-    UserDefaults.standard.removePersistentDomain(forName: suite)
-    directory.remove()
-  }
-
-  @Test func aNewInstallsFirstLaunchIsItsOnlyFirst() throws {
-    defer { cleanUp() }
+  @Test func aNewInstallsFirstLaunchIsItsOnlyFirst() {
+    defer { directory.remove() }
     let log = LogFile(directory: directory.url, name: "app")
 
-    #expect(InstallLaunch.record(defaults: try defaults(), appLog: log) == .first)
-    #expect(InstallLaunch.record(defaults: try defaults(), appLog: log) == .later)
+    #expect(InstallLaunch.record(defaults: defaults, appLog: log) == .first)
+    #expect(InstallLaunch.record(defaults: defaults, appLog: log) == .later)
   }
 
   // A build from before the mark logged every launch to the app group, so an
   // update keeps its member signed in.
-  @Test func anUpdateFromABuildWithoutTheMarkIsNotAFirstLaunch() async throws {
-    defer { cleanUp() }
+  @Test func anUpdateFromABuildWithoutTheMarkIsNotAFirstLaunch() async {
+    defer { directory.remove() }
     let earlier = LogFile(directory: directory.url, name: "app")
     Log(.app, router: LogRouter(sinks: [earlier])).info("Launched")
     await earlier.flush()
 
     let log = LogFile(directory: directory.url, name: "app")
-    #expect(InstallLaunch.record(defaults: try defaults(), appLog: log) == .later)
+    #expect(InstallLaunch.record(defaults: defaults, appLog: log) == .later)
   }
 
   // Only the app's own log counts: an extension may run before the app's
   // first launch after a reinstall.
-  @Test func anExtensionsLogIsNotAnEarlierLaunch() async throws {
-    defer { cleanUp() }
+  @Test func anExtensionsLogIsNotAnEarlierLaunch() async {
+    defer { directory.remove() }
     let share = LogFile(directory: directory.url, name: "share")
     Log(LogCategory("share"), router: LogRouter(sinks: [share])).info("Share opened a title")
     await share.flush()
 
     let log = LogFile(directory: directory.url, name: "app")
-    #expect(InstallLaunch.record(defaults: try defaults(), appLog: log) == .first)
+    #expect(InstallLaunch.record(defaults: defaults, appLog: log) == .first)
   }
 
   // The token goes at once, so the launch starts signed out, and the server
