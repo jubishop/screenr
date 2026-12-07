@@ -186,6 +186,11 @@ Stopped watching or for ranking Watching after Want to watch.
 recommending it. A title the viewer finished or stopped watching stays out of
 suggestions until the viewer clears that status.
 
+**Updated — 2026-12-07:** The private
+[Not interested](product-brief.md#not-interested--2026-12-07) status also
+keeps a title out of the viewer's suggestions. It is never a source or signal
+for anyone else's.
+
 ### Switching between suggestions and search — 2026-09-07
 
 **Decision:** While browsing suggestions, keep them visible as the viewer

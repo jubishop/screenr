@@ -74,8 +74,9 @@ applies to every feature.
   through friends' recommendations, and sustained conversations. Do not use
   user surveys to assess this.
 - TV watch progress is tracked for each show as a whole, using simple statuses.
-- Movies and shows support Want to watch, Watching, Finished, and Stopped
-  watching. TV also supports a manually selected Caught up status.
+- Movies and shows support Want to watch, Watching, Finished, Stopped
+  watching, and a private [Not interested](#not-interested--2026-12-07). TV
+  also supports a manually selected Caught up status.
 - Each tracked title has one current status and an optional last-finished
   date. A diary of separate viewings is outside the initial release.
 - Provide a Watch together link on an accepted friend's profile. It opens
@@ -914,6 +915,46 @@ off. The user chose this for
 [issue #100](https://github.com/jubishop/screenr/issues/100) over making
 Recommend clear every status.
 
+### Not interested — 2026-12-07
+
+**Decision:** Add Not interested to the watch statuses for movies and TV, so
+each person has at most one current status per title: Want to watch,
+Watching, Caught up (TV only), Finished, Stopped watching, or Not interested.
+The watch status menus on title pages and feed entries offer it. Find a title
+suggestion tiles stay
+[action-free](title-suggestions.md#suggestion-tile-actions--2026-09-07).
+
+- **Private:** Only the person who chose it sees it. It creates or updates no
+  feed entry and appears in no title-page friend line, profile page, or
+  notification. It is never a suggestion source or signal for anyone else.
+- **Recommend:** Not interested and Recommend are mutually exclusive.
+  Choosing Not interested switches Recommend off, asking first for a top 10
+  title as Want to watch does, and choosing Recommend clears Not interested.
+- **Leaving another status:** Moving from Want to watch switches it off under
+  its existing lifecycle. Moving from Watching, Caught up, Finished, or
+  Stopped watching follows the progress entry's removal rule, as clearing the
+  status does.
+- **Discovery:** Not interested titles stay out of Find a title suggestions,
+  as any current status does, and out of Friends recommend, with no switch to
+  show them. Clearing the status brings them back.
+- **Feeds:** Friends' feed entries and discussions about the title stay in
+  the viewer's feeds unchanged.
+
+[Issue #749](https://github.com/jubishop/screenr/issues/749) tracks the web
+and server, and [#750](https://github.com/jubishop/screenr/issues/750) the
+iPhone app.
+
+**Why:** The user asked for a Not interested option beside Want to watch and
+the other statuses, and accepted the recommended answers: keep it private so
+friends never see a negative signal about their picks, make it exclusive
+with Recommend because the two contradict each other, and keep feeds a
+complete record of friends' activity.
+
+**Rejected alternatives:** A feed entry friends can see; hiding or
+collapsing friends' feed entries about the title; a switch that shows the
+titles in Friends recommend; and a one-tap Not interested on each suggestion
+tile, which the user declined in favor of keeping tiles action-free.
+
 ### Watch history at launch — 2026-09-04
 
 **Decision:** Keep one current status per tracked title and an optional date
@@ -1084,6 +1125,10 @@ counts 1, and a
 counts 1.5 at #10, up to 1.95 at #1. Each recommender's rank appears beside
 their name, top 10 recommenders first. The tie-break and filters are
 unchanged.
+
+**Updated — 2026-12-07:** Always hide titles the user marked
+[Not interested](#not-interested--2026-12-07); the switch shows only Finished
+titles.
 
 ### Profile top 10 — 2026-10-12
 

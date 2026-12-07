@@ -382,9 +382,11 @@ with a status button that shows the viewer's current status, or "+ Want to
 watch" when there is none. It opens a menu with Want to watch, Watching,
 Caught up (TV only), Finished, Stopped watching, and Clear status, marking
 the current choice. Choosing Finished sets the last-finished date to today,
-which the viewer can change or clear in the menu. Suggestion tiles and other
-surfaces keep their one-tap "+ Want to watch" action. Feed entries now use
-[icon actions](#icon-actions-on-feed-entries--2026-11-09) instead.
+which the viewer can change or clear in the menu. Friends recommend keeps its
+one-tap "+ Want to watch" action, and Find a title suggestion tiles stay
+[action-free](title-suggestions.md#suggestion-tile-actions--2026-09-07). Feed
+entries now use [icon actions](#icon-actions-on-feed-entries--2026-11-09)
+instead.
 [Issue #100](https://github.com/jubishop/screenr/issues/100) tracks the work.
 
 **Why:** The user chose a single status control that fits beside Recommend
@@ -408,6 +410,10 @@ matched the one-tap Recommend and top 10 buttons beside it.
 once and a separate chevron opens the menu, gives two small tap targets. A
 neutral label such as "Watch status" when no status is set drops the direct
 Want to watch prompt.
+
+**Updated — 2026-12-07:** The menu, including the feed entry icon's, also
+offers the private
+[Not interested](product-brief.md#not-interested--2026-12-07) status.
 
 **Implementation note:** `src/components/watch-status.tsx` holds the status
 button ([issue #100](https://github.com/jubishop/screenr/issues/100)). It
