@@ -19,8 +19,9 @@ accessibility audits failed with "Audit failed to complete in time" or with
 false contrast failures. Three at a time kept the load below 30 with clean
 results.
 
-`bin/check-ios` enforces that limit itself: each run waits for one of three
-machine-wide slots before its first step and says that it is waiting
+`bin/check-ios` enforces that limit itself: once it holds its checkout, each
+run waits for one of three machine-wide slots, or runs on the shared second
+Mac when its lane is free, and says that it is waiting
 ([check slots](../docs/development-workflow.md#ios-checks-before-a-push)).
 Each slot is one Simulator: a run that finds other slots free takes them for
 its [parallel tests](../docs/development-workflow.md#parallel-simulator-tests),
