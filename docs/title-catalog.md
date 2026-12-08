@@ -215,6 +215,29 @@ TMDB TV ID 95396. Wikidata's structured data is
 [Rotten Tomatoes findings](#tmdb-user-score--2026-10-30) still apply: its
 logos need permission, so the link is text.
 
+## Content rating — 2026-12-07
+
+**Decision:** Every movie and TV title page, in the web app and the iPhone
+app, shows the title's US content rating, such as PG-13 or TV-MA, as a small
+outlined badge at the end of the kind-and-year line above its name:
+"MOVIE · 2024 · PG-13". Title cards don't show it, and a title without a
+usable US rating shows the line unchanged.
+
+**Why:** The user asked to see each title's rating on its detail page, which
+[issue #751](https://github.com/jubishop/screenr/issues/751) tracks, and
+chose the kind-and-year line. No further reason was stated.
+
+**Tradeoff:** The rejected placements were beside the release status and
+TMDB score at the top of Where to watch, and next to the title's name in
+the heading.
+
+**Findings (2026-12-07):** TMDB gives a movie's ratings as the
+`certification` of each entry in its
+[release dates](https://developer.themoviedb.org/reference/movie-release-dates),
+which Screenr already appends to movie details, and a show's as the `rating`
+of each country in its `content_ratings`, which can be appended to TV
+details, so the rating adds no TMDB request.
+
 ## Title trailers
 
 Title pages use TMDB's [movie videos](https://developer.themoviedb.org/reference/movie-videos)
