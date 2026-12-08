@@ -56,7 +56,8 @@ Its result becomes the JSON response; an action without one responds
 4. Every action except the [terms agreement](#terms-agreement) itself,
    setup details, and account deletion needs an agreement to the current
    terms (403 with code `TERMS_NOT_AGREED`), except from an iPhone build
-   older than the agreement screen.
+   older than the agreement screen when `SCREENR_IOS_MINIMUM_BUILD` allows
+   it.
 5. Every action except profile setup and its
    [details](#invitation-tokens), photo changes, the terms agreement, and
    [account deletion](#account-deletion) needs a completed profile (403).
@@ -217,7 +218,14 @@ the new shape. Then set `SCREENR_IOS_MINIMUM_BUILD` in `/etc/screenr/app.env`
 to that build and deploy the change: activation checks the value and
 restarts `screenr-web`, so both take effect together.
 
-**Minimum build:** production has required build 5 since 2026-11-09
+**Minimum build:** production has required build 7 since 2026-12-08
+([issue #707](https://github.com/jubishop/screenr/issues/707)). Build 7
+(`1.0.1 (7)`) is the first that shows the
+[terms agreement](#terms-agreement) (`termsBuild` in
+`src/server/api-route.ts`), so every iPhone member agrees to the terms and
+confirms they're 18 or older
+([issue #558](https://github.com/jubishop/screenr/issues/558)). It replaced
+build 5, required since 2026-11-09
 ([issue #554](https://github.com/jubishop/screenr/issues/554)). Build 5 is
 the first that shows [combined title-action cards](title-feed.md#combined-title-actions)
 and reads a title without `tmdb_id`, so screen payloads and action results
@@ -596,10 +604,13 @@ the iPhone app's `TermsAgreementTests` cover them.
   change while the app is open, replaces the tabs with the agreement. The
   share extension, notification actions, and shortcuts show the server's
   refusal.
-- **Older iPhone builds:** builds before `termsBuild`, 7, in
-  `src/server/api-route.ts`, have no agreement screen, so the route doesn't
-  ask them to agree, and they can still set up a profile. Once
-  `SCREENR_IOS_MINIMUM_BUILD` reaches `termsBuild`, every client is asked.
+- **Older iPhone builds:** production has required build 7 (`termsBuild` in
+  `src/server/api-route.ts`), the first with the agreement screen, since
+  2026-12-08 ([minimum build](#changes-that-app-builds-depend-on),
+  [issue #707](https://github.com/jubishop/screenr/issues/707)), so builds
+  before 7 get HTTP 426 before the terms check and every served client is
+  asked to agree. When `SCREENR_IOS_MINIMUM_BUILD` is unset or lower,
+  `asksForTerms` still exempts builds before `termsBuild`.
 - **Changing the terms:** a material change sets a new effective date on the
   page and in `termsVersion`, which asks every member to agree again.
 - **Demo circle:** the [review demo](running-screenr.md#demo-circle-for-apple-review) seeds
