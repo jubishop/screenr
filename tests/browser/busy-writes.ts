@@ -5,20 +5,20 @@
 // a loaded CI runner once stretched their holds past two seconds, failing a
 // member's setup before its test began (#725). Setup therefore tries a busy
 // write again; the application keeps its bound.
-export const busyMessage = "Screenr is busy. Please try again.";
+const busyMessage = "Screenr is busy. Please try again.";
 
 // How long setup keeps trying, as long as the suite's expect timeout in
 // playwright.config.ts: it only ends a hang, and still names the busy write
 // before the test timeout would.
 const hang = 60_000;
 
-export const isBusy = (error: unknown) =>
+const isBusy = (error: unknown) =>
   error instanceof Error &&
   error.message === busyMessage &&
   (error as { status?: unknown }).status === 503;
 
 // Runs `write`, and again while it fails as busy, until `hang` has passed.
-export async function retryBusy<T>(write: () => Promise<T>): Promise<T> {
+async function retryBusy<T>(write: () => Promise<T>): Promise<T> {
   const deadline = performance.now() + hang;
   for (;;) {
     try {
@@ -30,18 +30,18 @@ export async function retryBusy<T>(write: () => Promise<T>): Promise<T> {
 }
 
 // Sends a request, and again while the API answers it as busy, as the server
-// function behind it fails.
+// function behind it fails. Any other answer, such as a proxy's error page,
+// returns for the caller to check.
 export async function retryBusyRequest<
   R extends { status(): number; json(): Promise<unknown> },
 >(send: () => Promise<R>): Promise<R> {
   return retryBusy(async () => {
     const response = await send();
-    if (
-      response.status() === 503 &&
-      ((await response.json()) as { error?: unknown }).error === busyMessage
-    )
-      throw Object.assign(new Error(busyMessage), { status: 503 });
-    return response;
+    if (response.status() !== 503) return response;
+    const body = (await response.json().catch(() => undefined)) as
+      { error?: unknown } | undefined;
+    if (body?.error !== busyMessage) return response;
+    throw Object.assign(new Error(busyMessage), { status: 503 });
   });
 }
 

@@ -83,7 +83,7 @@ test("browser setup sends an API write again once the shared write lock frees", 
   );
 });
 
-test("browser setup fails at once on any other error and leaves other exports as they are", async () => {
+test("browser setup stops at once on any other failure and leaves other exports as they are", async () => {
   let calls = 0;
   const module = retryBusyWrites({
     refuse: async () => {
@@ -99,4 +99,15 @@ test("browser setup fails at once on any other error and leaves other exports as
   assert.equal(calls, 1);
   assert.equal(module.hash("token"), "hash:token");
   assert.equal(module.limit, 12);
+  // A 503 without the busy message, such as a proxy's error page.
+  let sends = 0;
+  const response = await retryBusyRequest(async () => {
+    sends += 1;
+    return {
+      status: () => 503,
+      json: () => Promise.reject(new SyntaxError("Unexpected token '<'")),
+    };
+  });
+  assert.equal(response.status(), 503);
+  assert.equal(sends, 1);
 });
