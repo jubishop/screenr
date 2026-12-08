@@ -271,6 +271,33 @@ Jan 8". Do not show weekly episode air dates.
 Rejected alternatives: series premieres only, and also showing the next
 episode's air date.
 
+## Upcoming shows count on their network's service — 2026-12-07
+
+**Decision:** A show that has not premiered counts as on a viewer's
+services when its premiere network belongs to one of their saved services,
+such as HBO to HBO Max, though TMDB lists no subscription for it yet. It
+counts wherever saved services do: Find a title's My services filter, Want
+to watch pages, Watch together, and the services marked on title cards.
+Title cards show that service on a "Coming to HBO Max" line in place of
+"No subscription or free options listed", marked with ✓ and "Included in
+your saved services" for viewers who saved it, as "On HBO Max ✓" is marked
+today. Every viewer sees the line; only those with the service see the mark.
+
+**Why:** The user reported that the upcoming Harry Potter series showed
+"Premieres Dec 25 on HBO", yet Find a title said it was on none of their
+services, though they have HBO. TMDB lists watch providers only once a show
+streams, so the access rule, which reads only listed providers, calls an
+unpremiered show unmatched. The user chose the "Coming to" line, and chose
+shows only.
+
+**Rejected alternatives:** Adding ✓ to the network in the premiere label;
+counting the show for My services with no mark on its card. Upcoming
+movies, such as a streaming original's digital release, are left out: TMDB
+gives a movie no service before release, only an optional free-text note on
+some release dates, so they stay unmatched until a provider is listed.
+
+Implementation is tracked in [issue #752](https://github.com/jubishop/screenr/issues/752).
+
 ## Display transformation
 
 The product decisions above are settled. Use a small checked-in mapping

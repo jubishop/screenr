@@ -1614,7 +1614,9 @@ accepted including free options automatically in the filter.
 Find a title. Members choose when to narrow the results.
 
 The [optional free services decision](#optional-free-services--2026-12-04)
-lets a member stop counting free options automatically.
+lets a member stop counting free options automatically. The
+[upcoming shows decision](title-availability.md#upcoming-shows-count-on-their-networks-service--2026-12-07)
+counts a show that has not premiered on its network's service.
 
 ### Optional free services — 2026-12-04
 
