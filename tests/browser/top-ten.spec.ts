@@ -10,9 +10,11 @@ import {
 } from "./watch-status";
 import { expectErrorBeside, failAction } from "./action-errors";
 import { keepThroughFailedRead, openWithoutPolling } from "./refresh-helpers";
+import { retryBusyWrites } from "./busy-writes";
 
-const { updateTitleActivity, updateTopTen } =
-  await import("../../src/server/title-actions");
+const { updateTitleActivity, updateTopTen } = retryBusyWrites(
+  await import("../../src/server/title-actions"),
+);
 
 // Profile top 10: docs/profile-top-ten.md. Lists start through the existing
 // action path; each test then drives the page.

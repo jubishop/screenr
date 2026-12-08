@@ -2,12 +2,18 @@ import { expect, type Page, type BrowserContext } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { test as databaseTest, db } from "./database-fixture";
 import { browserConfig } from "../../scripts/browser-config";
+import { retryBusyRequest, retryBusyWrites } from "./busy-writes";
 
-const { createAuth } = await import("../../src/server/auth");
-const { createInvitation, invitationHash, completeSignup } =
-  await import("../../src/server/invitations");
-const { changeRelationship } = await import("../../src/server/relationships");
-const { agreeToTerms } = await import("../../src/server/terms");
+const { createAuth } = retryBusyWrites(await import("../../src/server/auth"));
+const { createInvitation, invitationHash, completeSignup } = retryBusyWrites(
+  await import("../../src/server/invitations"),
+);
+const { changeRelationship } = retryBusyWrites(
+  await import("../../src/server/relationships"),
+);
+const { agreeToTerms } = retryBusyWrites(
+  await import("../../src/server/terms"),
+);
 
 type MemberOptions = {
   displayName?: string;
@@ -183,18 +189,20 @@ export async function userId(page: Page) {
 }
 
 // Befriend two signed-in members through the API: `a` requests and `b`
-// accepts. The accept leaves `a` an unread friend_accepted notification,
-// which `a`'s notification badge counts.
+// accepts, each again while the API answers busy. The accept leaves `a` an
+// unread friend_accepted notification, which `a`'s notification badge counts.
 export async function prepareFriendship(a: Page, b: Page) {
   const [aId, bId] = await Promise.all([userId(a), userId(b)]);
   for (const [page, target, action] of [
     [a, bId, "request"],
     [b, aId, "accept"],
   ] as const) {
-    const response = await page.request.post("/api/screenr/relationship", {
-      headers: { Origin: browserConfig.baseURL },
-      data: { target, action },
-    });
+    const response = await retryBusyRequest(() =>
+      page.request.post("/api/screenr/relationship", {
+        headers: { Origin: browserConfig.baseURL },
+        data: { target, action },
+      }),
+    );
     expect(response.status()).toBe(200);
   }
 }

@@ -3,9 +3,14 @@ import { browserConfig } from "../../scripts/browser-config";
 import { test } from "./monitored-test";
 import { friend, person, prepareFriendship, userId } from "./member-fixture";
 import { keepThroughFailedRead, openWithoutPolling } from "./refresh-helpers";
+import { retryBusyWrites } from "./busy-writes";
 
-const { addComment } = await import("../../src/server/comments");
-const { createInvitation } = await import("../../src/server/invitations");
+const { addComment } = retryBusyWrites(
+  await import("../../src/server/comments"),
+);
+const { createInvitation } = retryBusyWrites(
+  await import("../../src/server/invitations"),
+);
 
 async function post(page: Page, action: string, data: unknown) {
   const response = await page.request.post(`/api/screenr/${action}`, {

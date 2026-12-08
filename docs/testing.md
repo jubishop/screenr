@@ -235,6 +235,18 @@ session, and `friend` accepts a friendship between two user IDs through the
 relationship rules. `userId` reads the user behind a page's session. Specs
 import these helpers instead of defining their own copies.
 
+Setup writes take the shared write lock beside the other worker's setup and
+the application's writes, and a loaded CI runner once held it past the
+two-second bound, failing a member's setup with "Screenr is busy"
+([#725](https://github.com/jubishop/screenr/issues/725)). So the fixtures and
+specs load server modules through `retryBusyWrites` in
+[busy-writes.ts](../tests/browser/busy-writes.ts), and `prepareFriendship`
+sends its requests through `retryBusyRequest`: each tries a busy write again
+until it succeeds, or until a minute, which only a hang reaches, has passed.
+The application keeps its bound. `tests/app/busy-writes.test.ts` holds the
+lock past it, and `tests/app/browser-harness.test.ts` fails when a browser
+test imports a server module without the retry.
+
 - Every application suite that uses the test database or server modules
   imports [social-fixture.ts](../tests/app/social-fixture.ts) first. Before
   server modules load, the module validates the test database, exported as

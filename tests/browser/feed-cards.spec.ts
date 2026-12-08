@@ -4,11 +4,17 @@ import { db } from "./database-fixture";
 import { test } from "./monitored-test";
 import { prepareFriendship, userId } from "./member-fixture";
 import { chooseStatus } from "./watch-status";
+import { retryBusyWrites } from "./busy-writes";
 
-const { saveReview } = await import("../../src/server/reviews");
-const { setReaction } = await import("../../src/server/reactions");
-const { updateTitleActivity, updateWatchStatus } =
-  await import("../../src/server/title-actions");
+const { saveReview } = retryBusyWrites(
+  await import("../../src/server/reviews"),
+);
+const { setReaction } = retryBusyWrites(
+  await import("../../src/server/reactions"),
+);
+const { updateTitleActivity, updateWatchStatus } = retryBusyWrites(
+  await import("../../src/server/title-actions"),
+);
 
 // One person's close-together actions for a title show as one card
 // (docs/title-feed.md#combine-one-persons-close-together-title-actions--2026-11-08).

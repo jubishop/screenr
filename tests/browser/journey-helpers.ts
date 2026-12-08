@@ -8,7 +8,10 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { db } from "./database-fixture";
 import { monitorErrors } from "./monitored-test";
-const { createInvitation } = await import("../../src/server/invitations");
+import { retryBusyWrites } from "./busy-writes";
+const { createInvitation } = retryBusyWrites(
+  await import("../../src/server/invitations"),
+);
 
 // Use these complete UI journeys only when signup or friendship is under test.
 export async function join(

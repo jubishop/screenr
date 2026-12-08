@@ -12,9 +12,13 @@ import {
   expectPendingWhileLeaving,
   stayOnPage,
 } from "./page-loads";
-const { createInvitation } = await import("../../src/server/invitations");
-const { addComment, createTitleComment } =
-  await import("../../src/server/comments");
+import { retryBusyWrites } from "./busy-writes";
+const { createInvitation } = retryBusyWrites(
+  await import("../../src/server/invitations"),
+);
+const { addComment, createTitleComment } = retryBusyWrites(
+  await import("../../src/server/comments"),
+);
 
 const timedOut = "The request timed out. Please try again.";
 const unreachable =

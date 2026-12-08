@@ -1,8 +1,11 @@
 import { db } from "./database-fixture";
 import { fromToday } from "./release-titles";
 import type { StoredRelease } from "../../src/server/title-release";
+import { retryBusyWrites } from "./busy-writes";
 
-const { titleRelease } = await import("../../src/server/title-release");
+const { titleRelease } = retryBusyWrites(
+  await import("../../src/server/title-release"),
+);
 
 // Stores a title with current details, US release data, and TMDB votes, so
 // pages read it without the catalog. A null release leaves the status

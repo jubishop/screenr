@@ -2,8 +2,13 @@ import { expect } from "@playwright/test";
 import { db } from "./database-fixture";
 import { test } from "./monitored-test";
 import { person, friend } from "./member-fixture";
-const { changeRelationship } = await import("../../src/server/relationships");
-const { updateTitleActivity } = await import("../../src/server/title-actions");
+import { retryBusyWrites } from "./busy-writes";
+const { changeRelationship } = retryBusyWrites(
+  await import("../../src/server/relationships"),
+);
+const { updateTitleActivity } = retryBusyWrites(
+  await import("../../src/server/title-actions"),
+);
 
 test("People suggestions show mutual friends, send requests, and refresh safely on desktop and mobile", async ({
   page,

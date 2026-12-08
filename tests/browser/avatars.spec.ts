@@ -3,11 +3,20 @@ import { db } from "./database-fixture";
 import { expectTextContrast } from "./contrast";
 import { test } from "./monitored-test";
 import { person, friend } from "./member-fixture";
+import { retryBusyWrites } from "./busy-writes";
 
-const { updateProfile } = await import("../../src/server/profiles");
-const { changeRelationship } = await import("../../src/server/relationships");
-const { updateTitleActivity } = await import("../../src/server/title-actions");
-const { addComment } = await import("../../src/server/comments");
+const { updateProfile } = retryBusyWrites(
+  await import("../../src/server/profiles"),
+);
+const { changeRelationship } = retryBusyWrites(
+  await import("../../src/server/relationships"),
+);
+const { updateTitleActivity } = retryBusyWrites(
+  await import("../../src/server/title-actions"),
+);
+const { addComment } = retryBusyWrites(
+  await import("../../src/server/comments"),
+);
 
 const background = (avatar: Locator) =>
   avatar.evaluate((element) => getComputedStyle(element).backgroundColor);

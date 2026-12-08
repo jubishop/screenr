@@ -4,10 +4,17 @@ import { browserConfig } from "../../scripts/browser-config";
 import { db } from "./database-fixture";
 import { prepareFriendship, userId } from "./member-fixture";
 import { commits, countCommits } from "./refresh-helpers";
+import { retryBusyWrites } from "./busy-writes";
 
-const { updateTitleActivity } = await import("../../src/server/title-actions");
-const { addComment } = await import("../../src/server/comments");
-const { createInvitation } = await import("../../src/server/invitations");
+const { updateTitleActivity } = retryBusyWrites(
+  await import("../../src/server/title-actions"),
+);
+const { addComment } = retryBusyWrites(
+  await import("../../src/server/comments"),
+);
+const { createInvitation } = retryBusyWrites(
+  await import("../../src/server/invitations"),
+);
 
 for (const [index, timezoneId] of ["UTC", "America/Los_Angeles"].entries()) {
   test.describe(timezoneId, () => {

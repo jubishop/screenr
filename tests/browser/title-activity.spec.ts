@@ -7,9 +7,14 @@ import {
   entryStatusButton,
   entryStatusName,
 } from "./watch-status";
+import { retryBusyWrites } from "./busy-writes";
 
-const { updateTitleActivity } = await import("../../src/server/title-actions");
-const { addComment } = await import("../../src/server/comments");
+const { updateTitleActivity } = retryBusyWrites(
+  await import("../../src/server/title-actions"),
+);
+const { addComment } = retryBusyWrites(
+  await import("../../src/server/comments"),
+);
 
 test("title and feed actions switch exclusively and restore each original discussion", async ({
   page,

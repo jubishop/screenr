@@ -2,9 +2,14 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { browserConfig } from "../../scripts/browser-config";
 import { test } from "./monitored-test";
 import { person, friend, userId } from "./member-fixture";
+import { retryBusyWrites } from "./busy-writes";
 
-const { changeRelationship } = await import("../../src/server/relationships");
-const { addComment } = await import("../../src/server/comments");
+const { changeRelationship } = retryBusyWrites(
+  await import("../../src/server/relationships"),
+);
+const { addComment } = retryBusyWrites(
+  await import("../../src/server/comments"),
+);
 
 async function post(page: Page, action: string, data: unknown) {
   const response = await page.request.post(`/api/screenr/${action}`, {

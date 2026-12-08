@@ -10,11 +10,17 @@ import {
   entryStatusButton,
   entryStatusName,
 } from "./watch-status";
+import { retryBusyWrites } from "./busy-writes";
 
-const { updateTitleActivity, watchStatus } =
-  await import("../../src/server/title-actions");
-const { saveReview } = await import("../../src/server/reviews");
-const { addComment } = await import("../../src/server/comments");
+const { updateTitleActivity, watchStatus } = retryBusyWrites(
+  await import("../../src/server/title-actions"),
+);
+const { saveReview } = retryBusyWrites(
+  await import("../../src/server/reviews"),
+);
+const { addComment } = retryBusyWrites(
+  await import("../../src/server/comments"),
+);
 
 // Feed entry actions as icons (docs/interface-design.md#icon-actions-on-feed-entries--2026-11-09).
 

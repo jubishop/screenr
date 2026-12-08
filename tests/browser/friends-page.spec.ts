@@ -3,8 +3,11 @@ import { test } from "./monitored-test";
 import { person, friend, prepareFriendship, userId } from "./member-fixture";
 import { expectErrorBeside, failAction, press } from "./action-errors";
 import { failOneRead, openWithoutPolling, readAgain } from "./refresh-helpers";
+import { retryBusyWrites } from "./busy-writes";
 
-const { changeRelationship } = await import("../../src/server/relationships");
+const { changeRelationship } = retryBusyWrites(
+  await import("../../src/server/relationships"),
+);
 
 async function box(locator: Locator) {
   const bounds = await locator.boundingBox();

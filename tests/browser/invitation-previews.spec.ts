@@ -3,8 +3,11 @@ import { test } from "./monitored-test";
 import { createHash } from "node:crypto";
 import { Pool } from "pg";
 import { browserConfig } from "../../scripts/browser-config";
+import { retryBusyWrites } from "./busy-writes";
 
-const { createInvitation } = await import("../../src/server/invitations");
+const { createInvitation } = retryBusyWrites(
+  await import("../../src/server/invitations"),
+);
 
 test("invitation links expose rich previews without cookies or JavaScript", async ({
   browser,

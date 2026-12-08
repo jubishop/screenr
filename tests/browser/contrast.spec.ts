@@ -4,11 +4,20 @@ import { test } from "./monitored-test";
 import { expectTextContrast, expectThemedPage } from "./contrast";
 import { friend, person } from "./member-fixture";
 import { chooseStatus, statusButton } from "./watch-status";
+import { retryBusyWrites } from "./busy-writes";
 
-const { changeRelationship } = await import("../../src/server/relationships");
-const { updateTitleActivity } = await import("../../src/server/title-actions");
-const { addComment } = await import("../../src/server/comments");
-const { setReaction } = await import("../../src/server/reactions");
+const { changeRelationship } = retryBusyWrites(
+  await import("../../src/server/relationships"),
+);
+const { updateTitleActivity } = retryBusyWrites(
+  await import("../../src/server/title-actions"),
+);
+const { addComment } = retryBusyWrites(
+  await import("../../src/server/comments"),
+);
+const { setReaction } = retryBusyWrites(
+  await import("../../src/server/reactions"),
+);
 
 // The device's appearance setting picks the theme: docs/interface-design.md#dark-theme-follows-the-system-setting--2026-10-12
 const schemes = ["light", "dark"] as const;

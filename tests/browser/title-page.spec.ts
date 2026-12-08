@@ -3,9 +3,14 @@ import { db } from "./database-fixture";
 import { expectTextContrast } from "./contrast";
 import { test } from "./monitored-test";
 import { friend, person } from "./member-fixture";
+import { retryBusyWrites } from "./busy-writes";
 
-const { updateTitleActivity } = await import("../../src/server/title-actions");
-const { createTitleComment } = await import("../../src/server/comments");
+const { updateTitleActivity } = retryBusyWrites(
+  await import("../../src/server/title-actions"),
+);
+const { createTitleComment } = retryBusyWrites(
+  await import("../../src/server/comments"),
+);
 
 async function box(locator: Locator) {
   const bounds = await locator.boundingBox();

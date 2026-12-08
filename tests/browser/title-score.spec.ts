@@ -4,8 +4,11 @@ import { test } from "./monitored-test";
 import { friend, person } from "./member-fixture";
 import { fromToday } from "./release-titles";
 import { storeTitle } from "./stored-titles";
+import { retryBusyWrites } from "./busy-writes";
 
-const { updateTitleActivity } = await import("../../src/server/title-actions");
+const { updateTitleActivity } = retryBusyWrites(
+  await import("../../src/server/title-actions"),
+);
 
 // TMDB's user score (docs/title-catalog.md#tmdb-user-score-implementation):
 // the unmodified TMDB logo and a whole percentage beside the release status.

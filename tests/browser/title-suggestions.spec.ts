@@ -5,10 +5,14 @@ import { person, friend } from "./member-fixture";
 import { browserConfig } from "../../scripts/browser-config";
 import { chooseStatus } from "./watch-status";
 import { openWithoutPolling } from "./refresh-helpers";
+import { retryBusyWrites } from "./busy-writes";
 
-const { changeRelationship } = await import("../../src/server/relationships");
-const { updateTitleActivity, updateWatchStatus } =
-  await import("../../src/server/title-actions");
+const { changeRelationship } = retryBusyWrites(
+  await import("../../src/server/relationships"),
+);
+const { updateTitleActivity, updateWatchStatus } = retryBusyWrites(
+  await import("../../src/server/title-actions"),
+);
 
 async function setup(viewer: string, prefix: string) {
   const direct = await person(

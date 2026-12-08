@@ -302,6 +302,32 @@ test("the browser command rejects focused tests", async (t) => {
   }
 });
 
+test("browser tests load server modules through the busy write retry", async () => {
+  // A setup write through a server function fails when another write holds
+  // the shared lock past its two-second bound, as on a loaded CI runner
+  // (#725). Specs load server modules after the database fixture configures
+  // them, with a dynamic import; only the fixture's own pool is left bare.
+  const directory = resolve("tests/browser");
+  const files = (await readdir(directory, { recursive: true }))
+    .filter((path) => /\.[cm]?[jt]sx?$/.test(path))
+    .sort();
+  let retried = 0;
+  const bare: string[] = [];
+  for (const file of files)
+    for (const [, wrapped, module] of (
+      await readFile(join(directory, file), "utf8")
+    ).matchAll(
+      /(retryBusyWrites\(\s*await\s+)?(?<!typeof\s+)\bimport\(\s*["']([^"']*\/src\/server\/[^"']*)["']/g,
+    ))
+      if (wrapped) retried += 1;
+      else if (
+        `${file} ${module}` !== "database-fixture.ts ../../src/server/db"
+      )
+        bare.push(`${file}: ${module}`);
+  assert.ok(retried > 0);
+  assert.deepEqual(bare, []);
+});
+
 // Modules that supply a spec's runtime `test` binding, including a whole
 // Playwright import that could reach `test` through a namespace or default.
 function testSources(source: string) {

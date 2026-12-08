@@ -6,8 +6,11 @@ import { prepareFriendship, userId } from "./member-fixture";
 import { expectTextContrast, expectThemedPage } from "./contrast";
 import { failAction } from "./action-errors";
 import { keepThroughFailedRead, openWithoutPolling } from "./refresh-helpers";
+import { retryBusyWrites } from "./busy-writes";
 
-const { removeReview, saveReview } = await import("../../src/server/reviews");
+const { removeReview, saveReview } = retryBusyWrites(
+  await import("../../src/server/reviews"),
+);
 
 async function box(locator: Locator) {
   const bounds = await locator.boundingBox();

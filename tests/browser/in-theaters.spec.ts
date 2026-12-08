@@ -3,8 +3,11 @@ import { test } from "./monitored-test";
 import { friend, person } from "./member-fixture";
 import { fromToday } from "./release-titles";
 import { storeTitle } from "./stored-titles";
+import { retryBusyWrites } from "./busy-writes";
 
-const { updateTitleActivity } = await import("../../src/server/title-actions");
+const { updateTitleActivity } = retryBusyWrites(
+  await import("../../src/server/title-actions"),
+);
 
 // The At home and In theaters switch on Want to watch pages and Watch
 // together (docs/want-to-watch.md#in-theaters). Release dates sit well inside

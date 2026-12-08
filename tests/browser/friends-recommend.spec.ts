@@ -3,9 +3,11 @@ import { db } from "./database-fixture";
 import { test } from "./monitored-test";
 import { friend, person } from "./member-fixture";
 import { chooseStatus } from "./watch-status";
+import { retryBusyWrites } from "./busy-writes";
 
-const { updateTitleActivity, updateWatchStatus } =
-  await import("../../src/server/title-actions");
+const { updateTitleActivity, updateWatchStatus } = retryBusyWrites(
+  await import("../../src/server/title-actions"),
+);
 
 async function recommend(owner: string, title: string, at: string) {
   const item = await updateTitleActivity(owner, title, "recommended", true);

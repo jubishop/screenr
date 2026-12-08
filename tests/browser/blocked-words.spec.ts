@@ -3,7 +3,10 @@ import { db } from "./database-fixture";
 import { test } from "./monitored-test";
 import { friend, person, userId } from "./member-fixture";
 import { openWithoutPolling } from "./refresh-helpers";
-const { updateTitleActivity } = await import("../../src/server/title-actions");
+import { retryBusyWrites } from "./busy-writes";
+const { updateTitleActivity } = retryBusyWrites(
+  await import("../../src/server/title-actions"),
+);
 
 // The server refuses text with a blocked word
 // (docs/data-and-access.md#blocked-words). Each form shows the server's

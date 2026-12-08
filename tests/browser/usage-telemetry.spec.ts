@@ -4,8 +4,11 @@ import { test } from "./monitored-test";
 import { person, friend } from "./member-fixture";
 import { nextAccountRefreshForPath } from "./refresh-helpers";
 import { chooseStatus, statusButton } from "./watch-status";
+import { retryBusyWrites } from "./busy-writes";
 
-const { updateTitleActivity } = await import("../../src/server/title-actions");
+const { updateTitleActivity } = retryBusyWrites(
+  await import("../../src/server/title-actions"),
+);
 
 test("page loads and navigation count as active days, background refreshes do not, and saves report their surface", async ({
   page,

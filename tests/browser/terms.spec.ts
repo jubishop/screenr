@@ -4,8 +4,11 @@ import { test } from "./monitored-test";
 import { agreeToTheTerms } from "./journey-helpers";
 import { userId } from "./member-fixture";
 import { termsVersion } from "../../src/shared";
+import { retryBusyWrites } from "./busy-writes";
 
-const { createInvitation } = await import("../../src/server/invitations");
+const { createInvitation } = retryBusyWrites(
+  await import("../../src/server/invitations"),
+);
 
 // The public terms of use, and the one agreement every member gives before
 // using Screenr (docs/data-and-access.md#terms-agreement). The complete signup
