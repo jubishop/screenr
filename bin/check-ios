@@ -65,9 +65,10 @@ which come from outside the test, as when its Simulator shuts down, the check
 runs those tests once more on the same Simulator, and its pass then says so.
 Each step runs in its own process group, and a step that outlasts its time
 limit, such as --test-timeout for the Simulator tests, or an interrupted check,
-stops that whole group, as do Simulator tests that print nothing for
-QUIET_MINUTES. A passing check says how near its Simulator tests came to both
-limits. A tool call, such as xcrun simctl create, that has not finished within
+stops that group and every other process the step started, even one in a group
+of its own, as do Simulator tests that print nothing for QUIET_MINUTES. A
+passing check says how near its Simulator tests came to both limits. A tool
+call, such as xcrun simctl create, that has not finished within
 TOOL_TIMEOUT_SECONDS is stopped, and the check fails with its command.
 Shutting down and deleting the check's Simulator have the same limit but never
 change the check's result: a Simulator it could not delete is reported with
@@ -189,6 +190,8 @@ CHECK_SCRIPTS = ("bin/check-ios", "bin/_*.py")
 SECOND_MAC_OUTPUT = BUILD / "second-mac"
 # How long a stopped step's processes get to exit before SIGKILL.
 STOP_GRACE_SECONDS = 5
+# How long ps gets to list running processes when stopping a step, even on a heavily loaded Mac.
+PS_TIMEOUT_SECONDS = 30
 # UI tests ask for a push by writing its payload to <udid>/<name>.json here,
 # under the SIMULATOR_UDID of the Simulator they run on, which the check sends
 # to Screenr Dev on that Simulator with xcrun simctl push, then removes and
@@ -275,20 +278,123 @@ def capture(*command):
     return result.stdout
 
 
-def stop(process):
-    """End a step's process group: SIGTERM, then SIGKILL for whatever is left after the grace period."""
-    deadline = time.monotonic() + STOP_GRACE_SECONDS
-    for stop_signal in (signal.SIGTERM, signal.SIGKILL):
-        try:
-            os.killpg(process.pid, stop_signal)
-            while time.monotonic() < deadline:
-                process.poll()
-                time.sleep(0.1)
-                os.killpg(process.pid, 0)
-        except ProcessLookupError:
-            return
-        except PermissionError:
+def process_table():
+    """Return (pid, ppid, pgid) for every running process, or None when ps cannot be read."""
+    ps = shutil.which("ps", path=ENVIRONMENT.get("PATH", "")) or shutil.which("ps", path=os.defpath)
+    if not ps:
+        return None
+    try:
+        result = subprocess.run([ps, "-A", "-o", "pid=,ppid=,pgid="], stdin=subprocess.DEVNULL,
+                                capture_output=True, text=True, timeout=PS_TIMEOUT_SECONDS)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode:
+        return None
+    rows = []
+    for line in result.stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 3:
+            try:
+                rows.append((int(parts[0]), int(parts[1]), int(parts[2])))
+            except ValueError:
+                pass
+    return rows
+
+
+def collect_processes(pids, groups):
+    """Return these processes and groups with every descendant of the processes, every member of the groups, and
+    each group a descendant leads, and each process's group as ps listed it.
+
+    A group a descendant leads holds what a tool such as SwiftPM starts in a group of its own.
+    """
+    own_pid, own_pgid = os.getpid(), os.getpgrp()
+    found_pids = {pid for pid in pids if pid > 1 and pid != own_pid}
+    found_groups = {pgid for pgid in groups if pgid > 1 and pgid != own_pgid}
+    pgid_of = {}
+    rows = process_table()
+    if rows is None:
+        return found_pids, found_groups, pgid_of
+    children = {}
+    members = {}
+    for pid, ppid, pgid in rows:
+        if pid <= 1 or pid == own_pid:
             continue
+        pgid_of[pid] = pgid
+        children.setdefault(ppid, []).append(pid)
+        members.setdefault(pgid, []).append(pid)
+    pending_pids = list(found_pids)
+    pending_groups = list(found_groups)
+    while pending_pids or pending_groups:
+        while pending_groups:
+            for pid in members.get(pending_groups.pop(), ()):
+                if pid not in found_pids:
+                    found_pids.add(pid)
+                    pending_pids.append(pid)
+        while pending_pids:
+            pid = pending_pids.pop()
+            for child in children.get(pid, ()):
+                if child not in found_pids:
+                    found_pids.add(child)
+                    pending_pids.append(child)
+            pgid = pgid_of.get(pid)
+            if pgid == pid and pgid > 1 and pgid != own_pgid and pgid not in found_groups:
+                found_groups.add(pgid)
+                pending_groups.append(pgid)
+    return found_pids, found_groups, pgid_of
+
+
+def signal_processes(pids, groups, pgid_of, stop_signal):
+    """Send stop_signal to each group and to each process outside them, or with SIGKILL, to every process."""
+    for pgid in groups:
+        try:
+            os.killpg(pgid, stop_signal)
+        except (ProcessLookupError, PermissionError):
+            pass
+    for pid in pids:
+        # A process its group's SIGTERM reached gets no second one. SIGKILL goes to each process as well, in case
+        # one left its group after ps listed it. A process ps didn't list counts as leading its own group.
+        if stop_signal == signal.SIGKILL or pgid_of.get(pid, pid) not in groups:
+            try:
+                os.kill(pid, stop_signal)
+            except (ProcessLookupError, PermissionError):
+                pass
+
+
+def prune_alive(process, pids, groups):
+    """Reap process if it exited, drop any pid or group that is gone, and report whether anything remains."""
+    process.poll()
+    for pgid in list(groups):
+        try:
+            os.killpg(pgid, 0)
+        except (ProcessLookupError, PermissionError):
+            groups.discard(pgid)
+    for pid in list(pids):
+        try:
+            os.kill(pid, 0)
+        except (ProcessLookupError, PermissionError):
+            pids.discard(pid)
+    return bool(pids or groups)
+
+
+def stop(process):
+    """End a step's process group and every process the step started: SIGTERM, then SIGKILL for whatever is left
+    after the grace period.
+
+    The step's processes are listed before any is signaled. A tool can start a child in a group of its own, as
+    SwiftPM does swiftpm-testing-helper, and once the child's parent ends, nothing ties it to the step: one that
+    outlived its step kept the check's build slot (#722). The list is read again before SIGKILL, for any process
+    started meanwhile.
+    """
+    pids, groups, pgid_of = collect_processes({process.pid}, {process.pid})
+    for stop_signal in (signal.SIGTERM, signal.SIGKILL):
+        if stop_signal == signal.SIGKILL:
+            pids, groups, pgid_of = collect_processes(pids, groups)
+        signal_processes(pids, groups, pgid_of, stop_signal)
+        deadline = time.monotonic() + STOP_GRACE_SECONDS
+        while prune_alive(process, pids, groups) and time.monotonic() < deadline:
+            time.sleep(0.1)
+        if not (pids or groups):
+            return
 
 
 def run(label, command, timeout_minutes=None, environment=None, quiet_minutes=None):
@@ -309,32 +415,39 @@ def run(label, command, timeout_minutes=None, environment=None, quiet_minutes=No
     # Line-buffered, so the log of a running step is current: an agent reads it to tell a slow step from a stuck
     # one, and Python's default buffer, 128 KiB in Python 3.15, held minutes of a test run's output (#638).
     with log.open("w", buffering=1) as stream:
-        # Its own process group, so stopping the step reaches every process it started.
+        # Its own process group, so stopping the step reaches it and its process tree.
         process = subprocess.Popen(command, cwd=ROOT, env=ENVIRONMENT | slot | (environment or {}), text=True,
                                    start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                    pass_fds=() if held_build_slot is None else (held_build_slot,))
         watchdogs = []
+        stop_lock = threading.Lock()
+        stopping = threading.Event()
+
+        def stop_step(reason=None):
+            # Once only, and for a limit, only while the step runs.
+            with stop_lock:
+                if stopping.is_set() or reason and process.poll() is not None:
+                    return
+                if reason:
+                    reason.set()
+                stopping.set()
+                stop(process)
 
         def watch(seconds, check):
             watchdog = threading.Timer(seconds, check)
             watchdog.daemon = True
             watchdogs.append(watchdog)
             watchdog.start()
-
-        def expire(reason):
-            if process.poll() is None:
-                reason.set()
-                stop(process)
         if timeout_minutes:
-            watch(timeout_minutes * 60, lambda: expire(expired))
+            watch(timeout_minutes * 60, lambda: stop_step(expired))
         if quiet_minutes:
             # One watchdog at a time. When the step has printed since it started, it waits out the rest of the
             # limit after the last line, rather than a new watchdog for each line.
             def listen():
                 quiet = time.monotonic() - last_line
                 if quiet >= quiet_minutes * 60:
-                    expire(silent)
-                elif process.poll() is None:
+                    stop_step(silent)
+                elif not stopping.is_set() and process.poll() is None:
                     watch(quiet_minutes * 60 - quiet, listen)
             watch(quiet_minutes * 60, listen)
         try:
@@ -347,11 +460,16 @@ def run(label, command, timeout_minutes=None, environment=None, quiet_minutes=No
                     warnings.append(line.rstrip())
             status = process.wait()
         except BaseException:
-            stop(process)
+            stop_step()
             raise
         finally:
             for watchdog in watchdogs:
                 watchdog.cancel()
+            # Wait for a watchdog that is stopping the step. A step that ends on SIGTERM closes its output before
+            # the processes it started that ignore SIGTERM get SIGKILL, and the check's exit would end the
+            # watchdog's daemon thread and leave them running.
+            with stop_lock:
+                pass
     ended = time.monotonic()
     minutes, quiet = (ended - started) / 60, max(longest_quiet, ended - last_line) / 60
     if expired.is_set() or silent.is_set():

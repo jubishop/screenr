@@ -165,10 +165,15 @@ The check fails fast and never hangs:
   reused ID only delays a deletion. Simulators named otherwise are never
   touched.
 - **Stopping:** each step runs in its own process group. A timeout,
-  Control-C, or `SIGTERM` stops that group: `SIGTERM` first, then `SIGKILL`
-  for whatever is left after 5 seconds. The check then deletes its Simulator.
-  Stop a check by signaling `bin/check-ios` itself, never by killing
-  `xcodebuild`.
+  Control-C, or `SIGTERM` stops that group and every other process the step
+  started: `SIGTERM` first, then `SIGKILL` for whatever is left after 5
+  seconds. The check finds those processes before it signals any, since a
+  tool can start a child in a group of its own, as SwiftPM does
+  `swiftpm-testing-helper`, and once the child's parent ends, nothing ties it
+  to the step. Such a helper once outlived its step and kept the check's
+  build slot ([#722](https://github.com/jubishop/screenr/issues/722)). The
+  check then deletes its Simulator. Stop a check by signaling `bin/check-ios`
+  itself, never by killing `xcodebuild`.
 
 The check's inputs, the iOS files, are `ios/`, except Markdown directly in
 it, and `bin/format-swift`. A pass on a checkout whose

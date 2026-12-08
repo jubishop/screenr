@@ -81,20 +81,50 @@ def hold(step):
         while not release.exists() and time.monotonic() < deadline:
             time.sleep(0.05)
 def hang_with_child(step):
-    # Start as slowly as FAKE_DELAY_<step> seconds, as on a loaded Mac. Then hang
-    # with a child that ignores SIGTERM, as a stuck build or test run can, and
-    # report both process IDs only once it has said it started.
+    # Start as slowly as FAKE_DELAY_<step> seconds, as on a loaded Mac. Then
+    # hang with a child in the same process group and a grandchild in its own
+    # process group (as SwiftPM runs swiftpm-testing-helper) that keeps any
+    # inherited descriptor such as BUILD_SLOT_FD, and report every process ID
+    # only once all three are ready and the step has said it started.
     import time
     time.sleep(float(os.environ.get('FAKE_DELAY_' + step, '0')))
     if os.environ.get('FAKE_HANG_' + step):
         import signal, subprocess
-        signal.signal(signal.SIGTERM, signal.SIG_IGN)
-        child = subprocess.Popen([sys.executable, '-c', 'import signal, time; '
-                                  'signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(600)'])
+        exits_on_term = bool(os.environ.get('FAKE_EXIT_ON_TERM_' + step))
+        if not exits_on_term:
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        helper_code = (
+            "import os, signal, time; "
+            "signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+            "fd = os.environ.get('BUILD_SLOT_FD'); "
+            "fd is not None and os.fstat(int(fd)); "
+            "print(os.getpid(), flush=True); "
+            "os.close(1); "
+            "time.sleep(600)"
+        )
+        child_code = (
+            "import os, signal, subprocess, sys, time; "
+            + ("" if exits_on_term else "signal.signal(signal.SIGTERM, signal.SIG_IGN); ")
+            + "helper = subprocess.Popen([sys.executable, '-c', sys.argv[1]], "
+            "stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, "
+            "start_new_session=True, close_fds=False); "
+            "pid = helper.stdout.readline().decode().strip(); "
+            "helper.stdout.close(); "
+            "assert pid.isdigit(), 'helper never started'; "
+            "print(pid, flush=True); "
+            "os.close(1); "
+            "time.sleep(600)"
+        )
+        child = subprocess.Popen([sys.executable, '-c', child_code, helper_code],
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                 close_fds=False)
+        helper_pid = child.stdout.readline().decode().strip()
+        child.stdout.close()
+        assert helper_pid.isdigit(), 'helper never started'
         print(step + ' started', flush=True)
         pids = Path(os.environ['FAKE_HANG_' + step])
         written = pids.with_name(pids.name + '.tmp')
-        written.write_text(f'{os.getpid()} {child.pid}')
+        written.write_text(f'{os.getpid()} {child.pid} {helper_pid}')
         written.rename(pids)
         time.sleep(600)
 """ + EXTRACT
@@ -455,6 +485,14 @@ class CheckIOSFixture(unittest.TestCase):
                 slot = stack.enter_context((self.slots / f"screenr-check-ios-slot-{number}.lock").open("w"))
                 fcntl.flock(slot, fcntl.LOCK_EX | fcntl.LOCK_NB)
             yield
+
+    def reap_pids(self, path):
+        """Kill the hung fake processes that path names, which a check that failed to stop them left running."""
+        if not path.exists():
+            return
+        for pid in path.read_text().split():
+            with contextlib.suppress(ValueError, ProcessLookupError, PermissionError):
+                os.kill(int(pid), signal.SIGKILL)
 
     def assert_stopped(self, pids):
         """Require that a hung fake tool and any child it started have exited."""
@@ -948,23 +986,36 @@ class CheckIOSTests(CheckIOSFixture):
         self.assertIn("over two-thirds", result.stdout)
 
     def test_hung_package_tests_or_release_build_stop_with_their_processes_at_the_build_limit(self):
-        for step, label, steps in (("SWIFT", "ScreenrKit tests", ["xcodebuild", "swift"]),
-                                   ("BUILD", "Release build", ["xcodebuild", "swift", "xcodebuild"])):
+        self.with_build_slot_wrappers()
+        for step, label, extra, steps in (
+                # ScreenrKit's swift-test and swift-package exit on SIGTERM, while
+                # swiftpm-testing-helper runs in a process group of its own and keeps
+                # the inherited build-slot descriptor.
+                ("SWIFT", "ScreenrKit tests", {"FAKE_EXIT_ON_TERM_SWIFT": "1"},
+                 ["xcodebuild", "build-slots", "build-slots", "swift"]),
+                ("BUILD", "Release build", {},
+                 ["xcodebuild", "build-slots", "build-slots", "swift", "build-slots", "xcodebuild"])):
             with self.subTest(step=label):
                 self.events.unlink(missing_ok=True)
                 pids = self.events.parent / f"{step}.pids"
                 started = time.monotonic()
-                # Each step under the limit starts slower than the limit allows.
-                result = self.check(SCREENR_CHECK_IOS_BUILD_TIMEOUT="0.01", FAKE_DELAY_SWIFT=SLOW_START,
-                                    FAKE_DELAY_BUILD=SLOW_START, **{"FAKE_HANG_" + step: str(pids)},
-                                    **self.holding_the_clock(pids))
-                self.assertLess(time.monotonic() - started, 40)
-                self.assertNotEqual(result.returncode, 0)
-                # The failure shows the end of the step's log.
-                self.assertIn(f"{step} started", result.stderr)
-                self.assertIn(f"{label}: stopped after 0.01 minutes without finishing", result.stderr)
-                self.assert_stopped(pids)
-                self.assertEqual(self.steps(), steps)
+                try:
+                    # Each step under the limit starts slower than the limit allows.
+                    result = self.check(SCREENR_CHECK_IOS_BUILD_TIMEOUT="0.01", FAKE_DELAY_SWIFT=SLOW_START,
+                                        FAKE_DELAY_BUILD=SLOW_START, **{"FAKE_HANG_" + step: str(pids)},
+                                        **extra, **self.holding_the_clock(pids))
+                    self.assertLess(time.monotonic() - started, 40)
+                    self.assertNotEqual(result.returncode, 0)
+                    # The failure shows the end of the step's log.
+                    self.assertIn(f"{step} started", result.stderr)
+                    self.assertIn(f"{label}: stopped after 0.01 minutes without finishing", result.stderr)
+                    self.assertEqual(len(pids.read_text().split()), 3)
+                    self.assert_stopped(pids)
+                    self.assert_stopped(self.build_slots / "slot-1.lock")
+                    self.assertFalse(self.build_slot_held())
+                    self.assertEqual(self.steps(), steps)
+                finally:
+                    self.reap_pids(pids)
 
     def test_a_hung_tool_call_is_stopped_and_fails_the_check_with_its_command(self):
         bundle = shlex.quote(str(self.repo / "ios/build/check/Tests.xcresult"))
@@ -1273,34 +1324,37 @@ class CheckIOSTests(CheckIOSFixture):
         self.assertEqual(self.steps(), ["xcodebuild", "swift", "xcodebuild", "simctl create", "simctl bootstatus",
                                         "simctl spawn", "xcodebuild", "simctl shutdown", "simctl delete"])
 
+    def build_slot_held(self):
+        """Return whether any process, such as one a check left running, holds the simulated build slot."""
+        with (self.build_slots / "slot-1.lock").open("a") as stream:
+            try:
+                fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return False
+            except BlockingIOError:
+                return True
+
     def test_holds_its_build_slot_until_it_exits(self):
         self.with_build_slot_wrappers()
         pids = self.events.parent / "hung.pids"
+        self.addCleanup(self.reap_pids, pids)
         check = self.start(FAKE_HANG_TEST=str(pids))
         deadline = time.monotonic() + 30
         while not (pids.exists() and pids.read_text()):
             self.assertLess(time.monotonic(), deadline, "the test run never started")
             time.sleep(0.05)
         slot = self.build_slots / "slot-1.lock"
-
-        def held():
-            with slot.open("a") as stream:
-                try:
-                    fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    return False
-                except BlockingIOError:
-                    return True
         # While its Simulator tests run, it holds the slot, and the holder that
         # the slot's record names is one of its own processes.
-        self.assertTrue(held())
+        self.assertTrue(self.build_slot_held())
         parent = subprocess.run(["ps", "-o", "ppid=", "-p", slot.read_text()], capture_output=True, text=True,
                                 timeout=HANG_SECONDS)
         self.assertEqual(parent.stdout.strip(), str(check.pid))
         check.send_signal(signal.SIGTERM)
         check.communicate(timeout=HANG_SECONDS)
         # The holder ends with the check, and the slot is free.
+        self.assert_stopped(pids)
         self.assert_stopped(slot)
-        self.assertFalse(held())
+        self.assertFalse(self.build_slot_held())
 
     def test_requires_xcode_27_and_an_ios_27_runtime(self):
         result = self.check(FAKE_XCODE_VERSION="Xcode 26.4\nBuild version 17E192")
