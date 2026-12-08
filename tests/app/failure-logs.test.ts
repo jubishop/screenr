@@ -1,3 +1,7 @@
+// Next's server loads this before anything else, so its render storage, which
+// the React server error handler below reports through, is a real
+// AsyncLocalStorage rather than a stand-in that throws.
+import "next/dist/server/node-environment-baseline";
 import { test, afterEach, mock, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { format, stripVTControlCharacters } from "node:util";
