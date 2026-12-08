@@ -221,9 +221,8 @@ restarts `screenr-web`, so both take effect together.
 **Minimum build:** production has required build 7 since 2026-12-08
 ([issue #707](https://github.com/jubishop/screenr/issues/707)). Build 7
 (`1.0.1 (7)`) is the first that shows the
-[terms agreement](#terms-agreement) (`termsBuild` in
-`src/server/api-route.ts`), so every iPhone member agrees to the terms and
-confirms they're 18 or older
+[terms agreement](#terms-agreement), so every iPhone member agrees to the
+terms and confirms they're 18 or older
 ([issue #558](https://github.com/jubishop/screenr/issues/558)). It replaced
 build 5, required since 2026-11-09
 ([issue #554](https://github.com/jubishop/screenr/issues/554)). Build 5 is
