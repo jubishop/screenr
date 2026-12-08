@@ -9,7 +9,7 @@ import Testing
 // selecting reads one and opens its item, Mark all as read stops at the
 // shown page's boundary, and friend requests are answered in place.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.hang))
 struct NotificationsModelTests {
   private let entry = "e22cb5a7-a2dd-4582-8f62-db3e31f2761b"
 
@@ -230,7 +230,8 @@ struct NotificationsModelTests {
     api.hanging = "read-notification"
 
     let selecting = Task { await model.select(row) }
-    await api.waitForRequests(2)
+    defer { selecting.cancel() }
+    try await api.waitForRequests(2)
     #expect(model.activity == .sending)
     #expect(!model.canMarkAllRead)
     await model.markAllRead()
@@ -240,6 +241,15 @@ struct NotificationsModelTests {
     #expect(api.sent == [.get("notifications"), .post("read-notification", ["id": "18"])])
     selecting.cancel()
     await selecting.value
+  }
+
+  @Test func waitForRequestsThrowsWhenCancelled() async throws {
+    let api = try NotificationsAPI()
+    let waiting = Task { try await api.waitForRequests(1) }
+    await Task.yield()
+    waiting.cancel()
+
+    await #expect(throws: CancellationError.self) { try await waiting.value }
   }
 }
 
@@ -267,7 +277,8 @@ private final class NotificationsAPI: ScreenrAPI {
     var pages: [NotificationPage] = []
     var failures: [String: APIError] = [:]
     var hanging: String?
-    var watchers: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
+    var nextID = 0
+    var watchers: [(id: Int, count: Int, continuation: CheckedContinuation<Void, any Error>)] = []
   }
 
   private let client: ScreenrClient
@@ -332,15 +343,35 @@ private final class NotificationsAPI: ScreenrAPI {
     return try await client.send(request)
   }
 
-  // Waits until the API has received `count` requests.
-  func waitForRequests(_ count: Int) async {
-    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-      let waiting = state.withLock { state in
-        guard state.sent.count < count else { return false }
-        state.watchers.append((count, continuation))
-        return true
+  // Waits until the API has received `count` requests, throwing if the waiting
+  // task is cancelled.
+  func waitForRequests(_ count: Int) async throws {
+    let id = state.withLock { state in
+      state.nextID += 1
+      return state.nextID
+    }
+    try await withTaskCancellationHandler {
+      try await withCheckedThrowingContinuation {
+        (continuation: CheckedContinuation<Void, any Error>) in
+        let outcome: Result<Bool, any Error> = state.withLock { state in
+          if Task.isCancelled { return .failure(CancellationError()) }
+          if state.sent.count >= count { return .success(true) }
+          state.watchers.append((id, count, continuation))
+          return .success(false)
+        }
+        switch outcome {
+        case .success(true): continuation.resume()
+        case .success(false): break
+        case .failure(let error): continuation.resume(throwing: error)
+        }
       }
-      if !waiting { continuation.resume() }
+    } onCancel: {
+      let watcher = state.withLock { state in
+        let watcher = state.watchers.first { $0.id == id }
+        state.watchers.removeAll { $0.id == id }
+        return watcher
+      }
+      watcher?.continuation.resume(throwing: CancellationError())
     }
   }
 

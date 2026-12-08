@@ -6,7 +6,7 @@ import Testing
 // Siri's and the Shortcuts app's actions against the fixture API, whose
 // request log shows what each one read and wrote.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.hang))
 struct ShortcutActionsTests {
   // The actions, the request log, and what reached Spotlight.
   private struct Harness {

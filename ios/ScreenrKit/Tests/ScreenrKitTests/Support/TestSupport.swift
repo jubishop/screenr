@@ -48,12 +48,13 @@ enum TestFixtures {
 // Holds a reply until the test releases it, as a slow server would. The reply
 // comes even if its request was cancelled meanwhile, like one already on its
 // way. Cancelling a test that waits for the request, as its time limit does,
-// ends the wait.
+// ends the wait with CancellationError, so the test stops there.
 final class Hold: Sendable {
   private struct State {
     var arrived = false
     var released = false
-    var arrivals: [CheckedContinuation<Void, Never>] = []
+    var nextID = 0
+    var arrivals: [(id: Int, continuation: CheckedContinuation<Void, any Error>)] = []
     var releases: [CheckedContinuation<Void, Never>] = []
   }
 
@@ -64,7 +65,7 @@ final class Hold: Sendable {
     let arrivals = state.withLock { state in
       state.arrived = true
       defer { state.arrivals = [] }
-      return state.arrivals
+      return state.arrivals.map(\.continuation)
     }
     for arrival in arrivals { arrival.resume() }
     await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
@@ -76,23 +77,34 @@ final class Hold: Sendable {
     }
   }
 
-  // Waits until the request arrives.
-  func arrival() async {
-    await withTaskCancellationHandler {
-      await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-        let waiting = state.withLock { state in
-          guard !Task.isCancelled, !state.arrived else { return false }
-          state.arrivals.append(continuation)
-          return true
+  // Waits until the request arrives, throwing if the waiting task is cancelled.
+  func arrival() async throws {
+    let id = state.withLock { state in
+      state.nextID += 1
+      return state.nextID
+    }
+    try await withTaskCancellationHandler {
+      try await withCheckedThrowingContinuation {
+        (continuation: CheckedContinuation<Void, any Error>) in
+        let outcome: Result<Bool, any Error> = state.withLock { state in
+          if Task.isCancelled { return .failure(CancellationError()) }
+          if state.arrived { return .success(true) }
+          state.arrivals.append((id, continuation))
+          return .success(false)
         }
-        if !waiting { continuation.resume() }
+        switch outcome {
+        case .success(true): continuation.resume()
+        case .success(false): break
+        case .failure(let error): continuation.resume(throwing: error)
+        }
       }
     } onCancel: {
-      let arrivals = state.withLock { state in
-        defer { state.arrivals = [] }
-        return state.arrivals
+      let arrival = state.withLock { state in
+        let arrival = state.arrivals.first { $0.id == id }
+        state.arrivals.removeAll { $0.id == id }
+        return arrival
       }
-      for arrival in arrivals { arrival.resume() }
+      arrival?.continuation.resume(throwing: CancellationError())
     }
   }
 

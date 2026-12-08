@@ -50,7 +50,7 @@ struct ConversationStarterTests {
 
   // A draft the member changed while it posted keeps the newer text, so the
   // composer stays open.
-  @Test func staysOpenWhenTheDraftChangesWhilePosting() async {
+  @Test func staysOpenWhenTheDraftChangesWhilePosting() async throws {
     let api = GatedAPI(RecordingAPI(["discussion-post": .success(["id": "post"])]))
     defer { api.open() }
     let starter = ConversationStarter(subject: .post, api: api) {}
@@ -58,7 +58,7 @@ struct ConversationStarterTests {
     await starter.open()
     starter.setBody("Movie night?")
     let posting = Task { await starter.post() }
-    await api.waitForRequests(1)
+    try await api.waitForRequests(1)
     starter.setBody("Movie night on Friday?")
     api.open()
     await posting.value

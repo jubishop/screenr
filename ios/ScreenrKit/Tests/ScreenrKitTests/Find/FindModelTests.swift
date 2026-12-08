@@ -6,7 +6,7 @@ import Testing
 // Find a title's search: typing searches once the member pauses, the Search
 // key searches at once, and only the newest search shows.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.hang))
 struct FindSearchTests {
   let results: Data
   let titles: [ViewingTitle]
@@ -28,7 +28,7 @@ struct FindSearchTests {
     let model = FindModel(api: api, clock: clock)
 
     model.edit("night")
-    await clock.waitForSleep(until: FindTiming.typingPause)
+    try await clock.waitForSleep(until: FindTiming.typingPause)
     #expect(api.sent.isEmpty)
     #expect(model.search == .none)
 
@@ -48,7 +48,7 @@ struct FindSearchTests {
     model.edit("ni")
     clock.advance(by: .milliseconds(200))
     model.edit("nig")
-    await clock.waitForSleep(until: .milliseconds(550))
+    try await clock.waitForSleep(until: .milliseconds(550))
     clock.advance(by: .milliseconds(200))
     #expect(api.sent.isEmpty)
 
@@ -122,7 +122,7 @@ struct FindSearchTests {
     await settle(model)
 
     model.edit("n")
-    await clock.waitForSleep(until: FindTiming.typingPause)
+    try await clock.waitForSleep(until: FindTiming.typingPause)
     clock.advance(by: FindTiming.typingPause)
     await settle(model)
 
@@ -147,12 +147,13 @@ struct FindSearchTests {
 
   @Test func aLateResponseNeverReplacesANewerSearch() async throws {
     let gate = Gate()
+    defer { gate.open() }
     let api = FindAPI(["night": .late(results, gate), "harbor": .body(Data("[]".utf8))])
     let model = FindModel(api: api, clock: TestClock())
     model.edit("night")
     model.submit()
     let stale = try #require(model.searchTask)
-    await api.waitForRequests(1)
+    try await api.waitForRequests(1)
 
     model.edit("harbor")
     model.submit()
@@ -199,7 +200,7 @@ struct FindSearchTests {
     let model = FindModel(api: api, clock: clock)
     model.edit("night")
     model.submit()
-    await clock.waitForSleep(until: FindTiming.deadline)
+    try await clock.waitForSleep(until: FindTiming.deadline)
 
     clock.advance(by: FindTiming.deadline)
     await settle(model)
@@ -264,7 +265,7 @@ struct FindSearchTests {
 
 // Friends recommend's one-tap Want to watch.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.hang))
 struct FindWantToWatchTests {
   private let saved = Data(#"{"id":"00000000-0000-4000-8000-000000000001"}"#.utf8)
 
@@ -326,7 +327,8 @@ struct FindWantToWatchTests {
     let model = FindModel(api: api, clock: TestClock())
 
     let first = Task { await model.toggleWantToWatch(title) {} }
-    await api.waitForRequests(1)
+    defer { first.cancel() }
+    try await api.waitForRequests(1)
     #expect(model.saving == .saving("movie:105"))
     await model.toggleWantToWatch(title) {}
 

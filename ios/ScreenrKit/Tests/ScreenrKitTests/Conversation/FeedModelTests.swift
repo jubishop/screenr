@@ -115,7 +115,7 @@ struct FeedModelTests {
     feed.open(target)
     feed.setBody("First thought", for: target)
     let posting = Task { await feed.post(target, in: entry) }
-    await api.waitForRequests(1)
+    try await api.waitForRequests(1)
     feed.setBody("First thought, and a second", for: target)
     api.open()
     await posting.value
@@ -148,7 +148,7 @@ struct FeedModelTests {
     feed.open(toBen)
     feed.setBody("Agreed.", for: toBen)
     let posting = Task { await feed.post(toBen, in: entry) }
-    await api.waitForRequests(1)
+    try await api.waitForRequests(1)
     feed.open(toCam)
     api.open()
     await posting.value

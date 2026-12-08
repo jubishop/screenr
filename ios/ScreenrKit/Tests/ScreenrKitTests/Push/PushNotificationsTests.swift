@@ -9,7 +9,7 @@ import UserNotifications
 // keeping the app icon's badge on the unread count, and opening a tapped
 // notification's item.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.hang))
 struct PushNotificationsTests {
   private let target = PushTarget(
     environment: .sandbox,
@@ -132,8 +132,9 @@ struct PushNotificationsTests {
 
   // A registration that finishes after the session ended went with that
   // session, so the next member's return registers the device again.
-  @Test func aRegistrationThatFinishesAfterTheSessionEndedDoesNotCountForTheNext() async {
+  @Test func aRegistrationThatFinishesAfterTheSessionEndedDoesNotCountForTheNext() async throws {
     let api = GatedAPI(RecordingAPI(["push-device": .success(["ok": true])]), holding: [1])
+    defer { api.open() }
     let system = RecordingPushSystem(.allowed)
     let shell = ShellModel(api: api, clock: TestClock())
     let push = PushNotifications(
@@ -145,7 +146,7 @@ struct PushNotificationsTests {
     )
     await push.memberReady()
     let registering = Task { await push.received(token: token) }
-    await api.waitForRequests(1)
+    try await api.waitForRequests(1)
 
     shell.sessionEnded(.signedOut)
     push.sessionEnded()

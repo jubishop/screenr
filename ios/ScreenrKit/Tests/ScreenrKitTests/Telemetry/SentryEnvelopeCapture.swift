@@ -92,7 +92,7 @@ final class SentryEnvelopeCapture: Sendable {
 
   // Sentry sends from background queues, and on a busy machine a flush can return before an
   // envelope goes out. This flushes, then waits for each envelope to arrive until done accepts
-  // the items so far, for at most a minute.
+  // the items so far, giving up only once TestWaits.hang shows a hang.
   func items(until done: @escaping @Sendable ([Item]) throws -> Bool) async throws -> [Item] {
     try await withThrowingTaskGroup(of: [Item].self) { group in
       group.addTask {
@@ -105,7 +105,7 @@ final class SentryEnvelopeCapture: Sendable {
         return found
       }
       group.addTask {
-        try await Task.sleep(for: .seconds(60))
+        try await Task.sleep(for: TestWaits.hang)
         throw Timeout()
       }
       defer { group.cancelAll() }

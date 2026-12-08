@@ -59,7 +59,7 @@ struct SignOutTests {
     )
     _ = try await test.client.send(.screen(path: "/"))
     let read = Task { try await test.client.send(.screen(path: "/")) }
-    await hold.arrival()
+    try await hold.arrival()
 
     _ = try await test.client.send(.signOut)
     hold.release()
@@ -108,11 +108,11 @@ struct SignOutTests {
     await shell.checkAccount()
     let screen = try #require(shell.screenModel(for: .account))
     screen.appeared(appActive: true)
-    await hold.arrival()
+    try await hold.arrival()
 
     await SignOutModel(api: test.client).signOut()
     hold.release()
-    await clock.waitForSleep(until: .seconds(3))
+    try await clock.waitForSleep(until: .seconds(3))
     await push.badgeUpdate?.value
 
     #expect(test.session.phase == .signedOut)

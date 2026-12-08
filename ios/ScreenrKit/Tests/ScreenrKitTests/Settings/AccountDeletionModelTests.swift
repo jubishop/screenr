@@ -6,7 +6,7 @@ import Testing
 // Deleting the account from Settings: confirming it's the member with a new
 // sign-in, then deleting, against canned replies and the fixture API.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.hang))
 struct AccountDeletionModelTests {
   static let alice = MemberConfirmation(
     userId: "user-alice",
@@ -335,10 +335,11 @@ struct AccountDeletionModelTests {
       ]),
       holding: [3]
     )
+    defer { api.open() }
     let deletion = AccountDeletionModel(api: api, member: Self.alice, providers: providers())
     await confirm(deletion)
     let deleting = Task { await deletion.delete() }
-    await api.waitForRequests(3)
+    try await api.waitForRequests(3)
 
     await deletion.signIn.checkCode()
     #expect(

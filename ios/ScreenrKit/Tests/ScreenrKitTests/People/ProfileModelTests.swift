@@ -6,7 +6,7 @@ import Testing
 // A profile's relationship actions, as on the web: the visible action, More
 // actions with their confirmations, and Block, which leaves for Friends.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.hang))
 struct ProfileModelTests {
   private func profile(_ fixture: String) throws -> (Profile, String) {
     let screen = try screen(fixture)
@@ -244,14 +244,17 @@ struct ProfileModelTests {
     ])
     let reads = AsyncStream<Void>.makeStream()
     let release = AsyncStream<Void>.makeStream()
+    defer { release.continuation.finish() }
     let model = ProfileModel(shell: ShellModel(api: api)) {
       reads.continuation.yield()
       for await _ in release.stream { break }
     }
 
     let saving = Task { await model.setActivityNotifications(false, for: ben) }
+    defer { saving.cancel() }
     var started = reads.stream.makeAsyncIterator()
-    _ = await started.next()
+    // The read stream ends early only once the test is cancelled.
+    guard await started.next() != nil else { throw CancellationError() }
     #expect(model.activityNotifications(friend, .friend) == false)
     #expect(model.notice == "You won’t be notified about Ben Ortiz’s activity.")
     await model.setActivityNotifications(true, for: ben)

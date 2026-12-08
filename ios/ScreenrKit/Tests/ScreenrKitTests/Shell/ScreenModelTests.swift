@@ -9,7 +9,7 @@ import Testing
 // web's open pages do while visible. A wait the clock never reaches fails the
 // test at its time limit instead of hanging.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.hang))
 struct ScreenModelTests {
   let feed: Screen
   let emptyFeed: Screen
@@ -28,14 +28,14 @@ struct ScreenModelTests {
     #expect(model.phase == .loading)
 
     model.appeared(appActive: true)
-    await clock.waitForSleep(until: .seconds(3))
+    try await clock.waitForSleep(until: .seconds(3))
     #expect(api.reads == ["/"])
     #expect(model.phase == .loaded(feed))
 
     clock.advance(by: .seconds(3))
-    await clock.waitForSleep(until: .seconds(6))
+    try await clock.waitForSleep(until: .seconds(6))
     clock.advance(by: .seconds(3))
-    await clock.waitForSleep(until: .seconds(9))
+    try await clock.waitForSleep(until: .seconds(9))
 
     #expect(api.reads == ["/", "/", "/"])
     #expect(model.phase == .loaded(emptyFeed))
@@ -53,11 +53,11 @@ struct ScreenModelTests {
     let since = "/?since=2026-10-13T12%3A00%3A00.000Z"
 
     model.appeared(appActive: true)
-    await clock.waitForSleep(until: .seconds(3))
+    try await clock.waitForSleep(until: .seconds(3))
     #expect(api.reads == ["/?before=now"])
     #expect(model.path == since)
     clock.advance(by: .seconds(3))
-    await clock.waitForSleep(until: .seconds(6))
+    try await clock.waitForSleep(until: .seconds(6))
     #expect(api.reads == ["/?before=now", since])
 
     await model.showOlder()
@@ -65,7 +65,7 @@ struct ScreenModelTests {
     #expect(model.screen == older)
     #expect(model.path == since)
     clock.advance(by: .seconds(3))
-    await clock.waitForSleep(until: .seconds(9))
+    try await clock.waitForSleep(until: .seconds(9))
     #expect(api.reads.count == 4)
     #expect(api.reads.last == since)
     #expect(model.screen == older)
@@ -79,9 +79,9 @@ struct ScreenModelTests {
     let model = ScreenModel(path: "/", paged: true, api: api, clock: clock)
 
     model.appeared(appActive: true)
-    await clock.waitForSleep(until: .seconds(3))
+    try await clock.waitForSleep(until: .seconds(3))
     clock.advance(by: .seconds(3))
-    await clock.waitForSleep(until: .seconds(6))
+    try await clock.waitForSleep(until: .seconds(6))
     await model.showOlder()
 
     #expect(api.reads == ["/?before=now", "/?before=now"])
@@ -92,9 +92,9 @@ struct ScreenModelTests {
     let clock = TestClock()
     let model = ScreenModel(path: "/", api: api, clock: clock)
     model.appeared(appActive: true)
-    await clock.waitForSleep(until: .seconds(3))
+    try await clock.waitForSleep(until: .seconds(3))
     clock.advance(by: .seconds(3))
-    await clock.waitForSleep(until: .seconds(6))
+    try await clock.waitForSleep(until: .seconds(6))
     let polling = try #require(model.pollTask)
 
     model.appActivityChanged(false)
@@ -106,10 +106,10 @@ struct ScreenModelTests {
     #expect(api.reads.count == 2)
 
     model.appActivityChanged(true)
-    await clock.waitForSleep(until: .seconds(36))
+    try await clock.waitForSleep(until: .seconds(36))
     #expect(api.reads.count == 3)
     clock.advance(by: .seconds(3))
-    await clock.waitForSleep(until: .seconds(39))
+    try await clock.waitForSleep(until: .seconds(39))
     #expect(api.reads.count == 4)
   }
 
@@ -121,7 +121,7 @@ struct ScreenModelTests {
     model.appeared(appActive: false)
     #expect(model.pollTask == nil)
     model.appActivityChanged(true)
-    await clock.waitForSleep(until: .seconds(3))
+    try await clock.waitForSleep(until: .seconds(3))
 
     #expect(api.reads == ["/"])
   }
@@ -131,7 +131,7 @@ struct ScreenModelTests {
     let clock = TestClock()
     let model = ScreenModel(path: "/", api: api, clock: clock)
     model.appeared(appActive: true)
-    await clock.waitForSleep(until: .seconds(3))
+    try await clock.waitForSleep(until: .seconds(3))
     let polling = try #require(model.pollTask)
 
     model.disappeared()
@@ -142,7 +142,7 @@ struct ScreenModelTests {
     #expect(model.phase == .loaded(feed))
 
     model.appeared(appActive: true)
-    await clock.waitForSleep(until: .seconds(33))
+    try await clock.waitForSleep(until: .seconds(33))
     #expect(api.reads.count == 2)
   }
 
@@ -157,7 +157,7 @@ struct ScreenModelTests {
       loaded.append(screen)
     }
     model.appeared(appActive: true)
-    await api.waitForRequests(1)
+    try await api.waitForRequests(1)
     let polling = try #require(model.pollTask)
 
     model.disappeared()
@@ -173,10 +173,10 @@ struct ScreenModelTests {
     let clock = TestClock()
     let model = ScreenModel(path: "/", api: api, clock: clock)
     model.appeared(appActive: true)
-    await clock.waitForSleep(until: .seconds(3))
+    try await clock.waitForSleep(until: .seconds(3))
 
     clock.advance(by: .seconds(3))
-    await clock.waitForSleep(until: .seconds(6))
+    try await clock.waitForSleep(until: .seconds(6))
     guard case .failed(let error) = model.phase else {
       Issue.record("The failed refresh kept \(model.phase)")
       return
@@ -184,7 +184,7 @@ struct ScreenModelTests {
     #expect(error.kind == .offline)
 
     clock.advance(by: .seconds(3))
-    await clock.waitForSleep(until: .seconds(9))
+    try await clock.waitForSleep(until: .seconds(9))
     #expect(model.phase == .loaded(feed))
   }
 
@@ -193,7 +193,7 @@ struct ScreenModelTests {
     let clock = TestClock()
     let model = ScreenModel(path: "/", api: api, clock: clock)
     model.appeared(appActive: true)
-    await clock.waitForSleep(until: .seconds(3))
+    try await clock.waitForSleep(until: .seconds(3))
     let polling = try #require(model.pollTask)
 
     clock.advance(by: .seconds(3))
@@ -209,10 +209,10 @@ struct ScreenModelTests {
 
     await model.refresh()
     #expect(model.phase == .loaded(feed))
-    await clock.waitForSleep(until: .seconds(36))
+    try await clock.waitForSleep(until: .seconds(36))
     #expect(api.reads.count == 3)
     clock.advance(by: .seconds(3))
-    await clock.waitForSleep(until: .seconds(39))
+    try await clock.waitForSleep(until: .seconds(39))
     #expect(api.triggers == [.demand, .poll, .demand, .poll])
   }
 
@@ -221,12 +221,12 @@ struct ScreenModelTests {
     let clock = TestClock()
     let model = ScreenModel(path: "/", api: api, clock: clock)
     model.appeared(appActive: true)
-    await clock.waitForSleep(until: .seconds(3))
+    try await clock.waitForSleep(until: .seconds(3))
 
     clock.advance(by: .seconds(3))
-    await clock.waitForSleep(until: .seconds(13))
+    try await clock.waitForSleep(until: .seconds(13))
     clock.advance(by: .seconds(10))
-    await clock.waitForSleep(until: .seconds(16))
+    try await clock.waitForSleep(until: .seconds(16))
 
     guard case .failed(let error) = model.phase else {
       Issue.record("The stalled refresh kept \(model.phase)")
@@ -235,7 +235,7 @@ struct ScreenModelTests {
     #expect(error.kind == .timedOut)
     #expect(error.requestID == "request-2")
     clock.advance(by: .seconds(3))
-    await clock.waitForSleep(until: .seconds(19))
+    try await clock.waitForSleep(until: .seconds(19))
     #expect(model.phase == .loaded(feed))
   }
 
@@ -246,9 +246,9 @@ struct ScreenModelTests {
     let clock = TestClock()
     let model = ScreenModel(path: "/", api: api, clock: clock)
     model.appeared(appActive: true)
-    await clock.waitForSleep(until: .seconds(3))
+    try await clock.waitForSleep(until: .seconds(3))
     clock.advance(by: .seconds(3))
-    await api.waitForReads(2)
+    try await api.waitForReads(2)
 
     await model.refresh()
 
@@ -265,19 +265,20 @@ struct ScreenModelTests {
       RecordingAPI(sequences: ["screen": [feedReply, feedReply, emptyReply]]),
       holding: [2]
     )
+    defer { api.open() }
     let clock = TestClock()
     let model = ScreenModel(path: "/", api: api, clock: clock)
     model.appeared(appActive: true)
-    await clock.waitForSleep(until: .seconds(3))
+    try await clock.waitForSleep(until: .seconds(3))
     clock.advance(by: .seconds(3))
-    await api.waitForRequests(2)
+    try await api.waitForRequests(2)
 
     await model.refresh()
     #expect(model.phase == .loaded(emptyFeed))
 
     api.open()
     // The poll that waited for the replaced read sleeps again once it ends.
-    await clock.waitForSleep(until: .seconds(6))
+    try await clock.waitForSleep(until: .seconds(6))
     #expect(model.phase == .loaded(emptyFeed))
   }
 
@@ -288,9 +289,9 @@ struct ScreenModelTests {
     let clock = TestClock()
     let model = ScreenModel(path: "/", api: api, clock: clock)
     model.appeared(appActive: true)
-    await clock.waitForSleep(until: .seconds(3))
+    try await clock.waitForSleep(until: .seconds(3))
     clock.advance(by: .seconds(3))
-    await api.waitForReads(2)
+    try await api.waitForReads(2)
     let polling = try #require(model.pollTask)
 
     model.appActivityChanged(false)
@@ -304,7 +305,7 @@ struct ScreenModelTests {
     let clock = TestClock()
     let model = ScreenModel(path: "/", api: api, clock: clock)
     model.appeared(appActive: true)
-    await clock.waitForSleep(until: .seconds(3))
+    try await clock.waitForSleep(until: .seconds(3))
     let changes = Mutex(0)
     withObservationTracking {
       _ = model.phase
@@ -313,7 +314,7 @@ struct ScreenModelTests {
     }
 
     clock.advance(by: .seconds(3))
-    await clock.waitForSleep(until: .seconds(6))
+    try await clock.waitForSleep(until: .seconds(6))
 
     #expect(api.reads.count == 2)
     #expect(changes.withLock { $0 } == 0)
@@ -324,11 +325,11 @@ struct ScreenModelTests {
     let clock = TestClock()
     let model = ScreenModel(path: "/", api: api, clock: clock)
     model.appeared(appActive: true)
-    await clock.waitForSleep(until: .seconds(3))
+    try await clock.waitForSleep(until: .seconds(3))
 
     model.refreshIfLive()
-    await api.waitForReads(2)
-    await clock.waitForSleep(until: .seconds(3))
+    try await api.waitForReads(2)
+    try await clock.waitForSleep(until: .seconds(3))
 
     #expect(model.phase == .loaded(emptyFeed))
   }
@@ -341,12 +342,12 @@ struct ScreenModelTests {
     let clock = TestClock()
     let model = ScreenModel(path: "/", api: api, clock: clock)
     model.appeared(appActive: true)
-    await clock.waitForSleep(until: .seconds(3))
+    try await clock.waitForSleep(until: .seconds(3))
     clock.advance(by: .seconds(3))
-    await api.waitForReads(2)
+    try await api.waitForReads(2)
 
     model.refreshIfLive()
-    await clock.waitForSleep(until: .seconds(6))
+    try await clock.waitForSleep(until: .seconds(6))
 
     #expect(api.reads.count == 3)
     #expect(model.phase == .loaded(emptyFeed))
@@ -359,20 +360,20 @@ struct ScreenModelTests {
     let clock = TestClock()
     let model = ScreenModel(path: "/", api: api, clock: clock)
     model.appeared(appActive: true)
-    await clock.waitForSleep(until: .seconds(3))
+    try await clock.waitForSleep(until: .seconds(3))
     clock.advance(by: .seconds(3))
-    await clock.waitForSleep(until: .seconds(6))
+    try await clock.waitForSleep(until: .seconds(6))
 
     await model.refresh()
     model.refreshIfLive()
-    await api.waitForReads(4)
-    await clock.waitForSleep(until: .seconds(6))
+    try await api.waitForReads(4)
+    try await clock.waitForSleep(until: .seconds(6))
     model.appActivityChanged(false)
     model.appActivityChanged(true)
-    await api.waitForReads(5)
-    await clock.waitForSleep(until: .seconds(6))
+    try await api.waitForReads(5)
+    try await clock.waitForSleep(until: .seconds(6))
     clock.advance(by: .seconds(3))
-    await clock.waitForSleep(until: .seconds(9))
+    try await clock.waitForSleep(until: .seconds(9))
 
     #expect(api.triggers == [.demand, .poll, .demand, .demand, .demand, .poll])
     model.disappeared()
@@ -383,7 +384,7 @@ struct ScreenModelTests {
     let clock = TestClock()
     let model = ScreenModel(path: "/", api: api, clock: clock)
     model.appeared(appActive: true)
-    await clock.waitForSleep(until: .seconds(3))
+    try await clock.waitForSleep(until: .seconds(3))
     let polling = try #require(model.pollTask)
     model.disappeared()
     await finish(polling)
@@ -402,13 +403,13 @@ struct ScreenModelTests {
     let clock = TestClock()
     let model = ScreenModel(path: "/search", api: api, clock: clock)
     model.appeared(appActive: true)
-    await clock.waitForSleep(until: .seconds(3))
+    try await clock.waitForSleep(until: .seconds(3))
     clock.advance(by: .seconds(3))
-    await api.waitForReads(2)
+    try await api.waitForReads(2)
 
     model.change(path: "/search?type=tv")
     #expect(model.phase == .loaded(feed))
-    await clock.waitForSleep(until: .seconds(6))
+    try await clock.waitForSleep(until: .seconds(6))
 
     #expect(model.path == "/search?type=tv")
     #expect(api.reads == ["/search", "/search", "/search?type=tv"])
@@ -417,7 +418,7 @@ struct ScreenModelTests {
     // The same path again reads nothing new.
     model.change(path: "/search?type=tv")
     clock.advance(by: .seconds(3))
-    await clock.waitForSleep(until: .seconds(9))
+    try await clock.waitForSleep(until: .seconds(9))
     #expect(api.reads == ["/search", "/search", "/search?type=tv", "/search?type=tv"])
     #expect(api.triggers == [.demand, .poll, .demand, .poll])
     model.disappeared()
@@ -432,7 +433,7 @@ struct ScreenModelTests {
     model.change(path: "/search")
     #expect(api.reads.isEmpty)
     model.appeared(appActive: true)
-    await clock.waitForSleep(until: .seconds(3))
+    try await clock.waitForSleep(until: .seconds(3))
 
     #expect(api.reads == ["/search"])
     model.disappeared()
@@ -446,7 +447,7 @@ struct ScreenModelTests {
     #expect(model.screen == nil)
 
     model.appeared(appActive: true)
-    await clock.waitForSleep(until: .seconds(3))
+    try await clock.waitForSleep(until: .seconds(3))
 
     #expect(model.screen == redirect)
     #expect(model.redirectPath == "/titles/movie/101?item=0601645c-005d-450f-8b22-ae05a508119d")
@@ -467,9 +468,9 @@ struct ScreenModelTests {
     let model = LiveRead(.notifications(), api: client, clock: clock)
 
     model.appeared(appActive: true)
-    await clock.waitForSleep(until: .seconds(3))
+    try await clock.waitForSleep(until: .seconds(3))
     clock.advance(by: .seconds(3))
-    await clock.waitForSleep(until: .seconds(6))
+    try await clock.waitForSleep(until: .seconds(6))
 
     #expect(model.value?.items.isEmpty == false)
     #expect(
@@ -491,11 +492,11 @@ struct ScreenModelTests {
       changes.withLock { $0.append(change) }
     }
     model.appeared(appActive: true)
-    await clock.waitForSleep(until: .seconds(3))
+    try await clock.waitForSleep(until: .seconds(3))
     clock.advance(by: .seconds(3))
-    await clock.waitForSleep(until: .seconds(6))
+    try await clock.waitForSleep(until: .seconds(6))
     clock.advance(by: .seconds(3))
-    await clock.waitForSleep(until: .seconds(9))
+    try await clock.waitForSleep(until: .seconds(9))
 
     #expect(screens.withLock { $0 } == [feed, feed, emptyFeed])
     #expect(changes.withLock { $0 } == [.changed, .unchanged, .changed])

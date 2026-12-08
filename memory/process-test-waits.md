@@ -1,6 +1,6 @@
 ---
 name: process-test-waits
-description: Tests that start a process wait for its own ready line or exit, browser expects wait for a page's poll, and application tests wait for the database and their own work, with a bound only a hang reaches, and check production deadlines and fresh timestamps without timing them, because test-database setup, checkpoints, and load from parallel checks stalled them for many seconds.
+description: Tests that start a process wait for its own ready line or exit, browser expects wait for a page's poll, and application tests wait for the database and their own work, and the iPhone app's Swift tests set time limits, with a bound only a hang reaches, and check production deadlines and fresh timestamps without timing them, because test-database setup, checkpoints, and load from parallel checks stalled them for many seconds.
 type: reference
 ---
 
@@ -52,6 +52,16 @@ fetching it reproduced the failure. Stretching the poll past any test's
 length showed 23 more tests in 18 browser spec files that waited on it under
 the same bound.
 
+A Swift Testing time limit is a wait too. On 2026-12-03, at a load average
+near 570, ScreenrKit's tests that take milliseconds idle took a median of 77
+seconds, and 290 failed their suites' one-minute limits
+([#721](https://github.com/jubishop/screenr/issues/721)). The run then hung,
+since Swift Testing waits for a test its limit cancels to end: two tests'
+waits on a fake returned when cancelled, and each test then sent a request
+into a gate it would open only later. Stopping the test process for 62
+seconds reproduced the hang. Once those waits threw `CancellationError` and
+the limits were five minutes, all 821 tests passed with the same stop.
+
 **Evidence:** Dropping an empty database at 17:10 PST waited 6.0 seconds for
 a checkpoint that synced 73,941 files. Holding each harness start for 11
 seconds reproduced #427's failure, with its empty logs. Holding only the
@@ -90,6 +100,13 @@ when its deadline grows or its timestamp is left stale.
 - A nested test runner's per-test timeout is a wait too. Size it to end a
   hang, and check promptness by asserting that no test timed out, as
   `tests/app/browser-script-guard.test.ts` does.
+- In the iPhone app's Swift tests, pass `.hang` from
+  `ios/ScreenrKit/Tests/ScreenrKitTests/Support/TestWaits.swift` to every
+  `.timeLimit`, and `TestWaits.hang` to a `Task.sleep` that bounds a wait.
+  `tests/test_ios_test_waits.py` refuses any other. Have a test's wait on its
+  fake, such as `waitForRequests`, throw `CancellationError` once the test is
+  cancelled, so a test whose limit fires stops there, and open the fake's gate
+  or release its hold in a `defer`.
 - A browser `expect` is a wait too. `playwright.config.ts` sets its timeout
   to 60 seconds, which ends only a hang. The deletion test passes under it
   with its reader's reads held as above. Don't give an `expect` a shorter

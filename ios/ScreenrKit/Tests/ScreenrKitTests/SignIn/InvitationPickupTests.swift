@@ -7,7 +7,7 @@ import Testing
 // Picking up the invitation an invitation link saved in Safari before the app
 // was installed.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.hang))
 struct InvitationPickupTests {
   static let token = "8FdwRYhlFy9tcqxOibjISU88FZTgsFeusFjHMbgJ1As"
   static let server = "https://screenr.club"

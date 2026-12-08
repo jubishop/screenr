@@ -8,7 +8,7 @@ import Testing
 // finds no mark in UserDefaults and no earlier log, and signs out the session
 // the last install left.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.hang))
 struct InstallLaunchTests {
   private let defaults = InMemoryDefaults()
   private let directory = TemporaryDirectory()

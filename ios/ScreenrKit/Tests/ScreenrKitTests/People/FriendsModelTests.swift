@@ -5,7 +5,7 @@ import Testing
 
 // The Friends page, as the web's People page sorts it and sends its actions.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.hang))
 struct FriendsModelTests {
   private func people(_ fixture: String = "screen/people/default") throws -> (PeopleScreen, String)
   {

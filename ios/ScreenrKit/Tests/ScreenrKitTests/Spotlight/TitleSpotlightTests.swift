@@ -8,7 +8,7 @@ import Testing
 // Spotlight on the device holds the titles the member's screens show they
 // interacted with, and forgets them all when the session ends.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.hang))
 struct TitleSpotlightTests {
   private static let nightCrossing = TitleSummary(
     id: "movie:101",

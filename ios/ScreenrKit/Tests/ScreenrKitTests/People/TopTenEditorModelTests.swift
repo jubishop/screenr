@@ -9,7 +9,7 @@ import Testing
 // before the change with the reason. Alice's list is Night Crossing, Paper
 // Lanterns, and Harbor Lights.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.hang))
 struct TopTenEditorModelTests {
   private static func aliceTopTen() throws -> [TopTenEntry] {
     guard case .profile(let page) = try screen("screen/profile/own").content else {
@@ -181,11 +181,12 @@ struct TopTenEditorModelTests {
 
   @Test func savesOneChangeAtATime() async throws {
     let api = GatedAPI(RecordingAPI(["top-ten": .success(["ok": true])]))
+    defer { api.open() }
     let entries = try Self.aliceTopTen()
     let model = TopTenEditorModel(entries: entries, api: api) {}
 
     let save = try #require(model.drop(Self.harborFirst))
-    await api.waitForRequests(1)
+    try await api.waitForRequests(1)
     #expect(model.remove(entries[0]) == nil)
     #expect(model.move(entries[0], toRank: 3) == nil)
     api.open()
@@ -226,9 +227,10 @@ struct TopTenEditorModelTests {
 
     for reply in [RecordingAPI.Reply.success(["ok": true]), .failure(.rejected(status: 400))] {
       let api = GatedAPI(RecordingAPI(["top-ten": reply]))
+      defer { api.open() }
       let model = TopTenEditorModel(entries: entries, api: api) {}
       let save = try #require(model.remove(entries[1]))
-      await api.waitForRequests(1)
+      try await api.waitForRequests(1)
       model.reconcile(with: elsewhere)
       #expect(Self.listed(model.entries) == ["#1 Night Crossing", "#2 Harbor Lights"])
       api.open()

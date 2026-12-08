@@ -7,7 +7,7 @@ import Testing
 // The notification extension's alert for one push: it reads the notification
 // and its sender's photo, and delivers once, keeping the generic alert when
 // the notification is hidden, the read fails, or iOS's time runs out first.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.hang))
 struct PushContentLoaderTests {
   private let photo = Data("jpeg".utf8)
 
@@ -105,7 +105,7 @@ struct PushContentLoaderTests {
     #expect(deliveries.alerts == [.generic(.failed)])
   }
 
-  @Test func timeRunningOutDuringTheReadKeepsTheGenericAlert() async {
+  @Test func timeRunningOutDuringTheReadKeepsTheGenericAlert() async throws {
     let api = ScriptedAPI([.hang])
     let deliveries = Deliveries()
     let loader = PushContentLoader(deliver: deliveries.record)
@@ -116,7 +116,8 @@ struct PushContentLoaderTests {
         avatars: PhotoRequests(answer: .success(photo)).avatars
       )
     }
-    await api.waitForReads(1)
+    defer { load.cancel() }
+    try await api.waitForReads(1)
 
     loader.timeWillExpire()
     #expect(deliveries.alerts == [.generic(.timedOut)])
@@ -132,13 +133,15 @@ struct PushContentLoaderTests {
   // photo nor delivers a second alert.
   @Test func aReadThatFinishesAfterTimeRanOutDeliversNothingMore() async throws {
     let api = GatedAPI(RecordingAPI(["notification": try .fixture("actions/notification/comment")]))
+    defer { api.open() }
     let photos = PhotoRequests(answer: .success(photo))
     let deliveries = Deliveries()
     let loader = PushContentLoader(deliver: deliveries.record)
     let load = Task {
       await loader.load(PushTap(notificationID: "19"), api: api, avatars: photos.avatars)
     }
-    await api.waitForRequests(1)
+    defer { load.cancel() }
+    try await api.waitForRequests(1)
 
     loader.timeWillExpire()
     api.open()
@@ -156,7 +159,8 @@ struct PushContentLoaderTests {
     let load = Task {
       await loader.load(PushTap(notificationID: "19"), api: api, avatars: photos.avatars)
     }
-    await photos.waitForRequest()
+    defer { load.cancel() }
+    try await photos.waitForRequest()
 
     loader.timeWillExpire()
     let content = PushContent(try pushNotification("comment"))
@@ -200,7 +204,7 @@ final class PhotoRequests: Sendable {
   private struct State {
     var requested: [String] = []
     var nextID = 0
-    var watchers: [(id: Int, continuation: CheckedContinuation<Void, Never>)] = []
+    var watchers: [(id: Int, continuation: CheckedContinuation<Void, any Error>)] = []
   }
 
   private let answer: Result<Data, URLError>?
@@ -231,20 +235,27 @@ final class PhotoRequests: Sendable {
     }
   }
 
-  // Waits until a photo has been asked for.
-  func waitForRequest() async {
+  // Waits until a photo has been asked for, throwing if the waiting task is
+  // cancelled.
+  func waitForRequest() async throws {
     let id = state.withLock { state in
       state.nextID += 1
       return state.nextID
     }
-    await withTaskCancellationHandler {
-      await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-        let waiting = state.withLock { state in
-          guard !Task.isCancelled, state.requested.isEmpty else { return false }
+    try await withTaskCancellationHandler {
+      try await withCheckedThrowingContinuation {
+        (continuation: CheckedContinuation<Void, any Error>) in
+        let outcome: Result<Bool, any Error> = state.withLock { state in
+          if Task.isCancelled { return .failure(CancellationError()) }
+          if !state.requested.isEmpty { return .success(true) }
           state.watchers.append((id, continuation))
-          return true
+          return .success(false)
         }
-        if !waiting { continuation.resume() }
+        switch outcome {
+        case .success(true): continuation.resume()
+        case .success(false): break
+        case .failure(let error): continuation.resume(throwing: error)
+        }
       }
     } onCancel: {
       let watcher = state.withLock { state in
@@ -252,7 +263,7 @@ final class PhotoRequests: Sendable {
         state.watchers.removeAll { $0.id == id }
         return watcher
       }
-      watcher?.continuation.resume()
+      watcher?.continuation.resume(throwing: CancellationError())
     }
   }
 }

@@ -60,10 +60,11 @@ struct ExtensionServicesTests {
     let builder = ServicesBuilder()
     let kept = ExtensionServices { try builder.services(arguments: $0) }
     let hold = Hold()
+    defer { hold.release() }
     let reading = Task {
       try await kept.run(arguments: ["ScreenrNotificationService"]) { _ in await hold.hold() }
     }
-    await hold.arrival()
+    try await hold.arrival()
 
     try builder.keychain.write("next-token")
     _ = try await session(kept)

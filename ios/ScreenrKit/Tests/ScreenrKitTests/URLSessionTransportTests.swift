@@ -7,7 +7,7 @@ import Testing
 // The network transport asks iOS to keep the app running while a write is in
 // flight, so leaving the app does not cut it off after the server applied it.
 // Reads repeat when the app returns, so they ask for nothing.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.hang))
 struct URLSessionTransportTests {
   private let host = "\(UUID().uuidString.lowercased()).invalid"
 

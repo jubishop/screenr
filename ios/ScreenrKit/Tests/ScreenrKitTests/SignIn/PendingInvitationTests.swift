@@ -6,7 +6,7 @@ import Testing
 // The invitation link a new member opened, which the app keeps and checks
 // until setup succeeds.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.hang))
 struct PendingInvitationTests {
   private static let token = "8FdwRYhlFy9tcqxOibjISU88FZTgsFeusFjHMbgJ1As"
 
@@ -96,11 +96,12 @@ struct PendingInvitationTests {
   // leaves the new link waiting for its own check.
   @Test func anAnswerForAReplacedLinkLeavesTheNewLink() async throws {
     let api = GatedAPI(RecordingAPI(["invitation": .success(["available": false])]))
+    defer { api.open() }
     let storage = InMemoryKeychain()
     let invitation = PendingInvitation(storage: storage)
     invitation.open("earlier-link")
     let checking = Task { await invitation.check(using: api) }
-    await api.waitForRequests(1)
+    try await api.waitForRequests(1)
 
     invitation.open(Self.token)
     api.open()

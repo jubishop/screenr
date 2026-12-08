@@ -7,7 +7,7 @@ import Testing
 // web: what each place offers to report, the form's reason and note, the
 // report it sends, and the offer to block the author once the form closes.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.hang))
 struct ReportModelTests {
   private let alice = "user-alice"
   private let alicePost = "872a205a-bab2-48f8-8c27-b737397eb469"
@@ -263,14 +263,15 @@ struct ReportModelTests {
 
   // While the report sends, the form can neither send again nor close.
   @Test func sendsOnce() async throws {
-    let api = GatedAPI(RecordingAPI(["report": .success(["ok": true])]))
+    let api = GatedAPI(RecordingAPI(["report": .success(["ok": true])]), holding: [1])
+    defer { api.open() }
     let model = ReportModel(api: api) {}
     let subject = try replyToBen()
     model.open(subject)
     model.choose(.spam)
 
     let sending = Task { await model.send() }
-    await api.waitForRequests(1)
+    try await api.waitForRequests(1)
     #expect(model.phase == .sending)
     #expect(!model.canSend)
     await model.send()

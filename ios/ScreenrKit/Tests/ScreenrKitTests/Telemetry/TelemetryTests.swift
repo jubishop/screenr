@@ -331,7 +331,7 @@ struct TelemetryTests {
   // An open screen polls every three seconds, and an unchanged one gets a 304 each time. Once its
   // first read is recorded, a minute of polls adds no line to the log file and nothing to Sentry.
   @MainActor
-  @Test(.timeLimit(.minutes(2)))
+  @Test(.timeLimit(.hang))
   func recordsAnUnchangedScreenOnlyOnItsFirstRead() async throws {
     defer { capture.close() }
     let directory = TemporaryDirectory()
@@ -351,14 +351,14 @@ struct TelemetryTests {
     let clock = TestClock()
     let model = ScreenModel(path: "/", api: client, clock: clock)
     model.appeared(appActive: true)
-    await clock.waitForSleep(until: .seconds(3))
+    try await clock.waitForSleep(until: .seconds(3))
     #expect(try await capture.items(ofType: "transaction", count: 1).count == 1)
     await file.flush()
     let firstReadLines = try Self.lineCount(of: file)
 
     for poll in 1...20 {
       clock.advance(by: .seconds(3))
-      await clock.waitForSleep(until: .seconds(3 * (poll + 1)))
+      try await clock.waitForSleep(until: .seconds(3 * (poll + 1)))
     }
     model.disappeared()
     telemetry.capture(Failure.noResults(query: "dune"), requestID: "after-polling")

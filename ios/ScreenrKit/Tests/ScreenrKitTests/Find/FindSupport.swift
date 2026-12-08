@@ -25,7 +25,7 @@ final class FindAPI: ScreenrAPI {
   private struct State {
     var sent: [Sent] = []
     var nextID = 0
-    var watchers: [(id: Int, count: Int, continuation: CheckedContinuation<Void, Never>)] = []
+    var watchers: [(id: Int, count: Int, continuation: CheckedContinuation<Void, any Error>)] = []
   }
 
   private let replies: [String: Reply]
@@ -75,20 +75,27 @@ final class FindAPI: ScreenrAPI {
     }
   }
 
-  // Waits until the API has received `count` requests.
-  func waitForRequests(_ count: Int) async {
+  // Waits until the API has received `count` requests, throwing if the waiting
+  // task is cancelled.
+  func waitForRequests(_ count: Int) async throws {
     let id = state.withLock { state in
       state.nextID += 1
       return state.nextID
     }
-    await withTaskCancellationHandler {
-      await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-        let waiting = state.withLock { state in
-          guard !Task.isCancelled, state.sent.count < count else { return false }
+    try await withTaskCancellationHandler {
+      try await withCheckedThrowingContinuation {
+        (continuation: CheckedContinuation<Void, any Error>) in
+        let outcome: Result<Bool, any Error> = state.withLock { state in
+          if Task.isCancelled { return .failure(CancellationError()) }
+          if state.sent.count >= count { return .success(true) }
           state.watchers.append((id, count, continuation))
-          return true
+          return .success(false)
         }
-        if !waiting { continuation.resume() }
+        switch outcome {
+        case .success(true): continuation.resume()
+        case .success(false): break
+        case .failure(let error): continuation.resume(throwing: error)
+        }
       }
     } onCancel: {
       let watcher = state.withLock { state in
@@ -96,7 +103,7 @@ final class FindAPI: ScreenrAPI {
         state.watchers.removeAll { $0.id == id }
         return watcher
       }
-      watcher?.continuation.resume()
+      watcher?.continuation.resume(throwing: CancellationError())
     }
   }
 }

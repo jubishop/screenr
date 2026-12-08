@@ -151,25 +151,31 @@ struct ShareServicesTests {
   // after the member signed in again in the app and a later share replaced
   // them. Then they close, and the share sends nothing more, such as the
   // page's read after the save.
-  @Test(.timeLimit(.minutes(1)))
+  @Test(.timeLimit(.hang))
   func keepsReplacedServicesUntilTheSaveInFlightAnswers() async throws {
     let hold = Hold()
+    defer { hold.release() }
     let builder = ServicesBuilder(replies: [
       try TestFixtures.reply("screen/title/full-top-ten"),
       .held(hold, try TestFixtures.reply("actions/watch-status/watching")),
     ])
     let kept = ExtensionServices { try builder.services(arguments: $0) }
     let (opened, opening) = AsyncStream<ShareModel>.makeStream()
+    defer { opening.finish() }
     let sharing = Task {
-      try await kept.share(arguments: ["ScreenrShare"]) { share, _ in opening.yield(share) }
+      try await kept.share(arguments: ["ScreenrShare"]) { share, _ in
+        if case .terminated = opening.yield(share) { share.close() }
+      }
     }
     var shares = opened.makeAsyncIterator()
-    let share = try #require(await shares.next())
+    // The stream ends early only once the test is cancelled.
+    guard let share = await shares.next() else { throw CancellationError() }
+    defer { share.close() }
     let page = share.page(for: try title("full-top-ten"))
     await page.load()
     let header = try #require(page.header)
     let saving = Task { await page.toggleWantToWatch(header) }
-    await hold.arrival()
+    try await hold.arrival()
 
     share.close()
     try builder.keychain.write("next-token")

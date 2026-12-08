@@ -5,7 +5,7 @@ import Testing
 @testable import ScreenrKit
 
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.hang))
 struct ShellModelTests {
   // The real client against the fixture API.
   private func shell(
@@ -125,7 +125,7 @@ struct ShellModelTests {
     let model = try #require(shell.screenModel(for: .title(id: "tv:201")))
 
     model.appeared(appActive: true)
-    await clock.waitForSleep(until: .seconds(3))
+    try await clock.waitForSleep(until: .seconds(3))
 
     #expect(model.path == "/titles/tv/201")
     #expect(shell.unreadNotifications == 9)
@@ -180,13 +180,13 @@ struct ShellModelTests {
     await shell.checkAccount()
     let model = try #require(shell.screenModel(for: .title(id: "tv:201")))
     model.appeared(appActive: true)
-    await clock.waitForSleep(until: .seconds(3))
+    try await clock.waitForSleep(until: .seconds(3))
     clock.advance(by: .seconds(3))
-    await api.waitForReads(3)
-    await clock.waitForSleep(until: .seconds(6))
+    try await api.waitForReads(3)
+    try await clock.waitForSleep(until: .seconds(6))
     clock.advance(by: .seconds(3))
-    await api.waitForReads(4)
-    await clock.waitForSleep(until: .seconds(9))
+    try await api.waitForReads(4)
+    try await clock.waitForSleep(until: .seconds(9))
     model.disappeared()
 
     #expect(seen.withLock { $0 } == ["feed", "tv:201", "movie:101"])
@@ -273,7 +273,7 @@ struct ShellModelTests {
     let model = try #require(shell.screenModel(for: .title(id: "tv:201")))
 
     model.appeared(appActive: true)
-    await clock.waitForSleep(until: .seconds(3))
+    try await clock.waitForSleep(until: .seconds(3))
     model.disappeared()
     shell.sessionEnded(.expired)
 
@@ -288,11 +288,11 @@ struct ShellModelTests {
     await shell.checkAccount()
     let model = try #require(shell.screenModel(for: .title(id: "tv:201")))
     model.appeared(appActive: true)
-    await clock.waitForSleep(until: .seconds(3))
+    try await clock.waitForSleep(until: .seconds(3))
 
     shell.router.open(.title(id: "tv:201"))
     clock.advance(by: .seconds(3))
-    await clock.waitForSleep(until: .seconds(6))
+    try await clock.waitForSleep(until: .seconds(6))
     model.disappeared()
     shell.sessionEnded(.expired)
 
@@ -316,11 +316,11 @@ struct ShellModelTests {
     await shell.checkAccount()
     let model = try #require(shell.screenModel(for: .people))
     model.appeared(appActive: true)
-    await api.waitForRequests(2)
+    try await api.waitForRequests(2)
 
     shell.sessionEnded(.signedOut)
     api.open()
-    await clock.waitForSleep(until: .seconds(3))
+    try await clock.waitForSleep(until: .seconds(3))
 
     #expect(shell.viewer == nil)
     #expect(shell.router.viewerUsername == nil)
@@ -333,7 +333,7 @@ struct ShellModelTests {
     defer { api.open() }
     let shell = ShellModel(api: api, clock: TestClock())
     let check = Task { await shell.checkAccount() }
-    await api.waitForRequests(1)
+    try await api.waitForRequests(1)
 
     shell.sessionEnded(.signedOut)
     api.open()

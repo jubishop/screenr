@@ -7,7 +7,7 @@ import Testing
 // The per-kind push settings in Settings. Each switch shows the choice being
 // saved and ignores changes until its save finishes; the others stay usable.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.hang))
 struct PushSettingsModelTests {
   private let saved = PushSettings(
     friendRequest: true,
@@ -85,7 +85,8 @@ struct PushSettingsModelTests {
     let model = PushSettingsModel(api: api) {}
 
     let saving = Task { await model.set(.reply, false) }
-    await api.waitForRequest()
+    defer { saving.cancel() }
+    try await api.waitForRequest()
     #expect(model.isOn(.reply, saved: saved) == false)
     #expect(model.isOn(.comment, saved: saved) == true)
 
@@ -111,6 +112,15 @@ struct PushSettingsModelTests {
     #expect(model.failure == "The push-settings failed.")
     #expect(refresh.count == 0)
   }
+
+  @Test func waitForRequestThrowsWhenCancelled() async {
+    let api = HangingAPI()
+    let waiting = Task { try await api.waitForRequest() }
+    await Task.yield()
+    waiting.cancel()
+
+    await #expect(throws: CancellationError.self) { try await waiting.value }
+  }
 }
 
 // An API whose requests wait until they are cancelled.
@@ -128,8 +138,9 @@ private final class HangingAPI: ScreenrAPI {
     throw APIError(kind: .cancelled, requestID: "request")
   }
 
-  func waitForRequest() async {
+  func waitForRequest() async throws {
+    try Task.checkCancellation()
     var iterator = requests.stream.makeAsyncIterator()
-    _ = await iterator.next()
+    guard await iterator.next() != nil else { throw CancellationError() }
   }
 }

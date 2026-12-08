@@ -19,7 +19,7 @@ private func title(_ fixture: String) throws -> Title {
 // The share extension: a share resolves to its title, or to a search that
 // starts from the shared text.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.hang))
 struct ShareModelTests {
   @Test func opensTheTitleALinkNames() async throws {
     let api = RecordingAPI(["resolve-title": try reply("actions/resolve-title/tmdb")])
@@ -112,14 +112,15 @@ struct ShareModelTests {
     #expect(model.phase == .needsSetup)
   }
 
-  @Test func givesUpAfterItsDeadline() async {
+  @Test func givesUpAfterItsDeadline() async throws {
     let clock = TestClock()
     let model = ShareModel(api: ScriptedAPI([.hang]), clock: clock)
 
     let resolving = Task {
       await model.resolve(SharedContent(url: "https://www.imdb.com/title/tt0000101/", text: ""))
     }
-    await clock.waitForSleep(until: ShareTiming.deadline)
+    defer { resolving.cancel() }
+    try await clock.waitForSleep(until: ShareTiming.deadline)
     #expect(model.phase == .resolving)
     clock.advance(by: ShareTiming.deadline)
     await finish(resolving)
@@ -130,7 +131,7 @@ struct ShareModelTests {
 
 // A shared title's page read and its Recommend and Want to watch.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.hang))
 struct ShareTitleModelTests {
   @Test func readsTheViewersPlaceFromTheTitlePage() async throws {
     let api = RecordingAPI(["screen": try reply("screen/title/movie")])
@@ -201,6 +202,7 @@ struct ShareTitleModelTests {
       ]),
       holding: [2]
     )
+    defer { api.open() }
     let share = ShareModel(api: api)
     let page = share.page(for: try title("full-top-ten"))
     await page.load()
@@ -208,7 +210,7 @@ struct ShareTitleModelTests {
     #expect(!share.isSaving)
 
     let saving = Task { await page.toggleWantToWatch(header) }
-    await api.waitForRequests(2)
+    try await api.waitForRequests(2)
     #expect(share.isSaving)
 
     api.open()
