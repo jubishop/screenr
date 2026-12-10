@@ -255,8 +255,9 @@ Migration `045-friend-activity.sql` adds the storage, and
   [iPhone guide](../ios/README.md) describes the app's.
 - **Trigger:** each new action calls `notifyFriendActivity` in its
   transaction: a new or changed watch status, a new or restored review,
-  Recommend or Want to watch turned on, a title comment, or a post. Edits,
-  unchanged statuses, replies, and withdrawals don't. Each follower who can
+  Recommend or Want to watch turned on, a top 10 addition or move to a new
+  rank, a title comment, or a post. Edits, unchanged statuses, shifted top 10
+  titles, replies, and withdrawals don't. Each follower who can
   still read the friend's entries gets a `friend_activity` notification
   naming the entry in `entry_id`, with `email_pending` from their activity
   email setting.
@@ -275,10 +276,12 @@ Migration `045-friend-activity.sql` adds the storage, and
   hides it, and taking the action again brings it back.
 - **Wording:** the bell and activity email name the card's current actions,
   in the feed's author-line words from `actionsPhrase` in `src/shared.ts`,
-  then the title, such as "Theo Park finished and reviewed Harbor Lights.",
-  "Theo Park is caught up on Harbor Lights.", "Theo Park commented on Harbor
-  Lights.", or "Theo Park posted.". Selecting one opens its entry, which
-  opens the card it is in.
+  then the title (or with the title in place of "it" for a top 10 entry),
+  such as "Theo Park finished and reviewed Harbor Lights.", "Theo Park
+  recommends and added Harbor Lights to their top 10 at #3.", "Theo Park
+  moved Harbor Lights to #1 in their top 10.", "Theo Park is caught up on
+  Harbor Lights.", "Theo Park commented on Harbor Lights.", or "Theo Park
+  posted.". Selecting one opens its entry, which opens the card it is in.
 - **Push:** the `friendActivity` push setting, on by default, decides between
   an alert and a badge-only update. The push waits two minutes, so the
   actions of one card in that time send one alert, and an update to a

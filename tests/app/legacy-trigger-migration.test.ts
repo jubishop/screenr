@@ -16,9 +16,9 @@ const legacyFunctions = `SELECT proname FROM pg_proc
     'screenr_withdraw_progress','screenr_leave_top_ten')`;
 
 // Migrations 017, 023, and 026 dropped every compatibility trigger. Migration
-// 029 queues a push for each new notification, 040, 042, 043, and 045 advance
-// the screen change mark on writes to the tables that feeds and profiles
-// read, 043 refuses a suspended member's new sessions, and 045 ends a
+// 029 queues a push for each new notification, 040, 042, 043, 045, and 046
+// advance the screen change mark on writes to the tables that feeds and
+// profiles read, 043 refuses a suspended member's new sessions, and 045 ends a
 // friendship's activity notification settings with it.
 const change = (table: string) => ({ table, name: `${table}_screen_change` });
 test("migrated databases keep only the notification, screen change, session, and friendship end triggers", async () => {
@@ -45,6 +45,7 @@ test("migrated databases keep only the notification, screen change, session, and
     change("title"),
     change("title_comment"),
     change("top_ten"),
+    change("top_ten_entry"),
     change("watch_progress"),
   ]);
   assert.deepEqual((await db.query(legacyFunctions)).rows, []);

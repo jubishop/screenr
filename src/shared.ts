@@ -212,7 +212,8 @@ export type Conversation = {
     | "comment"
     | "progress"
     | "review"
-    | "post";
+    | "post"
+    | "top_ten";
   body: string | null;
   spoiler: boolean;
   active: boolean;
@@ -230,6 +231,10 @@ export type Conversation = {
   // A TV comment's optional season, or episode within that season.
   season: number | null;
   episode: number | null;
+  // A top 10 entry's rank (1 to 10) from its latest add or move, and whether
+  // the title entered the list within the card's actions.
+  top_ten_rank: number | null;
+  top_ten_added: boolean;
   viewer_want_to_watch: boolean;
   viewer_recommended: boolean;
   // The reader's own current status for the entry's title.
@@ -259,10 +264,19 @@ export type Conversation = {
   combined: CombinedEntry[];
 };
 // What another entry in a card contributes: its action, a progress status, a
-// review's rating, text, spoiler flag, and whether it was edited.
+// review's rating, text, spoiler flag, and whether it was edited, or a top 10
+// entry's rank and whether it entered the list within the card's actions.
 export type CombinedEntry = Pick<
   Conversation,
-  "id" | "item_type" | "status" | "rating" | "body" | "spoiler" | "edited"
+  | "id"
+  | "item_type"
+  | "status"
+  | "rating"
+  | "body"
+  | "spoiler"
+  | "edited"
+  | "top_ten_rank"
+  | "top_ten_added"
 >;
 
 // The author line of a progress entry, such as "Theo Park is watching" or
@@ -290,22 +304,44 @@ export function reviewPhrase(item: Pick<Conversation, "active" | "body">) {
       : "rated";
 }
 
-// The order a card names its actions in: status, review, then Recommend or
-// Want to watch.
+// The author line of a top 10 entry, such as "added it to their top 10 at #3"
+// or "moved it to #1 in their top 10". Notifications name the title in place
+// of "it". A withdrawn entry kept for its replies says it was removed.
+export function topTenPhrase(
+  rank: number | null,
+  added: boolean,
+  active: boolean,
+  target = "it",
+) {
+  if (!active) return `removed ${target} from their top 10`;
+  if (rank === null) return "shared an update";
+  return added
+    ? `added ${target} to their top 10 at #${rank}`
+    : `moved ${target} to #${rank} in their top 10`;
+}
+
+// The order a card names its actions in: status, review, Recommend or Want to
+// watch, then top 10.
 const cardOrder: Partial<Record<Conversation["item_type"], number>> = {
   progress: 0,
   review: 1,
   recommended: 2,
   want_to_watch: 2,
+  top_ten: 3,
 };
 
 // The actions of a card that combines one person's close-together active
 // entries for a title, joined like a sentence in the card's order, such as
-// "finished, reviewed, and recommends"
-// (docs/title-feed.md#combined-title-actions). Friend activity
-// notifications name a card's actions with it too.
+// "finished, reviewed, and recommends" or "recommends and added it to their
+// top 10 at #3" (docs/title-feed.md#combined-title-actions). Friend activity
+// notifications pass `title` so a top 10 phrase names the title in place of
+// "it".
 export function actionsPhrase(
-  entries: Pick<CombinedEntry, "item_type" | "status" | "body">[],
+  entries: Pick<
+    CombinedEntry,
+    "item_type" | "status" | "body" | "top_ten_rank" | "top_ten_added"
+  >[],
+  title?: string | null,
 ) {
   const phrases = [...entries]
     .sort((a, b) => cardOrder[a.item_type]! - cardOrder[b.item_type]!)
@@ -316,7 +352,14 @@ export function actionsPhrase(
           ? reviewPhrase({ active: true, body: entry.body })
           : entry.item_type === "recommended"
             ? "recommends"
-            : "wants to watch",
+            : entry.item_type === "top_ten"
+              ? topTenPhrase(
+                  entry.top_ten_rank,
+                  entry.top_ten_added,
+                  true,
+                  title || "it",
+                )
+              : "wants to watch",
     );
   return phrases.length > 2
     ? `${phrases.slice(0, -1).join(", ")}, and ${phrases.at(-1)}`

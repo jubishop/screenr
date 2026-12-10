@@ -22,7 +22,10 @@ final class FeedTests: XCTestCase {
     let recommend = app.entry(FeedFixture.benRecommend)
     XCTAssertTrue(recommend.waitForExistence(timeout: 10))
     // The author's link names what they did and when.
-    XCTAssertTrue(recommend.buttons(starting: "Ben Ortiz, recommends").exists)
+    XCTAssertTrue(
+      recommend.buttons(starting: "Ben Ortiz, recommends and added it to their top 10 at #1 · ")
+        .exists
+    )
     XCTAssertTrue(recommend.buttons(starting: "Night Crossing").exists)
     XCTAssertTrue(recommend.buttons(starting: "Night Crossing").label.contains("Movie · 2024"))
     XCTAssertTrue(recommend.buttons["Like"].exists)
@@ -56,7 +59,7 @@ final class FeedTests: XCTestCase {
     app.launch(with: FixtureLaunch(textSize: "UICTContentSizeCategoryAccessibilityXXXL"))
     XCTAssertTrue(app.entry(FeedFixture.benRecommend).waitForExistence(timeout: 10))
     try app.performShellAudit()
-    let card = "Alice Park, finished, reviewed, and recommends · "
+    let card = "Alice Park, finished, reviewed, recommends, and added it to their top 10 at #2 · "
     let bylines = [
       (FeedFixture.benWantToWatch, "Ben Ortiz, wants to watch · "),
       (FeedFixture.aliceCard, card),
@@ -298,7 +301,9 @@ final class FeedTests: XCTestCase {
     XCTAssertTrue(app.entry(FeedFixture.benRecommend).waitForExistence(timeout: 10))
     let alice = app.entry(FeedFixture.aliceCard)
     app.scrollTo(alice)
-    let line = alice.buttons(starting: "Alice Park, finished, reviewed, and recommends · ")
+    let line = alice.buttons(
+      starting: "Alice Park, finished, reviewed, recommends, and added it to their top 10 at #2 · "
+    )
     XCTAssertTrue(line.exists)
     XCTAssertFalse(line.label.contains("Edited"))
     XCTAssertTrue(alice.staticTexts["★★★☆☆"].exists)
@@ -310,7 +315,11 @@ final class FeedTests: XCTestCase {
     let compact = app.entry(FeedFixture.aliceCard)
     app.scrollTo(compact)
     XCTAssertTrue(
-      compact.buttons(starting: "Alice Park, finished, reviewed, and recommends · ").exists
+      compact.buttons(
+        starting:
+          "Alice Park, finished, reviewed, recommends, and added it to their top 10 at #2 · "
+      )
+      .exists
     )
     XCTAssertTrue(compact.staticTexts["Lovely score, slow middle."].exists)
     // A compact entry leaves the title actions to the page's header.
@@ -322,7 +331,9 @@ final class FeedTests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Ben Ortiz"].waitForExistence(timeout: 10))
     let ben = app.entry(FeedFixture.benCard)
     app.scrollTo(ben)
-    let edited = ben.buttons(starting: "Ben Ortiz, reviewed and recommends · ")
+    let edited = ben.buttons(
+      starting: "Ben Ortiz, reviewed, recommends, and added it to their top 10 at #2 · "
+    )
     XCTAssertTrue(edited.exists)
     XCTAssertTrue(edited.label.hasSuffix(" · Edited"))
     XCTAssertTrue(ben.staticTexts["★★★★★"].exists)

@@ -43,7 +43,9 @@ struct EntryPresentationTests {
     status: JSONValue = .null,
     rating: JSONValue = .null,
     body: JSONValue = .null,
-    edited: Bool = false
+    edited: Bool = false,
+    topTenRank: Int? = nil,
+    topTenAdded: Bool = false
   ) -> JSONValue {
     [
       "id": .string("other-\(type)"),
@@ -53,6 +55,8 @@ struct EntryPresentationTests {
       "body": body,
       "spoiler": false,
       "edited": .bool(edited),
+      "top_ten_rank": topTenRank.map { .number(Double($0)) } ?? .null,
+      "top_ten_added": .bool(topTenAdded),
     ]
   }
 
@@ -70,7 +74,8 @@ struct EntryPresentationTests {
     func action(_ id: String, _ style: EntryStyle = .full) throws -> String {
       try entry(id).action(style: style)
     }
-    #expect(try action(benRecommend) == "recommends")
+    #expect(try Self.card(benRecommend, with: []).action(style: .full) == "recommends")
+    #expect(try action(benRecommend) == "recommends and added it to their top 10 at #1")
     #expect(try action(benWantToWatch) == "wants to watch")
     // A finished entry with a last-finished date shows only its own time.
     #expect(try Self.card(aliceCard, with: []).action(style: .full) == "finished")
@@ -80,6 +85,27 @@ struct EntryPresentationTests {
     #expect(try action("872a205a-bab2-48f8-8c27-b737397eb469") == "posted")
     #expect(try action("e22cb5a7-a2dd-4582-8f62-db3e31f2761b") == "commented on")
     #expect(try action("e22cb5a7-a2dd-4582-8f62-db3e31f2761b", .compact) == "commented")
+    // Standalone top 10 entries distinguish adding from moving.
+    let topTenAdded = try Self.card(
+      benRecommend,
+      changing: ["item_type": "top_ten", "top_ten_rank": 3, "top_ten_added": true],
+      with: []
+    )
+    #expect(topTenAdded.action(style: .full) == "added it to their top 10 at #3")
+    #expect(topTenAdded.action(style: .compact) == "added it to their top 10 at #3")
+    let topTenMoved = try Self.card(
+      benRecommend,
+      changing: ["item_type": "top_ten", "top_ten_rank": 1, "top_ten_added": false],
+      with: []
+    )
+    #expect(topTenMoved.action(style: .full) == "moved it to #1 in their top 10")
+    // Without a rank, a top 10 entry falls back to the generic wording.
+    let topTenNoRank = try Self.card(
+      benRecommend,
+      changing: ["item_type": "top_ten", "top_ten_rank": .null, "top_ten_added": true],
+      with: []
+    )
+    #expect(topTenNoRank.action(style: .full) == "shared an update")
   }
 
   @Test func namesTitlesAndLabels() throws {
@@ -121,6 +147,14 @@ struct EntryPresentationTests {
     )
     #expect(try withdrawn("d96511cd-0569-4f0c-8c20-402a2422ce98") == "removed Want to watch")
     #expect(try withdrawn("398a02bb-53fa-4ee7-826e-9aa009db3b58") == "removed their watch status")
+    let withdrawnTopTen = try Self.card(
+      benRecommend,
+      changing: [
+        "item_type": "top_ten", "active": false, "top_ten_rank": 2, "top_ten_added": true,
+      ],
+      with: []
+    )
+    #expect(withdrawnTopTen.action(style: .full) == "removed it from their top 10")
     let rated = try Self.card(benCard, changing: ["body": .null], with: [])
     #expect(rated.action(style: .full) == "rated")
     let unknown = try FeedFixtures.entry(
@@ -132,10 +166,17 @@ struct EntryPresentationTests {
   }
 
   // A card names its actions in one line, joined like a sentence: the status,
-  // then the review, then Recommend or Want to watch, whichever entry holds it.
+  // then the review, then Recommend or Want to watch, then top 10, whichever
+  // entry holds it.
   @Test func namesACardsActionsInOrder() throws {
-    #expect(try entry(aliceCard).action(style: .full) == "finished, reviewed, and recommends")
-    #expect(try entry(benCard).action(style: .compact) == "reviewed and recommends")
+    #expect(
+      try entry(aliceCard).action(style: .full)
+        == "finished, reviewed, recommends, and added it to their top 10 at #2"
+    )
+    #expect(
+      try entry(benCard).action(style: .compact)
+        == "reviewed, recommends, and added it to their top 10 at #2"
+    )
 
     func line(_ holder: String, _ others: JSONValue...) throws -> String {
       try Self.card(holder, with: others).action(style: .full)
@@ -156,6 +197,25 @@ struct EntryPresentationTests {
         Self.other("progress", status: "finished")
       ) == "finished, rated, and recommends"
     )
+    #expect(
+      try line(
+        benRecommend,
+        Self.other("top_ten", topTenRank: 3, topTenAdded: true)
+      ) == "recommends and added it to their top 10 at #3"
+    )
+    #expect(
+      try line(
+        benCard,
+        Self.other("top_ten", topTenRank: 1, topTenAdded: false)
+      ) == "reviewed and moved it to #1 in their top 10"
+    )
+    // A top 10 entry holding a card still names itself after the other actions.
+    let topTenHolder = try Self.card(
+      benRecommend,
+      changing: ["item_type": "top_ten", "top_ten_rank": 1, "top_ten_added": false],
+      with: [Self.other("progress", status: "finished")]
+    )
+    #expect(topTenHolder.action(style: .full) == "finished and moved it to #1 in their top 10")
     // A server without cards sends no list, and the entry shows alone.
     let older = try FeedFixtures.entry(aliceCard, changing: ["combined": .null])
     #expect(older.combined == nil)
@@ -170,13 +230,14 @@ struct EntryPresentationTests {
       alice.content == EntryContent(rating: 3, body: "Lovely score, slow middle.", edited: false)
     )
     #expect(
-      alice.activityLine(style: .full, time: "2h") == "finished, reviewed, and recommends · 2h"
+      alice.activityLine(style: .full, time: "2h")
+        == "finished, reviewed, recommends, and added it to their top 10 at #2 · 2h"
     )
     let ben = try entry(benCard)
     #expect(ben.content.rating == 5)
     #expect(
       ben.activityLine(style: .compact, time: "Oct 13")
-        == "reviewed and recommends · Oct 13 · Edited"
+        == "reviewed, recommends, and added it to their top 10 at #2 · Oct 13 · Edited"
     )
 
     let rated = try Self.card(benWantToWatch, with: [Self.other("review", rating: 4, edited: true)])

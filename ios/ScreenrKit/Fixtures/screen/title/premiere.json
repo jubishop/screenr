@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"WLpSOIHYSsyX9a0zMRdX8HsDIENQnIfez_PfKH9bZp0\"",
+    "etag": "W/\"PCNZQkVMbvjup9lZkJOubxDknRitGby72k9ZhLID7RU\"",
     "body": {
       "kind": "title",
       "title": {
@@ -93,6 +93,8 @@
           "edited": false,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [],
           "username": "cam",
           "display_name": "Cam Rivera",

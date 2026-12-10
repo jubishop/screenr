@@ -162,7 +162,6 @@ test("each new entry of a followed friend notifies once, and replies, edits, and
   await saveReview(ben, "movie:2", 5, "Changed my mind.", false);
   await updateWatchStatus(ben, "tv:7", "watching");
   await updateTitleActivity(ben, "movie:3", "recommended", true);
-  await updateTopTen(ben, "movie:3", "add");
   await updateTitleActivity(ben, "movie:3", "recommended", false);
   await updateTitleActivity(ben, "movie:4", "want_to_watch", false);
   await updateWatchStatus(ben, "tv:7", null);
@@ -383,4 +382,66 @@ test("the push extension's read names a friend's activity and excerpts their tit
   const read = await notification(alice, accepted.id);
   assert.ok(read.visible);
   assert.equal(read.notification.activity, null);
+});
+
+test("top 10 additions and moves notify followers, while shifts and removals don't", async () => {
+  const { alice, ben } = await setup();
+  await titles();
+  await friend(alice, ben);
+  await readAll(alice);
+  await saveActivityNotifications(alice, ben, true);
+
+  // Adding an unrecommended title sends one combined notification.
+  await updateTopTen(ben, "movie:2", "add");
+  assert.deepEqual(await messages(alice), [
+    "ben recommends and added Movie Two to their top 10 at #1.",
+  ]);
+  assert.equal(await stored(alice), 1);
+
+  // Adding a second title and immediately moving it updates its unread
+  // notification with its new rank, still worded as "added"; shifted Movie Two
+  // sends nothing.
+  await updateTopTen(ben, "movie:3", "add");
+  await updateTopTen(ben, "movie:3", "up");
+  assert.deepEqual(await messages(alice), [
+    "ben recommends and added Movie Three to their top 10 at #1.",
+    "ben recommends and added Movie Two to their top 10 at #1.",
+  ]);
+  assert.equal(await stored(alice), 2);
+  await readAll(alice);
+
+  // Moving more than 24 hours after adding sends a standalone "moved"
+  // notification; no-op moves and removals send nothing.
+  await db.query(
+    `UPDATE feed_item SET activity_at=activity_at-interval '3 days' WHERE owner_id=$1`,
+    [ben],
+  );
+  await db.query(
+    `UPDATE top_ten_entry SET activity_at=activity_at-interval '3 days',
+       added_at=added_at-interval '3 days' WHERE owner_id=$1`,
+    [ben],
+  );
+  await db.query(
+    `UPDATE notification SET created_at=created_at-interval '3 days' WHERE recipient_id=$1`,
+    [alice],
+  );
+  await updateTopTen(ben, "movie:2", "up");
+  assert.equal(
+    (await messages(alice))[0],
+    "ben moved Movie Two to #1 in their top 10.",
+  );
+  const moveNotif = (await activity(alice))[0];
+  const pushRead = await notification(alice, moveNotif.id);
+  assert.ok(pushRead.visible);
+  assert.equal(
+    pushRead.notification.activity,
+    "moved Movie Two to #1 in their top 10",
+  );
+  // Moving past the top and removing send no notifications, and removing
+  // hides the withdrawn entry's notification.
+  const countBefore = await stored(alice);
+  await updateTopTen(ben, "movie:2", "up");
+  await updateTopTen(ben, "movie:2", "remove");
+  assert.equal(await stored(alice), countBefore);
+  assert.ok(!(await activity(alice)).some((item) => item.id === moveNotif.id));
 });

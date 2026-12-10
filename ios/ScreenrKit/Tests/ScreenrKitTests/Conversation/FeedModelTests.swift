@@ -417,7 +417,7 @@ struct FeedModelTests {
 
     // Alice ranks Harbor Lights, so Ben's card asks first.
     let card = try entry(benReviewCard).item
-    #expect(card.combined?.map(\.itemType) == [.recommended])
+    #expect(card.combined?.map(\.itemType) == [.recommended, .topTen])
     feed.openStatus(card, viewer: alice)
     let harbor = try #require(feed.titleActions.header)
     #expect(harbor.statusOptions.contains(.caughtUp))

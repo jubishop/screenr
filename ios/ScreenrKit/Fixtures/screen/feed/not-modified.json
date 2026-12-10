@@ -9,12 +9,12 @@
       "path": "/"
     },
     "headers": {
-      "If-None-Match": "W/\"EnzML7xzJ9jq24_Ff-_UBhRzuAJP93sD4TtTKpgFbUU\""
+      "If-None-Match": "W/\"CCsA_jUrOrQ2l_qAE-uqg6COLAdY1rl8aVi3IX0apxY\""
     }
   },
   "response": {
     "status": 304,
-    "etag": "W/\"EnzML7xzJ9jq24_Ff-_UBhRzuAJP93sD4TtTKpgFbUU\"",
+    "etag": "W/\"CCsA_jUrOrQ2l_qAE-uqg6COLAdY1rl8aVi3IX0apxY\"",
     "body": null
   }
 }

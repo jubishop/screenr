@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"sowT7ffV0ulR56917gFpC2Rt8oGxegD7eS69t6PpVUI\"",
+    "etag": "W/\"VfPlH44A3yhqwp15iQKmCIgrolLEqrB79mEcQMNquaY\"",
     "body": {
       "kind": "title",
       "title": {
@@ -129,6 +129,8 @@
           "edited": false,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [],
           "username": "ben",
           "display_name": "Ben Ortiz",
@@ -164,6 +166,8 @@
           "edited": false,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [],
           "username": "cam",
           "display_name": "Cam Rivera",

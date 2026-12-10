@@ -144,6 +144,7 @@ export async function eraseAccounts(client: PoolClient, ids: string[]) {
     "DELETE FROM watch_progress WHERE owner_id=ANY($1)",
     "DELETE FROM title_comment WHERE owner_id=ANY($1)",
     "DELETE FROM discussion_post WHERE owner_id=ANY($1)",
+    "DELETE FROM top_ten_entry WHERE owner_id=ANY($1)",
     "DELETE FROM top_ten WHERE owner_id=ANY($1)",
     "DELETE FROM conversation WHERE owner_id=ANY($1)",
     "DELETE FROM friendship WHERE low_id=ANY($1) OR high_id=ANY($1)",

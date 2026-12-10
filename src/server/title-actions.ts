@@ -8,6 +8,7 @@ import {
   leaveTopTen,
   moveInTopTen,
   moveInTopTenTo,
+  recordTopTenEntry,
 } from "./top-ten";
 import type {
   ProgressStatus,
@@ -111,8 +112,10 @@ export async function updateWatchStatus(
 // Changes the member's profile top 10 (docs/profile-top-ten.md). Adding
 // recommends the title through the usual Recommend path, which clears Want
 // to watch; a full list needs `replace`, the listed title to remove, which
-// stays recommended. Removing keeps the Recommend. Moving takes the new
-// `rank`. None of these changes adds a feed entry or notification of its own.
+// stays recommended. Removing keeps the Recommend and withdraws the top 10
+// feed entry without moving it up. Adding and moving to a new rank create or
+// refresh only that title's top 10 feed entry and notify followers; shifted
+// titles and removals don't.
 export async function updateTopTen(
   viewer: string,
   titleId: string,
@@ -125,17 +128,46 @@ export async function updateTopTen(
     (change === "move" && !Number.isInteger(rank))
   )
     throw new AppError("Invalid top 10 change.");
-  await transaction(async (client) => {
-    if (change === "remove") await leaveTopTen(client, viewer, titleId);
-    else if (change === "up" || change === "down")
-      await moveInTopTen(client, viewer, titleId, change);
-    else if (change === "move")
-      await moveInTopTenTo(client, viewer, titleId, rank as number);
-    else {
-      await titleKind(client, titleId);
-      await joinTopTen(client, viewer, titleId, replace ?? null);
-      await setAction(client, viewer, titleId, "recommended", true);
+  return transaction(async (client) => {
+    if (change === "remove") {
+      await leaveTopTen(client, viewer, titleId);
+      return null;
     }
+    if (change === "up" || change === "down" || change === "move") {
+      const movedRank =
+        change === "move"
+          ? await moveInTopTenTo(client, viewer, titleId, rank as number)
+          : await moveInTopTen(client, viewer, titleId, change);
+      if (movedRank === null) return null;
+      await anchor(client, viewer, titleId);
+      const id = await recordTopTenEntry(
+        client,
+        viewer,
+        titleId,
+        movedRank,
+        false,
+      );
+      await notifyFriendActivity(client, viewer, id);
+      return id;
+    }
+    await titleKind(client, titleId);
+    const addedRank = await joinTopTen(
+      client,
+      viewer,
+      titleId,
+      replace ?? null,
+    );
+    if (addedRank === null) return null;
+    await setAction(client, viewer, titleId, "recommended", true);
+    const id = await recordTopTenEntry(
+      client,
+      viewer,
+      titleId,
+      addedRank,
+      true,
+    );
+    await notifyFriendActivity(client, viewer, id);
+    return id;
   });
 }
 

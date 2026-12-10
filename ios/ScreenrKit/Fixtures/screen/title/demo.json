@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"bEhw1uipp4b0l3ueMDRYzP1Wtl9RGxTw5EL-jQLE0g8\"",
+    "etag": "W/\"72vQYyo0pU5mhBp_kvLzQdCtpsyw6pclHZ6uN0h-p70\"",
     "body": {
       "kind": "title",
       "title": {
@@ -68,6 +68,8 @@
           "edited": false,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [],
           "username": "demo_reviewer",
           "display_name": "App Reviewer",
@@ -119,6 +121,8 @@
           "edited": false,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [],
           "username": "demo_priya",
           "display_name": "Priya",
@@ -154,6 +158,8 @@
           "edited": false,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [],
           "username": "demo_theo",
           "display_name": "Theo",

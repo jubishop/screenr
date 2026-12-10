@@ -131,8 +131,10 @@ struct FixtureDecodingTests {
     let card = try #require(feed.conversations.first { $0.titleId == "movie:102" })
     #expect(card.itemType == .progress)
     #expect(card.recommended)
-    #expect(card.combined?.map(\.itemType) == [.review, .recommended])
+    #expect(card.combined?.map(\.itemType) == [.review, .recommended, .topTen])
     #expect(card.combined?.first?.rating == 3)
+    #expect(card.combined?.last?.topTenRank == 2)
+    #expect(card.combined?.last?.topTenAdded == true)
     let first = try #require(feed.conversations.first)
     #expect(first.itemType == .wantToWatch)
     #expect(first.username == "ben")
@@ -155,9 +157,13 @@ struct FixtureDecodingTests {
     guard case .object(var entry) = try FeedFixtures.json("e1989f51-e93f-414c-8ae3-30f8ac20f409")
     else { throw FixtureError("Alice's card is not an object") }
     entry["combined"] = nil
+    entry["top_ten_rank"] = nil
+    entry["top_ten_added"] = nil
     let item = try FeedFixtures.decode(.object(entry))
     #expect(item.itemType == .progress)
     #expect(item.combined == nil)
+    #expect(item.topTenRank == nil)
+    #expect(item.topTenAdded == nil)
   }
 
   @Test func readsALinkedReply() throws {
@@ -416,7 +422,9 @@ struct FixtureDecodingTests {
       return
     }
     #expect(activity.item.kind == .friendActivity)
-    #expect(activity.activity == "reviewed and recommends Harbor Lights")
+    #expect(
+      activity.activity == "reviewed, recommends, and added Harbor Lights to their top 10 at #2"
+    )
     #expect(activity.spoiler)
     #expect(activity.excerpt == nil)
     #expect(activity.thread == "f0a222c0-d2f9-45e6-8f45-53413b726eed")
