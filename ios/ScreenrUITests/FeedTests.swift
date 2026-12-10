@@ -347,16 +347,7 @@ final class FeedTests: XCTestCase {
     // before contrast, finished here but hung on scrolled title pages.
     // ReportTests' testReportsAReviewAndBlocksItsAuthor checks the contrast
     // of the same Report controls.
-    try app.performShellAudit(for: .screenr.subtracting(.contrast)) { issue in
-      // On an iPad Simulator at @2x, Ben's single-line edited byline triggers
-      // the clipped-text check even though it shows whole.
-      let label = issue.element?.label ?? ""
-      return XCUIApplication.isIPadSimulator
-        && issue.auditType == .textClipped
-        && issue.element?.elementType == .staticText
-        && label.hasPrefix("reviewed and recommends · ")
-        && label.hasSuffix(" · Edited")
-    }
+    try app.performShellAudit(for: .screenr.subtracting(.contrast))
   }
 
   // A full entry, the reader's own included, offers its title's Recommend,
