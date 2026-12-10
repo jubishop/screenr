@@ -307,7 +307,7 @@ struct FixtureDecodingTests {
       Issue.record("Expected Want to watch")
       return
     }
-    #expect(nothing.titles.isEmpty)
+    #expect(nothing.titles.map(\.access) == [.unmatched])
     #expect(nothing.hasWantToWatch)
     #expect(!nothing.viewerHasServices)
   }

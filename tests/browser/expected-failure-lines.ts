@@ -26,8 +26,8 @@ export const expectedFailureLines: ExpectedFailureLine[] = [
   {
     specs: [
       "contrast.spec.ts",
+      "profile-lists.spec.ts",
       "streaming-services.spec.ts",
-      "want-to-watch.spec.ts",
     ],
     fields: { event: "catalog request failed", status: 503 },
   },

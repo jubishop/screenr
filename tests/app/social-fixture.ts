@@ -282,6 +282,8 @@ export const denied = {
   },
   watchTogether: { status: 404, message: "Watch together not found." },
   wantToWatch: { status: 404, message: "Want to watch not found." },
+  watching: { status: 404, message: "Watching not found." },
+  recommends: { status: 404, message: "Recommends not found." },
   invitation: { status: 404, message: "Invitation not found." },
   unavailableInvitation: {
     status: 403,
