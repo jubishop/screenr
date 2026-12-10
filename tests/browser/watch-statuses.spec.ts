@@ -66,6 +66,7 @@ test("members choose, date, and clear watch statuses from the title page, and fr
     "Caught up",
     "Finished",
     "Stopped watching",
+    "Not interested",
   ]);
   await expect(menu.locator('[aria-checked="true"]')).toHaveCount(0);
   await expect(menu.getByRole("menuitem")).toHaveCount(0);
@@ -85,7 +86,7 @@ test("members choose, date, and clear watch statuses from the title page, and fr
     menu.getByRole("menuitem", { name: "Clear status", exact: true }),
   ).toBeFocused();
   await viewer.keyboard.press("ArrowUp");
-  await expect(choice("Stopped watching")).toBeFocused();
+  await expect(choice("Not interested")).toBeFocused();
   await viewer.keyboard.press("Home");
   await viewer.keyboard.press("ArrowDown");
   await expect(choice("Watching")).toBeFocused();
@@ -179,7 +180,74 @@ test("members choose, date, and clear watch statuses from the title page, and fr
     "Watching",
     "Finished",
     "Stopped watching",
+    "Not interested",
   ]);
+});
+
+// The private Not interested status:
+// docs/product-brief.md#not-interested--2026-12-07
+test("members choose and clear Not interested from the title page, which asks before it removes a top 10 Recommend", async ({
+  member,
+}) => {
+  await db.query(`INSERT INTO title(id,kind,tmdb_id,name,overview,release_date) VALUES
+    ('movie:998204','movie',998204,'Paper Lanterns','A fictional film.','2022-07-07')
+    ON CONFLICT DO NOTHING`);
+  const viewer = await member(`uninterested_${randomUUID().slice(0, 8)}`);
+  await viewer.goto("/titles/movie/998204");
+  const button = statusButton(viewer);
+  const menu = viewer.getByRole("menu", { name: "Watch status" });
+  const choice = (name: string) =>
+    menu.getByRole("menuitemradio", { name, exact: true });
+  const header = (name: string) =>
+    viewer.locator(".title-hero").getByRole("button", { name, exact: true });
+
+  // Without a Recommend, it saves at once and replaces the status.
+  await chooseStatus(viewer, "Want to watch");
+  await chooseStatus(viewer, "Not interested");
+  await button.click();
+  await expect(choice("Not interested")).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await expect(choice("Want to watch")).toHaveAttribute(
+    "aria-checked",
+    "false",
+  );
+  // No progress entry, so no Last finished date.
+  await expect(viewer.getByLabel("Last finished")).toHaveCount(0);
+  await expectPanelOnScreen(viewer, "watch-status-not-interested");
+  await viewer.keyboard.press("Escape");
+  await viewer.reload();
+  await expect(button).toHaveText("✓ Not interested");
+  await chooseStatus(viewer, "Clear status");
+
+  // Recommend ends it; choosing it again with a top 10 place asks first.
+  await chooseStatus(viewer, "Not interested");
+  await header("Add to top 10").click();
+  await expect(header("✓ #1 in your top 10")).toBeVisible();
+  await expect(header("✓ Recommended")).toBeVisible();
+  await expect(button).toHaveText("+ Want to watch");
+  await button.click();
+  await choice("Not interested").click();
+  const switching = viewer.getByRole("group", {
+    name: "Switch to Not interested? This removes your recommendation, and Paper Lanterns leaves your top 10 at #1.",
+    exact: true,
+  });
+  await switching.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(switching).toHaveCount(0);
+  await expect(button).toBeFocused();
+  await expect(button).toHaveText("+ Want to watch");
+  await button.click();
+  await choice("Not interested").click();
+  await switching
+    .getByRole("button", { name: "Switch to Not interested", exact: true })
+    .click();
+  await expect(switching).toHaveCount(0);
+  await expect(button).toHaveText("✓ Not interested");
+  await expect(button).toBeFocused();
+  await expect(header("Recommend to friends")).toBeVisible();
+  await expect(header("Add to top 10")).toBeVisible();
+  await chooseStatus(viewer, "Clear status");
 });
 
 // The chevron marks the button as a menu, not a one-tap action like

@@ -10,13 +10,8 @@ import {
   moveInTopTenTo,
   recordTopTenEntry,
 } from "./top-ten";
-import type {
-  ProgressStatus,
-  SaveSurface,
-  TopTenChange,
-  WatchStatus,
-} from "../shared";
-import { progressStatuses, saveSurfaces, topTenChanges } from "../shared";
+import type { SaveSurface, TopTenChange, WatchStatus } from "../shared";
+import { saveSurfaces, topTenChanges, watchStatuses } from "../shared";
 
 const pacificToday = "(now() AT TIME ZONE 'America/Los_Angeles')::date";
 
@@ -42,6 +37,7 @@ export async function updateTitleActivity(
 
 // Sets the member's one current status for a title, or clears it with null.
 // Finished records `finishedOn` (YYYY-MM-DD), or today in Pacific time.
+// Not interested has no entry, so it and clearing return null.
 export async function updateWatchStatus(
   viewer: string,
   titleId: string,
@@ -50,9 +46,7 @@ export async function updateWatchStatus(
   surface?: unknown,
 ) {
   if (
-    (status !== null &&
-      status !== "want_to_watch" &&
-      !progressStatuses.includes(status as ProgressStatus)) ||
+    (status !== null && !watchStatuses.includes(status as WatchStatus)) ||
     !validSurface(surface)
   )
     throw new AppError("Invalid watch status.");
@@ -65,13 +59,24 @@ export async function updateWatchStatus(
       throw new AppError("Caught up is only for TV shows.");
     if (status === "want_to_watch")
       return setAction(client, viewer, titleId, "want_to_watch", true, surface);
-    // Clearing, or choosing a progress status, switches Want to watch off
+    // Clearing, or choosing another status, switches Want to watch off
     // under its lifecycle, keeping its entry, discussion, and activity date.
     await client.query(
       `UPDATE feed_item SET active=false
       WHERE owner_id=$1 AND title_id=$2 AND item_type='want_to_watch' AND active`,
       [viewer, titleId],
     );
+    if (status === "not_interested") {
+      await withdrawProgress(client, viewer, titleId);
+      await withdrawRecommend(client, viewer, titleId);
+      await client.query(
+        `INSERT INTO not_interested(user_id,title_id) VALUES($1,$2)
+        ON CONFLICT DO NOTHING`,
+        [viewer, titleId],
+      );
+      return null;
+    }
+    await endNotInterested(client, viewer, titleId);
     if (status === null) {
       await withdrawProgress(client, viewer, titleId);
       return null;
@@ -245,6 +250,34 @@ async function withdrawProgress(
   );
 }
 
+// Withdraws Recommend, as turning it off does: its top 10 place goes, and its
+// entry keeps its replies and activity date for a later Recommend.
+async function withdrawRecommend(
+  client: PoolClient,
+  viewer: string,
+  titleId: string,
+) {
+  await leaveTopTen(client, viewer, titleId);
+  await client.query(
+    `UPDATE feed_item SET active=false
+    WHERE owner_id=$1 AND title_id=$2 AND item_type='recommended' AND active`,
+    [viewer, titleId],
+  );
+}
+
+// Not interested is exclusive with every other status and with Recommend, so
+// choosing any of them, or clearing the status, ends it.
+async function endNotInterested(
+  client: PoolClient,
+  viewer: string,
+  titleId: string,
+) {
+  await client.query(
+    "DELETE FROM not_interested WHERE user_id=$1 AND title_id=$2",
+    [viewer, titleId],
+  );
+}
+
 // The person/title conversation row anchors entries and old links.
 async function anchor(client: PoolClient, viewer: string, titleId: string) {
   await client.query(
@@ -277,6 +310,7 @@ async function setAction(
       [viewer, titleId, surface ?? null],
     );
   await anchor(client, viewer, titleId);
+  if (value) await endNotInterested(client, viewer, titleId);
   // A top 10 entry is a current Recommend, so withdrawing the Recommend, or
   // switching to Want to watch, removes the entry and closes its gap.
   if (field === "recommended" ? !value : value)

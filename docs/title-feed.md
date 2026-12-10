@@ -928,6 +928,13 @@ transaction:
 - Clearing withdraws Want to watch and the progress entry. A withdrawn entry
   keeps its activity date, replies, reactions, and last-finished date,
   follows the removal rule, and is reused by the next progress status.
+- [Not interested](data-and-access.md#not-interested) withdraws Want to
+  watch, the progress entry, and Recommend with its top 10 place, as
+  clearing and turning Recommend off do, and stores the private status. It
+  creates no entry or notification, marks no usage save as followed through,
+  and returns no entry ID. Choosing it again changes nothing.
+- Any other status, clearing, and turning Recommend or Want to watch on, the
+  top 10 included, end Not interested.
 
 `setFinishedDate` changes or clears the date without moving the entry. Dates
 are calendar dates from 1900 through today in the earliest time zone. The
@@ -942,8 +949,9 @@ person's status control. A cleared entry kept for its replies reads
 "removed their watch status". Replies and reactions use their
 `watch_progress_id` columns, and comment notifications link to the entry.
 Status changes create no notifications. Each entry's `viewer_status` is the
-reader's own status for its title, and `viewer_finished_on` the reader's own
-stored last-finished date, which the entry's status menu starts from.
+reader's own status for its title, Not interested included, and
+`viewer_finished_on` the reader's own stored last-finished date, which the
+entry's status menu starts from.
 
 ### Reviews
 
@@ -1216,6 +1224,17 @@ release ignores `top_ten_entry` and its replies, while its own replies and
 reactions still pass the updated checks. Top 10 entries saved before a
 rollback reappear with this release. Take the normal pre-upgrade backup; no
 manual step is needed.
+
+Migration `047-not-interested.sql` adds the owner-only `not_interested`
+table, a screen-change trigger, and the triggers that end
+[Not interested](data-and-access.md#not-interested) when the preceding
+release turns on Want to watch, Recommend, or a progress status
+([issue #749](https://github.com/jubishop/screenr/issues/749)). It changes no
+existing rows. The preceding release ignores the table, so during a rollback
+its readers see no status for those titles and its suggestions include them;
+statuses still current reappear with this release.
+`tests/app/not-interested-migration.test.ts` covers the migration. Take the
+normal pre-upgrade backup; no manual step is needed.
 
 ## Decisions deferred to future features
 

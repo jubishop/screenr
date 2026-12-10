@@ -15,7 +15,12 @@ import { ActionButton } from "./action-button";
 import { localToday, WatchStatusMenu } from "./watch-status";
 import { reviewDraft, useReviewEditor } from "./review";
 import { ConfirmAction } from "./confirmation";
-import { leavingTopTen, TopTenReplace, type ChangeTopTen } from "./top-ten";
+import {
+  leavingTopTen,
+  TopTenReplace,
+  type ChangeTopTen,
+  type LeavingTopTen,
+} from "./top-ten";
 
 // Suggestion tiles, Friends recommend, and Watch together open title pages
 // with the route's `from`, so a Want to watch status chosen here reports
@@ -80,11 +85,11 @@ export function TitleView({
   const entries = shown?.topTen ?? [];
   const rank = entries.find((entry) => entry.id === shown?.title.id)?.rank;
   // One in-page prompt at a time beneath the header buttons: confirming that
-  // withdrawing Recommend, or switching to Want to watch, also leaves the top
-  // 10, or choosing an entry to remove from a full list. A prompt closes for
-  // good once its title no longer needs it, such as after a change in
-  // another tab, so it never reopens unasked.
-  const [prompt, setPrompt] = useState<"withdraw" | "switch" | "replace">();
+  // withdrawing Recommend, or switching to Want to watch or Not interested,
+  // also leaves the top 10, or choosing an entry to remove from a full list.
+  // A prompt closes for good once its title no longer needs it, such as
+  // after a change in another tab, so it never reopens unasked.
+  const [prompt, setPrompt] = useState<LeavingTopTen | "replace">();
   const open =
     prompt === "replace"
       ? rank
@@ -176,8 +181,13 @@ export function TitleView({
                       unavailable={busy}
                       buttonRef={statusButton}
                       onStatus={(status) => {
-                        if (status === "want_to_watch" && recommended && rank)
-                          ask("switch");
+                        if (
+                          (status === "want_to_watch" ||
+                            status === "not_interested") &&
+                          recommended &&
+                          rank
+                        )
+                          ask(status);
                         else
                           void failure.run(() =>
                             watchStatus(
@@ -200,7 +210,7 @@ export function TitleView({
                 </>
               )}
               {review.panel}
-              {(open === "withdraw" || open === "switch") && rank && (
+              {open && open !== "replace" && rank && (
                 <ConfirmAction
                   key={open}
                   {...leavingTopTen(open, shown.title.name, rank)}
@@ -211,9 +221,9 @@ export function TitleView({
                       ? activity(shown.title.id, "recommended", false)
                       : watchStatus(
                           shown.title.id,
-                          "want_to_watch",
+                          open,
                           undefined,
-                          surface,
+                          open === "want_to_watch" ? surface : undefined,
                         )
                   }
                   onDone={() =>

@@ -1,4 +1,5 @@
 import { deleteAccount } from "./account-deletion";
+import { showsNotInterested } from "./api-route";
 import { invitationToken } from "./auth";
 import { ensureTitle, seasonEpisodes, titleSeasons } from "./catalog";
 import {
@@ -34,7 +35,7 @@ import { setReaction } from "./reactions";
 import { changeRelationship } from "./relationships";
 import { reportContent } from "./reports";
 import { removeReview, saveReview } from "./reviews";
-import { loadScreen, screenResponse } from "./screens";
+import { loadScreen, screenResponse, withoutNotInterested } from "./screens";
 import { screenKey } from "./screen-versions";
 import { resolveSharedTitle } from "./shared-links";
 import { saveServices } from "./streaming-services";
@@ -335,8 +336,13 @@ const actions = {
     visits: true,
     fields: ["path?"],
     input: ({ path }) => path ?? "/",
-    run: async (path, { userId, user }) =>
-      screenResponse(await loadScreen(userId, path), user),
+    run: async (path, { userId, user, headers }) => {
+      const screen = await loadScreen(userId, path);
+      return screenResponse(
+        showsNotInterested(headers) ? screen : withoutNotInterested(screen),
+        user,
+      );
+    },
     remembers: (path, userId) => screenKey(userId, path),
   }),
   search: read({

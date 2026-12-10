@@ -142,6 +142,14 @@ const icons = {
       <rect x="9" y="9" width="6" height="6" rx="0.5" fill="currentColor" />
     </>
   ),
+  // An eye struck through.
+  not_interested: (
+    <>
+      <path d="M3 12s3.3-6 9-6 9 6 9 6-3.3 6-9 6-9-6-9-6Z" />
+      <circle cx="12" cy="12" r="2.5" />
+      <path d="m4.5 4.5 15 15" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof icons;
