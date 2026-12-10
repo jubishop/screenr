@@ -23,7 +23,7 @@ struct ProfileLinksText: View {
           } label: {
             Text(person[keyPath: name])
               .multilineTextAlignment(.leading)
-              .frame(minHeight: 44)
+              .frame(minWidth: 44, minHeight: 44, alignment: .leading)
               .contentShape(.rect)
           }
           .buttonStyle(.borderless)

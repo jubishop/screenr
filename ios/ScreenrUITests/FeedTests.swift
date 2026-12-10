@@ -339,9 +339,12 @@ final class FeedTests: XCTestCase {
     try app.performShellAudit(for: .screenr.subtracting(.contrast)) { issue in
       // On an iPad Simulator at @2x, Ben's single-line edited byline triggers
       // the clipped-text check even though it shows whole.
-      XCUIApplication.isIPadSimulator
+      let label = issue.element?.label ?? ""
+      return XCUIApplication.isIPadSimulator
         && issue.auditType == .textClipped
-        && issue.element?.label.contains("reviewed and recommends · Oct 13 · Edited") == true
+        && issue.element?.elementType == .staticText
+        && label.hasPrefix("reviewed and recommends · ")
+        && label.hasSuffix(" · Edited")
     }
   }
 

@@ -36,13 +36,12 @@ TARGETS = {
 }
 
 # Apple's required-reason API categories and the reason codes approved for apps
-# and app extensions (SDK-only codes such as C56D.1 are intentionally excluded).
+# and app extensions (SDK-only codes such as 0A2A.1 and C56D.1 are excluded).
 APPROVED_REASONS = {
     "NSPrivacyAccessedAPICategoryFileTimestamp": {
         "DDA9.1",
         "C617.1",
         "3B52.1",
-        "0A2A.1",
     },
     "NSPrivacyAccessedAPICategorySystemBootTime": {
         "35F9.1",
@@ -70,10 +69,11 @@ APPROVED_REASONS = {
 CATEGORY_PATTERNS = {
     "NSPrivacyAccessedAPICategoryFileTimestamp": re.compile(
         r"\b(?:"
-        r"creationDate|creationDateKey|modificationDate|fileModificationDate"
+        r"creationDate|creationDateKey|fileCreationDate|modificationDate|fileModificationDate"
         r"|contentModificationDateKey|contentAccessDateKey|attributeModificationDateKey"
         r"|NSFileCreationDate|NSFileModificationDate"
         r"|NSURLCreationDateKey|NSURLContentModificationDateKey"
+        r"|NSURLContentAccessDateKey|NSURLAttributeModificationDateKey"
         r"|getattrlist|getattrlistbulk|fgetattrlist|getattrlistat"
         r"|fstat|fstatat|lstat"
         r")\b|\bstat\s*\("
@@ -85,6 +85,8 @@ CATEGORY_PATTERNS = {
         r"\b(?:"
         r"volumeAvailableCapacityKey|volumeAvailableCapacityForImportantUsageKey"
         r"|volumeAvailableCapacityForOpportunisticUsageKey|volumeTotalCapacityKey"
+        r"|NSURLVolumeAvailableCapacityKey|NSURLVolumeAvailableCapacityForImportantUsageKey"
+        r"|NSURLVolumeAvailableCapacityForOpportunisticUsageKey|NSURLVolumeTotalCapacityKey"
         r"|systemFreeSize|systemSize|NSFileSystemFreeSize|NSFileSystemSize"
         r"|statfs|statvfs|fstatfs|fstatvfs"
         r")\b"
@@ -98,7 +100,9 @@ CATEGORY_PATTERNS = {
 }
 
 STANDARD_USER_DEFAULTS = re.compile(
-    r"\b(?:UserDefaults|NSUserDefaults)\.standard\b|defaults:\s*\.standard\b|@AppStorage\b"
+    r"\b(?:UserDefaults|NSUserDefaults)\.standard\b"
+    r"|\b(?:UserDefaults|NSUserDefaults)\s*\(\s*\)"
+    r"|defaults:\s*\.standard\b|@AppStorage\b"
 )
 APP_GROUP_USER_DEFAULTS = re.compile(
     r"\b(?:UserDefaults|NSUserDefaults)\s*\(\s*suiteName:"
@@ -253,17 +257,43 @@ class IOSPrivacyManifestTests(unittest.TestCase):
 
     def test_the_scanner_detects_each_required_reason_category_and_ignores_comments(self):
         samples = {
-            "NSPrivacyAccessedAPICategoryFileTimestamp": "let d = attrs[.modificationDate]",
-            "NSPrivacyAccessedAPICategorySystemBootTime": "let t = ProcessInfo.processInfo.systemUptime",
-            "NSPrivacyAccessedAPICategoryDiskSpace": "let k = URLResourceKey.volumeAvailableCapacityKey",
-            "NSPrivacyAccessedAPICategoryActiveKeyboards": "let m = UITextInputMode.activeInputModes",
-            "NSPrivacyAccessedAPICategoryUserDefaults": "let u = UserDefaults.standard",
+            "NSPrivacyAccessedAPICategoryFileTimestamp": [
+                "let d = attrs[.modificationDate]",
+                "let c = attrs.fileCreationDate()",
+                "let a = URLResourceKey.contentAccessDateKey",
+                "let k = NSURLContentAccessDateKey",
+            ],
+            "NSPrivacyAccessedAPICategorySystemBootTime": [
+                "let t = ProcessInfo.processInfo.systemUptime",
+            ],
+            "NSPrivacyAccessedAPICategoryDiskSpace": [
+                "let k = URLResourceKey.volumeAvailableCapacityKey",
+                "let n = NSURLVolumeAvailableCapacityForImportantUsageKey",
+            ],
+            "NSPrivacyAccessedAPICategoryActiveKeyboards": [
+                "let m = UITextInputMode.activeInputModes",
+            ],
+            "NSPrivacyAccessedAPICategoryUserDefaults": [
+                "let u = UserDefaults.standard",
+                "let u = UserDefaults()",
+            ],
         }
-        for category, snippet in samples.items():
-            self.assertIn(category, scan_swift_text(snippet))
-            self.assertNotIn(category, scan_swift_text(f"// {snippet}\n"))
-            self.assertNotIn(category, scan_swift_text(f"/* {snippet} */"))
-            self.assertNotIn(category, scan_swift_text(f'let s = "{snippet}"'))
+        for category, snippets in samples.items():
+            for snippet in snippets:
+                self.assertIn(category, scan_swift_text(snippet))
+                self.assertNotIn(category, scan_swift_text(f"// {snippet}\n"))
+                self.assertNotIn(category, scan_swift_text(f"/* {snippet} */"))
+                self.assertNotIn(category, scan_swift_text(f'let s = "{snippet}"'))
+
+        self.assertIsNotNone(STANDARD_USER_DEFAULTS.search("let u = UserDefaults()"))
+        self.assertNotIn(
+            "0A2A.1",
+            APPROVED_REASONS["NSPrivacyAccessedAPICategoryFileTimestamp"],
+        )
+        self.assertNotIn(
+            "C56D.1",
+            APPROVED_REASONS["NSPrivacyAccessedAPICategoryUserDefaults"],
+        )
 
     def test_the_scanner_finds_user_defaults_in_screenr_sources(self):
         # Ensures a moved directory cannot make this check pass vacuously.

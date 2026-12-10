@@ -243,6 +243,7 @@ final class FindTests: XCTestCase {
       // whole at every size the check renders.
       XCUIApplication.isIPadSimulator
         && issue.auditType == .textClipped
+        && issue.element?.elementType == .staticText
         && issue.element?.label.contains("On Netflix") == true
     }
   }

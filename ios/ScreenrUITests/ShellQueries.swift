@@ -118,7 +118,8 @@ extension XCUIApplication {
     // Simulator, at any load.
     let order: [XCUIAccessibilityAuditType] = [.hitRegion, .contrast, .textClipped, .dynamicType]
     var checks = order.filter { types.contains($0) }
-    let others = types.subtracting(.screenr)
+    let ordered = order.reduce(XCUIAccessibilityAuditType()) { $0.union($1) }
+    let others = types.subtracting(ordered)
     if !others.isEmpty { checks.append(others) }
     for check in checks {
       try XCTContext.runActivity(named: "Run the \(check.checkName) check") { _ in

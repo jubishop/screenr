@@ -999,7 +999,7 @@ covers these reports.
 
 `tests/browser/security-headers.spec.ts` checks the exact headers on pages,
 redirects, API responses, and static files. The public pages `/login`,
-`/credits`, `/terms`, and `/privacy` answer 200 to a signed-out request, with no
+`/credits`, `/terms`, `/privacy`, and `/support` answer 200 to a signed-out request, with no
 sign-in redirect. Every script a page renders
 carries that response's new nonce, even when the request supplies its own
 policy, and the browser reports unused features as denied.
