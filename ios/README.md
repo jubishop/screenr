@@ -64,6 +64,7 @@ reads. Xcode preprocesses these files, so Dev-only keys sit in an
 
 ```sh
 bin/check-ios
+bin/check-ios --ipad
 bin/check-ios --simulator <UDID>
 bin/check-ios --reuse
 bin/check-ios --test-timeout <minutes>
@@ -103,7 +104,11 @@ It resolves the app's packages into the
 
 Without `--simulator`, it creates a Simulator on the newest iOS runtime and
 deletes it afterward, so several checkouts can check at once. With
-`--simulator`, it uses that Simulator and leaves it in place. Logs and result
+`--simulator`, it uses that Simulator and leaves it in place. With `--ipad`,
+it skips the Mac package tests and Release build, creates an iPad Simulator,
+and runs only `ScreenrUITests` in iPhone compatibility mode, without writing
+App Store listing screenshots or recording a pre-push pass (`--ipad` cannot be
+combined with `--simulator` or `--reuse`). Logs and result
 bundles from the last run are in `ios/build/check/`.
 
 Each run builds on the last run's output: ScreenrKit's in
@@ -640,6 +645,7 @@ uses it when launched with these arguments; Release builds ignore them:
 | `-ScreenrFixtureHolds` | A directory where a file at a request's path holds the app's requests to that path, such as `api/screenr/photo` for a photo upload or `api/auth/link-social` for a link, until the file is removed, so a change stays in flight, such as through a failed read. A request the file releases then answers as any other. |
 | `-ScreenrFixtureLog` | A file that gets a line per `/api/screenr` and `/api/auth` request, such as `GET /api/screenr/screen?path=%2F`, with ` visit` after the app's [visit](#visits) and a write's JSON body, keys sorted, after the write: `POST /api/screenr/read-notification {"id":"19"}`. An upload has its type and size instead: `POST /api/screenr/photo image/jpeg 41250 bytes`. Sent [feedback](#feedback) adds a `FEEDBACK` line. A [trailer](#trailers)'s player adds `WEB <url>` for each page it asks for. The [share extension](#share-extension) adds `SHARE completed` or `SHARE cancelled` as it ends each request. The [age check](#age-check) adds `AGE required` and, where the scenario's law requires it, `AGE range 18`. The app's launch starts the file empty; the share and [notification](#push-content) extensions add their requests to it. |
 | `-ScreenrFixtureAge` | What the [age check](#age-check) finds: `notRequired` (default), where the law doesn't require it, or where it does, `adult`, `minor`, `declined`, or `failing`. |
+| `-ScreenrFixtureInstall` | Which install source `RequiredUpdateView` sees: `appStore` or `testFlight`. Omitted, it reads StoreKit's `AppTransaction`. |
 | `-ScreenrFixturePush` | The notification permission the app finds: `undecided` (default), `allowed`, or `denied`; or `system` for iOS's own permission and APNs registration. See [push notifications](#push-notifications). |
 | `-ScreenrOpenURL` | A link the app opens at launch, as if the system delivered it, such as `screenr-dev://titles/tv/201`. |
 | `-ScreenrAppearance` | `dark` or `light`, in place of the system's appearance, which a Simulator changes for its apps only after it restarts. |
@@ -857,6 +863,7 @@ the account forget it. [Settings](#settings) ends with `SignOutButton`.
 | `LiveRead`, `ScreenModel` | ScreenrKit `Shell/` | A GET request's `phase` (`loading`, `loaded`, or `failed`) and its polling. `ScreenModel` is `LiveRead<Screen>`; other live reads, such as the notifications sheet's, use `LiveRead(.notifications(), api:)`. |
 | `DestinationView` | `Screenr/Shell/` | Maps each destination to its screen, owns its `ScreenModel`, and adds polling, the navigation title, and redirects. |
 | `ScreenContent`, `MessageView` | `Screenr/Shell/` | Render a model's phase: a spinner, the error with Try again, or the loaded screen, in one container that stays the screen's root as the phase changes; and a full-screen message. |
+| `RequiredUpdateView`, `RequiredUpdateModel`, `SystemInstallSource` | `Screenr/Shell/`, ScreenrKit `Shell/` | Reads StoreKit's `AppTransaction.environment`: `.sandbox` and `.xcode` open TestFlight, while `.production` and any unknown or unreadable transaction open the App Store (`https://apps.apple.com/app/id6822501070`) without mentioning TestFlight. |
 | `.livePolling(_:)` | `Screenr/Shell/` | Connects any `LiveRead` to its view's visibility, the app's activity, pull-to-refresh, and pushes. |
 | `IncomingActivityButton` | `Screenr/Shell/` | The New activity control; `.incomingActivity(_:count:show:)` floats it over a screen, and only the control animates. `show` must keep the reader's place, as `FeedList` does. The control's identifier is `incoming-activity`; `performShellAudit()` treats its glass like a bar's, so a test checks its label with `labelContrast()`. |
 | `ShareButton` | `Screenr/Shell/` | A `ShareLink` for a destination's screenr.club link. |
@@ -1398,6 +1405,7 @@ Profile photo to Sign out. Its behavior lives in ScreenrKit's `Settings/`,
 | Streaming services | `StreamingServicesModel` | A sheet with search, the selection, and Clear selections. |
 | Sign-in methods | `AccountLinkModel` | Connect Google runs the sign-in flow's PKCE code flow, and Sign in with Apple uses the system button; each posts the credential to `link-social`. Against the fixture API, both use the sign-in stubs. |
 | Feedback | `FeedbackModel` | Send feedback opens a sheet for a message and up to three screenshots, sent to Sentry with recent log tails; see [Feedback](#feedback). |
+| About | — | `AboutSection` links to Screenr's public Privacy policy, Terms of Use, Support, and Catalog credits pages (`PublicPage`), matching the sign-in screen. |
 | Sign out | `SignOutModel` | `SignOutButton`, with the screen's `signOutFailure(_:)` alert when the server does not confirm it. |
 | Delete account | `AccountDeletionModel` | A sheet that confirms it's the member with a new sign-in, then deletes the account after a confirmation; see [account deletion](#account-deletion). |
 
@@ -2247,6 +2255,11 @@ and its embedded extensions, for what package tests cannot reach:
   with the fixture arguments kept in the app group as Screenr Dev's launch
   keeps them, and checks the alert it delivers. See
   [push tests](#push-tests).
+- `PrivacyManifestTests` checks that the built app and both embedded
+  extensions each ship `PrivacyInfo.xcprivacy` at the bundle root with their
+  required-reason API declarations; `tests/test_ios_privacy_manifest.py`
+  scans each target's and `ScreenrKit`'s Swift sources against Apple's
+  required-reason API categories.
 
 ### Shared cases
 

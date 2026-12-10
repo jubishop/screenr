@@ -60,6 +60,7 @@ private struct SettingsScreen: View {
           StreamingServicesSection(settings)
           SignInMethodsSection(settings)
           FeedbackSection(settings)
+          AboutSection()
           SignOutSection(settings)
           DeleteAccountSection(settings)
         }

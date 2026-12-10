@@ -308,6 +308,17 @@ final class SettingsTests: XCTestCase {
   }
 
   @MainActor
+  func testShowsThePolicyAndSupportLinks() throws {
+    let app = openSettings(log: RequestLog.temporary())
+    for link in ["Privacy policy", "Terms of Use", "Support", "Catalog credits"] {
+      let row = app.links[link]
+      app.scrollTo(row)
+      XCTAssertTrue(row.exists, link)
+    }
+    try app.performSettingsAudit()
+  }
+
+  @MainActor
   func testSignsOut() throws {
     let app = openSettings(log: RequestLog.temporary())
     let signOut = app.buttons["Sign out"]
@@ -460,7 +471,10 @@ final class SettingsTests: XCTestCase {
     for control in [
       app.buttons["Turn on notifications"], app.switches["Replies to your comments"],
       app.switches["Email me about new activity"], app.buttons["Connect Apple"],
-      app.buttons["Send feedback"], app.buttons["Sign out"], app.buttons["Delete account"],
+      app.buttons["Send feedback"],
+      app.links["Privacy policy"], app.links["Terms of Use"], app.links["Support"],
+      app.links["Catalog credits"],
+      app.buttons["Sign out"], app.buttons["Delete account"],
     ] {
       app.scrollTo(control)
     }

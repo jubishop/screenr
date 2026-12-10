@@ -175,7 +175,7 @@ if step == 'TEST' and os.environ.get('FAKE_PUSH'):
         print('PushTests.swift:70: error: -[PushTests testAcceptsAFriendRequestFromItsPush] : failed: '
               'xcrun simctl push failed: ' + text)
         sys.exit(65)
-if step == 'TEST' and os.environ.get('FAKE_SCREENSHOT'):
+if step == 'TEST' and os.environ.get('FAKE_SCREENSHOT') and os.environ.get('TEST_RUNNER_SCREENR_SCREENSHOTS'):
     # Take a screenshot as AppStoreScreenshotTests does, where the check says.
     shots = Path(os.environ['TEST_RUNNER_SCREENR_SCREENSHOTS'])
     shots.mkdir(parents=True, exist_ok=True)
@@ -1429,6 +1429,29 @@ class CheckIOSTests(CheckIOSFixture):
                 else:
                     (self.repo / name).write_text(original)
         self.assertEqual(len(list((self.repo / ".git/screenr-ios-checks").glob("*.json"))), 1)
+
+    def test_ipad_runs_only_ui_tests_on_an_ipad_simulator_without_screenshots_or_a_record(self):
+        self.committed_checkout()
+        result = self.check("--ipad", FAKE_SCREENSHOT="feed")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("iPad UI tests passed with no warnings", result.stdout)
+        self.assertNotIn("Recorded ", result.stdout)
+        # No pre-push pass record and no iPad screenshots.
+        self.assertFalse((self.repo / ".git/screenr-ios-checks").exists())
+        self.assertFalse((self.repo / "ios/build/check/screenshots").exists())
+        events = self.recorded()
+        # Package resolution, create iPad Simulator, boot, keyboard preference, UI tests, shutdown, delete.
+        self.assertEqual(self.steps(), ["xcodebuild", "simctl create", "simctl bootstatus", "simctl spawn",
+                                        "xcodebuild", "simctl shutdown", "simctl delete"])
+        self.assertEqual(events[1][4:], ["ipad-pro", "runtime-27-0"])
+        self.assertIn("-only-testing:ScreenrUITests", events[4])
+
+    def test_ipad_rejects_simulator_and_reuse_flags(self):
+        for extra in (("--simulator", "MY-UDID"), ("--reuse",)):
+            with self.subTest(extra=extra):
+                result = self.check("--ipad", *extra)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("--ipad cannot be used with", result.stderr)
 
 
 if __name__ == "__main__":

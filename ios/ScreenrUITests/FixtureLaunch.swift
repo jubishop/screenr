@@ -74,6 +74,13 @@ struct FixtureLaunch {
     case failing
   }
 
+  // Which install source the required-update screen sees, in place of
+  // StoreKit's `AppTransaction`. Without one, it asks the system.
+  enum Install: String {
+    case appStore
+    case testFlight
+  }
+
   // The member whose fixtures answer first, such as alice, nora, or pat.
   var viewer = "alice"
   var session = Session.signedIn
@@ -111,6 +118,7 @@ struct FixtureLaunch {
   // Text over every screen that the audit must fail.
   var auditProbe: AuditProbe?
   var age: Age?
+  var install: Install?
 
   static let directory = URL(filePath: #filePath)
     .deletingLastPathComponent()  // ScreenrUITests
@@ -141,6 +149,7 @@ struct FixtureLaunch {
     if let holds { arguments += ["-ScreenrFixtureHolds", holds.directory.path()] }
     if let pickup { arguments += ["-ScreenrFixturePickup", pickup.rawValue] }
     if let age { arguments += ["-ScreenrFixtureAge", age.rawValue] }
+    if let install { arguments += ["-ScreenrFixtureInstall", install.rawValue] }
     return arguments
   }
 }

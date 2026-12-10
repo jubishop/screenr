@@ -7,8 +7,8 @@ import SwiftUI
 // `@Environment(PendingInvitation.self)`, `@Environment(\.identityProviders)`,
 // `@Environment(\.visitTracker)`, `@Environment(\.imageSource)`,
 // `@Environment(\.avatarImages)`, `@Environment(\.photoLibrary)`,
-// `@Environment(\.feedbackService)`, `@Environment(\.trailerLoading)`, and
-// `@Environment(AgeCheck.self)`.
+// `@Environment(\.feedbackService)`, `@Environment(\.trailerLoading)`,
+// `@Environment(AgeCheck.self)`, and `@Environment(\.installSource)`.
 public struct AppServices: Sendable {
   // The process the services run in: the app, or one of its extensions.
   public enum Host: Hashable, Sendable {
@@ -43,6 +43,9 @@ public struct AppServices: Sendable {
   public let push: (any PushSystem)?
   // The app's age check at launch, which the extensions leave to the app.
   public let ageCheck: AgeCheck
+  // Fixture override for StoreKit's `AppTransaction` environment, or nil to
+  // read the system's transaction.
+  public let installSource: (any AppTransactionEnvironmentSource)?
   // `api` when it is the Screenr client rather than a fake, whose
   // connections `close()` releases.
   private let client: ScreenrClient?
@@ -61,7 +64,8 @@ public struct AppServices: Sendable {
     trailers: TrailerLoading = .network,
     shareEndings: ShareEndings = .none,
     push: (any PushSystem)? = nil,
-    ageCheck: AgeCheck = AgeCheck()
+    ageCheck: AgeCheck = AgeCheck(),
+    installSource: (any AppTransactionEnvironmentSource)? = nil
   ) {
     self.api = api
     self.session = session
@@ -76,6 +80,7 @@ public struct AppServices: Sendable {
     self.shareEndings = shareEndings
     self.push = push
     self.ageCheck = ageCheck
+    self.installSource = installSource
     client = api as? ScreenrClient
     let imageSession = URLSession(configuration: Self.imageConfiguration(cache: imageCache))
     self.imageSession = imageSession
@@ -135,6 +140,7 @@ public struct AppServices: Sendable {
     let push: (any PushSystem)?
     let pickup: InvitationPickup?
     let ageCheck: AgeCheck
+    let installSource: (any AppTransactionEnvironmentSource)?
     // Whether a member signed in on this iPhone before this launch.
     var member = false
     switch source {
@@ -174,6 +180,7 @@ public struct AppServices: Sendable {
       trailers = .network
       shareEndings = .none
       ageCheck = AgeCheck()
+      installSource = nil
     case .fixtures(let directory, let scenario):
       let token: String? =
         switch scenario.session {
@@ -210,6 +217,11 @@ public struct AppServices: Sendable {
       ageCheck = AgeCheck(
         fixture: FixtureAgeAssurance(age: scenario.age, record: fixtures.recordAgeCheck)
       )
+      if let install = scenario.install {
+        installSource = FixtureInstallSource(install: install)
+      } else {
+        installSource = nil
+      }
     }
     let session = try SessionStore(keychain: keychain)
     if member || session.phase == .signedIn { pickup?.memberSignedIn() }
@@ -254,7 +266,8 @@ public struct AppServices: Sendable {
       trailers: trailers,
       shareEndings: shareEndings,
       push: push,
-      ageCheck: ageCheck
+      ageCheck: ageCheck,
+      installSource: installSource
     )
   }
 
@@ -297,6 +310,7 @@ public struct AppServices: Sendable {
 //   -ScreenrFixturePickup found|missing|declined (default: no pickup)
 //   -ScreenrFixtureAge notRequired|adult|minor|declined|failing
 //                                             (default notRequired)
+//   -ScreenrFixtureInstall appStore|testFlight (default: system AppTransaction)
 //
 // Release builds ignore them.
 public enum APISource: Hashable, Sendable {
@@ -354,6 +368,11 @@ public enum APISource: Hashable, Sendable {
           )
         }
         scenario.age = age
+      case "-ScreenrFixtureInstall":
+        guard let install = FixtureScenario.Install(rawValue: value) else {
+          throw ArgumentError(description: "\(argument) is appStore or testFlight, not \(value)")
+        }
+        scenario.install = install
       case "-ScreenrFixtureSession":
         guard let session = FixtureScenario.Session(rawValue: value) else {
           throw ArgumentError(
@@ -394,6 +413,7 @@ extension EnvironmentValues {
   @Entry public var photoLibrary: PhotoLibrary = .system
   @Entry public var feedbackService = FeedbackService.none
   @Entry public var trailerLoading = TrailerLoading.network
+  @Entry public var installSource: (any AppTransactionEnvironmentSource)?
 }
 
 extension View {
@@ -409,6 +429,7 @@ extension View {
       .environment(\.feedbackService, services.feedback)
       .environment(\.trailerLoading, services.trailers)
       .environment(services.ageCheck)
+      .environment(\.installSource, services.installSource)
       .asyncImageURLSession(services.imageSession)
   }
 }

@@ -10,6 +10,7 @@ const excluded = [
   "/credits",
   "/terms",
   "/privacy",
+  "/support",
 ];
 // Member routes, as src/member-routes.ts parses them, and invitations. Item
 // permalinks are title or feed paths with query parameters, which match too.

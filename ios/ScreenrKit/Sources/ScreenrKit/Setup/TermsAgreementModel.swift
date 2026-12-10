@@ -15,8 +15,8 @@ public final class TermsAgreementModel {
 
   // The public terms and privacy policy, which the agreement links to. They
   // open in Safari, since the app doesn't claim either page.
-  public static let termsURL = Destination.site.appending(path: "terms")
-  public static let privacyURL = Destination.site.appending(path: "privacy")
+  public static let termsURL = PublicPage.terms.url
+  public static let privacyURL = PublicPage.privacy.url
 
   // The checkbox.
   public var agreed = false

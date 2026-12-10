@@ -47,7 +47,7 @@ final class FriendsTests: XCTestCase {
     let erin = app.person("erin")
     app.scrollTo(erin)
     XCTAssertTrue(app.staticTexts["People you may know"].exists)
-    XCTAssertTrue(erin.links["Ben Ortiz (@ben)"].exists)
+    XCTAssertTrue(erin.buttons["Ben Ortiz (@ben)"].exists)
     erin.buttons["Send friend request"].tap()
     wait(
       for: [log.wrote("relationship", #"{"action":"request","target":"user-erin"}"#)],
@@ -139,9 +139,10 @@ final class FriendsTests: XCTestCase {
     XCTAssertGreaterThanOrEqual(try watchTogether.labelContrast(), 4.5)
 
     app.navigationBars["Ben Ortiz"].buttons.element(boundBy: 0).tap()
-    let erin = app.person("erin")
-    app.scrollTo(erin)
-    XCTAssertGreaterThanOrEqual(try erin.buttons["Send friend request"].labelContrast(), 4.5)
+    let send = app.person("erin").buttons["Send friend request"]
+    app.scrollTo(send)
+    app.drag(send, toY: app.frame.midY)
+    XCTAssertGreaterThanOrEqual(try send.labelContrast(), 4.5)
   }
 
   // At the largest accessibility text size, nothing clips or loses contrast.

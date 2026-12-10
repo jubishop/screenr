@@ -249,12 +249,25 @@ final class ShellTests: XCTestCase {
   @MainActor
   func testShowsTheRequiredUpdateScreen() throws {
     let app = XCUIApplication()
+    // Without a fixture install source, StoreKit has no transaction in the
+    // Simulator, so the screen falls back to the App Store and never mentions
+    // TestFlight.
     app.launch(with: FixtureLaunch(failure: "errors/update-required"))
 
     XCTAssertTrue(app.staticTexts["Update Screenr"].waitForExistence(timeout: 10))
-    XCTAssertTrue(app.buttons["Open TestFlight"].exists)
+    XCTAssertTrue(app.buttons["Open App Store"].waitForExistence(timeout: 10))
+    XCTAssertFalse(app.buttons["Open TestFlight"].exists)
     XCTAssertFalse(app.tabBars.firstMatch.exists)
     try app.performScreenrAudit()
+
+    let testFlight = XCUIApplication()
+    testFlight.launch(with: FixtureLaunch(failure: "errors/update-required", install: .testFlight))
+
+    XCTAssertTrue(testFlight.staticTexts["Update Screenr"].waitForExistence(timeout: 10))
+    XCTAssertTrue(testFlight.buttons["Open TestFlight"].waitForExistence(timeout: 10))
+    XCTAssertFalse(testFlight.buttons["Open App Store"].exists)
+    XCTAssertFalse(testFlight.tabBars.firstMatch.exists)
+    try testFlight.performScreenrAudit()
   }
 
   // The visible screen polls every three seconds while the app is active,
@@ -272,7 +285,21 @@ final class ShellTests: XCTestCase {
     wait(for: [log.screenReads(atLeast: 3)], timeout: 15)
     XCTAssertEqual(try log.visits(), [0])
 
-    XCUIDevice.shared.press(.home)
+    if XCUIApplication.isIPadSimulator {
+      // On iPadOS windowed mode, Home leaves the app peeking at the edge;
+      // minimizing its window sends it to the background.
+      let controls = XCUIApplication.springboard
+        .buttons["window-controls:com.artisanalsoftware.Screenr.dev"]
+      XCTAssertTrue(controls.waitForExistence(timeout: 5))
+      controls.tap()
+      let minimize = XCUIApplication.springboard.buttons
+        .matching(NSPredicate(format: "label CONTAINS[c] %@", "Minimize"))
+        .firstMatch
+      XCTAssertTrue(minimize.waitForExistence(timeout: 5))
+      minimize.tap()
+    } else {
+      XCUIDevice.shared.press(.home)
+    }
     let background = NSPredicate { _, _ in app.state != .runningForeground }
     wait(for: [XCTNSPredicateExpectation(predicate: background, object: nil)], timeout: 10)
     let reads = try log.screenPaths().count

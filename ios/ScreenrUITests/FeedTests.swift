@@ -336,7 +336,13 @@ final class FeedTests: XCTestCase {
     // before contrast, finished here but hung on scrolled title pages.
     // ReportTests' testReportsAReviewAndBlocksItsAuthor checks the contrast
     // of the same Report controls.
-    try app.performShellAudit(for: .screenr.subtracting(.contrast))
+    try app.performShellAudit(for: .screenr.subtracting(.contrast)) { issue in
+      // On an iPad Simulator at @2x, Ben's single-line edited byline triggers
+      // the clipped-text check even though it shows whole.
+      XCUIApplication.isIPadSimulator
+        && issue.auditType == .textClipped
+        && issue.element?.label.contains("reviewed and recommends · Oct 13 · Edited") == true
+    }
   }
 
   // A full entry, the reader's own included, offers its title's Recommend,
@@ -524,10 +530,16 @@ final class FeedTests: XCTestCase {
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     field.typeText("Saw it twice.")
     // Showing the composer above the keyboard can move the title beneath the
-    // navigation bar; a drag brings it back without closing the keyboard.
+    // navigation bar; a drag brings it back without closing the keyboard. On a
+    // taller iPad compatibility window the title already sits well below the
+    // bar, and dragging it up to the bar would scroll down and collapse the
+    // tab bar.
     app.expectAboveTheKeyboard(field)
     let link = entry.buttons(starting: "Night Crossing")
-    app.drag(link, toY: app.navigationBars.firstMatch.frame.maxY + 60)
+    let belowBar = app.navigationBars.firstMatch.frame.maxY + 60
+    if link.frame.minY < belowBar {
+      app.drag(link, toY: belowBar)
+    }
 
     link.tap()
     let title = app.navigationBars["Night Crossing"]

@@ -64,7 +64,8 @@ final class WatchTogetherTests: XCTestCase {
     )
     XCTAssertTrue(app.buttons["In theaters"].isSelected)
     XCTAssertTrue(app.navigationBars["Watch together"].exists)
-    XCTAssertTrue(app.staticTexts["Alice Park & Ben Ortiz"].exists)
+    XCTAssertTrue(app.buttons["Alice Park"].exists)
+    XCTAssertTrue(app.buttons["Ben Ortiz"].exists)
     XCTAssertTrue(app.staticTexts["1 shared movie in theaters"].exists)
     XCTAssertTrue(app.staticTexts["In theaters now"].exists)
     let orchard = app.buttons(starting: "The Quiet Orchard")
@@ -99,7 +100,8 @@ final class WatchTogetherTests: XCTestCase {
         textSize: "UICTContentSizeCategoryAccessibilityXXXL"
       )
     )
-    XCTAssertTrue(app.staticTexts["Alice Park & Ben Ortiz"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["Alice Park"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["Ben Ortiz"].exists)
     try app.performShellAudit()
   }
 

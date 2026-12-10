@@ -1,4 +1,4 @@
-/* Sign-in, signup, and the public credits, terms, and privacy pages. */
+/* Sign-in, signup, and the public credits, terms, privacy, and support pages. */
 .auth-page {
   max-width: 620px;
   margin: 45px auto;
@@ -49,7 +49,7 @@
   margin: 0;
   accent-color: var(--ink);
 }
-/* The terms' and the privacy policy's sections. */
+/* The terms', privacy policy's, and support page's sections. */
 .policy h2 {
   margin-top: 28px;
 }

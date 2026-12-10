@@ -1,9 +1,9 @@
 import ScreenrKit
 import SwiftUI
 
-// People named in a line of text, each name linking to their profile, such
-// as "Mutual friends: Ben Ortiz (@ben), Cam Rivera (@cam)". Links in text
-// keep the line wrapping as a sentence, where buttons would not.
+// People named in a line of text, each name opening their profile, such as
+// "Mutual friends: Ben Ortiz (@ben), Cam Rivera (@cam)". Buttons keep each
+// name at a tappable hit area even when a wide window fits the line on one row.
 struct ProfileLinksText: View {
   var prefix = ""
   let people: [Person]
@@ -12,25 +12,26 @@ struct ProfileLinksText: View {
   @Environment(ShellModel.self) private var shell
 
   var body: some View {
-    Text(text)
-      .environment(
-        \.openURL,
-        OpenURLAction { url in
-          guard let destination = Destination(url: url) else { return .systemAction }
-          shell.router.open(destination)
-          return .handled
+    FlowLayout(spacing: 0, lineSpacing: 0) {
+      if !prefix.isEmpty {
+        Text(prefix)
+      }
+      ForEach(Array(people.enumerated()), id: \.element.id) { index, person in
+        HStack(alignment: .lastTextBaseline, spacing: 0) {
+          Button {
+            shell.router.open(.profile(username: person.username))
+          } label: {
+            Text(person[keyPath: name])
+              .multilineTextAlignment(.leading)
+              .frame(minHeight: 44)
+              .contentShape(.rect)
+          }
+          .buttonStyle(.borderless)
+          if index + 1 < people.count {
+            Text(separator)
+          }
         }
-      )
-  }
-
-  private var text: AttributedString {
-    var text = AttributedString(prefix)
-    for (index, person) in people.enumerated() {
-      if index > 0 { text += AttributedString(separator) }
-      var link = AttributedString(person[keyPath: name])
-      link.link = Destination.profile(username: person.username).shareURL
-      text += link
+      }
     }
-    return text
   }
 }

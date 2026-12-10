@@ -292,6 +292,18 @@ class SecondMacTests(CheckIOSFixture):
         self.assertIn(f"pre-push: the iOS files in feature passed bin/check-ios with {LOCAL_XCODE}", accepted.stderr)
         self.assertTrue(self.lane_free())
 
+    def test_forwards_ipad_to_the_second_mac_without_recording_a_pass(self):
+        with self.holding_slots(1, 2, 3):
+            result = self.check("--ipad")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.recorded(), [])
+        [desktop] = [command for command in map(json.loads, self.desktop_events.read_text().splitlines())
+                     if command[-1] != "true"]
+        self.assertIn("--ipad", desktop)
+        self.assertIn("iPad UI tests passed with no warnings", result.stdout)
+        self.assertNotIn("Recorded ", result.stdout)
+        self.assertFalse((self.repo / ".git/screenr-ios-checks").exists())
+
     def test_sends_one_worker_to_the_second_mac_until_clones_are_measured_beside_podhaven(self):
         for given, sent in (("1", "1"), ("3", "1")):
             with self.subTest(workers=given):
