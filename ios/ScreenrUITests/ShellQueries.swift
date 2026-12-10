@@ -153,15 +153,20 @@ extension XCUIApplication {
     ignoring: ((XCUIAccessibilityAuditIssue) -> Bool)? = nil
   ) throws {
     try performSettledAudit(for: types, file: file, line: line) {
-      let screen = windows.firstMatch.frame
+      let window = windows.firstMatch
+      let screen = window.frame
       // Content also scrolls beneath the tab bar.
       var covers = glassCovers()
       if tabBars.firstMatch.exists {
         let top = tabBars.firstMatch.frame.minY
         covers.append(CGRect(x: 0, y: top, width: screen.width, height: screen.maxY - top))
       }
-      // A list is a collection view, which scrolls like a scroll view.
-      let scrolling = [scrollViews.firstMatch, collectionViews.firstMatch].filter(\.exists)
+      // A list is a collection view, which scrolls like a scroll view. Only
+      // the app's window counts: the keyboard's window holds a suggestion bar
+      // that scrolls too, which on an iPad Simulator the app-wide query finds
+      // before the content.
+      let scrolling = [window.scrollViews.firstMatch, window.collectionViews.firstMatch]
+        .filter(\.exists)
         .reduce(CGRect.null) { $0.union($1.frame) }
       let isCovered = { (frame: CGRect) in
         !screen.contains(frame) || covers.contains { $0.intersects(frame) }
