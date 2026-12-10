@@ -420,9 +420,12 @@ button ([issue #100](https://github.com/jubishop/screenr/issues/100)). It
 follows the More actions menu pattern: Enter, Space, or the arrow keys open
 it; arrow keys, Home, and End move between choices; Escape returns to the
 button; moving focus elsewhere or pressing outside closes it. Statuses are
-menu radio items with a check beside the current one. Clear status appears
-when a status exists. While a progress status or a stored date exists, a
-Last finished date field below the choices offers Save date and Clear date.
+menu radio items with a check beside the current one, with Not interested
+after Stopped watching. Clear status appears when a status exists. While a
+progress status or a stored date exists, a Last finished date field below
+the choices offers Save date and Clear date; Want to watch and Not
+interested alone don't show it. Choosing Not interested or Want to watch
+for a top 10 title asks first, since either removes the Recommend.
 Choosing Finished sends the reader's local date. While a choice saves, the
 button keeps focus and does not open. The panel opens from the button and
 shifts left to stay on a phone screen. When it would pass the bottom of the
@@ -490,7 +493,7 @@ accessible name is also its tooltip:
 | Icon | Name | The reader's choice |
 | --- | --- | --- |
 | Thumbs up | Recommend, a toggle button | Pressed and filled; the tooltip reads "Recommended" |
-| A glyph for the status, then a down chevron | "Watch status", or "Watch status: Watching" with the current status | A bookmark with a plus for none, a filled bookmark for Want to watch, and a play triangle, skip-to-end, check, or stop square in a circle for Watching, Caught up, Finished, and Stopped watching |
+| A glyph for the status, then a down chevron | "Watch status", or "Watch status: Watching" with the current status | A bookmark with a plus for none, a filled bookmark for Want to watch, a play triangle, skip-to-end, check, or stop square in a circle for Watching, Caught up, Finished, and Stopped watching, and a struck-through eye for Not interested |
 | Star | "Rate or review", or "Edit your review" once a review exists | Filled |
 
 A chosen icon also sits on the pressed background. The action line reads

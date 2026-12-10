@@ -493,6 +493,7 @@ test("any current viewer status excludes a title until the viewer clears it", as
     "caught_up",
     "finished",
     "stopped",
+    "not_interested",
   ]) {
     await updateWatchStatus("alice", "tv:1", status);
     assert.deepEqual(await shown(), ["movie:1"], status);

@@ -229,11 +229,13 @@ const reactionSummary = (
   GROUP BY r.kind
 ) summary)`;
 // The reader's ($1) current status for a title: a progress status, Want to
-// watch, or none. One status is current at a time.
+// watch, Not interested, or none. One status is current at a time. Not
+// interested is private, so only this reader's own status may read it.
 export const viewerStatus = (title: string) => `coalesce(
     (SELECT own.status FROM watch_progress own WHERE own.owner_id=$1 AND own.title_id=${title} AND own.active),
     (SELECT 'want_to_watch' FROM feed_item own WHERE own.owner_id=$1 AND own.title_id=${title}
-      AND own.item_type='want_to_watch' AND own.active))`;
+      AND own.item_type='want_to_watch' AND own.active),
+    (SELECT 'not_interested' FROM not_interested own WHERE own.user_id=$1 AND own.title_id=${title}))`;
 // Each entry of `entries`, a FROM list that names entry c with its owner's
 // audience a and the reader's hidden people h, as the reader sees it, with
 // its replies and reactions, if the reader can see it at all. It selects only

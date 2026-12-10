@@ -155,8 +155,8 @@ export async function eraseAccounts(client: PoolClient, ids: string[]) {
       OR invitation_id IN (SELECT id FROM invitation WHERE creator_id=ANY($1))`,
     "DELETE FROM invitation WHERE creator_id=ANY($1)",
     // The profile, photo, sessions, push devices, sign-in accounts, saved
-    // services, notifications, reactions, usage rows, and activity emails
-    // cascade.
+    // services, notifications, reactions, usage rows, activity emails, and
+    // Not interested statuses cascade.
     'DELETE FROM "user" WHERE id=ANY($1)',
   ])
     await client.query(statement, [ids]);

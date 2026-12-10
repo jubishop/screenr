@@ -31,11 +31,14 @@ export async function titleSuggestions(
         AND NOT EXISTS (SELECT 1 FROM direct_friends d WHERE d.user_id=s.user_id)
     ), own AS (
       -- The viewer already knows titles they recommend or hold any current
-      -- status for: Want to watch or a progress status, Stopped included.
+      -- status for: Want to watch, a progress status, Stopped included, or
+      -- Not interested.
       SELECT title_id FROM feed_item WHERE owner_id=$1 AND active
         AND item_type IN ('recommended','want_to_watch')
       UNION
       SELECT title_id FROM watch_progress WHERE owner_id=$1 AND active
+      UNION
+      SELECT title_id FROM not_interested WHERE user_id=$1
     ), actions AS (
       SELECT owner_id,title_id,item_type AS action,activity_at FROM feed_item
       WHERE active AND item_type IN ('recommended','want_to_watch')

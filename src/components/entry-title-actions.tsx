@@ -8,7 +8,7 @@ import { ConfirmAction } from "./confirmation";
 import { Icon } from "./icons";
 import { useRemovalFocus, type FocusTarget } from "./removal-focus";
 import { reviewDraft, useReviewEditor } from "./review";
-import { leavingTopTen } from "./top-ten";
+import { leavingTopTen, type LeavingTopTen } from "./top-ten";
 import { localToday, WatchStatusMenu } from "./watch-status";
 
 export type TitleActivity = (
@@ -33,11 +33,11 @@ export type ChangeFinishedDate = (
 // Recommend, the title page's watch status menu, and Rate or review, as icon
 // buttons that show the reader's own choices for the entry's title. They
 // follow the title page's rules: withdrawing a top 10 title's Recommend, or
-// switching it to Want to watch, asks first. `buttons` go on the entry's
-// action line; `alert`, the actions' one failure message, and `prompts`, the
-// review form and the top 10 confirmation, go beneath it. While a failed read
-// hides the entry, `held` is the entry as last read, and `holding` says an
-// open confirmation keeps it shown.
+// switching it to Want to watch or Not interested, asks first. `buttons` go
+// on the entry's action line; `alert`, the actions' one failure message, and
+// `prompts`, the review form and the top 10 confirmation, go beneath it.
+// While a failed read hides the entry, `held` is the entry as last read, and
+// `holding` says an open confirmation keeps it shown.
 export function useEntryTitleActions({
   held,
   title,
@@ -86,7 +86,7 @@ export function useEntryTitleActions({
   const rank = held?.viewer_recommended ? held.viewer_top_ten_rank : null;
   // A confirmation closes for good once its title leaves the top 10
   // elsewhere, so it never reopens unasked.
-  const [prompt, setPrompt] = useState<"withdraw" | "switch" | null>(null);
+  const [prompt, setPrompt] = useState<LeavingTopTen | null>(null);
   const open = prompt && rank && offered ? prompt : null;
   if (prompt && !open) setPrompt(null);
   // Want to watch from a friend's entry reports where it was saved; a card
@@ -97,7 +97,7 @@ export function useEntryTitleActions({
     : held?.recommended
       ? "friend_recommendation"
       : "friend_entry";
-  const control = (which: "withdraw" | "switch") =>
+  const control = (which: LeavingTopTen) =>
     which === "withdraw" ? recommendButton : statusButton;
 
   // Saving can take the reader's own entry out of the feed, such as when
@@ -111,11 +111,11 @@ export function useEntryTitleActions({
     await failure.run(action);
     removal.done();
   }
-  function ask(next: "withdraw" | "switch") {
+  function ask(next: LeavingTopTen) {
     failure.clear();
     setPrompt(next);
   }
-  function close(which: "withdraw" | "switch") {
+  function close(which: LeavingTopTen) {
     setPrompt(null);
     control(which).current?.focus();
   }
@@ -151,7 +151,11 @@ export function useEntryTitleActions({
         unavailable={busy}
         buttonRef={statusButton}
         onStatus={(status) => {
-          if (status === "want_to_watch" && rank) ask("switch");
+          if (
+            (status === "want_to_watch" || status === "not_interested") &&
+            rank
+          )
+            ask(status);
           else
             void run(statusButton, () =>
               watchStatus(
@@ -183,7 +187,12 @@ export function useEntryTitleActions({
             removal.start(control(open).current, entryFocus());
             await (open === "withdraw"
               ? activity(offered.id, "recommended", false)
-              : watchStatus(offered.id, "want_to_watch", undefined, surface));
+              : watchStatus(
+                  offered.id,
+                  open,
+                  undefined,
+                  open === "want_to_watch" ? surface : undefined,
+                ));
           }}
           onDone={() => {
             close(open);

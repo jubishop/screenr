@@ -215,6 +215,7 @@ test("a feed entry's status menu sets and clears every status and the last-finis
     "Caught up",
     "Finished",
     "Stopped watching",
+    "Not interested",
   ]);
   await expect(menu.getByRole("menuitemradio").first()).toBeFocused();
   await page.screenshot({ path: ".cache/feed-entry-status-menu-390.png" });
@@ -303,6 +304,15 @@ test("a feed entry's status menu sets and clears every status and the last-finis
     .poll(async () => (await watchStatus(viewer, "tv:998411")).finished_on)
     .toBeNull();
   await chooseStatus(page, "Stopped watching", entry);
+  // Not interested shows on the icon too, and the friend's entry stays.
+  await chooseStatus(page, "Not interested", entry);
+  await expectIcon(button, entryStatusName("Not interested"));
+  expect((await watchStatus(viewer, "tv:998411")).status).toBe(
+    "not_interested",
+  );
+  await page.reload();
+  await expectIcon(button, entryStatusName("Not interested"));
+  await page.screenshot({ path: ".cache/feed-entry-not-interested-390.png" });
   await chooseStatus(page, "Clear status", entry);
   expect(await watchStatus(viewer, "tv:998411")).toEqual({
     status: null,
@@ -315,7 +325,13 @@ test("a feed entry's status menu sets and clears every status and the last-finis
   await entryStatusButton(movieEntry).click();
   await expect(
     movieEntry.getByRole("menu").getByRole("menuitemradio"),
-  ).toHaveText(["Want to watch", "Watching", "Finished", "Stopped watching"]);
+  ).toHaveText([
+    "Want to watch",
+    "Watching",
+    "Finished",
+    "Stopped watching",
+    "Not interested",
+  ]);
   await page.keyboard.press("Escape");
   await chooseStatus(page, "Want to watch", movieEntry);
 

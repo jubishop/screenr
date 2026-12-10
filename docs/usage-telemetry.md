@@ -226,8 +226,9 @@ Each save row also holds `followed_through`, false when saved. When a member
 chooses Watching, Caught up, or Finished for a title, `updateWatchStatus`
 sets it, in the same transaction, on every earlier save of that title by the
 same member. A status chosen before a save never counts for it, because the
-save comes later. Stopped watching alone sets nothing, but a save followed by
-Watching and then Stopped watching stays followed. Clearing a status later
+save comes later. Stopped watching and Not interested alone set nothing, but
+a save followed by Watching and then Stopped watching stays followed. Not
+interested records nothing new. Clearing a status later
 keeps the flag. The flag records only that this happened, not which status
 or when. Another member's status for the same title never changes it.
 

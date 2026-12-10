@@ -10,7 +10,8 @@ import type { FriendsRecommendation, Title } from "../shared";
 // top 10 (docs/profile-top-ten.md#ranking). Ties break on the most recent
 // recommendation, then the title name and ID. Friends with a top 10 rank are
 // named first, best rank first, then newest first. The viewer's own status
-// and Recommend never hide a title.
+// and Recommend never hide a title, except Not interested, which leaves it
+// out before the cap and every count.
 //
 // Find a title lists the top titles that pass its filters: `type`, `services`
 // (the TMDB providers of the viewer's saved services, for My services), and
@@ -59,6 +60,7 @@ export async function friendsRecommend(
           AND own.title_id=t.id AND own.active AND own.status='finished') AS finished
       FROM totals s JOIN title t ON t.id=s.title_id
       WHERE ($2::text IS NULL OR t.kind=$2::text)
+        AND NOT EXISTS (SELECT 1 FROM not_interested own WHERE own.user_id=$1 AND own.title_id=t.id)
         AND ${myServicesFilter("t.id", services, params)}
     ), kept AS (
       SELECT * FROM matching WHERE NOT ($3::boolean AND finished)
