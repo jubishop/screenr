@@ -169,16 +169,22 @@ The check fails fast and never hangs:
   in use may be another checkout's running check and is left alone, so a
   reused ID only delays a deletion. Simulators named otherwise are never
   touched.
-- **Stopping:** each step runs in its own process group. A timeout,
-  Control-C, or `SIGTERM` stops that group and every other process the step
+- **Stopping:** each step runs in its own process group, under a supervisor,
+  `bin/_ios_step.py`, in a session of its own. On a timeout, Control-C, or
+  `SIGTERM`, the supervisor stops that group and every other process the step
   started: `SIGTERM` first, then `SIGKILL` for whatever is left after 5
-  seconds. The check finds those processes before it signals any, since a
-  tool can start a child in a group of its own, as SwiftPM does
+  seconds. It finds those processes before it signals any, since a tool can
+  start a child in a group of its own, as SwiftPM does
   `swiftpm-testing-helper`, and once the child's parent ends, nothing ties it
   to the step. Such a helper once outlived its step and kept the check's
   build slot ([#722](https://github.com/jubishop/screenr/issues/722)). The
-  check then deletes its Simulator. Stop a check by signaling `bin/check-ios`
-  itself, never by killing `xcodebuild`.
+  supervisor also stops the step once the check is gone, however it ended.
+  Before, a second signal during a stop, or the `SIGKILL` that
+  `subprocess.run` sends a quarter second after Control-C reaches
+  `bin/check --full`, ended the check mid-stop and left the step holding the
+  build slot ([#756](https://github.com/jubishop/screenr/issues/756)). The
+  check then deletes its Simulator, unless it was killed. Stop a check by
+  signaling `bin/check-ios` itself, never by killing `xcodebuild`.
 
 The check's inputs, the iOS files, are `ios/`, except Markdown directly in
 it, and `bin/format-swift`. A pass on a checkout whose

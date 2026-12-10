@@ -85,14 +85,21 @@ def hang_with_child(step):
     # hang with a child in the same process group and a grandchild in its own
     # process group (as SwiftPM runs swiftpm-testing-helper) that keeps any
     # inherited descriptor such as BUILD_SLOT_FD, and report every process ID
-    # only once all three are ready and the step has said it started.
+    # only once all three are ready and the step has said it started. A
+    # SIGTERM to the step writes its process ID beside them, in a file named
+    # with .terminated appended, before the step ignores it or ends.
     import time
     time.sleep(float(os.environ.get('FAKE_DELAY_' + step, '0')))
     if os.environ.get('FAKE_HANG_' + step):
         import signal, subprocess
+        pids = Path(os.environ['FAKE_HANG_' + step])
         exits_on_term = bool(os.environ.get('FAKE_EXIT_ON_TERM_' + step))
-        if not exits_on_term:
-            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        def terminated(signum, frame):
+            pids.with_name(pids.name + '.terminated').write_text(str(os.getpid()))
+            if exits_on_term:
+                signal.signal(signal.SIGTERM, signal.SIG_DFL)
+                os.kill(os.getpid(), signal.SIGTERM)
+        signal.signal(signal.SIGTERM, terminated)
         helper_code = (
             "import os, signal, time; "
             "signal.signal(signal.SIGTERM, signal.SIG_IGN); "
@@ -122,7 +129,6 @@ def hang_with_child(step):
         child.stdout.close()
         assert helper_pid.isdigit(), 'helper never started'
         print(step + ' started', flush=True)
-        pids = Path(os.environ['FAKE_HANG_' + step])
         written = pids.with_name(pids.name + '.tmp')
         written.write_text(f'{os.getpid()} {child.pid} {helper_pid}')
         written.rename(pids)
@@ -432,7 +438,7 @@ class CheckIOSFixture(unittest.TestCase):
         """Copy the check and its modules to a checkout at this path, and return it."""
         (path / "bin").mkdir(parents=True)
         for name in ("bin/check-ios", "bin/_build_slot.py", "bin/_ios_check_records.py", "bin/_ios_lane.py",
-                     "bin/_ios_lane_host.py", "bin/_ios_packages.py"):
+                     "bin/_ios_lane_host.py", "bin/_ios_packages.py", "bin/_ios_step.py"):
             shutil.copy2(SOURCE / name, path / name)
         return path
 
@@ -494,16 +500,20 @@ class CheckIOSFixture(unittest.TestCase):
             with contextlib.suppress(ValueError, ProcessLookupError, PermissionError):
                 os.kill(int(pid), signal.SIGKILL)
 
-    def assert_stopped(self, pids):
-        """Require that a hung fake tool and any child it started have exited."""
+    def assert_stopped(self, pids, seconds=5):
+        """Require that a hung fake tool and any child it started have exited, or do within seconds."""
         for pid in pids.read_text().split():
-            deadline = time.monotonic() + 5
-            while True:
-                state = subprocess.run(["ps", "-o", "stat=", "-p", pid], capture_output=True, text=True)
-                if state.returncode or state.stdout.strip().startswith("Z"):
-                    break
-                self.assertLess(time.monotonic(), deadline, f"process {pid} is still running")
-                time.sleep(0.05)
+            self.assert_exited(pid, seconds)
+
+    def assert_exited(self, pid, seconds=5):
+        """Require that this process has exited, or does within seconds."""
+        deadline = time.monotonic() + seconds
+        while True:
+            state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True)
+            if state.returncode or state.stdout.strip().startswith("Z"):
+                return
+            self.assertLess(time.monotonic(), deadline, f"process {pid} is still running")
+            time.sleep(0.05)
 
     def start(self, *args, checkout=None, **extra):
         """Start a check in the background, in this checkout or another, and stop it if the test ends first."""
@@ -519,9 +529,9 @@ class CheckIOSFixture(unittest.TestCase):
         self.addCleanup(stop)
         return process
 
-    def wait_for(self, path, what):
-        """Wait until a fake step writes this file, failing after 30 seconds."""
-        deadline = time.monotonic() + 30
+    def wait_for(self, path, what, seconds=30):
+        """Wait until a fake step writes this file, failing after seconds."""
+        deadline = time.monotonic() + seconds
         while not (path.exists() and path.read_text()):
             self.assertLess(time.monotonic(), deadline, f"{what} never started")
             time.sleep(0.05)
@@ -1355,6 +1365,83 @@ class CheckIOSTests(CheckIOSFixture):
         self.assert_stopped(pids)
         self.assert_stopped(slot)
         self.assertFalse(self.build_slot_held())
+
+    def assert_step_ended(self, pids):
+        """Require that the hung test run's processes and every process that names the checkout, such as the step's
+        supervisor, end, though no check waits for them, and that none holds the build slot."""
+        self.assert_stopped(pids, HANG_SECONDS)
+        deadline = time.monotonic() + HANG_SECONDS
+        while running := self.processes_naming(self.repo):
+            self.assertLess(time.monotonic(), deadline, f"these processes still run: {running}")
+            time.sleep(0.05)
+        self.assertFalse(self.build_slot_held())
+
+    def processes_naming(self, path):
+        listing = subprocess.run(["ps", "-A", "-o", "pid=,stat=,command="], capture_output=True, text=True,
+                                 timeout=HANG_SECONDS)
+        return [line.strip() for line in listing.stdout.splitlines()
+                if str(path) in line and not line.split()[1].startswith("Z")]
+
+    def hung_check(self, *args, clock_held=False, **extra):
+        """Start a check with build-slot wrappers whose test run hangs, and return it and the run's pids file
+        once the run has started. With clock_held, the check's time limits start only then."""
+        self.with_build_slot_wrappers()
+        pids = self.events.parent / "hung.pids"
+        self.addCleanup(self.reap_pids, pids)
+        clock = self.holding_the_clock(pids) if clock_held else {}
+        check = self.start(*args, FAKE_HANG_TEST=str(pids), **extra, **clock)
+        self.wait_for(pids, "the test run")
+        return check, pids
+
+    def test_control_c_on_its_caller_stops_its_step_though_the_caller_kills_it(self):
+        # bin/check --full runs bin/check-application, which runs this check, each with subprocess.run. Control-C
+        # sends SIGINT to all three, and subprocess.run kills its child with SIGKILL a quarter second later, while
+        # the check still waits out its stop for the processes that ignore SIGTERM.
+        self.with_build_slot_wrappers()
+        pids = self.events.parent / "hung.pids"
+        self.addCleanup(self.reap_pids, pids)
+        caller = subprocess.Popen([sys.executable, "-c", "import subprocess, sys; subprocess.run(sys.argv[1:])",
+                                   str(self.repo / "bin/check-ios")], cwd=self.repo,
+                                  env=self.env | {"FAKE_HANG_TEST": str(pids)}, text=True, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE, start_new_session=True, preexec_fn=default_interrupt)
+
+        def stop():
+            if caller.poll() is None:
+                os.killpg(caller.pid, signal.SIGTERM)
+                caller.communicate(timeout=HANG_SECONDS)
+        self.addCleanup(stop)
+        self.wait_for(pids, "the test run")
+        os.killpg(caller.pid, signal.SIGINT)
+        _, error = caller.communicate(timeout=HANG_SECONDS)
+        self.assertIn("KeyboardInterrupt", error)
+        self.assert_step_ended(pids)
+
+    def test_a_second_signal_while_it_stops_its_step_still_stops_the_step(self):
+        check, pids = self.hung_check()
+        check.send_signal(signal.SIGINT)
+        # The stop has reached the test run, which ignores SIGTERM, so the stop waits out its grace period.
+        self.wait_for(pids.with_name(pids.name + ".terminated"), "the stop", HANG_SECONDS)
+        check.send_signal(signal.SIGTERM)
+        _, error = check.communicate(timeout=HANG_SECONDS)
+        self.assertIn("bin/check-ios stopped", error)
+        self.assert_step_ended(pids)
+
+    def test_a_signal_while_a_time_limit_stops_its_step_still_stops_the_step(self):
+        # The test run ends on the limit's SIGTERM, which closes its output, while the stop waits out its grace
+        # period for the helper that ignores SIGTERM, so the check has nothing left to read but that stop.
+        check, pids = self.hung_check("--test-timeout", "0.01", clock_held=True, FAKE_EXIT_ON_TERM_TEST="1")
+        self.wait_for(pids.with_name(pids.name + ".terminated"), "the time limit's stop", HANG_SECONDS)
+        self.assert_exited(pids.read_text().split()[0], HANG_SECONDS)
+        check.send_signal(signal.SIGTERM)
+        check.communicate(timeout=HANG_SECONDS)
+        self.assertNotEqual(check.returncode, 0)
+        self.assert_step_ended(pids)
+
+    def test_a_check_killed_with_sigkill_still_stops_its_step(self):
+        check, pids = self.hung_check()
+        check.kill()
+        check.communicate(timeout=HANG_SECONDS)
+        self.assert_step_ended(pids)
 
     def test_requires_xcode_27_and_an_ios_27_runtime(self):
         result = self.check(FAKE_XCODE_VERSION="Xcode 26.4\nBuild version 17E192")
