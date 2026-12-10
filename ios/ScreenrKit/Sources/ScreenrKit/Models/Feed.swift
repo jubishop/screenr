@@ -11,6 +11,8 @@ public enum ItemType: String, ServerEnum {
   case review
   // A discussion post without a title.
   case post
+  // A profile top 10 addition or move.
+  case topTen = "top_ten"
   case unknown
 }
 
@@ -73,6 +75,11 @@ public struct FeedItem: Codable, Hashable, Sendable, Identifiable {
   // A TV comment's season, or episode within that season.
   public let season: Int?
   public let episode: Int?
+  // A top 10 entry's rank (1 to 10) from its latest add or move, and whether
+  // the title entered the list within the card's actions. Like every new field
+  // they are optional so older servers still decode.
+  public let topTenRank: Int?
+  public let topTenAdded: Bool?
   public let viewerWantToWatch: Bool
   public let viewerRecommended: Bool
   public let viewerStatus: WatchStatus?
@@ -110,7 +117,8 @@ public struct ViewerReview: Codable, Hashable, Sendable {
 }
 
 // What another entry in a card contributes: its action, a progress status, a
-// review's rating, text, and spoiler flag, and whether it was edited.
+// review's rating, text, and spoiler flag, whether it was edited, or a top 10
+// entry's rank and whether it entered the list within the card's actions.
 public struct CombinedEntry: Codable, Hashable, Sendable, Identifiable {
   public let id: String
   public let itemType: ItemType
@@ -119,6 +127,8 @@ public struct CombinedEntry: Codable, Hashable, Sendable, Identifiable {
   public let body: String?
   public let spoiler: Bool
   public let edited: Bool
+  public let topTenRank: Int?
+  public let topTenAdded: Bool?
 }
 
 // The entry, and optionally the reply, that a permalink opened.

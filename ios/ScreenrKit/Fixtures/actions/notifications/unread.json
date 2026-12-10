@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"4DSnYE4qSnYL3YDNO_YLhx6on3ARuoPDLKurSuAVX9Y\"",
+    "etag": "W/\"6KkhI2MtkrKd8RWSwqM64Blub_ZUCCzxRCSLt68YRUU\"",
     "body": {
       "items": [
         {
@@ -75,7 +75,7 @@
           "actor": "Ben Ortiz",
           "actorId": "user-ben",
           "actorPhoto": "8fc275dfeaca5cf8",
-          "message": "Ben Ortiz reviewed and recommends Harbor Lights.",
+          "message": "Ben Ortiz reviewed, recommends, and added Harbor Lights to their top 10 at #2.",
           "href": "/titles/tv/201?item=f0a222c0-d2f9-45e6-8f45-53413b726eed",
           "createdAt": "2026-10-13T12:00:00.000000+00:00",
           "read": false

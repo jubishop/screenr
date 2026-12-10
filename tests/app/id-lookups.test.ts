@@ -74,7 +74,13 @@ function* nodes(
   for (const child of node.Plans ?? []) yield* nodes(child, table);
 }
 
-const entries = ["feed_item", "title_comment", "watch_progress", "review"];
+const entries = [
+  "feed_item",
+  "title_comment",
+  "watch_progress",
+  "review",
+  "top_ten_entry",
+];
 const idTables = [...entries, "comment", "conversation", "invitation"];
 
 // Checks that each listed table is read through an index on its `id` column,
@@ -146,6 +152,11 @@ async function fill(owner: string, reply: string) {
      WHERE owner_id LIKE 'filler%'`,
   );
   await db.query(
+    `INSERT INTO top_ten_entry(id,conversation_id,owner_id,title_id,rank)
+     SELECT gen_random_uuid(),id,owner_id,title_id,1 FROM conversation
+     WHERE owner_id LIKE 'filler%'`,
+  );
+  await db.query(
     `INSERT INTO title_comment(id,conversation_id,owner_id,title_id,body,spoiler)
      SELECT gen_random_uuid(),id,owner_id,title_id,'Filler',false
      FROM conversation, generate_series(1,300) WHERE owner_id=$1 AND title_id='movie:1'`,
@@ -162,7 +173,7 @@ async function fill(owner: string, reply: string) {
     [owner],
   );
   await db.query(
-    "ANALYZE conversation, feed_item, watch_progress, review, title_comment, comment, invitation",
+    "ANALYZE conversation, feed_item, watch_progress, review, title_comment, top_ten_entry, comment, invitation",
   );
 }
 

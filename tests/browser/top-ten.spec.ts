@@ -12,6 +12,9 @@ import { expectErrorBeside, failAction } from "./action-errors";
 import { keepThroughFailedRead, openWithoutPolling } from "./refresh-helpers";
 import { retryBusyWrites } from "./busy-writes";
 
+const { addComment } = retryBusyWrites(
+  await import("../../src/server/comments"),
+);
 const { updateTitleActivity, updateTopTen } = retryBusyWrites(
   await import("../../src/server/title-actions"),
 );
@@ -186,7 +189,8 @@ for (const width of [390, 1366])
     await expect(links).toHaveCount(9);
     await page.reload();
     await expect(row.locator(".top-ten-name")).toHaveText(remaining);
-    // Removing keeps the Recommend, and the changes added no entries.
+    // Removing keeps the Recommend, and moving or removing adds no Recommend
+    // entries.
     const actions = await db.query(
       `SELECT title_id FROM feed_item WHERE owner_id=$1 AND active
       AND item_type='recommended'`,
@@ -748,4 +752,68 @@ test("a failed read keeps an open top 10 confirmation open on the title page and
   await expect(
     entry.getByRole("button", { name: "Recommend", exact: true }),
   ).toHaveAttribute("aria-pressed", "false");
+});
+
+test("adding and moving top 10 entries appear in the friends feed, profile, and title page", async ({
+  member,
+}) => {
+  const owner = await member("toptenfeedowner");
+  const reader = await member("toptenfeedreader");
+  const ownerId = await userId(owner);
+  const readerId = await userId(reader);
+  await friend(ownerId, readerId);
+  const ids = await titles(997741, 2, "Feed Top Pick");
+
+  // Adding a title that wasn't recommended creates one combined card naming
+  // both actions on the friends feed, the owner's profile, and the title page.
+  await owner.goto(`/titles/movie/${ids[0].slice(6)}`);
+  await owner
+    .locator(".title-hero .inline-actions")
+    .getByRole("button", { name: "Add to top 10", exact: true })
+    .click();
+  await expect(
+    owner.getByRole("button", { name: "✓ #1 in your top 10", exact: true }),
+  ).toBeVisible();
+  for (const path of [
+    "/",
+    "/people/toptenfeedowner",
+    `/titles/movie/${ids[0].slice(6)}`,
+  ]) {
+    await reader.goto(path);
+    const cards = reader.locator(".feed-entry").filter({
+      has: reader.getByRole("link", { name: "toptenfeedowner", exact: true }),
+    });
+    await expect(cards).toHaveCount(1);
+    await expect(cards.locator(".activity-by .muted").first()).toHaveText(
+      "recommends and added it to their top 10 at #1",
+    );
+  }
+
+  // Moving a title more than 24 hours later shows a standalone "moved" entry
+  // while the shifted title keeps its rank, and removing with a reply shows
+  // the withdrawn wording.
+  await updateTopTen(ownerId, ids[1], "add");
+  await db.query(
+    `UPDATE feed_item SET activity_at=activity_at-interval '3 days',created_at=created_at-interval '3 days'
+     WHERE owner_id=$1`,
+    [ownerId],
+  );
+  await db.query(
+    `UPDATE top_ten_entry SET activity_at=activity_at-interval '3 days',
+       added_at=added_at-interval '3 days',created_at=created_at-interval '3 days'
+     WHERE owner_id=$1`,
+    [ownerId],
+  );
+  const movedId = await updateTopTen(ownerId, ids[1], "up");
+  await reader.goto("/");
+  const movedCard = reader.locator(`[data-item-id="${movedId}"]`);
+  await expect(movedCard.locator(".activity-by .muted").first()).toHaveText(
+    "moved it to #1 in their top 10",
+  );
+  await addComment(readerId, movedId!, "Deserves #1!", false);
+  await updateTopTen(ownerId, ids[1], "remove");
+  await reader.reload();
+  await expect(movedCard.locator(".activity-by .muted").first()).toHaveText(
+    "removed it from their top 10",
+  );
 });

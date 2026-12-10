@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"hvfAjS8OMENProhHn-YutmQV3KA8ojIBqtRHdhwByjQ\"",
+    "etag": "W/\"JpV614Bm_p192apG2GWa7iN0b-V--pbNxCK5OR0HgbQ\"",
     "body": {
       "kind": "title",
       "title": {
@@ -75,6 +75,8 @@
           "edited": false,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [],
           "username": "alice",
           "display_name": "Alice Park",

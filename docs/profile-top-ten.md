@@ -326,7 +326,24 @@ not listed changes nothing, and moving one is an error, as is moving to a
 rank outside the list. Withdrawing Recommend, or switching to Want to watch
 from a title action or the status menu, removes the entry and closes its gap
 in the same write. Progress statuses go with Recommend, so they keep the
-entry. No list change adds a feed entry or notification of its own.
+entry.
+
+Migration `046-top-ten-entries.sql` adds `top_ten_entry` for feed entries
+([issue #649](https://github.com/jubishop/screenr/issues/649)): one row per
+owner and title holding the rank its latest add or move gave the title and
+when it most recently entered the list (`added_at`, null when created by a
+move on a pre-existing list entry). Existing lists create no entries. `add`,
+`up`, `down`, and `move` (when the rank changes) create or refresh only that
+title's entry and notify members who follow the owner's
+[friend activity](notifications.md#friend-activity); shifted titles and
+no-op moves change nothing. Removing a title, replacing it in a full list,
+withdrawing Recommend, or switching to Want to watch withdraws the entry
+under the [removal rule](title-feed.md#removing-an-action-does-not-move-it-up--2026-09-06)
+without moving it up. The entry joins the title's
+[combined card](title-feed.md#combined-title-actions) after Recommend,
+reading "added it to their top 10 at #3" when `added_at` falls within 24
+hours of the card's newest action and "moved it to #1 in their top 10"
+otherwise.
 
 The release before migration 025 withdrew Recommend without knowing about
 the list, so the `feed_item_leave_top_ten` trigger removed the entry and
@@ -398,8 +415,13 @@ do.
 
 `tests/app/top-ten.test.ts` covers adding, the full list, moves and
 removals, moving to a rank in either direction, to either end, in place, and
-refused ranks and titles, the Recommend lifecycle without a database
-trigger, the migration's constraints, who sees a list, and the action route.
+refused ranks and titles, the top 10 feed entry lifecycle (added vs moved,
+unchanged shifted titles, withdrawals, and reuse), the Recommend lifecycle
+without a database trigger, the migration's constraints, who sees a list, and
+the action route. `tests/app/top-ten-entry-migration.test.ts` covers migration
+046 without backfilling existing lists, `tests/app/feed-cards.test.ts` covers
+combining top 10 entries in cards, and `tests/app/friend-activity.test.ts`
+covers friend activity notifications for additions and moves.
 `tests/app/legacy-trigger-migration.test.ts` covers the guard trigger and
 its removal by migration 026.
 `tests/app/title-suggestions.test.ts` covers the weights in both groups and

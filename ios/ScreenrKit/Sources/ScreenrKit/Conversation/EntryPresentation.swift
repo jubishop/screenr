@@ -55,6 +55,10 @@ extension FeedItem {
     case .progress: return active ? Self.statusAction(status) : "removed their watch status"
     case .recommended: return active ? "recommends" : "removed their recommendation"
     case .wantToWatch: return active ? "wants to watch" : "removed Want to watch"
+    case .topTen:
+      return active
+        ? Self.topTenAction(rank: topTenRank, added: topTenAdded ?? false)
+        : "removed it from their top 10"
     case .unknown: return "shared an update"
     }
   }
@@ -75,8 +79,8 @@ extension FeedItem {
   }
 
   // A card's actions in a fixed order, status first, then the review, then
-  // Recommend or Want to watch, joined like a sentence. Every entry in a card
-  // is active.
+  // Recommend or Want to watch, then top 10, joined like a sentence. Every
+  // entry in a card is active.
   private func cardAction(_ others: [CombinedEntry]) -> String {
     let own = CombinedEntry(
       id: id,
@@ -85,7 +89,9 @@ extension FeedItem {
       rating: rating,
       body: body,
       spoiler: spoiler,
-      edited: edited
+      edited: edited,
+      topTenRank: topTenRank,
+      topTenAdded: topTenAdded
     )
     let actions = ([own] + others)
       .sorted { Self.cardOrder($0.itemType) < Self.cardOrder($1.itemType) }
@@ -95,6 +101,7 @@ extension FeedItem {
         case .review: Self.reviewAction(body: entry.body)
         case .recommended: "recommends"
         case .wantToWatch: "wants to watch"
+        case .topTen: Self.topTenAction(rank: entry.topTenRank, added: entry.topTenAdded ?? false)
         default: "shared an update"
         }
       }
@@ -109,8 +116,16 @@ extension FeedItem {
     case .progress: 0
     case .review: 1
     case .recommended, .wantToWatch: 2
-    default: 3
+    case .topTen: 3
+    default: 4
     }
+  }
+
+  private static func topTenAction(rank: Int?, added: Bool) -> String {
+    guard let rank else { return "shared an update" }
+    return added
+      ? "added it to their top 10 at #\(rank)"
+      : "moved it to #\(rank) in their top 10"
   }
 
   private static func statusAction(_ status: WatchStatus?) -> String {

@@ -5,6 +5,7 @@ import {
   actionsPhrase,
   progressPhrase,
   reviewPhrase,
+  topTenPhrase,
   type FeedItem,
   type Person,
 } from "../shared";
@@ -544,9 +545,15 @@ function FeedEntry({
                       ? item.active
                         ? "recommends"
                         : "removed their recommendation"
-                      : item.active
-                        ? "wants to watch"
-                        : "removed Want to watch"}
+                      : item.item_type === "top_ten"
+                        ? topTenPhrase(
+                            item.top_ten_rank,
+                            item.top_ten_added,
+                            item.active,
+                          )
+                        : item.active
+                          ? "wants to watch"
+                          : "removed Want to watch"}
       </span>
       {/* Non-breaking spaces keep the time beside the action. */}
       <span className="muted">

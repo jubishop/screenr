@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"syFFvE8cd1WSmXk5sYtOTVbe-41AfAuun1pjgqHipJQ\"",
+    "etag": "W/\"ITeaMfgMJEGbhYQ96KA3qsHFXH95jM6vxLJ9cf98Uh4\"",
     "body": {
       "kind": "profile",
       "profile": {
@@ -68,6 +68,8 @@
           "edited": false,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [
             {
               "id": "347bc592-9ed6-456e-8fb5-fdffd2fb99ab",
@@ -76,7 +78,20 @@
               "rating": null,
               "status": null,
               "spoiler": false,
-              "item_type": "recommended"
+              "item_type": "recommended",
+              "top_ten_rank": null,
+              "top_ten_added": false
+            },
+            {
+              "id": "a26811f1-b343-414b-892a-42e6c65fe023",
+              "body": null,
+              "edited": false,
+              "rating": null,
+              "status": null,
+              "spoiler": false,
+              "item_type": "top_ten",
+              "top_ten_rank": 1,
+              "top_ten_added": true
             }
           ],
           "username": "demo_maya",
@@ -174,6 +189,8 @@
           "edited": false,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [],
           "username": "demo_maya",
           "display_name": "Maya",

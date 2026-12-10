@@ -739,6 +739,8 @@ async function labelRecords(placeholders: Placeholders) {
       FROM watch_progress w JOIN profile p ON p.user_id=w.owner_id
     UNION ALL SELECT r.id::text,'review/'||p.username||'/'||r.title_id
       FROM review r JOIN profile p ON p.user_id=r.owner_id
+    UNION ALL SELECT e.id::text,'top_ten/'||p.username||'/'||e.title_id
+      FROM top_ten_entry e JOIN profile p ON p.user_id=e.owner_id
     UNION ALL SELECT t.id::text,'comment/'||p.username||'/'||t.title_id||'/'||
       row_number() OVER (PARTITION BY t.owner_id,t.title_id ORDER BY t.created_at)
       FROM title_comment t JOIN profile p ON p.user_id=t.owner_id

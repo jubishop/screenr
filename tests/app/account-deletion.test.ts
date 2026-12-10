@@ -445,6 +445,7 @@ test("deleting an account erases every row that refers to the member, keeping re
     "comment.addressed_id",
     "feed_item.owner_id",
     "top_ten.owner_id",
+    "top_ten_entry.owner_id",
     "push_device.user_id",
     "session.userId",
     "account.userId",

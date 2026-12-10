@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"i5O3-ljGuy7KpUndcjMOpLlCb0tUwG5rO1hLcM62HSQ\"",
+    "etag": "W/\"UR9PxW49JLBruxVQgDU4R3y54WpXJwqoSPaBUOlob_o\"",
     "body": {
       "kind": "title",
       "title": {
@@ -76,7 +76,21 @@
           "edited": false,
           "season": null,
           "episode": null,
-          "combined": [],
+          "top_ten_rank": null,
+          "top_ten_added": false,
+          "combined": [
+            {
+              "id": "d50d11df-49b0-4d07-87e1-d360e4fbac93",
+              "body": null,
+              "edited": false,
+              "rating": null,
+              "status": null,
+              "spoiler": false,
+              "item_type": "top_ten",
+              "top_ten_rank": 3,
+              "top_ten_added": true
+            }
+          ],
           "username": "alice",
           "display_name": "Alice Park",
           "photo": "486e0212c15728ee",
@@ -111,6 +125,8 @@
           "edited": false,
           "season": 2,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [],
           "username": "alice",
           "display_name": "Alice Park",
@@ -146,6 +162,8 @@
           "edited": false,
           "season": 1,
           "episode": 3,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [],
           "username": "alice",
           "display_name": "Alice Park",

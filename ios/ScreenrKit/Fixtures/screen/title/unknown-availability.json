@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"Omi1NltJpO6y1QcxHl3yhPwDQyg3yf9rhI9VY0qp5D0\"",
+    "etag": "W/\"RxcPF_jnWLAVG1_wSvw5uE7XAg37pt29PI-XJHShp5M\"",
     "body": {
       "kind": "title",
       "title": {
@@ -75,6 +75,8 @@
           "edited": false,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [],
           "username": "ben",
           "display_name": "Ben Ortiz",
@@ -110,6 +112,8 @@
           "edited": false,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [],
           "username": "alice",
           "display_name": "Alice Park",

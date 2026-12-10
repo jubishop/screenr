@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"1IjuFqt4JX5k9ysg5gvyuAVqb1EIMjyW_Om3HJOKKNE\"",
+    "etag": "W/\"_AAhbsfC6vLHg5BO4fRRqCMmR9HsL7gnzr0As6oZq0E\"",
     "body": {
       "kind": "title",
       "title": {
@@ -95,7 +95,21 @@
           "edited": false,
           "season": null,
           "episode": null,
-          "combined": [],
+          "top_ten_rank": null,
+          "top_ten_added": false,
+          "combined": [
+            {
+              "id": "d50d11df-49b0-4d07-87e1-d360e4fbac93",
+              "body": null,
+              "edited": false,
+              "rating": null,
+              "status": null,
+              "spoiler": false,
+              "item_type": "top_ten",
+              "top_ten_rank": 3,
+              "top_ten_added": true
+            }
+          ],
           "username": "alice",
           "display_name": "Alice Park",
           "photo": "486e0212c15728ee",
@@ -130,6 +144,8 @@
           "edited": false,
           "season": 2,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [],
           "username": "alice",
           "display_name": "Alice Park",
@@ -165,6 +181,8 @@
           "edited": false,
           "season": 1,
           "episode": 3,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [],
           "username": "alice",
           "display_name": "Alice Park",
@@ -276,6 +294,8 @@
           "edited": true,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [
             {
               "id": "d4aa3cdf-08c6-4ef3-8d48-401cbb8460f2",
@@ -284,7 +304,20 @@
               "rating": null,
               "status": null,
               "spoiler": false,
-              "item_type": "recommended"
+              "item_type": "recommended",
+              "top_ten_rank": null,
+              "top_ten_added": false
+            },
+            {
+              "id": "27850c85-607c-43ac-8aac-ccd7920c0676",
+              "body": null,
+              "edited": false,
+              "rating": null,
+              "status": null,
+              "spoiler": false,
+              "item_type": "top_ten",
+              "top_ten_rank": 2,
+              "top_ten_added": true
             }
           ],
           "username": "ben",
@@ -321,6 +354,8 @@
           "edited": false,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [],
           "username": "cam",
           "display_name": "Cam Rivera",
