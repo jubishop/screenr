@@ -87,11 +87,24 @@ struct PushContentTests {
     #expect(
       content.sender == PushSender(id: "user-ben", name: "Ben Ortiz", photo: "8fc275dfeaca5cf8")
     )
-    #expect(content.body == "Reviewed and recommends Harbor Lights. Contains spoilers.")
+    #expect(
+      content.body
+        == "Reviewed, recommends, and added Harbor Lights to their top 10 at #2. Contains spoilers."
+    )
     #expect(content.conversation == "f0a222c0-d2f9-45e6-8f45-53413b726eed")
 
     let plain = PushContent(try pushNotification("friend-activity", changes: ["spoiler": false]))
-    #expect(plain.body == "Reviewed and recommends Harbor Lights.")
+    #expect(plain.body == "Reviewed, recommends, and added Harbor Lights to their top 10 at #2.")
+
+    let moved = PushContent(
+      try pushNotification(
+        "friend-activity",
+        changes: [
+          "activity": "moved Harbor Lights to #1 in their top 10", "spoiler": false,
+        ]
+      )
+    )
+    #expect(moved.body == "Moved Harbor Lights to #1 in their top 10.")
   }
 
   // A friend's comment or post shows its excerpt, unless it may spoil.
@@ -125,7 +138,10 @@ struct PushContentTests {
   @Test func aFriendsActivityWithoutItsActivityShowsTheBellsMessage() throws {
     let content = PushContent(try pushNotification("friend-activity", changes: ["activity": .null]))
 
-    #expect(content.body == "Ben Ortiz reviewed and recommends Harbor Lights.")
+    #expect(
+      content.body
+        == "Ben Ortiz reviewed, recommends, and added Harbor Lights to their top 10 at #2."
+    )
   }
 
   // A kind this build does not know shows the bell's sentence for it.

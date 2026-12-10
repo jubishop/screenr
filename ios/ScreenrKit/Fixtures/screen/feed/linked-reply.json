@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"Im9iEFhTFcv8Q-B8i1lLIvmB1MRYASuiHwehRW2CJdw\"",
+    "etag": "W/\"jw9mdOv4ZN0Fb5XEAuh46DrEHvp872x5U-Cncyl7eXA\"",
     "body": {
       "kind": "feed",
       "conversations": [
@@ -30,6 +30,8 @@
           "edited": false,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [],
           "username": "alice",
           "display_name": "Alice Park",
@@ -65,6 +67,8 @@
           "edited": false,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [],
           "username": "alice",
           "display_name": "Alice Park",
@@ -100,7 +104,21 @@
           "edited": false,
           "season": null,
           "episode": null,
-          "combined": [],
+          "top_ten_rank": null,
+          "top_ten_added": false,
+          "combined": [
+            {
+              "id": "d50d11df-49b0-4d07-87e1-d360e4fbac93",
+              "body": null,
+              "edited": false,
+              "rating": null,
+              "status": null,
+              "spoiler": false,
+              "item_type": "top_ten",
+              "top_ten_rank": 3,
+              "top_ten_added": true
+            }
+          ],
           "username": "alice",
           "display_name": "Alice Park",
           "photo": "486e0212c15728ee",
@@ -135,6 +153,8 @@
           "edited": false,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [
             {
               "id": "b8a80276-c289-41c6-8ffa-ea874e9628bb",
@@ -143,7 +163,9 @@
               "rating": 3,
               "status": null,
               "spoiler": false,
-              "item_type": "review"
+              "item_type": "review",
+              "top_ten_rank": null,
+              "top_ten_added": false
             },
             {
               "id": "db445b50-ed80-430c-8510-b86482a1787b",
@@ -152,7 +174,20 @@
               "rating": null,
               "status": null,
               "spoiler": false,
-              "item_type": "recommended"
+              "item_type": "recommended",
+              "top_ten_rank": null,
+              "top_ten_added": false
+            },
+            {
+              "id": "be1c252d-75a5-4a79-8b93-9b361284f061",
+              "body": null,
+              "edited": false,
+              "rating": null,
+              "status": null,
+              "spoiler": false,
+              "item_type": "top_ten",
+              "top_ten_rank": 2,
+              "top_ten_added": true
             }
           ],
           "username": "alice",
@@ -195,7 +230,21 @@
           "edited": false,
           "season": null,
           "episode": null,
-          "combined": [],
+          "top_ten_rank": null,
+          "top_ten_added": false,
+          "combined": [
+            {
+              "id": "e253622f-c1ff-44aa-8ef6-2147e219b6cd",
+              "body": null,
+              "edited": false,
+              "rating": null,
+              "status": null,
+              "spoiler": false,
+              "item_type": "top_ten",
+              "top_ten_rank": 1,
+              "top_ten_added": true
+            }
+          ],
           "username": "alice",
           "display_name": "Alice Park",
           "photo": "486e0212c15728ee",
@@ -230,6 +279,8 @@
           "edited": false,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [],
           "username": "alice",
           "display_name": "Alice Park",
@@ -265,6 +316,8 @@
           "edited": false,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [],
           "username": "alice",
           "display_name": "Alice Park",
@@ -316,6 +369,8 @@
           "edited": false,
           "season": 2,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [],
           "username": "alice",
           "display_name": "Alice Park",
@@ -351,6 +406,8 @@
           "edited": false,
           "season": 1,
           "episode": 3,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [],
           "username": "alice",
           "display_name": "Alice Park",

@@ -42,8 +42,13 @@ function activity(card: CardEntry[], title: string | null) {
       ? "commented on"
       : entry.item_type === "post"
         ? "posted"
-        : actionsPhrase(card);
-  if (!title || entry?.item_type === "post") return phrase;
+        : actionsPhrase(card, title);
+  if (
+    !title ||
+    entry?.item_type === "post" ||
+    card.some((item) => item.item_type === "top_ten")
+  )
+    return phrase;
   return `${phrase}${phrase.endsWith("is caught up") ? " on" : ""} ${title}`;
 }
 
@@ -227,7 +232,8 @@ export async function notification(viewer: string, id: unknown) {
     }>(
       `SELECT to_jsonb(content) AS content FROM (
          SELECT n.*,cm.body,cm.spoiler OR coalesce(tc.spoiler,r.spoiler,dp.spoiler,false) AS spoiler,
-           cm.watch_progress_id IS NOT NULL OR cm.feed_item_id IS NOT NULL AS carded
+           cm.watch_progress_id IS NOT NULL OR cm.feed_item_id IS NOT NULL
+             OR cm.top_ten_entry_id IS NOT NULL AS carded
          FROM (SELECT ${columns} FROM visible_notification
            WHERE recipient_id=$1 AND id=$2) n
          LEFT JOIN comment cm ON cm.id=n.comment_id::bigint

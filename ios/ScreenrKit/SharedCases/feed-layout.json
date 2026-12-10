@@ -17,6 +17,8 @@
     "edited": false,
     "season": null,
     "episode": null,
+    "top_ten_rank": null,
+    "top_ten_added": false,
     "viewer_want_to_watch": false,
     "viewer_recommended": false,
     "viewer_status": null,
@@ -943,6 +945,102 @@
       "entries": [
         {
           "id": "ben-review",
+          "comments": [],
+          "visible_activity": "2026-10-13T12:00:00.000Z"
+        }
+      ],
+      "incoming": 1
+    },
+    {
+      "name": "A top 10 entry joining a Recommend card keeps the card in place until its new activity is accepted",
+      "accepted": [
+        {
+          "id": "ben-recommend",
+          "activity_at": "2026-10-13T12:00:00.000Z",
+          "visible_activity": "2026-10-13T12:00:00.000Z"
+        }
+      ],
+      "snapshot": [
+        {
+          "id": "ben-recommend",
+          "activity_at": "2026-10-13T12:05:00.000Z",
+          "visible_activity": "2026-10-13T12:05:00.000Z",
+          "combined": [
+            {
+              "id": "ben-top-ten",
+              "item_type": "top_ten",
+              "status": null,
+              "rating": null,
+              "body": null,
+              "spoiler": false,
+              "edited": false,
+              "top_ten_rank": 3,
+              "top_ten_added": true
+            }
+          ]
+        }
+      ],
+      "entries": [
+        {
+          "id": "ben-recommend",
+          "comments": [],
+          "visible_activity": "2026-10-13T12:00:00.000Z"
+        }
+      ],
+      "incoming": 1
+    },
+    {
+      "name": "A friend's moved top 10 entry waits behind New activity, and a withdrawn one hides without live replies",
+      "accepted": [
+        {
+          "id": "ben-top-ten",
+          "item_type": "top_ten",
+          "recommended": false,
+          "top_ten_rank": 3,
+          "top_ten_added": true,
+          "activity_at": "2026-10-13T12:00:00.000Z",
+          "visible_activity": "2026-10-13T12:00:00.000Z"
+        },
+        {
+          "id": "cam-top-ten",
+          "owner_id": "user-cam",
+          "username": "cam",
+          "display_name": "Cam Rivera",
+          "item_type": "top_ten",
+          "recommended": false,
+          "top_ten_rank": 2,
+          "top_ten_added": true,
+          "activity_at": "2026-10-13T11:55:00.000Z",
+          "visible_activity": "2026-10-13T11:55:00.000Z"
+        }
+      ],
+      "snapshot": [
+        {
+          "id": "ben-top-ten",
+          "item_type": "top_ten",
+          "recommended": false,
+          "top_ten_rank": 1,
+          "top_ten_added": false,
+          "activity_at": "2026-10-13T12:10:00.000Z",
+          "visible_activity": "2026-10-13T12:10:00.000Z"
+        },
+        {
+          "id": "cam-top-ten",
+          "owner_id": "user-cam",
+          "username": "cam",
+          "display_name": "Cam Rivera",
+          "item_type": "top_ten",
+          "active": false,
+          "recommended": false,
+          "top_ten_rank": 2,
+          "top_ten_added": false,
+          "activity_at": "2026-10-13T11:55:00.000Z",
+          "visible_activity": "2026-10-13T11:55:00.000Z"
+        }
+      ],
+      "entries": [
+        {
+          "id": "ben-top-ten",
           "comments": [],
           "visible_activity": "2026-10-13T12:00:00.000Z"
         }

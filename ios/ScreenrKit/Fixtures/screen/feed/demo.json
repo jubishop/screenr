@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"iyg887hkCqiHJxB1yJC_r7BmfMqfI6NELDO_QGqkKxY\"",
+    "etag": "W/\"EOWKmPjBvWTWRFKkNMb6EiRSnES-23K5a9gValAQlUY\"",
     "body": {
       "kind": "feed",
       "conversations": [
@@ -30,6 +30,8 @@
           "edited": false,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [],
           "username": "demo_reviewer",
           "display_name": "App Reviewer",
@@ -81,6 +83,8 @@
           "edited": false,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [
             {
               "id": "5e537308-62ac-43d5-8829-7013ae2c2b5f",
@@ -89,7 +93,9 @@
               "rating": null,
               "status": "finished",
               "spoiler": false,
-              "item_type": "progress"
+              "item_type": "progress",
+              "top_ten_rank": null,
+              "top_ten_added": false
             }
           ],
           "username": "demo_priya",
@@ -142,6 +148,8 @@
           "edited": false,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [
             {
               "id": "347bc592-9ed6-456e-8fb5-fdffd2fb99ab",
@@ -150,7 +158,20 @@
               "rating": null,
               "status": null,
               "spoiler": false,
-              "item_type": "recommended"
+              "item_type": "recommended",
+              "top_ten_rank": null,
+              "top_ten_added": false
+            },
+            {
+              "id": "a26811f1-b343-414b-892a-42e6c65fe023",
+              "body": null,
+              "edited": false,
+              "rating": null,
+              "status": null,
+              "spoiler": false,
+              "item_type": "top_ten",
+              "top_ten_rank": 1,
+              "top_ten_added": true
             }
           ],
           "username": "demo_maya",
@@ -248,6 +269,8 @@
           "edited": false,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [],
           "username": "demo_priya",
           "display_name": "Priya",
@@ -283,6 +306,8 @@
           "edited": false,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [],
           "username": "demo_priya",
           "display_name": "Priya",
@@ -318,6 +343,8 @@
           "edited": false,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [],
           "username": "demo_theo",
           "display_name": "Theo",
@@ -353,6 +380,8 @@
           "edited": false,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [
             {
               "id": "521cecb2-525a-437f-8147-c01bfbfd1d2c",
@@ -361,7 +390,9 @@
               "rating": null,
               "status": null,
               "spoiler": false,
-              "item_type": "recommended"
+              "item_type": "recommended",
+              "top_ten_rank": null,
+              "top_ten_added": false
             }
           ],
           "username": "demo_theo",
@@ -398,6 +429,8 @@
           "edited": false,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [],
           "username": "demo_maya",
           "display_name": "Maya",

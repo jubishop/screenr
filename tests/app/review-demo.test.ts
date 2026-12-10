@@ -231,7 +231,7 @@ test("the seed command creates a closed demo circle with real activity, and rese
             AND rating IS NOT NULL AND body IS NOT NULL) AS reviews,
           (SELECT max(n)::int FROM (SELECT count(DISTINCT author_id) AS n
             FROM comment WHERE author_id=ANY($1) GROUP BY coalesce(feed_item_id,
-              review_id,watch_progress_id,title_comment_id,discussion_post_id)) talk) AS talkers,
+              review_id,watch_progress_id,title_comment_id,discussion_post_id,top_ten_entry_id)) talk) AS talkers,
           (SELECT count(*)::int FROM title t WHERE t.id IN (
             SELECT title_id FROM feed_item WHERE owner_id=ANY($1)
             UNION SELECT title_id FROM review WHERE owner_id=ANY($1))

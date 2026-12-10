@@ -776,29 +776,33 @@ the [decision](#combine-one-persons-close-together-title-actions--2026-11-08);
 in the iPhone app. The stored entries are unchanged, so nothing migrates.
 
 - **Grouping:** `src/server/feed.ts` groups the entries a reader can see
-  before paging. A person's active progress entry, review, and Recommend or
-  Want to watch for a title can combine; standalone comments, posts, Earlier
-  discussion items, and withdrawn entries never do. Newest first, each entry
-  joins the first card whose newest entry's action time (`activity_at`) is
-  at most 24 hours later, when at most one entry in the card would have a
-  stored reply or reaction, removed or not. Otherwise it starts its own card,
-  so a person's newest entry anchors a card, and entries that card leaves out
-  can still combine with each other. The entry with discussion holds the
-  card; without one, the review does, then the status, then Recommend or Want
-  to watch. Replies never change an action time, so every reader sees the
+  before paging. A person's active progress entry, review, Recommend or Want
+  to watch, and [top 10 entry](profile-top-ten.md#storage-and-actions) for a
+  title can combine; standalone comments, posts, Earlier discussion items,
+  and withdrawn entries never do. Newest first, each entry joins the first
+  card whose newest entry's action time (`activity_at`) is at most 24 hours
+  later, when at most one entry in the card would have a stored reply or
+  reaction, removed or not. Otherwise it starts its own card, so a person's
+  newest entry anchors a card, and entries that card leaves out can still
+  combine with each other. The entry with discussion holds the card; without
+  one, the review does, then the status, then Recommend or Want to watch,
+  then top 10. Replies never change an action time, so every reader sees the
   same cards.
 - **Response:** the holding entry stands for the card. Its `combined` field
   lists the card's other entries in the author line's order, each with its
-  type, status, rating, text, spoiler flag, and Edited flag; other entries
-  send an empty list. The card's `activity_at` is its newest action, its
-  `spoiler` flag also covers a spoiler-flagged review in it, its
+  type, status, rating, text, spoiler flag, Edited flag, top 10 rank, and
+  whether the title entered the top 10 within the card's actions; other
+  entries send an empty list. The card's `activity_at` is its newest action,
+  its `spoiler` flag also covers a spoiler-flagged review in it, its
   `recommended` and `want_to_watch` flags cover its other entries too, and
   those entries are left out of the list. Installed iPhone builds that
   ignore `combined` show the holding entry alone, ordered and covered like
   the card
   ([additive payloads](data-and-access.md#changes-that-app-builds-depend-on)).
-  ScreenrKit decodes `combined` as optional, like every new field, so later
-  builds still read a server without cards.
+  Shipped builds that predate `top_ten` decode it as `unknown` and show it
+  as "shared an update", so no minimum-build raise is needed.
+  ScreenrKit decodes `combined` and the top 10 fields as optional, like every
+  new field, so later builds still read an older server.
 - **Title page header:** the web and the iPhone app read the viewer's own
   Recommend from those flags and their review from `combined` when another
   entry holds the card. iPhone builds from before this change find no review
@@ -816,9 +820,10 @@ in the iPhone app. The stored entries are unchanged, so nothing migrates.
   [notification read](data-and-access.md#single-notification-read) omits the
   excerpt of a reply in a card that a spoiler-flagged review covers.
 - **Web:** `src/components/feed.tsx` names a card's actions in one author
-  line, such as "finished, reviewed, and recommends", with no finished date,
-  followed by the card's one time and Edited when its review was edited. The
-  body shows the review's stars and text, whichever entry holds the card.
+  line, such as "finished, reviewed, and recommends" or "recommends and
+  added it to their top 10 at #3", with no finished date, followed by the
+  card's one time and Edited when its review was edited. The body shows the
+  review's stars and text, whichever entry holds the card.
 - **iPhone:** ScreenrKit's `EntryPresentation.swift` builds the same author
   line and takes the stars, text, and Edited from the card's review, and the
   app's `EntryView` shows them in the friends, title, and profile feeds. An
@@ -1201,6 +1206,16 @@ so activation and rollback both keep every entry a current Recommend. A
 release before 36f797a could leave an entry for a title its owner no longer
 recommends against a migrated database. Take the normal pre-upgrade backup;
 no manual step is needed.
+
+Migration `046-top-ten-entries.sql` adds `top_ten_entry`, reply and reaction
+columns for it, one-target checks that include it, a screen-change trigger,
+and its entry ID in `visible_notification`
+([issue #649](https://github.com/jubishop/screenr/issues/649)). It changes no
+existing rows and creates no entries for existing top 10 lists. The preceding
+release ignores `top_ten_entry` and its replies, while its own replies and
+reactions still pass the updated checks. Top 10 entries saved before a
+rollback reappear with this release. Take the normal pre-upgrade backup; no
+manual step is needed.
 
 ## Decisions deferred to future features
 

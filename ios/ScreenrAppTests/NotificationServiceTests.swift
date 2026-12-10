@@ -34,7 +34,10 @@ struct NotificationServiceTests {
 
     let shown = await deliver(push, fixtures: [])
 
-    #expect(shown.body == "Reviewed and recommends Harbor Lights. Contains spoilers.")
+    #expect(
+      shown.body
+        == "Reviewed, recommends, and added Harbor Lights to their top 10 at #2. Contains spoilers."
+    )
     #expect(shown.categoryIdentifier.isEmpty)
     #expect(shown.threadIdentifier == "f0a222c0-d2f9-45e6-8f45-53413b726eed")
     #expect(shown.notificationID == "18")

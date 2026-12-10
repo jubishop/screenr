@@ -260,6 +260,8 @@ const entryFields = Object.keys({
   edited: field,
   season: field,
   episode: field,
+  top_ten_rank: field,
+  top_ten_added: field,
   viewer_want_to_watch: field,
   viewer_recommended: field,
   viewer_status: field,

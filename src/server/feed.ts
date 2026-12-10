@@ -14,21 +14,25 @@ import { entryPath, memberPath } from "../member-routes";
 // Posts without a title have no conversation or title.
 export const feedEntries = `(SELECT id,conversation_id,owner_id,title_id,item_type,active,created_at,activity_at,
     NULL::text AS body,false AS spoiler,NULL::text AS status,NULL::text AS finished_on,
-    NULL::smallint AS rating,false AS edited,NULL::int AS season,NULL::int AS episode FROM feed_item
+    NULL::smallint AS rating,false AS edited,NULL::int AS season,NULL::int AS episode,
+    NULL::smallint AS top_ten_rank,NULL::timestamptz AS added_at FROM feed_item
   UNION ALL
   SELECT id,conversation_id,owner_id,title_id,'comment',removed_at IS NULL,created_at,created_at,
     CASE WHEN removed_at IS NULL THEN body ELSE '' END,spoiler,NULL,NULL,NULL,false,
-    season_number,episode_number FROM title_comment
+    season_number,episode_number,NULL,NULL FROM title_comment
   UNION ALL
   SELECT id,conversation_id,owner_id,title_id,'progress',active,created_at,activity_at,
-    NULL,false,status,finished_on::text,NULL,false,NULL,NULL FROM watch_progress
+    NULL,false,status,finished_on::text,NULL,false,NULL,NULL,NULL,NULL FROM watch_progress
   UNION ALL
   SELECT id,conversation_id,owner_id,title_id,'review',active,created_at,activity_at,
-    body,spoiler,NULL,NULL,rating,active AND activity_at>created_at,NULL,NULL FROM review
+    body,spoiler,NULL,NULL,rating,active AND activity_at>created_at,NULL,NULL,NULL,NULL FROM review
   UNION ALL
   SELECT id,NULL,owner_id,NULL,'post',removed_at IS NULL,created_at,created_at,
-    CASE WHEN removed_at IS NULL THEN body ELSE '' END,spoiler,NULL,NULL,NULL,false,NULL,NULL
-    FROM discussion_post)`;
+    CASE WHEN removed_at IS NULL THEN body ELSE '' END,spoiler,NULL,NULL,NULL,false,NULL,NULL,NULL,NULL
+    FROM discussion_post
+  UNION ALL
+  SELECT id,conversation_id,owner_id,title_id,'top_ten',active,created_at,activity_at,
+    NULL,false,NULL,NULL,NULL,false,NULL,NULL,rank,added_at FROM top_ten_entry)`;
 // Replies and reactions name their entry in the column for its type.
 export const entryColumn = (itemType: string) =>
   itemType === "comment"
@@ -39,7 +43,9 @@ export const entryColumn = (itemType: string) =>
         ? "review_id"
         : itemType === "post"
           ? "discussion_post_id"
-          : "feed_item_id";
+          : itemType === "top_ten"
+            ? "top_ten_entry_id"
+            : "feed_item_id";
 // The columns of a reply or reaction that name its entry, one per entry type.
 const entryColumns = [
   "feed_item_id",
@@ -47,6 +53,7 @@ const entryColumns = [
   "watch_progress_id",
   "review_id",
   "discussion_post_id",
+  "top_ten_entry_id",
 ];
 // Whether reply or reaction `row` belongs to the entry with ID `entry`.
 export const belongsTo = (row: string, entry: string) =>
@@ -76,19 +83,21 @@ const access = `audience AS MATERIALIZED (
       ARRAY(SELECT entry_id FROM content_report WHERE reporter_id=$1 AND entry_id IS NOT NULL) AS entries,
       ARRAY(SELECT comment_id FROM content_report WHERE reporter_id=$1 AND comment_id IS NOT NULL) AS replies
   )`;
-// One person's active status, review, and Recommend or Want to watch for a
-// title combine into one card when their actions fall within 24 hours
-// (docs/title-feed.md#combined-title-actions). Their action times alone
+// One person's active status, review, Recommend or Want to watch, and top 10
+// entry for a title combine into one card when their actions fall within 24
+// hours (docs/title-feed.md#combined-title-actions). Their action times alone
 // decide it, never replies, so every reader sees the same cards.
 const combinable = (entry: string) =>
-  `${entry}.active AND ${entry}.item_type IN ('progress','review','recommended','want_to_watch')`;
+  `${entry}.active AND ${entry}.item_type IN ('progress','review','recommended','want_to_watch','top_ten')`;
 // Whether combinable entry `entry` has any stored reply or reaction, removed
 // or not, whoever wrote it, so every reader sees the same holder.
 const discussed = (entry: string) => {
   const has = (column: string) =>
     `(EXISTS (SELECT 1 FROM comment WHERE ${column}=${entry}.id) OR EXISTS (SELECT 1 FROM reaction WHERE ${column}=${entry}.id))`;
   return `CASE ${entry}.item_type WHEN 'progress' THEN ${has("watch_progress_id")}
-    WHEN 'review' THEN ${has("review_id")} ELSE ${has("feed_item_id")} END`;
+    WHEN 'review' THEN ${has("review_id")}
+    WHEN 'top_ten' THEN ${has("top_ten_entry_id")}
+    ELSE ${has("feed_item_id")} END`;
 };
 // Every entry of `source`, a query of entries with id, owner_id, title_id,
 // item_type, active, created_at, and activity_at, with those columns but the
@@ -96,16 +105,16 @@ const discussed = (entry: string) => {
 // more, the entry whose discussion and reactions the card shows and the
 // card's newest action, and otherwise null and its own action.
 //
-// A person has at most three combinable entries for a title, one of each
+// A person has at most four combinable entries for a title, one of each
 // kind, since Recommend and Want to watch are exclusive; newest first, they
-// are a, b, and c. Each joins the first card whose newest entry it falls
+// are a, b, c, and d. Each joins the first card whose newest entry it falls
 // within 24 hours before, where at most one entry has discussion, or starts
-// its own: b joins a's card or starts one, and c joins a's, then b's, or
-// starts one. The entry with discussion holds a card, or else the review,
-// then the status. One sorted pass of window functions decides it, without
-// joins, so a misestimated row count never multiplies the work, and byte
-// order sorts the owners and titles it groups. Each OFFSET keeps PostgreSQL
-// from copying a step's expressions into every later use of their results.
+// its own. The entry with discussion holds a card, or else the review, then
+// the status, then Recommend or Want to watch, then top 10. One sorted pass
+// of window functions decides it, without joins, so a misestimated row count
+// never multiplies the work, and byte order sorts the owners and titles it
+// groups. Each OFFSET keeps PostgreSQL from copying a step's expressions into
+// every later use of their results.
 const cardsOf = (source: string) => {
   // One person's entries for a title, newest first, apart from the others.
   const person = (entry: string, joins: string) =>
@@ -116,8 +125,11 @@ const cardsOf = (source: string) => {
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)`;
   const near = (later: string, earlier: string) =>
     `coalesce(${earlier}>=${later}-interval '24 hours',false)`;
-  // An entry's rank holds whether it has discussion, below 3, and its kind.
-  const has = (entry: string) => `${entry}_rank<3`;
+  // An entry's rank holds whether it has discussion, below 4, and its kind.
+  const has = (entry: string) => `${entry}_rank<4`;
+  const br = (flag: string) => `CASE WHEN k.${flag} THEN k.b_rank ELSE 9 END`;
+  const cr = (flag: string) => `CASE WHEN k.${flag} THEN k.c_rank ELSE 9 END`;
+  const dr = (flag: string) => `CASE WHEN k.${flag} THEN k.d_rank ELSE 9 END`;
   return `WITH ranked AS (
     SELECT s.id,s.owner_id,s.title_id,s.item_type,s.active,s.created_at,s.activity_at,
       ${combinable("s")} AS joins,
@@ -126,14 +138,14 @@ const cardsOf = (source: string) => {
     WINDOW w AS (${person("s", combinable("s"))})
   ), discussed AS (
     -- Which entry holds a card: lowest rank first, by discussion, then the
-    -- review, the status, and Recommend or Want to watch. An entry with no
-    -- other within 24 hours is alone whatever its discussion.
-    SELECT r.*,CASE WHEN r.joins AND r.near AND ${discussed("r")} THEN 0 ELSE 3 END
-      +CASE r.item_type WHEN 'review' THEN 0 WHEN 'progress' THEN 1 ELSE 2 END AS rank
+    -- review, the status, Recommend or Want to watch, and top 10. An entry
+    -- with no other within 24 hours is alone whatever its discussion.
+    SELECT r.*,CASE WHEN r.joins AND r.near AND ${discussed("r")} THEN 0 ELSE 4 END
+      +CASE r.item_type WHEN 'review' THEN 0 WHEN 'progress' THEN 1 WHEN 'top_ten' THEN 3 ELSE 2 END AS rank
     FROM ranked r OFFSET 0
   ), spread AS (
     SELECT d.id,d.item_type,d.active,d.created_at,d.activity_at,d.joins,
-      ${["a", "b", "c"]
+      ${["a", "b", "c", "d"]
         .map(
           (entry, index) =>
             `${nth("id", index + 1)} AS ${entry},${nth("activity_at", index + 1)} AS ${entry}_at,
@@ -141,28 +153,49 @@ const cardsOf = (source: string) => {
         )
         .join(",\n      ")}
     FROM discussed d OFFSET 0
-  ), joined AS (
-    -- Card A starts with a. b joins it, or starts card B, which c joins
-    -- when it is not in A.
-    SELECT x.*,${near("x.a_at", "x.b_at")} AND NOT (${has("x.a")} AND ${has("x.b")}) AS b_in_a,
-      ${near("x.a_at", "x.c_at")} AND NOT ((${has("x.a")} OR (${near("x.a_at", "x.b_at")}
-        AND NOT ${has("x.a")} AND ${has("x.b")})) AND ${has("x.c")}) AS c_in_a
+  ), step_b AS (
+    -- Card A starts with a. b joins it, or starts card B.
+    SELECT x.*,${near("x.a_at", "x.b_at")} AND NOT (${has("x.a")} AND ${has("x.b")}) AS b_in_a
     FROM spread x OFFSET 0
+  ), step_c AS (
+    SELECT y.*,${near("y.a_at", "y.c_at")}
+      AND NOT ((${has("y.a")} OR (y.b_in_a AND ${has("y.b")})) AND ${has("y.c")}) AS c_in_a
+    FROM step_b y OFFSET 0
+  ), step_cb AS (
+    SELECT z.*,
+      NOT z.b_in_a AND NOT z.c_in_a AND ${near("z.b_at", "z.c_at")} AND NOT (${has("z.b")} AND ${has("z.c")}) AS c_in_b,
+      ${near("z.a_at", "z.d_at")}
+        AND NOT ((${has("z.a")} OR (z.b_in_a AND ${has("z.b")}) OR (z.c_in_a AND ${has("z.c")})) AND ${has("z.d")}) AS d_in_a
+    FROM step_c z OFFSET 0
+  ), step_db AS (
+    SELECT u.*,
+      NOT u.d_in_a AND NOT u.b_in_a AND ${near("u.b_at", "u.d_at")}
+        AND NOT ((${has("u.b")} OR (u.c_in_b AND ${has("u.c")})) AND ${has("u.d")}) AS d_in_b
+    FROM step_cb u OFFSET 0
   ), cards AS (
-    SELECT y.*,NOT y.b_in_a AND NOT y.c_in_a AND ${near("y.b_at", "y.c_at")} AND NOT (${has("y.b")} AND ${has("y.c")}) AS c_in_b
-    FROM joined y OFFSET 0
+    SELECT v.*,
+      NOT v.d_in_a AND NOT v.d_in_b AND NOT v.c_in_a AND NOT v.c_in_b
+        AND ${near("v.c_at", "v.d_at")} AND NOT (${has("v.c")} AND ${has("v.d")}) AS d_in_c
+    FROM step_db v OFFSET 0
   )
   SELECT k.id,k.item_type,k.active,k.created_at,k.activity_at,
     CASE WHEN NOT k.joins THEN NULL
-      WHEN (k.id=k.a OR (k.id=k.b AND k.b_in_a) OR (k.id=k.c AND k.c_in_a)) AND (k.b_in_a OR k.c_in_a)
-        THEN CASE WHEN k.a_rank<=CASE WHEN k.b_in_a THEN k.b_rank ELSE 9 END
-            AND k.a_rank<=CASE WHEN k.c_in_a THEN k.c_rank ELSE 9 END THEN k.a
-          WHEN k.b_in_a AND k.b_rank<=CASE WHEN k.c_in_a THEN k.c_rank ELSE 9 END THEN k.b ELSE k.c END
-      WHEN (k.id=k.b OR k.id=k.c) AND k.c_in_b THEN CASE WHEN k.b_rank<=k.c_rank THEN k.b ELSE k.c END
+      WHEN (k.id=k.a OR (k.id=k.b AND k.b_in_a) OR (k.id=k.c AND k.c_in_a) OR (k.id=k.d AND k.d_in_a))
+          AND (k.b_in_a OR k.c_in_a OR k.d_in_a)
+        THEN CASE WHEN k.a_rank<=least(${br("b_in_a")},${cr("c_in_a")},${dr("d_in_a")}) THEN k.a
+          WHEN ${br("b_in_a")}<=least(${cr("c_in_a")},${dr("d_in_a")}) THEN k.b
+          WHEN ${cr("c_in_a")}<=${dr("d_in_a")} THEN k.c ELSE k.d END
+      WHEN (k.id=k.b OR (k.id=k.c AND k.c_in_b) OR (k.id=k.d AND k.d_in_b)) AND (k.c_in_b OR k.d_in_b)
+        THEN CASE WHEN k.b_rank<=least(${cr("c_in_b")},${dr("d_in_b")}) THEN k.b
+          WHEN ${cr("c_in_b")}<=${dr("d_in_b")} THEN k.c ELSE k.d END
+      WHEN (k.id=k.c OR k.id=k.d) AND k.d_in_c
+        THEN CASE WHEN k.c_rank<=k.d_rank THEN k.c ELSE k.d END
     END AS holder,
     CASE WHEN NOT k.joins THEN k.activity_at
-      WHEN (k.id=k.a OR (k.id=k.b AND k.b_in_a) OR (k.id=k.c AND k.c_in_a)) AND (k.b_in_a OR k.c_in_a) THEN k.a_at
-      WHEN (k.id=k.b OR k.id=k.c) AND k.c_in_b THEN k.b_at ELSE k.activity_at END AS newest
+      WHEN (k.id=k.a OR (k.id=k.b AND k.b_in_a) OR (k.id=k.c AND k.c_in_a) OR (k.id=k.d AND k.d_in_a))
+          AND (k.b_in_a OR k.c_in_a OR k.d_in_a) THEN k.a_at
+      WHEN (k.id=k.b OR (k.id=k.c AND k.c_in_b) OR (k.id=k.d AND k.d_in_b)) AND (k.c_in_b OR k.d_in_b) THEN k.b_at
+      WHEN (k.id=k.c OR k.id=k.d) AND k.d_in_c THEN k.c_at ELSE k.activity_at END AS newest
   FROM cards k`;
 };
 // The reader's entries, each joined with its owner's audience as `a` and the
@@ -213,7 +246,9 @@ const items = (
   entries: string,
 ) => `SELECT c.id,c.owner_id,c.title_id,c.item_type,c.active,greatest(c.activity_at,card.activity) AS activity_at,
   c.body,c.spoiler OR coalesce(card.spoiler,false) AS spoiler,
-  c.status,c.finished_on,c.rating,c.edited,c.season,c.episode,coalesce(card.entries,'[]') AS combined,
+  c.status,c.finished_on,c.rating,c.edited,c.season,c.episode,
+  c.top_ten_rank,coalesce(c.added_at>=greatest(c.activity_at,card.activity)-interval '24 hours',false) AS top_ten_added,
+  coalesce(card.entries,'[]') AS combined,
   p.username,p.display_name,screenr_photo(p.user_id) AS photo,t.name AS title_name,t.poster_path,t.kind,t.release_date,
   (c.item_type='recommended' AND c.active) OR coalesce(card.recommended,false) AS recommended,
   (c.item_type='want_to_watch' AND c.active) OR coalesce(card.want_to_watch,false) AS want_to_watch,
@@ -235,10 +270,12 @@ const items = (
   FROM ${entries} JOIN profile p ON p.user_id=c.owner_id LEFT JOIN title t ON t.id=c.title_id
   LEFT JOIN LATERAL (
     -- The card's other entries in the author line's order: status, review,
-    -- then Recommend or Want to watch.
+    -- Recommend or Want to watch, then top 10.
     SELECT jsonb_agg(jsonb_build_object('id',m.id::text,'item_type',m.item_type,'status',m.status,
-        'rating',m.rating,'body',m.body,'spoiler',m.spoiler,'edited',m.edited)
-        ORDER BY CASE m.item_type WHEN 'progress' THEN 0 WHEN 'review' THEN 1 ELSE 2 END) AS entries,
+        'rating',m.rating,'body',m.body,'spoiler',m.spoiler,'edited',m.edited,
+        'top_ten_rank',m.top_ten_rank,
+        'top_ten_added',coalesce(m.added_at>=k.newest-interval '24 hours',false))
+        ORDER BY CASE m.item_type WHEN 'progress' THEN 0 WHEN 'review' THEN 1 WHEN 'top_ten' THEN 3 ELSE 2 END) AS entries,
       bool_or(m.spoiler) AS spoiler,max(m.activity_at) AS activity,
       bool_or(m.item_type='recommended') AS recommended,bool_or(m.item_type='want_to_watch') AS want_to_watch,
       bool_or(m.id=ANY(h.entries)) AS reported
@@ -293,7 +330,7 @@ export const itemQuery = (
 ) => `WITH ${access}, scoped AS MATERIALIZED (
     SELECT c.id,c.owner_id,c.title_id FROM ${readableEntries} WHERE ${scope}
   ), cards AS MATERIALIZED (
-    SELECT id,holder FROM (${cardsOf(
+    SELECT id,holder,newest FROM (${cardsOf(
       `SELECT c.* FROM (SELECT DISTINCT owner_id,title_id FROM scoped) s CROSS JOIN LATERAL (SELECT * FROM ${feedEntries} c
         WHERE c.owner_id=s.owner_id AND c.title_id=s.title_id AND ${combinable("c")} OFFSET 0) c`,
     )}) k WHERE holder IS NOT NULL
@@ -304,7 +341,13 @@ export const itemQuery = (
 // What a card entry did, for naming the card's actions.
 export type CardEntry = Pick<
   CombinedEntry,
-  "id" | "item_type" | "status" | "body" | "spoiler"
+  | "id"
+  | "item_type"
+  | "status"
+  | "body"
+  | "spoiler"
+  | "top_ten_rank"
+  | "top_ten_added"
 >;
 
 // Each entry of `ids` with the entries of the card it is in, in the author
@@ -319,17 +362,19 @@ export async function cardEntries(
     `WITH scoped AS MATERIALIZED (
       SELECT c.id,c.owner_id,c.title_id FROM ${feedEntries} c WHERE c.id=ANY($1::uuid[])
     ), cards AS MATERIALIZED (
-      SELECT id,holder FROM (${cardsOf(
+      SELECT id,holder,newest FROM (${cardsOf(
         `SELECT c.* FROM (SELECT DISTINCT owner_id,title_id FROM scoped) s CROSS JOIN LATERAL (SELECT * FROM ${feedEntries} c
           WHERE c.owner_id=s.owner_id AND c.title_id=s.title_id AND ${combinable("c")} OFFSET 0) c`,
       )}) k WHERE holder IS NOT NULL
     ), members AS (
-      SELECT s.id,coalesce(k.id,s.id) AS member FROM scoped s
+      SELECT s.id,coalesce(k.id,s.id) AS member,own.newest FROM scoped s
       LEFT JOIN cards own ON own.id=s.id LEFT JOIN cards k ON k.holder=own.holder
     )
     SELECT mb.id::text,jsonb_agg(jsonb_build_object('id',m.id::text,'item_type',m.item_type,
-        'status',m.status,'body',m.body,'spoiler',m.spoiler)
-      ORDER BY CASE m.item_type WHEN 'progress' THEN 0 WHEN 'review' THEN 1 ELSE 2 END) AS entries
+        'status',m.status,'body',m.body,'spoiler',m.spoiler,
+        'top_ten_rank',m.top_ten_rank,
+        'top_ten_added',coalesce(m.added_at>=coalesce(mb.newest,m.activity_at)-interval '24 hours',false))
+      ORDER BY CASE m.item_type WHEN 'progress' THEN 0 WHEN 'review' THEN 1 WHEN 'top_ten' THEN 3 ELSE 2 END) AS entries
     FROM members mb CROSS JOIN LATERAL (SELECT * FROM ${feedEntries} m WHERE m.id=mb.member LIMIT 1) m
     GROUP BY mb.id`,
     [ids],
@@ -413,7 +458,7 @@ export async function feedPage(
         OR p.id=coalesce((SELECT holder FROM carded WHERE id=$5::uuid),$5::uuid)
     ), cards AS MATERIALIZED (
       -- The cards among the entries it sends.
-      SELECT k.id,k.holder FROM carded k JOIN shown s ON s.id=k.holder
+      SELECT k.id,k.holder,k.newest FROM carded k JOIN shown s ON s.id=k.holder
     )
     SELECT b.since AS page_since,
       EXISTS (SELECT 1 FROM placed p WHERE p.placed_at<b.since) AS page_older,i.*

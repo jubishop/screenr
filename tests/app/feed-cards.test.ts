@@ -5,15 +5,19 @@ import type { FeedItem } from "../../src/shared";
 const { loadScreen } = await import("../../src/server/screens");
 const { conversations, conversationURL, thread } =
   await import("../../src/server/feed");
-const { updateTitleActivity, updateWatchStatus } =
+const { updateTitleActivity, updateTopTen, updateWatchStatus } =
   await import("../../src/server/title-actions");
 const { saveReview } = await import("../../src/server/reviews");
 const { addComment, createDiscussionPost, createTitleComment, removeComment } =
   await import("../../src/server/comments");
 const { setReaction } = await import("../../src/server/reactions");
+const { notification, notifications } =
+  await import("../../src/server/notifications");
+const { saveActivityNotifications } =
+  await import("../../src/server/friend-activity");
 
-// One person's active status, review, and Recommend or Want to watch for a
-// title show as one card when their actions fall within 24 hours
+// One person's active status, review, Recommend or Want to watch, and top 10
+// entry for a title show as one card when their actions fall within 24 hours
 // (docs/title-feed.md#combine-one-persons-close-together-title-actions--2026-11-08).
 useDatabase();
 
@@ -21,6 +25,7 @@ const tables = {
   progress: "watch_progress",
   review: "review",
   action: "feed_item",
+  topTen: "top_ten_entry",
 } as const;
 // Moves an entry's action back by `interval`, as though it happened then.
 // Its creation moves too, so a review stays unedited.
@@ -103,6 +108,8 @@ test("close-together entries show as one card in the title, friends, and profile
       body: null,
       spoiler: false,
       edited: false,
+      top_ten_rank: null,
+      top_ten_added: false,
     },
     {
       id: recommend,
@@ -112,6 +119,8 @@ test("close-together entries show as one card in the title, friends, and profile
       body: null,
       spoiler: false,
       edited: false,
+      top_ten_rank: null,
+      top_ten_added: false,
     },
   ]);
   // A single entry combines nothing.
@@ -458,6 +467,8 @@ test("a card's author line names its actions in a fixed order, joined like a sen
       body: null,
       spoiler: false,
       edited: false,
+      top_ten_rank: null,
+      top_ten_added: false,
       combined: [],
       ...fields,
     }) as unknown as FeedItem;
@@ -469,6 +480,14 @@ test("a card's author line names its actions in a fixed order, joined like a sen
   const reviewed = entry("review", { body: "Loved it." });
   const rated = entry("review");
   const recommends = entry("recommended");
+  const addedTop3 = entry("top_ten", {
+    top_ten_rank: 3,
+    top_ten_added: true,
+  });
+  const movedTop1 = entry("top_ten", {
+    top_ten_rank: 1,
+    top_ten_added: false,
+  });
   for (const [shown, phrase] of [
     [card(reviewed, finished), "finished and reviewed"],
     [
@@ -488,6 +507,85 @@ test("a card's author line names its actions in a fixed order, joined like a sen
       card(rated, entry("progress", { status: "stopped" })),
       "stopped watching and rated",
     ],
+    [
+      card(recommends, addedTop3),
+      "recommends and added it to their top 10 at #3",
+    ],
+    [
+      card(reviewed, finished, recommends, addedTop3),
+      "finished, reviewed, recommends, and added it to their top 10 at #3",
+    ],
+    [card(reviewed, movedTop1), "reviewed and moved it to #1 in their top 10"],
+    [card(movedTop1, finished), "finished and moved it to #1 in their top 10"],
   ] as const)
     assert.equal(cardPhrase(shown), phrase);
+});
+
+test("top 10 entries join four-entry cards after Recommend, and hold the card only with discussion", async () => {
+  const { alice, ben, cam, conversation: recommend } = await setup();
+  await friend(alice, ben);
+  await friend(alice, cam);
+  await saveActivityNotifications(ben, alice, true);
+  const shown = async () => cards(await conversations(ben, { owner: alice }));
+
+  const topTen = await updateTopTen(alice, "movie:1", "add");
+  assert.ok(topTen);
+  // Without discussion, Recommend holds the card over top 10.
+  assert.deepEqual(await shown(), [[recommend, topTen]]);
+  // Adding status and review combines all four, held by review, with top 10 last.
+  const progress = await updateWatchStatus(alice, "movie:1", "finished");
+  assert.ok(progress);
+  const review = await saveReview(alice, "movie:1", 5, "Best ever.", true);
+  assert.deepEqual(await shown(), [[review, progress, recommend, topTen]]);
+  // A link to the top 10 entry opens the card, and replies/reactions route to holder.
+  const linked = await read(ben, `/titles/movie/1?item=${topTen}`);
+  assert.deepEqual(linked.target, { item: review });
+  await setReaction(cam, topTen, null, "love");
+  let [card] = await conversations(ben, { owner: alice });
+  assert.equal(card.id, review);
+  assert.deepEqual(card.reactions, [
+    { kind: "love", count: 1, reacted: false },
+  ]);
+
+  // When top 10 already has discussion, it holds the card over review/status/Recommend,
+  // and a spoiler-flagged review in the card covers it and its replies' push read.
+  await db.query("DELETE FROM reaction");
+  const reply = await addComment(ben, review, "Spoiler reply.", false);
+  await db.query("UPDATE comment SET review_id=NULL,top_ten_entry_id=$1", [
+    topTen,
+  ]);
+  assert.deepEqual(await shown(), [[topTen, progress, review, recommend]]);
+  [card] = await conversations(ben, { owner: alice });
+  assert.equal(card.id, topTen);
+  assert.equal(card.spoiler, true);
+  assert.equal(card.recommended, true);
+  const commentNotif = (await notifications(alice)).items.find(
+    (item) => item.kind === "comment",
+  )!;
+  const pushRead = await notification(alice, commentNotif.id);
+  assert.ok(pushRead.visible);
+  assert.equal(pushRead.notification.spoiler, true);
+  assert.equal(pushRead.notification.excerpt, null);
+  assert.equal(pushRead.notification.comment, reply);
+
+  // With two discussed entries (topTen and review) and two without, grouping
+  // keeps discussed entries apart and puts undiscussed ones in the newest card.
+  await db.query(
+    "INSERT INTO reaction(review_id,user_id,kind) VALUES($1,$2,'wow')",
+    [review, cam],
+  );
+  // Make review newest (a), progress (b), topTen (c), recommend (d), all within 24h.
+  // topTen's reply makes its visible activity newest, so it orders before review's card.
+  await before("progress", progress, "1 hour", ["review", review]);
+  await before("topTen", topTen, "2 hours", ["review", review]);
+  await before("action", recommend, "3 hours", ["review", review]);
+  assert.deepEqual(await shown(), [[topTen], [review, progress, recommend]]);
+
+  // Four entries split across three 24-hour windows: {a}, {b}, {c, d}.
+  await db.query("DELETE FROM comment");
+  await db.query("DELETE FROM reaction");
+  await before("progress", progress, "30 hours", ["review", review]);
+  await before("topTen", topTen, "55 hours", ["review", review]);
+  await before("action", recommend, "60 hours", ["review", review]);
+  assert.deepEqual(await shown(), [[review], [progress], [recommend, topTen]]);
 });

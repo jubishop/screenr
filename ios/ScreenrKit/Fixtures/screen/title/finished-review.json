@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"f1vtSNxxBIEKQh7oKS0dstsnjEbS-xMSPPSxBOvP-EA\"",
+    "etag": "W/\"i3EeVsYptuGQYzOHEqgTmx5LEd81wjpPCAG8BKAlMlA\"",
     "body": {
       "kind": "title",
       "title": {
@@ -92,6 +92,8 @@
           "edited": false,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [
             {
               "id": "b8a80276-c289-41c6-8ffa-ea874e9628bb",
@@ -100,7 +102,9 @@
               "rating": 3,
               "status": null,
               "spoiler": false,
-              "item_type": "review"
+              "item_type": "review",
+              "top_ten_rank": null,
+              "top_ten_added": false
             },
             {
               "id": "db445b50-ed80-430c-8510-b86482a1787b",
@@ -109,7 +113,20 @@
               "rating": null,
               "status": null,
               "spoiler": false,
-              "item_type": "recommended"
+              "item_type": "recommended",
+              "top_ten_rank": null,
+              "top_ten_added": false
+            },
+            {
+              "id": "be1c252d-75a5-4a79-8b93-9b361284f061",
+              "body": null,
+              "edited": false,
+              "rating": null,
+              "status": null,
+              "spoiler": false,
+              "item_type": "top_ten",
+              "top_ten_rank": 2,
+              "top_ten_added": true
             }
           ],
           "username": "alice",

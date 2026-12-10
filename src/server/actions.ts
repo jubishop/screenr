@@ -574,13 +574,14 @@ const actions = {
       replace,
       rank,
     }),
-    run: async ({ title, change, replace, rank }, { userId }) =>
-      updateTopTen(
+    run: async ({ title, change, replace, rank }, { userId }) => {
+      await updateTopTen(
         userId,
         change === "add" ? await ensureTitle(title) : title,
         change,
         { replace, rank },
-      ),
+      );
+    },
   }),
   "title-comment": write({
     fields: ["title", "body", "spoiler", "season?", "episode?"],

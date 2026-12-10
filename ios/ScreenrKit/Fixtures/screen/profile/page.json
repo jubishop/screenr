@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"COHfdmQkCmX-286xfiwJZyr8xf4fuYp-l14thIS0a1g\"",
+    "etag": "W/\"RmksSq2ir_Sji1Qj7DsJk3mlLH2GI-_QN2iMdgTl624\"",
     "body": {
       "kind": "profile",
       "profile": {
@@ -74,6 +74,8 @@
           "edited": false,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [],
           "username": "ben",
           "display_name": "Ben Ortiz",
@@ -109,6 +111,8 @@
           "edited": false,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [],
           "username": "ben",
           "display_name": "Ben Ortiz",
@@ -144,6 +148,8 @@
           "edited": true,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [
             {
               "id": "d4aa3cdf-08c6-4ef3-8d48-401cbb8460f2",
@@ -152,7 +158,20 @@
               "rating": null,
               "status": null,
               "spoiler": false,
-              "item_type": "recommended"
+              "item_type": "recommended",
+              "top_ten_rank": null,
+              "top_ten_added": false
+            },
+            {
+              "id": "27850c85-607c-43ac-8aac-ccd7920c0676",
+              "body": null,
+              "edited": false,
+              "rating": null,
+              "status": null,
+              "spoiler": false,
+              "item_type": "top_ten",
+              "top_ten_rank": 2,
+              "top_ten_added": true
             }
           ],
           "username": "ben",
@@ -189,7 +208,21 @@
           "edited": false,
           "season": null,
           "episode": null,
-          "combined": [],
+          "top_ten_rank": null,
+          "top_ten_added": false,
+          "combined": [
+            {
+              "id": "038e2eb8-2ba1-4f4e-8208-83a3d0050b7a",
+              "body": null,
+              "edited": false,
+              "rating": null,
+              "status": null,
+              "spoiler": false,
+              "item_type": "top_ten",
+              "top_ten_rank": 1,
+              "top_ten_added": true
+            }
+          ],
           "username": "ben",
           "display_name": "Ben Ortiz",
           "photo": "8fc275dfeaca5cf8",
@@ -272,6 +305,8 @@
           "edited": false,
           "season": null,
           "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
           "combined": [],
           "username": "ben",
           "display_name": "Ben Ortiz",
