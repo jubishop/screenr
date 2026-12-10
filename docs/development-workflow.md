@@ -298,7 +298,9 @@ changes, so the push finds that pass. Never bypass the hook with
   with the same Xcode in the last 7 days. So a re-push, a rebase that leaves
   the iOS files alone, or a push right after `bin/check-ios` or
   `bin/check --full` goes ahead. `bin/check-ios --reuse` skips itself the
-  same way. Delete the directory to forget every pass.
+  same way. Delete the directory to forget every pass. `bin/check-ios --ipad`
+  runs only the UI tests on an iPad Simulator in iPhone compatibility mode
+  and records no pass, keeping iPad checks out of the pre-push gate.
 - **Duration:** most of a full `bin/check-ios` is the Simulator tests. One at
   a time, the UI tests take about 25 seconds each: on 2026-12-03 they took
   51 minutes for 122 UI tests on the second Mac, and 49 and 56 for 124 on

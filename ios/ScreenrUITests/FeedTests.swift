@@ -535,10 +535,16 @@ final class FeedTests: XCTestCase {
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     field.typeText("Saw it twice.")
     // Showing the composer above the keyboard can move the title beneath the
-    // navigation bar; a drag brings it back without closing the keyboard.
+    // navigation bar; a drag brings it back without closing the keyboard. On a
+    // taller iPad compatibility window the title already sits well below the
+    // bar, and dragging it up to the bar would scroll down and collapse the
+    // tab bar.
     app.expectAboveTheKeyboard(field)
     let link = entry.buttons(starting: "Night Crossing")
-    app.drag(link, toY: app.navigationBars.firstMatch.frame.maxY + 60)
+    let belowBar = app.navigationBars.firstMatch.frame.maxY + 60
+    if link.frame.minY < belowBar {
+      app.drag(link, toY: belowBar)
+    }
 
     link.tap()
     let title = app.navigationBars["Night Crossing"]

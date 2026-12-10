@@ -16,6 +16,9 @@ final class SignInTests: XCTestCase {
   @MainActor
   func testSignsInWithAnEmailCode() throws {
     let app = launchSignedOut()
+    for link in ["Privacy policy", "Terms of Use", "Support", "Catalog credits"] {
+      XCTAssertTrue(app.links[link].exists, link)
+    }
     try app.performScreenrAudit()
 
     // The code field takes focus, and the keyboard would cover the screen the
@@ -36,7 +39,15 @@ final class SignInTests: XCTestCase {
 
     XCTAssertTrue(app.staticTexts[Self.codeLimit].waitForExistence(timeout: 5))
     XCTAssertFalse(app.textFields["Sign-in code"].exists)
-    try app.performScreenrAudit()
+    try app.performScreenrAudit { issue in
+      // On an iPad Simulator at @2x, the clipped-text check flags the filled
+      // rounded-border email field even though its text shows whole at every
+      // size the check renders.
+      XCUIApplication.isIPadSimulator
+        && issue.auditType == .textClipped
+        && issue.element?.elementType == .textField
+        && (issue.element?.value as? String) == "alice@example.test"
+    }
   }
 
   @MainActor

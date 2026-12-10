@@ -168,9 +168,10 @@ export function SignIn({
         </p>
       </section>
       <p className="small muted auth-links">
-        <a href="/credits">Catalog credits</a>
-        <a href="/terms">Terms of Use</a>
         <a href="/privacy">Privacy policy</a>
+        <a href="/terms">Terms of Use</a>
+        <a href="/support">Support</a>
+        <a href="/credits">Catalog credits</a>
       </p>
     </main>
   );

@@ -100,6 +100,7 @@ struct EntryView: View {
           .font(.subheadline)
           .foregroundStyle(.muted)
           .multilineTextAlignment(.leading)
+          .fixedSize(horizontal: false, vertical: true)
         }
       }
       .frame(minHeight: 44)

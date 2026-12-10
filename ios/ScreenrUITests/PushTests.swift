@@ -74,7 +74,7 @@ final class PushTests: XCTestCase {
     try relay.send("friend-request")
     let banner = XCUIApplication.pushBanner
     XCTAssertTrue(banner.waitForExistence(timeout: 30))
-    banner.press(forDuration: 1.5)
+    expandBanner(banner)
     let accept = XCUIApplication.springboard.buttons["Accept"]
     XCTAssertTrue(accept.waitForExistence(timeout: 10))
     XCTAssertTrue(XCUIApplication.springboard.buttons["Decline"].exists)
@@ -95,9 +95,9 @@ final class PushTests: XCTestCase {
     try relay.send("comment")
     let banner = XCUIApplication.pushBanner
     XCTAssertTrue(banner.waitForExistence(timeout: 30))
-    // Reply is the comment's only action, so pressing and holding opens its
+    // Reply is the comment's only action, so expanding the banner opens its
     // field.
-    banner.press(forDuration: 1.5)
+    expandBanner(banner)
     let springboard = XCUIApplication.springboard
     let field = springboard.textViews
       .matching(NSPredicate(format: "placeholderValue == %@", "What do you think?"))
@@ -128,5 +128,17 @@ final class PushTests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Your circle"].waitForExistence(timeout: 10))
     app.allowNotifications()
     return app
+  }
+
+  // Pulls down on iPadOS where the banner opens via a downward drag; long-press
+  // opens it on iPhone.
+  @MainActor
+  private func expandBanner(_ banner: XCUIElement) {
+    if XCUIApplication.isIPadSimulator {
+      let start = banner.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+      start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 250)))
+    } else {
+      banner.press(forDuration: 1.5)
+    }
   }
 }

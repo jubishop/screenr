@@ -5,6 +5,7 @@ import SwiftUI
 struct FlowLayout: Layout {
   var spacing: CGFloat = 8
   var lineSpacing: CGFloat = 4
+  var alignment: HorizontalAlignment = .leading
 
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
     let lines = arrange(subviews, width: proposal.width ?? .infinity)
@@ -21,7 +22,12 @@ struct FlowLayout: Layout {
   ) {
     var y = bounds.minY
     for line in arrange(subviews, width: bounds.width) {
-      var x = bounds.minX
+      var x: CGFloat =
+        switch alignment {
+        case .center: bounds.minX + (bounds.width - line.width) / 2
+        case .trailing: bounds.maxX - line.width
+        default: bounds.minX
+        }
       for item in line.items {
         let size = item.size
         subviews[item.index]

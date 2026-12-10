@@ -745,8 +745,10 @@ def take_lane(args, key, xcode):
         take_slot()
         return None
     revision = records.git(ROOT, "rev-parse", "HEAD").strip()
-    holder = f"Screenr bin/check-ios from {socket.gethostname()} for {revision[:12]}"
-    arguments = ["--test-timeout", f"{args.test_timeout:g}", "--workers", str(min(args.workers, SECOND_MAC_WORKERS))]
+    mode = " --ipad" if args.ipad else ""
+    holder = f"Screenr bin/check-ios{mode} from {socket.gethostname()} for {revision[:12]}"
+    arguments = (["--ipad"] if args.ipad else []) + [
+        "--test-timeout", f"{args.test_timeout:g}", "--workers", str(min(args.workers, SECOND_MAC_WORKERS))]
     started = time.monotonic()
     attempted = shown = None
     waiting = False
@@ -905,8 +907,8 @@ def simulator_name():
     return f"screenr-check-{ROOT.name}-{os.getpid()}"
 
 
-def create_simulator():
-    """Create an iPhone Simulator on the newest iOS runtime and return its UDID.
+def create_simulator(family="iPhone"):
+    """Create a Simulator of this product family on the newest iOS runtime and return its UDID.
 
     It first deletes the Simulators that earlier checks left behind.
     """
@@ -919,14 +921,14 @@ def create_simulator():
     if runtime is None or version(runtime)[0] < MINIMUM_XCODE:
         raise CheckFailure(f"An iOS {MINIMUM_XCODE} or later Simulator runtime is required. "
                            "Install one with: xcodebuild -downloadPlatform iOS")
-    iphones = [kind for kind in runtime.get("supportedDeviceTypes", [])
-               if kind.get("productFamily") == "iPhone"]
-    if not iphones:
-        raise CheckFailure(f"{runtime['name']} supports no iPhone Simulator.")
+    devices = [kind for kind in runtime.get("supportedDeviceTypes", [])
+               if kind.get("productFamily") == family]
+    if not devices:
+        raise CheckFailure(f"{runtime['name']} supports no {family} Simulator.")
     name = simulator_name()
-    udid = capture("xcrun", "simctl", "create", name, iphones[0]["identifier"],
+    udid = capture("xcrun", "simctl", "create", name, devices[0]["identifier"],
                    runtime["identifier"]).strip()
-    print(f"Created {iphones[0]['name']} Simulator {name} ({udid}) on {runtime['name']}.", flush=True)
+    print(f"Created {devices[0]['name']} Simulator {name} ({udid}) on {runtime['name']}.", flush=True)
     return udid
 
 
@@ -977,6 +979,9 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--simulator", metavar="UDID",
                         help="run the Simulator tests on this existing Simulator, which is left in place")
+    parser.add_argument("--ipad", action="store_true",
+                        help="run only the UI tests on an iPad Simulator in iPhone compatibility mode, "
+                             "without recording a pre-push pass")
     parser.add_argument("--reuse", action="store_true",
                         help="skip the check when these exact iOS files passed it with this Xcode "
                              f"in the last {records.LIFETIME.days} days")
@@ -991,6 +996,10 @@ def main():
         parser.error("--test-timeout must be positive")
     if args.workers < 1:
         parser.error("--workers must be at least 1")
+    if args.ipad and args.simulator:
+        parser.error("--ipad cannot be used with --simulator")
+    if args.ipad and args.reuse:
+        parser.error("--ipad cannot be used with --reuse")
     if not shutil.which("xcodebuild"):
         raise CheckFailure("bin/check-ios needs macOS with Xcode 27 or later.")
     xcode = capture("xcodebuild", "-version")
@@ -1013,6 +1022,8 @@ def main():
     host = take_lane(args, key, xcode)
     if not host:
         check_here(args)
+    if args.ipad:
+        return
     if key and records.working_key(ROOT) == key:
         try:
             records.record(ROOT, key, xcode)
@@ -1034,16 +1045,17 @@ def check_here(args):
     OUTPUT.mkdir(parents=True)
     packages.use(ROOT, lambda command: run("Package resolution", command, packages.RESOLVE_TIMEOUT_MINUTES))
     take_build_slot()
-    run("ScreenrKit tests", ["swift", "test", "--package-path", "ios/ScreenrKit",
-                             "--scratch-path", str(BUILD / "ScreenrKit"), *packages.swift_options()],
-        BUILD_TIMEOUT_MINUTES)
-    packages.share_artifacts(ROOT)
-    release = OUTPUT / "Release.xcresult"
-    run("Release build", [*XCODEBUILD, "-configuration", "Release", "-destination",
-                          "generic/platform=iOS Simulator", "-resultBundlePath", str(release), "build"],
-        BUILD_TIMEOUT_MINUTES)
-    check_results("Release build", release, tests=False)
-    udid = args.simulator or create_simulator()
+    if not args.ipad:
+        run("ScreenrKit tests", ["swift", "test", "--package-path", "ios/ScreenrKit",
+                                 "--scratch-path", str(BUILD / "ScreenrKit"), *packages.swift_options()],
+            BUILD_TIMEOUT_MINUTES)
+        packages.share_artifacts(ROOT)
+        release = OUTPUT / "Release.xcresult"
+        run("Release build", [*XCODEBUILD, "-configuration", "Release", "-destination",
+                              "generic/platform=iOS Simulator", "-resultBundlePath", str(release), "build"],
+            BUILD_TIMEOUT_MINUTES)
+        check_results("Release build", release, tests=False)
+    udid = args.simulator or create_simulator("iPad" if args.ipad else "iPhone")
     try:
         # A new Simulator keeps setting itself up after xcodebuild boots it, and
         # on a slow Mac that can outlast a UI test's app launch timeout.
@@ -1067,12 +1079,15 @@ def check_here(args):
             return [*XCODEBUILD, "-configuration", "Debug", "-destination", f"platform=iOS Simulator,id={udid}",
                     *workers_option, "-collect-test-diagnostics", "never", *arguments]
         # xcodebuild passes TEST_RUNNER_ variables to the tests without the prefix.
-        environment = {"TEST_RUNNER_SCREENR_PUSH_RELAY": str(PUSH_RELAY),
-                       "TEST_RUNNER_SCREENR_SCREENSHOTS": str(SCREENSHOTS)}
+        environment = {"TEST_RUNNER_SCREENR_PUSH_RELAY": str(PUSH_RELAY)}
+        if not args.ipad:
+            environment["TEST_RUNNER_SCREENR_SCREENSHOTS"] = str(SCREENSHOTS)
+        only_ui = ("-only-testing:ScreenrUITests",) if args.ipad else ()
         rerun = ()
         with PushRelay(udid):
             try:
-                minutes, quiet = run("Simulator tests", test_run(parallel, "-resultBundlePath", str(tests), "test"),
+                minutes, quiet = run("Simulator tests",
+                                     test_run(parallel, *only_ui, "-resultBundlePath", str(tests), "test"),
                                      args.test_timeout, environment, QUIET_MINUTES)
             except StepFailed as failure:
                 if failure.warnings or not (rerun := stopped_tests(tests)):
@@ -1099,7 +1114,8 @@ def check_here(args):
             delete_simulator(udid)
     reran = (f", with {len(rerun)} test(s) passing on a rerun after something outside them stopped their test "
              "runner" if rerun else "")
-    print(f"iOS checks passed with no warnings{reran}. Logs and result bundles are in {OUTPUT}.", flush=True)
+    subject = "iPad UI tests" if args.ipad else "iOS checks"
+    print(f"{subject} passed with no warnings{reran}. Logs and result bundles are in {OUTPUT}.", flush=True)
 
 
 def interrupt(signum, frame):

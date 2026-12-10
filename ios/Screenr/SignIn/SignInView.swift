@@ -48,9 +48,19 @@ private struct SignInForm: View {
       VStack(spacing: 32) {
         header
         SignInControls(model: model)
-        Text("No password to remember. Your conversations stay within your circle.")
-          .font(.footnote)
-          .multilineTextAlignment(.center)
+        VStack(spacing: 12) {
+          Text("No password to remember. Your conversations stay within your circle.")
+            .font(.footnote)
+            .multilineTextAlignment(.center)
+          FlowLayout(spacing: 16, lineSpacing: 0, alignment: .center) {
+            ForEach(PublicPage.allCases) { page in
+              Link(page.title, destination: page.url)
+                .font(.footnote)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.rect)
+            }
+          }
+        }
       }
       .padding(.horizontal, 24)
       .padding(.vertical, 40)

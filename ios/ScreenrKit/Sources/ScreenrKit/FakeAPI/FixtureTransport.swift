@@ -95,6 +95,15 @@ public struct FixtureScenario: Hashable, Sendable {
   // What the age check finds; see `FixtureAgeAssurance`.
   public var age: Age
 
+  // Which install source the required-update screen sees, in place of
+  // StoreKit's `AppTransaction`. Nil, the default, asks the system.
+  public var install: Install?
+
+  public enum Install: String, Hashable, Sendable {
+    case appStore
+    case testFlight
+  }
+
   public init(
     viewer: String = "alice",
     session: Session = .signedIn,
@@ -110,7 +119,8 @@ public struct FixtureScenario: Hashable, Sendable {
     holds: URL? = nil,
     posters: Posters = .placeholders,
     pickup: Pickup? = nil,
-    age: Age = .notRequired
+    age: Age = .notRequired,
+    install: Install? = nil
   ) {
     self.viewer = viewer
     self.session = session
@@ -127,6 +137,7 @@ public struct FixtureScenario: Hashable, Sendable {
     self.posters = posters
     self.pickup = pickup
     self.age = age
+    self.install = install
   }
 }
 

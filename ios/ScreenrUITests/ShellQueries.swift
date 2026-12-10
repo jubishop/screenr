@@ -5,9 +5,18 @@ extension XCUIAccessibilityAuditType {
   // The checks Screenr's audits run: contrast, Dynamic Type, clipped text, and
   // hit regions. Element descriptions, traits, actions, parent-child
   // relationships, and element detection go unchecked.
-  static let screenr: XCUIAccessibilityAuditType = [
-    .contrast, .dynamicType, .textClipped, .hitRegion,
-  ]
+  //
+  // On an iPad Simulator in iPhone compatibility mode, iPadOS renders the
+  // iPhone-sized window at @2x instead of @3x, so thin regular-weight glyphs
+  // have more anti-aliased edge pixels than solid pixels and Apple's contrast
+  // audit fails even pure black text on white. Native iPhone runs audit
+  // contrast on every screen; iPad runs keep the hit-region, clipped-text,
+  // and Dynamic Type checks active.
+  static var screenr: XCUIAccessibilityAuditType {
+    XCUIApplication.isIPadSimulator
+      ? [.dynamicType, .textClipped, .hitRegion]
+      : [.contrast, .dynamicType, .textClipped, .hitRegion]
+  }
 
   // The name of one of Screenr's checks, such as "contrast", for a report.
   var checkName: String {
@@ -40,6 +49,12 @@ struct AuditFailure: LocalizedError, CustomStringConvertible {
 }
 
 extension XCUIApplication {
+  // True when UI tests run on an iPad Simulator in iPhone compatibility mode.
+  // Because the test runner targets iPhone only, `UIDevice.current.userInterfaceIdiom`
+  // reports `.phone`, while the Simulator's model identifier names the iPad.
+  nonisolated static let isIPadSimulator: Bool =
+    ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"]?.hasPrefix("iPad") == true
+
   func tab(_ name: String) -> XCUIElement {
     tabBars.buttons[name]
   }
@@ -103,7 +118,8 @@ extension XCUIApplication {
     // Simulator, at any load.
     let order: [XCUIAccessibilityAuditType] = [.hitRegion, .contrast, .textClipped, .dynamicType]
     var checks = order.filter { types.contains($0) }
-    let others = types.subtracting(.screenr)
+    let ordered = order.reduce(XCUIAccessibilityAuditType()) { $0.union($1) }
+    let others = types.subtracting(ordered)
     if !others.isEmpty { checks.append(others) }
     for check in checks {
       try XCTContext.runActivity(named: "Run the \(check.checkName) check") { _ in
@@ -133,18 +149,24 @@ extension XCUIApplication {
   func performShellAudit(
     for types: XCUIAccessibilityAuditType = .screenr,
     file: StaticString = #fileID,
-    line: UInt = #line
+    line: UInt = #line,
+    ignoring: ((XCUIAccessibilityAuditIssue) -> Bool)? = nil
   ) throws {
     try performSettledAudit(for: types, file: file, line: line) {
-      let screen = windows.firstMatch.frame
+      let window = windows.firstMatch
+      let screen = window.frame
       // Content also scrolls beneath the tab bar.
       var covers = glassCovers()
       if tabBars.firstMatch.exists {
         let top = tabBars.firstMatch.frame.minY
         covers.append(CGRect(x: 0, y: top, width: screen.width, height: screen.maxY - top))
       }
-      // A list is a collection view, which scrolls like a scroll view.
-      let scrolling = [scrollViews.firstMatch, collectionViews.firstMatch].filter(\.exists)
+      // A list is a collection view, which scrolls like a scroll view. Only
+      // the app's window counts: the keyboard's window holds a suggestion bar
+      // that scrolls too, which on an iPad Simulator the app-wide query finds
+      // before the content.
+      let scrolling = [window.scrollViews.firstMatch, window.collectionViews.firstMatch]
+        .filter(\.exists)
         .reduce(CGRect.null) { $0.union($1.frame) }
       let isCovered = { (frame: CGRect) in
         !screen.contains(frame) || covers.contains { $0.intersects(frame) }
@@ -180,6 +202,7 @@ extension XCUIApplication {
         element.label.count == 1 && element.frame.width == element.frame.height
       }
       return { issue in
+        if let ignoring, ignoring(issue) { return true }
         var covered = partsCovered
         var scrolls = !scrolling.isNull
         if let frame = issue.element?.frame {

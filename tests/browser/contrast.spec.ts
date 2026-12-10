@@ -87,6 +87,23 @@ for (const colorScheme of schemes)
         path: `.cache/contrast-terms-${colorScheme}-${width}.png`,
         fullPage: true,
       });
+      // And the signed-out support page.
+      await page.goBack();
+      const support = page.getByRole("link", {
+        name: "Support",
+        exact: true,
+      });
+      await expectTextContrast(support);
+      await support.click();
+      await expect(page).toHaveURL("/support");
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Support" }),
+      ).toBeVisible();
+      await expectThemedPage(page, `support ${colorScheme}`);
+      await page.screenshot({
+        path: `.cache/contrast-support-${colorScheme}-${width}.png`,
+        fullPage: true,
+      });
       await page.goto("/credits");
       await expect(
         page.getByRole("heading", { name: "Catalog credits" }),

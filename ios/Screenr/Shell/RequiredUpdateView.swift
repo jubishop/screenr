@@ -1,17 +1,13 @@
+import ScreenrKit
 import SwiftUI
 
 // Shown when the server no longer accepts this build, until the member
-// installs a newer one.
+// installs a newer one. Sends TestFlight installs to TestFlight and App Store
+// installs to the App Store, never mentioning TestFlight on App Store builds.
 struct RequiredUpdateView: View {
-  // Where members get new builds: TestFlight now, and the App Store later.
-  static let updateURL: URL = {
-    guard let url = URL(string: "https://testflight.apple.com") else {
-      preconditionFailure("The update URL is invalid")
-    }
-    return url
-  }()
-
   @Environment(\.openURL) private var openURL
+  @Environment(\.installSource) private var fixtureSource
+  @State private var model = RequiredUpdateModel()
 
   var body: some View {
     MessageView(
@@ -20,11 +16,16 @@ struct RequiredUpdateView: View {
       message:
         "This version of Screenr is no longer supported. Install the latest version to keep using it."
     ) {
-      Button("Open TestFlight") {
-        openURL(Self.updateURL)
+      if case .ready(let source) = model.state {
+        Button(source.updateButtonTitle) {
+          openURL(source.updateURL)
+        }
+        .buttonStyle(.bordered)
       }
-      .buttonStyle(.bordered)
     }
     .background(Color(uiColor: .systemBackground))
+    .task {
+      await model.load(using: fixtureSource ?? SystemInstallSource())
+    }
   }
 }
