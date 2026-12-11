@@ -18,7 +18,6 @@ import { titleSuggestions } from "./title-suggestions";
 import { friendsRecommend } from "./friends-recommend";
 import { savedServices, streamingServices } from "./streaming-services";
 import { withAccess, withViewingOptions } from "./title-viewing";
-import { serviceProviders } from "./watch-sources";
 import { activityEmail, unreadNotifications } from "./notifications";
 import { pushSettings } from "./push";
 import { appleConfigured } from "./apple";
@@ -149,8 +148,7 @@ async function loadContent(userId: string, route: MemberRoute) {
     // (docs/title-suggestions.md#implementation), and only listed titles
     // read or refresh viewing options.
     const serviceIds = await savedServices(userId);
-    const services =
-      route.services === "mine" ? serviceProviders(serviceIds) : null;
+    const services = route.services === "mine" ? serviceIds : null;
     const hideFinished = route.finished === "hidden";
     const [suggestions, { titles: recommendations, total, finished }] =
       await settleAll([
@@ -159,9 +157,9 @@ async function loadContent(userId: string, route: MemberRoute) {
       ]);
     const listed = new Map(
       (await withViewingOptions([...suggestions, ...recommendations])).map(
-        ({ id, viewing, release, tmdb_score }) => [
+        ({ id, viewing, release, tmdb_score, comingServices }) => [
           id,
-          { viewing, release, tmdb_score },
+          { viewing, release, tmdb_score, comingServices },
         ],
       ),
     );

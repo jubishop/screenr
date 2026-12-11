@@ -119,9 +119,13 @@ async function assertIndexedLookups(
 
 // Adds a few hundred rows to each ID-keyed table. The other indexes that these
 // statements could use, by owner, title, or entry, match most of them, so the
-// ID is the selective condition, as in production. Fresh statistics then make
-// the plans stable; near-empty tables leave the planner's choice arbitrary.
-// Every row belongs to a member, so the next reset removes it.
+// ID is the selective condition, as in production. Notifications, too, reach
+// many members, as in production: were nearly all one member's, the planner
+// would count a member's unread ones by joining every comment. Fresh
+// statistics on every table then make the plans stable: a reset keeps the
+// statistics of whatever rows an earlier analysis saw, such as autovacuum's,
+// and near-empty tables leave the planner's choice arbitrary. Every row
+// belongs to a member, so the next reset removes it.
 async function fill(owner: string, reply: string) {
   await db.query(
     `INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt")
@@ -168,13 +172,19 @@ async function fill(owner: string, reply: string) {
      FROM comment, generate_series(1,300) WHERE id=$1`,
     [reply],
   );
+  // The replies notify the owner, and each filler member gets the owner's
+  // friend activity notification for the entry the replies answer.
+  await db.query(
+    `INSERT INTO notification(recipient_id,actor_id,kind,entry_id)
+     SELECT p.user_id,$1,'friend_activity',cm.feed_item_id
+     FROM profile p, comment cm WHERE p.user_id LIKE 'filler%' AND cm.id=$2`,
+    [owner, reply],
+  );
   await db.query(
     "INSERT INTO invitation(id,token_hash,creator_id) SELECT gen_random_uuid(),md5(n::text),$1 FROM generate_series(1,300) n",
     [owner],
   );
-  await db.query(
-    "ANALYZE conversation, feed_item, watch_progress, review, title_comment, top_ten_entry, comment, invitation",
-  );
+  await db.query("ANALYZE");
 }
 
 test("ID lookups compare native types so PostgreSQL uses ID indexes", async () => {

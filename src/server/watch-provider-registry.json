@@ -60,6 +60,12 @@
         "id": 2034,
         "via": "Apple TV"
       }
+    ],
+    "networks": [
+      {
+        "id": 2697,
+        "name": "Acorn TV"
+      }
     ]
   },
   {
@@ -164,6 +170,12 @@
         "id": 2100,
         "via": null
       }
+    ],
+    "networks": [
+      {
+        "id": 1024,
+        "name": "Prime Video"
+      }
     ]
   },
   {
@@ -208,6 +220,16 @@
       {
         "id": 1854,
         "via": "Apple TV"
+      }
+    ],
+    "networks": [
+      {
+        "id": 174,
+        "name": "AMC"
+      },
+      {
+        "id": 4661,
+        "name": "AMC+"
       }
     ]
   },
@@ -256,6 +278,12 @@
       {
         "id": 2243,
         "via": "Amazon"
+      }
+    ],
+    "networks": [
+      {
+        "id": 2552,
+        "name": "Apple TV"
       }
     ]
   },
@@ -626,6 +654,12 @@
         "id": 1968,
         "via": "Amazon"
       }
+    ],
+    "networks": [
+      {
+        "id": 1112,
+        "name": "Crunchyroll"
+      }
     ]
   },
   {
@@ -752,6 +786,16 @@
         "id": 584,
         "via": "Amazon"
       }
+    ],
+    "networks": [
+      {
+        "id": 64,
+        "name": "Discovery"
+      },
+      {
+        "id": 4353,
+        "name": "discovery+"
+      }
     ]
   },
   {
@@ -762,6 +806,24 @@
       {
         "id": 337,
         "via": null
+      }
+    ],
+    "networks": [
+      {
+        "id": 54,
+        "name": "Disney Channel"
+      },
+      {
+        "id": 44,
+        "name": "Disney XD"
+      },
+      {
+        "id": 2739,
+        "name": "Disney+"
+      },
+      {
+        "id": 43,
+        "name": "National Geographic"
       }
     ]
   },
@@ -1333,6 +1395,12 @@
         "id": 2058,
         "via": "Apple TV"
       }
+    ],
+    "networks": [
+      {
+        "id": 384,
+        "name": "Hallmark Channel"
+      }
     ]
   },
   {
@@ -1358,6 +1426,28 @@
       {
         "id": 1899,
         "via": null
+      }
+    ],
+    "networks": [
+      {
+        "id": 80,
+        "name": "Adult Swim"
+      },
+      {
+        "id": 56,
+        "name": "Cartoon Network"
+      },
+      {
+        "id": 49,
+        "name": "HBO"
+      },
+      {
+        "id": 3186,
+        "name": "HBO Max"
+      },
+      {
+        "id": 6783,
+        "name": "Max"
       }
     ]
   },
@@ -1499,6 +1589,24 @@
       {
         "id": 15,
         "via": null
+      }
+    ],
+    "networks": [
+      {
+        "id": 2,
+        "name": "ABC"
+      },
+      {
+        "id": 19,
+        "name": "FOX"
+      },
+      {
+        "id": 1267,
+        "name": "Freeform"
+      },
+      {
+        "id": 453,
+        "name": "Hulu"
       }
     ]
   },
@@ -1806,6 +1914,12 @@
         "id": 636,
         "via": "Roku"
       }
+    ],
+    "networks": [
+      {
+        "id": 6219,
+        "name": "MGM+"
+      }
     ]
   },
   {
@@ -1984,6 +2098,12 @@
         "id": 1796,
         "via": null
       }
+    ],
+    "networks": [
+      {
+        "id": 213,
+        "name": "Netflix"
+      }
     ]
   },
   {
@@ -2099,6 +2219,40 @@
         "id": 2616,
         "via": null
       }
+    ],
+    "networks": [
+      {
+        "id": 24,
+        "name": "BET"
+      },
+      {
+        "id": 16,
+        "name": "CBS"
+      },
+      {
+        "id": 33,
+        "name": "MTV"
+      },
+      {
+        "id": 13,
+        "name": "Nickelodeon"
+      },
+      {
+        "id": 2076,
+        "name": "Paramount Network"
+      },
+      {
+        "id": 4330,
+        "name": "Paramount+"
+      },
+      {
+        "id": 6631,
+        "name": "Paramount+ with Showtime"
+      },
+      {
+        "id": 67,
+        "name": "Showtime"
+      }
     ]
   },
   {
@@ -2194,6 +2348,24 @@
       {
         "id": 2553,
         "via": "Amazon"
+      }
+    ],
+    "networks": [
+      {
+        "id": 74,
+        "name": "Bravo"
+      },
+      {
+        "id": 6,
+        "name": "NBC"
+      },
+      {
+        "id": 132,
+        "name": "Oxygen"
+      },
+      {
+        "id": 3353,
+        "name": "Peacock"
       }
     ]
   },
@@ -2557,6 +2729,12 @@
       {
         "id": 1855,
         "via": "Apple TV"
+      }
+    ],
+    "networks": [
+      {
+        "id": 318,
+        "name": "STARZ"
       }
     ]
   },

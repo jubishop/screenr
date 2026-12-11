@@ -1827,14 +1827,14 @@ Views that list titles share these pieces:
 | --- | --- | --- |
 | `TitleRow` | `Screenr/Shared/Titles/` | A title's `PosterImage`, name, kind and year, any `mark` on its place in the list, such as Caught up, release status and TMDB user score, and where it streams, with optional lines after them. As on the web at phone widths, it leaves out the overview. At accessibility sizes the text moves beneath the poster. Put it in a `NavigationLink`. |
 | `TitleStatusLine` | `Screenr/Shared/Titles/` | The [release status](../docs/title-availability.md#release-status-implementation), such as "In theaters · Digital Nov 20", with the [TMDB user score](../docs/title-catalog.md#tmdb-user-score-implementation) beside it, the `TMDBLogo` asset and a percentage such as 73%, in title rows, Find a title's suggestions, and atop Where to watch, where the [Rotten Tomatoes link](../docs/title-catalog.md#rotten-tomatoes-link-implementation) follows, or nothing without a label, score, or link. |
-| `ViewingLinesView` | `Screenr/Shared/Titles/` | "On Netflix, Hulu" and "Free on Tubi TV", with the title's `matchingServiceIds` marked, or why there are no options. `savedBy: .eitherPerson` marks either person's services, as Watch together does. |
+| `ViewingLinesView` | `Screenr/Shared/Titles/` | "On Netflix, Hulu", "Free on Tubi TV", and an upcoming show's "Coming to HBO Max" from its `comingServices`, with the title's `matchingServiceIds` marked, or why there are no options. `savedBy: .eitherPerson` marks either person's services, as Watch together does. |
 | `TitleKindPicker`, `TitleKindFilter` | `Screenr/Shared/Titles/`, ScreenrKit `Titles/` | The All, Movies, and TV filter that Watch together and profile title lists share. Each choice keeps the list's order. |
 | `MyServicesSection`, `ServiceFilter` | `Screenr/Shared/Titles/`, ScreenrKit `Titles/` | The My services toggle, with its explanation, notes such as how many titles have unknown viewing options, and Edit services, which opens Settings, on Find a title and profile title lists. `ServiceFilter.includes(_:)` keeps a title whose `access` is `available`. |
 | `ViewingAttribution` | `Screenr/Shared/Titles/` | JustWatch's credit beneath a list of titles' viewing options. |
 | `Title.kindAndYear` | ScreenrKit `Titles/` | "Movie · 2024", or only the kind without a release date. |
 | `TMDBScore.text` | ScreenrKit `Titles/` | The server's whole percentage, such as "73%". The app never computes a score. |
 | `TitleRelease.text` | ScreenrKit `Titles/` | "In theaters", then each upcoming date's label as the server worded it, joined with " · ", or nil when there is none or the release data could not be loaded. The app never derives a status from the dates. |
-| `TitleViewing.lines(matchingServices:savedBy:)` | ScreenrKit `Titles/` | The lines `ViewingLinesView` shows, marking the saved services that the server found offer the title. |
+| `TitleViewing.lines(matchingServices:comingServices:savedBy:)` | ScreenrKit `Titles/` | The lines `ViewingLinesView` shows, marking the saved services that the server found offer the title or that it is coming to. |
 | `ScreenrAPI.send(_:within:clock:)` | ScreenrKit `API/Deadline.swift` | Sends a request that fails as `.timedOut` after a deadline. |
 
 ## Title pages

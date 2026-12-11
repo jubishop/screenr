@@ -287,4 +287,47 @@ struct ProfileListsTests {
         == ["On Netflix", "Included in your saved services"]
     )
   }
+
+  // A show whose premiere is ahead counts as on the saved service its network
+  // belongs to, which the server names before TMDB lists it, so My services
+  // keeps it.
+  @Test func marksAShowComingToASavedService() throws {
+    let (page, _) = try page("screen/want-to-watch/coming")
+    let winter = try #require(page.titles.first { $0.title.name == "The Long Winter" })
+
+    #expect(winter.access == .available)
+    #expect(winter.matchingServiceIds == ["service:hulu"])
+    #expect(winter.comingServices == [ComingService(id: "service:hulu", name: "Hulu")])
+    #expect(winter.release?.text == "Premieres Nov 4 on Hulu")
+    #expect(
+      page.titles(Self.myServices).map(\.title.name) == ["The Long Winter", "Night Crossing"]
+    )
+    #expect(page.count(Self.myServices) == "2 titles on your services or free")
+    let lines = winter.viewing.lines(
+      matchingServices: winter.matchingServiceIds,
+      comingServices: winter.comingServices
+    )
+    #expect(
+      lines == [
+        .coming([ListedService(name: "Hulu", saved: true)]),
+        .includesSavedServices(.viewer),
+      ]
+    )
+    #expect(lines.map(\.text) == ["Coming to Hulu", "Included in your saved services"])
+    // Every viewer sees the line; only those who saved the service see it
+    // marked.
+    #expect(
+      winter.viewing.lines(matchingServices: [], comingServices: winter.comingServices)
+        == [.coming([ListedService(name: "Hulu", saved: false)])]
+    )
+    // A build without the line still marks the saved service, above the
+    // empty listing, which is true too.
+    #expect(
+      winter.viewing.lines(matchingServices: winter.matchingServiceIds).map(\.text) == [
+        "Included in your saved services", "No subscription or free options listed.",
+      ]
+    )
+    let crossing = try #require(page.titles.first { $0.title.name == "Night Crossing" })
+    #expect(crossing.comingServices.isEmpty)
+  }
 }

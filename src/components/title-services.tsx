@@ -2,36 +2,41 @@ import { Link } from "./pending-navigation";
 import type { AccessTitle } from "../shared";
 import { useInteractive } from "./client";
 
-// Where a title streams, marking `matchingServiceIds`, the saved services
-// that the server found offer it.
+// Where a title streams, then the services an upcoming show is coming to
+// (docs/title-availability.md#viewing-access), marking `matchingServiceIds`,
+// the saved services that the server found offer it or that it is coming to.
 export function TitleServices({
   viewing,
+  comingServices,
   matchingServiceIds: owned,
   shared = false,
-}: Pick<AccessTitle, "viewing" | "matchingServiceIds"> & {
+}: Pick<AccessTitle, "viewing" | "comingServices" | "matchingServiceIds"> & {
   shared?: boolean;
 }) {
   if (viewing.status === "unavailable")
     return <p className="small muted">Viewing options unknown.</p>;
+  const names = (services: { id: string; name: string }[]) =>
+    services.map((service, index) => (
+      <span key={service.id}>
+        {index > 0 && ", "}
+        {owned.includes(service.id) ? (
+          <strong>
+            {service.name} <span className="service-match">✓</span>
+          </strong>
+        ) : (
+          service.name
+        )}
+      </span>
+    ));
   return (
     <div className="title-services small">
       {viewing.sections.map((section) => (
         <p key={section.key}>
           {section.key === "free" ? "Free on " : "On "}
-          {section.services.map((service, index) => (
-            <span key={service.id}>
-              {index > 0 && ", "}
-              {owned.includes(service.id) ? (
-                <strong>
-                  {service.name} <span className="service-match">✓</span>
-                </strong>
-              ) : (
-                service.name
-              )}
-            </span>
-          ))}
+          {names(section.services)}
         </p>
       ))}
+      {comingServices.length > 0 && <p>Coming to {names(comingServices)}</p>}
       {owned.length > 0 && (
         <p className="service-match">
           {shared
@@ -39,7 +44,7 @@ export function TitleServices({
             : "Included in your saved services"}
         </p>
       )}
-      {viewing.sections.length === 0 && (
+      {viewing.sections.length === 0 && comingServices.length === 0 && (
         <p className="muted">No subscription or free options listed.</p>
       )}
       {viewing.status === "stale" && (

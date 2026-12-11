@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"S5zZwx0o-sXMG4AvF6pbuZGLD8ftk_B5ACI-AoSl9YA\"",
+    "etag": "W/\"f7oAaZ1VBKmTLMk_B68e16J0p8dlqKklrBNlJY0YQOU\"",
     "body": {
       "kind": "search",
       "suggestions": [
@@ -45,6 +45,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "unmatched",
           "matchingServiceIds": []
         },
@@ -78,6 +79,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "unmatched",
           "matchingServiceIds": []
         },
@@ -128,6 +130,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "available",
           "matchingServiceIds": []
         },
@@ -161,6 +164,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "unmatched",
           "matchingServiceIds": []
         },
@@ -194,6 +198,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "unmatched",
           "matchingServiceIds": []
         },
@@ -227,6 +232,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "unmatched",
           "matchingServiceIds": []
         },
@@ -260,6 +266,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "unmatched",
           "matchingServiceIds": []
         },
@@ -293,6 +300,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "unmatched",
           "matchingServiceIds": []
         },
@@ -326,6 +334,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "unmatched",
           "matchingServiceIds": []
         },
@@ -359,6 +368,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "unmatched",
           "matchingServiceIds": []
         },
@@ -392,6 +402,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "unmatched",
           "matchingServiceIds": []
         },
@@ -428,6 +439,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "unknown",
           "matchingServiceIds": []
         },
@@ -482,6 +494,7 @@
             ]
           },
           "tmdb_score": 73,
+          "comingServices": [],
           "access": "unmatched",
           "matchingServiceIds": []
         },
@@ -514,6 +527,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "unmatched",
           "matchingServiceIds": []
         }
@@ -563,6 +577,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "unmatched",
           "matchingServiceIds": []
         },
@@ -615,6 +630,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "unmatched",
           "matchingServiceIds": []
         },
@@ -645,6 +661,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "unmatched",
           "matchingServiceIds": []
         },
@@ -675,6 +692,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "unmatched",
           "matchingServiceIds": []
         },
@@ -722,6 +740,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "available",
           "matchingServiceIds": []
         },
@@ -752,6 +771,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "unmatched",
           "matchingServiceIds": []
         },
@@ -782,6 +802,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "unmatched",
           "matchingServiceIds": []
         },
@@ -812,6 +833,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "unmatched",
           "matchingServiceIds": []
         },
@@ -842,6 +864,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "unmatched",
           "matchingServiceIds": []
         },
@@ -872,6 +895,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "unmatched",
           "matchingServiceIds": []
         },
@@ -902,6 +926,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "unmatched",
           "matchingServiceIds": []
         },
@@ -932,6 +957,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "unmatched",
           "matchingServiceIds": []
         },
@@ -962,6 +988,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "unmatched",
           "matchingServiceIds": []
         }

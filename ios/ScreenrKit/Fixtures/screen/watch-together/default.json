@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"02OPl0n28Zeu4qtze8M7ZcoxAdav8t9HKBBRU6AdsLw\"",
+    "etag": "W/\"sSweb5knR2w68kuCPB-ihqJUFBYWiXy6Mgt2Wj0wFZ8\"",
     "body": {
       "kind": "watch-together",
       "participants": [
@@ -48,6 +48,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "unknown",
           "matchingServiceIds": []
         },
@@ -87,6 +88,7 @@
             ]
           },
           "tmdb_score": 73,
+          "comingServices": [],
           "access": "available",
           "matchingServiceIds": [
             "service:hulu"
