@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"UR9PxW49JLBruxVQgDU4R3y54WpXJwqoSPaBUOlob_o\"",
+    "etag": "W/\"VljtE3hnWH648r41htWt3PVw7HeH6LfWjfAFkjnWkBg\"",
     "body": {
       "kind": "title",
       "title": {
@@ -55,6 +55,7 @@
         "upcoming": []
       },
       "tmdb_score": null,
+      "content_rating": "TV-MA",
       "watch": {
         "status": null,
         "finished_on": null

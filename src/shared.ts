@@ -94,6 +94,10 @@ export type TitleRelease = {
 // or TMDB's votes are missing or invalid, which shows no score. Clients show
 // it beside the release status and never compute it themselves.
 export type TmdbScore = number | null;
+// A title's US content rating (docs/title-catalog.md#content-rating-implementation),
+// such as PG-13 for a movie or TV-MA for a show, or null when TMDB gives no
+// usable US rating. Only title pages carry it, and clients show it as it is.
+export type ContentRating = string | null;
 export type ViewingTitle<T extends Title = Title> = T & {
   viewing: TitleViewing;
   release: TitleRelease;

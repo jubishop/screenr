@@ -242,7 +242,7 @@ async function loadContent(userId: string, route: MemberRoute) {
     // Catalog requests run together to fit the client's refresh deadline.
     const stored = getTitleWithRelease(id);
     const [
-      { title, release, tmdb_score },
+      { title, release, tmdb_score, content_rating },
       threads,
       trailer,
       availability,
@@ -267,6 +267,9 @@ async function loadContent(userId: string, route: MemberRoute) {
       // user score beside it.
       release,
       tmdb_score,
+      // The US content rating, such as PG-13, at the end of the kind-and-year
+      // line, or null.
+      content_rating,
       watch,
       // The viewer's own top 10, for its control and full-list prompt.
       topTen: own,

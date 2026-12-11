@@ -178,6 +178,9 @@ public struct TitleScreen: Codable, Hashable, Sendable {
   public let availability: WatchAvailability
   public let release: TitleRelease?
   public let tmdbScore: TMDBScore?
+  // The US content rating, such as "PG-13" or "TV-MA", shown as the server
+  // sends it, or nil when the title has none or the server sent no field.
+  public let contentRating: String?
   public let watch: TitleWatch
   // The viewer's own top 10.
   public let topTen: [TopTenEntry]
