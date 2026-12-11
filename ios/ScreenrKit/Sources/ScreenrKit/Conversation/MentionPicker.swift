@@ -24,7 +24,8 @@ public final class MentionPicker {
   @ObservationIgnored private let api: any ScreenrAPI
   @ObservationIgnored private let conversation: String?
   @ObservationIgnored private let pause: Duration
-  @ObservationIgnored private var lookup: Task<Void, Never>?
+  // The pause and the request it ends with, which tests await.
+  @ObservationIgnored private(set) var lookup: Task<Void, Never>?
 
   public init(api: any ScreenrAPI, conversation: String?, pause: Duration = .milliseconds(150)) {
     self.api = api

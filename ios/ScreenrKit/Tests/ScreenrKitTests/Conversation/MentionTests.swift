@@ -143,7 +143,7 @@ struct MentionTests {
     let picker = MentionPicker(api: api, conversation: nil, pause: .zero)
 
     picker.follow(MentionDraft(body: "Hi @"), caret: 4)
-    try await waitFor { !picker.suggestions.isEmpty }
+    await settle(picker)
 
     #expect(picker.suggestions.map(\.username) == ["ben", "cam", "hana"])
     #expect(
@@ -183,8 +183,9 @@ struct MentionTests {
     #expect(feed.mentionPicker(for: target) === picker)
 
     picker.follow(MentionDraft(body: "@"), caret: 1)
-    try await waitFor { !picker.suggestions.isEmpty }
+    await settle(picker)
 
+    #expect(picker.suggestions.map(\.username) == ["ben", "cam"])
     #expect(api.requests.map(\.query) == [["conversation": "entry", "q": ""]])
   }
 
@@ -206,9 +207,10 @@ struct MentionTests {
     picker.follow(MentionDraft(body: "@"), caret: nil)
     #expect(picker.query == nil)
     picker.follow(MentionDraft(body: "@"), caret: 1)
-    try await waitFor { picker.suggestions.count == 8 }
+    await settle(picker)
+    #expect(picker.suggestions.count == 8)
     picker.follow(MentionDraft(body: "@a"), caret: 2)
-    try await waitFor { api.requests.count == 2 }
+    await settle(picker)
 
     #expect(api.requests.map(\.query) == [["q": ""], ["q": "a"]])
   }
@@ -289,15 +291,8 @@ struct MentionTests {
     #expect(text.runs.allSatisfy { $0.link == nil })
   }
 
-  private func waitFor(_ condition: () -> Bool) async throws {
-    let clock = ContinuousClock()
-    let deadline = clock.now + TestWaits.hang
-    while !condition() {
-      guard clock.now < deadline else {
-        Issue.record("The condition never held")
-        return
-      }
-      try await Task.sleep(for: .milliseconds(5))
-    }
+  // Waits for the typing pause to end and for the request it starts.
+  private func settle(_ picker: MentionPicker) async {
+    if let lookup = picker.lookup { await finish(lookup) }
   }
 }
