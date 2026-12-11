@@ -305,7 +305,7 @@ and `tests/app/notification-email.test.ts` the push and email, and
 friend mentioned with `@`, under the
 [mentions decision](product-brief.md#mentions--2026-11-12); see
 [mentions](title-feed.md#mentions) for the composers and the text.
-Migration `048-mentions.sql` adds the `mention` kind and the `push_mention`
+Migration `049-mentions.sql` adds the `mention` kind and the `push_mention`
 setting, and `notifyMentions` in `src/server/mentions.ts` creates the
 notifications in the write's transaction.
 

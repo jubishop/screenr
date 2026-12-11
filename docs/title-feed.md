@@ -1104,7 +1104,7 @@ query and editing rules.
   The saved text holds each kept friend's current display name in place of
   what the composer sent, and trimming moves the places with it. The
   iPhone app sends `mentions` only when there are some.
-- **Storage:** migration `048-mentions.sql` adds `mention`, one row per
+- **Storage:** migration `049-mentions.sql` adds `mention`, one row per
   mention with its reply or entry, the friend's `member_id`, and the place
   of their name in the stored text. Triggers delete an item's rows whenever
   its text changes, as on removal, a review's edit or withdrawal, or

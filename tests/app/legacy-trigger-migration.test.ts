@@ -17,11 +17,11 @@ const legacyFunctions = `SELECT proname FROM pg_proc
 
 // Migrations 017, 023, and 026 dropped every compatibility trigger. Migration
 // 029 queues a push for each new notification, 040, 042, 043, 045, 046, 047,
-// and 048 advance the screen change mark on writes to the tables that feeds
+// and 049 advance the screen change mark on writes to the tables that feeds
 // and profiles read, 043 refuses a suspended member's new sessions, 045 ends a
 // friendship's activity notification settings with it, 047 ends Not
 // interested when the previous release turns on another status or Recommend,
-// and 048 drops the mentions of a body that changes.
+// and 049 drops the mentions of a body that changes.
 const change = (table: string) => ({ table, name: `${table}_screen_change` });
 const mentions = (table: string) => ({
   table,

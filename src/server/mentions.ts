@@ -278,7 +278,7 @@ function withoutNames(
 // Takes the names of the members in `ids`, whose accounts erasure removes,
 // out of every body that mentions them, so their mentions show no name and
 // no text keeps it (docs/data-and-access.md#account-deletion). Changing a
-// body drops its stored mentions (db/048-mentions.sql), so the others are
+// body drops its stored mentions (db/049-mentions.sql), so the others are
 // stored again at their new places. A body that held nothing else keeps one
 // space, or none for a review with a rating.
 export async function eraseMentions(client: Queryable, ids: string[]) {
