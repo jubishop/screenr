@@ -183,4 +183,27 @@ test("a review's mentions link to the friend, and editing keeps them", async ({
     "href",
     "/people/mentionrevfriend",
   );
+
+  // Retyping a selected part of a name keeps what was typed and makes the
+  // name plain text.
+  await writer
+    .getByRole("button", { name: "Edit your review", exact: true })
+    .click();
+  await text.evaluate((node: HTMLTextAreaElement) => {
+    const at = node.value.indexOf("Theo");
+    node.setSelectionRange(at, at + "Theo".length);
+  });
+  await text.pressSequentially("Theodore");
+  await expect(text).toHaveValue(
+    "For Theodore Lane and anyone who loves boats. Bring snacks.",
+  );
+  await form.getByRole("button", { name: "Save review", exact: true }).click();
+  await expect(form).toHaveCount(0);
+  const retyped = writer
+    .locator(".feed-entry")
+    .filter({ hasText: "For Theodore Lane and anyone" });
+  await expect(retyped.locator(".comment-body")).toHaveText(
+    "For Theodore Lane and anyone who loves boats. Bring snacks.",
+  );
+  await expect(links(retyped)).toHaveCount(0);
 });

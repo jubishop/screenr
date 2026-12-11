@@ -721,6 +721,12 @@ test("a composer's @ query, pick, and edits keep each mention as one unit", () =
     body: "Ben Ortiz and Cam R.",
     mentions: [mention(0, 9, "ben")],
   });
+  // Typing over a selection keeps what was typed, even when it starts as the
+  // selection did, and makes the mentions the selection reached plain text.
+  assert.deepEqual(editMentions(both, "B and Cam Rivera", 1, true), {
+    body: "B and Cam Rivera",
+    mentions: [mention(6, 10, "cam")],
+  });
   // The caret settles which of repeated letters changed: deleting the
   // second "a" of "aa" before a mention leaves the mention whole.
   const repeated: MentionDraft = {

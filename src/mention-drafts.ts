@@ -91,15 +91,18 @@ export function pickMention(
 
 // The draft after its text becomes `body`, as by typing, pasting, or
 // deleting. `caret`, where the caret is after the change if known, settles
-// which of repeated letters changed. Mentions outside the change keep their
-// names. A picked mention edits as one unit: deleting into it removes all of
-// it, and any other change inside it turns it back into plain text.
+// which of repeated letters changed. `typed` says the change put text in,
+// such as typing or pasting over a selection that began with the same
+// letters, so it never counts as a deletion. Mentions outside the change keep
+// their names. A picked mention edits as one unit: deleting into it removes
+// all of it, and any other change inside it turns it back into plain text.
 // `caret` in the result says where the caret goes when removing a whole
 // mention took more text than the field changed.
 export function editMentions(
   draft: MentionDraft,
   body: string,
   caret?: number,
+  typed = false,
 ): MentionDraft & { caret?: number } {
   const old = draft.body;
   if (!draft.mentions.length || old === body) return { ...draft, body };
@@ -117,7 +120,7 @@ export function editMentions(
   while (from < shortest - tail && old[from] === body[from]) from++;
   const to = old.length - tail;
   const inserted = body.slice(from, body.length - tail);
-  if (!inserted) {
+  if (!inserted && !typed) {
     // A deletion takes every mention it reaches whole.
     let start = from;
     let end = to;

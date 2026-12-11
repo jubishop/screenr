@@ -196,7 +196,17 @@ export function MentionField({
         aria-activedescendant={open ? `${listId}-${active}` : undefined}
         onChange={(event) => {
           const target = event.target;
-          const edited = editMentions(value, target.value, target.selectionEnd);
+          // Typing, pasting, or dropping text over a selection is no
+          // deletion, though it can look like one.
+          const typed = (event.nativeEvent as InputEvent).inputType?.startsWith(
+            "insert",
+          );
+          const edited = editMentions(
+            value,
+            target.value,
+            target.selectionEnd,
+            typed,
+          );
           nextCaret.current = edited.caret ?? null;
           setCaret(edited.caret ?? target.selectionEnd);
           onChange({ body: edited.body, mentions: edited.mentions });
