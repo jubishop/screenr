@@ -1111,6 +1111,28 @@ it started. A pull request that changed only `ios/README.md` passed `check`
 15 seconds after its run started, because `scope` skipped the check jobs;
 such a pull request now runs them all.
 
+On 2026-12-11 the `app (2/2)` job of a run on `main` reached its timeout, so
+the run deployed only once it was rerun
+([#770](https://github.com/jubishop/screenr/issues/770)). Its time went to
+PostgreSQL's JIT compiler. Since
+[#758](https://github.com/jubishop/screenr/issues/758) added top 10 entries to
+the feed query on 2026-12-10, the planner has estimated that query's cost in
+the test databases at 0.5 to 8.3 million, past the 500,000 at which JIT also
+inlines and optimizes, and compiling the query's 430 to 460 functions took
+about 2.6 seconds each time. In shard 2/2, 35 to 65 reads a run compiled it,
+while shard 1/2's tests compiled it on none. Shard 2/2's job went from 130 to
+200 seconds to 200 to 320, and on a slower runner it reached the timeout. Disk
+syncs were not the cause: `pg_test_fsync` measured 80 to 140 microseconds for
+each `fdatasync`, PostgreSQL's method on Linux, on eight runners, and with
+`fsync` and `synchronous_commit` off the slow reads remained. Measured that
+day, shard 2/2's tests took 146 to 347 seconds on six runners with JIT, and
+105 to 132 on five without it. So every CI database runs without JIT, as
+[CI PostgreSQL](#ci-postgresql) describes. With JIT off, the eight app jobs of
+two runs took 141 to 187 seconds, within half their timeout. Twenty minutes
+before that timeout, `app (1/2)` of another run on `main` had timed out for
+another reason: every step on its runner, `npm ci` included, ran about five
+times slower than usual, and its rerun passed in 187 seconds.
+
 To bring a run back under budget, find the slowest job with
 `gh run view <run> --json jobs`, then add a shard to its matrix or move work
 off the longest path. Shards cost queue time: GitHub Free runs at most 20
@@ -1321,6 +1343,16 @@ without catching a production difference. Change the tag in each service of
 [backup round trip](testing.md#coverage) needs the client commands of the
 server's major release, so a new major also needs them on the runner image,
 or installed in the `app` job, before CI passes.
+
+Each CI database runs without JIT: its service's
+`command: postgres -c jit=off` sets that when the server starts
+([#770](https://github.com/jubishop/screenr/issues/770)). In the test
+databases, the planner can estimate the feed query far above JIT's
+thresholds, and compiling it then cost about 2.6 seconds a read, as
+[CI jobs](#ci-jobs) records. Production sets no JIT option;
+[#771](https://github.com/jubishop/screenr/issues/771) checks whether its feed
+reads compile too. `tests/test_check_application.py` checks that every CI
+database turns JIT off.
 
 ## Main branch delivery
 
