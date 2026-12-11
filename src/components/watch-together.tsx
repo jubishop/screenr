@@ -17,8 +17,9 @@ type Page = Extract<ScreenData, { kind: "watch-together" }>;
 type AtHomePage = Exclude<Page, { mode: "theaters" }>;
 
 // Watch together (docs/watch-together.md). At home lists every title both
-// people want to watch, their services and free options first. In theaters
-// lists the shared movies in US theaters now.
+// people want to watch, their services first, with free options too unless
+// the viewer's setting leaves them out. In theaters lists the shared movies
+// in US theaters now.
 export function WatchTogether({
   data,
   route,
@@ -56,7 +57,9 @@ export function WatchTogether({
         <p>
           {"mode" in data
             ? "Movies you both want to watch that are in US theaters now, newest shared first."
-            : "Everything you both want to watch. Your services and free options first, then your other shared picks."}
+            : data.countFreeServices
+              ? "Everything you both want to watch. Your services and free options first, then your other shared picks."
+              : "Everything you both want to watch. Your services first, then your other shared picks."}
         </p>
       </div>
       <ListModeSwitch route={route} />
@@ -79,7 +82,7 @@ export function WatchTogether({
 }
 
 function AtHome({
-  data: { titles, viewerHasServices },
+  data: { titles, viewerHasServices, countFreeServices },
   filter,
   setFilter,
 }: {
@@ -101,12 +104,16 @@ function AtHome({
             [
               "available",
               "Ready to watch",
-              "On a service either of you has, or free. Newest shared matches first.",
+              countFreeServices
+                ? "On a service either of you has, or free. Newest shared matches first."
+                : "On a service either of you has. Newest shared matches first.",
             ],
             [
               "unmatched",
               "Not on your services",
-              "No listed options match your saved services or offer free viewing.",
+              countFreeServices
+                ? "No listed options match your saved services or offer free viewing."
+                : "No listed options match your saved services.",
             ],
             [
               "unknown",

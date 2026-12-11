@@ -133,7 +133,7 @@ final class WatchTogetherTests: XCTestCase {
       names,
       [
         "default", "missing-friend", "nothing-shared", "theaters", "theaters-nothing-shared",
-        "unmatched",
+        "unmatched", "without-free",
       ]
     )
     let expected = [
@@ -143,11 +143,13 @@ final class WatchTogetherTests: XCTestCase {
       "theaters": "1 shared movie in theaters",
       "theaters-nothing-shared": "No shared movies in theaters.",
       "unmatched": "Not on your services",
+      "without-free":
+        "Everything you both want to watch. Your services first, then your other shared picks.",
     ]
     // They are all Alice's, so one launch opens each fixture's link. One
-    // that shares another's link, as `unmatched` shares `default`'s, answers
-    // only as an override, in a launch of its own.
-    let shared = ["unmatched"]
+    // that shares another's link, as `unmatched` and `without-free` share
+    // `default`'s, answers only as an override, in a launch of its own.
+    let shared = ["unmatched", "without-free"]
     let app = XCUIApplication()
     app.launch(with: FixtureLaunch())
     XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10))

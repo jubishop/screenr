@@ -16,7 +16,7 @@ struct WatchTogetherList: View {
     List {
       Section {
         Participants(people: page.participants)
-        Text(WatchTogetherScreen.introduction)
+        Text(page.introduction)
         ListModePicker(destination: destination)
         TitleKindPicker(filter: $filter)
         Text(page.count(filter))

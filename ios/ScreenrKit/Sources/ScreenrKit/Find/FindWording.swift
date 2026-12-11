@@ -4,15 +4,23 @@ import Foundation
 public enum FindWording {
   public static let tooShort = "Enter at least two characters to search."
   public static let servicesUnavailable = "Your services could not be loaded. Try refreshing."
-  static let noSuggestions =
-    "No suggestions on your services or free. Turn off My services to see all suggestions."
+  static func noSuggestions(countingFree: Bool) -> String {
+    "No suggestions\(ServiceFilter.place(countingFree: countingFree)). Turn off My services to "
+      + "see all suggestions."
+  }
+
+  static func noResults(countingFree: Bool) -> String {
+    "No matches\(ServiceFilter.place(countingFree: countingFree)). Turn off My services to see "
+      + "all results."
+  }
 
   // Friends recommend's empty message: the titles Show finished would show,
   // or that the filters leave none.
   static func noRecommendations(
     kind: FindModel.KindFilter,
     finished: Int,
-    myServices: Bool
+    myServices: Bool,
+    countingFree: Bool
   ) -> String {
     let noun =
       switch kind {
@@ -20,7 +28,7 @@ public enum FindWording {
       case .movies: "movie recommendation"
       case .tv: "TV recommendation"
       }
-    let place = myServices ? " on your services or free" : ""
+    let place = myServices ? ServiceFilter.place(countingFree: countingFree) : ""
     if finished > 0 {
       let which = finished == 1 ? "the only \(noun)" : "all \(finished) \(noun)s"
       let them = finished == 1 ? "it" : "them"

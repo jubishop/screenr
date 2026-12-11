@@ -16,6 +16,7 @@ import {
 } from "../member-routes";
 import {
   MyServicesFilter,
+  myServicesPlace,
   TitleServices,
   UnknownViewingNote,
   ViewingAttribution,
@@ -123,6 +124,7 @@ export function TitleSearch({
   filters,
   setFilters,
   serviceIds,
+  countFreeServices,
   activity,
   busy,
 }: {
@@ -134,6 +136,9 @@ export function TitleSearch({
   filters: FindFilters;
   setFilters: (change: (filters: FindFilters) => FindFilters) => void;
   serviceIds: string[] | null;
+  // Whether the viewer's access counts free services, null until the screen
+  // loads.
+  countFreeServices: boolean | null;
   activity: (
     title: string,
     field: string,
@@ -194,10 +199,11 @@ export function TitleSearch({
     void search(submitted);
   }, [submitted]);
   // Each result carries the viewer's access for the services saved when it
-  // was searched. When a screen read brings other saved services, as after a
-  // change in another tab, the results showing search again. They stay until
-  // the new ones arrive, and a failed search keeps them.
-  const services = serviceIds?.join(" ") ?? null;
+  // was searched and their free services setting. When a screen read brings
+  // other saved services or the other setting, as after a change in another
+  // tab, the results showing search again. They stay until the new ones
+  // arrive, and a failed search keeps them.
+  const services = serviceIds && `${serviceIds.join(" ")} ${countFreeServices}`;
   const searchedServices = useRef(services);
   useEffect(() => {
     if (services === null) return;
@@ -298,6 +304,7 @@ export function TitleSearch({
   const unknownCount = listed.filter(
     (title) => title.access === "unknown",
   ).length;
+  const place = myServicesPlace(countFreeServices);
 
   return (
     <>
@@ -329,6 +336,7 @@ export function TitleSearch({
       <MyServicesFilter
         on={myServices}
         onChange={setMyServices}
+        countFreeServices={countFreeServices}
         disabled={serviceIds === null && !myServices}
       />
       {myServices && <UnknownViewingNote count={unknownCount} />}
@@ -349,8 +357,7 @@ export function TitleSearch({
             results.length > 0 &&
             visibleResults?.length === 0 && (
               <p className="empty">
-                No matches on your services or free. Turn off My services to see
-                all results.
+                No matches{place}. Turn off My services to see all results.
               </p>
             )}
         </section>
@@ -376,6 +383,7 @@ export function TitleSearch({
           setShowFinished={setShowFinished}
           included={included}
           myServices={myServices}
+          place={place}
           activity={activity}
           busy={busy}
         />
@@ -439,8 +447,8 @@ export function TitleSearch({
             </section>
             {visibleSuggestions?.length === 0 && (
               <p className="empty">
-                No suggestions on your services or free. Turn off My services to
-                see all suggestions.
+                No suggestions{place}. Turn off My services to see all
+                suggestions.
               </p>
             )}
           </>

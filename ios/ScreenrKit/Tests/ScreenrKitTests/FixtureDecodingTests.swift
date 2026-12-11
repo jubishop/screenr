@@ -275,6 +275,7 @@ struct FixtureDecodingTests {
     }
     #expect(account.services.count > 200)
     #expect(account.serviceIds == ["service:hulu", "service:netflix"])
+    #expect(account.countFreeServices == true)
     #expect(account.googleConnected)
 
     guard

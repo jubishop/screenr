@@ -126,7 +126,7 @@ export type ReleaseTitle<T extends Title = Title> = T & {
 export type ViewingAccess = "available" | "unmatched" | "unknown";
 // A title in a list that shows where it streams, with the viewer's access to
 // it and the services among `serviceIds` that offer it by subscription or
-// that it is coming to, as the server decides them
+// free or that it is coming to, as the server decides them
 // (docs/title-availability.md#viewing-access).
 export type AccessTitle<T extends Title = Title> = ViewingTitle<T> & {
   access: ViewingAccess;

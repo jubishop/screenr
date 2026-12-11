@@ -54,6 +54,7 @@ const { deliverPushes, queueBadgePush } = await import("../../src/server/push");
 const { createAuth } = await import("../../src/server/auth");
 const { completeSignup } = await import("../../src/server/invitations");
 const { uploadPhoto } = await import("../../src/server/photos");
+const { saveServices } = await import("../../src/server/streaming-services");
 const { seal } = await import("../../src/server/sealing");
 const { transaction } = await import("../../src/server/db");
 const { suspend } = await import("../../src/server/suspensions");
@@ -424,6 +425,18 @@ const screens: Record<MemberRoute["kind"], Record<string, Case>> = {
       // The unknown availability's provider request fails.
       failures: ["catalog request failed"],
     },
+    "without-free": {
+      ...changed(
+        screen(
+          "cam",
+          "/search?services=mine",
+          "Cam's Find a title with My services after he turned off Count free services: Paper Lanterns, free on Tubi and Pluto TV, no longer counts, and he has saved no services.",
+        ),
+        (world) => saveServices(world.users.cam, { countFreeServices: false }),
+      ),
+      // The unknown availability's provider request fails.
+      failures: ["catalog request failed"],
+    },
     // The iPhone app sends Find's filters in the path, as the web does.
     "finished-hidden": afterAliceFinishesMovies(
       screen(
@@ -509,6 +522,26 @@ const screens: Record<MemberRoute["kind"], Record<string, Case>> = {
       ),
       // Glass Meridian's availability check fails, as in the saved world it
       // has not been tried yet.
+      failures: ["catalog request failed"],
+    },
+    "without-free": {
+      ...changed(
+        screen(
+          "alice",
+          "/watch-together?with=ben",
+          "Alice and Ben also want to watch Paper Lanterns, free on Tubi and Pluto TV, after Alice turned off Count free services: in her view it streams on neither's services.",
+        ),
+        async (world) => {
+          for (const owner of [world.users.alice, world.users.ben])
+            await updateTitleActivity(
+              owner,
+              "movie:102",
+              "want_to_watch",
+              true,
+            );
+          await saveServices(world.users.alice, { countFreeServices: false });
+        },
+      ),
       failures: ["catalog request failed"],
     },
   },
@@ -616,6 +649,14 @@ const screens: Record<MemberRoute["kind"], Record<string, Case>> = {
       "alice",
       "/people/ben/recommends",
       "Ben's Recommends page as Alice sees it, with her saved services deciding.",
+    ),
+    "without-free": changed(
+      screen(
+        "alice",
+        "/people/alice/recommends",
+        "Alice's own Recommends page after she turned off Count free services: Paper Lanterns, free on Tubi and Pluto TV, which she hasn't saved, no longer counts.",
+      ),
+      (world) => saveServices(world.users.alice, { countFreeServices: false }),
     ),
     empty: screen(
       "nora",
@@ -1288,6 +1329,12 @@ const actions: Record<Exclude<ActionName, "screen">, Record<string, Case>> = {
       "alice",
       { serviceIds: ["service:netflix", "service:hbo-max"] },
       "Saving streaming services.",
+    ),
+    "without-free": write(
+      "streaming-services",
+      "alice",
+      { countFreeServices: false },
+      "Turning off Count free services, which keeps the saved services.",
     ),
   },
   "display-name": {

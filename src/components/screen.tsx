@@ -331,13 +331,13 @@ export function Screen({
     setUser((current) => ({ ...current, photo }));
     await refresh();
   }
-  async function saveServices(serviceIds: string[]) {
+  // Saves the streaming services or whether free services count, whichever
+  // `change` names.
+  async function saveServices(change: ActionInput<"streaming-services">) {
     pending.current?.abort();
-    const saved = await api("streaming-services", { serviceIds });
+    const saved = await api("streaming-services", change);
     setData((current) =>
-      current?.kind === "account"
-        ? { ...current, serviceIds: saved.serviceIds }
-        : current,
+      current?.kind === "account" ? { ...current, ...saved } : current,
     );
     await refresh();
   }
@@ -521,6 +521,9 @@ export function Screen({
             filters={findFilters}
             setFilters={setFindFilters}
             serviceIds={data?.kind === "search" ? data.serviceIds : null}
+            countFreeServices={
+              data?.kind === "search" ? data.countFreeServices : null
+            }
             activity={activity}
             busy={busy}
           />

@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"ijSEO60azYE9_W0KdcWn2y-BpY9QvKv_4SLJ2KhMUoo\"",
+    "etag": "W/\"8HupbgumRpm05ibkAGsWPFzC-kP40q7UMuBnFos789w\"",
     "body": {
       "kind": "watching",
       "owner": {
@@ -21,6 +21,7 @@
         "display_name": "Cam Rivera"
       },
       "viewerHasServices": true,
+      "countFreeServices": true,
       "hasWatching": true,
       "titles": [
         {

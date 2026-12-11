@@ -138,7 +138,7 @@ test("each change the viewer can see answers with the full screen", async () => 
   // Saved services and the title's cached availability each reach the
   // screens that show them.
   ({ version } = await changed(cookie, "/search"));
-  await saveServices(ben, [streamingServices[0].id]);
+  await saveServices(ben, { serviceIds: [streamingServices[0].id] });
   assert.deepEqual((await next("/search")).serviceIds, [
     streamingServices[0].id,
   ]);

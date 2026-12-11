@@ -1,5 +1,6 @@
 import { db } from "./db";
 import { titleObject } from "./catalog";
+import type { ServiceSettings } from "./streaming-services";
 import { findListLimit, myServicesFilter } from "./title-viewing";
 import type { TitleSuggestion } from "../shared";
 
@@ -7,11 +8,11 @@ import type { TitleSuggestion } from "../shared";
 // signal is ignored entirely: no eligibility, ranking, or count.
 const minimumSecondDegreePeople = 3;
 
-// The viewer's top suggestions. With `services`, the viewer's saved
-// services, My services narrows them before the cap.
+// The viewer's top suggestions. With `services`, the viewer's service
+// settings, My services narrows them before the cap.
 export async function titleSuggestions(
   viewer: string,
-  services: string[] | null = null,
+  services: ServiceSettings | null = null,
 ): Promise<TitleSuggestion[]> {
   // Resolve both social groups and their active signals in one snapshot.
   // Second-degree identities never leave this query; ordinary content access

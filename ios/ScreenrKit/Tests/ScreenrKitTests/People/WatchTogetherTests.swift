@@ -64,17 +64,44 @@ struct WatchTogetherTests {
     #expect(page.empty(.movies)?.title == "No shared titles yet.")
   }
 
-  @Test func namesEachSection() {
-    let unmatched = WatchTogetherSection(access: .unmatched, titles: [])
+  @Test func namesEachSection() throws {
+    let unmatched = WatchTogetherSection(access: .unmatched, titles: [], countsFreeServices: true)
     #expect(unmatched.heading == "Not on your services")
     #expect(
       unmatched.description == "No listed options match your saved services or offer free viewing."
     )
     #expect(
-      WatchTogetherSection(access: .unknown, titles: []).description
+      WatchTogetherSection(access: .unknown, titles: [], countsFreeServices: true).description
         == "We could not confirm viewing options for these shared picks."
     )
+    #expect(
+      try page("screen/watch-together/default").introduction
+        == "Everything you both want to watch. Your services and free options first, then your "
+        + "other shared picks."
+    )
     #expect(TitleKindFilter.allCases.map(\.label) == ["All", "Movies", "TV"])
+  }
+
+  // With the viewer's Count free services off, a title free only on a
+  // service neither person saved is not ready to watch, and the page names
+  // only their services.
+  @Test func leavesOutFreeServicesWhenTheViewersSettingDoes() throws {
+    let page = try page("screen/watch-together/without-free")
+
+    #expect(!page.countsFreeServices)
+    #expect(
+      page.introduction
+        == "Everything you both want to watch. Your services first, then your other shared picks."
+    )
+    let sections = page.sections(.all)
+    #expect(sections.map(\.access) == [.available, .unmatched, .unknown])
+    #expect(sections.map { $0.titles.map(\.title.name) }.dropFirst().first == ["Paper Lanterns"])
+    #expect(
+      sections.map(\.description).prefix(2) == [
+        "On a service either of you has. Newest shared matches first.",
+        "No listed options match your saved services.",
+      ]
+    )
   }
 
   // Each title marks the services either person saved.

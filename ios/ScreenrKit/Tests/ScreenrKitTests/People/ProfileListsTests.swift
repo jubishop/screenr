@@ -67,6 +67,25 @@ struct ProfileListsTests {
     #expect(page.empty(Self.myServices, viewer: viewer) == nil)
   }
 
+  // With Count free services off, a title free only on services the viewer
+  // hasn't saved no longer counts, and the wording names only their services.
+  @Test func myServicesWithoutFreeServicesNamesOnlyTheirServices() throws {
+    let (page, viewer) = try page("screen/recommends/without-free")
+
+    #expect(!page.countsFreeServices)
+    #expect(page.titles(Self.myServices).map(\.title.name) == ["Night Crossing"])
+    #expect(page.count(Self.myServices) == "1 title on your services")
+    #expect(
+      page.empty(Self.filters(.tv, .myServices), viewer: viewer)
+        == ProfileListEmpty(
+          title: "No TV shows on your services.",
+          message: "Turn off My services to see all TV shows.",
+          offersFind: false
+        )
+    )
+    #expect(try self.page("screen/recommends/own").0.countsFreeServices)
+  }
+
   // A friend's page names them, and the viewer's own services decide.
   @Test func namesTheOwnerOfAFriendsPage() throws {
     let (page, viewer) = try page("screen/want-to-watch/friend")

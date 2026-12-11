@@ -1,0 +1,22 @@
+{
+  "description": "Turning off Count free services, which keeps the saved services.",
+  "viewer": "alice",
+  "request": {
+    "method": "POST",
+    "action": "streaming-services",
+    "path": "/api/screenr/streaming-services",
+    "body": {
+      "countFreeServices": false
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "serviceIds": [
+        "service:hulu",
+        "service:netflix"
+      ],
+      "countFreeServices": false
+    }
+  }
+}

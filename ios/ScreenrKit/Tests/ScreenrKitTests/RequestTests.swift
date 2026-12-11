@@ -232,6 +232,7 @@ struct RequestTests {
       "actions/streaming-services/default",
       .streamingServices(["service:netflix", "service:hbo-max"])
     ),
+    Shape("actions/streaming-services/without-free", .countFreeServices(false)),
     Shape(
       "actions/title-comment/episode",
       .titleComment(

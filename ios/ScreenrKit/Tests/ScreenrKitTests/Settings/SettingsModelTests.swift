@@ -3,8 +3,9 @@ import Testing
 
 @testable import ScreenrKit
 
-// Settings' profile editor, activity email switch, and streaming services,
-// against the real client and canned replies.
+// Settings' profile editor, activity email switch, and streaming services
+// with their Count free services switch, against the real client and canned
+// replies.
 @MainActor
 struct SettingsModelTests {
   private static let alice = Person(
@@ -109,6 +110,45 @@ struct SettingsModelTests {
     await model.set(true)
 
     #expect(model.isOn(saved: false) == false)
+    #expect(model.failure == "Screenr took too long to answer. Try again.")
+    #expect(reads == 0)
+  }
+
+  // The switch saves on its own, sending only the setting, so the saved
+  // services stay as they are.
+  @Test func savesCountFreeServicesOnItsOwn() async throws {
+    #expect(try account().countsFreeServices)
+    let test = try TestClient(
+      token: "signed-token",
+      replies: [
+        .response(
+          status: 200,
+          body: try TestFixtures.body("actions/streaming-services/without-free")
+        )
+      ]
+    )
+    var reads = 0
+    let model = CountFreeServicesModel(api: test.client) { reads += 1 }
+
+    #expect(model.isOn(saved: true))
+    await model.set(false)
+
+    #expect(reads == 1)
+    #expect(model.saving == nil)
+    #expect(model.failure == nil)
+    let request = try #require(test.transport.requests.first)
+    #expect(request.url?.path() == "/api/screenr/streaming-services")
+    #expect(try request.json == ["countFreeServices": false])
+  }
+
+  @Test func showsTheSavedCountFreeServicesAfterAFailure() async throws {
+    let test = try TestClient(token: "signed-token", replies: [.failure(URLError(.timedOut))])
+    var reads = 0
+    let model = CountFreeServicesModel(api: test.client) { reads += 1 }
+
+    await model.set(false)
+
+    #expect(model.isOn(saved: true))
     #expect(model.failure == "Screenr took too long to answer. Try again.")
     #expect(reads == 0)
   }

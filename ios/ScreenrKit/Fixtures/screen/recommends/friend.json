@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"IBUxdXI3b7QTfNB8HjhN3e3Ok3C1BjZ1VweHNBmidbU\"",
+    "etag": "W/\"Ao9LRQ-rCmyGQjfWvIavPj6QitVEZJGo3tpFFMIS-EM\"",
     "body": {
       "kind": "recommends",
       "owner": {
@@ -21,6 +21,7 @@
         "display_name": "Ben Ortiz"
       },
       "viewerHasServices": true,
+      "countFreeServices": true,
       "hasRecommends": true,
       "titles": [
         {

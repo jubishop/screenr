@@ -16,7 +16,7 @@ import { watchTogether } from "./watch-together";
 import { recommends, wantToWatch, watching } from "./profile-lists";
 import { titleSuggestions } from "./title-suggestions";
 import { friendsRecommend } from "./friends-recommend";
-import { savedServices, streamingServices } from "./streaming-services";
+import { serviceSettings, streamingServices } from "./streaming-services";
 import { withAccess, withViewingOptions } from "./title-viewing";
 import { activityEmail, unreadNotifications } from "./notifications";
 import { pushSettings } from "./push";
@@ -148,8 +148,8 @@ async function loadContent(userId: string, route: MemberRoute) {
     // list. Each list is capped, with the read's filters applied first
     // (docs/title-suggestions.md#implementation), and only listed titles
     // read or refresh viewing options.
-    const serviceIds = await savedServices(userId);
-    const services = route.services === "mine" ? serviceIds : null;
+    const settings = await serviceSettings(userId);
+    const services = route.services === "mine" ? settings : null;
     const hideFinished = route.finished === "hidden";
     const [suggestions, { titles: recommendations, total, finished }] =
       await settleAll([
@@ -167,13 +167,15 @@ async function loadContent(userId: string, route: MemberRoute) {
     const withViewing = <T extends Title>(titles: T[]) =>
       withAccess(
         titles.map((title) => ({ ...title, ...listed.get(title.id)! })),
-        serviceIds,
+        settings,
       );
     return {
       kind: "search" as const,
       suggestions: withViewing(suggestions),
       recommendations: withViewing(recommendations),
-      serviceIds,
+      // The viewer's saved services and whether free services count, which
+      // decided each title's access.
+      ...settings,
       // How many Friends recommend titles pass the read's filters, including
       // those past the cap on `recommendations`.
       recommendationCount: total,
@@ -213,7 +215,8 @@ async function loadContent(userId: string, route: MemberRoute) {
       // The iPhone app's per-kind push settings.
       pushSettings: await pushSettings(userId),
       services: streamingServices,
-      serviceIds: await savedServices(userId),
+      // The viewer's saved services and whether free services count.
+      ...(await serviceSettings(userId)),
       googleEnabled: !!(
         process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
       ),

@@ -8,7 +8,9 @@ import { screenPath, type FindFilters } from "../../src/member-routes";
 const { loadScreen } = await import("../../src/server/screens");
 const { FriendsRecommend } =
   await import("../../src/components/friends-recommend");
+const { myServicesPlace } = await import("../../src/components/title-services");
 const { changeRelationship } = await import("../../src/server/relationships");
+const { saveServices } = await import("../../src/server/streaming-services");
 const { updateTitleActivity, updateWatchStatus, updateTopTen } =
   await import("../../src/server/title-actions");
 const { addComment, createTitleComment } =
@@ -373,6 +375,7 @@ async function view(
       setShowFinished: () => {},
       included: (title) => !myServices || title.access === "available",
       myServices,
+      place: myServicesPlace(read.countFreeServices),
       activity: async () => {},
       busy: false,
     }),
@@ -467,6 +470,17 @@ test("the view hides titles the viewer marked Finished until its switch shows th
       "No TV recommendations on your services or free. Turn off My services to see all TV recommendations.",
     card: undefined,
   });
+  // With free services left out, Tubi's free movie:2 no longer counts, and
+  // the message names only the viewer's services.
+  assert.deepEqual((await view(viewer, { myServices: true })).ids, ["movie:2"]);
+  await saveServices(viewer, { countFreeServices: false });
+  assert.deepEqual(await view(viewer, { myServices: true }), {
+    ids: [],
+    empty:
+      "No recommendations on your services. Turn off My services to see all recommendations.",
+    card: undefined,
+  });
+  await saveServices(viewer, { countFreeServices: true });
 
   // Clearing Finished lists the title again.
   await updateWatchStatus(viewer, "movie:1", null);

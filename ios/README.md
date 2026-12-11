@@ -1411,7 +1411,7 @@ Profile photo to Sign out. Its behavior lives in ScreenrKit's `Settings/`,
 | Invitations | `InvitationsModel` | Invite friends pushes `/invites`: a link for 1 to 12 signups, `ShareLink` for each active link, and Revoke with a confirmation. |
 | Push notifications | `PushSettingsModel`, `PushNotifications` | A switch for each kind (friend requests, acceptances, comments, replies, and friend activity and mentions, which each show only when the server reports them) through `push-settings`; each shows the choice being saved and ignores changes until its save finishes. Turn on notifications shows iOS's prompt while the member has not decided, and Open iOS Settings goes to Screenr's notification settings once they turned them off. See [push notifications](#push-notifications). |
 | Activity emails | `ActivityEmailModel` | The switch shows the choice being saved and ignores changes until the save finishes. |
-| Streaming services | `StreamingServicesModel` | A sheet with search, the selection, and Clear selections. |
+| Streaming services | `StreamingServicesModel`, `CountFreeServicesModel` | A sheet with search, the selection, and Clear selections, then the Count free services switch, which saves on its own through `streaming-services` and shows the choice being saved until its save finishes. |
 | Sign-in methods | `AccountLinkModel` | Connect Google runs the sign-in flow's PKCE code flow, and Sign in with Apple uses the system button; each posts the credential to `link-social`. Against the fixture API, both use the sign-in stubs. |
 | Feedback | `FeedbackModel` | Send feedback opens a sheet for a message and up to three screenshots, sent to Sentry with recent log tails; see [Feedback](#feedback). |
 | About | — | `AboutSection` links to Screenr's public Privacy policy, Terms of Use, Support, and Catalog credits pages (`PublicPage`), matching the sign-in screen. |
@@ -1766,13 +1766,14 @@ failed screen read and the search keeps working:
   typing one character shows the lists again without a request.
 - **Lists:** `FindList.suggestions` or `.friendsRecommend`. A `/search` link
   sets the search and list once, through `apply(_:)` and `router.findSearch`.
-- **Filters:** My services keeps titles on the viewer's saved subscription
-  services or free, across results and both lists, and counts the titles
-  with unknown viewing options it leaves out. Each title's `access` and
-  `matchingServiceIds` come from the server's
+- **Filters:** My services keeps titles on the viewer's saved services, or
+  free while their Count free services setting is on, across results and
+  both lists, and counts the titles with unknown viewing options it leaves
+  out. Each title's `access` and `matchingServiceIds` come from the server's
   [viewing access](../docs/title-availability.md#viewing-access), which the
-  app never decides; `receive(savedServices:)` searches again when a screen
-  read brings other saved services. Friends recommend adds Movies/TV
+  app never decides; `receive(_:)` searches again when a screen read brings
+  other saved services or the other setting, whose `countsFreeServices`
+  words My services' notes. Friends recommend adds Movies/TV
   and Show finished; finished titles start hidden. Edit services opens
   Settings over the tab.
 - **Screen read:** the filters go in the read's path, as on the
@@ -1983,8 +1984,8 @@ is in ScreenrKit's `People/`.
   `/watching`, and `/recommends` above the Friends list, through
   `ProfileListLinks`; their identifiers are `want-to-watch`, `watching`, and
   `recommends`, apart from feed entries' statuses. Each page lists every
-  title the server sends, and My services, off on each visit, keeps those on
-  the viewer's own services or free. Save your streaming services opens
+  title the server sends, and My services, off on each visit, keeps those
+  the viewer's own services and setting count. Save your streaming services opens
   Settings over the tab, and each title opens its page through
   `ProfileListPage.destination(of:)`, which reports the `title` surface, as
   the web's links do. Others' pages answer "Want to watch not found.",

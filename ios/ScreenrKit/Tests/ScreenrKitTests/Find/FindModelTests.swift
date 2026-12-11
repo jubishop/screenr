@@ -71,33 +71,43 @@ struct FindSearchTests {
   }
 
   // Each result's access is the server's for the services saved when it
-  // searched, so a read with other saved services searches again. The
-  // results stay until the new ones arrive, and a failed search keeps them.
+  // searched and the Count free services setting, so a read with other saved
+  // services or the other setting searches again. The results stay until
+  // the new ones arrive, and a failed search keeps them.
   @Test func searchesAgainWhenTheSavedServicesChange() async throws {
     let found = try JSONDecoder().decode(JSONValue.self, from: results)
     let api = RecordingAPI(sequences: [
-      "search": [.success(found), .success([]), .failure(.offline)]
+      "search": [.success(found), .success([]), .success(found), .failure(.offline)]
     ])
     let model = FindModel(api: api, clock: TestClock())
-    model.receive(savedServices: ["service:netflix"])
+    let saved = { (ids: [String], countFree: Bool?) in
+      SavedServices(serviceIds: ids, countFreeServices: countFree)
+    }
+    model.receive(saved(["service:netflix"], true))
     model.edit("night")
     model.submit()
     await settle(model)
     #expect(model.search == .found("night", titles))
 
-    model.receive(savedServices: ["service:netflix"])
-    model.receive(savedServices: nil)
+    model.receive(saved(["service:netflix"], true))
+    model.receive(nil)
     #expect(model.searchTask == nil)
 
-    model.receive(savedServices: ["service:hulu"])
+    model.receive(saved(["service:hulu"], true))
     #expect(model.search == .found("night", titles))
     await settle(model)
     #expect(model.search == .found("night", []))
+    #expect(model.countsFreeServices)
 
-    model.receive(savedServices: [])
+    model.receive(saved(["service:hulu"], false))
+    #expect(!model.countsFreeServices)
     await settle(model)
-    #expect(model.search == .found("night", []))
-    #expect(api.requests.map(\.query) == Array(repeating: ["q": "night"], count: 3))
+    #expect(model.search == .found("night", titles))
+
+    model.receive(saved([], false))
+    await settle(model)
+    #expect(model.search == .found("night", titles))
+    #expect(api.requests.map(\.query) == Array(repeating: ["q": "night"], count: 4))
   }
 
   @Test func theSearchKeyAsksForTwoCharacters() async throws {

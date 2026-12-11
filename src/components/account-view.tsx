@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import type { ActionInput } from "../server/actions";
 import type { ScreenData } from "../server/screens";
 import type { Person } from "../shared";
 import { authClient, forgetResults, signOut, useInteractive } from "./client";
@@ -25,7 +26,7 @@ export function AccountView({
   initialGoogleError: string;
   saveProfile: (name: string, username: string) => Promise<void>;
   savePhoto: (change: PhotoChange) => Promise<void>;
-  saveServices: (ids: string[]) => Promise<void>;
+  saveServices: (change: ActionInput<"streaming-services">) => Promise<void>;
   deleteAccount: () => Promise<void>;
   refresh: () => Promise<void>;
 }) {
@@ -62,6 +63,7 @@ export function AccountView({
       <StreamingServicesEditor
         services={data?.services ?? []}
         serviceIds={data?.serviceIds ?? null}
+        countFreeServices={data?.countFreeServices ?? null}
         save={saveServices}
       />
       {account && (

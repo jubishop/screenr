@@ -3,7 +3,7 @@ import Observation
 
 // Choosing the streaming services a member has, as the web's editor does: a
 // search over every service, a selection that saves together, and Clear
-// selections. Discovery always includes free options as well.
+// selections. Count free services, beside them, saves on its own.
 @MainActor
 @Observable
 public final class StreamingServicesModel {

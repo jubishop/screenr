@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"wklgGT7dK4WlL1lwKkwbvJvv8mR0n7MdXWuexKwvA28\"",
+    "etag": "W/\"9_HcpEBkgR9loadDE6mc6XxwZRn8a5_ab8Wj_5m-CHc\"",
     "body": {
       "kind": "recommends",
       "owner": {
@@ -21,6 +21,7 @@
         "display_name": "Alice Park"
       },
       "viewerHasServices": true,
+      "countFreeServices": true,
       "hasRecommends": true,
       "titles": [
         {

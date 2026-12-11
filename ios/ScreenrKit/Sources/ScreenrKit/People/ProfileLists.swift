@@ -33,6 +33,8 @@ public struct ProfileListPage: Hashable, Sendable {
   public let list: ProfileList
   public let owner: Person
   public let viewerHasServices: Bool
+  // Whether the viewer's free services count, which the wording follows.
+  public let countsFreeServices: Bool
   // Whether the owner has any titles in the list, so an empty page can say
   // which is the case.
   public let hasTitles: Bool
@@ -43,11 +45,32 @@ public struct ProfileListPage: Hashable, Sendable {
   public init?(_ content: Screen.Content) {
     switch content {
     case .wantToWatch(let page):
-      self.init(.wantToWatch, page.owner, page.viewerHasServices, page.hasWantToWatch, page.titles)
+      self.init(
+        .wantToWatch,
+        page.owner,
+        page.viewerHasServices,
+        page.countsFreeServices,
+        page.hasWantToWatch,
+        page.titles
+      )
     case .watching(let page):
-      self.init(.watching, page.owner, page.viewerHasServices, page.hasWatching, page.titles)
+      self.init(
+        .watching,
+        page.owner,
+        page.viewerHasServices,
+        page.countsFreeServices,
+        page.hasWatching,
+        page.titles
+      )
     case .recommends(let page):
-      self.init(.recommends, page.owner, page.viewerHasServices, page.hasRecommends, page.titles)
+      self.init(
+        .recommends,
+        page.owner,
+        page.viewerHasServices,
+        page.countsFreeServices,
+        page.hasRecommends,
+        page.titles
+      )
     default:
       return nil
     }
@@ -57,12 +80,14 @@ public struct ProfileListPage: Hashable, Sendable {
     _ list: ProfileList,
     _ owner: Person,
     _ viewerHasServices: Bool,
+    _ countsFreeServices: Bool,
     _ hasTitles: Bool,
     _ titles: [ProfileListTitle]
   ) {
     self.list = list
     self.owner = owner
     self.viewerHasServices = viewerHasServices
+    self.countsFreeServices = countsFreeServices
     self.hasTitles = hasTitles
     self.titles = titles
   }
@@ -83,10 +108,11 @@ public struct ProfileListPage: Hashable, Sendable {
     titles(of: filters.kind).filter { filters.services.includes($0.access) }
   }
 
-  // "6 titles", or with My services on, "3 titles on your services or free".
+  // "6 titles", or with My services on, "3 titles on your services or free",
+  // or without free services, "3 titles on your services".
   public func count(_ filters: ProfileListFilters) -> String {
     let count = titles(filters).count
-    return "\(count) \(count == 1 ? "title" : "titles")\(Self.place(filters))"
+    return "\(count) \(count == 1 ? "title" : "titles")\(place(filters))"
   }
 
   // With My services on, how many titles of the selected type it hides
@@ -116,7 +142,7 @@ public struct ProfileListPage: Hashable, Sendable {
     }
     guard titles(filters).isEmpty else { return nil }
     return ProfileListEmpty(
-      title: "No \(noun)\(Self.place(filters)).",
+      title: "No \(noun)\(place(filters)).",
       message: "Turn off My services to see all \(noun).",
       offersFind: false
     )
@@ -132,8 +158,8 @@ public struct ProfileListPage: Hashable, Sendable {
     titles.filter { kind.includes($0.title) }
   }
 
-  private static func place(_ filters: ProfileListFilters) -> String {
-    filters.services == .myServices ? " on your services or free" : ""
+  private func place(_ filters: ProfileListFilters) -> String {
+    filters.services == .myServices ? ServiceFilter.place(countingFree: countsFreeServices) : ""
   }
 
   // The owner has no titles in the list.
