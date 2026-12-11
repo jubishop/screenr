@@ -14,7 +14,12 @@ import {
   type FindFilters,
   type SearchTab,
 } from "../member-routes";
-import { TitleServices, ViewingAttribution } from "./title-services";
+import {
+  MyServicesFilter,
+  TitleServices,
+  UnknownViewingNote,
+  ViewingAttribution,
+} from "./title-services";
 import { anySignal, read, useInteractive } from "./client";
 import { Poster } from "./poster";
 import { TitleCard } from "./title-card";
@@ -321,30 +326,12 @@ export function TitleSearch({
           {searching ? "Searching…" : "Search"}
         </button>
       </form>
-      <div className="service-filter">
-        <button
-          type="button"
-          className={myServices ? "primary" : "secondary"}
-          aria-pressed={myServices}
-          disabled={!interactive || (serviceIds === null && !myServices)}
-          onClick={() => setMyServices(!myServices)}
-        >
-          My services
-        </button>
-        <p className="small muted">
-          Includes your saved services and free options.{" "}
-          <Link href="/account" prefetch={false}>
-            Edit services
-          </Link>
-        </p>
-      </div>
-      {myServices && unknownCount > 0 && (
-        <p className="small muted">
-          {unknownCount} {unknownCount === 1 ? "title has" : "titles have"}{" "}
-          unknown viewing options. Turn off My services to see{" "}
-          {unknownCount === 1 ? "it" : "them"}.
-        </p>
-      )}
+      <MyServicesFilter
+        on={myServices}
+        onChange={setMyServices}
+        disabled={serviceIds === null && !myServices}
+      />
+      {myServices && <UnknownViewingNote count={unknownCount} />}
       {myServices && serviceIds === null && (
         <p>Your services could not be loaded. Try refreshing.</p>
       )}

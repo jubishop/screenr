@@ -245,6 +245,8 @@ test("only its owner sees Not interested, and friends' entries about the title s
         { kind: "feed" },
         { kind: "profile", username: "alice" },
         { kind: "want-to-watch", username: "alice" },
+        { kind: "watching", username: "alice" },
+        { kind: "recommends", username: "alice" },
         { kind: "watch-together", with: ["alice"] },
         { kind: "search" },
         { kind: "title", id: "movie:2" },

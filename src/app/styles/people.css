@@ -161,10 +161,10 @@ a.person:hover strong {
 .people-list > h2 {
   margin-bottom: 4px;
 }
-/* The Want to watch page link sits above Friends, in the same type. */
+/* The title list links stack above Friends as full-width rows, in the same
+   type. */
 .profile-link {
   display: flex;
-  width: fit-content;
   align-items: center;
   gap: 4px;
   padding: 12px 0;

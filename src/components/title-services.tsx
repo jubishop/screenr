@@ -1,5 +1,6 @@
 import { Link } from "./pending-navigation";
 import type { AccessTitle } from "../shared";
+import { useInteractive } from "./client";
 
 // Where a title streams, marking `matchingServiceIds`, the saved services
 // that the server found offer it.
@@ -65,13 +66,61 @@ export function ViewingAttribution() {
 }
 
 // Shown above a list that matches the viewer's saved services when they have
-// none: Watch together and Want to watch pages.
+// none: Watch together and profile title lists.
 export function ServicesPrompt() {
   return (
     <p className="services-prompt">
       <Link href="/account#streaming-services" prefetch={false}>
         Save your streaming services to see what you can watch right now.
       </Link>
+    </p>
+  );
+}
+
+// The My services filter on Find a title and profile title lists, off until
+// the viewer turns it on. It narrows a list to titles whose `access` is
+// `available`: on the viewer's saved services or free
+// (docs/title-availability.md#viewing-access). The button waits for the page
+// to be interactive.
+export function MyServicesFilter({
+  on,
+  onChange,
+  disabled = false,
+}: {
+  on: boolean;
+  onChange: (on: boolean) => void;
+  disabled?: boolean;
+}) {
+  const interactive = useInteractive();
+  return (
+    <div className="service-filter">
+      <button
+        type="button"
+        className={on ? "primary" : "secondary"}
+        aria-pressed={on}
+        disabled={!interactive || disabled}
+        onClick={() => onChange(!on)}
+      >
+        My services
+      </button>
+      <p className="small muted">
+        Includes your saved services and free options.{" "}
+        <Link href="/account" prefetch={false}>
+          Edit services
+        </Link>
+      </p>
+    </div>
+  );
+}
+
+// With My services on, how many titles it hides because their viewing
+// options are unknown.
+export function UnknownViewingNote({ count }: { count: number }) {
+  if (!count) return null;
+  return (
+    <p className="small muted">
+      {count} {count === 1 ? "title has" : "titles have"} unknown viewing
+      options. Turn off My services to see {count === 1 ? "it" : "them"}.
     </p>
   );
 }
