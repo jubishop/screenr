@@ -22,7 +22,10 @@ const { POST: review } = await import("../../src/app/api/reports/route");
 const { GET: photo } =
   await import("../../src/app/api/reports/photo/[report]/route");
 const { conversations, feedPage } = await import("../../src/server/feed");
-const { profileFor } = await import("../../src/server/profiles");
+const { profileFor, updateDisplayName } =
+  await import("../../src/server/profiles");
+const { transaction } = await import("../../src/server/db");
+const { eraseAccounts } = await import("../../src/server/account-deletion");
 const { addComment, createDiscussionPost, createTitleComment, removeComment } =
   await import("../../src/server/comments");
 const { saveReview } = await import("../../src/server/reviews");
@@ -226,6 +229,78 @@ test("a review in a combined card is reported by its own ID and hides the card f
     !(await conversations(alice, { title: "movie:1" })).some(
       (item) => item.owner_id === ben,
     ),
+  );
+});
+
+test("a report keeps where its text shows each mentioned name, and erasing a mentioned member takes their name out", async () => {
+  const { alice, ben, cam } = await setup();
+  const dee = await person("dee");
+  await friend(alice, ben);
+  await friend(ben, cam);
+  await friend(ben, dee);
+  const text = "Ask dee and cam about it.";
+  const postId = await createDiscussionPost(ben, text, false, [
+    { type: "member", start: 4, length: 3, userId: dee },
+    { type: "member", start: 12, length: 3, userId: cam },
+  ]);
+  const reply = await addComment(ben, postId, "cam", false, undefined, [
+    { type: "member", start: 0, length: 3, userId: cam },
+  ]);
+  // The reporter sees Cam's current name, and Dee's saved one as plain text,
+  // since they blocked Dee; the copy keeps the place of each.
+  await updateDisplayName(cam, "Cam Rivera");
+  await changeRelationship(alice, dee, "block");
+  await reportContent(alice, { item: postId, reply, reason: "spam" });
+  await reportContent(alice, { item: postId, reason: "harassment" });
+  const kept = async () =>
+    (
+      await db.query(
+        "SELECT kind,body,mentions FROM content_report ORDER BY created_at,id",
+      )
+    ).rows;
+  assert.deepEqual(await kept(), [
+    {
+      kind: "comment",
+      body: "Cam Rivera",
+      mentions: [{ start: 0, length: 10, member_id: cam }],
+    },
+    {
+      kind: "post",
+      body: "Ask dee and Cam Rivera about it.",
+      mentions: [
+        { start: 4, length: 3, member_id: dee },
+        { start: 12, length: 10, member_id: cam },
+      ],
+    },
+  ]);
+
+  // Deleting an account takes the member's name out of each copy, with a
+  // space it would leave doubled, and the review page shows the copy
+  // without it. A copy left with no text keeps none.
+  await transaction((client) => eraseAccounts(client, [dee]));
+  assert.deepEqual(await kept(), [
+    {
+      kind: "comment",
+      body: "Cam Rivera",
+      mentions: [{ start: 0, length: 10, member_id: cam }],
+    },
+    {
+      kind: "post",
+      body: "Ask and Cam Rivera about it.",
+      mentions: [{ start: 8, length: 10, member_id: cam }],
+    },
+  ]);
+  await transaction((client) => eraseAccounts(client, [cam]));
+  assert.deepEqual(await kept(), [
+    { kind: "comment", body: null, mentions: [] },
+    { kind: "post", body: "Ask and about it.", mentions: [] },
+  ]);
+  assert.deepEqual(
+    (await pendingReports()).map(({ kind, body }) => ({ kind, body })),
+    [
+      { kind: "post", body: "Ask and about it." },
+      { kind: "comment", body: null },
+    ],
   );
 });
 

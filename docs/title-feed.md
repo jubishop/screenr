@@ -1123,7 +1123,9 @@ query and editing rules.
   ([account deletion](data-and-access.md#account-deletion)).
 - **Rendering:** the web shows each mention as a link to the friend's
   profile, and the app as an emphasized link that opens the profile on the
-  current tab. Reports keep the text with the names its reporter saw.
+  current tab. Reports keep the text with the names its reporter saw, and
+  lose a deleted member's name as the text does
+  ([content reports](data-and-access.md#content-reports)).
 - **Notifications:** a mention notifies the friend with the `mention` kind;
   see [mention notifications](notifications.md#mentions).
 - **Older builds:** builds and the previous web release that ignore
