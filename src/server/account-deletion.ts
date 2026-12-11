@@ -7,6 +7,7 @@ import {
 import { AppError, db, transaction } from "./db";
 import { codeRecipientHash, codeTypes } from "./email";
 import { logFailure } from "./log";
+import { eraseMentions } from "./mentions";
 import { trackErasureBadges } from "./push";
 
 // Members delete their own account from Account on the web and from the
@@ -110,8 +111,9 @@ const otpTypes = [...codeTypes, "forget-password"];
 // Erases these people and every row that refers to them, in the caller's
 // transaction. Their entries go with whole conversations. A comment of
 // theirs that has someone else's remaining reply becomes an authorless
-// "Comment removed" placeholder, so the replies stay. Demo circle seeding
-// also uses this to remove the previous circle.
+// "Comment removed" placeholder, so the replies stay. Their mentions leave
+// other members' text with their names. Demo circle seeding also uses this to
+// remove the previous circle.
 export async function eraseAccounts(client: PoolClient, ids: string[]) {
   const emails = (
     await client.query<{ email: string }>(
@@ -123,6 +125,8 @@ export async function eraseAccounts(client: PoolClient, ids: string[]) {
   // on their entries, leave their badges
   // (docs/notifications.md#badge-only-updates).
   const queueBadges = await trackErasureBadges(client, ids);
+  // Other members' text that mentions them loses their names.
+  await eraseMentions(client, ids);
   // Erasure holds the domain lock, so each comment statement can reach its
   // rows through an index (migration 035). PostgreSQL cannot use one for a
   // subquery under OR, so each such deletion runs as two statements.

@@ -13,6 +13,7 @@ struct FixtureDecodingTests {
       model(.search("")),
       model(.resolveTitle(url: "", text: "")),
       model(.seasons(title: "")),
+      model(.mentionSuggestions(conversation: nil, query: "")),
       model(.episodes(title: "", season: 1)),
       model(.notifications()),
       model(.notification(id: "")),

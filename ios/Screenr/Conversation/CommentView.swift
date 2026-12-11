@@ -101,8 +101,7 @@ struct CommentView: View {
       }
       .buttonStyle(.feedAction)
     } else {
-      Text(comment.body)
-        .textSelection(.enabled)
+      MentionBody(text: comment.body, mentions: comment.mentions ?? [])
     }
   }
 

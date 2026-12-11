@@ -321,7 +321,7 @@ struct TitlePageModelTests {
     #expect(model.sheet == .review)
     #expect(model.review.draft.rating == 3)
     model.review.rate(5)
-    model.review.setBody("Lovely score.")
+    model.review.setText(MentionDraft(body: "Lovely score."))
     model.review.setSpoiler(true)
     await model.saveReview(for: finished)
 
@@ -343,9 +343,9 @@ struct TitlePageModelTests {
     model.openReview(movie)
     #expect(model.review.draft == ReviewDraft())
     #expect(!model.review.canSave)
-    model.review.setBody("   ")
+    model.review.setText(MentionDraft(body: "   "))
     #expect(!model.review.canSave)
-    model.review.setBody("Gorgeous.")
+    model.review.setText(MentionDraft(body: "Gorgeous."))
     #expect(model.review.canSave)
     await model.saveReview(for: movie)
 
@@ -381,7 +381,7 @@ struct TitlePageModelTests {
 
     model.openReview(finished)
     model.review.rate(5)
-    model.review.setBody("Better the second time.")
+    model.review.setText(MentionDraft(body: "Better the second time."))
     model.openReview(finished)
 
     #expect(model.sheet == .review)
@@ -412,10 +412,10 @@ struct TitlePageModelTests {
   @Test func limitsAReviewToItsLength() throws {
     let model = model(RecordingAPI(), refresh: RefreshCounter())
     model.openReview(try Self.header("movie"))
-    model.review.setBody(String(repeating: "a", count: 2_100))
+    model.review.setText(MentionDraft(body: String(repeating: "a", count: 2_100)))
     #expect(model.review.draft.body.count == 2_000)
     // As the server counts it, in UTF-16 code units: most emoji count as two.
-    model.review.setBody(String(repeating: "🎬", count: 2_000))
+    model.review.setText(MentionDraft(body: String(repeating: "🎬", count: 2_000)))
     #expect(model.review.draft.body == String(repeating: "🎬", count: 1_000))
     model.review.rate(9)
     #expect(model.review.draft.rating == 5)

@@ -1057,6 +1057,85 @@ Episode 4", above the text and outside the spoiler cover. Deleting the comment
 keeps the label for its remaining discussion. Replies, reviews, statuses, and
 posts without a title have no label.
 
+### Mentions
+
+[Issue #666](https://github.com/jubishop/screenr/issues/666) adds `@`
+mentions of friends to title comments, replies, posts without a title, and
+reviews, on the web and in the iPhone app, following the
+[accepted decision](product-brief.md#mentions--2026-11-12).
+`src/server/mentions.ts` holds the suggestions and saving,
+`src/server/mention-text.ts` the reads, `src/mention-drafts.ts` the web
+composer's rules, and `src/components/mentions.tsx` its field and the
+rendered text. Title mentions with `#`
+([issue #667](https://github.com/jubishop/screenr/issues/667)) can reuse
+each part: the `mention` table, the payload's `type`, and the composer's
+query and editing rules.
+
+- **Suggestions:** the `mention-suggestions` read takes `q`, the text after
+  the `@`, and `conversation`, the entry a reply goes to; the writer's own
+  title comment, post, or review sends none. It answers
+  `{"suggestions": [person, …]}`: the reader's friends who can read the
+  conversation, which is every friend on their own content and, in a
+  friend's conversation, only the friends that friend can also read. A block
+  on either side leaves a person out. A friend matches when `q` starts any
+  word of their display name or their username, ignoring case. The list is
+  sorted by display name and holds at most eight. An entry the reader can't
+  read answers 404, and a `q` over 60 characters matches no one.
+- **Composer:** typing `@` at the start of a word opens the list beneath the
+  field; the query ends at a new line, a leading space, or 60 characters.
+  The list asks the server once typing pauses for 150 ms and narrows an
+  answer of fewer than eight people as typing goes on without asking again.
+  Rows show the photo, display name, and `@username`. Picking one replaces
+  the `@` and query with the friend's display name, without the `@`, and a
+  space. A picked name edits as one unit: deleting into it removes the whole
+  name, and typing or pasting inside it turns it back into plain text. On
+  the web the field is a combobox: Up and Down move through the list, Enter
+  or Tab picks, Escape closes it until the caret leaves that `@`, and a
+  visually hidden status announces the count. The iPhone app's
+  `MentionField` lists the friends beneath its text field, and ScreenrKit's
+  `MentionDraft` and `MentionPicker` hold the same rules. Text typed to look
+  like a name never becomes a mention.
+- **Writes:** `title-comment`, `discussion-post`, `comment`, and `review`
+  accept an optional `mentions` list of
+  `{"type": "member", "start", "length", "userId"}`, placed in `body` by
+  UTF-16 code units, at most 50 and without overlaps, else 400 "Invalid
+  mentions.". A mention of anyone the writer can't mention there, such as
+  after a friendship ended while the composer was open, stays plain text.
+  The saved text holds each kept friend's current display name in place of
+  what the composer sent, and trimming moves the places with it. The
+  iPhone app sends `mentions` only when there are some.
+- **Storage:** migration `049-mentions.sql` adds `mention`, one row per
+  mention with its reply or entry, the friend's `member_id`, and the place
+  of their name in the stored text. Triggers delete an item's rows whenever
+  its text changes, as on removal, a review's edit or withdrawal, or
+  erasure, and a save then stores the new ones. A review edit that changes
+  only its mentions doesn't mark it edited or move it up.
+- **Reads:** comments, entries, combined entries, and `viewer_review` carry
+  `mentions`, each `{"type": "member", "start", "length", "userId",
+  "username"}`, placed in the `body` the read returns. Each read puts the
+  friend's current display name in place of the stored one, so a renamed
+  friend shows their new name. A mention of someone the reader has blocked,
+  or who blocked them, keeps the name as saved, as plain text, and is left
+  out of `mentions`. Deleting an account takes the member's name out of
+  every text that mentions them, with a space it would leave doubled, so it
+  shows no name and no link; a text left empty keeps a single space, or
+  none for a review with a rating
+  ([account deletion](data-and-access.md#account-deletion)).
+- **Rendering:** the web shows each mention as a link to the friend's
+  profile, and the app as an emphasized link that opens the profile on the
+  current tab. Reports keep the text with the names its reporter saw.
+- **Notifications:** a mention notifies the friend with the `mention` kind;
+  see [mention notifications](notifications.md#mentions).
+- **Older builds:** builds and the previous web release that ignore
+  `mentions` show the stored text, which holds each name as of its save.
+  An iPhone build without mentions that edits a review sends none, so the
+  edit drops the review's mentions, and their notifications, and keeps the
+  names as plain text.
+
+`tests/app/mentions.test.ts` covers the suggestions, saving, reads, blocks,
+notifications, and the composer's rules, `tests/browser/mentions.spec.ts`
+the web composer and links, and ScreenrKit's `MentionTests` the app's.
+
 ### Migration and rollback compatibility
 
 The nested layout uses the existing `comment.root_id` and `addressed_id`

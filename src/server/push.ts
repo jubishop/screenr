@@ -27,6 +27,7 @@ const settings = {
   comment: ["comment", "push_comment"],
   reply: ["reply", "push_reply"],
   friend_activity: ["friendActivity", "push_friend_activity"],
+  mention: ["mention", "push_mention"],
 } as const;
 export type PushKind = keyof typeof settings;
 type SettingKey = (typeof settings)[PushKind][0];
@@ -188,7 +189,8 @@ export async function trackBadges(client: Queryable, members: string[]) {
 
 // `trackBadges` for a change to the friendship or block between `a` and `b`.
 // It can change what either one sees from the other, and the replies either
-// one sent to someone else on the other's entries.
+// one sent to someone else on the other's entries, which can address or
+// mention that person.
 export async function trackRelationshipBadges(
   client: Queryable,
   a: string,
@@ -196,7 +198,7 @@ export async function trackRelationshipBadges(
 ) {
   const { rows } = await client.query<{ recipient_id: string }>(
     `SELECT DISTINCT recipient_id FROM notification
-    WHERE actor_id IN ($1,$2) AND kind='reply' AND read_at IS NULL`,
+    WHERE actor_id IN ($1,$2) AND kind IN ('reply','mention') AND read_at IS NULL`,
     [a, b],
   );
   return trackBadges(client, [a, b, ...rows.map((row) => row.recipient_id)]);
@@ -236,7 +238,7 @@ type PushJob = {
 const alert = { body: "New activity on Screenr" };
 // The app registers these categories with the notification actions: Accept
 // and Decline for friend requests, and Reply for comments and replies. A
-// friend's activity has none.
+// friend's activity and a mention have none.
 const categories: Partial<Record<PushKind, string>> = {
   friend_request: "FRIEND_REQUEST",
   comment: "COMMENT",

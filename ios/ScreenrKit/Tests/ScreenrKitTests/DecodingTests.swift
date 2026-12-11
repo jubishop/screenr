@@ -57,7 +57,9 @@ struct DecodingTests {
       try decoder.decode([WatchStatus].self, from: Data(#"["caught_up", "paused"]"#.utf8))
         == [.caughtUp, .unknown]
     )
-    #expect(try decoder.decode(NotificationKind.self, from: Data(#""mention""#.utf8)) == .unknown)
+    #expect(
+      try decoder.decode(NotificationKind.self, from: Data(#""watch_party""#.utf8)) == .unknown
+    )
   }
 
   @Test func decodesAnUnknownScreenKind() throws {

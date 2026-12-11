@@ -22,6 +22,7 @@ import { ActionButton } from "./action-button";
 import { ConfirmAction } from "./confirmation";
 import { around, useRemovalFocus, type FocusTarget } from "./removal-focus";
 import { ReviewStars } from "./review";
+import { MentionText } from "./mentions";
 import { entryPath, memberPath } from "../member-routes";
 import {
   useEntryTitleActions,
@@ -661,7 +662,12 @@ function FeedEntry({
                     </button>
                   ) : (
                     reviewOf(item).body && (
-                      <p className="comment-body">{reviewOf(item).body}</p>
+                      <p className="comment-body">
+                        <MentionText
+                          body={reviewOf(item).body!}
+                          mentions={reviewOf(item).mentions}
+                        />
+                      </p>
                     )
                   )}
                 </div>

@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"72TZ9rEjJEs_PYJT42QPNi8LgtW2ZRObpg-RJQjxxnU\"",
+    "etag": "W/\"jUaARznIXEOH7H50Q9bdqHYySHJ_xsMCOW5fb_x7Vlc\"",
     "body": {
       "kind": "title",
       "title": {
@@ -84,6 +84,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": null,
+          "mentions": [],
           "spoiler": false,
           "status": null,
           "finished_on": null,
@@ -101,6 +102,7 @@
               "rating": null,
               "status": null,
               "spoiler": false,
+              "mentions": [],
               "item_type": "top_ten",
               "top_ten_rank": 1,
               "top_ten_added": true
@@ -133,6 +135,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": null,
+          "mentions": [],
           "spoiler": false,
           "status": null,
           "finished_on": null,
@@ -150,6 +153,7 @@
               "rating": null,
               "status": null,
               "spoiler": false,
+              "mentions": [],
               "item_type": "top_ten",
               "top_ten_rank": 1,
               "top_ten_added": true
@@ -179,6 +183,7 @@
               "removed": false,
               "root_id": null,
               "spoiler": false,
+              "mentions": [],
               "username": null,
               "author_id": null,
               "reactions": [],
@@ -194,6 +199,7 @@
               "removed": false,
               "root_id": "1",
               "spoiler": false,
+              "mentions": [],
               "username": "ben",
               "author_id": "user-ben",
               "reactions": [
@@ -230,6 +236,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": null,
+          "mentions": [],
           "spoiler": false,
           "status": null,
           "finished_on": null,

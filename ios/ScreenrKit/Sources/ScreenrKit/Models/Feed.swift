@@ -34,6 +34,34 @@ public struct ReactionSummary: Codable, Hashable, Sendable {
   public let reacted: Bool
 }
 
+public enum MentionType: String, ServerEnum {
+  case member
+  case unknown
+}
+
+// A friend mentioned with @ in a body: where their name is, in UTF-16 code
+// units, and whose profile it opens. A type this build doesn't know, which
+// may lack a member, shows as plain text.
+public struct Mention: Codable, Hashable, Sendable {
+  public let type: MentionType
+  public let start: Int
+  public let length: Int
+  public let userId: String?
+  public let username: String?
+
+  public init(start: Int, length: Int, userId: String, username: String) {
+    self.init(type: .member, start: start, length: length, userId: userId, username: username)
+  }
+
+  init(type: MentionType, start: Int, length: Int, userId: String?, username: String?) {
+    self.type = type
+    self.start = start
+    self.length = length
+    self.userId = userId
+    self.username = username
+  }
+}
+
 // A reply in an entry's discussion. A removed comment keeps its place with
 // empty text, and an unavailable one, such as a blocked member's, has no author.
 public struct Comment: Codable, Hashable, Sendable, Identifiable {
@@ -43,6 +71,8 @@ public struct Comment: Codable, Hashable, Sendable, Identifiable {
   public let displayName: String?
   public let photo: String?
   public let body: String
+  // Nil, like every newer field's, from a server without it.
+  public let mentions: [Mention]?
   public let spoiler: Bool
   // The top-level comment this one replies within, or nil for a top-level one.
   public let rootId: String?
@@ -62,6 +92,7 @@ public struct FeedItem: Codable, Hashable, Sendable, Identifiable {
   public let titleId: String?
   public let itemType: ItemType
   public let body: String?
+  public let mentions: [Mention]?
   public let spoiler: Bool
   public let active: Bool
   public let recommended: Bool
@@ -113,6 +144,7 @@ public struct FeedItem: Codable, Hashable, Sendable, Identifiable {
 public struct ViewerReview: Codable, Hashable, Sendable {
   public let rating: Int?
   public let body: String?
+  public let mentions: [Mention]?
   public let spoiler: Bool
 }
 
@@ -125,6 +157,7 @@ public struct CombinedEntry: Codable, Hashable, Sendable, Identifiable {
   public let status: WatchStatus?
   public let rating: Int?
   public let body: String?
+  public let mentions: [Mention]?
   public let spoiler: Bool
   public let edited: Bool
   public let topTenRank: Int?

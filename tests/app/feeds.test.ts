@@ -65,12 +65,18 @@ test("feed entries carry the reader's own last-finished date and review for thei
 
   // A rating alone has no text; a removed review is none.
   await saveReview(ben, "movie:1", 4, null, false);
-  await expectViewer(ben, null, { rating: 4, body: null, spoiler: false });
+  await expectViewer(ben, null, {
+    rating: 4,
+    body: null,
+    spoiler: false,
+    mentions: [],
+  });
   await saveReview(ben, "movie:1", null, "Moving.", true);
   await expectViewer(ben, null, {
     rating: null,
     body: "Moving.",
     spoiler: true,
+    mentions: [],
   });
   // Each reader sees only their own, on their own entry too.
   await updateWatchStatus(alice, "movie:1", "finished", "2026-09-30");
@@ -79,6 +85,7 @@ test("feed entries carry the reader's own last-finished date and review for thei
     rating: 2,
     body: "Not for me.",
     spoiler: false,
+    mentions: [],
   });
   await removeReview(ben, "movie:1");
   await expectViewer(ben, null, null);
@@ -250,6 +257,7 @@ const entryFields = Object.keys({
   title_id: field,
   item_type: field,
   body: field,
+  mentions: field,
   spoiler: field,
   active: field,
   recommended: field,
@@ -288,6 +296,7 @@ const commentFields = Object.keys({
   display_name: field,
   photo: field,
   body: field,
+  mentions: field,
   spoiler: field,
   root_id: field,
   addressed_username: field,

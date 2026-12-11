@@ -16,19 +16,26 @@ const legacyFunctions = `SELECT proname FROM pg_proc
     'screenr_withdraw_progress','screenr_leave_top_ten')`;
 
 // Migrations 017, 023, and 026 dropped every compatibility trigger. Migration
-// 029 queues a push for each new notification, 040, 042, 043, 045, 046, and
-// 047 advance the screen change mark on writes to the tables that feeds and
-// profiles read, 043 refuses a suspended member's new sessions, 045 ends a
-// friendship's activity notification settings with it, and 047 ends Not
-// interested when the previous release turns on another status or Recommend.
+// 029 queues a push for each new notification, 040, 042, 043, 045, 046, 047,
+// and 049 advance the screen change mark on writes to the tables that feeds
+// and profiles read, 043 refuses a suspended member's new sessions, 045 ends a
+// friendship's activity notification settings with it, 047 ends Not
+// interested when the previous release turns on another status or Recommend,
+// and 049 drops the mentions of a body that changes.
 const change = (table: string) => ({ table, name: `${table}_screen_change` });
-test("migrated databases keep only the notification, screen change, session, friendship end, and Not interested end triggers", async () => {
+const mentions = (table: string) => ({
+  table,
+  name: `${table}_clear_mentions`,
+});
+test("migrated databases keep only the notification, screen change, session, friendship end, Not interested end, and mention triggers", async () => {
   assert.deepEqual((await db.query(triggers)).rows, [
     change("block"),
+    mentions("comment"),
     { table: "comment", name: "comment_notify" },
     change("comment"),
     change("content_report"),
     change("conversation"),
+    mentions("discussion_post"),
     change("discussion_post"),
     { table: "feed_item", name: "feed_item_end_not_interested" },
     change("feed_item"),
@@ -37,15 +44,18 @@ test("migrated databases keep only the notification, screen change, session, fri
     { table: "friendship", name: "friendship_notify" },
     change("friendship"),
     change("member_suspension"),
+    change("mention"),
     change("not_interested"),
     { table: "notification", name: "notification_push" },
     change("notification"),
     change("profile"),
     change("profile_photo"),
     change("reaction"),
+    mentions("review"),
     change("review"),
     { table: "session", name: "session_allowed" },
     change("title"),
+    mentions("title_comment"),
     change("title_comment"),
     change("top_ten"),
     change("top_ten_entry"),

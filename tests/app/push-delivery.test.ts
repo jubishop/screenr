@@ -577,6 +577,54 @@ test("a friend's activity pushes once per card about two minutes later, and only
   ]);
 });
 
+test("a mention pushes at once without actions, and only updates the badge when its setting is off", async () => {
+  const { alice, ben, cam, conversation } = await setup();
+  await friend(alice, ben);
+  await friend(alice, cam);
+  await friend(ben, cam);
+  await device(cam, tokenC);
+  const mention = [{ type: "member", start: 0, length: 3, userId: cam }];
+  await addComment(ben, conversation, "cam, look", false, undefined, mention);
+  const first = await latest(cam);
+  assert.equal(await deliverPushes(apns), 1);
+  assert.deepEqual(bodies(sandbox), [
+    {
+      token: tokenC,
+      body: {
+        aps: {
+          alert,
+          badge: 1,
+          sound,
+          "mutable-content": 1,
+          "thread-id": conversation,
+        },
+        notificationId: first,
+      },
+    },
+  ]);
+  sandbox.received.length = 0;
+  // The Mentions setting, through the action the app sends, turns it into a
+  // badge-only update.
+  const response = await act(
+    { bearer: await bearerFor(cam) },
+    "push-settings",
+    {
+      mention: false,
+    },
+  );
+  assert.equal(response.status, 200);
+  assert.equal(
+    ((await response.json()) as { pushSettings: Record<string, boolean> })
+      .pushSettings.mention,
+    false,
+  );
+  await addComment(ben, conversation, "cam, again", false, undefined, mention);
+  await deliverPushes(apns);
+  assert.deepEqual(bodies(sandbox), [
+    { token: tokenC, body: { aps: { badge: 2 } } },
+  ]);
+});
+
 test("pushes go only to notifications still visible and unread when sent, on the recipient's live devices", async () => {
   const { alice, ben, cam, outsider, conversation } = await setup();
   await friend(alice, ben);

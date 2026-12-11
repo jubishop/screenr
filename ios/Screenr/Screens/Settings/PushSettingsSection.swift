@@ -71,6 +71,7 @@ extension PushKind {
     case .comment: "Comments on your posts"
     case .reply: "Replies to your comments"
     case .friendActivity: "Friend activity"
+    case .mention: "Mentions"
     }
   }
 }

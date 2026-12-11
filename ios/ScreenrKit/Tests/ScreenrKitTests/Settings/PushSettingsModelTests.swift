@@ -14,7 +14,8 @@ struct PushSettingsModelTests {
     friendAccepted: true,
     comment: true,
     reply: true,
-    friendActivity: true
+    friendActivity: true,
+    mention: true
   )
 
   @Test func readsTheAccountScreensSettings() throws {
@@ -24,23 +25,25 @@ struct PushSettingsModelTests {
     }
     let settings = try #require(page.pushSettings)
     #expect(settings.kinds == PushKind.allCases)
-    #expect(settings.kinds.map { settings.isOn($0) } == [true, true, true, true, true])
+    #expect(settings.kinds.map { settings.isOn($0) } == [true, true, true, true, true, true])
   }
 
-  // A server from before Friend activity reports no such setting, so it
-  // shows no switch.
+  // A server from before Friend activity or Mentions reports no such
+  // setting, so it shows no switch.
   @Test func leavesOutFriendActivityWhenTheServerDoesNotReportIt() {
     let older = PushSettings(
       friendRequest: true,
       friendAccepted: false,
       comment: true,
       reply: true,
-      friendActivity: nil
+      friendActivity: nil,
+      mention: nil
     )
     let model = PushSettingsModel(api: RecordingAPI()) {}
 
     #expect(older.kinds == [.friendRequest, .friendAccepted, .comment, .reply])
     #expect(model.isOn(.friendActivity, saved: older) == nil)
+    #expect(model.isOn(.mention, saved: older) == nil)
     #expect(model.isOn(.friendAccepted, saved: older) == false)
   }
 
@@ -70,6 +73,7 @@ struct PushSettingsModelTests {
   @Test(arguments: [
     (PushKind.friendRequest, "friendRequest"), (.friendAccepted, "friendAccepted"),
     (.comment, "comment"), (.reply, "reply"), (.friendActivity, "friendActivity"),
+    (.mention, "mention"),
   ])
   func namesEachKind(kind: PushKind, key: String) async throws {
     let api = RecordingAPI(["push-settings": try .fixture("actions/push-settings/default")])

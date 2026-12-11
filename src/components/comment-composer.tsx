@@ -1,8 +1,19 @@
 "use client";
 import type { ReactNode, Ref } from "react";
+import type { Mention } from "../shared";
 import { ActionButton } from "./action-button";
+import { MentionField } from "./mentions";
 
-export type CommentDraft = { body: string; spoiler: boolean };
+export type CommentDraft = {
+  body: string;
+  spoiler: boolean;
+  mentions: Mention[];
+};
+export const emptyCommentDraft: CommentDraft = {
+  body: "",
+  spoiler: false,
+  mentions: [],
+};
 
 // Closes the composer `id` with `close`, for Cancel or a successful post.
 // Focus returns to the action that opened it, `opener`, unless the reader has
@@ -15,8 +26,11 @@ export function closeComposer(id: string, opener: string, close: () => void) {
     document.getElementById(opener)?.focus();
 }
 
+// `conversation` is the entry a reply goes to, or null for the writer's own
+// title comment or post, which settles who @ can mention.
 export function CommentComposer({
   id,
+  conversation,
   inputRef,
   interactive,
   label,
@@ -33,6 +47,7 @@ export function CommentComposer({
   children,
 }: {
   id: string;
+  conversation: string | null;
   inputRef: Ref<HTMLTextAreaElement>;
   interactive: boolean;
   label: string;
@@ -58,16 +73,17 @@ export function CommentComposer({
     >
       {children}
       <label htmlFor={id}>{fieldLabel}</label>
-      <textarea
-        ref={inputRef}
+      <MentionField
         id={id}
+        inputRef={inputRef}
+        conversation={conversation}
         rows={3}
         required
         maxLength={2000}
         disabled={!interactive}
-        value={draft.body}
+        value={draft}
         placeholder="What do you think?"
-        onChange={(event) => onChange({ body: event.target.value })}
+        onChange={onChange}
       />
       <div className="composer-footer">
         <label className="checkbox">

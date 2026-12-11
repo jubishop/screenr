@@ -16,7 +16,7 @@ struct ConversationStarterTests {
     #expect(!starter.canPost)
 
     await starter.open()
-    starter.setBody("Movie night at my place on Friday?")
+    starter.setText(MentionDraft(body: "Movie night at my place on Friday?"))
     await starter.post()
 
     #expect(
@@ -35,7 +35,7 @@ struct ConversationStarterTests {
     let starter = ConversationStarter(subject: .post, api: api) {}
 
     await starter.open()
-    starter.setBody("Hello")
+    starter.setText(MentionDraft(body: "Hello"))
     starter.setSpoiler(true)
     starter.cancel()
     #expect(starter.visibility == .closed)
@@ -56,10 +56,10 @@ struct ConversationStarterTests {
     let starter = ConversationStarter(subject: .post, api: api) {}
 
     await starter.open()
-    starter.setBody("Movie night?")
+    starter.setText(MentionDraft(body: "Movie night?"))
     let posting = Task { await starter.post() }
     try await api.waitForRequests(1)
-    starter.setBody("Movie night on Friday?")
+    starter.setText(MentionDraft(body: "Movie night on Friday?"))
     api.open()
     await posting.value
 
@@ -73,9 +73,9 @@ struct ConversationStarterTests {
   @Test func limitsADraftTo2000CharactersAsTheServerCountsThem() {
     let starter = ConversationStarter(subject: .post, api: RecordingAPI()) {}
 
-    starter.setBody(String(repeating: "a", count: 2_100))
+    starter.setText(MentionDraft(body: String(repeating: "a", count: 2_100)))
     #expect(starter.draft.body.count == 2_000)
-    starter.setBody(String(repeating: "🎬", count: 2_000))
+    starter.setText(MentionDraft(body: String(repeating: "🎬", count: 2_000)))
     #expect(starter.draft.body == String(repeating: "🎬", count: 1_000))
   }
 
@@ -103,7 +103,7 @@ struct ConversationStarterTests {
     await starter.chooseSeason(2)
     #expect(starter.episodeOptions.map(\.label) == ["Episode 2 · Undertow", "Episode 3"])
     starter.chooseEpisode(2)
-    starter.setBody("That keeper twist!")
+    starter.setText(MentionDraft(body: "That keeper twist!"))
     starter.setSpoiler(true)
     await starter.post()
 

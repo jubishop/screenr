@@ -1,7 +1,9 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
-import type { ViewerReview } from "../shared";
+import type { Mention, ViewerReview } from "../shared";
+import { sentMentions } from "../mention-drafts";
 import { api, useInteractive } from "./client";
+import { MentionField } from "./mentions";
 import { ActionButton } from "./action-button";
 import { ConfirmAction } from "./confirmation";
 import { Icon } from "./icons";
@@ -11,14 +13,27 @@ export type ReviewDraft = {
   rating: number | null;
   body: string;
   spoiler: boolean;
+  mentions: Mention[];
 };
-const emptyDraft: ReviewDraft = { rating: null, body: "", spoiler: false };
+const emptyDraft: ReviewDraft = {
+  rating: null,
+  body: "",
+  spoiler: false,
+  mentions: [],
+};
 // The review editor's starting draft for a saved review.
 export const reviewDraft = ({
   rating,
   body,
   spoiler,
-}: ViewerReview): ReviewDraft => ({ rating, body: body ?? "", spoiler });
+  mentions,
+}: ViewerReview): ReviewDraft => ({
+  rating,
+  body: body ?? "",
+  spoiler,
+  // Older payloads have none.
+  mentions: mentions ?? [],
+});
 const stars = [1, 2, 3, 4, 5];
 const starLabel = (rating: number) =>
   `${rating} star${rating === 1 ? "" : "s"}`;
@@ -105,6 +120,7 @@ export function useReviewEditor({
         rating: draft.rating,
         body: draft.body,
         spoiler: draft.spoiler,
+        mentions: sentMentions(draft.mentions),
       });
       await refresh();
       close();
@@ -196,15 +212,16 @@ export function useReviewEditor({
           <label htmlFor={ids.body}>
             Your review <span className="muted">(optional)</span>
           </label>
-          <textarea
+          <MentionField
             id={ids.body}
+            conversation={null}
             rows={4}
             maxLength={2000}
             readOnly={busy}
             disabled={!interactive}
-            value={draft.body}
+            value={draft}
             placeholder="What did you think?"
-            onChange={(event) => change({ body: event.target.value })}
+            onChange={change}
           />
           <div className="composer-footer">
             <label className="checkbox">

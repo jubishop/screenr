@@ -1,0 +1,33 @@
+{
+  "description": "A reply on Ben's entry suggests only Alice's friends who can read it.",
+  "viewer": "alice",
+  "request": {
+    "method": "GET",
+    "action": "mention-suggestions",
+    "path": "/api/screenr/mention-suggestions?conversation=0601645c-005d-450f-8b22-ae05a508119d&q=",
+    "query": {
+      "conversation": "0601645c-005d-450f-8b22-ae05a508119d",
+      "q": ""
+    }
+  },
+  "response": {
+    "status": 200,
+    "etag": "W/\"kuRgf8-sGWY760wlWL-X4_8SfKyBepPRQSzwnAURyUo\"",
+    "body": {
+      "suggestions": [
+        {
+          "user_id": "user-ben",
+          "username": "ben",
+          "display_name": "Ben Ortiz",
+          "photo": "8fc275dfeaca5cf8"
+        },
+        {
+          "user_id": "user-cam",
+          "username": "cam",
+          "display_name": "Cam Rivera",
+          "photo": null
+        }
+      ]
+    }
+  }
+}

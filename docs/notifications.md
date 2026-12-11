@@ -299,6 +299,54 @@ combining, visibility, and the lifecycle, `tests/app/push-delivery.test.ts`
 and `tests/app/notification-email.test.ts` the push and email, and
 `tests/browser/notifications.spec.ts` the web toggle.
 
+### Mentions
+
+[Issue #666](https://github.com/jubishop/screenr/issues/666) notifies a
+friend mentioned with `@`, under the
+[mentions decision](product-brief.md#mentions--2026-11-12); see
+[mentions](title-feed.md#mentions) for the composers and the text.
+Migration `049-mentions.sql` adds the `mention` kind and the `push_mention`
+setting, and `notifyMentions` in `src/server/mentions.ts` creates the
+notifications in the write's transaction.
+
+- **Trigger:** saving a reply, title comment, post, or review notifies each
+  friend it mentions, other than its writer, so a self-mention notifies no
+  one. A reply's notification names it in `comment_id` and an entry's in
+  `entry_id`, with `email_pending` from the recipient's activity email
+  setting.
+- **One notification:** a reply's comment or reply notification covers the
+  people it already notifies, the entry's owner and the person it answers,
+  so a mention sends them nothing more. An entry notifies each friend at
+  most once: a review edit notifies only the friends it newly mentions, and
+  mentioning someone again brings back their earlier notification without a
+  new push. A friend who follows the writer's
+  [activity](#friend-activity) and is mentioned in their new entry gets only
+  the mention notification.
+- **Visibility:** `visible_notification` shows one under its reply's or
+  entry's own rules, while the item still mentions the recipient and they
+  haven't reported it. Removing the item, an edit or withdrawal that drops
+  the mention, a block, or lost access hides it, and each queues a
+  [badge-only update](#badge-only-updates) for the counts it lowers.
+- **Wording:** the bell and activity email say where the friend mentioned
+  the member: "Maya Chen mentioned you in a reply about Harbor Lights.",
+  "… in a comment about Harbor Lights.", "… in a review of Harbor Lights.",
+  or "… in a post.". Selecting one opens the reply or entry, as a comment
+  notification does.
+- **Push:** the `mention` push setting, called Mentions in the app and on by
+  default, decides between an alert and a badge-only update. The alert goes
+  at once, has no category, and threads by its entry. The extension's
+  [single notification read](data-and-access.md#single-notification-read)
+  adds `activity`, such as "mentioned you in a reply about Harbor Lights",
+  and the excerpt of the mentioning text.
+- **Older iPhone builds:** builds that predate the kind decode it as
+  `unknown` and show its `message` in the bell and as the push body, so the
+  minimum build stays as it is.
+
+`tests/app/mentions.test.ts` covers the trigger, deduplication, and
+visibility, `tests/app/push-delivery.test.ts` and
+`tests/app/notification-email.test.ts` the push and email, and
+`tests/browser/mentions.spec.ts` the bell.
+
 ### Bounded reads
 
 Each screen read counts the member's unread notifications, and the open panel
@@ -360,8 +408,8 @@ The current worker and Resend configuration need no new service or credentials.
 ### Push notifications
 
 The server stores each member's iPhone push devices and per-kind push
-settings for friend requests, acceptances, comments, replies, and friend
-activity. Every kind is on by default, and the settings are separate from activity email. The
+settings for friend requests, acceptances, comments, replies, friend
+activity, and mentions. Every kind is on by default, and the settings are separate from activity email. The
 account screen payload includes them, and the `push-settings` action saves
 them; see
 [push devices and settings](data-and-access.md#push-devices-and-settings).
@@ -450,7 +498,7 @@ build the visible alert
   | --- | --- | --- |
   | `friend_request` | `FRIEND_REQUEST` | Accept and Decline |
   | `comment`, `reply` | `COMMENT` | Reply, with a text field |
-  | `friend_accepted`, `friend_activity` | none | none |
+  | `friend_accepted`, `friend_activity`, `mention` | none | none |
 
   The actions run in the background without opening the app, after the
   member unlocks the phone. Accept and Decline send
@@ -463,10 +511,10 @@ build the visible alert
   each count these change. See
   [iPhone push notifications](../ios/README.md#push-notifications).
 
-- **Thread:** comments, replies, and friend activity use their entry's ID
-  as the `thread-id`, the `thread` of the single-notification read, so the
-  phone groups them by conversation. Friendship notifications have no
-  `thread-id`.
+- **Thread:** comments, replies, friend activity, and mentions use their
+  entry's ID as the `thread-id`, the `thread` of the single-notification
+  read, so the phone groups them by conversation. Friendship notifications
+  have no `thread-id`.
 - **Headers:** `apns-push-type: alert`, `apns-priority: 10`, the device's
   bundle ID as `apns-topic`, and an `apns-expiration` 24 hours after the job
   was queued. The notification ID is also the `apns-collapse-id`, so a
@@ -488,6 +536,7 @@ their name, and a body that leads with the action and ends with the excerpt.
 | `friend_accepted` | "Became your friend." |
 | `friend_activity` | "Finished and reviewed Harbor Lights." |
 | `friend_activity`, a title comment or post | "Commented on Harbor Lights: A gorgeous score." |
+| `mention` | "Mentioned you in a reply about Harbor Lights: Maya, you'd love this." |
 
 A post without a title drops "about …". The alert keeps the payload's
 generic "New activity on Screenr" when the payload has no notification ID,
@@ -529,8 +578,11 @@ alike:
   removal skips the bell's visibility check, so a member whose notification
   a block or lost access had already hidden gets an update with an
   unchanged count. Removing a discussion post or a standalone top-level
-  comment keeps its replies and their notifications, so it sends nothing,
-  and neither does removing a reply again.
+  comment keeps its replies and their notifications, so it sends an update
+  only to those its [mentions](#mentions) notified, and removing a reply
+  again sends nothing.
+- `review` and `remove-review` queue an update for each member whose unread
+  mention notification an edit or the withdrawal hides.
 - `delete-account` erases the member's notifications to others and the
   replies on their entries with their notifications
   ([account deletion](data-and-access.md#account-deletion)). It queues an
