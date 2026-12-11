@@ -49,8 +49,8 @@ const catalog = createServer((request, response) => {
       ...(findResults[find[1]] as object),
     });
   const details = /^\/(movie|tv)\/(\d+)$/.exec(url.pathname);
-  // A movie's details carry its release dates, which TMDB sends as an empty
-  // list when the movie has none.
+  // A movie's details carry its release dates, and a show's its content
+  // ratings, which TMDB sends as an empty list when the title has none.
   if (details && detailsStatus === 200)
     return send(
       200,
@@ -60,7 +60,11 @@ const catalog = createServer((request, response) => {
             title: "Shared Movie",
             release_dates: { results: [] },
           }
-        : { id: Number(details[2]), name: "Shared Show" },
+        : {
+            id: Number(details[2]),
+            name: "Shared Show",
+            content_ratings: { results: [] },
+          },
     );
   send(details ? detailsStatus : 404, {});
 });

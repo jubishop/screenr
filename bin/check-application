@@ -94,7 +94,8 @@ def main():
         for path in sorted((ROOT / "bin").iterdir()):
             if path.is_file() and FISH_SHEBANG.match(path.read_bytes()):
                 run("fish", "--no-config", "--no-execute", str(path))
-        run(sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py", "-v")
+        # bin/_python_tests.py runs them in parallel processes.
+        run(sys.executable, "-B", str(ROOT / "bin/_python_tests.py"))
         for script in ("format:check", "typecheck"):
             run("npm", "run", script)
     if args.part in (None, "app"):

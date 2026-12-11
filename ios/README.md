@@ -1908,8 +1908,11 @@ replacement sheets are system lists, so their audit is
 their controls instead.
 `screen/title/full-top-ten` shows Winter Garden while Alice's top 10 is full,
 `screen/title/finished-review` shows Paper Lanterns, which Alice finished,
-reviewed, and ranks #2, and `screen/title/in-theaters` shows The Quiet Orchard
-in theaters with its digital date ahead and a TMDB user score of 73%.
+reviewed, and ranks #2, `screen/title/in-theaters` shows The Quiet Orchard
+in theaters with its digital date ahead and a TMDB user score of 73%, and
+`screen/title/movie` and `screen/title/tv` end the kind-and-year line with
+their [US content ratings](../docs/title-catalog.md#content-rating-implementation),
+PG-13 and TV-MA.
 
 ## Friends and profiles
 

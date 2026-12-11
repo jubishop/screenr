@@ -1,12 +1,13 @@
 import ScreenrKit
 import SwiftUI
 
-// The top of a title page: the poster, kind and year, name, and synopsis;
-// the viewer's Recommend, top 10, status, and review; and which friends
-// recommend or want to watch it.
+// The top of a title page: the poster, kind and year with the US content
+// rating, name, and synopsis; the viewer's Recommend, top 10, status, and
+// review; and which friends recommend or want to watch it.
 struct TitleHeaderView: View {
   let friends: FriendActivity
   let header: TitleHeader
+  let contentRating: String?
   let model: TitlePageModel
   // Shows a friend's entry in the feed below.
   let showEntry: (FriendAction) -> Void
@@ -22,9 +23,7 @@ struct TitleHeaderView: View {
       layout {
         PosterImage(path: header.title.posterPath, name: header.title.name, width: 110)
         VStack(alignment: .leading, spacing: 4) {
-          Text(header.details)
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.muted)
+          DetailsLine(details: header.details, rating: contentRating)
           Text(header.title.name)
             .font(.title2.bold())
         }
@@ -33,6 +32,30 @@ struct TitleHeaderView: View {
       TitleActions(header: header, model: model)
       FriendLineView(friends: friends, show: showEntry)
     }
+  }
+}
+
+// The kind and year, then the US content rating, if any, in a thin outline of
+// the line's own color and size, as on the web: "Movie · 2024 · PG-13". The
+// rating moves beneath when the line is too narrow for it.
+private struct DetailsLine: View {
+  let details: String
+  let rating: String?
+  @ScaledMetric(relativeTo: .subheadline) private var inset = 4.0
+
+  var body: some View {
+    FlowLayout(spacing: 4, lineSpacing: 2) {
+      Text(rating == nil ? details : "\(details) ·")
+      if let rating {
+        Text(rating)
+          .padding(.horizontal, inset)
+          .overlay {
+            RoundedRectangle(cornerRadius: 4).strokeBorder(lineWidth: 1)
+          }
+      }
+    }
+    .font(.subheadline.weight(.semibold))
+    .foregroundStyle(.muted)
   }
 }
 
