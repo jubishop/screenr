@@ -654,6 +654,15 @@ const screens: Record<
       screen("alice", "/titles/tv/202", "A show Alice stopped watching."),
       (world) => updateWatchStatus(world.users.alice, "tv:202", "stopped"),
     ),
+    "not-interested": changed(
+      screen(
+        "alice",
+        "/titles/movie/105",
+        "A movie Alice marked Not interested, which her friends' entries about it also show as her status.",
+      ),
+      (world) =>
+        updateWatchStatus(world.users.alice, "movie:105", "not_interested"),
+    ),
     "linked-reply": screen(
       "hana",
       (world) =>
@@ -1213,6 +1222,12 @@ const actions: Record<Exclude<ActionName, "screen">, Record<string, Case>> = {
       "alice",
       { title: "tv:202", status: null },
       "Clearing the status returns no entry.",
+    ),
+    "not-interested": write(
+      "watch-status",
+      "alice",
+      { title: "movie:105", status: "not_interested" },
+      "Choosing the private Not interested returns no entry.",
     ),
   },
   "finished-date": {

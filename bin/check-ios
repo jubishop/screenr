@@ -171,11 +171,12 @@ SLOTS = 3
 # The most clones of its Simulator a check runs its Simulator tests on at once,
 # one per check slot it holds. xcodebuild gives each clone whole test classes.
 WORKERS = 3
-# The most a check sends to the second Mac. Its lane shares that Mac with
-# PodHaven's, and three clones measured fine there only with Screenr's lane
-# alone, on 2026-12-03 (#716). Clones beside a PodHaven run need measuring
-# first, as jubishop/home-infra#226 says, so the lane sends 1 until #723 does.
-SECOND_MAC_WORKERS = 1
+# The most a check sends to the second Mac, whose lane shares that Mac with
+# PodHaven's. Three clones passed there beside a PodHaven bin/test-all on
+# 2026-12-10, with load averages up to 709 and every camera sample of the Mac's
+# Scrypted ok (#723), as they had with Screenr's lane alone (#716). Measure
+# again before raising it past three.
+SECOND_MAC_WORKERS = 3
 SLOT_DIRECTORY = Path(os.environ.get("SCREENR_CHECK_IOS_SLOT_DIR", "/tmp"))
 # A second check in the same checkout would replace the first's ios/build/check
 # and build output while the first still used them, so it waits for this lock,

@@ -2,11 +2,11 @@ import Foundation
 import XCTest
 
 // Title pages against the fixture API: the watch status and finished date,
-// the status button's chevron, Recommend with the friend line, adding to a
-// full top 10, the review, the trailer, and every title fixture. Writes are
-// checked in the fixture API's request log, which records each write's body,
-// and trailer loads, which the fixture API records as `WEB <url>` and never
-// loads.
+// the private Not interested, the status button's chevron, Recommend with
+// the friend line, adding to a full top 10, the review, the trailer, and
+// every title fixture. Writes are checked in the fixture API's request log,
+// which records each write's body, and trailer loads, which the fixture API
+// records as `WEB <url>` and never loads.
 final class TitleTests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
@@ -54,6 +54,53 @@ final class TitleTests: XCTestCase {
     app.buttons["status-watching"].tap()
     wait(
       for: [log.wrote("watch-status", #"{"status":"watching","title":"movie:102"}"#)],
+      timeout: 10
+    )
+
+    // Not interested withdraws the Recommend too, and reports no surface.
+    status.tap()
+    app.buttons["status-not_interested"].tap()
+    XCTAssertTrue(
+      app.staticTexts[
+        "Switch to Not interested? This removes your recommendation, and Paper Lanterns leaves your top 10 at #2."
+      ]
+      .waitForExistence(timeout: 5)
+    )
+    app.buttons["Switch to Not interested"].tap()
+    wait(
+      for: [log.wrote("watch-status", #"{"status":"not_interested","title":"movie:102"}"#)],
+      timeout: 10
+    )
+  }
+
+  // The status button shows Not interested as the current status, whose
+  // choices offer no Last finished date, and Clear status ends it.
+  @MainActor
+  func testShowsAndClearsNotInterested() throws {
+    let log = RequestLog.temporary()
+    let app = XCUIApplication()
+    // Alice marked Winter Garden Not interested.
+    app.launch(
+      with: FixtureLaunch(
+        overrides: ["screen/title/not-interested"],
+        link: "screenr-dev://titles/movie/105",
+        requestLog: log.file
+      )
+    )
+    let status = app.buttons["watch-status"]
+    XCTAssertTrue(status.waitForExistence(timeout: 10))
+    XCTAssertEqual(status.label, "Not interested")
+    XCTAssertTrue(status.images["checkmark"].exists)
+
+    status.tap()
+    let notInterested = app.buttons["status-not_interested"]
+    XCTAssertTrue(notInterested.waitForExistence(timeout: 5))
+    XCTAssertTrue(notInterested.images["checkmark"].exists)
+    XCTAssertFalse(app.descendants(matching: .any)["Last finished"].firstMatch.exists)
+    try app.performSettingsAudit()
+    app.buttons["Clear status"].tap()
+    wait(
+      for: [log.wrote("watch-status", #"{"status":null,"title":"movie:105"}"#)],
       timeout: 10
     )
   }
@@ -384,8 +431,8 @@ final class TitleTests: XCTestCase {
       [
         "demo", "earlier", "finished-review", "full-top-ten", "in-theaters", "linked-reply",
         "movie",
-        "not-found", "premiere", "stale-availability", "stopped", "theatrical-release", "tv",
-        "unknown-availability",
+        "not-found", "not-interested", "premiere", "stale-availability", "stopped",
+        "theatrical-release", "tv", "unknown-availability",
       ]
     )
     // The status and score sit atop Where to watch, apart from its services.

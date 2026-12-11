@@ -25,6 +25,7 @@ const { notifications } = await import("../../src/server/notifications");
 const { saveActivityNotifications } =
   await import("../../src/server/friend-activity");
 const { GET } = await import("../../src/app/api/screenr/[action]/route");
+const { notInterestedBuild } = await import("../../src/server/api-route");
 
 // The private Not interested status
 // (docs/product-brief.md#not-interested--2026-12-07).
@@ -365,7 +366,7 @@ test("Not interested keeps a title out of the owner's suggestions and Friends re
   assert.ok(screen.suggestions.some((title) => title.id === "movie:1"));
 });
 
-test("installed iPhone builds read Not interested as no status, and their suggestions still leave it out", async () => {
+test("iPhone builds before the first that shows Not interested read it as no status, and every client's suggestions leave it out", async () => {
   const { alice, ben } = await setup();
   await titles();
   await friend(alice, ben);
@@ -374,10 +375,12 @@ test("installed iPhone builds read Not interested as no status, and their sugges
   await updateWatchStatus(alice, "movie:2", "not_interested");
   await updateWatchStatus(alice, "movie:3", "not_interested");
   const web = { Cookie: await cookieFor(alice) };
-  const app = {
-    Authorization: `Bearer ${await bearerFor(alice)}`,
-    "Screenr-Client": "ios/1.0.1/7",
-  };
+  const bearer = `Bearer ${await bearerFor(alice)}`;
+  const build = (number: number) => ({
+    Authorization: bearer,
+    "Screenr-Client": `ios/1.0.1/${number}`,
+  });
+  const app = build(notInterestedBuild - 1);
   const read = async (headers: Record<string, string>, path: string) => {
     const response = await GET(
       new Request(
@@ -391,6 +394,8 @@ test("installed iPhone builds read Not interested as no status, and their sugges
   };
   for (const [headers, status] of [
     [web, "not_interested"],
+    [build(notInterestedBuild), "not_interested"],
+    [build(notInterestedBuild + 1), "not_interested"],
     [app, null],
   ] as const) {
     const title = await read(headers, "/titles/movie/2");

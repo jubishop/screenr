@@ -2,10 +2,11 @@ import ScreenrKit
 import SwiftUI
 
 // The status button's choices: Want to watch, Watching, Caught up for TV,
-// Finished, and Stopped watching, with the current one checked, and Clear
-// status. Choosing one closes the sheet and saves it; Finished records today.
-// While a progress status or a stored date exists, Last finished changes or
-// clears the date. Switching a top 10 title to Want to watch asks here first.
+// Finished, Stopped watching, and Not interested, with the current one
+// checked, and Clear status. Choosing one closes the sheet and saves it;
+// Finished records today. While a progress status or a stored date exists,
+// Last finished changes or clears the date. Switching a top 10 title to Want
+// to watch or Not interested asks here first.
 struct WatchStatusSheet: View {
   let header: TitleHeader
   let model: TitlePageModel
@@ -33,7 +34,7 @@ struct WatchStatusSheet: View {
             choice("Clear status", chosen: false) { choose(nil) }
           }
         }
-        if let leaving = model.leaving, case .switchToWantToWatch = leaving {
+        if let leaving = model.leaving, leaving.switchesStatus {
           Section {
             Text(leaving.message)
             Button(role: .destructive) {
