@@ -41,6 +41,9 @@ public enum SavedServicesOwner: Hashable, Sendable {
 public enum ViewingLine: Hashable, Sendable {
   // "On Netflix, Hulu" or "Free on Tubi TV", marking the saved services.
   case offers(WatchSectionKey, [ListedService])
+  // "Coming to HBO Max": the services an upcoming show is coming to, marking
+  // the saved services.
+  case coming([ListedService])
   // "Viewing options unknown."
   case unknown
   // "Included in your saved services", or "Included in either person’s saved
@@ -69,11 +72,17 @@ extension ViewingLine {
     key == .free ? "Free on " : "On "
   }
 
-  // The line as the web words it. Views mark saved services in an offer.
+  // The words before the services an upcoming show is coming to.
+  public static let comingPrefix = "Coming to "
+
+  // The line as the web words it. Views mark saved services in an offer or
+  // the Coming line.
   public var text: String {
     switch self {
     case .offers(let key, let services):
       Self.prefix(of: key) + services.map(\.name).joined(separator: ", ")
+    case .coming(let services):
+      Self.comingPrefix + services.map(\.name).joined(separator: ", ")
     case .unknown: "Viewing options unknown."
     case .includesSavedServices(.viewer): "Included in your saved services"
     case .includesSavedServices(.eitherPerson): "Included in either person’s saved services"
@@ -84,24 +93,27 @@ extension ViewingLine {
 }
 
 extension TitleViewing {
-  // The summary a title list shows under each title, marking
-  // `matchingServices`, the saved services that the server found offer it,
-  // which `owner` saved.
+  // The summary a title list shows under each title: its offers, then the
+  // `comingServices` an upcoming show is coming to, marking
+  // `matchingServices`, the saved services that the server found offer it or
+  // that it is coming to, which `owner` saved.
   public func lines(
     matchingServices: [String],
+    comingServices: [ComingService] = [],
     savedBy owner: SavedServicesOwner = .viewer
   ) -> [ViewingLine] {
     guard status != .unavailable else { return [.unknown] }
+    let listed = { (id: String, name: String) in
+      ListedService(name: name, saved: matchingServices.contains(id))
+    }
     var lines = sections.map { section in
-      ViewingLine.offers(
-        section.key,
-        section.services.map {
-          ListedService(name: $0.name, saved: matchingServices.contains($0.id))
-        }
-      )
+      ViewingLine.offers(section.key, section.services.map { listed($0.id, $0.name) })
+    }
+    if !comingServices.isEmpty {
+      lines.append(.coming(comingServices.map { listed($0.id, $0.name) }))
     }
     if !matchingServices.isEmpty { lines.append(.includesSavedServices(owner)) }
-    if sections.isEmpty { lines.append(.noOptions) }
+    if sections.isEmpty && comingServices.isEmpty { lines.append(.noOptions) }
     if status == .stale { lines.append(.stale) }
     return lines
   }

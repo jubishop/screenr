@@ -14,7 +14,13 @@ import {
 } from "./catalog";
 import { db, settleAll } from "./db";
 import { savedServices } from "./streaming-services";
-import { sectionCategories } from "./watch-sources";
+import { comingSince, releaseCalendar } from "./title-release";
+import {
+  networkServices,
+  sectionCategories,
+  serviceNetworks,
+  serviceProviders,
+} from "./watch-sources";
 
 // A title list stops starting provider requests this long after it begins.
 const listRefreshMs = 3000;
@@ -27,61 +33,82 @@ export const findListLimit = 50;
 // The viewer's access to a title, which every title list with viewing
 // options sends (docs/title-availability.md#viewing-access): `available`
 // when its US options list a subscription from one of `serviceIds`, the
-// viewer's saved services, or any free or ad-supported option; `unmatched`
-// when they list neither; and `unknown` when they could not be loaded.
-// Clients show it and never decide it. myServicesFilter applies the same
-// rule to stored options before a list is capped, and both read the
-// provider categories behind each viewing section.
+// viewer's saved services, or any free or ad-supported option, or when it is
+// coming to one of them; `unmatched` when none holds; and `unknown` when its
+// options could not be loaded. Clients show it and never decide it.
+// myServicesFilter applies the same rule to stored rows before a list is
+// capped, and both read the provider categories behind each viewing section.
 function viewingAccess(
-  viewing: TitleViewing,
+  title: ViewingTitle,
   serviceIds: string[],
 ): ViewingAccess {
-  if (viewing.status === "unavailable") return "unknown";
-  return matchingServices(viewing, serviceIds).length ||
-    viewing.sections.some(
+  if (title.viewing.status === "unavailable") return "unknown";
+  return matchingServices(title, serviceIds).length ||
+    title.viewing.sections.some(
       (section) => section.key === "free" && section.services.length,
     )
     ? "available"
     : "unmatched";
 }
 
-// Only the given services that offer the title by subscription, so a list
-// that combines several people's services reveals none of their full lists.
-function matchingServices(viewing: TitleViewing, serviceIds: string[]) {
-  return (
+// Only the given services that offer the title by subscription, then those it
+// is coming to, so a list that combines several people's services reveals
+// none of their full lists.
+function matchingServices(title: ViewingTitle, serviceIds: string[]) {
+  return [
+    ...(title.viewing.sections.find((section) => section.key === "subs")
+      ?.services ?? []),
+    ...title.comingServices,
+  ]
+    .filter((service) => serviceIds.includes(service.id))
+    .map((service) => service.id);
+}
+
+// The services a show is coming to: its premiere network's, while the
+// premiere is ahead or recent (title-release.ts comingNetwork), unless TMDB
+// already lists it under Subs. A title whose options could not be loaded has
+// none, so its access stays unknown.
+function comingServices(viewing: TitleViewing, network: number | null) {
+  if (viewing.status === "unavailable") return [];
+  const listed = new Set(
     viewing.sections
       .find((section) => section.key === "subs")
-      ?.services.filter((service) => serviceIds.includes(service.id))
-      .map((service) => service.id) ?? []
+      ?.services.map((service) => service.id),
   );
+  return networkServices(network).filter((service) => !listed.has(service.id));
 }
 
 // Adds each title's access for `serviceIds`, and the services among them that
-// offer it, which clients mark.
+// offer it or that it is coming to, which clients mark.
 export function withAccess<T extends Title>(
   titles: ViewingTitle<T>[],
   serviceIds: string[],
 ): AccessTitle<T>[] {
   return titles.map((title) => ({
     ...title,
-    access: viewingAccess(title.viewing, serviceIds),
-    matchingServiceIds: matchingServices(title.viewing, serviceIds),
+    access: viewingAccess(title, serviceIds),
+    matchingServiceIds: matchingServices(title, serviceIds),
   }));
 }
 
-// The My services condition of a title list query, for the title whose ID
-// is `title`: true without `services`, or, given the TMDB providers of the
-// viewer's saved services, which it adds to `params`, false when the title's
-// stored viewing options, current or stale, would make its access
-// `unmatched`. A title whose options are unknown stays in: the list's refresh
-// may confirm them, and clients leave it out until then.
+// The My services condition of a title list query, for `title`, the alias of
+// the title table: true without `serviceIds`, or, given the viewer's saved
+// services, whose TMDB providers and networks it adds to `params`, false when
+// the title's stored viewing options, current or stale, and its stored
+// release would make its access `unmatched`. A title whose options are
+// unknown stays in: the list's refresh may confirm them, and clients leave
+// it out until then. A show coming to a saved service stays in whatever its
+// options list, as withAccess finds it available.
 export function myServicesFilter(
   title: string,
-  services: number[] | null,
+  serviceIds: string[] | null,
   params: unknown[],
 ) {
-  if (!services) return "TRUE";
-  const providers = `$${params.push(services)}::bigint[]`;
+  if (!serviceIds) return "TRUE";
+  const providers = `$${params.push(serviceProviders(serviceIds))}::bigint[]`;
+  const networks = `$${params.push(serviceNetworks(serviceIds).map(String))}::text[]`;
+  const since = `$${params.push(comingSince(releaseCalendar.today()))}::text`;
+  const premiere = `${title}.release->>'premiere'`;
   const listed = (category: WatchCategory) =>
     `coalesce(a.availability->'providers'->'${category}','[]')`;
   // A subscription from one of the services, or any free option.
@@ -94,13 +121,16 @@ export function myServicesFilter(
     ...sectionCategories.subs.map(subscribed),
     ...sectionCategories.free.map(free),
   ].join("\n        OR ");
-  return `NOT EXISTS (
-    SELECT 1 FROM title_availability a WHERE a.title_id=${title} AND a.country='US'
-      AND a.fetched_at IS NOT NULL AND NOT (${offers}))`;
+  // Stored premieres are calendar dates, YYYY-MM-DD, so they compare as text.
+  return `((${title}.kind='tv' AND ${title}.release->>'network_id'=ANY(${networks})
+      AND ${premiere} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' AND ${premiere}>=${since})
+    OR NOT EXISTS (
+    SELECT 1 FROM title_availability a WHERE a.title_id=${title}.id AND a.country='US'
+      AND a.fetched_at IS NOT NULL AND NOT (${offers})))`;
 }
 
-// Adds each title's viewing options, release status, and TMDB user score, as
-// every title list shows them.
+// Adds each title's viewing options, release status, TMDB user score, and
+// the services it is coming to, as every title list shows them.
 export async function withViewingOptions<T extends Title>(
   titles: T[],
   refreshDeadline = Infinity,
@@ -118,10 +148,14 @@ export async function withViewingOptions<T extends Title>(
   ]);
   return titles.map((title, index) => {
     const { status, checked_at, sections } = availability[index];
+    const { release, tmdb_score, comingNetwork } = statuses[index];
+    const viewing = { status, checked_at, sections };
     return {
       ...title,
-      viewing: { status, checked_at, sections },
-      ...statuses[index],
+      viewing,
+      release,
+      tmdb_score,
+      comingServices: comingServices(viewing, comingNetwork),
     };
   });
 }
@@ -139,7 +173,10 @@ export async function inTheaters<T extends Title>(
     Date.now() + listRefreshMs,
   );
   return movies
-    .map((title, index) => ({ ...title, ...statuses[index] }))
+    .map((title, index) => {
+      const { release, tmdb_score } = statuses[index];
+      return { ...title, release, tmdb_score };
+    })
     .filter(
       ({ release }) => release.in_theaters || release.status === "unavailable",
     );

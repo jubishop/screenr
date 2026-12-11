@@ -70,9 +70,9 @@ owner              the profile owner: user_id, username, display_name, photo
 viewerHasServices  whether the viewer has saved any streaming services
 hasWantToWatch     whether the owner has any current Want to watch titles
 titles             every one, newest first; each title's fields, viewing,
-                   access ("available", "unmatched", or "unknown"), and
+                   access ("available", "unmatched", or "unknown"),
                    matchingServiceIds, the viewer's saved services that
-                   carry it
+                   carry it, and comingServices, as viewing access says
 ```
 
 Titles have the same shape as Watch together's, so ScreenrKit decodes them as
@@ -206,7 +206,8 @@ titles          movies newest first; each title's fields, tmdb_score, and
 
 Watch together's In theaters payload has `kind`, `mode`, `participants`, and
 `titles` in the same shape, newest shared first. Neither has
-`viewerHasServices`, `viewing`, `access`, or `matchingServiceIds`.
+`viewerHasServices`, `viewing`, `access`, `matchingServiceIds`, or
+`comingServices`.
 
 `InTheatersList`, in the same file, renders both pages' lists with the shared
 title card, which shows each movie's release status, such as "In theaters ·

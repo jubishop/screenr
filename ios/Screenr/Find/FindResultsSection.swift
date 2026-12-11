@@ -16,7 +16,8 @@ struct FindResultsSection: View {
             viewing: result.viewing,
             release: result.release,
             score: result.tmdbScore,
-            matchingServiceIds: result.matchingServiceIds
+            matchingServiceIds: result.matchingServiceIds,
+            comingServices: result.comingServices
           )
         }
       }

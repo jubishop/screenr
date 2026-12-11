@@ -45,6 +45,7 @@ struct TitleListingTests {
     )
     #expect(older.access == .unknown)
     #expect(older.matchingServiceIds.isEmpty)
+    #expect(older.comingServices.isEmpty)
   }
 
   @Test func summarizesWhereATitleStreams() throws {

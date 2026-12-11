@@ -76,7 +76,8 @@ private struct TitlesSection: View {
             viewing: title.viewing,
             release: title.release,
             score: title.tmdbScore,
-            matchingServiceIds: title.matchingServiceIds
+            matchingServiceIds: title.matchingServiceIds,
+            comingServices: title.comingServices
           )
         }
       }

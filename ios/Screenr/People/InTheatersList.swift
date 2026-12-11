@@ -69,7 +69,8 @@ private struct MoviesSection: View {
             viewing: nil,
             release: title.release,
             score: title.tmdbScore,
-            matchingServiceIds: []
+            matchingServiceIds: [],
+            comingServices: []
           )
         }
       }

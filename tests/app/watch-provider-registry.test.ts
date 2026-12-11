@@ -40,3 +40,24 @@ test("the reviewed registry covers the full US movie/TV snapshot with exactly on
     }
   }
 });
+
+// docs/title-availability.md#network-map
+test("each mapped premiere network belongs to exactly one service", () => {
+  const networks = registry.flatMap((service) =>
+    (service.networks ?? []).map((network) => ({ ...network, service })),
+  );
+  assert.ok(networks.length);
+  assert.equal(
+    new Set(networks.map((network) => network.id)).size,
+    networks.length,
+  );
+  for (const { id, name, service } of networks) {
+    assert.ok(Number.isSafeInteger(id) && id > 0, `${service.key} ${id}`);
+    assert.ok(name.trim(), `${service.key} ${id}`);
+  }
+  // The decision's example.
+  assert.equal(
+    networks.find((network) => network.name === "HBO")?.service.key,
+    "hbo-max",
+  );
+});

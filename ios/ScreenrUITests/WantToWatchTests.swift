@@ -165,6 +165,22 @@ final class WantToWatchTests: XCTestCase {
     wait(for: [log.read("/titles/movie/103")], timeout: 10)
   }
 
+  // A show whose premiere is ahead says which saved service it is coming to,
+  // in place of saying no options are listed.
+  @MainActor
+  func testMarksAShowComingToASavedService() throws {
+    let app = XCUIApplication()
+    app.launch(with: FixtureLaunch(link: "screenr-dev://people/cam/want-to-watch"))
+    let winter = app.buttons(starting: "The Long Winter")
+    XCTAssertTrue(winter.waitForExistence(timeout: 10))
+    XCTAssertTrue(app.staticTexts["2 titles to watch now"].exists)
+    XCTAssertTrue(winter.label.contains("Premieres Nov 4 on Hulu"), winter.label)
+    XCTAssertTrue(winter.label.contains("Coming to Hulu"), winter.label)
+    XCTAssertTrue(winter.label.contains("Included in your saved services"), winter.label)
+    XCTAssertFalse(winter.label.contains("No subscription"), winter.label)
+    try app.performShellAudit()
+  }
+
   // Someone who is not a friend has no link to their page.
   @MainActor
   func testLeavesTheLinkOffProfilesThatHideActivity() throws {
@@ -220,11 +236,12 @@ final class WantToWatchTests: XCTestCase {
     XCTAssertEqual(
       names,
       [
-        "empty", "friend", "not-friends", "nothing-to-watch", "own", "theaters-empty",
+        "coming", "empty", "friend", "not-friends", "nothing-to-watch", "own", "theaters-empty",
         "theaters-friend", "theaters-nothing", "theaters-own",
       ]
     )
     let expected = [
+      "coming": "Ready to watch",
       "empty": "No Want to watch titles yet.",
       "friend": "Ready to watch",
       "not-friends": "Want to watch not found.",

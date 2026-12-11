@@ -95,6 +95,14 @@ public struct WatchSection: Codable, Hashable, Sendable {
   public let services: [WatchService]
 }
 
+// A service an upcoming show is coming to before TMDB lists it there: the one
+// its premiere network belongs to, such as HBO Max for HBO. Every viewer gets
+// it; `matchingServiceIds` names it when a saved service.
+public struct ComingService: Codable, Hashable, Sendable, Identifiable {
+  public let id: String
+  public let name: String
+}
+
 // Where a title streams in the US, on its title page.
 public struct WatchAvailability: Codable, Hashable, Sendable {
   public let status: AvailabilityStatus
@@ -175,6 +183,7 @@ public struct ViewingTitle: Decodable, Hashable, Sendable, Identifiable {
   public let viewing: TitleViewing
   public let access: ViewingAccess
   public let matchingServiceIds: [String]
+  public let comingServices: [ComingService]
   public let release: TitleRelease?
   public let tmdbScore: TMDBScore?
 
@@ -184,6 +193,7 @@ public struct ViewingTitle: Decodable, Hashable, Sendable, Identifiable {
     case viewing
     case access
     case matchingServiceIds
+    case comingServices
     case release
     case tmdbScore
   }
@@ -195,6 +205,8 @@ public struct ViewingTitle: Decodable, Hashable, Sendable, Identifiable {
     access = try container.decodeIfPresent(ViewingAccess.self, forKey: .access) ?? .unknown
     matchingServiceIds =
       try container.decodeIfPresent([String].self, forKey: .matchingServiceIds) ?? []
+    comingServices =
+      try container.decodeIfPresent([ComingService].self, forKey: .comingServices) ?? []
     release = try container.decodeIfPresent(TitleRelease.self, forKey: .release)
     tmdbScore = try container.decodeIfPresent(TMDBScore.self, forKey: .tmdbScore)
   }
@@ -219,6 +231,7 @@ public struct TitleSuggestion: Decodable, Hashable, Sendable, Identifiable {
   public let viewing: TitleViewing
   public let access: ViewingAccess
   public let matchingServiceIds: [String]
+  public let comingServices: [ComingService]
   public let release: TitleRelease?
   public let tmdbScore: TMDBScore?
   public let recommendedBy: [Recommender]
@@ -235,6 +248,7 @@ public struct TitleSuggestion: Decodable, Hashable, Sendable, Identifiable {
     case viewing
     case access
     case matchingServiceIds
+    case comingServices
     case release
     case tmdbScore
     case recommendedBy
@@ -252,6 +266,8 @@ public struct TitleSuggestion: Decodable, Hashable, Sendable, Identifiable {
     access = try container.decodeIfPresent(ViewingAccess.self, forKey: .access) ?? .unknown
     matchingServiceIds =
       try container.decodeIfPresent([String].self, forKey: .matchingServiceIds) ?? []
+    comingServices =
+      try container.decodeIfPresent([ComingService].self, forKey: .comingServices) ?? []
     release = try container.decodeIfPresent(TitleRelease.self, forKey: .release)
     tmdbScore = try container.decodeIfPresent(TMDBScore.self, forKey: .tmdbScore)
     recommendedBy = try container.decode([Recommender].self, forKey: .recommendedBy)
@@ -269,6 +285,7 @@ public struct FriendsRecommendation: Decodable, Hashable, Sendable, Identifiable
   public let viewing: TitleViewing
   public let access: ViewingAccess
   public let matchingServiceIds: [String]
+  public let comingServices: [ComingService]
   public let release: TitleRelease?
   public let tmdbScore: TMDBScore?
   public let recommendedBy: [Recommender]
@@ -281,6 +298,7 @@ public struct FriendsRecommendation: Decodable, Hashable, Sendable, Identifiable
     case viewing
     case access
     case matchingServiceIds
+    case comingServices
     case release
     case tmdbScore
     case recommendedBy
@@ -295,6 +313,8 @@ public struct FriendsRecommendation: Decodable, Hashable, Sendable, Identifiable
     access = try container.decodeIfPresent(ViewingAccess.self, forKey: .access) ?? .unknown
     matchingServiceIds =
       try container.decodeIfPresent([String].self, forKey: .matchingServiceIds) ?? []
+    comingServices =
+      try container.decodeIfPresent([ComingService].self, forKey: .comingServices) ?? []
     release = try container.decodeIfPresent(TitleRelease.self, forKey: .release)
     tmdbScore = try container.decodeIfPresent(TMDBScore.self, forKey: .tmdbScore)
     recommendedBy = try container.decode([Recommender].self, forKey: .recommendedBy)
@@ -322,6 +342,7 @@ public struct SharedTitle: Decodable, Hashable, Sendable, Identifiable {
   public let tmdbScore: TMDBScore?
   public let access: ViewingAccess
   public let matchingServiceIds: [String]
+  public let comingServices: [ComingService]
 
   public var id: String { title.id }
 
@@ -331,6 +352,7 @@ public struct SharedTitle: Decodable, Hashable, Sendable, Identifiable {
     case tmdbScore
     case access
     case matchingServiceIds
+    case comingServices
   }
 
   public init(from decoder: any Decoder) throws {
@@ -341,6 +363,8 @@ public struct SharedTitle: Decodable, Hashable, Sendable, Identifiable {
     tmdbScore = try container.decodeIfPresent(TMDBScore.self, forKey: .tmdbScore)
     access = try container.decode(ViewingAccess.self, forKey: .access)
     matchingServiceIds = try container.decode([String].self, forKey: .matchingServiceIds)
+    comingServices =
+      try container.decodeIfPresent([ComingService].self, forKey: .comingServices) ?? []
   }
 }
 

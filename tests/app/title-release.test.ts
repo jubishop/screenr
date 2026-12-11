@@ -12,13 +12,13 @@ import {
   failureEvents,
 } from "./social-fixture";
 import { catalogClock } from "./catalog-clock";
-import type { TitleRelease } from "../../src/shared";
+import type { AccessTitle, TitleRelease } from "../../src/shared";
 const { loadScreen } = await import("../../src/server/screens");
 const { findTitles } = await import("../../src/server/title-viewing");
 const { updateTitleActivity } = await import("../../src/server/title-actions");
 const { addComment } = await import("../../src/server/comments");
 const { saveServices } = await import("../../src/server/streaming-services");
-const { releaseCalendar, theatricalWindowDays } =
+const { comingWindowDays, releaseCalendar, theatricalWindowDays } =
   await import("../../src/server/title-release");
 useDatabase();
 
@@ -66,7 +66,7 @@ function show(
   id: number,
   details: {
     first_air_date?: string;
-    networks?: { name: string; origin_country: string }[];
+    networks?: { id?: number; name: string; origin_country: string }[];
     seasons?: [number, string | null][];
     next?: [season: number, episode: number, date: string];
   },
@@ -98,12 +98,14 @@ function show(
     content_ratings: { results: [] },
   };
 }
-const netflix = { name: "Netflix", origin_country: "" };
-const hbo = { name: "HBO", origin_country: "US" };
+const netflix = { id: 213, name: "Netflix", origin_country: "" };
+const hbo = { id: 49, name: "HBO", origin_country: "US" };
 
 // The fake catalog answers details from `catalog`, by path, and search from
-// `results`. A missing entry answers 404.
+// `results`. A missing entry answers 404. A title's US watch providers come
+// from `offers`, by title path, or list Netflix under Subs.
 let catalog: Record<string, unknown>;
+let offers: Record<string, unknown>;
 let results: unknown[];
 let failing: boolean;
 let slow: boolean;
@@ -122,7 +124,7 @@ const server = createServer((request, response) => {
       JSON.stringify({
         id: Number(url.pathname.split("/")[2]),
         results: {
-          US: {
+          US: offers[url.pathname.replace(/\/watch\/providers$/, "")] ?? {
             flatrate: [
               { provider_id: 8, provider_name: "Netflix", logo_path: null },
             ],
@@ -154,6 +156,7 @@ let viewer: string;
 beforeEach(async () => {
   today = "2026-10-25";
   catalog = {};
+  offers = {};
   results = [];
   failing = slow = false;
   detailRequests = [];
@@ -756,4 +759,151 @@ test("Find a title results carry release status from full details, not the searc
     2,
     "Stored details serve the next search",
   );
+});
+
+// docs/title-availability.md#upcoming-shows-count-on-their-networks-service--2026-12-07
+test("an upcoming show counts as on the saved service its premiere network belongs to, through 13 days after its premiere", async () => {
+  assert.equal(comingWindowDays, 14);
+  today = "2026-12-10";
+  catalog = {
+    // Ahead on HBO, which belongs to HBO Max.
+    "/tv/701": show(701, { first_air_date: "2026-12-25", networks: [hbo] }),
+    // Ahead on Netflix, which belongs to a service the viewer hasn't saved.
+    "/tv/702": show(702, {
+      first_air_date: "2026-12-20",
+      networks: [netflix],
+    }),
+    // 13 days after the premiere is the window's last day.
+    "/tv/703": show(703, {
+      first_air_date: "2026-11-27",
+      networks: [hbo],
+      seasons: [[1, "2026-11-27"]],
+    }),
+    "/tv/704": show(704, {
+      first_air_date: "2026-11-26",
+      networks: [hbo],
+      seasons: [[1, "2026-11-26"]],
+    }),
+    // TMDB already lists the network's service under Subs.
+    "/tv/705": show(705, { first_air_date: "2026-12-05", networks: [hbo] }),
+    // No announced premiere.
+    "/tv/706": show(706, { networks: [hbo], seasons: [[1, null]] }),
+    // A US network that belongs to no service.
+    "/tv/707": show(707, {
+      first_air_date: "2026-12-25",
+      networks: [{ id: 71, name: "The CW", origin_country: "US" }],
+    }),
+    // Only a series premiere counts, not a released show's next season.
+    "/tv/708": show(708, {
+      first_air_date: "2023-01-15",
+      networks: [hbo],
+      seasons: [
+        [1, "2023-01-15"],
+        [2, "2027-01-08"],
+      ],
+    }),
+    // Movies never count, even a streaming original's digital release.
+    "/movie/709": movie(709, [[4, "2026-12-25", "HBO Max"]]),
+  };
+  offers = Object.fromEntries(
+    Object.keys(catalog).map((path) => [
+      path,
+      path === "/tv/705"
+        ? {
+            flatrate: [
+              { provider_id: 1899, provider_name: "HBO Max", logo_path: null },
+            ],
+          }
+        : {},
+    ]),
+  );
+  results = Object.keys(catalog).map((path) => {
+    const [, kind, id] = path.split("/");
+    const name = `Upcoming ${id}`;
+    return {
+      id: Number(id),
+      media_type: kind,
+      ...(kind === "movie" ? { title: name } : { name }),
+    };
+  });
+  const hboMax = { id: "service:hbo-max", name: "HBO Max" };
+  const coming = {
+    "tv:701": ["available", ["service:hbo-max"], [hboMax]],
+    "tv:702": ["unmatched", [], [{ id: "service:netflix", name: "Netflix" }]],
+    "tv:703": ["available", ["service:hbo-max"], [hboMax]],
+    "tv:704": ["unmatched", [], []],
+    "tv:705": ["available", ["service:hbo-max"], []],
+    "tv:706": ["unmatched", [], []],
+    "tv:707": ["unmatched", [], []],
+    "tv:708": ["unmatched", [], []],
+    "movie:709": ["unmatched", [], []],
+  };
+  const access = (titles: AccessTitle[]) =>
+    Object.fromEntries(
+      titles.map((title) => [
+        title.id,
+        [title.access, title.matchingServiceIds, title.comingServices],
+      ]),
+    );
+  const only = (ids: string[]) =>
+    Object.fromEntries(
+      Object.entries(coming).filter(([id]) => ids.includes(id)),
+    );
+  await saveServices(viewer, ["service:hbo-max"]);
+  assert.deepEqual(access(await findTitles("upcoming", viewer)), coming);
+  const { rows } = await db.query(
+    "SELECT release->'network_id' AS network FROM title WHERE id='tv:701'",
+  );
+  assert.equal(rows[0].network, hbo.id);
+
+  // Find a title's My services keeps exactly the titles that are not
+  // unmatched, in suggestions and Friends recommend.
+  const pal = await person("pal");
+  const mate = await person("mate");
+  await friend(viewer, pal);
+  await friend(viewer, mate);
+  for (const id of Object.keys(coming)) {
+    await updateTitleActivity(pal, id, "recommended", true);
+    await updateTitleActivity(mate, id, "want_to_watch", true);
+  }
+  const available = ["tv:701", "tv:703", "tv:705"];
+  const find = await loadScreen(viewer, "/search?services=mine");
+  if (find.kind !== "search") throw new Error("Expected search");
+  assert.deepEqual(access(find.suggestions), only(available));
+  assert.deepEqual(access(find.recommendations), only(available));
+  const everything = await loadScreen(viewer, "/search");
+  if (everything.kind !== "search") throw new Error("Expected search");
+  assert.deepEqual(access(everything.suggestions), coming);
+
+  // A friend's Want to watch page, with the viewer's saved services.
+  const wanted = await loadScreen(viewer, "/people/mate/want-to-watch");
+  if (wanted.kind !== "want-to-watch" || "mode" in wanted)
+    throw new Error("Expected Want to watch");
+  assert.deepEqual(access(wanted.titles), coming);
+
+  // Watch together counts either participant's services.
+  await saveServices(viewer, []);
+  await saveServices(mate, ["service:hbo-max"]);
+  for (const id of Object.keys(coming))
+    await updateTitleActivity(viewer, id, "want_to_watch", true);
+  const together = await loadScreen(viewer, "/watch-together?with=mate");
+  if (together.kind !== "watch-together" || "mode" in together)
+    throw new Error("Expected Watch together");
+  assert.deepEqual(access(together.titles), coming);
+
+  // A show stored before its network's ID counts once its details refresh.
+  await db.query(
+    "UPDATE title SET release=release-'network_id' WHERE id='tv:701'",
+  );
+  const stored = await loadScreen(viewer, "/watch-together?with=mate");
+  if (stored.kind !== "watch-together" || "mode" in stored)
+    throw new Error("Expected Watch together");
+  assert.deepEqual(access(stored.titles)["tv:701"], ["unmatched", [], []]);
+  await db.query(
+    "UPDATE title SET fetched_at=now()-interval '2 days' WHERE id='tv:701'",
+  );
+  const refreshed = await loadScreen(viewer, "/watch-together?with=mate");
+  if (refreshed.kind !== "watch-together" || "mode" in refreshed)
+    throw new Error("Expected Watch together");
+  assert.deepEqual(access(refreshed.titles)["tv:701"], coming["tv:701"]);
 });

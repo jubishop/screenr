@@ -14,7 +14,7 @@ import type { FriendsRecommendation, Title } from "../shared";
 // out before the cap and every count.
 //
 // Find a title lists the top titles that pass its filters: `type`, `services`
-// (the TMDB providers of the viewer's saved services, for My services), and
+// (the viewer's saved services, for My services), and
 // `hideFinished`, which leaves out titles the viewer marked Finished. Along
 // with them come how many titles pass every filter, the list's length before
 // its cap, and how many titles passing the other filters the viewer
@@ -27,7 +27,7 @@ export async function friendsRecommend(
     hideFinished = false,
   }: {
     type?: Title["kind"] | null;
-    services?: number[] | null;
+    services?: string[] | null;
     hideFinished?: boolean;
   } = {},
 ): Promise<{
@@ -61,7 +61,7 @@ export async function friendsRecommend(
       FROM totals s JOIN title t ON t.id=s.title_id
       WHERE ($2::text IS NULL OR t.kind=$2::text)
         AND NOT EXISTS (SELECT 1 FROM not_interested own WHERE own.user_id=$1 AND own.title_id=t.id)
-        AND ${myServicesFilter("t.id", services, params)}
+        AND ${myServicesFilter("t", services, params)}
     ), kept AS (
       SELECT * FROM matching WHERE NOT ($3::boolean AND finished)
     ), listed AS (

@@ -2,6 +2,7 @@ import { AppError, db, settleAll } from "./db";
 import { logFailureOnce } from "./log";
 import { watchSections, type WatchProviders } from "./watch-sources";
 import {
+  comingNetwork,
   parseRelease,
   releaseCalendar,
   titleRelease,
@@ -339,25 +340,30 @@ export async function getTitle(id: string): Promise<Title> {
   return (await getTitleWithRelease(id)).title;
 }
 
-// Release status and TMDB user score for a title list, in the order of
-// `ids`. Reads every stored title in one query, then refreshes only missing
-// or expired details, at most four at a time, as for availability. No
-// request starts at or after `refreshBefore`; those titles keep their stored
-// dates and score, or an unavailable status when they have no dates. A title
-// that is not stored is unavailable and has no score.
+// A listed title's status, with the TMDB network whose service a show counts
+// on as coming (title-release.ts), or null.
+export type ListedTitleStatus = TitleStatus & { comingNetwork: number | null };
+
+// Release status, TMDB user score, and coming network for a title list, in
+// the order of `ids`. Reads every stored title in one query, then refreshes
+// only missing or expired details, at most four at a time, as for
+// availability. No request starts at or after `refreshBefore`; those titles
+// keep their stored dates and score, or an unavailable status when they have
+// no dates. A title that is not stored is unavailable and has no score.
 export async function getTitleReleases(
   ids: string[],
   refreshBefore = Infinity,
-): Promise<TitleStatus[]> {
-  const results = new Map<string, TitleStatus>();
+): Promise<ListedTitleStatus[]> {
+  const results = new Map<string, ListedTitleStatus>();
   const valid = [...new Set(ids)].filter((id) =>
     /^(movie|tv):[1-9][0-9]*$/.test(id),
   );
   // One date for the whole list, even across midnight.
   const today = releaseCalendar.today();
-  const status = (row: TitleRow): TitleStatus => ({
+  const status = (row: TitleRow): ListedTitleStatus => ({
     release: titleRelease(row.kind, row.release, today),
     tmdb_score: tmdbScore(row),
+    comingNetwork: comingNetwork(row.kind, row.release, today),
   });
   try {
     const { rows } = valid.length
@@ -394,6 +400,7 @@ export async function getTitleReleases(
       results.get(id) ?? {
         release: titleRelease("movie", null),
         tmdb_score: null,
+        comingNetwork: null,
       },
   );
 }

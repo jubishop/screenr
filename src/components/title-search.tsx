@@ -414,6 +414,7 @@ export function TitleSearch({
                   />
                   <TitleServices
                     viewing={title.viewing}
+                    comingServices={title.comingServices}
                     matchingServiceIds={title.matchingServiceIds}
                   />
                   <div className="suggestion-reasons">

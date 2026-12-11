@@ -510,6 +510,29 @@ const screens: Record<
       "/people/cam/want-to-watch",
       "Cam's own page: his only Want to watch title is on a service he has not saved, and he has saved none.",
     ),
+    coming: changed(
+      screen(
+        "alice",
+        "/people/cam/want-to-watch",
+        "Cam's Want to watch page as Alice sees it, with a show that premieres on Hulu ahead and lists no services yet: it is coming to Hulu, which she saved.",
+      ),
+      async (world) => {
+        await db.query("UPDATE title SET release=$1 WHERE id='tv:202'", [
+          {
+            premiere: "2026-11-04",
+            network: "Hulu",
+            network_id: 453,
+            seasons: [],
+          },
+        ]);
+        await updateTitleActivity(
+          world.users.cam,
+          "tv:202",
+          "want_to_watch",
+          true,
+        );
+      },
+    ),
     empty: screen(
       "nora",
       "/people/nora/want-to-watch",
