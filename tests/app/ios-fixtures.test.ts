@@ -571,12 +571,12 @@ const screens: Record<
     movie: screen(
       "alice",
       "/titles/movie/101",
-      "A movie with a trailer, streaming and rental offers, friends who recommend it (with a top 10 rank) and want to watch it, Alice's top 10, and a blocked author's reply.",
+      "A movie rated PG-13 with a trailer, streaming and rental offers, friends who recommend it (with a top 10 rank) and want to watch it, Alice's top 10, and a blocked author's reply.",
     ),
     tv: screen(
       "alice",
       "/titles/tv/201",
-      "A TV show with an edited spoiler review, season and episode labels, spoiler and removed replies, a progress entry, and an offer through a reseller.",
+      "A TV show rated TV-MA with an edited spoiler review, season and episode labels, spoiler and removed replies, a progress entry, and an offer through a reseller.",
     ),
     "unknown-availability": screen(
       "alice",

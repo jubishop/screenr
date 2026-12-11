@@ -75,7 +75,8 @@ const catalog = createServer((request, response) => {
     return;
   }
   requests.push({ path, authorization: request.headers.authorization });
-  // Movie details ask for their release dates in the same request.
+  // Movie details ask for their release dates in the same request, and TV
+  // details for their content ratings.
   if (/^\/(movie|tv)\/\d+(\?|$)/.test(path)) return send(details);
   if (path.startsWith("/search/multi?")) return send(search);
   if (slow) return; // Exercise the real network timeout.
@@ -110,9 +111,11 @@ const timedOut = {
   error: "DOMException",
   name: "TimeoutError",
 };
-// Movie details carry their release dates. Unless a test reads them, TMDB
-// lists none, a valid answer, so storing the details logs nothing.
+// Movie details carry their release dates, and TV details their content
+// ratings. Unless a test reads them, TMDB lists none, a valid answer, so
+// storing the details logs nothing.
 const releaseDates = { results: [] };
+const contentRatings = { results: [] };
 beforeEach(async () => {
   videos = { results: [official] };
   status = 200;
@@ -125,6 +128,7 @@ beforeEach(async () => {
       title: "Renamed Movie",
       name: "Renamed Show",
       release_dates: releaseDates,
+      content_ratings: contentRatings,
     },
     delay: 0,
   };
@@ -290,7 +294,7 @@ for (const [failure, logged] of [
 
 const detailPath = (id: string) => {
   const [kind, tmdbId] = id.split(":");
-  return `/${kind}/${tmdbId}${kind === "movie" ? "?append_to_response=release_dates" : ""}`;
+  return `/${kind}/${tmdbId}?append_to_response=${kind === "movie" ? "release_dates" : "content_ratings"}`;
 };
 const detailRequests = (kind = "movie") =>
   requests.filter((request) => request.path === detailPath(`${kind}:42`))
@@ -710,6 +714,7 @@ test("cold title details keep each kind's fields and only text values", async ()
     first_air_date: "2024-05-01",
     release_date: "1999-01-01",
     poster_path: "/show.jpg",
+    content_ratings: contentRatings,
   };
   const show = {
     id: "tv:43",

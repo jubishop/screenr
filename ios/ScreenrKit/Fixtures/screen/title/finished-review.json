@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"XPSHT4N8Sy9Xm21DtbbZM5wRm4Np12SpodiMKPOX4aY\"",
+    "etag": "W/\"dd9j_xvgNhYkU-5eC4qiiQPLv2eYF81T4DF1XGrDW7E\"",
     "body": {
       "kind": "title",
       "title": {
@@ -52,6 +52,7 @@
         "upcoming": []
       },
       "tmdb_score": null,
+      "content_rating": null,
       "watch": {
         "status": "finished",
         "finished_on": "2026-09-20"

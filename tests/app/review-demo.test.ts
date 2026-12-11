@@ -51,8 +51,11 @@ const catalog = createServer((request, response) => {
     JSON.stringify({
       id: Number(id),
       [kind === "movie" ? "title" : "name"]: `Catalog ${kind} ${id}`,
-      // TMDB sends a movie without release dates an empty list.
-      ...(kind === "movie" && { release_dates: { results: [] } }),
+      // TMDB sends a movie without release dates, or a show without content
+      // ratings, an empty list.
+      ...(kind === "movie"
+        ? { release_dates: { results: [] } }
+        : { content_ratings: { results: [] } }),
     }),
   );
 });

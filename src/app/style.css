@@ -215,6 +215,16 @@ hr {
   color: var(--muted);
   margin-bottom: 14px;
 }
+/* A title's US content rating at the end of its kind-and-year line, outlined
+   in the line's own color and size. It wraps with the line as a whole. The
+   right padding is short by the letter spacing that follows the last
+   letter. */
+.content-rating {
+  border: 1px solid;
+  border-radius: 3px;
+  padding: 0 2px 0 4px;
+  white-space: nowrap;
+}
 .primary {
   background: var(--ink);
   color: var(--surface);

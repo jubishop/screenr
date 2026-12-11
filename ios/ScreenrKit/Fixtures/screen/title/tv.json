@@ -1,5 +1,5 @@
 {
-  "description": "A TV show with an edited spoiler review, season and episode labels, spoiler and removed replies, a progress entry, and an offer through a reseller.",
+  "description": "A TV show rated TV-MA with an edited spoiler review, season and episode labels, spoiler and removed replies, a progress entry, and an offer through a reseller.",
   "viewer": "alice",
   "request": {
     "method": "GET",
@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"ECS-EKFbBL1VRBPMqRDaihAmw5EE0IvrnrlcPd4-0WA\"",
+    "etag": "W/\"0m6ELITe2BQ6jSQNAJ_LNDSriY9QY4pVZOIuoVhAvag\"",
     "body": {
       "kind": "title",
       "title": {
@@ -55,6 +55,7 @@
         "upcoming": []
       },
       "tmdb_score": null,
+      "content_rating": "TV-MA",
       "watch": {
         "status": null,
         "finished_on": null

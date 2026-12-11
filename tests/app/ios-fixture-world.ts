@@ -67,6 +67,9 @@ type CatalogTitle = {
   // search results, and the stored title. Without them, a title has no TMDB
   // user score.
   votes?: [average: number, count: number];
+  // The US content rating, in the stored title and a show's details.
+  // Without it, a title has none.
+  rating?: string;
   stored?: false;
   // The IMDb ID that TMDB's find returns the title for.
   imdb?: string;
@@ -184,6 +187,7 @@ const catalog: CatalogTitle[] = [
     providers: { flatrate: [8], rent: [2] },
     // Too few votes for a score.
     votes: [7.9, 19],
+    rating: "PG-13",
     imdb: "tt0000101",
     netflix: "80000001",
   },
@@ -234,6 +238,7 @@ const catalog: CatalogTitle[] = [
     poster: "/harbor-lights.jpg",
     trailer: "harborLite1",
     providers: { flatrate: [1899, 196] },
+    rating: "TV-MA",
     seasons: [
       { name: "Season 1", episodes: ["Arrival", "Undertow", "The Fog"] },
       { name: "Season 2", episodes: ["Return", "Keeper"] },
@@ -385,6 +390,15 @@ function details(title: CatalogTitle, search = false) {
       vote_average: title.votes[0],
       vote_count: title.votes[1],
     }),
+    // TV details carry their content ratings; search results carry none.
+    ...(kind === "tv" &&
+      !search && {
+        content_ratings: {
+          results: title.rating
+            ? [{ iso_3166_1: "US", rating: title.rating }]
+            : [],
+        },
+      }),
     ...(title.seasons && {
       seasons: [
         { season_number: 0, name: "Specials" },
@@ -459,8 +473,8 @@ async function step<T>(work: Promise<T>) {
 async function storeTitle(title: CatalogTitle) {
   const [kind, id] = title.id.split(":");
   await db.query(
-    `INSERT INTO title(id,kind,tmdb_id,name,overview,poster_path,release_date,release,vote_average,vote_count)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    `INSERT INTO title(id,kind,tmdb_id,name,overview,poster_path,release_date,release,vote_average,vote_count,content_rating)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
     [
       title.id,
       kind,
@@ -483,6 +497,7 @@ async function storeTitle(title: CatalogTitle) {
           ),
       title.votes?.[0] ?? null,
       title.votes?.[1] ?? null,
+      title.rating ?? null,
     ],
   );
 }

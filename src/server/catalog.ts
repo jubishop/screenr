@@ -8,8 +8,10 @@ import {
   type StoredRelease,
 } from "./title-release";
 import { parseScore, tmdbScore, type StoredScore } from "./title-score";
+import { contentRating, parseContentRating } from "./title-content-rating";
 import {
   watchCategories,
+  type ContentRating,
   type Episode,
   type Season,
   type Title,
@@ -195,14 +197,19 @@ export const titleColumns = (table: string) =>
 // The Title columns of `table`, as jsonb_build_object arguments.
 export const titleObject = (table: string) =>
   titleFields.map((field) => `'${field}',${table}.${field}`).join(",");
-type TitleRow = Title & StoredScore & { release: StoredRelease | null };
-const storedTitleColumns = `${titleColumns("title")},release,vote_average,vote_count`;
+type TitleRow = Title &
+  StoredScore & {
+    release: StoredRelease | null;
+    content_rating: ContentRating;
+  };
+const storedTitleColumns = `${titleColumns("title")},release,vote_average,vote_count,content_rating`;
 const currentTitle =
   "(fetched_at>now()-interval '1 day' OR retry_after>now()) IS TRUE AS current";
 function presentTitle({
   release,
   vote_average,
   vote_count,
+  content_rating,
   ...title
 }: TitleRow & { current?: boolean }) {
   delete title.current;
@@ -210,31 +217,36 @@ function presentTitle({
     title: title as Title,
     release: titleRelease(title.kind, release),
     tmdb_score: tmdbScore({ vote_average, vote_count }),
+    content_rating: contentRating(title.kind, content_rating),
   };
 }
 
-// Fetches a title's details, with a movie's release dates in the same
-// request, and stores them with the votes for its TMDB user score. When TMDB
-// fails, times out, returns invalid details, or no longer has the title, the
-// stored row is served and the refresh waits five minutes; only a title that
-// was never stored throws. Details without usable release dates are stored,
-// votes included, but count as a failed refresh: the last release data stays
-// and the refresh waits five minutes. They are logged as an invalid answer,
-// naming the release dates but none of their values.
+// Fetches a title's details, with a movie's release dates or a show's
+// content ratings in the same request, and stores them with the votes for its
+// TMDB user score and its US content rating. When TMDB fails, times out,
+// returns invalid details, or no longer has the title, the stored row is
+// served and the refresh waits five minutes; only a title that was never
+// stored throws. Details without usable release dates are stored, votes
+// included, but count as a failed refresh: the last release data and rating
+// stay and the refresh waits five minutes. A show's missing or malformed
+// content ratings keep its last rating and fail nothing else. Either is
+// logged as an invalid answer, naming the part but none of its values.
 async function refreshTitle(id: string, stored?: TitleRow): Promise<TitleRow> {
   const [kind, tmdbId] = id.split(":") as ["movie" | "tv", string];
   let title: Title;
   let release: StoredRelease | null;
   let score: StoredScore;
+  let rating: ContentRating | undefined;
   try {
-    ({ title, release, score } = await fetchCatalog(
+    ({ title, release, score, rating } = await fetchCatalog(
       "details",
-      `/${kind}/${tmdbId}${kind === "movie" ? "?append_to_response=release_dates" : ""}`,
+      `/${kind}/${tmdbId}?append_to_response=${kind === "movie" ? "release_dates" : "content_ratings"}`,
       stored ? 2000 : 8000,
       (raw) => ({
         title: parseTitle(raw, kind, Number(tmdbId)),
         release: parseRelease(raw as Record<string, unknown>, kind),
         score: parseScore(raw as Record<string, unknown>),
+        rating: parseContentRating(raw as Record<string, unknown>, kind),
       }),
     ));
   } catch (error) {
@@ -245,23 +257,34 @@ async function refreshTitle(id: string, stored?: TitleRow): Promise<TitleRow> {
     );
     return stored;
   }
+  // A movie's rating is unusable only when its release dates are, which
+  // this logs.
   if (!release)
     logFailureOnce("catalog response invalid", {
       lookup: "details",
       part: "release_dates",
     });
+  else if (rating === undefined)
+    logFailureOnce("catalog response invalid", {
+      lookup: "details",
+      part: "content_ratings",
+    });
   const save = () =>
-    db.query<{ release: StoredRelease | null }>(
-      `INSERT INTO title(id,kind,tmdb_id,name,overview,poster_path,release_date,release,vote_average,vote_count,fetched_at,retry_after)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,
+    db.query<{
+      release: StoredRelease | null;
+      content_rating: ContentRating;
+    }>(
+      `INSERT INTO title(id,kind,tmdb_id,name,overview,poster_path,release_date,release,vote_average,vote_count,content_rating,fetched_at,retry_after)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,
       CASE WHEN $8::jsonb IS NULL THEN 'epoch'::timestamptz ELSE now() END,
       CASE WHEN $8::jsonb IS NULL THEN now()+interval '5 minutes' END)
     ON CONFLICT(id) DO UPDATE SET name=excluded.name,overview=excluded.overview,poster_path=excluded.poster_path,
     release_date=excluded.release_date,release=coalesce(excluded.release,title.release),
     vote_average=excluded.vote_average,vote_count=excluded.vote_count,
+    content_rating=CASE WHEN $12::boolean THEN excluded.content_rating ELSE title.content_rating END,
     fetched_at=CASE WHEN excluded.release IS NULL THEN title.fetched_at ELSE now() END,
     retry_after=excluded.retry_after
-    RETURNING release`,
+    RETURNING release,content_rating`,
       [
         title.id,
         title.kind,
@@ -273,6 +296,8 @@ async function refreshTitle(id: string, stored?: TitleRow): Promise<TitleRow> {
         release && JSON.stringify(release),
         score.vote_average,
         score.vote_count,
+        rating ?? null,
+        rating !== undefined,
       ],
     );
   let saved;
@@ -285,7 +310,7 @@ async function refreshTitle(id: string, stored?: TitleRow): Promise<TitleRow> {
     if ((error as { code?: string }).code !== "23505") throw error;
     saved = await save();
   }
-  return { ...title, ...score, release: saved.rows[0].release };
+  return { ...title, ...score, ...saved.rows[0] };
 }
 
 // What a title page and each listed title show beside the title's details:
@@ -293,10 +318,11 @@ async function refreshTitle(id: string, stored?: TitleRow): Promise<TitleRow> {
 export type TitleStatus = { release: TitleRelease; tmdb_score: TmdbScore };
 
 // Stored details refresh after a day. Only a title that was never stored
-// depends on the catalog response.
+// depends on the catalog response. Only a title page shows the title's US
+// content rating.
 export async function getTitleWithRelease(
   id: string,
-): Promise<{ title: Title } & TitleStatus> {
+): Promise<{ title: Title; content_rating: ContentRating } & TitleStatus> {
   if (!/^(movie|tv):[1-9][0-9]*$/.test(id))
     throw new AppError("Title not found.", 404);
   const stored = (

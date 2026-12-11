@@ -148,17 +148,19 @@ try {
   };
   // What TMDB's details always carry, empty here: a movie's release dates,
   // which Screenr asks for with `append_to_response=release_dates`, and a
-  // show's season list.
+  // show's season list and the content ratings Screenr asks for with
+  // `append_to_response=content_ratings`.
   const emptyDetails = (kind: string) =>
     kind === "movie"
       ? { release_dates: { results: [] } }
       : kind === "tv"
-        ? { seasons: [] }
+        ? { seasons: [], content_ratings: { results: [] } }
         : {};
   let availabilityFailure = false;
   catalog = createServer((request, response) => {
     response.setHeader("Content-Type", "application/json");
-    // Movie details carry `?append_to_response=release_dates`.
+    // Movie details carry `?append_to_response=release_dates`, and TV
+    // details `?append_to_response=content_ratings`.
     const path = new URL(request.url ?? "/", browserConfig.catalogURL).pathname;
     // TMDB has no title with this ID.
     if (request.url?.startsWith("/movie/987690")) {
