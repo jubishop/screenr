@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"RmksSq2ir_Sji1Qj7DsJk3mlLH2GI-_QN2iMdgTl624\"",
+    "etag": "W/\"YivPAsJmEzvdh6h9KixIAJMiLacGi2B04GYraoW8xgI\"",
     "body": {
       "kind": "profile",
       "profile": {
@@ -67,6 +67,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": null,
+          "mentions": [],
           "spoiler": false,
           "status": null,
           "finished_on": null,
@@ -104,6 +105,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": null,
+          "mentions": [],
           "spoiler": false,
           "status": null,
           "finished_on": null,
@@ -141,6 +143,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": "The finale reveals that the lighthouse keeper narrated every episode.",
+          "mentions": [],
           "spoiler": true,
           "status": null,
           "finished_on": null,
@@ -158,6 +161,7 @@
               "rating": null,
               "status": null,
               "spoiler": false,
+              "mentions": [],
               "item_type": "recommended",
               "top_ten_rank": null,
               "top_ten_added": false
@@ -169,6 +173,7 @@
               "rating": null,
               "status": null,
               "spoiler": false,
+              "mentions": [],
               "item_type": "top_ten",
               "top_ten_rank": 2,
               "top_ten_added": true
@@ -201,6 +206,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": null,
+          "mentions": [],
           "spoiler": false,
           "status": null,
           "finished_on": null,
@@ -218,6 +224,7 @@
               "rating": null,
               "status": null,
               "spoiler": false,
+              "mentions": [],
               "item_type": "top_ten",
               "top_ten_rank": 1,
               "top_ten_added": true
@@ -247,6 +254,7 @@
               "removed": false,
               "root_id": null,
               "spoiler": false,
+              "mentions": [],
               "username": null,
               "author_id": null,
               "reactions": [],
@@ -262,6 +270,7 @@
               "removed": false,
               "root_id": "1",
               "spoiler": false,
+              "mentions": [],
               "username": "ben",
               "author_id": "user-ben",
               "reactions": [
@@ -298,6 +307,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": null,
+          "mentions": [],
           "spoiler": false,
           "status": null,
           "finished_on": null,

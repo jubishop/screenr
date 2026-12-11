@@ -5,11 +5,15 @@ import Observation
 // episode needs its season.
 public struct StarterDraft: Hashable, Sendable {
   public var body = ""
+  public var mentions: [Mention] = []
   public var spoiler = false
   public var season: Int?
   public var episode: Int?
 
   public init() {}
+
+  // The text and its mentions, for the composer's field.
+  public var text: MentionDraft { MentionDraft(body: body, mentions: mentions) }
 }
 
 // A list the composer loads once it opens, such as a show's seasons.
@@ -49,6 +53,8 @@ public final class ConversationStarter {
   public private(set) var state = WriteState.idle
   public private(set) var seasons = LoadedList<[Season]>.notNeeded
   private var episodes: [Int: LoadedList<[Episode]>] = [:]
+  // The post or comment is the member's own, so @ can mention any friend.
+  public let mentions: MentionPicker
 
   @ObservationIgnored private let api: any ScreenrAPI
   @ObservationIgnored private let refresh: @MainActor () async -> Void
@@ -58,6 +64,7 @@ public final class ConversationStarter {
     self.subject = subject
     self.api = api
     self.refresh = refresh
+    mentions = MentionPicker(api: api, conversation: nil)
   }
 
   public var fieldLabel: String { subject == .post ? "Your post" : "Your comment" }
@@ -89,8 +96,10 @@ public final class ConversationStarter {
     visibility = .closed
   }
 
-  public func setBody(_ body: String) {
-    draft.body = body.prefix(utf16Limit: CommentDraft.maximumLength)
+  public func setText(_ text: MentionDraft) {
+    let kept = text.prefix(utf16Limit: CommentDraft.maximumLength)
+    draft.body = kept.body
+    draft.mentions = kept.mentions
   }
 
   public func setSpoiler(_ spoiler: Bool) {
@@ -161,7 +170,9 @@ public final class ConversationStarter {
     do throws(APIError) {
       switch subject {
       case .post:
-        _ = try await api.send(.discussionPost(body: posted.body, spoiler: posted.spoiler))
+        _ = try await api.send(
+          .discussionPost(body: posted.body, spoiler: posted.spoiler, mentions: posted.mentions)
+        )
       case .title(let id, _):
         _ = try await api.send(
           .titleComment(
@@ -169,7 +180,8 @@ public final class ConversationStarter {
             body: posted.body,
             spoiler: posted.spoiler,
             season: posted.season,
-            episode: posted.season == nil ? nil : posted.episode
+            episode: posted.season == nil ? nil : posted.episode,
+            mentions: posted.mentions
           )
         )
       }

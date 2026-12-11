@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"ITeaMfgMJEGbhYQ96KA3qsHFXH95jM6vxLJ9cf98Uh4\"",
+    "etag": "W/\"oKrevMBvwKjoY6SWuMHmlx2ghI_zfnznSRI6YKtbaow\"",
     "body": {
       "kind": "profile",
       "profile": {
@@ -61,6 +61,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": "Warm, funny, and kind from start to finish. A perfect movie night.",
+          "mentions": [],
           "spoiler": false,
           "status": null,
           "finished_on": null,
@@ -78,6 +79,7 @@
               "rating": null,
               "status": null,
               "spoiler": false,
+              "mentions": [],
               "item_type": "recommended",
               "top_ten_rank": null,
               "top_ten_added": false
@@ -89,6 +91,7 @@
               "rating": null,
               "status": null,
               "spoiler": false,
+              "mentions": [],
               "item_type": "top_ten",
               "top_ten_rank": 1,
               "top_ten_added": true
@@ -118,6 +121,7 @@
               "removed": false,
               "root_id": null,
               "spoiler": false,
+              "mentions": [],
               "username": "demo_theo",
               "author_id": "user-demo_theo",
               "reactions": [],
@@ -133,6 +137,7 @@
               "removed": false,
               "root_id": "10",
               "spoiler": false,
+              "mentions": [],
               "username": "demo_maya",
               "author_id": "user-demo_maya",
               "reactions": [],
@@ -148,6 +153,7 @@
               "removed": false,
               "root_id": null,
               "spoiler": false,
+              "mentions": [],
               "username": "demo_priya",
               "author_id": "user-demo_priya",
               "reactions": [],
@@ -163,6 +169,7 @@
               "removed": false,
               "root_id": "12",
               "spoiler": false,
+              "mentions": [],
               "username": "demo_maya",
               "author_id": "user-demo_maya",
               "reactions": [],
@@ -182,6 +189,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": null,
+          "mentions": [],
           "spoiler": false,
           "status": null,
           "finished_on": null,

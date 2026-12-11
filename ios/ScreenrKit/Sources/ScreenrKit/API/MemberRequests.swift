@@ -44,6 +44,18 @@ extension APIRequest where Response == SeasonList {
   }
 }
 
+extension APIRequest where Response == MentionSuggestions {
+  // The friends an @ in a composer can mention whose display name has a word,
+  // or whose username, starting with `query`. `conversation` is the entry a
+  // reply goes to, or nil for the member's own title comment, post, or
+  // review.
+  public static func mentionSuggestions(conversation: String?, query: String) -> Self {
+    var fields = ["q": query]
+    if let conversation { fields["conversation"] = conversation }
+    return APIRequest(method: .get, endpoint: .action("mention-suggestions"), query: fields)
+  }
+}
+
 extension APIRequest where Response == EpisodeList {
   public static func episodes(title: String, season: Int) -> Self {
     APIRequest(
@@ -319,14 +331,15 @@ extension APIRequest where Response == SavedPushSettings {
     friendAccepted: Bool? = nil,
     comment: Bool? = nil,
     reply: Bool? = nil,
-    friendActivity: Bool? = nil
+    friendActivity: Bool? = nil,
+    mention: Bool? = nil
   ) -> Self {
     .write(
       "push-settings",
       [
         "friendRequest": .optional(friendRequest), "friendAccepted": .optional(friendAccepted),
         "comment": .optional(comment), "reply": .optional(reply),
-        "friendActivity": .optional(friendActivity),
+        "friendActivity": .optional(friendActivity), "mention": .optional(mention),
       ]
     )
   }
@@ -400,12 +413,19 @@ extension APIRequest where Response == EntryID {
   }
 
   // `rating` is whole stars from 1 to 5, or nil for a review with only text.
-  public static func review(title: String, rating: Int?, body: String, spoiler: Bool) -> Self {
+  // Each write of text sends its mentions, or none without any.
+  public static func review(
+    title: String,
+    rating: Int?,
+    body: String,
+    spoiler: Bool,
+    mentions: [Mention] = []
+  ) -> Self {
     .write(
       "review",
       [
         "title": .string(title), "rating": .nullable(rating), "body": .string(body),
-        "spoiler": .bool(spoiler),
+        "spoiler": .bool(spoiler), "mentions": .mentions(mentions),
       ]
     )
   }
@@ -416,20 +436,27 @@ extension APIRequest where Response == EntryID {
     body: String,
     spoiler: Bool,
     season: Int? = nil,
-    episode: Int? = nil
+    episode: Int? = nil,
+    mentions: [Mention] = []
   ) -> Self {
     .write(
       "title-comment",
       [
         "title": .string(title), "body": .string(body), "spoiler": .bool(spoiler),
         "season": .optional(season), "episode": .optional(episode),
+        "mentions": .mentions(mentions),
       ]
     )
   }
 
   // A post without a title, on the friends feed.
-  public static func discussionPost(body: String, spoiler: Bool) -> Self {
-    .write("discussion-post", ["body": .string(body), "spoiler": .bool(spoiler)])
+  public static func discussionPost(body: String, spoiler: Bool, mentions: [Mention] = [])
+    -> Self
+  {
+    .write(
+      "discussion-post",
+      ["body": .string(body), "spoiler": .bool(spoiler), "mentions": .mentions(mentions)]
+    )
   }
 
   // A reply in an entry's discussion. `conversation` is the entry's `id`, and
@@ -438,13 +465,15 @@ extension APIRequest where Response == EntryID {
     conversation: String,
     body: String,
     spoiler: Bool,
-    replyTo: String? = nil
+    replyTo: String? = nil,
+    mentions: [Mention] = []
   ) -> Self {
     .write(
       "comment",
       [
         "conversation": .string(conversation), "body": .string(body),
         "spoiler": .bool(spoiler), "replyTo": .optional(replyTo),
+        "mentions": .mentions(mentions),
       ]
     )
   }

@@ -118,9 +118,11 @@ fields (`id`, `kind`, `actor`, `actorId`, `actorPhoto`, `message`, `href`,
 `createdAt`, and `read`) and these:
 
 - `title`: the movie or show's name, or `null`.
-- `excerpt`: the comment's text, or a friend's title comment or post, on
-  one line, at most 160 characters, ending at a word with "…" when cut. It
-  is `null` for friendships, spoilers, and a friend's other activity.
+- `excerpt`: the comment's text, a friend's title comment or post, or the
+  text that mentions the viewer, on one line, at most 160 characters, ending
+  at a word with "…" when cut, with [mentions](title-feed.md#mentions) shown
+  as the viewer's feeds show them. It is `null` for friendships, spoilers,
+  and a friend's other activity.
 - `spoiler`: whether the comment or its entry is marked as a spoiler. A flag
   on a post or review covers its whole thread, and a review's flag covers the
   [combined card](title-feed.md#combined-title-actions) it is in. The server
@@ -131,13 +133,17 @@ fields (`id`, `kind`, `actor`, `actorId`, `actorPhoto`, `message`, `href`,
 - `comment`: the comment's ID, or `null`; a reply's `replyTo`.
 - `activity`: for a friend's activity, what they did, from their
   [combined card](title-feed.md#combined-title-actions)'s current entries,
-  such as "finished and reviewed Harbor Lights" or "posted"; `null` for
-  other kinds. A spoiler-flagged review in the card sets `spoiler`.
+  such as "finished and reviewed Harbor Lights" or "posted"; for a mention,
+  where the friend mentioned the viewer, such as "mentioned you in a reply
+  about Harbor Lights"; `null` for other kinds. A spoiler-flagged review in
+  the card sets `spoiler`.
 
 `kind` is `friend_request`, `friend_accepted`, `comment` (on the
-recipient's entry), `reply` (addressed to the recipient), or
-`friend_activity` (a new entry of a friend whose
-[activity](notifications.md#friend-activity) the recipient follows). `actorPhoto` is
+recipient's entry), `reply` (addressed to the recipient), `friend_activity`
+(a new entry of a friend whose
+[activity](notifications.md#friend-activity) the recipient follows), or
+`mention` (a reply or entry that [mentions](notifications.md#mentions) the
+recipient). `actorPhoto` is
 the photo version for `/api/photos/<actorId>/<version>`, or `null`.
 
 Every notification the viewer cannot see answers `200` with
@@ -511,11 +517,11 @@ reads and writes.
   session, deletes the device even when the app cannot reach the API. A
   device whose session expired but remains stored receives nothing.
 - **Settings:** the `profile` columns `push_friend_request`,
-  `push_friend_accepted`, `push_comment`, `push_reply`, and
-  `push_friend_activity` hold the per-kind settings, all on by default. The
-  account screen reports them as `pushSettings`, an object with the
-  `friendRequest`, `friendAccepted`, `comment`, `reply`, and
-  `friendActivity` booleans.
+  `push_friend_accepted`, `push_comment`, `push_reply`,
+  `push_friend_activity`, and `push_mention` hold the per-kind settings, all
+  on by default. The account screen reports them as `pushSettings`, an
+  object with the `friendRequest`, `friendAccepted`, `comment`, `reply`,
+  `friendActivity`, and `mention` booleans.
 
 Both actions are member writes, so they need a completed profile and accept
 the bearer token or the cookie. Invalid values return 400 with the usual error
@@ -532,10 +538,10 @@ body.
   when the member turns Screenr's notifications off in iOS Settings; signing
   out needs no request, since deleting the session deletes its devices.
 - **Save settings:** `push-settings` with one or more of `friendRequest`,
-  `friendAccepted`, `comment`, `reply`, and `friendActivity`, each a
-  boolean, responds `{"pushSettings": {...}}` with all five. Kinds the body
-  leaves out keep their values, so builds that don't know
-  `friendActivity` leave it as it is.
+  `friendAccepted`, `comment`, `reply`, `friendActivity`, and `mention`,
+  each a boolean, responds `{"pushSettings": {...}}` with all six. Kinds the
+  body leaves out keep their values, so builds that don't know
+  `friendActivity` or `mention` leave them as they are.
 
 Two helpers read and clean up the records. `removePushDevice(token,
 client?)` deletes a token that APNs rejects, and `pushSettings(userId)` reads
@@ -966,8 +972,9 @@ report covers the display name and photo.
   nothing and sends no alert. Each member can send 10 reports a day; the
   next answers 429.
 - **What a report keeps:** the reporter, the author, the reason, the note,
-  and what the reporter saw: an entry's or reply's text, a review's rating,
-  the title it is about, or a profile's display name and photo. The review
+  and what the reporter saw: an entry's or reply's text, with each mention's
+  name as the reporter saw it, a review's rating, the title it is about, or
+  a profile's display name and photo. The review
   page shows that copy even after the author edits or deletes the item. A
   report goes with either member's [account](#account-deletion), and with its
   item when erasure deletes the item.
@@ -1199,6 +1206,10 @@ then erases the person with `eraseAccounts`:
   nonremoved reply becomes a "Comment removed" placeholder with no author, so
   the replies remain. Their other comments go, along with removed replies
   beneath them. Replies that addressed them no longer name anyone.
+- **Mentions:** other members' text that [mentions](title-feed.md#mentions)
+  them loses their name, with a space it would leave doubled, and keeps its
+  other mentions. A text left with nothing else keeps a single space, or
+  none for a review with a rating.
 - **Connections:** friendships and requests, blocks in both directions, and
   their invitations go. So do the signup records of people who joined through
   those invitations; those members keep their accounts.

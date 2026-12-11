@@ -220,6 +220,15 @@ async function mentions(values: string[]) {
   return found;
 }
 
+// A mention of `userId`, whose name is at `name` in `body`, as a composer
+// sends it.
+const mention = (body: string, name: string, userId: string) => ({
+  type: "member",
+  start: body.indexOf(name),
+  length: name.length,
+  userId,
+});
+
 const comment = async (id: string) =>
   (
     await db.query(
@@ -312,7 +321,21 @@ async function departingMember(t: TestContext) {
     true,
   );
   const kept = await addComment(departing, entry, `A ${marker} root.`, false);
-  const answer = await addComment(alice, entry, "Alice answers.", false, kept);
+  // Friends' text that mentions them, and theirs that mentions a friend.
+  const answered = "Alice answers departing and ben.";
+  const answer = await addComment(alice, entry, answered, false, kept, [
+    mention(answered, "departing", departing),
+    mention(answered, "ben", ben),
+  ]);
+  const named = await createTitleComment(
+    ben,
+    "movie:2",
+    "departing",
+    false,
+    null,
+    null,
+    [mention("departing", "departing", departing)],
+  );
   const followUp = await addComment(ben, entry, "Ben too.", false, answer);
   const ownReply = await addComment(
     departing,
@@ -321,7 +344,10 @@ async function departingMember(t: TestContext) {
     false,
     answer,
   );
-  const lonely = await addComment(departing, entry, `${marker} alone.`, false);
+  const alone = `${marker} alone with alice.`;
+  const lonely = await addComment(departing, entry, alone, false, undefined, [
+    mention(alone, "alice", alice),
+  ]);
   const benRoot = await addComment(ben, entry, "Ben's thought.", false);
   const reply = await addComment(
     departing,
@@ -428,6 +454,7 @@ async function departingMember(t: TestContext) {
       addressed,
       emptied,
       removedReply,
+      named,
     },
   };
 }
@@ -457,6 +484,7 @@ test("deleting an account erases every row that refers to the member, keeping re
     "content_report.author_id",
     "friend_activity_follow.member_id",
     "friend_activity_follow.friend_id",
+    "mention.member_id",
   ])
     assert.ok(columns.includes(column), column);
   assert.notDeepEqual(await references(departing), []);
@@ -508,6 +536,23 @@ test("deleting an account erases every row that refers to the member, keeping re
   });
   assert.equal((await comment(ids.answer)).author_id, alice);
   assert.equal((await comment(ids.answer)).addressed_id, null);
+  // Text that mentioned them keeps no name, and its other mentions move
+  // with the text; text that held only their name keeps a space.
+  assert.equal((await comment(ids.answer)).body, "Alice answers and ben.");
+  assert.deepEqual(
+    (
+      await db.query(
+        "SELECT member_id,start,length FROM mention WHERE comment_id=$1",
+        [ids.answer],
+      )
+    ).rows,
+    [{ member_id: world.ben, start: 18, length: 3 }],
+  );
+  assert.deepEqual(
+    (await db.query("SELECT body FROM title_comment WHERE id=$1", [ids.named]))
+      .rows,
+    [{ body: " " }],
+  );
   assert.equal((await comment(ids.followUp)).addressed_id, alice);
   assert.equal((await comment(ids.addressed)).addressed_id, null);
   assert.equal((await comment(ids.addressed)).root_id, ids.benRoot);

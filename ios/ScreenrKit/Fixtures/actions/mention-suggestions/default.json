@@ -1,0 +1,38 @@
+{
+  "description": "Every friend of Alice's, by display name, for her own content.",
+  "viewer": "alice",
+  "request": {
+    "method": "GET",
+    "action": "mention-suggestions",
+    "path": "/api/screenr/mention-suggestions?q=",
+    "query": {
+      "q": ""
+    }
+  },
+  "response": {
+    "status": 200,
+    "etag": "W/\"tWeGm4f4zd60X0wSGnXZxToCpq8ib_ONtOcTxU6BgW0\"",
+    "body": {
+      "suggestions": [
+        {
+          "user_id": "user-ben",
+          "username": "ben",
+          "display_name": "Ben Ortiz",
+          "photo": "8fc275dfeaca5cf8"
+        },
+        {
+          "user_id": "user-cam",
+          "username": "cam",
+          "display_name": "Cam Rivera",
+          "photo": null
+        },
+        {
+          "user_id": "user-hana",
+          "username": "hana",
+          "display_name": "Hana Ito",
+          "photo": null
+        }
+      ]
+    }
+  }
+}

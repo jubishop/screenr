@@ -9,6 +9,7 @@ export const releasePaths: readonly string[] = [
   "src/server",
   "src/shared.ts",
   "src/member-routes.ts",
+  "src/mention-drafts.ts",
   "db",
   "package.json",
   "package-lock.json",

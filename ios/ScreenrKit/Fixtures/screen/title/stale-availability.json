@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"ugFqKtFGBmlId-tUScFB6Z-aZUI9Vko8cZu1DDKWkhA\"",
+    "etag": "W/\"dSozo8CYeqHGNH_I50MU84lK9_O8mRgOhCVneGziO24\"",
     "body": {
       "kind": "title",
       "title": {
@@ -80,6 +80,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": null,
+          "mentions": [],
           "spoiler": false,
           "status": null,
           "finished_on": null,
@@ -117,6 +118,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": null,
+          "mentions": [],
           "spoiler": false,
           "status": null,
           "finished_on": null,

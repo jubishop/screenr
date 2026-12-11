@@ -10,7 +10,10 @@ struct CommentComposer<Context: View>: View {
   // The text field's name, such as "Add your reply".
   let fieldLabel: String
   let submitLabel: String
-  @Binding var text: String
+  // The text with its mentions, and @'s suggestions.
+  let text: MentionDraft
+  let setText: (MentionDraft) -> Void
+  let mentions: MentionPicker
   @Binding var spoiler: Bool
   let state: WriteState
   let canPost: Bool
@@ -31,17 +34,19 @@ struct CommentComposer<Context: View>: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       context()
-      TextField(fieldLabel, text: $text, prompt: Text("What do you think?"), axis: .vertical)
-        .lineLimit(3...10)
-        .focused($focused)
-        .padding(8)
-        .background(
-          Color(uiColor: .secondarySystemBackground),
-          in: RoundedRectangle(cornerRadius: 8)
-        )
-        .accessibilityLabel(fieldLabel)
-        .onGeometryChange(for: CGFloat.self, of: \.size.height) { place.fieldHeight = $0 }
-        .id(place.field)
+      // The field's place includes the suggestions beneath it, so the feed
+      // keeps them above the keyboard too.
+      MentionField(
+        label: fieldLabel,
+        prompt: "What do you think?",
+        lines: 3...10,
+        text: text,
+        setText: setText,
+        picker: mentions,
+        focused: $focused
+      )
+      .onGeometryChange(for: CGFloat.self, of: \.size.height) { place.fieldHeight = $0 }
+      .id(place.field)
       Toggle("Contains spoilers", isOn: $spoiler)
       HStack {
         Button("Cancel", action: cancel)
@@ -71,9 +76,11 @@ struct CommentComposer<Context: View>: View {
     .onChange(of: focused) { _, focused in
       if focused { composerFocus?.took(place) } else { composerFocus?.lost(place) }
     }
-    // The field may grow a line, or a failure show beneath Post. A change of
-    // text size, which also resizes the composer, leaves the feed's place.
+    // The field may grow a line, suggestions open beneath it, or a failure
+    // show beneath Post. A change of text size, which also resizes the
+    // composer, leaves the feed's place.
     .onChange(of: text) { if focused { composerFocus?.changed(place) } }
+    .onChange(of: mentions.suggestions) { if focused { composerFocus?.changed(place) } }
     .onChange(of: state) { if focused { composerFocus?.changed(place) } }
     .onDisappear { composerFocus?.lost(place) }
   }
@@ -138,7 +145,9 @@ extension CommentComposer where Context == EmptyView {
   init(
     fieldLabel: String,
     submitLabel: String,
-    text: Binding<String>,
+    text: MentionDraft,
+    setText: @escaping (MentionDraft) -> Void,
+    mentions: MentionPicker,
     spoiler: Binding<Bool>,
     state: WriteState,
     canPost: Bool,
@@ -149,6 +158,8 @@ extension CommentComposer where Context == EmptyView {
       fieldLabel: fieldLabel,
       submitLabel: submitLabel,
       text: text,
+      setText: setText,
+      mentions: mentions,
       spoiler: spoiler,
       state: state,
       canPost: canPost,
@@ -169,7 +180,9 @@ struct DiscussionComposer: View {
     CommentComposer(
       fieldLabel: nested ? "Your nested reply" : "Add your reply",
       submitLabel: "Post reply",
-      text: Binding(get: { feed.draft(for: target).body }, set: { feed.setBody($0, for: target) }),
+      text: feed.draft(for: target).text,
+      setText: { feed.setText($0, for: target) },
+      mentions: feed.mentionPicker(for: target),
       spoiler: Binding(
         get: { feed.draft(for: target).spoiler },
         set: { feed.setSpoiler($0, for: target) }

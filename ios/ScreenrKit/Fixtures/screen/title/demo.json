@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"72vQYyo0pU5mhBp_kvLzQdCtpsyw6pclHZ6uN0h-p70\"",
+    "etag": "W/\"fnTvD0899EROQyA_SxKBVviJRJcaFZBlZ4t3Itdd6-w\"",
     "body": {
       "kind": "title",
       "title": {
@@ -61,6 +61,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": null,
+          "mentions": [],
           "spoiler": false,
           "status": null,
           "finished_on": null,
@@ -95,6 +96,7 @@
               "removed": false,
               "root_id": null,
               "spoiler": false,
+              "mentions": [],
               "username": "demo_priya",
               "author_id": "user-demo_priya",
               "reactions": [],
@@ -114,6 +116,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": null,
+          "mentions": [],
           "spoiler": false,
           "status": null,
           "finished_on": null,
@@ -151,6 +154,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": null,
+          "mentions": [],
           "spoiler": false,
           "status": "watching",
           "finished_on": null,

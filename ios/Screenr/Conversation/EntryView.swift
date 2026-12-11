@@ -133,8 +133,7 @@ struct EntryView: View {
       }
       .buttonStyle(.feedAction)
     } else if let body = item.content.body, !body.isEmpty {
-      Text(body)
-        .textSelection(.enabled)
+      MentionBody(text: body, mentions: item.content.mentions)
     }
   }
 

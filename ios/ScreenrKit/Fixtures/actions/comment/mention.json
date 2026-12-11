@@ -1,0 +1,28 @@
+{
+  "description": "A reply that mentions a friend sends the mention's place and user ID.",
+  "viewer": "alice",
+  "request": {
+    "method": "POST",
+    "action": "comment",
+    "path": "/api/screenr/comment",
+    "body": {
+      "conversation": "0601645c-005d-450f-8b22-ae05a508119d",
+      "body": "Cam Rivera, this one is for you.",
+      "spoiler": false,
+      "mentions": [
+        {
+          "type": "member",
+          "start": 0,
+          "length": 10,
+          "userId": "user-cam"
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "10"
+    }
+  }
+}

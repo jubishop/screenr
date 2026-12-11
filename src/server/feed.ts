@@ -7,6 +7,7 @@ import type {
   Thread,
 } from "../shared";
 import { entryPath, memberPath } from "../member-routes";
+import { mentionRefs, renderItem } from "./mention-text";
 
 // Access, replies, counts, and activity are read in one PostgreSQL snapshot.
 // All surfaces use this query; reply authors never expand the parent audience.
@@ -210,6 +211,11 @@ const readableEntries = `${feedEntries} c
 // other.
 const takesPart = (person: string) =>
   `(${person}=ANY(a.readers) AND NOT ${person}=ANY(h.users))`;
+// The stored mentions of the item whose mention rows meet `where`, with
+// those of people hidden from the reader marked
+// (docs/title-feed.md#mentions).
+const mentionsWhere = (where: string) =>
+  mentionRefs(where, "mn.member_id=ANY(h.users)");
 // Counts include only current participants visible to this reader. A reaction
 // to a reply also requires that its author can still see the reply's author.
 // Deleted standalone comments and removed reviews have no content, so they
@@ -247,7 +253,9 @@ export const viewerStatus = (title: string) => `coalesce(
 const items = (
   entries: string,
 ) => `SELECT c.id,c.owner_id,c.title_id,c.item_type,c.active,greatest(c.activity_at,card.activity) AS activity_at,
-  c.body,c.spoiler OR coalesce(card.spoiler,false) AS spoiler,
+  c.body,CASE WHEN c.active AND c.item_type IN ('comment','review','post')
+    THEN ${mentionsWhere("mn.entry_id=c.id")} ELSE '[]' END AS mentions,
+  c.spoiler OR coalesce(card.spoiler,false) AS spoiler,
   c.status,c.finished_on,c.rating,c.edited,c.season,c.episode,
   c.top_ten_rank,coalesce(c.added_at>=greatest(c.activity_at,card.activity)-interval '24 hours',false) AS top_ten_added,
   coalesce(card.entries,'[]') AS combined,
@@ -263,7 +271,8 @@ const items = (
   -- The reader's stored date outlasts later and cleared statuses, as the
   -- title page's status menu shows it.
   (SELECT own.finished_on::text FROM watch_progress own WHERE own.owner_id=$1 AND own.title_id=c.title_id) AS viewer_finished_on,
-  (SELECT jsonb_build_object('rating',own.rating,'body',own.body,'spoiler',own.spoiler) FROM review own
+  (SELECT jsonb_build_object('rating',own.rating,'body',own.body,'spoiler',own.spoiler,
+      'mentions',${mentionsWhere("mn.entry_id=own.id")}) FROM review own
     WHERE own.owner_id=$1 AND own.title_id=c.title_id AND own.active) AS viewer_review,
   date_trunc('milliseconds', CASE WHEN c.item_type='earlier' THEN coalesce(replies.activity,replies.placeholder_activity,c.created_at)
     ELSE greatest(c.activity_at,card.activity,replies.activity) END) AS visible_activity,
@@ -275,6 +284,7 @@ const items = (
     -- Recommend or Want to watch, then top 10.
     SELECT jsonb_agg(jsonb_build_object('id',m.id::text,'item_type',m.item_type,'status',m.status,
         'rating',m.rating,'body',m.body,'spoiler',m.spoiler,'edited',m.edited,
+        'mentions',CASE WHEN m.item_type='review' THEN ${mentionsWhere("mn.entry_id=m.id")} ELSE '[]' END,
         'top_ten_rank',m.top_ten_rank,
         'top_ten_added',coalesce(m.added_at>=k.newest-interval '24 hours',false))
         ORDER BY CASE m.item_type WHEN 'progress' THEN 0 WHEN 'review' THEN 1 WHEN 'top_ten' THEN 3 ELSE 2 END) AS entries,
@@ -304,6 +314,8 @@ const items = (
       'display_name',CASE WHEN cm.accessible THEN author.display_name ELSE NULL END,
       'photo',CASE WHEN cm.accessible THEN screenr_photo(author.user_id) ELSE NULL END,
       'body',CASE WHEN cm.accessible AND cm.removed_at IS NULL THEN cm.body ELSE '' END,
+      'mentions',CASE WHEN cm.accessible AND cm.removed_at IS NULL
+        THEN ${mentionsWhere("mn.comment_id=cm.id")} ELSE '[]' END,
       'spoiler',cm.accessible AND cm.spoiler,
       'root_id',cm.root_id::text,'addressed_username',CASE WHEN cm.accessible
         AND ${takesPart("cm.addressed_id")} THEN addressed.username ELSE NULL END,
@@ -394,7 +406,7 @@ export async function conversations(
     ORDER BY visible_activity DESC,c.id`,
       [viewer, filter.title ?? null, filter.owner ?? null],
     )
-  ).rows;
+  ).rows.map(renderItem);
 }
 
 // The friends feed and profiles send a page of history at a time
@@ -478,7 +490,7 @@ export async function feedPage(
   );
   return {
     conversations: rows.flatMap(({ page_since, page_older, ...entry }) =>
-      entry.id === null ? [] : [entry as FeedItem],
+      entry.id === null ? [] : [renderItem(entry as FeedItem)],
     ),
     since: (rows[0].page_since as Date | null)?.toISOString() ?? null,
     older: rows[0].page_older,
@@ -531,7 +543,7 @@ export async function thread(viewer: string, id: string): Promise<Thread> {
   if (!isUuid(id)) throw new AppError("Conversation not found.", 404);
   const { rows } = await db.query(itemQuery("c.id=$2::uuid"), [viewer, id]);
   if (!rows[0]) throw new AppError("Conversation not found.", 404);
-  const { comments, ...conversation } = rows[0];
+  const { comments, ...conversation } = renderItem(rows[0] as FeedItem);
   return { conversation, comments };
 }
 

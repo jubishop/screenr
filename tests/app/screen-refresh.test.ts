@@ -318,6 +318,7 @@ test("each change that a paged feed or profile shows reaches a reader holding it
       rating: index + 1,
       body: null,
       spoiler: false,
+      mentions: [],
     });
     await changeRelationship(ben, cam, "block");
     assert.deepEqual((await next()).comments, []);

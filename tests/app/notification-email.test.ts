@@ -139,6 +139,29 @@ test("a friend's activity reaches activity email under the opt-in, naming its ca
   assert.ok(!sent[0].text.includes("Secret ending"));
 });
 
+test("a mention reaches activity email under the opt-in without the text", async () => {
+  const { alice, ben, cam, conversation } = await setup();
+  await friend(alice, ben);
+  await friend(alice, cam);
+  await friend(ben, cam);
+  await saveActivityEmail(cam, true);
+  const body = "cam, the ending is a secret";
+  const reply = await addComment(ben, conversation, body, false, undefined, [
+    { type: "member", start: 0, length: 3, userId: cam },
+  ]);
+  await due();
+  await deliverOne();
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].to, ["cam@example.test"]);
+  assert.match(
+    sent[0].text,
+    new RegExp(
+      `^ben mentioned you in a reply about Test Movie\\.\\nhttp://localhost:3000/titles/movie/1\\?item=${conversation}&reply=${reply}`,
+    ),
+  );
+  assert.ok(!sent[0].text.includes("secret"));
+});
+
 test("pending emails recheck removal, blocking, friendship, and read state before retry", async () => {
   // Each failed send logs a failure line, which this test reads.
   const printed = captureFailures();

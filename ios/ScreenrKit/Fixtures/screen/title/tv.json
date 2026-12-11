@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"_AAhbsfC6vLHg5BO4fRRqCMmR9HsL7gnzr0As6oZq0E\"",
+    "etag": "W/\"ECS-EKFbBL1VRBPMqRDaihAmw5EE0IvrnrlcPd4-0WA\"",
     "body": {
       "kind": "title",
       "title": {
@@ -88,6 +88,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": null,
+          "mentions": [],
           "spoiler": false,
           "status": null,
           "finished_on": null,
@@ -105,6 +106,7 @@
               "rating": null,
               "status": null,
               "spoiler": false,
+              "mentions": [],
               "item_type": "top_ten",
               "top_ten_rank": 3,
               "top_ten_added": true
@@ -137,6 +139,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": "The season 2 opener had me shouting.",
+          "mentions": [],
           "spoiler": true,
           "status": null,
           "finished_on": null,
@@ -174,6 +177,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": "The harbor fog in this episode is gorgeous.",
+          "mentions": [],
           "spoiler": false,
           "status": null,
           "finished_on": null,
@@ -208,6 +212,7 @@
               "removed": false,
               "root_id": null,
               "spoiler": false,
+              "mentions": [],
               "username": "ben",
               "author_id": "user-ben",
               "reactions": [],
@@ -218,11 +223,20 @@
             },
             {
               "id": "4",
-              "body": "No spoilers, please!",
+              "body": "No spoilers, please, Ben Ortiz!",
               "photo": "486e0212c15728ee",
               "removed": false,
               "root_id": "3",
               "spoiler": false,
+              "mentions": [
+                {
+                  "type": "member",
+                  "start": 21,
+                  "length": 9,
+                  "userId": "user-ben",
+                  "username": "ben"
+                }
+              ],
               "username": "alice",
               "author_id": "user-alice",
               "reactions": [],
@@ -238,6 +252,7 @@
               "removed": false,
               "root_id": "3",
               "spoiler": true,
+              "mentions": [],
               "username": "ben",
               "author_id": "user-ben",
               "reactions": [],
@@ -253,6 +268,7 @@
               "removed": true,
               "root_id": null,
               "spoiler": false,
+              "mentions": [],
               "username": "cam",
               "author_id": "user-cam",
               "reactions": [],
@@ -268,6 +284,7 @@
               "removed": false,
               "root_id": "6",
               "spoiler": false,
+              "mentions": [],
               "username": "alice",
               "author_id": "user-alice",
               "reactions": [],
@@ -287,6 +304,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": "The finale reveals that the lighthouse keeper narrated every episode.",
+          "mentions": [],
           "spoiler": true,
           "status": null,
           "finished_on": null,
@@ -304,6 +322,7 @@
               "rating": null,
               "status": null,
               "spoiler": false,
+              "mentions": [],
               "item_type": "recommended",
               "top_ten_rank": null,
               "top_ten_added": false
@@ -315,6 +334,7 @@
               "rating": null,
               "status": null,
               "spoiler": false,
+              "mentions": [],
               "item_type": "top_ten",
               "top_ten_rank": 2,
               "top_ten_added": true
@@ -347,6 +367,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": null,
+          "mentions": [],
           "spoiler": false,
           "status": "caught_up",
           "finished_on": null,

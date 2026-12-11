@@ -209,6 +209,76 @@ final class FeedTests: XCTestCase {
     XCTAssertTrue(field.waitForNonExistence(timeout: 10))
   }
 
+  // @ lists the friends to mention beneath a composer, and picking one puts
+  // their name in the text and the mention in the write. A reply lists only
+  // the friends who can read its conversation, and a mention in a comment
+  // opens the friend's profile.
+  @MainActor
+  func testMentionsFriends() throws {
+    let log = RequestLog.temporary()
+    let app = XCUIApplication()
+    app.launch(with: FixtureLaunch(requestLog: log.file))
+    let entry = app.entry(FeedFixture.benRecommend)
+    XCTAssertTrue(entry.waitForExistence(timeout: 10))
+
+    app.buttons["Start a conversation"].tap()
+    let field = app.composerField("Your post")
+    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    field.typeText("Movie night with @")
+    let cam = app.buttons["mention-cam"]
+    XCTAssertTrue(cam.waitForExistence(timeout: 10))
+    XCTAssertTrue(cam.label.hasPrefix("Cam Rivera"))
+    XCTAssertTrue(app.buttons["mention-ben"].exists)
+    XCTAssertTrue(app.buttons["mention-hana"].exists)
+    // With the list open, the composer is taller than the room above the
+    // keyboard, so the feed keeps the field and its list in view, and Cancel
+    // and Post reach beneath the keyboard's suggestion bar, which lies above
+    // the keyboard's own frame that the audit passes over.
+    try app.performShellAudit { issue in
+      issue.auditType == .contrast && ["Cancel", "Post"].contains(issue.element?.label)
+    }
+    cam.tap()
+    XCTAssertTrue(cam.waitForNonExistence(timeout: 5))
+    field.typeText("on Friday?")
+    app.buttons["Post"].tap()
+    wait(
+      for: [
+        log.wrote(
+          "discussion-post",
+          #"{"body":"Movie night with Cam Rivera on Friday?","mentions":[{"length":10,"start":17,"type":"member","userId":"user-cam"}],"spoiler":false}"#
+        )
+      ],
+      timeout: 10
+    )
+    XCTAssertTrue(field.waitForNonExistence(timeout: 10))
+
+    // Hana can't read Ben's entry, so a reply there doesn't list her.
+    entry.buttons["Comment"].tap()
+    let reply = app.composerField("Add your reply")
+    XCTAssertTrue(reply.waitForExistence(timeout: 5))
+    reply.typeText("@")
+    XCTAssertTrue(app.buttons["mention-cam"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["mention-ben"].exists)
+    XCTAssertFalse(app.buttons["mention-hana"].exists)
+    // A space ends the query, which closes the list.
+    reply.typeText(" ")
+    XCTAssertTrue(app.buttons["mention-cam"].waitForNonExistence(timeout: 5))
+  }
+
+  @MainActor
+  func testOpensAMentionedFriendsProfile() throws {
+    let app = launchAtHanasLink()
+    let comment = app.entry(FeedFixture.aliceComment)
+    app.scrollTo(comment)
+    comment.buttons["View 2 replies"].tap()
+    let answer = app.comment("4")
+    app.scrollTo(answer)
+    let link = answer.links["Ben Ortiz"]
+    XCTAssertTrue(link.waitForExistence(timeout: 5))
+    link.tap()
+    XCTAssertTrue(app.navigationBars["Ben Ortiz"].waitForExistence(timeout: 10))
+  }
+
   // The server refuses a post with a blocked word. Its message shows beneath
   // the composer, which keeps the text. Comments and replies share the form.
   @MainActor

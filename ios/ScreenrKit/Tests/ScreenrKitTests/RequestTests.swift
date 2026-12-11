@@ -88,6 +88,15 @@ struct RequestTests {
         replyTo: "2"
       )
     ),
+    Shape(
+      "actions/comment/mention",
+      .comment(
+        conversation: "0601645c-005d-450f-8b22-ae05a508119d",
+        body: "Cam Rivera, this one is for you.",
+        spoiler: false,
+        mentions: [Mention(start: 0, length: 10, userId: "user-cam", username: "cam")]
+      )
+    ),
     Shape("actions/delete-account/default", .deleteAccount),
     Shape(
       "actions/discussion-post/default",
@@ -102,6 +111,16 @@ struct RequestTests {
     Shape("actions/finished-date/default", .finishedDate(title: "movie:102", date: "2026-09-21")),
     Shape("actions/google-photo/default", .googlePhoto),
     Shape("actions/invite/default", .invite(limit: 3)),
+    Shape("actions/mention-suggestions/default", .mentionSuggestions(conversation: nil, query: "")),
+    Shape(
+      "actions/mention-suggestions/narrowed",
+      .mentionSuggestions(conversation: nil, query: "c")
+    ),
+    Shape(
+      "actions/mention-suggestions/reply",
+      .mentionSuggestions(conversation: "0601645c-005d-450f-8b22-ae05a508119d", query: "")
+    ),
+    Shape("actions/notification/mention", .notification(id: "28")),
     Shape("actions/notification/comment", .notification(id: "19")),
     Shape("actions/notifications/default", .notifications()),
     Shape("actions/notifications/unread", .notifications(filter: .unread)),
@@ -126,6 +145,7 @@ struct RequestTests {
       .removePushDevice(token: "5ce7e1d2a0b94c3f8e6d7a1b2c3d4e5f60718293a4b5c6d7e8f9011223344556")
     ),
     Shape("actions/push-settings/default", .pushSettings(comment: false)),
+    Shape("actions/push-settings/mention", .pushSettings(mention: false)),
     Shape("actions/push-settings/failed", .pushSettings(comment: false)),
     Shape(
       "actions/reaction/default",

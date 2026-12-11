@@ -67,9 +67,14 @@ extension FeedItem {
   // whichever of the card's entries holds it, and otherwise the entry's own.
   public var content: EntryContent {
     if itemType != .review, let review = combined?.first(where: { $0.itemType == .review }) {
-      return EntryContent(rating: review.rating, body: review.body, edited: review.edited)
+      return EntryContent(
+        rating: review.rating,
+        body: review.body,
+        edited: review.edited,
+        mentions: review.mentions ?? []
+      )
     }
-    return EntryContent(rating: rating, body: body, edited: edited)
+    return EntryContent(rating: rating, body: body, edited: edited, mentions: mentions ?? [])
   }
 
   // The author line after their name: what they did, the entry's one time,
@@ -88,6 +93,7 @@ extension FeedItem {
       status: status,
       rating: rating,
       body: body,
+      mentions: mentions,
       spoiler: spoiler,
       edited: edited,
       topTenRank: topTenRank,
@@ -169,6 +175,8 @@ public struct EntryContent: Hashable, Sendable {
   public let rating: Int?
   public let body: String?
   public let edited: Bool
+  // The friends the text mentions.
+  public var mentions: [Mention] = []
 }
 
 extension Comment {

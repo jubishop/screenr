@@ -285,7 +285,8 @@ export default function Privacy() {
           are removed along with their conversations, as are the conversations
           on your recommendations and watch statuses. Your comments in other
           members&rsquo; conversations are erased; one that has replies becomes
-          &ldquo;Comment removed&rdquo; so the replies remain. If you used Sign
+          &ldquo;Comment removed&rdquo; so the replies remain. Where friends
+          mentioned you, your name is removed from their text. If you used Sign
           in with Apple, Screenr also revokes its access with Apple.
         </p>
         <p>

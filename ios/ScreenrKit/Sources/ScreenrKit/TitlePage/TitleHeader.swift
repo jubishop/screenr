@@ -30,11 +30,21 @@ public struct TitleHeader: Hashable, Sendable {
     finishedOn = page.watch.finishedOn
     // The review may be inside a card that another entry holds.
     if let saved = own.first(where: { $0.itemType == .review && $0.active }) {
-      review = ReviewDraft(rating: saved.rating, body: saved.body ?? "", spoiler: saved.spoiler)
+      review = ReviewDraft(
+        rating: saved.rating,
+        body: saved.body ?? "",
+        spoiler: saved.spoiler,
+        mentions: saved.mentions ?? []
+      )
     } else if let saved = own.lazy.filter(\.active).flatMap({ $0.combined ?? [] })
       .first(where: { $0.itemType == .review })
     {
-      review = ReviewDraft(rating: saved.rating, body: saved.body ?? "", spoiler: saved.spoiler)
+      review = ReviewDraft(
+        rating: saved.rating,
+        body: saved.body ?? "",
+        spoiler: saved.spoiler,
+        mentions: saved.mentions ?? []
+      )
     } else {
       review = nil
     }
@@ -60,7 +70,12 @@ public struct TitleHeader: Hashable, Sendable {
     status = item.viewerStatus
     finishedOn = item.viewerFinishedOn
     if let saved = item.viewerReview {
-      review = ReviewDraft(rating: saved.rating, body: saved.body ?? "", spoiler: saved.spoiler)
+      review = ReviewDraft(
+        rating: saved.rating,
+        body: saved.body ?? "",
+        spoiler: saved.spoiler,
+        mentions: saved.mentions ?? []
+      )
     } else {
       review = nil
     }
@@ -150,12 +165,23 @@ public struct ReviewDraft: Hashable, Sendable {
   public var rating: Int?
   public var body: String
   public var spoiler: Bool
+  // The friends the text mentions.
+  public var mentions: [Mention]
 
-  public init(rating: Int? = nil, body: String = "", spoiler: Bool = false) {
+  public init(
+    rating: Int? = nil,
+    body: String = "",
+    spoiler: Bool = false,
+    mentions: [Mention] = []
+  ) {
     self.rating = rating
     self.body = body
     self.spoiler = spoiler
+    self.mentions = mentions
   }
+
+  // The text and its mentions, for the review's text field.
+  public var text: MentionDraft { MentionDraft(body: body, mentions: mentions) }
 
   public var isEmpty: Bool {
     rating == nil && body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

@@ -1,0 +1,36 @@
+{
+  "description": "A mention says where the friend mentioned Alice and excerpts the reply, with her current name in it.",
+  "viewer": "alice",
+  "request": {
+    "method": "GET",
+    "action": "notification",
+    "path": "/api/screenr/notification?id=28",
+    "query": {
+      "id": "28"
+    }
+  },
+  "response": {
+    "status": 200,
+    "etag": "W/\"l1578_S-KCDhepLb00_C2QFqrk-yNDdoEJkVA9wgS-o\"",
+    "body": {
+      "visible": true,
+      "notification": {
+        "id": "28",
+        "kind": "mention",
+        "actor": "Ben Ortiz",
+        "actorId": "user-ben",
+        "actorPhoto": "8fc275dfeaca5cf8",
+        "message": "Ben Ortiz mentioned you in a reply about Night Crossing.",
+        "href": "/titles/movie/101?item=0601645c-005d-450f-8b22-ae05a508119d&reply=10",
+        "createdAt": "2026-10-13T12:00:00.000000+00:00",
+        "read": false,
+        "title": "Night Crossing",
+        "excerpt": "Alice Park, the last crossing is your kind of ending.",
+        "spoiler": false,
+        "activity": "mentioned you in a reply about Night Crossing",
+        "thread": "0601645c-005d-450f-8b22-ae05a508119d",
+        "comment": "10"
+      }
+    }
+  }
+}

@@ -1453,6 +1453,11 @@ every mention or only top-level ones.
 mentions, and [issue #667](https://github.com/jubishop/screenr/issues/667)
 tracks title mentions and their cards.
 
+**Implementation:** issue #666 built friend mentions; see
+[mentions](title-feed.md#mentions) for the composers, storage, and text, and
+[mention notifications](notifications.md#mentions) for the bell, email, and
+push.
+
 ### Finding and adding friends — 2026-09-04
 
 **Decision:** At launch, support shareable profile links, exact-username

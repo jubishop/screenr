@@ -487,7 +487,7 @@ struct FeedModelTests {
 
     feed.openReview(try entry(benWantToWatch).item, viewer: alice)
     #expect(editor.draft == ReviewDraft())
-    editor.setBody("Gorgeous.")
+    editor.setText(MentionDraft(body: "Gorgeous."))
     editor.setSpoiler(true)
     await feed.titleActions.saveReview(for: try #require(feed.titleActions.header))
 

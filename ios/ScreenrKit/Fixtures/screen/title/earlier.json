@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"D1f3KFaswIw5uIAF2xI_do_np1soZdNT8tUJJdG05K4\"",
+    "etag": "W/\"QHG7we9sroErDFvRkjv4y7FAKQGu8tmuPcbk-ouoI3I\"",
     "body": {
       "kind": "title",
       "title": {
@@ -83,6 +83,7 @@
           "active": false,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": null,
+          "mentions": [],
           "spoiler": false,
           "status": null,
           "finished_on": null,
@@ -117,6 +118,7 @@
               "removed": false,
               "root_id": null,
               "spoiler": false,
+              "mentions": [],
               "username": "ben",
               "author_id": "user-ben",
               "reactions": [],
@@ -136,6 +138,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": null,
+          "mentions": [],
           "spoiler": false,
           "status": null,
           "finished_on": null,
@@ -153,6 +156,7 @@
               "rating": null,
               "status": null,
               "spoiler": false,
+              "mentions": [],
               "item_type": "top_ten",
               "top_ten_rank": 1,
               "top_ten_added": true
@@ -185,6 +189,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": null,
+          "mentions": [],
           "spoiler": false,
           "status": null,
           "finished_on": null,
@@ -202,6 +207,7 @@
               "rating": null,
               "status": null,
               "spoiler": false,
+              "mentions": [],
               "item_type": "top_ten",
               "top_ten_rank": 1,
               "top_ten_added": true
@@ -231,6 +237,7 @@
               "removed": false,
               "root_id": null,
               "spoiler": false,
+              "mentions": [],
               "username": null,
               "author_id": null,
               "reactions": [],
@@ -246,6 +253,7 @@
               "removed": false,
               "root_id": "1",
               "spoiler": false,
+              "mentions": [],
               "username": "ben",
               "author_id": "user-ben",
               "reactions": [
@@ -282,6 +290,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": null,
+          "mentions": [],
           "spoiler": false,
           "status": null,
           "finished_on": null,

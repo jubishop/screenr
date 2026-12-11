@@ -1,0 +1,25 @@
+{
+  "description": "Turning mention pushes off returns every push setting.",
+  "viewer": "alice",
+  "request": {
+    "method": "POST",
+    "action": "push-settings",
+    "path": "/api/screenr/push-settings",
+    "body": {
+      "mention": false
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "pushSettings": {
+        "friendRequest": true,
+        "friendAccepted": true,
+        "comment": true,
+        "reply": true,
+        "friendActivity": true,
+        "mention": false
+      }
+    }
+  }
+}
