@@ -1398,8 +1398,9 @@ packages and deploys the selected main revision using the
 while `main` contains it and it is at least as new as production, even after
 newer pushes. Production never moves backwards; see
 [build and activate](deployment.md#build-and-activate-a-release). Verify the
-live behavior and service health after deployment. Production credentials
-remain restricted to `main`.
+live behavior and service health after deployment, as
+[independent acceptance](deployment.md#independent-acceptance) describes.
+Production credentials remain restricted to `main`.
 
 Documentation, agent instructions, local task setup, comments, and other
 nonfunctional changes do not require a deployment. Decide from the complete

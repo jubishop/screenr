@@ -1285,10 +1285,16 @@ the other production secrets, so update their
 
 After deployment, check the public `/api/health` and `/login` responses,
 service status and restart counts, and logs. Verify the relevant changed
-behavior on the live site, using existing accounts where possible. Verify
-that the shared-host applications still respond and retain their running
-services. Inspect memory after these operations. Script success alone is not
-deployment acceptance.
+behavior in production: public pages and responses directly, and what a
+signed-in member sees through the [screen read](#signed-in-screens) below,
+while the rendered interface rests on CI's browser tests of the merged tree.
+An after-merge pass or merge handoff never asks the owner to sign in or
+relies on the owner's browser session, which would be
+[manual testing by the owner](development-workflow.md#no-manual-testing-by-the-owner),
+so a handoff item for a member-only page plans the screen read instead of
+opening the page. Verify that the shared-host applications still respond and
+retain their running services. Inspect memory after these operations. Script
+success alone is not deployment acceptance.
 
 For initial setup or relevant provider configuration changes, also verify
 real email-code delivery and sign-in, Google sign-in or explicit linking,
@@ -1302,6 +1308,25 @@ systemctl show screenr-db screenr-web screenr-worker -p NRestarts -p MemoryCurre
 journalctl -u screenr-web -u screenr-worker --since '30 minutes ago' --no-pager
 curl --fail https://screenr.club/api/health
 ```
+
+### Signed-in screens
+
+`scripts/read-screen.ts` prints the screen read's payload for each member
+path it is given, such as `/titles/movie/603`, as the web receives it: one
+JSON line per path, `{"path", "screen"}`, or `{"path", "status", "error"}`
+for a refused path, which also fails the run. Run it on the host:
+
+```sh
+sh /usr/local/lib/screenr-deploy/run-release-script.sh /opt/screenr/current scripts/read-screen.ts /titles/movie/603 /titles/tv/95396
+```
+
+It reads as the [demo circle](running-screenr.md#demo-circle-for-apple-review)'s
+reviewer through the screen loader, not HTTPS, so it signs in no one, needs
+no terms agreement, records no usage, and changes no member's data. A title
+read may refresh that title's stored catalog details, as any read does. The
+reviewer sees only the demo circle and catalog data, so the read shows
+shared data, such as a title's details, and each screen's shape, but never a
+real member's content.
 
 ### Failure logs
 
