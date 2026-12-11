@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"xW0AwARVgEjRk4gQ7afQLhFr-TPcFRQb6soeQX3A2wo\"",
+    "etag": "W/\"XpSLKZ-eBJtDG4W5IcrjR8ZanAMO7SX44oVeQWYuyqs\"",
     "body": {
       "kind": "title",
       "title": {
@@ -47,6 +47,7 @@
         "upcoming": []
       },
       "tmdb_score": null,
+      "content_rating": null,
       "watch": {
         "status": "not_interested",
         "finished_on": null
