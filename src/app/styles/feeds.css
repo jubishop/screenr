@@ -306,11 +306,19 @@
 .composer > label {
   margin-bottom: 8px;
 }
-/* A mention links the friend's name to their profile. */
+/* A mention links the friend's name to their profile, or the title's name
+   to its page. */
 .mention {
   font-weight: 600;
 }
-/* A composer's @ suggestions open beneath its field, over what follows. */
+/* A mentioned-in card's excerpt is one line of plain text, without the
+   space a discussion leaves beneath an entry's text. */
+.mention-card .mention-card-excerpt,
+.mention-card .spoiler {
+  margin: 8px 0 0;
+}
+/* A composer's @ and # suggestions open beneath its field, over what
+   follows. */
 .mention-field {
   position: relative;
 }

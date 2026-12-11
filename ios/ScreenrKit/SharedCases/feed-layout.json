@@ -1,5 +1,5 @@
 {
-  "description": "How a feed lays out its latest snapshot after the reader accepted an earlier one, or none: which entries show, in what order, with which replies and visible activity, and how many entries wait behind New activity. The web's src/feed-layout.ts and the iPhone app's FeedLayout both run every case, in tests/app/feed-layout.test.ts and SharedFeedLayoutTests. Each entry and comment is `entry` or `comment` with the fields listed, and each snapshot's visible_activity is what the server sends. `older_than` is the start of the window that Show older extended.",
+  "description": "How a feed lays out its latest snapshot after the reader accepted an earlier one, or none: which entries show, in what order, with which replies and visible activity, and how many entries wait behind New activity. The web's src/feed-layout.ts and the iPhone app's FeedLayout both run every case, in tests/app/feed-layout.test.ts and SharedFeedLayoutTests. Each entry and comment is `entry` or `comment` with the fields listed, and each snapshot's visible_activity is what the server sends. `older_than` is the start of the window that Show older extended. `card_cases` place a title page's mentioned-in cards, each `card` with the fields listed, among the entries its layout shows, which the web's placeCards and the iPhone app's MentionCardLayout both run: `accepted_cards` are the IDs of the cards the reader accepted, or null for the first snapshot, and each row is `entry:<id>` or `card:<id>`.",
   "viewer": "user-alice",
   "entry": {
     "id": "",
@@ -1046,6 +1046,194 @@
         }
       ],
       "incoming": 1
+    }
+  ],
+  "card": {
+    "id": "",
+    "item_type": "post",
+    "entry_id": "",
+    "title_id": null,
+    "title_name": null,
+    "author_id": "user-ben",
+    "username": "ben",
+    "display_name": "Ben Ortiz",
+    "photo": null,
+    "excerpt": "A post that mentions the title.",
+    "spoiler": false,
+    "mentioned_at": "2026-10-13T12:00:00.000Z"
+  },
+  "card_cases": [
+    {
+      "name": "Cards take their places among the entries by when each was mentioned, newest first",
+      "accepted_cards": null,
+      "entries": [
+        {
+          "id": "ben-recommend",
+          "activity_at": "2026-10-13T12:00:00.000Z",
+          "visible_activity": "2026-10-13T12:00:00.000Z"
+        },
+        {
+          "id": "cam-review",
+          "activity_at": "2026-10-13T10:00:00.000Z",
+          "visible_activity": "2026-10-13T10:00:00.000Z"
+        },
+        {
+          "id": "ben-want",
+          "activity_at": "2026-10-13T08:00:00.000Z",
+          "visible_activity": "2026-10-13T08:00:00.000Z"
+        }
+      ],
+      "cards": [
+        {
+          "id": "post-4",
+          "entry_id": "post-4",
+          "mentioned_at": "2026-10-13T13:00:00.000Z"
+        },
+        {
+          "id": "post-1",
+          "entry_id": "post-1",
+          "mentioned_at": "2026-10-13T11:00:00.000Z"
+        },
+        {
+          "id": "post-2",
+          "entry_id": "post-2",
+          "mentioned_at": "2026-10-13T09:00:00.000Z"
+        },
+        {
+          "id": "post-3",
+          "entry_id": "post-3",
+          "mentioned_at": "2026-10-13T07:00:00.000Z"
+        }
+      ],
+      "rows": [
+        "card:post-4",
+        "entry:ben-recommend",
+        "card:post-1",
+        "entry:cam-review",
+        "card:post-2",
+        "entry:ben-want",
+        "card:post-3"
+      ],
+      "incoming": 0
+    },
+    {
+      "name": "A card mentioned at an entry's time follows the entry, and cards keep the server's order",
+      "accepted_cards": null,
+      "entries": [
+        {
+          "id": "ben-recommend",
+          "activity_at": "2026-10-13T12:00:00.000Z",
+          "visible_activity": "2026-10-13T12:00:00.000Z"
+        }
+      ],
+      "cards": [
+        {
+          "id": "post-1",
+          "entry_id": "post-1",
+          "mentioned_at": "2026-10-13T12:00:00.000Z"
+        },
+        {
+          "id": "post-2",
+          "entry_id": "post-2",
+          "mentioned_at": "2026-10-13T12:00:00.000Z"
+        }
+      ],
+      "rows": [
+        "entry:ben-recommend",
+        "card:post-1",
+        "card:post-2"
+      ],
+      "incoming": 0
+    },
+    {
+      "name": "Other people's new cards wait behind New activity, and the reader's own show at once",
+      "accepted_cards": [
+        "post-1"
+      ],
+      "entries": [
+        {
+          "id": "ben-recommend",
+          "activity_at": "2026-10-13T12:00:00.000Z",
+          "visible_activity": "2026-10-13T12:00:00.000Z"
+        }
+      ],
+      "cards": [
+        {
+          "id": "post-3",
+          "entry_id": "post-3",
+          "mentioned_at": "2026-10-13T13:00:00.000Z",
+          "author_id": "user-alice",
+          "username": "alice",
+          "display_name": "Alice Park"
+        },
+        {
+          "id": "post-2",
+          "entry_id": "post-2",
+          "mentioned_at": "2026-10-13T12:30:00.000Z",
+          "author_id": "user-cam",
+          "username": "cam",
+          "display_name": "Cam Rivera"
+        },
+        {
+          "id": "post-1",
+          "entry_id": "post-1",
+          "mentioned_at": "2026-10-13T11:00:00.000Z"
+        }
+      ],
+      "rows": [
+        "card:post-3",
+        "entry:ben-recommend",
+        "card:post-1"
+      ],
+      "incoming": 1
+    },
+    {
+      "name": "A card the latest snapshot lacks leaves at once",
+      "accepted_cards": [
+        "post-1",
+        "post-2"
+      ],
+      "entries": [
+        {
+          "id": "ben-recommend",
+          "activity_at": "2026-10-13T12:00:00.000Z",
+          "visible_activity": "2026-10-13T12:00:00.000Z"
+        }
+      ],
+      "cards": [
+        {
+          "id": "post-2",
+          "entry_id": "post-2",
+          "mentioned_at": "2026-10-13T11:00:00.000Z"
+        }
+      ],
+      "rows": [
+        "entry:ben-recommend",
+        "card:post-2"
+      ],
+      "incoming": 0
+    },
+    {
+      "name": "A page without entries shows its cards",
+      "accepted_cards": null,
+      "entries": [],
+      "cards": [
+        {
+          "id": "post-1",
+          "entry_id": "post-1",
+          "mentioned_at": "2026-10-13T12:00:00.000Z"
+        },
+        {
+          "id": "post-2",
+          "entry_id": "post-2",
+          "mentioned_at": "2026-10-13T11:00:00.000Z"
+        }
+      ],
+      "rows": [
+        "card:post-1",
+        "card:post-2"
+      ],
+      "incoming": 0
     }
   ]
 }

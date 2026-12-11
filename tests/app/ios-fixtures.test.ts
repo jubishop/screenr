@@ -45,8 +45,11 @@ const { changeRelationship } = await import("../../src/server/relationships");
 const { migrate } = await import("../../scripts/migrate");
 const { updateTitleActivity, updateTopTen, updateWatchStatus } =
   await import("../../src/server/title-actions");
-const { addComment, createDiscussionPost } =
+const { addComment, createDiscussionPost, createTitleComment } =
   await import("../../src/server/comments");
+const { saveReview } = await import("../../src/server/reviews");
+// Separates writes in time, so their order doesn't rest on a tie.
+const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 2));
 const { deliverPushes, queueBadgePush } = await import("../../src/server/push");
 const { createAuth } = await import("../../src/server/auth");
 const { completeSignup } = await import("../../src/server/invitations");
@@ -665,6 +668,47 @@ const screens: Record<MemberRoute["kind"], Record<string, Case>> = {
           [world.users.ben],
         ),
     ),
+    // Ben mentions Winter Garden, which he wants to watch, in a post, a
+    // spoiler review of Harbor Lights, and a reply on Alice's post, and in
+    // a title comment on Winter Garden itself, which shows as an entry with
+    // a title mention of Night Crossing, not as a card.
+    mentioned: changed(
+      screen(
+        "alice",
+        "/titles/movie/105",
+        "Mentioned-in cards for a friend's post, spoiler review, and reply that mention Winter Garden, beside his own comment on it that mentions another title.",
+      ),
+      async (world) => {
+        const ben = world.users.ben;
+        const garden = (body: string) => ({
+          type: "title",
+          start: body.indexOf("Winter Garden"),
+          length: "Winter Garden".length,
+          titleId: "movie:105",
+        });
+        const post = "Winter Garden is next on my list.";
+        await createDiscussionPost(ben, post, false, [garden(post)]);
+        await pause();
+        const review =
+          "The keeper's twist is better than the one in Winter Garden.";
+        await saveReview(ben, "tv:201", 5, review, true, [garden(review)]);
+        await pause();
+        const reply = "Or Winter Garden, if you want snow.";
+        await addComment(ben, world.ids.alicePost, reply, false, undefined, [
+          garden(reply),
+        ]);
+        await pause();
+        const comment = "Better than Night Crossing, and that's saying a lot.";
+        await createTitleComment(ben, "movie:105", comment, false, null, null, [
+          {
+            type: "title",
+            start: comment.indexOf("Night Crossing"),
+            length: "Night Crossing".length,
+            titleId: "movie:101",
+          },
+        ]);
+      },
+    ),
     "theatrical-release": changed(
       screen(
         "alice",
@@ -966,6 +1010,28 @@ const actions: Record<Exclude<ActionName, "screen">, Record<string, Case>> = {
       "alice",
       { q: "zz" },
       "No friend matches.",
+    ),
+  },
+  // A # in a composer: the titles Alice has interacted with, most recent
+  // first.
+  "title-mention-suggestions": {
+    default: read(
+      "title-mention-suggestions",
+      "alice",
+      { q: "" },
+      "The titles Alice has interacted with, most recent interaction first, at most eight.",
+    ),
+    narrowed: read(
+      "title-mention-suggestions",
+      "alice",
+      { q: "ha" },
+      "The titles whose name has a word starting with the typed text.",
+    ),
+    none: read(
+      "title-mention-suggestions",
+      "alice",
+      { q: "zz" },
+      "No title matches.",
     ),
   },
   seasons: {
@@ -1458,6 +1524,19 @@ const actions: Record<Exclude<ActionName, "screen">, Record<string, Case>> = {
         ],
       }),
       "A reply that mentions a friend sends the mention's place and user ID.",
+    ),
+    "title-mention": write(
+      "comment",
+      "alice",
+      (world) => ({
+        conversation: world.ids.benNight,
+        body: "Paper Lanterns has the same ending.",
+        spoiler: false,
+        mentions: [
+          { type: "title", start: 0, length: 14, titleId: "movie:102" },
+        ],
+      }),
+      "A reply that mentions a title sends the mention's place and title ID.",
     ),
     "blocked-word": write(
       "comment",

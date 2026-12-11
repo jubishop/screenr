@@ -7,22 +7,25 @@ import {
   useState,
   type Ref,
 } from "react";
-import type { Mention, Person } from "../shared";
+import type { Mention, MentionTitle, Person } from "../shared";
 import { memberPath } from "../member-routes";
 import {
   editMentions,
   mentionMatches,
   mentionQuery,
   pickMention,
+  titleMentionMatches,
   type MentionDraft,
+  type MentionTrigger,
 } from "../mention-drafts";
 import { read } from "./client";
 import { Avatar } from "./avatar";
 import { Link } from "./pending-navigation";
+import { titleDetails } from "./title-card";
 
-// Friend mentions on the web (docs/title-feed.md#mentions): text that links
-// each mention to the friend's profile, and the composer field whose @
-// suggests friends to mention.
+// Mentions on the web (docs/title-feed.md#mentions): text that links each
+// mention to the friend's profile or the title's page, and the composer
+// field whose @ suggests friends and # titles to mention.
 
 // The suggestions list asks the server once the typing pauses this long.
 const pause = 150;
@@ -30,7 +33,8 @@ const pause = 150;
 // longer query narrows it here.
 const suggestionLimit = 8;
 
-// `body` with each mention's name linked to the friend's profile.
+// `body` with each mention's name linked to the friend's profile or the
+// title's page.
 export function MentionText({
   body,
   mentions = [],
@@ -50,7 +54,11 @@ export function MentionText({
       <Link
         key={mention.start}
         className="mention"
-        href={memberPath({ kind: "profile", username: mention.username })}
+        href={memberPath(
+          mention.type === "member"
+            ? { kind: "profile", username: mention.username }
+            : { kind: "title", id: mention.titleId },
+        )}
         prefetch={false}
       >
         {body.slice(mention.start, at)}
@@ -61,18 +69,46 @@ export function MentionText({
   return <>{parts}</>;
 }
 
+// A friend for an @ query, or a title for a # query.
+type Suggestion = Person | MentionTitle;
+const isPerson = (item: Suggestion): item is Person => "user_id" in item;
+const suggestionMatches = (item: Suggestion, query: string) =>
+  isPerson(item)
+    ? mentionMatches(item, query)
+    : titleMentionMatches(item, query);
+
 type Found = {
   conversation: string | null;
+  trigger: MentionTrigger;
   start: number;
   query: string;
-  people: Person[];
+  items: Suggestion[];
 };
 
+// The server's suggestions for a query.
+async function suggest(
+  trigger: MentionTrigger,
+  conversation: string | null,
+  q: string,
+  signal: AbortSignal,
+): Promise<Suggestion[]> {
+  if (trigger === "#")
+    return (await read("title-mention-suggestions", { q }, signal)).suggestions;
+  return (
+    await read(
+      "mention-suggestions",
+      conversation ? { conversation, q } : { q },
+      signal,
+    )
+  ).suggestions;
+}
+
 // A composer's text field. Typing @ lists the friends who can be mentioned,
-// those whose name or username starts with what follows it; arrows move
-// through them, Enter, Tab, or a click picks one, and Escape closes the
-// list. `conversation` is the entry a reply goes to, or null for the
-// writer's own title comment, post, or review.
+// those whose name or username starts with what follows it, and typing #
+// the titles the writer has interacted with whose name does, most recent
+// first; arrows move through them, Enter, Tab, or a click picks one, and
+// Escape closes the list. `conversation` is the entry a reply goes to, or
+// null for the writer's own title comment, post, or review.
 export function MentionField({
   id,
   inputRef,
@@ -118,29 +154,29 @@ export function MentionField({
     caret === null || disabled || readOnly ? null : mentionQuery(value, caret);
   const start = place?.start ?? null;
   const query = place?.query ?? "";
-  // The last answer for this @, narrowed to what is typed now.
+  const trigger = place?.trigger ?? "@";
+  // The last answer for this @ or #, narrowed to what is typed now.
   const known =
-    found && found.start === start && found.conversation === conversation
+    found &&
+    found.start === start &&
+    found.trigger === trigger &&
+    found.conversation === conversation
       ? found
       : null;
-  const people = known
-    ? known.people.filter((person) => mentionMatches(person, query))
+  const shown = known
+    ? known.items.filter((item) => suggestionMatches(item, query))
     : [];
   const settled =
     !!known &&
     (known.query === query ||
-      (query.startsWith(known.query) && known.people.length < suggestionLimit));
+      (query.startsWith(known.query) && known.items.length < suggestionLimit));
   useEffect(() => {
     if (start === null || settled) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      read(
-        "mention-suggestions",
-        conversation ? { conversation, q: query } : { q: query },
-        controller.signal,
-      )
-        .then(({ suggestions }) =>
-          setFound({ conversation, start, query, people: suggestions }),
+      suggest(trigger, conversation, query, controller.signal)
+        .then((items) =>
+          setFound({ conversation, trigger, start, query, items }),
         )
         // A failed list leaves the field as it is.
         .catch(() => {});
@@ -149,19 +185,19 @@ export function MentionField({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [conversation, start, query, settled]);
+  }, [conversation, trigger, start, query, settled]);
 
   // Escape's choice lasts until the caret leaves that @.
   if (dismissed !== null && dismissed !== start) setDismissed(null);
-  const open = start !== null && dismissed !== start && people.length > 0;
-  const key = `${start}\n${query}`;
+  const open = start !== null && dismissed !== start && shown.length > 0;
+  const key = `${trigger}${start}\n${query}`;
   const active = Math.min(
     highlight.key === key ? highlight.index : 0,
-    people.length - 1,
+    shown.length - 1,
   );
-  function pick(person: Person) {
+  function pick(item: Suggestion) {
     if (!place) return;
-    const picked = pickMention(value, place, person);
+    const picked = pickMention(value, place, item);
     nextCaret.current = picked.caret;
     setCaret(picked.caret);
     onChange({ body: picked.body, mentions: picked.mentions });
@@ -221,14 +257,14 @@ export function MentionField({
             const step = event.key === "ArrowDown" ? 1 : -1;
             setHighlight({
               key,
-              index: (active + step + people.length) % people.length,
+              index: (active + step + shown.length) % shown.length,
             });
           } else if (
             (event.key === "Enter" || event.key === "Tab") &&
             !event.shiftKey
           ) {
             event.preventDefault();
-            pick(people[active]);
+            pick(shown[active]);
           } else if (event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();
@@ -240,31 +276,50 @@ export function MentionField({
         <ul
           id={listId}
           role="listbox"
-          aria-label="Friends to mention"
+          aria-label={
+            trigger === "#" ? "Titles to mention" : "Friends to mention"
+          }
           className="mention-suggestions"
         >
-          {people.map((person, index) => (
+          {shown.map((item, index) => (
             <li
-              key={person.user_id}
+              key={isPerson(item) ? item.user_id : item.id}
               id={`${listId}-${index}`}
               role="option"
               aria-selected={index === active}
               // The field keeps focus, so typing goes on after a pick.
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => pick(person)}
+              onClick={() => pick(item)}
             >
-              <Avatar person={person} />
-              <span className="mention-suggestion-name">
-                {person.display_name}
-              </span>
-              <span className="muted">@{person.username}</span>
+              {isPerson(item) ? (
+                <>
+                  <Avatar person={item} />
+                  <span className="mention-suggestion-name">
+                    {item.display_name}
+                  </span>
+                  <span className="muted">@{item.username}</span>
+                </>
+              ) : (
+                <>
+                  <span className="mention-suggestion-name">{item.name}</span>
+                  <span className="muted">{titleDetails(item)}</span>
+                </>
+              )}
             </li>
           ))}
         </ul>
       )}
       <p className="mention-status" role="status">
         {open
-          ? `${people.length} ${people.length === 1 ? "friend" : "friends"} to mention`
+          ? `${shown.length} ${
+              trigger === "#"
+                ? shown.length === 1
+                  ? "title"
+                  : "titles"
+                : shown.length === 1
+                  ? "friend"
+                  : "friends"
+            } to mention`
           : ""}
       </p>
     </div>

@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import type { Comment, FeedItem } from "../../src/shared";
-const { acceptActivity, feedLayout, withOlder } =
+import type { Comment, FeedItem, MentionCard } from "../../src/shared";
+const { acceptActivity, feedLayout, placeCards, withOlder } =
   await import("../../src/feed-layout");
 
 // The New activity cases that the iPhone app's FeedLayout runs too, so the
@@ -14,6 +14,15 @@ const cases: {
   viewer: string;
   entry: FeedItem;
   comment: Comment;
+  card: MentionCard;
+  card_cases: {
+    name: string;
+    accepted_cards: string[] | null;
+    entries: Entry[];
+    cards: Partial<MentionCard>[];
+    rows: string[];
+    incoming: number;
+  }[];
   cases: {
     name: string;
     accepted: Entry[] | null;
@@ -113,3 +122,24 @@ test("Show older adds nothing when every older entry was accepted", () => {
     accepted,
   );
 });
+
+// A title page's mentioned-in cards among its laid-out entries, as the
+// iPhone app's MentionCardLayout places them too.
+for (const example of cases.card_cases)
+  test(`card layout: ${example.name}`, () => {
+    const placed = placeCards(
+      example.entries.map(entry),
+      example.cards.map((card) => ({ ...cases.card, ...card })),
+      example.accepted_cards && new Set(example.accepted_cards),
+      cases.viewer,
+    );
+    assert.deepEqual(
+      {
+        rows: placed.rows.map((row) =>
+          "card" in row ? `card:${row.card.id}` : `entry:${row.entry.id}`,
+        ),
+        incoming: placed.incoming,
+      },
+      { rows: example.rows, incoming: example.incoming },
+    );
+  });

@@ -1,0 +1,28 @@
+{
+  "description": "A reply that mentions a title sends the mention's place and title ID.",
+  "viewer": "alice",
+  "request": {
+    "method": "POST",
+    "action": "comment",
+    "path": "/api/screenr/comment",
+    "body": {
+      "conversation": "0601645c-005d-450f-8b22-ae05a508119d",
+      "body": "Paper Lanterns has the same ending.",
+      "spoiler": false,
+      "mentions": [
+        {
+          "type": "title",
+          "start": 0,
+          "length": 14,
+          "titleId": "movie:102"
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "10"
+    }
+  }
+}

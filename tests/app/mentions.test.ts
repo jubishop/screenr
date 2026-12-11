@@ -91,10 +91,11 @@ const mentionNotifications = async (viewer: string) =>
 // What a reader sees of a body: its text and each mention's name and user.
 const shown = (body: string | null, mentions: Mention[]) => ({
   body,
-  mentions: mentions.map(({ start, length, userId, username }) => ({
-    name: body!.slice(start, start + length),
-    userId,
-    username,
+  mentions: mentions.map((mention) => ({
+    name: body!.slice(mention.start, mention.start + mention.length),
+    ...(mention.type === "member"
+      ? { userId: mention.userId, username: mention.username }
+      : { titleId: mention.titleId }),
   })),
 });
 async function entry(viewer: string, id: string) {
@@ -641,9 +642,18 @@ test("a composer's @ query, pick, and edits keep each mention as one unit", () =
   });
   // The query follows an @ that starts a word, on the caret's line.
   const draft = (body: string): MentionDraft => ({ body, mentions: [] });
-  assert.deepEqual(mentionQuery(draft("Hi @be"), 6), { start: 3, query: "be" });
-  assert.deepEqual(mentionQuery(draft("@"), 1), { start: 0, query: "" });
+  assert.deepEqual(mentionQuery(draft("Hi @be"), 6), {
+    trigger: "@",
+    start: 3,
+    query: "be",
+  });
+  assert.deepEqual(mentionQuery(draft("@"), 1), {
+    trigger: "@",
+    start: 0,
+    query: "",
+  });
   assert.deepEqual(mentionQuery(draft("(@Ben Or"), 8), {
+    trigger: "@",
     start: 1,
     query: "Ben Or",
   });

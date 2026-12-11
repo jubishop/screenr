@@ -1,0 +1,62 @@
+{
+  "description": "The titles Alice has interacted with, most recent interaction first, at most eight.",
+  "viewer": "alice",
+  "request": {
+    "method": "GET",
+    "action": "title-mention-suggestions",
+    "path": "/api/screenr/title-mention-suggestions?q=",
+    "query": {
+      "q": ""
+    }
+  },
+  "response": {
+    "status": 200,
+    "etag": "W/\"II1o57X_49RjZwTYe23Tc3jOdQKR6HWdByAnbiAdcxo\"",
+    "body": {
+      "suggestions": [
+        {
+          "id": "movie:104",
+          "kind": "movie",
+          "name": "Glass Meridian",
+          "poster_path": null,
+          "release_date": "2022-08-19"
+        },
+        {
+          "id": "movie:103",
+          "kind": "movie",
+          "name": "The Quiet Orchard",
+          "poster_path": "/quiet-orchard.jpg",
+          "release_date": "2025-05-02"
+        },
+        {
+          "id": "tv:201",
+          "kind": "tv",
+          "name": "Harbor Lights",
+          "poster_path": "/harbor-lights.jpg",
+          "release_date": "2021-09-30"
+        },
+        {
+          "id": "movie:102",
+          "kind": "movie",
+          "name": "Paper Lanterns",
+          "poster_path": "/paper-lanterns.jpg",
+          "release_date": "2023-11-17"
+        },
+        {
+          "id": "movie:101",
+          "kind": "movie",
+          "name": "Night Crossing",
+          "poster_path": "/night-crossing.jpg",
+          "release_date": "2024-03-08"
+        },
+        {
+          "id": "tv:202",
+          "kind": "tv",
+          "name": "The Long Winter",
+          "poster_path": "/long-winter.jpg",
+          "release_date": "2020-01-10"
+        }
+      ]
+    }
+  }
+}

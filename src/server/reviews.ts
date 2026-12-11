@@ -5,6 +5,7 @@ import {
   mentionedText,
   notifyMentions,
   saveMentions,
+  titleMentionTimes,
   trackMentionBadges,
 } from "./mentions";
 
@@ -13,7 +14,7 @@ import {
 // (docs/title-feed.md#reviews). Saving creates the review's feed entry or
 // updates it in place. A change moves it up and marks it edited; saving the
 // same review changes nothing. A removed review is reused with its replies.
-// `mentions` places the friends its text mentions
+// `mentions` places the friends and titles its text mentions
 // (docs/title-feed.md#mentions).
 export async function saveReview(
   viewer: string,
@@ -61,6 +62,11 @@ export async function saveReview(
     const queueBadges = existing
       ? await trackMentionBadges(client, existing.id)
       : async () => {};
+    // A title the edit still mentions keeps its card's time; the edit's text
+    // change drops the stored mentions first.
+    const since = existing
+      ? await titleMentionTimes(client, "review_id", existing.id)
+      : new Map<string, Date>();
     const row = (
       await client.query(
         `INSERT INTO review(id,conversation_id,owner_id,title_id,rating,body,spoiler)
@@ -74,7 +80,7 @@ export async function saveReview(
         [randomUUID(), viewer, titleId, rating ?? null, saved.body, spoiler],
       )
     ).rows[0];
-    await saveMentions(client, "review_id", row.id, saved.mentions);
+    await saveMentions(client, "review_id", row.id, saved.mentions, since);
     await notifyMentions(client, viewer, "review_id", row.id, saved.mentions);
     await queueBadges();
     // A new review notifies the friends who follow the member; an edit

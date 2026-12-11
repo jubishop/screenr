@@ -2,13 +2,19 @@ import type { PoolClient } from "pg";
 import { AppError, db, isUuid, text } from "./db";
 import { feedEntries } from "./feed";
 import { trackBadges } from "./push";
-import type { Person } from "../shared";
-import { mentionMatches, mentionQueryLimit } from "../mention-drafts";
+import type { MentionTitle, Person } from "../shared";
+import {
+  mentionMatches,
+  mentionQueryLimit,
+  titleMentionMatches,
+} from "../mention-drafts";
 
-// Friend mentions with @ (docs/product-brief.md#mentions--2026-11-12,
-// docs/title-feed.md#mentions): the composers' suggestions, and saving,
-// notifying, and erasing the mentions in replies, title comments, posts, and
-// reviews. mention-text.ts shows them in reads.
+// Friend mentions with @ and title mentions with #
+// (docs/product-brief.md#mentions--2026-11-12, docs/title-feed.md#mentions):
+// the composers' suggestions, and saving, notifying, and erasing the
+// mentions in replies, title comments, posts, and reviews. mention-text.ts
+// shows them in reads, and mention-cards.ts the cards on mentioned titles'
+// pages.
 
 type Queryable = Pick<PoolClient, "query">;
 
@@ -22,9 +28,11 @@ const tables: Record<MentionColumn, string> = {
   discussion_post_id: "discussion_post",
   review_id: "review",
 };
-// A mention to store: the friend, and the place of their name in the saved
-// body, in UTF-16 code units.
-export type PlacedMention = { start: number; length: number; userId: string };
+// A mention to store: the friend or title, and the place of its name in the
+// saved body, in UTF-16 code units.
+export type PlacedMention =
+  | { start: number; length: number; userId: string }
+  | { start: number; length: number; titleId: string };
 
 // The suggestions list shows at most this many friends.
 export const suggestionLimit = 8;
@@ -80,34 +88,76 @@ export async function mentionSuggestions(
   return { suggestions };
 }
 
+// The titles `$1` has interacted with, each with its latest time: a current
+// watch status, Not interested included, rating or review, Recommend, or top
+// 10 place, or a title comment or reply about the title that isn't removed
+// (docs/title-feed.md#mentions). A top 10 place without an entry, from a list
+// older than top 10 entries, sorts last, though its Recommend has a time.
+const interacted = `SELECT title_id,max(at) AS at FROM (
+    SELECT title_id,activity_at AS at FROM watch_progress WHERE owner_id=$1 AND active
+    UNION ALL SELECT title_id,activity_at FROM feed_item
+      WHERE owner_id=$1 AND active AND item_type IN ('want_to_watch','recommended')
+    UNION ALL SELECT title_id,created_at FROM not_interested WHERE user_id=$1
+    UNION ALL SELECT title_id,activity_at FROM review WHERE owner_id=$1 AND active
+    UNION ALL SELECT t.title_id,coalesce(e.activity_at,'-infinity') FROM top_ten t
+      LEFT JOIN top_ten_entry e ON e.owner_id=t.owner_id AND e.title_id=t.title_id AND e.active
+      WHERE t.owner_id=$1
+    UNION ALL SELECT title_id,created_at FROM title_comment WHERE owner_id=$1 AND removed_at IS NULL
+    UNION ALL SELECT c.title_id,cm.created_at FROM comment cm JOIN conversation c ON c.id=cm.conversation_id
+      WHERE cm.author_id=$1 AND cm.removed_at IS NULL
+  ) i GROUP BY title_id`;
+
+// Up to eight of the titles the viewer has interacted with whose name has a
+// word starting with `query`, most recent interaction first. It reads only
+// stored titles, never the catalog.
+export async function titleMentionSuggestions(
+  viewer: string,
+  query: string,
+): Promise<{ suggestions: MentionTitle[] }> {
+  if (query.length > mentionQueryLimit) return { suggestions: [] };
+  const { rows } = await db.query<MentionTitle>(
+    `SELECT t.id,t.kind,t.name,t.poster_path,t.release_date
+    FROM (${interacted}) i JOIN title t ON t.id=i.title_id
+    ORDER BY i.at DESC,t.name,t.id`,
+    [viewer],
+  );
+  return {
+    suggestions: rows
+      .filter((title) => titleMentionMatches(title, query))
+      .slice(0, suggestionLimit),
+  };
+}
+
 const invalid = () => new AppError("Invalid mentions.");
 
 // The mentions a write sends with `body`: each
-// `{ "type": "member", "start", "length", "userId" }`, placed in `body` by
+// `{ "type": "member", "start", "length", "userId" }` or
+// `{ "type": "title", "start", "length", "titleId" }`, placed in `body` by
 // UTF-16 code units, without overlaps.
 function mentionList(value: unknown, body: string): PlacedMention[] {
   if (value == null) return [];
   if (!Array.isArray(value) || value.length > mentionLimit) throw invalid();
   const list = value
-    .map((mention) => {
-      const { type, start, length, userId } = (mention ?? {}) as Record<
-        string,
-        unknown
-      >;
+    .map((mention): PlacedMention => {
+      const { type, start, length, userId, titleId } = (mention ??
+        {}) as Record<string, unknown>;
+      const target = type === "member" ? userId : titleId;
       if (
-        type !== "member" ||
+        (type !== "member" && type !== "title") ||
         typeof start !== "number" ||
         typeof length !== "number" ||
-        typeof userId !== "string" ||
+        typeof target !== "string" ||
         !Number.isSafeInteger(start) ||
         !Number.isSafeInteger(length) ||
         start < 0 ||
         length < 1 ||
         start + length > body.length ||
-        userId.length > 255
+        target.length > 255
       )
         throw invalid();
-      return { start, length, userId };
+      return type === "member"
+        ? { start, length, userId: target }
+        : { start, length, titleId: target };
     })
     .sort((a, b) => a.start - b.start);
   if (
@@ -124,8 +174,9 @@ function mentionList(value: unknown, body: string): PlacedMention[] {
 // `body` and its `mentions` as `writer` saves them in a conversation that
 // `owner` owns. A mention of anyone but the friends who can be mentioned
 // there stays plain text, such as when a friendship ended while the composer
-// was open. Each kept mention holds the friend's current display name. The
-// text is then checked as `label`, as other text is.
+// was open, as does a mention of a title the writer hasn't interacted with.
+// Each kept mention holds the friend's current display name or the title's
+// name. The text is then checked as `label`, as other text is.
 export async function mentionedText(
   client: Queryable,
   writer: string,
@@ -137,28 +188,52 @@ export async function mentionedText(
   if (typeof body !== "string")
     return { body: text(body, label), mentions: [] };
   const wanted = mentionList(mentions, body);
-  const names = new Map(
-    wanted.length
+  const members = wanted.flatMap((mention) =>
+    "userId" in mention ? [mention.userId] : [],
+  );
+  const titles = wanted.flatMap((mention) =>
+    "titleId" in mention ? [mention.titleId] : [],
+  );
+  const memberNames = new Map(
+    members.length
       ? (
           await client.query<{ user_id: string; display_name: string }>(
             mentionable("AND f.user_id=ANY($3)"),
-            [writer, owner, wanted.map((mention) => mention.userId)],
+            [writer, owner, members],
           )
         ).rows.map((row) => [row.user_id, row.display_name])
+      : [],
+  );
+  const titleNames = new Map(
+    titles.length
+      ? (
+          await client.query<{ id: string; name: string }>(
+            `SELECT t.id,t.name FROM (${interacted}) i JOIN title t ON t.id=i.title_id
+            WHERE t.id=ANY($2)`,
+            [writer, titles],
+          )
+        ).rows.map((row) => [row.id, row.name])
       : [],
   );
   let saved = "";
   let at = 0;
   const placed: PlacedMention[] = [];
   for (const mention of wanted) {
-    const name = names.get(mention.userId);
-    if (name === undefined) continue;
+    const name =
+      "userId" in mention
+        ? memberNames.get(mention.userId)
+        : titleNames.get(mention.titleId);
+    if (!name) continue;
     saved += body.slice(at, mention.start);
-    placed.push({
-      start: saved.length,
-      length: name.length,
-      userId: mention.userId,
-    });
+    placed.push(
+      "userId" in mention
+        ? { start: saved.length, length: name.length, userId: mention.userId }
+        : {
+            start: saved.length,
+            length: name.length,
+            titleId: mention.titleId,
+          },
+    );
     saved += name;
     at = mention.start + mention.length;
   }
@@ -174,24 +249,50 @@ export async function mentionedText(
   };
 }
 
+// When the item with ID `id` in `column`'s table first mentioned each title
+// it mentions now. Read it before a change to the item's text, which drops
+// its mentions, to keep those times for the titles it still mentions.
+export async function titleMentionTimes(
+  client: Queryable,
+  column: MentionColumn,
+  id: string,
+): Promise<Map<string, Date>> {
+  const { rows } = await client.query<{ title_id: string; at: Date }>(
+    `SELECT title_id,min(mentioned_at) AS at FROM mention
+    WHERE ${column}=$1 AND title_id IS NOT NULL GROUP BY title_id`,
+    [id],
+  );
+  return new Map(rows.map((row) => [row.title_id, row.at]));
+}
+
 // Replaces the mentions stored for an item, the reply or entry with ID `id`
-// in `column`'s table.
+// in `column`'s table. A title it mentioned before keeps its time from
+// `since`, from titleMentionTimes, so its card keeps its place; everything
+// else is mentioned now.
 export async function saveMentions(
   client: Queryable,
   column: MentionColumn,
   id: string,
   mentions: PlacedMention[],
+  since: Map<string, Date> = new Map(),
 ) {
   await client.query(`DELETE FROM mention WHERE ${column}=$1`, [id]);
   if (!mentions.length) return;
   await client.query(
-    `INSERT INTO mention(${column},member_id,start,length)
-    SELECT $1,* FROM unnest($2::text[],$3::int[],$4::int[])`,
+    `INSERT INTO mention(${column},member_id,title_id,start,length,mentioned_at)
+    SELECT $1,m,t,s,l,coalesce(a,now())
+    FROM unnest($2::text[],$3::text[],$4::int[],$5::int[],$6::timestamptz[]) AS u(m,t,s,l,a)`,
     [
       id,
-      mentions.map((mention) => mention.userId),
+      mentions.map((mention) => ("userId" in mention ? mention.userId : null)),
+      mentions.map((mention) =>
+        "titleId" in mention ? mention.titleId : null,
+      ),
       mentions.map((mention) => mention.start),
       mentions.map((mention) => mention.length),
+      mentions.map((mention) =>
+        "titleId" in mention ? (since.get(mention.titleId) ?? null) : null,
+      ),
     ],
   );
 }
@@ -210,7 +311,11 @@ export async function notifyMentions(
   mentions: PlacedMention[],
 ) {
   const members = [
-    ...new Set(mentions.map((mention) => mention.userId)),
+    ...new Set(
+      mentions.flatMap((mention) =>
+        "userId" in mention ? [mention.userId] : [],
+      ),
+    ),
   ].filter((member) => member !== writer);
   if (!members.length) return;
   // A reply's comment or reply notification already covers its recipient,
@@ -246,22 +351,31 @@ export async function trackMentionBadges(client: Queryable, id: string) {
 // would leave doubled, and trimmed as saving trims it.
 function withoutNames(
   body: string,
-  mentions: { member_id: string; start: number; length: number }[],
+  mentions: {
+    member_id: string | null;
+    title_id: string | null;
+    start: number;
+    length: number;
+  }[],
   erased: Set<string>,
 ) {
   let text = "";
   let at = 0;
   const kept: PlacedMention[] = [];
-  for (const { member_id, start, length } of mentions) {
+  for (const { member_id, title_id, start, length } of mentions) {
     const end = start + length;
     if (start < at || end > body.length) continue;
     text += body.slice(at, start);
     at = end;
-    if (erased.has(member_id)) {
+    if (member_id !== null && erased.has(member_id)) {
       if ((!text || /\s$/.test(text)) && /\s/.test(body[at] ?? "")) at++;
       continue;
     }
-    kept.push({ start: text.length, length, userId: member_id });
+    kept.push(
+      member_id !== null
+        ? { start: text.length, length, userId: member_id }
+        : { start: text.length, length, titleId: title_id! },
+    );
     text += body.slice(start, end);
   }
   text += body.slice(at);
@@ -279,8 +393,9 @@ function withoutNames(
 // out of every body that mentions them, so their mentions show no name and
 // no text keeps it (docs/data-and-access.md#account-deletion). Changing a
 // body drops its stored mentions (db/049-mentions.sql), so the others are
-// stored again at their new places. A body that held nothing else keeps one
-// space, or none for a review with a rating.
+// stored again at their new places, titles at their first times. A body
+// that held nothing else keeps one space, or none for a review with a
+// rating.
 export async function eraseMentions(client: Queryable, ids: string[]) {
   const erased = new Set(ids);
   const { rows } = await client.query<Record<MentionColumn, string | null>>(
@@ -301,9 +416,15 @@ export async function eraseMentions(client: Queryable, ids: string[]) {
       )
     ).rows[0];
     if (item?.body == null) continue;
+    const since = await titleMentionTimes(client, column, id);
     const stored = (
-      await client.query<{ member_id: string; start: number; length: number }>(
-        `SELECT member_id,start,length FROM mention WHERE ${column}=$1 ORDER BY start`,
+      await client.query<{
+        member_id: string | null;
+        title_id: string | null;
+        start: number;
+        length: number;
+      }>(
+        `SELECT member_id,title_id,start,length FROM mention WHERE ${column}=$1 ORDER BY start`,
         [id],
       )
     ).rows;
@@ -313,6 +434,6 @@ export async function eraseMentions(client: Queryable, ids: string[]) {
       id,
       blank ? (item.rating !== null ? null : " ") : result.body,
     ]);
-    await saveMentions(client, column, id, blank ? [] : result.mentions);
+    await saveMentions(client, column, id, blank ? [] : result.mentions, since);
   }
 }

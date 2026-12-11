@@ -580,6 +580,11 @@ export function Screen({
                 ? (data.conversations ?? null)
                 : null
             }
+            cards={
+              data?.kind === "title"
+                ? { title: data.title.name, items: data.mentioned_in ?? [] }
+                : null
+            }
             user={user}
             refresh={refresh}
             activity={activity}

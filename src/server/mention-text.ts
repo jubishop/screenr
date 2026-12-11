@@ -1,17 +1,21 @@
 import type { Comment, FeedItem, Mention, ViewerReview } from "../shared";
 
-// How bodies show their friend mentions (docs/title-feed.md#mentions). A
-// stored body holds each mentioned friend's display name as of its save, at
-// the offsets its mention rows give; a read puts their current name there.
+// How bodies show their friend and title mentions
+// (docs/title-feed.md#mentions). A stored body holds each mentioned friend's
+// display name or title's name as of its save, at the offsets its mention
+// rows give; a read puts their current name there.
 
 // A stored mention as a read finds it: its place in the stored body, the
-// friend, and whether the reader has blocked them or been blocked by them.
+// friend, with whether the reader has blocked them or been blocked by them,
+// or the title.
 export type MentionRef = {
   start: number;
   length: number;
-  userId: string;
-  username: string;
-  displayName: string;
+  userId: string | null;
+  username: string | null;
+  displayName: string | null;
+  titleId?: string | null;
+  titleName?: string | null;
   hidden: boolean;
 };
 
@@ -21,12 +25,15 @@ export type MentionRef = {
 export const mentionRefs = (where: string, hidden: string) =>
   `(SELECT coalesce(jsonb_agg(jsonb_build_object('start',mn.start,'length',mn.length,
       'userId',mn.member_id,'username',mp.username,'displayName',mp.display_name,
-      'hidden',${hidden}) ORDER BY mn.start),'[]')
-    FROM mention mn JOIN profile mp ON mp.user_id=mn.member_id WHERE ${where})`;
+      'titleId',mn.title_id,'titleName',mt.name,
+      'hidden',mn.member_id IS NOT NULL AND ${hidden}) ORDER BY mn.start),'[]')
+    FROM mention mn LEFT JOIN profile mp ON mp.user_id=mn.member_id
+    LEFT JOIN title mt ON mt.id=mn.title_id WHERE ${where})`;
 
 // `body` as its reader sees it: each mention of a friend the reader can
-// follow shows the friend's current display name, and its place in the
-// result. A blocked friend's keeps the stored name as plain text.
+// follow shows the friend's current display name, and each title mention
+// the title's name, with its place in the result. A blocked friend's keeps
+// the stored name as plain text.
 export function renderMentions(
   body: string,
   refs: MentionRef[],
@@ -38,7 +45,21 @@ export function renderMentions(
     const end = ref.start + ref.length;
     if (ref.start < at || end > body.length) continue;
     text += body.slice(at, ref.start);
-    if (ref.hidden) text += body.slice(ref.start, end);
+    if (ref.titleId != null && ref.titleName) {
+      mentions.push({
+        type: "title",
+        start: text.length,
+        length: ref.titleName.length,
+        titleId: ref.titleId,
+      });
+      text += ref.titleName;
+    } else if (
+      ref.hidden ||
+      ref.userId === null ||
+      ref.username === null ||
+      !ref.displayName
+    )
+      text += body.slice(ref.start, end);
     else {
       mentions.push({
         type: "member",
