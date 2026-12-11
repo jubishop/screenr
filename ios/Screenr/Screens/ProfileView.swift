@@ -4,8 +4,9 @@ import SwiftUI
 // A profile, `/people/<username>`. The viewer's own profile is the root of
 // the You tab. Every member who can see the profile gets the person, their
 // relationship actions, their top 10, and their friends; only the person and
-// their friends get the person's activity and a link to their Want to watch
-// page, which the server leaves out for anyone else, as on the web.
+// their friends get the person's activity and links to their Want to watch,
+// Watching, and Recommends pages, which the server leaves out for anyone
+// else, as on the web.
 struct ProfileView: View {
   let model: ScreenModel
   let destination: Destination
@@ -82,7 +83,7 @@ private struct ProfilePage: View {
               owner: relationship == .own ? .viewer(edit: editTopTen) : .otherMember
             )
             if profile.canRead {
-              ProfileWantToWatchLink(username: profile.person.username)
+              ProfileListLinks(username: profile.person.username)
             }
             ProfileFriends(friends: profile.friends)
             if !profile.canRead {

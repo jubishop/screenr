@@ -2,12 +2,13 @@ import ScreenrKit
 import SwiftUI
 
 // One title in a list, such as search results, Friends recommend, or Watch
-// together: its poster, name, kind and year, release status and TMDB user
-// score, and where it streams, which In theaters lists leave out with a nil
-// `viewing`. As on the web at phone widths, the overview waits for the title
-// page. At accessibility sizes the text moves beneath the poster, which would
-// otherwise leave it a few letters per line. Put it in a
-// `NavigationLink(value: Destination.title(id:))` to open the title.
+// together: its poster, name, kind and year, any mark on its place in the
+// list, release status and TMDB user score, and where it streams, which In
+// theaters lists leave out with a nil `viewing`. As on the web at phone
+// widths, the overview waits for the title page. At accessibility sizes the
+// text moves beneath the poster, which would otherwise leave it a few letters
+// per line. Put it in a `NavigationLink(value: Destination.title(id:))` to
+// open the title.
 struct TitleRow<Extra: View>: View {
   let title: Title
   let viewing: TitleViewing?
@@ -20,6 +21,9 @@ struct TitleRow<Extra: View>: View {
   let comingServices: [ComingService]
   // Whose saved services `matchingServiceIds` are.
   var savedBy = SavedServicesOwner.viewer
+  // A note on the title's place in the list, such as Caught up on a Watching
+  // page.
+  var mark: String?
   // Lines after the title's own, such as who recommends it.
   @ViewBuilder var extra: () -> Extra
   @Environment(\.dynamicTypeSize) private var size
@@ -37,6 +41,10 @@ struct TitleRow<Extra: View>: View {
         Text(title.kindAndYear)
           .font(.subheadline)
           .foregroundStyle(.muted)
+        if let mark {
+          Text(mark)
+            .font(.subheadline.weight(.semibold))
+        }
         TitleStatusLine(release: release, score: score)
         if let viewing {
           ViewingLinesView(
@@ -61,7 +69,8 @@ extension TitleRow where Extra == EmptyView {
     score: TMDBScore?,
     matchingServiceIds: [String],
     comingServices: [ComingService],
-    savedBy: SavedServicesOwner = .viewer
+    savedBy: SavedServicesOwner = .viewer,
+    mark: String? = nil
   ) {
     self.init(
       title: title,
@@ -70,7 +79,8 @@ extension TitleRow where Extra == EmptyView {
       score: score,
       matchingServiceIds: matchingServiceIds,
       comingServices: comingServices,
-      savedBy: savedBy
+      savedBy: savedBy,
+      mark: mark
     ) {
       EmptyView()
     }

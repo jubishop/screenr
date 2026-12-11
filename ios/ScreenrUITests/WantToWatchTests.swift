@@ -2,8 +2,8 @@ import Foundation
 import XCTest
 
 // A profile's Want to watch page against the fixture API: the viewer's own
-// page from the You tab, filtered by kind, a friend's page in both modes, and
-// every Want to watch fixture.
+// page from the You tab, filtered by My services and kind, a friend's page in
+// both modes, and every Want to watch fixture.
 final class WantToWatchTests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
@@ -16,40 +16,55 @@ final class WantToWatchTests: XCTestCase {
     app.launch(with: FixtureLaunch(requestLog: log.file))
     XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10))
     app.tab("You").tap()
+    // The three lists stack in the web's order.
     let open = app.buttons["want-to-watch"]
     XCTAssertTrue(open.waitForExistence(timeout: 10))
+    XCTAssertLessThan(open.frame.minY, app.buttons["watching"].frame.minY)
+    XCTAssertLessThan(app.buttons["watching"].frame.minY, app.buttons["recommends"].frame.minY)
     open.tap()
 
     XCTAssertTrue(app.navigationBars["Want to watch"].waitForExistence(timeout: 10))
     XCTAssertTrue(app.tab("You").isSelected)
     wait(for: [log.read("/people/alice/want-to-watch")], timeout: 10)
-    XCTAssertTrue(app.staticTexts["Ready to watch"].waitForExistence(timeout: 10))
-    // At home is the default.
+    XCTAssertTrue(
+      app.staticTexts["Titles you want to watch, newest first."].waitForExistence(timeout: 10)
+    )
+    // At home is the default, and My services starts off.
     XCTAssertTrue(app.buttons["At home"].isSelected)
     XCTAssertFalse(app.buttons["In theaters"].isSelected)
-    XCTAssertTrue(
-      app.staticTexts[
-        "Titles you want to watch that are on your services or free, newest first."
-      ]
-      .exists
-    )
-    XCTAssertTrue(app.staticTexts["1 title to watch now"].exists)
-    let orchard = app.buttons(starting: "The Quiet Orchard")
-    XCTAssertTrue(orchard.exists)
-    // The TMDB user score follows the release status.
-    XCTAssertTrue(orchard.label.contains("In theaters · Digital Nov 20, 73%,"), orchard.label)
-    XCTAssertTrue(app.staticTexts["Availability unknown"].exists)
-    XCTAssertTrue(app.buttons(starting: "Glass Meridian").exists)
+    let myServices = app.switches["My services"]
+    XCTAssertEqual(myServices.value as? String, "0")
+    XCTAssertTrue(app.staticTexts["2 titles"].exists)
     XCTAssertFalse(
       app.buttons["Save your streaming services to see what you can watch right now."].exists
     )
+    // Every title shows, whatever the viewer can watch, in one list.
+    let glass = app.buttons(starting: "Glass Meridian")
+    let orchard = app.buttons(starting: "The Quiet Orchard")
+    app.scrollTo(orchard)
+    XCTAssertTrue(glass.exists)
+    // The TMDB user score follows the release status.
+    XCTAssertTrue(orchard.label.contains("In theaters · Digital Nov 20, 73%,"), orchard.label)
+    XCTAssertFalse(app.staticTexts["Availability unknown"].exists)
     try app.performShellAudit()
 
+    // My services hides the title whose viewing options are unknown, and
+    // says so.
+    app.scrollTo(myServices)
+    myServices.switches.firstMatch.tap()
+    XCTAssertTrue(
+      app.staticTexts["1 title has unknown viewing options. Turn off My services to see it."]
+        .waitForExistence(timeout: 5)
+    )
+    XCTAssertTrue(app.staticTexts["1 title on your services or free"].exists)
+    app.scrollTo(orchard)
+    XCTAssertFalse(glass.exists)
+
+    app.scrollTo(app.buttons["TV"])
     app.buttons["TV"].tap()
-    XCTAssertTrue(app.staticTexts["No TV shows to watch right now."].waitForExistence(timeout: 5))
-    XCTAssertTrue(app.staticTexts["0 titles to watch now"].exists)
+    XCTAssertTrue(app.staticTexts["No TV shows on this list."].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["0 titles on your services or free"].exists)
     XCTAssertFalse(orchard.exists)
-    XCTAssertFalse(app.staticTexts["Availability unknown"].exists)
     app.buttons["All"].tap()
 
     XCTAssertTrue(orchard.waitForExistence(timeout: 5))
@@ -70,15 +85,12 @@ final class WantToWatchTests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Want to watch"].waitForExistence(timeout: 10))
     wait(for: [log.read("/people/ben/want-to-watch")], timeout: 10)
     XCTAssertTrue(
-      app.staticTexts[
-        "Titles Ben Ortiz wants to watch that are on your services or free, newest first."
-      ]
-      .waitForExistence(timeout: 10)
+      app.staticTexts["Titles Ben Ortiz wants to watch, newest first."]
+        .waitForExistence(timeout: 10)
     )
-    XCTAssertTrue(app.staticTexts["2 titles to watch now"].exists)
-    XCTAssertTrue(app.buttons(starting: "The Quiet Orchard").exists)
+    XCTAssertTrue(app.staticTexts["3 titles"].exists)
     let garden = app.buttons(starting: "Winter Garden")
-    XCTAssertTrue(garden.exists)
+    app.scrollTo(garden)
     XCTAssertTrue(app.buttons(starting: "The Quiet Orchard").label.contains("In theaters"))
     XCTAssertTrue(garden.label.contains("Included in your saved services"))
     try app.performShellAudit()
@@ -99,7 +111,7 @@ final class WantToWatchTests: XCTestCase {
     let open = app.buttons["want-to-watch"]
     XCTAssertTrue(open.waitForExistence(timeout: 10))
     open.tap()
-    XCTAssertTrue(app.staticTexts["2 titles to watch now"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.staticTexts["3 titles"].waitForExistence(timeout: 10))
 
     app.buttons["In theaters"].tap()
     wait(for: [log.read("/people/ben/want-to-watch?mode=theaters")], timeout: 10)
@@ -130,7 +142,7 @@ final class WantToWatchTests: XCTestCase {
     let reads = try log.screenPaths().count
     app.buttons["At home"].tap()
     wait(for: [log.read("/people/ben/want-to-watch", after: reads)], timeout: 10)
-    XCTAssertTrue(app.staticTexts["2 titles to watch now"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.staticTexts["3 titles"].waitForExistence(timeout: 10))
     XCTAssertTrue(app.buttons["At home"].isSelected)
 
     app.buttons["In theaters"].tap()
@@ -166,29 +178,40 @@ final class WantToWatchTests: XCTestCase {
   }
 
   // A show whose premiere is ahead says which saved service it is coming to,
-  // in place of saying no options are listed.
+  // in place of saying no options are listed, and My services keeps it.
   @MainActor
   func testMarksAShowComingToASavedService() throws {
     let app = XCUIApplication()
     app.launch(with: FixtureLaunch(link: "screenr-dev://people/cam/want-to-watch"))
     let winter = app.buttons(starting: "The Long Winter")
     XCTAssertTrue(winter.waitForExistence(timeout: 10))
-    XCTAssertTrue(app.staticTexts["2 titles to watch now"].exists)
+    XCTAssertTrue(app.staticTexts["2 titles"].exists)
     XCTAssertTrue(winter.label.contains("Premieres Nov 4 on Hulu"), winter.label)
     XCTAssertTrue(winter.label.contains("Coming to Hulu"), winter.label)
     XCTAssertTrue(winter.label.contains("Included in your saved services"), winter.label)
     XCTAssertFalse(winter.label.contains("No subscription"), winter.label)
     try app.performShellAudit()
+
+    let myServices = app.switches["My services"]
+    app.scrollTo(myServices)
+    myServices.switches.firstMatch.tap()
+    XCTAssertTrue(
+      app.staticTexts["2 titles on your services or free"].waitForExistence(timeout: 5)
+    )
+    app.scrollTo(winter)
+    XCTAssertTrue(winter.exists)
   }
 
-  // Someone who is not a friend has no link to their page.
+  // Someone who is not a friend has no links to their title lists.
   @MainActor
-  func testLeavesTheLinkOffProfilesThatHideActivity() throws {
+  func testLeavesTheLinksOffProfilesThatHideActivity() throws {
     let app = XCUIApplication()
     app.launch(with: FixtureLaunch(link: "screenr-dev://people/erin"))
     XCTAssertTrue(app.buttons["Send friend request"].waitForExistence(timeout: 10))
 
     XCTAssertFalse(app.buttons["want-to-watch"].exists)
+    XCTAssertFalse(app.buttons["watching"].exists)
+    XCTAssertFalse(app.buttons["recommends"].exists)
   }
 
   // At the largest accessibility text size, nothing clips or loses contrast.
@@ -203,10 +226,7 @@ final class WantToWatchTests: XCTestCase {
       )
     )
     XCTAssertTrue(
-      app.staticTexts[
-        "Titles you want to watch that are on your services or free, newest first."
-      ]
-      .waitForExistence(timeout: 10)
+      app.staticTexts["Titles you want to watch, newest first."].waitForExistence(timeout: 10)
     )
     try app.performShellAudit()
   }
@@ -227,7 +247,7 @@ final class WantToWatchTests: XCTestCase {
     try app.performShellAudit()
   }
 
-  // Each fixture shows its titles, why nothing is ready to watch or in
+  // Each fixture shows its titles, why the owner has none or nothing is in
   // theaters, or that the page is not found, with the services prompt for a
   // viewer who has saved none, and the mode its link names.
   @MainActor
@@ -241,12 +261,12 @@ final class WantToWatchTests: XCTestCase {
       ]
     )
     let expected = [
-      "coming": "Ready to watch",
+      "coming": "Titles Cam Rivera wants to watch, newest first.",
       "empty": "No Want to watch titles yet.",
-      "friend": "Ready to watch",
+      "friend": "Titles Ben Ortiz wants to watch, newest first.",
       "not-friends": "Want to watch not found.",
-      "nothing-to-watch": "Nothing to watch right now.",
-      "own": "Availability unknown",
+      "nothing-to-watch": "1 title",
+      "own": "Titles you want to watch, newest first.",
       "theaters-empty":
         "When you add movies to Want to watch, the ones in US theaters now appear here.",
       "theaters-friend":
@@ -274,18 +294,20 @@ final class WantToWatchTests: XCTestCase {
           fixture.body["viewerHasServices"] as? Bool == false,
           label
         )
-        // Only the viewer's own page without titles offers Find a title,
-        // in the list rather than the tab bar.
-        XCTAssertEqual(
-          app.collectionViews.buttons["Find a title"].exists,
-          label.hasSuffix("empty"),
-          label
-        )
         // A page that loads shows its link's mode.
         if fixture.status == 200 {
           let mode = fixture.body["mode"] == nil ? "At home" : "In theaters"
           XCTAssertTrue(app.buttons[mode].isSelected, label)
         }
+        // Only the viewer's own page without titles offers Find a title,
+        // in the list rather than the tab bar, at its end, beneath At
+        // home's filters.
+        app.swipeUp()
+        XCTAssertEqual(
+          app.collectionViews.buttons["Find a title"].exists,
+          label.hasSuffix("empty"),
+          label
+        )
       }
       app.terminate()
     }

@@ -32,6 +32,8 @@ struct DestinationTests {
     case .title: "/titles/:kind/:id"
     case .profile: "/people/:username"
     case .wantToWatch: "/people/:username/want-to-watch"
+    case .watching: "/people/:username/watching"
+    case .recommends: "/people/:username/recommends"
     case .conversation: "/conversations/:id"
     case .join: "/join/:token"
     case .notFound: nil
@@ -65,6 +67,10 @@ struct DestinationTests {
         "/people/Alice/want-to-watch?mode=theaters",
         .wantToWatch(username: "Alice", mode: .inTheaters)
       ),
+      ("/people/Alice/watching", .watching(username: "Alice")),
+      ("/people/a%20b/watching?mode=theaters", .watching(username: "a b")),
+      ("/people/Alice/recommends", .recommends(username: "Alice")),
+      ("/people/a%20b/recommends?services=mine", .recommends(username: "a b")),
       ("/conversations/legacy?reply=old", .conversation(id: "legacy", reply: "old")),
       ("/join/AbC_123-xyz", .join(token: "AbC_123-xyz")),
       ("/?item=&reply=", .feed()),
@@ -100,6 +106,7 @@ struct DestinationTests {
     arguments: [
       "/unknown", "/search/extra", "/watch-together/ben", "/titles/movie", "/titles/movie/42/extra",
       "/people/alice/friends", "/people/alice/want-to-watch/extra", "/people/alice/Want-To-Watch",
+      "/people/alice/watching/extra", "/people/alice/Watching", "/people/alice/recommended",
       "/conversations", "/join", "/join/token/extra", "/login", "/setup",
       "/credits", "/terms", "/privacy", "/api/screenr/screen", "/%E0%A4%A",
     ]
@@ -133,7 +140,8 @@ struct DestinationTests {
       .title(id: "movie:42"), .title(id: "tv:7", item: "post", reply: "answer"),
       .title(id: "movie:42", from: .friendsRecommend),
       .profile(username: "a b"), .wantToWatch(username: "a b"),
-      .wantToWatch(username: "a b", mode: .inTheaters),
+      .wantToWatch(username: "a b", mode: .inTheaters), .watching(username: "a b"),
+      .recommends(username: "a b"),
       .conversation(id: "legacy", reply: "old"), .join(token: "AbC_123-xyz"),
       .notFound(path: "/unknown"),
     ]
@@ -154,6 +162,8 @@ struct DestinationTests {
         "https://screenr.club/people/ben/want-to-watch?mode=theaters",
         .wantToWatch(username: "ben", mode: .inTheaters)
       ),
+      ("https://screenr.club/people/ben/watching", .watching(username: "ben")),
+      ("https://screenr.club/people/ben/recommends", .recommends(username: "ben")),
       ("https://screenr.club/search?q=Lost", .search(query: "Lost")),
       ("https://screenr.club/join/AbC_123-xyz", .join(token: "AbC_123-xyz")),
       ("https://screenr.club/conversations/legacy", .conversation(id: "legacy")),
@@ -176,6 +186,8 @@ struct DestinationTests {
         .watchTogether(with: ["ben"], mode: .inTheaters)
       ),
       ("screenr-dev://people/ben/want-to-watch", .wantToWatch(username: "ben")),
+      ("screenr-dev://people/ben/watching", .watching(username: "ben")),
+      ("screenr-dev://people/ben/recommends", .recommends(username: "ben")),
       ("screenr-dev://join/AbC_123-xyz", .join(token: "AbC_123-xyz")),
     ]
   )
@@ -247,6 +259,10 @@ struct DestinationTests {
 
     // Other screens have no modes.
     #expect(Destination.profile(username: "ben").listMode == nil)
+    #expect(Destination.watching(username: "ben").listMode == nil)
+    #expect(
+      Destination.recommends(username: "ben").inMode(.inTheaters) == .recommends(username: "ben")
+    )
     #expect(Destination.profile(username: "ben").inMode(.inTheaters) == .profile(username: "ben"))
     #expect(Destination.ListMode.allCases.map(\.label) == ["At home", "In theaters"])
   }
@@ -275,6 +291,7 @@ struct DestinationTests {
       (.watchTogether(with: ["ben"]), "Watch together"),
       (.wantToWatch(username: "ben"), "Want to watch"),
       (.wantToWatch(username: "ben", mode: .inTheaters), "Want to watch"),
+      (.watching(username: "ben"), "Watching"), (.recommends(username: "ben"), "Recommends"),
       (.watchTogether(with: ["ben"], mode: .inTheaters), "Watch together"),
       (.conversation(id: "legacy"), "Conversation"),
       (.notFound(path: "/unknown"), "Page not found"),
@@ -305,21 +322,23 @@ struct DestinationTests {
     #expect(Destination.profile(username: "alice").pageName(for: title) == "@alice")
   }
 
-  // A profile's Want to watch page reads its own screen, as a universal link
-  // and a Dev link name it, rather than showing Page not found.
-  @Test func opensAProfilesWantToWatchPage() throws {
-    let page = Destination(path: "/people/ben/want-to-watch")
-    #expect(page.path == "/people/ben/want-to-watch")
-    #expect(page.screenPath == "/people/ben/want-to-watch")
-    #expect(page.pageName(for: nil) == "Want to watch")
-    #expect(page.shareURL.absoluteString == "https://screenr.club/people/ben/want-to-watch")
-    for link in [
-      "https://screenr.club/people/ben/want-to-watch", "screenr-dev://people/ben/want-to-watch",
-    ] {
+  // A profile's title lists read their own screens, as a universal link and
+  // a Dev link name them, rather than showing Page not found.
+  @Test(arguments: [
+    ("want-to-watch", "Want to watch"), ("watching", "Watching"), ("recommends", "Recommends"),
+  ])
+  func opensAProfilesTitleList(list: String, name: String) throws {
+    let path = "/people/ben/" + list
+    let page = Destination(path: path)
+    #expect(page.path == path)
+    #expect(page.screenPath == path)
+    #expect(page.pageName(for: nil) == name)
+    #expect(page.shareURL.absoluteString == "https://screenr.club" + path)
+    for link in ["https://screenr.club" + path, "screenr-dev:/" + path] {
       let url = try #require(URL(string: link))
       let opened = try #require(Destination(url: url))
       #expect(opened == page, "\(link)")
-      #expect(opened.screenPath == "/people/ben/want-to-watch", "\(link)")
+      #expect(opened.screenPath == path, "\(link)")
     }
   }
 

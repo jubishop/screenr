@@ -40,12 +40,6 @@ public final class FindModel {
     case failed(String, message: String)
   }
 
-  public enum ServiceFilter: Hashable, Sendable {
-    case allServices
-    // Titles on the viewer's saved subscription services or free.
-    case myServices
-  }
-
   public enum KindFilter: Hashable, Sendable, CaseIterable {
     case all
     case movies
@@ -243,10 +237,7 @@ public final class FindModel {
   // Whether My services keeps a title with this access, which the server
   // decided.
   public func includes(_ access: ViewingAccess) -> Bool {
-    switch serviceFilter {
-    case .allServices: true
-    case .myServices: access == .available
-    }
+    serviceFilter.includes(access)
   }
 
   public func visibleResults(_ titles: [ViewingTitle]) -> [ViewingTitle] {

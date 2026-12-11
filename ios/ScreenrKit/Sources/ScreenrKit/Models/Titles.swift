@@ -368,6 +368,46 @@ public struct SharedTitle: Decodable, Hashable, Sendable, Identifiable {
   }
 }
 
+// A title on a profile's Want to watch, Watching, or Recommends page, with
+// the viewer's access to it, as on Watch together, and on a Watching page,
+// the owner's status: Watching, or Caught up for a show.
+public struct ProfileListTitle: Decodable, Hashable, Sendable, Identifiable {
+  public let title: Title
+  public let viewing: TitleViewing
+  public let release: TitleRelease?
+  public let tmdbScore: TMDBScore?
+  public let access: ViewingAccess
+  public let matchingServiceIds: [String]
+  public let comingServices: [ComingService]
+  // Nil except on a Watching page.
+  public let status: WatchStatus?
+
+  public var id: String { title.id }
+
+  // The note beneath the title's kind and year: Caught up for a show the
+  // owner is caught up on.
+  public var mark: String? {
+    status == .caughtUp ? "Caught up" : nil
+  }
+
+  private enum CodingKeys: CodingKey {
+    case status
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let shared = try SharedTitle(from: decoder)
+    title = shared.title
+    viewing = shared.viewing
+    release = shared.release
+    tmdbScore = shared.tmdbScore
+    access = shared.access
+    matchingServiceIds = shared.matchingServiceIds
+    comingServices = shared.comingServices
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    status = try container.decodeIfPresent(WatchStatus.self, forKey: .status)
+  }
+}
+
 // A movie in an In theaters list, with its release status and TMDB user
 // score but no viewing options. `release` says whether it is in US theaters
 // now or its release data could not be loaded.

@@ -31,6 +31,10 @@ public enum Destination: Hashable, Sendable {
   // A profile's Want to watch page, `/people/<username>/want-to-watch`, In
   // theaters with `?mode=theaters`.
   case wantToWatch(username: String, mode: ListMode = .atHome)
+  // A profile's Watching page, `/people/<username>/watching`.
+  case watching(username: String)
+  // A profile's Recommends page, `/people/<username>/recommends`.
+  case recommends(username: String)
   // An old conversation link, which the screen API redirects to its entry.
   case conversation(id: String, reply: String? = nil)
   // An invitation link, `/join/<token>`. It is not a member screen.
@@ -122,6 +126,10 @@ extension Destination {
       self = .profile(username: parts[1])
     case ("people"?, 3) where parts[2] == "want-to-watch":
       self = .wantToWatch(username: parts[1], mode: mode)
+    case ("people"?, 3) where parts[2] == "watching":
+      self = .watching(username: parts[1])
+    case ("people"?, 3) where parts[2] == "recommends":
+      self = .recommends(username: parts[1])
     case ("conversations"?, 2):
       self = .conversation(id: parts[1], reply: reply)
     case ("join"?, 2):
@@ -163,6 +171,10 @@ extension Destination {
         "/people/" + PathEncoding.component(username) + "/want-to-watch",
         [("mode", mode.parameter)]
       )
+    case .watching(let username):
+      return "/people/" + PathEncoding.component(username) + "/watching"
+    case .recommends(let username):
+      return "/people/" + PathEncoding.component(username) + "/recommends"
     case .conversation(let id, let reply):
       return Self.path("/conversations/" + PathEncoding.component(id), [("reply", reply)])
     case .join(let token):
@@ -309,6 +321,8 @@ extension Destination {
     case (.account, _): "Settings"
     case (.watchTogether, _): "Watch together"
     case (.wantToWatch, _): "Want to watch"
+    case (.watching, _): "Watching"
+    case (.recommends, _): "Recommends"
     case (.conversation, _): "Conversation"
     case (.join, _): "Invitation"
     case (.notFound, _): "Page not found"

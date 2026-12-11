@@ -70,6 +70,13 @@
     { "path": "/people/alice/want-to-watch?mode=theaters&item=x", "canonical": "/people/alice/want-to-watch?mode=theaters", "route": "/people/:username/want-to-watch" },
     { "path": "/people/alice/want-to-watch?mode=home", "canonical": "/people/alice/want-to-watch", "route": "/people/:username/want-to-watch" },
 
+    { "path": "/people/alice/watching", "canonical": "/people/alice/watching", "route": "/people/:username/watching" },
+    { "path": "/people/Alice/watching?mode=theaters", "canonical": "/people/Alice/watching", "route": "/people/:username/watching" },
+    { "path": "/people/a%20b/watching?item=x", "canonical": "/people/a%20b/watching", "route": "/people/:username/watching" },
+    { "path": "/people/alice/recommends", "canonical": "/people/alice/recommends", "route": "/people/:username/recommends" },
+    { "path": "/people/alice/recommends?services=mine&type=tv", "canonical": "/people/alice/recommends", "route": "/people/:username/recommends" },
+    { "path": "/people/a%20b/recommends?item=x", "canonical": "/people/a%20b/recommends", "route": "/people/:username/recommends" },
+
     { "path": "/conversations/legacy", "canonical": "/conversations/legacy", "route": "/conversations/:id" },
     { "path": "/conversations/legacy?reply=old&item=x", "canonical": "/conversations/legacy?reply=old", "route": "/conversations/:id" },
 
@@ -81,6 +88,10 @@
     { "path": "/people/alice/friends", "canonical": "/people/alice/friends", "route": null },
     { "path": "/people/alice/want-to-watch/extra", "canonical": "/people/alice/want-to-watch/extra", "route": null },
     { "path": "/people/alice/Want-to-watch?mode=theaters", "canonical": "/people/alice/Want-to-watch", "route": null },
+    { "path": "/people/alice/watching/extra", "canonical": "/people/alice/watching/extra", "route": null },
+    { "path": "/people/alice/Watching", "canonical": "/people/alice/Watching", "route": null },
+    { "path": "/people/alice/recommends/extra", "canonical": "/people/alice/recommends/extra", "route": null },
+    { "path": "/people/alice/recommended", "canonical": "/people/alice/recommended", "route": null },
     { "path": "/conversations", "canonical": "/conversations", "route": null },
     { "path": "/%E0%A4%A", "canonical": "/%E0%A4%A", "route": null }
   ]

@@ -1,0 +1,59 @@
+{
+  "description": "Alice's own Watching page: the show she is watching.",
+  "viewer": "alice",
+  "request": {
+    "method": "GET",
+    "action": "screen",
+    "path": "/api/screenr/screen?path=%2Fpeople%2Falice%2Fwatching",
+    "query": {
+      "path": "/people/alice/watching"
+    }
+  },
+  "response": {
+    "status": 200,
+    "etag": "W/\"hlw2l607aeHtXTV8q7r72rfEgmuud5HfDS4EI-kqa0w\"",
+    "body": {
+      "kind": "watching",
+      "owner": {
+        "photo": "486e0212c15728ee",
+        "user_id": "user-alice",
+        "username": "alice",
+        "display_name": "Alice Park"
+      },
+      "viewerHasServices": true,
+      "hasWatching": true,
+      "titles": [
+        {
+          "id": "tv:202",
+          "kind": "tv",
+          "name": "The Long Winter",
+          "status": "watching",
+          "overview": "A mountain village waits out a winter that will not end.",
+          "poster_path": "/long-winter.jpg",
+          "release_date": "2020-01-10",
+          "viewing": {
+            "status": "ok",
+            "checked_at": "2026-10-13T12:00:00.000Z",
+            "sections": []
+          },
+          "release": {
+            "status": "ok",
+            "in_theaters": false,
+            "upcoming": []
+          },
+          "tmdb_score": null,
+          "comingServices": [],
+          "access": "unmatched",
+          "matchingServiceIds": []
+        }
+      ],
+      "unreadNotifications": 9,
+      "user": {
+        "user_id": "user-alice",
+        "username": "alice",
+        "display_name": "Alice Park",
+        "photo": "486e0212c15728ee"
+      }
+    }
+  }
+}

@@ -274,13 +274,7 @@ async function manyNotifications(world: World) {
     );
 }
 
-// The Watching and Recommends pages are web-only until the app reads them;
-// jubishop/screenr#743 adds their cases with the app's models.
-type WebOnlyScreen = "watching" | "recommends";
-const screens: Record<
-  Exclude<MemberRoute["kind"], WebOnlyScreen>,
-  Record<string, Case>
-> = {
+const screens: Record<MemberRoute["kind"], Record<string, Case>> = {
   feed: {
     demo: demo(
       "/",
@@ -563,6 +557,52 @@ const screens: Record<
       "nora",
       "/people/nora/want-to-watch?mode=theaters",
       "In theaters for a member with no Want to watch titles.",
+    ),
+  },
+  watching: {
+    own: screen(
+      "alice",
+      "/people/alice/watching",
+      "Alice's own Watching page: the show she is watching.",
+    ),
+    friend: screen(
+      "alice",
+      "/people/cam/watching",
+      "Cam's Watching page as Alice sees it: a show he is watching and one he is caught up on, with her saved services deciding.",
+    ),
+    empty: screen(
+      "nora",
+      "/people/nora/watching",
+      "A member with no Watching titles or Caught up shows.",
+    ),
+    "not-friends": screen(
+      "alice",
+      "/people/erin/watching",
+      "A member who is not Alice's friend: no page.",
+      404,
+    ),
+  },
+  recommends: {
+    own: screen(
+      "alice",
+      "/people/alice/recommends",
+      "Alice's own Recommends page, including her top 10 titles.",
+    ),
+    friend: screen(
+      "alice",
+      "/people/ben/recommends",
+      "Ben's Recommends page as Alice sees it, with her saved services deciding.",
+    ),
+    empty: screen(
+      "nora",
+      "/people/nora/recommends",
+      "A member who recommends nothing.",
+    ),
+    "not-friends": screen(
+      "alice",
+      "/people/erin/recommends",
+      "A member who is not Alice's friend: no page.",
+      404,
     ),
   },
   title: {
