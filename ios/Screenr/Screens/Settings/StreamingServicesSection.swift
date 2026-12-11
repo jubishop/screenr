@@ -1,8 +1,9 @@
 import ScreenrKit
 import SwiftUI
 
-// The member's streaming services, which shape Find a title and Watch
-// together, with an editor sheet.
+// The member's streaming services, which shape Find a title, profile title
+// lists, and Watch together, with an editor sheet, then Count free services,
+// which saves on its own when flipped.
 struct StreamingServicesSection: View {
   let settings: SettingsContext
   @Environment(\.screenrAPI) private var api
@@ -41,12 +42,27 @@ struct StreamingServicesSection: View {
     } header: {
       SectionHeading("Streaming services")
     } footer: {
-      Text(
-        "Choose the services you have. Free options are always included when finding something to watch."
+      Text("Choose the services you have.")
+        .foregroundStyle(.muted)
+    }
+    Section {
+      // While a change saves, the switch keeps focus but ignores changes.
+      Toggle(
+        "Count free services",
+        isOn: Binding(
+          get: { countFree.isOn(saved: settings.page.countsFreeServices) },
+          set: { enabled in Task { await countFree.set(enabled) } }
+        )
       )
-      .foregroundStyle(.muted)
+    } footer: {
+      SettingsFooter(
+        text: "Free services usually show ads. Your saved services always count.",
+        failure: countFree.failure
+      )
     }
   }
+
+  private var countFree: CountFreeServicesModel { settings.models.countFreeServices }
 }
 
 // Choosing services, as a sheet over Settings: a search, the selection, and

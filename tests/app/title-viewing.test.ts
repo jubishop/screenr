@@ -17,6 +17,7 @@ const { getTitle, getTitleAvailability } =
   await import("../../src/server/catalog");
 const { loadScreen } = await import("../../src/server/screens");
 const { updateTitleActivity } = await import("../../src/server/title-actions");
+const { saveServices } = await import("../../src/server/streaming-services");
 useDatabase();
 
 let items: { id: number; title: string; name: string; media_type: string }[];
@@ -159,6 +160,29 @@ test("search enriches movie and TV summaries and caches availability without rep
   assert.equal(details, 1);
   await findTitles("streaming", "viewer");
   assert.equal(providers.length, 2);
+});
+
+// Every result is on AMC+ and free on Tubi. Without a saved service, only
+// the free option can make it available, which Count free services decides.
+test("search results count a free option from an unsaved service only while free services count", async () => {
+  const viewer = await person("viewer");
+  const searched = async () =>
+    (await findTitles("streaming", viewer)).map((t) => [
+      t.access,
+      t.matchingServiceIds,
+    ]);
+  const each = (access: string, matching: string[]) => [
+    [access, matching],
+    [access, matching],
+  ];
+  assert.deepEqual(await searched(), each("available", []));
+  await saveServices(viewer, { countFreeServices: false });
+  assert.deepEqual(await searched(), each("unmatched", []));
+  // A saved free service counts and is marked in either setting.
+  await saveServices(viewer, { serviceIds: ["service:tubi-tv"] });
+  assert.deepEqual(await searched(), each("available", ["service:tubi-tv"]));
+  await saveServices(viewer, { countFreeServices: true });
+  assert.deepEqual(await searched(), each("available", ["service:tubi-tv"]));
 });
 
 test("failed list refresh retains older options and an initial failure stays unknown with retry backoff", async (t) => {

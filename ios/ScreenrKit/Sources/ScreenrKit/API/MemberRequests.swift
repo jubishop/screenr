@@ -346,8 +346,14 @@ extension APIRequest where Response == SavedPushSettings {
 }
 
 extension APIRequest where Response == SavedServices {
+  // Saves the services and keeps Count free services.
   public static func streamingServices(_ serviceIds: [String]) -> Self {
     .write("streaming-services", ["serviceIds": .array(serviceIds.map { .string($0) })])
+  }
+
+  // Saves Count free services and keeps the services.
+  public static func countFreeServices(_ enabled: Bool) -> Self {
+    .write("streaming-services", ["countFreeServices": .bool(enabled)])
   }
 }
 

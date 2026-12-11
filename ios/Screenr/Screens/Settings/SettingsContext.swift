@@ -25,6 +25,7 @@ struct SettingsModels {
   let photo: ProfilePhotoModel
   let push: PushSettingsModel
   let activityEmail: ActivityEmailModel
+  let countFreeServices: CountFreeServicesModel
   let accountLink: AccountLinkModel
   let signOut: SignOutModel
 
@@ -37,6 +38,7 @@ struct SettingsModels {
     photo = ProfilePhotoModel(api: api)
     push = PushSettingsModel(api: api, onSave: refresh)
     activityEmail = ActivityEmailModel(api: api, onSave: refresh)
+    countFreeServices = CountFreeServicesModel(api: api, onSave: refresh)
     accountLink = AccountLinkModel(api: api, providers: providers, onLink: refresh)
     signOut = SignOutModel(api: api)
   }

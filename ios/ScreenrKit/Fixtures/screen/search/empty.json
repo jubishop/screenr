@@ -11,12 +11,13 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"yi4fZTbtqrA8TUwbSoIf5gBQ5VNa8mTDCfPbK6j23YI\"",
+    "etag": "W/\"5pa_xvsDGIJ9DutGvaMmgl0O23pY0CgHW-4xeyc0u68\"",
     "body": {
       "kind": "search",
       "suggestions": [],
       "recommendations": [],
       "serviceIds": [],
+      "countFreeServices": true,
       "recommendationCount": 0,
       "unreadNotifications": 0,
       "user": {

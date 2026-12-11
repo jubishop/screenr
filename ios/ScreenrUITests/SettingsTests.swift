@@ -217,6 +217,27 @@ final class SettingsTests: XCTestCase {
     XCTAssertTrue(turnOn.waitForNonExistence(timeout: 10))
   }
 
+  // Count free services saves on its own when flipped, naming only itself,
+  // so the saved services stay as they are.
+  @MainActor
+  func testTurnsOffCountFreeServices() throws {
+    let log = RequestLog.temporary()
+    let app = openSettings(log: log)
+    let countFree = app.switches["Count free services"]
+    // The services' note sits above the switch and the switch's own note
+    // beneath it, which a list builds only once it nears the screen.
+    app.scrollTo(app.staticTexts["Choose the services you have."])
+    app.scrollTo(
+      app.staticTexts["Free services usually show ads. Your saved services always count."]
+    )
+    app.scrollTo(countFree)
+    XCTAssertEqual(countFree.value as? String, "1")
+
+    countFree.switches.firstMatch.tap()
+
+    wait(for: [log.wrote("streaming-services", #"{"countFreeServices":false}"#)], timeout: 10)
+  }
+
   @MainActor
   func testConnectsSignInWithApple() throws {
     let log = RequestLog.temporary()
@@ -474,7 +495,8 @@ final class SettingsTests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
     for control in [
       app.buttons["Turn on notifications"], app.switches["Replies to your comments"],
-      app.switches["Email me about new activity"], app.buttons["Connect Apple"],
+      app.switches["Email me about new activity"], app.switches["Count free services"],
+      app.buttons["Connect Apple"],
       app.buttons["Send feedback"],
       app.links["Privacy policy"], app.links["Terms of Use"], app.links["Support"],
       app.links["Catalog credits"],

@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"lm1nzmp52mXxkT_7lJbvvxXEg_EfDJgtFTdCcaUEJG4\"",
+    "etag": "W/\"z46b-zkivePIaLQUiWkn-IQfEPEoZo_uGK6sqEnyAAE\"",
     "body": {
       "kind": "recommends",
       "owner": {
@@ -21,6 +21,7 @@
         "display_name": "Nora Quinn"
       },
       "viewerHasServices": false,
+      "countFreeServices": true,
       "hasRecommends": false,
       "titles": [],
       "unreadNotifications": 0,

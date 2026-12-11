@@ -631,7 +631,7 @@ test("title lists read stored release data in one query and refresh only missing
   const releases = Object.fromEntries(
     together.titles.map((title) => [title.id, title.release]),
   );
-  await saveServices(viewer, ["service:netflix"]);
+  await saveServices(viewer, { serviceIds: ["service:netflix"] });
   const wanted = await loadScreen(viewer, "/people/other/want-to-watch");
   if (wanted.kind !== "want-to-watch")
     throw new Error("Expected Want to watch");
@@ -853,7 +853,7 @@ test("an upcoming show counts as on the saved service its premiere network belon
     Object.fromEntries(
       Object.entries(coming).filter(([id]) => ids.includes(id)),
     );
-  await saveServices(viewer, ["service:hbo-max"]);
+  await saveServices(viewer, { serviceIds: ["service:hbo-max"] });
   assert.deepEqual(access(await findTitles("upcoming", viewer)), coming);
   const { rows } = await db.query(
     "SELECT release->'network_id' AS network FROM title WHERE id='tv:701'",
@@ -878,6 +878,14 @@ test("an upcoming show counts as on the saved service its premiere network belon
   const everything = await loadScreen(viewer, "/search");
   if (everything.kind !== "search") throw new Error("Expected search");
   assert.deepEqual(access(everything.suggestions), coming);
+  // A coming show counts through a saved service, so leaving free services
+  // out changes nothing.
+  await saveServices(viewer, { countFreeServices: false });
+  const withoutFree = await loadScreen(viewer, "/search?services=mine");
+  if (withoutFree.kind !== "search") throw new Error("Expected search");
+  assert.deepEqual(access(withoutFree.suggestions), only(available));
+  assert.deepEqual(access(withoutFree.recommendations), only(available));
+  await saveServices(viewer, { countFreeServices: true });
 
   // A friend's Want to watch page, with the viewer's saved services.
   const wanted = await loadScreen(viewer, "/people/mate/want-to-watch");
@@ -886,8 +894,8 @@ test("an upcoming show counts as on the saved service its premiere network belon
   assert.deepEqual(access(wanted.titles), coming);
 
   // Watch together counts either participant's services.
-  await saveServices(viewer, []);
-  await saveServices(mate, ["service:hbo-max"]);
+  await saveServices(viewer, { serviceIds: [] });
+  await saveServices(mate, { serviceIds: ["service:hbo-max"] });
   for (const id of Object.keys(coming))
     await updateTitleActivity(viewer, id, "want_to_watch", true);
   const together = await loadScreen(viewer, "/watch-together?with=mate");

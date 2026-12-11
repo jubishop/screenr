@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"pvWnYLZWk7GMGRTKNuYhQ4gbaaaB4BGX21YM6e0Dm88\"",
+    "etag": "W/\"cD2jW-_TtCXytJomlJqyTx4O1Q_QMuWqnvw5__Z0Ee0\"",
     "body": {
       "kind": "search",
       "suggestions": [
@@ -165,6 +165,7 @@
         "service:hulu",
         "service:netflix"
       ],
+      "countFreeServices": true,
       "recommendationCount": 2,
       "unreadNotifications": 9,
       "user": {

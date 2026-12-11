@@ -1,6 +1,7 @@
 import { db } from "./db";
 import { titleObject } from "./catalog";
 import { viewerStatus } from "./feed";
+import type { ServiceSettings } from "./streaming-services";
 import { findListLimit, myServicesFilter } from "./title-viewing";
 import type { FriendsRecommendation, Title } from "../shared";
 
@@ -14,7 +15,7 @@ import type { FriendsRecommendation, Title } from "../shared";
 // out before the cap and every count.
 //
 // Find a title lists the top titles that pass its filters: `type`, `services`
-// (the viewer's saved services, for My services), and
+// (the viewer's service settings, for My services), and
 // `hideFinished`, which leaves out titles the viewer marked Finished. Along
 // with them come how many titles pass every filter, the list's length before
 // its cap, and how many titles passing the other filters the viewer
@@ -27,7 +28,7 @@ export async function friendsRecommend(
     hideFinished = false,
   }: {
     type?: Title["kind"] | null;
-    services?: string[] | null;
+    services?: ServiceSettings | null;
     hideFinished?: boolean;
   } = {},
 ): Promise<{

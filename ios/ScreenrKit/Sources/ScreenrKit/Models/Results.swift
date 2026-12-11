@@ -88,8 +88,11 @@ public struct SavedPushSettings: Codable, Hashable, Sendable {
   public let pushSettings: PushSettings
 }
 
-public struct SavedServices: Codable, Hashable, Sendable {
+// `streaming-services`: the saved services and Count free services after the
+// change, which also arrive with Find a title.
+public struct SavedServices: Codable, Hashable, Sendable, FreeServicesSetting {
   public let serviceIds: [String]
+  public let countFreeServices: Bool?
 }
 
 public struct SeasonList: Codable, Hashable, Sendable {

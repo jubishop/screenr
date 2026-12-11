@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"Dp62K6jTXva19XMSmtza5bfrel2rSuNuHf321gBtNDo\"",
+    "etag": "W/\"4vsJje3SPbhKrGHQthqRxlynZdbyn4k_yHSo0EIck0Q\"",
     "body": {
       "kind": "account",
       "email": "alice@example.test",
@@ -1090,6 +1090,7 @@
         "service:hulu",
         "service:netflix"
       ],
+      "countFreeServices": true,
       "googleEnabled": true,
       "googleConnected": true,
       "appleEnabled": true,

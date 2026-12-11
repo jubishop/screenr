@@ -363,12 +363,15 @@ signed-in member and are not exposed on public profiles.
 
 **Find a title** shows all catalog results and circle suggestions by default,
 with service notes and indicators for saved services. **My services** includes
-saved subscription services and any reported free option. **Watch together**
-puts shared choices available through either person's services or a free option
-first, followed by known unmatched choices and unknown availability separately.
+the saved services' subscription and free options and, unless the member
+turns off [Count free services](#viewing-access), any reported free option.
+**Watch together** puts shared choices available through either person's
+services or, by the viewer's setting, a free option first, followed by known
+unmatched choices and unknown availability separately.
 [Want to watch, Watching, and Recommends pages](want-to-watch.md) list all
 of a profile owner's titles in each status, and their My services filter
-leaves only those on the viewer's services or free. These views use US availability, broad service names, and the
+leaves only those the same rule counts. These views use US availability,
+broad service names, and the
 existing cache. They preserve their original title order within each displayed
 group.
 
@@ -432,7 +435,8 @@ without disclosing a participant's complete service list or ownership.
 
 `src/components/title-services.tsx` supplies service notes and match indicators
 for discovery and Watch together. Free options qualify without a saved
-selection. Paid rental and purchase offers do not qualify. Older results keep
+selection while Count free services is on. Paid rental and purchase offers do
+not qualify. Older results keep
 an age warning, and failed lookups stay distinct from known unmatched titles.
 
 ### Viewing access
@@ -443,14 +447,15 @@ Every list that shows viewing options sends these fields with each title:
 Find a title's screen and `search` action, Want to watch, Watching, and
 Recommends pages, and Watch together.
 
-- `access`: `available` when its US options list a subscription from one of
-  the saved services or any free or ad-supported option, or when it is
-  coming to one of the saved services, `unmatched` when none holds, and
-  `unknown` when its options could not be loaded.
-- `matchingServiceIds`: the saved services that offer it by subscription,
-  then those it is coming to, which clients mark. A list that combines
-  several people's services names only the ones that offer the title, never
-  anyone's full list.
+- `access`: `available` when its US options list a subscription or a free
+  or ad-supported option from one of the saved services, or, while the
+  viewer's Count free services setting is on, any free or ad-supported
+  option, or when it is coming to one of the saved services; `unmatched`
+  when none holds; and `unknown` when its options could not be loaded.
+- `matchingServiceIds`: the saved services that offer it by subscription or
+  free, then those it is coming to, each once, which clients mark in either
+  setting. A list that combines several people's services names only the
+  ones that offer the title, never anyone's full list.
 - `comingServices`: a list of `{ id, name }`, empty unless the
   [upcoming shows decision](#upcoming-shows-count-on-their-networks-service--2026-12-07)
   applies: a show whose premiere is ahead, or at most 13 days past, on a
@@ -475,10 +480,39 @@ window, its access, and its payload through Find a title's search, both
 lists with My services, a Want to watch page, and Watch together. The web and the iPhone app filter and mark titles by these fields
 and keep no copy of the rule, so a rule change reaches installed iPhone
 builds without an update. A search's fields are the server's for the services
-saved when it ran, so when a screen read brings other saved services, as
-after a change in another tab or in the app's Settings over Find, both
-clients search again, keeping the shown results until the new ones arrive. Builds from before #388 still compute Find's access
-themselves from `serviceIds`, which the search screen keeps sending.
+saved and the Count free services setting when it ran, so when a screen read
+brings other saved services or the other setting, as after a change in
+another tab or in the app's Settings over Find, both clients search again,
+keeping the shown results until the new ones arrive. Builds from before #388
+still compute Find's access themselves from `serviceIds`, which the search
+screen keeps sending.
+
+**Count free services**, from the
+[optional free services decision](product-brief.md#optional-free-services--2026-12-04),
+is a private switch beside the member's streaming services, on Account on the
+web and in Settings in the iPhone app. Migration `052-count-free-services.sql`
+stores it as `profile.count_free_services`, on by default, so results change
+only once a member turns it off. `serviceSettings` in
+`src/server/streaming-services.ts` reads it with the saved services, and both
+`withAccess` and `myServicesFilter` take the pair. Off, free and
+ad-supported options, both TMDB categories, count only from a saved service,
+such as an ad-free Kanopy; TMDB's split doesn't reliably say which free
+offers show ads. A coming show counts through its saved service in either
+setting. In Watch together, either participant's saved services count, and
+the viewer's own setting decides whether other free options do. Title cards
+and title pages keep listing every free option.
+
+The `streaming-services` action takes optional `serviceIds` and
+`countFreeServices`, saves only what a request names, and answers with both,
+so installed iPhone builds, which send only `serviceIds`, leave the setting
+alone. The switch saves on its own when flipped. Account, Find a title,
+profile title lists, and Watch together send `countFreeServices` with
+`serviceIds` or `viewerHasServices`, and clients word their notes by it:
+with it off, "on your services or free" becomes "on your services", My
+services says "Includes your saved services.", and Watch together drops its
+mentions of free options. Installed iPhone builds since #388 filter by the
+server's `access`, so they follow the setting, keeping their free-options
+wording until they update.
 
 Title cards show the coming services on a "Coming to HBO Max" line after any
 listed offers, in place of "No subscription or free options listed" when
@@ -727,12 +761,18 @@ Assert that plan and reseller suffixes are absent from rendered service names.
 The registry test checks the full union rather than a fixed provider count.
 
 `tests/app/streaming-services.test.ts` covers authenticated writes, isolation,
-validation, free access, either participant's services, and blocked access.
+validation, free access, either participant's services, and blocked access,
+and Count free services: its default, partial writes, Find a title's lists,
+profile title lists, Watch together by the viewer's own setting, and the
+web's wording. `tests/app/title-suggestions.test.ts` checks that
+`myServicesFilter` agrees with `withAccess` in either setting, and
+`tests/app/title-viewing.test.ts` covers search results.
 `tests/app/title-viewing.test.ts` covers enrichment, cache reuse, failure
 recovery, bounded cold-list requests, and single-query cache reads for the
 suggestion and Watch together screens through the public API.
 `tests/browser/streaming-services.spec.ts` covers saving, cancelling, clearing,
-failed saves, filters, background preference changes, and responsive grouping.
+failed saves, filters, background preference changes, Count free services,
+and responsive grouping.
 
 `tests/app/title-release.test.ts` covers release status through title pages,
 Find a title, the Find a title screen, Want to watch, and Watch together, with a fake TMDB

@@ -82,18 +82,30 @@ export function ServicesPrompt() {
   );
 }
 
+// Where My services keeps titles, as its messages name the place: on the
+// viewer's saved services, or free as well unless the viewer's setting leaves
+// other free services out. Until the screen loads, free services count, as
+// they do by default.
+export function myServicesPlace(countFreeServices: boolean | null) {
+  return countFreeServices === false
+    ? " on your services"
+    : " on your services or free";
+}
+
 // The My services filter on Find a title and profile title lists, off until
 // the viewer turns it on. It narrows a list to titles whose `access` is
-// `available`: on the viewer's saved services or free
-// (docs/title-availability.md#viewing-access). The button waits for the page
-// to be interactive.
+// `available`: on the viewer's saved services, or free while
+// `countFreeServices` is on (docs/title-availability.md#viewing-access). The
+// button waits for the page to be interactive.
 export function MyServicesFilter({
   on,
   onChange,
+  countFreeServices,
   disabled = false,
 }: {
   on: boolean;
   onChange: (on: boolean) => void;
+  countFreeServices: boolean | null;
   disabled?: boolean;
 }) {
   const interactive = useInteractive();
@@ -109,7 +121,9 @@ export function MyServicesFilter({
         My services
       </button>
       <p className="small muted">
-        Includes your saved services and free options.{" "}
+        {countFreeServices === false
+          ? "Includes your saved services."
+          : "Includes your saved services and free options."}{" "}
         <Link href="/account" prefetch={false}>
           Edit services
         </Link>

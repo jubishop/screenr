@@ -396,7 +396,7 @@ async function departingMember(t: TestContext) {
   const photo = Buffer.alloc(4000, 7);
   photo.set([0xff, 0xd8, 0xff, 0xe0]);
   await uploadPhoto(departing, photo);
-  await saveServices(departing, ["service:netflix"]);
+  await saveServices(departing, { serviceIds: ["service:netflix"] });
   await saveActivityEmail(departing, true);
   await changePushDevice(
     departing,

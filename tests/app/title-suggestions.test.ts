@@ -778,40 +778,25 @@ test("suggestions list the 50 highest-ranked eligible titles", async () => {
 // My services narrows suggestions on the server before the cap, keeping the
 // titles whose access is not unmatched and those whose options are unknown,
 // which the list's refresh may confirm. Every listed title carries that
-// access, which the filter agrees with.
-test("My services keeps suggestions on the viewer's services, free, or unknown, then lists the top 50", async () => {
-  await person("alice");
+// access, which the filter agrees with. Each offer is a title's stored
+// providers, with the access and saved services it gives, and how long ago
+// its options were checked.
+type Offer = readonly [
+  name: string,
+  access: readonly [string, readonly string[]],
+  providers: object | null,
+  age?: string,
+];
+async function checkMyServices(offers: readonly Offer[]) {
   await person("ben");
   await friend("alice", "ben");
-  await db.query(
-    "INSERT INTO member_streaming_service(user_id,service_id) VALUES('alice','service:netflix')",
-  );
-  const netflix = ["available", ["service:netflix"]] as const;
-  const offers = [
-    ["netflix", netflix, { flatrate: [{ provider_id: 8 }] }],
-    // Another of Netflix's TMDB providers.
-    ["netflix-other", netflix, { flatrate: [{ provider_id: 1796 }] }],
-    ["free", ["available", []], { free: [{ provider_id: 73 }] }],
-    ["ads", ["available", []], { ads: [{ provider_id: 300 }] }],
-    // Options checked days ago still count, as they do in the browser.
-    ["stale-netflix", netflix, { flatrate: [{ provider_id: 8 }] }, "3 days"],
-    ["unknown", ["unknown", []], null],
-    ["hulu", ["unmatched", []], { flatrate: [{ provider_id: 15 }] }],
-    ["rent-only", ["unmatched", []], { rent: [{ provider_id: 2 }] }],
-    ["nothing", ["unmatched", []], {}],
-  ] as const;
   await db.query(`INSERT INTO title(id,kind,tmdb_id,name)
     SELECT 'movie:'||n,'movie',n,'Title '||n FROM generate_series(1,90) AS n`);
   const expected: string[] = [];
   const access = new Map<string, readonly [string, readonly string[]]>();
   for (let n = 1; n <= 90; n++) {
     const id = `movie:${n}`;
-    const [, shown, providers, age] = offers[n % offers.length] as readonly [
-      string,
-      readonly [string, readonly string[]],
-      object | null,
-      string?,
-    ];
+    const [, shown, providers, age] = offers[n % offers.length];
     await db.query(
       `INSERT INTO title_availability(title_id,country,availability,fetched_at,refresh_after)
       VALUES($1,'US',$2,CASE WHEN $2::jsonb IS NULL THEN NULL ELSE now()-$3::interval END,
@@ -844,4 +829,57 @@ test("My services keeps suggestions on the viewer's services, free, or unknown, 
     listed(unfiltered.suggestions),
     withAccess(Array.from({ length: 50 }, (_, n) => `movie:${n + 1}`)),
   );
+}
+
+test("My services keeps suggestions on the viewer's services, free, or unknown, then lists the top 50", async () => {
+  await person("alice");
+  await db.query(
+    "INSERT INTO member_streaming_service(user_id,service_id) VALUES('alice','service:netflix')",
+  );
+  const netflix = ["available", ["service:netflix"]] as const;
+  await checkMyServices([
+    ["netflix", netflix, { flatrate: [{ provider_id: 8 }] }],
+    // Another of Netflix's TMDB providers.
+    ["netflix-other", netflix, { flatrate: [{ provider_id: 1796 }] }],
+    ["free", ["available", []], { free: [{ provider_id: 73 }] }],
+    ["ads", ["available", []], { ads: [{ provider_id: 300 }] }],
+    // Options checked days ago still count, as they do in the browser.
+    ["stale-netflix", netflix, { flatrate: [{ provider_id: 8 }] }, "3 days"],
+    ["unknown", ["unknown", []], null],
+    ["hulu", ["unmatched", []], { flatrate: [{ provider_id: 15 }] }],
+    ["rent-only", ["unmatched", []], { rent: [{ provider_id: 2 }] }],
+    ["nothing", ["unmatched", []], {}],
+  ]);
+});
+
+// With Count free services off, only the viewer's saved services count, by
+// subscription or free.
+test("My services without free services keeps suggestions a saved service offers by subscription or free, or unknown", async () => {
+  await person("alice");
+  await db.query(
+    `INSERT INTO member_streaming_service(user_id,service_id)
+    VALUES('alice','service:netflix'),('alice','service:kanopy')`,
+  );
+  await db.query(
+    "UPDATE profile SET count_free_services=false WHERE user_id='alice'",
+  );
+  const netflix = ["available", ["service:netflix"]] as const;
+  const kanopy = ["available", ["service:kanopy"]] as const;
+  await checkMyServices([
+    ["netflix", netflix, { flatrate: [{ provider_id: 8 }] }],
+    ["netflix-other", netflix, { flatrate: [{ provider_id: 1796 }] }],
+    ["kanopy-free", kanopy, { free: [{ provider_id: 191 }] }],
+    ["kanopy-ads", kanopy, { ads: [{ provider_id: 191 }] }, "3 days"],
+    // Free beside an unsaved option still counts through the saved one.
+    [
+      "kanopy-and-tubi",
+      kanopy,
+      { free: [{ provider_id: 73 }, { provider_id: 191 }] },
+    ],
+    ["free", ["unmatched", []], { free: [{ provider_id: 73 }] }],
+    ["ads", ["unmatched", []], { ads: [{ provider_id: 300 }] }],
+    ["unknown", ["unknown", []], null],
+    ["hulu", ["unmatched", []], { flatrate: [{ provider_id: 15 }] }],
+    ["nothing", ["unmatched", []], {}],
+  ]);
 });

@@ -6,8 +6,9 @@ import { inTheaters, withAccess, withViewingOptions } from "./title-viewing";
 
 // Watch together (docs/watch-together.md): every title all participants
 // currently want to watch, newest shared first. At home sorts them by the
-// participants' streaming services; In theaters keeps the shared movies in
-// US theaters now and reads no services.
+// participants' streaming services and the viewer's own free services
+// setting; In theaters keeps the shared movies in US theaters now and reads
+// no services.
 export async function watchTogether(
   viewer: string,
   usernames: string[],
@@ -54,21 +55,35 @@ export async function watchTogether(
   const { participants, titles } = rows[0];
   if (mode === "theaters")
     return { mode, participants, titles: await inTheaters(titles) };
-  const { rows: services } = await db.query<{
-    service_id: string;
-    viewer: boolean;
+  // Either participant's saved services count, and the viewer's own setting
+  // decides whether other free services do, as on their Want to watch pages.
+  const {
+    rows: [services],
+  } = await db.query<{
+    serviceIds: string[];
+    viewerHasServices: boolean;
+    countFreeServices: boolean;
   }>(
-    `SELECT service_id,bool_or(user_id=$2) AS viewer FROM member_streaming_service
-    WHERE user_id=ANY($1::text[]) GROUP BY service_id`,
+    `SELECT array(SELECT DISTINCT service_id FROM member_streaming_service
+        WHERE user_id=ANY($1::text[])) AS "serviceIds",
+      EXISTS (SELECT 1 FROM member_streaming_service WHERE user_id=$2)
+        AS "viewerHasServices",
+      (SELECT count_free_services FROM profile WHERE user_id=$2)
+        AS "countFreeServices"`,
     [participants.map((person) => person.user_id), viewer],
   );
-  const serviceIds = services.map((service) => service.service_id);
+  const { serviceIds, viewerHasServices, countFreeServices } = services;
   return {
     participants,
     // Prompts the viewer to save services; reveals nothing about the friend's.
-    viewerHasServices: services.some((service) => service.viewer),
+    viewerHasServices,
+    // The viewer's own setting, which the page's wording follows.
+    countFreeServices,
     // Each title names only the participants' services that offer it, not a
     // friend's full list.
-    titles: withAccess(await withViewingOptions(titles), serviceIds),
+    titles: withAccess(await withViewingOptions(titles), {
+      serviceIds,
+      countFreeServices,
+    }),
   };
 }

@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"N3YiPOdeZQkSbqtKhClUW4HY-COA147b7pavwV_rBPs\"",
+    "etag": "W/\"-0JMe-KrdsHyJTdW6YyS1CKN9bXujl8T2Cdp8OyPtZs\"",
     "body": {
       "kind": "watching",
       "owner": {
@@ -21,6 +21,7 @@
         "display_name": "Nora Quinn"
       },
       "viewerHasServices": false,
+      "countFreeServices": true,
       "hasWatching": false,
       "titles": [],
       "unreadNotifications": 0,

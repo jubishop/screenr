@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"XU6cxK0928acYKF0tLgBjg7Hjxmg5L6ZIOjnjCwRVc0\"",
+    "etag": "W/\"Oo2Bh0lpVFlxnIQbbLxm53WaBaIrTZo9MTbCHzScgDE\"",
     "body": {
       "kind": "want-to-watch",
       "owner": {
@@ -21,6 +21,7 @@
         "display_name": "Ben Ortiz"
       },
       "viewerHasServices": true,
+      "countFreeServices": true,
       "hasWantToWatch": true,
       "titles": [
         {

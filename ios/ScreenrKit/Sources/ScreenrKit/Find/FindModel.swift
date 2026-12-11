@@ -68,6 +68,10 @@ public final class FindModel {
   public var finishedFilter = FinishedFilter.hidden
   public private(set) var saving = Saving.idle
 
+  // Whether the viewer's free services count, as the last screen read with
+  // them said, which My services' wording follows. They count until then.
+  public var countsFreeServices: Bool { savedServices?.countsFreeServices ?? true }
+
   // The screen read's path: `/search` with the filters, such as
   // `/search?services=mine&type=movie&finished=hidden`, in the web's order.
   public var screenPath: String {
@@ -102,8 +106,9 @@ public final class FindModel {
   @ObservationIgnored private(set) var pauseTask: Task<Void, Never>?
   @ObservationIgnored private(set) var searchTask: Task<Void, Never>?
   @ObservationIgnored private var generation = 0
-  // The saved services of the last screen read that had them.
-  @ObservationIgnored private var savedServices: [String]?
+  // The saved services and Count free services of the last screen read that
+  // had them.
+  private var savedServices: SavedServices?
   // The last link that set the search, which is applied once.
   @ObservationIgnored private var link = Destination.search()
 
@@ -155,15 +160,15 @@ public final class FindModel {
     run(Self.trimmed(query), reportingShort: true)
   }
 
-  // A screen read's saved services, or nil after a failed read. Each
-  // result's access is the server's for the services saved when it searched,
-  // so when they change, as in Settings over this tab, the results showing
-  // search again. They stay until the new ones arrive, and a failed search
-  // keeps them.
-  public func receive(savedServices serviceIds: [String]?) {
-    guard let serviceIds else { return }
-    defer { savedServices = serviceIds }
-    guard let previous = savedServices, previous != serviceIds,
+  // A screen read's saved services and Count free services, or nil after a
+  // failed read. Each result's access is the server's for those when it
+  // searched, so when either changes, as in Settings over this tab, the
+  // results showing search again. They stay until the new ones arrive, and a
+  // failed search keeps them.
+  public func receive(_ services: SavedServices?) {
+    guard let services else { return }
+    defer { savedServices = services }
+    guard let previous = savedServices, previous != services,
       case .found(let text, _) = search
     else { return }
     run(text, reportingShort: false, keepingResults: true)
@@ -251,7 +256,10 @@ public final class FindModel {
     let visible = page.suggestions.filter { includes($0.access) }
     guard visible.isEmpty else { return .listed(visible, emptyMessage: nil) }
     if serviceFilter == .allServices { return .nothingYet }
-    return .listed([], emptyMessage: FindWording.noSuggestions)
+    return .listed(
+      [],
+      emptyMessage: FindWording.noSuggestions(countingFree: page.countsFreeServices)
+    )
   }
 
   // Friends recommend after its filters, and why it is empty when it is. The
@@ -272,7 +280,8 @@ public final class FindModel {
       emptyMessage: FindWording.noRecommendations(
         kind: kindFilter,
         finished: finished,
-        myServices: serviceFilter == .myServices
+        myServices: serviceFilter == .myServices,
+        countingFree: page.countsFreeServices
       )
     )
   }
@@ -303,7 +312,7 @@ public final class FindModel {
   public func resultsMessage(_ titles: [ViewingTitle]) -> String? {
     if titles.isEmpty { return "No matches. Try a different title." }
     guard visibleResults(titles).isEmpty else { return nil }
-    return "No matches on your services or free. Turn off My services to see all results."
+    return FindWording.noResults(countingFree: countsFreeServices)
   }
 }
 

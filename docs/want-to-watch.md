@@ -55,8 +55,10 @@ grouping, failure retry, and older-data label follow
 
 Each title's `access` follows the
 [viewing access](title-availability.md#viewing-access) rule that every title
-list shares: a subscription offer on one of the viewer's saved services, or
-any free or ad-supported option, makes it `available`; a failed lookup makes
+list shares: a subscription or free offer on one of the viewer's saved
+services, or, unless the viewer turned off
+[Count free services](title-availability.md#viewing-access), any free or
+ad-supported option, makes it `available`; a failed lookup makes
 it `unknown`; anything else, such as only rental and purchase offers, makes
 it `unmatched`. The server sends every title, `unmatched` ones too, so the
 page can list them all and filter in the browser. The owner's saved services
@@ -70,6 +72,8 @@ The screen payload, which the iPhone app also reads through
 kind               "want-to-watch"
 owner              the profile owner: user_id, username, display_name, photo
 viewerHasServices  whether the viewer has saved any streaming services
+countFreeServices  whether the viewer's Count free services setting is on,
+                   which the page's wording follows
 hasWantToWatch     whether the owner has any current Want to watch titles
 titles             every one, newest first; each title's fields, viewing,
                    access ("available", "unmatched", or "unknown"),
@@ -99,7 +103,9 @@ The **My services** button, `MyServicesFilter` in
 the page heading and starts off on each visit. Turned on, it hides the titles
 whose `access` isn't `available` in the browser, with no route parameter,
 since the pages list every title without a cap; the count then reads "3
-titles on your services or free". A note counts the titles it hides because
+titles on your services or free", or "3 titles on your services" while the
+viewer's Count free services is off, as the button's note drops "and free
+options". A note counts the titles it hides because
 their viewing options are unknown, in Find a title's words: "1 title has
 unknown viewing options. Turn off My services to see it." The All, Movies,
 and TV filter in `src/components/title-kind-filter.tsx`, shared with Watch
@@ -143,6 +149,7 @@ to watch page's shape, with `hasWatching` or `hasRecommends` in place of
 kind               "watching" or "recommends"
 owner              the profile owner: user_id, username, display_name, photo
 viewerHasServices  whether the viewer has saved any streaming services
+countFreeServices  whether the viewer's Count free services setting is on
 hasWatching        whether the owner has any current Watching titles or
                    Caught up shows; hasRecommends, any current Recommends
 titles             every one, newest first, as on the Want to watch page;

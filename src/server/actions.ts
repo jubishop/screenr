@@ -454,10 +454,15 @@ const actions = {
     }),
     run: (fields, { userId }) => savePushSettings(userId, fields),
   }),
+  // Saves the saved services, whether free services count, or both; a field
+  // the request leaves out keeps its value.
   "streaming-services": write({
-    fields: ["serviceIds"],
-    input: ({ serviceIds }) => serviceIds,
-    run: (serviceIds, { userId }) => saveServices(userId, serviceIds),
+    fields: ["serviceIds?", "countFreeServices?"],
+    input: ({ serviceIds, countFreeServices }) => ({
+      serviceIds,
+      countFreeServices,
+    }),
+    run: (fields, { userId }) => saveServices(userId, fields),
   }),
   "display-name": write({
     fields: ["name"],

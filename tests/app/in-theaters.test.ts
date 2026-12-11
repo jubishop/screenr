@@ -157,7 +157,7 @@ test("In theaters on a Want to watch page lists the owner's Want to watch movies
   const printed = captureFailures(t);
   const { alice, ben } = await setup();
   await friend(alice, ben);
-  await saveServices(alice, ["service:netflix"]);
+  await saveServices(alice, { serviceIds: ["service:netflix"] });
   // The window runs from the latest US theatrical date through the 44 days
   // after it.
   const opening = await title("movie:11", "Opening Today", [[3, today]]);
@@ -214,8 +214,8 @@ test("In theaters on a Want to watch page lists the owner's Want to watch movies
 
   // The viewer's services never change it, and the owner's own page lists
   // the same movies.
-  await saveServices(alice, []);
-  await saveServices(ben, ["service:amc-plus"]);
+  await saveServices(alice, { serviceIds: [] });
+  await saveServices(ben, { serviceIds: ["service:amc-plus"] });
   assert.deepEqual(await wantToWatch(alice, "ben"), screen);
   assert.deepEqual((await wantToWatch(ben, "ben")).titles, screen.titles);
 
@@ -254,7 +254,7 @@ test("In theaters on Watch together lists only movies in theaters that both peop
   const { alice, ben, cam } = await setup();
   await friend(alice, ben);
   await friend(alice, cam);
-  await saveServices(alice, ["service:netflix"]);
+  await saveServices(alice, { serviceIds: ["service:netflix"] });
   const first = await title("movie:31", "Shared First", [[3, "2026-10-20"]]);
   const second = await title("movie:32", "Shared Second", [[2, "2026-10-01"]]);
   const unknown = await title("movie:33", "Shared Unknown");
