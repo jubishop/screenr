@@ -127,10 +127,12 @@ patch updates, and labels them `improvement` and `area: ios`. A Swift update
 changes `ios/`, which no hosted CI checks, so run `bin/check-ios` on its
 branch before merging it ([iOS checks](#ios-checks-before-a-push)).
 Dependabot reads the manifest with `swift package show-dependencies` from its
-own toolchain, which its `swift/Dockerfile` set to Swift 6.3.1 on
-2026-11-01, and SwiftPM refuses a manifest that needs newer tools, as
-`Package.swift`'s 6.4 does. So its Swift jobs fail until Dependabot moves to
-Swift 6.4 or later, and then work without a change here.
+own toolchain, and SwiftPM refuses a manifest that needs newer tools. So its
+Swift jobs failed on `Package.swift`'s 6.4 until its `swift/Dockerfile` moved
+to Swift 6.4.1 on 2026-11-05, and have worked since, as
+[#672](https://github.com/jubishop/screenr/pull/672) and
+[#748](https://github.com/jubishop/screenr/pull/748) show. A tools version
+newer than Dependabot's Swift would stop them again until it catches up.
 
 Dependabot pull requests run [the check workflow](../.github/workflows/check.yml),
 including every check `bin/check --full` runs, like any other pull request.
