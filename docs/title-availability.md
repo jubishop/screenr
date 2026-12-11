@@ -514,7 +514,9 @@ confirmed against live TMDB responses on 2026-10-25. The network's TMDB ID
 is kept beside its name for the
 [upcoming shows decision](#upcoming-shows-count-on-their-networks-service--2026-12-07);
 a row stored before the ID has none, so its show counts on no service until
-its next details refresh, at most a day later.
+its details refresh, when a title page or list reads it after they expire.
+Find a title's My services filters on the stored row before any refresh, so
+it can leave such a show out until another page or list refreshes it.
 
 **Storage.** [`db/033-title-release.sql`](../db/033-title-release.sql)
 adds `title.release`, which keeps only those dates as calendar dates
