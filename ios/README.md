@@ -72,11 +72,13 @@ bin/check-ios --workers <count>
 ```
 
 `bin/check-ios` fails on any failed or skipped test and on any warning, from
-the compiler, linker, or tools, with one exception. When every failed test
-failed only because its test runner ended from `SIGTERM` or `SIGKILL`, as
-when something shuts down its Simulator, the check runs those tests once
-more, and passes, saying so, if they pass; see
-[stopped test runners](../docs/development-workflow.md#ios-checks-before-a-push).
+the compiler, linker, or tools, with one exception. When every failure came
+from outside the tests, the check runs the affected tests once more, and
+passes, saying so, if they pass: each test whose test runner ended from
+`SIGTERM` or `SIGKILL`, as when something shuts down its Simulator, and each
+whole test bundle whose test host app or UI test runner a Simulator failed
+to install or launch; see
+[stopped and unlaunched test runners](../docs/development-workflow.md#ios-checks-before-a-push).
 It resolves the app's packages into the
 [shared package cache](#package-cache), then runs:
 
@@ -2352,11 +2354,16 @@ Sentry organization `artisanal-software`, under these
 - **Release only:** `Telemetry(configuration:)` starts Sentry only for the
   Release variant, with the project's public DSN in ScreenrKit. Screenr Dev
   never starts it, so Dev builds send nothing.
-- **Reports:** crashes, errors that `telemetry.capture(_:requestID:)`
-  reports, such as a response the app can't read, app hangs, MetricKit
-  diagnostics, Sentry logs at warning and above, and user feedback from the
-  [feedback form](#feedback). Traces cover app launch and API calls, for one
-  launch in five.
+- **Reports:** crashes, watchdog terminations, errors that
+  `telemetry.capture(_:requestID:)` reports, such as a response the app
+  can't read, app hangs, MetricKit diagnostics, Sentry logs at warning and
+  above, and user feedback from the [feedback form](#feedback). Traces cover
+  app launch and API calls, for one launch in five.
+- **MetricKit diagnostics:** `enableMetricKit` captures MetricKit's hang,
+  CPU exception, and disk write exception diagnostics, but not its crash or
+  memory exception diagnostics. So a watchdog termination event goes out
+  without the stack trace and termination reason that sentry-cocoa 9.37.0
+  and later merge into it from those two.
 - **MetricKit attachment:** through `enableMetricKitRawPayload`, each
   MetricKit event also attaches iOS's raw diagnostic as JSON, named
   `DiagnosticReport.json` on iOS 27 from sentry-cocoa 9.33.0 on, and
