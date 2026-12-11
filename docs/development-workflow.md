@@ -335,6 +335,28 @@ changes, so the push finds that pass. Never bypass the hook with
   passed. Load caused neither failure; shutting down a check's Simulator
   during a UI test reproduced it
   ([#714](https://github.com/jubishop/screenr/issues/714)).
+- **Unlaunched test runners:** a test bundle whose failure begins "Failed to
+  install or launch the test runner" ran no tests where a Simulator couldn't
+  install or start its test host app or UI test runner. When every failure
+  is such a bundle or a stopped runner's test, the check also runs each such
+  bundle once more, whole, on as many clones as before, since the UI tests
+  take about 50 minutes one at a time. It names them, and passes if they
+  pass. A failure that the code causes, such as an app that won't install,
+  fails the rerun too. On 2026-12-10, at 18:22 and 18:45 PST, in checks of
+  two commits, the first at a load average near 38, a check's first clone
+  failed to launch the hosted tests' host app, "No such process", and the
+  UI test runner, SpringBoard's "Unknown application display identifier",
+  within 25 seconds of its boot, while over 1,390 tests that need no app
+  passed on it. Each clone's install log, which outlives it in
+  `~/Library/Logs/CoreSimulator/<clone>/`, shows each app installed and
+  registered with Launch Services before its launch failed, by up to 11
+  seconds, so the apps weren't missing; the clone's own system log went
+  with it, so whether its SpringBoard was still starting or stalled is
+  unknown. Checks on clones at load averages near 600 had passed, so gating
+  clones on load wouldn't prevent it, and xcodebuild installs the apps
+  itself once it makes the clones. The first commit's Simulator tests
+  passed on the next run
+  ([#769](https://github.com/jubishop/screenr/issues/769)).
 - **One run per checkout:** a second `bin/check-ios` run in the same
   checkout waits for the first, since it would replace the first's
   `ios/build/check/` and build output. On 2026-11-10, `bin/check --full`

@@ -72,11 +72,13 @@ bin/check-ios --workers <count>
 ```
 
 `bin/check-ios` fails on any failed or skipped test and on any warning, from
-the compiler, linker, or tools, with one exception. When every failed test
-failed only because its test runner ended from `SIGTERM` or `SIGKILL`, as
-when something shuts down its Simulator, the check runs those tests once
-more, and passes, saying so, if they pass; see
-[stopped test runners](../docs/development-workflow.md#ios-checks-before-a-push).
+the compiler, linker, or tools, with one exception. When every failure came
+from outside the tests, the check runs the affected tests once more, and
+passes, saying so, if they pass: each test whose test runner ended from
+`SIGTERM` or `SIGKILL`, as when something shuts down its Simulator, and each
+whole test bundle whose test host app or UI test runner a Simulator failed
+to install or launch; see
+[stopped and unlaunched test runners](../docs/development-workflow.md#ios-checks-before-a-push).
 It resolves the app's packages into the
 [shared package cache](#package-cache), then runs:
 
