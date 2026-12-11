@@ -818,16 +818,24 @@ with the other statuses and Recommend, as
 
 ### Not interested and iPhone builds
 
-Released iPhone builds decode `not_interested` as an unknown status. They
-draw a plain circle for it, offer a Last finished date that fails to save,
-and index the title in Spotlight. So the `screen` action sends `null` instead
-for `watch.status` and every `viewer_status` to a request whose
-`Screenr-Client` names an iPhone build (`showsNotInterested` in
-`src/server/api-route.ts`, `withoutNotInterested` in
-`src/server/screens.ts`), and the title page and feed entries show no status.
-[Issue #750](https://github.com/jubishop/screenr/issues/750) sends it to its
-first build that shows the status and later ones. Suggestions and Friends
-recommend leave the titles out for every build.
+iPhone builds before `notInterestedBuild` in `src/server/api-route.ts`, the
+first that shows the status
+([issue #750](https://github.com/jubishop/screenr/issues/750)), decode
+`not_interested` as an unknown status. They draw a plain circle for it,
+offer a Last finished date that fails to save, and index the title in
+Spotlight. So the `screen` action sends `null` instead for `watch.status`
+and every `viewer_status` to a request whose `Screenr-Client` names an
+earlier build (`showsNotInterested`, and `withoutNotInterested` in
+`src/server/screens.ts`), and the title page and feed entries show no
+status. `notInterestedBuild` and later builds read it as the web does.
+Suggestions and Friends recommend leave the titles out for every build.
+
+The app offers Not interested after Stopped watching in the status sheet,
+on title pages and from a feed entry's status icon, and asks first before a
+top 10 title switches to it, as the web does. It shows the status as
+"Not interested" on the title page's status button and as `eye.slash` on a
+feed entry's status icon, offers no Last finished date for it, and keeps
+the title out of Spotlight (`InteractedTitles` in ScreenrKit).
 
 ## Write lock and refresh behavior
 

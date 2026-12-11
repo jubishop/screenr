@@ -53,8 +53,8 @@ public final class TitlePageModel {
   public var sheet: Sheet? {
     didSet { if oldValue == .review, sheet != .review { review.close() } }
   }
-  // Withdrawing a ranked Recommend, or switching it to Want to watch, waiting
-  // for the member's confirmation.
+  // Withdrawing a ranked Recommend, or switching it to Want to watch or Not
+  // interested, waiting for the member's confirmation.
   public var leaving: TopTenLeaving?
   // A failed replacement, shown with the choices until they close.
   public private(set) var replaceFailure: String?
@@ -141,15 +141,18 @@ public final class TitlePageModel {
 
   // Saves a status chosen in the status sheet, or clears it with nil.
   // Finished records `today`, `YYYY-MM-DD`. Switching a ranked Recommend to
-  // Want to watch asks first, in the sheet.
+  // Want to watch or Not interested, which withdraw it, asks first, in the
+  // sheet.
   public func choose(_ status: WatchStatus?, for header: TitleHeader, today: String) async {
     guard status != header.status else {
       sheet = nil
       return
     }
-    if status == .wantToWatch, header.recommended, let rank = header.rank {
+    if header.recommended, let rank = header.rank,
+      let switching = TopTenLeaving.switching(to: status, name: header.title.name, rank: rank)
+    {
       failure = nil
-      leaving = .switchToWantToWatch(name: header.title.name, rank: rank)
+      leaving = switching
       return
     }
     sheet = nil
@@ -183,6 +186,9 @@ public final class TitlePageModel {
         .status,
         .watchStatus(title: header.title.id, .wantToWatch, surface: surface)
       )
+    case .switchToNotInterested:
+      sheet = nil
+      await run(.status, .watchStatus(title: header.title.id, .notInterested))
     }
   }
 

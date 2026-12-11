@@ -350,7 +350,7 @@ struct EntryPresentationTests {
 
     let symbols: [WatchStatus?: String] = [
       nil: "bookmark", .watching: "play.circle", .caughtUp: "forward.end.circle",
-      .stopped: "stop.circle",
+      .stopped: "stop.circle", .notInterested: "eye.slash",
     ]
     for (status, symbol) in symbols {
       let item = try FeedFixtures.entry(
@@ -387,6 +387,7 @@ struct EntryPresentationTests {
   @Test func namesTitleActionsAndStatuses() {
     #expect(WatchStatus.caughtUp.label == "Caught up")
     #expect(WatchStatus.stopped.label == "Stopped watching")
+    #expect(WatchStatus.notInterested.label == "Not interested")
     #expect(
       TopTenLeaving.withdraw(name: "Night Crossing", rank: 1).message
         == "Remove your recommendation? Night Crossing also leaves your top 10 at #1."
@@ -395,5 +396,11 @@ struct EntryPresentationTests {
       TopTenLeaving.switchToWantToWatch(name: "Night Crossing", rank: 1).message
         == "Switch to Want to watch? This removes your recommendation, and Night Crossing leaves your top 10 at #1."
     )
+    let notInterested = TopTenLeaving.switchToNotInterested(name: "Night Crossing", rank: 1)
+    #expect(
+      notInterested.message
+        == "Switch to Not interested? This removes your recommendation, and Night Crossing leaves your top 10 at #1."
+    )
+    #expect(notInterested.action == "Switch to Not interested")
   }
 }

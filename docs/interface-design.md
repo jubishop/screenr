@@ -520,8 +520,8 @@ menu and the form start from the saved date and review.
 iPhone half in `ios/Screenr/Conversation/`. Its icons are SF Symbols, filled
 or tinted for the reader's choice: `hand.thumbsup` for Recommend; `bookmark`,
 since SF Symbols has no bookmark with a plus, `bookmark.fill`, `play.circle`,
-`forward.end.circle`, `checkmark.circle`, or `stop.circle` for the status,
-then `MenuChevron`; `star` for Rate or review; and `face.smiling`,
+`forward.end.circle`, `checkmark.circle`, `stop.circle`, or `eye.slash` for
+the status, then `MenuChevron`; `star` for Rate or review; and `face.smiling`,
 `bubble.left`, and `arrowshape.turn.up.left` for React, Comment, and Reply.
 Recommend keeps its name when chosen and shows the choice by its filled icon
 alone, since the app supports no screen reader. Where the web opens a panel
@@ -529,9 +529,9 @@ beneath the action line, the app uses the title page's own native prompts:
 the status icon opens its status sheet, since a SwiftUI `Menu` holds no date
 field for Last finished; Rate or review opens its review sheet; withdrawing a
 top 10 title's Recommend asks in its dialog; and switching one to Want to
-watch asks inside the status sheet. `FeedModel.titleActions`, the title
-page's own `TitlePageModel`, runs them for the entry last used, beneath whose
-action line a failure shows.
+watch or Not interested asks inside the status sheet.
+`FeedModel.titleActions`, the title page's own `TitlePageModel`, runs them
+for the entry last used, beneath whose action line a failure shows.
 
 ### Trailer collapsed until played — 2026-10-12
 

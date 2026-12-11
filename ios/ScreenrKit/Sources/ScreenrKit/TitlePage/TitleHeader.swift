@@ -113,16 +113,16 @@ public struct TitleHeader: Hashable, Sendable {
   // The status choices: Caught up is for TV only.
   public var statusOptions: [WatchStatus] {
     title.kind == .tv
-      ? [.wantToWatch, .watching, .caughtUp, .finished, .stopped]
-      : [.wantToWatch, .watching, .finished, .stopped]
+      ? [.wantToWatch, .watching, .caughtUp, .finished, .stopped, .notInterested]
+      : [.wantToWatch, .watching, .finished, .stopped, .notInterested]
   }
 
   // The last-finished date shows while a progress status or a stored date
-  // exists.
+  // exists. Want to watch and Not interested have no progress entry to date.
   public var showsFinishedDate: Bool {
     if finishedOn != nil { return true }
     guard let status else { return false }
-    return status != .wantToWatch
+    return status != .wantToWatch && status != .notInterested
   }
 
   // MARK: - Feed entry icons
@@ -138,8 +138,9 @@ public struct TitleHeader: Hashable, Sendable {
     return "Watch status: \(status.label)"
   }
 
-  // A bookmark for none, filled for Want to watch, and a circled play,
-  // skip-to-end, check, or stop for the others.
+  // A bookmark for none, filled for Want to watch, a circled play,
+  // skip-to-end, check, or stop for the progress statuses, and a struck-through
+  // eye for Not interested.
   public var statusSymbol: String {
     switch status {
     case nil: "bookmark"
@@ -148,6 +149,7 @@ public struct TitleHeader: Hashable, Sendable {
     case .caughtUp: "forward.end.circle"
     case .finished: "checkmark.circle"
     case .stopped: "stop.circle"
+    case .notInterested: "eye.slash"
     case .unknown: "circle"
     }
   }

@@ -477,6 +477,21 @@ final class FeedTests: XCTestCase {
       timeout: 10
     )
 
+    // Not interested asks the same way and reports no surface.
+    status.tap()
+    app.buttons["status-not_interested"].tap()
+    XCTAssertTrue(
+      app.staticTexts[
+        "Switch to Not interested? This removes your recommendation, and Night Crossing leaves your top 10 at #1."
+      ]
+      .waitForExistence(timeout: 5)
+    )
+    app.buttons["Switch to Not interested"].tap()
+    wait(
+      for: [log.wrote("watch-status", #"{"status":"not_interested","title":"movie:101"}"#)],
+      timeout: 10
+    )
+
     review.tap()
     let four = app.buttons["4 stars"]
     XCTAssertTrue(four.waitForExistence(timeout: 5))

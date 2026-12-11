@@ -196,6 +196,7 @@ extension WatchStatus {
     case .caughtUp: "Caught up"
     case .finished: "Finished"
     case .stopped: "Stopped watching"
+    case .notInterested: "Not interested"
     case .unknown: "Status"
     }
   }
@@ -241,10 +242,30 @@ public enum ReviewStars {
 }
 
 // The confirmation for a title action that would take the title out of the
-// viewer's top 10.
+// viewer's top 10: withdrawing its Recommend, or switching to Want to watch
+// or Not interested, which withdraw it too.
 public enum TopTenLeaving: Hashable, Sendable {
   case withdraw(name: String, rank: Int)
   case switchToWantToWatch(name: String, rank: Int)
+  case switchToNotInterested(name: String, rank: Int)
+
+  // The confirmation before a ranked Recommend switches to `status`, or nil
+  // for a status that keeps the Recommend.
+  static func switching(to status: WatchStatus?, name: String, rank: Int) -> Self? {
+    switch status {
+    case .wantToWatch: .switchToWantToWatch(name: name, rank: rank)
+    case .notInterested: .switchToNotInterested(name: name, rank: rank)
+    default: nil
+    }
+  }
+
+  // A status switch, which the status choices ask about.
+  public var switchesStatus: Bool {
+    switch self {
+    case .withdraw: false
+    case .switchToWantToWatch, .switchToNotInterested: true
+    }
+  }
 
   public var message: String {
     switch self {
@@ -252,6 +273,8 @@ public enum TopTenLeaving: Hashable, Sendable {
       "Remove your recommendation? \(name) also leaves your top 10 at #\(rank)."
     case .switchToWantToWatch(let name, let rank):
       "Switch to Want to watch? This removes your recommendation, and \(name) leaves your top 10 at #\(rank)."
+    case .switchToNotInterested(let name, let rank):
+      "Switch to Not interested? This removes your recommendation, and \(name) leaves your top 10 at #\(rank)."
     }
   }
 
@@ -259,6 +282,7 @@ public enum TopTenLeaving: Hashable, Sendable {
     switch self {
     case .withdraw: "Remove recommendation"
     case .switchToWantToWatch: "Switch to Want to watch"
+    case .switchToNotInterested: "Switch to Not interested"
     }
   }
 }
