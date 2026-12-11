@@ -992,9 +992,9 @@ report covers the display name and photo.
   their name out of the copy, as it does from the text itself
   (migration `050-report-mentions.sql`,
   [issue #763](https://github.com/jubishop/screenr/issues/763)). Reports
-  filed before that migration hold no places and got none: mentions reached
-  production on 2026-12-10, and production still held no reports at all
-  hours later.
+  filed before that release hold no places and got none: mentions reached
+  production at 22:48 PST on 2026-12-10, and production held no reports at
+  all 26 minutes later.
 - **Hidden from the reporter:** feeds read the reader's reports with their
   blocks, once per statement. They leave out an entry the reader reported,
   with the card it is in, and show a reported reply as unavailable, as they
