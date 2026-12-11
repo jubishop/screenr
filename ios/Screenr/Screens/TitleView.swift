@@ -58,7 +58,8 @@ private struct TitleScreen: View {
           targetUnavailable: title.targetUnavailable,
           style: .compact,
           emptyMessage: "Your entries and friends’ discussions will appear here.",
-          entryRequest: entryRequest
+          entryRequest: entryRequest,
+          mentionedIn: title.mentionedIn.map { MentionedIn(title: title.title.name, cards: $0) }
         ) {
           VStack(alignment: .leading, spacing: 28) {
             TitleHeaderView(

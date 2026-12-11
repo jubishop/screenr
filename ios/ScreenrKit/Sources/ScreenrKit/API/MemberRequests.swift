@@ -56,6 +56,14 @@ extension APIRequest where Response == MentionSuggestions {
   }
 }
 
+extension APIRequest where Response == TitleMentionSuggestions {
+  // The titles a # in a composer can mention, those the member has
+  // interacted with whose name has a word starting with `query`.
+  public static func titleMentionSuggestions(query: String) -> Self {
+    APIRequest(method: .get, endpoint: .action("title-mention-suggestions"), query: ["q": query])
+  }
+}
+
 extension APIRequest where Response == EpisodeList {
   public static func episodes(title: String, season: Int) -> Self {
     APIRequest(

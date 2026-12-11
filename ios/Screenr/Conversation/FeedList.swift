@@ -2,8 +2,9 @@ import ScreenrKit
 import SwiftUI
 
 // The interactive feed that the friends feed, title pages, and profiles
-// share: a scrolling list of entries with their discussions, beneath the
-// screen's own header. Other people's new activity waits behind New activity,
+// share: a scrolling list of entries with their discussions, and a title
+// page's mentioned-in cards among them, beneath the screen's own header.
+// Other people's new activity and cards wait behind New activity,
 // which shows it without moving the entry at the top of the screen; a
 // permalink's entry or reply scrolls into view highlighted; a reply that a
 // notification's Reply did not post opens in its composer; destructive
@@ -31,6 +32,8 @@ struct FeedList<Header: View>: View {
   // A paged feed's or profile's window, whose older entries Show older
   // reads beneath the entries.
   var history: HistoryPage?
+  // A title page's mentioned-in cards, or nil elsewhere.
+  var mentionedIn: MentionedIn?
   @ViewBuilder var header: () -> Header
 
   @Environment(ShellModel.self) private var shell
@@ -44,6 +47,7 @@ struct FeedList<Header: View>: View {
 
   var body: some View {
     let layout = feed.layout(snapshot, viewer: viewer.userId)
+    let rows = feed.rows(layout, cards: mentionedIn?.cards ?? [], viewer: viewer.userId)
     let scrollTarget = feed.scrollTarget(target, in: layout)
     ScrollViewReader { proxy in
       ScrollView {
@@ -60,22 +64,31 @@ struct FeedList<Header: View>: View {
                 .foregroundStyle(.muted)
                 .padding()
             }
-            // Entries are the only scroll targets, so the place the scroll
-            // position keeps is never the header.
+            // Entries and cards are the only scroll targets, so the place the
+            // scroll position keeps is never the header.
             LazyVStack(alignment: .leading, spacing: 0) {
-              ForEach(layout.entries) { entry in
-                VStack(alignment: .leading, spacing: 0) {
-                  EntryView(
-                    feed: feed,
-                    entry: entry,
-                    viewer: viewer.userId,
-                    style: style,
-                    targetReply: target?.item == entry.id ? target?.reply : nil,
-                    highlighted: target?.item == entry.id && target?.reply == nil
-                  )
-                  Divider()
+              ForEach(rows.rows) { row in
+                switch row {
+                case .entry(let entry):
+                  VStack(alignment: .leading, spacing: 0) {
+                    EntryView(
+                      feed: feed,
+                      entry: entry,
+                      viewer: viewer.userId,
+                      style: style,
+                      targetReply: target?.item == entry.id ? target?.reply : nil,
+                      highlighted: target?.item == entry.id && target?.reply == nil
+                    )
+                    Divider()
+                  }
+                  .id(FeedScrollTarget.entry(entry.id))
+                case .card(let card):
+                  VStack(alignment: .leading, spacing: 0) {
+                    MentionCardView(feed: feed, card: card, title: mentionedIn?.title ?? "")
+                    Divider()
+                  }
+                  .id(FeedScrollTarget.card(card.id))
                 }
-                .id(FeedScrollTarget.entry(entry.id))
               }
             }
             .scrollTargetLayout()
@@ -95,7 +108,7 @@ struct FeedList<Header: View>: View {
               .disabled(feed.older == .reading)
               .padding()
             }
-            if layout.entries.isEmpty, let emptyMessage {
+            if rows.rows.isEmpty, let emptyMessage {
               Text(emptyMessage)
                 .foregroundStyle(.muted)
                 .frame(maxWidth: .infinity)
@@ -154,13 +167,16 @@ struct FeedList<Header: View>: View {
           }
         }
       )
-      .incomingActivity(.activity, count: layout.incoming) {
-        keepPlace(in: layout)
-        feed.showIncoming(snapshot, viewer: viewer.userId)
+      .incomingActivity(.activity, count: layout.incoming + rows.incoming) {
+        keepPlace(in: rows)
+        feed.showIncoming(snapshot, cards: mentionedIn?.cards, viewer: viewer.userId)
       }
       .onChange(of: snapshot, initial: true) { _, snapshot in
         feed.receive(snapshot, viewer: viewer.userId)
         feed.restoreReplies(from: shell, in: snapshot, viewer: viewer.userId)
+      }
+      .onChange(of: mentionedIn?.cards, initial: true) { _, cards in
+        if let cards { feed.receive(cards: cards) }
       }
       .onChange(of: scrollTarget, initial: true) { _, target in
         scroll(to: target, in: layout, proxy)
@@ -212,9 +228,13 @@ struct FeedList<Header: View>: View {
   }
 
   // Names the reader's place in `position` just before New activity shows.
-  private func keepPlace(in layout: FeedLayout) {
+  private func keepPlace(in rows: MentionCardLayout) {
     var first: FeedScrollTarget?
-    if let entry = layout.entries.first { first = .entry(entry.id) }
+    switch rows.rows.first {
+    case .entry(let entry): first = .entry(entry.id)
+    case .card(let card): first = .card(card.id)
+    case nil: break
+    }
     let anchor = FeedAnchor(
       named: position.viewID(type: FeedScrollTarget.self),
       visible: report.visible,
@@ -240,7 +260,7 @@ struct FeedList<Header: View>: View {
     let first = scrolled == nil
     scrolled = target
     switch target {
-    case .entry:
+    case .entry, .card:
       withAnimation { position.scrollTo(id: target, anchor: .top) }
     case .comment(let comment):
       if first,

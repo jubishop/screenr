@@ -21,7 +21,8 @@ const legacyFunctions = `SELECT proname FROM pg_proc
 // and profiles read, 043 refuses a suspended member's new sessions, 045 ends a
 // friendship's activity notification settings with it, 047 ends Not
 // interested when the previous release turns on another status or Recommend,
-// and 049 drops the mentions of a body that changes.
+// 049 drops the mentions of a body that changes, and 053 skips a mention row
+// the previous release's erasure writes back without a target.
 const change = (table: string) => ({ table, name: `${table}_screen_change` });
 const mentions = (table: string) => ({
   table,
@@ -45,6 +46,7 @@ test("migrated databases keep only the notification, screen change, session, fri
     change("friendship"),
     change("member_suspension"),
     change("mention"),
+    { table: "mention", name: "mention_skip_untargeted" },
     change("not_interested"),
     { table: "notification", name: "notification_push" },
     change("notification"),

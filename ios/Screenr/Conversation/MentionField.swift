@@ -1,11 +1,13 @@
 import ScreenrKit
 import SwiftUI
 
-// A composer's text field with @ mentions, as on the web: typing @ lists the
-// friends who can be mentioned beneath the field, those whose name or
-// username starts with what follows it, and tapping one puts their current
-// name in the text. A picked name edits as one unit: deleting into it removes
-// all of it, and typing inside it turns it back into plain text.
+// A composer's text field with @ and # mentions, as on the web: typing @
+// lists the friends who can be mentioned beneath the field, those whose name
+// or username starts with what follows it, and # lists the titles the member
+// has interacted with whose name does, with each one's kind and year.
+// Tapping one puts the friend's current name, or the title's, in the text. A
+// picked name edits as one unit: deleting into it removes all of it, and
+// typing inside it turns it back into plain text.
 struct MentionField: View {
   let label: String
   let prompt: String
@@ -38,16 +40,16 @@ struct MentionField: View {
       .accessibilityIdentifier(identifier ?? label)
       if !picker.suggestions.isEmpty {
         VStack(alignment: .leading, spacing: 0) {
-          ForEach(picker.suggestions) { person in
+          ForEach(picker.suggestions) { suggestion in
             Button {
-              pick(person)
+              pick(suggestion)
             } label: {
-              PersonLabel(person: person)
+              SuggestionLabel(suggestion: suggestion)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityIdentifier("mention-\(person.username)")
+            .accessibilityIdentifier(identifier(of: suggestion))
           }
         }
         .padding(.horizontal, 8)
@@ -58,14 +60,24 @@ struct MentionField: View {
     .onChange(of: selection) { follow() }
     .onChange(of: text) { follow() }
     .onChange(of: focused.wrappedValue) { follow() }
-    // VoiceOver says how many friends the list holds, as the web's status
-    // does, since the list opens without moving focus from the field.
-    .onChange(of: picker.suggestions.count) { _, count in
-      guard count > 0 else { return }
-      AccessibilityNotification.Announcement(
-        "\(count) \(count == 1 ? "friend" : "friends") to mention"
-      )
-      .post()
+    // VoiceOver says how many friends or titles the list holds, as the web's
+    // status does, since the list opens without moving focus from the field.
+    .onChange(of: picker.suggestions) { _, suggestions in
+      guard let first = suggestions.first else { return }
+      let count = suggestions.count
+      let noun =
+        switch first {
+        case .person: count == 1 ? "friend" : "friends"
+        case .title: count == 1 ? "title" : "titles"
+        }
+      AccessibilityNotification.Announcement("\(count) \(noun) to mention").post()
+    }
+  }
+
+  private func identifier(of suggestion: MentionSuggestion) -> String {
+    switch suggestion {
+    case .person(let person): "mention-\(person.username)"
+    case .title(let title): "mention-title-\(title.id)"
     }
   }
 
@@ -92,8 +104,8 @@ struct MentionField: View {
     if let caret = edited.caret { place(caret, in: edited.draft.body) }
   }
 
-  private func pick(_ person: Person) {
-    guard let picked = picker.pick(person, in: text) else { return }
+  private func pick(_ suggestion: MentionSuggestion) {
+    guard let picked = picker.pick(suggestion, in: text) else { return }
     setText(picked.draft)
     place(picked.caret, in: picked.draft.body)
   }
@@ -101,5 +113,27 @@ struct MentionField: View {
   private func place(_ caret: Int, in body: String) {
     let index = String.Index(utf16Offset: min(caret, body.utf16.count), in: body)
     selection = TextSelection(insertionPoint: index)
+  }
+}
+
+// A suggestion's row: a friend's photo and name, or a title's name with its
+// kind and year beneath.
+private struct SuggestionLabel: View {
+  let suggestion: MentionSuggestion
+
+  var body: some View {
+    switch suggestion {
+    case .person(let person):
+      PersonLabel(person: person)
+    case .title(let title):
+      VStack(alignment: .leading, spacing: 2) {
+        Text(title.name)
+          .font(.body.weight(.semibold))
+        Text(title.details)
+          .font(.subheadline)
+          .foregroundStyle(.muted)
+      }
+      .multilineTextAlignment(.leading)
+    }
   }
 }

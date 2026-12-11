@@ -15,7 +15,8 @@ import { acceptReports } from "./failure-fixture";
 
 const { POST } = await import("../../src/app/api/screenr/[action]/route");
 const { runWorkerPass } = await import("../../src/server/email");
-const { addComment } = await import("../../src/server/comments");
+const { addComment, createDiscussionPost } =
+  await import("../../src/server/comments");
 const { queueBadgePush } = await import("../../src/server/push");
 const { updateWatchStatus } = await import("../../src/server/title-actions");
 useDatabase();
@@ -107,7 +108,8 @@ test("worker cleanup deletes read notifications more than a year old and keeps u
 });
 
 test("worker cleanup deletes catalog data for titles nothing references once it has been expired for 30 days", async () => {
-  // Alice's Recommend references movie:1, and her Not interested movie:8.
+  // Alice's Recommend references movie:1, her Not interested movie:8, and
+  // her post's # mention movie:9.
   const { alice } = await setup();
   // Details expire a day after they are fetched, or at a failed refresh's
   // retry time. A search result whose details never loaded expires when
@@ -124,9 +126,18 @@ test("worker cleanup deletes catalog data for titles nothing references once it 
     ('movie:5','movie',5,'Old search result','epoch',NULL,now()-interval '31 days'),
     ('movie:6','movie',6,'Retried lately',now()-interval '60 days',now()-interval '29 days',now()-interval '90 days'),
     ('movie:7','movie',7,'Fetched lately',now()-interval '30 days',NULL,now()-interval '90 days'),
-    ('movie:8','movie',8,'Ruled out',now()-interval '60 days',NULL,now()-interval '90 days')`,
+    ('movie:8','movie',8,'Ruled out',now()-interval '60 days',NULL,now()-interval '90 days'),
+    ('movie:9','movie',9,'Mentioned',now()-interval '60 days',NULL,now()-interval '90 days')`,
   );
   await updateWatchStatus(alice, "movie:8", "not_interested");
+  // A title is mentioned only while the writer has interacted with it, but
+  // the mention outlasts the interaction. Not interested, unlike other
+  // statuses, leaves no conversation behind.
+  await updateWatchStatus(alice, "movie:9", "not_interested");
+  await createDiscussionPost(alice, "Mentioned was not for me.", false, [
+    { type: "title", start: 0, length: 9, titleId: "movie:9" },
+  ]);
+  await updateWatchStatus(alice, "movie:9", null);
   // Availability refreshes once refresh_after passes, and a trailer once it
   // expires.
   await db.query(
@@ -150,7 +161,15 @@ test("worker cleanup deletes catalog data for titles nothing references once it 
       (SELECT array_agg(title_id ORDER BY title_id) FROM title_trailer) AS trailers`,
   );
   assert.deepEqual(kept.rows[0], {
-    titles: ["movie:1", "movie:3", "movie:4", "movie:6", "movie:7", "movie:8"],
+    titles: [
+      "movie:1",
+      "movie:3",
+      "movie:4",
+      "movie:6",
+      "movie:7",
+      "movie:8",
+      "movie:9",
+    ],
     availability: ["movie:1", "movie:3", "movie:8"],
     trailers: ["movie:1", "movie:8"],
   });

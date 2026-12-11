@@ -211,7 +211,10 @@ changes to screen payloads and action results additive
 - Add fields or enum values. The app treats new fields as optional and
   decodes an unknown enum value to a fallback. Withhold a value whose
   fallback misbehaves in released builds, as
-  [Not interested](#not-interested-and-iphone-builds) is withheld.
+  [Not interested](#not-interested-and-iphone-builds) is withheld, or send
+  a new kind of item in a field of its own, as title pages send
+  [mentioned-in cards](title-feed.md#mentioned-in-cards) apart from their
+  entries.
 - Do not remove, rename, or retype a field, change its meaning, or make an
   existing request require a new field.
 - Send only the fields that the response's type declares. Select columns by
@@ -994,7 +997,9 @@ report covers the display name and photo.
   [issue #763](https://github.com/jubishop/screenr/issues/763)). Reports
   filed before that release hold no places and got none: mentions reached
   production at 22:48 PST on 2026-12-10, and production held no reports at
-  all 26 minutes later.
+  all 26 minutes later. A [title mention](title-feed.md#mentions) keeps the
+  title's name as the reporter saw it, with no place, since erasure never
+  takes a title out.
 - **Hidden from the reporter:** feeds read the reader's reports with their
   blocks, once per statement. They leave out an entry the reader reported,
   with the card it is in, and show a reported reply as unavailable, as they
@@ -1225,10 +1230,11 @@ then erases the person with `eraseAccounts`:
   beneath them. Replies that addressed them no longer name anyone.
 - **Mentions:** other members' text that [mentions](title-feed.md#mentions)
   them loses their name, with a space it would leave doubled, and keeps its
-  other mentions. A text left with nothing else keeps a single space, or
-  none for a review with a rating. [Reports'](#content-reports) copies of
-  such text lose the name the same way, and a copy left with nothing else
-  keeps no text.
+  other mentions, each title's with the time its
+  [mentioned-in card](title-feed.md#mentioned-in-cards) shows. A text left
+  with nothing else keeps a single space, or none for a review with a
+  rating. [Reports'](#content-reports) copies of such text lose the name the
+  same way, and a copy left with nothing else keeps no text.
 - **Connections:** friendships and requests, blocks in both directions, and
   their invitations go. So do the signup records of people who joined through
   those invitations; those members keep their accounts.

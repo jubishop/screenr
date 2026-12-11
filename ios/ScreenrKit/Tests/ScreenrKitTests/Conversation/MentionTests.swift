@@ -145,7 +145,7 @@ struct MentionTests {
     picker.follow(MentionDraft(body: "Hi @"), caret: 4)
     await settle(picker)
 
-    #expect(picker.suggestions.map(\.username) == ["ben", "cam", "hana"])
+    #expect(usernames(picker) == ["ben", "cam", "hana"])
     #expect(
       api.requests == [
         RecordingAPI.Sent(
@@ -159,14 +159,14 @@ struct MentionTests {
 
     // The answer held every match, so a longer query narrows it here.
     picker.follow(MentionDraft(body: "Hi @ca"), caret: 6)
-    #expect(picker.suggestions.map(\.username) == ["cam"])
+    #expect(usernames(picker) == ["cam"])
     #expect(api.requests.count == 1)
 
     // Leaving the query hides the list, and picking clears it.
     picker.follow(MentionDraft(body: "Hi @ca "), caret: 7)
     #expect(picker.suggestions.isEmpty)
     picker.follow(MentionDraft(body: "Hi @ca"), caret: 6)
-    let picked = try #require(picker.pick(cam, in: MentionDraft(body: "Hi @ca")))
+    let picked = try #require(picker.pick(.person(cam), in: MentionDraft(body: "Hi @ca")))
     #expect(picked.draft.body == "Hi Cam Rivera ")
     #expect(picker.query == nil)
     #expect(picker.suggestions.isEmpty)
@@ -185,7 +185,7 @@ struct MentionTests {
     picker.follow(MentionDraft(body: "@"), caret: 1)
     await settle(picker)
 
-    #expect(picker.suggestions.map(\.username) == ["ben", "cam"])
+    #expect(usernames(picker) == ["ben", "cam"])
     #expect(api.requests.map(\.query) == [["conversation": "entry", "q": ""]])
   }
 
@@ -226,7 +226,7 @@ struct MentionTests {
     review.mentions.follow(MentionDraft(body: "Loved it @"), caret: 10)
     await settle(review.mentions)
     #expect(!review.mentions.suggestions.isEmpty)
-    #expect(review.mentions.pick(cam, in: MentionDraft(body: "Great")) == nil)
+    #expect(review.mentions.pick(.person(cam), in: MentionDraft(body: "Great")) == nil)
 
     review.mentions.follow(MentionDraft(body: "Loved it @"), caret: 10)
     #expect(!review.mentions.suggestions.isEmpty)
@@ -309,6 +309,13 @@ struct MentionTests {
 
     #expect(mentions.map(\.type) == [.unknown, .member])
     #expect(text.runs.allSatisfy { $0.link == nil })
+  }
+
+  private func usernames(_ picker: MentionPicker) -> [String] {
+    picker.suggestions.compactMap { suggestion in
+      guard case .person(let person) = suggestion else { return nil }
+      return person.username
+    }
   }
 
   // Waits for the typing pause to end and for the request it starts.

@@ -36,29 +36,45 @@ public struct ReactionSummary: Codable, Hashable, Sendable {
 
 public enum MentionType: String, ServerEnum {
   case member
+  case title
   case unknown
 }
 
-// A friend mentioned with @ in a body: where their name is, in UTF-16 code
-// units, and whose profile it opens. A type this build doesn't know, which
-// may lack a member, shows as plain text.
+// A friend mentioned with @, or a title with #, in a body: where the
+// friend's or title's name is, in UTF-16 code units, and whose profile or
+// which title page it opens. A type this build doesn't know, which may lack
+// a member or title, shows as plain text.
 public struct Mention: Codable, Hashable, Sendable {
   public let type: MentionType
   public let start: Int
   public let length: Int
   public let userId: String?
   public let username: String?
+  // Nil, like every newer field's, from a server without title mentions.
+  public let titleId: String?
 
   public init(start: Int, length: Int, userId: String, username: String) {
     self.init(type: .member, start: start, length: length, userId: userId, username: username)
   }
 
-  init(type: MentionType, start: Int, length: Int, userId: String?, username: String?) {
+  public init(start: Int, length: Int, titleId: String) {
+    self.init(type: .title, start: start, length: length, titleId: titleId)
+  }
+
+  init(
+    type: MentionType,
+    start: Int,
+    length: Int,
+    userId: String? = nil,
+    username: String? = nil,
+    titleId: String? = nil
+  ) {
     self.type = type
     self.start = start
     self.length = length
     self.userId = userId
     self.username = username
+    self.titleId = titleId
   }
 }
 

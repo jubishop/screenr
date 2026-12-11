@@ -213,12 +213,13 @@ export async function readNotification(viewer: string, id: unknown) {
   });
 }
 
-// The push alert's excerpt is one line of at most this many characters.
+// The push alert's excerpt, which mentioned-in cards share, is one line of
+// at most this many characters.
 const excerptLength = 160;
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 // Runs of whitespace become one space. Longer text ends at a word with an
 // ellipsis, and a cut never splits a character.
-function excerpt(body: string) {
+export function excerpt(body: string) {
   const parts = Array.from(
     graphemes.segment(body.replace(/\s+/g, " ").trim()),
     ({ segment }) => segment,

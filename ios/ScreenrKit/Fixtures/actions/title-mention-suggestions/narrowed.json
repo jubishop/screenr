@@ -1,0 +1,27 @@
+{
+  "description": "The titles whose name has a word starting with the typed text.",
+  "viewer": "alice",
+  "request": {
+    "method": "GET",
+    "action": "title-mention-suggestions",
+    "path": "/api/screenr/title-mention-suggestions?q=ha",
+    "query": {
+      "q": "ha"
+    }
+  },
+  "response": {
+    "status": 200,
+    "etag": "W/\"49BgZr_PhNz192v9grdonurCywbm456TBPlHGKJFrWg\"",
+    "body": {
+      "suggestions": [
+        {
+          "id": "tv:201",
+          "kind": "tv",
+          "name": "Harbor Lights",
+          "poster_path": "/harbor-lights.jpg",
+          "release_date": "2021-09-30"
+        }
+      ]
+    }
+  }
+}

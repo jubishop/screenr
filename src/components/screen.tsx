@@ -583,6 +583,11 @@ export function Screen({
                 ? (data.conversations ?? null)
                 : null
             }
+            cards={
+              data?.kind === "title"
+                ? { title: data.title.name, items: data.mentionedIn ?? [] }
+                : null
+            }
             user={user}
             refresh={refresh}
             activity={activity}

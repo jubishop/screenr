@@ -1,4 +1,4 @@
-import type { Comment, FeedItem } from "./shared";
+import type { Comment, FeedItem, MentionCard } from "./shared";
 
 // The New activity layout of an interactive feed (docs/title-feed.md#new-activity):
 // which entries and replies the reader sees, in what order, and what waits
@@ -170,4 +170,40 @@ function heldBack(
     item: { ...item, comments, visible_activity: new Date(time).toISOString() },
     time,
   };
+}
+
+// The mentioned-in cards a reader has accepted on a title page
+// (docs/title-feed.md#mentioned-in-cards), by ID. The first snapshot's are
+// accepted as a whole, and New activity accepts every card again.
+export const acceptCards = (cards: MentionCard[]): ReadonlySet<string> =>
+  new Set(cards.map((card) => card.id));
+
+// A title page's rows: its laid-out entries, newest visible activity first,
+// with the mentioned-in cards placed among them by when each was mentioned.
+export type CardRow = { entry: FeedItem } | { card: MentionCard };
+
+// The rows of a title page whose laid-out `entries` come from feedLayout,
+// and how many cards wait behind New activity: the cards of others that the
+// reader hasn't accepted. Without accepted cards, every card is accepted. A
+// card shows before every entry older than it, and after an entry of the
+// same time; cards keep the server's order, newest first, then by ID.
+export function placeCards(
+  entries: FeedItem[],
+  cards: MentionCard[],
+  accepted: ReadonlySet<string> | null,
+  viewer: string,
+): { rows: CardRow[]; incoming: number } {
+  const shown = cards.filter(
+    (card) => !accepted || accepted.has(card.id) || card.authorId === viewer,
+  );
+  const rows: CardRow[] = [];
+  let next = 0;
+  for (const entry of entries) {
+    const time = Date.parse(entry.visible_activity);
+    while (next < shown.length && Date.parse(shown[next].mentionedAt) > time)
+      rows.push({ card: shown[next++] });
+    rows.push({ entry });
+  }
+  for (const card of shown.slice(next)) rows.push({ card });
+  return { rows, incoming: cards.length - shown.length };
 }

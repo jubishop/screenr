@@ -69,7 +69,9 @@ type Reported = {
 // with each member it mentions in place: one they can follow shows their
 // current name, as reads do, and one hidden from them, such as a member they
 // blocked, shows the name as saved, as plain text. Erasing either member
-// takes the name out of the copy (eraseReportMentions).
+// takes the name out of the copy (eraseReportMentions). A title it mentions
+// keeps the title's name as the reporter saw it, with no place, since
+// erasure never takes a title out.
 function keptText(item: { body: string | null; mentions: unknown }) {
   const { body } = item;
   if (body === null) return { body: null, mentions: [] };
@@ -87,13 +89,17 @@ function keptText(item: { body: string | null; mentions: unknown }) {
   const shown = renderMentions(body, refs);
   return {
     body: shown.body,
-    mentions: shown.mentions
-      .filter((mention) => mention.type === "member")
-      .map(({ start, length, userId }) => ({
-        start,
-        length,
-        member_id: userId,
-      })),
+    mentions: shown.mentions.flatMap((mention) =>
+      mention.type === "member"
+        ? [
+            {
+              start: mention.start,
+              length: mention.length,
+              member_id: mention.userId,
+            },
+          ]
+        : [],
+    ),
   };
 }
 
@@ -286,11 +292,17 @@ export async function eraseReportMentions(client: PoolClient, ids: string[]) {
         report.id,
         body || null,
         JSON.stringify(
-          mentions.map(({ start, length, userId }) => ({
-            start,
-            length,
-            member_id: userId,
-          })),
+          mentions.flatMap((mention) =>
+            "userId" in mention
+              ? [
+                  {
+                    start: mention.start,
+                    length: mention.length,
+                    member_id: mention.userId,
+                  },
+                ]
+              : [],
+          ),
         ),
       ],
     );

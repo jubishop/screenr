@@ -24,6 +24,7 @@ import { appleConfigured } from "./apple";
 import { logFailure, withRequest } from "./log";
 import { watchStatus } from "./title-actions";
 import { topTen, topTenRanks } from "./top-ten";
+import { mentionCards } from "./mention-cards";
 import {
   parseMemberRoute,
   type HistoryWindow,
@@ -246,6 +247,7 @@ async function loadContent(userId: string, route: MemberRoute) {
       watch,
       own,
       ranks,
+      mentionedIn,
     ] = await settleAll([
       stored,
       conversations(userId, { title: id }),
@@ -254,6 +256,7 @@ async function loadContent(userId: string, route: MemberRoute) {
       watchStatus(userId, id),
       topTen(userId),
       topTenRanks(id),
+      mentionCards(userId, id),
     ]);
     return {
       kind: "title" as const,
@@ -274,6 +277,10 @@ async function loadContent(userId: string, route: MemberRoute) {
       // The viewer's own top 10, for its control and full-list prompt.
       topTen: own,
       conversations: threads,
+      // The mentioned-in cards, apart from the entries so that iPhone builds
+      // that don't know them never show one as an entry
+      // (docs/title-feed.md#mentioned-in-cards).
+      mentionedIn,
       friends: friendActivity(userId, threads, ranks),
       ...linkTarget(threads, route),
     };

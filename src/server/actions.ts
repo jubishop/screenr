@@ -28,7 +28,7 @@ import {
   removePhoto,
   uploadPhoto,
 } from "./photos";
-import { mentionSuggestions } from "./mentions";
+import { mentionSuggestions, titleMentionSuggestions } from "./mentions";
 import { updateDisplayName, updateProfile } from "./profiles";
 import { saveActivityNotifications } from "./friend-activity";
 import { changePushDevice, savePushSettings } from "./push";
@@ -664,6 +664,13 @@ const actions = {
     input: ({ conversation, q }) => ({ conversation, q: q ?? "" }),
     run: ({ conversation, q }, { userId }) =>
       mentionSuggestions(userId, conversation, q),
+  }),
+  // The titles a # in a composer suggests, matching `q`: those the member
+  // has interacted with, most recent first.
+  "title-mention-suggestions": read({
+    fields: ["q?"],
+    input: ({ q }) => q ?? "",
+    run: (q, { userId }) => titleMentionSuggestions(userId, q),
   }),
   "remove-comment": write({
     fields: ["id"],

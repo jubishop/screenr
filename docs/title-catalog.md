@@ -59,8 +59,9 @@ The Credits page supplies the required attribution notice.
 A title's cached catalog rows stay while anything other than those caches
 references the title: a conversation, which every member action and post on
 it has, a top 10 entry, a [Not interested](data-and-access.md#not-interested)
-status, which has no conversation, or a Want to watch save in
-[usage telemetry](usage-telemetry.md). For any other title, the worker's
+status, which has no conversation, a Want to watch save in
+[usage telemetry](usage-telemetry.md), or a [`#` mention](title-feed.md#mentions)
+of it. For any other title, the worker's
 periodic cleanup, about once a minute, deletes each row 30 days after it
 expired:
 

@@ -1453,8 +1453,10 @@ every mention or only top-level ones.
 mentions, and [issue #667](https://github.com/jubishop/screenr/issues/667)
 tracks title mentions and their cards.
 
-**Implementation:** issue #666 built friend mentions; see
-[mentions](title-feed.md#mentions) for the composers, storage, and text, and
+**Implementation:** issue #666 built friend mentions and issue #667 title
+mentions; see [mentions](title-feed.md#mentions) for the composers,
+storage, and text, [mentioned-in cards](title-feed.md#mentioned-in-cards)
+for the cards on a mentioned title's page, and
 [mention notifications](notifications.md#mentions) for the bell, email, and
 push.
 

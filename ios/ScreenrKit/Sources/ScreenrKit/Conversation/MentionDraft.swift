@@ -1,8 +1,9 @@
 import Foundation
 
-// A composer's text and the friends mentioned in it with @, as on the web:
-// which friends an @ query matches, and how picking a friend and editing the
-// text move the mentions. Places count UTF-16 code units, as the API does.
+// A composer's text and the friends mentioned in it with @ and titles with #,
+// as on the web: which friends an @ query and which titles a # query match,
+// and how picking one and editing the text move the mentions. Places count
+// UTF-16 code units, as the API does.
 public struct MentionDraft: Hashable, Sendable {
   public var body: String
   public var mentions: [Mention]
@@ -15,13 +16,20 @@ public struct MentionDraft: Hashable, Sendable {
   // The longest query the suggestions answer.
   public static let queryLimit = 60
 
-  // The @ query that ends at `caret`: the text after an @ that starts a
-  // word, on one line and outside every mention, or nil without one.
+  // The query that ends at `caret`: the text after the last @ or # that
+  // starts a word, on one line and outside every mention, or nil without one.
   public func query(at caret: Int) -> MentionQuery? {
     let units = Array(body.utf16)
     guard caret >= 0, caret <= units.count else { return nil }
-    let at = UInt16(UInt8(ascii: "@"))
-    guard let start = units[..<caret].lastIndex(of: at) else { return nil }
+    return MentionTrigger.allCases
+      .compactMap { query($0, in: units, at: caret) }
+      .max { $0.start < $1.start }
+  }
+
+  private func query(_ trigger: MentionTrigger, in units: [UInt16], at caret: Int)
+    -> MentionQuery?
+  {
+    guard let start = units[..<caret].lastIndex(of: trigger.unit) else { return nil }
     let query = String(decoding: units[(start + 1)..<caret], as: UTF16.self)
     guard query.utf16.count <= Self.queryLimit, !query.contains("\n") else { return nil }
     if let first = query.first, first.isWhitespace { return nil }
@@ -36,28 +44,49 @@ public struct MentionDraft: Hashable, Sendable {
     guard !mentions.contains(where: { $0.start + $0.length > start && $0.start < caret }) else {
       return nil
     }
-    return MentionQuery(start: start, text: query)
+    return MentionQuery(start: start, text: query, trigger: trigger)
   }
 
-  // The draft with `person` picked for the @ query: their current display
+  // The draft with `person` picked for an @ query: their current display
   // name replaces the @ and the query, followed by a space, where the caret
   // goes.
   public func picking(_ person: Person, for query: MentionQuery) -> (
     draft: MentionDraft, caret: Int
   ) {
+    picking(
+      name: person.displayName,
+      for: query,
+      as: { start, length in
+        Mention(start: start, length: length, userId: person.userId, username: person.username)
+      }
+    )
+  }
+
+  // The draft with `title` picked for a # query: its name replaces the # and
+  // the query, followed by a space, where the caret goes.
+  public func picking(_ title: MentionTitle, for query: MentionQuery) -> (
+    draft: MentionDraft, caret: Int
+  ) {
+    picking(
+      name: title.name,
+      for: query,
+      as: { start, length in Mention(start: start, length: length, titleId: title.id) }
+    )
+  }
+
+  private func picking(
+    name text: String,
+    for query: MentionQuery,
+    as made: (Int, Int) -> Mention
+  ) -> (draft: MentionDraft, caret: Int) {
     let units = Array(body.utf16)
     let end = min(query.start + 1 + query.text.utf16.count, units.count)
     let after = units[end...]
-    let name = Array(person.displayName.utf16)
+    let name = Array(text.utf16)
     let spaced = after.contains { _ in true } && Self.isSpace(after[after.startIndex])
     let inserted = name + (spaced ? [] : Array(" ".utf16))
     let shift = inserted.count - (end - query.start)
-    let mention = Mention(
-      start: query.start,
-      length: name.count,
-      userId: person.userId,
-      username: person.username
-    )
+    let mention = made(query.start, name.count)
     let kept =
       mentions.filter { $0.start + $0.length <= query.start } + [mention]
       + mentions.filter { $0.start >= end }.map { $0.moved(by: shift) }
@@ -173,38 +202,74 @@ public struct MentionDraft: Hashable, Sendable {
   }
 }
 
-// An @ query: where its @ is, in UTF-16 code units, and the text after it.
+// What a mention query looks for: a friend after @, or a title after #.
+public enum MentionTrigger: CaseIterable, Hashable, Sendable {
+  case member
+  case title
+
+  // The symbol that starts the query, as a UTF-16 code unit.
+  var unit: UInt16 {
+    switch self {
+    case .member: UInt16(UInt8(ascii: "@"))
+    case .title: UInt16(UInt8(ascii: "#"))
+    }
+  }
+}
+
+// An @ or # query: where its symbol is, in UTF-16 code units, the text after
+// it, and which symbol it is.
 public struct MentionQuery: Hashable, Sendable {
   public let start: Int
   public let text: String
+  public let trigger: MentionTrigger
 
-  public init(start: Int, text: String) {
+  public init(start: Int, text: String, trigger: MentionTrigger = .member) {
     self.start = start
     self.text = text
+    self.trigger = trigger
   }
 }
 
 extension Mention {
   fileprivate func moved(by shift: Int) -> Mention {
-    Mention(type: type, start: start + shift, length: length, userId: userId, username: username)
+    Mention(
+      type: type,
+      start: start + shift,
+      length: length,
+      userId: userId,
+      username: username,
+      titleId: titleId
+    )
   }
 }
 
 extension Person {
   // Whether `query` starts a word of the person's display name, or their
-  // username, ignoring case. A word starts with a letter or digit that
-  // follows anything else.
+  // username, ignoring case.
   public func matchesMention(_ query: String) -> Bool {
     guard !query.isEmpty else { return true }
     let wanted = query.lowercased()
     if username.lowercased().hasPrefix(wanted) { return true }
-    let name = displayName.lowercased()
-    var afterWord = false
-    for index in name.indices {
-      let wordy = name[index].isLetter || name[index].isNumber
-      if wordy, !afterWord, name[index...].hasPrefix(wanted) { return true }
-      afterWord = wordy
-    }
-    return false
+    return startsWord(of: displayName, with: wanted)
   }
+}
+
+extension MentionTitle {
+  // Whether `query` starts a word of the title's name, ignoring case.
+  public func matchesMention(_ query: String) -> Bool {
+    query.isEmpty || startsWord(of: name, with: query.lowercased())
+  }
+}
+
+// Whether lowercased `query` starts a word of `text`, ignoring case. A word
+// starts with a letter or digit that follows anything else.
+private func startsWord(of text: String, with query: String) -> Bool {
+  let name = text.lowercased()
+  var afterWord = false
+  for index in name.indices {
+    let wordy = name[index].isLetter || name[index].isNumber
+    if wordy, !afterWord, name[index...].hasPrefix(query) { return true }
+    afterWord = wordy
+  }
+  return false
 }

@@ -214,18 +214,67 @@ export const watchStatuses = [
   "not_interested",
 ] as const;
 export type WatchStatus = (typeof watchStatuses)[number];
-// A friend mentioned with @ in a body (docs/title-feed.md#mentions): the
-// place of their display name in the text, as UTF-16 code-unit offsets,
-// which JavaScript strings and Swift's `utf16` view both index. A body lists
-// only the mentions its reader can follow; a blocked person's name stays
-// plain text.
-export type Mention = {
+// A friend mentioned with @, or a title with #, in a body
+// (docs/title-feed.md#mentions): the place of the friend's display name or
+// the title's name in the text, as UTF-16 code-unit offsets, which
+// JavaScript strings and Swift's `utf16` view both index. A body lists only
+// the mentions its reader can follow; a blocked person's name stays plain
+// text.
+export type MemberMention = {
   type: "member";
   start: number;
   length: number;
   userId: string;
   username: string;
 };
+export type TitleMention = {
+  type: "title";
+  start: number;
+  length: number;
+  titleId: string;
+};
+export type Mention = MemberMention | TitleMention;
+// A title that # suggests: one the writer has interacted with.
+export type MentionTitle = Pick<
+  Title,
+  "id" | "kind" | "name" | "poster_path" | "release_date"
+>;
+// A mentioned-in card on the page of the title that an item elsewhere
+// mentions (docs/title-feed.md#mentioned-in-cards). `id` is the item's: a
+// title comment's, post's, or review's entry ID, or a reply's ID, whose
+// entry is `entryId`. `titleId` and `titleName` name the title the item is
+// about, or are null for a post, or a reply in one. `excerpt` is its text
+// with mentions shown as names, cut as push excerpts are; `spoiler` covers
+// it. A card shows at `mentionedAt`, when the item first mentioned the
+// title. Like every new object's, its keys are camelCase
+// (docs/data-and-access.md#changes-that-app-builds-depend-on).
+export type MentionCard = {
+  id: string;
+  itemType: "comment" | "post" | "review" | "reply";
+  entryId: string;
+  titleId: string | null;
+  titleName: string | null;
+  authorId: string;
+  username: string;
+  displayName: string;
+  photo: string | null;
+  excerpt: string;
+  spoiler: boolean;
+  mentionedAt: string;
+};
+// Where a card's item mentioned the title, after "Maya mentioned Severance":
+// "in a post", "in a comment on Harbor Lights", "in a reply about Harbor
+// Lights", "in a reply to a post", or "in a review of Harbor Lights".
+export function mentionPlace(
+  card: Pick<MentionCard, "itemType" | "titleName">,
+) {
+  const title = card.titleName;
+  if (card.itemType === "post") return "in a post";
+  if (card.itemType === "reply")
+    return title ? `in a reply about ${title}` : "in a reply to a post";
+  if (card.itemType === "review") return `in a review of ${title}`;
+  return `in a comment on ${title}`;
+}
 // A member's current review of a title: a whole-star rating, text, or both.
 export type ViewerReview = {
   rating: number | null;

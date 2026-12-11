@@ -1,0 +1,19 @@
+{
+  "description": "No title matches.",
+  "viewer": "alice",
+  "request": {
+    "method": "GET",
+    "action": "title-mention-suggestions",
+    "path": "/api/screenr/title-mention-suggestions?q=zz",
+    "query": {
+      "q": "zz"
+    }
+  },
+  "response": {
+    "status": 200,
+    "etag": "W/\"rxCO1YNbosEyB0cSinrKAb34eTe8BQJ_FWxnUe0t4Hg\"",
+    "body": {
+      "suggestions": []
+    }
+  }
+}

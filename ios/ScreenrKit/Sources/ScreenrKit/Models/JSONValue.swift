@@ -76,15 +76,23 @@ public enum JSONValue: Codable, Hashable, Sendable, ExpressibleByStringLiteral,
     return .bool(value)
   }
 
-  // A write's mentions: each one's place and member, or nil to leave the
-  // field out when there are none.
+  // A write's mentions: each one's place and member or title, or nil to
+  // leave the field out when there are none.
   static func mentions(_ mentions: [Mention]) -> JSONValue? {
     let sent = mentions.compactMap { mention -> JSONValue? in
-      guard mention.type == .member, let userId = mention.userId else { return nil }
-      return [
-        "type": "member", "start": .integer(mention.start), "length": .integer(mention.length),
-        "userId": .string(userId),
+      let place: [String: JSONValue] = [
+        "start": .integer(mention.start), "length": .integer(mention.length),
       ]
+      switch mention.type {
+      case .member:
+        guard let userId = mention.userId else { return nil }
+        return .object(place.merging(["type": "member", "userId": .string(userId)]) { $1 })
+      case .title:
+        guard let titleId = mention.titleId else { return nil }
+        return .object(place.merging(["type": "title", "titleId": .string(titleId)]) { $1 })
+      case .unknown:
+        return nil
+      }
     }
     return sent.isEmpty ? nil : .array(sent)
   }

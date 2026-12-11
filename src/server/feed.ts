@@ -74,7 +74,7 @@ export const erasable = (itemType: string) =>
 // suspended member, as screenr_blocked does
 // (docs/data-and-access.md#member-suspension), and the entries and replies
 // the reader reported (docs/data-and-access.md#content-reports).
-const access = `audience AS MATERIALIZED (
+export const access = `audience AS MATERIALIZED (
     SELECT r.owner_id,ARRAY(SELECT user_id FROM screenr_friends(r.owner_id)) || r.owner_id AS readers
     FROM (SELECT $1::text AS owner_id UNION ALL SELECT user_id FROM screenr_friends($1)) r
   ), hidden AS MATERIALIZED (

@@ -265,6 +265,44 @@ final class FeedTests: XCTestCase {
     XCTAssertTrue(app.buttons["mention-cam"].waitForNonExistence(timeout: 5))
   }
 
+  // # lists the titles Alice has interacted with beneath a composer, with
+  // each one's kind and year, and picking one puts its name in the text and
+  // the mention in the write.
+  @MainActor
+  func testMentionsTitles() throws {
+    let log = RequestLog.temporary()
+    let app = XCUIApplication()
+    app.launch(with: FixtureLaunch(requestLog: log.file))
+    XCTAssertTrue(app.entry(FeedFixture.benRecommend).waitForExistence(timeout: 10))
+
+    app.buttons["Start a conversation"].tap()
+    let field = app.composerField("Your post")
+    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    field.typeText("Watching #ha")
+    let harbor = app.buttons["mention-title-tv:201"]
+    XCTAssertTrue(harbor.waitForExistence(timeout: 10))
+    XCTAssertTrue(harbor.label.hasPrefix("Harbor Lights"))
+    XCTAssertTrue(harbor.label.contains("TV show · 2021"))
+    XCTAssertFalse(app.buttons["mention-title-movie:101"].exists)
+    // The feed's entries reach beneath the keyboard's suggestion bar here,
+    // which the contrast check can't see past. The list's rows share the
+    // friends list's styles, whose contrast the test above checks.
+    try app.performShellAudit(for: .screenr.subtracting(.contrast))
+    harbor.tap()
+    XCTAssertTrue(harbor.waitForNonExistence(timeout: 5))
+    field.typeText("tonight")
+    app.buttons["Post"].tap()
+    wait(
+      for: [
+        log.wrote(
+          "discussion-post",
+          #"{"body":"Watching Harbor Lights tonight","mentions":[{"length":13,"start":9,"titleId":"tv:201","type":"title"}],"spoiler":false}"#
+        )
+      ],
+      timeout: 10
+    )
+  }
+
   @MainActor
   func testOpensAMentionedFriendsProfile() throws {
     let app = launchAtHanasLink()

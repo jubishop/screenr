@@ -104,6 +104,41 @@ public struct MentionSuggestions: Codable, Hashable, Sendable {
   public let suggestions: [Person]
 }
 
+// A title a composer's # can mention: one the writer has interacted with.
+public struct MentionTitle: Codable, Hashable, Sendable, Identifiable {
+  public let id: String
+  public let kind: TitleKind
+  public let name: String
+  public let posterPath: String?
+  // `YYYY-MM-DD`, or empty when TMDB has none.
+  public let releaseDate: String
+
+  public init(
+    id: String,
+    kind: TitleKind,
+    name: String,
+    posterPath: String? = nil,
+    releaseDate: String = ""
+  ) {
+    self.id = id
+    self.kind = kind
+    self.name = name
+    self.posterPath = posterPath
+    self.releaseDate = releaseDate
+  }
+
+  // The kind and release year, such as "TV show · 2022", or only the kind.
+  public var details: String {
+    EntryTitle(id: id, name: name, kind: kind, releaseDate: releaseDate).details
+  }
+}
+
+// The titles a composer's # can mention, at most eight, most recent
+// interaction first.
+public struct TitleMentionSuggestions: Codable, Hashable, Sendable {
+  public let suggestions: [MentionTitle]
+}
+
 public struct EpisodeList: Codable, Hashable, Sendable {
   public let episodes: [Episode]
 }

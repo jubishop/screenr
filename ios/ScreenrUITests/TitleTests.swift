@@ -416,6 +416,38 @@ final class TitleTests: XCTestCase {
     app.scrollTo(app.buttons["replace-movie:307"])
   }
 
+  // Winter Garden's page shows where Ben mentioned it among its entries: in a
+  // reply to a post, in a review of Harbor Lights whose spoiler covers its
+  // excerpt until revealed, and in a post. A card's place opens the item.
+  @MainActor
+  func testShowsWhereFriendsMentionedTheTitle() throws {
+    let app = XCUIApplication()
+    app.launch(
+      with: FixtureLaunch(
+        overrides: ["screen/title/mentioned"],
+        link: "screenr-dev://titles/movie/105"
+      )
+    )
+    XCTAssertTrue(app.buttons["watch-status"].waitForExistence(timeout: 10))
+
+    let reply = app.otherElements["mention-card-10"]
+    app.scrollTo(reply)
+    XCTAssertTrue(reply.buttons["Ben Ortiz"].exists)
+    let place = reply.buttons(starting: "mentioned Winter Garden in a reply to a post · ")
+    XCTAssertTrue(place.exists)
+    XCTAssertTrue(reply.staticTexts["Or Winter Garden, if you want snow."].exists)
+
+    let review = app.otherElements["mention-card-f0a222c0-d2f9-45e6-8f45-53413b726eed"]
+    app.scrollTo(review)
+    let excerpt = review.staticTexts["The keeper's twist is better than the one in Winter Garden."]
+    XCTAssertFalse(excerpt.exists)
+    try app.performShellAudit()
+    review.buttons["Contains spoilers · Reveal excerpt"].tap()
+    XCTAssertTrue(excerpt.waitForExistence(timeout: 5))
+    review.buttons(starting: "mentioned Winter Garden in a review of Harbor Lights · ").tap()
+    XCTAssertTrue(app.navigationBars["Harbor Lights"].waitForExistence(timeout: 10))
+  }
+
   // Each title fixture loads and shows its title, its US content rating, its
   // release status, TMDB user score, and Rotten Tomatoes link, its linked
   // reply, or that the title was not found, without an error.
@@ -430,7 +462,7 @@ final class TitleTests: XCTestCase {
       names,
       [
         "demo", "earlier", "finished-review", "full-top-ten", "in-theaters", "linked-reply",
-        "movie",
+        "mentioned", "movie",
         "not-found", "not-interested", "premiere", "stale-availability", "stopped",
         "theatrical-release", "tv", "unknown-availability",
       ]

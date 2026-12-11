@@ -7,6 +7,7 @@ import {
   reviewPhrase,
   topTenPhrase,
   type FeedItem,
+  type MentionCard,
   type Person,
 } from "../shared";
 import { api, useInteractive } from "./client";
@@ -23,6 +24,7 @@ import { ConfirmAction } from "./confirmation";
 import { around, useRemovalFocus, type FocusTarget } from "./removal-focus";
 import { ReviewStars } from "./review";
 import { MentionText } from "./mentions";
+import { MentionCardView } from "./mention-card";
 import { entryPath, memberPath } from "../member-routes";
 import {
   useEntryTitleActions,
@@ -38,7 +40,9 @@ import {
 } from "./report";
 import {
   acceptActivity,
+  acceptCards,
   feedLayout,
+  placeCards,
   withOlder,
   type AcceptedActivity,
 } from "../feed-layout";
@@ -61,6 +65,7 @@ const reviewOf = (item: FeedItem) =>
 
 export function FeedView({
   snapshot,
+  cards,
   user,
   refresh,
   activity,
@@ -80,6 +85,9 @@ export function FeedView({
   // Null while a failed read clears the screen, when `available` is false,
   // or while the screen offers no feed.
   snapshot: FeedItem[] | null;
+  // A title page's mentioned-in cards, with the title's name, placed among
+  // its entries (docs/title-feed.md#mentioned-in-cards), or null elsewhere.
+  cards: { title: string; items: MentionCard[] } | null;
   user: Person;
   refresh: () => Promise<void>;
   activity: TitleActivity;
@@ -115,6 +123,10 @@ export function FeedView({
   const [slots, setSlots] = useState(() => snapshot?.map((c) => c.id) ?? []);
   const accepted = known ?? acceptActivity(snapshot ?? []);
   if (!known && snapshot) setKnown(accepted);
+  const [knownCards, setKnownCards] = useState<ReadonlySet<string> | null>(
+    () => (snapshot && cards ? acceptCards(cards.items) : null),
+  );
+  if (!knownCards && snapshot && cards) setKnownCards(acceptCards(cards.items));
   if (olderThan && snapshot) {
     const extended = withOlder(accepted, snapshot, olderThan);
     if (extended !== accepted) setKnown(extended);
@@ -134,11 +146,25 @@ export function FeedView({
     accepted,
     user.user_id,
   );
+  const placed = placeCards(
+    visible,
+    snapshot ? (cards?.items ?? []) : [],
+    knownCards,
+    user.user_id,
+  );
   const visibleById = new Map(visible.map((c) => [c.id, c]));
   const visibleBySlot = new Map(visible.map((c) => [slotOf(c), c]));
   const order = [
     ...visibleBySlot.keys(),
     ...slots.filter((id) => !visibleBySlot.has(id)),
+  ];
+  // The rows shown: the visible entries' slots with the cards among them,
+  // then the slots of entries no longer visible.
+  const rows = [
+    ...placed.rows.map((row) =>
+      "card" in row ? { card: row.card } : { slot: slotOf(row.entry) },
+    ),
+    ...slots.filter((id) => !visibleBySlot.has(id)).map((slot) => ({ slot })),
   ];
   // Show older keeps focus while older entries remain. When it leaves with
   // the last of them, focus moves to the first entry it added, so keyboard
@@ -176,19 +202,31 @@ export function FeedView({
     >
       {targetUnavailable && <p>This activity is unavailable.</p>}
       <div className="feed-updates">
-        {snapshot && incoming > 0 && (
+        {snapshot && incoming + placed.incoming > 0 && (
           <button
             className="new-replies"
             onClick={() =>
-              preservePosition(() => setKnown(acceptActivity(snapshot)))
+              preservePosition(() => {
+                setKnown(acceptActivity(snapshot));
+                if (cards) setKnownCards(acceptCards(cards.items));
+              })
             }
           >
-            New activity ({incoming})
+            New activity ({incoming + placed.incoming})
           </button>
         )}
       </div>
       <div className="feed-list">
-        {order.map((slot) => {
+        {rows.map((row) => {
+          if ("card" in row)
+            return (
+              <MentionCardView
+                key={`mention-${row.card.id}`}
+                card={row.card}
+                title={cards!.title}
+              />
+            );
+          const { slot } = row;
           const item = visibleBySlot.get(slot) ?? null;
           const id = item?.id ?? slot;
           return (
@@ -209,7 +247,7 @@ export function FeedView({
           );
         })}
       </div>
-      {snapshot && !visible.length && showEmpty && (
+      {snapshot && !placed.rows.length && showEmpty && (
         <p className="empty">
           Your entries and friends’ discussions will appear here.
         </p>
