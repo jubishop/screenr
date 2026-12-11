@@ -42,7 +42,8 @@ struct FriendsRecommendView: View {
               viewing: title.viewing,
               release: title.release,
               score: title.tmdbScore,
-              matchingServiceIds: title.matchingServiceIds
+              matchingServiceIds: title.matchingServiceIds,
+              comingServices: title.comingServices
             ) {
               Text(title.recommendedByText)
                 .font(.subheadline)

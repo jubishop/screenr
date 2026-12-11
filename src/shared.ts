@@ -98,6 +98,12 @@ export type TmdbScore = number | null;
 // such as PG-13 for a movie or TV-MA for a show, or null when TMDB gives no
 // usable US rating. Only title pages carry it, and clients show it as it is.
 export type ContentRating = string | null;
+// A service a show counts as coming to before TMDB lists it there: the one
+// its premiere network belongs to, such as HBO Max for HBO, while its premiere
+// is ahead or recent and that service isn't listed under Subs
+// (docs/title-availability.md#viewing-access). It names no one's saved
+// services, so every viewer gets it; clients show it as "Coming to HBO Max".
+export type ComingService = { id: string; name: string };
 // A title's Rotten Tomatoes ID (docs/title-catalog.md#rotten-tomatoes-link-implementation),
 // the path of its page on Rotten Tomatoes, such as m/fight_club or
 // tv/severance, or null when Wikidata records none. Only title pages carry
@@ -109,6 +115,7 @@ export type ViewingTitle<T extends Title = Title> = T & {
   viewing: TitleViewing;
   release: TitleRelease;
   tmdb_score: TmdbScore;
+  comingServices: ComingService[];
 };
 // A title in an In theaters list, which shows its release status and score
 // and no viewing options.
@@ -118,8 +125,9 @@ export type ReleaseTitle<T extends Title = Title> = T & {
 };
 export type ViewingAccess = "available" | "unmatched" | "unknown";
 // A title in a list that shows where it streams, with the viewer's access to
-// it and the services among `serviceIds` that offer it by subscription, as the
-// server decides them (docs/title-availability.md#viewing-access).
+// it and the services among `serviceIds` that offer it by subscription or
+// that it is coming to, as the server decides them
+// (docs/title-availability.md#viewing-access).
 export type AccessTitle<T extends Title = Title> = ViewingTitle<T> & {
   access: ViewingAccess;
   matchingServiceIds: string[];

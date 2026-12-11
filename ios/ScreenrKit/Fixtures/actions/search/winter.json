@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"eG62PgGf70i6iR_EoB8zpS_IvJ1Q592f5lSNWPe5hnM\"",
+    "etag": "W/\"0YrC0wqTXhcLd2cEk5CMoKRhaFc9fdRNKdO5mNbRBQY\"",
     "body": [
       {
         "id": "movie:105",
@@ -43,6 +43,7 @@
           "upcoming": []
         },
         "tmdb_score": null,
+        "comingServices": [],
         "access": "available",
         "matchingServiceIds": [
           "service:netflix"
@@ -66,6 +67,7 @@
           "upcoming": []
         },
         "tmdb_score": null,
+        "comingServices": [],
         "access": "unmatched",
         "matchingServiceIds": []
       }

@@ -1,4 +1,4 @@
-import type { WatchCategory, WatchSection } from "../shared";
+import type { ComingService, WatchCategory, WatchSection } from "../shared";
 import registry from "./watch-provider-registry.json";
 
 // TMDB's US providers for a title by viewing category, rentals and purchases
@@ -22,6 +22,12 @@ const members = new Map(
     service.members.map((member) => [member.id, service] as const),
   ),
 );
+// The service each mapped TMDB network belongs to, such as HBO to HBO Max.
+const networks = new Map(
+  registry.flatMap((service) =>
+    (service.networks ?? []).map((network) => [network.id, service] as const),
+  ),
+);
 
 // The TMDB provider categories behind each viewing section: a subscription
 // lists a title under Subs, and a free or ad-supported option under Free.
@@ -39,6 +45,23 @@ export function serviceProviders(serviceIds: string[]): number[] {
   return registry
     .filter((service) => serviceIds.includes(`service:${service.key}`))
     .flatMap((service) => service.members.map((member) => member.id));
+}
+
+// The TMDB networks whose upcoming shows count as on the given saved
+// services (docs/title-availability.md#upcoming-shows-count-on-their-networks-service--2026-12-07).
+export function serviceNetworks(serviceIds: string[]): number[] {
+  return registry
+    .filter((service) => serviceIds.includes(`service:${service.key}`))
+    .flatMap((service) =>
+      (service.networks ?? []).map((network) => network.id),
+    );
+}
+
+// The service a show's premiere network belongs to, as a list item's coming
+// services name it, or none when the network maps to no service.
+export function networkServices(networkId: number | null): ComingService[] {
+  const service = networkId === null ? undefined : networks.get(networkId);
+  return service ? [{ id: `service:${service.key}`, name: service.name }] : [];
 }
 
 // Used for every cache result, including old rows. Registry metadata never

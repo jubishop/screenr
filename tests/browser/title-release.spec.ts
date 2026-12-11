@@ -6,6 +6,7 @@ import { friend, person } from "./member-fixture";
 import { fromToday } from "./release-titles";
 import { storeTitle } from "./stored-titles";
 import { retryBusyWrites } from "./busy-writes";
+import { browserConfig } from "../../scripts/browser-config";
 
 const { updateTitleActivity } = retryBusyWrites(
   await import("../../src/server/title-actions"),
@@ -164,4 +165,72 @@ test("title cards show release status in Find a title, Friends recommend, Want t
       fullPage: true,
     });
   }
+});
+
+// docs/title-availability.md#upcoming-shows-count-on-their-networks-service--2026-12-07
+test("an upcoming show's card names the service its network belongs to, marked once the viewer saves it", async ({
+  page,
+  signIn,
+}) => {
+  const viewer = await signIn(page, "comingcards");
+  const other = await person("comingcardsfriend", "Cy Friend");
+  await friend(viewer, other);
+  const premiere = await storeTitle("tv:996520", "Coming Spell", {
+    premiere: fromToday(15),
+    network: "HBO",
+    network_id: 49,
+    seasons: [],
+  });
+  // TMDB lists no services for a show before it streams.
+  await db.query(
+    `INSERT INTO title_availability(title_id,country,availability,fetched_at,refresh_after)
+    VALUES('tv:996520','US',$1,now(),now()+interval '1 day')
+    ON CONFLICT (title_id,country) DO UPDATE SET availability=excluded.availability,
+      fetched_at=excluded.fetched_at,refresh_after=excluded.refresh_after`,
+    [{ link: null, providers: {} }],
+  );
+  for (const id of [viewer, other])
+    await updateTitleActivity(id, "tv:996520", "want_to_watch", true);
+  expect(premiere).toMatch(/^Premieres [A-Z][a-z]{2} \d{1,2}.* on HBO$/);
+
+  // Every viewer sees the line in place of "No subscription or free options
+  // listed".
+  await page.goto("/watch-together?with=comingcardsfriend");
+  const shared = page.getByRole("link", { name: /Coming Spell/ });
+  await expect(shared.locator(".title-services")).toHaveText(
+    "Coming to HBO Max",
+  );
+
+  // Saves HBO Max as the signed-in viewer's only service.
+  expect(
+    (
+      await page.request.post("/api/screenr/streaming-services", {
+        headers: { Origin: browserConfig.baseURL },
+        data: { serviceIds: ["service:hbo-max"] },
+      })
+    ).status(),
+  ).toBe(200);
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/people/comingcards/want-to-watch");
+    const card = page.getByRole("link", { name: /Coming Spell/ });
+    await expect(card.locator(".release-status")).toHaveText(premiere);
+    await expect(card.locator(".title-services p")).toHaveText([
+      "Coming to HBO Max ✓",
+      "Included in your saved services",
+    ]);
+    // My services keeps it.
+    const myServices = page.getByRole("button", { name: "My services" });
+    await myServices.click();
+    await expect(myServices).toHaveAttribute("aria-pressed", "true");
+    await expect(card).toBeVisible();
+    await noOverflow(page);
+    await page.screenshot({ path: `.cache/coming-card-${width}.png` });
+  }
+
+  await page.goto("/watch-together?with=comingcardsfriend");
+  await expect(shared.locator(".title-services p")).toHaveText([
+    "Coming to HBO Max ✓",
+    "Included in either person’s saved services",
+  ]);
 });

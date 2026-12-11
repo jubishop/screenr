@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"nghIFpRzRFIIJbF4I-VlZMRYTtrdkYMz6eNW8KHP_nw\"",
+    "etag": "W/\"wn3eCK-7ZaW95EyznVV9ASbK-2FEw63ZPQ60AdDVxWs\"",
     "body": {
       "kind": "search",
       "suggestions": [
@@ -62,6 +62,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "available",
           "matchingServiceIds": [
             "service:netflix"
@@ -114,6 +115,7 @@
             ]
           },
           "tmdb_score": 81,
+          "comingServices": [],
           "access": "available",
           "matchingServiceIds": [
             "service:hulu"
@@ -160,6 +162,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "available",
           "matchingServiceIds": [
             "service:netflix"
@@ -209,6 +212,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "unmatched",
           "matchingServiceIds": []
         },
@@ -251,6 +255,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "available",
           "matchingServiceIds": [
             "service:netflix"

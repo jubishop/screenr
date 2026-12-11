@@ -297,6 +297,23 @@ gives a movie no service before release, only an optional free-text note on
 some release dates, so they stay unmatched until a provider is listed.
 
 Implementation is tracked in [issue #752](https://github.com/jubishop/screenr/issues/752).
+The [network map](#network-map) says which networks belong to which
+services, and [viewing access](#viewing-access) applies the rule.
+
+**Final window:** a show counts from when its premiere date is announced
+and still ahead through the premiere day and the 13 days after it, 14 days
+as the In theaters window counts them, while TMDB doesn't list the service
+under Subs. A show with no announced premiere doesn't count. The window
+stayed at its starting 14 days after checking live TMDB data on 2026-12-10:
+of the 167 shows that premiered in the past 60 days on the mapped networks,
+the 80 from the US showed TMDB listing a show's service within a day or two.
+All three that premiered that day had no listing yet, one of two from the
+day before had none, and the five from two to seven days back all had one.
+Older US shows without one, 11 of 70, were mostly podcasts, video
+playlists, and similar extras that never stream on the service, and the 34
+of the 87 from other countries without one were spread across every age, as
+shows that never reach the US service are, so neither shows a later listing
+for a longer window to wait for.
 
 ## Display transformation
 
@@ -422,31 +439,56 @@ an age warning, and failed lookups stay distinct from known unmatched titles.
 
 The server decides whether a viewer can watch each listed title, and clients
 only show it ([issue #388](https://github.com/jubishop/screenr/issues/388)).
-Every list that shows viewing options sends two fields with each title: Find
-a title's screen and `search` action, Want to watch, Watching, and
+Every list that shows viewing options sends these fields with each title:
+Find a title's screen and `search` action, Want to watch, Watching, and
 Recommends pages, and Watch together.
 
 - `access`: `available` when its US options list a subscription from one of
-  the saved services or any free or ad-supported option, `unmatched` when
-  they list neither, and `unknown` when they could not be loaded.
+  the saved services or any free or ad-supported option, or when it is
+  coming to one of the saved services, `unmatched` when none holds, and
+  `unknown` when its options could not be loaded.
 - `matchingServiceIds`: the saved services that offer it by subscription,
-  which clients mark. A list that combines several people's services names
-  only the ones that offer the title, never anyone's full list.
+  then those it is coming to, which clients mark. A list that combines
+  several people's services names only the ones that offer the title, never
+  anyone's full list.
+- `comingServices`: a list of `{ id, name }`, empty unless the
+  [upcoming shows decision](#upcoming-shows-count-on-their-networks-service--2026-12-07)
+  applies: a show whose premiere is ahead, or at most 13 days past, on a
+  network the [network map](#network-map) maps to a service that TMDB
+  doesn't list under Subs. It names that service, not anyone's saved list,
+  so every viewer gets it, and a title whose options could not be loaded has
+  none. `withViewingOptions` adds it from the network that `comingNetwork`
+  in `src/server/title-release.ts` reads from the stored release, and
+  `networkServices` in `src/server/watch-sources.ts` maps.
 
 `withAccess` in `src/server/title-viewing.ts` applies the rule. Its
-`myServicesFilter` applies the same rule in SQL to stored options, so Find
-a title's My services can narrow each list before its cap; titles with
-unknown options stay in for clients to leave out with their notice. Both read
-the provider categories behind each viewing section from `sectionCategories`
-in `src/server/watch-sources.ts`, and `tests/app/title-suggestions.test.ts`
+`myServicesFilter` applies the same rule in SQL to stored options and the
+stored release, so Find a title's My services can narrow each list before
+its cap; titles with unknown options stay in for clients to leave out with
+their notice. It keeps a coming show without reading its options, since a
+saved service listed under Subs would make it available too. Both read the
+provider categories behind each viewing section from `sectionCategories` in
+`src/server/watch-sources.ts`, and `tests/app/title-suggestions.test.ts`
 checks that the filter keeps exactly the titles whose access is not
-`unmatched`. The web and the iPhone app filter and mark titles by these fields
+`unmatched`. `tests/app/title-release.test.ts` checks the coming rule's
+window, its access, and its payload through Find a title's search, both
+lists with My services, a Want to watch page, and Watch together. The web and the iPhone app filter and mark titles by these fields
 and keep no copy of the rule, so a rule change reaches installed iPhone
 builds without an update. A search's fields are the server's for the services
 saved when it ran, so when a screen read brings other saved services, as
 after a change in another tab or in the app's Settings over Find, both
 clients search again, keeping the shown results until the new ones arrive. Builds from before #388 still compute Find's access
 themselves from `serviceIds`, which the search screen keeps sending.
+
+Title cards show the coming services on a "Coming to HBO Max" line after any
+listed offers, in place of "No subscription or free options listed" when
+nothing is listed, marking a saved one as an offer's is marked: `TitleServices`
+in `src/components/title-services.tsx`, and on the iPhone
+`TitleViewing.lines` in ScreenrKit, which `ViewingLinesView` shows. Title
+pages are unchanged. An iPhone build from before the line gets the show's
+`available` access and its service in `matchingServiceIds`, so it shows
+"Included in your saved services" above "No subscription or free options
+listed.", both true, and filters it as the server says.
 
 ## Release status implementation
 
@@ -468,7 +510,13 @@ set of dates, from its original network, so a show counts only on a US or
 worldwide network: the first network whose TMDB `origin_country` is `US` or
 empty, as for streaming services such as Netflix. A show only on another
 country's network, such as BBC One, gets no label. These shapes were
-confirmed against live TMDB responses on 2026-10-25.
+confirmed against live TMDB responses on 2026-10-25. The network's TMDB ID
+is kept beside its name for the
+[upcoming shows decision](#upcoming-shows-count-on-their-networks-service--2026-12-07);
+a row stored before the ID has none, so its show counts on no service until
+its details refresh, when a title page or list reads it after they expire.
+Find a title's My services filters on the stored row before any refresh, so
+it can leave such a show out until another page or list refreshes it.
 
 **Storage.** [`db/033-title-release.sql`](../db/033-title-release.sql)
 adds `title.release`, which keeps only those dates as calendar dates
@@ -601,9 +649,65 @@ To maintain the registry:
    and data validation. Update public title-screen tests
    for changed identity decisions, then follow the
    [local and CI validation policy](development-workflow.md#local-and-ci-validation).
+5. Review the [network map](#network-map) as it says.
 
 No migration, cache reset, token change, or extra deployment action is
 required for a registry update. Unknown IDs remain visible until reviewed.
+
+### Network map
+
+A service's optional `networks` in the registry lists the TMDB networks
+that belong to it, each with its `id` and, for readers, its `name`, for the
+[upcoming shows decision](#upcoming-shows-count-on-their-networks-service--2026-12-07).
+No name is matched at runtime, and `tests/app/watch-provider-registry.test.ts`
+checks that each network belongs to one service.
+
+A network belongs to a service when TMDB lists that service under US
+`flatrate` for more than half of the network's current shows: the 20 most
+popular that `/discover/tv?with_networks=<id>` returns with an episode aired
+in the past year, or all of them when fewer have one. Only services a member
+subscribes to on demand count. Live TV services, such as fuboTV, YouTube TV,
+Philo, and Spectrum On Demand, carry a network's channel rather than belong
+to it, and a network's own app that needs a TV provider sign-in, such as
+Bravo TV, Oxygen, Adult Swim, TLC, or History, comes with that channel.
+When two services both pass, the network maps to the one listing more of
+its shows, or to the streaming service whose own network it is, and an
+exact tie between two others leaves it out.
+
+Checked against live TMDB data on 2026-12-10, as service: network (shows
+listing it of current shows):
+
+- **HBO Max:** HBO (19 of 20), HBO Max (4 of 6), Max (8 of 15), Cartoon
+  Network (4 of 4), Adult Swim (8 of 15).
+- **Netflix:** Netflix (17 of 20).
+- **Amazon Prime Video:** Prime Video (18 of 20).
+- **Apple TV:** Apple TV (20 of 20).
+- **Paramount+:** Paramount+ (18 of 20), Paramount+ with Showtime (5 of 5),
+  Showtime (3 of 3), CBS (18 of 20), Nickelodeon (10 of 14), MTV (7 of 11),
+  BET (6 of 11), Paramount Network (4 of 5).
+- **Disney Plus:** Disney+ (15 of 20), Disney Channel (12 of 12), Disney XD
+  (4 of 4), National Geographic (15 of 20, ahead of Hulu's 14).
+- **Hulu:** Hulu (18 of 20, ahead of Disney Plus's 17), ABC (17 of 20), FOX
+  (14 of 20), Freeform (6 of 6, ahead of Disney Plus's 5).
+- **Peacock:** Peacock (16 of 20), NBC (15 of 20), Bravo (20 of 20), Oxygen
+  (14 of 17).
+- **Discovery+:** discovery+ (7 of 10, tied with HBO Max, its own network),
+  Discovery (19 of 20, ahead of HBO Max's 17).
+- **MGM+:** MGM+ (12 of 13). **Starz:** STARZ (9 of 9). **AMC+:** AMC+
+  (9 of 10), AMC (6 of 7). **Crunchyroll:** Crunchyroll (4 of 4).
+  **Acorn TV:** Acorn TV (2 of 2). **Hallmark+:** Hallmark Channel (7 of 7).
+
+Left out: Food Network, TLC, and HGTV, tied between HBO Max and Discovery+
+(20, 20, and 18 each); History, tied between Disney Plus and History Vault
+(18 each); FX and FXX, tied between Disney Plus and Hulu (9 of 10, 3 of 4);
+Lifetime, tied among Disney Plus, Hulu, and Peacock (3 of 4). No service
+lists most current shows of The CW, PBS, Comedy Central, USA Network, TNT,
+TBS, Syfy, YouTube, or Epix (1 of 2), and Cinemax has none with a recent
+episode.
+
+To review the map, sample each mapped network and any new US network that
+shows announce premieres on, with the server-side TMDB token, as above,
+and record the date and counts here.
 
 ## Verification
 

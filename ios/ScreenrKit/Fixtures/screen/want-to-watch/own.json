@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"7dWPNCqLktPqYaFktlIdVf7Gxl-0OvTa4It8Zk6E0G0\"",
+    "etag": "W/\"paf29iY-R6GcAJDQ1JbEsXwM2daf6PtO1709uOobDTY\"",
     "body": {
       "kind": "want-to-watch",
       "owner": {
@@ -41,6 +41,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "unknown",
           "matchingServiceIds": []
         },
@@ -80,6 +81,7 @@
             ]
           },
           "tmdb_score": 73,
+          "comingServices": [],
           "access": "available",
           "matchingServiceIds": [
             "service:hulu"

@@ -87,7 +87,8 @@ private struct SuggestionRow: View {
         TitleStatusLine(release: suggestion.release, score: suggestion.tmdbScore)
         ViewingLinesView(
           viewing: suggestion.viewing,
-          matchingServiceIds: suggestion.matchingServiceIds
+          matchingServiceIds: suggestion.matchingServiceIds,
+          comingServices: suggestion.comingServices
         )
         ForEach(suggestion.reasons, id: \.self) { reason in
           Text(reason)

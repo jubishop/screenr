@@ -54,6 +54,7 @@ export function TitleCard({
         {"viewing" in title && (
           <TitleServices
             viewing={title.viewing}
+            comingServices={title.comingServices}
             matchingServiceIds={title.matchingServiceIds}
             shared={shared}
           />

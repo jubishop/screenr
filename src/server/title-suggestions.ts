@@ -7,11 +7,11 @@ import type { TitleSuggestion } from "../shared";
 // signal is ignored entirely: no eligibility, ranking, or count.
 const minimumSecondDegreePeople = 3;
 
-// The viewer's top suggestions. With `services`, the TMDB providers of the
-// viewer's saved services, My services narrows them before the cap.
+// The viewer's top suggestions. With `services`, the viewer's saved
+// services, My services narrows them before the cap.
 export async function titleSuggestions(
   viewer: string,
-  services: number[] | null = null,
+  services: string[] | null = null,
 ): Promise<TitleSuggestion[]> {
   // Resolve both social groups and their active signals in one snapshot.
   // Second-degree identities never leave this query; ordinary content access
@@ -79,7 +79,7 @@ export async function titleSuggestions(
       -- Ranking needs every qualified signal; names and title details are
       -- read only for the listed titles.
       SELECT s.*,t.* FROM totals s JOIN title t ON t.id=s.title_id
-      WHERE ${myServicesFilter("t.id", services, params)}
+      WHERE ${myServicesFilter("t", services, params)}
       ORDER BY s.recommendation_score DESC,s.want_score DESC,s.watching_score DESC,
         s.latest DESC,lower(t.name),t.id
       LIMIT $3
