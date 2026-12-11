@@ -309,8 +309,8 @@ changes, so the push finds that pass. Never bypass the hook with
   the user's Mac, up from 30 minutes for 87 on 2026-11-01
   ([#715](https://github.com/jubishop/screenr/issues/715)). On
   [three clones at once](#parallel-simulator-tests), they took 17.3 minutes
-  on the user's Mac and 20.1 on the second Mac. A reused pass takes under a
-  second.
+  on the user's Mac and 20.1 on the second Mac, and 22.2 and 23.9 there
+  beside a PodHaven run on 2026-12-10. A reused pass takes under a second.
 - **Time limits:** a failed UI test reports at once. A stuck test run goes
   quiet, so the Simulator tests stop after 10 minutes without output. One at a
   time, a UI test prints each step it takes, and in a passing run on
@@ -445,10 +445,10 @@ kept audits passing in [#308](https://github.com/jubishop/screenr/issues/308)
   a time on its own Simulator, as before, and so does a check with
   `--simulator`. `--workers <count>` sets a lower most, which a check on the
   [second Mac](#ios-checks-on-a-second-mac) passes along, up to
-  `SECOND_MAC_WORKERS`, which is one. Three clones measured fine there with
-  Screenr's lane alone, but the lane shares the Mac mini with PodHaven's, so
-  it sends one until [#723](https://github.com/jubishop/screenr/issues/723)
-  measures clones beside a PodHaven run, as jubishop/home-infra#226 asks.
+  `SECOND_MAC_WORKERS`, which is three: the lane shares the Mac mini with
+  PodHaven's, and three clones passed there
+  [beside a PodHaven run](#beside-a-podhaven-run-on-the-second-mac) as well
+  as alone ([#723](https://github.com/jubishop/screenr/issues/723)).
 - **Clones:** xcodebuild shuts the check's Simulator down after its boot,
   makes the clones from it, named `Clone <n> of <Simulator>`, in Xcode's
   device set for testing (`xcrun simctl --set testing`), boots them, and
@@ -488,6 +488,35 @@ check's Simulator during the one-at-a-time run. The relay's first form sent
 each push to its clone in the default device set, where `simctl push` finds
 no clone ("Invalid device"); sending through the testing set fixed it.
 
+#### Beside a PodHaven run on the second Mac
+
+On 2026-12-10, [#723](https://github.com/jubishop/screenr/issues/723) ran
+one `bin/check-ios` on three clones beside one PodHaven `bin/test-all` on the
+second Mac, twice, from 16:51 to 17:21 and 17:22 to 17:53 PST, as
+jubishop/home-infra#220 measured two lanes: fresh checkouts of both `main`s,
+each in the desktop session under `nice -n 10`, under one hold of the host's
+scheduled-jobs lock.
+
+- **Screenr:** both checks passed with no warnings, all 972 Simulator tests,
+  129 of them UI tests, in 22.2 and 23.9 minutes, against 20.1 alone; the
+  whole checks took 24.7 and 26.3 minutes.
+- **PodHaven:** the second run passed, cold, in 30.4 minutes against 19.6
+  for that morning's cold nightly run there; its tooling tests, which ran
+  beside the clones' boot, took 21.4 minutes against 13.4. The first run's
+  2,871 app tests passed too, but its checkout was under `/private/tmp`,
+  which Xcode named by its `/tmp` link, so PodHaven's warning check didn't
+  recognize its three approved Sentry deprecation warnings and failed the
+  run at 29.3 minutes (jubishop/podhaven#1251). The second ran from a path
+  without a symbolic link.
+- **Load:** booting the clones pushed the load average to 599 and 709, above
+  200 for about 6 minutes each time and below 30 within 5 to 8 minutes of
+  the peak.
+- **Cameras:** all 12 of the home-health monitor's 5-minute Scrypted samples
+  from 16:56 to 17:51 had all five cameras `ok`, including those at 16:56 and
+  17:31, at load averages of about 400 and 560.
+
+So a check on the second Mac sends three workers, as one there alone would.
+
 ### iOS checks on a second Mac
 
 **Decision — 2026-11-10:** `bin/check-ios` sends a check to a second Mac
@@ -519,7 +548,8 @@ repository is public, so the destination stays out of it. With no value set,
 - **Lanes:** the host runs one Screenr check at a time, beside one PodHaven
   run, which a measurement of the two together allowed on 2026-12-03
   (jubishop/home-infra#220), as home-infra's page records. That check ran its
-  Simulator tests one at a time, so checks there still do, as
+  Simulator tests one at a time; since a second measurement on 2026-12-10,
+  checks there run them on three clones, as
   [parallel Simulator tests](#parallel-simulator-tests) says. The check runs
   under home-infra's lane lock helper on the host, which takes Screenr's lane
   and the host's scheduled-jobs lock, shared with PodHaven's lane, both

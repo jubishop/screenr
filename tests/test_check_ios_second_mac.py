@@ -259,7 +259,7 @@ class SecondMacTests(CheckIOSFixture):
                      if command[-1] != "true"]
         self.assertEqual(desktop[:4], ["sudo", "-n", "-H", "-u"])
         self.assertEqual(desktop[-8:], ["nice", "-n", "10", str(self.lane / "bin/check-ios"), "--test-timeout", "45",
-                                        "--workers", "1"])
+                                        "--workers", "3"])
         events = [json.loads(line) for line in self.remote_events.read_text().splitlines()]
         test_run = next(event for event in events if event[-2] == "test")
         self.assertIn(str(self.lane / "ios/build/check/Tests.xcresult"), test_run)
@@ -304,8 +304,8 @@ class SecondMacTests(CheckIOSFixture):
         self.assertNotIn("Recorded ", result.stdout)
         self.assertFalse((self.repo / ".git/screenr-ios-checks").exists())
 
-    def test_sends_one_worker_to_the_second_mac_until_clones_are_measured_beside_podhaven(self):
-        for given, sent in (("1", "1"), ("3", "1")):
+    def test_sends_the_given_workers_to_the_second_mac_up_to_three(self):
+        for given, sent in (("1", "1"), ("2", "2"), ("5", "3")):
             with self.subTest(workers=given):
                 result = self.check("--workers", given)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

@@ -2189,8 +2189,9 @@ Intents are in `Screenr/Shortcuts/`.
   screen that loads. A feed or profile entry names the viewer's Recommend,
   status, and top 10 rank for its title, and the viewer's own review counts
   too; Friends recommend names their status and Recommend; and the viewer's
-  own Want to watch page names each of its titles. A title page without any
-  of these removes its title. Finding the titles and writing them, poster
+  own Want to watch page names each of its titles. The private Not
+  interested counts as no status. A title page without any of these removes
+  its title. Finding the titles and writing them, poster
   lookups included, run in order off the main actor. Each title is indexed
   once until it changes, and `TitleSpotlight.record`, a file in Caches,
   keeps the indexed titles across launches, so a launch writes only what
