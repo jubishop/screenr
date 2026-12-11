@@ -2,7 +2,8 @@ import Foundation
 
 // The titles a screen shows the viewer has interacted with: Recommended,
 // ranked in their top 10, saved to Want to watch, given another watch status,
-// or reviewed. Spotlight indexes them on the device.
+// or reviewed. Spotlight indexes them on the device. The private Not
+// interested is no interaction, so its title stays out.
 //
 // - Every feed entry with a title, in the friends feed and on profiles,
 //   carries the viewer's own Recommend, status, and rank for that title.
@@ -28,7 +29,8 @@ public struct InteractedTitles: Hashable, Sendable {
     case .title(let page):
       let header = TitleHeader(page, viewer: viewer)
       let interacted =
-        header.recommended || header.rank != nil || header.status != nil || header.review != nil
+        header.recommended || header.rank != nil || Self.tracked(header.status)
+        || header.review != nil
       if interacted {
         add(TitleSummary(page.title))
       } else {
@@ -36,7 +38,7 @@ public struct InteractedTitles: Hashable, Sendable {
       }
     case .search(let page):
       for recommendation in page.recommendations
-      where recommendation.viewerRecommended || recommendation.viewerStatus != nil {
+      where recommendation.viewerRecommended || Self.tracked(recommendation.viewerStatus) {
         add(TitleSummary(recommendation.title))
       }
     case .wantToWatch(let page):
@@ -69,8 +71,13 @@ public struct InteractedTitles: Hashable, Sendable {
 
   private static func interacted(_ item: FeedItem, viewer: String) -> Bool {
     if item.viewerRecommended || item.viewerWantToWatch { return true }
-    if item.viewerStatus != nil || item.viewerTopTenRank != nil { return true }
+    if Self.tracked(item.viewerStatus) || item.viewerTopTenRank != nil { return true }
     // The viewer's own review, which the entry's viewer fields leave out.
     return item.ownerId == viewer && item.active && item.itemType == .review
+  }
+
+  // A status that marks interest: any but none or Not interested.
+  private static func tracked(_ status: WatchStatus?) -> Bool {
+    status != nil && status != .notInterested
   }
 }

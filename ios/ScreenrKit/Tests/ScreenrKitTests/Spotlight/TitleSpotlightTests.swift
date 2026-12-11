@@ -123,6 +123,19 @@ struct TitleSpotlightTests {
     #expect(page.cleared == ["movie:105"])
   }
 
+  // The private Not interested is no interaction: its title page clears the
+  // title, and a friend's entry about it adds nothing.
+  @Test func leavesNotInterestedTitlesOut() throws {
+    let page = InteractedTitles(try screen("screen/title/not-interested"))
+    #expect(page.titles.isEmpty)
+    #expect(page.cleared == ["movie:105"])
+    // Cam's recommendation of Winter Garden.
+    let entry = try feed([
+      ("d0c7482e-da0a-433b-8cbc-3731b07eb57a", ["viewer_status": "not_interested"])
+    ])
+    #expect(InteractedTitles(entry).titles.isEmpty)
+  }
+
   @Test func indexesEachChangeOnceAndSkipsUnchangedPolls() async throws {
     let (spotlight, index, _) = try spotlight()
     let feed = try screen("screen/feed/default")

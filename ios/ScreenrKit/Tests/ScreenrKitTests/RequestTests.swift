@@ -226,6 +226,10 @@ struct RequestTests {
       .watchStatus(title: "tv:202", .finished, finishedOn: "2026-10-01")
     ),
     Shape("actions/watch-status/watching", .watchStatus(title: "movie:103", .watching)),
+    Shape(
+      "actions/watch-status/not-interested",
+      .watchStatus(title: "movie:105", .notInterested)
+    ),
     Shape("screen/feed/default", .screen(path: "/")),
     Shape(
       "screen/title/linked-reply",

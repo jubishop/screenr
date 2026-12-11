@@ -9,13 +9,16 @@ public enum TitleKind: String, ServerEnum {
 }
 
 // A member's one current status for a title. Want to watch is a title action;
-// the others share one progress entry, and Caught up is for TV only.
+// the progress statuses share one progress entry, and Caught up is for TV
+// only. Not interested is private: it has no entry, and only its owner reads
+// it.
 public enum WatchStatus: String, ServerEnum {
   case wantToWatch = "want_to_watch"
   case watching
   case caughtUp = "caught_up"
   case finished
   case stopped
+  case notInterested = "not_interested"
   case unknown
 }
 
