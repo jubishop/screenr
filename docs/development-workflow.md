@@ -1111,12 +1111,12 @@ it started. A pull request that changed only `ios/README.md` passed `check`
 15 seconds after its run started, because `scope` skipped the check jobs;
 such a pull request now runs them all.
 
-On 2026-12-11 the `app (2/2)` job of a run on `main` reached its timeout, so
+On 2026-12-10 the `app (2/2)` job of a run on `main` reached its timeout, so
 the run deployed only once it was rerun
 ([#770](https://github.com/jubishop/screenr/issues/770)). Its time went to
 PostgreSQL's JIT compiler. Since
 [#758](https://github.com/jubishop/screenr/issues/758) added top 10 entries to
-the feed query on 2026-12-10, the planner has estimated that query's cost in
+the feed query on 2026-12-09, the planner has estimated that query's cost in
 the test databases at 0.5 to 8.3 million, past the 500,000 at which JIT also
 inlines and optimizes, and compiling the query's 430 to 460 functions took
 about 2.6 seconds each time. In shard 2/2, 35 to 65 reads a run compiled it,
