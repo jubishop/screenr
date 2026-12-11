@@ -443,7 +443,7 @@ test("a lookup never holds a title page longer than its details could take", asy
   await expireDetails("movie:891");
   await expireLookup("movie:891");
   items.Q891 = { body: statements(statement("m/second")) };
-  detailsDelay = 1200;
+  detailsDelay = 1100;
   const page = await titlePage("movie:891");
   assert.equal(page.rotten_tomatoes_id, "m/first");
   assert.equal(wikidataRequests.length, 1);

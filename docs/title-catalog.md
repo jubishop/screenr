@@ -255,8 +255,9 @@ statements, statements without a value, and values that aren't the kind's
 page: a movie needs P1258's `m/` form, `m/[0-9A-Za-z_][-0-9A-Za-z_'.]*`, and
 a show a series-level `tv/[-0-9a-z_']+`, without a season or episode. Those
 patterns come from P1258's format constraint on 2026-12-10. A successful
-lookup, an item without a usable value, or Wikidata's 404 for an item it
-doesn't have stores the ID or none for a day. A failed request, a timeout,
+lookup stores the ID it found, or none for an item without a usable value or
+one Wikidata answers 404 for, and the next lookup waits a day. A failed
+request, a timeout,
 or an answer without the statement list's shape keeps the stored ID, or
 shows no link for a title never resolved, and waits five minutes; each is
 logged once for each member request as `wikidata request failed`, with
