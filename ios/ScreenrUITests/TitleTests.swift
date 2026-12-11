@@ -417,8 +417,8 @@ final class TitleTests: XCTestCase {
   }
 
   // Each title fixture loads and shows its title, its US content rating, its
-  // release status and TMDB user score, its linked reply, or that the title
-  // was not found, without an error.
+  // release status, TMDB user score, and Rotten Tomatoes link, its linked
+  // reply, or that the title was not found, without an error.
   @MainActor
   func testRendersEveryTitleFixture() throws {
     let directory = FixtureLaunch.directory.appending(path: "screen/title")
@@ -446,6 +446,8 @@ final class TitleTests: XCTestCase {
     let ratings = [
       "earlier": "PG-13", "movie": "PG-13", "linked-reply": "TV-MA", "tv": "TV-MA",
     ]
+    // The Rotten Tomatoes link follows the score, or the status without one.
+    let rottenTomatoes: Set = ["earlier", "linked-reply", "movie", "tv"]
     for name in names {
       let fixture = try TitleFixtureFile(directory.appending(path: "\(name).json"))
       let app = XCUIApplication()
@@ -484,6 +486,11 @@ final class TitleTests: XCTestCase {
       if let score = scores[name] {
         XCTAssertTrue(app.staticTexts[score].exists, "screen/title/\(name)")
       }
+      XCTAssertEqual(
+        app.links["Rotten Tomatoes"].exists,
+        rottenTomatoes.contains(name),
+        "screen/title/\(name)"
+      )
       if let reply = fixture.targetReply {
         XCTAssertTrue(app.comment(reply).waitForExistence(timeout: 10), "screen/title/\(name)")
       }

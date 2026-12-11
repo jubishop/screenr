@@ -1,5 +1,5 @@
 {
-  "description": "A movie rated PG-13 with a trailer, streaming and rental offers, friends who recommend it (with a top 10 rank) and want to watch it, Alice's top 10, and a blocked author's reply.",
+  "description": "A movie rated PG-13 with a Rotten Tomatoes page, a trailer, streaming and rental offers, friends who recommend it (with a top 10 rank) and want to watch it, Alice's top 10, and a blocked author's reply.",
   "viewer": "alice",
   "request": {
     "method": "GET",
@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"jUaARznIXEOH7H50Q9bdqHYySHJ_xsMCOW5fb_x7Vlc\"",
+    "etag": "W/\"3g341ot0daOl6TdobC3j4SQPDsKrh8ZAlQ7v2Mdi3IE\"",
     "body": {
       "kind": "title",
       "title": {
@@ -51,6 +51,7 @@
       },
       "tmdb_score": null,
       "content_rating": "PG-13",
+      "rotten_tomatoes_id": "m/night_crossing",
       "watch": {
         "status": null,
         "finished_on": null

@@ -112,10 +112,11 @@ const timedOut = {
   name: "TimeoutError",
 };
 // Movie details carry their release dates, and TV details their content
-// ratings. Unless a test reads them, TMDB lists none, a valid answer, so
-// storing the details logs nothing.
+// ratings; both carry their external IDs. Unless a test reads them, TMDB
+// lists none, a valid answer, so storing the details logs nothing.
 const releaseDates = { results: [] };
 const contentRatings = { results: [] };
+const externalIds = { wikidata_id: null };
 beforeEach(async () => {
   videos = { results: [official] };
   status = 200;
@@ -129,6 +130,7 @@ beforeEach(async () => {
       name: "Renamed Show",
       release_dates: releaseDates,
       content_ratings: contentRatings,
+      external_ids: externalIds,
     },
     delay: 0,
   };
@@ -294,7 +296,7 @@ for (const [failure, logged] of [
 
 const detailPath = (id: string) => {
   const [kind, tmdbId] = id.split(":");
-  return `/${kind}/${tmdbId}?append_to_response=${kind === "movie" ? "release_dates" : "content_ratings"}`;
+  return `/${kind}/${tmdbId}?append_to_response=${kind === "movie" ? "release_dates" : "content_ratings"},external_ids`;
 };
 const detailRequests = (kind = "movie") =>
   requests.filter((request) => request.path === detailPath(`${kind}:42`))
@@ -567,6 +569,7 @@ test("movie details without usable release dates are stored and log one failure 
       title: name,
       overview: "Private Overview",
       release_dates,
+      external_ids: externalIds,
     };
     await db.query("UPDATE title SET retry_after=now()-interval '1 second'");
     requestIds.push(await page());
@@ -695,6 +698,7 @@ test("cold title details keep each kind's fields and only text values", async ()
     release_date: 2024,
     first_air_date: "2001-01-01",
     release_dates: releaseDates,
+    external_ids: externalIds,
   };
   const movie = {
     id: "movie:43",
@@ -715,6 +719,7 @@ test("cold title details keep each kind's fields and only text values", async ()
     release_date: "1999-01-01",
     poster_path: "/show.jpg",
     content_ratings: contentRatings,
+    external_ids: externalIds,
   };
   const show = {
     id: "tv:43",
@@ -748,6 +753,7 @@ test("cold title details keep only a single-segment TMDB poster path", async () 
       title: "Poster",
       poster_path,
       release_dates: releaseDates,
+      external_ids: externalIds,
     };
     assert.equal(
       (await getTitle(`movie:${id}`)).poster_path,
@@ -926,7 +932,12 @@ test("a cold title page requests details, trailer, and availability together", a
   t.mock.method(AbortSignal, "timeout", () => new AbortController().signal);
   const together = holdReplies(t, 3);
   details.delay = 300; // Optional metadata arrives before the title is stored.
-  details.body = { id: 43, title: "Cold Movie", release_dates: releaseDates };
+  details.body = {
+    id: 43,
+    title: "Cold Movie",
+    release_dates: releaseDates,
+    external_ids: externalIds,
+  };
   const [result, met] = await Promise.all([
     loadScreen("viewer", "/titles/movie/43"),
     together,

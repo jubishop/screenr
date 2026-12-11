@@ -163,8 +163,8 @@ the fixture answers `/api/auth/*`, the built auth route runs only in the
 deployment's public checks.
 
 `SCREENR_BROWSER_TEST=1` permits the catalog fixture in production mode only
-with a loopback browser database, a loopback auth origin, and a loopback catalog
-URL. The database must be named `screenr_browser_<name>_test` with no connection
+with a loopback browser database, a loopback auth origin, and loopback catalog
+and Wikidata URLs; the catalog fixture also answers Wikidata's statements. The database must be named `screenr_browser_<name>_test` with no connection
 query parameters. This opt-in is set only on harness child processes, not in
 Next's compiled configuration or deployment settings. File email capture remains
 disabled in the production application; the separate auth fixture owns it.
@@ -252,9 +252,9 @@ test imports a server module without the retry.
   server modules load, the module validates the test database, exported as
   `testDatabaseURL`, and sets authentication configuration. It also clears
   provider settings inherited from the shell: the TMDB token and catalog URL,
-  the email transport, Resend key and sender, the Google web and iOS clients,
+  the Wikidata test URL, the email transport, Resend key and sender, the Google web and iOS clients,
   the Sign in with Apple settings, and the Sentry DSN. Tests therefore never
-  call TMDB, Resend, Google, Apple, or Sentry, even when a developer shell
+  call TMDB, Wikidata, Resend, Google, Apple, or Sentry, even when a developer shell
   exports real credentials. A suite that exercises a provider sets fake values
   after the import and answers with a loopback server or a replaced `fetch`;
   `tests/app/sentry-reports.test.ts` runs a loopback Sentry endpoint or

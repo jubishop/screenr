@@ -98,6 +98,13 @@ export type TmdbScore = number | null;
 // such as PG-13 for a movie or TV-MA for a show, or null when TMDB gives no
 // usable US rating. Only title pages carry it, and clients show it as it is.
 export type ContentRating = string | null;
+// A title's Rotten Tomatoes ID (docs/title-catalog.md#rotten-tomatoes-link-implementation),
+// the path of its page on Rotten Tomatoes, such as m/fight_club or
+// tv/severance, or null when Wikidata records none. Only title pages carry
+// it, and clients link to rottenTomatoesURL of it.
+export type RottenTomatoesId = string | null;
+export const rottenTomatoesURL = (id: string) =>
+  `https://www.rottentomatoes.com/${id}`;
 export type ViewingTitle<T extends Title = Title> = T & {
   viewing: TitleViewing;
   release: TitleRelease;

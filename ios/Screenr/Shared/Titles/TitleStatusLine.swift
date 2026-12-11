@@ -3,17 +3,19 @@ import SwiftUI
 
 // A title's US release status, such as "In theaters · Digital Nov 20", with
 // TMDB's user score beside it, the TMDB logo and a percentage such as 73%, in
-// title lists and atop Where to watch. The score moves beneath the status
-// when the line is too narrow for both. Nothing shows without a status label
-// or a score.
+// title lists and atop Where to watch. Atop Where to watch, a text link to
+// the title's Rotten Tomatoes page follows the score and opens in the
+// browser. Each moves beneath the one before it when the line is too narrow
+// for both. Nothing shows without a status label, a score, or a link.
 struct TitleStatusLine: View {
   let release: TitleRelease?
   let score: TMDBScore?
+  var rottenTomatoes: URL?
   var style = Font.TextStyle.footnote
 
   var body: some View {
     let text = release?.text
-    if text != nil || score != nil {
+    if text != nil || score != nil || rottenTomatoes != nil {
       FlowLayout(spacing: 12) {
         if let text {
           Text(text)
@@ -21,6 +23,10 @@ struct TitleStatusLine: View {
         }
         if let score {
           TMDBScoreBadge(score: score, style: style)
+        }
+        if let rottenTomatoes {
+          Link("Rotten Tomatoes", destination: rottenTomatoes)
+            .buttonStyle(.feedText)
         }
       }
     }

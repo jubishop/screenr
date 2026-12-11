@@ -1,20 +1,27 @@
 import Image from "next/image";
-import type { TitleRelease, TmdbScore, WatchAvailability } from "../shared";
+import type {
+  RottenTomatoesId,
+  TitleRelease,
+  TmdbScore,
+  WatchAvailability,
+} from "../shared";
 import { dateLabel, useInteractive } from "./client";
 import { TitleStatus } from "./title-status";
 
-// Where to watch: the title's US release status and TMDB user score, then
-// its Subs and Free options. A digital release date stays in the status,
-// never in a section.
+// Where to watch: the title's US release status, TMDB user score, and
+// Rotten Tomatoes link, then its Subs and Free options. A digital release
+// date stays in the status, never in a section.
 export function TitleAvailability({
   availability,
   release,
   score,
+  rottenTomatoes,
   kind,
 }: {
   availability: WatchAvailability;
   release?: TitleRelease;
   score?: TmdbScore;
+  rottenTomatoes?: RottenTomatoesId;
   kind: "movie" | "tv";
 }) {
   const interactive = useInteractive();
@@ -28,7 +35,11 @@ export function TitleAvailability({
         <h2 id="availability-heading">Where to watch</h2>
         <span className="muted">United States</span>
       </div>
-      <TitleStatus release={release} score={score} />
+      <TitleStatus
+        release={release}
+        score={score}
+        rottenTomatoes={rottenTomatoes}
+      />
       {availability.status === "unavailable" ? (
         <p className="muted">
           Viewing options could not be loaded. Please check again later.

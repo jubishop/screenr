@@ -17,12 +17,13 @@ process.env.DATABASE_URL = testDatabaseURL;
 process.env.BETTER_AUTH_SECRET = "screenr-test-secret-only-32-characters-long";
 process.env.BETTER_AUTH_URL = "http://localhost:3000";
 // A developer shell may export real provider credentials. Clear them so no
-// application test reaches TMDB, Resend, Google, Apple, or Sentry. Suites
+// application test reaches TMDB, Wikidata, Resend, Google, Apple, or Sentry. Suites
 // that exercise a provider set fake values and use a loopback server or a
 // replaced fetch.
 for (const name of [
   "TMDB_READ_TOKEN",
   "SCREENR_TEST_TMDB_URL",
+  "SCREENR_TEST_WIKIDATA_URL",
   "SCREENR_TEST_PAGES_URL",
   "EMAIL_TRANSPORT",
   "RESEND_API_KEY",

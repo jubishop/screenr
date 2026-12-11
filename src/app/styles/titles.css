@@ -410,11 +410,25 @@
   width: auto;
   height: 0.72em;
 }
+/* A title page's text link to the title's Rotten Tomatoes page, after the
+   score. */
+.rotten-tomatoes {
+  padding: 2px 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.rotten-tomatoes a {
+  color: var(--ink);
+  text-decoration: underline;
+}
 .title-availability .title-status {
   margin-bottom: 14px;
 }
 .title-availability .release-status,
-.title-availability .tmdb-score {
+.title-availability .tmdb-score,
+.title-availability .rotten-tomatoes {
   font-size: 14px;
 }
 .title-services {
