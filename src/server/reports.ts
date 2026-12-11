@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { AppError, db, isBigintId, isUuid, transaction } from "./db";
 import { itemQuery } from "./feed";
-import { renderItem } from "./mention-text";
-import { trackMentionBadges } from "./mentions";
+import { renderMentions, type MentionRef } from "./mention-text";
+import { trackMentionBadges, withoutNames } from "./mentions";
 import { eraseReply } from "./comments";
 import { trackBadges } from "./push";
 import { queueOwnerAlerts } from "./owner-alerts";
@@ -45,6 +45,9 @@ function reportNote(value: unknown) {
   return note || null;
 }
 
+// A member's place in a report's copy of text, in UTF-16 code units.
+type KeptMention = { start: number; length: number; member_id: string };
+
 // The item a report names, with what the reporter saw.
 type Reported = {
   kind: ReportKind;
@@ -54,12 +57,51 @@ type Reported = {
   review_id?: string;
   comment_id?: string;
   body?: string | null;
+  mentions?: KeptMention[];
   rating?: number | null;
   title_name?: string | null;
   display_name?: string;
   photo?: Buffer | null;
   photo_type?: string | null;
 };
+
+// An entry's or reply's text from the feed's query as its reporter sees it,
+// with each member it mentions in place: one they can follow shows their
+// current name, as reads do, and one hidden from them, such as a member they
+// blocked, shows the name as saved, as plain text. Erasing either member
+// takes the name out of the copy (eraseReportMentions). A title it mentions
+// keeps the title's name as the reporter saw it, with no place, since
+// erasure never takes a title out.
+function keptText(item: { body: string | null; mentions: unknown }) {
+  const { body } = item;
+  if (body === null) return { body: null, mentions: [] };
+  // A hidden mention shown with its saved text as its name leaves the text
+  // as the reporter saw it and keeps its place.
+  const refs = ((item.mentions ?? []) as MentionRef[]).map((ref) =>
+    ref.hidden
+      ? {
+          ...ref,
+          hidden: false,
+          displayName: body.slice(ref.start, ref.start + ref.length),
+        }
+      : ref,
+  );
+  const shown = renderMentions(body, refs);
+  return {
+    body: shown.body,
+    mentions: shown.mentions.flatMap((mention) =>
+      mention.type === "member"
+        ? [
+            {
+              start: mention.start,
+              length: mention.length,
+              member_id: mention.userId,
+            },
+          ]
+        : [],
+    ),
+  };
+}
 
 // The entry `item`, or its reply `reply`, as the reporter sees it. An entry
 // in a card is read through the card, so a combined review is found among
@@ -71,11 +113,10 @@ async function reportedContent(
   reply: unknown,
 ): Promise<Reported> {
   if (!isUuid(item)) throw new AppError("Item not found.", 404);
-  const row = (await client.query(itemQuery("c.id=$2::uuid"), [reporter, item]))
-    .rows[0];
-  if (!row) throw new AppError("Item not found.", 404);
-  // The report keeps the text with the names its reporter saw.
-  const card = renderItem(row);
+  const card = (
+    await client.query(itemQuery("c.id=$2::uuid"), [reporter, item])
+  ).rows[0];
+  if (!card) throw new AppError("Item not found.", 404);
   if (reply != null) {
     const comment = isBigintId(reply)
       ? card.comments.find(
@@ -88,7 +129,7 @@ async function reportedContent(
       kind: "comment",
       author: comment.author_id,
       comment_id: comment.id,
-      body: comment.body,
+      ...keptText(comment),
       title_name: card.title_name,
     };
   }
@@ -114,7 +155,7 @@ async function reportedContent(
     kind: entry.item_type,
     author: card.owner_id,
     [column]: item,
-    body: entry.body,
+    ...keptText(entry),
     rating: entry.rating,
     title_name: card.title_name,
   };
@@ -194,9 +235,9 @@ export async function reportContent(
     const queueBadges = await trackBadges(client, [reporter]);
     const { rows } = await client.query<{ id: string }>(
       `INSERT INTO content_report(id,reporter_id,author_id,kind,title_comment_id,
-        discussion_post_id,review_id,comment_id,reason,note,body,rating,title_name,
-        display_name,photo,photo_type)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+        discussion_post_id,review_id,comment_id,reason,note,body,mentions,rating,
+        title_name,display_name,photo,photo_type)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
       ON CONFLICT (reporter_id,entry_id,comment_id,author_id) WHERE resolved_at IS NULL
       DO NOTHING RETURNING id`,
       [
@@ -211,6 +252,7 @@ export async function reportContent(
         reason,
         note,
         reported.body || null,
+        JSON.stringify(reported.mentions ?? []),
         reported.rating ?? null,
         reported.title_name ?? null,
         reported.display_name ?? null,
@@ -221,6 +263,50 @@ export async function reportContent(
     await queueBadges();
     if (rows[0]) await queueOwnerAlerts(client, rows[0].id, reported.kind);
   });
+}
+
+// Takes the names of the members in `ids`, whose accounts erasure removes,
+// out of every report's copy of text that mentions them, as eraseMentions
+// does for the text itself, and drops their places
+// (docs/data-and-access.md#account-deletion). A copy left with nothing else
+// keeps no text. The GIN index of migration 051 finds the copies.
+export async function eraseReportMentions(client: PoolClient, ids: string[]) {
+  const erased = new Set(ids);
+  const { rows } = await client.query<{
+    id: string;
+    body: string;
+    mentions: KeptMention[];
+  }>(
+    "SELECT id,body,mentions FROM content_report WHERE mentions @> ANY($1::jsonb[]) AND body IS NOT NULL",
+    [ids.map((id) => JSON.stringify([{ member_id: id }]))],
+  );
+  for (const report of rows) {
+    const { body, mentions } = withoutNames(
+      report.body,
+      report.mentions,
+      erased,
+    );
+    await client.query(
+      "UPDATE content_report SET body=$2,mentions=$3 WHERE id=$1",
+      [
+        report.id,
+        body || null,
+        JSON.stringify(
+          mentions.flatMap((mention) =>
+            "userId" in mention
+              ? [
+                  {
+                    start: mention.start,
+                    length: mention.length,
+                    member_id: mention.userId,
+                  },
+                ]
+              : [],
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 // The account that SCREENR_OWNER_EMAIL names reviews reports. Without it, no

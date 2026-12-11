@@ -1125,7 +1125,7 @@ rendered text.
   iPhone app sends `mentions` only when there are some.
 - **Storage:** migration `049-mentions.sql` adds `mention`, one row per
   mention with its reply or entry, the friend's `member_id`, and the place
-  of their name in the stored text. Migration `050-title-mentions.sql` adds
+  of their name in the stored text. Migration `052-title-mentions.sql` adds
   `title_id`, so a row names a friend or a title, and `mentioned_at`, when
   the item first mentioned its target. Triggers delete an item's rows
   whenever its text changes, as on removal, a review's edit or withdrawal,
@@ -1149,7 +1149,9 @@ rendered text.
 - **Rendering:** the web shows each mention as a link to the friend's
   profile or the title's page, and the app as an emphasized link that opens
   the profile or title page on the current tab. Reports keep the text with
-  the names its reporter saw.
+  the names its reporter saw, titles' included, and lose a deleted member's
+  name as the text does
+  ([content reports](data-and-access.md#content-reports)).
 - **Notifications:** a mention notifies the friend with the `mention` kind;
   see [mention notifications](notifications.md#mentions).
 - **Older builds:** builds and the previous web release that ignore
@@ -1164,7 +1166,7 @@ rendered text.
   title mentions. Its account erasure would store a title's row again with
   neither target, which the `mention_skip_untargeted` trigger skips, so
   erasure still works and the name stays as plain text. A later migration
-  drops the trigger once every retained release includes migration 050.
+  drops the trigger once every retained release includes migration 052.
 
 `tests/app/mentions.test.ts` covers the suggestions, saving, reads, blocks,
 notifications, and the composer's rules, `tests/browser/mentions.spec.ts`

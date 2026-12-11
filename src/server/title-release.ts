@@ -6,17 +6,25 @@ import type { ReleaseDate, TitleRelease } from "../shared";
 export type StoredRelease =
   // A movie's US limited and wide theatrical dates, and its digital dates.
   | { theatrical: string[]; digital: string[] }
-  // A show's premiere, the US or worldwide network it premieres on, and its
-  // seasons' first air dates.
+  // A show's premiere, the US or worldwide network it premieres on, by name
+  // and TMDB ID, and its seasons' first air dates. Rows stored before the
+  // network's ID have none until their next details refresh.
   | {
       premiere: string | null;
       network: string | null;
+      network_id?: number | null;
       seasons: { number: number; date: string }[];
     };
 
 // A movie is in theaters from its latest US theatrical release through the
 // following 44 days.
 export const theatricalWindowDays = 45;
+
+// A show counts as coming to its premiere network's service
+// (docs/title-availability.md#upcoming-shows-count-on-their-networks-service--2026-12-07)
+// from when its premiere is announced through the premiere day and the 13
+// days after it, while TMDB may not list the service yet.
+export const comingWindowDays = 14;
 
 // The status changes at midnight in the latest mainland US time zone, so no
 // label says a title is out before its release day there. Tests replace
@@ -98,7 +106,8 @@ export function parseRelease(
           item.name.trim(),
       )
     : undefined;
-  if (!isRecord(network)) return { premiere: null, network: null, seasons: [] };
+  if (!isRecord(network))
+    return { premiere: null, network: null, network_id: null, seasons: [] };
   // A season's air date is its first episode's. The next episode stands in
   // for a season premiere TMDB has not dated yet.
   const seasons = new Map<number, string>();
@@ -120,6 +129,7 @@ export function parseRelease(
   return {
     premiere: calendarDate(raw.first_air_date) ?? seasons.get(1) ?? null,
     network: String(network.name).trim(),
+    network_id: positive(network.id) ? network.id : null,
     seasons: [...seasons]
       .map(([number, date]) => ({ number, date }))
       .sort((a, b) => a.number - b.number),
@@ -207,4 +217,32 @@ export function titleRelease(
     return { status: "ok", in_theaters: false, upcoming };
   }
   return { status: "unavailable", in_theaters: false, upcoming: [] };
+}
+
+// The TMDB ID of the network whose service a show counts on as coming on
+// `today`, or null: a show whose announced premiere is ahead, or at most 13
+// days past, on a network with a known ID. myServicesFilter
+// (title-viewing.ts) applies the same rule to stored rows, from
+// `comingSince`.
+export function comingNetwork(
+  kind: "movie" | "tv",
+  stored: StoredRelease | null | undefined,
+  today = releaseCalendar.today(),
+): number | null {
+  if (kind !== "tv" || !isRecord(stored) || !("seasons" in stored)) return null;
+  const premiere = calendarDate(stored.premiere);
+  return premiere &&
+    positive(stored.network_id) &&
+    premiere >= comingSince(today)
+    ? stored.network_id
+    : null;
+}
+
+// The earliest premiere that still counts as coming on `today`.
+export function comingSince(today: string) {
+  return new Date(
+    Date.parse(`${today}T00:00:00Z`) - (comingWindowDays - 1) * 86_400_000,
+  )
+    .toISOString()
+    .slice(0, 10);
 }

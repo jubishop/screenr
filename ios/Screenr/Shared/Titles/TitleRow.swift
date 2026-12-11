@@ -14,8 +14,11 @@ struct TitleRow<Extra: View>: View {
   let viewing: TitleViewing?
   let release: TitleRelease?
   let score: TMDBScore?
-  // The saved services that offer the title, which the server sent.
+  // The saved services that offer the title or that it is coming to, which
+  // the server sent.
   let matchingServiceIds: [String]
+  // The services an upcoming show is coming to, which the server sent.
+  let comingServices: [ComingService]
   // Whose saved services `matchingServiceIds` are.
   var savedBy = SavedServicesOwner.viewer
   // A note on the title's place in the list, such as Caught up on a Watching
@@ -47,6 +50,7 @@ struct TitleRow<Extra: View>: View {
           ViewingLinesView(
             viewing: viewing,
             matchingServiceIds: matchingServiceIds,
+            comingServices: comingServices,
             savedBy: savedBy
           )
         }
@@ -64,6 +68,7 @@ extension TitleRow where Extra == EmptyView {
     release: TitleRelease?,
     score: TMDBScore?,
     matchingServiceIds: [String],
+    comingServices: [ComingService],
     savedBy: SavedServicesOwner = .viewer,
     mark: String? = nil
   ) {
@@ -73,6 +78,7 @@ extension TitleRow where Extra == EmptyView {
       release: release,
       score: score,
       matchingServiceIds: matchingServiceIds,
+      comingServices: comingServices,
       savedBy: savedBy,
       mark: mark
     ) {

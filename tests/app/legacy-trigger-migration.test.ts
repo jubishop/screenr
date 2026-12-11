@@ -21,7 +21,7 @@ const legacyFunctions = `SELECT proname FROM pg_proc
 // and profiles read, 043 refuses a suspended member's new sessions, 045 ends a
 // friendship's activity notification settings with it, 047 ends Not
 // interested when the previous release turns on another status or Recommend,
-// 049 drops the mentions of a body that changes, and 050 skips a mention row
+// 049 drops the mentions of a body that changes, and 052 skips a mention row
 // the previous release's erasure writes back without a target.
 const change = (table: string) => ({ table, name: `${table}_screen_change` });
 const mentions = (table: string) => ({

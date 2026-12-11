@@ -1,5 +1,5 @@
 {
-  "description": "A TV show rated TV-MA with an edited spoiler review, season and episode labels, spoiler and removed replies, a progress entry, and an offer through a reseller.",
+  "description": "A TV show rated TV-MA with a Rotten Tomatoes page, an edited spoiler review, season and episode labels, spoiler and removed replies, a progress entry, and an offer through a reseller.",
   "viewer": "alice",
   "request": {
     "method": "GET",
@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"eLmlKt5XYd1g296mW6sQu22pk-b0Hlp_d61OYfhaEgo\"",
+    "etag": "W/\"kSxdDyb_YO2pXvvKBcuOZ1kEALTuINBPOdlvc9KXTGg\"",
     "body": {
       "kind": "title",
       "title": {
@@ -56,6 +56,7 @@
       },
       "tmdb_score": null,
       "content_rating": "TV-MA",
+      "rotten_tomatoes_id": "tv/harbor_lights",
       "watch": {
         "status": null,
         "finished_on": null

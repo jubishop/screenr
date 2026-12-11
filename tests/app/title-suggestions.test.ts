@@ -316,6 +316,7 @@ test("top 10 Recommends count 1.5× at #10 up to 1.95× at #1 in groups that mee
   for (const entry of result) {
     assert.deepEqual(Object.keys(entry).sort(), [
       "access",
+      "comingServices",
       "id",
       "kind",
       "matchingServiceIds",

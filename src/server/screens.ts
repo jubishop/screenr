@@ -9,11 +9,7 @@ import {
   linkTarget,
   type FeedWindow,
 } from "./feed";
-import {
-  getTitleAvailability,
-  getTitleTrailer,
-  getTitleWithRelease,
-} from "./catalog";
+import { getTitleAvailability, getTitlePage, getTitleTrailer } from "./catalog";
 import { listInvitations } from "./invitations";
 import { AppError, db, settleAll } from "./db";
 import { watchTogether } from "./watch-together";
@@ -22,7 +18,6 @@ import { titleSuggestions } from "./title-suggestions";
 import { friendsRecommend } from "./friends-recommend";
 import { savedServices, streamingServices } from "./streaming-services";
 import { withAccess, withViewingOptions } from "./title-viewing";
-import { serviceProviders } from "./watch-sources";
 import { activityEmail, unreadNotifications } from "./notifications";
 import { pushSettings } from "./push";
 import { appleConfigured } from "./apple";
@@ -154,8 +149,7 @@ async function loadContent(userId: string, route: MemberRoute) {
     // (docs/title-suggestions.md#implementation), and only listed titles
     // read or refresh viewing options.
     const serviceIds = await savedServices(userId);
-    const services =
-      route.services === "mine" ? serviceProviders(serviceIds) : null;
+    const services = route.services === "mine" ? serviceIds : null;
     const hideFinished = route.finished === "hidden";
     const [suggestions, { titles: recommendations, total, finished }] =
       await settleAll([
@@ -164,9 +158,9 @@ async function loadContent(userId: string, route: MemberRoute) {
       ]);
     const listed = new Map(
       (await withViewingOptions([...suggestions, ...recommendations])).map(
-        ({ id, viewing, release, tmdb_score }) => [
+        ({ id, viewing, release, tmdb_score, comingServices }) => [
           id,
-          { viewing, release, tmdb_score },
+          { viewing, release, tmdb_score, comingServices },
         ],
       ),
     );
@@ -241,9 +235,9 @@ async function loadContent(userId: string, route: MemberRoute) {
   if (route.kind === "title") {
     const { id } = route;
     // Catalog requests run together to fit the client's refresh deadline.
-    const stored = getTitleWithRelease(id);
+    const stored = getTitlePage(id);
     const [
-      { title, release, tmdb_score, content_rating },
+      { title, release, tmdb_score, content_rating, rotten_tomatoes_id },
       threads,
       trailer,
       availability,
@@ -273,6 +267,9 @@ async function loadContent(userId: string, route: MemberRoute) {
       // The US content rating, such as PG-13, at the end of the kind-and-year
       // line, or null.
       content_rating,
+      // The title's Rotten Tomatoes ID, such as m/fight_club, which the
+      // page links to beside the TMDB user score, or null.
+      rotten_tomatoes_id,
       watch,
       // The viewer's own top 10, for its control and full-list prompt.
       topTen: own,

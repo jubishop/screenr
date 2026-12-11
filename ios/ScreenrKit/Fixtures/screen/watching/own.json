@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"jSI1L89_1UrkcyCLu9RUAwqe9TuITZXfLl96_7dH3gs\"",
+    "etag": "W/\"hlw2l607aeHtXTV8q7r72rfEgmuud5HfDS4EI-kqa0w\"",
     "body": {
       "kind": "watching",
       "owner": {
@@ -42,6 +42,7 @@
             "upcoming": []
           },
           "tmdb_score": null,
+          "comingServices": [],
           "access": "unmatched",
           "matchingServiceIds": []
         }

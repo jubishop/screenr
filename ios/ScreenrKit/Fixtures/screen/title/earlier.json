@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"w0PRGPy-gPfCv5GQBpR9Em0aSSOkq2cnyAv4D8w2DcY\"",
+    "etag": "W/\"1WeWq-4KKhTNFJRUeLhj6Ofjp2byMUtUH3NBjYUh_7Q\"",
     "body": {
       "kind": "title",
       "title": {
@@ -51,6 +51,7 @@
       },
       "tmdb_score": null,
       "content_rating": "PG-13",
+      "rotten_tomatoes_id": "m/night_crossing",
       "watch": {
         "status": null,
         "finished_on": null

@@ -1285,10 +1285,16 @@ the other production secrets, so update their
 
 After deployment, check the public `/api/health` and `/login` responses,
 service status and restart counts, and logs. Verify the relevant changed
-behavior on the live site, using existing accounts where possible. Verify
-that the shared-host applications still respond and retain their running
-services. Inspect memory after these operations. Script success alone is not
-deployment acceptance.
+behavior in production: public pages and responses directly, and what a
+signed-in member sees through the [screen read](#signed-in-screens) below,
+while the rendered interface rests on CI's browser tests of the merged tree.
+An after-merge pass or merge handoff never asks the owner to sign in or
+relies on the owner's browser session, which would be
+[manual testing by the owner](development-workflow.md#no-manual-testing-by-the-owner),
+so a handoff item for a member-only page plans the screen read instead of
+opening the page. Verify that the shared-host applications still respond and
+retain their running services. Inspect memory after these operations. Script
+success alone is not deployment acceptance.
 
 For initial setup or relevant provider configuration changes, also verify
 real email-code delivery and sign-in, Google sign-in or explicit linking,
@@ -1302,6 +1308,25 @@ systemctl show screenr-db screenr-web screenr-worker -p NRestarts -p MemoryCurre
 journalctl -u screenr-web -u screenr-worker --since '30 minutes ago' --no-pager
 curl --fail https://screenr.club/api/health
 ```
+
+### Signed-in screens
+
+`scripts/read-screen.ts` prints the screen read's payload for each member
+path it is given, such as `/titles/movie/603`, as the web receives it: one
+JSON line per path, `{"path", "screen"}`, or `{"path", "status", "error"}`
+for a refused path, which also fails the run. Run it on the host:
+
+```sh
+sh /usr/local/lib/screenr-deploy/run-release-script.sh /opt/screenr/current scripts/read-screen.ts /titles/movie/603 /titles/tv/95396
+```
+
+It reads as the [demo circle](running-screenr.md#demo-circle-for-apple-review)'s
+reviewer through the screen loader, not HTTPS, so it signs in no one, needs
+no terms agreement, records no usage, and changes no member's data. A title
+read may refresh that title's stored catalog details, as any read does. The
+reviewer sees only the demo circle and catalog data, so the read shows
+shared data, such as a title's details, and each screen's shape, but never a
+real member's content.
 
 ### Failure logs
 
@@ -1322,7 +1347,9 @@ journalctl -u screenr-worker --since '1 day ago' --no-pager | grep '"event":"ema
 | `route failed` | web | `route`, Next's route pattern, such as `/api/photos/[user]/[version]`; `type` (`render`, `route`, `action`, or `proxy`); and `method`, for an error no handler caught |
 | `catalog token rejected` | web | `status` 401 or 403: TMDB rejected `TMDB_READ_TOKEN`, so every catalog lookup fails until it is replaced |
 | `catalog request failed` | web | `status` for another TMDB reply other than 404, or error fields for a timeout, network failure, or malformed JSON |
-| `catalog response invalid` | web | `lookup` (`details`, `search`, `seasons`, `episodes`, `find`, `videos`, or `providers`) and error fields, for a TMDB answer without the shape Screenr reads, such as after TMDB renames or retypes a field; or `lookup` `details` and `part` `release_dates`, without error fields, for movie details stored without the release dates Screenr couldn't read |
+| `catalog response invalid` | web | `lookup` (`details`, `search`, `seasons`, `episodes`, `find`, `videos`, or `providers`) and error fields, for a TMDB answer without the shape Screenr reads, such as after TMDB renames or retypes a field; or `lookup` `details` and `part`, without error fields, for details stored without a part Screenr couldn't read: a movie's `release_dates`, a show's `content_ratings`, or `external_ids` |
+| `wikidata request failed` | web | `status` for a Wikidata reply other than 404, or error fields for a timeout, network failure, or malformed JSON, when a title page looks up its [Rotten Tomatoes ID](title-catalog.md#rotten-tomatoes-link-implementation) |
+| `wikidata response invalid` | web | Error fields only, for a Wikidata answer without the statement list Screenr reads |
 | `catalog cache failed` | web | `cache` (`title`, `trailer`, or `availability`) for a failed read or write of that catalog cache |
 | `auth callback failed` | web | `callback`, the Better Auth callback, such as `sendVerificationOTP` or `user.create.before` |
 | `auth endpoint failed` | web | `endpoint`, Better Auth's route pattern, such as `/sign-in/email-otp` or `/callback/:id`, when known, for an unexpected error from Better Auth's handler, such as a database error in its adapter or rate limit or a schema mismatch, which Screenr answers with a bare 500 |
@@ -1374,8 +1401,11 @@ means TMDB answered without the fields Screenr reads, for one title or, after
 a TMDB contract change, for every lookup of that kind. Its stack frames locate
 the check that rejected the answer. A line with `part` instead names the piece
 of otherwise usable details that Screenr couldn't read: the details were
-stored, but the release status keeps its last dates and the details refetch
-after five minutes.
+stored, but for `release_dates` the release status keeps its last dates and
+the details refetch after five minutes, for `content_ratings` the title
+keeps its last rating, and for `external_ids` its last Wikidata item. The
+`wikidata` events print at most once per request, too. They leave the title
+page's Rotten Tomatoes link as it was, and the lookup waits five minutes.
 
 A Better Auth callback failure still gets Better Auth's own answer, such as
 success for a code request whose email was never queued. When the failure

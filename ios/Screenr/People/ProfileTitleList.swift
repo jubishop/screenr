@@ -48,6 +48,7 @@ struct ProfileTitleList<Controls: View>: View {
                 release: title.release,
                 score: title.tmdbScore,
                 matchingServiceIds: title.matchingServiceIds,
+                comingServices: title.comingServices,
                 mark: title.mark
               )
             }

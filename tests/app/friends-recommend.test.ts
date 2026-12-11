@@ -114,6 +114,7 @@ test("Friends recommend sorts by recommending friends, then the most recent reco
       viewing: show.viewing,
       release: show.release,
       tmdb_score: null,
+      comingServices: [],
       // No stored viewing options, so the viewer's access is unknown.
       access: "unknown",
       matchingServiceIds: [],

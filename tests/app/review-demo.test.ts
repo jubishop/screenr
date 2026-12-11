@@ -19,10 +19,11 @@ const { demoInvitationStatus, seedDemoCircle } =
   await import("../../src/server/demo-circle");
 const { createInvitation, completeSignup } =
   await import("../../src/server/invitations");
-const { profileFor } = await import("../../src/server/profiles");
+const { member: memberProfile, profileFor } =
+  await import("../../src/server/profiles");
 const { changeRelationship, people } =
   await import("../../src/server/relationships");
-const { loadScreen } = await import("../../src/server/screens");
+const { loadScreen, screenResponse } = await import("../../src/server/screens");
 const { titleSuggestions } = await import("../../src/server/title-suggestions");
 const { friendsRecommend } = await import("../../src/server/friends-recommend");
 const { updateTitleActivity } = await import("../../src/server/title-actions");
@@ -52,10 +53,11 @@ const catalog = createServer((request, response) => {
       id: Number(id),
       [kind === "movie" ? "title" : "name"]: `Catalog ${kind} ${id}`,
       // TMDB sends a movie without release dates, or a show without content
-      // ratings, an empty list.
+      // ratings, an empty list, and a title without a Wikidata item null.
       ...(kind === "movie"
         ? { release_dates: { results: [] } }
         : { content_ratings: { results: [] } }),
+      external_ids: { wikidata_id: null },
     }),
   );
 });
@@ -547,6 +549,72 @@ test("the review details script prints the sign-in code and demo invitation to a
     stderr:
       "REVIEW_SIGN_IN_CODE is not six digits, so the reviewer cannot sign in.\n",
   });
+});
+
+// A digest of each table but the catalog's, which any title read may refresh,
+// and the screen change mark, which a refresh advances.
+async function memberData() {
+  const { rows } = await db.query<{ name: string }>(
+    `SELECT table_name AS name FROM information_schema.tables
+    WHERE table_schema='public' AND table_type='BASE TABLE'
+    AND table_name<>ALL($1) ORDER BY 1`,
+    [["title", "title_availability", "title_trailer", "screen_change"]],
+  );
+  const digests: Record<string, string> = {};
+  for (const { name } of rows)
+    digests[name] = (
+      await db.query<{ digest: string }>(
+        `SELECT md5(coalesce(string_agg(t::text,',' ORDER BY t::text),'')) AS digest
+        FROM "${name}" t`,
+      )
+    ).rows[0].digest;
+  return digests;
+}
+
+test("the screen reader prints the reviewer's screens and changes no member's data", async () => {
+  const read = (...paths: string[]) =>
+    execute(
+      resolve(root, "node_modules/.bin/tsx"),
+      ["scripts/read-screen.ts", ...paths],
+      { cwd: root, timeout: hang },
+    );
+  await assert.rejects(read("/"), {
+    stderr:
+      "The demo circle has no reviewer. Seed it with scripts/seed-review.ts first.\n",
+  });
+  await seedDemoCircle();
+  const { id } = await reviewerAccount();
+  const before = await memberData();
+  // A refused path fails the run, and the paths after it are still read.
+  const { code, stdout } = await read(
+    "/titles/movie/129",
+    "/no-such-page",
+    "/",
+  ).then(
+    () => assert.fail("a refused path fails the run"),
+    (error: { code: number; stdout: string }) => error,
+  );
+  assert.equal(code, 1);
+  assert.deepEqual(await memberData(), before);
+  const user = await memberProfile(id, false);
+  assert.equal(user.username, "demo_reviewer");
+  const screen = async (path: string) => ({
+    path,
+    screen: JSON.parse(
+      JSON.stringify(screenResponse(await loadScreen(id, path), user)),
+    ),
+  });
+  assert.deepEqual(
+    stdout
+      .trimEnd()
+      .split("\n")
+      .map((line) => JSON.parse(line)),
+    [
+      await screen("/titles/movie/129"),
+      { path: "/no-such-page", status: 404, error: "Page not found." },
+      await screen("/"),
+    ],
+  );
 });
 
 test("seeding never replaces an account outside the demo circle", async () => {

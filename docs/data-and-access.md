@@ -989,6 +989,15 @@ report covers the display name and photo.
   page shows that copy even after the author edits or deletes the item. A
   report goes with either member's [account](#account-deletion), and with its
   item when erasure deletes the item.
+- **Mentioned members:** the copy's `mentions` holds where it shows each
+  member's name, a member hidden from the reporter included, whose saved
+  name it shows as plain text. Deleting a mentioned member's account takes
+  their name out of the copy, as it does from the text itself
+  (migration `051-report-mentions.sql`,
+  [issue #763](https://github.com/jubishop/screenr/issues/763)). Reports
+  filed before that release hold no places and got none: mentions reached
+  production at 22:48 PST on 2026-12-10, and production held no reports at
+  all 26 minutes later.
 - **Hidden from the reporter:** feeds read the reader's reports with their
   blocks, once per statement. They leave out an entry the reader reported,
   with the card it is in, and show a reported reply as unavailable, as they
@@ -1222,7 +1231,8 @@ then erases the person with `eraseAccounts`:
   other mentions, each title's with the time its
   [mentioned-in card](title-feed.md#mentioned-in-cards) shows. A text left
   with nothing else keeps a single space, or none for a review with a
-  rating.
+  rating. [Reports'](#content-reports) copies of such text lose the name the
+  same way, and a copy left with nothing else keeps no text.
 - **Connections:** friendships and requests, blocks in both directions, and
   their invitations go. So do the signup records of people who joined through
   those invitations; those members keep their accounts.
