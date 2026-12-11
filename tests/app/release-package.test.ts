@@ -40,6 +40,7 @@ const maintenanceScripts = [
   "scripts/report-usage.ts",
   "scripts/seed-review.ts",
   "scripts/review-details.ts",
+  "scripts/read-screen.ts",
   "scripts/delete-accounts.ts",
 ];
 
