@@ -491,7 +491,7 @@ no clone ("Invalid device"); sending through the testing set fixed it.
 On 2026-12-10, [#723](https://github.com/jubishop/screenr/issues/723) ran
 one `bin/check-ios` on three clones beside one PodHaven `bin/test-all` on the
 second Mac, twice, from 16:51 to 17:21 and 17:22 to 17:53 PST, as
-jubishop/home-infra#220 measured two lanes: fresh clones of both `main`s,
+jubishop/home-infra#220 measured two lanes: fresh checkouts of both `main`s,
 each in the desktop session under `nice -n 10`, under one hold of the host's
 scheduled-jobs lock.
 
