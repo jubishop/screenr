@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"paf29iY-R6GcAJDQ1JbEsXwM2daf6PtO1709uOobDTY\"",
+    "etag": "W/\"gQKrBHNcqTfwphfOczx4wgZD3V-yMD_2vAXEqPzaoEw\"",
     "body": {
       "kind": "want-to-watch",
       "owner": {
@@ -21,6 +21,7 @@
         "display_name": "Alice Park"
       },
       "viewerHasServices": true,
+      "countFreeServices": true,
       "hasWantToWatch": true,
       "titles": [
         {

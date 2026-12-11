@@ -22,7 +22,7 @@ struct ProfileTitleList<Controls: View>: View {
         Text(page.introduction(viewer: viewer))
         controls()
       }
-      MyServicesSection(filter: $filters.services) {
+      MyServicesSection(filter: $filters.services, countsFreeServices: page.countsFreeServices) {
         if let notice = page.unknownViewingNotice(filters) {
           Text(notice)
             .font(.footnote)

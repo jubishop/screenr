@@ -5,6 +5,8 @@ import Foundation
 public struct WatchTogetherSection: Hashable, Sendable, Identifiable {
   public let access: ViewingAccess
   public let titles: [SharedTitle]
+  // Whether the viewer's free services count, which the wording follows.
+  public let countsFreeServices: Bool
 
   public var id: ViewingAccess { access }
 
@@ -18,8 +20,14 @@ public struct WatchTogetherSection: Hashable, Sendable, Identifiable {
 
   public var description: String {
     switch access {
-    case .available: "On a service either of you has, or free. Newest shared matches first."
-    case .unmatched: "No listed options match your saved services or offer free viewing."
+    case .available:
+      countsFreeServices
+        ? "On a service either of you has, or free. Newest shared matches first."
+        : "On a service either of you has. Newest shared matches first."
+    case .unmatched:
+      countsFreeServices
+        ? "No listed options match your saved services or offer free viewing."
+        : "No listed options match your saved services."
     case .unknown: "We could not confirm viewing options for these shared picks."
     }
   }
@@ -34,9 +42,10 @@ public struct WatchTogetherEmpty: Hashable, Sendable {
 
 // Watch together, in the web's words and order.
 extension WatchTogetherScreen {
-  public static let introduction =
-    "Everything you both want to watch. Your services and free options first, then your "
-    + "other shared picks."
+  public var introduction: String {
+    "Everything you both want to watch. Your services\(countsFreeServices ? " and free options" : "") "
+      + "first, then your other shared picks."
+  }
   public static let servicesPrompt =
     "Save your streaming services to see what you can watch right now."
 
@@ -50,7 +59,13 @@ extension WatchTogetherScreen {
     return [ViewingAccess.available, .unmatched, .unknown]
       .compactMap { access in
         let matches = shown.filter { $0.access == access }
-        return matches.isEmpty ? nil : WatchTogetherSection(access: access, titles: matches)
+        return matches.isEmpty
+          ? nil
+          : WatchTogetherSection(
+            access: access,
+            titles: matches,
+            countsFreeServices: countsFreeServices
+          )
       }
   }
 

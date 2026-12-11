@@ -43,6 +43,36 @@ struct FindListsTests {
     #expect(names(model.friendsRecommend(cam)) == ["movie:102"])
   }
 
+  // With Count free services off, Cam's free title no longer counts, and
+  // each message names only his services.
+  @Test func myServicesWithoutFreeServicesNamesOnlyTheirServices() throws {
+    let cam = try FindData.page("screen/search/without-free")
+    let unmatched = try FindData.results().filter { $0.access == .unmatched }
+    let model = model()
+    model.serviceFilter = .myServices
+    #expect(!cam.countsFreeServices)
+    #expect(model.countsFreeServices)
+
+    #expect(
+      emptyMessage(model.suggestions(cam))
+        == "No suggestions on your services. Turn off My services to see all suggestions."
+    )
+    #expect(
+      emptyMessage(model.friendsRecommend(cam))
+        == "No recommendations on your services. Turn off My services to see all recommendations."
+    )
+    model.receive(cam.savedServices)
+    #expect(!model.countsFreeServices)
+    #expect(
+      model.resultsMessage(unmatched)
+        == "No matches on your services. Turn off My services to see all results."
+    )
+    #expect(ServiceFilter.note(countingFree: false) == "Includes your saved services.")
+    #expect(
+      ServiceFilter.note(countingFree: true) == "Includes your saved services and free options."
+    )
+  }
+
   // My services keeps the titles the server found the viewer can watch,
   // whatever their viewing options would suggest to the app.
   @Test func myServicesFollowsTheServersAccess() throws {

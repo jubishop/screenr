@@ -16,6 +16,16 @@ async function save(page: Page, serviceIds: string[]) {
     ).status(),
   ).toBe(200);
 }
+async function countFree(page: Page, countFreeServices: boolean) {
+  expect(
+    (
+      await page.request.post("/api/screenr/streaming-services", {
+        headers: { Origin: browserConfig.baseURL },
+        data: { countFreeServices },
+      })
+    ).status(),
+  ).toBe(200);
+}
 async function choose(page: Page, id: string, field: string) {
   expect(
     (
@@ -98,6 +108,71 @@ test("streaming preferences persist, cancel, survive a failed save, and clear on
   await page.reload();
   await expect(
     settings.getByText("No services selected.", { exact: true }),
+  ).toBeVisible();
+});
+
+test("Count free services saves on its own, and with it off My services counts only saved services, searching again on a change", async ({
+  page,
+  signIn,
+}) => {
+  await signIn(page, "streamingfree");
+  await save(page, ["service:netflix"]);
+  await page.goto("/account");
+  const settings = page.getByRole("region", {
+    name: "Your streaming services",
+  });
+  const setting = settings.getByRole("checkbox", {
+    name: "Count free services",
+  });
+  await expect(
+    settings.getByText("Choose the services you have.", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    settings.getByText(
+      "Free services usually show ads. Your saved services always count.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(setting).toBeChecked();
+  await setting.uncheck();
+  await expect(setting).not.toBeChecked();
+  await page.reload();
+  await expect(setting).not.toBeChecked();
+  await expect(settings.getByText("Netflix", { exact: true })).toBeVisible();
+  await noOverflow(page, "streaming-count-free");
+
+  await page.goto("/search");
+  await page.getByLabel("Movie or show title").fill("streaming choices");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  const results = page.getByRole("region", { name: "Search results" });
+  await expect(results.getByRole("heading")).toHaveCount(5);
+  await page.getByRole("button", { name: "My services", exact: true }).click();
+  // The note ends with an Edit services link.
+  await expect(page.getByText("Includes your saved services. ")).toBeVisible();
+  // Tubi's free Night Orchard no longer counts.
+  await expect(results.getByRole("heading")).toHaveText(["Night Crossing"]);
+  // A change from another tab searches again.
+  await countFree(page, true);
+  await expect(results.getByRole("heading")).toHaveText([
+    "Night Crossing",
+    "Night Orchard",
+  ]);
+  await expect(
+    page.getByText("Includes your saved services and free options. "),
+  ).toBeVisible();
+  await countFree(page, false);
+  await save(page, []);
+  await expect(
+    results.getByText(
+      "No matches on your services. Turn off My services to see all results.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  // A saved free service counts and is marked.
+  await save(page, ["service:tubi-tv"]);
+  await expect(results.getByRole("heading")).toHaveText(["Night Orchard"]);
+  await expect(
+    results.getByText("Free on Tubi TV ✓", { exact: true }),
   ).toBeVisible();
 });
 

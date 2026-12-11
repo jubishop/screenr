@@ -2,7 +2,7 @@ import { AppError, db, settleAll } from "./db";
 import { titleColumns } from "./catalog";
 import type { Person, ProgressStatus, Title } from "../shared";
 import type { ListMode } from "../member-routes";
-import { savedServices } from "./streaming-services";
+import { serviceSettings } from "./streaming-services";
 import { inTheaters, withAccess, withViewingOptions } from "./title-viewing";
 
 // A profile's title lists (docs/want-to-watch.md): every one of the owner's
@@ -10,9 +10,9 @@ import { inTheaters, withAccess, withViewingOptions } from "./title-viewing";
 // first by when each entered its status, then by name and ID. Each title
 // carries the viewer's access to it and the viewer's saved services that
 // carry it, which the page marks and its My services filter reads. The
-// viewer's services decide, even on a friend's page; the owner's are never
-// read. In theaters lists the owner's Want to watch movies in US theaters now
-// instead, whatever services anyone saved.
+// viewer's services and free services setting decide, even on a friend's
+// page; the owner's are never read. In theaters lists the owner's Want to
+// watch movies in US theaters now instead, whatever services anyone saved.
 
 // Both statuses mean the owner still follows the title.
 export type WatchingStatus = Extract<ProgressStatus, "watching" | "caught_up">;
@@ -53,14 +53,17 @@ const actionEntries = (itemType: "recommended" | "want_to_watch") =>
 
 // Adds each title's viewing options and the viewer's access to it.
 async function forViewer<T extends Title>(viewer: string, titles: T[]) {
-  const [serviceIds, viewing] = await settleAll([
-    savedServices(viewer),
+  const [services, viewing] = await settleAll([
+    serviceSettings(viewer),
     withViewingOptions(titles),
   ]);
   return {
     // Prompts the viewer to save services.
-    viewerHasServices: serviceIds.length > 0,
-    titles: withAccess(viewing, serviceIds),
+    viewerHasServices: services.serviceIds.length > 0,
+    // Whether the viewer's access counts free services, which the page's
+    // wording follows.
+    countFreeServices: services.countFreeServices,
+    titles: withAccess(viewing, services),
   };
 }
 
@@ -89,6 +92,7 @@ export async function wantToWatch(
   return {
     owner,
     viewerHasServices: listed.viewerHasServices,
+    countFreeServices: listed.countFreeServices,
     hasWantToWatch,
     titles: listed.titles,
   };
@@ -112,6 +116,7 @@ export async function watching(viewer: string, username: string) {
   return {
     owner,
     viewerHasServices: listed.viewerHasServices,
+    countFreeServices: listed.countFreeServices,
     hasWatching: titles.length > 0,
     titles: listed.titles,
   };
@@ -128,6 +133,7 @@ export async function recommends(viewer: string, username: string) {
   return {
     owner,
     viewerHasServices: listed.viewerHasServices,
+    countFreeServices: listed.countFreeServices,
     hasRecommends: titles.length > 0,
     titles: listed.titles,
   };

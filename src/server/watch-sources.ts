@@ -40,7 +40,8 @@ export const sectionCategories = {
 
 // The TMDB providers that count as the given saved services, each a
 // `service:<key>`, such as Netflix's own provider and its other listings.
-// A subscription from one of them puts a title on the viewer's services.
+// A subscription or free option from one of them puts a title on the
+// viewer's services.
 export function serviceProviders(serviceIds: string[]): number[] {
   return registry
     .filter((service) => serviceIds.includes(`service:${service.key}`))

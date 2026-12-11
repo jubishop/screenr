@@ -53,8 +53,8 @@ private struct FindScreen: View {
     .onChange(of: find.screenPath, initial: true) { _, path in
       screen.change(path: path)
     }
-    .onChange(of: page?.serviceIds, initial: true) { _, serviceIds in
-      find.receive(savedServices: serviceIds)
+    .onChange(of: page?.savedServices, initial: true) { _, services in
+      find.receive(services)
     }
     .alert(
       "Could not update Want to watch",

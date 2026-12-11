@@ -1,5 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import {
   useDatabase,
   db,
@@ -12,8 +14,14 @@ import {
 
 const { loadScreen } = await import("../../src/server/screens");
 const { changeRelationship } = await import("../../src/server/relationships");
-const { updateTitleActivity } = await import("../../src/server/title-actions");
+const { updateTitleActivity, updateWatchStatus } =
+  await import("../../src/server/title-actions");
+const { saveServices } = await import("../../src/server/streaming-services");
 const { POST, GET } = await import("../../src/app/api/screenr/[action]/route");
+const { WatchTogether } = await import("../../src/components/watch-together");
+const { Watching } = await import("../../src/components/profile-lists");
+const { StreamingServicesEditor } =
+  await import("../../src/components/streaming-services-editor");
 useDatabase();
 
 async function save(
@@ -90,6 +98,273 @@ test("members save grouped services through the authenticated API and reload or 
   );
   assert.equal((await save(cookie, [])).status, 200);
   assert.deepEqual((await account(alice)).serviceIds, []);
+});
+
+test("Count free services starts on and saves on its own, and each write changes only what it names", async () => {
+  const alice = await person("alice"),
+    ben = await person("ben");
+  const cookie = await cookieFor(alice);
+  assert.equal((await account(alice)).countFreeServices, true);
+  assert.equal(
+    (await save(cookie, ["service:netflix", "service:kanopy"])).status,
+    200,
+  );
+  const turnedOff = await save(cookie, undefined, {
+    countFreeServices: false,
+  });
+  assert.equal(turnedOff.status, 200);
+  assert.deepEqual(await turnedOff.json(), {
+    serviceIds: ["service:kanopy", "service:netflix"],
+    countFreeServices: false,
+  });
+  // Installed iPhone builds send only the services, which keep the setting.
+  assert.equal((await save(cookie, ["service:hulu"])).status, 200);
+  const saved = await account(alice);
+  assert.deepEqual(
+    [saved.serviceIds, saved.countFreeServices],
+    [["service:hulu"], false],
+  );
+  assert.equal((await account(ben)).countFreeServices, true);
+  for (const invalid of [
+    { countFreeServices: "no" },
+    { countFreeServices: null },
+    {},
+  ])
+    assert.equal((await save(cookie, undefined, invalid)).status, 400);
+  assert.equal(
+    (await save(cookie, ["service:unknown"], { countFreeServices: true }))
+      .status,
+    400,
+  );
+  const both = await save(cookie, ["service:netflix"], {
+    countFreeServices: true,
+  });
+  assert.deepEqual(await both.json(), {
+    serviceIds: ["service:netflix"],
+    countFreeServices: true,
+  });
+});
+
+// With Count free services off, a title counts only through a service the
+// viewer saved, by subscription or free, wherever access decides what they
+// can watch; with it on, any free option counts too. Saved services that
+// offer a title free are marked either way.
+test("Count free services decides whether free options from unsaved services count in Find a title and profile lists", async () => {
+  const alice = await person("alice"),
+    ben = await person("ben"),
+    cam = await person("cam"),
+    dan = await person("dan");
+  for (const other of [ben, cam, dan]) await friend(alice, other);
+  const netflix = await title(9321, { flatrate: [offer(8, "Netflix")] });
+  const tubi = await title(9322, { ads: [offer(73, "Tubi TV")] });
+  const kanopy = await title(9323, { free: [offer(191, "Kanopy")] }, "tv");
+  const hulu = await title(9324, { flatrate: [offer(15, "Hulu")] });
+  const all = [netflix, tubi, kanopy, hulu];
+  for (const id of all) {
+    await updateTitleActivity(ben, id, "want_to_watch", true);
+    await updateWatchStatus(cam, id, "watching");
+    await updateTitleActivity(dan, id, "recommended", true);
+  }
+  const cookie = await cookieFor(alice);
+  assert.equal(
+    (await save(cookie, ["service:netflix", "service:kanopy"])).status,
+    200,
+  );
+  type Listed = { id: string; access: string; matchingServiceIds: string[] };
+  const access = (titles: Listed[]) =>
+    Object.fromEntries(
+      titles.map((t) => [t.id, [t.access, t.matchingServiceIds]]),
+    );
+  const lists = async () => {
+    const find = await loadScreen(alice, "/search?services=mine");
+    const wanted = await loadScreen(alice, "/people/ben/want-to-watch");
+    const watching = await loadScreen(alice, "/people/cam/watching");
+    const recommends = await loadScreen(alice, "/people/dan/recommends");
+    if (
+      find.kind !== "search" ||
+      wanted.kind !== "want-to-watch" ||
+      "mode" in wanted ||
+      watching.kind !== "watching" ||
+      recommends.kind !== "recommends"
+    )
+      throw new Error("Expected each list");
+    return {
+      settings: [find, wanted, watching, recommends].map(
+        (screen) => screen.countFreeServices,
+      ),
+      // My services narrows Find a title's lists on the server.
+      suggestions: find.suggestions.map((t) => t.id).sort(),
+      recommendations: find.recommendations.map((t) => t.id).sort(),
+      pages: [wanted, watching, recommends].map((page) => access(page.titles)),
+    };
+  };
+  const marked = {
+    [netflix]: ["available", ["service:netflix"]],
+    [kanopy]: ["available", ["service:kanopy"]],
+    [hulu]: ["unmatched", []],
+  };
+
+  const on = await lists();
+  assert.deepEqual(on.settings, [true, true, true, true]);
+  assert.deepEqual(on.suggestions, [netflix, tubi, kanopy].sort());
+  assert.deepEqual(on.recommendations, [netflix, tubi, kanopy].sort());
+  for (const page of on.pages)
+    assert.deepEqual(page, { ...marked, [tubi]: ["available", []] });
+
+  assert.equal(
+    (await save(cookie, undefined, { countFreeServices: false })).status,
+    200,
+  );
+  const off = await lists();
+  assert.deepEqual(off.settings, [false, false, false, false]);
+  assert.deepEqual(off.suggestions, [netflix, kanopy].sort());
+  assert.deepEqual(off.recommendations, [netflix, kanopy].sort());
+  for (const page of off.pages)
+    assert.deepEqual(page, { ...marked, [tubi]: ["unmatched", []] });
+
+  // A free service the viewer saves counts again.
+  assert.equal(
+    (
+      await save(cookie, [
+        "service:netflix",
+        "service:kanopy",
+        "service:tubi-tv",
+      ])
+    ).status,
+    200,
+  );
+  const saved = await lists();
+  assert.deepEqual(saved.suggestions, [netflix, tubi, kanopy].sort());
+  for (const page of saved.pages)
+    assert.deepEqual(page, {
+      ...marked,
+      [tubi]: ["available", ["service:tubi-tv"]],
+    });
+});
+
+// In Watch together, either participant's saved services count, saved free
+// ones included, and each viewer's own setting decides whether other free
+// options count in their view.
+test("Watch together counts other free options by the viewer's own Count free services setting", async () => {
+  const alice = await person("alice"),
+    ben = await person("ben");
+  await friend(alice, ben);
+  const tubi = await title(9331, { ads: [offer(73, "Tubi TV")] });
+  const pluto = await title(9332, { free: [offer(300, "Pluto TV")] }, "tv");
+  const hulu = await title(9333, { flatrate: [offer(15, "Hulu")] });
+  for (const user of [alice, ben])
+    for (const id of [tubi, pluto, hulu])
+      await updateTitleActivity(user, id, "want_to_watch", true);
+  const aliceCookie = await cookieFor(alice),
+    benCookie = await cookieFor(ben);
+  assert.equal((await save(benCookie, ["service:tubi-tv"])).status, 200);
+  assert.equal(
+    (await save(aliceCookie, undefined, { countFreeServices: false })).status,
+    200,
+  );
+  const read = async (viewer: string, other: string) => {
+    const screen = await loadScreen(viewer, `/watch-together?with=${other}`);
+    if (screen.kind !== "watch-together" || "mode" in screen)
+      throw new Error("Expected Watch together");
+    return {
+      countFreeServices: screen.countFreeServices,
+      titles: Object.fromEntries(
+        screen.titles.map((t) => [t.id, [t.access, t.matchingServiceIds]]),
+      ),
+    };
+  };
+  assert.deepEqual(await read(alice, "ben"), {
+    countFreeServices: false,
+    titles: {
+      [tubi]: ["available", ["service:tubi-tv"]],
+      [pluto]: ["unmatched", []],
+      [hulu]: ["unmatched", []],
+    },
+  });
+  assert.deepEqual(await read(ben, "alice"), {
+    countFreeServices: true,
+    titles: {
+      [tubi]: ["available", ["service:tubi-tv"]],
+      [pluto]: ["available", []],
+      [hulu]: ["unmatched", []],
+    },
+  });
+  assert.equal((await save(benCookie, [])).status, 200);
+  assert.deepEqual((await read(alice, "ben")).titles[tubi], ["unmatched", []]);
+});
+
+// The web names free options only while they count: the services note and
+// switch, My services on profile lists, and Watch together.
+test("the web's wording names free options only while the viewer's setting counts them", async () => {
+  const alice = await person("alice"),
+    ben = await person("ben");
+  await friend(alice, ben);
+  const tubi = await title(9341, { ads: [offer(73, "Tubi TV")] });
+  for (const user of [alice, ben])
+    await updateTitleActivity(user, tubi, "want_to_watch", true);
+  const pluto = await title(9342, { free: [offer(300, "Pluto TV")] }, "tv");
+  await updateWatchStatus(ben, pluto, "watching");
+  const user = {
+    user_id: alice,
+    username: "alice",
+    display_name: "alice",
+    photo: null,
+  };
+  const text = (element: ReturnType<typeof createElement>) =>
+    renderToStaticMarkup(element)
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ");
+  const pages = async () => {
+    const together = await loadScreen(alice, "/watch-together?with=ben");
+    const watching = await loadScreen(alice, "/people/ben/watching");
+    const settings = await account(alice);
+    if (
+      together.kind !== "watch-together" ||
+      "mode" in together ||
+      watching.kind !== "watching"
+    )
+      throw new Error("Expected Watch together and Watching");
+    return [
+      text(
+        createElement(WatchTogether, {
+          data: together,
+          route: { kind: "watch-together", with: ["ben"] },
+        }),
+      ),
+      text(createElement(Watching, { data: watching, user })),
+      text(
+        createElement(StreamingServicesEditor, {
+          services: settings.services,
+          serviceIds: settings.serviceIds,
+          countFreeServices: settings.countFreeServices,
+          save: async () => {},
+        }),
+      ),
+    ].join("\n");
+  };
+
+  const on = await pages();
+  for (const words of [
+    "Your services and free options first, then your other shared picks.",
+    "On a service either of you has, or free. Newest shared matches first.",
+    "Includes your saved services and free options.",
+    "Choose the services you have. ",
+    "Count free services",
+    "Free services usually show ads. Your saved services always count.",
+  ])
+    assert.ok(on.includes(words), words);
+  assert.equal(on.includes("Free options are always included"), false);
+
+  await saveServices(alice, { countFreeServices: false });
+  const off = await pages();
+  for (const words of [
+    "Everything you both want to watch. Your services first, then your other shared picks.",
+    "No listed options match your saved services. ",
+    "Includes your saved services. ",
+  ])
+    assert.ok(off.includes(words), words);
+  for (const words of ["or free", "free options", "offer free viewing"])
+    assert.equal(off.includes(words), false, words);
 });
 
 test("Watch together identifies free shared titles without saved subscriptions", async () => {

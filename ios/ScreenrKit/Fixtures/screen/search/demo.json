@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"9q4qa6yFFZqrsM0Mrz-QSXJ85BzqgY-f6T--MSQUWPs\"",
+    "etag": "W/\"MtAxJr_KmIMweaRoGd_cVLTiJQG8r1UHshOZtEj6zO4\"",
     "body": {
       "kind": "search",
       "suggestions": [
@@ -338,6 +338,7 @@
         }
       ],
       "serviceIds": [],
+      "countFreeServices": true,
       "recommendationCount": 4,
       "unreadNotifications": 1,
       "user": {

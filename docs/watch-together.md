@@ -197,8 +197,14 @@ during background refreshes, including a failed one that hides the list until
 the next read, as on the iPhone; opening or reloading the page starts with
 All. Empty states distinguish no shared choices from no matches for the
 selected title type. **Ready to watch** contains titles with a matching saved
-service or a free option. **Not on your services** keeps other known shared
-choices below. **Availability unknown** keeps failed lookups separate. Each
+service, by subscription or free, or any free option. **Not on your services**
+keeps other known shared choices below. Either participant's saved services
+count, but only the viewer's own
+[Count free services](title-availability.md#viewing-access) setting decides
+whether other free options do, as on their Want to watch pages; the payload's
+`countFreeServices` carries it. With it off, the page says "Your services
+first" and "On a service either of you has.", and drops "or offer free
+viewing" from Not on your services. **Availability unknown** keeps failed lookups separate. Each
 section preserves newest-shared-first ordering. Service notes use broad
 identities without plan or reseller labels. The server reports only whether
 the viewer has saved services. Without any, the page shows the prompt above

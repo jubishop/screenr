@@ -120,6 +120,7 @@ export function FriendsRecommend({
   setShowFinished,
   included,
   myServices,
+  place,
   activity,
   busy,
 }: {
@@ -131,6 +132,8 @@ export function FriendsRecommend({
   setShowFinished: (showFinished: boolean) => void;
   included: (title: AccessTitle) => boolean;
   myServices: boolean;
+  // Where My services keeps titles, as in " on your services or free".
+  place: string;
   activity: Activity;
   busy: boolean;
 }) {
@@ -150,7 +153,7 @@ export function FriendsRecommend({
     );
   const noun = `${{ all: "", movie: "movie ", tv: "TV " }[kind]}recommendation`;
   const what = `${noun}s`;
-  const where = myServices ? " on your services or free" : "";
+  const where = myServices ? place : "";
   return (
     <>
       <div className="recommend-filters">

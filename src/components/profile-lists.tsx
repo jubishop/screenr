@@ -13,6 +13,7 @@ import {
 } from "./title-kind-filter";
 import {
   MyServicesFilter,
+  myServicesPlace,
   ServicesPrompt,
   UnknownViewingNote,
   ViewingAttribution,
@@ -85,6 +86,7 @@ export function WantToWatch({
           titles={data.titles}
           hasTitles={data.hasWantToWatch}
           viewerHasServices={data.viewerHasServices}
+          countFreeServices={data.countFreeServices}
           none={{
             heading: "No Want to watch titles yet.",
             message: own
@@ -123,6 +125,7 @@ export function Watching({
         titles={data.titles}
         hasTitles={data.hasWatching}
         viewerHasServices={data.viewerHasServices}
+        countFreeServices={data.countFreeServices}
         none={{
           heading: "No Watching titles yet.",
           message: own
@@ -159,6 +162,7 @@ export function Recommends({
         titles={data.titles}
         hasTitles={data.hasRecommends}
         viewerHasServices={data.viewerHasServices}
+        countFreeServices={data.countFreeServices}
         none={{
           heading: "No recommended titles yet.",
           message: own
@@ -211,15 +215,16 @@ function ListHeading({
 }
 
 // Every title in one list, in the server's order, narrowed by the filters.
-// My services keeps the titles the viewer can watch on their services or
-// free, as Find a title's filter does, and a note counts those it hides
-// because their viewing options are unknown. `none` says the owner has no
-// titles in the list.
+// My services keeps the titles the viewer can watch on their services, or
+// free while their setting counts free services, as Find a title's filter
+// does, and a note counts those it hides because their viewing options are
+// unknown. `none` says the owner has no titles in the list.
 function TitleList({
   label,
   titles,
   hasTitles,
   viewerHasServices,
+  countFreeServices,
   none,
   filters: { kind, setKind, myServices, setMyServices },
 }: {
@@ -227,6 +232,7 @@ function TitleList({
   titles: (AccessTitle & { status?: WatchingStatus })[];
   hasTitles: boolean;
   viewerHasServices: boolean;
+  countFreeServices: boolean;
   none: { heading: string; message: string; findTitle: boolean };
   filters: ListFilters;
 }) {
@@ -236,7 +242,7 @@ function TitleList({
     : ofType;
   const unknown = ofType.filter((title) => title.access === "unknown").length;
   const kindName = { all: "titles", movie: "movies", tv: "TV shows" }[kind];
-  const where = myServices ? " on your services or free" : "";
+  const where = myServices ? myServicesPlace(countFreeServices) : "";
   const empty = !hasTitles
     ? none
     : !ofType.length
@@ -252,7 +258,11 @@ function TitleList({
         : null;
   return (
     <>
-      <MyServicesFilter on={myServices} onChange={setMyServices} />
+      <MyServicesFilter
+        on={myServices}
+        onChange={setMyServices}
+        countFreeServices={countFreeServices}
+      />
       <TitleKindButtons value={kind} onChange={setKind} />
       <p className="small muted watch-together-count">
         {shown.length} {shown.length === 1 ? "title" : "titles"}

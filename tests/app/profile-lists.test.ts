@@ -141,8 +141,8 @@ test("a friend's Want to watch page lists every title newest first with the view
   const printed = captureFailures(t);
   const { alice, ben } = await setup();
   await friend(alice, ben);
-  await saveServices(alice, ["service:netflix"]);
-  await saveServices(ben, ["service:amc-plus", "service:hulu"]);
+  await saveServices(alice, { serviceIds: ["service:netflix"] });
+  await saveServices(ben, { serviceIds: ["service:amc-plus", "service:hulu"] });
   const free = await title("tv:2", "Free Show", { ads: [tubi] });
   const subscription = await title("movie:8", "Netflix Movie", {
     flatrate: [netflix],
@@ -200,13 +200,13 @@ test("a friend's Want to watch page lists every title newest first with the view
   // owner saved and no title lists, appears nowhere, and the response is the
   // same whatever the owner saves.
   assert.equal(JSON.stringify(screen).includes("service:hulu"), false);
-  await saveServices(ben, ["service:netflix"]);
+  await saveServices(ben, { serviceIds: ["service:netflix"] });
   assert.deepEqual(await page(alice, "ben"), screen);
-  await saveServices(ben, []);
+  await saveServices(ben, { serviceIds: [] });
   assert.deepEqual(await page(alice, "ben"), screen);
 
   // On their own page, the owner's services decide.
-  await saveServices(ben, ["service:amc-plus"]);
+  await saveServices(ben, { serviceIds: ["service:amc-plus"] });
   const own = await page(ben, "ben");
   assert.equal(own.owner.username, "ben");
   assert.deepEqual(listed(own), [
@@ -223,7 +223,7 @@ test("a friend's Want to watch page lists every title newest first with the view
   );
 
   // Without saved services, only free options count, and the page says so.
-  await saveServices(alice, []);
+  await saveServices(alice, { serviceIds: [] });
   const unsaved = await page(alice, "ben");
   assert.equal(unsaved.viewerHasServices, false);
   assert.deepEqual(listed(unsaved), [
@@ -293,7 +293,7 @@ test("a Watching page lists Watching titles and Caught up shows together, newest
   const printed = captureFailures(t);
   const { alice, ben } = await setup();
   await friend(alice, ben);
-  await saveServices(alice, ["service:netflix"]);
+  await saveServices(alice, { serviceIds: ["service:netflix"] });
   const caughtUp = await title("tv:41", "Caught Up Show", { ads: [tubi] });
   const watched = await title("movie:42", "Watching Movie", {
     flatrate: [netflix],

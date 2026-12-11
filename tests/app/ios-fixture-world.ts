@@ -572,8 +572,10 @@ export async function buildWorld() {
     u.alice,
     "https://lh3.googleusercontent.com/a/fixture-alice=s96-c",
   ]);
-  await saveServices(u.alice, ["service:netflix", "service:hulu"]);
-  await saveServices(u.ben, ["service:hulu"]);
+  await saveServices(u.alice, {
+    serviceIds: ["service:netflix", "service:hulu"],
+  });
+  await saveServices(u.ben, { serviceIds: ["service:hulu"] });
 
   for (const [a, b] of [
     [u.alice, u.ben],

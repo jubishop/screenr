@@ -87,12 +87,25 @@ public struct FeedScreen: Codable, Hashable, Sendable {
   public let older: Bool?
 }
 
+// A screen whose titles' access follows the viewer's Count free services
+// setting, which its wording follows too: whether free and ad-supported
+// options from services they haven't saved count. Nil from a server without
+// the setting, which counts them.
+public protocol FreeServicesSetting {
+  var countFreeServices: Bool? { get }
+}
+
+extension FreeServicesSetting {
+  public var countsFreeServices: Bool { countFreeServices ?? true }
+}
+
 // Find a title, at `/search`: both of its tabs.
-public struct SearchScreen: Decodable, Hashable, Sendable {
+public struct SearchScreen: Decodable, Hashable, Sendable, FreeServicesSetting {
   public let suggestions: [TitleSuggestion]
   public let recommendations: [FriendsRecommendation]
   // The viewer's saved streaming services.
   public let serviceIds: [String]
+  public let countFreeServices: Bool?
   // How many Friends recommend titles pass the read's filters, including
   // those past the list's cap, or nil from a server without the count.
   public let recommendationCount: Int?
@@ -100,6 +113,11 @@ public struct SearchScreen: Decodable, Hashable, Sendable {
   // left out because the viewer finished them, or nil for a read that keeps
   // them.
   public let finishedRecommendations: Int?
+
+  // What decided each title's access, which a search's results follow too.
+  public var savedServices: SavedServices {
+    SavedServices(serviceIds: serviceIds, countFreeServices: countFreeServices)
+  }
 }
 
 // Friends, at `/people`.
@@ -115,7 +133,7 @@ public struct InvitesScreen: Codable, Hashable, Sendable {
 }
 
 // Account settings, at `/account`.
-public struct AccountScreen: Codable, Hashable, Sendable {
+public struct AccountScreen: Codable, Hashable, Sendable, FreeServicesSetting {
   // The address that receives sign-in codes, such as the one that confirms
   // account deletion.
   public let email: String?
@@ -124,6 +142,7 @@ public struct AccountScreen: Codable, Hashable, Sendable {
   // Every service a member can save, and the viewer's saved ones.
   public let services: [StreamingService]
   public let serviceIds: [String]
+  public let countFreeServices: Bool?
   public let googleEnabled: Bool
   public let googleConnected: Bool
   // Sign in with Apple, which only the app offers. Nil from a server that
@@ -133,9 +152,11 @@ public struct AccountScreen: Codable, Hashable, Sendable {
 }
 
 // Watch together, at `/watch-together?with=<username>`.
-public struct WatchTogetherScreen: Decodable, Hashable, Sendable {
+public struct WatchTogetherScreen: Decodable, Hashable, Sendable, FreeServicesSetting {
   public let participants: [Person]
   public let viewerHasServices: Bool
+  // The viewer's own setting, whichever person's services count.
+  public let countFreeServices: Bool?
   public let titles: [SharedTitle]
 }
 
@@ -152,9 +173,10 @@ public struct WatchTogetherInTheatersScreen: Decodable, Hashable, Sendable {
 // of the owner's current Want to watch titles, newest first, with the
 // viewer's access to each. The viewer's own saved services decide, and the
 // owner's are never sent.
-public struct WantToWatchScreen: Decodable, Hashable, Sendable {
+public struct WantToWatchScreen: Decodable, Hashable, Sendable, FreeServicesSetting {
   public let owner: Person
   public let viewerHasServices: Bool
+  public let countFreeServices: Bool?
   // Whether the owner has any current Want to watch titles, so an empty page
   // can say which is the case.
   public let hasWantToWatch: Bool
@@ -177,9 +199,10 @@ public struct WantToWatchInTheatersScreen: Decodable, Hashable, Sendable {
 // current Watching titles and Caught up shows together, newest first, each
 // with its status, and the viewer's access to each, as on the Want to watch
 // page.
-public struct WatchingScreen: Decodable, Hashable, Sendable {
+public struct WatchingScreen: Decodable, Hashable, Sendable, FreeServicesSetting {
   public let owner: Person
   public let viewerHasServices: Bool
+  public let countFreeServices: Bool?
   // Whether the owner has any current Watching titles or Caught up shows.
   public let hasWatching: Bool
   public let titles: [ProfileListTitle]
@@ -188,9 +211,10 @@ public struct WatchingScreen: Decodable, Hashable, Sendable {
 // A profile's Recommends page, at `/people/<username>/recommends`: the
 // owner's current Recommends, newest first by when each was recommended,
 // with the viewer's access to each, as on the Want to watch page.
-public struct RecommendsScreen: Decodable, Hashable, Sendable {
+public struct RecommendsScreen: Decodable, Hashable, Sendable, FreeServicesSetting {
   public let owner: Person
   public let viewerHasServices: Bool
+  public let countFreeServices: Bool?
   // Whether the owner recommends any title.
   public let hasRecommends: Bool
   public let titles: [ProfileListTitle]

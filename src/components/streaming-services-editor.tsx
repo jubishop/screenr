@@ -1,16 +1,22 @@
 "use client";
 import { useRef, useState } from "react";
+import type { ActionInput } from "../server/actions";
 import { useInteractive } from "./client";
 import { ActionButton } from "./action-button";
 
+// The member's streaming services, saved together from the editor, and the
+// Count free services switch, which saves on its own when flipped
+// (docs/title-availability.md#viewing-access).
 export function StreamingServicesEditor({
   services,
   serviceIds,
+  countFreeServices,
   save,
 }: {
   services: { id: string; name: string }[];
   serviceIds: string[] | null;
-  save: (ids: string[]) => Promise<void>;
+  countFreeServices: boolean | null;
+  save: (change: ActionInput<"streaming-services">) => Promise<void>;
 }) {
   const interactive = useInteractive();
   const [draft, setDraft] = useState<string[] | null>(null);
@@ -34,10 +40,7 @@ export function StreamingServicesEditor({
       aria-labelledby="streaming-heading"
     >
       <h2 id="streaming-heading">Your streaming services</h2>
-      <p>
-        Choose the services you have. Free options are always included when
-        finding something to watch.
-      </p>
+      <p>Choose the services you have.</p>
       {draft ? (
         <form
           onSubmit={async (event) => {
@@ -46,7 +49,7 @@ export function StreamingServicesEditor({
             setBusy(true);
             setError("");
             try {
-              await save(draft);
+              await save({ serviceIds: draft });
               close();
               setSaved(true);
             } catch (failure) {
@@ -143,6 +146,56 @@ export function StreamingServicesEditor({
         </>
       )}
       <p className="small">{saved ? "Services saved." : ""}</p>
+      <CountFreeServices enabled={countFreeServices} save={save} />
     </section>
+  );
+}
+
+// Whether free and ad-supported options from any service count toward what
+// the member can watch. While a change saves, the switch shows it and
+// ignores further changes, as Activity emails' does.
+function CountFreeServices({
+  enabled,
+  save,
+}: {
+  enabled: boolean | null;
+  save: (change: ActionInput<"streaming-services">) => Promise<void>;
+}) {
+  const interactive = useInteractive();
+  const [saving, setSaving] = useState<boolean | null>(null);
+  const busy = saving !== null;
+  const [error, setError] = useState("");
+  return (
+    <>
+      <label className="checkbox">
+        <input
+          type="checkbox"
+          checked={saving ?? enabled ?? true}
+          disabled={!interactive || enabled === null}
+          aria-disabled={busy}
+          onClick={(event) => {
+            if (busy) event.preventDefault();
+          }}
+          onChange={async (event) => {
+            if (busy) return;
+            const selected = event.target.checked;
+            setSaving(selected);
+            setError("");
+            try {
+              await save({ countFreeServices: selected });
+            } catch (failure) {
+              setError((failure as Error).message);
+            } finally {
+              setSaving(null);
+            }
+          }}
+        />
+        Count free services
+      </label>
+      <p className="small muted">
+        Free services usually show ads. Your saved services always count.
+      </p>
+      {error && <p className="error">{error}</p>}
+    </>
   );
 }

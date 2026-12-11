@@ -18,7 +18,8 @@
       "serviceIds": [
         "service:hbo-max",
         "service:netflix"
-      ]
+      ],
+      "countFreeServices": true
     }
   }
 }
