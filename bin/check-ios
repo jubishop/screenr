@@ -60,9 +60,12 @@ tests run under that slot, so no step waits for one within its time limit
 (bin/_build_slot.py).
 
 A failing test reports at once, without collecting a sysdiagnose. When every
-failed test failed only because its test runner ended from SIGTERM or SIGKILL,
-which come from outside the test, as when its Simulator shuts down, the check
-runs those tests once more on the same Simulator, and its pass then says so.
+failure came from outside the tests, the check runs the affected tests once
+more, and its pass then says so: each test whose runner ended from SIGTERM or
+SIGKILL, as when its Simulator shuts down, and each whole test bundle whose
+test host app or UI test runner a Simulator didn't install or launch. Stopped
+tests alone run one at a time on the same Simulator; with whole bundles, they
+run on as many clones as before.
 Each step runs in its own process group under a supervisor (bin/_ios_step.py),
 which stops that group and every other process the step started, even one in a
 group of its own, when the step outlasts its time limit, such as --test-timeout
@@ -104,6 +107,7 @@ import subprocess
 import sys
 import threading
 import time
+import typing
 import urllib.parse
 
 sys.dont_write_bytecode = True
@@ -145,8 +149,17 @@ QUIET_MINUTES = float(os.environ.get("SCREENR_CHECK_IOS_QUIET_TIMEOUT", 10))
 # launchd stopped each Simulator's processes with SIGTERM. xcodebuild then
 # booted the Simulator again and ran the remaining tests, which passed. A
 # test's own crash ends with a signal such as SIGABRT or SIGSEGV. So such tests
-# run once more (stopped_tests()).
+# run once more (outside_failures()).
 STOPPED_RUNNER = re.compile(r"Test crashed with signal (term|kill)\.")
+# How xcresulttool's failure text begins for a test bundle whose test host app
+# or UI test runner a Simulator didn't install or launch. Its summary lists the
+# bundle as one failed test without a URL, with its target's name, and the
+# result bundle counts the failure as a build error, beside the error under it,
+# which the failure quotes. Twice on 2026-12-10, a check's first clone failed
+# to launch both apps seconds after it booted, though its install log shows
+# each installed and registered first, while the tests that need no app passed
+# on it (#769). So such bundles run once more too.
+UNLAUNCHED_RUNNER = re.compile(r"Failed to install or launch the test runner\b")
 BOOT_TIMEOUT_MINUTES = 10
 # The ScreenrKit tests and the Release build each took about 40 seconds from an
 # empty build directory on the user's Mac on 2026-11-05, at a load average near
@@ -240,6 +253,22 @@ held_build_slot = None
 
 class CheckFailure(Exception):
     pass
+
+
+class Rerun(typing.NamedTuple):
+    """What a test run's failures from outside its tests call for running again (outside_failures()).
+
+    tests and bundles hold -only-testing names; failures is how many failed tests the summary counts for them, and
+    unlaunched holds the bundles' failure texts, as the summary gives them.
+    """
+
+    tests: tuple = ()
+    bundles: tuple = ()
+    failures: int = 0
+    unlaunched: tuple = ()
+
+
+NO_RERUN = Rerun()
 
 
 class StepFailed(CheckFailure):
@@ -379,18 +408,25 @@ def test_summary(bundle):
     return json.loads(capture("xcrun", "xcresulttool", "get", "test-results", "summary", "--path", str(bundle)))
 
 
-def check_results(label, bundle, tests, rerun=()):
+def check_results(label, bundle, tests, rerun=NO_RERUN):
     """Require a clean build, and for test runs, at least one test with none failed or skipped.
 
-    The tests in rerun, which stopped_tests() found in this bundle and the check runs again, don't count as failed.
+    The failures that rerun covers, which outside_failures() found in this bundle and the check runs again, don't
+    count, nor do the build errors of its unlaunched bundles: each one's failure, and any error its failure quotes.
     """
     build = json.loads(capture("xcrun", "xcresulttool", "get", "build-results", "--path", str(bundle)))
     counts = {key: build.get(key) for key in ("errorCount", "warningCount", "analyzerWarningCount")}
+    errors = [error.get("message") or "" for error in build.get("errors") or []]
+    # An error is an unlaunched bundle's when it holds the bundle's failure text, or that text holds it. Errors
+    # don't count only when the result bundle lists every one and each is such an error.
+    if rerun.unlaunched and counts["errorCount"] == len(errors) and all(
+            message and any(message in text or text in message for text in rerun.unlaunched) for message in errors):
+        counts["errorCount"] = 0
     problems = [f"{key} is {value}" for key, value in counts.items() if value != 0]
     if tests:
         summary = test_summary(bundle)
-        if (summary.get("result") != ("Failed" if rerun else "Passed")
-                or summary.get("failedTests") != len(rerun)):
+        if (summary.get("result") != ("Failed" if rerun.failures else "Passed")
+                or summary.get("failedTests") != rerun.failures):
             problems.append(f"the result is {summary.get('result')} with "
                             f"{summary.get('failedTests')} failed test(s)")
         if summary.get("skippedTests") != 0:
@@ -401,28 +437,42 @@ def check_results(label, bundle, tests, rerun=()):
         raise CheckFailure(f"{label}: " + "; ".join(problems) + f"; see {bundle}")
 
 
-def stopped_tests(bundle):
-    """Return the failed tests' -only-testing names when each failed only because its test runner was stopped.
+def outside_failures(bundle):
+    """Return the Rerun that a test run's failures call for when every one came from outside the tests.
 
-    Return none when any failure is another, the summary's count of failed tests
-    differs from the tests it names, or it can't be read. A test's name comes
-    from its URL, such as
+    Each is a test whose only failure is that its test runner was stopped, or
+    a test bundle whose test runner a Simulator didn't install or launch,
+    which runs again whole, with any stopped test in it. Return NO_RERUN
+    when any failure is another, the summary's count of failed tests
+    differs from the failures it lists, or it can't be read. A test's name
+    comes from its URL, such as
     test://com.apple.xcode/Screenr/ScreenrUITests/ReportTests/testReports, which
     xcodebuild's -only-testing takes after the project: without an XCTest
-    method's parentheses, and with a Swift Testing function's.
+    method's parentheses, and with a Swift Testing function's. An unlaunched
+    bundle's failure has no URL, so its name is its target's.
     """
     try:
         summary = test_summary(bundle)
     except (CheckFailure, ValueError, subprocess.CalledProcessError):
-        return ()
-    failures = {}
+        return NO_RERUN
+    stopped, unlaunched = {}, {}
     for failure in summary.get("testFailures") or []:
-        failures.setdefault(failure.get("testIdentifierURL"), []).append(failure.get("failureText"))
-    if (not failures or None in failures or summary.get("failedTests") != len(failures)
-            or not all(STOPPED_RUNNER.fullmatch(text or "") for texts in failures.values() for text in texts)):
-        return ()
-    return tuple("/".join(urllib.parse.unquote(part) for part in urllib.parse.urlsplit(url).path.split("/")[2:])
-                 for url in failures)
+        url, text = failure.get("testIdentifierURL"), failure.get("failureText") or ""
+        if url is not None:
+            stopped.setdefault(url, []).append(text)
+        elif failure.get("targetName") and UNLAUNCHED_RUNNER.match(text):
+            unlaunched.setdefault(failure["targetName"], []).append(text)
+        else:
+            return NO_RERUN
+    count = len(stopped) + sum(len(texts) for texts in unlaunched.values())
+    if (not count or summary.get("failedTests") != count
+            or not all(STOPPED_RUNNER.fullmatch(text) for texts in stopped.values() for text in texts)):
+        return NO_RERUN
+    names = ("/".join(urllib.parse.unquote(part) for part in urllib.parse.urlsplit(url).path.split("/")[2:])
+             for url in stopped)
+    return Rerun(tests=tuple(name for name in names if name.split("/")[0] not in unlaunched),
+                 bundles=tuple(unlaunched), failures=count,
+                 unlaunched=tuple(text for texts in unlaunched.values() for text in texts))
 
 
 class PushRelay:
@@ -963,28 +1013,28 @@ def check_here(args):
         if not args.ipad:
             environment["TEST_RUNNER_SCREENR_SCREENSHOTS"] = str(SCREENSHOTS)
         only_ui = ("-only-testing:ScreenrUITests",) if args.ipad else ()
-        rerun = ()
+        rerun = NO_RERUN
         with PushRelay(udid):
             try:
                 minutes, quiet = run("Simulator tests",
                                      test_run(parallel, *only_ui, "-resultBundlePath", str(tests), "test"),
                                      args.test_timeout, environment, QUIET_MINUTES)
             except StepFailed as failure:
-                if failure.warnings or not (rerun := stopped_tests(tests)):
+                if failure.warnings or not (rerun := outside_failures(tests)).failures:
                     raise
                 minutes, quiet = failure.minutes, failure.quiet
             check_results("Simulator tests", tests, tests=True, rerun=rerun)
-            if rerun:
-                # Once only, one at a time on the check's Simulator, which xcodebuild boots again if it was shut
-                # down, as for clones.
-                print(f"Simulator tests: {len(rerun)} test(s) failed only because something outside them stopped "
-                      "their test runner, with SIGTERM or SIGKILL, as quitting Device Hub, Xcode's Simulator app, "
-                      "does by shutting down every booted Simulator. Running them once more:\n  "
-                      + "\n  ".join(rerun), flush=True)
+            if rerun.failures:
+                names = (*rerun.bundles, *rerun.tests)
+                print("Simulator tests: " + ", and ".join(reason for reason, _ in rerun_reasons(rerun))
+                      + ". Running them once more:\n  " + "\n  ".join(names), flush=True)
+                # Once only. Stopped tests alone run one at a time on the check's Simulator, which xcodebuild
+                # boots again if it was shut down, as for clones. With whole bundles, the UI tests' about 50 minutes
+                # one at a time, they run on as many clones as before, which xcodebuild makes anew.
                 again = OUTPUT / "Rerun.xcresult"
-                run("Simulator test rerun", test_run(serial, "-resultBundlePath", str(again),
-                                                     *(f"-only-testing:{test}" for test in rerun),
-                                                     "test-without-building"),
+                run("Simulator test rerun",
+                    test_run(parallel if rerun.bundles else serial, "-resultBundlePath", str(again),
+                             *(f"-only-testing:{name}" for name in names), "test-without-building"),
                     args.test_timeout, environment, QUIET_MINUTES)
                 check_results("Simulator test rerun", again, tests=True)
         report_test_time(minutes, quiet, args.test_timeout)
@@ -992,10 +1042,27 @@ def check_here(args):
         if not args.simulator:
             delete_clones()
             delete_simulator(udid)
-    reran = (f", with {len(rerun)} test(s) passing on a rerun after something outside them stopped their test "
-             "runner" if rerun else "")
+    passed = [passing for _, passing in rerun_reasons(rerun)]
+    reran = f", with {', and '.join(passed)}" if passed else ""
     subject = "iPad UI tests" if args.ipad else "iOS checks"
     print(f"{subject} passed with no warnings{reran}. Logs and result bundles are in {OUTPUT}.", flush=True)
+
+
+def rerun_reasons(rerun):
+    """Say, for each kind of failure from outside the tests that rerun covers, why it runs again and what passed."""
+    reasons = []
+    if rerun.bundles:
+        reasons.append((f"the Simulator failed to install or launch the test runner of {len(rerun.bundles)} test "
+                        "bundle(s)",
+                        f"{len(rerun.bundles)} test bundle(s) passing on a rerun after the Simulator failed to "
+                        "install or launch their test runner"))
+    if rerun.tests:
+        reasons.append((f"{len(rerun.tests)} test(s) failed only because something outside them stopped their test "
+                        "runner, with SIGTERM or SIGKILL, as quitting Device Hub, Xcode's Simulator app, does by "
+                        "shutting down every booted Simulator",
+                        f"{len(rerun.tests)} test(s) passing on a rerun after something outside them stopped their "
+                        "test runner"))
+    return reasons
 
 
 def interrupt(signum, frame):

@@ -463,6 +463,14 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("sudo install -m 0644 .github/ci-apt.conf /etc/apt/apt.conf.d/99-screenr-ci\n",
                       static[:guard])
 
+    def test_every_ci_database_runs_without_jit(self):
+        # Compiling the feed query on each read held an app shard past its timeout (#770).
+        databases = [name for name, job in self.jobs.items() if "        image: postgres:" in job]
+        self.assertIn("app", databases)
+        for name in databases:
+            with self.subTest(job=name):
+                self.assertIn("        command: postgres -c jit=off\n", self.jobs[name])
+
     def test_static_job_installs_the_newest_fish_from_github_before_its_checks(self):
         # The runner image has no fish, which the fish syntax checks and the Sentry picker tests need.
         static = self.jobs["static"]

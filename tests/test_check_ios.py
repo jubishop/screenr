@@ -383,13 +383,48 @@ ASSERTION = {"testName": "testRendersEveryFindFixture()", "targetName": "Screenr
              "failureText": "XCTAssertTrue failed",
              "testIdentifierString": "FindTests/testRendersEveryFindFixture()",
              "testIdentifierURL": "test://com.apple.xcode/Screenr/ScreenrUITests/FindTests/testRendersEveryFindFixture"}
+# The hosted tests and the UI tests, whose test host app and UI test runner a
+# clone failed to launch on 2026-12-10, so none of their tests ran. xcresulttool
+# summarizes each such bundle as one failed test without a URL, named for its
+# runner, with its target's name, as a run whose apps failed to install showed.
+UNLAUNCHED_BUNDLES = [
+    {"testName": "Screenr encountered an error", "targetName": "ScreenrAppTests",
+     "failureText": "Failed to install or launch the test runner. (Underlying Error: Simulator device failed to launch "
+                    "com.artisanalsoftware.Screenr.dev. No such process (Underlying Error: Application launch for "
+                    "'com.artisanalsoftware.Screenr.dev' did not return a process handle nor launch error.))",
+     "testIdentifier": 7, "testIdentifierString": "Screenr encountered an error"},
+    {"testName": "ScreenrUITests-Runner encountered an error", "targetName": "ScreenrUITests",
+     "failureText": "Failed to install or launch the test runner. (Underlying Error: Simulator device failed to launch "
+                    "com.artisanalsoftware.ScreenrUITests.xctrunner. The request was denied by service delegate "
+                    "(SBMainWorkspace) for reason: NotFound (\"Unknown application display identifier "
+                    "com.artisanalsoftware.ScreenrUITests.xctrunner\").)",
+     "testIdentifier": 8, "testIdentifierString": "ScreenrUITests-Runner encountered an error"}]
+UNLAUNCHED_NAMES = ["ScreenrAppTests", "ScreenrUITests"]
+# The error under each bundle's failure, which the result bundle also counts as an error of its own.
+UNDERLYING = {"ScreenrAppTests": "Simulator device failed to launch com.artisanalsoftware.Screenr.dev.",
+              "ScreenrUITests": "Simulator device failed to launch com.artisanalsoftware.ScreenrUITests.xctrunner."}
 
 
 def failed_summary(failures, failed=None):
-    """Return the summary of a test run with these failures, one test each unless failed says how many."""
-    tests = {failure["testIdentifierURL"] for failure in failures}
+    """Return the summary of a test run with these failures, one test each unless failed says how many.
+
+    A failure without a URL, as an unlaunched bundle's, is a test of its own.
+    """
+    tests = {failure.get("testIdentifierURL") or id(failure) for failure in failures}
     return json.dumps({"result": "Failed", "passedTests": 5, "failedTests": len(tests) if failed is None else failed,
                        "skippedTests": 0, "testFailures": failures})
+
+
+def unlaunched_results(failures, *others):
+    """Return the build results of a test run with these unlaunched bundles, and other errors if given.
+
+    As in that run, each bundle leaves two errors: the error under its failure, which its failure text quotes, and
+    its failure.
+    """
+    messages = [message for failure in failures for message in (
+        UNDERLYING[failure["targetName"]], f"{failure['testName']} ({failure['failureText']})")]
+    errors = [{"issueType": "Uncategorized", "message": message} for message in (*messages, *others)]
+    return json.dumps({"errorCount": len(errors), "warningCount": 0, "analyzerWarningCount": 0, "errors": errors})
 
 
 PINS = """{
@@ -834,8 +869,55 @@ class CheckIOSTests(CheckIOSFixture):
                       "them stopped their test runner.", result.stdout)
         self.assertEqual(self.steps()[-2:], ["simctl shutdown", "simctl delete"])
 
+    def test_reruns_once_the_test_bundles_whose_runner_never_launched(self):
+        # On 2026-12-10, a check's first clone failed to launch the hosted
+        # tests' host app and the UI test runner, so neither bundle ran.
+        result = self.check(FAKE_TEST_SUMMARY_TEST=failed_summary(UNLAUNCHED_BUNDLES),
+                            FAKE_BUILD_RESULTS_TEST=unlaunched_results(UNLAUNCHED_BUNDLES), FAKE_STATUS_TEST="65")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        test_run = next(event for event in self.recorded() if event[-1] == "test")
+        options = test_run[:test_run.index("-resultBundlePath")]
+        self.assertIn("-parallel-testing-worker-count", options)
+        # Whole bundles, on as many clones as the test run had, with the build the test run made.
+        rerun = str(self.repo / "ios/build/check/Rerun.xcresult")
+        self.assertEqual(self.reruns(), [[*options, "-resultBundlePath", rerun,
+                                          *("-only-testing:" + name for name in UNLAUNCHED_NAMES),
+                                          "test-without-building"]])
+        self.assertIn("Simulator tests: the Simulator failed to install or launch the test runner of 2 test "
+                      "bundle(s). Running them once more:", result.stdout)
+        self.assertIn("\n  " + "\n  ".join(UNLAUNCHED_NAMES) + "\n", result.stdout)
+        self.assertIn("iOS checks passed with no warnings, with 2 test bundle(s) passing on a rerun after the "
+                      "Simulator failed to install or launch their test runner.", result.stdout)
+        self.assertEqual(self.steps()[-2:], ["simctl shutdown", "simctl delete"])
+
+    def test_reruns_an_unlaunched_bundle_and_the_stopped_tests_outside_it_together(self):
+        result = self.check(FAKE_TEST_SUMMARY_TEST=failed_summary([UNLAUNCHED_BUNDLES[1], *STOPPED_TESTS]),
+                            FAKE_BUILD_RESULTS_TEST=unlaunched_results(UNLAUNCHED_BUNDLES[1:]), FAKE_STATUS_TEST="65")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        # The UI tests' stopped test runs with its whole bundle.
+        names = ["ScreenrUITests", STOPPED_NAMES[1]]
+        self.assertEqual(self.reruns()[0][-3:], [*("-only-testing:" + name for name in names),
+                                                 "test-without-building"])
+        self.assertIn("-parallel-testing-worker-count", self.reruns()[0])
+        self.assertIn("Simulator tests: the Simulator failed to install or launch the test runner of 1 test "
+                      "bundle(s), and 1 test(s) failed only because something outside them stopped their test "
+                      "runner", result.stdout)
+        self.assertIn("\n  " + "\n  ".join(names) + "\n", result.stdout)
+        self.assertIn("iOS checks passed with no warnings, with 1 test bundle(s) passing on a rerun after the "
+                      "Simulator failed to install or launch their test runner, and 1 test(s) passing on a rerun after "
+                      "something outside them stopped their test runner.", result.stdout)
+
+    def test_another_build_error_beside_an_unlaunched_bundle_fails_the_check_without_a_rerun(self):
+        result = self.check(FAKE_TEST_SUMMARY_TEST=failed_summary(UNLAUNCHED_BUNDLES[:1]), FAKE_STATUS_TEST="65",
+                            FAKE_BUILD_RESULTS_TEST=unlaunched_results(UNLAUNCHED_BUNDLES[:1], "Coverage failed"))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Simulator tests: errorCount is 3", result.stderr)
+        self.assertEqual(self.reruns(), [])
+        self.assertEqual(self.steps()[-2:], ["simctl shutdown", "simctl delete"])
+
     def test_reruns_no_test_that_failed_on_its_own(self):
         signaled_abort = dict(STOPPED_TESTS[0], failureText="Test crashed with signal abrt.")
+        hung_runner = dict(UNLAUNCHED_BUNDLES[1], failureText="The test runner hung before establishing connection.")
         for case, failures, extra in (
                 ("an assertion", [ASSERTION], {}),
                 ("a test of its own crash", [signaled_abort], {}),
@@ -843,7 +925,12 @@ class CheckIOSTests(CheckIOSFixture):
                 ("an assertion before its runner stopped",
                  [dict(ASSERTION, testIdentifierURL=STOPPED_TESTS[0]["testIdentifierURL"]), STOPPED_TESTS[0]], {}),
                 ("a failed test the summary does not list", STOPPED_TESTS[:1], {"failed": 2}),
-                ("a warning", STOPPED_TESTS[:1], {"warning": True})):
+                ("a warning", STOPPED_TESTS[:1], {"warning": True}),
+                ("a test runner that hung once it launched", [hung_runner], {}),
+                ("an unlaunched bundle and another test's assertion", [UNLAUNCHED_BUNDLES[0], ASSERTION], {}),
+                ("an unlaunched bundle without its target", [dict(UNLAUNCHED_BUNDLES[0], targetName="")], {}),
+                ("an unlaunched bundle and a failed test the summary does not list", UNLAUNCHED_BUNDLES[:1],
+                 {"failed": 2})):
             with self.subTest(case=case):
                 self.events.unlink(missing_ok=True)
                 warning = "/checkout/ios/Screenr/App.swift:3:7: warning: variable 'x' was never used"
