@@ -210,6 +210,10 @@ public struct TitleScreen: Codable, Hashable, Sendable {
   // The viewer's own top 10.
   public let topTen: [TopTenEntry]
   public let conversations: [FeedItem]
+  // The mentioned-in cards, newest first, which come apart from the entries
+  // so that builds that don't know them show none. Nil from a server without
+  // them.
+  public let mentionedIn: [MentionCard]?
   public let friends: FriendActivity
   public let target: LinkTarget?
   public let targetUnavailable: Bool

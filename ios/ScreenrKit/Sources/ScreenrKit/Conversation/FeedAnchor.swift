@@ -11,8 +11,9 @@ public enum FeedStart: Hashable, Sendable {
 // on screen where it is while entries arrive above it. The scroll view keeps
 // still whatever its scroll position names. Once the reader scrolls, that is
 // the entry at the top of the screen; before, it names nothing and the scroll
-// view keeps its offset. Just before the activity shows, this decides what the
-// position should name.
+// view keeps its offset. A title page's mentioned-in card counts as an entry
+// here. Just before the activity shows, this decides what the position should
+// name.
 public enum FeedAnchor: Hashable, Sendable {
   // The position already names the reader's place, or the reader is in the
   // header, which stays put on its own.
@@ -39,6 +40,8 @@ public enum FeedAnchor: Hashable, Sendable {
       self = .kept
     case .entry(let entry):
       self = visible.contains(.entry(entry)) ? .kept : .release
+    case .card(let card):
+      self = visible.contains(.card(card)) ? .kept : .release
     case nil:
       if start == .entries, let first, visible.contains(first) {
         self = .pin(first)

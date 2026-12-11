@@ -36,17 +36,58 @@ struct SharedFeedLayoutTests {
       #expect(layout.incoming == example.incoming, "\(example.name)")
     }
   }
+
+  // A title page's mentioned-in cards among its entries.
+  @Test func placesCardsAsTheWebDoes() throws {
+    let file = try SharedFeedLayoutCases.load()
+    #expect(!file.cardCases.isEmpty)
+    for example in file.cardCases {
+      let entries = try example.entries.map { entry in
+        FeedEntry(
+          item: try file.item(["id": .string(entry.id), "activity_at": .string(entry.activityAt)]),
+          comments: [],
+          visibleActivity: try SharedFeedLayoutCases.date(entry.visibleActivity)
+        )
+      }
+      let layout = MentionCardLayout(
+        entries: entries,
+        cards: try example.cards.map(file.card),
+        accepted: example.acceptedCards.map(Set.init),
+        viewer: file.viewer
+      )
+
+      let rows = layout.rows.map { row in
+        switch row {
+        case .entry(let entry): "entry:\(entry.id)"
+        case .card(let card): "card:\(card.id)"
+        }
+      }
+      #expect(rows == example.rows, "\(example.name)")
+      #expect(layout.incoming == example.incoming, "\(example.name)")
+    }
+  }
 }
 
-// `SharedCases/feed-layout.json`, beside the server fixtures. Each entry and
-// comment there lists only the fields that differ from the file's `entry` and
-// `comment`.
+// `SharedCases/feed-layout.json`, beside the server fixtures. Each entry,
+// comment, and card there lists only the fields that differ from the file's
+// `entry`, `comment`, and `card`.
 enum SharedFeedLayoutCases {
   struct File: Decodable {
     let viewer: String
     let entry: JSONValue
     let comment: JSONValue
+    let card: JSONValue
     let cases: [Case]
+    let cardCases: [CardCase]
+
+    private enum CodingKeys: String, CodingKey {
+      case viewer
+      case entry
+      case comment
+      case card
+      case cases
+      case cardCases = "card_cases"
+    }
 
     // A case's entry, with its comments, as the server sends it.
     func item(_ fields: JSONValue) throws -> FeedItem {
@@ -56,6 +97,13 @@ enum SharedFeedLayoutCases {
         changes["comments"] = .array(comments.map { comment.merging(object($0)) })
       }
       return try FeedFixtures.decode(entry.merging(changes))
+    }
+
+    // A case's mentioned-in card, as the server sends it.
+    func card(_ fields: JSONValue) throws -> MentionCard {
+      let value = card.merging(object(fields))
+      return try ScreenrJSON.decoder()
+        .decode(MentionCard.self, from: try JSONEncoder().encode(value))
     }
 
     private func object(_ value: JSONValue) -> [String: JSONValue] {
@@ -79,6 +127,36 @@ enum SharedFeedLayoutCases {
       case snapshot
       case entries
       case incoming
+    }
+  }
+
+  struct CardCase: Decodable {
+    let name: String
+    let acceptedCards: [String]?
+    let entries: [CardEntry]
+    let cards: [JSONValue]
+    let rows: [String]
+    let incoming: Int
+
+    private enum CodingKeys: String, CodingKey {
+      case name
+      case acceptedCards = "accepted_cards"
+      case entries
+      case cards
+      case rows
+      case incoming
+    }
+  }
+
+  struct CardEntry: Decodable {
+    let id: String
+    let activityAt: String
+    let visibleActivity: String
+
+    private enum CodingKeys: String, CodingKey {
+      case id
+      case activityAt = "activity_at"
+      case visibleActivity = "visible_activity"
     }
   }
 

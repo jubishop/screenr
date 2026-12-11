@@ -97,6 +97,15 @@ struct RequestTests {
         mentions: [Mention(start: 0, length: 10, userId: "user-cam", username: "cam")]
       )
     ),
+    Shape(
+      "actions/comment/title-mention",
+      .comment(
+        conversation: "0601645c-005d-450f-8b22-ae05a508119d",
+        body: "Paper Lanterns has the same ending.",
+        spoiler: false,
+        mentions: [Mention(start: 0, length: 14, titleId: "movie:102")]
+      )
+    ),
     Shape("actions/delete-account/default", .deleteAccount),
     Shape(
       "actions/discussion-post/default",
@@ -233,6 +242,9 @@ struct RequestTests {
         episode: 2
       )
     ),
+    Shape("actions/title-mention-suggestions/default", .titleMentionSuggestions(query: "")),
+    Shape("actions/title-mention-suggestions/narrowed", .titleMentionSuggestions(query: "ha")),
+    Shape("actions/title-mention-suggestions/none", .titleMentionSuggestions(query: "zz")),
     Shape(
       "actions/top-ten/add-replacing",
       .topTen(title: "movie:105", .add(replacing: "movie:102"))

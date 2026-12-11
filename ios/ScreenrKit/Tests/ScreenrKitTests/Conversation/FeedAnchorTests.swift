@@ -31,6 +31,15 @@ struct FeedAnchorTests {
     #expect(anchor == .kept)
   }
 
+  // A title page's mentioned-in card holds a place as an entry does.
+  @Test func keepsACardOnScreenAndReleasesOneOff() {
+    let card = FeedScrollTarget.card("10")
+
+    #expect(FeedAnchor(named: card, visible: [card], first: card, start: .entries) == .kept)
+    #expect(FeedAnchor(named: card, visible: [second], first: card, start: .entries) == .release)
+    #expect(FeedAnchor(named: nil, visible: [card], first: card, start: .entries) == .pin(card))
+  }
+
   // A tall header, such as a title page's, fills the screen, and the scroll
   // position names the first entry beneath it.
   @Test func releasesAnEntryOffScreen() {

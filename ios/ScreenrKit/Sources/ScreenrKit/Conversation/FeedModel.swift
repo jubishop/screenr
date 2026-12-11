@@ -62,10 +62,13 @@ public enum FeedPlace: Hashable, Sendable {
   case comment(String)
 }
 
-// What the scroll view moves to for a permalink.
+// What the scroll view moves to for a permalink, and the rows whose place
+// New activity keeps: entries, replies, and a title page's mentioned-in
+// cards.
 public enum FeedScrollTarget: Hashable, Sendable {
   case entry(String)
   case comment(String)
+  case card(String)
 }
 
 // Members delete their own comments; an entry's author removes others'.
@@ -129,12 +132,16 @@ public final class FeedModel {
   @ObservationIgnored private let readOlder: @MainActor () async -> Void
 
   private var accepted: AcceptedActivity?
+  // The IDs of the title page's mentioned-in cards the reader accepted, or
+  // nil before its first cards.
+  private var acceptedCards: Set<String>?
   // Entries no newer than this came through Show older, not as new
   // activity, so they show at once.
   private var olderThan: Date?
   public private(set) var older = OlderEntries.idle
   private var revealedEntries: Set<String> = []
   private var revealedComments: Set<String> = []
+  private var revealedCards: Set<String> = []
   private var threads: [String: ThreadState] = [:]
   private var drafts: [ComposerTarget: CommentDraft] = [:]
   // Each composer's @ suggestions, made as it first shows.
@@ -182,6 +189,24 @@ public final class FeedModel {
     FeedLayout(snapshot: snapshot, accepted: shown(snapshot), viewer: viewer)
   }
 
+  // A title page's rows: the layout's entries with the mentioned-in `cards`
+  // among them, and how many cards wait behind New activity.
+  public func rows(_ layout: FeedLayout, cards: [MentionCard], viewer: String) -> MentionCardLayout
+  {
+    MentionCardLayout(
+      entries: layout.entries,
+      cards: cards,
+      accepted: acceptedCards,
+      viewer: viewer
+    )
+  }
+
+  // Notes a title page's mentioned-in cards: the first are accepted as a
+  // whole.
+  public func receive(cards: [MentionCard]) {
+    if acceptedCards == nil { acceptedCards = Set(cards.map(\.id)) }
+  }
+
   // Notes each new snapshot: the first is accepted as a whole, and each
   // discussion keeps the preview it first showed.
   public func receive(_ snapshot: [FeedItem], viewer: String) {
@@ -205,9 +230,11 @@ public final class FeedModel {
     older = .idle
   }
 
-  // New activity: everything in the snapshot shows.
-  public func showIncoming(_ snapshot: [FeedItem], viewer: String) {
+  // New activity: everything in the snapshot shows, with a title page's
+  // `cards`.
+  public func showIncoming(_ snapshot: [FeedItem], cards: [MentionCard]? = nil, viewer: String) {
     accepted = AcceptedActivity(snapshot)
+    if let cards { acceptedCards = Set(cards.map(\.id)) }
     keepPreviews(snapshot, viewer: viewer)
   }
 
@@ -259,6 +286,15 @@ public final class FeedModel {
 
   public func reveal(_ comment: Comment) {
     revealedComments.insert(comment.id)
+  }
+
+  // A mentioned-in card's spoiler flag covers its excerpt.
+  public func isHidden(_ card: MentionCard) -> Bool {
+    card.spoiler && !revealedCards.contains(card.id)
+  }
+
+  public func reveal(_ card: MentionCard) {
+    revealedCards.insert(card.id)
   }
 
   // MARK: - Discussions
