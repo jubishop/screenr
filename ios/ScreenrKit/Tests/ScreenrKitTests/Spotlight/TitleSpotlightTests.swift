@@ -92,6 +92,14 @@ struct TitleSpotlightTests {
         == ["movie:104", "movie:103"]
     )
     #expect(InteractedTitles(try screen("screen/want-to-watch/theaters-friend")).titles.isEmpty)
+    // So do the viewer's own Watching and Recommends pages.
+    #expect(InteractedTitles(try screen("screen/watching/own")).titles.map(\.id) == ["tv:202"])
+    #expect(
+      InteractedTitles(try screen("screen/recommends/own")).titles.map(\.id)
+        == ["tv:201", "movie:102", "movie:101"]
+    )
+    #expect(InteractedTitles(try screen("screen/watching/friend")).titles.isEmpty)
+    #expect(InteractedTitles(try screen("screen/recommends/friend")).titles.isEmpty)
 
     let page = InteractedTitles(try screen("screen/title/movie"))
     #expect(page.titles == [Self.nightCrossing])

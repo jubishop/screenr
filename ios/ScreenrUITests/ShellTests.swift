@@ -151,6 +151,22 @@ final class ShellTests: XCTestCase {
     )
     XCTAssertTrue(app.buttons["In theaters"].waitForExistence(timeout: 10))
     XCTAssertTrue(app.buttons["In theaters"].isSelected)
+    try open(
+      app,
+      "people/alice/watching",
+      reads: "/people/alice/watching",
+      log: log,
+      title: "Watching",
+      tab: "You"
+    )
+    try open(
+      app,
+      "people/alice/recommends",
+      reads: "/people/alice/recommends",
+      log: log,
+      title: "Recommends",
+      tab: "You"
+    )
 
     // Friends pages open in Friends.
     try open(

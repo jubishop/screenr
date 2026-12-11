@@ -1075,8 +1075,8 @@ would add no height.
 [Watching and Recommends](want-to-watch.md#watching-and-recommends)
 describes the web implementation from
 [issue #742](https://github.com/jubishop/screenr/issues/742).
-[Issue #743](https://github.com/jubishop/screenr/issues/743) brings it to
-the iPhone app.
+[Issue #743](https://github.com/jubishop/screenr/issues/743) brought it to
+the [iPhone app](want-to-watch.md#iphone-app).
 
 ### Ratings and written reviews — 2026-09-04
 

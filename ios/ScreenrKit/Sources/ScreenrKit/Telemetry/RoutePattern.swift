@@ -77,6 +77,9 @@ public struct RoutePattern: Sendable, Hashable, CustomStringConvertible {
     "privacy", "setup",
   ]
 
+  // A profile's title lists, each at /people/:username/<list>.
+  private static let profileLists: Set<String> = ["want-to-watch", "watching", "recommends"]
+
   private static func pattern(forPath path: String, query: [URLQueryItem]?) -> String {
     let pattern = pattern(forPath: path)
     // The screen API's path parameter is the member route whose screen it loads.
@@ -94,8 +97,8 @@ public struct RoutePattern: Sendable, Hashable, CustomStringConvertible {
       case (let page?, 1) where pages.contains(page): [page]
       case ("titles", 3): ["titles", ":kind", ":id"]
       case ("people", 2): ["people", ":username"]
-      case ("people", 3) where segments[2] == "want-to-watch":
-        ["people", ":username", "want-to-watch"]
+      case ("people", 3) where profileLists.contains(segments[2]):
+        ["people", ":username", segments[2]]
       case ("conversations", 2): ["conversations", ":id"]
       case ("join", 2): ["join", ":token"]
       case ("api", _): apiPattern(segments)
