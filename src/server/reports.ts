@@ -263,7 +263,7 @@ export async function reportContent(
 // out of every report's copy of text that mentions them, as eraseMentions
 // does for the text itself, and drops their places
 // (docs/data-and-access.md#account-deletion). A copy left with nothing else
-// keeps no text. The GIN index of migration 050 finds the copies.
+// keeps no text. The GIN index of migration 051 finds the copies.
 export async function eraseReportMentions(client: PoolClient, ids: string[]) {
   const erased = new Set(ids);
   const { rows } = await client.query<{

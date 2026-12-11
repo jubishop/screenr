@@ -990,7 +990,7 @@ report covers the display name and photo.
   member's name, a member hidden from the reporter included, whose saved
   name it shows as plain text. Deleting a mentioned member's account takes
   their name out of the copy, as it does from the text itself
-  (migration `050-report-mentions.sql`,
+  (migration `051-report-mentions.sql`,
   [issue #763](https://github.com/jubishop/screenr/issues/763)). Reports
   filed before that release hold no places and got none: mentions reached
   production at 22:48 PST on 2026-12-10, and production held no reports at
