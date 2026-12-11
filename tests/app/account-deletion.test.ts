@@ -376,7 +376,10 @@ async function departingMember(t: TestContext) {
   await setReaction(alice, entry, kept, "wow");
 
   // Reports of their post, comment, and profile, which keep what they wrote,
-  // and their own report, with its note, of a friend's comment.
+  // their own report, with its note, of a friend's comment, and friends'
+  // reports of text that mentions them, which keep their name.
+  await reportContent(ben, { item: entry, reply: answer, reason: "other" });
+  await reportContent(alice, { item: named, reason: "spam" });
   await reportContent(ben, { item: post, reason: "spam" });
   await reportContent(ben, { item: entry, reply: lonely, reason: "other" });
   await reportContent(cam, { person: departing, reason: "hate" });
@@ -552,6 +555,24 @@ test("deleting an account erases every row that refers to the member, keeping re
     (await db.query("SELECT body FROM title_comment WHERE id=$1", [ids.named]))
       .rows,
     [{ body: " " }],
+  );
+  // So do reports' copies of that text, and a copy that held only their name
+  // keeps no text.
+  assert.deepEqual(
+    (
+      await db.query(
+        `SELECT body,mentions FROM content_report
+        WHERE comment_id=$1::bigint OR title_comment_id=$2 ORDER BY body NULLS LAST`,
+        [ids.answer, ids.named],
+      )
+    ).rows,
+    [
+      {
+        body: "Alice answers and ben.",
+        mentions: [{ start: 18, length: 3, member_id: world.ben }],
+      },
+      { body: null, mentions: [] },
+    ],
   );
   assert.equal((await comment(ids.followUp)).addressed_id, alice);
   assert.equal((await comment(ids.addressed)).addressed_id, null);
