@@ -30,6 +30,8 @@ LOCKED = {"node_modules/next": NEXT, "node_modules/react": REACT, "node_modules/
 INSTALLED = {"node_modules/next": NEXT, "node_modules/react": REACT}
 # The workflow's jobs that the check job requires.
 CHECK_JOBS = ("app", "browser", "release", "static")
+# What the two probe Python tests record. They run in parallel, so they may record in either order.
+PROBES = (["first"], ["second"])
 
 
 class CheckApplicationTests(unittest.TestCase):
@@ -39,7 +41,8 @@ class CheckApplicationTests(unittest.TestCase):
         base = Path(temporary.name)
         self.repo = base / "checkout"
         (self.repo / "bin").mkdir(parents=True)
-        for name in ("bin/check-application", "bin/_ios_check_records.py", "bin/_npm_packages.py"):
+        for name in ("bin/check-application", "bin/_ios_check_records.py", "bin/_npm_packages.py",
+                     "bin/_python_tests.py"):
             shutil.copy2(SOURCE / name, self.repo / name)
         shutil.copy2(SOURCE / "package.json", self.repo / "package.json")
         (self.repo / "package-lock.json").write_text(json.dumps(self.lockfile(LOCKED, root=True)))
@@ -50,13 +53,11 @@ class CheckApplicationTests(unittest.TestCase):
         (self.repo / "tests").mkdir()
         self.events = base / "events.jsonl"
         for name in ("first", "second"):
-            (self.repo / "tests" / f"test_{name}.py").write_text(
-                "import json, os, unittest\n"
-                "class Probe(unittest.TestCase):\n"
-                "    def test_probe(self):\n"
-                "        with open(os.environ['CHECK_EVENTS'], 'a') as stream:\n"
-                f"            stream.write(json.dumps(['{name}']) + '\\n')\n"
-                "        self.assertNotIn('FAIL_PYTHON', os.environ)\n")
+            self.write_probe(name, f"""
+                with open(os.environ['CHECK_EVENTS'], 'a') as stream:
+                    stream.write(json.dumps(['{name}']) + '\\n')
+                self.assertIsNone(os.environ.get('FAIL_PYTHON'), 'the test sets FAIL_PYTHON')
+                """)
         self.tools = base / "tools"
         self.tools.mkdir()
         (self.tools / "python3").symlink_to(sys.executable)
@@ -137,7 +138,20 @@ class CheckApplicationTests(unittest.TestCase):
                               env=self.env | extra, text=True, capture_output=True, timeout=HANG_SECONDS)
 
     def recorded(self):
-        return [json.loads(line) for line in self.events.read_text().splitlines()] if self.events.exists() else []
+        """Return the recorded events, with the probe Python tests' events in name order where they fell."""
+        events = [json.loads(line) for line in self.events.read_text().splitlines()] if self.events.exists() else []
+        probes = [index for index, event in enumerate(events) if event in PROBES]
+        for index, event in zip(probes, sorted(events[index] for index in probes)):
+            events[index] = event
+        return events
+
+    def write_probe(self, name, body):
+        """Write the probe Python test of this name, which runs this body."""
+        (self.repo / "tests" / f"test_{name}.py").write_text(
+            "import json, os, time, unittest\n"
+            "from pathlib import Path\n"
+            "class Probe(unittest.TestCase):\n"
+            "    def test_probe(self):\n" + textwrap.indent(textwrap.dedent(body), " " * 8))
 
     def test_runs_shell_lint_python_tests_then_npm_scripts_in_order(self):
         result = self.check()
@@ -240,9 +254,42 @@ class CheckApplicationTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(self.recorded()[-1], ["npm", "run", SCRIPTS[-1]])
 
+    def test_runs_the_python_tests_side_by_side(self):
+        # Each probe waits for the other to start, which only tests that run at the same time can do.
+        for name, other in (("first", "second"), ("second", "first")):
+            self.write_probe(name, f"""
+                started = Path(os.environ['CHECK_EVENTS']).with_name('{name}.started')
+                started.touch()
+                deadline = time.monotonic() + {HANG_SECONDS / 2}
+                while not started.with_name('{other}.started').exists():
+                    self.assertLess(time.monotonic(), deadline, 'test_{other} never ran beside this test')
+                    time.sleep(0.05)
+                """)
+        result = self.check("--part", "static")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Ran 2 tests", result.stdout)
+
+    def test_a_python_test_that_ends_its_process_fails_while_the_others_still_run(self):
+        self.write_probe("first", "os._exit(3)")
+        result = self.check("--part", "static")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ERROR: test_probe (test_first.Probe.test_probe)\n" + "-" * 70 +
+                      "\nIts test process exited with status 3 while it ran.", result.stdout)
+        self.assertEqual(self.recorded(), [["shellcheck", "--shell=sh", "deploy.sh"], ["second"]])
+
+    def test_python_tests_that_cannot_load_stop_before_any_runs(self):
+        (self.repo / "tests/test_broken.py").write_text("import a_module_no_check_installs\n")
+        result = self.check("--part", "static")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("No module named 'a_module_no_check_installs'", result.stderr)
+        self.assertIn("The Python tests could not be loaded.", result.stderr)
+        self.assertEqual(self.recorded(), [["shellcheck", "--shell=sh", "deploy.sh"]])
+
     def test_failures_propagate_and_stop_later_commands(self):
         result = self.check(FAIL_PYTHON="1")
         self.assertNotEqual(result.returncode, 0)
+        self.assertIn("FAIL: test_probe (test_first.Probe.test_probe)", result.stdout)
+        self.assertIn("AssertionError: '1' is not None : the test sets FAIL_PYTHON", result.stdout)
         self.assertNotIn("npm", [event[0] for event in self.recorded()])
         for index, script in enumerate(SCRIPTS):
             with self.subTest(script=script):
