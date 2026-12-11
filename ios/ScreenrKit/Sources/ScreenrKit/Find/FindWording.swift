@@ -120,6 +120,7 @@ public enum RecommendationAction: Hashable, Sendable {
       case .caughtUp: "Caught up"
       case .finished: "Finished"
       case .stopped: "Stopped watching"
+      case .notInterested: "Not interested"
       case .unknown: "On your list"
       }
     }

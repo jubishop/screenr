@@ -1,0 +1,19 @@
+{
+  "description": "Choosing the private Not interested returns no entry.",
+  "viewer": "alice",
+  "request": {
+    "method": "POST",
+    "action": "watch-status",
+    "path": "/api/screenr/watch-status",
+    "body": {
+      "title": "movie:105",
+      "status": "not_interested"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": null
+    }
+  }
+}

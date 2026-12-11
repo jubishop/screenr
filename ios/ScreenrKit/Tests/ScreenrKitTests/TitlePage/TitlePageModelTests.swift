@@ -33,7 +33,9 @@ struct TitlePageModelTests {
     #expect(movie.review == nil)
     #expect(movie.reviewLabel == "Rate or review")
     #expect(movie.details == "Movie · 2024")
-    #expect(movie.statusOptions == [.wantToWatch, .watching, .finished, .stopped])
+    #expect(
+      movie.statusOptions == [.wantToWatch, .watching, .finished, .stopped, .notInterested]
+    )
     #expect(!movie.showsFinishedDate)
 
     // Alice's Finished entry holds her card, with her review and Recommend.
@@ -49,7 +51,11 @@ struct TitlePageModelTests {
     #expect(finished.reviewLabel == "Edit your review")
 
     let tv = try Self.header("tv")
-    #expect(tv.statusOptions.contains(.caughtUp))
+    #expect(
+      tv.statusOptions == [
+        .wantToWatch, .watching, .caughtUp, .finished, .stopped, .notInterested,
+      ]
+    )
     #expect(tv.details == "TV show · 2021")
 
     let full = try Self.header("full-top-ten")
@@ -63,6 +69,16 @@ struct TitlePageModelTests {
     #expect(unknown.status == .wantToWatch)
     #expect(unknown.overview == "No synopsis available.")
     #expect(!unknown.showsFinishedDate)
+
+    // Alice marked Winter Garden Not interested, which has no progress entry
+    // to date.
+    let notInterested = try Self.header("not-interested")
+    #expect(notInterested.status == .notInterested)
+    #expect(notInterested.statusLabel == "Not interested")
+    #expect(notInterested.statusName == "Watch status: Not interested")
+    #expect(notInterested.statusSymbol == "eye.slash")
+    #expect(!notInterested.recommended)
+    #expect(!notInterested.showsFinishedDate)
   }
 
   @Test func recommendsWithoutASurface() async throws {
@@ -219,6 +235,39 @@ struct TitlePageModelTests {
         ["title": "movie:101", "status": "want_to_watch", "surface": "title"]
       ]
     )
+  }
+
+  // Not interested withdraws the Recommend, so a ranked one asks first in the
+  // sheet, as Want to watch does. It reports no surface, and Clear status
+  // ends it.
+  @Test func choosesAndClearsNotInterested() async throws {
+    let api = RecordingAPI(["watch-status": .success(["id": .null])])
+    let refresh = RefreshCounter()
+    let model = model(api, surface: .suggestion, refresh: refresh)
+    let movie = try Self.header("movie")
+    model.sheet = .status
+
+    await model.choose(.notInterested, for: movie, today: "2026-10-14")
+    #expect(api.requests.isEmpty)
+    #expect(model.sheet == .status)
+    let leaving = try #require(model.leaving)
+    #expect(leaving == .switchToNotInterested(name: "Night Crossing", rank: 1))
+    #expect(leaving.switchesStatus)
+    await model.confirm(leaving, for: movie)
+    #expect(model.sheet == nil)
+
+    // Without a top 10 place, it saves at once.
+    await model.choose(.notInterested, for: try Self.header("full-top-ten"), today: "2026-10-14")
+    await model.choose(nil, for: try Self.header("not-interested"), today: "2026-10-14")
+
+    #expect(
+      api.requests.map(\.body) == [
+        ["title": "movie:101", "status": "not_interested"],
+        ["title": "movie:105", "status": "not_interested"],
+        ["title": "movie:105", "status": .null],
+      ]
+    )
+    #expect(refresh.count == 3)
   }
 
   @Test func changesAndClearsTheFinishedDate() async throws {

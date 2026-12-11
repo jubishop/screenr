@@ -386,6 +386,13 @@ struct FixtureDecodingTests {
 
     #expect(try Self.titleScreen("screen/title/stopped").watch.status == .stopped)
 
+    // Alice's private Not interested, in the page's watch status and in each
+    // of her friends' entries about the title.
+    let notInterested = try Self.titleScreen("screen/title/not-interested")
+    #expect(notInterested.watch.status == .notInterested)
+    #expect(!notInterested.conversations.isEmpty)
+    #expect(notInterested.conversations.allSatisfy { $0.viewerStatus == .notInterested })
+
     guard
       case .watchTogether(let together) = try Self.screen("screen/watch-together/unmatched")
         .content

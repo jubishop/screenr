@@ -357,7 +357,8 @@ struct FeedModelTests {
   }
 
   // As on the title page, withdrawing a ranked Recommend asks first, and so
-  // does switching it to Want to watch, inside the status choices.
+  // does switching it to Want to watch or Not interested, inside the status
+  // choices.
   @Test func asksBeforeATitleLeavesTheTop10() async throws {
     let api = RecordingAPI([
       "activity": .success(["id": "new"]), "watch-status": .success(["id": "1"]),
@@ -392,6 +393,16 @@ struct FeedModelTests {
         "title": "movie:101", "status": "want_to_watch", "surface": "friend_recommendation",
       ]
     )
+
+    // Not interested reports no surface.
+    feed.openStatus(ranked, viewer: alice)
+    await feed.titleActions.choose(.notInterested, for: header, today: today)
+    let ignoring = try #require(feed.titleActions.leaving)
+    #expect(ignoring.action == "Switch to Not interested")
+    #expect(feed.titleActions.sheet == .status)
+    await feed.titleActions.confirm(ignoring, for: header)
+    #expect(feed.titleActions.sheet == nil)
+    #expect(api.requests.last?.body == ["title": "movie:101", "status": "not_interested"])
   }
 
   // The status icon opens the title page's choices for the entry's title.
@@ -407,7 +418,9 @@ struct FeedModelTests {
     #expect(feed.titleActions.sheet == .status)
     let header = try #require(feed.titleActions.header)
     #expect(header.title.id == "movie:105")
-    #expect(header.statusOptions == [.wantToWatch, .watching, .finished, .stopped])
+    #expect(
+      header.statusOptions == [.wantToWatch, .watching, .finished, .stopped, .notInterested]
+    )
     await feed.titleActions.choose(.wantToWatch, for: header, today: today)
     #expect(feed.titleActions.sheet == nil)
 
