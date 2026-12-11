@@ -263,6 +263,7 @@ export function TitleView({
               availability={data.availability}
               release={data.release}
               score={data.tmdb_score}
+              rottenTomatoes={data.rotten_tomatoes_id}
               kind={data.title.kind}
             />
           )}

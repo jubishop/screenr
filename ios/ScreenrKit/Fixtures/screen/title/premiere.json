@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"rpiUsrpWHephJuGQ4bf8mcNq3BiE74WW4AhYnViSoP8\"",
+    "etag": "W/\"vcTba_S7rzIMucIw8GtD_QogTNDAfgUGPEyy-FfGAfU\"",
     "body": {
       "kind": "title",
       "title": {
@@ -54,6 +54,7 @@
       },
       "tmdb_score": 81,
       "content_rating": null,
+      "rotten_tomatoes_id": null,
       "watch": {
         "status": null,
         "finished_on": null

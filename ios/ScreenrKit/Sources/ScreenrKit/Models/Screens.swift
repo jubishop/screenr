@@ -206,6 +206,9 @@ public struct TitleScreen: Codable, Hashable, Sendable {
   // The US content rating, such as "PG-13" or "TV-MA", shown as the server
   // sends it, or nil when the title has none or the server sent no field.
   public let contentRating: String?
+  // The path of the title's Rotten Tomatoes page, such as "m/fight_club",
+  // or nil when the title has none or the server sent no field.
+  public let rottenTomatoesId: String?
   public let watch: TitleWatch
   // The viewer's own top 10.
   public let topTen: [TopTenEntry]
@@ -213,6 +216,13 @@ public struct TitleScreen: Codable, Hashable, Sendable {
   public let friends: FriendActivity
   public let target: LinkTarget?
   public let targetUnavailable: Bool
+
+  // The title's Rotten Tomatoes page, which the title page links to beside
+  // the TMDB user score.
+  public var rottenTomatoesURL: URL? {
+    guard let rottenTomatoesId else { return nil }
+    return URL(string: "https://www.rottentomatoes.com/\(rottenTomatoesId)")
+  }
 }
 
 // A profile, at `/people/<username>`. `conversations` is empty unless the

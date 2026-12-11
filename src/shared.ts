@@ -104,6 +104,13 @@ export type ContentRating = string | null;
 // (docs/title-availability.md#viewing-access). It names no one's saved
 // services, so every viewer gets it; clients show it as "Coming to HBO Max".
 export type ComingService = { id: string; name: string };
+// A title's Rotten Tomatoes ID (docs/title-catalog.md#rotten-tomatoes-link-implementation),
+// the path of its page on Rotten Tomatoes, such as m/fight_club or
+// tv/severance, or null when Wikidata records none. Only title pages carry
+// it, and clients link to rottenTomatoesURL of it.
+export type RottenTomatoesId = string | null;
+export const rottenTomatoesURL = (id: string) =>
+  `https://www.rottentomatoes.com/${id}`;
 export type ViewingTitle<T extends Title = Title> = T & {
   viewing: TitleViewing;
   release: TitleRelease;

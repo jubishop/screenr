@@ -243,8 +243,9 @@ export async function trackMentionBadges(client: Queryable, id: string) {
 }
 
 // `body` without the mentions of `erased`, each name gone with a space it
-// would leave doubled, and trimmed as saving trims it.
-function withoutNames(
+// would leave doubled, and trimmed as saving trims it. Reports' copies of
+// text lose names this way too (eraseReportMentions).
+export function withoutNames(
   body: string,
   mentions: { member_id: string; start: number; length: number }[],
   erased: Set<string>,

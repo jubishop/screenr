@@ -9,8 +9,8 @@ export function fromToday(days: number) {
 
 // TMDB details for the browser catalog's "release dates" search: a movie in
 // US theaters with its digital release ahead and a TMDB user score of 71%,
-// and a show that premieres soon, which TMDB members have not rated. Dates
-// move with today, so the labels stay current.
+// and a show that premieres soon, which TMDB members have not rated. Neither
+// has a Wikidata item. Dates move with today, so the labels stay current.
 export function releaseTitles() {
   return [
     {
@@ -33,6 +33,7 @@ export function releaseTitles() {
           },
         ],
       },
+      external_ids: { wikidata_id: null },
     },
     {
       id: 987701,
@@ -46,6 +47,7 @@ export function releaseTitles() {
       networks: [{ id: 213, name: "Netflix", origin_country: "" }],
       seasons: [{ season_number: 1, air_date: fromToday(12) }],
       content_ratings: { results: [] },
+      external_ids: { wikidata_id: null },
     },
   ];
 }

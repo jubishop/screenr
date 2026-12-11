@@ -110,6 +110,38 @@ struct TitlePresentationTests {
     #expect(page.contentRating == nil)
   }
 
+  // The server's Rotten Tomatoes ID names the title's page there. A title
+  // without one, or a page from a server that sends no ID, has no page.
+  @Test func linksTheRottenTomatoesPage() throws {
+    guard case .title(let movie) = try screen("screen/title/movie").content,
+      case .title(let show) = try screen("screen/title/tv").content,
+      case .title(let unlinked) = try screen("screen/title/finished-review").content
+    else { throw FeedFixtureError(description: "not a title page") }
+    #expect(movie.rottenTomatoesId == "m/night_crossing")
+    #expect(
+      movie.rottenTomatoesURL == URL(string: "https://www.rottentomatoes.com/m/night_crossing")
+    )
+    #expect(
+      show.rottenTomatoesURL == URL(string: "https://www.rottentomatoes.com/tv/harbor_lights")
+    )
+    #expect(unlinked.rottenTomatoesId == nil)
+    #expect(unlinked.rottenTomatoesURL == nil)
+
+    let body = try JSONDecoder()
+      .decode(JSONValue.self, from: TestFixtures.body("screen/title/movie"))
+    guard case .object(var fields) = body else {
+      throw FeedFixtureError(description: "not an object")
+    }
+    #expect(fields.removeValue(forKey: "rotten_tomatoes_id") == "m/night_crossing")
+    let older = try ScreenrJSON.decoder()
+      .decode(Screen.self, from: JSONEncoder().encode(JSONValue.object(fields)))
+    guard case .title(let page) = older.content else {
+      throw FeedFixtureError(description: "not a title page")
+    }
+    #expect(page.title.name == "Night Crossing")
+    #expect(page.rottenTomatoesURL == nil)
+  }
+
   @Test func explainsMissingAndOldViewingOptions() throws {
     guard case .title(let unknown) = try screen("screen/title/unknown-availability").content,
       case .title(let full) = try screen("screen/title/full-top-ten").content
