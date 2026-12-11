@@ -94,6 +94,8 @@ function show(
           air_date: details.next[2],
         }
       : null,
+    // TV details carry their content ratings, which this suite doesn't read.
+    content_ratings: { results: [] },
   };
 }
 const netflix = { name: "Netflix", origin_country: "" };
@@ -597,7 +599,7 @@ test("title lists read stored release data in one query and refresh only missing
   assert.equal(releaseReads(), 1);
   assert.deepEqual(detailRequests.sort(), [
     "/movie/572?append_to_response=release_dates",
-    "/tv/573",
+    "/tv/573?append_to_response=content_ratings",
   ]);
   const labels = Object.fromEntries(
     together.titles.map((title) => [

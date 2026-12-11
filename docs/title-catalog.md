@@ -8,7 +8,7 @@ Screenr reads movie and TV details and trailers from TMDB on the server, using
 the `TMDB_READ_TOKEN` described in [local setup](running-screenr.md#local-setup).
 This page covers title search, how title details and trailers are
 cached, attributed, and shown, the TMDB user score, the Rotten Tomatoes
-link, the season and episode lists for TV
+link, the US content rating, the season and episode lists for TV
 discussion labels, and the titles that links shared to the iPhone app name.
 [Title availability](title-availability.md) covers US viewing options.
 
@@ -30,6 +30,8 @@ queries over 120 characters, and drops results that are not movies or TV.
 Movie details include their US release dates, which share this cache;
 title lists also refresh missing or expired details for them. See
 [release status](title-availability.md#release-status-implementation).
+Show details include their content ratings, which share it too; see the
+[content rating](#content-rating-implementation).
 Title details, trailer, and availability load in parallel, and the optional
 caches are written once the title is stored. Actions and comments use the
 stored title without contacting TMDB, so members can still remove actions on
@@ -238,6 +240,74 @@ the heading.
 which Screenr already appends to movie details, and a show's as the `rating`
 of each country in its `content_ratings`, which can be appended to TV
 details, so the rating adds no TMDB request.
+
+### Content rating implementation
+
+This implements the decision above for the server, the web app, and the
+iPhone app.
+
+**Source.** A movie's rating is a `certification` in the US result of the
+`release_dates` that movie details already append. A show's is the US
+`rating` in `content_ratings`, which TV details append through
+`append_to_response=content_ratings`, so the rating adds no request.
+`parseContentRating` in `src/server/title-content-rating.ts` takes a movie's
+first certification that isn't blank from a theatrical release (TMDB type 3),
+else from a limited one (type 2), else from any other type, in TMDB's order.
+It trims the value and keeps it only when it is on the kind's US list:
+TMDB's `/certification/movie/list` and `/certification/tv/list` on
+2026-12-10, checked in as `contentRatings` without NR. Movies accept G, PG,
+PG-13, R, and NC-17, and shows TV-Y, TV-Y7, TV-G, TV-PG, TV-14, and TV-MA;
+no request reads the lists at runtime. NR, a blank value, a value off the
+kind's list, and a title without a US entry give no rating, and no other
+country's rating stands in. Since the first certified theatrical release
+decides, a theatrical NR shows nothing even when a later release is rated.
+
+**Storage.** [`db/048-title-content-rating.sql`](../db/048-title-content-rating.sql)
+adds the nullable `title.content_rating` column, which the previous release
+ignores. It follows the [title details](#title-details) cache: a successful
+refresh stores the current rating or null, and a failed refresh keeps the
+stored one. When a movie's `release_dates` or a show's `content_ratings` is
+missing or malformed, meaning the part, its results list, or a movie's US
+release list, the stored rating stays and the answer is logged once as
+`catalog response invalid`, naming the part but none of its values. For a
+movie that is the release dates' existing line, and the refresh counts as
+failed, as for [release status](title-availability.md#release-status-implementation);
+a show's malformed content ratings fail nothing else. The migration marks no
+title due, so a title stored before it shows its rating at its next details
+refresh. Search stores no rating.
+
+**Payload.** Title screens send `content_rating`, a string or null, beside
+`tmdb_score`. Its type is `ContentRating` in `src/shared.ts`. The server
+checks the stored value against the list again as it sends it, and title
+lists don't carry it. It is a new optional field, so installed iPhone builds
+ignore it and `SCREENR_IOS_MINIMUM_BUILD` stays unchanged
+([additive payloads](data-and-access.md#changes-that-app-builds-depend-on)).
+
+**Web.** `TitleView` in `src/components/title-view.tsx` ends the hero's
+kind-and-year line with " · " and the rating in a `.content-rating` span: a
+1-pixel outline in the line's own color, at its size and letter spacing,
+that never breaks inside, so the line wraps before the badge at narrow
+widths.
+
+**iPhone.** ScreenrKit decodes `content_rating` as the optional
+`TitleScreen.contentRating`, so a payload without it decodes with none.
+`TitleHeaderView`'s `DetailsLine` shows the kind and year, such as
+"Movie · 2024 ·", and the rating in a 1-point rounded outline of the line's
+muted color, in its Dynamic Type font with an inset that scales with it. Its
+`FlowLayout` moves the badge beneath when the line is too narrow.
+
+**Tests.** `tests/app/title-content-rating.test.ts` covers a movie's choice
+among US release types, a show's US rating, titles without a US entry,
+blank, NR, and off-list values, the cache with a failed refresh, missing and
+malformed parts and their log lines, and title lists and search results
+without the rating, against a fake TMDB and the real database, and checks
+that no request is added. `tests/browser/title-content-rating.spec.ts`
+checks the badge's text, outline, color, size, and contrast on a movie and a
+show title page at desktop and 320px widths, and the unchanged line without
+a rating. In the iPhone fixtures, Night Crossing is rated PG-13 and Harbor
+Lights TV-MA. ScreenrKit's `TitlePresentationTests` decode them, an unrated
+title, and a payload without the field, and the UI tests' `TitleTests`
+check the badge on every `screen/title` fixture.
 
 ## Title trailers
 

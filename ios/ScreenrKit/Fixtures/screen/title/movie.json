@@ -1,5 +1,5 @@
 {
-  "description": "A movie with a trailer, streaming and rental offers, friends who recommend it (with a top 10 rank) and want to watch it, Alice's top 10, and a blocked author's reply.",
+  "description": "A movie rated PG-13 with a trailer, streaming and rental offers, friends who recommend it (with a top 10 rank) and want to watch it, Alice's top 10, and a blocked author's reply.",
   "viewer": "alice",
   "request": {
     "method": "GET",
@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"i5Gso_n3LyLoXmojIxBega_cGcxnzPADjgY37w6AJ8k\"",
+    "etag": "W/\"72TZ9rEjJEs_PYJT42QPNi8LgtW2ZRObpg-RJQjxxnU\"",
     "body": {
       "kind": "title",
       "title": {
@@ -50,6 +50,7 @@
         "upcoming": []
       },
       "tmdb_score": null,
+      "content_rating": "PG-13",
       "watch": {
         "status": null,
         "finished_on": null

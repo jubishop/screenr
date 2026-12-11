@@ -369,9 +369,9 @@ final class TitleTests: XCTestCase {
     app.scrollTo(app.buttons["replace-movie:307"])
   }
 
-  // Each title fixture loads and shows its title, its release status and
-  // TMDB user score, its linked reply, or that the title was not found,
-  // without an error.
+  // Each title fixture loads and shows its title, its US content rating, its
+  // release status and TMDB user score, its linked reply, or that the title
+  // was not found, without an error.
   @MainActor
   func testRendersEveryTitleFixture() throws {
     let directory = FixtureLaunch.directory.appending(path: "screen/title")
@@ -395,6 +395,10 @@ final class TitleTests: XCTestCase {
       "theatrical-release": "In theaters Dec 18 · Digital Feb 2, 2027",
     ]
     let scores = ["in-theaters": "73%", "premiere": "81%"]
+    // The rating ends the kind-and-year line, which keeps its form without one.
+    let ratings = [
+      "earlier": "PG-13", "movie": "PG-13", "linked-reply": "TV-MA", "tv": "TV-MA",
+    ]
     for name in names {
       let fixture = try TitleFixtureFile(directory.appending(path: "\(name).json"))
       let app = XCUIApplication()
@@ -418,6 +422,16 @@ final class TitleTests: XCTestCase {
       )
       if let release = releases[name] {
         XCTAssertTrue(app.staticTexts[release].exists, "screen/title/\(name)")
+      }
+      if let details = fixture.details {
+        let rating = ratings[name]
+        XCTAssertTrue(
+          app.staticTexts[rating == nil ? details : "\(details) ·"].exists,
+          "screen/title/\(name)"
+        )
+        for other in Set(ratings.values) {
+          XCTAssertEqual(app.staticTexts[other].exists, other == rating, "screen/title/\(name)")
+        }
       }
       XCTAssertEqual(app.images["TMDB"].exists, scores[name] != nil, "screen/title/\(name)")
       if let score = scores[name] {
@@ -451,6 +465,9 @@ private struct TitleFixtureFile {
   let path: String
   // The title's name, or nil when the title was not found.
   let title: String?
+  // The title's kind and year, such as "Movie · 2024", or nil when the title
+  // was not found.
+  let details: String?
   // The reply a permalink fixture links to, which the feed scrolls to.
   let targetReply: String?
 
@@ -461,7 +478,15 @@ private struct TitleFixtureFile {
     let body = (json?["response"] as? [String: Any])?["body"] as? [String: Any]
     viewer = json?["viewer"] as? String ?? "alice"
     path = query?["path"] ?? "/"
-    title = (body?["title"] as? [String: Any])?["name"] as? String
+    let fields = body?["title"] as? [String: Any]
+    title = fields?["name"] as? String
+    if let fields {
+      let kind = fields["kind"] as? String == "tv" ? "TV show" : "Movie"
+      let year = String((fields["release_date"] as? String ?? "").prefix(4))
+      details = "\(kind) · \(year.isEmpty ? "Date unavailable" : year)"
+    } else {
+      details = nil
+    }
     targetReply = (body?["target"] as? [String: Any])?["reply"] as? String
   }
 }
