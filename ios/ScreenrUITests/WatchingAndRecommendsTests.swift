@@ -3,8 +3,8 @@ import XCTest
 
 // A profile's Watching and Recommends pages against the fixture API: a
 // friend's Watching page with its Caught up show, the viewer's own pages from
-// the You tab, filtered by My services, and every Watching and Recommends
-// fixture.
+// the You tab, filtered by My services, with and without free services, and
+// every Watching and Recommends fixture.
 final class WatchingAndRecommendsTests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
@@ -109,6 +109,27 @@ final class WatchingAndRecommendsTests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Turn off My services to see all TV shows."].exists)
   }
 
+  // With Count free services off, My services keeps only the titles on the
+  // viewer's saved services, and its wording drops free options.
+  @MainActor
+  func testMyServicesWithoutFreeServicesNamesOnlySavedOnes() throws {
+    let fixture = try ScreenFixtureFile("screen/recommends/without-free")
+    let app = XCUIApplication()
+    app.launch(with: FixtureLaunch(overrides: [fixture.name]))
+    XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10))
+    try app.openFixture(fixture)
+    XCTAssertTrue(
+      app.staticTexts["Titles you recommend, newest first."].waitForExistence(timeout: 10)
+    )
+    XCTAssertTrue(app.staticTexts["3 titles"].exists)
+    XCTAssertTrue(app.staticTexts["Includes your saved services."].exists)
+
+    app.switches["My services"].switches.firstMatch.tap()
+    XCTAssertTrue(app.staticTexts["1 title on your services"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons(starting: "Night Crossing").exists)
+    XCTAssertFalse(app.buttons(starting: "Paper Lanterns").exists)
+  }
+
   // At the largest accessibility text size, nothing clips or loses contrast,
   // the Caught up mark included. The audit scrolls the list to reach each
   // title.
@@ -146,8 +167,15 @@ final class WatchingAndRecommendsTests: XCTestCase {
     var fixtures: [(ScreenFixtureFile, title: String)] = []
     for (folder, title) in pages {
       let names = try FixtureNames.list("screen/\(folder)")
-      XCTAssertEqual(names, ["empty", "friend", "not-friends", "own"], folder)
-      fixtures += try names.map { (try ScreenFixtureFile("screen/\(folder)/\($0)"), title) }
+      let extra = folder == "recommends" ? ["without-free"] : []
+      XCTAssertEqual(names, ["empty", "friend", "not-friends", "own"] + extra, folder)
+      // `without-free` shares `own`'s link, so it answers only as an
+      // override, which testMyServicesWithoutFreeServicesNamesOnlySavedOnes
+      // uses.
+      fixtures += try names.filter { !extra.contains($0) }
+        .map {
+          (try ScreenFixtureFile("screen/\(folder)/\($0)"), title)
+        }
     }
     // One launch for each viewer opens each of their fixtures' links.
     for viewer in Set(fixtures.map(\.0.viewer)).sorted() {
