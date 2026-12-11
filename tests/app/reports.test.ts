@@ -278,11 +278,18 @@ test("a report keeps where its text shows each mentioned name, and erasing a men
   // space it would leave doubled, and the review page shows the copy
   // without it. A copy left with no text keeps none.
   await transaction((client) => eraseAccounts(client, [dee]));
-  assert.deepEqual((await kept())[1], {
-    kind: "post",
-    body: "Ask and Cam Rivera about it.",
-    mentions: [{ start: 8, length: 10, member_id: cam }],
-  });
+  assert.deepEqual(await kept(), [
+    {
+      kind: "comment",
+      body: "Cam Rivera",
+      mentions: [{ start: 0, length: 10, member_id: cam }],
+    },
+    {
+      kind: "post",
+      body: "Ask and Cam Rivera about it.",
+      mentions: [{ start: 8, length: 10, member_id: cam }],
+    },
+  ]);
   await transaction((client) => eraseAccounts(client, [cam]));
   assert.deepEqual(await kept(), [
     { kind: "comment", body: null, mentions: [] },
