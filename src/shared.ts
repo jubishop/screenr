@@ -227,36 +227,37 @@ export type MentionTitle = Pick<
 // A mentioned-in card on the page of the title that an item elsewhere
 // mentions (docs/title-feed.md#mentioned-in-cards). `id` is the item's: a
 // title comment's, post's, or review's entry ID, or a reply's ID, whose
-// entry is `entry_id`. `title_id` and `title_name` name the title the item
-// is about, or are null for a post, or a reply in one. `excerpt` is its text
+// entry is `entryId`. `titleId` and `titleName` name the title the item is
+// about, or are null for a post, or a reply in one. `excerpt` is its text
 // with mentions shown as names, cut as push excerpts are; `spoiler` covers
-// it. A card shows at `mentioned_at`, when the item first mentioned the
-// title.
+// it. A card shows at `mentionedAt`, when the item first mentioned the
+// title. Like every new object's, its keys are camelCase
+// (docs/data-and-access.md#changes-that-app-builds-depend-on).
 export type MentionCard = {
   id: string;
-  item_type: "comment" | "post" | "review" | "reply";
-  entry_id: string;
-  title_id: string | null;
-  title_name: string | null;
-  author_id: string;
+  itemType: "comment" | "post" | "review" | "reply";
+  entryId: string;
+  titleId: string | null;
+  titleName: string | null;
+  authorId: string;
   username: string;
-  display_name: string;
+  displayName: string;
   photo: string | null;
   excerpt: string;
   spoiler: boolean;
-  mentioned_at: string;
+  mentionedAt: string;
 };
 // Where a card's item mentioned the title, after "Maya mentioned Severance":
 // "in a post", "in a comment on Harbor Lights", "in a reply about Harbor
 // Lights", "in a reply to a post", or "in a review of Harbor Lights".
 export function mentionPlace(
-  card: Pick<MentionCard, "item_type" | "title_name">,
+  card: Pick<MentionCard, "itemType" | "titleName">,
 ) {
-  const title = card.title_name;
-  if (card.item_type === "post") return "in a post";
-  if (card.item_type === "reply")
+  const title = card.titleName;
+  if (card.itemType === "post") return "in a post";
+  if (card.itemType === "reply")
     return title ? `in a reply about ${title}` : "in a reply to a post";
-  if (card.item_type === "review") return `in a review of ${title}`;
+  if (card.itemType === "review") return `in a review of ${title}`;
   return `in a comment on ${title}`;
 }
 // A member's current review of a title: a whole-star rating, text, or both.

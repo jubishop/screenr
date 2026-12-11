@@ -280,7 +280,7 @@ async function loadContent(userId: string, route: MemberRoute) {
       // The mentioned-in cards, apart from the entries so that iPhone builds
       // that don't know them never show one as an entry
       // (docs/title-feed.md#mentioned-in-cards).
-      mentioned_in: mentionedIn,
+      mentionedIn,
       friends: friendActivity(userId, threads, ranks),
       ...linkTarget(threads, route),
     };

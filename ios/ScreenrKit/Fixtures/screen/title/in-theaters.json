@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"8G77SHh79ZpR-UrPScqbz5DPkb3LK8FNRwE_2O9cRok\"",
+    "etag": "W/\"B-wDKisJr9rzOaTfgVbhb1RC1mTMgm0sT3Dh-akFlvk\"",
     "body": {
       "kind": "title",
       "title": {
@@ -156,7 +156,7 @@
           "reactions": []
         }
       ],
-      "mentioned_in": [],
+      "mentionedIn": [],
       "friends": {
         "recommended": [],
         "want_to_watch": [

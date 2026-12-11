@@ -1,4 +1,4 @@
-import { db } from "./db";
+import { db, settleAll } from "./db";
 import { access, entryOf, feedEntries, spoilerCovered } from "./feed";
 import { mentionRefs, renderMentions, type MentionRef } from "./mention-text";
 import { excerpt } from "./notifications";
@@ -8,9 +8,19 @@ import type { MentionCard } from "../shared";
 // one for each title comment, post, review, or reply elsewhere that mentions
 // the title with #, which the reader can read where it lives.
 
-type CardRow = Omit<MentionCard, "excerpt" | "mentioned_at"> & {
+type CardRow = {
+  id: string;
+  item_type: MentionCard["itemType"];
+  entry_id: string;
+  title_id: string | null;
+  title_name: string | null;
+  author_id: string;
+  username: string;
+  display_name: string;
+  photo: string | null;
   body: string;
   mentions: MentionRef[];
+  spoiler: boolean;
   mentioned_at: Date;
   // Whether the reply's entry can hold a card that a spoiler-flagged review
   // in it covers (docs/title-feed.md#combined-title-actions).
@@ -69,14 +79,22 @@ export async function mentionCards(
     ORDER BY c.mentioned_at DESC,c.id`,
     [viewer, titleId],
   );
-  return Promise.all(
-    rows.map(async ({ body, mentions, mentioned_at, carded, ...card }) => ({
-      ...card,
-      excerpt: excerpt(renderMentions(body, mentions).body),
+  return settleAll(
+    rows.map(async (row): Promise<MentionCard> => ({
+      id: row.id,
+      itemType: row.item_type,
+      entryId: row.entry_id,
+      titleId: row.title_id,
+      titleName: row.title_name,
+      authorId: row.author_id,
+      username: row.username,
+      displayName: row.display_name,
+      photo: row.photo,
+      excerpt: excerpt(renderMentions(row.body, row.mentions).body),
       spoiler:
-        card.spoiler ||
-        (carded && (await spoilerCovered(viewer, card.entry_id))),
-      mentioned_at: mentioned_at.toISOString(),
+        row.spoiler ||
+        (row.carded && (await spoilerCovered(viewer, row.entry_id))),
+      mentionedAt: row.mentioned_at.toISOString(),
     })),
   );
 }

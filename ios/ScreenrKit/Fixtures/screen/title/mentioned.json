@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"Lr4t3mt_PPO2rUqp4IgT8xhlwA4Fup2PyicoZ1qBsFg\"",
+    "etag": "W/\"GTDiidbpzakwUMIiookkArb2Jq78zILKDq0LYgxz7uc\"",
     "body": {
       "kind": "title",
       "title": {
@@ -195,48 +195,48 @@
           "reactions": []
         }
       ],
-      "mentioned_in": [
+      "mentionedIn": [
         {
           "id": "10",
-          "item_type": "reply",
-          "entry_id": "872a205a-bab2-48f8-8c27-b737397eb469",
-          "title_id": null,
-          "author_id": "user-ben",
-          "spoiler": false,
-          "title_name": null,
+          "itemType": "reply",
+          "entryId": "872a205a-bab2-48f8-8c27-b737397eb469",
+          "titleId": null,
+          "titleName": null,
+          "authorId": "user-ben",
           "username": "ben",
-          "display_name": "Ben Ortiz",
+          "displayName": "Ben Ortiz",
           "photo": "8fc275dfeaca5cf8",
           "excerpt": "Or Winter Garden, if you want snow.",
-          "mentioned_at": "2026-10-13T12:00:00.000Z"
+          "spoiler": false,
+          "mentionedAt": "2026-10-13T12:00:00.000Z"
         },
         {
           "id": "f0a222c0-d2f9-45e6-8f45-53413b726eed",
-          "item_type": "review",
-          "entry_id": "f0a222c0-d2f9-45e6-8f45-53413b726eed",
-          "title_id": "tv:201",
-          "author_id": "user-ben",
-          "spoiler": true,
-          "title_name": "Harbor Lights",
+          "itemType": "review",
+          "entryId": "f0a222c0-d2f9-45e6-8f45-53413b726eed",
+          "titleId": "tv:201",
+          "titleName": "Harbor Lights",
+          "authorId": "user-ben",
           "username": "ben",
-          "display_name": "Ben Ortiz",
+          "displayName": "Ben Ortiz",
           "photo": "8fc275dfeaca5cf8",
           "excerpt": "The keeper's twist is better than the one in Winter Garden.",
-          "mentioned_at": "2026-10-13T12:00:00.000Z"
+          "spoiler": true,
+          "mentionedAt": "2026-10-13T12:00:00.000Z"
         },
         {
           "id": "00000000-0000-4000-8000-000000000002",
-          "item_type": "post",
-          "entry_id": "00000000-0000-4000-8000-000000000002",
-          "title_id": null,
-          "author_id": "user-ben",
-          "spoiler": false,
-          "title_name": null,
+          "itemType": "post",
+          "entryId": "00000000-0000-4000-8000-000000000002",
+          "titleId": null,
+          "titleName": null,
+          "authorId": "user-ben",
           "username": "ben",
-          "display_name": "Ben Ortiz",
+          "displayName": "Ben Ortiz",
           "photo": "8fc275dfeaca5cf8",
           "excerpt": "Winter Garden is next on my list.",
-          "mentioned_at": "2026-10-13T12:00:00.000Z"
+          "spoiler": false,
+          "mentionedAt": "2026-10-13T12:00:00.000Z"
         }
       ],
       "friends": {

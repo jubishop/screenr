@@ -1050,17 +1050,17 @@
   ],
   "card": {
     "id": "",
-    "item_type": "post",
-    "entry_id": "",
-    "title_id": null,
-    "title_name": null,
-    "author_id": "user-ben",
+    "itemType": "post",
+    "entryId": "",
+    "titleId": null,
+    "titleName": null,
+    "authorId": "user-ben",
     "username": "ben",
-    "display_name": "Ben Ortiz",
+    "displayName": "Ben Ortiz",
     "photo": null,
     "excerpt": "A post that mentions the title.",
     "spoiler": false,
-    "mentioned_at": "2026-10-13T12:00:00.000Z"
+    "mentionedAt": "2026-10-13T12:00:00.000Z"
   },
   "card_cases": [
     {
@@ -1086,23 +1086,23 @@
       "cards": [
         {
           "id": "post-4",
-          "entry_id": "post-4",
-          "mentioned_at": "2026-10-13T13:00:00.000Z"
+          "entryId": "post-4",
+          "mentionedAt": "2026-10-13T13:00:00.000Z"
         },
         {
           "id": "post-1",
-          "entry_id": "post-1",
-          "mentioned_at": "2026-10-13T11:00:00.000Z"
+          "entryId": "post-1",
+          "mentionedAt": "2026-10-13T11:00:00.000Z"
         },
         {
           "id": "post-2",
-          "entry_id": "post-2",
-          "mentioned_at": "2026-10-13T09:00:00.000Z"
+          "entryId": "post-2",
+          "mentionedAt": "2026-10-13T09:00:00.000Z"
         },
         {
           "id": "post-3",
-          "entry_id": "post-3",
-          "mentioned_at": "2026-10-13T07:00:00.000Z"
+          "entryId": "post-3",
+          "mentionedAt": "2026-10-13T07:00:00.000Z"
         }
       ],
       "rows": [
@@ -1129,13 +1129,13 @@
       "cards": [
         {
           "id": "post-1",
-          "entry_id": "post-1",
-          "mentioned_at": "2026-10-13T12:00:00.000Z"
+          "entryId": "post-1",
+          "mentionedAt": "2026-10-13T12:00:00.000Z"
         },
         {
           "id": "post-2",
-          "entry_id": "post-2",
-          "mentioned_at": "2026-10-13T12:00:00.000Z"
+          "entryId": "post-2",
+          "mentionedAt": "2026-10-13T12:00:00.000Z"
         }
       ],
       "rows": [
@@ -1160,24 +1160,24 @@
       "cards": [
         {
           "id": "post-3",
-          "entry_id": "post-3",
-          "mentioned_at": "2026-10-13T13:00:00.000Z",
-          "author_id": "user-alice",
+          "entryId": "post-3",
+          "mentionedAt": "2026-10-13T13:00:00.000Z",
+          "authorId": "user-alice",
           "username": "alice",
-          "display_name": "Alice Park"
+          "displayName": "Alice Park"
         },
         {
           "id": "post-2",
-          "entry_id": "post-2",
-          "mentioned_at": "2026-10-13T12:30:00.000Z",
-          "author_id": "user-cam",
+          "entryId": "post-2",
+          "mentionedAt": "2026-10-13T12:30:00.000Z",
+          "authorId": "user-cam",
           "username": "cam",
-          "display_name": "Cam Rivera"
+          "displayName": "Cam Rivera"
         },
         {
           "id": "post-1",
-          "entry_id": "post-1",
-          "mentioned_at": "2026-10-13T11:00:00.000Z"
+          "entryId": "post-1",
+          "mentionedAt": "2026-10-13T11:00:00.000Z"
         }
       ],
       "rows": [
@@ -1203,8 +1203,8 @@
       "cards": [
         {
           "id": "post-2",
-          "entry_id": "post-2",
-          "mentioned_at": "2026-10-13T11:00:00.000Z"
+          "entryId": "post-2",
+          "mentionedAt": "2026-10-13T11:00:00.000Z"
         }
       ],
       "rows": [
@@ -1220,13 +1220,13 @@
       "cards": [
         {
           "id": "post-1",
-          "entry_id": "post-1",
-          "mentioned_at": "2026-10-13T12:00:00.000Z"
+          "entryId": "post-1",
+          "mentionedAt": "2026-10-13T12:00:00.000Z"
         },
         {
           "id": "post-2",
-          "entry_id": "post-2",
-          "mentioned_at": "2026-10-13T11:00:00.000Z"
+          "entryId": "post-2",
+          "mentionedAt": "2026-10-13T11:00:00.000Z"
         }
       ],
       "rows": [

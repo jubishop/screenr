@@ -36,11 +36,12 @@ This replaces the separate-conversation presentation in the product brief.
 The decisions below define the existing action types and update behavior;
 future entry types remain separate work.
 
-**Updated — 2026-11-12:** A title page will also show a compact
-mentioned-in card for each post, comment, reply, or review elsewhere that
-mentions the title with `#`, under the
+**Updated — 2026-11-12:** A title page also shows a compact mentioned-in
+card for each post, comment, reply, or review elsewhere that mentions the
+title with `#`, under the
 [mentions decision](product-brief.md#mentions--2026-11-12).
-[Issue #667](https://github.com/jubishop/screenr/issues/667) tracks it.
+[Issue #667](https://github.com/jubishop/screenr/issues/667) built it; see
+[mentioned-in cards](#mentioned-in-cards).
 
 ### The top-level author determines the audience — 2026-09-06
 
@@ -1062,14 +1063,14 @@ posts without a title have no label.
 [Issue #666](https://github.com/jubishop/screenr/issues/666) adds `@`
 mentions of friends to title comments, replies, posts without a title, and
 reviews, on the web and in the iPhone app, following the
-[accepted decision](product-brief.md#mentions--2026-11-12).
+[accepted decision](product-brief.md#mentions--2026-11-12), and
+[issue #667](https://github.com/jubishop/screenr/issues/667) adds `#`
+mentions of titles to the same composers, with
+[mentioned-in cards](#mentioned-in-cards) on the mentioned title's page.
 `src/server/mentions.ts` holds the suggestions and saving,
 `src/server/mention-text.ts` the reads, `src/mention-drafts.ts` the web
 composer's rules, and `src/components/mentions.tsx` its field and the
-rendered text. Title mentions with `#`
-([issue #667](https://github.com/jubishop/screenr/issues/667)) can reuse
-each part: the `mention` table, the payload's `type`, and the composer's
-query and editing rules.
+rendered text.
 
 - **Suggestions:** the `mention-suggestions` read takes `q`, the text after
   the `@`, and `conversation`, the entry a reply goes to; the writer's own
@@ -1081,60 +1082,143 @@ query and editing rules.
   word of their display name or their username, ignoring case. The list is
   sorted by display name and holds at most eight. An entry the reader can't
   read answers 404, and a `q` over 60 characters matches no one.
-- **Composer:** typing `@` at the start of a word opens the list beneath the
-  field; the query ends at a new line, a leading space, or 60 characters.
+- **Title suggestions:** the `title-mention-suggestions` read takes `q`, the
+  text after the `#`, and answers `{"suggestions": [title, …]}`, each with
+  `id`, `kind`, `name`, `poster_path`, and `release_date`: the titles the
+  reader interacts with now, most recent first, at most eight, whose name
+  has a word that `q` starts, ignoring case. A title counts while the reader
+  has a watch status for it, Not interested included, a rating or review, a
+  Recommend, or a top 10 place, or a title comment or reply about it that
+  isn't removed; its time is the latest of them. A mention doesn't count,
+  and the read never searches the catalog. A top 10 place from a list older
+  than
+  [top 10 entries](profile-top-ten.md#feed-entries-for-top-10-changes--2026-11-09)
+  has no time, and its Recommend gives one. Not interested stays private:
+  only the reader sees their suggestions, and a mention shows no status.
+- **Composer:** typing `@` or `#` at the start of a word opens the list of
+  friends or titles beneath the field; the query, after the later of the two
+  that the caret follows, ends at a new line, a leading space, or 60
+  characters, so "my #1 show" stays plain text unless a title is picked.
   The list asks the server once typing pauses for 150 ms and narrows an
-  answer of fewer than eight people as typing goes on without asking again.
-  Rows show the photo, display name, and `@username`. Picking one replaces
-  the `@` and query with the friend's display name, without the `@`, and a
+  answer of fewer than eight as typing goes on without asking again.
+  Rows show the photo, display name, and `@username`, or a title's name with
+  its kind and year. Picking one replaces the symbol and query with the
+  friend's display name or the title's name, without the symbol, and a
   space. A picked name edits as one unit: deleting into it removes the whole
   name, and typing or pasting inside it turns it back into plain text. On
   the web the field is a combobox: Up and Down move through the list, Enter
-  or Tab picks, Escape closes it until the caret leaves that `@`, and a
-  visually hidden status announces the count. The iPhone app's
-  `MentionField` lists the friends beneath its text field, and ScreenrKit's
-  `MentionDraft` and `MentionPicker` hold the same rules. Text typed to look
-  like a name never becomes a mention.
+  or Tab picks, Escape closes it until the caret leaves that `@` or `#`, and
+  a visually hidden status announces the count. The iPhone app's
+  `MentionField` lists the friends or titles beneath its text field, and
+  ScreenrKit's `MentionDraft` and `MentionPicker` hold the same rules. Text
+  typed to look like a name never becomes a mention.
 - **Writes:** `title-comment`, `discussion-post`, `comment`, and `review`
   accept an optional `mentions` list of
-  `{"type": "member", "start", "length", "userId"}`, placed in `body` by
+  `{"type": "member", "start", "length", "userId"}` and
+  `{"type": "title", "start", "length", "titleId"}`, placed in `body` by
   UTF-16 code units, at most 50 and without overlaps, else 400 "Invalid
   mentions.". A mention of anyone the writer can't mention there, such as
-  after a friendship ended while the composer was open, stays plain text.
-  The saved text holds each kept friend's current display name in place of
+  after a friendship ended while the composer was open, stays plain text, as
+  does a title the writer doesn't interact with now. The saved text holds
+  each kept friend's current display name, or the title's name, in place of
   what the composer sent, and trimming moves the places with it. The
   iPhone app sends `mentions` only when there are some.
 - **Storage:** migration `049-mentions.sql` adds `mention`, one row per
   mention with its reply or entry, the friend's `member_id`, and the place
-  of their name in the stored text. Triggers delete an item's rows whenever
-  its text changes, as on removal, a review's edit or withdrawal, or
-  erasure, and a save then stores the new ones. A review edit that changes
-  only its mentions doesn't mark it edited or move it up.
+  of their name in the stored text. Migration `050-title-mentions.sql` adds
+  `title_id`, so a row names a friend or a title, and `mentioned_at`, when
+  the item first mentioned its target. Triggers delete an item's rows
+  whenever its text changes, as on removal, a review's edit or withdrawal,
+  or erasure, and a save then stores the new ones; a review edit or an
+  erasure keeps each title it still mentions at its first time
+  (`titleMentionTimes`). A review edit that changes only its mentions
+  doesn't mark it edited or move it up. A mentioned title keeps its
+  [catalog rows](title-catalog.md#catalog-retention).
 - **Reads:** comments, entries, combined entries, and `viewer_review` carry
   `mentions`, each `{"type": "member", "start", "length", "userId",
-  "username"}`, placed in the `body` the read returns. Each read puts the
-  friend's current display name in place of the stored one, so a renamed
-  friend shows their new name. A mention of someone the reader has blocked,
-  or who blocked them, keeps the name as saved, as plain text, and is left
-  out of `mentions`. Deleting an account takes the member's name out of
-  every text that mentions them, with a space it would leave doubled, so it
-  shows no name and no link; a text left empty keeps a single space, or
-  none for a review with a rating
+  "username"}` or `{"type": "title", "start", "length", "titleId"}`, placed
+  in the `body` the read returns. Each read puts the friend's current
+  display name, or the title's current name, in place of the stored one, so
+  a renamed friend shows their new name. A mention of someone the reader has
+  blocked, or who blocked them, keeps the name as saved, as plain text, and
+  is left out of `mentions`. Deleting an account takes the member's name out
+  of every text that mentions them, with a space it would leave doubled, so
+  it shows no name and no link, and keeps the text's other mentions; a text
+  left empty keeps a single space, or none for a review with a rating
   ([account deletion](data-and-access.md#account-deletion)).
 - **Rendering:** the web shows each mention as a link to the friend's
-  profile, and the app as an emphasized link that opens the profile on the
-  current tab. Reports keep the text with the names its reporter saw.
+  profile or the title's page, and the app as an emphasized link that opens
+  the profile or title page on the current tab. Reports keep the text with
+  the names its reporter saw.
 - **Notifications:** a mention notifies the friend with the `mention` kind;
   see [mention notifications](notifications.md#mentions).
 - **Older builds:** builds and the previous web release that ignore
   `mentions` show the stored text, which holds each name as of its save.
-  An iPhone build without mentions that edits a review sends none, so the
-  edit drops the review's mentions, and their notifications, and keeps the
-  names as plain text.
+  Builds with friend mentions decode a title's as an unknown type and show
+  its name as plain text. An iPhone build without mentions that edits a
+  review sends none, and one with only friend mentions sends no title's, so
+  the edit drops those mentions, their notifications, and their cards, and
+  keeps the names as plain text.
+- **Rollback:** the previous release's reads join only friends' rows, so it
+  shows a title's name as plain text, and a save it makes drops the item's
+  title mentions. Its account erasure would store a title's row again with
+  neither target, which the `mention_skip_untargeted` trigger skips, so
+  erasure still works and the name stays as plain text. A later migration
+  drops the trigger once every retained release includes migration 050.
 
 `tests/app/mentions.test.ts` covers the suggestions, saving, reads, blocks,
 notifications, and the composer's rules, `tests/browser/mentions.spec.ts`
 the web composer and links, and ScreenrKit's `MentionTests` the app's.
+`tests/app/title-mentions.test.ts` and `tests/browser/title-mentions.spec.ts`
+cover the same for titles, with the cards.
+
+### Mentioned-in cards
+
+A title page shows a compact card for each title comment, post, review, or
+reply elsewhere that mentions the title with `#`
+([issue #667](https://github.com/jubishop/screenr/issues/667)), such as
+"Maya mentioned Severance in a post", "in a comment on Harbor Lights", "in a
+reply about Harbor Lights", "in a reply to a post", or "in a review of
+Harbor Lights", with a short excerpt. `src/server/mention-cards.ts` reads
+them, and `src/components/mention-card.tsx` shows them on the web.
+
+- **Payload:** the title screen sends the cards newest first in
+  `mentionedIn`, apart from `conversations`, since iPhone builds before card
+  support show any unknown entry type in `conversations` as an entry with
+  React and Comment controls a card lacks; those builds ignore the new field.
+  Each card has `id`, the item's entry or reply ID; `itemType`, `comment`,
+  `post`, `review`, or `reply`; `entryId`, the entry the item is or is in;
+  `titleId` and `titleName`, the title the item is about, or null for a post
+  or a reply in one; the writer's `authorId`, `username`, `displayName`, and
+  `photo`; `excerpt`; `spoiler`; and `mentionedAt`.
+- **Who sees one:** one card per item and mentioned title. A title comment,
+  post, or review shows while it is live and its owner is the reader or
+  their friend. A reply shows while it is live, the reader can read its
+  entry, and its writer is the reader or their friend who takes part in the
+  entry's discussion, since title pages show only the reader's and their
+  friends' writing. Blocks, unfriending, and suspensions apply as they do to
+  feeds. An item the reader reported, or a reply on an entry they reported,
+  has no card for them. An item about the title itself has no card, since
+  its page already shows it.
+- **Excerpt:** the item's text with mentions shown as names, as the reader
+  sees them, cut to 160 characters at a word, as push excerpts are cut. A
+  spoiler flag on the item, its entry, or a review in the card its entry
+  holds covers the excerpt until the reader reveals it.
+- **Place and time:** a card shows among the page's entries by
+  `mentionedAt`, when the item first mentioned the title: a new item's
+  writing, or the edit of a review that added the mention. A card shows
+  after an entry of the same time. Other people's new cards wait behind
+  **New activity** with the page's entries, and the reader's own show at
+  once. `placeCards` in `src/feed-layout.ts` and the app's
+  `MentionCardLayout` both run the card cases in
+  `ios/ScreenrKit/SharedCases/feed-layout.json`.
+- **Link:** where the item mentioned the title links to the item where it
+  lives: its entry on its title page, or on the friends feed for a post
+  without a title, at the reply for a reply. A card has no replies or
+  reactions of its own.
+- **Lifecycle:** removing or deleting the item, withdrawing a review, or
+  editing the mention out of a review drops the item's mention rows and its
+  card.
 
 ### Migration and rollback compatibility
 

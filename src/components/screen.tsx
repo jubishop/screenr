@@ -582,7 +582,7 @@ export function Screen({
             }
             cards={
               data?.kind === "title"
-                ? { title: data.title.name, items: data.mentioned_in ?? [] }
+                ? { title: data.title.name, items: data.mentionedIn ?? [] }
                 : null
             }
             user={user}

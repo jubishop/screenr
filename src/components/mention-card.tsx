@@ -23,8 +23,8 @@ export function MentionCardView({
   const interactive = useInteractive();
   const [revealed, setRevealed] = useState(false);
   const original = entryPath(
-    { id: card.entry_id, title_id: card.title_id },
-    card.item_type === "reply" ? card.id : undefined,
+    { id: card.entryId, title_id: card.titleId },
+    card.itemType === "reply" ? card.id : undefined,
   );
   return (
     <article
@@ -36,8 +36,8 @@ export function MentionCardView({
         <p className="activity-by" id={`mention-by-${card.id}`}>
           <Avatar
             person={{
-              user_id: card.author_id,
-              display_name: card.display_name,
+              user_id: card.authorId,
+              display_name: card.displayName,
               photo: card.photo,
             }}
           />
@@ -45,7 +45,7 @@ export function MentionCardView({
             href={memberPath({ kind: "profile", username: card.username })}
             prefetch={false}
           >
-            {card.display_name}
+            {card.displayName}
           </Link>{" "}
           <span className="muted">mentioned {title} </span>
           <Link href={original} prefetch={false}>
@@ -54,7 +54,7 @@ export function MentionCardView({
           {/* Non-breaking spaces keep the time beside the place. */}
           <span className="muted">
             {" · "}
-            <ActivityTime value={card.mentioned_at} interactive={interactive} />
+            <ActivityTime value={card.mentionedAt} interactive={interactive} />
           </span>
         </p>
         {card.spoiler && !revealed ? (

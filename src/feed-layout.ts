@@ -194,13 +194,13 @@ export function placeCards(
   viewer: string,
 ): { rows: CardRow[]; incoming: number } {
   const shown = cards.filter(
-    (card) => !accepted || accepted.has(card.id) || card.author_id === viewer,
+    (card) => !accepted || accepted.has(card.id) || card.authorId === viewer,
   );
   const rows: CardRow[] = [];
   let next = 0;
   for (const entry of entries) {
     const time = Date.parse(entry.visible_activity);
-    while (next < shown.length && Date.parse(shown[next].mentioned_at) > time)
+    while (next < shown.length && Date.parse(shown[next].mentionedAt) > time)
       rows.push({ card: shown[next++] });
     rows.push({ entry });
   }

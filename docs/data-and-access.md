@@ -211,7 +211,10 @@ changes to screen payloads and action results additive
 - Add fields or enum values. The app treats new fields as optional and
   decodes an unknown enum value to a fallback. Withhold a value whose
   fallback misbehaves in released builds, as
-  [Not interested](#not-interested-and-iphone-builds) is withheld.
+  [Not interested](#not-interested-and-iphone-builds) is withheld, or send
+  a new kind of item in a field of its own, as title pages send
+  [mentioned-in cards](title-feed.md#mentioned-in-cards) apart from their
+  entries.
 - Do not remove, rename, or retype a field, change its meaning, or make an
   existing request require a new field.
 - Send only the fields that the response's type declares. Select columns by
@@ -1216,8 +1219,10 @@ then erases the person with `eraseAccounts`:
   beneath them. Replies that addressed them no longer name anyone.
 - **Mentions:** other members' text that [mentions](title-feed.md#mentions)
   them loses their name, with a space it would leave doubled, and keeps its
-  other mentions. A text left with nothing else keeps a single space, or
-  none for a review with a rating.
+  other mentions, each title's with the time its
+  [mentioned-in card](title-feed.md#mentioned-in-cards) shows. A text left
+  with nothing else keeps a single space, or none for a review with a
+  rating.
 - **Connections:** friendships and requests, blocks in both directions, and
   their invitations go. So do the signup records of people who joined through
   those invitations; those members keep their accounts.
