@@ -16,12 +16,13 @@ const legacyFunctions = `SELECT proname FROM pg_proc
     'screenr_withdraw_progress','screenr_leave_top_ten')`;
 
 // Migrations 017, 023, and 026 dropped every compatibility trigger. Migration
-// 029 queues a push for each new notification, 040, 042, 043, 045, and 046
-// advance the screen change mark on writes to the tables that feeds and
-// profiles read, 043 refuses a suspended member's new sessions, and 045 ends a
-// friendship's activity notification settings with it.
+// 029 queues a push for each new notification, 040, 042, 043, 045, 046, and
+// 047 advance the screen change mark on writes to the tables that feeds and
+// profiles read, 043 refuses a suspended member's new sessions, 045 ends a
+// friendship's activity notification settings with it, and 047 ends Not
+// interested when the previous release turns on another status or Recommend.
 const change = (table: string) => ({ table, name: `${table}_screen_change` });
-test("migrated databases keep only the notification, screen change, session, and friendship end triggers", async () => {
+test("migrated databases keep only the notification, screen change, session, friendship end, and Not interested end triggers", async () => {
   assert.deepEqual((await db.query(triggers)).rows, [
     change("block"),
     { table: "comment", name: "comment_notify" },
@@ -29,12 +30,14 @@ test("migrated databases keep only the notification, screen change, session, and
     change("content_report"),
     change("conversation"),
     change("discussion_post"),
+    { table: "feed_item", name: "feed_item_end_not_interested" },
     change("feed_item"),
     change("friend_activity_follow"),
     { table: "friendship", name: "friendship_end_friend_activity" },
     { table: "friendship", name: "friendship_notify" },
     change("friendship"),
     change("member_suspension"),
+    change("not_interested"),
     { table: "notification", name: "notification_push" },
     change("notification"),
     change("profile"),
@@ -46,6 +49,7 @@ test("migrated databases keep only the notification, screen change, session, and
     change("title_comment"),
     change("top_ten"),
     change("top_ten_entry"),
+    { table: "watch_progress", name: "watch_progress_end_not_interested" },
     change("watch_progress"),
   ]);
   assert.deepEqual((await db.query(legacyFunctions)).rows, []);

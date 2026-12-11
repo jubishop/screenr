@@ -29,22 +29,28 @@ export type ChangeTopTen = (
   options?: { replace?: string; rank?: number },
 ) => Promise<unknown>;
 
-// The confirmation before a top 10 title loses its Recommend, by withdrawing
-// it or by switching to Want to watch, wherever those actions appear.
+// How a top 10 title can lose its Recommend: by withdrawing it, or by
+// switching to Want to watch or Not interested.
+export type LeavingTopTen = "withdraw" | "want_to_watch" | "not_interested";
+
+// The confirmation before a top 10 title loses its Recommend, wherever those
+// actions appear.
 export function leavingTopTen(
-  change: "withdraw" | "switch",
+  change: LeavingTopTen,
   name: string,
   rank: number,
 ) {
-  return change === "withdraw"
-    ? {
-        message: `Remove your recommendation? ${name} also leaves your top 10 at #${rank}.`,
-        action: "Remove recommendation",
-      }
-    : {
-        message: `Switch to Want to watch? This removes your recommendation, and ${name} leaves your top 10 at #${rank}.`,
-        action: "Switch to Want to watch",
-      };
+  if (change === "withdraw")
+    return {
+      message: `Remove your recommendation? ${name} also leaves your top 10 at #${rank}.`,
+      action: "Remove recommendation",
+    };
+  const status =
+    change === "want_to_watch" ? "Want to watch" : "Not interested";
+  return {
+    message: `Switch to ${status}? This removes your recommendation, and ${name} leaves your top 10 at #${rank}.`,
+    action: `Switch to ${status}`,
+  };
 }
 
 type Control = "up" | "down" | "remove";

@@ -17,6 +17,7 @@ const { POST } = await import("../../src/app/api/screenr/[action]/route");
 const { runWorkerPass } = await import("../../src/server/email");
 const { addComment } = await import("../../src/server/comments");
 const { queueBadgePush } = await import("../../src/server/push");
+const { updateWatchStatus } = await import("../../src/server/title-actions");
 useDatabase();
 
 // The worker's periodic cleanup, which its first pass and every 60th run
@@ -106,8 +107,8 @@ test("worker cleanup deletes read notifications more than a year old and keeps u
 });
 
 test("worker cleanup deletes catalog data for titles nothing references once it has been expired for 30 days", async () => {
-  // Alice's Recommend references movie:1.
-  await setup();
+  // Alice's Recommend references movie:1, and her Not interested movie:8.
+  const { alice } = await setup();
   // Details expire a day after they are fetched, or at a failed refresh's
   // retry time. A search result whose details never loaded expires when
   // stored.
@@ -122,21 +123,25 @@ test("worker cleanup deletes catalog data for titles nothing references once it 
     ('movie:4','movie',4,'New search result','epoch',NULL,now()),
     ('movie:5','movie',5,'Old search result','epoch',NULL,now()-interval '31 days'),
     ('movie:6','movie',6,'Retried lately',now()-interval '60 days',now()-interval '29 days',now()-interval '90 days'),
-    ('movie:7','movie',7,'Fetched lately',now()-interval '30 days',NULL,now()-interval '90 days')`,
+    ('movie:7','movie',7,'Fetched lately',now()-interval '30 days',NULL,now()-interval '90 days'),
+    ('movie:8','movie',8,'Ruled out',now()-interval '60 days',NULL,now()-interval '90 days')`,
   );
+  await updateWatchStatus(alice, "movie:8", "not_interested");
   // Availability refreshes once refresh_after passes, and a trailer once it
   // expires.
   await db.query(
     `INSERT INTO title_availability(title_id,country,availability,fetched_at,refresh_after) VALUES
     ('movie:1','US','{}',now()-interval '60 days',now()-interval '59 days'),
     ('movie:2','US','{}',now()-interval '32 days',now()-interval '31 days'),
-    ('movie:3','US','{}',now()-interval '30 days',now()-interval '29 days')`,
+    ('movie:3','US','{}',now()-interval '30 days',now()-interval '29 days'),
+    ('movie:8','US','{}',now()-interval '60 days',now()-interval '59 days')`,
   );
   await db.query(
     `INSERT INTO title_trailer(title_id,trailer,expires_at) VALUES
     ('movie:1',NULL,now()-interval '59 days'),
     ('movie:2',NULL,now()-interval '31 days'),
-    ('movie:3',NULL,now()-interval '31 days')`,
+    ('movie:3',NULL,now()-interval '31 days'),
+    ('movie:8',NULL,now()-interval '59 days')`,
   );
   await cleanup();
   const kept = await db.query(
@@ -145,9 +150,9 @@ test("worker cleanup deletes catalog data for titles nothing references once it 
       (SELECT array_agg(title_id ORDER BY title_id) FROM title_trailer) AS trailers`,
   );
   assert.deepEqual(kept.rows[0], {
-    titles: ["movie:1", "movie:3", "movie:4", "movie:6", "movie:7"],
-    availability: ["movie:1", "movie:3"],
-    trailers: ["movie:1"],
+    titles: ["movie:1", "movie:3", "movie:4", "movie:6", "movie:7", "movie:8"],
+    availability: ["movie:1", "movie:3", "movie:8"],
+    trailers: ["movie:1", "movie:8"],
   });
 });
 

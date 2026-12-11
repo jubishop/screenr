@@ -203,7 +203,9 @@ changes to screen payloads and action results additive
 ([decision](ios-app.md#additive-payloads-and-a-minimum-build--2026-10-13)):
 
 - Add fields or enum values. The app treats new fields as optional and
-  decodes an unknown enum value to a fallback.
+  decodes an unknown enum value to a fallback. Withhold a value whose
+  fallback misbehaves in released builds, as
+  [Not interested](#not-interested-and-iphone-builds) is withheld.
 - Do not remove, rename, or retype a field, change its meaning, or make an
   existing request require a new field.
 - Send only the fields that the response's type declares. Select columns by
@@ -764,7 +766,8 @@ current status and whether the viewer recommends it. The
 response holds no scores, feed item IDs, or account IDs. Without filters, as
 iPhone builds from before
 [#448](https://github.com/jubishop/screenr/issues/448) read it, the viewer's
-statuses do not remove titles, and the app hides titles the viewer marked
+statuses do not remove titles, except [Not interested](#not-interested),
+and the app hides titles the viewer marked
 Finished from that status for its Show finished switch
 ([#172](https://github.com/jubishop/screenr/issues/172)). The web and later
 iPhone builds read with `finished=hidden` while the switch is off, so
@@ -775,6 +778,50 @@ read the same way. Every read also adds `recommendationCount`, how many
 titles pass its filters, including those past the cap, so "What do my
 friends recommend?" can say exactly how many titles remain after the ones
 it names ([#489](https://github.com/jubishop/screenr/issues/489)).
+
+## Not interested
+
+The private [Not interested](product-brief.md#not-interested--2026-12-07)
+status ([issue #749](https://github.com/jubishop/screenr/issues/749)) is a
+`not_interested` row per member and title, apart from `feed_item` and
+`watch_progress`, which feeds read. It has no feed entry, conversation,
+audience, replies, or notifications. `updateWatchStatus` keeps it exclusive
+with the other statuses and Recommend, as
+[watch progress entries](title-feed.md#watch-progress-entries) describe.
+
+- **Reads:** Only the reader's own status reads the table: `viewerStatus` in
+  `src/server/feed.ts` gives a title page's `watch.status` and each feed
+  entry's `viewer_status`. Nothing another member reads uses it: feeds,
+  title-page friend lines, profiles and their lists, Watch together,
+  notifications, and others' suggestions. `tests/app/not-interested.test.ts`
+  checks that choosing it changes no screen another member reads.
+- **Discovery:** Find a title suggestions and Friends recommend leave out the
+  reader's Not interested titles for every client. Friends recommend drops
+  them before its cap, `recommendationCount`, and `finishedRecommendations`.
+- **Cleanup:** A Not interested title keeps its
+  [catalog rows](title-catalog.md#catalog-retention), and deleting the
+  profile or the title deletes the row.
+- **Rollback:** The previous release doesn't know Not interested. Migration
+  `047-not-interested.sql` adds triggers that delete the member's row for a
+  title when a `want_to_watch` or `recommended` `feed_item`, or a
+  `watch_progress` row, turns active for that member and title. This release
+  deletes the row itself in the same transaction.
+  [Issue #761](https://github.com/jubishop/screenr/issues/761) drops the
+  triggers once every retained release includes them. The cascades keep the
+  previous release's account deletion and catalog cleanup working.
+
+### Not interested and iPhone builds
+
+Released iPhone builds decode `not_interested` as an unknown status. They
+draw a plain circle for it, offer a Last finished date that fails to save,
+and index the title in Spotlight. So the `screen` action sends `null` instead
+for `watch.status` and every `viewer_status` to a request whose
+`Screenr-Client` names an iPhone build (`showsNotInterested` in
+`src/server/api-route.ts`, `withoutNotInterested` in
+`src/server/screens.ts`), and the title page and feed entries show no status.
+[Issue #750](https://github.com/jubishop/screenr/issues/750) sends it to its
+first build that shows the status and later ones. Suggestions and Friends
+recommend leave the titles out for every build.
 
 ## Write lock and refresh behavior
 

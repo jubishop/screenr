@@ -262,7 +262,9 @@ behavior. It describes engineering choices, not additional interview answers.
   qualify or rank a title, even when replies keep their feed entries visible.
   Comments and replies are not recommendation signals or viewer exclusions.
 - Exclude titles the viewer currently recommends or holds any current status
-  for: Want to watch or an active progress entry, Stopped watching included.
+  for: Want to watch, an active progress entry, Stopped watching included, or
+  the private [Not interested](data-and-access.md#not-interested). Not
+  interested is never a source or signal for anyone else's suggestions.
 - Derive direct friends from current accepted friendships, subject to
   blocking. Derive friends of friends through two current accepted,
   unblocked friendship edges. Exclude the viewer, direct friends, anyone

@@ -178,8 +178,10 @@ export const saveSurfaces = [
 ] as const;
 export type SaveSurface = (typeof saveSurfaces)[number];
 // Each person has at most one current status per title. Want to watch is a
-// title action; the others share one progress entry. Caught up is TV only.
-// db/018-watch-statuses.sql enforces the same progress statuses.
+// title action; the progress statuses share one progress entry. Caught up is
+// TV only. db/018-watch-statuses.sql enforces the same progress statuses.
+// Not interested is private: it has no entry, and only its owner reads it
+// (docs/product-brief.md#not-interested--2026-12-07).
 export const progressStatuses = [
   "watching",
   "caught_up",
@@ -187,7 +189,12 @@ export const progressStatuses = [
   "stopped",
 ] as const;
 export type ProgressStatus = (typeof progressStatuses)[number];
-export type WatchStatus = "want_to_watch" | ProgressStatus;
+export const watchStatuses = [
+  "want_to_watch",
+  ...progressStatuses,
+  "not_interested",
+] as const;
+export type WatchStatus = (typeof watchStatuses)[number];
 // A member's current review of a title: a whole-star rating, text, or both.
 export type ViewerReview = {
   rating: number | null;

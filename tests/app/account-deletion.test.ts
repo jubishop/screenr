@@ -235,7 +235,8 @@ async function departingMember(t: TestContext) {
   await db.query(
     `INSERT INTO title(id,kind,tmdb_id,name) VALUES
       ('movie:1','movie',1,'Test Movie'),('movie:2','movie',2,'Second Movie'),
-      ('tv:3','tv',3,'Test Show') ON CONFLICT DO NOTHING`,
+      ('tv:3','tv',3,'Test Show'),('movie:4','movie',4,'Ruled Out')
+      ON CONFLICT DO NOTHING`,
   );
   const alice = await person("alice");
   const ben = await person("ben");
@@ -278,6 +279,7 @@ async function departingMember(t: TestContext) {
     "title",
   );
   await updateWatchStatus(departing, "tv:3", "watching");
+  await updateWatchStatus(departing, "movie:4", "not_interested");
   const review = await saveReview(
     departing,
     "movie:1",
@@ -446,6 +448,7 @@ test("deleting an account erases every row that refers to the member, keeping re
     "feed_item.owner_id",
     "top_ten.owner_id",
     "top_ten_entry.owner_id",
+    "not_interested.user_id",
     "push_device.user_id",
     "session.userId",
     "account.userId",

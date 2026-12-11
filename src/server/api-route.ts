@@ -42,6 +42,16 @@ export function asksForTerms(headers: Headers) {
   return build === undefined || Number(build) >= termsBuild;
 }
 
+// Whether a request's client shows the private Not interested status
+// (docs/data-and-access.md#not-interested-and-iphone-builds). Released iPhone
+// builds read it as an unknown status and mishandle it, so every request
+// that names a build reads it as none, until issue #750 ships the first
+// build that shows it. The web and other requests without the header read
+// it.
+export function showsNotInterested(headers: Headers) {
+  return !iosClient.test(headers.get("Screenr-Client") ?? "");
+}
+
 function checkClient(request: Request) {
   const client = request.headers.get("Screenr-Client");
   if (client === null) return;

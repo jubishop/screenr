@@ -34,7 +34,7 @@ import {
   type HistoryWindow,
   type MemberRoute,
 } from "../member-routes";
-import type { Person, Title } from "../shared";
+import type { FeedItem, Person, Title, WatchStatus } from "../shared";
 
 export async function loadScreen(userId: string, requestedPath: string) {
   const [content, unread] = await settleAll([
@@ -49,6 +49,29 @@ export async function loadScreen(userId: string, requestedPath: string) {
 // The screen API responds with the screen and the reader's own profile.
 export function screenResponse(screen: ScreenData, user: Person) {
   return { ...screen, user };
+}
+
+// The screen for a client that doesn't show the private Not interested
+// status (showsNotInterested in api-route.ts), which reads it as no status.
+// Only the reader's own status can hold it: a title page's `watch` and each
+// entry's `viewer_status`. Friends recommend never lists such a title.
+export function withoutNotInterested(screen: ScreenData): ScreenData {
+  const status = <T extends WatchStatus | null>(value: T) =>
+    value === "not_interested" ? null : value;
+  const entries = (items: FeedItem[]) =>
+    items.map((item) => ({
+      ...item,
+      viewer_status: status(item.viewer_status),
+    }));
+  if (screen.kind === "title")
+    return {
+      ...screen,
+      watch: { ...screen.watch, status: status(screen.watch.status) },
+      conversations: entries(screen.conversations),
+    };
+  if (screen.kind === "feed" || screen.kind === "profile")
+    return { ...screen, conversations: entries(screen.conversations) };
+  return screen;
 }
 
 // Successful API reads send this weak ETag of their exact JSON body. It covers
