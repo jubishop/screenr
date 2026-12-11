@@ -264,11 +264,13 @@ public final class ReviewEditor {
 
   public var canSave: Bool { !draft.isEmpty && state != .saving }
 
-  // Starts the draft from `saved` unless the form is already open.
+  // Starts the draft from `saved` unless the form is already open. The @
+  // list starts closed, whatever query a closed form left.
   func open(from saved: ReviewDraft?) {
     guard form == .closed else { return }
     form = .open
     draft = saved ?? ReviewDraft()
+    mentions.follow(draft.text, caret: nil)
     state = .idle
     step = .editing
   }

@@ -215,6 +215,26 @@ struct MentionTests {
     #expect(api.requests.map(\.query) == [["q": ""], ["q": "a"]])
   }
 
+  // A query from text the field no longer holds, such as a closed review
+  // form's, picks nothing, and opening the form again closes its list.
+  @Test func aQueryFromOtherTextPicksNothing() async throws {
+    let api = RecordingAPI([
+      "mention-suggestions": try .fixture("actions/mention-suggestions/default")
+    ])
+    let review = ReviewEditor(api: api) {}
+    review.open(from: nil)
+    review.mentions.follow(MentionDraft(body: "Loved it @"), caret: 10)
+    await settle(review.mentions)
+    #expect(!review.mentions.suggestions.isEmpty)
+    #expect(review.mentions.pick(cam, in: MentionDraft(body: "Great")) == nil)
+
+    review.mentions.follow(MentionDraft(body: "Loved it @"), caret: 10)
+    #expect(!review.mentions.suggestions.isEmpty)
+    review.close()
+    review.open(from: ReviewDraft(body: "Great"))
+    #expect(review.mentions.suggestions.isEmpty)
+  }
+
   @Test func sendsAPostsMentions() async {
     let api = RecordingAPI(["discussion-post": .success(["id": "post"])])
     let starter = ConversationStarter(subject: .post, api: api) {}

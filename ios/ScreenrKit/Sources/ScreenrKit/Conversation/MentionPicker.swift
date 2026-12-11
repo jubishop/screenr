@@ -59,10 +59,13 @@ public final class MentionPicker {
   }
 
   // The draft with `person` picked for the query, and where the caret goes.
+  // A query that `draft` no longer holds, such as one a closed form left,
+  // picks nothing.
   public func pick(_ person: Person, in draft: MentionDraft) -> (draft: MentionDraft, caret: Int)? {
     guard let query else { return nil }
     lookup?.cancel()
     self.query = nil
+    guard draft.query(at: query.start + 1 + query.text.utf16.count) == query else { return nil }
     return draft.picking(person, for: query)
   }
 
