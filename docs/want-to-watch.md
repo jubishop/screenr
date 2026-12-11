@@ -324,10 +324,11 @@ open the viewer's own page from the You tab, filter it with My services and
 by type, and open a title, open a friend's page and switch it to In theaters
 and back, open a movie from In theaters, check that a non-friend's profile
 has no links, audit both modes at the largest text size, and render every
-`screen/want-to-watch` fixture from its link in its mode.
+`screen/want-to-watch` fixture from its link in its mode, and
+`WatchTogetherTests` does the same for Watch together.
 `WatchingAndRecommendsTests` open a friend's Watching page from its link,
 with its Caught up show, and the viewer's own Watching and Recommends pages
 from the You tab, filter them, audit Watching at the largest text size, and
-render every `screen/watching` and `screen/recommends` fixture. `WatchTogetherTests` does the same for Watch
-together, and `ShellTests` opens the viewer's own pages and Watch together
-from links with and without the mode.
+render every `screen/watching` and `screen/recommends` fixture. `ShellTests`
+opens the viewer's own pages and Watch together from links with and without
+the mode.
