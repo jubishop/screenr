@@ -230,7 +230,7 @@ request Screenr already makes, such as
 `append_to_response=release_dates,external_ids`, so the link adds no TMDB
 request. `parseWikidataId` in `src/server/title-rotten-tomatoes.ts` reads
 `external_ids.wikidata_id`, an item ID such as Q190050, or none when TMDB
-gives null. [`db/049-title-rotten-tomatoes.sql`](../db/049-title-rotten-tomatoes.sql)
+gives null. [`db/050-title-rotten-tomatoes.sql`](../db/050-title-rotten-tomatoes.sql)
 adds the nullable `title.wikidata_id`, `title.rotten_tomatoes_id`, and
 `title.rotten_tomatoes_refresh_after` columns, which the previous release
 ignores. The item follows the [title details](#title-details) cache, title
