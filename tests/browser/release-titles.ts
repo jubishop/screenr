@@ -45,6 +45,7 @@ export function releaseTitles() {
       vote_count: 0,
       networks: [{ id: 213, name: "Netflix", origin_country: "" }],
       seasons: [{ season_number: 1, air_date: fromToday(12) }],
+      content_ratings: { results: [] },
     },
   ];
 }

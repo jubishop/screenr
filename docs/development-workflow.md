@@ -1370,10 +1370,17 @@ Each CI database runs without JIT: its service's
 ([#770](https://github.com/jubishop/screenr/issues/770)). In the test
 databases, the planner can estimate the feed query far above JIT's
 thresholds, and compiling it then cost about 2.6 seconds a read, as
-[CI jobs](#ci-jobs) records. Production sets no JIT option;
-[#771](https://github.com/jubishop/screenr/issues/771) checks whether its feed
-reads compile too. `tests/test_check_application.py` checks that every CI
-database turns JIT off.
+[CI jobs](#ci-jobs) records. `tests/test_check_application.py` checks that
+every CI database turns JIT off.
+
+Production sets no JIT option, but its server has no JIT to run: PGDG's
+Ubuntu packages ship it as `postgresql-18-jit`, which `ops/provision.sh`
+leaves out with `--no-install-recommends`, so `pg_jit_available()` is false.
+On 2026-12-10 its feed reads also planned at costs of 460 to 1,000, far below
+`jit_above_cost`'s 100,000, and ran in under 15 milliseconds
+([#771](https://github.com/jubishop/screenr/issues/771)). Install a new
+major's server package the same way, or first set `jit = off` in
+`ops/postgresql.conf`.
 
 ## Main branch delivery
 

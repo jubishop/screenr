@@ -129,6 +129,14 @@ export function TitleView({
                   <p className="eyebrow">
                     {data.title.kind === "movie" ? "MOVIE" : "TV SHOW"} ·{" "}
                     {data.title.release_date.slice(0, 4) || "DATE UNAVAILABLE"}
+                    {data.content_rating && (
+                      <>
+                        {" · "}
+                        <span className="content-rating">
+                          {data.content_rating}
+                        </span>
+                      </>
+                    )}
                   </p>
                   <h1>{data.title.name}</h1>
                   <p className="overview">

@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"D1f3KFaswIw5uIAF2xI_do_np1soZdNT8tUJJdG05K4\"",
+    "etag": "W/\"34y6By0h_qQtnr8qI33Jml9BDqYsdC5-SAkQ9iyoJMA\"",
     "body": {
       "kind": "title",
       "title": {
@@ -50,6 +50,7 @@
         "upcoming": []
       },
       "tmdb_score": null,
+      "content_rating": "PG-13",
       "watch": {
         "status": null,
         "finished_on": null

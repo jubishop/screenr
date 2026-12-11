@@ -61,7 +61,12 @@ private struct TitleScreen: View {
           entryRequest: entryRequest
         ) {
           VStack(alignment: .leading, spacing: 28) {
-            TitleHeaderView(friends: title.friends, header: header, model: page) { friend in
+            TitleHeaderView(
+              friends: title.friends,
+              header: header,
+              contentRating: title.contentRating,
+              model: page
+            ) { friend in
               entryRequest = EntryRequest(entry: friend.item)
             }
             AvailabilitySection(

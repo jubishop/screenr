@@ -84,6 +84,32 @@ struct TitlePresentationTests {
     )
   }
 
+  // The server's US content rating shows as it is. A title without one, or a
+  // page from a server that sends no rating, decodes with none.
+  @Test func readsTheContentRating() throws {
+    guard case .title(let movie) = try screen("screen/title/movie").content,
+      case .title(let show) = try screen("screen/title/tv").content,
+      case .title(let unrated) = try screen("screen/title/finished-review").content
+    else { throw FeedFixtureError(description: "not a title page") }
+    #expect(movie.contentRating == "PG-13")
+    #expect(show.contentRating == "TV-MA")
+    #expect(unrated.contentRating == nil)
+
+    let body = try JSONDecoder()
+      .decode(JSONValue.self, from: TestFixtures.body("screen/title/movie"))
+    guard case .object(var fields) = body else {
+      throw FeedFixtureError(description: "not an object")
+    }
+    #expect(fields.removeValue(forKey: "content_rating") == "PG-13")
+    let older = try ScreenrJSON.decoder()
+      .decode(Screen.self, from: JSONEncoder().encode(JSONValue.object(fields)))
+    guard case .title(let page) = older.content else {
+      throw FeedFixtureError(description: "not a title page")
+    }
+    #expect(page.title.name == "Night Crossing")
+    #expect(page.contentRating == nil)
+  }
+
   @Test func explainsMissingAndOldViewingOptions() throws {
     guard case .title(let unknown) = try screen("screen/title/unknown-availability").content,
       case .title(let full) = try screen("screen/title/full-top-ten").content

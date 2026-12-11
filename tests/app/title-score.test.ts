@@ -48,6 +48,7 @@ function show(id: number, votes: Votes) {
     first_air_date: "2023-01-01",
     networks: [],
     seasons: [],
+    content_ratings: { results: [] },
     ...votes,
   };
 }
@@ -146,7 +147,7 @@ test("title pages show TMDB's average times 10, rounded, once 20 members have ra
     "/movie/605?append_to_response=release_dates",
     "/movie/606?append_to_response=release_dates",
     "/movie/607?append_to_response=release_dates",
-    "/tv/608",
+    "/tv/608?append_to_response=content_ratings",
   ]);
   const page = await titlePage("movie:601");
   assert.equal(detailRequests.length, 8, "stored details are reused");
@@ -301,7 +302,7 @@ test("title lists and search results carry the stored score, and search summarie
   assert.equal(searchRequests, 1);
   assert.deepEqual(detailRequests.sort(), [
     "/movie/644?append_to_response=release_dates",
-    "/tv/645",
+    "/tv/645?append_to_response=content_ratings",
   ]);
   // Once the details load, they replace the summary's score.
   await db.query("UPDATE title SET retry_after=NULL");
