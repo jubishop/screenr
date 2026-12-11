@@ -224,12 +224,14 @@ final class SettingsTests: XCTestCase {
     let log = RequestLog.temporary()
     let app = openSettings(log: log)
     let countFree = app.switches["Count free services"]
+    // The services' note sits above the switch and the switch's own note
+    // beneath it, which a list builds only once it nears the screen.
+    app.scrollTo(app.staticTexts["Choose the services you have."])
+    app.scrollTo(
+      app.staticTexts["Free services usually show ads. Your saved services always count."]
+    )
     app.scrollTo(countFree)
     XCTAssertEqual(countFree.value as? String, "1")
-    XCTAssertTrue(app.staticTexts["Choose the services you have."].exists)
-    XCTAssertTrue(
-      app.staticTexts["Free services usually show ads. Your saved services always count."].exists
-    )
 
     countFree.switches.firstMatch.tap()
 
