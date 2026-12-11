@@ -547,6 +547,31 @@ test("erasing a member keeps the title mentions of the text that mentioned them,
   assert.equal(after.excerpt, "loves Severance.");
 });
 
+test("a report's copy keeps a mentioned title's name as its reporter saw it, with places only for members", async () => {
+  const { alice, ben, dee } = await world();
+  await updateWatchStatus(ben, "tv:3", "watching");
+  const body = "Dee Park loves Severance.";
+  const post = await createDiscussionPost(ben, body, false, [
+    { type: "member", start: 0, length: 8, userId: dee },
+    at(body, "Severance", "tv:3"),
+  ]);
+  await db.query("UPDATE title SET name='Severance (US)' WHERE id='tv:3'");
+  await reportContent(alice, { item: post, reason: "spam" });
+  const kept = async () =>
+    (await db.query("SELECT body,mentions FROM content_report")).rows;
+  assert.deepEqual(await kept(), [
+    {
+      body: "Dee Park loves Severance (US).",
+      mentions: [{ start: 0, length: 8, member_id: dee }],
+    },
+  ]);
+  // Erasing the mentioned member takes their name out and keeps the title's.
+  await transaction((client) => eraseAccounts(client, [dee]));
+  assert.deepEqual(await kept(), [
+    { body: "loves Severance (US).", mentions: [] },
+  ]);
+});
+
 test("a mention row with neither a friend nor a title, as the previous release's erasure writes back, is skipped", async () => {
   const { ben } = await world();
   const post = await createDiscussionPost(ben, "Hello there", false);

@@ -997,7 +997,9 @@ report covers the display name and photo.
   [issue #763](https://github.com/jubishop/screenr/issues/763)). Reports
   filed before that release hold no places and got none: mentions reached
   production at 22:48 PST on 2026-12-10, and production held no reports at
-  all 26 minutes later.
+  all 26 minutes later. A [title mention](title-feed.md#mentions) keeps the
+  title's name as the reporter saw it, with no place, since erasure never
+  takes a title out.
 - **Hidden from the reporter:** feeds read the reader's reports with their
   blocks, once per statement. They leave out an entry the reader reported,
   with the card it is in, and show a reported reply as unavailable, as they
