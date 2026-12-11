@@ -28,6 +28,7 @@ import {
   removePhoto,
   uploadPhoto,
 } from "./photos";
+import { mentionSuggestions } from "./mentions";
 import { updateDisplayName, updateProfile } from "./profiles";
 import { saveActivityNotifications } from "./friend-activity";
 import { changePushDevice, savePushSettings } from "./push";
@@ -434,6 +435,7 @@ const actions = {
       "comment?",
       "reply?",
       "friendActivity?",
+      "mention?",
     ],
     input: ({
       friendRequest,
@@ -441,12 +443,14 @@ const actions = {
       comment,
       reply,
       friendActivity,
+      mention,
     }) => ({
       friendRequest,
       friendAccepted,
       comment,
       reply,
       friendActivity,
+      mention,
     }),
     run: (fields, { userId }) => savePushSettings(userId, fields),
   }),
@@ -546,22 +550,25 @@ const actions = {
     run: async ({ title, date }, { userId }) =>
       setFinishedDate(userId, await ensureTitle(title), date),
   }),
-  // A review needs a rating, text, or both.
+  // A review needs a rating, text, or both. `mentions` places the friends
+  // its text mentions, as for every composer's text.
   review: write({
-    fields: ["title", "rating?", "body?", "spoiler"],
-    input: ({ title, rating, body, spoiler }) => ({
+    fields: ["title", "rating?", "body?", "spoiler", "mentions?"],
+    input: ({ title, rating, body, spoiler, mentions }) => ({
       title: id(title),
       rating,
       body,
       spoiler,
+      mentions,
     }),
-    run: async ({ title, rating, body, spoiler }, { userId }) => ({
+    run: async ({ title, rating, body, spoiler, mentions }, { userId }) => ({
       id: await saveReview(
         userId,
         await ensureTitle(title),
         rating,
         body,
         spoiler,
+        mentions,
       ),
     }),
   }),
@@ -590,15 +597,19 @@ const actions = {
     },
   }),
   "title-comment": write({
-    fields: ["title", "body", "spoiler", "season?", "episode?"],
-    input: ({ title, body, spoiler, season, episode }) => ({
+    fields: ["title", "body", "spoiler", "season?", "episode?", "mentions?"],
+    input: ({ title, body, spoiler, season, episode, mentions }) => ({
       title: id(title),
       body,
       spoiler,
       season,
       episode,
+      mentions,
     }),
-    run: async ({ title, body, spoiler, season, episode }, { userId }) => ({
+    run: async (
+      { title, body, spoiler, season, episode, mentions },
+      { userId },
+    ) => ({
       id: await createTitleComment(
         userId,
         await ensureTitle(title),
@@ -606,27 +617,48 @@ const actions = {
         spoiler,
         season,
         episode,
+        mentions,
       ),
     }),
   }),
   "discussion-post": write({
-    fields: ["body", "spoiler"],
-    input: ({ body, spoiler }) => ({ body, spoiler }),
-    run: async ({ body, spoiler }, { userId }) => ({
-      id: await createDiscussionPost(userId, body, spoiler),
+    fields: ["body", "spoiler", "mentions?"],
+    input: ({ body, spoiler, mentions }) => ({ body, spoiler, mentions }),
+    run: async ({ body, spoiler, mentions }, { userId }) => ({
+      id: await createDiscussionPost(userId, body, spoiler, mentions),
     }),
   }),
   comment: write({
-    fields: ["conversation", "body", "spoiler", "replyTo?"],
-    input: ({ conversation, body, spoiler, replyTo }) => ({
+    fields: ["conversation", "body", "spoiler", "replyTo?", "mentions?"],
+    input: ({ conversation, body, spoiler, replyTo, mentions }) => ({
       conversation: id(conversation),
       body,
       spoiler,
       replyTo,
+      mentions,
     }),
-    run: async ({ conversation, body, spoiler, replyTo }, { userId }) => ({
-      id: await addComment(userId, conversation, body, spoiler, replyTo),
+    run: async (
+      { conversation, body, spoiler, replyTo, mentions },
+      { userId },
+    ) => ({
+      id: await addComment(
+        userId,
+        conversation,
+        body,
+        spoiler,
+        replyTo,
+        mentions,
+      ),
     }),
+  }),
+  // The friends an @ in a composer suggests, matching `q`: those who can
+  // read the entry `conversation` a reply goes to, or without one, every
+  // friend, for the member's own title comment, post, or review.
+  "mention-suggestions": read({
+    fields: ["conversation?", "q?"],
+    input: ({ conversation, q }) => ({ conversation, q: q ?? "" }),
+    run: ({ conversation, q }, { userId }) =>
+      mentionSuggestions(userId, conversation, q),
   }),
   "remove-comment": write({
     fields: ["id"],

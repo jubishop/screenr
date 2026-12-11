@@ -15,10 +15,11 @@ import { Icon } from "./icons";
 import {
   closeComposer,
   CommentComposer,
+  emptyCommentDraft as emptyDraft,
   type CommentDraft as Draft,
 } from "./comment-composer";
-
-const emptyDraft: Draft = { body: "", spoiler: false };
+import { MentionText } from "./mentions";
+import { sentMentions } from "../mention-drafts";
 export const live = (comment: Comment) =>
   !comment.removed && !comment.unavailable;
 // Another member's live comment can be reported.
@@ -174,6 +175,7 @@ export function ThreadView({
         body: draft.body,
         spoiler: draft.spoiler,
         replyTo: destination === "direct" ? undefined : destination,
+        mentions: sentMentions(draft.mentions),
       });
       if (destination !== "direct" && activeReply)
         setGroups((current) =>
@@ -221,6 +223,7 @@ export function ThreadView({
     return (
       <CommentComposer
         id={id}
+        conversation={currentSnapshot.conversation.id}
         inputRef={nested ? area : directArea}
         interactive={interactive}
         label={label}
@@ -358,7 +361,9 @@ export function ThreadView({
                 Contains spoilers · Reveal comment
               </button>
             ) : (
-              <p className="comment-body">{comment.body}</p>
+              <p className="comment-body">
+                <MentionText body={comment.body} mentions={comment.mentions} />
+              </p>
             )}
             {live(comment) &&
               (!comment.spoiler || revealed.has(comment.id) ? (

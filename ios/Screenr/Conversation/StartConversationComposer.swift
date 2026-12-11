@@ -12,7 +12,9 @@ struct StartConversationComposer: View {
     CommentComposer(
       fieldLabel: starter.fieldLabel,
       submitLabel: starter.submitLabel,
-      text: Binding(get: { starter.draft.body }, set: { starter.setBody($0) }),
+      text: starter.draft.text,
+      setText: { starter.setText($0) },
+      mentions: starter.mentions,
       spoiler: Binding(get: { starter.draft.spoiler }, set: { starter.setSpoiler($0) }),
       state: starter.state,
       canPost: starter.canPost,

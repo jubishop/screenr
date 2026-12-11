@@ -195,7 +195,7 @@ final class SettingsTests: XCTestCase {
     app.scrollTo(turnOn)
     for kind in [
       "Friend requests", "Accepted friend requests", "Replies to your comments",
-      "Friend activity", "Comments on your posts",
+      "Friend activity", "Mentions", "Comments on your posts",
     ] {
       app.scrollTo(app.switches[kind])
       XCTAssertEqual(app.switches[kind].value as? String, "1")
@@ -208,6 +208,10 @@ final class SettingsTests: XCTestCase {
     app.scrollTo(friendActivity)
     friendActivity.switches.firstMatch.tap()
     wait(for: [log.wrote("push-settings", #"{"friendActivity":false}"#)], timeout: 10)
+    let mentions = app.switches["Mentions"]
+    app.scrollTo(mentions)
+    mentions.switches.firstMatch.tap()
+    wait(for: [log.wrote("push-settings", #"{"mention":false}"#)], timeout: 10)
     app.scrollTo(turnOn)
     turnOn.tap()
     XCTAssertTrue(turnOn.waitForNonExistence(timeout: 10))

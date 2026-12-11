@@ -2,16 +2,17 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Episode, Season } from "../shared";
 import { api, read, useInteractive } from "./client";
+import { sentMentions } from "../mention-drafts";
 import {
   closeComposer,
   CommentComposer,
+  emptyCommentDraft,
   type CommentDraft,
 } from "./comment-composer";
 
 type Draft = CommentDraft & { season: number | null; episode: number | null };
 const emptyDraft: Draft = {
-  body: "",
-  spoiler: false,
+  ...emptyCommentDraft,
   season: null,
   episode: null,
 };
@@ -59,6 +60,7 @@ export function StartConversation({
     setError("");
     try {
       const { body, spoiler, season, episode } = draft;
+      const mentions = sentMentions(draft.mentions);
       if (title)
         await api("title-comment", {
           title: title.id,
@@ -66,8 +68,9 @@ export function StartConversation({
           spoiler,
           season,
           episode,
+          mentions,
         });
-      else await api("discussion-post", { body, spoiler });
+      else await api("discussion-post", { body, spoiler, mentions });
       // A draft the member changed while it saved keeps its newer text, and
       // the composer stays open.
       if (shownDraft.current === draft) {
@@ -114,6 +117,7 @@ export function StartConversation({
         <section className="title-comment-composer">
           <CommentComposer
             id={id}
+            conversation={null}
             inputRef={area}
             interactive={interactive}
             label={title ? "New title comment" : "New post"}

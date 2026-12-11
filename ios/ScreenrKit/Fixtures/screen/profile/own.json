@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"3NbkTYMUk6WT8GoZJvQy5wkDfqPaFdKWuNHtV1URAzw\"",
+    "etag": "W/\"Ij2PA85vv8C_QqVdqmlxjx9ZYaC334qqT1wCfZylcHI\"",
     "body": {
       "kind": "profile",
       "profile": {
@@ -73,6 +73,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": null,
+          "mentions": [],
           "spoiler": false,
           "status": null,
           "finished_on": null,
@@ -110,6 +111,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": null,
+          "mentions": [],
           "spoiler": false,
           "status": null,
           "finished_on": null,
@@ -147,6 +149,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": null,
+          "mentions": [],
           "spoiler": false,
           "status": null,
           "finished_on": null,
@@ -164,6 +167,7 @@
               "rating": null,
               "status": null,
               "spoiler": false,
+              "mentions": [],
               "item_type": "top_ten",
               "top_ten_rank": 3,
               "top_ten_added": true
@@ -196,6 +200,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": null,
+          "mentions": [],
           "spoiler": false,
           "status": "finished",
           "finished_on": "2026-09-20",
@@ -213,6 +218,7 @@
               "rating": 3,
               "status": null,
               "spoiler": false,
+              "mentions": [],
               "item_type": "review",
               "top_ten_rank": null,
               "top_ten_added": false
@@ -224,6 +230,7 @@
               "rating": null,
               "status": null,
               "spoiler": false,
+              "mentions": [],
               "item_type": "recommended",
               "top_ten_rank": null,
               "top_ten_added": false
@@ -235,6 +242,7 @@
               "rating": null,
               "status": null,
               "spoiler": false,
+              "mentions": [],
               "item_type": "top_ten",
               "top_ten_rank": 2,
               "top_ten_added": true
@@ -257,7 +265,8 @@
           "viewer_review": {
             "body": "Lovely score, slow middle.",
             "rating": 3,
-            "spoiler": false
+            "spoiler": false,
+            "mentions": []
           },
           "visible_activity": "2026-10-13T12:00:00.000Z",
           "comments": [],
@@ -277,6 +286,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": null,
+          "mentions": [],
           "spoiler": false,
           "status": null,
           "finished_on": null,
@@ -294,6 +304,7 @@
               "rating": null,
               "status": null,
               "spoiler": false,
+              "mentions": [],
               "item_type": "top_ten",
               "top_ten_rank": 1,
               "top_ten_added": true
@@ -326,6 +337,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": null,
+          "mentions": [],
           "spoiler": false,
           "status": "watching",
           "finished_on": null,
@@ -363,6 +375,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": "Anyone have a cozy mystery for the weekend?",
+          "mentions": [],
           "spoiler": false,
           "status": null,
           "finished_on": null,
@@ -397,6 +410,7 @@
               "removed": false,
               "root_id": null,
               "spoiler": false,
+              "mentions": [],
               "username": "ben",
               "author_id": "user-ben",
               "reactions": [],
@@ -416,6 +430,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": "The season 2 opener had me shouting.",
+          "mentions": [],
           "spoiler": true,
           "status": null,
           "finished_on": null,
@@ -453,6 +468,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": "The harbor fog in this episode is gorgeous.",
+          "mentions": [],
           "spoiler": false,
           "status": null,
           "finished_on": null,
@@ -487,6 +503,7 @@
               "removed": false,
               "root_id": null,
               "spoiler": false,
+              "mentions": [],
               "username": "ben",
               "author_id": "user-ben",
               "reactions": [],
@@ -497,11 +514,20 @@
             },
             {
               "id": "4",
-              "body": "No spoilers, please!",
+              "body": "No spoilers, please, Ben Ortiz!",
               "photo": "486e0212c15728ee",
               "removed": false,
               "root_id": "3",
               "spoiler": false,
+              "mentions": [
+                {
+                  "type": "member",
+                  "start": 21,
+                  "length": 9,
+                  "userId": "user-ben",
+                  "username": "ben"
+                }
+              ],
               "username": "alice",
               "author_id": "user-alice",
               "reactions": [],
@@ -517,6 +543,7 @@
               "removed": false,
               "root_id": "3",
               "spoiler": true,
+              "mentions": [],
               "username": "ben",
               "author_id": "user-ben",
               "reactions": [],
@@ -532,6 +559,7 @@
               "removed": true,
               "root_id": null,
               "spoiler": false,
+              "mentions": [],
               "username": "cam",
               "author_id": "user-cam",
               "reactions": [],
@@ -547,6 +575,7 @@
               "removed": false,
               "root_id": "6",
               "spoiler": false,
+              "mentions": [],
               "username": "alice",
               "author_id": "user-alice",
               "reactions": [],

@@ -199,11 +199,24 @@ export const watchStatuses = [
   "not_interested",
 ] as const;
 export type WatchStatus = (typeof watchStatuses)[number];
+// A friend mentioned with @ in a body (docs/title-feed.md#mentions): the
+// place of their display name in the text, as UTF-16 code-unit offsets,
+// which JavaScript strings and Swift's `utf16` view both index. A body lists
+// only the mentions its reader can follow; a blocked person's name stays
+// plain text.
+export type Mention = {
+  type: "member";
+  start: number;
+  length: number;
+  userId: string;
+  username: string;
+};
 // A member's current review of a title: a whole-star rating, text, or both.
 export type ViewerReview = {
   rating: number | null;
   body: string | null;
   spoiler: boolean;
+  mentions: Mention[];
 };
 export type ReactionSummary = {
   kind: ReactionKind;
@@ -226,6 +239,8 @@ export type Conversation = {
     | "post"
     | "top_ten";
   body: string | null;
+  // The friends a title comment's, review's, or post's text mentions.
+  mentions: Mention[];
   spoiler: boolean;
   active: boolean;
   // Whether the entry, or the card it holds, is an active Recommend or Want
@@ -284,6 +299,7 @@ export type CombinedEntry = Pick<
   | "status"
   | "rating"
   | "body"
+  | "mentions"
   | "spoiler"
   | "edited"
   | "top_ten_rank"
@@ -384,6 +400,7 @@ export type Comment = {
   display_name: string | null;
   photo: string | null;
   body: string;
+  mentions: Mention[];
   spoiler: boolean;
   root_id: string | null;
   addressed_username: string | null;

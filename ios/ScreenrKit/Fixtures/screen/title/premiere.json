@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"hMW9PVNxkTRBnPj_3yVJrd2bV_d100qmMW50nrNzPtQ\"",
+    "etag": "W/\"rpiUsrpWHephJuGQ4bf8mcNq3BiE74WW4AhYnViSoP8\"",
     "body": {
       "kind": "title",
       "title": {
@@ -87,6 +87,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": null,
+          "mentions": [],
           "spoiler": false,
           "status": "watching",
           "finished_on": null,

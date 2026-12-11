@@ -19,6 +19,7 @@ import { fakeGoogle, serve } from "./identity-providers";
 import {
   buildWorld,
   jpeg,
+  mention,
   seedDemo,
   startCatalog,
   topTenTitles,
@@ -260,6 +261,26 @@ async function send(
     etag: response.headers.get("ETag"),
     body: text ? (JSON.parse(text) as unknown) : null,
   };
+}
+
+// Ben's new reply on his Night Crossing Recommend mentions Alice. Its
+// notification, the newest, is hers alone, so the cases that need it add it
+// and the shared world's notifications keep their IDs.
+async function benMentionsAlice(world: World) {
+  const body = "Alice Park, the last crossing is your kind of ending.";
+  await addComment(
+    world.users.ben,
+    world.ids.benNight,
+    body,
+    false,
+    undefined,
+    [mention(body, "Alice Park", world.users.alice)],
+  );
+  const { rows } = await db.query<{ id: string }>(
+    "SELECT max(id)::text AS id FROM notification WHERE recipient_id=$1 AND kind='mention'",
+    [world.users.alice],
+  );
+  return rows[0].id;
 }
 
 // Ben answers Alice's post 30 times, so her notifications fill more than a
@@ -918,6 +939,35 @@ const actions: Record<Exclude<ActionName, "screen">, Record<string, Case>> = {
       "A Netflix link maps to no TMDB title, so the name on its page becomes a search.",
     ),
   },
+  // An @ in a composer: Alice's own title comment, post, or review reaches all
+  // her friends, and a reply on Ben's entry only those who are his friends
+  // too.
+  "mention-suggestions": {
+    default: read(
+      "mention-suggestions",
+      "alice",
+      { q: "" },
+      "Every friend of Alice's, by display name, for her own content.",
+    ),
+    narrowed: read(
+      "mention-suggestions",
+      "alice",
+      { q: "c" },
+      "The friends whose display name has a word, or whose username, starts with the typed text.",
+    ),
+    reply: read(
+      "mention-suggestions",
+      "alice",
+      (world) => ({ conversation: world.ids.benNight, q: "" }),
+      "A reply on Ben's entry suggests only Alice's friends who can read it.",
+    ),
+    none: read(
+      "mention-suggestions",
+      "alice",
+      { q: "zz" },
+      "No friend matches.",
+    ),
+  },
   seasons: {
     default: read(
       "seasons",
@@ -1012,6 +1062,19 @@ const actions: Record<Exclude<ActionName, "screen">, Record<string, Case>> = {
       (world) => ({ id: world.ids.friendActivityNotification }),
       "A friend's activity names what they did: Ben's spoiler review, which joined his Recommend, has no excerpt.",
     ),
+    mention: {
+      ...read(
+        "notification",
+        "alice",
+        {},
+        "A mention says where the friend mentioned Alice and excerpts the reply, with her current name in it.",
+      ),
+      changesWorld: true,
+      request: async (world) => ({
+        action: "notification",
+        query: { id: await benMentionsAlice(world) },
+      }),
+    },
     hidden: read(
       "notification",
       "alice",
@@ -1101,6 +1164,12 @@ const actions: Record<Exclude<ActionName, "screen">, Record<string, Case>> = {
       "alice",
       { comment: false },
       "Turning comment pushes off returns every push setting.",
+    ),
+    mention: write(
+      "push-settings",
+      "alice",
+      { mention: false },
+      "Turning mention pushes off returns every push setting.",
     ),
     failed: {
       ...write(
@@ -1376,6 +1445,19 @@ const actions: Record<Exclude<ActionName, "screen">, Record<string, Case>> = {
         replyTo: world.ids.benAnswer,
       }),
       "Replying to a reply returns the new reply's ID.",
+    ),
+    mention: write(
+      "comment",
+      "alice",
+      (world) => ({
+        conversation: world.ids.benNight,
+        body: "Cam Rivera, this one is for you.",
+        spoiler: false,
+        mentions: [
+          { type: "member", start: 0, length: 10, userId: world.users.cam },
+        ],
+      }),
+      "A reply that mentions a friend sends the mention's place and user ID.",
     ),
     "blocked-word": write(
       "comment",
@@ -1947,6 +2029,11 @@ const pushes: Record<string, PushCase> = {
       "Ben's activity, which has no category and no actions, threaded by its entry.",
     notification: async (world) => world.ids.friendActivityNotification,
   },
+  mention: {
+    description:
+      "Ben's mention of Alice in a reply, which has no category and no actions, threaded by its entry.",
+    notification: benMentionsAlice,
+  },
   "friend-accepted": {
     description:
       "An accepted friend request, which has no category and no actions.",
@@ -1967,6 +2054,8 @@ const pushes: Record<string, PushCase> = {
 };
 
 async function recordPush(file: string, item: PushCase) {
+  // A case's notification may arrive now, before her device can get a push.
+  const notification = await item.notification(world);
   const registered = await send(
     world,
     "alice",
@@ -1974,7 +2063,6 @@ async function recordPush(file: string, item: PushCase) {
     "POST",
   );
   assert.equal(registered.status, 200);
-  const notification = await item.notification(world);
   if (notification)
     await db.query(
       "INSERT INTO push_job(token,notification_id) VALUES($1,$2)",

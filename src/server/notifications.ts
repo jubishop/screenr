@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { AppError, db, isBigintId, transaction } from "./db";
 import { cardEntries, spoilerCovered, type CardEntry } from "./feed";
+import { mentionRefs, renderMentions, type MentionRef } from "./mention-text";
 import { queueBadgePush, trackRelationshipBadges } from "./push";
 import { entryPath, memberPath } from "../member-routes";
 import { actionsPhrase } from "../shared";
@@ -13,7 +14,8 @@ type NotificationRow = {
     | "friend_accepted"
     | "comment"
     | "reply"
-    | "friend_activity";
+    | "friend_activity"
+    | "mention";
   actor_id: string;
   display_name: string;
   username: string;
@@ -22,13 +24,27 @@ type NotificationRow = {
   title_name: string | null;
   item_id: string | null;
   comment_id: string | null;
+  // The kind of entry a mention without a comment is in.
+  entry_type: string | null;
   created_at: string;
   read_at: string | null;
 };
 
 const columns = `id::text,kind,actor_id,display_name,username,
   screenr_photo(actor_id) AS photo,title_id,title_name,
-  item_id::text,comment_id::text,created_at,read_at`;
+  item_id::text,comment_id::text,entry_type,created_at,read_at`;
+
+// Where a friend mentioned the recipient, such as "mentioned you in a reply
+// about Harbor Lights" or "mentioned you in a post"
+// (docs/title-feed.md#mentions).
+function mentionPlace(row: NotificationRow) {
+  const about = row.title_name ? ` about ${row.title_name}` : "";
+  if (row.comment_id) return `mentioned you in a reply${about}`;
+  if (row.entry_type === "review")
+    return `mentioned you in a review${row.title_name ? ` of ${row.title_name}` : ""}`;
+  if (row.entry_type === "post") return "mentioned you in a post";
+  return `mentioned you in a comment${about}`;
+}
 
 // What a friend did in a friend activity notification, from the current
 // entries of its card (`card`), with the title they did it to, such as
@@ -72,9 +88,12 @@ function present(row: NotificationRow, card: CardEntry[] = []) {
     message:
       row.kind === "friend_activity"
         ? `${row.display_name} ${activity(card, row.title_name)}.`
-        : `${row.display_name} ${action}${row.title_name ? ` about ${row.title_name}` : ""}.`,
-    // Comments open their reply in the entry's feed, and friend activity its
-    // entry or card; friendships open the person's profile.
+        : row.kind === "mention"
+          ? `${row.display_name} ${mentionPlace(row)}.`
+          : `${row.display_name} ${action}${row.title_name ? ` about ${row.title_name}` : ""}.`,
+    // Comments and mentions open their reply or entry in the entry's feed,
+    // and friend activity its entry or card; friendships open the person's
+    // profile.
     href: row.item_id
       ? entryPath(
           { id: row.item_id, title_id: row.title_id },
@@ -216,8 +235,10 @@ function excerpt(body: string) {
 // under the same visibility rules, with the comment's excerpt and what a reply
 // needs. A spoiler flag on the comment or on its entry omits the excerpt. A
 // friend's activity adds what they did, and the excerpt of their title
-// comment or post. Every notification the viewer cannot see, for any reason,
-// gets the same answer. Reading it marks nothing read.
+// comment or post; a mention, where it is, and the excerpt of the text that
+// mentions the viewer. An excerpt shows mentions as the viewer's feeds do.
+// Every notification the viewer cannot see, for any reason, gets the same
+// answer. Reading it marks nothing read.
 export async function notification(viewer: string, id: unknown) {
   const notificationId = identifier(id);
   const row = (
@@ -227,19 +248,30 @@ export async function notification(viewer: string, id: unknown) {
             body: string | null;
             spoiler: boolean | null;
             carded: boolean;
+            mentions: MentionRef[];
           })
         | null;
     }>(
       `SELECT to_jsonb(content) AS content FROM (
-         SELECT n.*,cm.body,cm.spoiler OR coalesce(tc.spoiler,r.spoiler,dp.spoiler,false) AS spoiler,
+         SELECT n.*,coalesce(cm.body,me.body) AS body,
+           cm.spoiler OR coalesce(tc.spoiler,r.spoiler,dp.spoiler,me.spoiler,false) AS spoiler,
            cm.watch_progress_id IS NOT NULL OR cm.feed_item_id IS NOT NULL
-             OR cm.top_ten_entry_id IS NOT NULL AS carded
+             OR cm.top_ten_entry_id IS NOT NULL AS carded,
+           CASE WHEN cm.id IS NOT NULL THEN ${mentionRefs("mn.comment_id=cm.id", "screenr_blocked($1,mn.member_id)")}
+             WHEN me.body IS NOT NULL THEN ${mentionRefs("mn.entry_id=n.item_id::uuid", "screenr_blocked($1,mn.member_id)")}
+             ELSE '[]' END AS mentions
          FROM (SELECT ${columns} FROM visible_notification
            WHERE recipient_id=$1 AND id=$2) n
          LEFT JOIN comment cm ON cm.id=n.comment_id::bigint
          LEFT JOIN title_comment tc ON tc.id=cm.title_comment_id
          LEFT JOIN review r ON r.id=cm.review_id
          LEFT JOIN discussion_post dp ON dp.id=cm.discussion_post_id
+         -- The title comment, post, or review that mentions the viewer.
+         LEFT JOIN LATERAL (
+           SELECT body,spoiler FROM title_comment WHERE id=n.item_id::uuid
+           UNION ALL SELECT body,spoiler FROM discussion_post WHERE id=n.item_id::uuid
+           UNION ALL SELECT body,spoiler FROM review WHERE id=n.item_id::uuid
+         ) me ON n.kind='mention' AND n.comment_id IS NULL
        ) content`,
       [viewer, notificationId],
     )
@@ -252,13 +284,21 @@ export async function notification(viewer: string, id: unknown) {
     row.kind === "friend_activity"
       ? ((await cardEntries([row.item_id!])).get(row.item_id!) ?? [])
       : [];
-  const body =
+  const written =
     row.kind === "friend_activity"
-      ? (card.find(
+      ? card.find(
           (entry) =>
             entry.item_type === "comment" || entry.item_type === "post",
-        )?.body ?? null)
-      : row.body;
+        )
+      : undefined;
+  const body = written
+    ? renderMentions(
+        written.body ?? "",
+        await entryMentions(viewer, written.id),
+      ).body
+    : row.kind === "friend_activity" || row.body === null
+      ? null
+      : renderMentions(row.body, row.mentions).body;
   // A status or Recommend entry can hold a card, which a spoiler-flagged
   // review in it covers too (docs/title-feed.md#combined-title-actions).
   const spoiler =
@@ -273,15 +313,31 @@ export async function notification(viewer: string, id: unknown) {
       excerpt: body === null || spoiler ? null : excerpt(body),
       spoiler,
       // What a friend did, such as "finished and reviewed Harbor Lights",
-      // for their activity, and null for other kinds.
+      // for their activity, or where they mentioned the viewer, such as
+      // "mentioned you in a reply about Harbor Lights"; null for other kinds.
       activity:
-        row.kind === "friend_activity" ? activity(card, row.title_name) : null,
+        row.kind === "friend_activity"
+          ? activity(card, row.title_name)
+          : row.kind === "mention"
+            ? mentionPlace(row)
+            : null,
       // The entry, which groups its notifications and is the `conversation`
       // of a reply; the comment is its `replyTo`.
       thread: row.item_id,
       comment: row.comment_id,
     },
   } as const;
+}
+
+// The stored mentions of entry `id`'s text, marking those of people the
+// viewer has blocked or been blocked by.
+async function entryMentions(viewer: string, id: string) {
+  return (
+    await db.query<{ mentions: MentionRef[] }>(
+      `SELECT ${mentionRefs("mn.entry_id=$2::uuid", "screenr_blocked($1,mn.member_id)")} AS mentions`,
+      [viewer, id],
+    )
+  ).rows[0].mentions;
 }
 
 // The visible view lists a friend request only while it is pending, so a stale

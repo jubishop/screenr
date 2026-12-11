@@ -144,6 +144,25 @@ struct PushContentTests {
     )
   }
 
+  // A mention says where the friend mentioned the member, with its excerpt.
+  @Test func aMentionShowsWhereAndItsExcerpt() throws {
+    let content = PushContent(try pushNotification("mention"))
+
+    #expect(
+      content.sender == PushSender(id: "user-ben", name: "Ben Ortiz", photo: "8fc275dfeaca5cf8")
+    )
+    #expect(
+      content.body
+        == "Mentioned you in a reply about Night Crossing: Alice Park, the last crossing is your kind of ending."
+    )
+    #expect(content.conversation == "0601645c-005d-450f-8b22-ae05a508119d")
+
+    let spoiler = PushContent(
+      try pushNotification("mention", changes: ["spoiler": true, "excerpt": .null])
+    )
+    #expect(spoiler.body == "Mentioned you in a reply about Night Crossing. Contains spoilers.")
+  }
+
   // A kind this build does not know shows the bell's sentence for it.
   @Test func anUnknownKindShowsTheBellsMessage() throws {
     let content = PushContent(

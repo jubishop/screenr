@@ -167,6 +167,7 @@ test("nested groups retain only safe parent context through blocking, removal, a
       photo: null,
       body: "",
       spoiler: false,
+      mentions: [],
       addressed_username: null,
       removed: false,
       unavailable: true,

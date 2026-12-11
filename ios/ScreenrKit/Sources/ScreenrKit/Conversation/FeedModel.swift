@@ -20,11 +20,17 @@ public struct CommentDraft: Hashable, Sendable {
 
   public var body = ""
   public var spoiler = false
+  // The friends the text mentions.
+  public var mentions: [Mention] = []
 
-  public init(body: String = "", spoiler: Bool = false) {
+  public init(body: String = "", spoiler: Bool = false, mentions: [Mention] = []) {
     self.body = body
     self.spoiler = spoiler
+    self.mentions = mentions
   }
+
+  // The text and its mentions, for the composer's field.
+  public var text: MentionDraft { MentionDraft(body: body, mentions: mentions) }
 
   // Comments need 1 to 2,000 characters after trimming outer whitespace.
   public var isPostable: Bool { !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -131,6 +137,8 @@ public final class FeedModel {
   private var revealedComments: Set<String> = []
   private var threads: [String: ThreadState] = [:]
   private var drafts: [ComposerTarget: CommentDraft] = [:]
+  // Each composer's @ suggestions, made as it first shows.
+  @ObservationIgnored private var pickers: [ComposerTarget: MentionPicker] = [:]
   private var composerStates: [ComposerTarget: WriteState] = [:]
   private var reactionStates: [ReactionTarget: WriteState] = [:]
   // The reactions whose picker is open beneath their action line.
@@ -318,9 +326,22 @@ public final class FeedModel {
   }
 
   public func setBody(_ body: String, for target: ComposerTarget) {
-    drafts[target, default: CommentDraft()].body = body.prefix(
-      utf16Limit: CommentDraft.maximumLength
-    )
+    setText(MentionDraft(body: body), for: target)
+  }
+
+  public func setText(_ text: MentionDraft, for target: ComposerTarget) {
+    let kept = text.prefix(utf16Limit: CommentDraft.maximumLength)
+    drafts[target, default: CommentDraft()].body = kept.body
+    drafts[target, default: CommentDraft()].mentions = kept.mentions
+  }
+
+  // The composer's @ suggestions. A reply can mention the reader's friends
+  // who can read its entry.
+  public func mentionPicker(for target: ComposerTarget) -> MentionPicker {
+    if let picker = pickers[target] { return picker }
+    let picker = MentionPicker(api: api, conversation: target.entry)
+    pickers[target] = picker
+    return picker
   }
 
   // Opens the reply composers whose replies the shell kept for entries this
@@ -381,7 +402,8 @@ public final class FeedModel {
           conversation: entry.id,
           body: draft.body,
           spoiler: draft.spoiler,
-          replyTo: replyTo?.id
+          replyTo: replyTo?.id,
+          mentions: draft.mentions
         )
       )
     } catch {
