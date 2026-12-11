@@ -127,10 +127,12 @@ patch updates, and labels them `improvement` and `area: ios`. A Swift update
 changes `ios/`, which no hosted CI checks, so run `bin/check-ios` on its
 branch before merging it ([iOS checks](#ios-checks-before-a-push)).
 Dependabot reads the manifest with `swift package show-dependencies` from its
-own toolchain, which its `swift/Dockerfile` set to Swift 6.3.1 on
-2026-11-01, and SwiftPM refuses a manifest that needs newer tools, as
-`Package.swift`'s 6.4 does. So its Swift jobs fail until Dependabot moves to
-Swift 6.4 or later, and then work without a change here.
+own toolchain, and SwiftPM refuses a manifest that needs newer tools. So its
+Swift jobs failed on `Package.swift`'s 6.4 until its `swift/Dockerfile` moved
+to Swift 6.4.1 on 2026-11-05, and have worked since, as
+[#672](https://github.com/jubishop/screenr/pull/672) and
+[#748](https://github.com/jubishop/screenr/pull/748) show. A tools version
+newer than Dependabot's Swift would stop them again until it catches up.
 
 Dependabot pull requests run [the check workflow](../.github/workflows/check.yml),
 including every check `bin/check --full` runs, like any other pull request.
@@ -333,6 +335,28 @@ changes, so the push finds that pass. Never bypass the hook with
   passed. Load caused neither failure; shutting down a check's Simulator
   during a UI test reproduced it
   ([#714](https://github.com/jubishop/screenr/issues/714)).
+- **Unlaunched test runners:** a test bundle whose failure begins "Failed to
+  install or launch the test runner" ran no tests where a Simulator couldn't
+  install or start its test host app or UI test runner. When every failure
+  is such a bundle or a stopped runner's test, the check also runs each such
+  bundle once more, whole, on as many clones as before, since the UI tests
+  take about 50 minutes one at a time. It names them, and passes if they
+  pass. A failure that the code causes, such as an app that won't install,
+  fails the rerun too. On 2026-12-10, at 18:22 and 18:45 PST, in checks of
+  two commits, the first at a load average near 38, a check's first clone
+  failed to launch the hosted tests' host app, "No such process", and the
+  UI test runner, SpringBoard's "Unknown application display identifier",
+  within 25 seconds of its boot, while over 1,390 tests that need no app
+  passed on it. Each clone's install log, which outlives it in
+  `~/Library/Logs/CoreSimulator/<clone>/`, shows each app installed and
+  registered with Launch Services before its launch failed, by up to 11
+  seconds, so the apps weren't missing; the clone's own system log went
+  with it, so whether its SpringBoard was still starting or stalled is
+  unknown. Checks on clones at load averages near 600 had passed, so gating
+  clones on load wouldn't prevent it, and xcodebuild installs the apps
+  itself once it makes the clones. The first commit's Simulator tests
+  passed on the next run
+  ([#769](https://github.com/jubishop/screenr/issues/769)).
 - **One run per checkout:** a second `bin/check-ios` run in the same
   checkout waits for the first, since it would replace the first's
   `ios/build/check/` and build output. On 2026-11-10, `bin/check --full`
@@ -1087,6 +1111,28 @@ it started. A pull request that changed only `ios/README.md` passed `check`
 15 seconds after its run started, because `scope` skipped the check jobs;
 such a pull request now runs them all.
 
+On 2026-12-10 the `app (2/2)` job of a run on `main` reached its timeout, so
+the run deployed only once it was rerun
+([#770](https://github.com/jubishop/screenr/issues/770)). Its time went to
+PostgreSQL's JIT compiler. Since
+[#758](https://github.com/jubishop/screenr/issues/758) added top 10 entries to
+the feed query on 2026-12-09, the planner has estimated that query's cost in
+the test databases at 0.5 to 8.3 million, past the 500,000 at which JIT also
+inlines and optimizes, and compiling the query's 430 to 460 functions took
+about 2.6 seconds each time. In shard 2/2, 35 to 65 reads a run compiled it,
+while shard 1/2's tests compiled it on none. Shard 2/2's job went from 130 to
+200 seconds to 200 to 320, and on a slower runner it reached the timeout. Disk
+syncs were not the cause: `pg_test_fsync` measured 80 to 140 microseconds for
+each `fdatasync`, PostgreSQL's method on Linux, on eight runners, and with
+`fsync` and `synchronous_commit` off the slow reads remained. Measured that
+day, shard 2/2's tests took 146 to 347 seconds on six runners with JIT, and
+105 to 132 on five without it. So every CI database runs without JIT, as
+[CI PostgreSQL](#ci-postgresql) describes. With JIT off, the eight app jobs of
+two runs took 141 to 187 seconds, within half their timeout. Twenty minutes
+before that timeout, `app (1/2)` of another run on `main` had timed out for
+another reason: every step on its runner, `npm ci` included, ran about five
+times slower than usual, and its rerun passed in 187 seconds.
+
 To bring a run back under budget, find the slowest job with
 `gh run view <run> --json jobs`, then add a shard to its matrix or move work
 off the longest path. Shards cost queue time: GitHub Free runs at most 20
@@ -1297,6 +1343,16 @@ without catching a production difference. Change the tag in each service of
 [backup round trip](testing.md#coverage) needs the client commands of the
 server's major release, so a new major also needs them on the runner image,
 or installed in the `app` job, before CI passes.
+
+Each CI database runs without JIT: its service's
+`command: postgres -c jit=off` sets that when the server starts
+([#770](https://github.com/jubishop/screenr/issues/770)). In the test
+databases, the planner can estimate the feed query far above JIT's
+thresholds, and compiling it then cost about 2.6 seconds a read, as
+[CI jobs](#ci-jobs) records. Production sets no JIT option;
+[#771](https://github.com/jubishop/screenr/issues/771) checks whether its feed
+reads compile too. `tests/test_check_application.py` checks that every CI
+database turns JIT off.
 
 ## Main branch delivery
 

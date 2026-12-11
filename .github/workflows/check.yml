@@ -86,8 +86,9 @@ jobs:
     services:
       postgres:
         # Production's PostgreSQL major; the tag follows its minor releases.
-        # See docs/development-workflow.md#ci-postgresql.
+        # JIT stays off. See docs/development-workflow.md#ci-postgresql.
         image: postgres:18
+        command: postgres -c jit=off
         env:
           POSTGRES_USER: screenr
           POSTGRES_PASSWORD: screenr-ci-only
@@ -129,8 +130,9 @@ jobs:
     services:
       postgres:
         # Production's PostgreSQL major; the tag follows its minor releases.
-        # See docs/development-workflow.md#ci-postgresql.
+        # JIT stays off. See docs/development-workflow.md#ci-postgresql.
         image: postgres:18
+        command: postgres -c jit=off
         env:
           POSTGRES_USER: screenr
           POSTGRES_PASSWORD: screenr-ci-only
@@ -170,8 +172,9 @@ jobs:
     services:
       postgres:
         # Packaging migrates this database and starts the packaged server.
-        # See docs/development-workflow.md#ci-postgresql.
+        # JIT stays off. See docs/development-workflow.md#ci-postgresql.
         image: postgres:18
+        command: postgres -c jit=off
         env:
           POSTGRES_USER: screenr
           POSTGRES_PASSWORD: screenr-ci-only
