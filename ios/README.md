@@ -1689,9 +1689,10 @@ ScreenContent(model: model) { screen in
 - **Times:** `FeedList` keeps one minute timeline, `\.feedNow`, for every
   "2h" in the list.
 - **Tests:** `ScreenrUITests/FeedQueries.swift` adds `app.entry(_:)`,
-  `app.comment(_:)`, `app.composerField(_:)`, `app.scrollTo(_:)`,
-  `app.drag(_:toY:)`, which moves the feed without a fling,
-  `app.expectAboveTheKeyboard(_:)`, which waits for elements to settle
+  `app.comment(_:)`, `app.composerField(_:)`, `app.scrollTo(_:)`, which
+  leaves the element hittable with its top below the navigation bars, so a
+  tap can't land on them, `app.drag(_:toY:)`, which moves the feed without
+  a fling, `app.expectAboveTheKeyboard(_:)`, which waits for elements to settle
   between the navigation bar and the top of the keyboard's view, typing
   predictions included, and `RequestLog.wrote(_:_:)`, which waits for a
   write's logged JSON body and a read after it. `performShellAudit()`

@@ -482,7 +482,16 @@ final class SettingsTests: XCTestCase {
       app.scrollTo(control)
     }
 
-    app.buttons["Invite friends"].tap()
+    // A swipe can stop with this tall row's top beneath the sheet's navigation
+    // bar. XCTest still finds the row hittable there, yet can tap its icon at
+    // the sheet's top edge, where the bar takes the tap, so `scrollTo` brings
+    // the row out from beneath the bar.
+    let invite = app.buttons["Invite friends"]
+    let bar = app.navigationBars["Settings"]
+    app.drag(invite, toY: bar.frame.maxY)
+    app.scrollTo(invite)
+    XCTAssertGreaterThanOrEqual(invite.frame.minY, bar.frame.maxY)
+    invite.tap()
     XCTAssertTrue(app.navigationBars["Invite friends"].waitForExistence(timeout: 10))
     for control in [
       app.buttons["Create invitation"], app.buttons["Share invitation link"].firstMatch,

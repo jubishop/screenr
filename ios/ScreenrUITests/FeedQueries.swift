@@ -52,9 +52,10 @@ extension XCUIApplication {
       .firstMatch
   }
 
-  // Scrolls the feed until the element is on screen. Until the lazy list
-  // loads the element, it swipes quickly down the feed; then it moves
-  // slowly toward the element, up or down, so it settles on screen.
+  // Scrolls the feed until the element is on screen, clear of the navigation
+  // bars. Until the lazy list loads the element, it swipes quickly down the
+  // feed; then it moves slowly toward the element, up or down, so it settles
+  // on screen.
   @MainActor
   func scrollTo(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
     var swipes = 0
@@ -68,7 +69,47 @@ extension XCUIApplication {
       }
       swipes += 1
     }
-    XCTAssertTrue(element.isHittable, "Could not scroll to \(element)", file: file, line: line)
+    guard element.isHittable else {
+      XCTFail("Could not scroll to \(element)", file: file, line: line)
+      return
+    }
+    uncover(element, file: file, line: line)
+  }
+
+  // Drags a hittable element down, without a fling, until its top shows below
+  // the navigation bars in front, each of which covers the screen from its
+  // top, as a sheet's covers the sheet's top edge. XCTest calls an element
+  // hittable once part of it shows below such a bar, yet can tap a part
+  // beneath it: it tapped a tall row's icon at a sheet's top edge, where the
+  // sheet's navigation bar took the tap.
+  @MainActor
+  private func uncover(_ element: XCUIElement, file: StaticString, line: UInt) {
+    let bars = navigationBars.allElementsBoundByIndex.filter { $0.exists && $0.isHittable }
+    guard let top = bars.map({ $0.frame.maxY }).max(), element.frame.minY < top else { return }
+    // Each drag starts a little below the bars and ends well above the
+    // screen's bottom edge.
+    let screen = windows.firstMatch.frame
+    let start = top + 40
+    for _ in 0..<3 {
+      let shown = element.frame.minY
+      guard shown < top else { return }
+      let distance = min(top + 16 - shown, screen.maxY - 120 - start)
+      let from = coordinate(withNormalizedOffset: .zero)
+        .withOffset(CGVector(dx: screen.midX, dy: start))
+      from.press(
+        forDuration: 0.1,
+        thenDragTo: from.withOffset(CGVector(dx: 0, dy: distance)),
+        withVelocity: .slow,
+        thenHoldForDuration: 0.5
+      )
+    }
+    XCTAssertGreaterThanOrEqual(
+      element.frame.minY,
+      top,
+      "\(element) stays beneath a navigation bar",
+      file: file,
+      line: line
+    )
   }
 
   // Drags the feed without a fling until the element rests with its middle
