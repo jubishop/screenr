@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"MY0ciHixM6wAcf5o46h7LzneksJb2dgNssYk2SuX5dM\"",
+    "etag": "W/\"STdfrIansCaflY0iqmOITULXjs-qzfzTzV9kXzwo3T8\"",
     "body": {
       "kind": "title",
       "title": {
@@ -53,6 +53,7 @@
       },
       "tmdb_score": null,
       "content_rating": null,
+      "rotten_tomatoes_id": null,
       "watch": {
         "status": "finished",
         "finished_on": "2026-09-20"

@@ -1823,7 +1823,7 @@ Views that list titles share these pieces:
 | Piece | Where | What it does |
 | --- | --- | --- |
 | `TitleRow` | `Screenr/Shared/Titles/` | A title's `PosterImage`, name, kind and year, any `mark` on its place in the list, such as Caught up, release status and TMDB user score, and where it streams, with optional lines after them. As on the web at phone widths, it leaves out the overview. At accessibility sizes the text moves beneath the poster. Put it in a `NavigationLink`. |
-| `TitleStatusLine` | `Screenr/Shared/Titles/` | The [release status](../docs/title-availability.md#release-status-implementation), such as "In theaters · Digital Nov 20", with the [TMDB user score](../docs/title-catalog.md#tmdb-user-score-implementation) beside it, the `TMDBLogo` asset and a percentage such as 73%, in title rows, Find a title's suggestions, and atop Where to watch, or nothing without a label or score. |
+| `TitleStatusLine` | `Screenr/Shared/Titles/` | The [release status](../docs/title-availability.md#release-status-implementation), such as "In theaters · Digital Nov 20", with the [TMDB user score](../docs/title-catalog.md#tmdb-user-score-implementation) beside it, the `TMDBLogo` asset and a percentage such as 73%, in title rows, Find a title's suggestions, and atop Where to watch, where the [Rotten Tomatoes link](../docs/title-catalog.md#rotten-tomatoes-link-implementation) follows, or nothing without a label, score, or link. |
 | `ViewingLinesView` | `Screenr/Shared/Titles/` | "On Netflix, Hulu" and "Free on Tubi TV", with the title's `matchingServiceIds` marked, or why there are no options. `savedBy: .eitherPerson` marks either person's services, as Watch together does. |
 | `TitleKindPicker`, `TitleKindFilter` | `Screenr/Shared/Titles/`, ScreenrKit `Titles/` | The All, Movies, and TV filter that Watch together and profile title lists share. Each choice keeps the list's order. |
 | `MyServicesSection`, `ServiceFilter` | `Screenr/Shared/Titles/`, ScreenrKit `Titles/` | The My services toggle, with its explanation, notes such as how many titles have unknown viewing options, and Edit services, which opens Settings, on Find a title and profile title lists. `ServiceFilter.includes(_:)` keeps a title whose `access` is `available`. |
@@ -1872,6 +1872,9 @@ ScreenrKit's `TitlePage/`:
   draft.
 - **Credits:** Where to watch links TMDB's viewing options page and credits
   JustWatch and TMDB, with TMDB's notice that it does not endorse Screenr.
+- **Rotten Tomatoes:** `TitleScreen.rottenTomatoesURL` is the title's page
+  from the server's `rotten_tomatoes_id`. A plain "Rotten Tomatoes" `Link`
+  follows the TMDB user score atop Where to watch and opens in the browser.
 
 ### Trailers
 
@@ -1912,7 +1915,8 @@ reviewed, and ranks #2, `screen/title/in-theaters` shows The Quiet Orchard
 in theaters with its digital date ahead and a TMDB user score of 73%, and
 `screen/title/movie` and `screen/title/tv` end the kind-and-year line with
 their [US content ratings](../docs/title-catalog.md#content-rating-implementation),
-PG-13 and TV-MA.
+PG-13 and TV-MA. Those two and the `earlier` and `linked-reply` fixtures,
+which show the same titles, link to the titles' Rotten Tomatoes pages.
 
 ## Friends and profiles
 

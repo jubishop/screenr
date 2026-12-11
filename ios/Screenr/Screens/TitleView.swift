@@ -73,6 +73,7 @@ private struct TitleScreen: View {
               availability: title.availability,
               release: title.release,
               score: title.tmdbScore,
+              rottenTomatoes: title.rottenTomatoesURL,
               kind: title.title.kind
             )
             if let video = title.trailer {

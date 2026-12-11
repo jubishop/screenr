@@ -31,7 +31,9 @@ Movie details include their US release dates, which share this cache;
 title lists also refresh missing or expired details for them. See
 [release status](title-availability.md#release-status-implementation).
 Show details include their content ratings, which share it too; see the
-[content rating](#content-rating-implementation).
+[content rating](#content-rating-implementation). Both kinds include their
+external IDs, whose Wikidata item shares it too; see the
+[Rotten Tomatoes link](#rotten-tomatoes-link-implementation).
 Title details, trailer, and availability load in parallel, and the optional
 caches are written once the title is stored. Actions and comments use the
 stored title without contacting TMDB, so members can still remove actions on
@@ -217,6 +219,93 @@ TMDB TV ID 95396. Wikidata's structured data is
 [CC0](https://www.wikidata.org/wiki/Wikidata:Licensing). The
 [Rotten Tomatoes findings](#tmdb-user-score--2026-10-30) still apply: its
 logos need permission, so the link is text.
+
+### Rotten Tomatoes link implementation
+
+This implements the decision above for the server, the web app, and the
+iPhone app.
+
+**Wikidata item.** Movie and TV details append `external_ids` to the
+request Screenr already makes, such as
+`append_to_response=release_dates,external_ids`, so the link adds no TMDB
+request. `parseWikidataId` in `src/server/title-rotten-tomatoes.ts` reads
+`external_ids.wikidata_id`, an item ID such as Q190050, or none when TMDB
+gives null. [`db/049-title-rotten-tomatoes.sql`](../db/049-title-rotten-tomatoes.sql)
+adds the nullable `title.wikidata_id`, `title.rotten_tomatoes_id`, and
+`title.rotten_tomatoes_refresh_after` columns, which the previous release
+ignores. The item follows the [title details](#title-details) cache, title
+lists' refreshes included. Missing or malformed external IDs keep the stored
+item, fail nothing else, and are logged once as `catalog response invalid`
+with `part` `external_ids`. A refresh that brings another item makes the ID
+due for a lookup, and one without an item clears the ID. The migration marks
+no title due, so a title stored before it gets its link at its next details
+refresh.
+
+**Lookup.** Only a title page asks Wikidata, so title lists and search never
+do. It asks when the title has an item and `rotten_tomatoes_refresh_after`
+is unset or past, after its details are current or refreshed, for the item's
+P1258 statements from Wikidata's REST API:
+`GET https://www.wikidata.org/w/rest.php/wikibase/v1/entities/items/<item>/statements?property=P1258`,
+with the User-Agent `Screenr (https://github.com/jubishop/screenr)` that
+[Wikimedia's policy](https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy)
+asks for and no personal contact. Wikidata redirects a merged item to the one
+it became, which is followed. `parseRottenTomatoesId` takes a preferred-rank
+value over a normal-rank one, then the first listed, and skips deprecated
+statements, statements without a value, and values that aren't the kind's
+page: a movie needs P1258's `m/` form, `m/[0-9A-Za-z_][-0-9A-Za-z_'.]*`, and
+a show a series-level `tv/[-0-9a-z_']+`, without a season or episode. Those
+patterns come from P1258's format constraint on 2026-12-10. A successful
+lookup, an item without a usable value, or Wikidata's 404 for an item it
+doesn't have stores the ID or none for a day. A failed request, a timeout,
+or an answer without the statement list's shape keeps the stored ID, or
+shows no link for a title never resolved, and waits five minutes; each is
+logged once for each member request as `wikidata request failed`, with
+Wikidata's status or the error, or `wikidata response invalid`.
+
+**Time.** The lookup has two seconds, cut short to end when the title's
+details could have: two seconds after the page's read starts for a stored
+title, and eight for a title never stored. With less than a second left,
+such as after a slow details refresh, the lookup waits for the page's next
+read. So a lookup never holds a title page longer than its details could,
+and a new title usually shows its link on its first view.
+
+**Payload.** Title screens send `rotten_tomatoes_id`, the page's path or
+null, beside `content_rating`. Its type is `RottenTomatoesId` in
+`src/shared.ts`, and `rottenTomatoesURL` gives
+`https://www.rottentomatoes.com/<id>`. The server checks the stored value
+against the kind's pattern again as it sends it, and title lists don't carry
+it. It is a new optional field, so installed iPhone builds ignore it and
+`SCREENR_IOS_MINIMUM_BUILD` stays unchanged
+([additive payloads](data-and-access.md#changes-that-app-builds-depend-on)).
+
+**Web.** `TitleStatus` in `src/components/title-status.tsx` takes the ID
+only on the title page, where a plain "Rotten Tomatoes" text link, with no
+logo, follows the TMDB user score at the top of Where to watch, or stands
+alone without a score or release status. It opens in a new tab.
+
+**iPhone.** ScreenrKit decodes `rotten_tomatoes_id` as the optional
+`TitleScreen.rottenTomatoesId`, so a payload without it decodes with none,
+and `rottenTomatoesURL` gives the page. `TitleStatusLine` shows a
+"Rotten Tomatoes" `Link` after the score at the top of Where to watch, which
+opens in the browser.
+
+**Tests.** `tests/app/title-rotten-tomatoes.test.ts` covers a movie's and a
+show's ID, titles without an item, items without a valid ID for the kind,
+rank order, a merged item, failed, invalid, and unanswered lookups that keep
+the stored ID and their log lines, the lookup's time limit, a refresh that
+changes or drops the item or brings malformed external IDs, and title lists
+and search that store the item without asking Wikidata, against a fake TMDB,
+a fake Wikidata, and the real database, and checks that no TMDB request is
+added. Tests reach Wikidata only through `SCREENR_TEST_WIKIDATA_URL`, a
+loopback server; with the test catalog and without it, a lookup fails
+without leaving the machine. `tests/browser/title-rotten-tomatoes.spec.ts`
+checks the link's address, new tab, place after the score, and contrast on a
+movie and a show page, through the browser catalog's fake Wikidata, at
+desktop and 320px widths, and no link without an item. In the iPhone
+fixtures, Night Crossing links to `m/night_crossing` and Harbor Lights to
+`tv/harbor_lights`. ScreenrKit's `TitlePresentationTests` decode them, a
+title without one, and a payload without the field, and the UI tests'
+`TitleTests` check the link on every `screen/title` fixture.
 
 ## Content rating — 2026-12-07
 

@@ -9,11 +9,7 @@ import {
   linkTarget,
   type FeedWindow,
 } from "./feed";
-import {
-  getTitleAvailability,
-  getTitleTrailer,
-  getTitleWithRelease,
-} from "./catalog";
+import { getTitleAvailability, getTitlePage, getTitleTrailer } from "./catalog";
 import { listInvitations } from "./invitations";
 import { AppError, db, settleAll } from "./db";
 import { watchTogether } from "./watch-together";
@@ -240,9 +236,9 @@ async function loadContent(userId: string, route: MemberRoute) {
   if (route.kind === "title") {
     const { id } = route;
     // Catalog requests run together to fit the client's refresh deadline.
-    const stored = getTitleWithRelease(id);
+    const stored = getTitlePage(id);
     const [
-      { title, release, tmdb_score, content_rating },
+      { title, release, tmdb_score, content_rating, rotten_tomatoes_id },
       threads,
       trailer,
       availability,
@@ -270,6 +266,9 @@ async function loadContent(userId: string, route: MemberRoute) {
       // The US content rating, such as PG-13, at the end of the kind-and-year
       // line, or null.
       content_rating,
+      // The title's Rotten Tomatoes ID, such as m/fight_club, which the
+      // page links to beside the TMDB user score, or null.
+      rotten_tomatoes_id,
       watch,
       // The viewer's own top 10, for its control and full-list prompt.
       topTen: own,

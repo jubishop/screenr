@@ -70,6 +70,10 @@ type CatalogTitle = {
   // The US content rating, in the stored title and a show's details.
   // Without it, a title has none.
   rating?: string;
+  // The Rotten Tomatoes ID its Wikidata item records, stored with a lookup
+  // that is current, so no read asks Wikidata. Without it, the title has no
+  // Wikidata item.
+  rottenTomatoes?: string;
   stored?: false;
   // The IMDb ID that TMDB's find returns the title for.
   imdb?: string;
@@ -188,6 +192,7 @@ const catalog: CatalogTitle[] = [
     // Too few votes for a score.
     votes: [7.9, 19],
     rating: "PG-13",
+    rottenTomatoes: "m/night_crossing",
     imdb: "tt0000101",
     netflix: "80000001",
   },
@@ -239,6 +244,7 @@ const catalog: CatalogTitle[] = [
     trailer: "harborLite1",
     providers: { flatrate: [1899, 196] },
     rating: "TV-MA",
+    rottenTomatoes: "tv/harbor_lights",
     seasons: [
       { name: "Season 1", episodes: ["Arrival", "Undertow", "The Fog"] },
       { name: "Season 2", episodes: ["Return", "Keeper"] },
@@ -390,7 +396,8 @@ function details(title: CatalogTitle, search = false) {
       vote_average: title.votes[0],
       vote_count: title.votes[1],
     }),
-    // TV details carry their content ratings; search results carry none.
+    // TV details carry their content ratings, and all details their external
+    // IDs; search results carry neither.
     ...(kind === "tv" &&
       !search && {
         content_ratings: {
@@ -399,6 +406,11 @@ function details(title: CatalogTitle, search = false) {
             : [],
         },
       }),
+    ...(!search && {
+      external_ids: {
+        wikidata_id: title.rottenTomatoes ? `Q${id}` : null,
+      },
+    }),
     ...(title.seasons && {
       seasons: [
         { season_number: 0, name: "Specials" },
@@ -464,8 +476,9 @@ async function step<T>(work: Promise<T>) {
 async function storeTitle(title: CatalogTitle) {
   const [kind, id] = title.id.split(":");
   await db.query(
-    `INSERT INTO title(id,kind,tmdb_id,name,overview,poster_path,release_date,release,vote_average,vote_count,content_rating)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+    `INSERT INTO title(id,kind,tmdb_id,name,overview,poster_path,release_date,release,vote_average,vote_count,content_rating,
+      wikidata_id,rotten_tomatoes_id,rotten_tomatoes_refresh_after)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,CASE WHEN $12::text IS NULL THEN NULL ELSE now()+interval '1 day' END)`,
     [
       title.id,
       kind,
@@ -489,6 +502,8 @@ async function storeTitle(title: CatalogTitle) {
       title.votes?.[0] ?? null,
       title.votes?.[1] ?? null,
       title.rating ?? null,
+      title.rottenTomatoes ? `Q${id}` : null,
+      title.rottenTomatoes ?? null,
     ],
   );
 }

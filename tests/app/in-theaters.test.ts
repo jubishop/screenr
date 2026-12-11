@@ -99,6 +99,7 @@ async function title(
                 },
               ],
             },
+            external_ids: { wikidata_id: null },
           }
         : {
             id: Number(tmdbId),
@@ -106,6 +107,7 @@ async function title(
             first_air_date: releases[0]?.[1] ?? "",
             networks: [{ id: 1, name: "Netflix", origin_country: "" }],
             content_ratings: { results: [] },
+            external_ids: { wikidata_id: null },
           };
   return id;
 }

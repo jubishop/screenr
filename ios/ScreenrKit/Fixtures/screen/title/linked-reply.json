@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"VljtE3hnWH648r41htWt3PVw7HeH6LfWjfAFkjnWkBg\"",
+    "etag": "W/\"ze_7WLdIvzTVmKr3-tLot5DTtAGI9lNRtqG6qY6a9xs\"",
     "body": {
       "kind": "title",
       "title": {
@@ -56,6 +56,7 @@
       },
       "tmdb_score": null,
       "content_rating": "TV-MA",
+      "rotten_tomatoes_id": "tv/harbor_lights",
       "watch": {
         "status": null,
         "finished_on": null

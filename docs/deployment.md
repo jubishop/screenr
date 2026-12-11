@@ -1322,7 +1322,9 @@ journalctl -u screenr-worker --since '1 day ago' --no-pager | grep '"event":"ema
 | `route failed` | web | `route`, Next's route pattern, such as `/api/photos/[user]/[version]`; `type` (`render`, `route`, `action`, or `proxy`); and `method`, for an error no handler caught |
 | `catalog token rejected` | web | `status` 401 or 403: TMDB rejected `TMDB_READ_TOKEN`, so every catalog lookup fails until it is replaced |
 | `catalog request failed` | web | `status` for another TMDB reply other than 404, or error fields for a timeout, network failure, or malformed JSON |
-| `catalog response invalid` | web | `lookup` (`details`, `search`, `seasons`, `episodes`, `find`, `videos`, or `providers`) and error fields, for a TMDB answer without the shape Screenr reads, such as after TMDB renames or retypes a field; or `lookup` `details` and `part` `release_dates`, without error fields, for movie details stored without the release dates Screenr couldn't read |
+| `catalog response invalid` | web | `lookup` (`details`, `search`, `seasons`, `episodes`, `find`, `videos`, or `providers`) and error fields, for a TMDB answer without the shape Screenr reads, such as after TMDB renames or retypes a field; or `lookup` `details` and `part`, without error fields, for details stored without a part Screenr couldn't read: a movie's `release_dates`, a show's `content_ratings`, or `external_ids` |
+| `wikidata request failed` | web | `status` for a Wikidata reply other than 404, or error fields for a timeout, network failure, or malformed JSON, when a title page looks up its [Rotten Tomatoes ID](title-catalog.md#rotten-tomatoes-link-implementation) |
+| `wikidata response invalid` | web | Error fields only, for a Wikidata answer without the statement list Screenr reads |
 | `catalog cache failed` | web | `cache` (`title`, `trailer`, or `availability`) for a failed read or write of that catalog cache |
 | `auth callback failed` | web | `callback`, the Better Auth callback, such as `sendVerificationOTP` or `user.create.before` |
 | `auth endpoint failed` | web | `endpoint`, Better Auth's route pattern, such as `/sign-in/email-otp` or `/callback/:id`, when known, for an unexpected error from Better Auth's handler, such as a database error in its adapter or rate limit or a schema mismatch, which Screenr answers with a bare 500 |
@@ -1374,8 +1376,11 @@ means TMDB answered without the fields Screenr reads, for one title or, after
 a TMDB contract change, for every lookup of that kind. Its stack frames locate
 the check that rejected the answer. A line with `part` instead names the piece
 of otherwise usable details that Screenr couldn't read: the details were
-stored, but the release status keeps its last dates and the details refetch
-after five minutes.
+stored, but for `release_dates` the release status keeps its last dates and
+the details refetch after five minutes, for `content_ratings` the title
+keeps its last rating, and for `external_ids` its last Wikidata item. The
+`wikidata` events print at most once per request, too. They leave the title
+page's Rotten Tomatoes link as it was, and the lookup waits five minutes.
 
 A Better Auth callback failure still gets Better Auth's own answer, such as
 success for a code request whose email was never queued. When the failure
