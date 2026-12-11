@@ -11,8 +11,9 @@ import Foundation
 //   clears the title, since the viewer withdrew whatever they had.
 // - Friends recommend carries the viewer's status and Recommend.
 // - The viewer's own Want to watch page lists titles they saved to Want to
-//   watch, in either mode. Another member's lists that member's, so it names
-//   none.
+//   watch, in either mode, their Watching page titles they are watching or
+//   caught up on, and their Recommends page titles they recommend. Another
+//   member's pages list that member's, so they name none.
 public struct InteractedTitles: Hashable, Sendable {
   // In the screen's order, each title once.
   public private(set) var titles: [TitleSummary] = []
@@ -41,8 +42,8 @@ public struct InteractedTitles: Hashable, Sendable {
       where recommendation.viewerRecommended || Self.tracked(recommendation.viewerStatus) {
         add(TitleSummary(recommendation.title))
       }
-    case .wantToWatch(let page):
-      guard page.owner.userId == viewer else { break }
+    case .wantToWatch, .watching, .recommends:
+      guard let page = ProfileListPage(screen.content), page.owner.userId == viewer else { break }
       for title in page.titles {
         add(TitleSummary(title.title))
       }

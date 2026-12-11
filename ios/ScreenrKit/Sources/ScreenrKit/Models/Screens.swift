@@ -18,6 +18,8 @@ public struct Screen: Decodable, Hashable, Sendable {
     case watchTogetherInTheaters(WatchTogetherInTheatersScreen)
     case wantToWatch(WantToWatchScreen)
     case wantToWatchInTheaters(WantToWatchInTheatersScreen)
+    case watching(WatchingScreen)
+    case recommends(RecommendsScreen)
     case title(TitleScreen)
     case profile(ProfileScreen)
     // A conversation link resolves to the member path of its entry.
@@ -48,6 +50,8 @@ public struct Screen: Decodable, Hashable, Sendable {
     case "watch-together", "want-to-watch":
       let mode = try container.decodeIfPresent(String.self, forKey: .mode)
       content = try Self.list(kind, mode: mode, from: decoder)
+    case "watching": content = .watching(try WatchingScreen(from: decoder))
+    case "recommends": content = .recommends(try RecommendsScreen(from: decoder))
     case "title": content = .title(try TitleScreen(from: decoder))
     case "profile": content = .profile(try ProfileScreen(from: decoder))
     case "redirect": content = .redirect(path: try container.decode(String.self, forKey: .url))
@@ -144,19 +148,17 @@ public struct WatchTogetherInTheatersScreen: Decodable, Hashable, Sendable {
   public let titles: [ReleaseTitle]
 }
 
-// A profile's Want to watch page, at `/people/<username>/want-to-watch`: the
-// owner's current Want to watch titles, newest first, with the viewer's
-// access to each. The viewer's own saved services decide, and the owner's
-// are never sent.
+// A profile's Want to watch page, at `/people/<username>/want-to-watch`: all
+// of the owner's current Want to watch titles, newest first, with the
+// viewer's access to each. The viewer's own saved services decide, and the
+// owner's are never sent.
 public struct WantToWatchScreen: Decodable, Hashable, Sendable {
   public let owner: Person
   public let viewerHasServices: Bool
-  // Whether the owner has any current Want to watch titles, including ones
-  // the viewer cannot watch now, so an empty page can say which is the case.
+  // Whether the owner has any current Want to watch titles, so an empty page
+  // can say which is the case.
   public let hasWantToWatch: Bool
-  // Every title, including unmatched ones, which the page's sections leave
-  // out.
-  public let titles: [SharedTitle]
+  public let titles: [ProfileListTitle]
 }
 
 // A Want to watch page In theaters, at
@@ -169,6 +171,29 @@ public struct WantToWatchInTheatersScreen: Decodable, Hashable, Sendable {
   // and movies not in theaters, so an empty page can say which is the case.
   public let hasWantToWatch: Bool
   public let titles: [ReleaseTitle]
+}
+
+// A profile's Watching page, at `/people/<username>/watching`: the owner's
+// current Watching titles and Caught up shows together, newest first, each
+// with its status, and the viewer's access to each, as on the Want to watch
+// page.
+public struct WatchingScreen: Decodable, Hashable, Sendable {
+  public let owner: Person
+  public let viewerHasServices: Bool
+  // Whether the owner has any current Watching titles or Caught up shows.
+  public let hasWatching: Bool
+  public let titles: [ProfileListTitle]
+}
+
+// A profile's Recommends page, at `/people/<username>/recommends`: the
+// owner's current Recommends, newest first by when each was recommended,
+// with the viewer's access to each, as on the Want to watch page.
+public struct RecommendsScreen: Decodable, Hashable, Sendable {
+  public let owner: Person
+  public let viewerHasServices: Bool
+  // Whether the owner recommends any title.
+  public let hasRecommends: Bool
+  public let titles: [ProfileListTitle]
 }
 
 // A title page, at `/titles/<kind>/<TMDB ID>`.

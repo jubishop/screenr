@@ -890,16 +890,16 @@ the account forget it. [Settings](#settings) ends with `SignOutButton`.
 | `/search` | Find a title's root, which shows the link's search and tab from `router.findSearch`. |
 | `/people` | Friends' root. |
 | `/people/<viewer>` | You's root. |
-| `/people/<viewer>/want-to-watch`, with or without `?mode=theaters` | Pushed on You. |
+| `/people/<viewer>/want-to-watch`, with or without `?mode=theaters`, `/people/<viewer>/watching`, `/people/<viewer>/recommends` | Pushed on You. |
 | `/invites`, `/watch-together` | Pushed on Friends. |
 | `/account` | Settings over You. |
-| `/titles/…`, `/people/<other>`, `/people/<other>/want-to-watch`, `/conversations/…`, unknown paths | Pushed on the current tab. A conversation shows the entry it redirects to in its place. |
+| `/titles/…`, `/people/<other>`, and its title lists, `/conversations/…`, unknown paths | Pushed on the current tab. A conversation shows the entry it redirects to in its place. |
 | `/join/<token>` | Keeps the token in `PendingInvitation` for sign-in and setup, checks it with the server, and opens Circle's root. A member who has a profile lands there, as on the web, unless a later link took its place, and the app forgets the token. |
 
-A profile or Want to watch link that arrives before a screen names the
-viewer, such as at launch or after the session expired, waits in the router
-and opens by these rules once one does, so the viewer's own pages still open
-in You. A later link takes its place, and signing out forgets it.
+A link to a profile or one of its title lists that arrives before a screen
+names the viewer, such as at launch or after the session expired, waits in
+the router and opens by these rules once one does, so the viewer's own pages
+still open in You. A later link takes its place, and signing out forgets it.
 
 Tab roots never change destination; a link adds to a stack or, for Find,
 sets `router.findSearch`. SwiftUI did not report a root as appearing when its
@@ -1822,10 +1822,11 @@ Views that list titles share these pieces:
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| `TitleRow` | `Screenr/Shared/Titles/` | A title's `PosterImage`, name, kind and year, release status and TMDB user score, and where it streams, with optional lines after them. As on the web at phone widths, it leaves out the overview. At accessibility sizes the text moves beneath the poster. Put it in a `NavigationLink`. |
+| `TitleRow` | `Screenr/Shared/Titles/` | A title's `PosterImage`, name, kind and year, any `mark` on its place in the list, such as Caught up, release status and TMDB user score, and where it streams, with optional lines after them. As on the web at phone widths, it leaves out the overview. At accessibility sizes the text moves beneath the poster. Put it in a `NavigationLink`. |
 | `TitleStatusLine` | `Screenr/Shared/Titles/` | The [release status](../docs/title-availability.md#release-status-implementation), such as "In theaters · Digital Nov 20", with the [TMDB user score](../docs/title-catalog.md#tmdb-user-score-implementation) beside it, the `TMDBLogo` asset and a percentage such as 73%, in title rows, Find a title's suggestions, and atop Where to watch, or nothing without a label or score. |
 | `ViewingLinesView` | `Screenr/Shared/Titles/` | "On Netflix, Hulu" and "Free on Tubi TV", with the title's `matchingServiceIds` marked, or why there are no options. `savedBy: .eitherPerson` marks either person's services, as Watch together does. |
-| `TitleKindPicker`, `TitleKindFilter` | `Screenr/Shared/Titles/`, ScreenrKit `Titles/` | The All, Movies, and TV filter that Watch together and Want to watch pages share. Each choice keeps the list's order. |
+| `TitleKindPicker`, `TitleKindFilter` | `Screenr/Shared/Titles/`, ScreenrKit `Titles/` | The All, Movies, and TV filter that Watch together and profile title lists share. Each choice keeps the list's order. |
+| `MyServicesSection`, `ServiceFilter` | `Screenr/Shared/Titles/`, ScreenrKit `Titles/` | The My services toggle, with its explanation, notes such as how many titles have unknown viewing options, and Edit services, which opens Settings, on Find a title and profile title lists. `ServiceFilter.includes(_:)` keeps a title whose `access` is `available`. |
 | `ViewingAttribution` | `Screenr/Shared/Titles/` | JustWatch's credit beneath a list of titles' viewing options. |
 | `Title.kindAndYear` | ScreenrKit `Titles/` | "Movie · 2024", or only the kind without a release date. |
 | `TMDBScore.text` | ScreenrKit `Titles/` | The server's whole percentage, such as "73%". The app never computes a score. |
@@ -1915,18 +1916,19 @@ PG-13 and TV-MA.
 
 ## Friends and profiles
 
-Friends, profiles, Want to watch pages, and Watch together follow the web's
-People, profile, [Want to watch](../docs/want-to-watch.md), and Watch
-together pages. Their screens are `FriendsView`, `ProfileView`,
-`WantToWatchView`, and `WatchTogetherView` in `Screenr/Screens/`, with their
-parts in `Screenr/People/`, and their behavior is in ScreenrKit's `People/`.
+Friends, profiles, their title lists, and Watch together follow the web's
+People, profile, [Want to watch, Watching, and Recommends](../docs/want-to-watch.md),
+and Watch together pages. Their screens are `FriendsView`, `ProfileView`,
+`WantToWatchView`, `ProfileListView`, and `WatchTogetherView` in
+`Screenr/Screens/`, with their parts in `Screenr/People/`, and their behavior
+is in ScreenrKit's `People/`.
 
 | Piece | Where | What it does |
 | --- | --- | --- |
 | `FriendsSections`, `FriendsModel` | ScreenrKit `People/` | Friends in the web's order: Requests, Friends, Sent requests, People you may know with their mutual friends, and Blocked people. Accept, Decline after a confirmation, Cancel, Send friend request, and Unblock go through `relationship`, one at a time, and the page reads again after each. `reconcile(with:)` closes Decline's confirmation once a read no longer has the request. A failed action's message stays with its person. `searchDestination` opens an exact username's profile. |
 | `Relationship`, `ProfileModel` | ScreenrKit `People/` | `Relationship(profile, viewer:)` is `own`, `friend`, `requestSent`, `requestReceived`, or `none`, and gives the visible `action`, such as Watch together or Accept friend request, and the More actions `menu`. `activityNotifications(_:_:)` gives the bell beside an accepted friend's Watch together. Unfriend and Block confirm in the web's words, and `reconcile(with:)` closes Unfriend's confirmation once a read shows the friendship ended. Report follows them in More actions; see [Reports](#reports). |
 | `WatchTogetherSection` | ScreenrKit `People/` | Ready to watch, Not on your services, and Availability unknown, filtered by [`TitleKindFilter`](#title-lists); and the count and empty states. Each shared title is a [`TitleRow`](#title-lists) that marks the services either person saved. |
-| `WantToWatchSection`, `WantToWatchEmpty` | ScreenrKit `People/` | A Want to watch page's Ready to watch and Availability unknown, filtered by `TitleKindFilter`; the count of titles to watch now; and why nothing is ready, worded for the viewer's own page or a friend's. Each title is a `TitleRow` that marks the viewer's saved services. |
+| `ProfileListPage`, `ProfileListFilters`, `ProfileTitleList` | ScreenrKit `People/`, `Screenr/People/` | A Want to watch page At home, Watching, or Recommends, from its screen: the introduction, every title that the `TitleKindFilter` and `ServiceFilter` keep, the count, the unknown-options note, and why none shows, worded for the viewer's own page or a friend's. Each title is a `TitleRow` that marks the viewer's saved services, and a Caught up show's `mark`. |
 | `ListModePicker`, `Destination.ListMode` | `Screenr/Shared/Titles/`, ScreenrKit `Navigation/` | The At home and In theaters switch between the introduction and the filter on Want to watch pages and Watch together. Each mode is its own destination, `mode=theaters` in its path, and choosing one replaces the screen on top of the tab with `Router.replace(_:with:)`, so Back leaves the page. |
 | `InTheatersSections`, `InTheatersList` | ScreenrKit `People/`, `Screenr/People/` | [In theaters](../docs/want-to-watch.md#in-theaters) on both pages: the count, In theaters now, the empty states, and Availability unknown, from `WantToWatchInTheatersScreen` or `WatchTogetherInTheatersScreen`. Each movie is a `TitleRow` with its release status and TMDB user score and no viewing options. |
 | `TopTenSection`, `TopTenRow` | `Screenr/Shared/TopTen/` | A profile's Top 10 heading and its row of ranked posters, each a link named like "#1 Night Crossing" that opens the title. The row only displays the list. Another member's empty list shows nothing; the owner's explains how to start one. `TopTenSection(entries:owner: .viewer(edit:))` adds Edit to the heading. |
@@ -1955,7 +1957,7 @@ parts in `Screenr/People/`, and their behavior is in ScreenrKit's `People/`.
 - **Activity:** a profile's entries use the shared `FeedList` in its full
   style, with the profile's header, top 10, and friends above them.
 - **Block:** Block hides the profile, so after it succeeds, `ProfileModel`
-  closes the person's profile, their Want to watch page, and Watch together
+  closes the person's profile, their title lists, and Watch together
   on every tab with
   `Router.close(where:)`, leaves "You blocked …" for Friends with
   `ShellModel.leaveNotice(_:on:)`, and opens Friends. Friends shows the
@@ -1968,15 +1970,17 @@ parts in `Screenr/People/`, and their behavior is in ScreenrKit's `People/`.
   while the list has titles. `DestinationView` shows every profile through
   `ProfileWithTopTenEditor`, whose closure opens the
   [top 10 editor](#top-10-editor).
-- **Want to watch:** the viewer's own profile and an accepted friend's, whose
-  `canRead` is true, link to `/people/<username>/want-to-watch` above the
-  Friends list; the link's identifier is `want-to-watch`, apart from feed
-  entries' Want to watch. The page lists what the server sends, which holds
-  only titles the viewer can watch now or whose availability is unknown,
-  judged by the viewer's own services. Save your streaming services opens
+- **Title lists:** the viewer's own profile and an accepted friend's, whose
+  `canRead` is true, stack links to `/people/<username>/want-to-watch`,
+  `/watching`, and `/recommends` above the Friends list, through
+  `ProfileListLinks`; their identifiers are `want-to-watch`, `watching`, and
+  `recommends`, apart from feed entries' statuses. Each page lists every
+  title the server sends, and My services, off on each visit, keeps those on
+  the viewer's own services or free. Save your streaming services opens
   Settings over the tab, and each title opens its page through
-  `WantToWatchScreen.destination(of:)`, which reports the `title` surface, as
-  the web's links do. Others' pages answer "Want to watch not found." In
+  `ProfileListPage.destination(of:)`, which reports the `title` surface, as
+  the web's links do. Others' pages answer "Want to watch not found.",
+  "Watching not found.", or "Recommends not found." Want to watch's In
   theaters lists the owner's movies in US theaters now, whatever services
   anyone saved, and each opens through
   `WantToWatchInTheatersScreen.destination(of:)`, also with `title`.
@@ -1987,12 +1991,13 @@ parts in `Screenr/People/`, and their behavior is in ScreenrKit's `People/`.
   `watch_together` surface. In theaters lists the shared movies in US
   theaters now, and `WatchTogetherInTheatersScreen.destination(of:)` keeps
   that surface.
-- **Tests:** `FriendsModelTests`, `ProfileModelTests`, `WantToWatchTests`,
+- **Tests:** `FriendsModelTests`, `ProfileModelTests`, `ProfileListsTests`,
   `InTheatersTests`, and `WatchTogetherTests` cover the models against the
   fixtures and `RecordingAPI`. The UI tests `FriendsTests`, `ProfileTests`,
-  `WantToWatchTests`, and `WatchTogetherTests` drive the journeys, check each
-  write in the request log, audit at the largest text size, and render every
-  `screen/people`, `screen/profile`, `screen/want-to-watch`, and
+  `WantToWatchTests`, `WatchingAndRecommendsTests`, and `WatchTogetherTests`
+  drive the journeys, check each write in the request log, audit at the
+  largest text size, and render every `screen/people`, `screen/profile`,
+  `screen/want-to-watch`, `screen/watching`, `screen/recommends`, and
   `screen/watch-together` fixture. `app.person(_:)`
   finds a Friends row by username, `ScreenFixtureFile` reads a screen
   fixture's viewer, path, and body, and `app.openFixture(_:)` opens its link
@@ -2194,7 +2199,8 @@ Intents are in `Screenr/Shortcuts/`.
   screen that loads. A feed or profile entry names the viewer's Recommend,
   status, and top 10 rank for its title, and the viewer's own review counts
   too; Friends recommend names their status and Recommend; and the viewer's
-  own Want to watch page names each of its titles. The private Not
+  own Want to watch, Watching, and Recommends pages name each of their
+  titles. The private Not
   interested counts as no status. A title page without any of these removes
   its title. Finding the titles and writing them, poster
   lookups included, run in order off the main actor. Each title is indexed
