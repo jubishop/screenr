@@ -2345,11 +2345,16 @@ Sentry organization `artisanal-software`, under these
 - **Release only:** `Telemetry(configuration:)` starts Sentry only for the
   Release variant, with the project's public DSN in ScreenrKit. Screenr Dev
   never starts it, so Dev builds send nothing.
-- **Reports:** crashes, errors that `telemetry.capture(_:requestID:)`
-  reports, such as a response the app can't read, app hangs, MetricKit
-  diagnostics, Sentry logs at warning and above, and user feedback from the
-  [feedback form](#feedback). Traces cover app launch and API calls, for one
-  launch in five.
+- **Reports:** crashes, watchdog terminations, errors that
+  `telemetry.capture(_:requestID:)` reports, such as a response the app
+  can't read, app hangs, MetricKit diagnostics, Sentry logs at warning and
+  above, and user feedback from the [feedback form](#feedback). Traces cover
+  app launch and API calls, for one launch in five.
+- **MetricKit diagnostics:** `enableMetricKit` captures MetricKit's hang,
+  CPU exception, and disk write exception diagnostics, but not its crash or
+  memory exception diagnostics. So a watchdog termination event goes out
+  without the stack trace and termination reason that sentry-cocoa 9.37.0
+  and later merge into it from those two.
 - **MetricKit attachment:** through `enableMetricKitRawPayload`, each
   MetricKit event also attaches iOS's raw diagnostic as JSON, named
   `DiagnosticReport.json` on iOS 27 from sentry-cocoa 9.33.0 on, and

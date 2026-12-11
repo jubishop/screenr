@@ -19,7 +19,7 @@ let package = Package(
     .library(name: "ScreenrKit", targets: ["ScreenrKit"])
   ],
   dependencies: [
-    .package(url: "https://github.com/getsentry/sentry-cocoa.git", exact: "9.36.0")
+    .package(url: "https://github.com/getsentry/sentry-cocoa.git", exact: "9.37.0")
   ],
   targets: [
     .target(
