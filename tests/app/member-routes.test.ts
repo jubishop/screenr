@@ -211,13 +211,9 @@ test("member routes read the paths the iPhone app shares as the app does", () =>
 
 // Requested paths and their canonical member paths: the shared cases, and
 // Find a title's filters and a paged history's window, which only the web's
-// routes hold. The app adds them to its screen reads itself. The Watching and
-// Recommends pages are web-only until the app reads their paths
-// (jubishop/screenr#743).
+// routes hold. The app adds them to its screen reads itself.
 const canonicalPaths = [
   ...shared.cases.map(({ path, canonical }) => [path, canonical]),
-  ["/people/Alice/watching?mode=theaters", "/people/Alice/watching"],
-  ["/people/a%20b/recommends?item=x", "/people/a%20b/recommends"],
   [
     "/search?finished=hidden&type=movie&q=Lost&services=mine",
     "/search?q=Lost&services=mine&type=movie&finished=hidden",

@@ -19,8 +19,10 @@ had all three list every title with a **My services** filter, following the
 At home is the page described under [Implementation](#implementation), and
 [In theaters](#in-theaters) lists the owner's movies in US theaters now.
 [Issue #314](https://github.com/jubishop/screenr/issues/314) added the page to
-the iPhone app, and [issue #312](https://github.com/jubishop/screenr/issues/312)
-added the switch there.
+the iPhone app, [issue #312](https://github.com/jubishop/screenr/issues/312)
+added the switch there, and
+[issue #743](https://github.com/jubishop/screenr/issues/743) added the
+Watching and Recommends pages and the My services filter there.
 
 ## Implementation
 
@@ -75,12 +77,13 @@ titles             every one, newest first; each title's fields, viewing,
                    carry it
 ```
 
-Titles have the same shape as Watch together's, so ScreenrKit decodes them as
-`SharedTitle` in `WantToWatchScreen`. The iPhone fixtures are in
-`ios/ScreenrKit/Fixtures/screen/want-to-watch/`. Installed iPhone builds show
-only the `available` and `unknown` titles in their Ready to watch and
-Availability unknown sections, so the `unmatched` titles that the payload now
-carries leave them unchanged.
+Titles have Watch together's shape, which ScreenrKit decodes as
+`ProfileListTitle` in `WantToWatchScreen`. The iPhone fixtures are in
+`ios/ScreenrKit/Fixtures/screen/want-to-watch/`. iPhone builds from before
+[issue #743](https://github.com/jubishop/screenr/issues/743) show only the
+`available` and `unknown` titles, in Ready to watch and Availability unknown
+sections, so the `unmatched` titles that the payload now carries leave them
+unchanged.
 
 `src/components/profile-lists.tsx` renders all three pages with the shared
 `src/components/title-card.tsx`, whose service notes read "On Netflix" or
@@ -152,15 +155,14 @@ filters, empty states, and services note. Each Caught up show's card says
 **Caught up** beneath its kind and year, through the title card's `mark`.
 Neither page has an In theaters switch.
 
-The iPhone app doesn't read these pages yet;
-[issue #743](https://github.com/jubishop/screenr/issues/743) brings them
-there. Until then their route cases are in `tests/app/member-routes.test.ts`
-rather than `ios/ScreenrKit/SharedCases/member-routes.json`, and
-`tests/app/ios-fixtures.test.ts` records no fixtures for them, since
-ScreenrKit has no model to decode them. Installed builds have no links to
-them, but the universal links file's `/people/*` claims both paths, so a
-shared link opens such a build, whose `Destination` reads the path as
-`notFound` and shows Page not found without reading the screen.
+The [iPhone app](#iphone-app) reads both pages, so their route cases are in
+`ios/ScreenrKit/SharedCases/member-routes.json`, and
+`tests/app/ios-fixtures.test.ts` records their fixtures in
+`ios/ScreenrKit/Fixtures/screen/watching/` and `screen/recommends/`. Builds
+from before [issue #743](https://github.com/jubishop/screenr/issues/743)
+have no links to them, but the universal links file's `/people/*` claims
+both paths, so a shared link opens such a build, whose `Destination` reads
+the path as `notFound` and shows Page not found without reading the screen.
 
 ## In theaters
 
@@ -226,26 +228,34 @@ follows the empty state.
 
 ## iPhone app
 
-The iPhone app follows the web's Want to watch page as it was before
-[issue #742](https://github.com/jubishop/screenr/issues/742): it shows Ready
-to watch and Availability unknown sections without the My services filter,
-and has no Watching or Recommends pages until
-[issue #743](https://github.com/jubishop/screenr/issues/743).
-`Destination.wantToWatch(username:)`
-reads and writes `/people/<username>/want-to-watch`, so universal links and
-`screenr-dev://` links open it: the viewer's own page above the You tab's
-profile, and a friend's on the current tab. `ProfileView` links to it above
-the Friends list when the profile's `canRead` is true. `WantToWatchView` and
-`WantToWatchList` render ScreenrKit's `WantToWatchScreen`, whose extension
-in `ios/ScreenrKit/Sources/ScreenrKit/People/WantToWatch.swift` holds the
-sections, the count, the empty states, and the introduction in the web's
-words. Each title's row shows its release status and TMDB user score, as
-other iPhone title lists do. The page polls like other screens. The services note opens Settings,
-where streaming services are saved, and each title opens its title page
-without a list's surface, so a save there reports `title`. Block closes the
-blocked person's page on every tab. On the viewer's own page, each title
-joins Spotlight, since the viewer saved it to Want to watch; a friend's page
-adds nothing.
+The iPhone app has all three pages, following the web.
+`Destination.wantToWatch(username:)`, `Destination.watching(username:)`, and
+`Destination.recommends(username:)` read and write their paths, so universal
+links and `screenr-dev://` links open them: the viewer's own pages above the
+You tab's profile, and a friend's on the current tab. `ProfileView` stacks
+the three links as full-width rows, in that order, above the Friends list
+when the profile's `canRead` is true. `WantToWatchView`, for At home, and
+`ProfileListView`, for Watching and Recommends, render the page through
+`ProfileTitleList`. ScreenrKit's `ProfileListPage`, in
+`ios/ScreenrKit/Sources/ScreenrKit/People/ProfileLists.swift`, reads
+`WantToWatchScreen`, `WatchingScreen`, or `RecommendsScreen` and holds the
+introduction, the filters, the count, the unknown-options note, and the
+empty states in the web's words.
+
+The page lists every title in one list, in the server's order. Each title's
+row shows its release status and TMDB user score, as other iPhone title lists
+do, and on Watching, a Caught up show says **Caught up** beneath its kind and
+year, through `TitleRow`'s `mark`. **My services** is a `Toggle`, in the
+section that Find a title shares, `MyServicesSection`, with its explanation
+and Edit services; it starts off on each visit and hides titles whose
+`access` isn't `available`. The All, Movies, and TV filter follows it. Both
+outlive a failed read and reset when the page opens again. The page polls
+like other screens. The services note and Edit services open Settings, where
+streaming services are saved, and each title opens its title page without a
+list's surface, so a save there reports `title`. Block closes the blocked
+person's pages on every tab. On the viewer's own pages, each title joins
+Spotlight, since the viewer saved it to Want to watch, gave it a progress
+status, or recommended it; a friend's pages add nothing.
 
 [Issue #312](https://github.com/jubishop/screenr/issues/312) added the At
 home and In theaters switch to the iPhone app, on Want to watch pages and
@@ -305,15 +315,19 @@ back, including from the keyboard, reloads in In theaters, checks 1440,
 390, and 320px widths without horizontal overflow, opens a movie, and
 follows a refresh to Watch together's empty state.
 
-In the iPhone app, ScreenrKit's `WantToWatchTests`, `InTheatersTests`,
+In the iPhone app, ScreenrKit's `ProfileListsTests`, `InTheatersTests`,
 `DestinationTests`, `RouterTests`, `ProfileModelTests`, and
-`TitleSpotlightTests` cover the models in both modes, the route and its
-mode, placement and the mode switch, Block, and Spotlight. The UI tests'
-`WantToWatchTests` open the viewer's own page from the You tab, filter it,
-and open a title, open a friend's page and switch it to In theaters and
-back, open a movie from In theaters, check that a non-friend's profile has
-no link, audit both modes at the largest text size, and render every
+`TitleSpotlightTests` cover the three pages' models and filters, In
+theaters, the routes and the mode, placement and the mode switch, Block, and
+Spotlight. The UI tests' `WantToWatchTests` check the three links' order,
+open the viewer's own page from the You tab, filter it with My services and
+by type, and open a title, open a friend's page and switch it to In theaters
+and back, open a movie from In theaters, check that a non-friend's profile
+has no links, audit both modes at the largest text size, and render every
 `screen/want-to-watch` fixture from its link in its mode.
-`WatchTogetherTests` does the same for Watch together, and `ShellTests`
-opens the viewer's own page and Watch together from links with and without
-the mode.
+`WatchingAndRecommendsTests` open a friend's Watching page from its link,
+with its Caught up show, and the viewer's own Watching and Recommends pages
+from the You tab, filter them, audit Watching at the largest text size, and
+render every `screen/watching` and `screen/recommends` fixture. `WatchTogetherTests` does the same for Watch
+together, and `ShellTests` opens the viewer's own pages and Watch together
+from links with and without the mode.

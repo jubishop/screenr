@@ -152,15 +152,43 @@ private struct ProfileConfirmationDialog: ViewModifier {
   }
 }
 
-// The person's Want to watch page, for the person and their friends. Its
-// identifier tells it from a feed entry's Want to watch.
-struct ProfileWantToWatchLink: View {
+// The person's Want to watch, Watching, and Recommends pages, for the person
+// and their friends, stacked as full-width rows in that order.
+struct ProfileListLinks: View {
   let username: String
 
   var body: some View {
-    NavigationLink(value: Destination.wantToWatch(username: username)) {
+    VStack(spacing: 0) {
+      ProfileListLink(
+        name: "Want to watch",
+        destination: .wantToWatch(username: username),
+        identifier: "want-to-watch"
+      )
+      ProfileListLink(
+        name: "Watching",
+        destination: .watching(username: username),
+        identifier: "watching"
+      )
+      ProfileListLink(
+        name: "Recommends",
+        destination: .recommends(username: username),
+        identifier: "recommends"
+      )
+    }
+  }
+}
+
+// One of the links. Its identifier tells it from a feed entry's Want to
+// watch, Watching, or Recommend.
+private struct ProfileListLink: View {
+  let name: String
+  let destination: Destination
+  let identifier: String
+
+  var body: some View {
+    NavigationLink(value: destination) {
       HStack {
-        Text("Want to watch")
+        Text(name)
           .font(.headline)
         Spacer(minLength: 8)
         Image(systemName: "chevron.right")
@@ -171,7 +199,7 @@ struct ProfileWantToWatchLink: View {
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .accessibilityIdentifier("want-to-watch")
+    .accessibilityIdentifier(identifier)
     .padding(.horizontal)
   }
 }

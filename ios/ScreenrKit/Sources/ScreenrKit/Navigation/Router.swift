@@ -111,7 +111,7 @@ public final class Router {
   //   feed entry opens the feed at that entry above Circle's root. Account
   //   opens Settings over You.
   // - Invitations and Watch together open in Friends, and the viewer's own
-  //   Want to watch page opens above You's root.
+  //   Want to watch, Watching, and Recommends pages open above You's root.
   // - Titles, other profiles, conversations, and unknown paths open on the
   //   current tab.
   // - An invitation link keeps its token for signup and opens Circle, where a
@@ -120,10 +120,11 @@ public final class Router {
   // A sheet over the tabs closes, except for Settings. The link waits until
   // its screen loads; see `sessionEnded(_:)`. Until a screen names the
   // viewer, such as at launch or after the session expired, a link to a
-  // profile or a Want to watch page waits for them before it opens.
+  // profile or one of its title lists waits for them before it opens.
   public func open(_ destination: Destination) {
     switch destination {
-    case .profile where viewerUsername == nil, .wantToWatch where viewerUsername == nil:
+    case .profile where viewerUsername == nil, .wantToWatch where viewerUsername == nil,
+      .watching where viewerUsername == nil, .recommends where viewerUsername == nil:
       pendingLink = .awaitingViewer(destination)
       return
     case .join(let token):
@@ -154,7 +155,9 @@ public final class Router {
       paths[.friends] = [destination]
     case .profile(let username) where username.lowercased() == viewerUsername?.lowercased():
       show(.you)
-    case .wantToWatch(let username, _) where username.lowercased() == viewerUsername?.lowercased():
+    case .wantToWatch(let username, _) where username.lowercased() == viewerUsername?.lowercased(),
+      .watching(let username) where username.lowercased() == viewerUsername?.lowercased(),
+      .recommends(let username) where username.lowercased() == viewerUsername?.lowercased():
       show(.you)
       paths[.you] = [destination]
     default:

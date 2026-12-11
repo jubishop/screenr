@@ -128,6 +128,23 @@ struct RouterTests {
     #expect(router.paths[.you] == [.wantToWatch(username: "alice", mode: .inTheaters)])
   }
 
+  // So do the viewer's own Watching and Recommends pages.
+  @Test(arguments: [Destination.watching(username: "Alice"), .recommends(username: "Alice")])
+  func opensTheViewersOwnTitleListsInYou(_ page: Destination) {
+    let router = Router()
+    router.viewerUsername = "alice"
+    router.selectedTab = .friends
+    router.open(.title(id: "tv:201"))
+
+    router.open(page)
+    #expect(router.selectedTab == .you)
+    #expect(router.paths[.you] == [page])
+    #expect(router.paths[.friends] == [.title(id: "tv:201")])
+
+    router.open(.watching(username: "ben"))
+    #expect(router.paths[.you] == [page, .watching(username: "ben")])
+  }
+
   // Switching a list's mode shows the other mode in its place on the current
   // tab, so Back leaves the list rather than returning to the other mode.
   @Test func replacesTheScreenOnTopOfTheCurrentTab() {
@@ -162,6 +179,8 @@ struct RouterTests {
       .wantToWatch(username: "Alice", mode: .inTheaters),
       [.wantToWatch(username: "Alice", mode: .inTheaters)]
     ),
+    (.watching(username: "Alice"), [.watching(username: "Alice")]),
+    (.recommends(username: "Alice"), [.recommends(username: "Alice")]),
   ])
   func opensTheViewersOwnPagesInYouOnceTheViewerIsKnown(
     _ link: Destination,
@@ -181,7 +200,8 @@ struct RouterTests {
   // Another member's pages wait too, then open on the current tab.
   @Test(arguments: [
     Destination.profile(username: "ben"), .wantToWatch(username: "ben"),
-    .wantToWatch(username: "ben", mode: .inTheaters),
+    .wantToWatch(username: "ben", mode: .inTheaters), .watching(username: "ben"),
+    .recommends(username: "ben"),
   ])
   func opensAnotherMembersPagesOnTheCurrentTabOnceTheViewerIsKnown(_ link: Destination) {
     let router = Router()
@@ -302,6 +322,8 @@ struct RouterTests {
       .wantToWatch(username: "Alice", mode: .inTheaters),
       [.wantToWatch(username: "Alice", mode: .inTheaters)]
     ),
+    (.watching(username: "Alice"), [.watching(username: "Alice")]),
+    (.recommends(username: "Alice"), [.recommends(username: "Alice")]),
   ])
   func reopensTheViewersOwnPagesInYouAfterTheSessionExpires(
     _ link: Destination,

@@ -1,0 +1,147 @@
+{
+  "description": "Alice's own Recommends page, including her top 10 titles.",
+  "viewer": "alice",
+  "request": {
+    "method": "GET",
+    "action": "screen",
+    "path": "/api/screenr/screen?path=%2Fpeople%2Falice%2Frecommends",
+    "query": {
+      "path": "/people/alice/recommends"
+    }
+  },
+  "response": {
+    "status": 200,
+    "etag": "W/\"iH8w5IpV7DIjbIRrIIabwXkvTKIy9vu5jgG1VPgeZgA\"",
+    "body": {
+      "kind": "recommends",
+      "owner": {
+        "photo": "486e0212c15728ee",
+        "user_id": "user-alice",
+        "username": "alice",
+        "display_name": "Alice Park"
+      },
+      "viewerHasServices": true,
+      "hasRecommends": true,
+      "titles": [
+        {
+          "id": "tv:201",
+          "kind": "tv",
+          "name": "Harbor Lights",
+          "overview": "A lighthouse town keeps its secrets through the fog.",
+          "poster_path": "/harbor-lights.jpg",
+          "release_date": "2021-09-30",
+          "viewing": {
+            "status": "ok",
+            "checked_at": "2026-10-13T12:00:00.000Z",
+            "sections": [
+              {
+                "key": "subs",
+                "label": "Subs",
+                "services": [
+                  {
+                    "id": "service:acorn-tv",
+                    "name": "Acorn TV",
+                    "logo_path": "/3aWmgZsNAqdOt8ClxIFT4pnmHrM.png"
+                  },
+                  {
+                    "id": "service:hbo-max",
+                    "name": "HBO Max",
+                    "logo_path": "/skypuy7SXuugIQeYg0IglmzoKaS.png"
+                  }
+                ]
+              }
+            ]
+          },
+          "release": {
+            "status": "ok",
+            "in_theaters": false,
+            "upcoming": []
+          },
+          "tmdb_score": null,
+          "access": "unmatched",
+          "matchingServiceIds": []
+        },
+        {
+          "id": "movie:102",
+          "kind": "movie",
+          "name": "Paper Lanterns",
+          "overview": "A festival of lights brings a scattered family home.",
+          "poster_path": "/paper-lanterns.jpg",
+          "release_date": "2023-11-17",
+          "viewing": {
+            "status": "ok",
+            "checked_at": "2026-10-13T12:00:00.000Z",
+            "sections": [
+              {
+                "key": "free",
+                "label": "Free",
+                "services": [
+                  {
+                    "id": "service:pluto-tv",
+                    "name": "Pluto TV",
+                    "logo_path": "/fN4czqaMQNLeF6sSSIjGbAWzvwK.png"
+                  },
+                  {
+                    "id": "service:tubi-tv",
+                    "name": "Tubi TV",
+                    "logo_path": "/9dEuvA8wg5TSeFBZlPxSVxFdimJ.png"
+                  }
+                ]
+              }
+            ]
+          },
+          "release": {
+            "status": "ok",
+            "in_theaters": false,
+            "upcoming": []
+          },
+          "tmdb_score": null,
+          "access": "available",
+          "matchingServiceIds": []
+        },
+        {
+          "id": "movie:101",
+          "kind": "movie",
+          "name": "Night Crossing",
+          "overview": "Two strangers share the last ferry across a frozen strait.",
+          "poster_path": "/night-crossing.jpg",
+          "release_date": "2024-03-08",
+          "viewing": {
+            "status": "ok",
+            "checked_at": "2026-10-13T12:00:00.000Z",
+            "sections": [
+              {
+                "key": "subs",
+                "label": "Subs",
+                "services": [
+                  {
+                    "id": "service:netflix",
+                    "name": "Netflix",
+                    "logo_path": "/rK1KljqmbvO9HQa1PBFLILWah72.png"
+                  }
+                ]
+              }
+            ]
+          },
+          "release": {
+            "status": "ok",
+            "in_theaters": false,
+            "upcoming": []
+          },
+          "tmdb_score": null,
+          "access": "available",
+          "matchingServiceIds": [
+            "service:netflix"
+          ]
+        }
+      ],
+      "unreadNotifications": 9,
+      "user": {
+        "user_id": "user-alice",
+        "username": "alice",
+        "display_name": "Alice Park",
+        "photo": "486e0212c15728ee"
+      }
+    }
+  }
+}
