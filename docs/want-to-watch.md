@@ -158,8 +158,9 @@ there. Until then their route cases are in `tests/app/member-routes.test.ts`
 rather than `ios/ScreenrKit/SharedCases/member-routes.json`, and
 `tests/app/ios-fixtures.test.ts` records no fixtures for them, since
 ScreenrKit has no model to decode them. Installed builds have no links to
-them and treat their screen kinds as ones that need an update. The
-universal links file's `/people/*` already claims both paths.
+them, but the universal links file's `/people/*` claims both paths, so a
+shared link opens such a build, whose `Destination` reads the path as
+`notFound` and shows Page not found without reading the screen.
 
 ## In theaters
 
