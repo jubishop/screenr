@@ -114,6 +114,8 @@ try {
   process.env.GOOGLE_CLIENT_ID = "screenr-browser-test";
   process.env.GOOGLE_CLIENT_SECRET = "screenr-browser-test";
   process.env.SCREENR_TEST_TMDB_URL = browserConfig.catalogURL;
+  // The catalog server answers Wikidata's statement paths too.
+  process.env.SCREENR_TEST_WIKIDATA_URL = browserConfig.catalogURL;
   process.env.SCREENR_BROWSER_TEST = "1";
   // The owner who reviews reports (tests/browser/reports.spec.ts). Pushover
   // stays off, and no worker sends the owner's queued email alerts.
@@ -147,21 +149,68 @@ try {
     poster_path: null,
   };
   // What TMDB's details always carry, empty here: a movie's release dates,
-  // which Screenr asks for with `append_to_response=release_dates`, and a
+  // which Screenr asks for with `append_to_response=release_dates`, a
   // show's season list and the content ratings Screenr asks for with
-  // `append_to_response=content_ratings`.
+  // `append_to_response=content_ratings`, and the external IDs both ask for
+  // with `external_ids`, without a Wikidata item.
   const emptyDetails = (kind: string) =>
     kind === "movie"
-      ? { release_dates: { results: [] } }
+      ? { release_dates: { results: [] }, external_ids: { wikidata_id: null } }
       : kind === "tv"
-        ? { seasons: [], content_ratings: { results: [] } }
+        ? {
+            seasons: [],
+            content_ratings: { results: [] },
+            external_ids: { wikidata_id: null },
+          }
         : {};
+  // Titles with a Wikidata item, which records each one's Rotten Tomatoes ID
+  // (tests/browser/title-rotten-tomatoes.spec.ts), by details path.
+  const wikidataTitles: Record<
+    string,
+    { item: string; rottenTomatoes: string; name: string }
+  > = {
+    "/movie/996720": {
+      item: "Q996720",
+      rottenTomatoes: "m/the_lantern_room",
+      name: "Lantern Room Revisited",
+    },
+    "/tv/996721": {
+      item: "Q996721",
+      rottenTomatoes: "tv/harbor_signal",
+      name: "Harbor Signal Nights",
+    },
+  };
   let availabilityFailure = false;
   catalog = createServer((request, response) => {
     response.setHeader("Content-Type", "application/json");
-    // Movie details carry `?append_to_response=release_dates`, and TV
-    // details `?append_to_response=content_ratings`.
+    // Movie details carry `?append_to_response=release_dates,external_ids`,
+    // and TV details `?append_to_response=content_ratings,external_ids`.
     const path = new URL(request.url ?? "/", browserConfig.catalogURL).pathname;
+    // Wikidata's statements for an item, as SCREENR_TEST_WIKIDATA_URL
+    // directs its lookups here. An item no title names doesn't exist.
+    const item = /^\/entities\/items\/(Q\d+)\/statements$/.exec(path)?.[1];
+    if (item) {
+      const linked = Object.values(wikidataTitles).find(
+        (title) => title.item === item,
+      );
+      if (!linked) response.writeHead(404);
+      response.end(
+        JSON.stringify(
+          linked
+            ? {
+                P1258: [
+                  {
+                    rank: "normal",
+                    property: { id: "P1258", data_type: "external-id" },
+                    value: { type: "value", content: linked.rottenTomatoes },
+                  },
+                ],
+              }
+            : { code: "resource-not-found" },
+        ),
+      );
+      return;
+    }
     // TMDB has no title with this ID.
     if (request.url?.startsWith("/movie/987690")) {
       response.writeHead(404).end(JSON.stringify({ status_code: 34 }));
@@ -369,6 +418,13 @@ try {
                     poster_path: "/test-poster.png",
                   }
                 : {}),
+              ...(wikidataTitles[path] && {
+                title: wikidataTitles[path].name,
+                name: wikidataTitles[path].name,
+                vote_average: 7.3,
+                vote_count: 120,
+                external_ids: { wikidata_id: wikidataTitles[path].item },
+              }),
             },
       ),
     );

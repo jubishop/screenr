@@ -55,6 +55,7 @@ function movie(
         ...(us ? [country("US", us)] : []),
       ],
     },
+    external_ids: { wikidata_id: null },
   };
 }
 function show(id: number, ratings: Record<string, unknown>) {
@@ -72,6 +73,7 @@ function show(id: number, ratings: Record<string, unknown>) {
         rating,
       })),
     },
+    external_ids: { wikidata_id: null },
   };
 }
 
@@ -176,7 +178,7 @@ test("a movie's rating is its first US certification from a theatrical release, 
   assert.deepEqual(
     detailRequests,
     [701, 702, 703, 704, 705, 706].map(
-      (id) => `/movie/${id}?append_to_response=release_dates`,
+      (id) => `/movie/${id}?append_to_response=release_dates,external_ids`,
     ),
   );
   await titlePage("movie:701");
@@ -212,7 +214,7 @@ test("a show's rating is its US content rating, appended to the details request"
   assert.deepEqual(
     detailRequests,
     [711, 712, 713, 714].map(
-      (id) => `/tv/${id}?append_to_response=content_ratings`,
+      (id) => `/tv/${id}?append_to_response=content_ratings,external_ids`,
     ),
   );
 });

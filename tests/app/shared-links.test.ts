@@ -50,7 +50,8 @@ const catalog = createServer((request, response) => {
     });
   const details = /^\/(movie|tv)\/(\d+)$/.exec(url.pathname);
   // A movie's details carry its release dates, and a show's its content
-  // ratings, which TMDB sends as an empty list when the title has none.
+  // ratings, which TMDB sends as an empty list when the title has none. Both
+  // carry their external IDs, without a Wikidata item here.
   if (details && detailsStatus === 200)
     return send(
       200,
@@ -59,11 +60,13 @@ const catalog = createServer((request, response) => {
             id: Number(details[2]),
             title: "Shared Movie",
             release_dates: { results: [] },
+            external_ids: { wikidata_id: null },
           }
         : {
             id: Number(details[2]),
             name: "Shared Show",
             content_ratings: { results: [] },
+            external_ids: { wikidata_id: null },
           },
     );
   send(details ? detailsStatus : 404, {});

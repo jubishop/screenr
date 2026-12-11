@@ -43,7 +43,7 @@ if (pushover.length === 1)
   throw new Error(
     "Set both PUSHOVER_API_KEY and PUSHOVER_USER_KEY, or neither.",
   );
-if (process.env.SCREENR_TEST_TMDB_URL)
+if (process.env.SCREENR_TEST_TMDB_URL || process.env.SCREENR_TEST_WIKIDATA_URL)
   throw new Error("Remove the test catalog override from production.");
 console.log(
   "Production configuration is present. Provider verification is a separate deployment check.",
