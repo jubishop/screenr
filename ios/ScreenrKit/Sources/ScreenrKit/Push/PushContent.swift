@@ -30,8 +30,10 @@ public struct PushContent: Hashable, Sendable {
       return
     case .comment: action = "Commented on your post" + about
     case .reply: action = "Replied to your comment" + about
-    // What the friend did, or without it, the bell's sentence.
-    case .friendActivity:
+    // What the friend did, or where they mentioned the member, such as
+    // "mentioned you in a reply about Harbor Lights"; without it, the bell's
+    // sentence.
+    case .friendActivity, .mention:
       guard let activity = notification.activity, let first = activity.first else {
         body = item.message
         return

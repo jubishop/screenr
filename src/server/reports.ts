@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { AppError, db, isBigintId, isUuid, transaction } from "./db";
 import { itemQuery } from "./feed";
+import { renderItem } from "./mention-text";
+import { trackMentionBadges } from "./mentions";
 import { eraseReply } from "./comments";
 import { trackBadges } from "./push";
 import { queueOwnerAlerts } from "./owner-alerts";
@@ -69,10 +71,11 @@ async function reportedContent(
   reply: unknown,
 ): Promise<Reported> {
   if (!isUuid(item)) throw new AppError("Item not found.", 404);
-  const card = (
-    await client.query(itemQuery("c.id=$2::uuid"), [reporter, item])
-  ).rows[0];
-  if (!card) throw new AppError("Item not found.", 404);
+  const row = (await client.query(itemQuery("c.id=$2::uuid"), [reporter, item]))
+    .rows[0];
+  if (!row) throw new AppError("Item not found.", 404);
+  // The report keeps the text with the names its reporter saw.
+  const card = renderItem(row);
   if (reply != null) {
     const comment = isBigintId(reply)
       ? card.comments.find(
@@ -319,6 +322,17 @@ type ReportRow = {
 // loses its photo, which stops automatic Google copies, and shows its
 // username as its display name.
 async function removeItem(client: PoolClient, report: ReportRow) {
+  // A removed entry's mention notifications leave their badges.
+  const entry =
+    report.discussion_post_id ?? report.title_comment_id ?? report.review_id;
+  const queueBadges = entry
+    ? await trackMentionBadges(client, entry)
+    : async () => {};
+  await removeContent(client, report);
+  await queueBadges();
+}
+
+async function removeContent(client: PoolClient, report: ReportRow) {
   if (report.discussion_post_id)
     await client.query(
       `UPDATE discussion_post SET removed_at=coalesce(removed_at,now()),body='[removed]'

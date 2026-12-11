@@ -1185,9 +1185,10 @@ notification's actor before iOS shows it
    Harbor Lights: Did you see the end?". Friend activity leads with the
    notification's `activity`, capitalized, such as "Reviewed and recommends
    Harbor Lights." or, with a comment's or post's excerpt, "Posted: Movie
-   night?"; without an `activity`, it shows the bell's `message`, as an
-   unknown kind does. A spoiler's body ends "Contains spoilers." even if an
-   excerpt arrives with it.
+   night?"; a mention, as "Mentioned you in a reply about Harbor Lights:
+   Maya, you'd love this."; without an `activity`, it shows the bell's
+   `message`, as an unknown kind does. A spoiler's body ends "Contains
+   spoilers." even if an excerpt arrives with it.
 3. **Avatar:** `PushAvatars.network(images:session:)` loads the actor's
    `/api/photos/<actorId>/<actorPhoto>` with the bearer token, as
    `ImageSource` requests every photo. Without a photo, iOS shows the app
@@ -1408,7 +1409,7 @@ Profile photo to Sign out. Its behavior lives in ScreenrKit's `Settings/`,
 | Your profile | `ProfileEditorModel` | Edit profile opens a sheet that saves the display name and username together, with signup's rules and the server's messages. |
 | Profile photo | `ProfilePhotoModel` | The [photo editor](#profile-photos) that setup shares. |
 | Invitations | `InvitationsModel` | Invite friends pushes `/invites`: a link for 1 to 12 signups, `ShareLink` for each active link, and Revoke with a confirmation. |
-| Push notifications | `PushSettingsModel`, `PushNotifications` | A switch for each kind (friend requests, acceptances, comments, replies, and friend activity, which shows only when the server reports it) through `push-settings`; each shows the choice being saved and ignores changes until its save finishes. Turn on notifications shows iOS's prompt while the member has not decided, and Open iOS Settings goes to Screenr's notification settings once they turned them off. See [push notifications](#push-notifications). |
+| Push notifications | `PushSettingsModel`, `PushNotifications` | A switch for each kind (friend requests, acceptances, comments, replies, and friend activity and mentions, which each show only when the server reports them) through `push-settings`; each shows the choice being saved and ignores changes until its save finishes. Turn on notifications shows iOS's prompt while the member has not decided, and Open iOS Settings goes to Screenr's notification settings once they turned them off. See [push notifications](#push-notifications). |
 | Activity emails | `ActivityEmailModel` | The switch shows the choice being saved and ignores changes until the save finishes. |
 | Streaming services | `StreamingServicesModel` | A sheet with search, the selection, and Clear selections. |
 | Sign-in methods | `AccountLinkModel` | Connect Google runs the sign-in flow's PKCE code flow, and Sign in with Apple uses the system button; each posts the credential to `link-social`. Against the fixture API, both use the sign-in stubs. |
@@ -1611,6 +1612,8 @@ ScreenContent(model: model) { screen in
 | `HistoryWindow`, `HistoryPage` | ScreenrKit `Conversation/` | A paged friends feed's or profile's window in its screen path (`before=now`, `since=<time>`, or `before=<time>`), and what a paged read sent besides its entries: `since` and `older`, as `screen.historyPage`. |
 | `FeedLayout`, `ThreadLayout` | ScreenrKit `Conversation/` | The web's rules as values: which entries and replies show, their order, the New activity count, the three-comment preview, Show earlier comments, and nested groups. `SharedFeedLayoutTests` runs `FeedLayout` on the [shared cases](#shared-cases) that the web's layout runs too. |
 | `ConversationStarter` | ScreenrKit `Conversation/` | Start a conversation: `.post` on the friends feed, or `.title(id:kind:)`, which loads a TV show's seasons and each chosen season's episodes. |
+| `MentionField`, `MentionBody` | `Screenr/Conversation/` | Every composer's text field, the review's included, with [`@` mentions](../docs/title-feed.md#mentions): the friends to mention list beneath the field as tappable `PersonLabel` rows, and a picked name edits as one unit. `MentionBody` shows a comment's or entry's text with each mention as an emphasized link that opens the friend's profile on the current tab through the router. |
+| `MentionDraft`, `MentionPicker`, `AttributedString(body:mentions:)` | ScreenrKit `Conversation/` | The web's composer rules as values: the `@` query at the caret, which friends it matches, picking one, and how edits move or drop mentions, all in UTF-16 code units; the suggestions, which ask `mention-suggestions` once typing pauses and narrow a complete answer locally, one picker per composer; and the text with its links. |
 | Presentation | ScreenrKit `EntryPresentation.swift` | `item.action(style:)`, `item.title`, `discussionLabel`, `removedLabel`, `link(reply:)`, `RelativeTime`, `ReviewStars`, `ReactionKind.options`, and `TopTenLeaving`. |
 | `ImageSource` | ScreenrKit | `@Environment(\.imageSource)`: TMDB poster requests, and profile photo requests with the bearer token. Against the fixture API it loads nothing, so UI tests show placeholders, unless `FixtureLaunch(posters: .solid)` (`-ScreenrFixturePosters solid`) asks for a solid gray poster from a data URL for every poster path. |
 

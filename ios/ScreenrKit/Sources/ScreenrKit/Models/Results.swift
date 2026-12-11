@@ -96,6 +96,11 @@ public struct SeasonList: Codable, Hashable, Sendable {
   public let seasons: [Season]
 }
 
+// The friends a composer's @ can mention, at most eight, by display name.
+public struct MentionSuggestions: Codable, Hashable, Sendable {
+  public let suggestions: [Person]
+}
+
 public struct EpisodeList: Codable, Hashable, Sendable {
   public let episodes: [Episode]
 }

@@ -3,16 +3,25 @@ import type { PoolClient } from "pg";
 import { AppError, isBigintId, isUuid, text, transaction } from "./db";
 import { belongsTo, entryColumn, feedEntries, itemQuery } from "./feed";
 import { notifyFriendActivity } from "./friend-activity";
+import {
+  mentionedText,
+  notifyMentions,
+  saveMentions,
+  trackMentionBadges,
+} from "./mentions";
 import { queueBadgePush } from "./push";
 
+// A reply to the entry `conversationId`. `mentions` places the friends it
+// mentions in `body` (docs/title-feed.md#mentions).
 export async function addComment(
   viewer: string,
   conversationId: string,
   body: unknown,
   spoiler: unknown,
   replyTo?: unknown,
+  mentions?: unknown,
 ) {
-  const content = text(body, "Reply", 2000);
+  text(body, "Reply", 2000);
   if (typeof spoiler !== "boolean") throw new AppError("Invalid spoiler flag.");
   if (
     replyTo != null &&
@@ -41,6 +50,14 @@ export async function addComment(
         : undefined;
       if (!parent) throw new AppError("Reply target not found.", 404);
     }
+    const saved = await mentionedText(
+      client,
+      viewer,
+      conversation.owner_id,
+      body,
+      mentions,
+      "Reply",
+    );
     // A reply to any entry in a card goes to the entry that holds it. It
     // repeats its entry's conversation, as the foreign key to its entry
     // requires. Posts have none.
@@ -51,13 +68,18 @@ export async function addComment(
       [
         conversation.id,
         viewer,
-        content,
+        saved.body,
         spoiler,
         parent ? (parent.root_id ?? parent.id) : null,
         parent?.author_id ?? null,
       ],
     );
-    return result.rows[0].id as string;
+    const id = result.rows[0].id as string;
+    // The insert's trigger has notified the entry's owner and the addressed
+    // commenter, so a mention adds nothing for them.
+    await saveMentions(client, "comment_id", id, saved.mentions);
+    await notifyMentions(client, viewer, "comment_id", id, saved.mentions);
+    return id;
   });
 }
 
@@ -68,6 +90,10 @@ export async function removeComment(viewer: string, id: string) {
   await transaction(async (client) => {
     // A removed entry keeps its replies and their notifications.
     const unread = reply ? await unreadRecipients(client, id) : [];
+    // A removed entry's mention notifications leave their badges.
+    const queueBadges = reply
+      ? async () => {}
+      : await trackMentionBadges(client, id);
     const result = reply
       ? await client.query(
           `UPDATE comment cm SET removed_at=coalesce(removed_at,now()),body='[removed]'
@@ -90,6 +116,7 @@ export async function removeComment(viewer: string, id: string) {
     if (!result.rowCount) throw new AppError("Comment not found.", 404);
     for (const { recipient_id } of unread)
       await queueBadgePush(recipient_id, client);
+    await queueBadges();
   });
 }
 
@@ -106,8 +133,8 @@ export async function eraseReply(client: PoolClient, id: string) {
     await queueBadgePush(recipient_id, client);
 }
 
-// Removing a reply hides its notifications, lowering the count of each member
-// who has one unread. One already hidden by a block or lost access sends an
+// Removing a reply hides its notifications, its comment, reply, and mention
+// ones, lowering the count of each member who has one unread. One already hidden by a block or lost access sends an
 // update with the same count: telling it apart takes the visibility view,
 // whose joins PostgreSQL can plan as whole-table reads here
 // (tests/app/id-lookups.test.ts).
@@ -126,18 +153,42 @@ export async function createDiscussionPost(
   viewer: string,
   body: unknown,
   spoiler: unknown,
+  mentions?: unknown,
 ) {
-  const content = text(body, "Post", 2000);
+  text(body, "Post", 2000);
   if (typeof spoiler !== "boolean") throw new AppError("Invalid spoiler flag.");
   const id = randomUUID();
   await transaction(async (client) => {
+    const saved = await mentionedText(
+      client,
+      viewer,
+      viewer,
+      body,
+      mentions,
+      "Post",
+    );
     await client.query(
       "INSERT INTO discussion_post(id,owner_id,body,spoiler) VALUES($1,$2,$3,$4)",
-      [id, viewer, content, spoiler],
+      [id, viewer, saved.body, spoiler],
     );
-    await notifyFriendActivity(client, viewer, id);
+    await mentioned(client, viewer, "discussion_post_id", id, saved.mentions);
   });
   return id;
+}
+
+// Stores and notifies the mentions of the viewer's new entry `id`, then
+// notifies the friends who follow their activity. A follower it mentions
+// gets only the mention notification.
+async function mentioned(
+  client: PoolClient,
+  viewer: string,
+  column: "discussion_post_id" | "title_comment_id",
+  id: string,
+  mentions: Awaited<ReturnType<typeof mentionedText>>["mentions"],
+) {
+  await saveMentions(client, column, id, mentions);
+  await notifyMentions(client, viewer, column, id, mentions);
+  await notifyFriendActivity(client, viewer, id);
 }
 
 // Season and episode numbers from the TV composer's TMDB pickers. Either may
@@ -156,8 +207,9 @@ export async function createTitleComment(
   spoiler: unknown,
   seasonNumber?: unknown,
   episodeNumber?: unknown,
+  mentions?: unknown,
 ) {
-  const content = text(body, "Comment", 2000);
+  text(body, "Comment", 2000);
   if (typeof spoiler !== "boolean") throw new AppError("Invalid spoiler flag.");
   const season = label(seasonNumber, "season");
   const episode = label(episodeNumber, "episode");
@@ -170,6 +222,14 @@ export async function createTitleComment(
     if (!title) throw new AppError("Title not found.", 404);
     if (season !== null && title.kind !== "tv")
       throw new AppError("Season and episode labels are only for TV shows.");
+    const saved = await mentionedText(
+      client,
+      viewer,
+      viewer,
+      body,
+      mentions,
+      "Comment",
+    );
     // The conversation row anchors entries and old links; add it when absent.
     await client.query(
       `INSERT INTO conversation(id,owner_id,title_id) VALUES($1,$2,$3)
@@ -180,9 +240,9 @@ export async function createTitleComment(
     await client.query(
       `INSERT INTO title_comment(id,conversation_id,owner_id,title_id,body,spoiler,season_number,episode_number)
        SELECT $1,id,owner_id,title_id,$4,$5,$6,$7 FROM conversation WHERE owner_id=$2 AND title_id=$3`,
-      [id, viewer, titleId, content, spoiler, season, episode],
+      [id, viewer, titleId, saved.body, spoiler, season, episode],
     );
-    await notifyFriendActivity(client, viewer, id);
+    await mentioned(client, viewer, "title_comment_id", id, saved.mentions);
     return id;
   });
 }

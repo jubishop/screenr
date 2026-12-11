@@ -253,19 +253,24 @@ public final class ReviewEditor {
   public private(set) var draft = ReviewDraft()
   public private(set) var state = WriteState.idle
   public var step = Step.editing
+  // The review is the member's own, so @ can mention any friend.
+  public let mentions: MentionPicker
 
   init(api: any ScreenrAPI, refresh: @escaping @MainActor () async -> Void) {
     self.api = api
     self.refresh = refresh
+    mentions = MentionPicker(api: api, conversation: nil)
   }
 
   public var canSave: Bool { !draft.isEmpty && state != .saving }
 
-  // Starts the draft from `saved` unless the form is already open.
+  // Starts the draft from `saved` unless the form is already open. The @
+  // list starts closed, whatever query a closed form left.
   func open(from saved: ReviewDraft?) {
     guard form == .closed else { return }
     form = .open
     draft = saved ?? ReviewDraft()
+    mentions.follow(draft.text, caret: nil)
     state = .idle
     step = .editing
   }
@@ -284,8 +289,10 @@ public final class ReviewEditor {
     draft.rating = min(max(rating, 1), 5)
   }
 
-  public func setBody(_ body: String) {
-    draft.body = body.prefix(utf16Limit: ReviewDraft.maximumLength)
+  public func setText(_ text: MentionDraft) {
+    let kept = text.prefix(utf16Limit: ReviewDraft.maximumLength)
+    draft.body = kept.body
+    draft.mentions = kept.mentions
   }
 
   public func setSpoiler(_ spoiler: Bool) {
@@ -296,7 +303,13 @@ public final class ReviewEditor {
   func save(title: String) async -> Bool {
     guard canSave else { return false }
     return await send(
-      .review(title: title, rating: draft.rating, body: draft.body, spoiler: draft.spoiler)
+      .review(
+        title: title,
+        rating: draft.rating,
+        body: draft.body,
+        spoiler: draft.spoiler,
+        mentions: draft.mentions
+      )
     )
   }
 

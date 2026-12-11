@@ -453,7 +453,7 @@ export function Notifications({
                   <p>
                     {unreadOnly
                       ? "New notifications will appear here."
-                      : "Friend requests, new friendships, comments, replies, and activity from friends you choose will appear here."}
+                      : "Friend requests, new friendships, comments, replies, mentions, and activity from friends you choose will appear here."}
                   </p>
                 </div>
               )}

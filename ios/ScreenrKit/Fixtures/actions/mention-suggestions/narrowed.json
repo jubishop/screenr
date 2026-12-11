@@ -1,0 +1,26 @@
+{
+  "description": "The friends whose display name has a word, or whose username, starts with the typed text.",
+  "viewer": "alice",
+  "request": {
+    "method": "GET",
+    "action": "mention-suggestions",
+    "path": "/api/screenr/mention-suggestions?q=c",
+    "query": {
+      "q": "c"
+    }
+  },
+  "response": {
+    "status": 200,
+    "etag": "W/\"zZW4AkPws0ObSJsGtlEfeoU1E98E3HYFOGQ4594uejM\"",
+    "body": {
+      "suggestions": [
+        {
+          "user_id": "user-cam",
+          "username": "cam",
+          "display_name": "Cam Rivera",
+          "photo": null
+        }
+      ]
+    }
+  }
+}

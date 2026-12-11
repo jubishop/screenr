@@ -76,6 +76,19 @@ public enum JSONValue: Codable, Hashable, Sendable, ExpressibleByStringLiteral,
     return .bool(value)
   }
 
+  // A write's mentions: each one's place and member, or nil to leave the
+  // field out when there are none.
+  static func mentions(_ mentions: [Mention]) -> JSONValue? {
+    let sent = mentions.compactMap { mention -> JSONValue? in
+      guard mention.type == .member, let userId = mention.userId else { return nil }
+      return [
+        "type": "member", "start": .integer(mention.start), "length": .integer(mention.length),
+        "userId": .string(userId),
+      ]
+    }
+    return sent.isEmpty ? nil : .array(sent)
+  }
+
   // A value for a nullable field: the value, or JSON null.
   static func nullable(_ value: String?) -> JSONValue {
     guard let value else { return .null }

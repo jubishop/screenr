@@ -1,0 +1,19 @@
+{
+  "description": "No friend matches.",
+  "viewer": "alice",
+  "request": {
+    "method": "GET",
+    "action": "mention-suggestions",
+    "path": "/api/screenr/mention-suggestions?q=zz",
+    "query": {
+      "q": "zz"
+    }
+  },
+  "response": {
+    "status": 200,
+    "etag": "W/\"rxCO1YNbosEyB0cSinrKAb34eTe8BQJ_FWxnUe0t4Hg\"",
+    "body": {
+      "suggestions": []
+    }
+  }
+}

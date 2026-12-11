@@ -52,7 +52,9 @@ export async function saveActivityNotifications(
 // its pending push, which waits two minutes, sends one alert for the card.
 // Like a card's actions, it must fall within 24 hours of the notification's
 // last action: an entry that acts again days later, such as a show's next
-// status, notifies again.
+// status, notifies again. A follower the entry mentions gets only its mention
+// notification (docs/title-feed.md#mentions), so call it after storing the
+// entry's mentions.
 export async function notifyFriendActivity(
   client: PoolClient,
   owner: string,
@@ -60,8 +62,9 @@ export async function notifyFriendActivity(
 ) {
   const followers = `SELECT f.member_id,p.activity_email FROM friend_activity_follow f
     JOIN profile p ON p.user_id=f.member_id
-    WHERE f.friend_id=$1 AND screenr_can_read(f.member_id,$1)`;
-  if (!(await client.query(followers, [owner])).rowCount) return;
+    WHERE f.friend_id=$1 AND screenr_can_read(f.member_id,$1)
+      AND NOT EXISTS (SELECT 1 FROM mention m WHERE m.entry_id=$2::uuid AND m.member_id=f.member_id)`;
+  if (!(await client.query(followers, [owner, entry])).rowCount) return;
   const card = (await cardEntries([entry], client))
     .get(entry)
     ?.map(({ id }) => id) ?? [entry];

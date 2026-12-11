@@ -248,7 +248,7 @@ private struct EmptyNotifications: View {
   }
 
   private static let kinds =
-    "Friend requests, new friendships, comments, replies, and activity from friends you choose will appear here."
+    "Friend requests, new friendships, comments, replies, mentions, and activity from friends you choose will appear here."
 }
 
 extension NotificationKind {
@@ -259,6 +259,7 @@ extension NotificationKind {
     case .comment: "bubble.left"
     case .reply: "arrowshape.turn.up.left"
     case .friendActivity: "person.wave.2"
+    case .mention: "at"
     case .unknown: "bell"
     }
   }

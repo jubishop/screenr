@@ -9,6 +9,7 @@ import SwiftUI
 struct ReviewSheet: View {
   let header: TitleHeader
   let model: TitlePageModel
+  @FocusState private var textFocused: Bool
 
   private var editor: ReviewEditor { model.review }
 
@@ -20,18 +21,15 @@ struct ReviewSheet: View {
           VStack(alignment: .leading, spacing: 6) {
             Text("Your review (optional)")
               .font(.headline)
-            TextField(
-              "Your review",
-              text: Binding(get: { editor.draft.body }, set: { editor.setBody($0) }),
-              prompt: Text("What did you think?"),
-              axis: .vertical
-            )
-            .lineLimit(4...12)
-            .accessibilityIdentifier("review-text")
-            .padding(8)
-            .background(
-              Color(uiColor: .secondarySystemBackground),
-              in: RoundedRectangle(cornerRadius: 8)
+            MentionField(
+              label: "Your review",
+              prompt: "What did you think?",
+              lines: 4...12,
+              text: editor.draft.text,
+              setText: { editor.setText($0) },
+              picker: editor.mentions,
+              focused: $textFocused,
+              identifier: "review-text"
             )
           }
           Toggle(

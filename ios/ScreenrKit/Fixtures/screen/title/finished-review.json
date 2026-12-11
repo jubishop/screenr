@@ -87,6 +87,7 @@
           "active": true,
           "activity_at": "2026-10-13T12:00:00.000Z",
           "body": null,
+          "mentions": [],
           "spoiler": false,
           "status": "finished",
           "finished_on": "2026-09-20",
@@ -104,6 +105,7 @@
               "rating": 3,
               "status": null,
               "spoiler": false,
+              "mentions": [],
               "item_type": "review",
               "top_ten_rank": null,
               "top_ten_added": false
@@ -115,6 +117,7 @@
               "rating": null,
               "status": null,
               "spoiler": false,
+              "mentions": [],
               "item_type": "recommended",
               "top_ten_rank": null,
               "top_ten_added": false
@@ -126,6 +129,7 @@
               "rating": null,
               "status": null,
               "spoiler": false,
+              "mentions": [],
               "item_type": "top_ten",
               "top_ten_rank": 2,
               "top_ten_added": true
@@ -148,7 +152,8 @@
           "viewer_review": {
             "body": "Lovely score, slow middle.",
             "rating": 3,
-            "spoiler": false
+            "spoiler": false,
+            "mentions": []
           },
           "visible_activity": "2026-10-13T12:00:00.000Z",
           "comments": [],

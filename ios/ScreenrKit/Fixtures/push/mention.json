@@ -1,0 +1,15 @@
+{
+  "description": "Ben's mention of Alice in a reply, which has no category and no actions, threaded by its entry.",
+  "payload": {
+    "aps": {
+      "alert": {
+        "body": "New activity on Screenr"
+      },
+      "badge": 10,
+      "sound": "default",
+      "mutable-content": 1,
+      "thread-id": "0601645c-005d-450f-8b22-ae05a508119d"
+    },
+    "notificationId": "28"
+  }
+}

@@ -466,6 +466,15 @@ export type Viewer = Member | "demo_reviewer";
 // Feed order compares times to the millisecond, so each entry or reply that
 // moves an entry waits for the next one.
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 2));
+// A mention of `userId`, whose name is at `name` in `body`, as a composer
+// sends it.
+export const mention = (body: string, name: string, userId: string) => ({
+  type: "member",
+  start: body.indexOf(name),
+  length: name.length,
+  userId,
+});
+
 async function step<T>(work: Promise<T>) {
   const result = await work;
   await tick();
@@ -633,14 +642,13 @@ export async function buildWorld() {
   const benComment = await step(
     addComment(u.ben, aliceEpisode, "Wait until season 2.", false),
   );
+  // Alice's answer mentions Ben, whom its reply notification covers, so
+  // it notifies him only once.
+  const pleaded = "No spoilers, please, Ben Ortiz!";
   const aliceAnswer = await step(
-    addComment(
-      u.alice,
-      aliceEpisode,
-      "No spoilers, please!",
-      false,
-      benComment,
-    ),
+    addComment(u.alice, aliceEpisode, pleaded, false, benComment, [
+      mention(pleaded, names.ben, u.ben),
+    ]),
   );
   const benSpoiler = await step(
     addComment(u.ben, aliceEpisode, "The fog is a person.", true, aliceAnswer),

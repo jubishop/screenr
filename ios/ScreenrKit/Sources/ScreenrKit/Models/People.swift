@@ -105,6 +105,8 @@ public enum NotificationKind: String, ServerEnum {
   case reply
   // A new entry from a friend whose activity the member follows.
   case friendActivity = "friend_activity"
+  // A friend mentioned the member in a reply, title comment, post, or review.
+  case mention
   case unknown
 }
 
@@ -188,6 +190,7 @@ public struct PushSettings: Codable, Hashable, Sendable {
   public let reply: Bool
   // Nil from a server without the setting.
   public let friendActivity: Bool?
+  public let mention: Bool?
 }
 
 // A page of notifications, newest first. Pass `next` as `before` for the next
