@@ -79,6 +79,7 @@ export type FakeOptions = {
   pageSize?: number;
   // Each hook may answer instead of the fake, such as with a refusal.
   createGroup?: () => Response | undefined;
+  link?: (group: string, build: FakeBuild) => Response | undefined;
   expire?: (build: FakeBuild) => Response | undefined;
   submit?: (build: FakeBuild) => Response | undefined;
   createTester?: () => Response | undefined;
@@ -354,7 +355,10 @@ export function fakeConnect(options: FakeOptions = {}) {
     );
     if (method === "POST" && added) {
       assert.equal(body.data.length, 1);
-      assert.ok(byId(body.data[0].id));
+      const build = byId(body.data[0].id);
+      assert.ok(build);
+      const refused = options.link?.(added[1]!, build);
+      if (refused) return refused;
       if (!members.has(added[1]!)) members.set(added[1]!, new Set());
       members.get(added[1]!)!.add(body.data[0].id);
       return json(204);

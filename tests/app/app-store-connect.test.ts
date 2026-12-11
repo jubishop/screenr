@@ -246,6 +246,57 @@ test("distribution reports why App Store Connect refused the external group", as
   assert.equal(connect.localizations[0]?.whatsNew, "Try the You tab.");
 });
 
+// Apple answers this for a few minutes after a build finishes processing.
+const buildNotFound = (build: { id: string }) =>
+  refusal(
+    404,
+    "The specified resource does not exist",
+    `There is no resource of type 'builds' with id '${build.id}'`,
+  );
+
+test("distribution keeps adding a just-processed build to a group while App Store Connect cannot find it", async () => {
+  let refusals = 2;
+  const { connect, lines, waits, distribute } = await connected({
+    link: (_group, build) =>
+      refusals-- > 0 ? buildNotFound(build) : undefined,
+  });
+  const result = await distribute();
+  assert.deepEqual(waits, [30_000, 30_000]);
+  assert.deepEqual(connect.holding("group-public"), ["build-4"]);
+  assert.equal(
+    result.nextVersion || result.externalState,
+    "WAITING_FOR_BETA_REVIEW",
+  );
+  assert.ok(
+    lines.includes(
+      '==> App Store Connect cannot find the build for "Public testers" yet, as for a few minutes after processing; retrying every 30 seconds',
+    ),
+  );
+});
+
+test("distribution stops when App Store Connect never finds the build for a group, or refuses it otherwise", async () => {
+  const missing = await connected({
+    link: (_group, build) => buildNotFound(build),
+  });
+  await assert.rejects(missing.distribute(), {
+    message: `Could not add the build to "Public testers" in 15 minutes: App Store Connect POST /v1/betaGroups/group-public/relationships/builds failed with 404: The specified resource does not exist: There is no resource of type 'builds' with id 'build-4' Run bin/testflight --distribute-only to retry.`,
+  });
+  assert.equal(missing.waits.length, 30);
+  assert.ok(
+    !missing.connect.writes().includes("POST /v1/betaAppReviewSubmissions"),
+  );
+
+  const refused = await connected({
+    link: () =>
+      refusal(409, "The request entity is not valid.", "Not this build."),
+  });
+  await assert.rejects(refused.distribute(), {
+    message:
+      "App Store Connect POST /v1/betaGroups/group-public/relationships/builds failed with 409: The request entity is not valid.: Not this build.",
+  });
+  assert.deepEqual(refused.waits, []);
+});
+
 test("the tested build is the newest one in testing for the external group", async () => {
   const { connect, api } = await connected({
     pageSize: 1,

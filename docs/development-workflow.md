@@ -699,7 +699,10 @@ long as an archive plus Apple's processing, often 15 to 30 minutes, plus
    hours; `SCREENR_TESTFLIGHT_TIMEOUT_SECONDS` sets another wait in whole
    seconds. It sets What to Test for the app's primary locale and adds
    the build to the external group "Public testers", creating the group
-   without a public link if it is missing. The internal group "Screenr team"
+   without a public link if it is missing. For a few minutes after
+   processing, Apple answers 404 to adding the build to a group, as if it did
+   not exist, so the script retries that every 30 seconds for up to 15
+   minutes. The internal group "Screenr team"
    has access to every build, so its testers get each build once it is
    processed; if that setting is off, the script adds the build to it too.
    Then it repeats step 5's review check and submits the build for Beta App

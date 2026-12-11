@@ -472,6 +472,42 @@ async function setWhatToTest(
     });
 }
 
+// For a few minutes after a build finishes processing, App Store Connect
+// answers 404 to adding it to a group, as if the build did not exist. On
+// 2026-12-11 it refused 1.0.1 (8) 66 and 76 seconds after its upload and
+// accepted it at 223 seconds. So a 404 is retried, for up to this long.
+const groupAddTimeout = 15 * 60_000;
+
+async function addToGroup(
+  api: AppStoreConnect,
+  group: Resource<Group>,
+  build: string,
+  { sleep, log, interval = 30_000 }: Waiting,
+) {
+  const { name } = group.attributes;
+  log(`==> Adding the build to "${name}"`);
+  for (let waited = 0; ; waited += interval) {
+    try {
+      await api.post(`/v1/betaGroups/${group.id}/relationships/builds`, {
+        data: [{ type: "builds", id: build }],
+      });
+      return;
+    } catch (error) {
+      if (!(error instanceof AppStoreConnectError) || error.status !== 404)
+        throw error;
+      if (waited + interval > groupAddTimeout)
+        throw new Error(
+          `Could not add the build to "${name}" in ${duration(groupAddTimeout)}: ${error.message} Run bin/testflight --distribute-only to retry.`,
+        );
+      if (!waited)
+        log(
+          `==> App Store Connect cannot find the build for "${name}" yet, as for a few minutes after processing; retrying every ${duration(interval)}`,
+        );
+      await sleep(interval);
+    }
+  }
+}
+
 // The external group, created if needed, and an internal group that does not
 // already receive every build. Testers in a group see the build once it is
 // processed, or, for an external group, once Beta App Review approves it.
@@ -479,8 +515,9 @@ async function assignGroups(
   api: AppStoreConnect,
   app: string,
   build: string,
-  log: (line: string) => void,
+  waiting: Waiting,
 ) {
+  const { log } = waiting;
   const groups = await betaGroups(api, app);
   const holding = async () =>
     (
@@ -524,12 +561,8 @@ async function assignGroups(
   if (internal && !internal.attributes.hasAccessToAllBuilds)
     targets.push(internal);
   const already = new Set((await holding()).map(({ id }) => id));
-  for (const group of targets.filter(({ id }) => !already.has(id))) {
-    log(`==> Adding the build to "${group.attributes.name}"`);
-    await api.post(`/v1/betaGroups/${group.id}/relationships/builds`, {
-      data: [{ type: "builds", id: build }],
-    });
-  }
+  for (const group of targets.filter(({ id }) => !already.has(id)))
+    await addToGroup(api, group, build, waiting);
   const confirmed = await holding();
   if (!confirmed.some(({ id }) => id === external.id))
     throw new Error(
@@ -588,7 +621,7 @@ export async function distribute(
   const build = await processedBuild(api, app.id, release, waiting);
   log("==> Setting What to Test");
   await setWhatToTest(api, build, app.primaryLocale, release.notes);
-  const groups = await assignGroups(api, app.id, build, log);
+  const groups = await assignGroups(api, app.id, build, waiting);
   let state = await externalState(api, build);
   if (state === "READY_FOR_BETA_SUBMISSION") {
     const review = { expireWaiting: true, log };
