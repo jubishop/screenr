@@ -127,10 +127,15 @@ struct WantToWatchTests {
     )
   }
 
+  // The server lists the titles the viewer can't watch now as unmatched,
+  // and the sections leave them out.
   @Test func saysWhenNoneCanBeWatchedNow() throws {
     let (page, viewer) = try page("screen/want-to-watch/nothing-to-watch")
 
-    #expect(page.titles.isEmpty)
+    #expect(page.titles.map(\.access) == [.unmatched])
+    #expect(page.section(.available, .all) == nil)
+    #expect(page.section(.unknown, .all) == nil)
+    #expect(page.count(.all) == "0 titles to watch now")
     #expect(page.hasWantToWatch)
     #expect(
       page.empty(.all, viewer: viewer)

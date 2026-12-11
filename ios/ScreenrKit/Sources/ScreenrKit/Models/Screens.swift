@@ -145,16 +145,17 @@ public struct WatchTogetherInTheatersScreen: Decodable, Hashable, Sendable {
 }
 
 // A profile's Want to watch page, at `/people/<username>/want-to-watch`: the
-// owner's current Want to watch titles the viewer can watch now, newest first,
-// and those whose availability is unknown. The viewer's own saved services
-// decide, and the owner's are never sent.
+// owner's current Want to watch titles, newest first, with the viewer's
+// access to each. The viewer's own saved services decide, and the owner's
+// are never sent.
 public struct WantToWatchScreen: Decodable, Hashable, Sendable {
   public let owner: Person
   public let viewerHasServices: Bool
   // Whether the owner has any current Want to watch titles, including ones
   // the viewer cannot watch now, so an empty page can say which is the case.
   public let hasWantToWatch: Bool
-  // Each title's access is available or unknown, never unmatched.
+  // Every title, including unmatched ones, which the page's sections leave
+  // out.
   public let titles: [SharedTitle]
 }
 

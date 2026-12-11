@@ -428,6 +428,12 @@
   color: var(--ink);
   font-weight: 600;
 }
+/* A title's place in its list, such as Caught up on a Watching page. */
+.title-mark {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
 .watch-section {
   margin: 26px 0;
 }

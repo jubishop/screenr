@@ -18,20 +18,24 @@ export function titleDetails(title: Pick<Title, "kind" | "release_date">) {
 // One row in a title list, such as search results or Watch together. The
 // heading level follows the list's place in the page outline. `from` tells
 // the title page where a Want to watch save started, for usage telemetry.
-// Children, such as Friends recommend's recommenders and action, follow the
-// link beneath its text, outside the link so they can hold controls. Titles
-// in an In theaters list carry no viewing options, so their cards show none.
+// `mark` notes the title's place in the list, such as a Caught up show on a
+// Watching page. Children, such as Friends recommend's recommenders and
+// action, follow the link beneath its text, outside the link so they can hold
+// controls. Titles in an In theaters list carry no viewing options, so their
+// cards show none.
 export function TitleCard({
   title,
   heading: Heading,
   shared,
   from,
+  mark,
   children,
 }: {
   title: AccessTitle | ReleaseTitle;
   heading: "h2" | "h3";
   shared?: boolean;
   from?: TitleOrigin;
+  mark?: string;
   children?: ReactNode;
 }) {
   const link = (
@@ -44,6 +48,7 @@ export function TitleCard({
       <div>
         <Heading>{title.name}</Heading>
         <p className="muted">{titleDetails(title)}</p>
+        {mark && <p className="title-mark">{mark}</p>}
         <TitleStatus release={title.release} score={title.tmdb_score} />
         {title.overview && <p className="small overview">{title.overview}</p>}
         {"viewing" in title && (

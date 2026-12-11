@@ -93,6 +93,16 @@ test("member routes name each screen and its parameters", () => {
       "/people/Alice/want-to-watch?mode=theaters",
       { kind: "want-to-watch", username: "Alice", mode: "theaters" },
     ],
+    ["/people/Alice/watching", { kind: "watching", username: "Alice" }],
+    [
+      "/people/a%20b/watching?mode=theaters",
+      { kind: "watching", username: "a b" },
+    ],
+    ["/people/Alice/recommends", { kind: "recommends", username: "Alice" }],
+    [
+      "/people/alice/recommends?services=mine&type=tv",
+      { kind: "recommends", username: "alice" },
+    ],
     [
       "/conversations/legacy?reply=old",
       { kind: "conversation", id: "legacy", reply: "old" },
@@ -149,6 +159,10 @@ test("member routes reject unknown paths and extra segments", () => {
     "/people/alice/friends",
     "/people/alice/want-to-watch/extra",
     "/people/alice/Want-to-watch",
+    "/people/alice/watching/extra",
+    "/people/alice/Watching",
+    "/people/alice/recommends/extra",
+    "/people/alice/recommended",
     "/conversations",
     "/%E0%A4%A",
     // Not a URL at all: a protocol-relative path with an invalid host.
@@ -183,6 +197,8 @@ const routePatterns: Record<MemberRoute["kind"], string | null> = {
   title: "/titles/:kind/:id",
   profile: "/people/:username",
   "want-to-watch": "/people/:username/want-to-watch",
+  watching: "/people/:username/watching",
+  recommends: "/people/:username/recommends",
   conversation: "/conversations/:id",
   "not-found": null,
 };
@@ -195,9 +211,13 @@ test("member routes read the paths the iPhone app shares as the app does", () =>
 
 // Requested paths and their canonical member paths: the shared cases, and
 // Find a title's filters and a paged history's window, which only the web's
-// routes hold. The app adds them to its screen reads itself.
+// routes hold. The app adds them to its screen reads itself. The Watching and
+// Recommends pages are web-only until the app reads their paths
+// (jubishop/screenr#743).
 const canonicalPaths = [
   ...shared.cases.map(({ path, canonical }) => [path, canonical]),
+  ["/people/Alice/watching?mode=theaters", "/people/Alice/watching"],
+  ["/people/a%20b/recommends?item=x", "/people/a%20b/recommends"],
   [
     "/search?finished=hidden&type=movie&q=Lost&services=mine",
     "/search?q=Lost&services=mine&type=movie&finished=hidden",
@@ -309,6 +329,8 @@ test("return paths keep same-origin member pages in canonical form", () => {
       "/people/ben/want-to-watch?mode=theaters",
       "/people/ben/want-to-watch?mode=theaters",
     ],
+    ["/people/ben/watching", "/people/ben/watching"],
+    ["/people/ben/recommends?utm=x", "/people/ben/recommends"],
     ["/account?error=access_denied", "/account"],
   ])
     assert.equal(returnPath(next), path, next);
@@ -427,5 +449,20 @@ test("member page titles name each screen, title, or person", () => {
       profile: { display_name: "Ben Rivera" },
     }),
     "Want to watch · @ben · Screenr",
+  );
+  // So do Watching and Recommends pages, and only their own data does.
+  const owner = { display_name: "Ben Rivera" };
+  assert.equal(
+    title("/people/ben/watching", { kind: "watching", owner }),
+    "Watching · Ben Rivera · Screenr",
+  );
+  assert.equal(title("/people/ben/watching"), "Watching · @ben · Screenr");
+  assert.equal(
+    title("/people/ben/recommends", { kind: "recommends", owner }),
+    "Recommends · Ben Rivera · Screenr",
+  );
+  assert.equal(
+    title("/people/ben/recommends", { kind: "watching", owner }),
+    "Recommends · @ben · Screenr",
   );
 });
