@@ -208,9 +208,11 @@ checks, verifies the Node runtime and the installed packages, lints the POSIX
 shell scripts in `ops/` and the [Sentry helpers](#sentry-triage)' Bash
 scripts, checks the syntax of each fish script in `bin/`, such as the
 [Sentry triage commands](#sentry-triage-commands), with
-`fish --no-execute`, runs the Python tests, and then runs formatting,
-typechecking, application and PostgreSQL tests, and browser tests against the
-production build.
+`fish --no-execute`, runs the Python tests in parallel processes with
+`bin/_python_tests.py`, and then runs formatting, typechecking, application
+and PostgreSQL tests, and browser tests against the production build. Since
+the Python tests run at the same time, each keeps its files, ports, and locks
+to itself, such as in a temporary folder of its own.
 `tests/test_check_application.py` covers its order and failure handling.
 On a Mac with Xcode, it then runs `bin/check-ios --reuse` when the
 [iOS files](#ios-checks-before-a-push) differ from where the branch left
@@ -1033,7 +1035,7 @@ together they run everything `bin/check --full` runs on Linux:
 
 | Job | Work |
 | --- | --- |
-| `static` | `bin/check`, with its shell lint for `.envrc`, `bin/`, and `bin/hooks/`, then `bin/check-application --part static`: shell lint for `ops/` and `.agents/scripts/`, fish syntax checks for `bin/`, Python tests, formatting, and typechecking. |
+| `static` | `bin/check`, with its shell lint for `.envrc`, `bin/`, and `bin/hooks/`, then `bin/check-application --part static`: shell lint for `ops/` and `.agents/scripts/`, fish syntax checks for `bin/`, Python tests in parallel processes, formatting, and typechecking. |
 | `app (I/N)` | `bin/check-application --part app --shard I/N`: one shard of the application and PostgreSQL test files, with the [pinned Caddy](#ci-caddy) and Playwright's headless Chromium for the browser harness tests. |
 | `browser (I/N)` | `bin/check-application --part browser --shard I/N`: one Playwright shard against a production build. |
 | `release` | Runs [`bin/deployment-decision`](#main-branch-delivery), then builds the release and runs the [packaging check](deployment.md#build-and-activate-a-release) on every run, pull requests included. It uploads the release only when the run deploys. |
@@ -1132,6 +1134,25 @@ two runs took 141 to 187 seconds, within half their timeout. Twenty minutes
 before that timeout, `app (1/2)` of another run on `main` had timed out for
 another reason: every step on its runner, `npm ci` included, ran about five
 times slower than usual, and its rerun passed in 187 seconds.
+
+In the 60 check runs through 2026-12-10, the `static` job took 262 to 371
+seconds, 55 to 77 percent of its timeout, and it was the longest job in
+nearly every run ([#772](https://github.com/jubishop/screenr/issues/772)).
+The Python tests, run one at a time, took almost all of it: in run
+48701758125 they took 335 of the 347 seconds of
+`bin/check-application --part static`, 183 of them in
+`tests/test_check_ios.py`, 37 in `tests/test_check_ios_second_mac.py`, 33 in
+`tests/test_sentry_cli_helpers.py`, and 27 in `tests/test_deploy.py`. Since
+[#772](https://github.com/jubishop/screenr/issues/772), `bin/_python_tests.py`
+runs them in twice as many worker processes as the machine has CPUs, each
+taking the next test when it finishes one. Most of their time goes to waiting
+on the processes they start: in three runs of the `static` job on 4-CPU
+runners that day, 8 processes ran the 592 tests in 59 to 75 seconds, where one
+had taken 335, and no test took over 18. The job took 88 to 111 seconds, at
+most 23 percent of its timeout, and the slowest app shard, 188 seconds in the
+first run, set the run's length: it passed `check` 3 minutes 12 seconds after
+it started. On a Mac with 18 CPUs, the 589 tests took 26 seconds instead of
+370.
 
 To bring a run back under budget, find the slowest job with
 `gh run view <run> --json jobs`, then add a shard to its matrix or move work

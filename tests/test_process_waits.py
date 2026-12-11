@@ -31,8 +31,9 @@ class ProcessWaitTests(unittest.TestCase):
         self.assertEqual(others, [], 'Pass HANG_SECONDS from tests/_process_waits.py as the timeout.')
 
     def test_a_hung_process_fails_its_test_before_ci_cancels_the_job(self):
-        # The static job runs the Python tests. Its other checks take about 3
-        # minutes, so one hang still reports which test hung.
+        # The static job runs the Python tests, the others beside a hung one,
+        # and its other steps take under a minute, so one hang still reports
+        # which test hung.
         workflow = (ROOT / '.github/workflows/check.yml').read_text()
         job = re.search(r'^  static:\n(?:(?:    .*)?\n)*', workflow, re.M)[0]
         self.assertIn('run: bin/check-application --part static\n', job)

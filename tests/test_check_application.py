@@ -56,7 +56,7 @@ class CheckApplicationTests(unittest.TestCase):
             self.write_probe(name, f"""
                 with open(os.environ['CHECK_EVENTS'], 'a') as stream:
                     stream.write(json.dumps(['{name}']) + '\\n')
-                self.assertNotIn('FAIL_PYTHON', os.environ)
+                self.assertIsNone(os.environ.get('FAIL_PYTHON'), 'the test sets FAIL_PYTHON')
                 """)
         self.tools = base / "tools"
         self.tools.mkdir()
@@ -138,7 +138,7 @@ class CheckApplicationTests(unittest.TestCase):
                               env=self.env | extra, text=True, capture_output=True, timeout=HANG_SECONDS)
 
     def recorded(self):
-        """Return the recorded events, with the probe Python tests' in name order wherever they ran."""
+        """Return the recorded events, with the probe Python tests' events in name order where they fell."""
         events = [json.loads(line) for line in self.events.read_text().splitlines()] if self.events.exists() else []
         probes = [index for index, event in enumerate(events) if event in PROBES]
         for index, event in zip(probes, sorted(events[index] for index in probes)):
@@ -289,7 +289,7 @@ class CheckApplicationTests(unittest.TestCase):
         result = self.check(FAIL_PYTHON="1")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("FAIL: test_probe (test_first.Probe.test_probe)", result.stdout)
-        self.assertIn("AssertionError: 'FAIL_PYTHON' unexpectedly found", result.stdout)
+        self.assertIn("AssertionError: '1' is not None : the test sets FAIL_PYTHON", result.stdout)
         self.assertNotIn("npm", [event[0] for event in self.recorded()])
         for index, script in enumerate(SCRIPTS):
             with self.subTest(script=script):
