@@ -173,7 +173,7 @@ async function fill(owner: string, reply: string) {
     [reply],
   );
   // The replies notify the owner, and each filler member gets the owner's
-  // friend activity notification for the entry they answer.
+  // friend activity notification for the entry the replies answer.
   await db.query(
     `INSERT INTO notification(recipient_id,actor_id,kind,entry_id)
      SELECT p.user_id,$1,'friend_activity',cm.feed_item_id
