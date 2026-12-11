@@ -349,9 +349,9 @@ with service notes and indicators for saved services. **My services** includes
 saved subscription services and any reported free option. **Watch together**
 puts shared choices available through either person's services or a free option
 first, followed by known unmatched choices and unknown availability separately.
-[Want to watch pages](want-to-watch.md) list a profile owner's Want to watch
-titles on the viewer's services or free, then unknown availability, and leave
-out the rest. These views use US availability, broad service names, and the
+[Want to watch, Watching, and Recommends pages](want-to-watch.md) list all
+of a profile owner's titles in each status, and their My services filter
+leaves only those on the viewer's services or free. These views use US availability, broad service names, and the
 existing cache. They preserve their original title order within each displayed
 group.
 
@@ -397,7 +397,7 @@ from, and the screen sends no country, since every result is for the US
 ([issue #510](https://github.com/jubishop/screenr/issues/510)).
 
 `src/server/title-viewing.ts` adds this same availability to catalog results,
-circle suggestions, shared Want to watch titles, and Want to watch pages. Each
+circle suggestions, shared Want to watch titles, and profile title lists. Each
 list reads its cache rows in one query, then requests only missing or expired
 entries from TMDB. It allows four concurrent provider requests and stops
 starting them after three seconds. Catalog search also stops starting provider
@@ -423,8 +423,8 @@ an age warning, and failed lookups stay distinct from known unmatched titles.
 The server decides whether a viewer can watch each listed title, and clients
 only show it ([issue #388](https://github.com/jubishop/screenr/issues/388)).
 Every list that shows viewing options sends two fields with each title: Find
-a title's screen and `search` action, Want to watch pages, and Watch
-together.
+a title's screen and `search` action, Want to watch, Watching, and
+Recommends pages, and Watch together.
 
 - `access`: `available` when its US options list a subscription from one of
   the saved services or any free or ad-supported option, `unmatched` when
@@ -500,7 +500,7 @@ do.
 **Payload.** Title screens send `release` beside `availability`. Every title
 list item that carries `viewing`, from the Find a title screen's
 `suggestions` and `recommendations`, the `search` action, Watch together's
-`titles`, and Want to watch pages' `titles`, also carries `release`. Its shape is `TitleRelease` in
+`titles`, and the `titles` of Want to watch, Watching, and Recommends pages, also carries `release`. Its shape is `TitleRelease` in
 `src/shared.ts`:
 
 ```json

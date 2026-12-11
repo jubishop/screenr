@@ -22,6 +22,12 @@ type ChangeActivityNotifications = (
 ) => Promise<void>;
 // More actions' choices, and the offer to block after a sent report.
 type Guarded = "remove" | "block" | "report" | "reported";
+// A profile's title lists, in the order its links stack.
+const profileLists = [
+  ["want-to-watch", "Want to watch"],
+  ["watching", "Watching"],
+  ["recommends", "Recommends"],
+] as const;
 
 export function ProfileView({
   data,
@@ -93,21 +99,20 @@ export function ProfileView({
             busy={busy}
             change={topTen}
           />
-          {/* The viewer's own profile and friends' profiles open their Want
-              to watch page. */}
-          {data.profile.can_read && (
-            <Link
-              className="profile-link"
-              href={memberPath({
-                kind: "want-to-watch",
-                username: data.profile.username,
-              })}
-              prefetch={false}
-            >
-              Want to watch
-              <Icon name="chevron" />
-            </Link>
-          )}
+          {/* The viewer's own profile and friends' profiles open their title
+              lists, one row each. */}
+          {data.profile.can_read &&
+            profileLists.map(([kind, name]) => (
+              <Link
+                key={kind}
+                className="profile-link"
+                href={memberPath({ kind, username: data.profile.username })}
+                prefetch={false}
+              >
+                {name}
+                <Icon name="chevron" />
+              </Link>
+            ))}
           <details className="profile-friends">
             <summary>Friends ({data.profile.friends.length})</summary>
             <section aria-label="Friends">

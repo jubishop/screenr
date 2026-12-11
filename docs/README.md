@@ -74,9 +74,10 @@ both memory and design documents.
 - [Watch together](watch-together.md): accepted shared-choice behavior and
   implementation for issue #26, and At home and In theaters modes for issue
   #311.
-- [Want to watch pages](want-to-watch.md): the profile page of a member's
-  Want to watch titles the viewer can watch now, from issue #313, and its
-  screen payload.
+- [Want to watch, Watching, and Recommends pages](want-to-watch.md): the
+  profile pages of a member's Want to watch, Watching, and Recommend titles
+  with the My services filter, from issues #313 and #742, and their screen
+  payloads.
 - [Interface design](interface-design.md): accepted layout and presentation
   decisions from the 2026-10-12 design review, and the supported browsers.
 - [Title availability](title-availability.md): accepted US viewing options,

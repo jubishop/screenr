@@ -274,7 +274,13 @@ async function manyNotifications(world: World) {
     );
 }
 
-const screens: Record<MemberRoute["kind"], Record<string, Case>> = {
+// The Watching and Recommends pages are web-only until the app reads them;
+// jubishop/screenr#743 adds their cases with the app's models.
+type WebOnlyScreen = "watching" | "recommends";
+const screens: Record<
+  Exclude<MemberRoute["kind"], WebOnlyScreen>,
+  Record<string, Case>
+> = {
   feed: {
     demo: demo(
       "/",

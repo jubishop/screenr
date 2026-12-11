@@ -17,7 +17,7 @@ import {
 import { listInvitations } from "./invitations";
 import { AppError, db, settleAll } from "./db";
 import { watchTogether } from "./watch-together";
-import { wantToWatch } from "./want-to-watch";
+import { recommends, wantToWatch, watching } from "./profile-lists";
 import { titleSuggestions } from "./title-suggestions";
 import { friendsRecommend } from "./friends-recommend";
 import { savedServices, streamingServices } from "./streaming-services";
@@ -301,6 +301,16 @@ async function loadContent(userId: string, route: MemberRoute) {
     return {
       kind: "want-to-watch" as const,
       ...(await wantToWatch(userId, route.username, route.mode)),
+    };
+  if (route.kind === "watching")
+    return {
+      kind: "watching" as const,
+      ...(await watching(userId, route.username)),
+    };
+  if (route.kind === "recommends")
+    return {
+      kind: "recommends" as const,
+      ...(await recommends(userId, route.username)),
     };
   if (route.kind === "conversation")
     return {

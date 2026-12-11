@@ -2,7 +2,7 @@ import Foundation
 
 // One of a Want to watch page's sections: the owner's titles the viewer can
 // watch now, or those whose availability is unknown, in the server's
-// newest-first order. The server leaves out the rest.
+// newest-first order. The sections leave out unmatched titles.
 public struct WantToWatchSection: Hashable, Sendable, Identifiable {
   public let access: ViewingAccess
   public let titles: [SharedTitle]

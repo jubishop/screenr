@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"80tf7dVkhr7rOWXX_PISxU6QjmVYwEOPNNTM1OfrPCM\"",
+    "etag": "W/\"9RolD7ZKxJPeI8fWFs-oJYSeZHVIi5KHJLcFHMaDOPM\"",
     "body": {
       "kind": "want-to-watch",
       "owner": {
@@ -22,7 +22,41 @@
       },
       "viewerHasServices": false,
       "hasWantToWatch": true,
-      "titles": [],
+      "titles": [
+        {
+          "id": "movie:101",
+          "kind": "movie",
+          "name": "Night Crossing",
+          "overview": "Two strangers share the last ferry across a frozen strait.",
+          "poster_path": "/night-crossing.jpg",
+          "release_date": "2024-03-08",
+          "viewing": {
+            "status": "ok",
+            "checked_at": "2026-10-13T12:00:00.000Z",
+            "sections": [
+              {
+                "key": "subs",
+                "label": "Subs",
+                "services": [
+                  {
+                    "id": "service:netflix",
+                    "name": "Netflix",
+                    "logo_path": "/rK1KljqmbvO9HQa1PBFLILWah72.png"
+                  }
+                ]
+              }
+            ]
+          },
+          "release": {
+            "status": "ok",
+            "in_theaters": false,
+            "upcoming": []
+          },
+          "tmdb_score": null,
+          "access": "unmatched",
+          "matchingServiceIds": []
+        }
+      ],
       "unreadNotifications": 3,
       "user": {
         "user_id": "user-cam",

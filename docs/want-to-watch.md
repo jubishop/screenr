@@ -2,12 +2,18 @@
 status: current
 ---
 
-# Want to watch pages
+# Want to watch, Watching, and Recommends pages
 
 A profile's Want to watch page lists the profile owner's current Want to
-watch titles that the viewer can watch now.
-[Issue #313](https://github.com/jubishop/screenr/issues/313) built it for the
-web, following the [Want to watch page decision](product-brief.md#want-to-watch-page--2026-10-16).
+watch titles. Its Watching and Recommends pages list the owner's current
+Watching titles and Caught up shows, and their current Recommends.
+[Issue #313](https://github.com/jubishop/screenr/issues/313) built the Want
+to watch page for the web, following the [Want to watch page decision](product-brief.md#want-to-watch-page--2026-10-16),
+listing only the titles the viewer could watch now.
+[Issue #742](https://github.com/jubishop/screenr/issues/742) added the
+[Watching and Recommends](#watching-and-recommends) pages on the web, and
+had all three list every title with a **My services** filter, following the
+[Watching and Recommends pages decision](product-brief.md#watching-and-recommends-pages--2026-12-04).
 [Issue #311](https://github.com/jubishop/screenr/issues/311) added its
 [At home and In theaters switch](product-brief.md#in-theaters-on-want-to-watch-pages--2026-10-16):
 At home is the page described under [Implementation](#implementation), and
@@ -19,13 +25,15 @@ added the switch there.
 ## Implementation
 
 The viewer's own profile and accepted friends' profiles link to
-`/people/<username>/want-to-watch` above the Friends list. The link appears
-when the profile's `can_read` is true, so non-friends, pending requests, and
-blocked members see no link. `src/member-routes.ts` parses the route, and
+`/people/<username>/want-to-watch`, `/people/<username>/watching`, and
+`/people/<username>/recommends`, stacked in that order as full-width rows
+below the top 10 and above the Friends list. The links appear when the
+profile's `can_read` is true, so non-friends, pending requests, and blocked
+members see none. `src/member-routes.ts` parses the routes, and
 `memberTitle` names the page "Want to watch · <display name>", or the
 `@username` until the owner loads.
 
-`src/server/want-to-watch.ts` checks access and reads the owner's active Want
+`src/server/profile-lists.ts` checks access and reads the owner's active Want
 to watch entries in one PostgreSQL statement, so both come from one snapshot.
 Access uses `screenr_can_read`: the viewer's own page always loads; another
 member's needs an accepted friendship and no block in either direction.
@@ -47,10 +55,11 @@ Each title's `access` follows the
 [viewing access](title-availability.md#viewing-access) rule that every title
 list shares: a subscription offer on one of the viewer's saved services, or
 any free or ad-supported option, makes it `available`; a failed lookup makes
-it `unknown`. Rental and purchase offers never count. The server drops
-`unmatched` titles, so the page receives only titles it shows. The owner's
-saved services are never read: on a friend's page, the viewer's services
-decide, and the response is the same whatever the owner saves.
+it `unknown`; anything else, such as only rental and purchase offers, makes
+it `unmatched`. The server sends every title, `unmatched` ones too, so the
+page can list them all and filter in the browser. The owner's saved services
+are never read: on a friend's page, the viewer's services decide, and the
+response is the same whatever the owner saves.
 
 The screen payload, which the iPhone app also reads through
 `/api/screenr/screen?path=/people/<username>/want-to-watch`, is:
@@ -59,43 +68,99 @@ The screen payload, which the iPhone app also reads through
 kind               "want-to-watch"
 owner              the profile owner: user_id, username, display_name, photo
 viewerHasServices  whether the viewer has saved any streaming services
-hasWantToWatch     whether the owner has any current Want to watch titles,
-                   including ones the viewer cannot watch now
-titles             newest first; each title's fields, viewing, access
-                   ("available" or "unknown"), and matchingServiceIds, the
-                   viewer's saved services that carry it
+hasWantToWatch     whether the owner has any current Want to watch titles
+titles             every one, newest first; each title's fields, viewing,
+                   access ("available", "unmatched", or "unknown"), and
+                   matchingServiceIds, the viewer's saved services that
+                   carry it
 ```
 
 Titles have the same shape as Watch together's, so ScreenrKit decodes them as
 `SharedTitle` in `WantToWatchScreen`. The iPhone fixtures are in
-`ios/ScreenrKit/Fixtures/screen/want-to-watch/`.
+`ios/ScreenrKit/Fixtures/screen/want-to-watch/`. Installed iPhone builds show
+only the `available` and `unknown` titles in their Ready to watch and
+Availability unknown sections, so the `unmatched` titles that the payload now
+carries leave them unchanged.
 
-`src/components/want-to-watch.tsx` renders the page with the shared
+`src/components/profile-lists.tsx` renders all three pages with the shared
 `src/components/title-card.tsx`, whose service notes read "On Netflix" or
 "Free on Tubi TV" and mark the viewer's matching services. Each card also
 shows the title's
 [release status](title-availability.md#release-status-implementation), such
-as "In theaters", from the `release` field. Selecting a title
-opens its title page; the page has no inline title actions. The All, Movies,
+as "In theaters", from the `release` field. Selecting a title opens its title
+page without `from`; the pages have no inline title actions. Every title
+appears in one list, in the server's order, under a count such as "6 titles".
+
+The **My services** button, `MyServicesFilter` in
+`src/components/title-services.tsx`, which Find a title shares, sits below
+the page heading and starts off on each visit. Turned on, it hides the titles
+whose `access` isn't `available` in the browser, with no route parameter,
+since the pages list every title without a cap; the count then reads "3
+titles on your services or free". A note counts the titles it hides because
+their viewing options are unknown, in Find a title's words: "1 title has
+unknown viewing options. Turn off My services to see it." The All, Movies,
 and TV filter in `src/components/title-kind-filter.tsx`, shared with Watch
-together and Friends recommend, keeps the server's order, stays selected
-through a failed read that hides the list, and resets to All on reload. It is
-a group labeled "Title type", and its buttons wait for the page to be
-interactive. **Ready to
-watch** lists the available titles, and **Availability unknown** follows it.
-The [At home and In theaters switch](#in-theaters) sits between the page
-heading and the filter.
+together and Friends recommend, follows it. It is a group labeled "Title
+type", and its buttons, like My services, wait for the page to be
+interactive. Both filters keep the server's order, stay set through a failed
+read that hides the list, and reset on reload. On the Want to watch page, the
+[At home and In theaters switch](#in-theaters) sits between the page heading
+and the filters.
 
-Empty states distinguish an owner with no Want to watch titles ("No Want to
-watch titles yet.", with Find a title on the viewer's own page), titles none
-of which the viewer can watch now ("Nothing to watch right now."), and none
-for the selected title type ("No movies to watch right now."). A viewer
-without saved services sees Watch together's "Save your streaming services to
-see what you can watch right now." note, linked to
-`/account#streaming-services`. The page refreshes like other member screens.
+Empty states distinguish an owner with no titles in the list ("No Want to
+watch titles yet.", with Find a title on the viewer's own page), none of the
+selected title type ("No TV shows on this list."), and none that My services
+leaves ("No TV shows on your services or free.", which says to turn off My
+services). A viewer without saved services sees Watch together's "Save your
+streaming services to see what you can watch right now." note, linked to
+`/account#streaming-services`. The pages refresh like other member screens.
 
-Saves started from this page's title links count under the `title` surface in
-[usage telemetry](usage-telemetry.md#save-attribution).
+Saves started from these pages' title links count under the `title` surface
+in [usage telemetry](usage-telemetry.md#save-attribution).
+
+## Watching and Recommends
+
+`/people/<username>/watching` lists the owner's active `watch_progress`
+entries whose status is `watching` or `caught_up`, ordered by when each
+entered its status. `/people/<username>/recommends` lists the owner's active
+`recommended` feed items, ordered by when each was recommended, so a top 10
+entry keeps its place by that time rather than its rank, which the top 10
+just above shows. Both read through the same statement, access rule, viewing
+options, and `access` as the Want to watch page, and break ties by name and
+ID. A title that leaves its status drops out on the next read, and a new
+status, or a new Recommend, puts it first. Missing, inaccessible, and blocked
+pages respond 404 with "Watching not found." or "Recommends not found."
+
+Their screen payloads, with kinds `watching` and `recommends`, have the Want
+to watch page's shape, with `hasWatching` or `hasRecommends` in place of
+`hasWantToWatch`. Each Watching title adds `status`, `watching` or
+`caught_up`:
+
+```text
+kind               "watching" or "recommends"
+owner              the profile owner: user_id, username, display_name, photo
+viewerHasServices  whether the viewer has saved any streaming services
+hasWatching        whether the owner has any current Watching titles or
+                   Caught up shows; hasRecommends, any current Recommends
+titles             every one, newest first, as on the Want to watch page;
+                   on Watching, each with its status
+```
+
+The pages name themselves "Watching · <display name>" and "Recommends ·
+<display name>", and list their titles with the Want to watch page's count,
+filters, empty states, and services note. Each Caught up show's card says
+**Caught up** beneath its kind and year, through the title card's `mark`.
+Neither page has an In theaters switch.
+
+The iPhone app doesn't read these pages yet;
+[issue #743](https://github.com/jubishop/screenr/issues/743) brings them
+there. Until then their route cases are in `tests/app/member-routes.test.ts`
+rather than `ios/ScreenrKit/SharedCases/member-routes.json`, and
+`tests/app/ios-fixtures.test.ts` records no fixtures for them, since
+ScreenrKit has no model to decode them. Installed builds have no links to
+them, but the universal links file's `/people/*` claims both paths, so a
+shared link opens such a build, whose `Destination` reads the path as
+`notFound` and shows Page not found without reading the screen.
 
 ## In theaters
 
@@ -151,9 +216,9 @@ it, and no viewing options when a title has none. A count, such as "2 movies
 in theaters", comes first. **In theaters now** lists the movies
 in theaters, noting that the status comes from US release dates and that
 showtimes are at local theaters. **Availability unknown** lists the movies
-whose release data could not be loaded below it. The All, Movies, and TV
-filter, the save-your-services note, and the JustWatch attribution do not
-appear. When no movie is in theaters, a Want to watch page says "No Want to
+whose release data could not be loaded below it. The My services and All,
+Movies, and TV filters, the save-your-services note, and the JustWatch
+attribution do not appear, since no one's services count. When no movie is in theaters, a Want to watch page says "No Want to
 watch titles yet." for an owner with none, with Find a title on the viewer's
 own page, and otherwise "Nothing in theaters right now."; Watch together says
 "No shared movies in theaters." The Availability unknown section still
@@ -161,7 +226,12 @@ follows the empty state.
 
 ## iPhone app
 
-The iPhone app follows the web page. `Destination.wantToWatch(username:)`
+The iPhone app follows the web's Want to watch page as it was before
+[issue #742](https://github.com/jubishop/screenr/issues/742): it shows Ready
+to watch and Availability unknown sections without the My services filter,
+and has no Watching or Recommends pages until
+[issue #743](https://github.com/jubishop/screenr/issues/743).
+`Destination.wantToWatch(username:)`
 reads and writes `/people/<username>/want-to-watch`, so universal links and
 `screenr-dev://` links open it: the viewer's own page above the You tab's
 profile, and a friend's on the current tab. `ProfileView` links to it above
@@ -205,13 +275,15 @@ the viewer's own page, In theaters movies join Spotlight too.
 
 ## Verification
 
-`tests/app/want-to-watch.test.ts` uses a fake TMDB service and the real
-database. It covers saved-service matches, free options, rental-only
-exclusion, the viewer's services deciding on a friend's page, unknown and
-older availability, ordering, titles moved off Want to watch, one cache read
-for the list, and the friendship and blocking rules.
-`tests/app/member-routes.test.ts` covers the route, its mode, and its
-document title. `tests/app/in-theaters.test.ts` uses a fake TMDB service and
+`tests/app/profile-lists.test.ts` uses a fake TMDB service and the real
+database. It covers saved-service matches, free options, rental-only and
+other unmatched titles staying listed, the viewer's services deciding on a
+friend's page, unknown and older availability, ordering, titles moved off
+Want to watch, Watching and Caught up statuses and the statuses left out,
+Recommends with a top 10 entry, ties by name, one cache read for each list,
+and the friendship and blocking rules on all three pages.
+`tests/app/member-routes.test.ts` covers the routes, the Want to watch
+page's mode, and their document titles. `tests/app/in-theaters.test.ts` uses a fake TMDB service and
 the real database to cover In theaters on a friend's page and the viewer's
 own, the viewer's services having no effect, Watch together's shared-choice
 rule and order, both edges of the theatrical window, limited releases,
@@ -219,10 +291,14 @@ digital-only and upcoming movies, shows, removed choices and a window that
 ends between reads, unknown release data and a catalog outage, empty pages,
 no watch provider requests, one release read per list, and the friendship
 and blocking rules on both pages.
-`tests/browser/want-to-watch.spec.ts` covers the profile links, the page at
-1440, 390, and 320px without horizontal overflow, keyboard use of the link,
-filter, and title rows, the empty states and services note, refreshes, and
-the unfriend result, with no page or hydration errors.
+`tests/browser/profile-lists.spec.ts` covers the three stacked profile links,
+the Want to watch page at 1440, 390, and 320px without horizontal overflow,
+keyboard use of the links, both filters, and title rows, the My services
+filter's count, unknown note, and empty state, the filters outlasting a
+failed read, the empty states and services note, refreshes, and the unfriend
+result, with no page or hydration errors. It also opens a friend's Watching
+and Recommends pages from their profile, checks their order, Caught up mark,
+and My services filter, and the viewer's own empty pages.
 `tests/browser/in-theaters.spec.ts` sets up members, friendships, and stored
 release data through fixtures. It switches both pages to In theaters and
 back, including from the keyboard, reloads in In theaters, checks 1440,

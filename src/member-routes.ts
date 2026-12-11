@@ -25,6 +25,10 @@ export type FindFilters = {
 // Want to watch pages' and Watch together's lists. At home is the default, so
 // only In theaters appears in the URL, as `mode=theaters`.
 export type ListMode = "theaters";
+// A profile's other title lists beside Want to watch, each at
+// `/people/<username>/<list>` (docs/want-to-watch.md#watching-and-recommends).
+const profileLists = ["watching", "recommends"] as const;
+export type ProfileList = (typeof profileLists)[number];
 // A paged read of the friends feed or a profile
 // (docs/title-feed.md#paged-histories): `before` asks for the page of
 // entries older than a time, or than `now` for the newest page, with every
@@ -54,6 +58,7 @@ export type MemberRoute =
   | ({ kind: "title"; id: string; from?: TitleOrigin } & ItemTarget)
   | ({ kind: "profile"; username: string } & HistoryWindow)
   | { kind: "want-to-watch"; username: string; mode?: ListMode }
+  | { kind: ProfileList; username: string }
   | { kind: "conversation"; id: string; reply?: string }
   | { kind: "not-found"; path: string };
 
@@ -106,8 +111,12 @@ export function parseMemberRoute(path: string): MemberRoute {
     return { kind: "title", id: rest.join(":"), ...target(), from };
   if (section === "people" && rest.length === 1)
     return { kind: "profile", username: rest[0], ...history() };
-  if (section === "people" && rest.length === 2 && rest[1] === "want-to-watch")
-    return { kind: "want-to-watch", username: rest[0], mode };
+  if (section === "people" && rest.length === 2) {
+    if (rest[1] === "want-to-watch")
+      return { kind: "want-to-watch", username: rest[0], mode };
+    const list = profileLists.find((name) => name === rest[1]);
+    if (list) return { kind: list, username: rest[0] };
+  }
   if (section === "conversations" && rest.length === 1)
     return { kind: "conversation", id: rest[0], reply: param("reply") };
   return { kind: "not-found", path: url.pathname };
@@ -138,6 +147,9 @@ export function memberPath(route: MemberRoute): string {
       return withQuery(`/people/${segments(route.username)}/want-to-watch`, {
         mode: route.mode,
       });
+    case "watching":
+    case "recommends":
+      return `/people/${segments(route.username)}/${route.kind}`;
     case "conversation":
       return withQuery(`/conversations/${segments(route.id)}`, {
         reply: route.reply,
@@ -280,13 +292,19 @@ function withReturn(page: string, next?: string) {
     : page;
 }
 
-// Screen data that can name its page: a loaded title, profile, or Want to
-// watch page's owner.
+// Screen data that can name its page: a loaded title, profile, or profile
+// title list's owner.
 type NamedScreen = {
   kind: string;
   title?: { name: string };
   profile?: { display_name: string };
   owner?: { display_name: string };
+};
+// Each profile title list, named with its owner.
+const listNames = {
+  "want-to-watch": "Want to watch",
+  watching: "Watching",
+  recommends: "Recommends",
 };
 const pageNames = {
   feed: "Your circle",
@@ -301,8 +319,8 @@ const pageNames = {
 
 /**
  * Returns a member page's document title, such as "Find a title · Screenr".
- * Title, profile, and Want to watch pages use the loaded name, or the route
- * until it loads.
+ * Title, profile, and profile title list pages use the loaded name, or the
+ * route until it loads.
  */
 export function memberTitle(route: MemberRoute, data?: NamedScreen | null) {
   let name: string;
@@ -314,9 +332,13 @@ export function memberTitle(route: MemberRoute, data?: NamedScreen | null) {
     name =
       (data?.kind === "profile" && data.profile?.display_name) ||
       `@${route.username}`;
-  else if (route.kind === "want-to-watch")
-    name = `Want to watch · ${
-      (data?.kind === "want-to-watch" && data.owner?.display_name) ||
+  else if (
+    route.kind === "want-to-watch" ||
+    route.kind === "watching" ||
+    route.kind === "recommends"
+  )
+    name = `${listNames[route.kind]} · ${
+      (data?.kind === route.kind && data.owner?.display_name) ||
       `@${route.username}`
     }`;
   else name = pageNames[route.kind];

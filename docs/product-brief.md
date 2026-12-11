@@ -86,9 +86,12 @@ applies to every feature.
 - In Watch together, prioritize shared titles carried by a streaming service
   saved by either participant. Retain the other shared titles in a separate
   section below, following the [streaming service decision](watch-together.md#streaming-services-from-either-participant--2026-09-10).
-- Each member's profile links to a Want to watch page listing their Want
-  to watch titles that the viewer can watch now, following the
-  [Want to watch page decision](#want-to-watch-page--2026-10-16).
+- Each member's profile links to Want to watch, Watching, and Recommends
+  pages listing all of their titles in each status, with an optional My
+  services filter, following the
+  [Want to watch page](#want-to-watch-page--2026-10-16) and
+  [Watching and Recommends pages](#watching-and-recommends-pages--2026-12-04)
+  decisions.
 - Want to watch pages and Watch together switch between At home and In
   theaters. In theaters lists Want to watch movies in US theaters now,
   following the [Want to watch](#in-theaters-on-want-to-watch-pages--2026-10-16)
@@ -1068,6 +1071,12 @@ the Want to watch link's place, below the top 10 and above Friends, in the
 order Want to watch, Watching, Recommends, each styled like today's Want to
 watch link. The user chose this over one compact row of three links, which
 would add no height.
+
+[Watching and Recommends](want-to-watch.md#watching-and-recommends)
+describes the web implementation from
+[issue #742](https://github.com/jubishop/screenr/issues/742).
+[Issue #743](https://github.com/jubishop/screenr/issues/743) brings it to
+the iPhone app.
 
 ### Ratings and written reviews — 2026-09-04
 

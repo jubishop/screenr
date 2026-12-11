@@ -86,6 +86,8 @@ test("every member screen, item permalink, and invitation opens in the app", asy
     title: memberPath({ kind: "title", id: "tv:95396" }),
     profile: memberPath({ kind: "profile", username: "ana" }),
     "want-to-watch": memberPath({ kind: "want-to-watch", username: "ana" }),
+    watching: memberPath({ kind: "watching", username: "ana" }),
+    recommends: memberPath({ kind: "recommends", username: "ana" }),
     conversation: memberPath({ kind: "conversation", id: "c1", reply: "r1" }),
   };
   for (const path of [

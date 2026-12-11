@@ -32,7 +32,7 @@ import { Avatar } from "./avatar";
 import { Icon, type IconName } from "./icons";
 import { FeedView } from "./feed";
 import { WatchTogether } from "./watch-together";
-import { WantToWatch } from "./want-to-watch";
+import { Recommends, WantToWatch, Watching } from "./profile-lists";
 import { TitleSearch } from "./title-search";
 import { AccountView } from "./account-view";
 import { sendPhoto, type PhotoChange } from "./photo-editor";
@@ -544,6 +544,18 @@ export function Screen({
             data={data?.kind === "want-to-watch" ? data : null}
             user={user}
             route={route}
+          />
+        )}
+        {route.kind === "watching" && (
+          <Watching
+            data={data?.kind === "watching" ? data : null}
+            user={user}
+          />
+        )}
+        {route.kind === "recommends" && (
+          <Recommends
+            data={data?.kind === "recommends" ? data : null}
+            user={user}
           />
         )}
         {route.kind === "profile" && (
