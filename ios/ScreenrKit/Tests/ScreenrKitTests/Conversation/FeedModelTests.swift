@@ -481,6 +481,18 @@ struct FeedModelTests {
     )
   }
 
+  // A last-finished date exists only alongside a progress status, so a date
+  // with none, as a server before issue #789 sends after Clear status, Want to
+  // watch, or Not interested, offers no Last finished field.
+  @Test func offersTheFinishedDateOnlyWithAProgressStatus() throws {
+    for status: JSONValue in [.null, "want_to_watch", "not_interested"] {
+      let item = try FeedFixtures.entry(aliceCard, changing: ["viewer_status": status])
+      let header = try #require(TitleHeader(item))
+      #expect(header.finishedOn == "2026-09-20")
+      #expect(!header.showsFinishedDate)
+    }
+  }
+
   // Rate or review opens the review form from the reader's saved review of
   // the entry's title, or empty, and saves, edits, and removes it.
   @Test func savesEditsAndRemovesAReview() async throws {

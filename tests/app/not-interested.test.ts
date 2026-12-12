@@ -75,7 +75,8 @@ test("Not interested replaces Want to watch, any progress status, and Recommend 
   assert.equal(withdrawn.conversation.active, false);
   assert.equal(withdrawn.comments[0].id, reply);
 
-  // Each progress status follows the removal rule, keeping its date.
+  // Each progress status follows the removal rule, and its last-finished
+  // date goes with it.
   for (const status of ["finished", "watching", "caught_up", "stopped"]) {
     const progress = await updateWatchStatus(
       alice,
@@ -87,27 +88,31 @@ test("Not interested replaces Want to watch, any progress status, and Recommend 
     await updateWatchStatus(alice, "tv:8", "not_interested");
     assert.deepEqual(await watchStatus(alice, "tv:8"), {
       status: "not_interested",
-      finished_on: "2026-10-01",
+      finished_on: null,
     });
     assert.deepEqual(await active(alice, "tv:8"), []);
-    assert.equal(
+    assert.deepEqual(
       (
-        await db.query("SELECT active FROM watch_progress WHERE id=$1", [
-          progress,
-        ])
-      ).rows[0].active,
-      false,
+        await db.query(
+          "SELECT active,finished_on FROM watch_progress WHERE id=$1",
+          [progress],
+        )
+      ).rows,
+      [{ active: false, finished_on: null }],
     );
   }
-  // Only Finished takes a date, and the stored one stays editable.
+  // Only Finished takes a date, and none can be saved without a progress
+  // status.
   await assert.rejects(
     updateWatchStatus(alice, "tv:8", "not_interested", "2026-10-02"),
     { message: "Only Finished takes a finished date." },
   );
-  await setFinishedDate(alice, "tv:8", "2026-10-03");
+  await assert.rejects(setFinishedDate(alice, "tv:8", "2026-10-03"), {
+    message: "Choose a watch status before adding a finished date.",
+  });
   assert.deepEqual(await watchStatus(alice, "tv:8"), {
     status: "not_interested",
-    finished_on: "2026-10-03",
+    finished_on: null,
   });
 
   // Recommend goes, and with it the title's top 10 place, closing the gap.

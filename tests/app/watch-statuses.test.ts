@@ -209,8 +209,8 @@ test("progress statuses replace Want to watch and coexist with Recommend", async
   await updateTitleActivity(alice, "movie:1", "recommended", true);
   assert.equal((await watchStatus(alice, "movie:1")).status, null);
 
-  // The one-tap Want to watch action also replaces a progress status and
-  // keeps the last-finished date; turning it off leaves a status alone.
+  // The one-tap Want to watch action also replaces a progress status, with
+  // its last-finished date; turning it off leaves a status alone.
   await updateWatchStatus(alice, "movie:1", "finished", "2026-10-01");
   assert.equal(
     await updateTitleActivity(alice, "movie:1", "want_to_watch", true),
@@ -218,7 +218,7 @@ test("progress statuses replace Want to watch and coexist with Recommend", async
   );
   assert.deepEqual(await watchStatus(alice, "movie:1"), {
     status: "want_to_watch",
-    finished_on: "2026-10-01",
+    finished_on: null,
   });
   await updateWatchStatus(alice, "movie:1", null);
   assert.deepEqual(
@@ -398,6 +398,62 @@ test("one progress entry updates in place, keeps its discussion, and follows the
   await assert.rejects(setFinishedDate(ben, "movie:1", "2026-10-01"), {
     message: "Choose a watch status before adding a finished date.",
   });
+});
+
+// A last-finished date exists only alongside a progress status (issue #789).
+test("a last-finished date goes with the progress status, and only Finished sets a new one", async () => {
+  const { alice, ben } = await setup(); // alice recommends movie:1
+  await friend(alice, ben);
+  const benWatching = await setEntry(ben, "movie:1", "watching");
+  // Alice's date as her title page's status menu and her status menu on
+  // Ben's entry about the title start from it, which always agree.
+  const date = async () => {
+    const screen = await loadScreen(alice, "/titles/movie/1");
+    if (screen.kind !== "title") throw new Error("Expected a title screen");
+    const { conversation } = await thread(alice, benWatching);
+    assert.equal(conversation.viewer_finished_on, screen.watch.finished_on);
+    return screen.watch.finished_on;
+  };
+  const stored = async () =>
+    (
+      await db.query(
+        "SELECT finished_on::text FROM watch_progress WHERE owner_id=$1 AND title_id='movie:1'",
+        [alice],
+      )
+    ).rows;
+
+  // Clear status, Want to watch from the menu or a one-tap button, and Not
+  // interested each erase the date with the status.
+  const endings = [
+    () => updateWatchStatus(alice, "movie:1", null),
+    () => updateWatchStatus(alice, "movie:1", "want_to_watch"),
+    () => updateTitleActivity(alice, "movie:1", "want_to_watch", true),
+    () => updateWatchStatus(alice, "movie:1", "not_interested"),
+  ];
+  for (const [index, end] of endings.entries()) {
+    // Choosing Finished again sets a fresh date.
+    const finished = `2026-10-0${index + 1}`;
+    await updateWatchStatus(alice, "movie:1", "finished", finished);
+    assert.equal(await date(), finished);
+    await end();
+    assert.equal(await date(), null, String(index));
+    assert.deepEqual(await stored(), [{ finished_on: null }]);
+    // With no progress status, no date can be saved or cleared.
+    for (const value of ["2026-10-09", null])
+      await assert.rejects(setFinishedDate(alice, "movie:1", value), {
+        message: "Choose a watch status before adding a finished date.",
+      });
+    // A progress status chosen next starts with no date.
+    await updateWatchStatus(alice, "movie:1", "watching");
+    assert.equal(await date(), null);
+  }
+
+  // Switching between progress statuses keeps the date, as in a rewatch.
+  await updateWatchStatus(alice, "movie:1", "finished", "2026-10-05");
+  for (const status of ["watching", "stopped"] as const) {
+    await updateWatchStatus(alice, "movie:1", status);
+    assert.equal(await date(), "2026-10-05");
+  }
 });
 
 test("progress entries follow the audience and blocking rules in every feed and send no notifications", async () => {

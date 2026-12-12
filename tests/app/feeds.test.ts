@@ -53,14 +53,17 @@ test("feed entries carry the reader's own last-finished date and review for thei
     assert.equal(item.viewer_review, null);
   }
 
-  // The date stays through later statuses and a cleared status, as the title
-  // page's menu shows it, until the reader clears it.
+  // The date stays through later progress statuses, as the title page's
+  // menu shows it, until the reader clears it or the status.
   await updateWatchStatus(ben, "movie:1", "finished", "2026-10-01");
   await expectViewer(ben, "2026-10-01", null);
   await updateWatchStatus(ben, "movie:1", "watching");
-  await updateWatchStatus(ben, "movie:1", null);
   await expectViewer(ben, "2026-10-01", null);
   await setFinishedDate(ben, "movie:1", null);
+  await expectViewer(ben, null, null);
+  await setFinishedDate(ben, "movie:1", "2026-10-02");
+  await expectViewer(ben, "2026-10-02", null);
+  await updateWatchStatus(ben, "movie:1", null);
   await expectViewer(ben, null, null);
 
   // A rating alone has no text; a removed review is none.

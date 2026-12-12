@@ -158,8 +158,10 @@ test("members choose, date, and clear watch statuses from the title page, and fr
   });
   expect(reply.status()).toBe(200);
 
-  // Clearing keeps an entry with replies, marked as no longer current.
+  // Clearing keeps an entry with replies, marked as no longer current, and
+  // erases the last-finished date with the status.
   await viewer.reload();
+  await chooseStatus(viewer, "Finished");
   await chooseStatus(viewer, "Clear status");
   await expect(own).toHaveText("removed their watch status");
   await expect(
@@ -169,6 +171,7 @@ test("members choose, date, and clear watch statuses from the title page, and fr
   for (const width of [390, 1366]) {
     await viewer.setViewportSize({ width, height: 844 });
     await button.click();
+    await expect(viewer.getByLabel("Last finished")).toHaveCount(0);
     await expectPanelOnScreen(viewer, "watch-status-panel");
     await viewer.keyboard.press("Escape");
   }

@@ -117,10 +117,9 @@ public struct TitleHeader: Hashable, Sendable {
       : [.wantToWatch, .watching, .finished, .stopped, .notInterested]
   }
 
-  // The last-finished date shows while a progress status or a stored date
-  // exists. Want to watch and Not interested have no progress entry to date.
+  // The last-finished date shows while a progress status exists. Want to
+  // watch and Not interested have no progress entry to date.
   public var showsFinishedDate: Bool {
-    if finishedOn != nil { return true }
     guard let status else { return false }
     return status != .wantToWatch && status != .notInterested
   }
