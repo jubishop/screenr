@@ -668,16 +668,17 @@ once the peak passes `MemoryHigh` by more than 4 MiB. The worker, with no
 `MemoryHigh`, keeps the 75% line. Decided from evidence by an agent after the
 check's first alert.
 
-**Why:** The kernel reclaims a unit's file cache only once its usage reaches
-`MemoryHigh`, so cache alone carries a long run's peak there. On 2026-12-12
-the database's run, started 34 hours before at a reboot, had peaked at
-220.0 MiB (86%), 16 KiB above its `MemoryHigh`, and the check alerted. Its
-cgroup's `memory.events` counted 8 `high` events and none at `max` or `oom`,
-and it then held 13.6 MiB `anon` and 68.8 MiB `file`, 33.6 MiB of that
-`shmem`: the peak was cache the kernel reclaimed. Without swap the kernel
-cannot reclaim `anon` or `shmem`, so a peak past `MemoryHigh` still shows
-memory the unit needs. Reclaim lets usage pass `MemoryHigh` by a few 64-page
-charge batches on the host's two CPUs, well under 4 MiB.
+**Why:** Unless the host runs short of memory, the kernel reclaims a unit's
+file cache only once its usage reaches `MemoryHigh`, so cache alone carries a
+long run's peak there. On 2026-12-12 the database's run, started 34 hours
+before at a reboot, had peaked at 220.0 MiB (86%), 16 KiB above its
+`MemoryHigh`, and the check alerted. Its cgroup's `memory.events` counted 8
+`high` events and none at `max` or `oom`, and it then held 13.6 MiB `anon`
+and 68.8 MiB `file`, 33.6 MiB of that `shmem`: the peak was cache the kernel
+reclaimed. Without swap the kernel cannot reclaim `anon` or `shmem`, so a peak
+past `MemoryHigh` still shows memory the unit needs. Reclaim lets usage pass
+`MemoryHigh` by a few 64-page charge batches on the host's two CPUs, well
+under 4 MiB.
 
 **Tradeoff:** For the web and database, a working set between 75% of
 `MemoryMax` and `MemoryHigh` goes unreported, since no cgroup counter keeps a

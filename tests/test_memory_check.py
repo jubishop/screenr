@@ -18,8 +18,8 @@ SERVICES = ('screenr-web.service', 'screenr-worker.service', 'screenr-db.service
 MIB = 1 << 20
 LIMITS = {'screenr-web.service': 384 * MIB, 'screenr-worker.service': 128 * MIB,
           'screenr-db.service': 256 * MIB, 'trading-web.service': 64 * MIB}
-# The units' MemoryHigh; the worker's is infinity. The kernel reclaims a unit's
-# file cache only once its usage reaches MemoryHigh.
+# The units' MemoryHigh, where the kernel starts reclaiming their file cache;
+# the worker's is infinity.
 HIGHS = {'screenr-web.service': 320 * MIB, 'screenr-db.service': 220 * MIB}
 DAY = 86400
 NOW = 1_793_900_000
@@ -225,8 +225,8 @@ class MemoryCheckTests(unittest.TestCase):
                                                              runs={unit: ('current', peak)}))
                 self.assertEqual(code, 0, errors)
                 self.assertEqual(errors, '')
-                self.assertIn('or more than 4 MiB past a MemoryHigh above that, and the journal shows no OOM kill',
-                              output)
+                self.assertIn('No run peaked above its limit (75% of its MemoryMax, or 4 MiB past its MemoryHigh '
+                              'where that is higher), and the journal shows no OOM kill', output)
 
     def test_fails_when_a_run_passes_its_memory_high(self):
         # Without swap the kernel can reclaim only file cache, so a peak past

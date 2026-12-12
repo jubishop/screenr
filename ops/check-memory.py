@@ -22,9 +22,10 @@ import time
 
 LIMIT = 75
 MIB = 1 << 20
-# The kernel reclaims a unit's file cache, such as PostgreSQL's data and WAL
-# files, only once the unit's usage reaches its MemoryHigh, so cache alone can
-# carry a long run's peak up to MemoryHigh. Where MemoryHigh sits above 75% of
+# Unless the host runs short of memory, the kernel reclaims a unit's file
+# cache, such as PostgreSQL's data and WAL files, only once the unit's usage
+# reaches its MemoryHigh, so cache alone can carry a long run's peak up to
+# MemoryHigh. Where MemoryHigh sits above 75% of
 # MemoryMax, a peak counts only once it passes MemoryHigh by more than reclaim
 # lets usage overshoot: a few 64-page charge batches on the host's two CPUs,
 # and 16 KiB when the database's cache reached it on 2026-12-12. Without swap,
@@ -214,8 +215,8 @@ def main():
         for line in problems:
             print(line, file=sys.stderr)
         return 1
-    print(f'No run peaked above {LIMIT}% of its MemoryMax, or more than {RECLAIM_SLACK // MIB} MiB past a '
-          'MemoryHigh above that, and the journal shows no OOM kill')
+    print(f'No run peaked above its limit ({LIMIT}% of its MemoryMax, or {RECLAIM_SLACK // MIB} MiB past its '
+          'MemoryHigh where that is higher), and the journal shows no OOM kill')
     return 0
 
 
