@@ -4,9 +4,10 @@
 Runs daily. Reads each service's current run, and the journal from where the
 previous check stopped, or the last day on the first run: systemd's line for
 each run that stopped, with its memory peak, systemd's OOM-kill messages, and
-the kernel's oom-kill lines. A run's limit is 75% of its MemoryMax, or its
-MemoryHigh where that is higher. A failure starts the failure alert, which
-emails the owner. Each run above its limit is reported once.
+the kernel's oom-kill lines. A run's limit is 75% of its MemoryMax, or 4 MiB
+past its MemoryHigh where MemoryHigh is above that. A failure starts the
+failure alert, which emails the owner. Each run above its limit is reported
+once.
 """
 import argparse
 import datetime
@@ -213,8 +214,8 @@ def main():
         for line in problems:
             print(line, file=sys.stderr)
         return 1
-    print(f'No run peaked above {LIMIT}% of its MemoryMax, or above its MemoryHigh where that is higher, '
-          'and the journal shows no OOM kill')
+    print(f'No run peaked above {LIMIT}% of its MemoryMax, or more than {RECLAIM_SLACK // MIB} MiB past a '
+          'MemoryHigh above that, and the journal shows no OOM kill')
     return 0
 
 

@@ -685,8 +685,8 @@ run's peak apart from its cache.
 
 `screenr-memory-check.service` runs `ops/check-memory.py` with the three
 services' names. A run's limit is 75% of its unit's `MemoryMax`, or its
-`MemoryHigh` plus 4 MiB where that is higher. The check fails when it finds
-any of these:
+`MemoryHigh` plus 4 MiB where `MemoryHigh` is above that. The check fails
+when it finds any of these:
 
 - **A current run above the limit:** `systemctl show` gives each service's
   `MemoryMax` and `MemoryHigh`, and its current run's `MemoryPeak`, which

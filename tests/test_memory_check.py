@@ -225,7 +225,7 @@ class MemoryCheckTests(unittest.TestCase):
                                                              runs={unit: ('current', peak)}))
                 self.assertEqual(code, 0, errors)
                 self.assertEqual(errors, '')
-                self.assertIn('or above its MemoryHigh where that is higher, and the journal shows no OOM kill',
+                self.assertIn('or more than 4 MiB past a MemoryHigh above that, and the journal shows no OOM kill',
                               output)
 
     def test_fails_when_a_run_passes_its_memory_high(self):
