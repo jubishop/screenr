@@ -21,14 +21,15 @@ const legacyFunctions = `SELECT proname FROM pg_proc
 // and profiles read, 043 refuses a suspended member's new sessions, 045 ends a
 // friendship's activity notification settings with it, 047 ends Not
 // interested when the previous release turns on another status or Recommend,
-// 049 drops the mentions of a body that changes, and 053 skips a mention row
-// the previous release's erasure writes back without a target.
+// 049 drops the mentions of a body that changes, 053 skips a mention row the
+// previous release's erasure writes back without a target, and 054 erases
+// the last-finished date of a progress entry the previous release withdraws.
 const change = (table: string) => ({ table, name: `${table}_screen_change` });
 const mentions = (table: string) => ({
   table,
   name: `${table}_clear_mentions`,
 });
-test("migrated databases keep only the notification, screen change, session, friendship end, Not interested end, and mention triggers", async () => {
+test("migrated databases keep only the notification, screen change, session, friendship end, Not interested end, mention, and finished date triggers", async () => {
   assert.deepEqual((await db.query(triggers)).rows, [
     change("block"),
     mentions("comment"),
@@ -62,6 +63,7 @@ test("migrated databases keep only the notification, screen change, session, fri
     change("top_ten"),
     change("top_ten_entry"),
     { table: "watch_progress", name: "watch_progress_end_not_interested" },
+    { table: "watch_progress", name: "watch_progress_erase_finished_date" },
     change("watch_progress"),
   ]);
   assert.deepEqual((await db.query(legacyFunctions)).rows, []);

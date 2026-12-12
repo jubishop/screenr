@@ -84,7 +84,8 @@ export async function updateWatchStatus(
     await anchor(client, viewer, titleId);
     // One progress entry per person and title. A new status updates it in
     // place and moves it up; choosing the current status changes nothing.
-    // Choosing Finished sets the date; other statuses keep it, as in a rewatch.
+    // Choosing Finished sets the date; other progress statuses keep it, as in
+    // a rewatch. A withdrawn entry has none to keep.
     const row = (
       await client.query(
         `INSERT INTO watch_progress(id,conversation_id,owner_id,title_id,status,finished_on)
@@ -177,6 +178,7 @@ export async function updateTopTen(
 }
 
 // Changes or clears (null) the last-finished date without moving the entry.
+// Only a current progress status has a date.
 export async function setFinishedDate(
   viewer: string,
   titleId: string,
@@ -185,7 +187,7 @@ export async function setFinishedDate(
   if (date !== null) validDate(date);
   await transaction(async (client) => {
     const result = await client.query(
-      "UPDATE watch_progress SET finished_on=$3 WHERE owner_id=$1 AND title_id=$2",
+      "UPDATE watch_progress SET finished_on=$3 WHERE owner_id=$1 AND title_id=$2 AND active",
       [viewer, titleId, date],
     );
     if (!result.rowCount)
@@ -195,7 +197,7 @@ export async function setFinishedDate(
   });
 }
 
-// The member's own current status and stored last-finished date for a title.
+// The member's own current status and its last-finished date for a title.
 export async function watchStatus(
   viewer: string,
   titleId: string,
@@ -203,7 +205,8 @@ export async function watchStatus(
   return (
     await db.query(
       `SELECT ${viewerStatus("$2")} AS status,
-      (SELECT finished_on::text FROM watch_progress WHERE owner_id=$1 AND title_id=$2) AS finished_on`,
+      (SELECT finished_on::text FROM watch_progress
+        WHERE owner_id=$1 AND title_id=$2 AND active) AS finished_on`,
       [viewer, titleId],
     )
   ).rows[0];
@@ -242,9 +245,10 @@ async function withdrawProgress(
   viewer: string,
   titleId: string,
 ) {
-  // The removal does not move the entry; it keeps its replies and date.
+  // The removal does not move the entry; it keeps its replies and erases
+  // its last-finished date, which exists only alongside a progress status.
   await client.query(
-    `UPDATE watch_progress SET active=false
+    `UPDATE watch_progress SET active=false,finished_on=NULL
     WHERE owner_id=$1 AND title_id=$2 AND active`,
     [viewer, titleId],
   );

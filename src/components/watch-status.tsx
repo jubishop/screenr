@@ -39,8 +39,8 @@ export const statusName = (status: WatchStatus | null) =>
 // Space, or the arrow keys open it and focus a choice; arrow keys, Home, and
 // End move between choices. Escape returns to the button; moving focus
 // elsewhere or pressing outside closes it. The last-finished date sits
-// beneath the choices while a progress status or a stored date exists; Want
-// to watch and Not interested have no progress entry to date.
+// beneath the choices while a progress status exists; Want to watch and Not
+// interested have no progress entry to date.
 export function WatchStatusMenu({
   kind,
   status,
@@ -85,10 +85,9 @@ export function WatchStatusMenu({
     "not_interested",
   ];
   const showDate =
-    (status !== null &&
-      status !== "want_to_watch" &&
-      status !== "not_interested") ||
-    finishedOn !== null;
+    status !== null &&
+    status !== "want_to_watch" &&
+    status !== "not_interested";
   const items = () =>
     Array.from(
       menu.current?.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]') ??

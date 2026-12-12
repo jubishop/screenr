@@ -422,9 +422,10 @@ it; arrow keys, Home, and End move between choices; Escape returns to the
 button; moving focus elsewhere or pressing outside closes it. Statuses are
 menu radio items with a check beside the current one, with Not interested
 after Stopped watching. Clear status appears when a status exists. While a
-progress status or a stored date exists, a Last finished date field below
-the choices offers Save date and Clear date; Want to watch and Not
-interested alone don't show it. Choosing Not interested or Want to watch
+progress status exists, a Last finished date field below the choices offers
+Save date and Clear date; Want to watch and Not interested don't show it,
+and leaving a progress status for either, or clearing it, erases the date
+([issue #789](https://github.com/jubishop/screenr/issues/789)). Choosing Not interested or Want to watch
 for a top 10 title asks first, since either removes the Recommend.
 Choosing Finished sends the reader's local date. While a choice saves, the
 button keeps focus and does not open. The panel opens from the button and

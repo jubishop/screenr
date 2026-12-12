@@ -4,9 +4,9 @@ import SwiftUI
 // The status button's choices: Want to watch, Watching, Caught up for TV,
 // Finished, Stopped watching, and Not interested, with the current one
 // checked, and Clear status. Choosing one closes the sheet and saves it;
-// Finished records today. While a progress status or a stored date exists,
-// Last finished changes or clears the date. Switching a top 10 title to Want
-// to watch or Not interested asks here first.
+// Finished records today. While a progress status exists, Last finished
+// changes or clears the date. Switching a top 10 title to Want to watch or
+// Not interested asks here first.
 struct WatchStatusSheet: View {
   let header: TitleHeader
   let model: TitlePageModel

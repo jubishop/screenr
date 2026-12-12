@@ -817,7 +817,12 @@ with the other statuses and Recommend, as
   deletes the row itself in the same transaction.
   [Issue #761](https://github.com/jubishop/screenr/issues/761) drops the
   triggers once every retained release includes them. The cascades keep the
-  previous release's account deletion and catalog cleanup working.
+  previous release's account deletion and catalog cleanup working. Choosing
+  Not interested also erases the progress entry's last-finished date, which
+  the previous release kept; see the
+  [rollback guard](title-feed.md#migration-and-rollback-compatibility) of
+  migration `054-erase-withdrawn-finished-dates.sql`, which
+  [issue #790](https://github.com/jubishop/screenr/issues/790) drops.
 
 ### Not interested and iPhone builds
 

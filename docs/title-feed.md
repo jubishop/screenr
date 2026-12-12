@@ -924,11 +924,17 @@ transaction:
   Caught up, and Finished also mark the member's earlier usage saves of the
   title as [followed through](usage-telemetry.md#save-follow-through).
 - Finished sets the last-finished date to the browser's local date, or the
-  Pacific date when none is sent. Other statuses keep the date, as in a
-  rewatch.
+  Pacific date when none is sent. Other progress statuses keep the date, as
+  in a rewatch.
 - Clearing withdraws Want to watch and the progress entry. A withdrawn entry
-  keeps its activity date, replies, reactions, and last-finished date,
-  follows the removal rule, and is reused by the next progress status.
+  keeps its activity date, replies, and reactions, follows the removal rule,
+  and is reused by the next progress status. Withdrawing it erases its
+  last-finished date, which exists only alongside a progress status, so a
+  progress status chosen next starts with none until Finished sets one.
+  This superseded the withdrawn entry keeping its date on 2026-12-11
+  ([issue #789](https://github.com/jubishop/screenr/issues/789)): the owner
+  found the date lingering in the status menu after Clear status and expects
+  clearing to remove everything about the status.
 - [Not interested](data-and-access.md#not-interested) withdraws Want to
   watch, the progress entry, and Recommend with its top 10 place, as
   clearing and turning Recommend off do, and stores the private status. It
@@ -937,8 +943,9 @@ transaction:
 - Any other status, clearing, and turning Recommend or Want to watch on, the
   top 10 included, end Not interested.
 
-`setFinishedDate` changes or clears the date without moving the entry. Dates
-are calendar dates from 1900 through today in the earliest time zone. The
+`setFinishedDate` changes or clears the date without moving the entry, and
+refuses when the member has no progress status. Dates are calendar dates from
+1900 through today in the earliest time zone. The
 `activity` action's Want to watch, which one-tap buttons such as Friends
 recommend's send, also replaces a progress status; turning it off leaves a
 progress status alone.
@@ -951,8 +958,8 @@ person's status control. A cleared entry kept for its replies reads
 `watch_progress_id` columns, and comment notifications link to the entry.
 Status changes create no notifications. Each entry's `viewer_status` is the
 reader's own status for its title, Not interested included, and
-`viewer_finished_on` the reader's own stored last-finished date, which the
-entry's status menu starts from.
+`viewer_finished_on` the last-finished date of the reader's own progress
+status for it, which the entry's status menu starts from.
 
 ### Reviews
 
@@ -1399,6 +1406,18 @@ existing rows. The preceding release ignores the table, so during a rollback
 its readers see no status for those titles and its suggestions include them;
 statuses still current reappear with this release.
 `tests/app/not-interested-migration.test.ts` covers the migration. Take the
+normal pre-upgrade backup; no manual step is needed.
+
+Migration `054-erase-withdrawn-finished-dates.sql` erases the last-finished
+date of each withdrawn progress entry, since a date exists only alongside a
+progress status ([issue #789](https://github.com/jubishop/screenr/issues/789)),
+and adds the `watch_progress_erase_finished_date` trigger, which erases the
+date of any row written inactive. This release erases the date itself when it
+withdraws an entry and saves a date only on a current one; the preceding
+release does neither, so during a rollback the trigger keeps the rule.
+[Issue #790](https://github.com/jubishop/screenr/issues/790) drops the trigger
+once every retained release includes this one. Erased dates are not restored.
+`tests/app/finished-date-migration.test.ts` covers the migration. Take the
 normal pre-upgrade backup; no manual step is needed.
 
 ## Decisions deferred to future features
