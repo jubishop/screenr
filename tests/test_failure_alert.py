@@ -129,9 +129,10 @@ class FailureAlertTests(unittest.TestCase):
         self.assertEqual(code, 0, errors)
         message = self.message()
         self.assertIn('memory limit or OOM-killed', message['subject'])
-        self.assertIn('above 75% of its MemoryMax', message['text'])
+        self.assertIn('above 75% of its MemoryMax, or above its MemoryHigh where that is higher', message['text'])
         self.assertIn('OOM killer', message['text'])
         self.assertIn('docs/deployment.md#worker-memory-headroom', message['text'])
+        self.assertIn('docs/deployment.md#daily-memory-check', message['text'])
         self.assertIn('journalctl -u screenr-memory-check.service', message['text'])
 
     def test_crash_check_emails_the_owner(self):

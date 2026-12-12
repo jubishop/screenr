@@ -18,6 +18,9 @@ SERVICES = ('screenr-web.service', 'screenr-worker.service', 'screenr-db.service
 MIB = 1 << 20
 LIMITS = {'screenr-web.service': 384 * MIB, 'screenr-worker.service': 128 * MIB,
           'screenr-db.service': 256 * MIB, 'trading-web.service': 64 * MIB}
+# The units' MemoryHigh, where the kernel starts reclaiming their file cache;
+# the worker's is infinity.
+HIGHS = {'screenr-web.service': 320 * MIB, 'screenr-db.service': 220 * MIB}
 DAY = 86400
 NOW = 1_793_900_000
 # The journal message IDs that systemd 255 logs when a unit's run ends with its
@@ -81,9 +84,10 @@ class FakeHost:
     alternative groups. --since and --until are inclusive.
     """
 
-    def __init__(self, entries=(), limits=None, runs=None, journal_error=None):
+    def __init__(self, entries=(), limits=None, runs=None, journal_error=None, highs=None):
         self.entries = sorted([*BACKGROUND, *entries], key=lambda item: int(item['__REALTIME_TIMESTAMP']))
         self.limits = LIMITS if limits is None else limits
+        self.highs = HIGHS if highs is None else highs
         # {unit: (invocation ID, memory peak)} for each active service's current run.
         self.runs = runs or {}
         self.journal_error = journal_error
@@ -103,7 +107,7 @@ class FakeHost:
     def systemctl(self, command, options):
         unit = command[2]
         if command[:2] != ['systemctl', 'show'] or len(command) != 4 or \
-                command[3] != '--property=LoadState,MemoryMax,ActiveState,InvocationID,MemoryPeak':
+                command[3] != '--property=LoadState,MemoryMax,MemoryHigh,ActiveState,InvocationID,MemoryPeak':
             raise AssertionError(f'Unexpected systemctl call {command}')
         limit = self.limits.get(unit)
         # An inactive or failed unit keeps its last invocation ID, and a failed
@@ -111,7 +115,8 @@ class FakeHost:
         invocation, peak = self.runs.get(unit, (f'last-{unit}', None))
         state = 'active' if peak is not None else 'inactive'
         output = (f'LoadState={"loaded" if limit is not None else "not-found"}\n'
-                  f'MemoryMax={limit if limit is not None else "infinity"}\nActiveState={state}\n'
+                  f'MemoryMax={limit if limit is not None else "infinity"}\n'
+                  f'MemoryHigh={self.highs.get(unit, "infinity")}\nActiveState={state}\n'
                   f'InvocationID={invocation if limit is not None else ""}\n'
                   f'MemoryPeak={peak if peak is not None else "[not set]"}\n')
         return subprocess.CompletedProcess(command, 0, stdout=output)
@@ -197,9 +202,7 @@ class MemoryCheckTests(unittest.TestCase):
 
     def test_fails_when_a_run_peaks_above_75_percent_of_its_limit(self):
         for unit, peak, text in [('screenr-worker.service', 96 * MIB + 1, '96.0 MiB, 75% of its 128 MiB'),
-                                 ('screenr-worker.service', 100 * MIB, '100.0 MiB, 78% of its 128 MiB'),
-                                 ('screenr-web.service', 300 * MIB, '300.0 MiB, 78% of its 384 MiB'),
-                                 ('screenr-db.service', 200 * MIB, '200.0 MiB, 78% of its 256 MiB')]:
+                                 ('screenr-worker.service', 100 * MIB, '100.0 MiB, 78% of its 128 MiB')]:
             with self.subTest(unit=unit, peak=peak):
                 for path in self.state.iterdir():
                     path.unlink()
@@ -207,6 +210,57 @@ class MemoryCheckTests(unittest.TestCase):
                 self.assertEqual(code, 1)
                 self.assertIn(f'{unit}: a run that ended at ', errors)
                 self.assertIn(f'peaked at {text} MemoryMax, above the 75% limit', errors)
+
+    def test_file_cache_up_to_memory_high_passes(self):
+        # Where a unit's MemoryHigh sits above 75% of its MemoryMax, file cache
+        # alone carries a long run's peak up to MemoryHigh, where the kernel
+        # reclaims it. On 2026-12-12 the database's run peaked 16 KiB above its
+        # 220 MiB MemoryHigh, with no event at MemoryMax.
+        for unit, peak in [('screenr-db.service', 230_703_104), ('screenr-db.service', 224 * MIB),
+                           ('screenr-web.service', 300 * MIB), ('screenr-web.service', 324 * MIB)]:
+            with self.subTest(unit=unit, peak=peak):
+                for path in self.state.iterdir():
+                    path.unlink()
+                code, output, errors = self.execute(FakeHost([run_ended(NOW - 3600, unit, peak)],
+                                                             runs={unit: ('current', peak)}))
+                self.assertEqual(code, 0, errors)
+                self.assertEqual(errors, '')
+                self.assertIn('No run peaked above its limit (75% of its MemoryMax, or 4 MiB past its MemoryHigh '
+                              'where that is higher), and the journal shows no OOM kill', output)
+
+    def test_fails_when_a_run_passes_its_memory_high(self):
+        # Without swap the kernel can reclaim only file cache, so a peak past
+        # MemoryHigh, by more than reclaim lets usage overshoot, means memory
+        # the kernel cannot reclaim.
+        for unit, peak, text in [('screenr-db.service', 224 * MIB + 1, '224.0 MiB, 88% of its 256 MiB'),
+                                 ('screenr-db.service', 250 * MIB, '250.0 MiB, 98% of its 256 MiB'),
+                                 ('screenr-web.service', 324 * MIB + 1, '324.0 MiB, 84% of its 384 MiB')]:
+            high = HIGHS[unit] // MIB
+            with self.subTest(unit=unit, peak=peak):
+                for path in self.state.iterdir():
+                    path.unlink()
+                code, _, errors = self.execute(FakeHost([run_ended(NOW - 3600, unit, peak)]))
+                self.assertEqual(code, 1)
+                self.assertIn(f'{unit}: a run that ended at ', errors)
+                self.assertIn(f'peaked at {text} MemoryMax, above its {high} MiB MemoryHigh', errors)
+                for path in self.state.iterdir():
+                    path.unlink()
+                code, _, errors = self.execute(FakeHost(runs={unit: ('current', peak)}))
+                self.assertEqual(code, 1)
+                self.assertIn(f'{unit}: the current run has peaked at {text} MemoryMax, '
+                              f'above its {high} MiB MemoryHigh', errors)
+
+    def test_memory_high_at_or_below_75_percent_keeps_the_75_percent_limit(self):
+        # Cache is reclaimed before it reaches the 75% line, so the line holds.
+        for high in [96 * MIB, 64 * MIB]:
+            with self.subTest(high=high):
+                for path in self.state.iterdir():
+                    path.unlink()
+                host = FakeHost([run_ended(NOW - 3600, 'screenr-worker.service', 97 * MIB)],
+                                highs={'screenr-worker.service': high})
+                code, _, errors = self.execute(host)
+                self.assertEqual(code, 1)
+                self.assertIn('peaked at 97.0 MiB, 76% of its 128 MiB MemoryMax, above the 75% limit', errors)
 
     def test_fails_when_systemd_reports_an_oom_kill(self):
         code, _, errors = self.execute(FakeHost([systemd_oom(NOW - 600, 'screenr-worker.service')]))
@@ -233,32 +287,32 @@ class MemoryCheckTests(unittest.TestCase):
     def test_fails_when_a_current_run_has_peaked_above_75_percent_of_its_limit(self):
         # A run logs its line only when it stops, possibly weeks later, so each
         # check also reads the current runs.
-        runs = {'screenr-db.service': ('db-run', 200 * MIB), 'screenr-worker.service': ('worker-run', 50 * MIB)}
+        runs = {'screenr-worker.service': ('worker-run', 100 * MIB), 'screenr-db.service': ('db-run', 200 * MIB)}
         code, output, errors = self.execute(FakeHost(runs=runs))
         self.assertEqual(code, 1)
-        self.assertIn('screenr-db.service: the current run has peaked at 200.0 MiB, 78% of its 256 MiB '
+        self.assertIn('screenr-worker.service: the current run has peaked at 100.0 MiB, 78% of its 128 MiB '
                       'MemoryMax, above the 75% limit', errors)
-        self.assertNotIn('screenr-worker.service', errors)
-        self.assertIn('screenr-worker.service: current run 50.0 MiB, 39% of its 128 MiB MemoryMax', output)
+        self.assertNotIn('screenr-db.service', errors)
+        self.assertIn('screenr-db.service: current run 200.0 MiB, 78% of its 256 MiB MemoryMax', output)
 
     def test_reports_each_run_above_the_limit_once(self):
-        runs = {'screenr-db.service': ('db-run', 200 * MIB)}
+        runs = {'screenr-db.service': ('db-run', 230 * MIB)}
         code, _, errors = self.execute(FakeHost(runs=runs))
         self.assertEqual(code, 1)
-        self.assertIn('the current run has peaked at 200.0 MiB', errors)
+        self.assertIn('the current run has peaked at 230.0 MiB', errors)
         # The next day the same run, still going and higher, sends no new alert.
-        code, output, errors = self.execute(FakeHost(runs={'screenr-db.service': ('db-run', 230 * MIB)}),
+        code, output, errors = self.execute(FakeHost(runs={'screenr-db.service': ('db-run', 240 * MIB)}),
                                             at=NOW + DAY)
         self.assertEqual(code, 0, errors)
-        self.assertIn('screenr-db.service: current run 230.0 MiB, 90% of its 256 MiB MemoryMax, '
+        self.assertIn('screenr-db.service: current run 240.0 MiB, 94% of its 256 MiB MemoryMax, '
                       'already reported', output)
         # Nor does its line when it stops, but the next run above the limit does.
-        ended = run_ended(NOW + DAY + 600, 'screenr-db.service', 240 * MIB, invocation='db-run')
-        code, _, errors = self.execute(FakeHost([ended], runs={'screenr-db.service': ('next-run', 220 * MIB)}),
+        ended = run_ended(NOW + DAY + 600, 'screenr-db.service', 250 * MIB, invocation='db-run')
+        code, _, errors = self.execute(FakeHost([ended], runs={'screenr-db.service': ('next-run', 235 * MIB)}),
                                        at=NOW + 2 * DAY)
         self.assertEqual(code, 1)
-        self.assertNotIn('240.0 MiB', errors)
-        self.assertIn('screenr-db.service: the current run has peaked at 220.0 MiB', errors)
+        self.assertNotIn('250.0 MiB', errors)
+        self.assertIn('screenr-db.service: the current run has peaked at 235.0 MiB', errors)
 
     def test_runs_that_ended_without_a_logged_peak_pass(self):
         code, output, errors = self.execute(FakeHost([run_ended_unread(NOW - 600, 'screenr-worker.service')]))
@@ -385,6 +439,17 @@ class MemoryCheckUnitTests(unittest.TestCase):
         for unit in command[2:]:
             with self.subTest(unit=unit):
                 self.assertEqual(len(unit_file(unit)['Service'].get('MemoryMax', [])), 1)
+
+    def test_fixtures_match_each_services_memory_settings(self):
+        # Which line a peak is held to depends on MemoryHigh as well as MemoryMax.
+        def size(value):
+            return int(value.removesuffix('M')) * MIB if value.endswith('M') else int(value)
+        for unit in SERVICES:
+            with self.subTest(unit=unit):
+                service = unit_file(unit)['Service']
+                self.assertEqual(size(service['MemoryMax'][0]), LIMITS[unit])
+                high = service.get('MemoryHigh')
+                self.assertEqual(size(high[0]) if high else None, HIGHS.get(unit))
 
     def test_each_checked_service_logs_its_real_peak_when_a_run_ends(self):
         # systemd 255 logs the memory peak it last read for the unit when a run

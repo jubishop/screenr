@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Fail when a Screenr service's run peaked above 75% of its MemoryMax or was OOM-killed.
+"""Fail when a Screenr service's run peaked near its MemoryMax or was OOM-killed.
 
 Runs daily. Reads each service's current run, and the journal from where the
 previous check stopped, or the last day on the first run: systemd's line for
 each run that stopped, with its memory peak, systemd's OOM-kill messages, and
-the kernel's oom-kill lines. A failure starts the failure alert, which emails
-the owner. Each run above the limit is reported once.
+the kernel's oom-kill lines. A run's limit is 75% of its MemoryMax, or 4 MiB
+past its MemoryHigh where MemoryHigh is above that. A failure starts the
+failure alert, which emails the owner. Each run above its limit is reported
+once.
 """
 import argparse
 import datetime
@@ -19,6 +21,16 @@ import tempfile
 import time
 
 LIMIT = 75
+MIB = 1 << 20
+# Unless the host runs short of memory, the kernel reclaims a unit's file
+# cache, such as PostgreSQL's data and WAL files, only once the unit's usage
+# reaches its MemoryHigh, so cache alone can carry a long run's peak up to
+# MemoryHigh. Where MemoryHigh sits above 75% of
+# MemoryMax, a peak counts only once it passes MemoryHigh by more than reclaim
+# lets usage overshoot: a few 64-page charge batches on the host's two CPUs,
+# and 16 KiB when the database's cache reached it on 2026-12-12. Without swap,
+# such a peak means memory the kernel cannot reclaim.
+RECLAIM_SLACK = 4 * MIB
 DAY = 86400
 UNIT = re.compile(r'screenr-[a-z0-9-]+\.service')
 # systemd's catalog IDs for a run's resource use, logged when the run ends, and
@@ -33,7 +45,6 @@ KERNEL_OOM = re.compile(r'oom-kill:.*[:,]task_memcg=(?P<memcg>[^,]+),task=(?P<ta
 # -k and -b need the boot ID, which the sandbox's ProcSubset=pid hides, so the
 # kernel's lines are read with a _TRANSPORT=kernel match instead.
 JOURNALCTL = ('journalctl', '--quiet', '--no-pager', '--output=json')
-MIB = 1 << 20
 
 
 def journal(*arguments):
@@ -43,20 +54,38 @@ def journal(*arguments):
     return [json.loads(line) for line in output.splitlines() if line]
 
 
+class Limit:
+    """The memory peak, in bytes, above which a service's run is reported."""
+
+    def __init__(self, maximum, high):
+        self.maximum = maximum
+        if high is not None and high * 100 > maximum * LIMIT:
+            self.peak, self.name = high + RECLAIM_SLACK, f'its {high / MIB:.0f} MiB MemoryHigh'
+        else:
+            self.peak, self.name = maximum * LIMIT // 100, f'the {LIMIT}% limit'
+
+    def over(self, peak):
+        return peak > self.peak
+
+    def usage(self, peak):
+        return f'{peak / MIB:.1f} MiB, {peak * 100 / self.maximum:.0f}% of its {self.maximum / MIB:.0f} MiB MemoryMax'
+
+
 def service(unit):
-    """Return a service's MemoryMax, and its current run's invocation ID and memory peak, if active."""
+    """Return a service's Limit, and its current run's invocation ID and memory peak, if active."""
     output = subprocess.run(['systemctl', 'show', unit,
-                             '--property=LoadState,MemoryMax,ActiveState,InvocationID,MemoryPeak'],
+                             '--property=LoadState,MemoryMax,MemoryHigh,ActiveState,InvocationID,MemoryPeak'],
                             check=True, stdout=subprocess.PIPE, text=True, timeout=30).stdout
     state = dict(line.split('=', 1) for line in output.splitlines() if '=' in line)
     if state.get('LoadState') != 'loaded':
         raise ValueError(f'{unit} is {state.get("LoadState") or "unknown"}, not loaded')
     if not state.get('MemoryMax', '').isdigit():
         raise ValueError(f'{unit} has no MemoryMax to compare its peaks with')
+    high = int(state['MemoryHigh']) if state.get('MemoryHigh', '').isdigit() else None
     current = None
     if state.get('ActiveState') == 'active' and state.get('InvocationID') and state.get('MemoryPeak', '').isdigit():
         current = state['InvocationID'], int(state['MemoryPeak'])
-    return int(state['MemoryMax']), current
+    return Limit(int(state['MemoryMax']), high), current
 
 
 def load(path):
@@ -99,14 +128,6 @@ def when(entry):
     return moment.strftime('%Y-%m-%d %H:%M:%S UTC')
 
 
-def over(peak, limit):
-    return peak * 100 > limit * LIMIT
-
-
-def usage(peak, limit):
-    return f'{peak / MIB:.1f} MiB, {peak * 100 / limit:.0f}% of its {limit / MIB:.0f} MiB MemoryMax'
-
-
 def window(since, until, *arguments):
     """Return the entries after since and up to until, both in microseconds."""
     entries = journal(f'--since=@{since / 1_000_000:.6f}', f'--until=@{until / 1_000_000:.6f}', *arguments)
@@ -120,13 +141,13 @@ def inspect(services, since, until, reported):
         if current:
             invocation, peak = current
             known = invocation in reported
-            if over(peak, limit):
+            if limit.over(peak):
                 going.add(invocation)
                 if not known:
-                    problems.append(f'{unit}: the current run has peaked at {usage(peak, limit)}, '
-                                    f'above the {LIMIT}% limit')
-            summary.append(f'{unit}: current run {usage(peak, limit)}'
-                           + (', already reported' if known and over(peak, limit) else ''))
+                    problems.append(f'{unit}: the current run has peaked at {limit.usage(peak)}, '
+                                    f'above {limit.name}')
+            summary.append(f'{unit}: current run {limit.usage(peak)}'
+                           + (', already reported' if known and limit.over(peak) else ''))
         else:
             summary.append(f'{unit}: not running')
     systemd = window(since, until, '_PID=1', f'MESSAGE_ID={RESOURCES}', f'MESSAGE_ID={OOM}',
@@ -142,9 +163,9 @@ def inspect(services, since, until, reported):
         elif str(entry.get('MEMORY_PEAK', '')).isdigit():
             peak, limit = int(entry['MEMORY_PEAK']), services[unit][0]
             peaks[unit].append(peak)
-            if over(peak, limit) and entry.get('INVOCATION_ID') not in reported | going:
-                problems.append(f'{unit}: a run that ended at {when(entry)} peaked at {usage(peak, limit)}, '
-                                f'above the {LIMIT}% limit')
+            if limit.over(peak) and entry.get('INVOCATION_ID') not in reported | going:
+                problems.append(f'{unit}: a run that ended at {when(entry)} peaked at {limit.usage(peak)}, '
+                                f'above {limit.name}')
     for entry in kernel:
         match = KERNEL_OOM.search(entry.get('MESSAGE') if isinstance(entry.get('MESSAGE'), str) else '')
         unit = match and next((part for part in match['memcg'].split('/') if part in services), None)
@@ -153,7 +174,7 @@ def inspect(services, since, until, reported):
                             f'at {when(entry)}')
     for unit, values in peaks.items():
         runs = len(values)
-        summary.append(f'{unit}: highest peak {usage(max(values), services[unit][0])}, in {runs} '
+        summary.append(f'{unit}: highest peak {services[unit][0].usage(max(values))}, in {runs} '
                        f'run{"s" if runs > 1 else ""} that ended' if values
                        else f'{unit}: no run that ended logged its peak')
     return summary, problems, going
@@ -194,7 +215,8 @@ def main():
         for line in problems:
             print(line, file=sys.stderr)
         return 1
-    print(f'No run peaked above {LIMIT}% of its MemoryMax, and the journal shows no OOM kill')
+    print(f'No run peaked above its limit ({LIMIT}% of its MemoryMax, or {RECLAIM_SLACK // MIB} MiB past its '
+          'MemoryHigh where that is higher), and the journal shows no OOM kill')
     return 0
 
 

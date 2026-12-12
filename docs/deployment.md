@@ -648,6 +648,8 @@ failure alert, when a run of `screenr-web`, `screenr-worker`, or `screenr-db`
 peaks above 75% of its unit's `MemoryMax`, or the OOM killer kills one of
 their processes. It sends at most one email a day.
 [Issue #486](https://github.com/jubishop/screenr/issues/486) tracks the work.
+The 2026-12-12 decision below raises the line for the web and database to
+their `MemoryHigh`.
 
 **Why:** These are the [worker's](#worker-memory-headroom) triggers for
 revisiting its limit, and nothing watched for them. A single OOM kill
@@ -660,12 +662,36 @@ more source for the 2026-10-12 alert.
 service's result is `oom-kill`, even while it restarts. It misses a rising
 peak.
 
+**Decision — 2026-12-12:** Where a unit's `MemoryHigh` sits above 75% of its
+`MemoryMax`, as the web's (83%) and database's (86%) do, its run counts only
+once the peak passes `MemoryHigh` by more than 4 MiB. The worker, with no
+`MemoryHigh`, keeps the 75% line. Decided from evidence by an agent after the
+check's first alert.
+
+**Why:** Unless the host runs short of memory, the kernel reclaims a unit's
+file cache only once its usage reaches `MemoryHigh`, so cache alone carries a
+long run's peak there. On 2026-12-12 the database's run, started 34 hours
+before at a reboot, had peaked at 220.0 MiB (86%), 16 KiB above its
+`MemoryHigh`, and the check alerted. Its cgroup's `memory.events` counted 8
+`high` events and none at `max` or `oom`, and it then held 13.6 MiB `anon`
+and 68.8 MiB `file`, 33.6 MiB of that `shmem`: the peak was cache the kernel
+reclaimed. Without swap the kernel cannot reclaim `anon` or `shmem`, so a peak
+past `MemoryHigh` still shows memory the unit needs. Reclaim lets usage pass
+`MemoryHigh` by a few 64-page charge batches on the host's two CPUs, well
+under 4 MiB.
+
+**Tradeoff:** For the web and database, a working set between 75% of
+`MemoryMax` and `MemoryHigh` goes unreported, since no cgroup counter keeps a
+run's peak apart from its cache.
+
 `screenr-memory-check.service` runs `ops/check-memory.py` with the three
-services' names. The check fails when it finds any of these:
+services' names. A run's limit is 75% of its unit's `MemoryMax`, or its
+`MemoryHigh` plus 4 MiB where `MemoryHigh` is above that. The check fails
+when it finds any of these:
 
 - **A current run above the limit:** `systemctl show` gives each service's
-  `MemoryMax`, and its current run's `MemoryPeak`, which systemd reads from
-  the service's cgroup at that moment.
+  `MemoryMax` and `MemoryHigh`, and its current run's `MemoryPeak`, which
+  systemd reads from the service's cgroup at that moment.
 - **A logged peak above the limit:** systemd's line for each run that
   stopped, with the memory peak it logged. systemd 255 logs the value it last
   read, if anything read one, so each service's `ExecStopPost=` reads it as
@@ -708,11 +734,11 @@ requires the journal to show an entry from PID 1, since `journalctl` with
 partial access can show nothing and still succeed.
 
 For the worker, follow its [memory headroom](#worker-memory-headroom)
-decision. The web's and database's `MemoryHigh` sit above 75% of their
-`MemoryMax`, and a peak includes file cache that the kernel reclaims at
-`MemoryHigh`. Before raising either limit, compare the `anon` and `file`
-lines of the service's `memory.stat` under
-`/sys/fs/cgroup/system.slice/`.
+decision. For the web or database, a peak past `MemoryHigh` means the kernel
+ran out of cache to reclaim. Before raising either limit, read the service's
+`memory.events` and the `anon`, `file`, and `shmem` lines of its
+`memory.stat` under `/sys/fs/cgroup/system.slice/`; `file` includes `shmem`,
+which holds PostgreSQL's shared buffers.
 
 Show the findings without saving state:
 
