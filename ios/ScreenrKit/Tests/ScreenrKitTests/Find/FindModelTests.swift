@@ -243,31 +243,55 @@ struct FindSearchTests {
     #expect(model.query == String(repeating: "b", count: 120))
   }
 
-  @Test func appliesALinksSearchAndListOnce() async throws {
+  // The router's `findSearch` reaches the model each time Find's root shows,
+  // and again with each open of a link, even one that repeats the last.
+  @Test func appliesEachOpenOfALinkOnce() async throws {
     let api = FindAPI(["Lost": .body(Data("[]".utf8))])
+    let router = Router()
     let model = FindModel(api: api, clock: TestClock())
 
-    model.apply(.search())
+    model.apply(router.findSearch)
     #expect(model.list == .suggestions)
     #expect(api.sent.isEmpty)
 
     let link = Destination.search(query: "Lost", tab: .friendsRecommend)
-    model.apply(link)
+    router.open(link)
+    model.apply(router.findSearch)
     await settle(model)
     #expect(model.query == "Lost")
     #expect(model.list == .friendsRecommend)
     #expect(model.search == .found("Lost", []))
 
+    // Showing the screen again keeps what the member changed.
     model.edit("")
     model.list = .suggestions
-    model.apply(link)
+    model.apply(router.findSearch)
     #expect(model.query == "")
     #expect(model.list == .suggestions)
     #expect(api.sent.count == 1)
 
-    model.apply(.search(query: "n"))
+    // Opening the same link again shows it again.
+    router.open(link)
+    model.apply(router.findSearch)
+    await settle(model)
+    #expect(model.query == "Lost")
+    #expect(model.list == .friendsRecommend)
+    #expect(model.search == .found("Lost", []))
+    #expect(api.sent.count == 2)
+
+    // So does a link with only a tab, such as Open Friends recommend's.
+    router.open(.search(tab: .friendsRecommend))
+    model.apply(router.findSearch)
+    model.list = .suggestions
+    router.open(.search(tab: .friendsRecommend))
+    model.apply(router.findSearch)
+    #expect(model.list == .friendsRecommend)
+
+    router.open(.search(query: "n"))
+    model.apply(router.findSearch)
     #expect(model.search == .tooShort)
-    model.apply(.search())
+    router.open(.search())
+    model.apply(router.findSearch)
     #expect(model.search == .none)
     #expect(model.query == "")
   }

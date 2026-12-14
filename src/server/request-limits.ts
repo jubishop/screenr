@@ -4,10 +4,12 @@
 // Each limit is a token bucket: a member starts with `burst` requests and
 // regains one every `every` milliseconds, up to `burst`. Every POST draws on
 // the writes bucket; `search` and `resolve-title` reads draw on their own.
+// The iPhone app searches as the member types, so `search` covers a
+// 25-character title typed at 2 characters a second (issue #825).
 type Limit = { burst: number; every: number };
 const limits = {
   writes: { burst: 30, every: 1000 },
-  search: { burst: 10, every: 2000 },
+  search: { burst: 20, every: 1000 },
   "resolve-title": { burst: 3, every: 6000 },
 } satisfies Record<string, Limit>;
 
