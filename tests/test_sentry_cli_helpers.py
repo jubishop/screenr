@@ -1552,11 +1552,35 @@ class CloseoutTests(SentryHelperTests):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("--archive", result.stdout)
-        self.assertTrue(
-            result.stdout.endswith("# --archive already archived until it escalates, gets only the readback.\n"),
-            result.stdout,
-        )
         self.assertEqual(self.calls(), [])
+
+
+class ShellHelpTests(SentryHelperTests):
+    # Each Bash helper's header comment, after its shebang, ends at this line.
+    HEADER_LAST_LINES = {
+        "close_sentry_issue.sh": "# --archive already archived until it escalates, gets only the readback.",
+        "download_event_attachments.sh": "#   Downloads require a fresh DIR; failed attempts retain .incomplete.",
+        "fetch_feedback_bundle.sh": '#   the member\'s message, or "Message: unavailable", never Sentry\'s paraphrase.',
+        "fetch_issue_bundle.sh": '#   fetch_issue_bundle.sh SCREENR-IOS-2 --out "$work/issue" --spans all',
+        "search_related_errors.sh": '#   search_related_errors.sh --bundle "$work/bundle" --out "$work/related.json"',
+    }
+
+    def test_help_prints_exactly_the_header_comment(self) -> None:
+        helpers = sorted(path.name for path in HELPERS.glob("*.sh") if path.name != "lib.sh")
+        self.assertEqual(helpers, sorted(self.HEADER_LAST_LINES))
+        for name in helpers:
+            with self.subTest(helper=name):
+                lines = (HELPERS / name).read_text().splitlines()
+                end = lines.index(self.HEADER_LAST_LINES[name])
+                self.assertTrue(lines[0].startswith("#!"))
+                self.assertTrue(all(line.startswith("#") for line in lines[1:end + 1]))
+                self.assertFalse(lines[end + 1].startswith("#"))
+
+                result = self.run_helper(name, "--help")
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, "".join(f"{line}\n" for line in lines[1:end + 1]))
+                self.assertEqual(self.calls(), [])
 
 
 if __name__ == "__main__":

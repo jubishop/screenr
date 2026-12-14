@@ -403,7 +403,9 @@ nothing: the React Server Components payload, which Cloudflare leaves alone,
 already shows each address in plain text. Changing the app to hide addresses
 from Cloudflare was rejected, because it covers only the addresses Screenr
 writes. Deployment's public checks fail when `/privacy` lacks its plain
-`mailto:` link or contains Cloudflare's placeholder or script.
+`mailto:` link or contains Cloudflare's placeholder or script, and the
+[packaging check](#build-and-activate-a-release) fails first when the
+packaged page lacks the link.
 
 The permissions policy lets trailers use
 autoplay, encrypted media, fullscreen, and picture-in-picture from
@@ -1007,6 +1009,31 @@ finishes, use **Re-run all jobs**. The steps that run under the lock have
 [time limits](#run-time-limits), so a hung backup or migration fails with an
 error and releases the lock, even after GitHub cancels the job.
 
+The remote steps run as their own transient unit,
+`screenr-deploy-REVISION.service`, whose output goes to the journal. Its
+lines, and those of the configuration check and migrations it runs through
+`run-release-script.sh`, carry a `SCREENR_DEPLOYMENT` field unique to the
+attempt, and the receiver streams them to the job's log while the SSH session
+lasts ([#585](https://github.com/jubishop/screenr/issues/585)). Losing the
+session, as when the job reaches its 20-minute limit or is cancelled, or
+Tailscale drops, ends only the stream: activation, and rollback after failed
+health checks, still run to the end, though the job reports no success. When
+the log stops early, run the command that the log's first line names on the
+host to read the attempt's full log:
+
+```sh
+journalctl --no-pager SCREENR_DEPLOYMENT=ID
+```
+
+`journalctl -u screenr-deploy-REVISION` shows every attempt at a revision, but
+not the configuration check's and migrations' output, which journald files
+under their own units.
+
+A retry while that unit still runs fails with the deploy lock message above.
+Once it finishes, **Re-run all jobs** runs the public checks and release
+cleanup that the lost job skipped, after verifying or redeploying the
+revision.
+
 The workflow stores release artifacts with one-day retention. After downloading
 and verifying an archive, the deployment job deletes its GitHub artifact. Build
 jobs have no production secrets. To retry a failed deploy job, use
@@ -1089,7 +1116,7 @@ including shells, `scp`, and SFTP:
 | --- | --- |
 | `status` | Prints the active revision, or `null` on a [new host](#first-release-on-a-new-host), and the installed kit's digest as JSON |
 | `upload REVISION SHA256` | Reads the release archive from stdin, up to 512 MiB in 15 minutes, and keeps it in `/var/lib/screenr-deploy` only if it passes every check |
-| `deploy REVISION SHA256 KIT` | Runs the kit's `deploy-release.sh` for the kept archive when `KIT` matches the installed kit |
+| `deploy REVISION SHA256 KIT` | Runs the kit's `deploy-release.sh` for the kept archive as the unit `screenr-deploy-REVISION.service` when `KIT` matches the installed kit, and streams the deployment's journal lines |
 | `discard` | Removes the kept archive |
 | `finalize REVISION` | Runs the kit's `prune-releases.py` for that release |
 | `postgresql-status` | Prints the [PostgreSQL updater's](restore-and-patching.md#the-daily-updater) last status as JSON, for its scheduled report |
@@ -1246,14 +1273,23 @@ needed: the checkout's own
 [application test database](testing.md#checkout-test-databases), or
 `TEST_DATABASE_URL`, whose name must end in `_test`. Like activation,
 packaging first applies migrations with the packaged migration command. It then starts the packaged
-server on loopback port 3057 and checks database health, the login page, and
-the sign-in route. A signed-out `GET /api/auth/get-session` must return HTTP 200
-with `null`. The login page renders without the auth handler, and browser tests
-send auth requests to a separate fixture, so only this request runs the built
-sign-in route. This check also verifies that Next's generated dependency aliases
-are present. Packaging then writes the archive to
-`.cache/screenr-REVISION.tar.gz` in the checkout, where CI uploads it, and
-removes earlier archives there.
+server on loopback port 3057 and checks database health, the login page, the
+sign-in route, and the privacy page. A signed-out `GET /api/auth/get-session`
+must return HTTP 200 with `null`. The login page renders without the auth
+handler, and browser tests send auth requests to a separate fixture, so only
+this request runs the built sign-in route. This check also verifies that Next's
+generated dependency aliases are present. `/privacy` must contain the plain
+`href="mailto:screenr@jubishop.com"` link that deployment's public checks
+require, so a change that drops it fails CI before it merges instead of failing
+every deployment after activation
+([#810](https://github.com/jubishop/screenr/issues/810)). Packaging also
+fails if the server printed Next's warning that `metadataBase` is not set: a
+social image URL then falls back to localhost, and the warning adds noise to
+the journal that [independent acceptance](#independent-acceptance) reads
+([#819](https://github.com/jubishop/screenr/issues/819)). The root layout
+sets it from `BETTER_AUTH_URL`. Packaging then
+writes the archive to `.cache/screenr-REVISION.tar.gz` in the checkout, where
+CI uploads it, and removes earlier archives there.
 Inspect the archive manifest before transferring it. Extract into a new revision directory as root and
 keep application source and runtime packages read-only to the service users.
 Install the [deploy kit](#deploy-kit) of the same revision, so the activation

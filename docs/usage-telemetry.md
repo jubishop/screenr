@@ -161,7 +161,9 @@ Each member page render records a website day through `currentMember` in
 navigation, which renders the page on the server. The action route in
 `src/app/api/screenr/[action]/route.ts` records the day for every member POST
 action declared in `src/server/actions.ts`, including rejected ones, and for
-title searches. A request with a valid iPhone
+title searches. A request over the member's
+[request limits](data-and-access.md#request-limits) records nothing. A
+request with a valid iPhone
 [`Screenr-Client` header](data-and-access.md#client-headers) records an
 iPhone app day; any other records a website day.
 

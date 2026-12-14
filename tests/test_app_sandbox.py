@@ -118,15 +118,19 @@ def triggers(workflow):
     return 'on:\n' + text.split('\non:\n', 1)[1].split('\n\n', 1)[0] + '\n'
 
 
-def run_release_script(*arguments, status=0):
-    """Run ops/run-release-script.sh with a fake systemd-run, and return its
-    result, options, -p properties as {key: [values]}, and command."""
+def run_release_script(*arguments, status=0, deployment=None):
+    """Run ops/run-release-script.sh with a fake systemd-run, during the
+    deployment whose journal field has the value DEPLOYMENT if given, and
+    return its result, options, -p properties as {key: [values]}, and command."""
+    environment = {name: value for name, value in os.environ.items() if name != 'SCREENR_DEPLOYMENT'}
+    if deployment:
+        environment['SCREENR_DEPLOYMENT'] = deployment
     with tempfile.TemporaryDirectory() as directory:
         fake = Path(directory) / 'systemd-run'
         fake.write_text(FAKE_SYSTEMD_RUN)
         fake.chmod(0o755)
         result = subprocess.run(['sh', str(RUNNER), *arguments], capture_output=True, text=True,
-                                env={**os.environ, 'FIXTURE': directory, 'FIXTURE_STATUS': str(status),
+                                env={**environment, 'FIXTURE': directory, 'FIXTURE_STATUS': str(status),
                                      'PATH': directory + os.pathsep + os.environ['PATH']}, timeout=HANG_SECONDS)
         log = Path(directory) / 'systemd-run.json'
         argv = json.loads(log.read_text()) if log.exists() else []
@@ -274,6 +278,17 @@ class ReleaseScriptSandboxTests(unittest.TestCase):
                        '--working-directory=' + self.RELEASE):
             self.assertIn(option, options)
         self.assertEqual(command, [NODE, '--import', 'tsx', 'scripts/migrate.ts'])
+
+    def test_deployment_field_reaches_the_script_lines(self):
+        # ops/receive-release streams a deployment's journal lines by its
+        # field, and journald files this unit's output under this unit.
+        field = 'SCREENR_DEPLOYMENT=' + '0123456789abcdef' * 2
+        result, _, properties, _ = run_release_script(self.RELEASE, 'scripts/migrate.ts',
+                                                      deployment=field.partition('=')[2])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(properties['LogExtraFields'], [field])
+        # Runbooks run outside a deployment.
+        self.assertNotIn('LogExtraFields', run_release_script(self.RELEASE, 'scripts/migrate.ts')[2])
 
     def test_arguments_and_exit_status_pass_through(self):
         code = 'console.log("one argument")'

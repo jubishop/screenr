@@ -133,7 +133,7 @@ struct FixtureTransportTests {
     )
 
     let before = try await services.api.send(.screen(path: "/"))
-    #expect(FileManager.default.createFile(atPath: signal.path(), contents: Data()))
+    try Data().write(to: signal)
     let after = try await services.api.send(.screen(path: "/"))
     let people = try await services.api.send(.screen(path: "/people"))
 
@@ -164,7 +164,7 @@ struct FixtureTransportTests {
     let services = try services("-ScreenrFixtureOutageSignal", signal.path())
 
     let before = try await services.api.send(.screen(path: "/titles/movie/101"))
-    #expect(FileManager.default.createFile(atPath: signal.path(), contents: Data()))
+    try Data().write(to: signal)
     for request in [APIRequest.screen(path: "/titles/movie/101"), .screen(path: "/people")] {
       let error = await #expect(throws: APIError.self) { try await services.api.send(request) }
       #expect(error?.kind == .server(status: 502))
@@ -197,7 +197,7 @@ struct FixtureTransportTests {
       }
     }
     let photo = held.appending(path: "photo")
-    #expect(FileManager.default.createFile(atPath: photo.path(), contents: Data()))
+    try Data().write(to: photo)
     let services = try services("-ScreenrFixtureHolds", directory.path())
     let answers = Answers()
 
@@ -608,6 +608,59 @@ struct FixtureTransportTests {
         scenario: FixtureScenario(overrides: ["screen/feed/missing"])
       )
     }
+  }
+
+  // A launch that can't start its request log ends in a crash whose only
+  // account is this error, so it says why.
+  @Test func namesWhyItCannotStartTheRequestLog() {
+    let log = FileManager.default.temporaryDirectory
+      .appending(path: "\(UUID().uuidString)/requests.log")
+
+    let error = #expect(throws: FixtureError.self) {
+      try FixtureTransport(
+        directory: TestFixtures.directory,
+        scenario: FixtureScenario(requestLog: log)
+      )
+    }
+
+    #expect(error?.description.contains("Cannot create the request log \(log.path())") == true)
+    #expect(error?.description.contains("No such file or directory") == true)
+  }
+
+  // A fixtures folder it can't read fails the launch, saying why, rather
+  // than leaving its fixtures out.
+  @Test func namesAFixturesFolderItCannotRead() throws {
+    let directory = FileManager.default.temporaryDirectory
+      .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    let unreadable = directory.appending(path: "actions", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: unreadable, withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(
+      at: directory.appending(path: "screen/feed", directoryHint: .isDirectory),
+      withIntermediateDirectories: true
+    )
+    try FileManager.default.copyItem(
+      at: TestFixtures.directory.appending(path: "screen/feed/default.json"),
+      to: directory.appending(path: "screen/feed/default.json")
+    )
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: unreadable.path())
+    defer {
+      do {
+        try FileManager.default.setAttributes(
+          [.posixPermissions: 0o755],
+          ofItemAtPath: unreadable.path()
+        )
+        try FileManager.default.removeItem(at: directory)
+      } catch {
+        Issue.record("Could not remove \(directory.path()): \(error)")
+      }
+    }
+
+    let error = #expect(throws: FixtureError.self) {
+      try Fixture.all(in: directory)
+    }
+
+    #expect(error?.description.contains("Cannot read the fixtures in \(directory.path())") == true)
+    #expect(error?.description.contains("Permission denied") == true)
   }
 }
 

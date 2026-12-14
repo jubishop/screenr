@@ -59,10 +59,17 @@ public struct Fixture: Hashable, Sendable {
   // recordings.
   public static func all(in directory: URL) throws -> [Fixture] {
     let root = directory.resolvingSymlinksInPath().pathComponents
+    // Without a handler, the enumeration skips a folder it can't read; this
+    // one stops it there and keeps the error.
+    var unreadable: (any Error)?
     guard
       let files = FileManager.default.enumerator(
         at: directory,
-        includingPropertiesForKeys: nil
+        includingPropertiesForKeys: nil,
+        errorHandler: { _, error in
+          unreadable = error
+          return false
+        }
       )
     else { throw FixtureError("Cannot read the fixtures in \(directory.path())") }
     var fixtures: [Fixture] = []
@@ -76,6 +83,9 @@ public struct Fixture: Hashable, Sendable {
       } catch {
         throw FixtureError("Cannot read the fixture \(name): \(error)")
       }
+    }
+    if let unreadable {
+      throw FixtureError("Cannot read the fixtures in \(directory.path()): \(unreadable)")
     }
     guard !fixtures.isEmpty else {
       throw FixtureError("There are no fixtures in \(directory.path())")

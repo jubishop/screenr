@@ -13,7 +13,11 @@ if [ "$#" -lt 2 ]; then
 fi
 release=$1
 shift
+# During a deployment, ops/receive-release streams the journal lines that carry
+# its SCREENR_DEPLOYMENT field. journald files this unit's output under this
+# unit, so give its lines that field too.
 systemd-run --quiet --wait --pipe --collect --uid=screenr --gid=screenr \
+    ${SCREENR_DEPLOYMENT:+-p "LogExtraFields=SCREENR_DEPLOYMENT=$SCREENR_DEPLOYMENT"} \
     --working-directory="$release" -p EnvironmentFile=/etc/screenr/app.env \
     -p Environment=NODE_ENV=production \
     -p NoNewPrivileges=true -p PrivateTmp=true -p PrivateDevices=true \

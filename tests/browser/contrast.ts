@@ -4,6 +4,8 @@ import { expect, type Locator, type Page } from "@playwright/test";
 // letter or digit meets 4.5:1 on its painted background, and every painted
 // color is one of the active theme's :root values, so no color bypasses the
 // theme. Posters keep their own colors, and disabled controls are exempt.
+// Next's development overlay, the nextjs-portal element that only next dev
+// renders, isn't Screenr's page, so it and anything inside it are skipped.
 export async function expectThemedPage(page: Page, name: string) {
   const { contrast, foreign } = await page.evaluate(() => {
     const parse = (color: string) => {
@@ -56,6 +58,7 @@ export async function expectThemedPage(page: Page, name: string) {
     const contrast: string[] = [];
     const elements = [document.body, ...document.body.querySelectorAll("*")];
     for (const element of elements) {
+      if (element.closest("nextjs-portal")) continue;
       if (!element.checkVisibility({ visibilityProperty: true })) continue;
       const style = getComputedStyle(element);
       const check = (property: string, value: string) => {

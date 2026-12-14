@@ -34,6 +34,94 @@ OTHER = 'b' * 40
 # must rebuild it: rerunning only the deploy job cannot download it.
 RETRY = 'Re-run all jobs'
 
+# Stands in for systemctl, systemd-run, and journalctl. The receiver gives
+# them only its fixed environment, so each finds its fixture from its own
+# path, FIXTURE/bin/NAME, and logs its arguments to FIXTURE/calls. The journal
+# keeps a unit's lines in FIXTURE/journal/FIELD=VALUE, by the field that
+# systemd-run's LogExtraFields gives them, and a cursor counts lines.
+FAKE_SYSTEMD = r'''
+import json, os, signal, subprocess, sys, time
+from pathlib import Path
+invoked = Path(sys.argv[0])
+name, args, base = invoked.name, sys.argv[1:], invoked.parent.parent
+with (base / 'calls').open('a') as log:
+    log.write(json.dumps([name, *args]) + '\n')
+if name == 'systemctl':
+    # show --property=LoadState --value UNIT, for the units in FIXTURE/loaded-units.
+    loaded = base / 'loaded-units'
+    print('loaded' if loaded.exists() and args[-1] in loaded.read_text().split() else 'not-found')
+elif name == 'systemd-run':
+    # Like a transient unit, the command gets only the --setenv environment,
+    # no input, the journal for its output, and a session of its own.
+    options = args[:next(index for index, arg in enumerate(args) if not arg.startswith('--'))]
+    environment = dict(option.split('=', 2)[1:] for option in options if option.startswith('--setenv='))
+    field = next(option.split('=', 2)[2] for option in options if option.startswith('--property=LogExtraFields='))
+    (base / 'journal').mkdir(exist_ok=True)
+    with (base / 'journal' / field).open('ab') as journal:
+        unit = subprocess.run(args[len(options):], env=environment, stdin=subprocess.DEVNULL, stdout=journal,
+                              stderr=journal, cwd='/', start_new_session=True)
+    sys.exit(unit.returncode)
+elif args != ['--sync']:
+    # Show the field's lines after the cursor file's count. Following, show
+    # new lines until SIGTERM, at most the count in FIXTURE/follower-shows,
+    # as a stream behind the journal would; then record the count.
+    follow = '--follow' in args
+    cursor = Path(next(arg for arg in args if arg.startswith('--cursor-file=')).partition('=')[2])
+    lines = base / 'journal' / next(arg for arg in args if not arg.startswith('--'))
+    shown = int(cursor.read_text()) if cursor.exists() else 0
+    cap = base / 'follower-shows'
+    limit = int(cap.read_text()) if follow and cap.exists() else None
+    stopped, parent = [], os.getppid()
+    signal.signal(signal.SIGTERM, lambda *_: stopped.append(True))
+    while not stopped:
+        entries = lines.read_bytes().splitlines(keepends=True) if lines.exists() else []
+        for line in [entry for entry in entries if entry.endswith(b'\n')][shown:limit]:
+            sys.stdout.buffer.write(line)
+            sys.stdout.buffer.flush()
+            shown += 1
+        if not follow or os.getppid() != parent:
+            break
+        time.sleep(0.01)
+    if shown:
+        cursor.write_text(str(shown))
+'''
+
+# Runs the receiver as the forced command does, in a process of its own whose
+# output is the SSH session's, with the module paths in its second argument.
+FORCED_COMMAND = '''
+import json, sys
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+from pathlib import Path
+loader = SourceFileLoader('receive_release', sys.argv[1])
+receiver = module_from_spec(spec_from_loader('receive_release', loader))
+loader.exec_module(receiver)
+for name, value in json.loads(sys.argv[2]).items():
+    setattr(receiver, name, Path(value))
+receiver.os.geteuid = lambda: 0
+sys.argv = ['screenr-receive-release']
+sys.exit(receiver.main())
+'''
+
+
+def systemd_fakes(base):
+    """Install FAKE_SYSTEMD in BASE/bin and return the receiver's paths to it."""
+    (base / 'bin').mkdir()
+    fake = base / 'bin/systemd'
+    fake.write_text(f'#!{sys.executable}\n{FAKE_SYSTEMD}')
+    fake.chmod(0o755)
+    paths = {'SYSTEMCTL': base / 'bin/systemctl', 'SYSTEMD_RUN': base / 'bin/systemd-run',
+             'JOURNALCTL': base / 'bin/journalctl'}
+    for path in paths.values():
+        path.symlink_to(fake)
+    return paths
+
+
+def forced_command(paths):
+    """The command line that runs the receiver with PATHS, for SSH_ORIGINAL_COMMAND in its environment."""
+    return [sys.executable, '-I', '-c', FORCED_COMMAND, str(ROOT / 'ops/receive-release'),
+            json.dumps({name: str(path) for name, path in paths.items()})]
+
 
 def load_receiver():
     loader = SourceFileLoader('receive_release', str(ROOT / 'ops/receive-release'))
@@ -144,8 +232,9 @@ class ReceiverTests(unittest.TestCase):
         self.upload = self.base / 'var/lib/screenr-deploy/release.tar.gz'
         self.upload.parent.parent.mkdir(parents=True)
         self.postgresql_status = self.base / 'var/lib/screenr-postgresql-updates/status.json'
-        for name, value in (('SCREENR', self.screenr), ('KIT', self.kit), ('UPLOAD', self.upload),
-                            ('PYTHON', Path(sys.executable)), ('POSTGRESQL_STATUS', self.postgresql_status)):
+        self.paths = {'SCREENR': self.screenr, 'KIT': self.kit, 'UPLOAD': self.upload, 'PYTHON': Path(sys.executable),
+                      'POSTGRESQL_STATUS': self.postgresql_status, **systemd_fakes(self.base)}
+        for name, value in self.paths.items():
             patcher = mock.patch.object(self.receiver, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -523,18 +612,78 @@ sys.exit(status)
 
 
 class DeployTests(ReceiverTests):
+    """The kit's deployment script runs as its own unit, and the session sees its journal lines."""
+
+    def forced(self, command):
+        """Run the receiver for COMMAND in a process of its own, as the deploy key's session does."""
+        result = subprocess.run(forced_command(self.paths), env={**os.environ, 'SSH_ORIGINAL_COMMAND': command},
+                                stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=HANG_SECONDS)
+        return result.returncode, result.stdout, result.stderr
+
     def deploy(self, kit=None):
         status, stdout, stderr, data, checksum = self.upload_archive()
         self.assertEqual(status, 0, stderr)
         kit = kit or kit_digest(self.kit_files())
-        return (*self.receive(f'deploy {REVISION} {checksum} {kit}'), checksum)
+        return (*self.forced(f'deploy {REVISION} {checksum} {kit}'), checksum)
 
-    def test_runs_the_installed_deploy_script_with_a_fixed_environment(self):
+    def calls(self, name):
+        path = self.base / 'calls'
+        calls = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+        return [call[1:] for call in calls if call[0] == name]
+
+    def field(self):
+        """Return the journal field that the last deployment's unit gives its lines."""
+        run = self.calls('systemd-run')[-1]
+        return next(option.partition('LogExtraFields=')[2] for option in run[:run.index('/bin/sh')]
+                    if option.startswith('--property=LogExtraFields='))
+
+    def test_runs_the_installed_deploy_script_as_its_own_unit(self):
         status, stdout, stderr, checksum = self.deploy()
         self.assertEqual(status, 0, stderr)
-        self.assertEqual(self.recorded(), ['deploy-release', REVISION, checksum, str(self.upload),
-                                           kit_digest(self.kit_files()),
+        kit = kit_digest(self.kit_files())
+        # The unit gets only the receiver's fixed environment.
+        self.assertEqual(self.recorded(), ['deploy-release', REVISION, checksum, str(self.upload), kit,
                                            'PATH=' + self.receiver.ENVIRONMENT['PATH']])
+        [run] = self.calls('systemd-run')
+        script = run.index('/bin/sh')
+        self.assertEqual(run[script:], ['/bin/sh', str(self.kit / 'deploy-release.sh'), REVISION, checksum,
+                                        str(self.upload), kit])
+        field = self.field()
+        self.assertRegex(field, r'^SCREENR_DEPLOYMENT=[0-9a-f]{32}$')
+        # Stopping the unit must fail it, which SIGTERM would not. The field
+        # is in its environment too, for ops/run-release-script.sh.
+        self.assertEqual(set(run[:script]), {
+            f'--unit=screenr-deploy-{REVISION}.service', '--wait', '--collect', '--quiet',
+            '--property=KillSignal=SIGKILL', f'--property=LogExtraFields={field}', f'--setenv={field}',
+            *(f'--setenv={name}={value}' for name, value in self.receiver.ENVIRONMENT.items())})
+        # The stream and its catch-up show only this run's lines.
+        self.assertEqual([[arg for arg in call if not arg.startswith('--')]
+                          for call in self.calls('journalctl') if call != ['--sync']], [[field], [field]])
+
+    def test_unit_output_reaches_the_session_once_and_in_order(self):
+        (self.kit / 'deploy-release.sh').write_text('for line in one two three four; do echo "$line"; done\n'
+                                                    'echo five >&2\n')
+        kit = kit_digest(self.kit_files())[:12]
+        # The stream can be behind the journal when the unit ends, or show
+        # nothing; the receiver then shows the lines it had not.
+        for shown in (None, 2, 0):
+            with self.subTest(follower_shows=shown):
+                if shown is not None:
+                    (self.base / 'follower-shows').write_text(str(shown))
+                status, stdout, stderr, checksum = self.deploy()
+                self.assertEqual(status, 0, stderr)
+                # The first line names the host's command for the whole log.
+                self.assertEqual(stdout, f'Deploying {REVISION} with deploy kit {kit}. The host keeps its whole log: '
+                                         f'journalctl --no-pager {self.field()}\none\ntwo\nthree\nfour\nfive\n')
+                self.assertEqual(stderr, '')
+
+    def test_release_scripts_get_the_deployment_field(self):
+        # journald files the output of the units that ops/run-release-script.sh
+        # starts under those units, so it needs the field to give their lines.
+        (self.kit / 'deploy-release.sh').write_text('echo "Release scripts get $SCREENR_DEPLOYMENT."\n')
+        status, stdout, stderr, checksum = self.deploy()
+        self.assertEqual(status, 0, stderr)
+        self.assertEqual(stdout.splitlines()[1:], [f'Release scripts get {self.field().partition("=")[2]}.'])
 
     def test_deploy_status_is_returned(self):
         # Status 69 tells the CI helper that production is down.
@@ -543,11 +692,22 @@ class DeployTests(ReceiverTests):
                 (self.base / 'deploy-fails').write_text(str(code))
                 self.assertEqual(self.deploy()[0], code)
 
+    def test_running_deployment_of_the_revision_holds_the_lock(self):
+        # A deployment of this revision whose SSH session ended still runs as its unit.
+        (self.base / 'loaded-units').write_text(f'screenr-deploy-{REVISION}.service\n')
+        status, stdout, stderr, checksum = self.deploy()
+        self.assertEqual(status, 1)
+        self.assertIn('holds /opt/screenr/deploy.lock', stderr)
+        self.assertIn(RETRY, stderr)
+        self.assertEqual(self.calls('systemd-run'), [])
+        self.assertEqual(self.recorded(), [])
+
     def test_kit_mismatch_refuses_before_deploying(self):
         status, stdout, stderr, checksum = self.deploy(kit='c' * 64)
         self.assertEqual(status, 1)
         self.assertIn('bin/install-deploy-kit', stderr)
         self.assertIn(RETRY, stderr)
+        self.assertEqual(self.calls('systemd-run'), [])
         self.assertEqual(self.recorded(), [])
 
     def test_missing_upload_refuses_before_deploying(self):
@@ -556,6 +716,7 @@ class DeployTests(ReceiverTests):
         self.assertEqual(status, 1)
         self.assertIn('No uploaded release', stderr)
         self.assertIn(RETRY, stderr)
+        self.assertEqual(self.calls('systemd-run'), [])
         self.assertEqual(self.recorded(), [])
 
     def test_kit_mode_digests_a_kit_directory_without_root(self):

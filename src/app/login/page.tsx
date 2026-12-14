@@ -8,7 +8,6 @@ export const dynamic = "force-dynamic";
 // Invite links redirect here. Keep previews public and independent of cookies,
 // and omit a canonical/og:url so the shared invitation remains the destination.
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.BETTER_AUTH_URL ?? "http://localhost:3000"),
   openGraph: {
     type: "website",
     siteName: "Screenr",

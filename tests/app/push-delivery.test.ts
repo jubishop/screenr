@@ -545,14 +545,22 @@ test("a friend's activity pushes once per card about two minutes later, and only
   const due = () => db.query("UPDATE push_job SET available_at=now()");
 
   // Finishing and reviewing a title in the same minute queue one push, which
-  // waits about two minutes.
+  // waits two minutes after the finish, which came between `before` and this
+  // read.
+  const before = await databaseTime();
   const finished = await updateWatchStatus(ben, "movie:1", "finished");
   await saveReview(ben, "movie:1", 5, "Loved it.", false);
-  const { rows } = await db.query<{ wait: number }>(
-    "SELECT extract(epoch FROM available_at-now())::float AS wait FROM push_job",
+  const { rows } = await db.query(
+    `SELECT available_at BETWEEN $1::timestamptz+interval '2 minutes'
+      AND now()+interval '2 minutes' AS waiting FROM push_job`,
+    [before],
   );
-  assert.equal(rows.length, 1);
-  assert.ok(rows[0].wait > 110 && rows[0].wait <= 120, `${rows[0].wait}s`);
+  assert.deepEqual(rows, [{ waiting: true }]);
+  // A pass during the wait skips the push. Lengthening the wait keeps this
+  // pass inside it however long load holds the test.
+  await db.query(
+    "UPDATE push_job SET available_at=available_at+interval '1 hour'",
+  );
   assert.equal(await deliverPushes(apns), 0);
   await due();
   assert.equal(await deliverPushes(apns), 1);
