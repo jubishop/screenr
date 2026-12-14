@@ -1,5 +1,6 @@
 import { test, afterEach, mock, type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { setTimeout } from "node:timers/promises";
 import {
   useDatabase,
   db,
@@ -23,6 +24,7 @@ import {
   fakeGoogle,
   serve,
 } from "./identity-providers";
+import { hang } from "./process-waits";
 import { suspendedCode, suspendedMessage } from "../../src/shared";
 
 const { POST: action } =
@@ -358,20 +360,50 @@ test("a new session for a suspended member is refused even when sign-in checked 
   // The suspension holds Ben's account while it commits, so a session
   // started meanwhile waits for it and then sees it.
   const holder = await db.connect();
+  let outcome: Promise<string | undefined>;
   try {
     await holder.query("BEGIN");
     await suspend(holder, ben);
-    const late = insert("late-session");
-    const outcome = late.then(
-      () => "inserted",
-      (error: { code?: string }) => error.code,
-    );
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    const pid = (await holder.query("SELECT pg_backend_pid() AS pid")).rows[0]
+      .pid as number;
+    let settled = false;
+    outcome = insert("late-session")
+      .then(
+        () => "inserted",
+        (error: { code?: string }) => error.code,
+      )
+      .finally(() => (settled = true));
+    // Load can hold the insert up for many seconds before it reaches Ben's
+    // row, so commit only once it waits there for the suspension, and let
+    // only a hang end that wait.
+    const waiting = async () =>
+      !!(
+        await db.query(
+          "SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))",
+          [pid],
+        )
+      ).rowCount;
+    const deadline = performance.now() + hang;
+    while (!(await waiting())) {
+      assert.ok(
+        !settled,
+        "The session finished without waiting for the suspension",
+      );
+      assert.ok(
+        performance.now() < deadline,
+        "The session never waited for the suspension",
+      );
+      await setTimeout(5);
+    }
     await holder.query("COMMIT");
-    assert.equal(await outcome, "42501");
+  } catch (error) {
+    // End the transaction, so the insert waits no longer than the test.
+    await holder.query("ROLLBACK");
+    throw error;
   } finally {
     holder.release();
   }
+  assert.equal(await outcome, "42501");
   await assert.rejects(insert("later-session"), { code: "42501" });
   assert.equal(await sessions(ben), 0);
   // Others still sign in.
