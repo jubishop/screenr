@@ -1,6 +1,10 @@
 """Exercise bin/node-lts against fixture release indexes, and check that every CI job installs Node through it."""
 
+from contextlib import redirect_stderr
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+import io
 import json
 import os
 from pathlib import Path
@@ -11,6 +15,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 
 from _process_waits import HANG_SECONDS
 
@@ -40,6 +45,34 @@ print(json.dumps([os.environ["FAKE_NODE_VERSION"], os.environ.get("FAKE_NODE_LTS
 """
 
 
+def serve_index(test, failing):
+    """Serve RELEASES over HTTP, answering 503 while failing() is true; return the URL and the paths read."""
+    requests = []
+    body = json.dumps(RELEASES).encode()
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            requests.append(self.path)
+            if failing():
+                self.send_error(503)
+                return
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    test.addCleanup(server.server_close)
+    test.addCleanup(thread.join)
+    test.addCleanup(server.shutdown)
+    return f"http://127.0.0.1:{server.server_port}/dist/index.json", requests
+
+
 class NodeLtsTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -65,8 +98,30 @@ class NodeLtsTests(unittest.TestCase):
     def test_prints_the_newest_lts_release_for_setup_node(self):
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "version=26.13.0\n")
+        self.assertEqual(result.stdout, "version=26.13.0\ncodename=Lithium\n")
         self.assertIn("v26.13.0 (Lithium)", result.stderr)
+
+    def test_a_job_reads_the_index_once(self):
+        # The action's check step gets the release its first step printed, instead of reading the index again.
+        url, requests = serve_index(self, lambda: False)
+        found = self.run_script(index=url)
+        self.assertEqual(found.returncode, 0, found.stderr)
+        outputs = dict(line.split("=", 1) for line in found.stdout.splitlines())
+        for node, passes in ((("v26.13.0", "Lithium"), True), (("v24.22.2", "Krypton"), False)):
+            with self.subTest(node=node):
+                result = self.run_script("--check", "--newest", outputs["version"], outputs["codename"],
+                                         index=url, env=self.fake_node(*node))
+                self.assertEqual(result.returncode == 0, passes, result.stderr)
+                self.assertIn("v26.13.0 (Lithium)", result.stdout + result.stderr)
+        self.assertEqual(requests, ["/dist/index.json"])
+
+    def test_refuses_a_newest_release_it_cannot_check_against(self):
+        for args in (["--check", "--newest", "", ""], ["--check", "--newest", "26.13.0", ""],
+                     ["--newest", "26.13.0", "Lithium"]):
+            with self.subTest(args=args):
+                result = self.run_script(*args, env=self.fake_node("v26.13.0", "Lithium"))
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("--newest needs", result.stderr)
 
     def test_fails_when_the_index_marks_no_release_as_lts(self):
         self.index.write_text(json.dumps([{"version": "v27.0.0", "lts": False}]))
@@ -83,35 +138,6 @@ class NodeLtsTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(result.stdout, "")
                 self.assertIn("Node release index", result.stderr)
-
-    def test_retries_a_transient_server_failure(self):
-        requests = []
-        body = json.dumps(RELEASES).encode()
-
-        class Handler(BaseHTTPRequestHandler):
-            def do_GET(self):
-                requests.append(self.path)
-                if len(requests) == 1:
-                    self.send_error(503)
-                    return
-                self.send_response(200)
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-
-            def log_message(self, *args):
-                pass
-
-        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        self.addCleanup(server.server_close)
-        self.addCleanup(thread.join)
-        self.addCleanup(server.shutdown)
-        result = self.run_script(index=f"http://127.0.0.1:{server.server_port}/dist/index.json")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "version=26.13.0\n")
-        self.assertEqual(requests, ["/dist/index.json", "/dist/index.json"])
 
     def test_check_passes_for_the_newest_lts_major(self):
         result = self.run_script("--check", env=self.fake_node("v26.13.0", "Lithium"))
@@ -152,6 +178,53 @@ class NodeLtsTests(unittest.TestCase):
         self.assertIn(version, result.stderr)
 
 
+class FakeTime:
+    """Stands in for the script's time module: a pause only moves this clock forward."""
+
+    def __init__(self):
+        self.now = 0.0
+        self.pauses = []
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.pauses.append(seconds)
+        self.now += seconds
+
+
+class IndexRetryTests(unittest.TestCase):
+    """A job reads the index once, so that read rides out a nodejs.org outage of about a minute."""
+
+    def setUp(self):
+        loader = SourceFileLoader("node_lts", str(SCRIPT))
+        self.script = module_from_spec(spec_from_loader("node_lts", loader))
+        loader.exec_module(self.script)
+        self.clock = FakeTime()
+        patcher = patch.object(self.script, "time", self.clock)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_rides_out_a_half_minute_outage(self):
+        url, requests = serve_index(self, lambda: self.clock.now < 30)
+        with redirect_stderr(io.StringIO()) as notes:
+            self.assertEqual(self.script.newest_lts(url), ("v26.13.0", "Lithium"))
+        self.assertGreater(len(requests), 3)
+        self.assertEqual(self.clock.pauses, sorted(self.clock.pauses))
+        self.assertLess(self.clock.pauses[0], self.clock.pauses[-1])
+        self.assertIn("retrying", notes.getvalue())
+
+    def test_gives_up_after_about_a_minute(self):
+        url, requests = serve_index(self, lambda: True)
+        with redirect_stderr(io.StringIO()), \
+                self.assertRaisesRegex(RuntimeError, "Could not read the Node release index .*503"):
+            self.script.newest_lts(url)
+        self.assertGreaterEqual(self.clock.now, 55)
+        self.assertLessEqual(self.clock.now, 65)
+        self.assertEqual(len(requests), len(self.clock.pauses) + 1)
+        self.assertEqual(self.clock.pauses, sorted(self.clock.pauses))
+
+
 def jobs(workflow):
     """Map each job in a workflow file to its text, without comment lines."""
     text = re.sub(r"^ *#.*\n", "", workflow.read_text(), flags=re.M)
@@ -167,12 +240,19 @@ class WorkflowNodeTests(unittest.TestCase):
         self.assertEqual(users, [f"{ACTION}/action.yml"])
         action = (ROOT / ACTION / "action.yml").read_text()
         self.assertEqual(len(re.findall(r"actions/setup-node@", action)), 1)
+        # Only the first step reads the index: the check gets the release it found.
+        self.assertEqual(re.findall(r"run: bin/node-lts\b.*", action), [
+            'run: bin/node-lts >> "$GITHUB_OUTPUT"',
+            'run: bin/node-lts --check --newest "$NODE_LTS_VERSION" "$NODE_LTS_CODENAME"',
+        ])
         resolve = action.index('      id: lts\n      shell: bash\n      run: bin/node-lts >> "$GITHUB_OUTPUT"\n')
         setup = action.index("    - uses: actions/setup-node@")
-        check = action.index("      shell: bash\n      run: bin/node-lts --check\n")
+        check = action.index("    - name: Require the newest Node LTS major\n")
         self.assertLess(resolve, setup)
         self.assertLess(setup, check)
         self.assertIn("        node-version: ${{ steps.lts.outputs.version }}\n", action[setup:check])
+        self.assertIn("        NODE_LTS_VERSION: ${{ steps.lts.outputs.version }}\n"
+                      "        NODE_LTS_CODENAME: ${{ steps.lts.outputs.codename }}\n", action[check:])
 
     def test_every_job_that_runs_node_installs_it_through_the_shared_action_first(self):
         using = []

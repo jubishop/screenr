@@ -66,13 +66,20 @@ Every CI job that runs Node installs it through
 ([#369](https://github.com/jubishop/screenr/issues/369)). `bin/node-lts` reads
 `https://nodejs.org/dist/index.json`, the index the host updater reads, and
 the action passes the newest LTS release's exact version to `setup-node`.
-After setup, `bin/node-lts --check` fails the job unless `node` is an LTS
-release of that major. The action replaced `setup-node`'s `lts/*`, which reads
-the `actions/node-versions` manifest instead. That manifest can mark a new LTS
+After setup, `bin/node-lts --check --newest` fails the job unless `node` is an
+LTS release of that major, comparing it with the release the first step found.
+The action replaced `setup-node`'s `lts/*`, which reads the
+`actions/node-versions` manifest instead. That manifest can mark a new LTS
 major later than nodejs.org does: on 2026-11-01 it marked no 26.x release LTS,
 four days after nodejs.org marked v26.13.0, so CI ran Node 24.22.2.
-`tests/test_node_lts.py` covers the resolution and the check, and fails when
-a workflow job runs npm or Node without the action. Run `bin/node-lts --check`
+
+Each job reads the index once, retrying with doubling pauses for about a
+minute, so a short nodejs.org outage doesn't fail every job and the required
+check ([#602](https://github.com/jubishop/screenr/issues/602)). A longer
+outage still fails them: falling back to `lts/*` would leave CI on a release
+that no check compares with nodejs.org's. `tests/test_node_lts.py` covers the
+resolution, the single read and its retries, and the check, and fails when a
+workflow job runs npm or Node without the action. Run `bin/node-lts --check`
 to compare a machine's Node with the newest LTS.
 
 ## Dependency updates
