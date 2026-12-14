@@ -94,6 +94,18 @@ export async function migrateFrom(
       throw new Error(
         `Migrations must run in order: ${late.join(", ")} would run after ${latest}, which this database already applied. Renumber the new migration after the latest one. ${disposable}`,
       );
+    // A migration renumbered after this database applied it, as when another
+    // branch lands its number first, would run again under its new name
+    // (#724). A rollback still migrates: an older release's files are all
+    // applied, or sort before the latest and fail the check above.
+    const removed = [...applied.keys()]
+      .filter((name) => !files.includes(name))
+      .sort();
+    const pending = files.filter((name) => !applied.has(name));
+    if (removed.length && pending.length)
+      throw new Error(
+        `Applied migrations have no file: ${removed.join(", ")}. Pending migrations could run one again under a new name: ${pending.join(", ")}. Restore each applied file under its applied name. ${disposable}`,
+      );
     const changed = migrations.filter(
       ({ name, checksum }) => (applied.get(name) ?? checksum) !== checksum,
     );

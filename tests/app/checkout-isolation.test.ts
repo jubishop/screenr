@@ -6,6 +6,7 @@ import {
   mkdir,
   readFile,
   realpath,
+  rename,
   rm,
   stat,
   symlink,
@@ -15,6 +16,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
 import { setTimeout } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { Client } from "pg";
 import {
@@ -541,4 +543,76 @@ test("preparations leave the drops of the databases they claim to the background
   await prepare(checkoutDatabase("app", live), live, watched(await connect()));
   await dropped([old.oid]);
   assert.deepEqual(await record(database), current);
+});
+
+// Migrates a checkout's database from its db/ directory, in a process set up
+// as an application test run's suites are.
+async function migrateCheckout(root: string, database: string) {
+  const url = new URL(testDatabaseURL);
+  url.pathname = `/${database}`;
+  const directory = pathToFileURL(join(root, "db") + "/").href;
+  await execute(
+    process.execPath,
+    [
+      "--import",
+      resolve("node_modules/tsx/dist/loader.mjs"),
+      "--input-type=module",
+      "-e",
+      `const { db } = await import(${JSON.stringify(resolve("tests/app/social-fixture.ts"))});
+      const { migrateFrom } = await import(${JSON.stringify(resolve("scripts/migrate.ts"))});
+      try { await migrateFrom(new URL(${JSON.stringify(directory)})); } finally { await db.end(); }`,
+    ],
+    {
+      timeout: hang,
+      env: { ...process.env, TEST_DATABASE_URL: url.href },
+    },
+  );
+}
+
+test("preparing a checkout's database recreates it once it applied a migration the checkout no longer has", async (t) => {
+  const { connect, checkout, prepare, record, dropped } =
+    await databaseServer(t);
+  const root = await checkout();
+  const database = checkoutDatabase("app", root);
+  const migration = (name: string) => join(root, "db", `${name}.sql`);
+  await mkdir(join(root, "db"));
+  await writeFile(
+    migration("001-first"),
+    "CREATE TABLE renumber_first (id int);",
+  );
+  await writeFile(
+    migration("002-friend-activity"),
+    "CREATE TABLE renumber_friend_activity (id int);",
+  );
+  await prepare(database, root);
+  await migrateCheckout(root, database);
+  const migrated = await record(database);
+  // A database that applied only migrations the checkout has stays.
+  await prepare(database, root);
+  assert.deepEqual(await record(database), migrated);
+
+  // Another branch landed 002 first, so this checkout renumbered its
+  // migration, and the database's record of the old name no longer matches
+  // a file (#724).
+  await rename(
+    migration("002-friend-activity"),
+    migration("003-friend-activity"),
+  );
+  await writeFile(
+    migration("002-mentions"),
+    "CREATE TABLE renumber_mentions (id int);",
+  );
+  await prepare(database, root);
+  const recreated = await record(database);
+  assert.equal(recreated?.checkout, root);
+  assert.notEqual(recreated.oid, migrated.oid);
+  await migrateCheckout(root, database);
+  const { rows } = await (
+    await connect(database)
+  ).query<{ name: string }>("SELECT name FROM screenr_migration ORDER BY name");
+  assert.deepEqual(
+    rows.map(({ name }) => name),
+    ["001-first.sql", "002-mentions.sql", "003-friend-activity.sql"],
+  );
+  await dropped([migrated.oid]);
 });
