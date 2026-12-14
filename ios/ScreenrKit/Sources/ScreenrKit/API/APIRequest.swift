@@ -115,9 +115,9 @@ public enum SessionChange: Hashable, Sendable {
   case signIn
   // A sign-in that confirms it's the signed-in member again, such as before
   // deleting the account. It stores the new token only when the response
-  // names this user. A sign-in to another account, which Sign in with Apple
-  // or Google can reach, keeps the member's session, ends the other one, and
-  // fails with `otherAccount`.
+  // names this user, and then ends the session it replaced. A sign-in to
+  // another account, which Sign in with Apple or Google can reach, keeps the
+  // member's session, ends the other one, and fails with `otherAccount`.
   case confirmSignIn(userId: String)
   // Removes the token the request sent.
   case signOut

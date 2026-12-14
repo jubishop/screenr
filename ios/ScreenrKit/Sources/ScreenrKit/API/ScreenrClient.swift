@@ -274,6 +274,7 @@ public final class ScreenrClient: ScreenrAPI {
         throw APIError(kind: .otherAccount, requestID: context.requestID)
       }
       try await store(token, context: context)
+      if let replaced = context.token, replaced != token { await discard(replaced) }
     case .signOut:
       if let token = context.token {
         try await endSession(token, ending: .signedOut, requestID: context.requestID)
@@ -314,8 +315,10 @@ public final class ScreenrClient: ScreenrAPI {
     cache.removeAll()
   }
 
-  // Signs out a new session that this device will not keep, such as another
-  // account's, so it does not stay open on the server until it expires.
+  // Signs out a session that this device will not keep, such as another
+  // account's new one or the member's that a confirming sign-in replaced, so
+  // it does not stay open on the server until it expires, and its push
+  // devices go with it. Failing leaves the device's own session as it is.
   private func discard(_ token: String) async {
     let requestID = UUID().uuidString
     do {

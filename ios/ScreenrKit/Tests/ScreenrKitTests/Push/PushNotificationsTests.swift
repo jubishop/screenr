@@ -157,6 +157,30 @@ struct PushNotificationsTests {
     #expect(api.requests == [register(hex), register(hex)])
   }
 
+  // A sign-in while the tabs show replaces the member's session, as
+  // confirming it's them before deleting the account does. The device's
+  // registration belongs to the replaced session, so it registers for the new
+  // one at once. A sign-in from the sign-in screen waits for the tabs.
+  @Test func registersAtOnceForASessionThatReplacesTheMembers() async throws {
+    let system = RecordingPushSystem(.allowed)
+    let api = RecordingAPI(["push-device": .success(["ok": true])])
+    let (push, shell) = push(system, api: api)
+    await push.memberReady()
+    await push.received(token: token)
+
+    try session.signIn(token: "fresh-token")
+    await push.deviceUpdate?.value
+    #expect(api.requests == [register(hex), register(hex)])
+
+    shell.sessionEnded(.signedOut)
+    push.sessionEnded()
+    try session.signIn(token: "next-token")
+    await push.deviceUpdate?.value
+    #expect(api.requests == [register(hex), register(hex)])
+    await push.memberReady()
+    #expect(api.requests == [register(hex), register(hex), register(hex)])
+  }
+
   @Test func triesAFailedRegistrationAgainOnTheNextReturn() async {
     let system = RecordingPushSystem(.allowed)
     let api = RecordingAPI(
