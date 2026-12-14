@@ -768,6 +768,17 @@ poll takes about 1 ms, where it took as long as a full read. One load of
 the friends feed peaked the web process at 161 MB, against about 400 MB for
 the whole history and the service's 384 MB limit.
 
+Placing entries reads their replies through `comment_entry`, an index on the
+entry each reply belongs to, and checks a card's discussion through each
+entry's own index, so the read grows with the reader's circle rather than
+every member's history
+([issue #581](https://github.com/jubishop/screenr/issues/581)). It used to
+scan every comment: on 2026-12-13, with ten synthetic one-year circles,
+127,500 comments in all, and production's `work_mem` on an Apple-silicon Mac,
+a friends-feed page took a median of 85 ms, spilling an 8 MB sort to disk,
+and a profile page 28 ms. With the indexes they took 36 and 15 ms, close to
+the 32 and 12 ms of a database holding one circle.
+
 ### Combined title actions
 
 [Issue #542](https://github.com/jubishop/screenr/issues/542) shows one
