@@ -73,7 +73,7 @@ class FailureAlertTests(unittest.TestCase):
         code, output, errors = self.execute('screenr-backup.service')
         self.assertEqual(code, 0, errors)
         self.assertEqual(self.commands, [['systemctl', 'show', 'screenr-backup.service',
-                                          '--property=ActiveState,SubState,Result,NRestarts']])
+                                          '--property=ActiveState,SubState,Result,NRestarts,LogNamespace']])
         message = self.message()
         self.assertIn('backup failed', message['subject'])
         self.assertIn('journalctl -u screenr-backup.service', message['text'])
@@ -146,19 +146,22 @@ class FailureAlertTests(unittest.TestCase):
         self.assertIn('journalctl -u screenr-crash-check.service', message['text'])
 
     def test_service_at_its_restart_limit_emails_the_owner(self):
-        for unit, name in [('screenr-web.service', 'web application'),
-                           ('screenr-worker.service', 'email worker'),
-                           ('screenr-db.service', 'database')]:
+        for unit, name, namespace in [('screenr-web.service', 'web application', 'screenr-web'),
+                                      ('screenr-worker.service', 'email worker', ''),
+                                      ('screenr-db.service', 'database', '')]:
             with self.subTest(unit=unit):
                 self.requests.clear()
                 # systemd 255 keeps the last crash's result when the start limit stops restarts.
-                code, _, errors = self.execute(unit, state={**FAILED, 'NRestarts': '5'})
+                code, _, errors = self.execute(unit, state={**FAILED, 'NRestarts': '5', 'LogNamespace': namespace})
                 self.assertEqual(code, 0, errors)
                 message = self.message()
                 self.assertIn(name, message['subject'])
                 self.assertIn('restart limit', message['text'])
                 self.assertIn('Automatic restarts: 5', message['text'])
                 self.assertIn(f'systemctl reset-failed {unit}', message['text'])
+                # The web logs to its own journal namespace; '+' adds systemd's messages about it.
+                journal = f'journalctl --namespace=+{namespace} ' if namespace else 'journalctl '
+                self.assertIn(f'Inspect: {journal}-u {unit} -n 100\n', message['text'])
 
     def test_failure_before_an_automatic_restart_sends_nothing(self):
         # systemd starts OnFailure= units before each automatic restart, too.

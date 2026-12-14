@@ -30,7 +30,8 @@ RETRY = 'Re-run all jobs'
 KIT = '/usr/local/lib/screenr-deploy'
 UPLOAD = '/var/lib/screenr-deploy/release.tar.gz'
 # The remote deployment's host configuration step and the host files it reads.
-HOST_CONFIG = 'host-config /etc/systemd/system /etc/caddy/Caddyfile /var/lib/screenr/postgres/postgresql.conf'
+HOST_CONFIG = ('host-config /etc/systemd/system /etc/systemd /etc/caddy/Caddyfile '
+               '/var/lib/screenr/postgres/postgresql.conf')
 # The only commands that ops/receive-release accepts from the deploy key.
 PROTOCOL = re.compile(r'status|discard|upload [0-9a-f]{40} [0-9a-f]{64}|deploy [0-9a-f]{40} [0-9a-f]{64} [0-9a-f]{64}'
                       r'|finalize [0-9a-f]{40}')

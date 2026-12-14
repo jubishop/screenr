@@ -69,8 +69,9 @@ Restore the /opt/screenr/current link before deploying." >&2
     exit 1
 fi
 # After the backup runs under the active release's units: stop on shared Caddy
-# or PostgreSQL drift, or install changed Screenr units for activation.
-python3 "$kit/host-config.py" "$kit" /etc/systemd/system \
+# or PostgreSQL drift, or install changed Screenr units and the web's journal
+# settings for activation.
+python3 "$kit/host-config.py" "$kit" /etc/systemd/system /etc/systemd \
     /etc/caddy/Caddyfile /var/lib/screenr/postgres/postgresql.conf
 if [ "$already_active" = false ]; then
     # A failed rollback kept this revision's candidate; a retry replaces it.

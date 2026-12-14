@@ -63,7 +63,7 @@ class UploadIOSSymbolsTests(unittest.TestCase):
         self.assertEqual(self.recorded(), [
             ["info", "--config-status-json"],
             ["debug-files", "upload", "--org", "artisanal-software", "--project", "screenr-ios",
-             str(self.dsyms)],
+             "--wait", str(self.dsyms)],
         ])
         self.assertNotIn("warning:", result.stdout)
 

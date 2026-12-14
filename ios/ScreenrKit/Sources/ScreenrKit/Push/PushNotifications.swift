@@ -9,6 +9,8 @@ import Observation
 // - Registration: while the member's tabs show and notifications are
 //   allowed, each launch and each return to the foreground asks APNs for the
 //   device token and registers it once for the session with `push-device`.
+//   A sign-in that replaces the session, as confirming the member before
+//   deleting the account does, registers it for the new session at once.
 //   While they are off in iOS Settings, the app asks APNs for the token all
 //   the same, which APNs issues regardless, and removes the device once per
 //   launch, since an earlier launch may have registered it. Signing out ends
@@ -57,8 +59,11 @@ public final class PushNotifications {
   // The count the app icon shows, as far as the app knows.
   @ObservationIgnored private var badge: Int?
   @ObservationIgnored private(set) var badgeUpdate: Task<Void, Never>?
+  // The registration for a session that replaced the member's.
+  @ObservationIgnored private(set) var deviceUpdate: Task<Void, Never>?
 
-  // `session` says whether this launch has one.
+  // `session` says whether this launch has one, and when a sign-in stores
+  // another.
   public init(
     api: any ScreenrAPI,
     shell: ShellModel,
@@ -71,6 +76,7 @@ public final class PushNotifications {
     self.system = system
     self.target = target
     shell.onUnreadCount { [weak self] count in self?.showBadge(count) }
+    session.onSignIn { [weak self] in self?.sessionStarted() }
     // An extension that got 401 removed the token and ran no end handler
     // here, so the last member's badge and notifications may remain.
     if session.phase == .signedOut {
@@ -133,6 +139,15 @@ public final class PushNotifications {
 
   public func registrationFailed(_ error: any Error) {
     Log.push.warning("APNs registration failed", .error(error))
+  }
+
+  // A sign-in stored a new session. While the tabs show, it replaced the
+  // member's, whose sign-out takes the device's registration with it, so the
+  // device registers for the new session at once and pushes keep coming.
+  private func sessionStarted() {
+    registration = .none
+    guard member == .ready else { return }
+    deviceUpdate = Task { [weak self] in await self?.registerIfNeeded() }
   }
 
   // The session ended. Its devices went with it on the server; the next

@@ -123,6 +123,71 @@ struct SignOutTests {
     #expect(system.badges == [9, 0])
   }
 
+  // Confirming it's the member, as before deleting the account, replaces
+  // their session. The replaced session ends, and the device registers for
+  // the new one at once, so signing out afterward leaves no session open and
+  // no device that pushes still reach.
+  @Test func signsOutTheSessionThatAConfirmingSignInReplaced() async throws {
+    let ok = try RecordingTransport.Reply.json(200, ["ok": true])
+    let test = try TestClient(
+      token: "earlier-token",
+      replies: [
+        ok,
+        try .json(
+          200,
+          ["token": "unsigned", "user": ["id": "user-alice"]],
+          headers: ["set-auth-token": "fresh-token"]
+        ),
+        ok, ok, ok,
+      ]
+    )
+    let shell = ShellModel(api: test.client, clock: TestClock())
+    let push = PushNotifications(
+      api: test.client,
+      shell: shell,
+      system: RecordingPushSystem(.allowed),
+      target: PushTarget(
+        environment: .sandbox,
+        topic: "com.artisanalsoftware.Screenr.dev",
+        build: 42
+      ),
+      session: test.session
+    )
+    test.session.onEnd { ending in
+      shell.sessionEnded(ending)
+      push.sessionEnded()
+    }
+    await push.memberReady()
+    await push.received(token: Data([0x5c, 0xe7]))
+
+    _ = try await test.client.send(
+      .signIn(email: "alice@example.test", code: "123456").confirming(userId: "user-alice")
+    )
+    await push.deviceUpdate?.value
+    await SignOutModel(api: test.client).signOut()
+
+    let sent = test.transport.requests.map { request in
+      [request.url?.path(), request.value(forHTTPHeaderField: "Authorization")]
+        .compactMap(\.self).joined(separator: " ")
+    }
+    #expect(
+      Array(sent.prefix(2)) == [
+        "/api/screenr/push-device Bearer earlier-token",
+        "/api/auth/sign-in/email-otp Bearer earlier-token",
+      ]
+    )
+    // The new session's registration and the replaced session's sign-out go
+    // out together, in either order.
+    #expect(
+      Set(sent.dropFirst(2).prefix(2)) == [
+        "/api/screenr/push-device Bearer fresh-token",
+        "/api/auth/sign-out Bearer earlier-token",
+      ]
+    )
+    #expect(Array(sent.dropFirst(4)) == ["/api/auth/sign-out Bearer fresh-token"])
+    #expect(test.session.phase == .signedOut)
+  }
+
   @Test func keepsTheSessionWhenTheServerDoesNotConfirm() async throws {
     let test = try TestClient(token: "signed-token", replies: [.failure(URLError(.timedOut))])
     let model = SignOutModel(api: test.client)

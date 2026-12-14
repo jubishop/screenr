@@ -48,6 +48,8 @@ export const entryColumn = (itemType: string) =>
             ? "top_ten_entry_id"
             : "feed_item_id";
 // The columns of a reply or reaction that name its entry, one per entry type.
+// The comment_entry index matches entryOf over them for comment, so a new
+// column needs a migration that replaces that index.
 const entryColumns = [
   "feed_item_id",
   "title_comment_id",
@@ -91,10 +93,12 @@ export const access = `audience AS MATERIALIZED (
 const combinable = (entry: string) =>
   `${entry}.active AND ${entry}.item_type IN ('progress','review','recommended','want_to_watch','top_ten')`;
 // Whether combinable entry `entry` has any stored reply or reaction, removed
-// or not, whoever wrote it, so every reader sees the same holder.
+// or not, whoever wrote it, so every reader sees the same holder. Each OFFSET
+// keeps PostgreSQL probing the entry's index rather than reading every stored
+// reply or reaction into a hash table (#581).
 const discussed = (entry: string) => {
   const has = (column: string) =>
-    `(EXISTS (SELECT 1 FROM comment WHERE ${column}=${entry}.id) OR EXISTS (SELECT 1 FROM reaction WHERE ${column}=${entry}.id))`;
+    `(EXISTS (SELECT 1 FROM comment WHERE ${column}=${entry}.id OFFSET 0) OR EXISTS (SELECT 1 FROM reaction WHERE ${column}=${entry}.id OFFSET 0))`;
   return `CASE ${entry}.item_type WHEN 'progress' THEN ${has("watch_progress_id")}
     WHEN 'review' THEN ${has("review_id")}
     WHEN 'top_ten' THEN ${has("top_ten_entry_id")}
@@ -451,6 +455,7 @@ export async function feedPage(
       "SELECT id,owner_id,title_id,item_type,active,created_at,activity_at FROM entries",
     )}
     ), replied AS (
+      -- Each entry's replies, through the comment_entry index on entryOf.
       SELECT e.id,max(cm.created_at) FILTER (WHERE cm.removed_at IS NULL) AS at,max(cm.created_at) AS placed
       FROM hidden h,comment cm JOIN entries e ON ${entryOf("cm")}=e.id
       WHERE cm.author_id=ANY(e.readers) AND NOT cm.author_id=ANY(h.users)

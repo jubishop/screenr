@@ -545,7 +545,7 @@ address scrubbing and data scrubbing enabled.
 | Project `screenr-ios` (Apple iOS) | App crashes, errors, performance, and feedback ([#222](https://github.com/jubishop/screenr/issues/222)) | DSN compiled into Release builds |
 | Project `screenr-server` (Node) | Server [failure reports](deployment.md#failure-reports-in-sentry) ([#223](https://github.com/jubishop/screenr/issues/223)) | DSN in production `SENTRY_DSN` |
 | The owner's Sentry user token | Uploads dSYMs from archive builds ([#222](https://github.com/jubishop/screenr/issues/222)) | `SENTRY_AUTH_TOKEN` in the owner's shell, or `~/.sentryclirc`, on the Mac. See [symbols](../ios/README.md#symbols) |
-| Read-only personal token with `event:read`, `project:read`, and `org:read` | The [daily Sentry intake](development-workflow.md#daily-sentry-intake) of feedback and errors ([#249](https://github.com/jubishop/screenr/issues/249), [#569](https://github.com/jubishop/screenr/issues/569)) | GitHub repository secret `SENTRY_AUTH_TOKEN` |
+| Read-only personal token `screenr GitHub Sentry intake (read-only)`, with `event:read`, `project:read`, and `org:read` | The [daily Sentry intake](development-workflow.md#daily-sentry-intake) of feedback and errors ([#249](https://github.com/jubishop/screenr/issues/249), [#569](https://github.com/jubishop/screenr/issues/569), [#603](https://github.com/jubishop/screenr/issues/603)) | Secret `SENTRY_AUTH_TOKEN` in the GitHub `sentry` environment, which accepts only `main` |
 
 The `screenr-ios` DSN is public, because the Release app contains it:
 

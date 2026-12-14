@@ -1,5 +1,6 @@
 import { findImdbTitle, getTitle } from "./catalog";
 import { AppError } from "./db";
+import { logFailure } from "./log";
 import type { Title } from "../shared";
 
 // The iPhone share extension sends the link it was given and any text shared
@@ -30,12 +31,15 @@ export async function resolveSharedTitle(
   if (source?.kind === "tmdb") id = source.id;
   if (source?.kind === "imdb") id = await findImdbTitle(source.imdbId);
   if (source?.kind === "justwatch") {
-    const imdbId = justWatchImdbId(await sitePage("justwatch", source.path));
+    const page = await sitePage("justwatch", source.path);
+    const imdbId = page === null ? null : justWatchImdbId(page);
     if (imdbId) id = await findImdbTitle(imdbId);
     query = source.name || query;
   }
-  if (source?.kind === "netflix")
-    query = netflixName(await sitePage("netflix", source.path)) || query;
+  if (source?.kind === "netflix") {
+    const page = await sitePage("netflix", source.path);
+    if (page !== null) query = netflixName(page) || query;
+  }
   if (!id) return { title: null, query };
   try {
     return { title: await getTitle(id), query: "" };
@@ -104,9 +108,10 @@ const siteOrigins = {
   justwatch: "https://www.justwatch.com",
   netflix: "https://www.netflix.com",
 };
+type Site = keyof typeof siteOrigins;
 
 // Tests serve both sites' pages from one loopback server.
-function siteOrigin(site: keyof typeof siteOrigins) {
+function siteOrigin(site: Site) {
   const test = process.env.SCREENR_TEST_PAGES_URL;
   if (!test) return siteOrigins[site];
   if (
@@ -119,10 +124,24 @@ function siteOrigin(site: keyof typeof siteOrigins) {
   return test;
 }
 
+// A JustWatch or Netflix page that gives no title leaves a search, and logs
+// why: a page every share misses means the site blocks the server or changed
+// its markup. The line names only the site and the reason, never the path or
+// the shared text, which say what a member shares.
+function pageFailed(
+  site: Site,
+  reason: string,
+  fields: { status?: number } = {},
+  error?: unknown,
+) {
+  logFailure("shared page failed", { site, reason, ...fields }, error);
+  return null;
+}
+
 // A title page on JustWatch or Netflix, or null. Only the page's own path is
 // requested, within five seconds, and only redirects within the site are
 // followed.
-async function sitePage(site: keyof typeof siteOrigins, path: string) {
+async function sitePage(site: Site, path: string) {
   const origin = siteOrigin(site);
   const signal = AbortSignal.timeout(5000);
   let url = new URL(path, origin);
@@ -138,16 +157,17 @@ async function sitePage(site: keyof typeof siteOrigins, path: string) {
       if (response.status >= 300 && response.status < 400 && location) {
         await response.body?.cancel();
         url = new URL(location, url);
-        if (url.origin !== origin) return null;
+        if (url.origin !== origin) return pageFailed(site, "redirect off site");
         continue;
       }
-      if (!response.ok || !response.body) return null;
-      return await pageText(response.body);
+      if (!response.ok || !response.body)
+        return pageFailed(site, "status", { status: response.status });
+      return (await pageText(response.body)) ?? pageFailed(site, "too large");
     }
-  } catch {
-    return null;
+  } catch (error) {
+    return pageFailed(site, "error", {}, error);
   }
-  return null;
+  return pageFailed(site, "too many redirects");
 }
 
 // Title pages run about 1.5 MB. A larger one is not a title page.
@@ -169,17 +189,19 @@ async function pageText(body: ReadableStream<Uint8Array>) {
 }
 
 // A JustWatch title page names one IMDb ID in its embedded state. A page
-// with none, or with several, gives null.
-function justWatchImdbId(page: string | null) {
-  const ids = new Set(page?.match(/"tt\d{7,9}"/g));
-  return ids.size === 1 ? [...ids][0].slice(1, -1) : null;
+// with none, or with several, gives null and logs which.
+function justWatchImdbId(page: string) {
+  const ids = new Set(page.match(/"tt\d{7,9}"/g));
+  if (ids.size === 1) return [...ids][0].slice(1, -1);
+  return pageFailed("justwatch", ids.size ? "several IMDb IDs" : "no IMDb ID");
 }
 
 // A Netflix title page's heading is the title's name. Its <title> is only
-// "Netflix", and it carries no other catalog's ID.
-function netflixName(page: string | null) {
-  const heading = page && /<h1[^>]*>([^<]{1,200})<\/h1>/i.exec(page)?.[1];
-  if (!heading) return "";
+// "Netflix", and it carries no other catalog's ID. A page without a heading
+// that names a title gives null.
+function netflixName(page: string) {
+  const heading = /<h1[^>]*>([^<]{1,200})<\/h1>/i.exec(page)?.[1];
+  if (!heading) return pageFailed("netflix", "no heading");
   const name = heading
     .replaceAll(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
     .replaceAll(/&#x([\da-f]+);/gi, (_, code) =>
@@ -191,7 +213,8 @@ function netflixName(page: string | null) {
     .replaceAll("&amp;", "&")
     .replaceAll(/\s+/g, " ")
     .trim();
-  return isSite(name) ? "" : name.slice(0, 120);
+  if (!name || isSite(name)) return pageFailed("netflix", "no heading");
+  return name.slice(0, 120);
 }
 
 const sites = new Set([

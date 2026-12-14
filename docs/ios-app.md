@@ -1134,14 +1134,27 @@ clone. Where they still differ from PodHaven's command:
 - **Local gate:** Screenr's is `bin/check-ios --reuse` and a recheck of
   `HEAD` and the clean tree before the upload, where PodHaven runs and
   verifies `bin/test-all`.
-- **Sentry and GitHub:** Screenr's archive build phase uploads the symbols
-  and fails a release archive without them. PodHaven's command uploads them
-  itself and confirms that Sentry holds DWARF for every binary, lists each
-  release's commits in Sentry, and creates a GitHub release for each tag;
-  Screenr does none of these.
+- **Symbols:** Screenr's archive build phase uploads the symbols with
+  `sentry-cli` and fails a release archive without them, where PodHaven's
+  command uploads them itself with `sentry`.
+- **Retries:** Screenr's `--distribute-only` also pushes a tag that `origin`
+  lacks and creates a missing GitHub release, but lists no commits in
+  Sentry; PodHaven's only distributes.
 - **Timeout variable:** both wait two hours for processing, overridden by
   `SCREENR_TESTFLIGHT_TIMEOUT_SECONDS` and
   `PODHAVEN_TESTFLIGHT_TIMEOUT_SECONDS`.
+
+**Updated — 2026-12-13:** The user chose to adopt PodHaven's three remaining
+Sentry and GitHub release steps in `bin/testflight`, run with the newer
+`sentry` CLI that PodHaven's command and Screenr's Sentry triage scripts use
+([issue #619](https://github.com/jubishop/screenr/issues/619)). Before the
+upload, it confirms that Sentry holds DWARF debug files for the app's binary
+and every extension's. After the upload, it lists each release's commits on
+its Sentry release, so an issue resolved in a commit regresses only in builds
+that contain it, and after pushing each tag, it creates the tag's GitHub
+release. The archive build phase keeps uploading the symbols with
+`sentry-cli`. Rejected: adopting only the two Sentry steps, adopting none, and
+moving the build-time upload to `sentry`.
 
 ### Sentry for the app and the server — 2026-10-13
 

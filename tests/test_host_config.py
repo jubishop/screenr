@@ -1,8 +1,9 @@
 """Run the deployment's host configuration step against disposable host files.
 
 Deployment runs the installed deploy kit's copy with the kit directory, which
-holds the checked units and shared configuration beside the kit's scripts. The
-tests build such a directory and fake systemctl at the operating-system boundary.
+holds the checked units, the web's journal settings, and shared configuration
+beside the kit's scripts. The tests build such a directory and fake systemctl
+at the operating-system boundary.
 """
 import os
 from pathlib import Path
@@ -19,6 +20,9 @@ ROOT = Path(__file__).resolve().parents[1]
 KIT_SCRIPTS = ('receive-release', 'deploy-release.sh', 'activate.sh', 'host-config.py', 'prune-releases.py')
 UNITS = sorted(path.name for path in (ROOT / 'ops').iterdir()
                if path.name.startswith('screenr-') and path.suffix in ('.service', '.timer'))
+# The web's journal namespace settings, installed in /etc/systemd (#586).
+JOURNAL = 'journald@screenr-web.conf'
+RESTART_JOURNAL = 'try-restart systemd-journald@screenr-web.service'
 # Other applications' sites in the shared Caddyfile, indented with tabs.
 OTHER_SITES = 'kidsbank.example.test {\n\ttls /etc/caddy/certs/kidsbank.pem\n\treverse_proxy localhost:3000\n}\n'
 # initdb writes defaults that the appended Screenr settings override.
@@ -40,6 +44,10 @@ class HostConfigTests(unittest.TestCase):
         self.checked = {name: (ROOT / 'ops' / name).read_text() for name in UNITS}
         for name, content in self.checked.items():
             (self.units / name).write_text(content)
+        self.journald = self.base / 'etc-systemd'
+        self.journald.mkdir()
+        self.checked[JOURNAL] = (ROOT / 'ops' / JOURNAL).read_text()
+        (self.journald / JOURNAL).write_text(self.checked[JOURNAL])
         for name in ('Caddyfile', 'postgresql.conf'):
             self.checked[name] = (ROOT / 'ops' / name).read_text()
         self.caddyfile = self.base / 'Caddyfile'
@@ -63,7 +71,7 @@ class HostConfigTests(unittest.TestCase):
         for name, content in self.checked.items():
             (kit / name).write_text(content)
         return subprocess.run([sys.executable, str(ROOT / 'ops/host-config.py'), str(kit), str(self.units),
-                               str(self.caddyfile), str(self.postgresql)],
+                               str(self.journald), str(self.caddyfile), str(self.postgresql)],
                               env={**self.environment, **environment}, text=True,
                               capture_output=True, timeout=HANG_SECONDS)
 
@@ -74,14 +82,19 @@ class HostConfigTests(unittest.TestCase):
     def host_units(self):
         return {path.name: path.read_text() for path in self.units.iterdir()}
 
+    def host_journal(self):
+        return {path.name: path.read_text() for path in self.journald.iterdir()}
+
     def test_matching_host_changes_nothing(self):
-        before = {path.name: path.stat().st_mtime_ns for path in self.units.iterdir()}
+        installed = [*self.units.iterdir(), *self.journald.iterdir()]
+        before = {path: path.stat().st_mtime_ns for path in installed}
         result = self.execute()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('Screenr systemd units match the release.', result.stdout)
-        self.assertIn('match the release', result.stdout)
+        self.assertIn(f'{JOURNAL} matches the release.', result.stdout)
+        self.assertIn('Shared Caddy sites and PostgreSQL settings match the release.', result.stdout)
         self.assertEqual(self.systemctl(), [])
-        self.assertEqual({path.name: path.stat().st_mtime_ns for path in self.units.iterdir()}, before)
+        self.assertEqual({path: path.stat().st_mtime_ns for path in installed}, before)
 
     def test_changed_units_are_installed_and_systemd_reloaded(self):
         self.checked['screenr-web.service'] += '# Hardened\n'
@@ -122,6 +135,48 @@ class HostConfigTests(unittest.TestCase):
         self.assertEqual(self.systemctl(), ['daemon-reload', 'enable --now screenr-backup-size.timer'])
         self.assertIn('Enabled the new timer screenr-backup-size.timer.', result.stdout)
 
+    def test_changed_journal_settings_are_installed_and_applied(self):
+        self.checked[JOURNAL] = self.checked[JOURNAL].replace('MaxRetentionSec=40day', 'MaxRetentionSec=45day')
+        result = self.execute()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.host_journal(), {JOURNAL: self.checked[JOURNAL]})
+        self.assertEqual((self.journald / JOURNAL).stat().st_mode & 0o777, 0o644)
+        self.assertIn(f'Installed {JOURNAL}', result.stdout)
+        # The namespace's journald reads its settings only when it starts. Its
+        # file descriptor store keeps the running web's log streams open.
+        self.assertEqual(self.systemctl(), [RESTART_JOURNAL])
+        self.assertEqual(self.host_units(), {name: self.checked[name] for name in UNITS})
+
+    def test_namespace_rollout_installs_its_settings_with_the_web_unit(self):
+        # The host has neither the journal settings nor the web unit's namespace.
+        (self.journald / JOURNAL).unlink()
+        web = self.checked['screenr-web.service']
+        (self.units / 'screenr-web.service').write_text(re.sub(r'(?m)^LogNamespace=.*\n', '', web))
+        result = self.execute()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.host_journal(), {JOURNAL: self.checked[JOURNAL]})
+        self.assertEqual(self.host_units(), {name: self.checked[name] for name in UNITS})
+        # Nothing runs the namespace's journald yet, so try-restart starts
+        # nothing; activation restarts the web, whose namespace's journald
+        # then starts with these settings.
+        self.assertEqual(self.systemctl(), ['daemon-reload', RESTART_JOURNAL])
+
+    def test_journal_settings_linked_on_host_are_left_unchanged(self):
+        (self.journald / JOURNAL).unlink()
+        (self.journald / JOURNAL).symlink_to('/dev/null')
+        result = self.execute()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(os.readlink(self.journald / JOURNAL), '/dev/null')
+        self.assertIn(f'{JOURNAL} is a link on the host', result.stdout)
+        self.assertEqual(self.systemctl(), [])
+
+    def test_failed_journal_restart_fails_the_step(self):
+        self.checked[JOURNAL] += '# Changed\n'
+        result = self.execute(FAIL_SYSTEMCTL='try-restart')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('Host configuration failed', result.stderr)
+        self.assertNotIn('Traceback', result.stderr)
+
     def test_unit_linked_on_host_is_left_unchanged(self):
         # The owner masked this timer by hand.
         timer = self.units / 'screenr-restore-check.timer'
@@ -151,11 +206,13 @@ class HostConfigTests(unittest.TestCase):
             self.assertIn(message, result.stderr)
         # Nothing is installed when the deployment stops.
         self.assertEqual(self.host_units()['screenr-web.service'], (ROOT / 'ops/screenr-web.service').read_text())
+        self.assertEqual(self.host_journal(), {JOURNAL: (ROOT / 'ops' / JOURNAL).read_text()})
         self.assertEqual(self.systemctl(), [])
 
     def test_changed_screenr_site_fails_without_changing_the_host(self):
         shared = self.caddyfile.read_text()
         self.checked['screenr-web.service'] += '# Hardened\n'
+        self.checked[JOURNAL] += '# Changed\n'
         for name, host in (('changed directive', shared.replace('max_size 64KB', 'max_size 1MB')),
                            ('missing site', shared.replace('screenr.jubishop.com {', 'old.example.test {'))):
             with self.subTest(name=name):
@@ -224,7 +281,7 @@ class HostConfigTests(unittest.TestCase):
         self.assertEqual(self.systemctl(), [])
 
     def test_incomplete_kit_changes_nothing(self):
-        for missing in ('Caddyfile', 'postgresql.conf', 'units'):
+        for missing in ('Caddyfile', 'postgresql.conf', JOURNAL, 'units'):
             with self.subTest(missing=missing):
                 checked = dict(self.checked)
                 for name in (UNITS if missing == 'units' else [missing]):
@@ -236,6 +293,7 @@ class HostConfigTests(unittest.TestCase):
                 self.assertIn('deploy kit', result.stderr)
                 self.assertNotIn('Traceback', result.stderr)
                 self.assertEqual(sorted(path.name for path in self.units.iterdir()), UNITS)
+                self.assertEqual(self.host_journal(), {JOURNAL: (ROOT / 'ops' / JOURNAL).read_text()})
                 self.assertEqual(self.systemctl(), [])
 
 if __name__ == '__main__':

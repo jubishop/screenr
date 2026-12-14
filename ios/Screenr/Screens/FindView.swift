@@ -47,8 +47,8 @@ private struct FindScreen: View {
     .onChange(of: shell.router.selectedTab, initial: true) { _, tab in
       if tab == .find, shell.router[stack: .find].isEmpty { searchPresented = true }
     }
-    .onChange(of: shell.router.findSearch, initial: true) { _, link in
-      find.apply(link)
+    .onChange(of: shell.router.findSearch, initial: true) { _, request in
+      find.apply(request)
     }
     .onChange(of: find.screenPath, initial: true) { _, path in
       screen.change(path: path)

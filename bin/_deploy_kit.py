@@ -24,6 +24,8 @@ SERVICE_SCRIPTS = ('backup.sh', 'restore-check.sh', 'failure-alert.py', 'check-b
 SCRIPTS = DEPLOY_SCRIPTS + SERVICE_SCRIPTS
 # Deployment compares these with the shared host configuration but never installs them.
 SHARED = ('Caddyfile', 'postgresql.conf')
+# Deployment installs these in /etc/systemd with the units: the web's journal namespace settings.
+JOURNALD = ('journald@screenr-web.conf',)
 UNIT = re.compile(r'screenr-[A-Za-z0-9@_.-]+\.(service|timer)')
 
 
@@ -40,9 +42,9 @@ def checked_kit(ops_tar):
         for member in tree.getmembers():
             path = PurePosixPath(member.name)
             if member.isfile() and path.parent == PurePosixPath('ops') and (
-                    path.name in SCRIPTS + SHARED or UNIT.fullmatch(path.name)):
+                    path.name in SCRIPTS + SHARED + JOURNALD or UNIT.fullmatch(path.name)):
                 files[path.name] = tree.extractfile(member).read()
-    missing = [f'ops/{name}' for name in SCRIPTS + SHARED if name not in files]
+    missing = [f'ops/{name}' for name in SCRIPTS + SHARED + JOURNALD if name not in files]
     if missing:
         raise ValueError(f"Missing checked deploy kit files: {', '.join(missing)}")
     if not any(UNIT.fullmatch(name) for name in files):
