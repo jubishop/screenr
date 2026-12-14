@@ -219,6 +219,49 @@ test(
   },
 );
 
+// Better Auth applies its schema changes through its own adapter, outside the
+// SQL migration transaction, so they need the same limits (#584). The holder
+// stands in for a long transaction, such as the nightly pg_dump, which locks
+// each table it dumps in ACCESS SHARE mode until it ends. Without its lock
+// limit, Better Auth's ALTER would wait for the holder until the test timed
+// out; without its statement limit, the second run would wait out the
+// default 30-second lock limit and fail with the lock error instead.
+test(
+  "Better Auth's schema changes stop at the migration limits behind a long transaction",
+  { timeout: hang },
+  async () => {
+    const directory = await migrations({ [`${number(1)}-pending.sql`]: fails });
+    // Better Auth adds this optional column back.
+    await db.query('ALTER TABLE session DROP COLUMN "userAgent"');
+    const holder = await db.connect();
+    try {
+      await holder.query("BEGIN");
+      await holder.query("LOCK TABLE session IN ACCESS SHARE MODE");
+      for (const [limits, stopped] of [
+        [{ lockTimeout: "200ms" }, /waited 200ms for a database lock/],
+        [{ statementTimeout: "200ms" }, /ran longer than 200ms/],
+      ] as const) {
+        const message = await rejection(directory, limits);
+        assert.match(message, stopped);
+        assert.match(message, /No SQL migration was applied/);
+      }
+    } finally {
+      await holder.query("ROLLBACK");
+      holder.release();
+      await rm(directory, { recursive: true, force: true });
+      await migrate();
+    }
+    assert.equal(
+      (
+        await db.query(
+          `SELECT 1 FROM information_schema.columns WHERE table_name = 'session' AND column_name = 'userAgent'`,
+        )
+      ).rowCount,
+      1,
+    );
+  },
+);
+
 // The previous release keeps writing while migrations run, so a migration can
 // deadlock with one of its writes (#792). PostgreSQL ends a deadlock by
 // failing the waiting transaction whose deadlock check runs first once each
