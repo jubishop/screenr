@@ -1333,6 +1333,17 @@ the run held it, so no cleanup can fail and hide the run's own error
 ([issue #358](https://github.com/jubishop/screenr/issues/358)). Better Auth's
 schema changes run first, on other pool connections, without these limits.
 
+The previous release keeps writing while migrations run, so a migration that
+locks what one of its writes needs can deadlock with that write, and
+PostgreSQL then ends one of the two transactions with `40P01`. When it ends
+the migration transaction, the command rolls it back, prints a retry line,
+and runs it again, up to three times, each attempt under the same limits
+([issue #792](https://github.com/jubishop/screenr/issues/792)). A retry
+repeats nothing that committed, and Better Auth's schema changes don't run
+again. When the last attempt deadlocks too, the command fails with an error
+that says so, and no SQL migration is applied. A previous-release request
+that loses a deadlock fails once, as requests can during activation's restart.
+
 Better Auth's migrations add tables, columns, and indexes but never relax or
 remove them. Its 1.7.3 and later releases validate the schema on every
 request and reject a required column they never write. Tests start from a

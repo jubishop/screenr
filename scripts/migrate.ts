@@ -1,6 +1,7 @@
 import { getMigrations } from "better-auth/db/migration";
 import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
+import type { PoolClient } from "pg";
 import { createAuth } from "../src/server/auth";
 import { db } from "../src/server/db";
 
@@ -14,6 +15,13 @@ const sharedNumbers = new Set([
 ]);
 const disposable =
   "A disposable development or test database can be recreated instead.";
+// Every SQL migration runs in one transaction, so a failed run applies none.
+const unapplied = "No SQL migration was applied.";
+// The previous release keeps writing while migrations run, so a migration that
+// locks what those writes take can deadlock with one, and PostgreSQL may end
+// the migration transaction with 40P01 (#792). Running it again repeats
+// nothing that committed.
+const deadlockRetries = 3;
 
 // Test hooks call migrate with their context, so tests that need another
 // directory use migrateFrom.
@@ -93,33 +101,25 @@ export async function migrateFrom(
         `Applied migrations changed: ${changed.map(({ name }) => name).join(", ")}. Restore the applied version and put the change in a new migration. ${disposable}`,
       );
     await (await getMigrations(auth.options)).runMigrations();
-    await client.query("BEGIN");
-    await client.query(
-      "CREATE TABLE IF NOT EXISTS screenr_migration (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())",
-    );
-    // Stays nullable, so a rollback's older migration command can still record.
-    await client.query(
-      "ALTER TABLE screenr_migration ADD COLUMN IF NOT EXISTS checksum text",
-    );
-    for (const { name, sql, checksum } of migrations) {
-      if (applied.has(name)) {
-        if (!applied.get(name))
-          await client.query(
-            "UPDATE screenr_migration SET checksum=$2 WHERE name=$1",
-            [name, checksum],
+    for (let retry = 1; ; retry++)
+      try {
+        await applyPending(client, migrations, applied);
+        break;
+      } catch (error) {
+        if ((error as { code?: string }).code !== "40P01") throw error;
+        if (retry > deadlockRetries)
+          throw new Error(
+            `Database migrations deadlocked with another transaction on all ${retry} attempts and stopped. ${unapplied} Retry the run.`,
+            { cause: error },
           );
-        continue;
+        // PostgreSQL aborted the transaction; ROLLBACK ends it before the
+        // next attempt.
+        await client.query("ROLLBACK");
+        console.warn(
+          `Database migrations deadlocked with another transaction and rolled back; retry ${retry} of ${deadlockRetries}.`,
+        );
       }
-      await client.query(sql);
-      await client.query(
-        "INSERT INTO screenr_migration(name, checksum) VALUES($1, $2)",
-        [name, checksum],
-      );
-    }
-    await client.query("COMMIT");
   } catch (error) {
-    // Every SQL migration runs in one transaction, which never committed.
-    const unapplied = "No SQL migration was applied.";
     const { code, message } = error as { code?: string; message?: string };
     if (code === "55P03")
       throw new Error(
@@ -143,6 +143,40 @@ export async function migrateFrom(
     context.logger.error(error.message);
   });
 }
+
+// Applies every pending SQL migration in one transaction, and records
+// checksums for files applied before checksums existed.
+async function applyPending(
+  client: PoolClient,
+  migrations: { name: string; sql: string; checksum: string }[],
+  applied: Map<string, string | null>,
+) {
+  await client.query("BEGIN");
+  await client.query(
+    "CREATE TABLE IF NOT EXISTS screenr_migration (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())",
+  );
+  // Stays nullable, so a rollback's older migration command can still record.
+  await client.query(
+    "ALTER TABLE screenr_migration ADD COLUMN IF NOT EXISTS checksum text",
+  );
+  for (const { name, sql, checksum } of migrations) {
+    if (applied.has(name)) {
+      if (!applied.get(name))
+        await client.query(
+          "UPDATE screenr_migration SET checksum=$2 WHERE name=$1",
+          [name, checksum],
+        );
+      continue;
+    }
+    await client.query(sql);
+    await client.query(
+      "INSERT INTO screenr_migration(name, checksum) VALUES($1, $2)",
+      [name, checksum],
+    );
+  }
+  await client.query("COMMIT");
+}
+
 if (process.argv[1]?.endsWith("scripts/migrate.ts")) {
   await migrate();
   console.log("Database migrations applied.");

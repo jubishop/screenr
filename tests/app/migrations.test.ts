@@ -219,6 +219,137 @@ test(
   },
 );
 
+// The previous release keeps writing while migrations run, so a migration can
+// deadlock with one of its writes (#792). PostgreSQL ends a deadlock by
+// failing the waiting transaction whose deadlock check runs first once each
+// waits for the other. The holder stands in for that write, with transaction
+// advisory locks for its table and row locks. It waits first, and puts its
+// own check an hour away, which the test role may as a superuser, so only the
+// migration's check, after the server's deadlock_timeout, can end the
+// deadlock, and it fails the migration's first attempt.
+test(
+  "a migration run that PostgreSQL ends with a deadlock runs again and applies each migration once",
+  { timeout: hang },
+  async (t) => {
+    const [first, second] = [792_001, 792_002];
+    const created = `${number(1)}-created.sql`;
+    const deadlocked = `${number(2)}-deadlocked.sql`;
+    const holder = await db.connect();
+    let directory: string | undefined;
+    try {
+      await holder.query("BEGIN");
+      await holder.query("SET LOCAL deadlock_timeout = '1h'");
+      await holder.query("SELECT pg_advisory_xact_lock($1)", [second]);
+      const { pid } = (await holder.query("SELECT pg_backend_pid() AS pid"))
+        .rows[0];
+      directory = await migrations({
+        // Fails if it runs again after an attempt applied it.
+        [created]:
+          "CREATE TABLE migration_deadlock_probe AS SELECT 1 AS applied;",
+        // Waits for the second lock only once the holder waits for the first,
+        // or holds no lock because it committed.
+        [deadlocked]: `SELECT pg_advisory_xact_lock(${first});
+DO $$ BEGIN
+  WHILE EXISTS (SELECT FROM pg_locks WHERE pid = ${pid} AND locktype = 'advisory' AND granted)
+    AND NOT EXISTS (SELECT FROM pg_locks WHERE pid = ${pid} AND NOT granted) LOOP
+    PERFORM pg_sleep(0.01);
+  END LOOP;
+END $$;
+SELECT pg_advisory_xact_lock(${second});`,
+      });
+      const printed = await printedDuring(t, async () => {
+        const run = migrateFrom(pathToFileURL(`${directory}/`)).then(
+          () => undefined,
+          (error: Error) => error,
+        );
+        const locked = async () =>
+          !!(
+            await db.query(
+              "SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND objid = $1 AND granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
+              [first],
+            )
+          ).rowCount;
+        // Load can hold the run up for many seconds, so only a hang ends the
+        // wait for it to take the first lock.
+        const deadline = performance.now() + hang;
+        while (!(await locked())) {
+          assert.ok(
+            performance.now() < deadline,
+            "The migration run never took the first lock.",
+          );
+          await setTimeout(5);
+        }
+        // Returns once PostgreSQL ends the run's attempt, which frees the lock.
+        await holder.query("SELECT pg_advisory_xact_lock($1)", [first]);
+        await holder.query("COMMIT");
+        assert.equal(await run, undefined);
+      });
+      assert.deepEqual(printed.match(/retry \d of \d/g), ["retry 1 of 3"]);
+      assert.deepEqual(
+        (await db.query("SELECT * FROM migration_deadlock_probe")).rows,
+        [{ applied: 1 }],
+      );
+      assert.deepEqual(
+        (
+          await db.query(
+            "SELECT name FROM screenr_migration WHERE name = ANY($1) ORDER BY name",
+            [[created, deadlocked]],
+          )
+        ).rows,
+        [{ name: created }, { name: deadlocked }],
+      );
+    } finally {
+      // Ends the holder's transaction if the test failed before it committed.
+      await holder.query("ROLLBACK");
+      holder.release();
+      await db.query("DELETE FROM screenr_migration WHERE name = ANY($1)", [
+        [created, deadlocked],
+      ]);
+      await db.query("DROP TABLE IF EXISTS migration_deadlock_probe");
+      if (directory) await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
+
+test("a migration run that deadlocks on every attempt stops with a clear error", async (t) => {
+  const name = `${number(1)}-deadlocks.sql`;
+  // Counts attempts, since a rollback never takes back nextval.
+  await db.query("CREATE SEQUENCE migration_deadlock_attempts");
+  const directory = await migrations({
+    // Raises, on every attempt, the error PostgreSQL ends a deadlocked
+    // transaction with.
+    [name]:
+      "SELECT nextval('migration_deadlock_attempts'); DO $$ BEGIN RAISE EXCEPTION 'deadlock detected' USING ERRCODE = 'deadlock_detected'; END $$;",
+  });
+  try {
+    let message = "";
+    const printed = await printedDuring(t, async () => {
+      message = await rejection(directory);
+    });
+    assert.match(message, /deadlocked with another transaction on all 4/);
+    assert.match(message, /No SQL migration was applied/);
+    assert.deepEqual(printed.match(/retry \d of \d/g), [
+      "retry 1 of 3",
+      "retry 2 of 3",
+      "retry 3 of 3",
+    ]);
+    assert.deepEqual(
+      (await db.query("SELECT last_value FROM migration_deadlock_attempts"))
+        .rows,
+      [{ last_value: 4 }],
+    );
+    assert.equal(
+      (await db.query("SELECT 1 FROM screenr_migration WHERE name=$1", [name]))
+        .rowCount,
+      0,
+    );
+  } finally {
+    await db.query("DELETE FROM screenr_migration WHERE name=$1", [name]);
+    await db.query("DROP SEQUENCE IF EXISTS migration_deadlock_attempts");
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("a migration run whose connection breaks fails with that error and releases its client", async () => {
   const name = `${number(1)}-broken.sql`;
   const directory = await migrations({
