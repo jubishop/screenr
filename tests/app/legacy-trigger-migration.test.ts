@@ -17,13 +17,14 @@ const legacyFunctions = `SELECT proname FROM pg_proc
     'screenr_end_not_interested')`;
 
 // Migrations 017, 023, 026, and 055 dropped the compatibility triggers whose
-// functions legacyFunctions names. Migration 029 queues a push for each new notification, 040, 042, 043, 045,
-// 046, 047, and 049 advance the screen change mark on writes to the tables
-// that feeds and profiles read, 043 refuses a suspended member's new
-// sessions, 045 ends a friendship's activity notification settings with it,
-// 049 drops the mentions of a body that changes, 053 skips a mention row the
-// previous release's erasure writes back without a target, and 054 erases
-// the last-finished date of a progress entry the previous release withdraws.
+// functions legacyFunctions names. Migration 029 queues a push for each new
+// notification, 040, 042, 043, 045, 046, 047, and 049 advance the screen
+// change mark on writes to the tables that feeds and profiles read, 043
+// refuses a suspended member's new sessions, 045 ends a friendship's activity
+// notification settings with it, 049 drops the mentions of a body that
+// changes, 053 skips a mention row the previous release's erasure writes back
+// without a target, and 054 erases the last-finished date of a progress entry
+// the previous release withdraws.
 const change = (table: string) => ({ table, name: `${table}_screen_change` });
 const mentions = (table: string) => ({
   table,
