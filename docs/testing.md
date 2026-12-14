@@ -93,13 +93,18 @@ takes before creating the database and keeps through the build.
 
 A checkout's own database that applied a migration whose file is no longer in
 the checkout's `db/`, such as one renumbered after another branch landed its
-number first, would run that file again under its new name. Preparing it
+number first, would run that file again under its new name. One that applied
+a migration whose file has since changed, as while iterating on an unmerged
+migration, fails the migration command's checksum check. Preparing either
 drops that database as it drops a removed checkout's and creates an empty one,
 which the run migrates from the start
-([#724](https://github.com/jubishop/screenr/issues/724)). A database that a
-process is connected to stays, and the migration command then refuses its
-pending files, naming them and each applied file that has none. A database
-that `TEST_DATABASE_URL` names is never replaced.
+([#724](https://github.com/jubishop/screenr/issues/724),
+[#804](https://github.com/jubishop/screenr/issues/804)). A file applied
+before checksums existed has no recorded checksum, so changing it keeps the
+database. A database that a process is connected to stays, and the migration
+command then refuses its changed applied files, or its pending files while an
+applied one has no file, as [its checks](data-and-access.md#schema-migrations)
+list. A database that `TEST_DATABASE_URL` names is never replaced.
 
 Preparations take turns under a lock on the server, so none removes a
 database another checkout is still creating. In its turn a preparation only

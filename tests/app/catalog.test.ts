@@ -7,6 +7,7 @@ import {
   cookieFor,
   captureFailures,
   assertNotLogged,
+  databaseTime,
   useDatabase,
 } from "./social-fixture";
 import { hang } from "./process-waits";
@@ -568,14 +569,19 @@ test("movie details without usable release dates are stored and log one failure 
       external_ids: externalIds,
     };
     await db.query("UPDATE title SET retry_after=now()-interval '1 second'");
+    const requested = await databaseTime();
     requestIds.push(await page());
     // The details are stored, but the last dates stay, fetched_at doesn't
-    // move, and the refresh waits five minutes.
+    // move, and the refresh waits five minutes after the store, which came
+    // between `requested` and this read.
     assert.deepEqual(
       (
         await db.query(
           `SELECT name, release, fetched_at<now()-interval '1 day' AS stale,
-            retry_after>now() AS waiting FROM title WHERE id='movie:42'`,
+            retry_after BETWEEN $1::timestamptz+interval '5 minutes'
+              AND now()+interval '5 minutes' AS waiting
+          FROM title WHERE id='movie:42'`,
+          [requested],
         )
       ).rows,
       [{ name, release: dates, stale: true, waiting: true }],

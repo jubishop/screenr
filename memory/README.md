@@ -104,9 +104,9 @@ to ordinary memory pages. Create these records only when a review needs them.
 - [Process test waits](process-test-waits.md): wait for a started process's
   ready line or exit, for a page's poll in browser expects, and for the
   database and a test's own work, and set Swift tests' time limits, with a
-  bound only a hang reaches, and check production deadlines and fresh
-  timestamps without timing them, since test-database drops, checkpoints, and
-  load from parallel checks stalled them for many seconds.
+  bound only a hang reaches, and check production deadlines, delays, and
+  fresh timestamps without timing them, since test-database drops,
+  checkpoints, and load from parallel checks stalled them for many seconds.
 - [Parallel agent gotchas](parallel-agent-gotchas.md): cap concurrent iOS
   checks, keep hooks current in the primary checkout, avoid broad process
   kills, and register new extension App IDs through the Xcode account.

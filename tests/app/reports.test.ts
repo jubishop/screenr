@@ -8,6 +8,7 @@ import {
   assertRouteError,
   captureFailures,
   cookieFor,
+  databaseTime,
   failureEvents,
   friend,
   person,
@@ -514,10 +515,15 @@ test("Pushover failures retry until a rejection, and partial settings log", asyn
     Response.json({ status: 0 }, { status: statuses.shift() }),
   );
   const pushover = { token: "test-token", user: "test-user" };
+  const before = await databaseTime();
   assert.equal(await deliverPushover(pushover), true);
+  // The retry waits 2 seconds after the failure, which came between `before`
+  // and this read.
   const [job] = (
     await db.query(
-      "SELECT attempts,last_error,available_at>now() AS delayed FROM pushover_job",
+      `SELECT attempts,last_error,available_at BETWEEN $1::timestamptz+interval '2 seconds'
+        AND now()+interval '2 seconds' AS delayed FROM pushover_job`,
+      [before],
     )
   ).rows;
   assert.deepEqual(job, {
@@ -525,6 +531,11 @@ test("Pushover failures retry until a rejection, and partial settings log", asyn
     last_error: "Pushover HTTP 503",
     delayed: true,
   });
+  // Lengthening the wait keeps this pass inside it however long load holds
+  // the test.
+  await db.query(
+    "UPDATE pushover_job SET available_at=available_at+interval '1 hour'",
+  );
   assert.equal(await deliverPushover(pushover), false);
   await db.query("UPDATE pushover_job SET available_at=now()");
   assert.equal(await deliverPushover(pushover), true);

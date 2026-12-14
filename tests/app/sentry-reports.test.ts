@@ -169,10 +169,12 @@ function crashingWorker(crash: string, env: Record<string, string>) {
 test("with a Sentry DSN, a request failure is also sent as an envelope with the logged fields and frames but no message, and the response does not wait for it", async () => {
   const sentry = await fakeSentry();
   const printed = captureFailures();
+  const started = Date.now();
   const { response, privateValues } = await postRejectedComment();
   // The endpoint has not replied yet.
   assert.equal(response.status, 500);
   const report = await sentry.next();
+  const received = Date.now();
   report.reply(200);
   await sentry.close();
   assert.equal(report.path, "/api/42/envelope/");
@@ -185,7 +187,8 @@ test("with a Sentry DSN, a request failure is also sent as an envelope with the 
   const { event_id, timestamp, environment, exception, ...event } = envelope(
     report.body,
   );
-  assert.ok(Math.abs(timestamp - Date.now() / 1000) < 60);
+  // The failure's time, in seconds, between the request and the envelope.
+  assert.ok(timestamp >= started / 1000 && timestamp <= received / 1000);
   assert.equal(typeof environment, "string");
   // Nothing else is sent: the logged fields, apart from the stack, are the
   // failure context, and no message or log entry is present.
