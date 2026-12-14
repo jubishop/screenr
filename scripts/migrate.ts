@@ -96,8 +96,9 @@ export async function migrateFrom(
       );
     // A migration renumbered after this database applied it, as when another
     // branch lands its number first, would run again under its new name
-    // (#724). A rollback still migrates: an older release's files are all
-    // applied, or sort before the latest and fail the check above.
+    // (#724). This refuses no rollback: an older release's files are all
+    // applied, and one that wasn't would sort before the latest, which the
+    // check above already refuses.
     const removed = [...applied.keys()]
       .filter((name) => !files.includes(name))
       .sort();
