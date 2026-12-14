@@ -8,6 +8,7 @@ import {
   person,
   friend,
   captureFailures,
+  databaseTime,
   failureEvents,
 } from "./social-fixture";
 import { failureRecord } from "../../scripts/failure-lines";
@@ -166,12 +167,21 @@ const expireLookup = (id: string) =>
     "UPDATE title SET rotten_tomatoes_refresh_after=now()-interval '1 second' WHERE id=$1",
     [id],
   );
-async function stored(id: string) {
+// The stored lookup and the minutes the next one waits: null before the
+// first lookup, and "1440" or "5" when the last one, made between `since` and
+// this read, set a wait of a day or five minutes. Any other wait reads as the
+// time left.
+async function stored(id: string, since?: Date) {
   const { rows } = await db.query(
-    `SELECT wikidata_id,rotten_tomatoes_id,
-      round(extract(epoch FROM rotten_tomatoes_refresh_after-now())/60) AS minutes
+    `SELECT wikidata_id,rotten_tomatoes_id,CASE
+        WHEN rotten_tomatoes_refresh_after IS NULL THEN NULL
+        WHEN rotten_tomatoes_refresh_after BETWEEN $2::timestamptz+interval '1 day'
+          AND now()+interval '1 day' THEN '1440'
+        WHEN rotten_tomatoes_refresh_after BETWEEN $2::timestamptz+interval '5 minutes'
+          AND now()+interval '5 minutes' THEN '5'
+        ELSE 'left '||(rotten_tomatoes_refresh_after-now()) END AS minutes
     FROM title WHERE id=$1`,
-    [id],
+    [id, since],
   );
   return rows[0];
 }
@@ -182,6 +192,7 @@ test("a movie and a show link to the Rotten Tomatoes page their Wikidata item re
     Q801: { body: statements(statement("m/fight_club")) },
     Q802: { body: statements(statement("tv/severance")) },
   };
+  const looked = await databaseTime();
   const page = await titlePage("movie:801");
   assert.equal(page.rotten_tomatoes_id, "m/fight_club");
   // The title carries none of the stored lookup's columns.
@@ -211,7 +222,7 @@ test("a movie and a show link to the Rotten Tomatoes page their Wikidata item re
       agent: "Screenr (https://github.com/jubishop/screenr)",
     },
   ]);
-  assert.deepEqual(await stored("movie:801"), {
+  assert.deepEqual(await stored("movie:801", looked), {
     wikidata_id: "Q801",
     rotten_tomatoes_id: "m/fight_club",
     minutes: "1440",
@@ -297,10 +308,11 @@ test("an item without a valid Rotten Tomatoes ID for the kind shows no link", as
         : show(Number(tmdbId), item);
     items[item] = answer;
     const label = `${id}: ${JSON.stringify(answer)}`;
+    const looked = await databaseTime();
     assert.equal(await link(id), null, label);
     // A successful lookup without an ID waits a day like any other.
     assert.deepEqual(
-      await stored(id),
+      await stored(id, looked),
       { wikidata_id: item, rotten_tomatoes_id: null, minutes: "1440" },
       label,
     );
@@ -384,11 +396,12 @@ test("a failed, invalid, or unanswered lookup keeps the stored ID, waits five mi
     await expireLookup("movie:881");
     items.Q881 = answer;
     const label = JSON.stringify(answer);
+    const looked = await databaseTime();
     const page = await titlePage("movie:881");
     assert.equal(page.rotten_tomatoes_id, "m/kept", label);
     assert.equal(page.title.name, "Movie 881", label);
     assert.deepEqual(
-      await stored("movie:881"),
+      await stored("movie:881", looked),
       { wikidata_id: "Q881", rotten_tomatoes_id: "m/kept", minutes: "5" },
       label,
     );
@@ -399,8 +412,9 @@ test("a failed, invalid, or unanswered lookup keeps the stored ID, waits five mi
   }
   // A title never resolved shows no link while Wikidata fails.
   items.Q882 = { status: 500 };
+  const looked = await databaseTime();
   assert.equal(await link("movie:882"), null);
-  assert.equal((await stored("movie:882")).minutes, "5");
+  assert.equal((await stored("movie:882", looked)).minutes, "5");
 
   // One line for each failed request, with Wikidata's status or the error,
   // and none of the answer's values.
@@ -465,8 +479,9 @@ test("a refresh that brings a new Wikidata item looks the ID up again, one witho
   // The new item is looked up in the read that brings it.
   await expireDetails("tv:901");
   catalog["/tv/901"] = show(901, "Q902");
+  const looked = await databaseTime();
   assert.equal(await link("tv:901"), "tv/new_page");
-  assert.deepEqual(await stored("tv:901"), {
+  assert.deepEqual(await stored("tv:901", looked), {
     wikidata_id: "Q902",
     rotten_tomatoes_id: "tv/new_page",
     minutes: "1440",
@@ -573,6 +588,7 @@ test("title lists and search store the Wikidata item without asking Wikidata, an
 test("a test catalog without the Wikidata test server never reaches Wikidata", async (t) => {
   const printed = captureFailures(t);
   catalog = { "/movie/921": movie(921, "Q921") };
+  const looked = await databaseTime();
   const testURL = process.env.SCREENR_TEST_WIKIDATA_URL;
   delete process.env.SCREENR_TEST_WIKIDATA_URL;
   try {
@@ -581,5 +597,5 @@ test("a test catalog without the Wikidata test server never reaches Wikidata", a
     process.env.SCREENR_TEST_WIKIDATA_URL = testURL;
   }
   assert.deepEqual(failureEvents(printed), ["wikidata request failed"]);
-  assert.equal((await stored("movie:921")).minutes, "5");
+  assert.equal((await stored("movie:921", looked)).minutes, "5");
 });

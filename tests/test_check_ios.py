@@ -151,6 +151,10 @@ bundle.mkdir(parents=True)
     {'errorCount': 0, 'warningCount': 0, 'analyzerWarningCount': 0})))
 (bundle / 'summary.json').write_text(os.environ.get('FAKE_TEST_SUMMARY_' + step, os.environ.get(
     'FAKE_TEST_SUMMARY', json.dumps({'result': 'Passed', 'passedTests': 6, 'failedTests': 0, 'skippedTests': 0}))))
+# The crash logs XCTest attached to the run's tests, as [test, app, process ID] lists, and the diagnostics, as
+# files' paths and text.
+(bundle / 'crashes.json').write_text(os.environ.get('FAKE_CRASHES_' + step, '[]'))
+(bundle / 'diagnostics.json').write_text(os.environ.get('FAKE_DIAGNOSTICS_' + step, '{}'))
 if step == 'TEST' and os.environ.get('FAKE_PUSH'):
     # Ask for a push as a UI test does, wait until the check delivers it or
     # gives up, and fail with the check's reason, as PushRelay.swift does.
@@ -230,6 +234,25 @@ elif arguments[:3] == ['xcresulttool', 'get', 'build-results']:
 elif arguments[:4] == ['xcresulttool', 'get', 'test-results', 'summary']:
     hang('SUMMARY')
     print((Path(arguments[-1]) / 'summary.json').read_text())
+elif arguments[:2] == ['xcresulttool', 'export'] and arguments[2] in ('attachments', 'diagnostics'):
+    record('xcrun', *arguments)
+    bundle = Path(arguments[arguments.index('--path') + 1])
+    output = Path(arguments[arguments.index('--output-path') + 1])
+    output.mkdir(parents=True)
+    if arguments[2] == 'attachments':
+        # Each crash log, a JSON header line and then the JSON report, with a manifest that names it under its
+        # test, as xcresulttool exports them with --filter '*.ips'.
+        manifest = []
+        for index, (test, app, pid) in enumerate(json.loads((bundle / 'crashes.json').read_text())):
+            (output / f'{index}.ips').write_text(json.dumps({'bundleID': app, 'name': 'Screenr'}) + '\\n'
+                                                 + json.dumps({'pid': pid, 'procName': 'Screenr'}, indent=2))
+            manifest.append({'testIdentifier': test, 'attachments': [{'exportedFileName': f'{index}.ips'}]})
+        (output / 'manifest.json').write_text(json.dumps(manifest))
+    else:
+        for name, text in json.loads((bundle / 'diagnostics.json').read_text()).items():
+            (output / name).parent.mkdir(parents=True, exist_ok=True)
+            (output / name).write_text(text)
+    finish('EXPORT')
 else:
     sys.exit('unexpected xcrun ' + ' '.join(arguments))
 """
@@ -383,6 +406,39 @@ ASSERTION = {"testName": "testRendersEveryFindFixture()", "targetName": "Screenr
              "failureText": "XCTAssertTrue failed",
              "testIdentifierString": "FindTests/testRendersEveryFindFixture()",
              "testIdentifierURL": "test://com.apple.xcode/Screenr/ScreenrUITests/FindTests/testRendersEveryFindFixture"}
+# A UI test whose app crashed, as Screenr Dev did at launch on 2026-12-13 (#800), and what the result bundle kept:
+# the crash logs XCTest attached to the tests, as [test, app, process ID], and each clone's app output. One crash
+# ended in a Swift fatal error, after the app's own lines; one without, after more lines than a failure shows; and
+# one wrote nothing the bundle kept.
+DEV_APP = "com.artisanalsoftware.Screenr.dev"
+CRASHED = {"testName": "testStartsAConversation()", "targetName": "ScreenrUITests",
+           "failureText": f"{DEV_APP} crashed", "testIdentifierString": "FeedTests/testStartsAConversation()",
+           "testIdentifierURL": "test://com.apple.xcode/Screenr/ScreenrUITests/FeedTests/testStartsAConversation"}
+CRASHES = [["FeedTests/testStartsAConversation()", DEV_APP, 29251], ["ShellTests/testSwitchesTabs()", DEV_APP, 31000],
+           ["PushTests/testOpensAPush()", DEV_APP, 32000]]
+FATAL_ERROR = ("Screenr/ScreenrApp.swift:61: Fatal error: Screenr could not start its API client: Cannot create the "
+               "request log /tmp/requests.log: No such file or directory")
+
+
+def app_output(*processes):
+    """Return an app's output file as a result bundle's diagnostics keep it, from (process ID, lines) pairs."""
+    return "".join(f"Standard output and standard error from {DEV_APP} with process ID {pid} beginning at "
+                   f"2026-12-14 00:52:05 +0000\n\n" + "".join(line + "\n" for line in lines)
+                   for pid, lines in processes)
+
+
+CRASH_DIAGNOSTICS = {
+    f"0_Test_Diagnostics/ScreenrUITests-A/StandardOutputAndStandardError-{DEV_APP}.txt": app_output(
+        (29189, ["[app] Launched", "Fatal error: from the launch before"]),
+        (29251, ["[app] Launched", "[api] Request finished", FATAL_ERROR])),
+    f"0_Test_Diagnostics/ScreenrUITests-B/StandardOutputAndStandardError-{DEV_APP}.txt": app_output(
+        (31000, [f"[app] Line {number}" for number in range(7)])),
+    "0_Test_Diagnostics/ScreenrUITests-B/StandardOutputAndStandardError.txt": app_output((32000, ["runner"]))}
+CRASH_REPORTS = [
+    f"{DEV_APP} crashed in FeedTests/testStartsAConversation(), and its process 29251 last wrote:\n  {FATAL_ERROR}\n",
+    f"{DEV_APP} crashed in ShellTests/testSwitchesTabs(), and its process 31000 last wrote:\n  "
+    + "\n  ".join(f"[app] Line {number}" for number in range(2, 7)) + "\n",
+    f"{DEV_APP} crashed in PushTests/testOpensAPush(); the result bundle keeps no output from its process 32000.\n"]
 # The hosted tests and the UI tests, whose test host app and UI test runner a
 # clone failed to launch on 2026-12-10, so none of their tests ran. xcresulttool
 # summarizes each such bundle as one failed test without a URL, named for its
@@ -958,6 +1014,47 @@ class CheckIOSTests(CheckIOSFixture):
                 self.assertEqual(len(self.reruns()), 1)
                 self.assertNotIn("iOS checks passed", result.stdout)
                 self.assertEqual(self.steps()[-2:], ["simctl shutdown", "simctl delete"])
+
+    def exports(self):
+        """Return the result bundle exports the check asked for, each its kind and output folder."""
+        return [(event[3], Path(event[event.index("--output-path") + 1])) for event in self.recorded()
+                if event[1:3] == ["xcresulttool", "export"]]
+
+    def test_a_failed_test_run_shows_what_each_crashed_app_wrote_last(self):
+        crashes = {"FAKE_CRASHES_TEST": json.dumps(CRASHES), "FAKE_DIAGNOSTICS_TEST": json.dumps(CRASH_DIAGNOSTICS)}
+        rerun_crashes = {key.replace("_TEST", "_TEST_WITHOUT_BUILDING"): value for key, value in crashes.items()}
+        for label, extra in (
+                ("Simulator tests", {"FAKE_TEST_SUMMARY_TEST": failed_summary([CRASHED]), **crashes}),
+                ("Simulator test rerun", {"FAKE_TEST_SUMMARY_TEST": failed_summary(STOPPED_TESTS[:1]),
+                                          "FAKE_STATUS_TEST_WITHOUT_BUILDING": "65",
+                                          "FAKE_TEST_SUMMARY_TEST_WITHOUT_BUILDING": failed_summary([CRASHED]),
+                                          **rerun_crashes})):
+            with self.subTest(label=label):
+                self.events.unlink(missing_ok=True)
+                result = self.check(FAKE_STATUS_TEST="65", **extra)
+                self.assertNotEqual(result.returncode, 0)
+                for report in CRASH_REPORTS:
+                    self.assertIn(f"{label}: {report}", result.stderr)
+                self.assertIn(f"{label} failed with status 65", result.stderr)
+                # The exports, about 500 MB for a full run, are gone once the check has read them.
+                self.assertEqual([kind for kind, _ in self.exports()], ["attachments", "diagnostics"])
+                self.assertFalse(any(folder.parent.exists() for _, folder in self.exports()))
+                self.assertEqual(self.steps()[-2:], ["simctl shutdown", "simctl delete"])
+
+    def test_a_failed_test_run_without_a_crash_exports_no_diagnostics(self):
+        result = self.check(FAKE_TEST_SUMMARY_TEST=failed_summary([ASSERTION]), FAKE_STATUS_TEST="65")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("crashed in", result.stderr)
+        self.assertEqual([kind for kind, _ in self.exports()], ["attachments"])
+
+    def test_crashes_it_cannot_read_leave_the_failure_as_it_was(self):
+        result = self.check(FAKE_TEST_SUMMARY_TEST=failed_summary([CRASHED]), FAKE_STATUS_TEST="65",
+                            FAKE_CRASHES_TEST=json.dumps(CRASHES), FAKE_STATUS_EXPORT="1")
+        self.assertNotEqual(result.returncode, 0)
+        bundle = self.repo / "ios/build/check/Tests.xcresult"
+        self.assertIn(f"Simulator tests: the app crashes in {bundle} could not be read: ", result.stderr)
+        self.assertIn("Simulator tests failed with status 65", result.stderr)
+        self.assertEqual(self.steps()[-2:], ["simctl shutdown", "simctl delete"])
 
     def test_builds_against_other_package_sources_start_over(self):
         # A checkout's builds from before the shared cache used xcodebuild's
