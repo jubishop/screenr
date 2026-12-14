@@ -40,8 +40,9 @@ RUNTIMES = {"runtimes": [
 UNWANTED = {"SDKROOT", *subprocess.run(["git", "rev-parse", "--local-env-vars"], check=True,
                                        capture_output=True, text=True).stdout.split()}
 # Each simulated tool records its arguments and which of SDKROOT and the GIT_
-# variables it saw, then prints and exits as the test configures it.
-RECORD = """import json, os, sys
+# variables it saw, then prints and exits as the test configures it. It bounds
+# a wait as the tests do, with HANG_SECONDS.
+RECORD = f"HANG_SECONDS = {HANG_SECONDS}\n" + """import json, os, sys
 from pathlib import Path
 def record(*event):
     seen = sorted(name for name in os.environ if name == 'SDKROOT' or name.startswith('GIT_'))
@@ -77,6 +78,8 @@ def hold(step):
         import time
         release = Path(os.environ['FAKE_HOLD_' + step])
         release.with_name(release.name + '.started').write_text(str(os.getpid()))
+        # As long as a hung fake sleeps, past every wait on it, so only a stop
+        # ends it while its test runs.
         deadline = time.monotonic() + 600
         while not release.exists() and time.monotonic() < deadline:
             time.sleep(0.05)
@@ -176,7 +179,7 @@ if step == 'TEST' and os.environ.get('FAKE_PUSH'):
                 pass
     # Read the outcome and look for the request the moment the outcome
     # appears, polling often, as a waiting test may.
-    deadline = time.monotonic() + 20
+    deadline = time.monotonic() + HANG_SECONDS
     while not (seen := outcome()) and time.monotonic() < deadline:
         time.sleep(0.01)
     suffix, text = seen or (None, None)
@@ -344,17 +347,16 @@ if Path(sys.argv[0]).name == 'check-ios':
 # process, while the call's output is still read. However slowly a loaded Mac
 # starts the fakes, the step's line reaches its log before the limit stops it,
 # the hung tool writes its process ID before the limit stops it, and a step or
-# call that ends first is never stopped. The hold ends after
-# HOLD_CLOCK_SECONDS, so a fake that never starts is still stopped within the
-# test's own bound.
-HOLD_CLOCK = """import os, subprocess, sys, threading, time
+# call that ends first is never stopped. The hold ends after half of
+# HANG_SECONDS, so a fake that never starts is still stopped within the test's
+# own bound.
+HOLD_CLOCK = f"HANG_SECONDS = {HANG_SECONDS}\n" + """import os, subprocess, sys, threading, time
 from pathlib import Path
 if Path(sys.argv[0]).name == 'check-ios':
     started = Path(os.environ['HOLD_CLOCK_UNTIL'])
-    hold = float(os.environ['HOLD_CLOCK_SECONDS'])
     class HeldTimer(threading.Timer):
         def run(self):
-            end = time.monotonic() + hold
+            end = time.monotonic() + HANG_SECONDS / 2
             while not (started.exists() or self.finished.is_set()) and time.monotonic() < end:
                 self.finished.wait(0.05)
             super().run()
@@ -368,7 +370,7 @@ if Path(sys.argv[0]).name == 'check-ios':
     def held_communicate(self, input=None, timeout=None):
         # Read the output in short slices, which Popen allows, until the call
         # ends or its fake reports itself hung; only then start its timeout.
-        end = time.monotonic() + hold
+        end = time.monotonic() + HANG_SECONDS / 2
         while timeout is not None and not hung(self) and time.monotonic() < end:
             try:
                 return communicate(self, input, 0.05)
@@ -558,8 +560,7 @@ class CheckIOSFixture(unittest.TestCase):
 
     def holding_the_clock(self, pids):
         """Return the environment that starts the check's time limits once the hung fake writes pids."""
-        return self.customizing(HOLD_CLOCK) | {"HOLD_CLOCK_UNTIL": str(pids),
-                                               "HOLD_CLOCK_SECONDS": str(HANG_SECONDS / 2)}
+        return self.customizing(HOLD_CLOCK) | {"HOLD_CLOCK_UNTIL": str(pids)}
 
     def recorded(self):
         events = [json.loads(line) for line in self.events.read_text().splitlines()] if self.events.exists() else []
@@ -591,14 +592,14 @@ class CheckIOSFixture(unittest.TestCase):
             with contextlib.suppress(ValueError, ProcessLookupError, PermissionError):
                 os.kill(int(pid), signal.SIGKILL)
 
-    def assert_stopped(self, pids, seconds=5):
-        """Require that a hung fake tool and any child it started have exited, or do within seconds."""
+    def assert_stopped(self, pids):
+        """Require that a hung fake tool and any child it started have exited, or do within HANG_SECONDS."""
         for pid in pids.read_text().split():
-            self.assert_exited(pid, seconds)
+            self.assert_exited(pid)
 
-    def assert_exited(self, pid, seconds=5):
-        """Require that this process has exited, or does within seconds."""
-        deadline = time.monotonic() + seconds
+    def assert_exited(self, pid):
+        """Require that this process has exited, or does within HANG_SECONDS."""
+        deadline = time.monotonic() + HANG_SECONDS
         while True:
             state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True)
             if state.returncode or state.stdout.strip().startswith("Z"):
@@ -620,12 +621,23 @@ class CheckIOSFixture(unittest.TestCase):
         self.addCleanup(stop)
         return process
 
-    def wait_for(self, path, what, seconds=30):
-        """Wait until a fake step writes this file, failing after seconds."""
-        deadline = time.monotonic() + seconds
-        while not (path.exists() and path.read_text()):
-            self.assertLess(time.monotonic(), deadline, f"{what} never started")
+    def wait_until(self, ready, failure, process):
+        """Wait until ready() is true, failing at once if process, the check it waits on, exits first.
+
+        Only a hang reaches the bound, HANG_SECONDS: a loaded Mac can start each fake step seconds late.
+        """
+        deadline = time.monotonic() + HANG_SECONDS
+        while not ready():
+            # What the check does before it exits, it has done by the time it exits, so look once more.
+            if process.poll() is not None and not ready():
+                _, error = process.communicate(timeout=HANG_SECONDS)
+                self.fail(f"{failure}: the check exited with status {process.returncode} first:\n{error}")
+            self.assertLess(time.monotonic(), deadline, failure)
             time.sleep(0.05)
+
+    def wait_for(self, path, what, process):
+        """Wait until a fake step that process, a check, runs writes this file."""
+        self.wait_until(lambda: path.exists() and path.read_text(), f"{what} never started", process)
 
     def committed_checkout(self):
         """Commit the checkout, with an app and the formatter, to a Git repository."""
@@ -712,11 +724,9 @@ class CheckIOSTests(CheckIOSFixture):
 
     def test_a_push_simctl_never_sends_fails_its_test_with_the_reason_and_the_check_still_ends(self):
         pid = self.events.parent / "push.pid"
-        started = time.monotonic()
         result = self.check(FAKE_PUSH=json.dumps({"aps": {"badge": 3}}), FAKE_HANG_PUSH=str(pid),
                             FAKE_DELAY_PUSH=SLOW_START, SCREENR_CHECK_IOS_PUSH_TIMEOUT="0.5",
                             **self.pausing_the_relay() | self.holding_the_clock(pid))
-        self.assertLess(time.monotonic() - started, 30)
         self.assertNotEqual(result.returncode, 0)
         # The test that asked for the push failed with the check's reason for
         # it, which was whole, and the request was gone, the moment .failed
@@ -762,7 +772,7 @@ class CheckIOSTests(CheckIOSFixture):
                 self.events.unlink(missing_ok=True)
                 pids = self.events.parent / f"{args[-1]}.pids"
                 check = self.start(*args, FAKE_HANG_TEST=str(pids))
-                self.wait_for(pids, "the test run")
+                self.wait_for(pids, "the test run", check)
                 # Its test run holds one slot per worker and leaves the rest to other checks.
                 held = [number for number in range(1, 4) if not self.slot_is_free(number)]
                 self.assertEqual(len(held), 2 if args[1] == "2" else 1)
@@ -1086,10 +1096,8 @@ class CheckIOSTests(CheckIOSFixture):
         check = self.start(FAKE_HANG_TEST=str(pids))
         log = self.repo / "ios/build/check/simulator-tests.log"
         # The hung test run printed its first line before it reported its process IDs.
-        deadline = time.monotonic() + 30
-        while not (log.exists() and "TEST started" in log.read_text()):
-            self.assertLess(time.monotonic(), deadline, "the running step's log never showed its line")
-            time.sleep(0.05)
+        self.wait_until(lambda: log.exists() and "TEST started" in log.read_text(),
+                        "the running step's log never showed its line", check)
         self.assertIsNone(check.poll())
         check.send_signal(signal.SIGTERM)
         check.communicate(timeout=HANG_SECONDS)
@@ -1097,10 +1105,7 @@ class CheckIOSTests(CheckIOSFixture):
     def test_holds_the_shared_package_cache_in_use_until_it_exits(self):
         pids = self.events.parent / "hung.pids"
         check = self.start(FAKE_HANG_TEST=str(pids))
-        deadline = time.monotonic() + 30
-        while not (pids.exists() and pids.read_text()):
-            self.assertLess(time.monotonic(), deadline, "the test run never started")
-            time.sleep(0.05)
+        self.wait_for(pids, "the test run", check)
 
         def deletable():
             with (self.cache / "users.lock").open("w") as users:
@@ -1144,11 +1149,9 @@ class CheckIOSTests(CheckIOSFixture):
 
     def test_a_hung_test_run_is_stopped_with_its_processes_and_its_simulator_deleted(self):
         pids = self.events.parent / "hung.pids"
-        started = time.monotonic()
         result = self.check("--test-timeout", "0.01", FAKE_HANG_TEST=str(pids), FAKE_DELAY_TEST=SLOW_START,
                             **self.holding_the_clock(pids))
         self.assertNotEqual(result.returncode, 0)
-        self.assertLess(time.monotonic() - started, 40)
         self.assertIn("TEST started", result.stderr)
         self.assertIn("Simulator tests: stopped after 0.01 minutes without finishing", result.stderr)
         self.assert_stopped(pids)
@@ -1192,13 +1195,11 @@ class CheckIOSTests(CheckIOSFixture):
             with self.subTest(step=label):
                 self.events.unlink(missing_ok=True)
                 pids = self.events.parent / f"{step}.pids"
-                started = time.monotonic()
                 try:
                     # Each step under the limit starts slower than the limit allows.
                     result = self.check(SCREENR_CHECK_IOS_BUILD_TIMEOUT="0.01", FAKE_DELAY_SWIFT=SLOW_START,
                                         FAKE_DELAY_BUILD=SLOW_START, **{"FAKE_HANG_" + step: str(pids)},
                                         **extra, **self.holding_the_clock(pids))
-                    self.assertLess(time.monotonic() - started, 40)
                     self.assertNotEqual(result.returncode, 0)
                     # The failure shows the end of the step's log.
                     self.assertIn(f"{step} started", result.stderr)
@@ -1225,10 +1226,8 @@ class CheckIOSTests(CheckIOSFixture):
             with self.subTest(step=step):
                 self.events.unlink(missing_ok=True)
                 pid = self.events.parent / f"{step}.pid"
-                started = time.monotonic()
                 result = self.check(SCREENR_CHECK_IOS_TOOL_TIMEOUT="0.5", **{"FAKE_HANG_" + step: str(pid)},
                                     **{"FAKE_DELAY_" + step: SLOW_START}, **self.holding_the_clock(pid))
-                self.assertLess(time.monotonic() - started, 30)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertRegex(result.stderr, command + " did not finish within 0.5 seconds, so bin/check-ios "
                                                           r"stopped it\.")
@@ -1253,9 +1252,7 @@ class CheckIOSTests(CheckIOSFixture):
             with self.subTest(case=case):
                 self.events.unlink(missing_ok=True)
                 pid.unlink(missing_ok=True)
-                started = time.monotonic()
                 result = self.check(SCREENR_CHECK_IOS_TOOL_TIMEOUT="0.5", **extra, **self.holding_the_clock(pid))
-                self.assertLess(time.monotonic() - started, 30)
                 self.assertEqual(result.returncode == 0, passes, result.stderr)
                 self.assertEqual("iOS checks passed with no warnings" in result.stdout, passes)
                 for report in reports:
@@ -1319,11 +1316,9 @@ class CheckIOSTests(CheckIOSFixture):
         pid = self.events.parent / "delete.pid"
         devices = {"devices": {"com.apple.CoreSimulator.SimRuntime.iOS-27-0": [
             {"name": f"screenr-check-checkout-{self.ended_process()}", "udid": "LEFT-BEHIND", "state": "Booted"}]}}
-        started = time.monotonic()
         result = self.check(FAKE_DEVICES=json.dumps(devices), FAKE_HANG_DELETE=str(pid),
                             FAKE_DELAY_DELETE=SLOW_START, SCREENR_CHECK_IOS_TOOL_TIMEOUT="0.5",
                             **self.holding_the_clock(pid))
-        self.assertLess(time.monotonic() - started, 30)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("xcrun simctl delete LEFT-BEHIND did not finish within 0.5 seconds, so bin/check-ios "
                       "stopped it.", result.stderr)
@@ -1345,10 +1340,7 @@ class CheckIOSTests(CheckIOSFixture):
                                            env=self.env | {"FAKE_HANG_TEST": str(pids)}, text=True,
                                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                            preexec_fn=default_interrupt)
-                deadline = time.monotonic() + 30
-                while not (pids.exists() and pids.read_text()):
-                    self.assertLess(time.monotonic(), deadline, "the test run never started")
-                    time.sleep(0.05)
+                self.wait_for(pids, "the test run", process)
                 process.send_signal(stop)
                 _, error = process.communicate(timeout=HANG_SECONDS)
                 self.assertNotEqual(process.returncode, 0)
@@ -1363,10 +1355,7 @@ class CheckIOSTests(CheckIOSFixture):
         with self.holding_slots(1, 3):
             first = self.start(FAKE_HANG_TEST=str(pids))
             self.assertEqual(first.stdout.readline(), "Took iOS check slot 2 of 3.\n")
-            deadline = time.monotonic() + 30
-            while not (pids.exists() and pids.read_text()):
-                self.assertLess(time.monotonic(), deadline, "the first check's test run never started")
-                time.sleep(0.05)
+            self.wait_for(pids, "the first check's test run", first)
             # A check in another checkout, since one in this checkout would wait for the first.
             second = self.start(checkout=self.new_checkout(self.repo.parent / "other"),
                                 CHECK_EVENTS=str(self.events.parent / "second.jsonl"))
@@ -1394,7 +1383,7 @@ class CheckIOSTests(CheckIOSFixture):
         with self.holding_slots(1):
             first = self.start("--workers", "1", FAKE_HANG_TEST=str(pids))
             self.assertEqual(first.stdout.readline(), "Took iOS check slot 2 of 3.\n")
-            self.wait_for(pids, "the first check's test run")
+            self.wait_for(pids, "the first check's test run", first)
             second = self.start(CHECK_EVENTS=str(second_events))
             self.assertEqual(second.stdout.readline(), WAITING_FOR_CHECKOUT)
             # A check in another worktree of the clone doesn't wait, and takes
@@ -1424,7 +1413,7 @@ class CheckIOSTests(CheckIOSFixture):
         release = self.events.parent / "release-tests"
         second_events = self.events.parent / "second.jsonl"
         first = self.start(FAKE_HOLD_TEST=str(release))
-        self.wait_for(release.with_name("release-tests.started"), "the first check's test run")
+        self.wait_for(release.with_name("release-tests.started"), "the first check's test run", first)
         second = self.start("--reuse", CHECK_EVENTS=str(second_events))
         self.assertEqual(second.stdout.readline(), WAITING_FOR_CHECKOUT)
         release.write_text("done")
@@ -1532,10 +1521,7 @@ class CheckIOSTests(CheckIOSFixture):
         pids = self.events.parent / "hung.pids"
         self.addCleanup(self.reap_pids, pids)
         check = self.start(FAKE_HANG_TEST=str(pids))
-        deadline = time.monotonic() + 30
-        while not (pids.exists() and pids.read_text()):
-            self.assertLess(time.monotonic(), deadline, "the test run never started")
-            time.sleep(0.05)
+        self.wait_for(pids, "the test run", check)
         slot = self.build_slots / "slot-1.lock"
         # While its Simulator tests run, it holds the slot, and the holder that
         # the slot's record names is one of its own processes.
@@ -1553,7 +1539,7 @@ class CheckIOSTests(CheckIOSFixture):
     def assert_step_ended(self, pids):
         """Require that the hung test run's processes and every process that names the checkout, such as the step's
         supervisor, end, though no check waits for them, and that none holds the build slot."""
-        self.assert_stopped(pids, HANG_SECONDS)
+        self.assert_stopped(pids)
         deadline = time.monotonic() + HANG_SECONDS
         while running := self.processes_naming(self.repo):
             self.assertLess(time.monotonic(), deadline, f"these processes still run: {running}")
@@ -1574,7 +1560,7 @@ class CheckIOSTests(CheckIOSFixture):
         self.addCleanup(self.reap_pids, pids)
         clock = self.holding_the_clock(pids) if clock_held else {}
         check = self.start(*args, FAKE_HANG_TEST=str(pids), **extra, **clock)
-        self.wait_for(pids, "the test run")
+        self.wait_for(pids, "the test run", check)
         return check, pids
 
     def test_control_c_on_its_caller_stops_its_step_though_the_caller_kills_it(self):
@@ -1594,7 +1580,7 @@ class CheckIOSTests(CheckIOSFixture):
                 os.killpg(caller.pid, signal.SIGTERM)
                 caller.communicate(timeout=HANG_SECONDS)
         self.addCleanup(stop)
-        self.wait_for(pids, "the test run")
+        self.wait_for(pids, "the test run", caller)
         os.killpg(caller.pid, signal.SIGINT)
         _, error = caller.communicate(timeout=HANG_SECONDS)
         self.assertIn("KeyboardInterrupt", error)
@@ -1604,7 +1590,7 @@ class CheckIOSTests(CheckIOSFixture):
         check, pids = self.hung_check()
         check.send_signal(signal.SIGINT)
         # The stop has reached the test run, which ignores SIGTERM, so the stop waits out its grace period.
-        self.wait_for(pids.with_name(pids.name + ".terminated"), "the stop", HANG_SECONDS)
+        self.wait_for(pids.with_name(pids.name + ".terminated"), "the stop", check)
         check.send_signal(signal.SIGTERM)
         _, error = check.communicate(timeout=HANG_SECONDS)
         self.assertIn("bin/check-ios stopped", error)
@@ -1614,8 +1600,8 @@ class CheckIOSTests(CheckIOSFixture):
         # The test run ends on the limit's SIGTERM, which closes its output, while the stop waits out its grace
         # period for the helper that ignores SIGTERM, so the check has nothing left to read but that stop.
         check, pids = self.hung_check("--test-timeout", "0.01", clock_held=True, FAKE_EXIT_ON_TERM_TEST="1")
-        self.wait_for(pids.with_name(pids.name + ".terminated"), "the time limit's stop", HANG_SECONDS)
-        self.assert_exited(pids.read_text().split()[0], HANG_SECONDS)
+        self.wait_for(pids.with_name(pids.name + ".terminated"), "the time limit's stop", check)
+        self.assert_exited(pids.read_text().split()[0])
         check.send_signal(signal.SIGTERM)
         check.communicate(timeout=HANG_SECONDS)
         self.assertNotEqual(check.returncode, 0)

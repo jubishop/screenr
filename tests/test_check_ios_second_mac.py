@@ -22,7 +22,7 @@ from test_check_ios import RUNTIMES, SOURCE, CheckIOSFixture
 
 # How the lane's command starts: home-infra's lane lock helper, in the host's home.
 LANE_COMMAND = '/usr/bin/python3 "$HOME"/'
-SSH = f"LANE_COMMAND = {LANE_COMMAND!r}\n" + r'''
+SSH = f"LANE_COMMAND = {LANE_COMMAND!r}\nHANG_SECONDS = {HANG_SECONDS}\n" + r'''
 import json, os, subprocess, sys, threading, time
 args = sys.argv[1:]
 with open(os.environ['SSH_EVENTS'], 'a') as stream:
@@ -66,9 +66,9 @@ if lost:
         if lost.encode() in line:
             break
     # It fails only once the file FAKE_SSH_LOST_AFTER_FILE names exists, as a held step there writes once it runs,
-    # so the host has a running step to stop however slowly a loaded Mac starts it.
-    started, deadline = os.environ.get('FAKE_SSH_LOST_AFTER_FILE'), time.monotonic() + 60
-    while started and not os.path.exists(started) and time.monotonic() < deadline:
+    # so the host has a running step to stop however slowly a loaded Mac starts it, or once the session ends first.
+    started, deadline = os.environ.get('FAKE_SSH_LOST_AFTER_FILE'), time.monotonic() + HANG_SECONDS
+    while started and not os.path.exists(started) and session.poll() is None and time.monotonic() < deadline:
         time.sleep(0.05)
     print(f'Connection to {host} closed by remote host.', file=sys.stderr, flush=True)
     sys.exit(255)
@@ -479,7 +479,7 @@ class SecondMacTests(CheckIOSFixture):
     def test_stopping_the_check_stops_its_run_on_the_second_mac_and_frees_the_lane(self):
         release = self.events.parent / "release-remote-tests"
         check = self.start(REMOTE_FAKE_HOLD_TEST=str(release))
-        self.wait_for(release.with_name(release.name + ".started"), "the second Mac's test run")
+        self.wait_for(release.with_name(release.name + ".started"), "the second Mac's test run", check)
         check.send_signal(signal.SIGTERM)
         _, error = check.communicate(timeout=HANG_SECONDS)
         self.assertEqual(check.returncode, 130, error)
@@ -491,7 +491,7 @@ class SecondMacTests(CheckIOSFixture):
     def test_the_evidence_leaves_out_links_out_of_it(self):
         release = self.events.parent / "release-remote-tests"
         check = self.start(REMOTE_FAKE_HOLD_TEST=str(release))
-        self.wait_for(release.with_name(release.name + ".started"), "the second Mac's test run")
+        self.wait_for(release.with_name(release.name + ".started"), "the second Mac's test run", check)
         # A link out of the evidence, as the build-slot hand-off makes, and one within it.
         evidence = self.lane / "ios/build/check"
         (evidence / "build-slot").mkdir()

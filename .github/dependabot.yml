@@ -12,6 +12,11 @@ updates:
         applies-to: version-updates
         patterns: ["*"]
         update-types: [minor, patch]
+    # Every entry waits seven days after a release, so a briefly compromised
+    # one is likely pulled before it can merge and deploy. Security updates
+    # ignore the cooldown.
+    cooldown:
+      default-days: 7
     # Existing labels only: with no labels, Dependabot creates its defaults.
     labels: [improvement]
 
@@ -25,6 +30,8 @@ updates:
         applies-to: version-updates
         patterns: ["*"]
         update-types: [minor, patch]
+    cooldown:
+      default-days: 7
     labels: [improvement, "area: tooling"]
 
   # The Caddy image CI copies (docs/development-workflow.md#ci-caddy). Propose
@@ -50,4 +57,6 @@ updates:
         applies-to: version-updates
         patterns: ["*"]
         update-types: [minor, patch]
+    cooldown:
+      default-days: 7
     labels: [improvement, "area: ios"]

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { Environment } from "../../scripts/app-store-connect";
 import {
   marketingVersion,
@@ -20,12 +20,47 @@ import {
 } from "./app-store-connect-fixture";
 
 // A fake checkout, shell, and App Store Connect for bin/testflight's tests in
-// testflight.test.ts. The shell answers Git, llm, sentry-cli, bin/check-ios,
-// bin/ios-packages, and xcodebuild from rules and keeps the checkout's state.
+// testflight.test.ts. The shell answers Git, llm, sentry-cli, sentry, gh,
+// dwarfdump, bin/check-ios, bin/ios-packages, and xcodebuild from rules and
+// keeps the checkout's, Sentry's, and GitHub's state.
 
 export const head = "c".repeat(40);
 export const older = "b".repeat(40);
 export const drafted = "You can now find friends' picks in the new You tab.";
+
+// The UUIDs that dwarfdump reads from the fake archive's binaries.
+export const debugIds: Record<string, string> = {
+  Screenr: "0A1B2C3D-0000-3000-8000-00000000A001",
+  ScreenrNotificationService: "0A1B2C3D-0000-3000-8000-00000000A002",
+  ScreenrShare: "0A1B2C3D-0000-3000-8000-00000000A003",
+};
+
+export type DebugFile = {
+  debugId: string;
+  objectName: string;
+  data: { type: string; features: string[] };
+};
+
+// What Sentry lists after an archive uploads a binary's executable and its
+// dSYM: only the dSYM's record holds DWARF debug information.
+export const uploadedDebugFiles = (name: string): DebugFile[] => {
+  const debugId = debugIds[name]!.toLowerCase();
+  return [
+    {
+      debugId,
+      objectName: name,
+      data: { type: "exe", features: ["symtab", "unwind"] },
+    },
+    {
+      debugId,
+      objectName: name,
+      data: { type: "dbg", features: ["symtab", "unwind", "debug"] },
+    },
+  ];
+};
+
+// The fake archive's extensions.
+const extensions = ["ScreenrShare", "ScreenrNotificationService"];
 
 export type Call = {
   command: string;
@@ -126,6 +161,14 @@ export async function releaseFixture(
     remote: new Set(names),
     commits: [] as { sha: string; message: string; version: string }[],
   };
+  // Sentry's debug files and releases, each release with its project and the
+  // set-commits flags that listed its commits.
+  const sentry = {
+    debugFiles: Object.keys(debugIds).flatMap(uploadedDebugFiles),
+    releases: new Map<string, { project: string; commits?: string[] }>(),
+  };
+  // GitHub's releases: each tag's notes.
+  const github = new Map<string, string>();
   const shas = ["d", "e", "f"].map((letter) => letter.repeat(40));
   const named = (call: Call) => call.args.at(-1)!.replace(/^refs\/tags\//, "");
   const shell = fakeShell(
@@ -170,7 +213,72 @@ export async function releaseFixture(
         { stdout: JSON.stringify({ auth: { type: "token" } }) },
       ],
       [/\/bin\/check-ios --reuse$/, {}],
-      [/\/bin\/ios-packages xcodebuild /, {}],
+      [
+        /\/bin\/ios-packages xcodebuild /,
+        ({ args }) => {
+          const app = join(
+            args[args.indexOf("-archivePath") + 1]!,
+            "Products/Applications/Screenr.app",
+          );
+          for (const name of extensions)
+            mkdirSync(join(app, "PlugIns", `${name}.appex`), {
+              recursive: true,
+            });
+          return {};
+        },
+      ],
+      [
+        /^dwarfdump --uuid /,
+        ({ args }) => ({
+          stdout: args
+            .slice(1)
+            .map(
+              (path) => `UUID: ${debugIds[basename(path)]} (arm64) ${path}\n`,
+            )
+            .join(""),
+        }),
+      ],
+      [/^sentry auth status$/, {}],
+      [
+        /^sentry api projects\/artisanal-software\/screenr-ios\/files\/dsyms\/\?query=[\w-]+$/,
+        ({ args }) => {
+          const query = args[1]!.split("query=")[1];
+          return {
+            stdout: JSON.stringify(
+              sentry.debugFiles.filter(({ debugId }) => debugId === query),
+            ),
+          };
+        },
+      ],
+      [
+        /^sentry release create \S+ --project \S+$/,
+        ({ args }) => {
+          sentry.releases.set(args[2]!, { project: args[4]! });
+          return {};
+        },
+      ],
+      [
+        /^sentry release set-commits /,
+        ({ args }) => {
+          const release = sentry.releases.get(args[2]!);
+          if (!release) return { status: 1 };
+          release.commits = args.slice(3);
+          return {};
+        },
+      ],
+      [/^gh auth status --hostname github\.com$/, {}],
+      [
+        /^gh release view /,
+        ({ args }) => ({ status: github.has(args[2]!) ? 0 : 1 }),
+      ],
+      [
+        /^gh release create /,
+        ({ args }) => {
+          if (!git.remote.has(args[2]!)) return { status: 1 };
+          github.set(args[2]!, args[args.indexOf("--notes") + 1]!);
+          return {};
+        },
+      ],
       [
         /^xcodebuild .*-exportArchive/,
         ({ args }) => {
@@ -286,6 +394,8 @@ export async function releaseFixture(
     shell,
     connect,
     git,
+    sentry,
+    github,
     io,
     lines,
     questions,

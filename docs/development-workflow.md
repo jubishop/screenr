@@ -117,7 +117,10 @@ Actions by major tag, such as `actions/checkout@v7`, which already runs that
 major's newest release, so Dependabot changes one only for a new major
 release. Only the deploy job's `tailscale/github-action` is pinned to a
 commit, because that job holds deployment credentials; Dependabot moves the
-pin to each new release's commit. The `github-actions` entry lists
+pin to each new release's commit. It rewrites the version comment after a pin
+only when that comment ends with the old commit's version, so the comment is a
+bare `# vX.Y.Z` and the pin's explanation sits on the line above. The
+`github-actions` entry lists
 `.github/actions/*` beside the root, which finds only workflows, so the shared
 actions' references update too. One group per ecosystem collects minor and
 patch updates; every major update opens its own pull request. Update pull
@@ -140,6 +143,17 @@ to Swift 6.4.1 on 2026-11-05, and have worked since, as
 [#672](https://github.com/jubishop/screenr/pull/672) and
 [#748](https://github.com/jubishop/screenr/pull/748) show. A tools version
 newer than Dependabot's Swift would stop them again until it catches up.
+
+Every entry waits seven days after a release before proposing it,
+`cooldown: default-days: 7`: the `docker` entry from the start, and the
+`npm`, `github-actions`, and `swift` entries since 2026-12-13
+([#603](https://github.com/jubishop/screenr/issues/603)). A merge to `main`
+deploys, so without the wait a briefly compromised npm or Actions release
+whose runtime code passes the tests could reach production, where the app's
+secrets are in the environment, and a Swift one the iPhone app's builds.
+`strict-allow-scripts` blocks only
+[install scripts](#dependency-install-scripts). Security updates ignore the
+cooldown, so the 2026-10-12 decision's security fixes still arrive at once.
 
 Dependabot pull requests run [the check workflow](../.github/workflows/check.yml),
 including every check `bin/check --full` runs, like any other pull request.
@@ -659,7 +673,8 @@ bin/testflight
 
 It needs `npm ci`, Xcode 27 with an iOS 27 Simulator runtime, Git access to
 push tags and version changes to `origin`, `sentry-cli` with an auth token,
-the `llm` CLI unless `--notes` gives the notes, and the
+the `sentry` CLI and `gh` signed in, the `llm` CLI unless `--notes` gives the
+notes, and the
 [App Store Connect API key](running-screenr.md#app-store-connect) in
 `ASC_KEY_PATH`, `ASC_KEY_ID`, and `ASC_ISSUER_ID`. One run takes about as
 long as an archive plus Apple's processing, often 15 to 30 minutes, plus
@@ -669,8 +684,9 @@ long as an archive plus Apple's processing, often 15 to 30 minutes, plus
    since two would pick the same build number. A lock file in the clone's
    Git directory names the running process. A second run stops at once, and
    a lock whose process has ended, left by a killed run, is taken over.
-2. **Checks:** it fetches `main` and the tags. `sentry-cli` must be installed
-   and signed in. `HEAD` must be `origin/main`'s commit, with no changed or
+2. **Checks:** it fetches `main` and the tags. `gh`, `sentry-cli`, and the
+   `sentry` CLI must be installed and signed in; `--distribute-only` needs
+   only `gh`. `HEAD` must be `origin/main`'s commit, with no changed or
    untracked files; a linked worktree can check that commit out detached. A
    commit that already has a release tag resumes instead; see **Recovery**.
 3. **Notes:** it settles [What to Test](#what-to-test) before it changes
@@ -701,15 +717,26 @@ long as an archive plus Apple's processing, often 15 to 30 minutes, plus
    [shared package cache](../ios/README.md#package-cache).
    `-allowProvisioningUpdates` with the API key signs it automatically for
    team `34TKMKM889`. Its last build phase uploads the
-   [symbols to Sentry](../ios/README.md#symbols), and
-   `SCREENR_REQUIRE_SENTRY_SYMBOLS=YES` makes that phase fail the archive
-   when it cannot.
+   [symbols to Sentry](../ios/README.md#symbols) and waits for Sentry to
+   process them, and `SCREENR_REQUIRE_SENTRY_SYMBOLS=YES` makes that phase
+   fail the archive when it cannot.
 7. **Upload:** it first checks that `HEAD` is still the gated commit and that
-   no files changed during the archive. Then `xcodebuild -exportArchive` with
+   no files changed during the archive. It reads the UUIDs of the app's
+   binary and every extension's with `dwarfdump --uuid` and stops unless
+   Sentry's debug files for `screenr-ios` list each one as a `dbg` file with
+   the `debug` feature: without DWARF, crash frames lack files, lines, and
+   local function names. Then `xcodebuild -exportArchive` with
    `ios/Config/ExportOptions.plist` (`app-store-connect` method, `upload`
    destination) sends the build to App Store Connect.
 8. **Tag:** it tags the commit `ios-v<version>b<build>`, with the What to
-   Test notes as the whole tag message, and pushes the tag to `origin`.
+   Test notes as the whole tag message. It creates the Sentry release
+   `com.artisanalsoftware.Screenr@<version>+<build>`, the name the app
+   reports, and lists on it the commits since the previous release tag with
+   `sentry release set-commits --from`, or the recent ones with `--local`
+   when there is none, so an issue resolved in a commit regresses only in
+   builds that contain it. Then it pushes the tag to `origin` and creates its
+   GitHub release with `gh release create --verify-tag`, titled with the tag
+   and with the tag message as its notes.
 9. **Distribute:** `scripts/app-store-connect.ts` calls the App Store Connect
    API. It checks every 30 seconds whether Apple has processed the build,
    including TestFlight's own processing for external testers, for up to two
@@ -804,16 +831,19 @@ group.
 
 #### Recovery
 
-A failure before the upload leaves no tag behind, so rerun the command. A
-version change that it could not check or push stays committed, and the rerun
-checks and pushes it. After the upload, the build number is used and the tag
-exists. Running `bin/testflight` again on that commit resumes: it pushes the
-tag if `origin` lacks it, then repeats the processing wait, notes, groups,
-and review submission. The tag message gives the notes unless `--notes`
-replaces them. `bin/testflight --distribute-only` resumes the newest tag the
-same way from any checkout, without building. When Apple is reviewing an
-older build of that tag's version, it stops and asks for a normal run, which
-can move to the next patch version.
+A failure before the upload leaves no tag behind, so rerun the command. That
+includes a debug file missing from Sentry: the rerun archives and checks
+again. A version change that it could not check or push stays committed, and
+the rerun checks and pushes it. After the upload, the build number is used
+and the tag exists. Running `bin/testflight` again on that commit resumes: it
+lists the release's commits in Sentry again, pushes the tag if `origin` lacks
+it, creates the tag's GitHub release unless one exists, then repeats the
+processing wait, notes, groups, and review submission. The tag message gives
+the notes unless `--notes` replaces them. `bin/testflight --distribute-only`
+resumes the newest tag the same way from any checkout, without building,
+except that it lists no commits in Sentry, since `sentry` reads them up to
+`HEAD`. When Apple is reviewing an older build of that tag's version, it
+stops and asks for a normal run, which can move to the next patch version.
 
 Each release keeps its archive and its `archive.log` and `upload.log` files
 in `ios/build/release/<tag>/`, which Git ignores. After each upload, the
@@ -827,8 +857,9 @@ minutes. The script signs a new 15-minute token for each request with
 `src/server/apple-jwt.ts`, the same signer as the APNs sender and Sign in
 with Apple, which reads the `.p8` file as PEM. Its tests,
 `tests/app/testflight.test.ts` and `tests/app/app-store-connect.test.ts`,
-fake Git, `llm`, `sentry-cli`, `bin/check-ios`, `bin/ios-packages`, and
-Xcode in `tests/app/testflight-fixture.ts`, and the App Store Connect API in
+fake Git, `llm`, `sentry-cli`, `sentry`, `gh`, `dwarfdump`, `bin/check-ios`,
+`bin/ios-packages`, and Xcode in `tests/app/testflight-fixture.ts`, and the
+App Store Connect API in
 `tests/app/app-store-connect-fixture.ts`. `tests/test_upload_ios_symbols.py`
 covers the symbol upload.
 
@@ -1491,6 +1522,19 @@ fails or runs, such as `BLOCKED` in `gh pr view --json mergeStateStatus`.
 Markdown-only one included
 ([#470](https://github.com/jubishop/screenr/issues/470)).
 
+### No force-pushes or deletion of main
+
+A second ruleset, `Block force-pushes and deletion of main`, targets
+`refs/heads/main` with the `non_fast_forward` and `deletion` rules and no
+bypass actors, so even the admin role that every agent pushes as can't
+force-push or delete `main`
+([#603](https://github.com/jubishop/screenr/issues/603)). Before it, an
+accidental `git push --force origin main` or a deletion went through, and
+[`bin/deploy-ci`](../bin/deploy-ci) then refused to deploy until someone
+recovered `main` by hand. Rewriting `main` on purpose means disabling this
+ruleset first. `gh api repos/jubishop/screenr/rules/branches/main` lists the
+rules in force on `main`.
+
 ## Sentry triage
 
 Screenr follows PodHaven's Sentry triage workflow, under the
@@ -1595,8 +1639,12 @@ unresolved Sentry item has a tracking issue
 ([#569](https://github.com/jubishop/screenr/issues/569)). It adapts PodHaven's
 `bin/check-sentry-feedback` and `bin/check-sentry-issues` as one Python
 script that calls Sentry's REST API directly, so CI installs no Sentry CLI.
-It reads Sentry with the read-only `SENTRY_AUTH_TOKEN` repository secret, and
-the job needs only `contents: read` and `issues: write`.
+It reads Sentry with the read-only `SENTRY_AUTH_TOKEN` secret of the `sentry`
+environment, which accepts only `main`, so a workflow run from any other
+branch can't read it; its own environment keeps the daily runs out of
+`production`'s deployment history
+([#603](https://github.com/jubishop/screenr/issues/603)). The job needs only
+`contents: read` and `issues: write`.
 
 It reads the unresolved feedback in `screenr-ios` and the unresolved error
 issues, `is:unresolved !issue.category:feedback` as the skills list them, in

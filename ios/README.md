@@ -2466,7 +2466,9 @@ Report errors and log only through `Telemetry` and `Log`; do not call
 
 The Screenr target's last build phase runs only when archiving. It calls
 `bin/upload-ios-symbols`, which uploads a Release device archive's dSYMs to
-`screenr-ios` with `sentry-cli`. sentry-cli reads its auth token from
+`screenr-ios` with `sentry-cli` and waits for Sentry to process them, so
+that `bin/testflight` can then confirm that Sentry lists each binary's DWARF
+before it uploads the build. sentry-cli reads its auth token from
 `SENTRY_AUTH_TOKEN` or `~/.sentryclirc`. Without sentry-cli or a token, the
 script prints a warning and skips the upload, except in `bin/testflight`'s
 archives, which set `SCREENR_REQUIRE_SENTRY_SYMBOLS=YES` so that the archive

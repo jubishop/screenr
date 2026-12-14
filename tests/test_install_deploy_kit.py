@@ -21,7 +21,7 @@ from _process_waits import HANG_SECONDS
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'bin'))
-from _deploy_kit import RECEIVER, SCRIPTS, SHARED, checked_kit, kit_digest  # noqa: E402
+from _deploy_kit import JOURNALD, RECEIVER, SCRIPTS, SHARED, checked_kit, kit_digest  # noqa: E402
 
 
 def load_installer():
@@ -115,11 +115,11 @@ class InstallDeployKitTests(unittest.TestCase):
         installed = {path.name: path.read_bytes() for path in (self.base / 'host').iterdir()}
         checked = self.base / 'checked/ops'
         expected = {path.name: path.read_bytes() for path in checked.iterdir()
-                    if path.name in SCRIPTS + SHARED
+                    if path.name in SCRIPTS + SHARED + JOURNALD
                     or (path.name.startswith('screenr-') and path.suffix in ('.service', '.timer'))}
         self.assertEqual(installed, expected)
-        # Scripts that the units run as screenr-db come from the kit too.
-        for name in ('backup.sh', 'restore-check.sh', 'failure-alert.py'):
+        # Scripts that the units run as screenr-db, and the web's journal settings, come from the kit too.
+        for name in ('backup.sh', 'restore-check.sh', 'failure-alert.py', 'journald@screenr-web.conf'):
             self.assertIn(name, installed)
         for name in ('provision.sh', 'backup.env.example'):
             self.assertNotIn(name, installed)
@@ -149,11 +149,15 @@ class InstallDeployKitTests(unittest.TestCase):
                 self.assertFalse(any(call[0] == 'ssh' for call in self.calls()))
 
     def test_incomplete_kit_never_contacts_the_host(self):
-        (self.base / 'checked/ops/host-config.py').unlink()
-        result = self.execute('root@example.test', REVISION)
-        self.assertEqual(result.returncode, 1)
-        self.assertIn('ops/host-config.py', result.stderr)
-        self.assertFalse(any(call[0] == 'ssh' for call in self.calls()))
+        for name in ('host-config.py', 'journald@screenr-web.conf'):
+            with self.subTest(missing=name):
+                kept = (self.base / 'checked/ops' / name).read_bytes()
+                (self.base / 'checked/ops' / name).unlink()
+                result = self.execute('root@example.test', REVISION)
+                (self.base / 'checked/ops' / name).write_bytes(kept)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f'ops/{name}', result.stderr)
+                self.assertFalse(any(call[0] == 'ssh' for call in self.calls()))
 
     def test_remote_installation_script_passes_shellcheck(self):
         if not shutil.which('shellcheck'):

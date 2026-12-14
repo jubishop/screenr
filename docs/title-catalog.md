@@ -505,6 +505,10 @@ The server requests only the shared page's own path on
 three redirects within that site, stops after five seconds, and reads at most
 5 MB; title pages run about 1 to 1.5 MB. A failed page leaves the search: the
 JustWatch link's name, such as "dune" from `dune-2021`, or the shared text.
+That page, or one without exactly one IMDb ID or a heading that names the
+title, also [logs](deployment.md#failure-logs) `shared page failed` with the
+site and the reason, never the path or the shared text, so a site that blocks
+the server or changes its markup shows.
 No other site is fetched. Tests serve both sites' pages from a loopback
 server named by `SCREENR_TEST_PAGES_URL`.
 
@@ -514,5 +518,5 @@ beside them, and a trailing year or kind, such as "Fight Club" from "Fight
 Club (1999) - IMDb" and "Stranger Things" from "Check out Stranger Things on
 Netflix!". It is at most 120 characters, the search's limit.
 `tests/app/shared-links.test.ts` covers each source against fake TMDB and
-page servers, along with the redirect and size limits and a dropped
-connection.
+page servers, along with the redirect and size limits, a dropped connection,
+and the failure line for each reason.

@@ -107,6 +107,30 @@ test("worker cleanup deletes read notifications more than a year old and keeps u
   );
 });
 
+// Every write to notification advances the change mark that remembered feed
+// and profile screens answer 304 by, even one that deletes nothing, so a
+// cleanup with nothing to prune skips the delete.
+test("worker cleanup with no notification to prune leaves remembered screens current", async () => {
+  const { alice, ben, conversation } = await setup();
+  await friend(alice, ben);
+  await addComment(ben, conversation, "Loved it", false);
+  // Old but unread, so they stay.
+  await db.query(
+    "UPDATE notification SET created_at=now()-interval '2 years',read_at=NULL",
+  );
+  const state = async () =>
+    (
+      await db.query(
+        `SELECT (SELECT mark FROM screen_change),
+          (SELECT count(*)::int FROM notification) AS notifications`,
+      )
+    ).rows[0];
+  const before = await state();
+  assert.ok(before.notifications > 0);
+  await cleanup();
+  assert.deepEqual(await state(), before);
+});
+
 test("worker cleanup deletes catalog data for titles nothing references once it has been expired for 30 days", async () => {
   // Alice's Recommend references movie:1, her Not interested movie:8, and
   // her post's # mention movie:9.
