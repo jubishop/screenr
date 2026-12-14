@@ -1331,7 +1331,12 @@ needs more than 5 minutes per statement. The command then closes its
 connection, which drops these limits and releases the migration lock only if
 the run held it, so no cleanup can fail and hide the run's own error
 ([issue #358](https://github.com/jubishop/screenr/issues/358)). Better Auth's
-schema changes run first, on other pool connections, without these limits.
+schema changes run first, on a connection of their own that starts with the
+same limits ([issue #584](https://github.com/jubishop/screenr/issues/584)),
+so a long transaction such as the nightly `pg_dump` can't hold them, and the
+session reads queued behind them, without bound. Each of those changes
+commits on its own, so a run that stops at a limit may have applied some of
+them; the retry applies the rest.
 
 The previous release keeps writing while migrations run, so a migration that
 locks what one of its writes needs can deadlock with that write, and

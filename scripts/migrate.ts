@@ -1,9 +1,9 @@
 import { getMigrations } from "better-auth/db/migration";
 import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
-import type { PoolClient } from "pg";
+import { Pool, type PoolClient } from "pg";
 import { createAuth } from "../src/server/auth";
-import { db } from "../src/server/db";
+import { db, watchConnections } from "../src/server/db";
 
 // Databases applied each of these independent pairs in different orders
 // before numbers had to be unique. Every other migration needs its own number.
@@ -28,10 +28,11 @@ const deadlockRetries = 3;
 export const migrate = () => migrateFrom(new URL("../db/", import.meta.url));
 
 // Activation holds the deploy lock while migrations run. Bound each lock wait,
-// including the migration lock, and each statement, so a stuck run fails
-// with a clear error instead. The run closes its connection afterwards, which
-// ends its transaction, drops its limits, and releases the migration lock if
-// it held it. No cleanup query runs, so none can fail and hide the run's error.
+// including the migration lock, and each statement, Better Auth's included,
+// so a stuck run fails with a clear error instead. The run closes its
+// connections afterwards, which ends its transaction, drops its limits, and
+// releases the migration lock if it held it. No cleanup query runs, so none
+// can fail and hide the run's error.
 export async function migrateFrom(
   directory: URL,
   { lockTimeout = "30s", statementTimeout = "5min" } = {},
@@ -100,7 +101,24 @@ export async function migrateFrom(
       throw new Error(
         `Applied migrations changed: ${changed.map(({ name }) => name).join(", ")}. Restore the applied version and put the change in a new migration. ${disposable}`,
       );
-    await (await getMigrations(auth.options)).runMigrations();
+    // Better Auth applies its schema changes through its own adapter, each
+    // statement on its own, on connections from the pool it is given (#584).
+    // A one-connection pool whose connections start with the run's limits
+    // bounds them too, and leaves the shared pool's connections without them.
+    const authPool = watchConnections(
+      new Pool({
+        ...db.options,
+        max: 1,
+        options: `-c lock_timeout=${lockTimeout} -c statement_timeout=${statementTimeout}`,
+      }),
+    );
+    try {
+      await (
+        await getMigrations({ ...auth.options, database: authPool })
+      ).runMigrations();
+    } finally {
+      await authPool.end();
+    }
     for (let retry = 1; ; retry++)
       try {
         await applyPending(client, migrations, applied);
