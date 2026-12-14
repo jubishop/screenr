@@ -819,10 +819,11 @@ with the other statuses and Recommend, as
   ([issue #761](https://github.com/jubishop/screenr/issues/761)). The
   cascades keep the previous release's account deletion and catalog cleanup
   working. Choosing Not interested also erases the progress entry's
-  last-finished date, which the previous release kept; see the
-  [rollback guard](title-feed.md#migration-and-rollback-compatibility) of
-  migration `054-erase-withdrawn-finished-dates.sql`, which
-  [issue #790](https://github.com/jubishop/screenr/issues/790) drops.
+  last-finished date, which releases before migration
+  `054-erase-withdrawn-finished-dates.sql` kept; see its
+  [rollback guard](title-feed.md#migration-and-rollback-compatibility), which
+  migration `057-drop-finished-date-erase.sql` drops
+  ([issue #790](https://github.com/jubishop/screenr/issues/790)).
 
 ### Not interested and iPhone builds
 

@@ -1421,8 +1421,8 @@ and adds the `watch_progress_erase_finished_date` trigger, which erases the
 date of any row written inactive. This release erases the date itself when it
 withdraws an entry and saves a date only on a current one; the preceding
 release does neither, so during a rollback the trigger keeps the rule.
-[Issue #790](https://github.com/jubishop/screenr/issues/790) drops the trigger
-once every retained release includes this one. Erased dates are not restored.
+Migration `057-drop-finished-date-erase.sql` drops the trigger once every
+retained release includes this one. Erased dates are not restored.
 `tests/app/finished-date-migration.test.ts` covers the migration. Take the
 normal pre-upgrade backup; no manual step is needed.
 
@@ -1437,6 +1437,20 @@ the Not interested row in the same transaction that turns on Want to watch,
 Recommend, or a progress status, so activation and rollback both keep Not
 interested exclusive. A release before 46ac47e could leave Not interested
 beside another status against a migrated database.
+`tests/app/legacy-trigger-migration.test.ts` covers the migration. Take the
+normal pre-upgrade backup; no manual step is needed.
+
+Migration `057-drop-finished-date-erase.sql` drops the
+`watch_progress_erase_finished_date` trigger and its
+`screenr_erase_finished_date()` function
+([issue #790](https://github.com/jubishop/screenr/issues/790)). It changes no
+rows, keeps the `watch_progress_screen_change` trigger, and leaves databases
+without the trigger as they are. It shipped once every retained release
+included e1d6903, the commit that added migration 054. Those releases erase
+the last-finished date in the same statement that withdraws a progress entry
+and save a date only on a current entry, so activation and rollback both keep
+a date only alongside a progress status. A release before e1d6903 could leave
+a date on a withdrawn entry against a migrated database.
 `tests/app/legacy-trigger-migration.test.ts` covers the migration. Take the
 normal pre-upgrade backup; no manual step is needed.
 
