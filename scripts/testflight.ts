@@ -9,7 +9,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -32,13 +32,16 @@ import {
 // (docs/ios-app.md#release-commands-shared-with-podhaven--2026-11-09). It
 // moves an App Store version to its TestFlight version, drafts What to Test
 // with llm, requires a clean origin/main that passes bin/check-ios, archives
-// and uploads the Release app with xcodebuild, tags the commit
-// ios-v<version>b<build> with the notes, and then brings the build to testers
-// and Beta App Review through the App Store Connect API. Its tester flags
-// instead add, remove, or list the external group's testers by email. See
-// docs/development-workflow.md#testflight-releases.
+// the Release app with xcodebuild, confirms that Sentry has its debug files,
+// uploads it, tags the commit ios-v<version>b<build> with the notes, lists the
+// release's commits in Sentry, publishes the tag and its GitHub release, and
+// then brings the build to testers and Beta App Review through the App Store
+// Connect API. Its tester flags instead add, remove, or list the external
+// group's testers by email. See docs/development-workflow.md#testflight-releases.
 
 const bundleId = "com.artisanalsoftware.Screenr";
+const sentryOrg = "artisanal-software";
+const sentryProject = "screenr-ios";
 const versionFile = "ios/Config/Version.xcconfig";
 // Commits under these paths can change what testers see: the app and the
 // server API it calls. The version file and the app's own Markdown can't.
@@ -61,6 +64,8 @@ const timeoutVariable = "SCREENR_TESTFLIGHT_TIMEOUT_SECONDS";
 const defaultTimeoutSeconds = 2 * 60 * 60;
 
 export type Output = "capture" | "terminal" | { log: string };
+// Discards a command's output, for a command whose status is the answer.
+const quiet: Output = { log: "/dev/null" };
 export type Exec = (
   command: string,
   args: readonly string[],
@@ -226,8 +231,13 @@ type IO = {
   ask: (question: string) => Promise<string | undefined>;
 };
 
-async function capture(exec: Exec, command: string, args: readonly string[]) {
-  const { status, stdout } = await exec(command, args);
+async function capture(
+  exec: Exec,
+  command: string,
+  args: readonly string[],
+  env?: Environment,
+) {
+  const { status, stdout } = await exec(command, args, { env });
   if (status)
     throw new Error(
       `${[command, ...args].join(" ")} failed with status ${status}.`,
@@ -237,6 +247,27 @@ async function capture(exec: Exec, command: string, args: readonly string[]) {
 
 const missing = (error: unknown) =>
   (error as NodeJS.ErrnoException).code === "ENOENT";
+
+// The sentry CLI's response cache could return what Sentry listed before this
+// run's archive uploaded its debug files.
+const sentryEnv = (env: Environment) => ({ ...env, SENTRY_NO_CACHE: "1" });
+
+// Runs a CLI's sign-in check without output: undefined when the CLI is not
+// installed, else whether it is signed in.
+async function signedIn(
+  exec: Exec,
+  command: string,
+  args: readonly string[],
+  env?: Environment,
+) {
+  const result = await exec(command, args, { output: quiet, env }).catch(
+    (error) => {
+      if (missing(error)) return undefined;
+      throw error;
+    },
+  );
+  return result && !result.status;
+}
 
 // The release gate from docs/development-workflow.md#ios-release-gate:
 // bin/check-ios on the clean commit, on this Mac. It skips itself when the
@@ -257,10 +288,11 @@ export async function checkIos(
     );
 }
 
-// The archive's last build phase uploads its symbols to Sentry, and a release
-// archive fails without them, so a missing sentry-cli or token stops the
-// release before it changes anything.
-async function requireSentry(exec: Exec) {
+// The archive's last build phase uploads its symbols to Sentry with
+// sentry-cli, and a release archive fails without them. The sentry CLI then
+// checks Sentry's debug files and lists the release's commits. So a missing
+// CLI or sign-in stops the release before it changes anything.
+async function requireSentry(exec: Exec, env: Environment) {
   const info = await exec("sentry-cli", ["info", "--config-status-json"]).catch(
     (error) => {
       if (missing(error)) return undefined;
@@ -281,6 +313,42 @@ async function requireSentry(exec: Exec) {
   if (info.status || !auth)
     throw new Error(
       "sentry-cli has no auth token, and a release must upload its symbols to Sentry. Set SENTRY_AUTH_TOKEN, or run sentry-cli login.",
+    );
+  const sentry = await signedIn(
+    exec,
+    "sentry",
+    ["auth", "status"],
+    sentryEnv(env),
+  );
+  const why =
+    "a release checks its debug files and lists its commits in Sentry.";
+  if (sentry === undefined)
+    throw new Error(
+      `sentry is not installed, and ${why} Install it from https://cli.sentry.dev, then run sentry auth login.`,
+    );
+  if (!sentry)
+    throw new Error(
+      `sentry is not signed in, and ${why} Run sentry auth login.`,
+    );
+}
+
+// Each release tag gets a GitHub release, so a release needs gh signed in
+// before it changes anything.
+async function requireGitHub(exec: Exec) {
+  const gh = await signedIn(exec, "gh", [
+    "auth",
+    "status",
+    "--hostname",
+    "github.com",
+  ]);
+  const why = "a release creates a GitHub release for its tag.";
+  if (gh === undefined)
+    throw new Error(
+      `gh is not installed, and ${why} Install it with brew install gh, then run gh auth login.`,
+    );
+  if (!gh)
+    throw new Error(
+      `gh is not signed in to github.com, and ${why} Run gh auth login.`,
     );
 }
 
@@ -379,6 +447,36 @@ async function releaseLocked(
         if (pushed.status)
           throw new Error(`Could not push ${tag.name} to origin.`);
       }
+      // The pushed tag gets a GitHub release with the tag message as its
+      // notes, unless a run already created it.
+      if (
+        (await exec("gh", ["release", "view", tag.name], { output: quiet }))
+          .status
+      ) {
+        log(`==> Creating the ${tag.name} GitHub release`);
+        const message = await git(
+          "tag",
+          "--list",
+          "--format=%(contents)",
+          tag.name,
+        );
+        const created = await exec(
+          "gh",
+          [
+            "release",
+            "create",
+            tag.name,
+            "--verify-tag",
+            "--title",
+            tag.name,
+            "--notes",
+            message,
+          ],
+          { output: "terminal" },
+        );
+        if (created.status)
+          throw new Error(`Could not create the ${tag.name} GitHub release.`);
+      }
       const result = await distribute(
         api,
         app,
@@ -398,6 +496,40 @@ async function releaseLocked(
     }
   };
 
+  // Lists the commits since the previous release tag on the tag's Sentry
+  // release, the release name the app reports, so that an issue resolved in a
+  // commit regresses only in builds that contain it. sentry reads the range
+  // up to HEAD, which is the tag's commit wherever this runs.
+  const listCommits = async (tag: Tag) => {
+    const previous = tags.filter(({ build }) => build < tag.build).at(-1);
+    const release = `${bundleId}@${tag.version}+${tag.build}`;
+    log(
+      `==> Listing ${previous ? `the commits since ${previous.name}` : "the recent commits"} on Sentry release ${release}`,
+    );
+    const sentry = (...args: string[]) =>
+      capture(exec, "sentry", args, sentryEnv(io.env));
+    try {
+      await sentry(
+        "release",
+        "create",
+        `${sentryOrg}/${release}`,
+        "--project",
+        sentryProject,
+      );
+      await sentry(
+        "release",
+        "set-commits",
+        `${sentryOrg}/${release}`,
+        ...(previous ? ["--from", previous.name] : ["--local"]),
+      );
+    } catch (error) {
+      throw new Error(
+        `${(error as Error).message}\n${tag.name} is uploaded and tagged. Run bin/testflight again from its commit to retry.`,
+      );
+    }
+  };
+
+  await requireGitHub(exec);
   if (options.distributeOnly) {
     const latest = tags.at(-1);
     if (!latest) throw new Error("There is no ios-v*b* tag to distribute.");
@@ -409,7 +541,7 @@ async function releaseLocked(
     return;
   }
 
-  await requireSentry(exec);
+  await requireSentry(exec, io.env);
   const changes = await git("status", "--porcelain", "--untracked-files=all");
   if (changes)
     throw new Error(`Commit or remove these changes first:\n${changes}`);
@@ -488,6 +620,7 @@ async function releaseLocked(
       `==> This commit is already uploaded as ${released.name}; resuming its distribution`,
     );
     notes = given ?? (await messageOf(released));
+    await listCommits(released);
     if (await distributeTag(released, notes)) return;
     await advance(released.version);
   } else {
@@ -554,6 +687,7 @@ async function releaseLocked(
     });
     await git("tag", "--annotate", tag.name, "--message", notes, commit);
     tags = [...tags, tag];
+    await listCommits(tag);
     if (await distributeTag(tag, notes)) return;
     await advance(version);
   }
@@ -746,6 +880,12 @@ async function archiveAndUpload(
     { packages: true },
   );
   await verify();
+  await requireDebugFiles(archive, tag, {
+    exec,
+    env,
+    log,
+    archiveLog: join(directory, "archive.log"),
+  });
   // The upload's rsync starts its helper through PATH and needs Apple's, not
   // a newer one from Homebrew.
   await xcodebuild(
@@ -765,6 +905,86 @@ async function archiveAndUpload(
   );
   await rm(join(directory, "DerivedData"), { recursive: true, force: true });
   await pruneReleases(releases, log);
+}
+
+// Without each binary's DWARF in Sentry, crash frames lack files, lines, and
+// local function names. The archive's last build phase uploads the debug
+// files; this confirms that Sentry lists a DWARF debug file for the app's
+// binary and every extension's before the build goes to App Store Connect.
+async function requireDebugFiles(
+  archive: string,
+  tag: Tag,
+  {
+    exec,
+    env,
+    log,
+    archiveLog,
+  }: {
+    exec: Exec;
+    env: Environment;
+    log: (line: string) => void;
+    archiveLog: string;
+  },
+) {
+  const app = join(archive, "Products/Applications/Screenr.app");
+  const plugIns = join(app, "PlugIns");
+  const extensions = (
+    await readdir(plugIns).catch((error) => {
+      if (missing(error)) return [];
+      throw error;
+    })
+  )
+    .filter((name) => name.endsWith(".appex"))
+    .sort();
+  const binaries = [
+    join(app, "Screenr"),
+    ...extensions.map((name) => join(plugIns, name, basename(name, ".appex"))),
+  ];
+  log("==> Checking that Sentry has the archive's debug files");
+  const found = (await capture(exec, "dwarfdump", ["--uuid", ...binaries]))
+    .split("\n")
+    .flatMap((line) => {
+      const match = line.match(/^UUID: (\S+) \(\S+\) (.+)$/);
+      return match ? [{ id: match[1]!.toLowerCase(), path: match[2]! }] : [];
+    });
+  for (const binary of binaries)
+    if (!found.some(({ path }) => path === binary))
+      throw new Error(`dwarfdump found no UUID in ${binary}.`);
+  for (const { id, path } of found) {
+    const output = await capture(
+      exec,
+      "sentry",
+      [
+        "api",
+        `projects/${sentryOrg}/${sentryProject}/files/dsyms/?query=${id}`,
+      ],
+      sentryEnv(env),
+    );
+    let files: unknown;
+    try {
+      files = JSON.parse(output);
+    } catch {
+      throw new Error(
+        `sentry api returned unreadable debug files for ${id}: ${output.slice(0, 200)}`,
+      );
+    }
+    const dwarf =
+      Array.isArray(files) &&
+      files.some(
+        (file: {
+          debugId?: unknown;
+          data?: { type?: unknown; features?: unknown };
+        }) =>
+          file?.debugId === id &&
+          file.data?.type === "dbg" &&
+          Array.isArray(file.data.features) &&
+          file.data.features.includes("debug"),
+      );
+    if (!dwarf)
+      throw new Error(
+        `Sentry lists no DWARF debug file for ${basename(path)}'s UUID ${id}, so ${tag.name} was not uploaded. See the archive's symbol upload in ${archiveLog}, then run bin/testflight again.`,
+      );
+  }
 }
 
 // Removes the output of all but the newest releasesKept releases. The build
@@ -836,14 +1056,20 @@ submits it for Beta App Review:
 3. bin/check-ios --reuse gates the release. An older build of the version
    still waiting for Beta App Review is expired; when Apple is already
    reviewing one, the release moves to the next patch version instead.
-4. It archives, uploads, tags the commit ios-v<version>b<build> with the
-   notes, waits for processing, and adds the build to "Public testers".
+4. It archives, confirms that Sentry has DWARF debug files for the app and
+   its extensions, and uploads.
+5. It tags the commit ios-v<version>b<build> with the notes, lists the
+   commits since the previous tag on the Sentry release, pushes the tag,
+   creates its GitHub release, waits for processing, and adds the build to
+   "Public testers".
 
-Running it again on a tagged commit resumes that build's distribution.
+Running it again on a tagged commit resumes that build's Sentry commits and
+distribution.
 
   --notes TEXT       Use TEXT as What to Test instead of drafting it.
-  --distribute-only  Skip the build; retry the newest tag's processing wait,
-                     notes, groups, and Beta App Review submission.
+  --distribute-only  Skip the build; retry the newest tag's push, GitHub
+                     release, processing wait, notes, groups, and Beta App
+                     Review submission.
 
 The tester flags change or list "Public testers" without a release, and may
 repeat:
@@ -857,8 +1083,9 @@ Adding someone already in the group, or removing someone who isn't, changes
 nothing.
 
 Needs ASC_KEY_PATH, ASC_KEY_ID, and ASC_ISSUER_ID for the App Store Connect
-API key. A release also needs sentry-cli with an auth token, llm unless
---notes is given, and Git access to push to origin.
+API key. A release also needs sentry-cli with an auth token, the sentry CLI
+and gh signed in, llm unless --notes is given, and Git access to push to
+origin; --distribute-only needs only gh and Git.
 ${timeoutVariable} sets the processing wait in seconds; the default
 is ${defaultTimeoutSeconds}.`;
 
