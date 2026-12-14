@@ -86,7 +86,7 @@ public final class ShareModel {
 
   // Opens the search, starting from `text`.
   public func search(_ text: String) {
-    find.apply(.search(query: text))
+    find.open(.search(query: text))
     phase = .search
   }
 

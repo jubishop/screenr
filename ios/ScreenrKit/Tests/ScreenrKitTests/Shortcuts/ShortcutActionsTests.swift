@@ -301,7 +301,7 @@ struct ShortcutActionsTests {
     try harness.actions.openFriendsRecommend()
 
     #expect(harness.router.selectedTab == .find)
-    #expect(harness.router.findSearch == .search(tab: .friendsRecommend))
+    #expect(harness.router.findSearch.destination == .search(tab: .friendsRecommend))
   }
 
   @Test func asksASignedOutMemberToSignIn() async throws {

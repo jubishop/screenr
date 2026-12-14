@@ -7,6 +7,10 @@ import { confirmProfileAction } from "./journey-helpers";
 test("emoji reactions persist across feeds on entries and replies, with change, removal, and retry", async ({
   member,
 }) => {
+  // Idle, this journey takes about 7 seconds. On a CPU-starved Mac its page
+  // loads took 11 to 14 seconds each, a pace that puts the whole journey near
+  // 250 seconds (#826, memory/process-test-waits.md).
+  test.setTimeout(300_000);
   const owner = await member("reactionowner");
   const reader = await member("reactionreader", {
     hasTouch: true,

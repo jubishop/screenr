@@ -109,8 +109,8 @@ public final class FindModel {
   // The saved services and Count free services of the last screen read that
   // had them.
   private var savedServices: SavedServices?
-  // The last link that set the search, which is applied once.
-  @ObservationIgnored private var link = Destination.search()
+  // The router's last request that set the search, which applies once.
+  @ObservationIgnored private var appliedRequest: Int?
 
   public init(api: any ScreenrAPI, clock: any Clock<Duration> = ContinuousClock()) {
     self.api = api
@@ -149,11 +149,19 @@ public final class FindModel {
     run(trimmed, reportingShort: true)
   }
 
+  // The router's request for a link, which applies once, so the screen
+  // showing again keeps what the member changed. Each open of a link, even
+  // the same one, is a new request.
+  public func apply(_ request: FindRequest) {
+    guard request.id != appliedRequest else { return }
+    appliedRequest = request.id
+    open(request.destination)
+  }
+
   // A link to `/search`, such as `/search?q=Lost&tab=friends-recommend`,
-  // chooses the search and the list. Each link applies once.
-  public func apply(_ destination: Destination) {
-    guard case .search(let text, let tab) = destination, destination != link else { return }
-    link = destination
+  // chooses the search and the list.
+  public func open(_ destination: Destination) {
+    guard case .search(let text, let tab) = destination else { return }
     list = tab == .friendsRecommend ? .friendsRecommend : .suggestions
     pauseTask?.cancel()
     query = text ?? ""
