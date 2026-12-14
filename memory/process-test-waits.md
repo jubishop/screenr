@@ -1,6 +1,6 @@
 ---
 name: process-test-waits
-description: Tests that start a process wait for its own ready line or exit, browser expects wait for a page's poll, long browser journeys get a limit sized from a starved Mac's page loads, and application tests wait for the database and their own work, and the iPhone app's Swift tests set time limits, with a bound only a hang reaches, and check production deadlines, delays, and fresh timestamps without timing them, because test-database setup, checkpoints, and load from parallel checks stalled them for many seconds.
+description: Tests that start a process wait for its own ready line or exit, browser expects wait for a page's poll, a browser journey that times out on a starved Mac is traced to its page loads, and application tests wait for the database and their own work, and the iPhone app's Swift tests set time limits, with a bound only a hang reaches, and check production deadlines, delays, and fresh timestamps without timing them, because test-database setup, checkpoints, and load from parallel checks stalled them for many seconds.
 type: reference
 ---
 
@@ -136,8 +136,11 @@ minute.
   another page's poll.
 - A browser test's own timeout bounds its whole journey. When one runs out
   on a loaded Mac, compare its trace's page loads, and the steps after them,
-  with an idle run's before blaming a step, and size a new limit from the
-  slow stretch's pace, as the reactions journey's 300 seconds are.
+  with an idle run's before blaming a step. When page loads slowed the whole
+  journey, the CPU was starved, and the lasting fix is fewer parallel checks
+  ([#831](https://github.com/jubishop/screenr/issues/831)). A larger limit,
+  sized from the slow stretch's pace as the reactions journey's 300 seconds
+  are, covers only that journey and delays the report of a real hang.
 - To show that requests run together, have the fake server hold every reply
   until all of them are open at once, rather than counting overlap against
   reply delays. Turn off client timeouts that would drop a held request, and
