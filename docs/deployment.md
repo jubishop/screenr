@@ -403,7 +403,9 @@ nothing: the React Server Components payload, which Cloudflare leaves alone,
 already shows each address in plain text. Changing the app to hide addresses
 from Cloudflare was rejected, because it covers only the addresses Screenr
 writes. Deployment's public checks fail when `/privacy` lacks its plain
-`mailto:` link or contains Cloudflare's placeholder or script.
+`mailto:` link or contains Cloudflare's placeholder or script, and the
+[packaging check](#build-and-activate-a-release) fails first when the
+packaged page lacks the link.
 
 The permissions policy lets trailers use
 autoplay, encrypted media, fullscreen, and picture-in-picture from
@@ -1271,14 +1273,18 @@ needed: the checkout's own
 [application test database](testing.md#checkout-test-databases), or
 `TEST_DATABASE_URL`, whose name must end in `_test`. Like activation,
 packaging first applies migrations with the packaged migration command. It then starts the packaged
-server on loopback port 3057 and checks database health, the login page, and
-the sign-in route. A signed-out `GET /api/auth/get-session` must return HTTP 200
-with `null`. The login page renders without the auth handler, and browser tests
-send auth requests to a separate fixture, so only this request runs the built
-sign-in route. This check also verifies that Next's generated dependency aliases
-are present. Packaging then writes the archive to
-`.cache/screenr-REVISION.tar.gz` in the checkout, where CI uploads it, and
-removes earlier archives there.
+server on loopback port 3057 and checks database health, the login page, the
+sign-in route, and the privacy page. A signed-out `GET /api/auth/get-session`
+must return HTTP 200 with `null`. The login page renders without the auth
+handler, and browser tests send auth requests to a separate fixture, so only
+this request runs the built sign-in route. This check also verifies that Next's
+generated dependency aliases are present. `/privacy` must contain the plain
+`href="mailto:screenr@jubishop.com"` link that deployment's public checks
+require, so a change that drops it fails CI before it merges instead of failing
+every deployment after activation
+([#810](https://github.com/jubishop/screenr/issues/810)). Packaging then
+writes the archive to `.cache/screenr-REVISION.tar.gz` in the checkout, where
+CI uploads it, and removes earlier archives there.
 Inspect the archive manifest before transferring it. Extract into a new revision directory as root and
 keep application source and runtime packages read-only to the service users.
 Install the [deploy kit](#deploy-kit) of the same revision, so the activation

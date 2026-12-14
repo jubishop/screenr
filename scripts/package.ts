@@ -147,7 +147,19 @@ try {
     throw new Error(
       `Packaged sign-in route failed: HTTP ${session.status} ${sessionBody.slice(0, 200)}\n${logs}`,
     );
-  console.log("Packaged production server, sign-in, and database passed.");
+  // Deployment's public checks require this plain link after activation
+  // (#655), so a page without it would fail every deployment.
+  const privacy = await fetch("http://127.0.0.1:3057/privacy");
+  if (
+    !privacy.ok ||
+    !(await privacy.text()).includes('href="mailto:screenr@jubishop.com"')
+  )
+    throw new Error(
+      `Packaged privacy page failed: /privacy answered HTTP ${privacy.status} without the plain href="mailto:screenr@jubishop.com" link that bin/deploy-ci requires.\n${logs}`,
+    );
+  console.log(
+    "Packaged production server, sign-in, privacy page, and database passed.",
+  );
 } finally {
   server.kill("SIGTERM");
   await Promise.race([closed, delay(5000, undefined, { ref: false })]);
