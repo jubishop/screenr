@@ -257,8 +257,9 @@ const packaging =
 type Entry = "server" | "migration";
 
 // Writes a checkout for scripts/package.ts with a stand-in build: a server
-// that answers the smoke test's requests, serving `privacy` as /privacy, and
-// a migration that does nothing.
+// that answers the smoke test's requests, serving `privacy` as /privacy and
+// printing `loginWarning` to its error output as it serves /login, and a
+// migration that does nothing.
 // Each entry point in `loading` first loads the package `screenr-runtime`.
 // Like a development checkout after `npm ci`, the checkout's node_modules has
 // that package; the release has it only when `released` is set.
@@ -267,6 +268,7 @@ async function packagingCheckout(
   loading: readonly Entry[],
   released: boolean,
   privacy = '<a href="mailto:screenr@jubishop.com">screenr@jubishop.com</a>',
+  loginWarning = "",
 ) {
   const root = await realpath(
     await mkdtemp(join(tmpdir(), "screenr-package-checkout-")),
@@ -289,8 +291,10 @@ async function packagingCheckout(
   "/api/auth/get-session": "null",
   "/privacy": ${JSON.stringify(privacy)},
 };
+const loginWarning = ${JSON.stringify(loginWarning)};
 require("node:http")
   .createServer((request, response) => {
+    if (request.url === "/login" && loginWarning) console.warn(loginWarning);
     response.statusCode = request.url in pages ? 200 : 404;
     response.end(pages[request.url]);
   })
@@ -407,6 +411,27 @@ test(
     const { failed, stderr, staged, archives } = await packageRelease(t, root);
     assert.ok(failed, stderr);
     assert.match(stderr, /Packaged privacy page failed/);
+    assert.deepEqual(staged, []);
+    assert.deepEqual(archives, []);
+  },
+);
+
+test(
+  "the release smoke test fails when the packaged server warns that metadataBase is not set",
+  packaging,
+  async (t) => {
+    // Next then resolves social image URLs against localhost, and the warning
+    // is noise in the journal that deployment acceptance reads (#819).
+    const root = await packagingCheckout(
+      t,
+      ["server", "migration"],
+      true,
+      undefined,
+      '⚠ metadataBase property in metadata export is not set for resolving social open graph or twitter images, using "http://localhost:3057".',
+    );
+    const { failed, stderr, staged, archives } = await packageRelease(t, root);
+    assert.ok(failed, stderr);
+    assert.match(stderr, /Packaged server warned that metadataBase is not set/);
     assert.deepEqual(staged, []);
     assert.deepEqual(archives, []);
   },

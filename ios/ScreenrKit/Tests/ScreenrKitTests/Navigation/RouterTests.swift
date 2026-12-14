@@ -28,11 +28,24 @@ struct RouterTests {
     router.open(.search(query: "Lost", tab: .friendsRecommend))
     #expect(router.selectedTab == .find)
     #expect(router.root(of: .find) == .search())
-    #expect(router.findSearch == .search(query: "Lost", tab: .friendsRecommend))
+    #expect(router.findSearch.destination == .search(query: "Lost", tab: .friendsRecommend))
 
     router.open(.people)
     #expect(router.selectedTab == .friends)
     #expect(router.paths[.friends, default: []].isEmpty)
+  }
+
+  // Find's root applies each open of a search, even one it already shows,
+  // so opening it again changes `findSearch`.
+  @Test func asksFindToShowEachOpenOfASearch() {
+    let router = Router()
+    router.open(.search(tab: .friendsRecommend))
+    let first = router.findSearch
+
+    router.open(.search(tab: .friendsRecommend))
+
+    #expect(router.findSearch.destination == first.destination)
+    #expect(router.findSearch != first)
   }
 
   // Tab roots keep their destinations, so their screens persist.
@@ -288,7 +301,7 @@ struct RouterTests {
 
     #expect(router.selectedTab == .circle)
     #expect(router.paths.values.allSatisfy { $0.isEmpty })
-    #expect(router.findSearch == .search())
+    #expect(router.findSearch.destination == .search())
     #expect(router.root(of: .you) == nil)
     #expect(router.sheet == nil)
   }
@@ -309,7 +322,7 @@ struct RouterTests {
 
     #expect(router.selectedTab == .circle)
     #expect(router.paths == [.circle: [.title(id: "tv:201")]])
-    #expect(router.findSearch == .search())
+    #expect(router.findSearch.destination == .search())
     #expect(router.root(of: .you) == nil)
   }
 
@@ -407,11 +420,11 @@ struct RouterTests {
     #expect(kept.selectedTab == signedOut.selectedTab)
     #expect(kept.paths == signedOut.paths)
     #expect(kept.sheet == signedOut.sheet)
-    #expect(kept.findSearch == signedOut.findSearch)
+    #expect(kept.findSearch.destination == signedOut.findSearch.destination)
     #expect(shown.selectedTab == .circle)
     #expect(shown.paths.values.allSatisfy { $0.isEmpty })
     #expect(shown.sheet == nil)
-    #expect(shown.findSearch == .search())
+    #expect(shown.findSearch.destination == .search())
   }
 
   // A destination that no longer loads closes on every tab, with whatever

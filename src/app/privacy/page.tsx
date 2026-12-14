@@ -15,7 +15,7 @@ export default function Privacy() {
       <article className="auth-card policy">
         <h1>Privacy policy</h1>
         <p className="muted">
-          Effective <time dateTime="2026-12-04">December 4, 2026</time>
+          Effective <time dateTime="2026-12-13">December 13, 2026</time>
         </p>
         <p>
           Screenr is a private, invite-only social app for TV and movies. Justin
@@ -108,8 +108,9 @@ export default function Privacy() {
           <li>
             <strong>Friends of your friends</strong> may see anonymous counts in
             Find a title, such as &ldquo;3 friends of friends also recommend
-            this.&rdquo; Your recommendations and Want to watch saves can add to
-            these counts, which never name anyone.
+            this.&rdquo; Your recommendations, Want to watch saves, and current
+            Watching or Caught up statuses can add to these counts, which never
+            name anyone.
           </li>
           <li>
             <strong>The creator of your invitation</strong> sees your display

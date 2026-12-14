@@ -8,6 +8,7 @@ import {
 import { AppError } from "../../../../server/db";
 import { logFailure } from "../../../../server/log";
 import { member } from "../../../../server/profiles";
+import { requestWait } from "../../../../server/request-limits";
 import { readVersion } from "../../../../server/screens";
 import { requireAgreement } from "../../../../server/terms";
 import {
@@ -22,8 +23,8 @@ const headers = {
   "Cache-Control": "private, no-store",
   Vary: "Cookie, Authorization",
 };
-const json = (data: unknown, status = 200) =>
-  Response.json(data, { status, headers });
+const json = (data: unknown, status = 200, extra?: HeadersInit) =>
+  Response.json(data, { status, headers: { ...headers, ...extra } });
 // A successful read carries its version. A request whose If-None-Match lists
 // it, compared weakly, gets 304 without a body.
 const holds = (request: Request, version: string) =>
@@ -84,6 +85,15 @@ async function handle(
       throw new AppError("Invalid request origin.", 403);
     const session = await requestSession(request.headers);
     if (!session) throw new AppError("Sign in to continue.", 401);
+    // Before the work a flood would repeat: the terms, profile, and usage
+    // reads and writes, and the action itself.
+    const wait = requestWait(session.user.id, name, request.method);
+    if (wait)
+      return json(
+        { error: "Too many tries. Wait a moment, then try again." },
+        429,
+        { "Retry-After": String(wait) },
+      );
     const context = {
       userId: session.user.id,
       sessionId: session.session.id,

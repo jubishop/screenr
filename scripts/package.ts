@@ -105,13 +105,16 @@ const server = spawn(process.execPath, ["server.js"], {
   stdio: ["ignore", "pipe", "pipe"],
 });
 let logs = "",
-  finished = false;
-server.stdout.on("data", (data) => {
-  logs = (logs + data).slice(-8000);
-});
-server.stderr.on("data", (data) => {
-  logs = (logs + data).slice(-8000);
-});
+  finished = false,
+  metadataBaseWarned = false;
+for (const stream of [server.stdout, server.stderr])
+  stream.on("data", (data) => {
+    logs = (logs + data).slice(-8000);
+    // Next prints this once per process when a page's social image URL has
+    // no metadataBase, and resolves it against localhost instead (#819).
+    if (String(data).includes("metadataBase property in metadata export"))
+      metadataBaseWarned = true;
+  });
 const closed = new Promise<void>((resolve) =>
   server.on("exit", () => {
     finished = true;
@@ -157,9 +160,6 @@ try {
     throw new Error(
       `Packaged privacy page failed: /privacy answered HTTP ${privacy.status} without the plain href="mailto:screenr@jubishop.com" link that bin/deploy-ci requires.\n${logs}`,
     );
-  console.log(
-    "Packaged production server, sign-in, privacy page, and database passed.",
-  );
 } finally {
   server.kill("SIGTERM");
   await Promise.race([closed, delay(5000, undefined, { ref: false })]);
@@ -168,6 +168,15 @@ try {
     await closed;
   }
 }
+// Checked after the server stops, so what it printed while rendering the
+// pages above has arrived.
+if (metadataBaseWarned)
+  throw new Error(
+    `Packaged server warned that metadataBase is not set, so its social image URLs would use localhost. Set metadataBase in src/app/layout.tsx.\n${logs}`,
+  );
+console.log(
+  "Packaged production server, sign-in, privacy page, and database passed.",
+);
 const revision = execFileSync("git", ["rev-parse", "HEAD"], {
   encoding: "utf8",
 }).trim();

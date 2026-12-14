@@ -22,6 +22,7 @@ const { auth } = await import("../../src/server/auth");
 const { GET: photoRoute } =
   await import("../../src/app/api/photos/[user]/[version]/route");
 const { initialScreen } = await import("../../src/server/screens");
+const { requestWait } = await import("../../src/server/request-limits");
 useDatabase();
 
 const origin = "http://localhost:3000";
@@ -154,6 +155,89 @@ test("API route returns 404 for unknown actions and for actions sent with the wr
       status: 404,
       message: "Action not found.",
     });
+});
+
+// Each limit, its burst, the seconds until an empty bucket's next token, and
+// a request that draws on it (docs/data-and-access.md#request-limits).
+const requestLimits = [
+  {
+    name: "writes",
+    burst: 30,
+    refill: 1,
+    action: "activity-email",
+    body: '{"enabled":false}',
+  },
+  { name: "searches", burst: 20, refill: 1, action: "search", query: "?q=n" },
+  {
+    name: "shared link resolutions",
+    burst: 3,
+    refill: 6,
+    action: "resolve-title",
+    query: "?text=Harbor",
+  },
+];
+type Limited = { action: string; body?: string; query?: string };
+// The web sends its session cookie; the iPhone app, its bearer token.
+type Session = { cookie: string } | { bearer: string };
+function limitedRequest({ action, body, query }: Limited, session: Session) {
+  if ("bearer" in session)
+    return native(action, `Bearer ${session.bearer}`, { body, query });
+  return body === undefined
+    ? get(action, session.cookie, query)
+    : send(action, session.cookie, body);
+}
+
+for (const limit of requestLimits)
+  test(`API route answers a member's ${limit.name} past a burst of ${limit.burst} with 429 until a token returns`, async (t) => {
+    const alice = await person("alice");
+    const web = { cookie: await cookieFor(alice) };
+    const app = { bearer: await bearerFor(alice) };
+    const bob = { cookie: await cookieFor(await person("bob")) };
+    // The clock stands still unless the test moves it.
+    const start = Date.now();
+    let elapsed = 0;
+    t.mock.method(Date, "now", () => start + elapsed);
+    const status = async (session: Session, request: Limited = limit) =>
+      (await limitedRequest(request, session)).status;
+
+    for (let sent = 1; sent <= limit.burst; sent++)
+      assert.equal(await status(web), 200, `request ${sent}`);
+    // The bucket is the member's, whichever session or client sends.
+    for (const session of [web, app]) {
+      const refused = await limitedRequest(limit, session);
+      await assertRouteError(refused, {
+        status: 429,
+        message: "Too many tries. Wait a moment, then try again.",
+      });
+      assert.equal(refused.headers.get("Retry-After"), String(limit.refill));
+      assert.equal(refused.headers.get("Cache-Control"), "private, no-store");
+    }
+    assert.equal(await status(bob), 200);
+    // Her other limits, and reads without one, still serve her.
+    for (const other of requestLimits)
+      if (other !== limit) assert.equal(await status(web, other), 200);
+    assert.equal(await status(web, { action: "notifications" }), 200);
+
+    elapsed = limit.refill * 1000 - 1;
+    assert.equal(await status(web), 429);
+    elapsed = limit.refill * 1000;
+    assert.equal(await status(app), 200);
+    assert.equal(await status(web), 429);
+  });
+
+// The iPhone app's Find a title searches once typing pauses for 350 ms
+// (FindTiming.typingPause), so a member typing 2 characters a second sends a
+// search for each keystroke from the second (issue #825).
+test("Search limit serves each iPhone type-ahead search of a 25-character title typed at 2 characters a second", (t) => {
+  const start = Date.now();
+  let elapsed = 0;
+  t.mock.method(Date, "now", () => start + elapsed);
+  for (let typed = 2; typed <= 25; typed++, elapsed += 500)
+    assert.equal(
+      requestWait("type-ahead-typist", "search", "GET"),
+      undefined,
+      `search for ${typed} characters`,
+    );
 });
 
 test("API route checks origin and session before reading request bodies", async () => {

@@ -228,8 +228,12 @@ suggestion explanations.
 
 **Explicit activity exception:** Find a title can use the
 [anonymous second-degree counts and ranking signals](title-suggestions.md)
-agreed for issue #39. These signals cannot identify the people, show their
-mutual-friend connections, or link to their activity. This exception does
+agreed for issue #39. These signals never name the people, show their
+mutual-friend connections, or link to their activity, though a member who
+invites sock puppets can single out the one person behind a count, a risk
+the owner
+[accepted](title-suggestions.md#minimum-friends-of-friends-per-signal--2026-10-12).
+This exception does
 not permit named second-degree discovery or establish an exception for
 other features. Aggregation is a limited disclosure, not evidence that
 private activity is public.

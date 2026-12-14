@@ -52,8 +52,8 @@ import type { Person } from "../shared";
 
 // The actions served at /api/screenr/[action]. Each one is declared once,
 // with its method, how it reads its input, and what it does. The route
-// applies the shared rules: request origin, session, terms agreement, profile,
-// usage telemetry, body limits, and error responses.
+// applies the shared rules: request origin, session, request limits, terms
+// agreement, profile, usage telemetry, body limits, and error responses.
 
 type Query = URLSearchParams;
 type Body = Record<string, unknown>;
@@ -200,7 +200,8 @@ function read<const Field extends string, Input, Output>({
     ...action,
   };
 }
-// Every member write counts toward usage telemetry, even when rejected.
+// Every member write within the request limits counts toward usage
+// telemetry, even when rejected.
 function write<const Field extends string, Input, Output>(
   definition: Definition<Field, unknown, Input, Member, Output>,
 ): MemberWrite<Field, Output> {
