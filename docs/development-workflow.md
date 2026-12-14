@@ -366,6 +366,16 @@ changes, so the push finds that pass. Never bypass the hook with
   itself once it makes the clones. The first commit's Simulator tests
   passed on the next run
   ([#769](https://github.com/jubishop/screenr/issues/769)).
+- **App crashes:** a UI test whose app crashed fails with only "<app>
+  crashed", and the crash log XCTest attaches leaves out what the app wrote
+  as it crashed, such as a Swift fatal error's message. So a failed test run
+  prints each crash's test and its process's last output, which the result
+  bundle's diagnostics keep: from its last Swift fatal error on, or else its
+  last five lines. On 2026-12-13, Screenr Dev crashed at launch in a UI test
+  on the second Mac with the fatal error that says why it could not start
+  its API client, and the checkout's next run replaced the result bundle,
+  the only copy of that message, before anyone read it
+  ([#800](https://github.com/jubishop/screenr/issues/800)).
 - **One run per checkout:** a second `bin/check-ios` run in the same
   checkout waits for the first, since it would replace the first's
   `ios/build/check/` and build output. On 2026-11-10, `bin/check --full`
