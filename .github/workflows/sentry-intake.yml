@@ -24,6 +24,8 @@ jobs:
   intake:
     name: Track unresolved feedback and errors
     if: github.repository == 'jubishop/screenr'
+    # Its secret lives in this environment, which accepts only main.
+    environment: sentry
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

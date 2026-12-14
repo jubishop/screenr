@@ -117,7 +117,9 @@ Actions by major tag, such as `actions/checkout@v7`, which already runs that
 major's newest release, so Dependabot changes one only for a new major
 release. Only the deploy job's `tailscale/github-action` is pinned to a
 commit, because that job holds deployment credentials; Dependabot moves the
-pin to each new release's commit. The `github-actions` entry lists
+pin to each new release's commit. It rewrites the version comment after a pin
+only when that comment is a bare `# vX.Y.Z`, so the pin's explanation sits on
+the line above. The `github-actions` entry lists
 `.github/actions/*` beside the root, which finds only workflows, so the shared
 actions' references update too. One group per ecosystem collects minor and
 patch updates; every major update opens its own pull request. Update pull
@@ -140,6 +142,17 @@ to Swift 6.4.1 on 2026-11-05, and have worked since, as
 [#672](https://github.com/jubishop/screenr/pull/672) and
 [#748](https://github.com/jubishop/screenr/pull/748) show. A tools version
 newer than Dependabot's Swift would stop them again until it catches up.
+
+Every entry waits seven days after a release before proposing it,
+`cooldown: default-days: 7`: the `docker` entry from the start, and the
+`npm`, `github-actions`, and `swift` entries since 2026-12-13
+([#603](https://github.com/jubishop/screenr/issues/603)). A merge to `main`
+deploys, so without the wait a briefly compromised npm or Actions release
+whose runtime code passes the tests could reach production, where the app's
+secrets are in the environment, and a Swift one the iPhone app's builds.
+`strict-allow-scripts` blocks only
+[install scripts](#dependency-install-scripts). Security updates ignore the
+cooldown, so the 2026-10-12 decision's security fixes still arrive at once.
 
 Dependabot pull requests run [the check workflow](../.github/workflows/check.yml),
 including every check `bin/check --full` runs, like any other pull request.
@@ -1491,6 +1504,19 @@ fails or runs, such as `BLOCKED` in `gh pr view --json mergeStateStatus`.
 Markdown-only one included
 ([#470](https://github.com/jubishop/screenr/issues/470)).
 
+### No force-pushes or deletion of main
+
+A second ruleset, `Block force-pushes and deletion of main`, targets
+`refs/heads/main` with the `non_fast_forward` and `deletion` rules and no
+bypass actors, so even the admin role that every agent pushes as can't
+force-push or delete `main`
+([#603](https://github.com/jubishop/screenr/issues/603)). Before it, an
+accidental `git push --force origin main` or a deletion went through, and
+[`bin/deploy-ci`](../bin/deploy-ci) then refused to deploy until someone
+recovered `main` by hand. Rewriting `main` on purpose means disabling this
+ruleset first. `gh api repos/jubishop/screenr/rules/branches/main` lists the
+rules in force on `main`.
+
 ## Sentry triage
 
 Screenr follows PodHaven's Sentry triage workflow, under the
@@ -1595,8 +1621,12 @@ unresolved Sentry item has a tracking issue
 ([#569](https://github.com/jubishop/screenr/issues/569)). It adapts PodHaven's
 `bin/check-sentry-feedback` and `bin/check-sentry-issues` as one Python
 script that calls Sentry's REST API directly, so CI installs no Sentry CLI.
-It reads Sentry with the read-only `SENTRY_AUTH_TOKEN` repository secret, and
-the job needs only `contents: read` and `issues: write`.
+It reads Sentry with the read-only `SENTRY_AUTH_TOKEN` secret of the `sentry`
+environment, which accepts only `main`, so a workflow run from any other
+branch can't read it; its own environment keeps the daily runs out of
+`production`'s deployment history
+([#603](https://github.com/jubishop/screenr/issues/603)). The job needs only
+`contents: read` and `issues: write`.
 
 It reads the unresolved feedback in `screenr-ios` and the unresolved error
 issues, `is:unresolved !issue.category:feedback` as the skills list them, in
