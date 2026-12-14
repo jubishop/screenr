@@ -106,9 +106,14 @@ class WebJournalTests(unittest.TestCase):
         journal = unit_file('journald@screenr-web.conf')['Journal']
         retention = re.fullmatch(r'([0-9]+)day', journal['MaxRetentionSec'][0])
         self.assertTrue(retention, journal['MaxRetentionSec'])
+        # journald deletes a whole archived file once its first line is older
+        # than MaxRetentionSec, so a file's span, one month unless MaxFileSec
+        # sets it, comes off the lines it is sure to keep.
+        span = re.fullmatch(r'([0-9]+)day', journal.get('MaxFileSec', ['30day'])[0])
+        self.assertTrue(span, journal.get('MaxFileSec'))
         backup = (ROOT / 'ops/backup.sh').read_text()
         daily, weekly = map(int, re.search(r'--keep-daily ([0-9]+) --keep-weekly ([0-9]+)', backup).groups())
-        self.assertGreater(int(retention[1]), daily + 7 * weekly)
+        self.assertGreater(int(retention[1]) - int(span[1]), daily + 7 * weekly)
         self.assertEqual(journal['SystemMaxUse'], ['128M'])
         # /var/log/syslog has no size limit of its own.
         self.assertEqual(journal['ForwardToSyslog'], ['no'])

@@ -1963,9 +1963,16 @@ output to the namespace, and
 
 - `MaxRetentionSec=40day`: the oldest weekly snapshot is up to about 35 days
   old, plus a margin.
-- `SystemMaxUse=128M`: the web logs about 1.4 MB a month, so the cap leaves
-  ample room for an outage's flood. The runbook's check still catches lines
-  a flood rotated out.
+- `MaxFileSec=1day`: journald deletes a whole archived file once its first
+  line is older than `MaxRetentionSec`, and never the file it writes. With
+  the default month-long files, the namespace would hold as little as 10 days
+  for part of each month; on the host, trading's namespace, set to 14 days,
+  still held 22 days in its one file on 2026-12-13. Daily files keep at least
+  39 days.
+- `SystemMaxUse=128M`: the web logs about 1.4 MB a month, and each day's
+  file takes under 1 MB of disk, so the cap leaves ample room for an
+  outage's flood. The runbook's check still catches lines a flood rotated
+  out.
 - `ForwardToSyslog=no`, so `/var/log/syslog` keeps no copy without these
   limits.
 
