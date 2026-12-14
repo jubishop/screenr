@@ -5,6 +5,8 @@ import json
 import os
 from pathlib import Path
 import re
+import select
+import shlex
 import shutil
 import subprocess
 import sys
@@ -14,6 +16,7 @@ import unittest
 
 from _process_waits import HANG_SECONDS
 from test_failure_alert import unit_file
+from test_receive_release import forced_command, systemd_fakes
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'bin'))
@@ -527,159 +530,162 @@ class CIDeploymentTests(DeploymentFixture):
         self.assertNotIn('DEPLOY SUCCEEDED', result.stdout)
 
 
+# Shell functions fake the host's OS boundaries for ops/deploy-release.sh,
+# which a script sources after them with its arguments set. Both deployment
+# and activation scripts run unchanged, including their failure and rollback
+# paths.
+REMOTE_HARNESS = r'''
+cd() { :; }
+flock() { [ "${FAIL_LOCK:-}" != yes ]; }
+sha256sum() { command cat >/dev/null; [ "${FAIL_CHECKSUM:-}" != yes ]; }
+# Faults affect the candidate, and also the restored release when
+# its migrations already broke it.
+broken() {
+    [ "${ROLLBACK_BROKEN:-}" = yes ] || [ "$(command cat "$FIXTURE/current")" = "/opt/screenr/releases/$REVISION" ]
+}
+systemctl() {
+    printf '%s\n' "$*" >> "$FIXTURE/systemctl"
+    # systemctl is-active with multiple units succeeds if ANY is active.
+    if [ "$1" = is-active ] && [ "$#" -eq 3 ] && [ "$3" = "${FAILED_UNIT:-}" ]; then return 1; fi
+    if [ "$1" = start ] && [ "${FAIL_BACKUP:-}" = yes ]; then return 1; fi
+    # A crash loop can use up the start limit, which refuses even a
+    # manual restart until reset-failed clears it.
+    if [ "$1" = reset-failed ]; then command rm -f "$FIXTURE/start-limit"; fi
+    if [ "$1" = restart ] && [ -e "$FIXTURE/start-limit" ]; then return 1; fi
+    if [ "$1" = show ]; then
+        printf 'Id=fixture\nActiveState=active\n'
+        # A crash-looping unit looks active at every check but
+        # restarts between them.
+        case " $* " in *" ${CRASHING_UNIT:-none} "*)
+            if broken; then
+                printf x >> "$FIXTURE/restarts"
+                : > "$FIXTURE/start-limit"
+            fi
+            : >> "$FIXTURE/restarts"
+            printf 'NRestarts=%s\n' "$(wc -c < "$FIXTURE/restarts")" ;;
+        esac
+    fi
+}
+readlink() { command cat "$FIXTURE/current"; }
+# Record the directories that deployment creates and gives to screenr,
+# in order with systemctl.
+mkdir() {
+    printf 'created\n' >> "$FIXTURE/events"
+    printf 'mkdir %s\n' "$*" >> "$FIXTURE/systemctl"
+}
+tar() { printf 'ran tar\n' >> "$FIXTURE/events"; return 1; }
+touch() { :; }
+rm() { printf 'removed\n' >> "$FIXTURE/events"; }
+cat() { printf '%s\n' "$REVISION"; }
+# The host has no active release when the fixture records none, and its
+# releases directory lists only the names in OTHER_RELEASES.
+ls() { [ -z "${OTHER_RELEASES:-}" ] || printf '%s\n' "$OTHER_RELEASES"; }
+test() {
+    # Every file exists except a deploy kit file named in MISSING_KIT_FILE.
+    if [ "$1" = -f ]; then [ "$2" != "${MISSING_KIT_FILE:-}" ]; return; fi
+    case "$*" in '-e /opt/screenr/current'|'-L /opt/screenr/current')
+        [ -n "$(command cat "$FIXTURE/current")" ]; return ;;
+    esac
+    # An earlier failed rollback kept this revision's candidate.
+    if [ "$1" = -e ] && [ "$2" = "/opt/screenr/releases/$REVISION/.deployment-pending" ]; then
+        [ "${KEPT_CANDIDATE:-}" = yes ]; return
+    fi
+    command test "$@"
+}
+# Activation runs its configuration check and migrations in the
+# candidate through the kit's sandboxed runner. Record each script; the
+# one in FAIL_STEP exits 1.
+run_step() {
+    if [ "$1" != "/opt/screenr/releases/$REVISION" ]; then
+        printf 'ran a release script outside the candidate\n' >> "$FIXTURE/events"
+        return 1
+    fi
+    for fixture_step do :; done
+    printf '%s\n' "$fixture_step" >> "$FIXTURE/steps"
+    [ "$fixture_step" != "${FAIL_STEP:-}" ]
+}
+# Release code never runs through systemd-run outside the runner.
+unsandboxed_run() { printf 'ran systemd-run outside the runner\n' >> "$FIXTURE/events"; return 1; }
+alias systemd-run=unsandboxed_run
+chown() { printf 'chown %s\n' "$*" >> "$FIXTURE/systemctl"; }
+# GNU ln and mv for the links beside /opt/screenr/current. The link
+# files in the fixture hold their targets.
+ln() {
+    options=
+    while [ "$#" -gt 2 ]; do options="$options$1"; shift; done
+    link="$FIXTURE/link.${2##*/}"
+    if [ -e "$link" ]; then
+        # An interrupted run left this link to a release directory.
+        # Without -T or -n, ln creates the new link inside that
+        # release and succeeds; with either, it needs -f to replace.
+        case "$options" in *[Tn]*) ;; *) return 0 ;; esac
+        case "$options" in *f*) ;; *) return 1 ;; esac
+    fi
+    printf '%s\n' "$1" > "$link"
+}
+mv() { command mv "$FIXTURE/link.${2##*/}" "$FIXTURE/current"; }
+sleep() { printf '%s\n' "$1" >> "$FIXTURE/sleeps"; }
+curl() {
+    if [ "${FAIL_HEALTH:-}" = yes ] && broken; then return 22; fi
+    case "$*" in *' http://127.0.0.1:3060/api/auth/get-session')
+        # Better Auth rejects each request while it cannot use the
+        # database schema, so the route answers HTTP 500 and curl
+        # exits 22. Also reject any answer other than null.
+        if broken; then
+            case "${FAIL_SESSION:-}" in
+            error) return 22 ;;
+            body) printf '<!DOCTYPE html><title>Error</title>'; return ;;
+            esac
+        fi
+        printf 'null' ;;
+    esac
+}
+# The host configuration step has its own tests. Record it in order
+# with systemctl; HOST_DRIFT stands for a reported difference.
+python3() {
+    # The receiver digests the installed kit; KIT_CHANGED stands for an
+    # installation that finished after the receiver checked the kit.
+    if [ "$*" = "-I /usr/local/sbin/screenr-receive-release kit $KIT" ]; then
+        printf 'kit digest\n' >> "$FIXTURE/systemctl"
+        if [ "${KIT_CHANGED:-}" = yes ]; then printf '%064d\n' 0; else printf '%s\n' "$KIT_DIGEST"; fi
+        return
+    fi
+    # The receiver extracts with the parser that checked the archive.
+    if [ "$*" = "-I /usr/local/sbin/screenr-receive-release extract $ARCHIVE /opt/screenr/releases/$REVISION $REVISION" ]; then
+        printf 'extracted\n' >> "$FIXTURE/events"
+        [ "${FAIL_EXTRACT:-}" != yes ]
+        return
+    fi
+    if [ "$1" != "$KIT/host-config.py" ] || [ "$2" != "$KIT" ]; then
+        printf 'ran unchecked host configuration\n' >> "$FIXTURE/events"
+        return 1
+    fi
+    shift 2
+    printf 'host-config %s\n' "$*" >> "$FIXTURE/systemctl"
+    [ "${HOST_DRIFT:-}" != yes ]
+}
+sh() {
+    # Release files are untrusted. Record and refuse any script but
+    # the installed deploy kit's activation script and release-script
+    # runner.
+    # Deployment tests the activation status, so dash ignores set -e in
+    # a plain subshell. Like the host's new sh process, a background
+    # subshell stops at the first failing command.
+    (
+        case "$1" in
+        "$KIT/activate.sh") shift; eval "$ACTIVATION_SCRIPT" ;;
+        "$KIT/run-release-script.sh") shift; run_step "$@" ;;
+        *) printf 'ran %s\n' "$1" >> "$FIXTURE/events"; exit 1 ;;
+        esac
+    ) &
+    wait "$!"
+}
+'''
+
+
 class RemoteDeploymentTests(unittest.TestCase):
     def execute_remote(self, **environment):
-        # Shell functions fake OS boundaries. Both deployment and activation
-        # scripts run unchanged, including their failure and rollback paths.
-        harness = r'''
-        cd() { :; }
-        flock() { [ "${FAIL_LOCK:-}" != yes ]; }
-        sha256sum() { command cat >/dev/null; [ "${FAIL_CHECKSUM:-}" != yes ]; }
-        # Faults affect the candidate, and also the restored release when
-        # its migrations already broke it.
-        broken() {
-            [ "${ROLLBACK_BROKEN:-}" = yes ] || [ "$(command cat "$FIXTURE/current")" = "/opt/screenr/releases/$REVISION" ]
-        }
-        systemctl() {
-            printf '%s\n' "$*" >> "$FIXTURE/systemctl"
-            # systemctl is-active with multiple units succeeds if ANY is active.
-            if [ "$1" = is-active ] && [ "$#" -eq 3 ] && [ "$3" = "${FAILED_UNIT:-}" ]; then return 1; fi
-            if [ "$1" = start ] && [ "${FAIL_BACKUP:-}" = yes ]; then return 1; fi
-            # A crash loop can use up the start limit, which refuses even a
-            # manual restart until reset-failed clears it.
-            if [ "$1" = reset-failed ]; then command rm -f "$FIXTURE/start-limit"; fi
-            if [ "$1" = restart ] && [ -e "$FIXTURE/start-limit" ]; then return 1; fi
-            if [ "$1" = show ]; then
-                printf 'Id=fixture\nActiveState=active\n'
-                # A crash-looping unit looks active at every check but
-                # restarts between them.
-                case " $* " in *" ${CRASHING_UNIT:-none} "*)
-                    if broken; then
-                        printf x >> "$FIXTURE/restarts"
-                        : > "$FIXTURE/start-limit"
-                    fi
-                    : >> "$FIXTURE/restarts"
-                    printf 'NRestarts=%s\n' "$(wc -c < "$FIXTURE/restarts")" ;;
-                esac
-            fi
-        }
-        readlink() { command cat "$FIXTURE/current"; }
-        # Record the directories that deployment creates and gives to screenr,
-        # in order with systemctl.
-        mkdir() {
-            printf 'created\n' >> "$FIXTURE/events"
-            printf 'mkdir %s\n' "$*" >> "$FIXTURE/systemctl"
-        }
-        tar() { printf 'ran tar\n' >> "$FIXTURE/events"; return 1; }
-        touch() { :; }
-        rm() { printf 'removed\n' >> "$FIXTURE/events"; }
-        cat() { printf '%s\n' "$REVISION"; }
-        # The host has no active release when the fixture records none, and its
-        # releases directory lists only the names in OTHER_RELEASES.
-        ls() { [ -z "${OTHER_RELEASES:-}" ] || printf '%s\n' "$OTHER_RELEASES"; }
-        test() {
-            # Every file exists except a deploy kit file named in MISSING_KIT_FILE.
-            if [ "$1" = -f ]; then [ "$2" != "${MISSING_KIT_FILE:-}" ]; return; fi
-            case "$*" in '-e /opt/screenr/current'|'-L /opt/screenr/current')
-                [ -n "$(command cat "$FIXTURE/current")" ]; return ;;
-            esac
-            # An earlier failed rollback kept this revision's candidate.
-            if [ "$1" = -e ] && [ "$2" = "/opt/screenr/releases/$REVISION/.deployment-pending" ]; then
-                [ "${KEPT_CANDIDATE:-}" = yes ]; return
-            fi
-            command test "$@"
-        }
-        # Activation runs its configuration check and migrations in the
-        # candidate through the kit's sandboxed runner. Record each script; the
-        # one in FAIL_STEP exits 1.
-        run_step() {
-            if [ "$1" != "/opt/screenr/releases/$REVISION" ]; then
-                printf 'ran a release script outside the candidate\n' >> "$FIXTURE/events"
-                return 1
-            fi
-            for fixture_step do :; done
-            printf '%s\n' "$fixture_step" >> "$FIXTURE/steps"
-            [ "$fixture_step" != "${FAIL_STEP:-}" ]
-        }
-        # Release code never runs through systemd-run outside the runner.
-        unsandboxed_run() { printf 'ran systemd-run outside the runner\n' >> "$FIXTURE/events"; return 1; }
-        alias systemd-run=unsandboxed_run
-        chown() { printf 'chown %s\n' "$*" >> "$FIXTURE/systemctl"; }
-        # GNU ln and mv for the links beside /opt/screenr/current. The link
-        # files in the fixture hold their targets.
-        ln() {
-            options=
-            while [ "$#" -gt 2 ]; do options="$options$1"; shift; done
-            link="$FIXTURE/link.${2##*/}"
-            if [ -e "$link" ]; then
-                # An interrupted run left this link to a release directory.
-                # Without -T or -n, ln creates the new link inside that
-                # release and succeeds; with either, it needs -f to replace.
-                case "$options" in *[Tn]*) ;; *) return 0 ;; esac
-                case "$options" in *f*) ;; *) return 1 ;; esac
-            fi
-            printf '%s\n' "$1" > "$link"
-        }
-        mv() { command mv "$FIXTURE/link.${2##*/}" "$FIXTURE/current"; }
-        sleep() { printf '%s\n' "$1" >> "$FIXTURE/sleeps"; }
-        curl() {
-            if [ "${FAIL_HEALTH:-}" = yes ] && broken; then return 22; fi
-            case "$*" in *' http://127.0.0.1:3060/api/auth/get-session')
-                # Better Auth rejects each request while it cannot use the
-                # database schema, so the route answers HTTP 500 and curl
-                # exits 22. Also reject any answer other than null.
-                if broken; then
-                    case "${FAIL_SESSION:-}" in
-                    error) return 22 ;;
-                    body) printf '<!DOCTYPE html><title>Error</title>'; return ;;
-                    esac
-                fi
-                printf 'null' ;;
-            esac
-        }
-        # The host configuration step has its own tests. Record it in order
-        # with systemctl; HOST_DRIFT stands for a reported difference.
-        python3() {
-            # The receiver digests the installed kit; KIT_CHANGED stands for an
-            # installation that finished after the receiver checked the kit.
-            if [ "$*" = "-I /usr/local/sbin/screenr-receive-release kit $KIT" ]; then
-                printf 'kit digest\n' >> "$FIXTURE/systemctl"
-                if [ "${KIT_CHANGED:-}" = yes ]; then printf '%064d\n' 0; else printf '%s\n' "$KIT_DIGEST"; fi
-                return
-            fi
-            # The receiver extracts with the parser that checked the archive.
-            if [ "$*" = "-I /usr/local/sbin/screenr-receive-release extract $ARCHIVE /opt/screenr/releases/$REVISION $REVISION" ]; then
-                printf 'extracted\n' >> "$FIXTURE/events"
-                [ "${FAIL_EXTRACT:-}" != yes ]
-                return
-            fi
-            if [ "$1" != "$KIT/host-config.py" ] || [ "$2" != "$KIT" ]; then
-                printf 'ran unchecked host configuration\n' >> "$FIXTURE/events"
-                return 1
-            fi
-            shift 2
-            printf 'host-config %s\n' "$*" >> "$FIXTURE/systemctl"
-            [ "${HOST_DRIFT:-}" != yes ]
-        }
-        sh() {
-            # Release files are untrusted. Record and refuse any script but
-            # the installed deploy kit's activation script and release-script
-            # runner.
-            # Deployment tests the activation status, so dash ignores set -e in
-            # a plain subshell. Like the host's new sh process, a background
-            # subshell stops at the first failing command.
-            (
-                case "$1" in
-                "$KIT/activate.sh") shift; eval "$ACTIVATION_SCRIPT" ;;
-                "$KIT/run-release-script.sh") shift; run_step "$@" ;;
-                *) printf 'ran %s\n' "$1" >> "$FIXTURE/events"; exit 1 ;;
-                esac
-            ) &
-            wait "$!"
-        }
-        set -- "$REVISION" "$CHECKSUM" "$ARCHIVE" "$KIT_DIGEST"
-        . "$DEPLOY"
-        '''
+        harness = REMOTE_HARNESS + 'set -- "$REVISION" "$CHECKSUM" "$ARCHIVE" "$KIT_DIGEST"\n. "$DEPLOY"\n'
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
             target = '/opt/screenr/releases/' + REVISION
@@ -946,6 +952,79 @@ class RemoteDeploymentTests(unittest.TestCase):
         result, events, current = self.execute_remote(FAILED_UNIT='trading')
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(events, '')
+
+
+class DroppedSessionTests(unittest.TestCase):
+    """The deploy job can lose its SSH session mid-activation, as when GitHub cancels the job (#585)."""
+
+    def read_until(self, output, text):
+        """Read the session's output until TEXT, as the job's log does, and return what it read."""
+        read = b''
+        while text not in read:
+            ready, _, _ = select.select([output], [], [], HANG_SECONDS)
+            self.assertTrue(ready, f'The session showed nothing new within {HANG_SECONDS} seconds after {read!r}.')
+            chunk = os.read(output.fileno(), 4096)
+            self.assertTrue(chunk, f'The session ended after {read!r}.')
+            read += chunk
+        return read
+
+    def test_rollback_runs_after_the_session_stops_reading_mid_activation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            host, kit, upload, closed = base / 'host', base / 'kit', base / 'release.tar.gz', base / 'closed'
+            host.mkdir()
+            kit.mkdir()
+            upload.write_bytes(b'checked release')
+            (host / 'current').write_text('/opt/screenr/releases/previous')
+            # The installed kit's deployment script runs the real deployment and
+            # activation scripts on the fake host, for a release that fails its
+            # health checks. The migration's output streams as it runs; then it
+            # waits until the session has stopped reading.
+            (kit / 'deploy-release.sh').write_text(
+                f'FIXTURE={shlex.quote(str(host))} REVISION={REVISION} CHECKSUM=$2 KIT_DIGEST=$4 KIT={KIT}\n'
+                f'ARCHIVE={UPLOAD} FAIL_HEALTH=yes DEPLOY={shlex.quote(str(ROOT / "ops/deploy-release.sh"))}\n'
+                f'ACTIVATION_SCRIPT=$(cat {shlex.quote(str(ROOT / "ops/activate.sh"))})\n'
+                + REMOTE_HARNESS +
+                # The unit starts in /; deployment's cd to /opt/screenr goes to the fake host.
+                'cd() { command cd "$FIXTURE"; }\n'
+                'run_step() {\n'
+                '    for fixture_step do :; done\n'
+                '    printf "%s\\n" "$fixture_step" >> "$FIXTURE/steps"\n'
+                '    [ "$fixture_step" = scripts/migrate.ts ] || return 0\n'
+                '    echo "Migrating the database."\n'
+                '    waits=0\n'
+                f'    while ! command test -e {shlex.quote(str(closed))} && [ "$((waits += 1))" -le {HANG_SECONDS * 20} ]\n'
+                '    do command sleep 0.05; done\n'
+                '}\n'
+                'set -- "$REVISION" "$CHECKSUM" "$ARCHIVE" "$KIT_DIGEST"\n'
+                '. "$DEPLOY"\n')
+            files = {path.name: path.read_bytes() for path in kit.iterdir()}
+            digest = kit_digest({**files, 'receive-release': (ROOT / 'ops/receive-release').read_bytes()})
+            # The session carries the receiver's standard output and error.
+            session = subprocess.Popen(
+                forced_command({'SCREENR': base / 'opt/screenr', 'KIT': kit, 'UPLOAD': upload, **systemd_fakes(base)}),
+                env={**os.environ, 'SSH_ORIGINAL_COMMAND': f'deploy {REVISION} {"b" * 64} {digest}'},
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            try:
+                self.read_until(session.stdout, b'Migrating the database.\n')
+            finally:
+                # The job's SSH client goes away.
+                session.stdout.close()
+                closed.touch()
+                try:
+                    session.wait(HANG_SECONDS)
+                except subprocess.TimeoutExpired:
+                    session.kill()
+                    raise
+            # Activation failed its health checks, rolled back to the previous
+            # release, which passed them, and removed the candidate.
+            self.assertEqual((host / 'steps').read_text().splitlines(),
+                             ['scripts/validate-config.ts', 'scripts/migrate.ts'])
+            self.assertEqual((host / 'current').read_text().strip(), '/opt/screenr/releases/previous')
+            self.assertIn('removed', (host / 'events').read_text())
+            # The unit's journal holds the whole log.
+            [journal] = (base / 'journal').iterdir()
+            self.assertIn('Activation failed. Rolled back to /opt/screenr/releases/previous', journal.read_text())
 
 
 def seconds(duration):
