@@ -390,7 +390,22 @@ The app sends these headers itself. `next.config.ts` adds
 `Strict-Transport-Security: max-age=31536000; includeSubDomains` and the
 `Permissions-Policy` to every response. Cloudflare
 sent no HSTS header on 2026-10-12; keep its HSTS setting off so that it
-cannot send a conflicting value. The permissions policy lets trailers use
+cannot send a conflicting value.
+
+Keep the `screenr.club` zone's **Email Address Obfuscation** off too, as it
+has been since 2026-12-13
+([#655](https://github.com/jubishop/screenr/issues/655)). When on, Cloudflare
+rewrites each address in served HTML into a `__cf_email__` placeholder and
+injects its `email-decode.min.js`, which the CSP blocks, so the HTML no longer
+matches what React renders and hydration fails on every server-rendered page
+that shows an address, including any member-written one. The setting hid
+nothing: the React Server Components payload, which Cloudflare leaves alone,
+already shows each address in plain text. Changing the app to hide addresses
+from Cloudflare was rejected, because it covers only the addresses Screenr
+writes. Deployment's public checks fail when `/privacy` lacks its plain
+`mailto:` link or contains Cloudflare's placeholder or script.
+
+The permissions policy lets trailers use
 autoplay, encrypted media, fullscreen, and picture-in-picture from
 `https://www.youtube.com`, and denies camera, microphone, location, payment,
 sensors, device access, and similar features. It lists only features that
@@ -931,9 +946,11 @@ and paths, and verifies the transfer checksum. It takes a backup unless the
 host has [no active release](#first-release-on-a-new-host), applies
 [host configuration](#host-configuration-drift), activates the release, and
 checks Screenr services, the public health endpoint, the login
-page, and the sign-in route: a signed-out `/api/auth/get-session` must return
-`null`. It also checks that Caddy, Health, KidsBank, and Trading retain their
-running service state. [`bin/deploy-ci`](../bin/deploy-ci) is the internal Actions helper.
+page, the sign-in route, where a signed-out `/api/auth/get-session` must return
+`null`, and that `/privacy` shows its contact address unrewritten by
+[Cloudflare's email obfuscation](#provisioning). It also checks that Caddy,
+Health, KidsBank, and Trading retain their running service state.
+[`bin/deploy-ci`](../bin/deploy-ci) is the internal Actions helper.
 On the host, [`ops/receive-release`](../ops/receive-release), the deploy
 key's forced command, checks the archive, and
 [`ops/deploy-release.sh`](../ops/deploy-release.sh) from the
@@ -1015,9 +1032,9 @@ activation with the
 [restore runbook](restore-and-patching.md#restore-on-the-existing-host).
 Cleanup after the next successful deployment removes the kept candidate.
 
-After the public health, login, and sign-in checks pass, the receiver's
-`finalize` command runs the kit's `ops/prune-releases.py` with the verified
-release path. Cleanup takes the same
+After the public health, login, sign-in, and privacy page checks pass, the
+receiver's `finalize` command runs the kit's `ops/prune-releases.py` with the
+verified release path. Cleanup takes the same
 host lock as activation and confirms that this release is still active. It
 keeps the active release and the two most recent successful releases, then
 removes other recognized, inactive release directories. Each complete bundle
