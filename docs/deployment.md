@@ -520,6 +520,14 @@ and started; existing timers keep their enabled state. Units that are links
 on the host, such as masked units, stay unchanged. Host units that the
 release no longer defines are listed in the log but not removed.
 
+The web's [journal settings](#account-deletion-and-backups),
+`ops/journald@screenr-web.conf`, are installed the same way as
+`/etc/systemd/journald@screenr-web.conf`, and a change restarts that
+namespace's journald, `systemd-journald@screenr-web.service`, if it runs. It
+reads its settings only when it starts, and it keeps the web's log streams
+open across the restart. Before the web first restarts into the namespace,
+nothing runs it, and it starts with the installed settings.
+
 systemd applies timer changes when it reloads, but a running service keeps
 its old settings until it restarts. Activation restarts `screenr-web` and
 `screenr-worker`, and services that timers start use their new unit at the
@@ -571,7 +579,8 @@ systemd also starts `OnFailure=` units before each automatic restart. The
 script emails only when the unit is still `failed`: a failed job, or a
 service that reached its restart limit of five starts in 60 seconds. The
 email names the unit, its result, and the commands to inspect and restart it.
-A job that systemd stopped at its [time limit](#run-time-limits) reports the
+The inspect command also reads the unit's journal namespace when systemd
+reports one, as for the web. A job that systemd stopped at its [time limit](#run-time-limits) reports the
 result `timeout`, and the email says that it ran past its time limit.
 For a service it also reports the automatic restart count. At the restart
 limit, systemd 255 reports the last crash's result, such as `exit-code`,
@@ -1145,13 +1154,13 @@ the checks.
 The deploy kit is what root runs and installs during deployment: the
 receiver, `ops/deploy-release.sh`, `ops/activate.sh`,
 `ops/run-release-script.sh`, `ops/host-config.py`, `ops/prune-releases.py`,
-every `ops/screenr-*.service` and `.timer`, and the
-`ops/Caddyfile` and `ops/postgresql.conf` copies that deployment compares. It
-also holds the scripts that the units run as root, as `screenr-db`, or with
-`/etc/screenr/backup.env`: `ops/backup.sh`, `ops/restore-check.sh`,
-`ops/failure-alert.py`, `ops/check-backup-age.py`, `ops/check-backup-size.py`,
-`ops/update-postgresql.py`, `ops/check-memory.py`, and
-`ops/check-crashes.py`. Those units run them from
+every `ops/screenr-*.service` and `.timer`, `ops/journald@screenr-web.conf`,
+and the `ops/Caddyfile` and `ops/postgresql.conf` copies that deployment
+compares. It also holds the scripts that the units run as root, as
+`screenr-db`, or with `/etc/screenr/backup.env`: `ops/backup.sh`,
+`ops/restore-check.sh`, `ops/failure-alert.py`, `ops/check-backup-age.py`,
+`ops/check-backup-size.py`, `ops/update-postgresql.py`, `ops/check-memory.py`,
+and `ops/check-crashes.py`. Those units run them from
 `/usr/local/lib/screenr-deploy`, and the release archive leaves out `ops/`.
 [`bin/_deploy_kit.py`](../bin/_deploy_kit.py) lists the kit. The receiver
 goes to `/usr/local/sbin`, and the rest to `/usr/local/lib/screenr-deploy`,
@@ -1384,7 +1393,7 @@ Useful read-only commands:
 ```sh
 systemctl status screenr-db screenr-web screenr-worker --no-pager
 systemctl show screenr-db screenr-web screenr-worker -p NRestarts -p MemoryCurrent -p MemoryPeak
-journalctl -u screenr-web -u screenr-worker --since '30 minutes ago' --no-pager
+journalctl --namespace=+screenr-web -u screenr-web -u screenr-worker --since '30 minutes ago' --no-pager
 curl --fail https://screenr.club/api/health
 ```
 
@@ -1411,11 +1420,14 @@ real member's content.
 
 The web and worker services print each unexpected failure as one JSON line
 on standard error, which the journal keeps
-([issue #126](https://github.com/jubishop/screenr/issues/126)). The host has
-no `jq`; filter with `grep`:
+([issue #126](https://github.com/jubishop/screenr/issues/126)). The web logs
+to its own [journal namespace](#account-deletion-and-backups), so read its
+lines with `--namespace=+screenr-web`, whose `+` adds the main journal, where
+the worker logs. Without it, `journalctl -u screenr-web` shows only systemd's
+messages about the unit. The host has no `jq`; filter with `grep`:
 
 ```sh
-journalctl -u screenr-web -u screenr-worker --since '1 day ago' --no-pager | grep '"event":'
+journalctl --namespace=+screenr-web -u screenr-web -u screenr-worker --since '1 day ago' --no-pager | grep '"event":'
 journalctl -u screenr-worker --since '1 day ago' --no-pager | grep '"event":"email delivery failed"'
 ```
 
@@ -1460,16 +1472,16 @@ A line written while an `/api/screenr` or `/api/photos` request runs adds
 an iPhone app error report:
 
 ```sh
-journalctl -u screenr-web --since '1 day ago' --no-pager | grep '"requestId":"REQUEST_ID"'
+journalctl --namespace=+screenr-web -u screenr-web --since '1 day ago' --no-pager | grep '"requestId":"REQUEST_ID"'
 ```
 
 Every failure prints its line, even when its
 [Sentry report is folded](#failure-reports-in-sentry) into a count, so the
 journal has a line for each request ID that a member reports. During an
-outage the journal gets one line per failed request, within journald's
-default size limit, while Sentry gets each kind of failure, such as
-`request failed` for one action, error class, and code, at most once an
-hour.
+outage the journal gets one line per failed request, within the web
+namespace's 128 MB and the main journal's 512 MB, while Sentry gets each kind
+of failure, such as `request failed` for one action, error class, and code, at
+most once an hour.
 
 The `catalog` events print at most once per request: one API request or
 member page load that meets the same catalog failure many times, such as a
@@ -1655,7 +1667,7 @@ Google Cloud project `screenr-69420` in `app.env` and its
 settings. To find the line:
 
 ```sh
-journalctl -u screenr-web -u screenr-worker --since '1 day ago' --no-pager | grep '"event":"google client rejected"'
+journalctl --namespace=+screenr-web -u screenr-web -u screenr-worker --since '1 day ago' --no-pager | grep '"event":"google client rejected"'
 ```
 
 **Decision — 2026-11-01:** check from the worker's periodic cleanup, at most
@@ -1800,7 +1812,7 @@ time is when the hour ended. The earlier failures it counts are in the
 journal, matched by the event and the fields of the kind:
 
 ```sh
-journalctl -u screenr-web --since '2 hours ago' --no-pager | grep '"event":"request failed"' | grep '"action":"notifications"'
+journalctl --namespace=+screenr-web -u screenr-web --since '2 hours ago' --no-pager | grep '"event":"request failed"' | grep '"action":"notifications"'
 ```
 
 Like the journal, Sentry never receives error messages or anything else the
@@ -1927,6 +1939,53 @@ no list of deleted accounts; each deletion leaves a journal line naming the
 user ID instead, and the runbook's
 [repeat account deletions](restore-and-patching.md#repeat-account-deletions)
 step uses those lines to erase the accounts again.
+
+**Decision — 2026-12-13:** `screenr-web` logs to its own journal namespace,
+`screenr-web`, kept 40 days with its own 128 MB cap, so its deletion lines
+last as long as the oldest snapshot
+([#586](https://github.com/jubishop/screenr/issues/586)).
+
+**Why:** The host's main journal, which the other services share, keeps
+14 days and 512 MB, set by vps-infra's
+[`ops/journald/60-retention.conf`](https://github.com/jubishop/vps-infra/blob/main/ops/journald/60-retention.conf).
+On 2026-12-13 its oldest line was from 2026-11-30, so a restore from a
+snapshot more than about 14 days old would have brought back every account
+deleted between that snapshot and the journal's oldest line, and the runbook
+could only detect it. The
+[2026-10-13 decision](product-brief.md#account-deletion--2026-10-13) to keep
+no list of deleted accounts rules out a durable list outside the database. A
+namespace of its own, as trading's web app has, changes no other application's
+logs.
+
+**Rejected alternatives:** Documenting the 14-day limit and accepting it, and
+raising the whole host's journal retention in vps-infra.
+
+`LogNamespace=screenr-web` in `ops/screenr-web.service` sends the web's
+output to the namespace, and
+[`ops/journald@screenr-web.conf`](../ops/journald@screenr-web.conf), which
+[host configuration](#host-configuration-drift) installs as
+`/etc/systemd/journald@screenr-web.conf`, sets its limits:
+
+- `MaxRetentionSec=40day`: the oldest weekly snapshot is up to about 35 days
+  old, plus a margin.
+- `MaxFileSec=1day`: journald deletes a whole archived file once its first
+  line is older than `MaxRetentionSec`, and never the file it writes. With
+  the default month-long files, the namespace would hold as little as 10 days
+  for part of each month; on the host, trading's namespace, set to 14 days,
+  still held 22 days in its one file on 2026-12-13. Daily files keep at least
+  39 days.
+- `SystemMaxUse=128M`: the web logs about 1.4 MB a month, and each day's
+  file takes under 1 MB of disk, so the cap leaves ample room for an
+  outage's flood. The runbook's check still catches lines a flood rotated
+  out.
+- `ForwardToSyslog=no`, so `/var/log/syslog` keeps no copy without these
+  limits.
+
+The namespace also keeps the web's failure lines, which hold request IDs but
+no member content, 40 days instead of 14. Read it with
+`journalctl --namespace=+screenr-web -u screenr-web`: the `+` adds the main
+journal, which keeps systemd's own messages about the unit and the web's
+lines from before the switch, for the 14 days it keeps anything.
 
 ### Run time limits
 

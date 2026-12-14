@@ -4,11 +4,13 @@
 It runs only journalctl for those units on USER@HOST, in batch mode. TIME is
 UTC, such as 2026-11-08T20:14:48Z. Every line in the window goes to FILE,
 which must not exist yet; keep it outside the repository, since failure lines
-can carry member IDs. It prints the time of the oldest line the journal still
-keeps, saying when the window starts before it and so has lost its earlier
-lines, and counts: the window's lines, its failure lines by event, and those
-whose requestId is --request-id. It never prints a journal line.
-docs/deployment.md#failure-logs describes the lines.
+can carry member IDs. For each unit, it prints the time of the oldest line the
+journal still keeps, saying when the window starts before it and so has lost
+that unit's earlier lines: the web's own journal namespace keeps more days than
+the main journal, where the worker logs. It also counts the window's lines, its
+failure lines by event, and those whose requestId is --request-id.
+It never prints a journal line. docs/deployment.md#failure-logs describes the
+lines.
 """
 
 import argparse
@@ -21,6 +23,10 @@ import subprocess
 import sys
 
 UNITS = ("screenr-web", "screenr-worker")
+# The web logs to its own journal namespace; "+" adds the main journal, where the worker logs.
+JOURNAL = "journalctl --namespace=+screenr-web --no-pager -q -o short-iso-precise"
+# Each precedes that unit's oldest kept line in the host's reply.
+MARKERS = {f"--- {unit} ---": unit for unit in UNITS}
 HOST = re.compile(r"(?:[A-Za-z0-9_][A-Za-z0-9._-]*@)?[A-Za-z0-9][A-Za-z0-9.-]*")
 TIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", re.ASCII)
 # The server accepts a client's Screenr-Request-Id only in this form.
@@ -60,11 +66,33 @@ def arguments():
 
 
 def remote_command(since, until):
-    """Print the oldest kept line, a separator, then the window; every value is validated above."""
+    """Print each unit's marker and oldest kept line, a separator, then the window; every value is validated above.
+
+    The oldest line matches only the unit's own lines: systemd's messages about
+    the web stay in the main journal and could be older than its namespace's
+    first line.
+    """
+    oldest = "".join(f"echo '{marker}'; {JOURNAL} _SYSTEMD_UNIT={unit}.service | head -n 1; "
+                     for marker, unit in MARKERS.items())
     units = " ".join(f"-u {unit}" for unit in UNITS)
-    journal = f"journalctl {units} --no-pager -q -o short-iso-precise"
-    return (f"{journal} | head -n 1; echo '{SEPARATOR}'; "
-            f"{journal} --since {since} --until {until}")
+    return f"{oldest}echo '{SEPARATOR}'; {JOURNAL} {units} --since {since} --until {until}"
+
+
+def oldest_lines(head):
+    """Map each unit to the time text of its oldest kept line, or "" when it has none."""
+    oldest, unit = {}, None
+    for line in head.splitlines():
+        if line in MARKERS:
+            unit = MARKERS[line]
+            oldest[unit] = ""
+        elif unit is None or oldest[unit]:
+            raise ValueError("unexpected line")
+        else:
+            oldest[unit] = line.split(" ", 1)[0].strip()
+            datetime.fromisoformat(oldest[unit])
+    if list(oldest) != list(UNITS):
+        raise ValueError("missing unit")
+    return oldest
 
 
 def failure(line):
@@ -98,11 +126,11 @@ def main():
     if not separator:
         print("Error: the host's reply had no window separator.", file=sys.stderr)
         return 1
-    oldest = head.split(" ", 1)[0].strip()
     try:
-        kept_from = datetime.fromisoformat(oldest) if oldest else None
+        oldest = oldest_lines(head)
     except ValueError:
-        print("Error: the host's oldest journal line has no readable time.", file=sys.stderr)
+        print("Error: the host's reply had no readable time for each unit's oldest journal line.",
+              file=sys.stderr)
         return 1
     lines = window.splitlines()
     args.out.write_text(window)
@@ -110,9 +138,10 @@ def main():
     failures = [fields for fields in map(failure, lines) if fields is not None]
     print(f"Journal of {' and '.join(UNITS)}")
     print(f"  Window: {args.since} to {args.until}")
-    print(f"  Oldest kept line: {oldest or 'none; the journal has no lines for these units'}")
-    if kept_from is None or kept_from > datetime.fromisoformat(args.since):
-        print("  The window starts before the oldest kept line, so its earlier lines are gone.")
+    for unit, kept in oldest.items():
+        print(f"  Oldest kept {unit} line: {kept or 'none; the journal has no lines for it'}")
+        if not kept or datetime.fromisoformat(kept) > datetime.fromisoformat(args.since):
+            print(f"    The window starts before it, so its earlier {unit} lines are gone.")
     print(f"  Lines in window: {len(lines)}; failure lines: {len(failures)}")
     for event, count in sorted(Counter(fields["event"] for fields in failures).items()):
         print(f"    {event}: {count}")

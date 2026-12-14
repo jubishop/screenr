@@ -77,9 +77,10 @@ on either side of the event, or the whole hour before a folded report. Read
 the output file for the lines around a failure, such as Next's `⨯` line or
 Better Auth's own line. The
 [failure logs](../../../../docs/deployment.md#failure-logs) describe each
-event and its fields. When the helper says the window has lost its earlier
-lines, report that the journal no longer reaches the event, not that no
-failures happened.
+event and its fields. When the helper says the window has lost a unit's
+earlier lines, report that its journal no longer reaches the event, not that
+no failures happened. The web's journal reaches further back than the
+worker's.
 
 ## Reporting checks
 

@@ -571,9 +571,11 @@ try await api.send(.comment(conversation: item.id, body: text, spoiler: false))
   the Keychain, and `.signOut` removes it, as does a successful
   `.deleteAccount`. `SessionStore.ending` then says how the session ended,
   `.signedOut`, `.expired` when a 401 ended it, or `.accountDeleted`, until
-  the next sign-in, and `onEnd(_:)` handlers receive it. A sign-in made
+  the next sign-in, and `onEnd(_:)` handlers receive it. Each stored token
+  runs the `onSignIn(_:)` handlers. A sign-in made
   `.confirming(userId:)` keeps its new token only when the response names
-  that user; see [account deletion](#account-deletion). A 401 to a request
+  that user, and signs out the session it replaced; see
+  [account deletion](#account-deletion). A 401 to a request
   that carried a token removes that token, unless a newer one replaced it.
   Linking a sign-in method and confirming the member are the exceptions:
   their requests' `unauthorized` is `.rejectsCredential`, so a 401 for the
@@ -1101,6 +1103,10 @@ before launch finishes, and puts it in the environment.
   `received(token:)`, which registers it with `push-device` once per session:
   the token in lowercase hex, and the environment, topic, and build of the
   `PushTarget` that `AppConfiguration.pushTarget(infoDictionary:)` reads. A failed registration tries again on the next return.
+  A sign-in that replaces the session while the tabs show, as confirming
+  it's the member before [account deletion](#account-deletion) does,
+  registers the device for the new session at once, through
+  `SessionStore.onSignIn`.
   While notifications are off in iOS Settings, the app still asks APNs for
   the token, which APNs issues regardless of the permission, and removes the
   device with `push-device` once per launch, since an earlier launch in the
@@ -1544,7 +1550,9 @@ three steps, which `AccountDeletionModel` (ScreenrKit `Settings/`) tracks:
    an email code to the account's address, which cannot change, and Apple
    or Google when they are connected. It sends no invitation, and each
    sign-in is `.confirming(userId:)`: the client keeps the new token only
-   when Better Auth's response names the signed-in member. A sign-in that
+   when Better Auth's response names the signed-in member, then signs out
+   the session it replaced, whose push device the new session registers
+   again, as [push registration](#push-notifications) says. A sign-in that
    reaches another account, which Sign in with Apple or Google can, fails
    with `APIError.Kind.otherAccount`, keeps the member's session, and signs
    the other account's new session out. A rejected Apple or Google
@@ -1557,9 +1565,8 @@ three steps, which `AccountDeletionModel` (ScreenrKit `Settings/`) tracks:
    the `SessionStore.onEnd` handlers empty the image cache, forget any kept
    invitation, clear the error-reporting user, and reset the shell. Sign-in
    then says "Your Screenr account was deleted." The server erases the
-   account's push devices with its sessions. The app does not register for
-   push yet; when it does, its registration forgets its own state in an
-   `onEnd` handler.
+   account's push devices with its sessions, and `PushNotifications` forgets
+   its registration in an `onEnd` handler.
 
 A 403, a sign-in more than ten minutes old, returns to step 1 with the
 server's message. Any other failure, such as the 503 when Sign in with Apple
@@ -2459,7 +2466,9 @@ Report errors and log only through `Telemetry` and `Log`; do not call
 
 The Screenr target's last build phase runs only when archiving. It calls
 `bin/upload-ios-symbols`, which uploads a Release device archive's dSYMs to
-`screenr-ios` with `sentry-cli`. sentry-cli reads its auth token from
+`screenr-ios` with `sentry-cli` and waits for Sentry to process them, so
+that `bin/testflight` can then confirm that Sentry lists each binary's DWARF
+before it uploads the build. sentry-cli reads its auth token from
 `SENTRY_AUTH_TOKEN` or `~/.sentryclirc`. Without sentry-cli or a token, the
 script prints a warning and skips the upload, except in `bin/testflight`'s
 archives, which set `SCREENR_REQUIRE_SENTRY_SYMBOLS=YES` so that the archive
