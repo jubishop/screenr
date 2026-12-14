@@ -7,10 +7,10 @@ import {
   cookieFor,
   captureFailures,
   assertNotLogged,
+  useDatabase,
 } from "./social-fixture";
 import { hang } from "./process-waits";
 
-const { migrate } = await import("../../scripts/migrate");
 const { agreeToTerms } = await import("../../src/server/terms");
 const { initialScreen, loadScreen } = await import("../../src/server/screens");
 const { GET, POST } = await import("../../src/app/api/screenr/[action]/route");
@@ -83,8 +83,8 @@ const catalog = createServer((request, response) => {
   reply(status, videos);
 });
 
+useDatabase();
 before(async () => {
-  await migrate();
   await new Promise<void>((resolve) => catalog.listen(0, "127.0.0.1", resolve));
   process.env.SCREENR_TEST_TMDB_URL = `http://127.0.0.1:${(catalog.address() as AddressInfo).port}`;
   process.env.TMDB_READ_TOKEN = "catalog-test-token";
@@ -137,9 +137,6 @@ beforeEach(async () => {
   search = { status: 200, slow: false, body: { results: [] }, delay: 0 };
   providerRequests = 0;
   requests = [];
-  await db.query(
-    'TRUNCATE "user", verification, title RESTART IDENTITY CASCADE',
-  );
   await db.query(`INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt")
     VALUES('viewer','Viewer','viewer@example.test',true,now(),now())`);
   await db.query(
@@ -156,7 +153,6 @@ beforeEach(async () => {
 after(async () => {
   catalog.closeAllConnections();
   await new Promise<void>((resolve) => catalog.close(() => resolve()));
-  await db.end();
 });
 
 async function screen(kind = "movie") {

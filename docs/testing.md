@@ -283,10 +283,15 @@ test imports a server module without the retry.
   bound in `tests/app/process-waits.ts` it fails the test, and later resets
   fail at once while the pool stays busy. They fail at once too after a test
   times out with the pool busy, naming that test, and the final shutdown then
-  skips waiting for the client it holds. A
-  suite that resets other tables imports `db` and registers its own hooks
-  instead. Node isolates files in separate processes; keep
-  `--test-concurrency=1` when running them together against one database.
+  skips waiting for the client it holds. A suite that resets other tables
+  passes its own statement as `reset`, or `false` when its tests restore
+  their own rows, and passes any database work it does before the pool ends
+  as `cleanUp`, which the shutdown skips after such a timeout. Each suite
+  calls `useDatabase()` before adding its own hooks, so node:test runs them
+  after the migration and reset, and `tests/app/exit-guard.test.ts` checks
+  that every suite that imports `db` calls it. Node isolates files in
+  separate processes; keep `--test-concurrency=1` when running them together
+  against one database.
 - The same helper contains pending/completed members, accepted friendship,
   a signed session cookie for route tests (`cookieFor`), the bearer token a
   native client receives from the same sign-in (`bearerFor`), and a small
@@ -1193,18 +1198,20 @@ node:test skips the rest, and the bound ends that file too.
 
 In CI, an app job takes under 4 minutes, setup included, so a hung test
 fails, naming itself, within the job's 8-minute limit, as
-`tests/app/process-waits.test.ts` checks. In a suite that calls
-`useDatabase()`, a test that times out while it holds a pool client or runs
-a query costs its file about that one test timeout: the later table resets
-fail at once, naming the test, and the root `after` hook skips `db.end()`,
-which would wait for that client until the guard's `hang` bound ended the
-file. Before [#651](https://github.com/jubishop/screenr/issues/651), each of
-those two waits added `hang`, and a file whose first test held a client took
-573 seconds; it now takes 215. Until
-[#798](https://github.com/jubishop/screenr/issues/798), a suite that
-registers its own hooks still waits out `hang` in its own `db.end()`, which
-can outlast the job. The log names the test before CI cancels the job, and a
-local run finishes with the whole summary.
+`tests/app/process-waits.test.ts` checks. Every suite that uses the test
+database calls `useDatabase()`, so in each, a test that times out while it
+holds a pool client or runs a query costs its file about that one test
+timeout: the later table resets fail at once, naming the test, and the root
+`after` hook skips the suite's `cleanUp` and `db.end()`, which would wait for
+that client until the guard's `hang` bound ended the file. Before
+[#651](https://github.com/jubishop/screenr/issues/651), each of those two
+waits added `hang`, and a file whose first test held a client took 573
+seconds; it now takes 215. Until
+[#798](https://github.com/jubishop/screenr/issues/798), seven suites
+registered their own hooks, so a hung client's locks could cost each later
+reset a test timeout, and their `db.end()` waited out `hang`, which could
+outlast the job. Should a hang still outlast the job, the log names the test
+before CI cancels it, and a local run finishes with the whole summary.
 
 **Decision — 2026-11-10:** fail a file that its passing tests leave open,
 after `hang`, rather than end every file at once with `--test-force-exit`,
