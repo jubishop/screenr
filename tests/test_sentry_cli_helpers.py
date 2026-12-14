@@ -213,8 +213,12 @@ OWNER = {"__typename": "User", "login": "jubishop"}
 STRANGER = {"__typename": "User", "login": "stranger"}
 FINDINGS = ("<!-- analyze-sentry-issue-findings:start -->\n## Findings\n"
             "<!-- analyze-sentry-issue-findings:end -->\n")
+# The web's namespace keeps more days than the main journal, where the worker logs.
 JOURNAL = (
-    "2026-11-08T19:59:59.000001+00:00 host node[1]: Ready in 120ms\n"
+    "--- screenr-web ---\n"
+    "2026-10-20T19:59:59.000001+00:00 host node[1]: Ready in 120ms\n"
+    "--- screenr-worker ---\n"
+    "2026-11-08T19:59:59.000001+00:00 host node[2]: Worker started\n"
     "--- window ---\n"
     '2026-11-08T20:14:40.000001+00:00 host node[1]: {"event":"request failed","action":"screen",'
     '"status":500,"requestId":"request-1","error":"DatabaseError","code":"57P01"}\n'
@@ -776,8 +780,9 @@ class ServerJournalTests(SentryHelperTests):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(output.read_text(), JOURNAL.split("--- window ---\n", 1)[1])
-        self.assertIn("Oldest kept line: 2026-11-08T19:59:59.000001+00:00", result.stdout)
-        self.assertNotIn("earlier lines are gone", result.stdout)
+        self.assertIn("Oldest kept screenr-web line: 2026-10-20T19:59:59.000001+00:00\n", result.stdout)
+        self.assertIn("Oldest kept screenr-worker line: 2026-11-08T19:59:59.000001+00:00\n", result.stdout)
+        self.assertNotIn("earlier", result.stdout)
         self.assertIn("Lines in window: 5; failure lines: 3", result.stdout)
         self.assertIn("    request failed: 2\n    worker failed: 1\n", result.stdout)
         self.assertIn("Failure lines for request request-1: 1\n    request failed: 1\n", result.stdout)
@@ -790,17 +795,27 @@ class ServerJournalTests(SentryHelperTests):
         [call] = self.calls("ssh")
         self.assertEqual(call[:5], ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "root@example.invalid"])
         [remote] = call[5:]
-        journal = "journalctl -u screenr-web -u screenr-worker --no-pager -q -o short-iso-precise"
-        self.assertEqual(remote, f"{journal} | head -n 1; echo '--- window ---'; "
-                                 f"{journal} --since 2026-11-08T20:00:00Z --until 2026-11-08T20:30:00Z")
+        # The web logs to its own namespace; "+" adds the main journal, where the worker logs. Each
+        # unit's oldest line matches only its own lines, not systemd's messages about it.
+        journal = "journalctl --namespace=+screenr-web --no-pager -q -o short-iso-precise"
+        self.assertEqual(remote, f"echo '--- screenr-web ---'; {journal} _SYSTEMD_UNIT=screenr-web.service | head -n 1; "
+                                 f"echo '--- screenr-worker ---'; {journal} _SYSTEMD_UNIT=screenr-worker.service "
+                                 f"| head -n 1; echo '--- window ---'; {journal} -u screenr-web -u screenr-worker "
+                                 "--since 2026-11-08T20:00:00Z --until 2026-11-08T20:30:00Z")
 
-    def test_journal_says_when_the_window_starts_before_the_kept_lines(self) -> None:
-        for head in ("2026-11-08T20:10:00.000001+00:00 host node[1]: Ready\n", ""):
-            with self.subTest(head=head):
-                output, result = self.journal(output=self.root / f"journal-{bool(head)}.txt",
-                                              FAKE_SSH_OUTPUT=head + "--- window ---\n")
+    def test_journal_says_which_units_lost_the_windows_earlier_lines(self) -> None:
+        web = "--- screenr-web ---\n2026-10-20T19:59:59.000001+00:00 host node[1]: Ready\n"
+        for index, (worker, lost) in enumerate((
+                ("2026-11-08T20:10:00.000001+00:00 host node[2]: Worker started\n",
+                 "Oldest kept screenr-worker line: 2026-11-08T20:10:00.000001+00:00\n"),
+                ("", "Oldest kept screenr-worker line: none; the journal has no lines for it\n"))):
+            with self.subTest(worker=worker):
+                output, result = self.journal(output=self.root / f"journal-{index}.txt",
+                                              FAKE_SSH_OUTPUT=f"{web}--- screenr-worker ---\n{worker}--- window ---\n")
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn("earlier lines are gone", result.stdout)
+                self.assertIn(lost + "    The window starts before it, so its earlier screenr-worker lines are gone.\n",
+                              result.stdout)
+                self.assertNotIn("earlier screenr-web lines", result.stdout)
                 self.assertIn("Lines in window: 0; failure lines: 0", result.stdout)
                 self.assertEqual(output.read_text(), "")
 
@@ -841,7 +856,10 @@ class ServerJournalTests(SentryHelperTests):
         for index, (environment, diagnostic) in enumerate((
                 ({"FAKE_SSH_EXIT": "255"}, "exit status 255"),
                 ({"FAKE_SSH_OUTPUT": "partial reply\n"}, "no window separator"),
-                ({"FAKE_SSH_OUTPUT": "garbled\n--- window ---\n"}, "no readable time"))):
+                ({"FAKE_SSH_OUTPUT": "garbled\n--- window ---\n"}, "no readable time"),
+                ({"FAKE_SSH_OUTPUT": "--- screenr-web ---\ngarbled\n--- screenr-worker ---\n--- window ---\n"},
+                 "no readable time"),
+                ({"FAKE_SSH_OUTPUT": "--- screenr-web ---\n--- window ---\n"}, "no readable time"))):
             with self.subTest(environment=environment):
                 output, result = self.journal(output=self.root / f"journal-{index}.txt", **environment)
                 self.assertNotEqual(result.returncode, 0)

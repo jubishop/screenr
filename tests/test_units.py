@@ -1,5 +1,6 @@
-"""Check how the Screenr systemd units order themselves, report readiness, and stop."""
+"""Check how the Screenr systemd units order themselves, report readiness, stop, and log."""
 from pathlib import Path
+import re
 import sys
 import unittest
 
@@ -7,7 +8,7 @@ from test_failure_alert import unit_file
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'bin'))
-from _deploy_kit import SCRIPTS  # noqa: E402
+from _deploy_kit import JOURNALD, SCRIPTS  # noqa: E402
 
 SERVICES = sorted(path.name for path in (ROOT / 'ops').glob('screenr-*.service'))
 KIT = '/usr/local/lib/screenr-deploy/'
@@ -88,6 +89,29 @@ class PrivilegedScriptTests(unittest.TestCase):
         for unit in APPLICATION:
             with self.subTest(unit=unit):
                 self.assertEqual(unit_file(unit)['Service']['User'], ['screenr'])
+
+
+class WebJournalTests(unittest.TestCase):
+    """The web's account deletion lines must outlast the oldest backup, so a
+    restore can erase those accounts again (#586)."""
+
+    def test_only_the_web_logs_to_its_own_namespace(self):
+        self.assertEqual(unit_file('screenr-web.service')['Service'].get('LogNamespace'), ['screenr-web'])
+        for unit in sorted(set(SERVICES) - {'screenr-web.service'}):
+            with self.subTest(unit=unit):
+                self.assertNotIn('LogNamespace', unit_file(unit)['Service'])
+
+    def test_namespace_keeps_lines_as_long_as_the_oldest_backup(self):
+        self.assertEqual(JOURNALD, ('journald@screenr-web.conf',))
+        journal = unit_file('journald@screenr-web.conf')['Journal']
+        retention = re.fullmatch(r'([0-9]+)day', journal['MaxRetentionSec'][0])
+        self.assertTrue(retention, journal['MaxRetentionSec'])
+        backup = (ROOT / 'ops/backup.sh').read_text()
+        daily, weekly = map(int, re.search(r'--keep-daily ([0-9]+) --keep-weekly ([0-9]+)', backup).groups())
+        self.assertGreater(int(retention[1]), daily + 7 * weekly)
+        self.assertEqual(journal['SystemMaxUse'], ['128M'])
+        # /var/log/syslog has no size limit of its own.
+        self.assertEqual(journal['ForwardToSyslog'], ['no'])
 
 
 if __name__ == '__main__':
