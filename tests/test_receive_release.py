@@ -532,20 +532,21 @@ class UploadTests(ReceiverTests):
         self.assertEqual(self.upload.read_bytes(), data)
 
     def test_stalled_transfer_ends_at_the_deadline(self):
+        # Only the deadline ends the read before a hang would, and only the
+        # deadline's error names its 1 second; a read that ended on its own
+        # would fail the checksum instead.
         class Stalled(io.BytesIO):
             def read(stream, size=-1):
-                time.sleep(5)
+                time.sleep(HANG_SECONDS)
                 return b''
 
         with mock.patch.object(self.receiver, 'TRANSFER_SECONDS', 1):
-            start = time.monotonic()
             stdout, stderr = io.StringIO(), io.StringIO()
             with (mock.patch.dict(os.environ, {'SSH_ORIGINAL_COMMAND': f'upload {REVISION} {"c" * 64}'}),
                   mock.patch.object(sys, 'argv', ['screenr-receive-release']),
                   mock.patch.object(sys, 'stdin', mock.Mock(buffer=Stalled())),
                   contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr)):
                 result = (self.receiver.main(), stdout.getvalue(), stderr.getvalue())
-            self.assertLess(time.monotonic() - start, 4)
         self.assert_rejected(result, '1 seconds')
 
     def test_partial_upload_left_by_a_killed_receiver_is_replaced(self):

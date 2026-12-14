@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Install changed Screenr systemd units and stop on shared configuration drift.
+"""Install changed Screenr systemd units and journal settings, and stop on shared configuration drift.
 
 Deployment runs this as root under the deploy lock, before activation, from
 the deploy kit that bin/install-deploy-kit installed from Git. The kit
-directory holds the checked copies of the units, ops/Caddyfile, and
-ops/postgresql.conf. This installs changed Screenr units from it and reloads
-systemd. It never changes the shared Caddyfile or the PostgreSQL settings: a
-difference fails the deployment before any unit is installed. Output names
-files, sites, and settings, never host values, because the deployment log is
-public.
+directory holds the checked copies of the units, the web's journal namespace
+settings, ops/Caddyfile, and ops/postgresql.conf. This installs changed Screenr
+units from it and reloads systemd, and installs changed journal settings and
+restarts that namespace's journald. It never changes the shared Caddyfile or
+the PostgreSQL settings: a difference fails the deployment before anything is
+installed. Output names files, sites, and settings, never host values, because
+the deployment log is public.
 """
 import os
 from pathlib import Path
@@ -18,6 +19,9 @@ import sys
 
 UNIT = re.compile(r'screenr-[A-Za-z0-9@_.-]+\.(service|timer)')
 SHARED = ('Caddyfile', 'postgresql.conf')
+# The web logs to its own journal namespace (LogNamespace= in screenr-web.service).
+NAMESPACE = 'screenr-web'
+JOURNAL = f'journald@{NAMESPACE}.conf'
 # bin/deploy-ci deleted the release artifact before this step, so a retry must
 # rebuild it: rerunning only the deploy job cannot download it.
 RETRY = 'Then use Re-run all jobs in GitHub Actions.'
@@ -82,25 +86,34 @@ def drift(files, caddyfile, postgresql):
     return problems
 
 
+def install(target, content):
+    """Write content to target atomically with mode 0644, unless it matches or is a link.
+
+    Return 'link', 'same', 'new', or 'changed'. A link, such as a masked unit,
+    was set up by hand, so it stays.
+    """
+    if target.is_symlink():
+        print(f'{target.name} is a link on the host; left unchanged.', flush=True)
+        return 'link'
+    data = content.encode()
+    current = target.read_bytes() if target.exists() else None
+    if current == data:
+        return 'same'
+    temporary = target.with_name(f'.{target.name}.deploying')
+    temporary.write_bytes(data)
+    temporary.chmod(0o644)
+    os.replace(temporary, target)
+    return 'new' if current is None else 'changed'
+
+
 def install_units(units, directory):
     """Install changed and new units, then reload systemd and start new timers."""
     installed, timers = [], []
     for name, content in sorted(units.items()):
-        target = directory / name
-        if target.is_symlink():
-            # A masked or linked unit was set up by hand; leave it alone.
-            print(f'{name} is a link on the host; left unchanged.', flush=True)
-            continue
-        data = content.encode()
-        current = target.read_bytes() if target.exists() else None
-        if current == data:
-            continue
-        temporary = directory / f'.{name}.deploying'
-        temporary.write_bytes(data)
-        temporary.chmod(0o644)
-        os.replace(temporary, target)
-        installed.append(name)
-        if current is None and name.endswith('.timer'):
+        outcome = install(directory / name, content)
+        if outcome in ('new', 'changed'):
+            installed.append(name)
+        if outcome == 'new' and name.endswith('.timer'):
             timers.append(name)
     extra = sorted(path.name for path in directory.iterdir()
                    if UNIT.fullmatch(path.name) and path.name not in units)
@@ -118,26 +131,42 @@ def install_units(units, directory):
         print(f'Enabled the new timer {timer}.', flush=True)
 
 
+def install_journal(content, directory):
+    """Install changed journal settings for the web's namespace, and restart its journald."""
+    outcome = install(directory / JOURNAL, content)
+    if outcome == 'same':
+        print(f'{JOURNAL} matches the release.', flush=True)
+    if outcome not in ('new', 'changed'):
+        return
+    # Its journald reads them only when it starts, and keeps the web's log
+    # streams open across a restart. When it isn't running, as before the web
+    # first restarts into the namespace, it starts with them.
+    subprocess.run(['systemctl', 'try-restart', f'systemd-journald@{NAMESPACE}.service'], check=True)
+    print(f'Installed {JOURNAL} from the release and restarted its journald if it was running.', flush=True)
+
+
 def main():
-    if len(sys.argv) != 5:
-        raise ValueError('Usage: host-config.py DEPLOY_KIT UNIT_DIRECTORY CADDYFILE POSTGRESQL_CONF')
+    if len(sys.argv) != 6:
+        raise ValueError('Usage: host-config.py DEPLOY_KIT UNIT_DIRECTORY JOURNALD_DIRECTORY CADDYFILE '
+                         'POSTGRESQL_CONF')
     kit = Path(sys.argv[1])
-    # The kit's scripts sit beside these files; only units and shared files are read.
+    # The kit's scripts sit beside these files; only units, journal settings, and shared files are read.
     files = {path.name: path.read_text() for path in kit.iterdir()
-             if path.is_file() and (path.name in SHARED or UNIT.fullmatch(path.name))}
-    missing = [name for name in SHARED if name not in files]
+             if path.is_file() and (path.name in (*SHARED, JOURNAL) or UNIT.fullmatch(path.name))}
+    missing = [name for name in (*SHARED, JOURNAL) if name not in files]
     if missing:
         raise ValueError(f"The deploy kit lacks {', '.join(missing)}. Reinstall it with bin/install-deploy-kit.")
     units = {name: content for name, content in files.items() if UNIT.fullmatch(name)}
     if not units:
         raise ValueError('The deploy kit has no Screenr units. Reinstall it with bin/install-deploy-kit.')
-    problems = drift(files, Path(sys.argv[3]), Path(sys.argv[4]))
+    problems = drift(files, Path(sys.argv[4]), Path(sys.argv[5]))
     if problems:
         for problem in problems:
             print(f'HOST CONFIGURATION DRIFT: {problem}', file=sys.stderr)
         sys.exit(1)
     print('Shared Caddy sites and PostgreSQL settings match the release.', flush=True)
     install_units(units, Path(sys.argv[2]))
+    install_journal(files[JOURNAL], Path(sys.argv[3]))
 
 
 if __name__ == '__main__':

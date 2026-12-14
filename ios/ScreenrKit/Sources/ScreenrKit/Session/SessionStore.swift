@@ -33,6 +33,7 @@ public final class SessionStore {
   public private(set) var ending: Ending?
   @ObservationIgnored private let keychain: any KeychainStorage
   @ObservationIgnored private(set) var token: String?
+  @ObservationIgnored private var signInHandlers: [@MainActor () -> Void] = []
   @ObservationIgnored private var endHandlers: [@MainActor (Ending) -> Void] = []
   @ObservationIgnored private var termsHandlers: [@MainActor () -> Void] = []
 
@@ -47,8 +48,18 @@ public final class SessionStore {
     try keychain.write(token)
     self.token = token
     ending = nil
-    if case .updateRequired = phase { return }
-    phase = .signedIn
+    switch phase {
+    case .signedOut, .signedIn: phase = .signedIn
+    case .updateRequired: break
+    }
+    for handler in signInHandlers { handler() }
+  }
+
+  // Runs `handler` each time a sign-in stores a new session's token. While
+  // the member is signed in, the new session replaces theirs, as confirming
+  // it's them before deleting the account does.
+  func onSignIn(_ handler: @escaping @MainActor () -> Void) {
+    signInHandlers.append(handler)
   }
 
   // Runs `handler` with how the session ended each time it ends, whether the
