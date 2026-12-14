@@ -26,6 +26,14 @@ public final class ShellModel {
   // The signed-in member, from the latest screen.
   public private(set) var viewer: Person?
   public private(set) var unreadNotifications = 0
+  // The bell's badge: the unread count, "99+" past 99 as on the web, or none.
+  public var unreadBadge: String? {
+    switch unreadNotifications {
+    case ...0: nil
+    case ...99: String(unreadNotifications)
+    default: "99+"
+    }
+  }
   // Counts the requests for the visible screen to read again, such as when a
   // push notification arrives. Each live screen reads when it changes.
   public private(set) var liveRefreshes = 0

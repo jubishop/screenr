@@ -20,9 +20,11 @@ import {
   withVersion,
 } from "../../scripts/testflight";
 import {
+  debugIds,
   drafted,
   head,
   older,
+  uploadedDebugFiles,
   withFixture,
   type Call,
   type Fixture,
@@ -30,6 +32,8 @@ import {
 } from "./testflight-fixture";
 
 const building = /xcodebuild|\/bin\/check-ios/;
+const sentryRelease = (version: string, build: number) =>
+  `artisanal-software/com.artisanalsoftware.Screenr@${version}+${build}`;
 
 test("build numbers follow the highest ios-v*b* tag", () => {
   assert.deepEqual(nextBuild(releaseTags([""])), 1);
@@ -265,6 +269,181 @@ test("a release drafts What to Test since the tested build, then checks, archive
       assert.deepEqual(fixture.git.commits, []);
       assert.ok(!fixture.ran(/^git push origin HEAD/));
       assert.ok(!existsSync(fixture.lockPath));
+    },
+  );
+});
+
+test("a release confirms Sentry has each binary's DWARF before the upload, then lists the release's commits in Sentry and publishes a GitHub release for its tag", async () => {
+  await withFixture({}, async (fixture) => {
+    await fixture.run();
+    const app = join(
+      fixture.root,
+      "ios/build/release/ios-v1.0.1b4/Screenr.xcarchive/Products/Applications/Screenr.app",
+    );
+    // dwarfdump reads the app's binary and every extension's in the archive.
+    assert.deepEqual(
+      fixture.shell.calls.find(({ command }) => command === "dwarfdump")?.args,
+      [
+        "--uuid",
+        join(app, "Screenr"),
+        join(
+          app,
+          "PlugIns/ScreenrNotificationService.appex/ScreenrNotificationService",
+        ),
+        join(app, "PlugIns/ScreenrShare.appex/ScreenrShare"),
+      ],
+    );
+    const sentry = fixture.shell.calls.filter(
+      ({ command }) => command === "sentry",
+    );
+    assert.deepEqual(
+      sentry.map(({ args }) => args.join(" ")),
+      [
+        "auth status",
+        ...Object.values(debugIds).map(
+          (id) =>
+            `api projects/artisanal-software/screenr-ios/files/dsyms/?query=${id.toLowerCase()}`,
+        ),
+        `release create ${sentryRelease("1.0.1", 4)} --project screenr-ios`,
+        `release set-commits ${sentryRelease("1.0.1", 4)} --from ios-v1.0.1b3`,
+      ],
+    );
+    // sentry's response cache could hold what Sentry listed before the
+    // archive uploaded its debug files.
+    for (const { env } of sentry) assert.equal(env?.SENTRY_NO_CACHE, "1");
+    assert.deepEqual(fixture.sentry.releases.get(sentryRelease("1.0.1", 4)), {
+      project: "screenr-ios",
+      commits: ["--from", "ios-v1.0.1b3"],
+    });
+    assert.deepEqual(
+      fixture.shell.calls.find(
+        ({ command, args }) => command === "gh" && args[1] === "create",
+      )?.args,
+      [
+        "release",
+        "create",
+        "ios-v1.0.1b4",
+        "--verify-tag",
+        "--title",
+        "ios-v1.0.1b4",
+        "--notes",
+        drafted,
+      ],
+    );
+    assert.deepEqual([...fixture.github], [["ios-v1.0.1b4", drafted]]);
+    // The check comes between the archive and the upload. The commits are
+    // listed once the tag exists, and the GitHub release once the tag is on
+    // origin, both before testers get the build.
+    const order = [
+      /ios-packages/,
+      /^dwarfdump /,
+      /^sentry api .*a003$/,
+      /-exportArchive/,
+      /^git tag --annotate /,
+      /^sentry release create /,
+      /^sentry release set-commits /,
+      /^git push origin refs\/tags\//,
+      /^gh release view /,
+      /^gh release create /,
+      /^(POST|PATCH|DELETE) \/v1\//,
+    ].map((pattern) => fixture.at(pattern));
+    assert.deepEqual(
+      order,
+      [...order].sort((a, b) => a - b),
+    );
+  });
+});
+
+test("a release stops before the upload unless Sentry lists DWARF for every binary, and a rerun checks again", async () => {
+  const share = debugIds.ScreenrShare!.toLowerCase();
+  const [executable, debug] = uploadedDebugFiles("ScreenrShare");
+  for (const listed of [
+    [executable!],
+    [
+      executable!,
+      { ...debug!, data: { type: "dbg", features: ["symtab", "unwind"] } },
+    ],
+  ])
+    await withFixture({}, async (fixture) => {
+      fixture.sentry.debugFiles = [
+        ...fixture.sentry.debugFiles.filter(({ debugId }) => debugId !== share),
+        ...listed,
+      ];
+      await assert.rejects(fixture.run(), {
+        message: `Sentry lists no DWARF debug file for ScreenrShare's UUID ${share}, so ios-v1.0.1b4 was not uploaded. See the archive's symbol upload in ${join(fixture.root, "ios/build/release/ios-v1.0.1b4/archive.log")}, then run bin/testflight again.`,
+      });
+      assert.ok(
+        !fixture.ran(
+          /-exportArchive|^git tag --annotate|^sentry release |^gh release /,
+        ),
+      );
+      assert.deepEqual(fixture.connect.writes(), []);
+      // Once Sentry has the debug file, a rerun archives and checks again.
+      fixture.sentry.debugFiles.push(debug!);
+      fixture.events.length = 0;
+      await fixture.run();
+      assert.ok(fixture.at(/ios-packages/) < fixture.at(/^dwarfdump /));
+      assert.ok(fixture.git.remote.has("ios-v1.0.1b4"));
+    });
+});
+
+test("Sentry lists each release's commits since the previous tag, also when a run resumes, and recent commits for the first release", async () => {
+  // A failure leaves the build uploaded and tagged; a rerun on its commit
+  // lists the commits, then pushes the tag and distributes.
+  let refuse = true;
+  let fixture: Fixture;
+  await withFixture(
+    {
+      rules: [
+        [
+          /^sentry release set-commits /,
+          ({ args }) => {
+            if (refuse) return { status: 1 };
+            fixture.sentry.releases.get(args[2]!)!.commits = args.slice(3);
+            return {};
+          },
+        ],
+      ],
+    },
+    async (created) => {
+      fixture = created;
+      await assert.rejects(fixture.run(), {
+        message: `sentry release set-commits ${sentryRelease("1.0.1", 4)} --from ios-v1.0.1b3 failed with status 1.\nios-v1.0.1b4 is uploaded and tagged. Run bin/testflight again from its commit to retry, or, once main has moved past it, bin/testflight --distribute-only to distribute it without listing its commits.`,
+      });
+      assert.equal(fixture.git.tags.get("ios-v1.0.1b4")?.commit, head);
+      assert.ok(!fixture.git.remote.has("ios-v1.0.1b4"));
+      assert.deepEqual(fixture.connect.writes(), []);
+
+      refuse = false;
+      fixture.events.length = 0;
+      await fixture.run();
+      assert.ok(!fixture.ran(/xcodebuild|^dwarfdump |^llm /));
+      assert.deepEqual(fixture.sentry.releases.get(sentryRelease("1.0.1", 4)), {
+        project: "screenr-ios",
+        commits: ["--from", "ios-v1.0.1b3"],
+      });
+      assert.ok(
+        fixture.at(/^sentry release set-commits /) <
+          fixture.at(/^git push origin refs\/tags\//),
+      );
+      assert.deepEqual([...fixture.github], [["ios-v1.0.1b4", drafted]]);
+      assert.equal(
+        fixture.connect.build(4)?.externalState,
+        "WAITING_FOR_BETA_REVIEW",
+      );
+    },
+  );
+  // Without an earlier tag, sentry reads the recent local commits.
+  await withFixture(
+    { connect: { builds: [], members: { "group-public": [] } } },
+    async (fixture) => {
+      fixture.git.tags.clear();
+      fixture.git.remote.clear();
+      await fixture.run({ notes: "Try the You tab." });
+      assert.deepEqual(
+        fixture.sentry.releases.get(sentryRelease("1.0.1", 1))?.commits,
+        ["--local"],
+      );
     },
   );
 });
@@ -602,6 +781,23 @@ test("a build Apple is reviewing moves the release to the next patch version, at
       );
       assert.ok(fixture.git.remote.has("ios-v1.0.1b4"));
       assert.ok(fixture.git.remote.has("ios-v1.0.2b5"));
+      // Build 5 adds the version change to build 4's commits.
+      assert.deepEqual(
+        [4, 5].map(
+          (build) =>
+            fixture.sentry.releases.get(
+              sentryRelease(build === 4 ? "1.0.1" : "1.0.2", build),
+            )?.commits,
+        ),
+        [
+          ["--from", "ios-v1.0.1b3"],
+          ["--from", "ios-v1.0.1b4"],
+        ],
+      );
+      assert.deepEqual(
+        [...fixture.github.keys()],
+        ["ios-v1.0.1b4", "ios-v1.0.2b5"],
+      );
       assert.equal(
         fixture.connect.build(4)?.externalState,
         "READY_FOR_BETA_SUBMISSION",
@@ -671,6 +867,44 @@ test("running again on an uploaded commit resumes its distribution without build
         fixture.lines.join("\n"),
         /This commit is already uploaded as ios-v1\.0\.1b4; resuming its distribution/,
       );
+      assert.deepEqual(
+        fixture.sentry.releases.get(sentryRelease("1.0.1", 4))?.commits,
+        ["--from", "ios-v1.0.1b3"],
+      );
+      assert.deepEqual(
+        [...fixture.github],
+        [["ios-v1.0.1b4", "Try the You tab."]],
+      );
+    },
+  );
+  // A tag that already has its GitHub release keeps it.
+  await withFixture(
+    {
+      connect: {
+        builds: [
+          { version: "1.0.1", build: 3, externalState: "IN_BETA_TESTING" },
+          { version: "1.0.1", build: 4 },
+        ],
+      },
+    },
+    async (fixture) => {
+      fixture.git.tags.set("ios-v1.0.1b4", {
+        commit: head,
+        message: "Try the You tab.",
+      });
+      fixture.git.remote.add("ios-v1.0.1b4");
+      fixture.github.set("ios-v1.0.1b4", "Earlier notes.");
+      await fixture.run();
+      assert.ok(fixture.ran(/^gh release view ios-v1\.0\.1b4$/));
+      assert.ok(!fixture.ran(/^gh release create |^git push /));
+      assert.deepEqual(
+        [...fixture.github],
+        [["ios-v1.0.1b4", "Earlier notes."]],
+      );
+      assert.equal(
+        fixture.connect.build(4)?.externalState,
+        "WAITING_FOR_BETA_REVIEW",
+      );
     },
   );
 });
@@ -693,8 +927,13 @@ test("--distribute-only retries the newest tag's build without building", async 
       await fixture.run({ distributeOnly: true });
       assert.ok(
         !fixture.ran(
-          /xcodebuild|\/bin\/check-ios|^llm |^sentry-cli |^git (status|commit|tag --annotate)/,
+          /xcodebuild|\/bin\/check-ios|^llm |^sentry-cli |^sentry |^git (status|commit|tag --annotate)/,
         ),
+      );
+      // The tag's missing GitHub release gets the whole tag message.
+      assert.deepEqual(
+        [...fixture.github],
+        [["ios-v1.0.1b3", "Screenr 1.0.1 (3)\n\n- ✨ Keep the badge in sync"]],
       );
       assert.deepEqual(
         fixture.connect.localizations.map(({ build, whatsNew }) => [
@@ -730,6 +969,19 @@ test("--distribute-only retries the newest tag's build without building", async 
       await assert.rejects(fixture.run({ distributeOnly: true }), {
         message: /^1\.0\.1 \(3\) did not finish processing in 1 minute\./,
       });
+    },
+  );
+  // It needs gh signed in before it pushes anything.
+  await withFixture(
+    { rules: [[/^gh auth status /, { status: 1 }]] },
+    async (fixture) => {
+      fixture.git.remote.delete("ios-v1.0.1b3");
+      await assert.rejects(fixture.run({ distributeOnly: true }), {
+        message:
+          "gh is not signed in to github.com, and a release creates a GitHub release for its tag. Run gh auth login.",
+      });
+      assert.ok(!fixture.ran(/^git push |^gh release /));
+      assert.deepEqual(fixture.connect.writes(), []);
     },
   );
 });
@@ -768,9 +1020,9 @@ test("a release keeps the output of the newest three release tags after its uplo
   );
 });
 
-test("a release refuses a dirty, stale, or failing checkout or one without Sentry, and tags nothing after a failed upload", async () => {
-  const absent = () => {
-    throw Object.assign(new Error("spawn sentry-cli ENOENT"), {
+test("a release refuses a dirty, stale, or failing checkout or one without Sentry or GitHub, and tags nothing after a failed upload", async () => {
+  const absent = (call: Call): never => {
+    throw Object.assign(new Error(`spawn ${call.command} ENOENT`), {
       code: "ENOENT",
     });
   };
@@ -794,6 +1046,26 @@ test("a release refuses a dirty, stale, or failing checkout or one without Sentr
       "no Sentry token",
       [[/^sentry-cli /, { stdout: JSON.stringify({ auth: { type: null } }) }]],
       /^sentry-cli has no auth token, and a release must upload its symbols to Sentry\./,
+    ],
+    [
+      "no sentry",
+      [[/^sentry /, absent]],
+      /^sentry is not installed, and a release checks its debug files and lists its commits in Sentry\. Install it from https:\/\/cli\.sentry\.dev, then run sentry auth login\.$/,
+    ],
+    [
+      "sentry signed out",
+      [[/^sentry auth status$/, { status: 1 }]],
+      /^sentry is not signed in, and a release checks its debug files and lists its commits in Sentry\. Run sentry auth login\.$/,
+    ],
+    [
+      "no gh",
+      [[/^gh /, absent]],
+      /^gh is not installed, and a release creates a GitHub release for its tag\. Install it with brew install gh, then run gh auth login\.$/,
+    ],
+    [
+      "gh signed out",
+      [[/^gh auth status /, { status: 1 }]],
+      /^gh is not signed in to github\.com, and a release creates a GitHub release for its tag\. Run gh auth login\.$/,
     ],
     [
       "iOS checks",
@@ -870,7 +1142,7 @@ test("a release holds a lock against concurrent runs from the same clone", async
   });
 });
 
-test("a release stops before distribution when GitHub refuses the tag", async () => {
+test("a release stops before distribution when GitHub refuses the tag or its release", async () => {
   await withFixture(
     {
       rules: [[/^git push origin refs\/tags\/ios-v1\.0\.1b4$/, { status: 1 }]],
@@ -882,6 +1154,41 @@ test("a release stops before distribution when GitHub refuses the tag", async ()
       });
       assert.deepEqual(fixture.connect.writes(), []);
       assert.deepEqual(fixture.connect.localizations, []);
+      assert.ok(!fixture.ran(/^gh release /));
+    },
+  );
+  // --distribute-only then creates the missing release and distributes.
+  let refuse = true;
+  let fixture: Fixture;
+  await withFixture(
+    {
+      rules: [
+        [
+          /^gh release create /,
+          ({ args }) => {
+            if (refuse) return { status: 1 };
+            fixture.github.set(args[2]!, args[args.indexOf("--notes") + 1]!);
+            return {};
+          },
+        ],
+      ],
+    },
+    async (created) => {
+      fixture = created;
+      await assert.rejects(fixture.run(), {
+        message:
+          "Could not create the ios-v1.0.1b4 GitHub release.\nios-v1.0.1b4 is uploaded and tagged. Run bin/testflight --distribute-only to retry.",
+      });
+      assert.ok(fixture.git.remote.has("ios-v1.0.1b4"));
+      assert.deepEqual(fixture.connect.writes(), []);
+
+      refuse = false;
+      await fixture.run({ distributeOnly: true });
+      assert.deepEqual([...fixture.github], [["ios-v1.0.1b4", drafted]]);
+      assert.equal(
+        fixture.connect.build(4)?.externalState,
+        "WAITING_FOR_BETA_REVIEW",
+      );
     },
   );
 });
@@ -983,7 +1290,7 @@ test("tester flags add, remove, and list testers without a release's checks or l
         "DELETE /v1/betaGroups/group-public/relationships/betaTesters",
         "POST /v1/betaTesters",
       ]);
-      // No Git, sentry-cli, llm, or Xcode, and no release lock.
+      // No Git, sentry-cli, sentry, gh, llm, or Xcode, and no release lock.
       assert.deepEqual(fixture.shell.calls, []);
       assert.ok(!existsSync(fixture.lockPath));
       assert.deepEqual(fixture.lines, [

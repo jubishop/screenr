@@ -741,6 +741,41 @@ test("badge-only pushes carry only the current unread count", async () => {
   assert.equal(await jobs(), 0);
 });
 
+// The badge counts unread notifications as the bell does, up to 100, so the
+// app icon reads 100 for any larger backlog.
+test("badges count at most 100 unread notifications, so a change past 100 sends no update", async () => {
+  const { alice, ben, cam, conversation } = await setup();
+  await friend(alice, ben);
+  await friend(alice, cam);
+  // 150 comments each from ben and cam before alice has a device, with both
+  // acceptances: 302 unread.
+  for (const author of [ben, cam])
+    await db.query(
+      `INSERT INTO comment(feed_item_id,conversation_id,author_id,body)
+      SELECT id,conversation_id,$2,'Comment '||n FROM feed_item, generate_series(1,150) n
+      WHERE id=$1 ORDER BY n`,
+      [conversation, author],
+    );
+  const web = { cookie: await cookieFor(alice) };
+  await device(alice, tokenA);
+  const remove = async (target: string) =>
+    assert.equal(
+      (await act(web, "relationship", { target, action: "remove" })).status,
+      200,
+    );
+
+  await addComment(ben, conversation, "One more", false);
+  assert.deepEqual(await pushed(), { updates: {}, alerts: { alice: 100 } });
+  await queueBadgePush(alice);
+  assert.deepEqual(await pushed(), { updates: { alice: 100 }, alerts: {} });
+
+  // Unfriending ben hides his 152, and cam's 151 still count as 100.
+  await remove(ben);
+  assert.deepEqual(await pushed(), { updates: {}, alerts: {} });
+  await remove(cam);
+  assert.deepEqual(await pushed(), { updates: { alice: 0 }, alerts: {} });
+});
+
 test("reads on any client send the member's devices a badge-only update with the new count", async () => {
   const { alice, ben, cam, outsider, conversation } = await setup();
   await friend(alice, ben);

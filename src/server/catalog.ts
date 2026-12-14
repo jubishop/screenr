@@ -501,6 +501,17 @@ export async function getTitle(id: string): Promise<Title> {
   return presentTitle((await loadTitle(id)).row).title;
 }
 
+// Whether a page of `id` fetches the title from TMDB: a valid ID never
+// stored, whose details, trailer, and availability every read requests until
+// one stores it. A stored title's page refreshes each at most daily, or
+// every five minutes while TMDB fails.
+export async function newTitle(id: string) {
+  return (
+    /^(movie|tv):[1-9][0-9]*$/.test(id) &&
+    !(await db.query("SELECT 1 FROM title WHERE id=$1", [id])).rowCount
+  );
+}
+
 // A listed title's status, with the TMDB network whose service a show counts
 // on as coming (title-release.ts), or null.
 export type ListedTitleStatus = TitleStatus & { comingNetwork: number | null };

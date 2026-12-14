@@ -8,7 +8,7 @@ import {
 import { AppError } from "../../../../server/db";
 import { logFailure } from "../../../../server/log";
 import { member } from "../../../../server/profiles";
-import { requestWait } from "../../../../server/request-limits";
+import { RequestLimited, requestWait } from "../../../../server/request-limits";
 import { readVersion } from "../../../../server/screens";
 import { requireAgreement } from "../../../../server/terms";
 import {
@@ -88,12 +88,7 @@ async function handle(
     // Before the work a flood would repeat: the terms, profile, and usage
     // reads and writes, and the action itself.
     const wait = requestWait(session.user.id, name, request.method);
-    if (wait)
-      return json(
-        { error: "Too many tries. Wait a moment, then try again." },
-        429,
-        { "Retry-After": String(wait) },
-      );
+    if (wait) throw new RequestLimited(wait);
     const context = {
       userId: session.user.id,
       sessionId: session.session.id,
@@ -147,10 +142,15 @@ async function handle(
     });
     return json(result ?? { ok: true });
   } catch (error) {
+    // A refused request, here or in a title page's first fetch, says when
+    // its bucket has a token.
     if (error instanceof AppError)
       return json(
         { error: error.message, ...(error.code && { code: error.code }) },
         error.status,
+        error instanceof RequestLimited
+          ? { "Retry-After": String(error.wait) }
+          : undefined,
       );
     // The path segment is client input; only a known action is named.
     logFailure(

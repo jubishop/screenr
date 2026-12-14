@@ -6,8 +6,9 @@
 # Sentry auth token it skips the upload with a warning, unless
 # SCREENR_REQUIRE_SENTRY_SYMBOLS is YES, as bin/testflight sets it for release
 # archives; then it fails the archive. A failed upload always fails the
-# archive. sentry-cli reads the token from SENTRY_AUTH_TOKEN or
-# ~/.sentryclirc.
+# archive. It waits for Sentry to process the files, so bin/testflight's check
+# that Sentry lists them runs after they are there. sentry-cli reads the token
+# from SENTRY_AUTH_TOKEN or ~/.sentryclirc.
 set -eu
 
 if [ "${ACTION-}" != install ] || [ "${CONFIGURATION-}" != Release ] ||
@@ -37,7 +38,7 @@ if sentry-cli info --config-status-json | tr -d ' \n' | grep -q '"auth":{"type":
 fi
 
 if ! sentry-cli debug-files upload --org artisanal-software --project screenr-ios \
-  "${DWARF_DSYM_FOLDER_PATH:?}"; then
+  --wait "${DWARF_DSYM_FOLDER_PATH:?}"; then
   echo "error: Uploading this archive's symbols to Sentry failed."
   exit 1
 fi

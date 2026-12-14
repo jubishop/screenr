@@ -673,7 +673,8 @@ bin/testflight
 
 It needs `npm ci`, Xcode 27 with an iOS 27 Simulator runtime, Git access to
 push tags and version changes to `origin`, `sentry-cli` with an auth token,
-the `llm` CLI unless `--notes` gives the notes, and the
+the `sentry` CLI and `gh` signed in, the `llm` CLI unless `--notes` gives the
+notes, and the
 [App Store Connect API key](running-screenr.md#app-store-connect) in
 `ASC_KEY_PATH`, `ASC_KEY_ID`, and `ASC_ISSUER_ID`. One run takes about as
 long as an archive plus Apple's processing, often 15 to 30 minutes, plus
@@ -683,8 +684,9 @@ long as an archive plus Apple's processing, often 15 to 30 minutes, plus
    since two would pick the same build number. A lock file in the clone's
    Git directory names the running process. A second run stops at once, and
    a lock whose process has ended, left by a killed run, is taken over.
-2. **Checks:** it fetches `main` and the tags. `sentry-cli` must be installed
-   and signed in. `HEAD` must be `origin/main`'s commit, with no changed or
+2. **Checks:** it fetches `main` and the tags. `gh`, `sentry-cli`, and the
+   `sentry` CLI must be installed and signed in; `--distribute-only` needs
+   only `gh`. `HEAD` must be `origin/main`'s commit, with no changed or
    untracked files; a linked worktree can check that commit out detached. A
    commit that already has a release tag resumes instead; see **Recovery**.
 3. **Notes:** it settles [What to Test](#what-to-test) before it changes
@@ -715,15 +717,26 @@ long as an archive plus Apple's processing, often 15 to 30 minutes, plus
    [shared package cache](../ios/README.md#package-cache).
    `-allowProvisioningUpdates` with the API key signs it automatically for
    team `34TKMKM889`. Its last build phase uploads the
-   [symbols to Sentry](../ios/README.md#symbols), and
-   `SCREENR_REQUIRE_SENTRY_SYMBOLS=YES` makes that phase fail the archive
-   when it cannot.
+   [symbols to Sentry](../ios/README.md#symbols) and waits for Sentry to
+   process them, and `SCREENR_REQUIRE_SENTRY_SYMBOLS=YES` makes that phase
+   fail the archive when it cannot.
 7. **Upload:** it first checks that `HEAD` is still the gated commit and that
-   no files changed during the archive. Then `xcodebuild -exportArchive` with
+   no files changed during the archive. It reads the UUIDs of the app's
+   binary and every extension's with `dwarfdump --uuid` and stops unless
+   Sentry's debug files for `screenr-ios` list each one as a `dbg` file with
+   the `debug` feature: without DWARF, crash frames lack files, lines, and
+   local function names. Then `xcodebuild -exportArchive` with
    `ios/Config/ExportOptions.plist` (`app-store-connect` method, `upload`
    destination) sends the build to App Store Connect.
 8. **Tag:** it tags the commit `ios-v<version>b<build>`, with the What to
-   Test notes as the whole tag message, and pushes the tag to `origin`.
+   Test notes as the whole tag message. It creates the Sentry release
+   `com.artisanalsoftware.Screenr@<version>+<build>`, the name the app
+   reports, and lists on it the commits since the previous release tag with
+   `sentry release set-commits --from`, or the recent ones with `--local`
+   when there is none, so an issue resolved in a commit regresses only in
+   builds that contain it. Then it pushes the tag to `origin` and creates its
+   GitHub release with `gh release create --verify-tag`, titled with the tag
+   and with the tag message as its notes.
 9. **Distribute:** `scripts/app-store-connect.ts` calls the App Store Connect
    API. It checks every 30 seconds whether Apple has processed the build,
    including TestFlight's own processing for external testers, for up to two
@@ -818,16 +831,19 @@ group.
 
 #### Recovery
 
-A failure before the upload leaves no tag behind, so rerun the command. A
-version change that it could not check or push stays committed, and the rerun
-checks and pushes it. After the upload, the build number is used and the tag
-exists. Running `bin/testflight` again on that commit resumes: it pushes the
-tag if `origin` lacks it, then repeats the processing wait, notes, groups,
-and review submission. The tag message gives the notes unless `--notes`
-replaces them. `bin/testflight --distribute-only` resumes the newest tag the
-same way from any checkout, without building. When Apple is reviewing an
-older build of that tag's version, it stops and asks for a normal run, which
-can move to the next patch version.
+A failure before the upload leaves no tag behind, so rerun the command. That
+includes a debug file missing from Sentry: the rerun archives and checks
+again. A version change that it could not check or push stays committed, and
+the rerun checks and pushes it. After the upload, the build number is used
+and the tag exists. Running `bin/testflight` again on that commit resumes: it
+lists the release's commits in Sentry again, pushes the tag if `origin` lacks
+it, creates the tag's GitHub release unless one exists, then repeats the
+processing wait, notes, groups, and review submission. The tag message gives
+the notes unless `--notes` replaces them. `bin/testflight --distribute-only`
+resumes the newest tag the same way from any checkout, without building,
+except that it lists no commits in Sentry, since `sentry` reads them up to
+`HEAD`. When Apple is reviewing an older build of that tag's version, it
+stops and asks for a normal run, which can move to the next patch version.
 
 Each release keeps its archive and its `archive.log` and `upload.log` files
 in `ios/build/release/<tag>/`, which Git ignores. After each upload, the
@@ -841,8 +857,9 @@ minutes. The script signs a new 15-minute token for each request with
 `src/server/apple-jwt.ts`, the same signer as the APNs sender and Sign in
 with Apple, which reads the `.p8` file as PEM. Its tests,
 `tests/app/testflight.test.ts` and `tests/app/app-store-connect.test.ts`,
-fake Git, `llm`, `sentry-cli`, `bin/check-ios`, `bin/ios-packages`, and
-Xcode in `tests/app/testflight-fixture.ts`, and the App Store Connect API in
+fake Git, `llm`, `sentry-cli`, `sentry`, `gh`, `dwarfdump`, `bin/check-ios`,
+`bin/ios-packages`, and Xcode in `tests/app/testflight-fixture.ts`, and the
+App Store Connect API in
 `tests/app/app-store-connect-fixture.ts`. `tests/test_upload_ios_symbols.py`
 covers the symbol upload.
 
