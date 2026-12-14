@@ -60,6 +60,10 @@ no scheduled cleanup or rollback window.
 If the switch fails, restore the two saved configuration files, validate
 Caddy, restart Screenr web and worker, and reload Caddy. Check the old login
 again. No database or release rollback is needed for these domain settings.
+The saved copies, in `/etc/screenr/domain-cutover-pr11-20260907T061143Z/`,
+were removed from the server on 2026-12-14
+([#677](https://github.com/jubishop/screenr/issues/677)), so this rollback
+no longer applies.
 
 If the first Actions run failed only at the new-host check, the direct checks
 above are sufficient. That run stays failed; the next normal deployment checks
