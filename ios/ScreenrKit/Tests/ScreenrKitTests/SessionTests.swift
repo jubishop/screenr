@@ -108,6 +108,8 @@ struct SessionTests {
     #expect(test.session.ending == nil)
   }
 
+  // The new session replaces the member's, which the client signs out, so it
+  // doesn't stay open on the server with no one holding it.
   @Test func keepsTheNewTokenWhenASignInConfirmsTheSameMember() async throws {
     let test = try TestClient(
       token: "earlier-token",
@@ -116,7 +118,8 @@ struct SessionTests {
           200,
           ["token": "unsigned", "user": ["id": "user-alice"]],
           headers: ["set-auth-token": "fresh-token"]
-        )
+        ),
+        try .json(200, ["success": true]),
       ]
     )
     var ended = 0
@@ -132,6 +135,45 @@ struct SessionTests {
     #expect(ended == 0)
     // Confirming an account never joins one.
     #expect(test.header("Screenr-Invitation") == nil)
+    #expect(
+      test.transport.requests.map { $0.url?.path() } == [
+        "/api/auth/sign-in/email-otp", "/api/auth/sign-out",
+      ]
+    )
+    #expect(test.header("Authorization", request: 1) == "Bearer earlier-token")
+  }
+
+  // Ending the replaced session is cleanup: when it fails, or the server
+  // already ended that session, the member keeps the new one.
+  @Test(arguments: [
+    RecordingTransport.Reply.failure(URLError(.timedOut)),
+    try RecordingTransport.Reply.json(401, ["code": "UNAUTHORIZED", "message": "Unauthorized"]),
+  ])
+  func keepsTheConfirmedSessionWhenTheReplacedOneDoesNotEnd(
+    _ signOut: RecordingTransport.Reply
+  ) async throws {
+    let test = try TestClient(
+      token: "earlier-token",
+      replies: [
+        try .json(
+          200,
+          ["token": "unsigned", "user": ["id": "user-alice"]],
+          headers: ["set-auth-token": "fresh-token"]
+        ),
+        signOut,
+      ]
+    )
+    var ended = 0
+    test.session.onEnd { _ in ended += 1 }
+
+    _ = try await test.client.send(
+      .signIn(email: "alice@example.test", code: "123456").confirming(userId: "user-alice")
+    )
+
+    #expect(try test.keychain.read() == "fresh-token")
+    #expect(test.session.phase == .signedIn)
+    #expect(ended == 0)
+    #expect(test.header("Authorization", request: 1) == "Bearer earlier-token")
   }
 
   // Sign in with Apple or Google can reach a different account than the one
