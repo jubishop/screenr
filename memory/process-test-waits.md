@@ -1,6 +1,6 @@
 ---
 name: process-test-waits
-description: Tests that start a process wait for its own ready line or exit, browser expects wait for a page's poll, and application tests wait for the database and their own work, and the iPhone app's Swift tests set time limits, with a bound only a hang reaches, and check production deadlines and fresh timestamps without timing them, because test-database setup, checkpoints, and load from parallel checks stalled them for many seconds.
+description: Tests that start a process wait for its own ready line or exit, browser expects wait for a page's poll, and application tests wait for the database and their own work, and the iPhone app's Swift tests set time limits, with a bound only a hang reaches, and check production deadlines, delays, and fresh timestamps without timing them, because test-database setup, checkpoints, and load from parallel checks stalled them for many seconds.
 type: reference
 ---
 
@@ -87,7 +87,14 @@ seconds, and three required a timestamp the work had just written to be less
 than 10 seconds or a minute old. On 2026-11-10, holding database statements,
 fake catalog replies, or a read of the result for 3 to 61 seconds failed all
 seven. With the same holds, each passes the checks below, and each still fails
-when its deadline grows or its timestamp is left stale.
+when its deadline grows or its timestamp is left stale. Until
+[#652](https://github.com/jubishop/screenr/issues/652), eight more required a
+backoff, lease, expiry, or timestamp to fall in a window around the time
+after the work. On 2026-12-13, holding the read of the result for 5 or 65
+seconds failed seven of them; the eighth's window outlasted a test's timeout.
+Held 5 or 65 seconds both before and after the work, all eight pass the checks
+below, and each fails when its delay or timestamp is off by 1 second to 1
+minute.
 
 **How to apply:**
 
@@ -181,7 +188,13 @@ when its deadline grows or its timestamp is left stale.
 - Don't require a timestamp to be recent. Read `databaseTime()` from
   `tests/app/social-fixture.ts` before the work, and check that the work's
   timestamp is no earlier, as `tests/app/availability.test.ts` and
-  `tests/app/push-devices.test.ts` do.
+  `tests/app/push-devices.test.ts` do. Check a delay the work sets, such as a
+  backoff or a lease, as lying between that read and `now()` at the check,
+  each plus the delay, as the backoff tests in `tests/app/email.test.ts` do,
+  and a JavaScript timestamp against `Date.now()` read before and after the
+  work, as the Sentry envelope test in `tests/app/sentry-reports.test.ts`
+  does. To show that a pass skips a job during its wait, lengthen the stored
+  wait first rather than racing it.
 - To show that one operation doesn't wait for another, hold what it would
   wait for, such as the write lock or a provider's reply, until the race ends,
   and race the operation against `hang`. One that wrongly waited would not
