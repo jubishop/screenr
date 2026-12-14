@@ -147,10 +147,12 @@ hold, all 74 pass the checks below.
 - A browser test's own timeout bounds its whole journey. When one runs out
   on a loaded Mac, compare its trace's page loads, and the steps after them,
   with an idle run's before blaming a step. When page loads slowed the whole
-  journey, the CPU was starved, and the lasting fix is fewer parallel checks
-  ([#831](https://github.com/jubishop/screenr/issues/831)). A larger limit,
-  sized from the slow stretch's pace as the reactions journey's 300 seconds
-  are, covers only that journey and delays the report of a real hang.
+  journey, the CPU was starved, and the lasting fix is fewer parallel checks,
+  as the
+  [application check slot](../docs/development-workflow.md#application-check-slots)
+  allows ([#831](https://github.com/jubishop/screenr/issues/831)). A larger
+  limit, sized from the slow stretch's pace as the reactions journey's 300
+  seconds are, covers only that journey and delays the report of a real hang.
 - To show that requests run together, have the fake server hold every reply
   until all of them are open at once, rather than counting overlap against
   reply delays. Turn off client timeouts that would drop a held request, and

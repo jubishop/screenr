@@ -264,6 +264,49 @@ the iOS checks, and no other job runs them; a
 [running checks](testing.md#running-checks)
 for requirements. GitHub issues track work.
 
+### Application check slots
+
+On a Mac, `bin/check-application` runs check one at a time, so parallel
+agents' checks can't starve each other's browser journeys
+([#831](https://github.com/jubishop/screenr/issues/831)). Once the Node
+runtime and packages pass, a run takes the one application check slot,
+`/tmp/screenr-check-application-slot-1.lock`, records its process ID, start
+time, command, and checkout in it, and holds it through its static,
+application, and browser checks, until its iOS step or its exit, even when
+stopped, since the system releases the lock with the process. While another
+run holds it, a run prints that it is waiting, names the holder and then each
+new holder, and checks again every 2 seconds. A `--part` run takes it too.
+GitHub Actions jobs take none, since each has a runner to itself, and the iOS
+step holds none, since `bin/check-ios` has
+[check slots](#ios-checks-before-a-push) of its own. npm scripts run
+directly, such as `npm run test:browser`, take no slot, so run a whole suite
+through `bin/check-application --part`. `SLOTS` in `bin/check-application`
+sets the count, and `tests/test_check_application.py` covers the wait with
+one slot and with three, a killed holder's slot, CI, and the iOS step.
+
+**Count — 2026-12-13:** The count is the most full browser runs at once,
+beside three `bin/check-ios` runs, at which the reactions journey in
+`tests/browser/reactions.spec.ts` stays within about twice its idle time.
+Each round, under `~/bin/cpu-load`, started three `bin/check-ios --workers 1`
+runs and that many `npm run test:browser` runs at once, in fresh worktrees
+with cold builds:
+
+| Browser runs | Reactions journey | Each run's tests | Sum of test times |
+| --- | --- | --- | --- |
+| 1, without iOS checks | 6.2 s | 261 s | 482 s |
+| 1 | 14.4 s | 369 s | 698 s |
+| 2 | 17.4 and 17.6 s | 385 and 397 s | 723 and 729 s |
+| 3 | 24.4 to 31.4 s | 439 to 444 s | 838 to 840 s |
+
+In every round, the journey ran as the three iOS checks booted their
+Simulators and started their tests, when the CPU stayed 0 to 1% idle for
+about two minutes and the load average passed 450. Beside two browser runs,
+one run's block action also failed with "Screenr is busy": a write waited
+past the 2-second lock timeout of [`transaction`](../src/server/db.ts). The
+other long journeys, which ran at other moments, took at most 1.5 times their
+idle times. One browser run beside the iOS checks, at 2.3 times, is the only
+count near twice. Measure again this way before raising `SLOTS`.
+
 ### iOS checks before a push
 
 GitHub Actions runs no iOS checks

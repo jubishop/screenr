@@ -65,7 +65,11 @@ execution serial; `npm run test:browser` discovers all browser `*.spec.ts`
 files with two workers and full parallel scheduling. CI splits both suites
 into shards on separate runners: set `SCREENR_TEST_SHARD=2/3` for the second
 of three application shards, or pass `-- --shard=2/3` to the browser command.
-See [CI jobs](development-workflow.md#ci-jobs).
+See [CI jobs](development-workflow.md#ci-jobs). On a Mac, run a whole suite
+through `bin/check-application --part app` or `--part browser`, which waits
+for the
+[application check slot](development-workflow.md#application-check-slots);
+the npm scripts take none.
 
 Long scenarios that follow the same saved entries, drafts, or identities
 through later changes stay as one scenario. Their later checks depend on the
