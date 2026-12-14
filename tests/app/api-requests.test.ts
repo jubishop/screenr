@@ -22,6 +22,7 @@ const { auth } = await import("../../src/server/auth");
 const { GET: photoRoute } =
   await import("../../src/app/api/photos/[user]/[version]/route");
 const { initialScreen } = await import("../../src/server/screens");
+const { requestWait } = await import("../../src/server/request-limits");
 useDatabase();
 
 const origin = "http://localhost:3000";
@@ -166,7 +167,7 @@ const requestLimits = [
     action: "activity-email",
     body: '{"enabled":false}',
   },
-  { name: "searches", burst: 10, refill: 2, action: "search", query: "?q=n" },
+  { name: "searches", burst: 20, refill: 1, action: "search", query: "?q=n" },
   {
     name: "shared link resolutions",
     burst: 3,
@@ -223,6 +224,21 @@ for (const limit of requestLimits)
     assert.equal(await status(app), 200);
     assert.equal(await status(web), 429);
   });
+
+// The iPhone app's Find a title searches once typing pauses for 350 ms
+// (FindTiming.typingPause), so a member typing 2 characters a second sends a
+// search for each keystroke from the second (issue #825).
+test("Search limit serves each iPhone type-ahead search of a 25-character title typed at 2 characters a second", (t) => {
+  const start = Date.now();
+  let elapsed = 0;
+  t.mock.method(Date, "now", () => start + elapsed);
+  for (let typed = 2; typed <= 25; typed++, elapsed += 500)
+    assert.equal(
+      requestWait("type-ahead-typist", "search", "GET"),
+      undefined,
+      `search for ${typed} characters`,
+    );
+});
 
 test("API route checks origin and session before reading request bodies", async () => {
   const cookie = await cookieFor(await person("alice"));
