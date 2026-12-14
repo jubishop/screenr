@@ -14,17 +14,16 @@ const legacyFunctions = `SELECT proname FROM pg_proc
   WHERE pronamespace=current_schema()::text::regnamespace
   AND proname IN ('screenr_sync_actions','screenr_attach_legacy_comment',
     'screenr_withdraw_progress','screenr_leave_top_ten',
-    'screenr_end_not_interested')`;
+    'screenr_end_not_interested','screenr_skip_untargeted_mention')`;
 
-// Migrations 017, 023, 026, and 055 dropped the compatibility triggers whose
-// functions legacyFunctions names. Migration 029 queues a push for each new
-// notification, 040, 042, 043, 045, 046, 047, and 049 advance the screen
+// Migrations 017, 023, 026, 055, and 056 dropped the compatibility triggers
+// whose functions legacyFunctions names. Migration 029 queues a push for each
+// new notification, 040, 042, 043, 045, 046, 047, and 049 advance the screen
 // change mark on writes to the tables that feeds and profiles read, 043
 // refuses a suspended member's new sessions, 045 ends a friendship's activity
 // notification settings with it, 049 drops the mentions of a body that
-// changes, 053 skips a mention row the previous release's erasure writes back
-// without a target, and 054 erases the last-finished date of a progress entry
-// the previous release withdraws.
+// changes, and 054 erases the last-finished date of a progress entry the
+// previous release withdraws.
 const change = (table: string) => ({ table, name: `${table}_screen_change` });
 const mentions = (table: string) => ({
   table,
@@ -47,7 +46,6 @@ test("migrated databases keep only the notification, screen change, session, fri
     change("friendship"),
     change("member_suspension"),
     change("mention"),
-    { table: "mention", name: "mention_skip_untargeted" },
     change("not_interested"),
     { table: "notification", name: "notification_push" },
     change("notification"),
@@ -637,6 +635,80 @@ test("Not interested guard migration drops only the triggers and their function"
       await rows("SELECT title_id FROM not_interested ORDER BY title_id"),
       [{ title_id: "movie:1" }, { title_id: "tv:2" }],
     );
+  } finally {
+    await client.query("ROLLBACK");
+    client.release();
+    await pool.end();
+  }
+});
+
+// Every retained release knows title mentions and never stores a mention row
+// without a target, so migration 056 drops the trigger migration 053 added to
+// skip the row the release before it wrote back on account erasure.
+const dropUntargetedMentionSkip = "db/056-drop-untargeted-mention-skip.sql";
+
+test("title mention rollback migration drops only the trigger and its function", async () => {
+  const pool = new Pool({ connectionString: testDatabaseURL });
+  const client = await pool.connect();
+  const rows = async (sql: string) => (await client.query(sql)).rows;
+  try {
+    await client.query("BEGIN");
+    await client.query("CREATE SCHEMA untargeted_mention_migration_test");
+    await client.query(
+      "SET LOCAL search_path=untargeted_mention_migration_test",
+    );
+    await client.query(`CREATE TABLE "user" (id text PRIMARY KEY);
+      CREATE TABLE account (id text PRIMARY KEY);
+      CREATE TABLE session (id text PRIMARY KEY, "userId" text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+        "expiresAt" timestamptz NOT NULL DEFAULT now()+interval '1 day')`);
+    const migration = dropUntargetedMentionSkip.slice("db/".length);
+    const prior = (await readdir("db"))
+      .filter((name) => name.endsWith(".sql") && name < migration)
+      .sort();
+    for (const name of prior)
+      await client.query(await readFile(`db/${name}`, "utf8"));
+    // Ben's post mentions his friend Alice and a title.
+    await client.query(`INSERT INTO "user" VALUES ('alice'),('ben');
+      INSERT INTO profile(user_id,username,display_name) VALUES ('alice','alice','Alice'),('ben','ben','Ben');
+      INSERT INTO friendship(low_id,high_id,requested_by,accepted_at) VALUES ('alice','ben','ben',now());
+      INSERT INTO title(id,kind,tmdb_id,name) VALUES ('movie:1','movie',1,'Film');
+      INSERT INTO discussion_post(id,owner_id,body) VALUES (gen_random_uuid(),'ben','Alice loves Film');
+      INSERT INTO mention(discussion_post_id,member_id,start,length) SELECT id,'alice',0,5 FROM discussion_post;
+      INSERT INTO mention(discussion_post_id,title_id,start,length) SELECT id,'movie:1',12,4 FROM discussion_post`);
+
+    const tables = ["discussion_post", "mention", "notification"];
+    const snapshot = async () => {
+      const result: Record<string, Record<string, unknown>[]> = {};
+      for (const table of tables)
+        result[table] = await rows(
+          `SELECT * FROM ${table} t ORDER BY t::text COLLATE "C"`,
+        );
+      return result;
+    };
+    const skip = { table: "mention", name: "mention_skip_untargeted" };
+    const skipFunction = `SELECT proname FROM pg_proc
+      WHERE pronamespace=current_schema()::text::regnamespace
+      AND proname='screenr_skip_untargeted_mention'`;
+    const before = await snapshot();
+    const triggersBefore = await rows(triggers);
+    assert.ok(triggersBefore.some((row) => row.name === skip.name));
+    assert.deepEqual(await rows(skipFunction), [
+      { proname: "screenr_skip_untargeted_mention" },
+    ]);
+    assert.equal(before.mention.length, 2);
+    assert.equal(before.notification.length, 1);
+
+    // It drops only the trigger and its function; running it again changes
+    // nothing.
+    for (let run = 0; run < 2; run++) {
+      await client.query(await readFile(dropUntargetedMentionSkip, "utf8"));
+      assert.deepEqual(
+        await rows(triggers),
+        triggersBefore.filter((row) => row.name !== skip.name),
+      );
+      assert.deepEqual(await rows(skipFunction), []);
+      assert.deepEqual(await snapshot(), before);
+    }
   } finally {
     await client.query("ROLLBACK");
     client.release();
