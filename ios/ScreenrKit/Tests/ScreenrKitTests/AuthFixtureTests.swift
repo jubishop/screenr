@@ -10,9 +10,14 @@ import Testing
 struct AuthFixtureTests {
   @Test(arguments: ["auth/sign-in/email-otp/default", "auth/sign-in/social/google"])
   func keepsTheRecordedSessionOfTheConfirmedMember(_ fixture: String) async throws {
+    let signedOut = try TestFixtures.reply("auth/sign-out/default")
     let test = try TestClient(
       token: "earlier-token",
-      replies: [try TestFixtures.reply(fixture), try TestFixtures.reply(fixture)]
+      // Each confirming sign-in signs a session out: the one it replaced, or
+      // the other account's.
+      replies: [
+        try TestFixtures.reply(fixture), signedOut, try TestFixtures.reply(fixture), signedOut,
+      ]
     )
     let signIn: APIRequest<Acknowledgement> =
       fixture.contains("social")

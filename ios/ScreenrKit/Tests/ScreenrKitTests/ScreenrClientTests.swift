@@ -303,7 +303,8 @@ struct ScreenrClientTests {
   }
 
   // A new session forgets the screens the earlier one read, even when a
-  // sign-in confirms the same member without ending the earlier session.
+  // sign-in confirms the same member, which replaces their session without
+  // signing them out.
   @Test func forgetsTheCachedScreensWhenANewSessionSignsIn() async throws {
     let etag = "W/\"version-1\""
     let feed = try TestFixtures.body("screen/feed/default")
@@ -316,6 +317,7 @@ struct ScreenrClientTests {
           ["token": "unsigned", "user": ["id": "user-alice"]],
           headers: ["set-auth-token": "fresh-token"]
         ),
+        try .json(200, ["success": true]),
         .response(status: 200, headers: ["ETag": etag], body: feed),
       ]
     )
@@ -326,8 +328,8 @@ struct ScreenrClientTests {
     )
     _ = try await test.client.send(.screen(path: "/"))
 
-    #expect(test.header("Authorization", request: 2) == "Bearer fresh-token")
-    #expect(test.header("If-None-Match", request: 2) == nil)
+    #expect(test.header("Authorization", request: 3) == "Bearer fresh-token")
+    #expect(test.header("If-None-Match", request: 3) == nil)
   }
 
   @Test func requiresAnUpdateWhenTheServerAnswers426() async throws {
