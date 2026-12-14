@@ -990,6 +990,25 @@ finishes, use **Re-run all jobs**. The steps that run under the lock have
 [time limits](#run-time-limits), so a hung backup or migration fails with an
 error and releases the lock, even after GitHub cancels the job.
 
+The remote steps run as their own transient unit,
+`screenr-deploy-REVISION.service`, whose output goes to the journal; the
+receiver streams those lines to the job's log while the SSH session lasts
+([#585](https://github.com/jubishop/screenr/issues/585)). Losing the session,
+as when the job reaches its 20-minute limit or is cancelled, or Tailscale
+drops, ends only the stream: activation, and rollback after failed health
+checks, still run to the end, though the job reports no success. When the log
+stops early, read the deployment's full log on the host, which holds every
+attempt at that revision:
+
+```sh
+journalctl -u screenr-deploy-REVISION --no-pager
+```
+
+A retry while that unit still runs fails with the deploy lock message above.
+Once it finishes, **Re-run all jobs** runs the public checks and release
+cleanup that the lost job skipped, after verifying or redeploying the
+revision.
+
 The workflow stores release artifacts with one-day retention. After downloading
 and verifying an archive, the deployment job deletes its GitHub artifact. Build
 jobs have no production secrets. To retry a failed deploy job, use
@@ -1072,7 +1091,7 @@ including shells, `scp`, and SFTP:
 | --- | --- |
 | `status` | Prints the active revision, or `null` on a [new host](#first-release-on-a-new-host), and the installed kit's digest as JSON |
 | `upload REVISION SHA256` | Reads the release archive from stdin, up to 512 MiB in 15 minutes, and keeps it in `/var/lib/screenr-deploy` only if it passes every check |
-| `deploy REVISION SHA256 KIT` | Runs the kit's `deploy-release.sh` for the kept archive when `KIT` matches the installed kit |
+| `deploy REVISION SHA256 KIT` | Runs the kit's `deploy-release.sh` for the kept archive as the unit `screenr-deploy-REVISION.service` when `KIT` matches the installed kit, and streams the unit's journal lines |
 | `discard` | Removes the kept archive |
 | `finalize REVISION` | Runs the kit's `prune-releases.py` for that release |
 | `postgresql-status` | Prints the [PostgreSQL updater's](restore-and-patching.md#the-daily-updater) last status as JSON, for its scheduled report |
