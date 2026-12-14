@@ -44,9 +44,9 @@ completion signal.
 
 ## Helpers
 
-Run the helpers in `.agents/scripts/sentry-cli/` from the repository root;
-their [response contracts](../../scripts/sentry-cli/README.md) describe each
-output.
+Run the helpers in `.agents/scripts/sentry-cli/` from the repository root.
+Read their [response contracts](../../scripts/sentry-cli/README.md) only when
+a helper's output or failure needs explaining.
 
 ## Step 0: No reference given? List unresolved issues
 
@@ -71,10 +71,8 @@ continue from the GitHub history alone.
 ## Step 2: Find the tracking issue and history
 
 Review the tracking history as `track-sentry-findings` describes, listing the
-tracking issues with `find_tracking_issues.py --issue <numeric-id>`. The daily
-intake, `bin/sentry-intake`, titles its placeholder
-`Triage Sentry issue <shortId>` or `Triage recurrence of Sentry issue <shortId>`.
-Search for the same failure by the server's `event` and its fields too.
+tracking issues with `find_tracking_issues.py --issue <numeric-id>`, and
+search for the same failure by the server's `event` and its fields too.
 
 ## Step 3: Fetch the evidence
 
@@ -137,10 +135,6 @@ Beyond the shared labels, add `area: ios` for a `screenr-ios` issue and
 implicate, and `investigation` while the outcome is a finding or decision.
 When the findings define work, relabel it `bug` for a defect to fix, or
 `improvement` for diagnostics to add.
-
-Close a [reporting check](references/screenr-correlation.md#reporting-checks),
-a failure sent on purpose, as `track-sentry-findings` closes a stale build's
-issue.
 
 Use this body shape:
 

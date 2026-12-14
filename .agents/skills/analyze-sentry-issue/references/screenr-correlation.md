@@ -89,7 +89,8 @@ The deployment runbook confirms server reporting by sending a test failure,
 `request_id:sentry-check`
 ([failure reports](../../../../docs/deployment.md#failure-reports-in-sentry)).
 An issue whose events are all such checks is not a defect: record that, with
-the times of the checks, and close it as the skill's Step 6 says.
+the times of the checks, and close it as `track-sentry-findings` closes a
+stale build's issue.
 
 ## Attachments
 
