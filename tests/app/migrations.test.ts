@@ -125,6 +125,62 @@ test("an applied migration that changed is rejected before any change", async ()
   }
 });
 
+test("a pending migration is rejected before any change while the database applied one that no file has", async () => {
+  const [first, second] = [1, 2].map(number);
+  const applied = `${first}-friend-activity.sql`;
+  const probe = "CREATE TABLE migration_rename_probe (id int);";
+  const directory = await migrations({ [applied]: probe });
+  try {
+    await migrateFrom(pathToFileURL(`${directory}/`));
+    // Another branch landed this number first, so the migration was
+    // renumbered after this database applied it (#724).
+    const renamed = `${second}-friend-activity.sql`;
+    const landed = `${first}-mentions.sql`;
+    await rm(join(directory, applied));
+    await writeFile(join(directory, renamed), probe);
+    await writeFile(join(directory, landed), fails);
+    const message = await rejection(directory);
+    assert.match(message, new RegExp(`no file: ${applied}\\.`));
+    assert.match(message, new RegExp(`new name: ${landed}, ${renamed}\\.`));
+    assert.match(message, /disposable development or test database/);
+    assert.deepEqual(
+      (
+        await db.query(
+          "SELECT name FROM screenr_migration WHERE name = ANY($1)",
+          [[applied, renamed, landed]],
+        )
+      ).rows,
+      [{ name: applied }],
+    );
+  } finally {
+    await db.query("DELETE FROM screenr_migration WHERE name=$1", [applied]);
+    await db.query("DROP TABLE IF EXISTS migration_rename_probe");
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("a rollback's older migrations run against a database that applied newer ones", async () => {
+  const newer = `${number(1)}-newer.sql`;
+  const directory = await migrations({
+    [newer]: "CREATE TABLE migration_rollback_probe (id int);",
+  });
+  try {
+    await migrateFrom(pathToFileURL(`${directory}/`));
+    // The older release has every migration but the newer one.
+    await rm(join(directory, newer));
+    await migrateFrom(pathToFileURL(`${directory}/`));
+    assert.equal(
+      (await db.query("SELECT 1 FROM screenr_migration WHERE name=$1", [newer]))
+        .rowCount,
+      1,
+    );
+  } finally {
+    await db.query("DELETE FROM screenr_migration WHERE name=$1", [newer]);
+    await db.query("DROP TABLE IF EXISTS migration_rollback_probe");
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("migrations applied before checksums existed get checksums without running again", async () => {
   // Production recorded migrations without checksums before this change.
   await db.query("ALTER TABLE screenr_migration DROP COLUMN checksum");
