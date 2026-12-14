@@ -1,5 +1,10 @@
 import type { Instrumentation } from "next";
-import { errorFields, logFailure } from "./server/log";
+
+// Next also compiles this file for the Edge Runtime, which Screenr never uses,
+// and warns at build time for each Node.js API in a module it imports. So
+// each hook loads the log module only outside the Edge Runtime, and the Edge
+// build, where NEXT_RUNTIME reads "edge", leaves it out (issue #809). Tests,
+// which leave NEXT_RUNTIME unset, run the hooks as Node.js does.
 
 // In production, Next prints each error that reaches onRequestError below,
 // message and properties such as PostgreSQL's detail included, just before it
@@ -8,8 +13,10 @@ import { errorFields, logFailure } from "./server/log";
 // logFailure keeps, which also covers any library that prints an error
 // object. Text, such as a message passed as a string, still prints as it is.
 // Development keeps whole errors for debugging.
-export function register() {
+export async function register() {
+  if (process.env.NEXT_RUNTIME === "edge") return;
   if (process.env.NODE_ENV !== "production") return;
+  const { errorFields } = await import("./server/log");
   const print = console.error;
   console.error = (...args: unknown[]) =>
     print.apply(
@@ -31,15 +38,17 @@ export function register() {
 // logs once. A separate failure is another object and logs its own line, even
 // when every field matches.
 const logged = new WeakSet<object>();
-export const onRequestError: Instrumentation.onRequestError = (
+export const onRequestError: Instrumentation.onRequestError = async (
   error,
   request,
   context,
 ) => {
+  if (process.env.NEXT_RUNTIME === "edge") return;
   if (typeof error === "object" && error !== null) {
     if (logged.has(error)) return;
     logged.add(error);
   }
+  const { logFailure } = await import("./server/log");
   logFailure(
     "route failed",
     {
