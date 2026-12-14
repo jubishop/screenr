@@ -1,10 +1,14 @@
 import { test, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
+import { promisify } from "node:util";
 import {
   useDatabase,
   db,
@@ -24,11 +28,13 @@ import {
 import { hang } from "./process-waits";
 
 // How failures reach Sentry (docs/deployment.md#failure-reports-in-sentry):
-// envelopes, request ID tags, rejected or unreachable endpoints, invalid
-// DSNs, and hourly folding. failure-logs.test.ts covers the lines they print.
+// envelopes, request ID tags, release revisions, rejected or unreachable
+// endpoints, invalid DSNs, and hourly folding. failure-logs.test.ts covers the
+// lines they print.
 
 const { GET } = await import("../../src/app/api/screenr/[action]/route");
 const { logFailure } = await import("../../src/server/log");
+const execute = promisify(execFile);
 useDatabase();
 // Fake Sentry endpoints still open after a failed test.
 const endpoints = new Set<Server>();
@@ -279,6 +285,53 @@ test("without a Sentry DSN, a failure is only logged", () => {
   logFailure("worker failed", {}, new Error("Private detail 161803"));
   assert.equal(printed.length, 1);
   assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("a Sentry report from a release names the release's revision as its release, and one from a checkout without a REVISION file names none", async () => {
+  // This suite runs from the checkout, which has no REVISION file.
+  const sent = acceptReports();
+  captureFailures();
+  // A kind no other test reports, so no earlier hour folds it.
+  logFailure(
+    "request failed",
+    { action: "release" },
+    new Error("Private detail 173205"),
+  );
+  assert.equal(sent().length, 1);
+  assert.ok(!("release" in sent()[0]), JSON.stringify(sent()[0]));
+  // A release keeps its revision, with a final newline, in REVISION at its
+  // root, which is its processes' working directory. This sends the reporting
+  // check of docs/deployment.md from one.
+  const revision = "0123456789abcdef0123456789abcdef01234567";
+  const release = await mkdtemp(join(tmpdir(), "screenr-release-"));
+  const sentry = await fakeSentry();
+  let check: ReturnType<typeof execute> | undefined;
+  try {
+    await writeFile(join(release, "REVISION"), `${revision}\n`);
+    const log = import.meta.resolve("../../src/server/log.ts");
+    check = execute(
+      process.execPath,
+      [
+        "--import",
+        import.meta.resolve("tsx"),
+        "--input-type=module",
+        "-e",
+        `const { logFailure } = await import(${JSON.stringify(log)}); logFailure("sentry check", { requestId: "sentry-check" }, new Error("check"));`,
+      ],
+      { cwd: release, timeout: hang },
+    );
+    let output = "";
+    check.child.stderr?.on("data", (data) => (output += data));
+    const report = await sentry.fromProcess(check.child, () => output);
+    report.reply(200);
+    await check;
+    assert.equal(envelope(report.body).release, revision);
+  } finally {
+    check?.child.kill("SIGKILL");
+    await check?.catch(() => undefined);
+    await sentry.close();
+    await rm(release, { recursive: true, force: true });
+  }
 });
 
 test("a failed email worker pass is also reported to Sentry", async () => {

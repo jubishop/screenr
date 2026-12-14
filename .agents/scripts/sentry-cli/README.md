@@ -55,8 +55,9 @@ events without a user, under a null value, which the bundle summary shows as
 | `attachments/` | A feedback event's attachments, which `download_event_attachments.sh` names safely |
 
 An error bundle reads the `environment`, `release`, `device`, `os`, and `user`
-tags of a `screenr-ios` issue, and the `environment`, `event`, and
-`request_id` tags of a `screenr-server` issue, which names no release.
+tags of a `screenr-ios` issue, and the `environment`, `release`, `event`, and
+`request_id` tags of a `screenr-server` issue, whose release is the server
+release's Git revision.
 
 A feedback bundle's summary gives the submission time, release, and
 environment; whether the member was signed in, from whether the event has a
