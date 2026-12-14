@@ -14,6 +14,10 @@ import { OfflineWorker } from "../components/offline-worker";
 // request; a prerendered page's scripts would be blocked.
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
+  // Social image URLs, such as /login's opengraph-image, resolve against the
+  // public origin. Next resolves a segment's image files before its page's
+  // metadata applies, so without a base here it warns and uses localhost.
+  metadataBase: new URL(process.env.BETTER_AUTH_URL ?? "http://localhost:3000"),
   title: "Screenr · Better with friends",
   description: "Find your next movie or show through your friends.",
   robots: { index: false, follow: false },

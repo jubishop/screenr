@@ -1282,7 +1282,12 @@ generated dependency aliases are present. `/privacy` must contain the plain
 `href="mailto:screenr@jubishop.com"` link that deployment's public checks
 require, so a change that drops it fails CI before it merges instead of failing
 every deployment after activation
-([#810](https://github.com/jubishop/screenr/issues/810)). Packaging then
+([#810](https://github.com/jubishop/screenr/issues/810)). Packaging also
+fails if the server printed Next's warning that `metadataBase` is not set: a
+social image URL then falls back to localhost, and the warning adds noise to
+the journal that [independent acceptance](#independent-acceptance) reads
+([#819](https://github.com/jubishop/screenr/issues/819)). The root layout
+sets it from `BETTER_AUTH_URL`. Packaging then
 writes the archive to `.cache/screenr-REVISION.tar.gz` in the checkout, where
 CI uploads it, and removes earlier archives there.
 Inspect the archive manifest before transferring it. Extract into a new revision directory as root and

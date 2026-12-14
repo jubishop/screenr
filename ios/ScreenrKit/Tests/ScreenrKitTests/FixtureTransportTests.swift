@@ -133,7 +133,7 @@ struct FixtureTransportTests {
     )
 
     let before = try await services.api.send(.screen(path: "/"))
-    #expect(FileManager.default.createFile(atPath: signal.path(), contents: Data()))
+    try Data().write(to: signal)
     let after = try await services.api.send(.screen(path: "/"))
     let people = try await services.api.send(.screen(path: "/people"))
 
@@ -164,7 +164,7 @@ struct FixtureTransportTests {
     let services = try services("-ScreenrFixtureOutageSignal", signal.path())
 
     let before = try await services.api.send(.screen(path: "/titles/movie/101"))
-    #expect(FileManager.default.createFile(atPath: signal.path(), contents: Data()))
+    try Data().write(to: signal)
     for request in [APIRequest.screen(path: "/titles/movie/101"), .screen(path: "/people")] {
       let error = await #expect(throws: APIError.self) { try await services.api.send(request) }
       #expect(error?.kind == .server(status: 502))
@@ -197,7 +197,7 @@ struct FixtureTransportTests {
       }
     }
     let photo = held.appending(path: "photo")
-    #expect(FileManager.default.createFile(atPath: photo.path(), contents: Data()))
+    try Data().write(to: photo)
     let services = try services("-ScreenrFixtureHolds", directory.path())
     let answers = Answers()
 
