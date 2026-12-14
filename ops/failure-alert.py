@@ -77,7 +77,7 @@ def setting(name):
 
 def unit_state(unit):
     output = subprocess.run(['systemctl', 'show', unit,
-                             '--property=ActiveState,SubState,Result,NRestarts'],
+                             '--property=ActiveState,SubState,Result,NRestarts,LogNamespace'],
                             check=True, stdout=subprocess.PIPE, text=True, timeout=30).stdout
     return dict(line.split('=', 1) for line in output.splitlines() if '=' in line)
 
@@ -98,8 +98,12 @@ def compose(unit, state):
     else:
         subject, summary = JOBS.get(unit, (f'{unit} failed', f'{unit} failed.'))
         recovery = f'After fixing the cause, rerun it: systemctl start {unit}'
+    # A unit with its own journal namespace, as the web has, logs there; '+'
+    # adds the main journal's lines, such as systemd's messages about the unit.
+    namespace = state.get('LogNamespace')
+    journal = f'journalctl --namespace=+{namespace}' if namespace else 'journalctl'
     text = (f'{summary}\n\n{details}Host: {socket.gethostname()}\n\n'
-            f'Inspect: journalctl -u {unit} -n 100\n{recovery}\n\n'
+            f'Inspect: {journal} -u {unit} -n 100\n{recovery}\n\n'
             'This alert is sent once each time systemd stops retrying the unit.')
     return 'Screenr alert: ' + subject, text
 

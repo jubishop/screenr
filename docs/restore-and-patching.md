@@ -191,26 +191,38 @@ names. Apple revocation already succeeded before each original deletion, so
 it does not run again. Accounts that are not in the database are counted and
 skipped, so running it twice or over a longer period changes nothing more.
 
+The host's main journal keeps only 14 days, which would lose the deletion
+lines of a restore from an older snapshot. So `screenr-web` logs to its own
+journal namespace, kept 40 days, longer than the oldest snapshot, under the
+[2026-12-13 decision](deployment.md#account-deletion-and-backups) of
+[#586](https://github.com/jubishop/screenr/issues/586). Read it with
+`--namespace=+screenr-web`, whose `+` adds the main journal and the web's
+lines from before the namespace.
+
 1. Set `since` to a few minutes before the restored snapshot's time, as
    `restic snapshots` lists it, for example `since='2026-10-13 04:55'`.
 2. Check that the journal reaches back that far. The first line this prints
    must be older than `since`; otherwise deletions between the snapshot and
-   that line can no longer be found:
+   that line can no longer be found, as when an outage's flood filled the
+   namespace's 128 MB. It matches only the web's own lines: systemd's
+   messages about the unit stay in the main journal, and one of those could
+   be older than the namespace's first line after a flood:
 
    ```sh
-   journalctl -u screenr-web -o short-iso --no-pager | head -n 1
+   journalctl --namespace=+screenr-web _SYSTEMD_UNIT=screenr-web.service -o short-iso --no-pager | head -n 1
    ```
 
 3. With the services still stopped, erase the accounts again. It prints how
    many it deleted:
 
    ```sh
-   journalctl -u screenr-web --since "$since" -o cat --no-pager |
+   journalctl --namespace=+screenr-web -u screenr-web --since "$since" -o cat --no-pager |
      sh /usr/local/lib/screenr-deploy/run-release-script.sh /opt/screenr/current scripts/delete-accounts.ts
    ```
 
 On a [replacement host](#rebuild-on-a-replacement-host), the old host's
-journal is normally lost with it. If a copy of that journal survives, pipe its
+journal is normally lost with it. If a copy of that journal survives, with
+the namespace's `/var/log/journal/MACHINE_ID.screenr-web` directory, pipe its
 lines from `since` onward to the same command as soon as the first
 deployment there finishes.
 
