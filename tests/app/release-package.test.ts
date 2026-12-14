@@ -257,7 +257,8 @@ const packaging =
 type Entry = "server" | "migration";
 
 // Writes a checkout for scripts/package.ts with a stand-in build: a server
-// that answers the smoke test's requests and a migration that does nothing.
+// that answers the smoke test's requests, serving `privacy` as /privacy, and
+// a migration that does nothing.
 // Each entry point in `loading` first loads the package `screenr-runtime`.
 // Like a development checkout after `npm ci`, the checkout's node_modules has
 // that package; the release has it only when `released` is set.
@@ -265,6 +266,7 @@ async function packagingCheckout(
   t: TestContext,
   loading: readonly Entry[],
   released: boolean,
+  privacy = '<a href="mailto:screenr@jubishop.com">screenr@jubishop.com</a>',
 ) {
   const root = await realpath(
     await mkdtemp(join(tmpdir(), "screenr-package-checkout-")),
@@ -285,6 +287,7 @@ async function packagingCheckout(
   "/api/health": '{"ok":true}',
   "/login": "Send sign-in code",
   "/api/auth/get-session": "null",
+  "/privacy": ${JSON.stringify(privacy)},
 };
 require("node:http")
   .createServer((request, response) => {
@@ -388,6 +391,26 @@ for (const entry of ["server", "migration"] as const)
       assert.deepEqual(archives, []);
     },
   );
+
+test(
+  "the release smoke test fails when the packaged privacy page lacks its plain mailto link",
+  packaging,
+  async (t) => {
+    // Deployment's public checks require the link after activation (#655),
+    // so a page without it would fail every deployment (#810).
+    const root = await packagingCheckout(
+      t,
+      ["server", "migration"],
+      true,
+      "Write to screenr@jubishop.com",
+    );
+    const { failed, stderr, staged, archives } = await packageRelease(t, root);
+    assert.ok(failed, stderr);
+    assert.match(stderr, /Packaged privacy page failed/);
+    assert.deepEqual(staged, []);
+    assert.deepEqual(archives, []);
+  },
+);
 
 test(
   "packaging archives a release that has its runtime packages, keeping only that archive",

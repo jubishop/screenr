@@ -966,7 +966,9 @@ whose `node_modules` has a package that its release lacks. The packaging
 check must fail when the packaged server or migration loads that package,
 pass once the release has it, and refuse to stage the release below a
 directory with `node_modules`
-([#370](https://github.com/jubishop/screenr/issues/370)).
+([#370](https://github.com/jubishop/screenr/issues/370)). It must also fail
+when the packaged `/privacy` lacks its plain `mailto:` link
+([#810](https://github.com/jubishop/screenr/issues/810)).
 An authentication test confirms that a Better Auth schema mismatch fails that
 session request.
 The proxy test runs the production Caddy routes on loopback with a temporary

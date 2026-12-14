@@ -37,8 +37,7 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     -h | --help)
-      # The comment block after the shebang, so the help follows its edits.
-      awk 'NR > 1 && !/^#/ { exit } NR > 1' "$0"
+      print_help
       exit 0
       ;;
     -*)
