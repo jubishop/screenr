@@ -101,9 +101,10 @@ which the run migrates from the start
 ([#724](https://github.com/jubishop/screenr/issues/724),
 [#804](https://github.com/jubishop/screenr/issues/804)). A file applied
 before checksums existed has no recorded checksum, so changing it keeps the
-database. A database that a process is connected to stays, and the
-[migration command's checks](data-and-access.md#schema-migrations) then
-refuse it. A database that `TEST_DATABASE_URL` names is never replaced.
+database. A database that a process is connected to stays, and the migration
+command then refuses its changed applied files, or its pending files while an
+applied one has no file, as [its checks](data-and-access.md#schema-migrations)
+list. A database that `TEST_DATABASE_URL` names is never replaced.
 
 Preparations take turns under a lock on the server, so none removes a
 database another checkout is still creating. In its turn a preparation only
