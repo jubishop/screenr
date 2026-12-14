@@ -266,14 +266,14 @@ for requirements. GitHub issues track work.
 
 ### Application check slots
 
-On a Mac, `bin/check-application` runs check one at a time, so parallel
+On a Mac, one `bin/check-application` run checks at a time, so parallel
 agents' checks can't starve each other's browser journeys
 ([#831](https://github.com/jubishop/screenr/issues/831)). Once the Node
 runtime and packages pass, a run takes the one application check slot,
 `/tmp/screenr-check-application-slot-1.lock`, records its process ID, start
 time, command, and checkout in it, and holds it through its static,
-application, and browser checks, until its iOS step or its exit, even when
-stopped, since the system releases the lock with the process. While another
+application, and browser checks, until its iOS step or its exit, however it
+ends, since the system releases the lock with the process. While another
 run holds it, a run prints that it is waiting, names the holder and then each
 new holder, and checks again every 2 seconds. A `--part` run takes it too.
 GitHub Actions jobs take none, since each has a runner to itself, and the iOS
