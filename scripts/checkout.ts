@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
-import { readdir } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "pg";
@@ -47,8 +47,8 @@ async function advisory(
 
 // Creates a test database if it is missing. A checkout's own database also
 // records the checkout in its comment, is replaced once it applied a migration
-// that has no file in migrations, and preparing one drops unused checkout
-// databases of removed checkouts or without a record, so they cannot
+// whose file in migrations is gone or changed, and preparing one drops unused
+// checkout databases of removed checkouts or without a record, so they cannot
 // accumulate as checkouts come and go. A database named by an override is only
 // created.
 export async function prepareTestDatabase(
@@ -70,11 +70,12 @@ export async function prepareTestDatabase(
       return;
     // A migration renumbered after the database applied it, as when another
     // branch lands its number first, would run again under its new name
-    // (#724). The checkout gets an empty database instead, unless a process
+    // (#724), and the migration command refuses one edited since it ran
+    // (#804). The checkout gets an empty database instead, unless a process
     // is connected to the old one.
     if (
       !created &&
-      (await appliedRemovedMigration(admin, name, migrations)) &&
+      (await appliedOutdatedMigration(admin, name, migrations)) &&
       (await claim(admin, name))
     )
       await create(admin, name);
@@ -99,8 +100,11 @@ async function create(admin: Client, name: string) {
   }
 }
 
-// Whether the database recorded a migration whose file is not in migrations.
-async function appliedRemovedMigration(
+// Whether the database recorded a migration whose file is not in migrations,
+// or a checksum that differs from the file's, computed as scripts/migrate.ts
+// computes it. A file applied before checksums existed has no recorded
+// checksum, so only its removal counts.
+async function appliedOutdatedMigration(
   admin: Client,
   name: string,
   migrations: URL,
@@ -113,11 +117,10 @@ async function appliedRemovedMigration(
     database: name,
   });
   await client.connect();
-  let applied: string[];
+  let applied: { name: string; checksum?: string | null }[];
   try {
-    applied = (
-      await client.query<{ name: string }>("SELECT name FROM screenr_migration")
-    ).rows.map(({ name }) => name);
+    // Releases before checksums existed have no checksum column.
+    applied = (await client.query("SELECT * FROM screenr_migration")).rows;
   } catch (error) {
     // No migration has run.
     if ((error as { code?: string }).code !== "42P01") throw error;
@@ -127,7 +130,13 @@ async function appliedRemovedMigration(
   }
   if (!applied.length) return false;
   const files = new Set(await readdir(migrations));
-  return applied.some((migration) => !files.has(migration));
+  for (const { name: file, checksum } of applied) {
+    if (!files.has(file)) return true;
+    const sql = await readFile(new URL(file, migrations));
+    if (checksum && checksum !== createHash("sha256").update(sql).digest("hex"))
+      return true;
+  }
+  return false;
 }
 
 // Renames a database to a claim, which a background process drops, and
