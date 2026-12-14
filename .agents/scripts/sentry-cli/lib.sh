@@ -8,6 +8,12 @@ SENTRY_ORG="artisanal-software"
 # The Screenr projects, as a Sentry search filter.
 SENTRY_PROJECT_FILTER="project:[screenr-ios,screenr-server]"
 
+# Print the running helper's help: the comment block after its shebang, so the
+# help follows the header's edits.
+print_help() {
+  awk 'NR > 1 && !/^#/ { exit } NR > 1' "$0"
+}
+
 screenr_project() {
   [[ "$1" == "screenr-ios" || "$1" == "screenr-server" ]]
 }
