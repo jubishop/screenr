@@ -92,8 +92,9 @@ layout, commands, and toolchain notes, and the
   Keychain, and other system boundaries behind protocols so ScreenrKit's own
   logic runs. Package tests have no host app or entitlements.
 - **Hosted tests:** Swift Testing in `ScreenrAppTests`, which runs inside
-  Screenr Dev, only for what needs the app's entitlements or embedded
-  extensions, such as the system Keychain and the built extensions. See
+  Screenr Dev, only for what package tests cannot reach: the app's
+  entitlements, embedded extensions, and app-target types, such as the system
+  Keychain, the built extensions, and the App Intents. See
   [hosted tests](README.md#hosted-tests).
 - **UI journeys:** XCUITest in `ScreenrUITests`, against in-process fakes
   rather than a server. Mark test methods that drive the app `@MainActor`.
