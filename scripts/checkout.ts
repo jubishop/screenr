@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
 import { readdir } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "pg";
 
@@ -29,6 +29,9 @@ const lock = "screenr-test-databases";
 // A claimed database has a name no checkout derives, so a checkout recreated
 // at its path gets a new database.
 const claimPattern = "^screenr_dropping_[0-9a-f]{12}$";
+// The migrations a test run applies: scripts/migrate.ts reads the db/
+// directory beside this one, even when a fixture runs from another directory.
+const migrationsDirectory = new URL("../db/", import.meta.url);
 
 async function advisory(
   admin: Client,
@@ -44,7 +47,7 @@ async function advisory(
 
 // Creates a test database if it is missing. A checkout's own database also
 // records the checkout in its comment, is replaced once it applied a migration
-// the checkout no longer has, and preparing one drops unused checkout
+// that has no file in migrations, and preparing one drops unused checkout
 // databases of removed checkouts or without a record, so they cannot
 // accumulate as checkouts come and go. A database named by an override is only
 // created.
@@ -52,6 +55,7 @@ export async function prepareTestDatabase(
   admin: Client,
   name: string,
   root = checkoutRoot,
+  migrations = migrationsDirectory,
 ) {
   // Preparations take turns, so none sees another's database before its
   // checkout is recorded. In its turn a preparation only claims the databases
@@ -70,7 +74,7 @@ export async function prepareTestDatabase(
     // is connected to the old one.
     if (
       !created &&
-      (await appliedRemovedMigration(admin, name, root)) &&
+      (await appliedRemovedMigration(admin, name, migrations)) &&
       (await claim(admin, name))
     )
       await create(admin, name);
@@ -95,12 +99,11 @@ async function create(admin: Client, name: string) {
   }
 }
 
-// Whether the database recorded a migration whose file is not in the
-// checkout's db/ directory.
+// Whether the database recorded a migration whose file is not in migrations.
 async function appliedRemovedMigration(
   admin: Client,
   name: string,
-  root: string,
+  migrations: URL,
 ) {
   const client = new Client({
     host: admin.host,
@@ -123,7 +126,7 @@ async function appliedRemovedMigration(
     await client.end();
   }
   if (!applied.length) return false;
-  const files = new Set(await readdir(join(root, "db")));
+  const files = new Set(await readdir(migrations));
   return applied.some((migration) => !files.has(migration));
 }
 

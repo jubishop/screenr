@@ -324,9 +324,14 @@ async function databaseServer(t: TestContext) {
       directories.push(path);
       return path;
     },
-    async prepare(name: string, root: string, client = admin) {
+    async prepare(
+      name: string,
+      root: string,
+      client = admin,
+      migrations?: URL,
+    ) {
       databases.add(name);
-      await prepareTestDatabase(client, name, root);
+      await prepareTestDatabase(client, name, root, migrations);
     },
     async record(name: string) {
       const { rows } = await admin.query<{ oid: number; checkout: string }>(
@@ -570,10 +575,12 @@ async function migrateCheckout(root: string, database: string) {
 }
 
 test("preparing a checkout's database recreates it once it applied a migration the checkout no longer has", async (t) => {
-  const { connect, checkout, prepare, record, dropped } =
+  const { admin, connect, checkout, prepare, record, dropped } =
     await databaseServer(t);
   const root = await checkout();
   const database = checkoutDatabase("app", root);
+  // The temporary checkout's own migrations, which its test run applies.
+  const migrations = pathToFileURL(join(root, "db") + "/");
   const migration = (name: string) => join(root, "db", `${name}.sql`);
   await mkdir(join(root, "db"));
   await writeFile(
@@ -584,11 +591,11 @@ test("preparing a checkout's database recreates it once it applied a migration t
     migration("002-friend-activity"),
     "CREATE TABLE renumber_friend_activity (id int);",
   );
-  await prepare(database, root);
+  await prepare(database, root, admin, migrations);
   await migrateCheckout(root, database);
   const migrated = await record(database);
   // A database that applied only migrations the checkout has stays.
-  await prepare(database, root);
+  await prepare(database, root, admin, migrations);
   assert.deepEqual(await record(database), migrated);
 
   // Another branch landed 002 first, so this checkout renumbered its
@@ -602,7 +609,7 @@ test("preparing a checkout's database recreates it once it applied a migration t
     migration("002-mentions"),
     "CREATE TABLE renumber_mentions (id int);",
   );
-  await prepare(database, root);
+  await prepare(database, root, admin, migrations);
   const recreated = await record(database);
   assert.equal(recreated?.checkout, root);
   assert.notEqual(recreated.oid, migrated.oid);
