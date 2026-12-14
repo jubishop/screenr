@@ -10,10 +10,9 @@
 #              escalates, so the daily intake ignores it.
 #
 # Without --archive it resolves the issue plainly, never in a commit or
-# release: Screenr's Sentry releases name no commits and server events name no
-# release, so Sentry would never mark a recurrence as a regression. An issue
-# already resolved, or with --archive already archived until it escalates,
-# gets only the readback.
+# release: Screenr's Sentry releases name no commits, so Sentry would never
+# mark a recurrence as a regression. An issue already resolved, or with
+# --archive already archived until it escalates, gets only the readback.
 
 set -euo pipefail
 
@@ -38,7 +37,8 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     -h | --help)
-      sed -n '2,16p' "$0"
+      # The comment block after the shebang, so the help follows its edits.
+      awk 'NR > 1 && !/^#/ { exit } NR > 1' "$0"
       exit 0
       ;;
     -*)

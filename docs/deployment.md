@@ -1771,6 +1771,13 @@ The event carries only the failure line:
 - **Failure context:** every field of the line except `stack`, plus
   `folded` in a folded report.
 - **Environment:** `NODE_ENV`, which is `production` on the host.
+- **Release:** the full Git revision of the release that sent it, which the
+  process reads once at start from `REVISION` in the release directory, its
+  working directory
+  ([issue #614](https://github.com/jubishop/screenr/issues/614)). Sentry
+  creates each release from the first event that names it, so the deploy
+  neither creates releases nor needs a Sentry token. A checkout has no
+  `REVISION`, so a report from tests or development names no release.
 
 A folded report's `request_id` names the latest folded failure, and its
 time is when the hour ended. The earlier failures it counts are in the
@@ -1796,7 +1803,8 @@ sh /usr/local/lib/screenr-deploy/run-release-script.sh /opt/screenr/current --in
 
 It prints the failure line, and a `sentry report failed` line if the send
 fails. The `screenr-server` project then shows an `Error: sentry check` issue
-tagged `request_id:sentry-check`.
+tagged `request_id:sentry-check`, whose event's release is the revision in
+`/opt/screenr/current/REVISION`.
 
 ## Old hostname redirect
 

@@ -10,11 +10,13 @@ Load only the sections relevant to the issue being diagnosed.
   `ios-v<version>b<build>`, such as `ios-v1.0b4`
   ([TestFlight releases](../../../../docs/development-workflow.md#testflight-releases)).
   Events carry no commit hash.
-- **Server:** events name no release. Releases live on the host as
-  `/opt/screenr/releases/<revision>`, and `readlink /opt/screenr/current` names
-  the active one. For an event older than the kept releases, read the
-  `deploy` job logs of the `check` runs on `main` before it: the job also
-  succeeds when it skips a deployment.
+- **Server:** each event's release is the full Git revision the sending
+  release was built from. Events sent before
+  [issue #614](https://github.com/jubishop/screenr/issues/614) shipped name
+  none: releases live on the host as `/opt/screenr/releases/<revision>`, and
+  `readlink /opt/screenr/current` names the active one. For an event older
+  than the kept releases, read the `deploy` job logs of the `check` runs on
+  `main` before it: the job also succeeds when it skips a deployment.
 
 Test whether a build contains a suspected fix with
 `git merge-base --is-ancestor <fix-commit> <build-commit>`.

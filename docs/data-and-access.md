@@ -1321,7 +1321,7 @@ Restore an edited, renamed, or removed applied file, and put any change in a
 new migration. A disposable development or test database that ran an outdated
 migration can be dropped instead; `npm test` and the browser harness create
 missing databases and replace a checkout's own database that applied a file
-no longer in `db/`.
+no longer in `db/` or since changed.
 Files applied before checksums existed receive checksums from their current
 contents on the next run, without running again. The checksum column stays
 nullable so an older release's migration command can still record files; the
