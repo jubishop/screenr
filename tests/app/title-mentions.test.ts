@@ -572,12 +572,17 @@ test("a report's copy keeps a mentioned title's name as its reporter saw it, wit
   ]);
 });
 
-test("a mention row with neither a friend nor a title, as the previous release's erasure writes back, is skipped", async () => {
+// Migration 056 dropped the trigger that skipped such a row for releases
+// before title mentions, so the mention_target check refuses it.
+test("a mention row with neither a friend nor a title is refused", async () => {
   const { ben } = await world();
   const post = await createDiscussionPost(ben, "Hello there", false);
-  await db.query(
-    "INSERT INTO mention(discussion_post_id,member_id,start,length) VALUES($1,NULL,0,5)",
-    [post],
+  await assert.rejects(
+    db.query(
+      "INSERT INTO mention(discussion_post_id,member_id,start,length) VALUES($1,NULL,0,5)",
+      [post],
+    ),
+    { code: "23514", constraint: "mention_target" },
   );
   assert.equal(
     (

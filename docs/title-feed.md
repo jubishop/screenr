@@ -1168,12 +1168,18 @@ rendered text.
   review sends none, and one with only friend mentions sends no title's, so
   the edit drops those mentions, their notifications, and their cards, and
   keeps the names as plain text.
-- **Rollback:** the previous release's reads join only friends' rows, so it
-  shows a title's name as plain text, and a save it makes drops the item's
-  title mentions. Its account erasure would store a title's row again with
-  neither target, which the `mention_skip_untargeted` trigger skips, so
-  erasure still works and the name stays as plain text. A later migration
-  drops the trigger once every retained release includes migration 053.
+- **Rollback:** the release before title mentions joined only friends' rows,
+  so it showed a title's name as plain text, and a save it made dropped the
+  item's title mentions. Its account erasure would have stored a title's row
+  again with neither target, so migration 053 added the
+  `mention_skip_untargeted` trigger, which skipped such a row. Once every
+  retained release included 35b4f1d, the commit that added migration 053,
+  migration `056-drop-untargeted-mention-skip.sql` dropped the trigger and
+  its `screenr_skip_untargeted_mention()` function
+  ([issue #780](https://github.com/jubishop/screenr/issues/780)). It changes
+  no rows and keeps the `mention_screen_change` and `*_clear_mentions`
+  triggers; the `mention_target` check now refuses a row with no target.
+  `tests/app/legacy-trigger-migration.test.ts` covers the migration.
 
 `tests/app/mentions.test.ts` covers the suggestions, saving, reads, blocks,
 notifications, and the composer's rules, `tests/browser/mentions.spec.ts`
