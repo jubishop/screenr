@@ -3,7 +3,8 @@
 
 CI installs this release rather than setup-node's lts/*, whose manifest can
 mark a new LTS major later than nodejs.org does. The production host updater
-reads the same index. See docs/development-workflow.md#node-runtime.
+reads the same index. A CI job reads it once, then gives the release this
+printed to --check through --newest. See docs/development-workflow.md#node-runtime.
 """
 
 import argparse
@@ -16,20 +17,28 @@ import time
 import urllib.request
 
 INDEX = "https://nodejs.org/dist/index.json"
-ATTEMPTS = 3
+# A failed read fails the CI job, and with it the required check, so retry with
+# doubling pauses for about a minute: long enough to ride out a short outage.
+RETRY_SECONDS = 60
 
 
 def releases(index):
-    """Read the release index, retrying transient network failures."""
-    for attempt in range(1, ATTEMPTS + 1):
+    """Read the release index, retrying network failures for about a minute."""
+    deadline = time.monotonic() + RETRY_SECONDS
+    pause = 1
+    while True:
         try:
             with urllib.request.urlopen(index, timeout=30) as response:
                 body = response.read()
             break
         except (OSError, http.client.HTTPException) as error:
-            if attempt == ATTEMPTS:
+            wait = min(pause, deadline - time.monotonic())
+            if wait <= 0:
                 raise RuntimeError(f"Could not read the Node release index {index}: {error}") from None
-            time.sleep(attempt)
+            print(f"Could not read the Node release index {index}: {error}; retrying in {round(wait, 1):g} s.",
+                  file=sys.stderr)
+            time.sleep(wait)
+            pause *= 2
     try:
         listed = json.loads(body)
     except ValueError:
@@ -75,14 +84,27 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--index", default=INDEX, help="release index URL (default: %(default)s)")
     parser.add_argument("--check", action="store_true",
-                        help="check the node on PATH instead of printing the version for setup-node")
+                        help="check the node on PATH instead of printing the release for setup-node")
+    parser.add_argument("--newest", nargs=2, metavar=("VERSION", "CODENAME"),
+                        help="with --check, compare with this release, as an earlier run printed it, "
+                             "instead of reading the index")
     args = parser.parse_args()
-    version, codename = newest_lts(args.index)
+    if args.newest:
+        version, codename = args.newest
+        if not args.check:
+            parser.error("--newest needs --check")
+        if not re.fullmatch(r"v?\d+\.\d+\.\d+", version) or not codename:
+            parser.error(f"--newest needs a version such as 26.13.0 and an LTS codename, "
+                         f"not {version!r} and {codename!r}")
+        version = "v" + version.removeprefix("v")
+    else:
+        version, codename = newest_lts(args.index)
     if args.check:
         check(version, codename)
         return
     print(f"nodejs.org marks Node {version} ({codename}) as the newest LTS release.", file=sys.stderr)
     print("version=" + version.removeprefix("v"))
+    print("codename=" + codename)
 
 
 if __name__ == "__main__":
