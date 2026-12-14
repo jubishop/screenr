@@ -320,16 +320,21 @@ def deploy(revision, checksum, kit):
         raise ValueError(f'Could not read the state of {unit}: {state.stderr.strip()}')
     if state.stdout.strip() != 'not-found':
         raise ValueError(LOCK_HELD)
-    print(f'Deploying {revision} with deploy kit {kit[:12]}.', flush=True)
     # The unit outlives the SSH session and writes only to the journal, so no
     # write to a lost session can stop activation or rollback. Its lines carry
-    # a field unique to this run. systemd counts a simple service that SIGTERM
-    # ends as a success, so stopping the unit kills it with SIGKILL, which
-    # fails it. The script rechecks the kit under the deploy lock.
+    # a field unique to this run. journald files the output of the units that
+    # ops/run-release-script.sh starts under those units, so the unit's
+    # environment passes the field on to that script. systemd counts a simple
+    # service that SIGTERM ends as a success, so stopping the unit kills it
+    # with SIGKILL, which fails it. The script rechecks the kit under the
+    # deploy lock.
     field = f'SCREENR_DEPLOYMENT={secrets.token_hex(16)}'
+    print(f'Deploying {revision} with deploy kit {kit[:12]}. The host keeps its whole log: '
+          f'journalctl --no-pager {field}', flush=True)
     return stream_journal(field, [
         str(SYSTEMD_RUN), f'--unit={unit}', '--wait', '--collect', '--quiet', '--property=KillSignal=SIGKILL',
-        f'--property=LogExtraFields={field}', *(f'--setenv={name}={value}' for name, value in ENVIRONMENT.items()),
+        f'--property=LogExtraFields={field}', f'--setenv={field}',
+        *(f'--setenv={name}={value}' for name, value in ENVIRONMENT.items()),
         '/bin/sh', str(KIT / 'deploy-release.sh'), revision, checksum, str(UPLOAD), kit])
 
 

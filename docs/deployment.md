@@ -1008,18 +1008,24 @@ finishes, use **Re-run all jobs**. The steps that run under the lock have
 error and releases the lock, even after GitHub cancels the job.
 
 The remote steps run as their own transient unit,
-`screenr-deploy-REVISION.service`, whose output goes to the journal; the
-receiver streams those lines to the job's log while the SSH session lasts
-([#585](https://github.com/jubishop/screenr/issues/585)). Losing the session,
-as when the job reaches its 20-minute limit or is cancelled, or Tailscale
-drops, ends only the stream: activation, and rollback after failed health
-checks, still run to the end, though the job reports no success. When the log
-stops early, read the deployment's full log on the host, which holds every
-attempt at that revision:
+`screenr-deploy-REVISION.service`, whose output goes to the journal. Its
+lines, and those of the configuration check and migrations it runs through
+`run-release-script.sh`, carry a `SCREENR_DEPLOYMENT` field unique to the
+attempt, and the receiver streams them to the job's log while the SSH session
+lasts ([#585](https://github.com/jubishop/screenr/issues/585)). Losing the
+session, as when the job reaches its 20-minute limit or is cancelled, or
+Tailscale drops, ends only the stream: activation, and rollback after failed
+health checks, still run to the end, though the job reports no success. When
+the log stops early, run the command that the log's first line names on the
+host to read the attempt's full log:
 
 ```sh
-journalctl -u screenr-deploy-REVISION --no-pager
+journalctl --no-pager SCREENR_DEPLOYMENT=ID
 ```
+
+`journalctl -u screenr-deploy-REVISION` shows every attempt at a revision, but
+not the configuration check's and migrations' output, which journald files
+under their own units.
 
 A retry while that unit still runs fails with the deploy lock message above.
 Once it finishes, **Re-run all jobs** runs the public checks and release
@@ -1108,7 +1114,7 @@ including shells, `scp`, and SFTP:
 | --- | --- |
 | `status` | Prints the active revision, or `null` on a [new host](#first-release-on-a-new-host), and the installed kit's digest as JSON |
 | `upload REVISION SHA256` | Reads the release archive from stdin, up to 512 MiB in 15 minutes, and keeps it in `/var/lib/screenr-deploy` only if it passes every check |
-| `deploy REVISION SHA256 KIT` | Runs the kit's `deploy-release.sh` for the kept archive as the unit `screenr-deploy-REVISION.service` when `KIT` matches the installed kit, and streams the unit's journal lines |
+| `deploy REVISION SHA256 KIT` | Runs the kit's `deploy-release.sh` for the kept archive as the unit `screenr-deploy-REVISION.service` when `KIT` matches the installed kit, and streams the deployment's journal lines |
 | `discard` | Removes the kept archive |
 | `finalize REVISION` | Runs the kit's `prune-releases.py` for that release |
 | `postgresql-status` | Prints the [PostgreSQL updater's](restore-and-patching.md#the-daily-updater) last status as JSON, for its scheduled report |

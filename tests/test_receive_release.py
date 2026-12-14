@@ -631,6 +631,12 @@ class DeployTests(ReceiverTests):
         calls = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
         return [call[1:] for call in calls if call[0] == name]
 
+    def field(self):
+        """Return the journal field that the last deployment's unit gives its lines."""
+        run = self.calls('systemd-run')[-1]
+        return next(option.partition('LogExtraFields=')[2] for option in run[:run.index('/bin/sh')]
+                    if option.startswith('--property=LogExtraFields='))
+
     def test_runs_the_installed_deploy_script_as_its_own_unit(self):
         status, stdout, stderr, checksum = self.deploy()
         self.assertEqual(status, 0, stderr)
@@ -642,13 +648,13 @@ class DeployTests(ReceiverTests):
         script = run.index('/bin/sh')
         self.assertEqual(run[script:], ['/bin/sh', str(self.kit / 'deploy-release.sh'), REVISION, checksum,
                                         str(self.upload), kit])
-        field = next(option.partition('LogExtraFields=')[2] for option in run[:script]
-                     if option.startswith('--property=LogExtraFields='))
+        field = self.field()
         self.assertRegex(field, r'^SCREENR_DEPLOYMENT=[0-9a-f]{32}$')
-        # Stopping the unit must fail it, which SIGTERM would not.
+        # Stopping the unit must fail it, which SIGTERM would not. The field
+        # is in its environment too, for ops/run-release-script.sh.
         self.assertEqual(set(run[:script]), {
             f'--unit=screenr-deploy-{REVISION}.service', '--wait', '--collect', '--quiet',
-            '--property=KillSignal=SIGKILL', f'--property=LogExtraFields={field}',
+            '--property=KillSignal=SIGKILL', f'--property=LogExtraFields={field}', f'--setenv={field}',
             *(f'--setenv={name}={value}' for name, value in self.receiver.ENVIRONMENT.items())})
         # The stream and its catch-up show only this run's lines.
         self.assertEqual([[arg for arg in call if not arg.startswith('--')]
@@ -657,8 +663,7 @@ class DeployTests(ReceiverTests):
     def test_unit_output_reaches_the_session_once_and_in_order(self):
         (self.kit / 'deploy-release.sh').write_text('for line in one two three four; do echo "$line"; done\n'
                                                     'echo five >&2\n')
-        expected = (f'Deploying {REVISION} with deploy kit {kit_digest(self.kit_files())[:12]}.\n'
-                    'one\ntwo\nthree\nfour\nfive\n')
+        kit = kit_digest(self.kit_files())[:12]
         # The stream can be behind the journal when the unit ends, or show
         # nothing; the receiver then shows the lines it had not.
         for shown in (None, 2, 0):
@@ -667,8 +672,18 @@ class DeployTests(ReceiverTests):
                     (self.base / 'follower-shows').write_text(str(shown))
                 status, stdout, stderr, checksum = self.deploy()
                 self.assertEqual(status, 0, stderr)
-                self.assertEqual(stdout, expected)
+                # The first line names the host's command for the whole log.
+                self.assertEqual(stdout, f'Deploying {REVISION} with deploy kit {kit}. The host keeps its whole log: '
+                                         f'journalctl --no-pager {self.field()}\none\ntwo\nthree\nfour\nfive\n')
                 self.assertEqual(stderr, '')
+
+    def test_release_scripts_get_the_deployment_field(self):
+        # journald files the output of the units that ops/run-release-script.sh
+        # starts under those units, so it needs the field to give their lines.
+        (self.kit / 'deploy-release.sh').write_text('echo "Release scripts get $SCREENR_DEPLOYMENT."\n')
+        status, stdout, stderr, checksum = self.deploy()
+        self.assertEqual(status, 0, stderr)
+        self.assertEqual(stdout.splitlines()[1:], [f'Release scripts get {self.field().partition("=")[2]}.'])
 
     def test_deploy_status_is_returned(self):
         # Status 69 tells the CI helper that production is down.
