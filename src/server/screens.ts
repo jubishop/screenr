@@ -9,7 +9,13 @@ import {
   linkTarget,
   type FeedWindow,
 } from "./feed";
-import { getTitleAvailability, getTitlePage, getTitleTrailer } from "./catalog";
+import {
+  getTitleAvailability,
+  getTitlePage,
+  getTitleTrailer,
+  newTitle,
+} from "./catalog";
+import { limitNewTitle } from "./request-limits";
 import { listInvitations } from "./invitations";
 import { AppError, db, settleAll } from "./db";
 import { watchTogether } from "./watch-together";
@@ -237,6 +243,10 @@ async function loadContent(userId: string, route: MemberRoute) {
     };
   if (route.kind === "title") {
     const { id } = route;
+    // A title never stored spends TMDB quota on each read, so its page takes
+    // a token from the reader's limit first; polls of a stored title take
+    // none (docs/data-and-access.md#request-limits).
+    if (await newTitle(id)) limitNewTitle(userId);
     // Catalog requests run together to fit the client's refresh deadline.
     const stored = getTitlePage(id);
     const [

@@ -15,6 +15,7 @@ import { hang } from "./process-waits";
 const { agreeToTerms } = await import("../../src/server/terms");
 const { initialScreen, loadScreen } = await import("../../src/server/screens");
 const { GET, POST } = await import("../../src/app/api/screenr/[action]/route");
+const { refillRequestLimits } = await import("../../src/server/request-limits");
 const {
   getTitle,
   getTitleAvailability,
@@ -955,6 +956,61 @@ test("a cold title page requests details, trailer, and availability together", a
   const count = requests.length + providerRequests;
   await loadScreen("viewer", "/titles/movie/43");
   assert.equal(requests.length + providerRequests, count);
+});
+
+test("a member's pages of titles never stored past a burst of 10 get 429 before any catalog request", async (t) => {
+  // The clock stands still unless the test moves it.
+  const start = Date.now();
+  let elapsed = 0;
+  t.mock.method(Date, "now", () => start + elapsed);
+  // Other tests' cold pages leave the viewer's bucket part spent, and this
+  // one leaves it empty.
+  refillRequestLimits();
+  t.after(refillRequestLimits);
+  await db.query(`INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt")
+    VALUES('other','Other','other@example.test',true,now(),now())`);
+  await db.query(
+    "INSERT INTO profile(user_id,username,display_name) VALUES('other','other','Other')",
+  );
+  await agreeToTerms("other");
+  const viewer = await cookieFor("viewer");
+  const page = async (path: string, cookie = viewer) =>
+    GET(
+      new Request(
+        `http://localhost:3000/api/screenr/screen?${new URLSearchParams({ path })}`,
+        { headers: { Cookie: cookie } },
+      ),
+      { params: Promise.resolve({ action: "screen" }) },
+    );
+  const sent = () => requests.length + providerRequests;
+  // TMDB has no such title, so each read looks it up again.
+  details.status = 404;
+  for (let read = 1; read <= 10; read++)
+    assert.equal((await page("/titles/movie/43")).status, 404, `read ${read}`);
+  const before = sent();
+  const tooMany = "Too many tries. Wait a moment, then try again.";
+  const refused = await page("/titles/movie/43");
+  assert.equal(refused.status, 429);
+  assert.deepEqual(await refused.json(), { error: tooMany });
+  assert.equal(refused.headers.get("Retry-After"), "2");
+  // The web's first page load reads the same screen.
+  assert.deepEqual(await initialScreen("viewer", "/titles/tv/43"), {
+    data: null,
+    error: tooMany,
+    status: 429,
+  });
+  assert.equal(sent(), before, "No catalog request was sent");
+  // A stored title's page, and another member's, take no token from her.
+  assert.equal((await page("/titles/movie/42")).status, 200);
+  assert.equal(
+    (await page("/titles/movie/43", await cookieFor("other"))).status,
+    404,
+  );
+
+  elapsed = 1999;
+  assert.equal((await page("/titles/movie/43")).status, 429);
+  elapsed = 2000;
+  assert.equal((await page("/titles/movie/43")).status, 404);
 });
 
 test("actions and comments on a stored title skip the catalog after TMDB drops it", async () => {
