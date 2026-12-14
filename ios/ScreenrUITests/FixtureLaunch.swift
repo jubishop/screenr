@@ -169,12 +169,11 @@ struct FixtureUpdate {
   }
 
   func send(file: StaticString = #filePath, line: UInt = #line) {
-    XCTAssertTrue(
-      FileManager.default.createFile(atPath: signal.path(), contents: Data()),
-      "Could not create \(signal.path())",
-      file: file,
-      line: line
-    )
+    do {
+      try Data().write(to: signal)
+    } catch {
+      XCTFail("Could not create \(signal.path()): \(error)", file: file, line: line)
+    }
   }
 }
 
@@ -186,12 +185,11 @@ struct FixtureOutage {
     .appending(path: "outage-\(UUID().uuidString)")
 
   func begin(file: StaticString = #filePath, line: UInt = #line) {
-    XCTAssertTrue(
-      FileManager.default.createFile(atPath: signal.path(), contents: Data()),
-      "Could not create \(signal.path())",
-      file: file,
-      line: line
-    )
+    do {
+      try Data().write(to: signal)
+    } catch {
+      XCTFail("Could not create \(signal.path()): \(error)", file: file, line: line)
+    }
   }
 
   func end(file: StaticString = #filePath, line: UInt = #line) {
@@ -219,16 +217,10 @@ struct FixtureHolds {
         at: held.deletingLastPathComponent(),
         withIntermediateDirectories: true
       )
+      try Data().write(to: held)
     } catch {
       XCTFail("Could not create \(held.path()): \(error)", file: file, line: line)
-      return
     }
-    XCTAssertTrue(
-      FileManager.default.createFile(atPath: held.path(), contents: Data()),
-      "Could not create \(held.path())",
-      file: file,
-      line: line
-    )
   }
 
   // Lets the held requests to `path`, and later ones, answer.
