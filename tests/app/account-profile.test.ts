@@ -15,6 +15,7 @@ const { createInvitation, completeSignup, listInvitations } =
 const { profileFor } = await import("../../src/server/profiles");
 const { updateTitleActivity } = await import("../../src/server/title-actions");
 const { addComment } = await import("../../src/server/comments");
+const { refillRequestLimits } = await import("../../src/server/request-limits");
 
 useDatabase();
 
@@ -25,6 +26,8 @@ async function rename(
   action = "display-name",
 ) {
   const { POST } = await import("../../src/app/api/screenr/[action]/route");
+  // Name checks send more edits than a burst allows.
+  refillRequestLimits();
   return POST(
     new Request(`http://localhost:3000/api/screenr/${action}`, {
       method: "POST",

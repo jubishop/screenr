@@ -58,6 +58,7 @@ const { saveServices } = await import("../../src/server/streaming-services");
 const { seal } = await import("../../src/server/sealing");
 const { transaction } = await import("../../src/server/db");
 const { suspend } = await import("../../src/server/suspensions");
+const { refillRequestLimits } = await import("../../src/server/request-limits");
 
 type Query = Record<string, string | string[]>;
 type Body = Record<string, unknown>;
@@ -2385,9 +2386,11 @@ before(async () => {
   world = await buildWorld();
   saved = await saveDatabase();
 });
+// Each case is a request of its own, never part of a viewer's burst.
 afterEach(() => {
   mock.restoreAll();
   delete process.env.SCREENR_IOS_MINIMUM_BUILD;
+  refillRequestLimits();
 });
 after(() => closeCatalog?.());
 

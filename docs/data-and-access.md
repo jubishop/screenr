@@ -53,20 +53,22 @@ Its result becomes the JSON response; an action without one responds
 2. A POST must come from the app's origin (403), unless it carries a
    [bearer token](#native-client-sessions).
 3. The request needs a session (401).
-4. Every action except the [terms agreement](#terms-agreement) itself,
+4. Each POST, `search`, and `resolve-title` request draws on the person's
+   [request limits](#request-limits) (429).
+5. Every action except the [terms agreement](#terms-agreement) itself,
    setup details, and account deletion needs an agreement to the current
    terms (403 with code `TERMS_NOT_AGREED`), except from an iPhone build
    older than the agreement screen when `SCREENR_IOS_MINIMUM_BUILD` allows
    it.
-5. Every action except profile setup and its
+6. Every action except profile setup and its
    [details](#invitation-tokens), photo changes, the terms agreement, and
    [account deletion](#account-deletion) needs a completed profile (403).
-6. An unknown action, or a known one with another method, returns 404.
-7. Usage telemetry records the day, with the client that sent the request,
+7. An unknown action, or a known one with another method, returns 404.
+8. Usage telemetry records the day, with the client that sent the request,
    for member POST actions, photo changes by members, title searches, and
    `screen` reads flagged as the app's visits
    ([active days](usage-telemetry.md#active-days)).
-8. A POST body must be a JSON object of at most 16,000 bytes (400 or 413).
+9. A POST body must be a JSON object of at most 16,000 bytes (400 or 413).
    A photo upload's body is the image itself, at most 200 KB.
 
 Add an action as one entry, using `read` for a member GET, `write` for a
@@ -165,6 +167,30 @@ without a profile 403. It records no usage. The answer is
 resolve. The extension then reads the title's `screen` and saves Recommend
 and Want to watch with the usual `activity` and `watch-status` actions, with
 the `title` save surface.
+
+### Request limits
+
+`src/server/request-limits.ts` limits each signed-in person's requests
+([issue #588](https://github.com/jubishop/screenr/issues/588)), so one
+member, or someone holding a stolen session, can't flood writes that wait on
+the [write lock](#write-lock-and-refresh-behavior), spend TMDB quota on
+searches, or buffer enough shared link pages to exhaust the web process's
+memory. Each limit is a token bucket for the person, across all their
+sessions and clients:
+
+| Requests | Burst | Refill |
+| --- | --- | --- |
+| Every POST action | 30 | 1 a second |
+| `search` | 10 | 1 every 2 seconds |
+| `resolve-title` | 3 | 1 every 6 seconds |
+
+A request that finds its bucket empty gets 429 with `Retry-After`, the whole
+seconds until the bucket has a token, and
+`{"error":"Too many tries. Wait a moment, then try again."}`, which both
+clients show. Other reads have no limit. The buckets live in the web
+process's memory, so a restart, such as a deploy, refills them. A test that
+sends one member's requests past a burst to check something else calls
+`refillRequestLimits()` between them.
 
 ### Client headers
 
