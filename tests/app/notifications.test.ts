@@ -216,6 +216,33 @@ test("the notification sheet and badge read only the notifications they show or 
   }
 });
 
+// Unread notifications stay until read, so a member who never clears the
+// bell keeps a growing backlog. The count stops at 100, which the bell shows
+// as "99+", so its visibility checks stop there too.
+test("the unread count stops at 100 and checks no more notifications than it counts", async (t) => {
+  const { alice, ben, conversation } = await setup();
+  await friend(alice, ben);
+  await db.query(
+    `INSERT INTO comment(feed_item_id,conversation_id,author_id,body)
+    SELECT id,conversation_id,$2,'Comment '||n FROM feed_item, generate_series(1,150) n
+    WHERE id=$1 ORDER BY n`,
+    [conversation, ben],
+  );
+  await db.query("VACUUM ANALYZE notification");
+  assert.equal(await unreadNotifications(alice), 100);
+  assert.equal(await unread(alice), 100);
+  assert.equal((await notifications(alice)).unread, 100);
+  // The page also checks its 31 rows and the bulk-read boundary's one.
+  for (const [read, most] of [
+    [() => unreadNotifications(alice), 2 * 100],
+    [() => notifications(alice), 2 * 31 + 2 * 100 + 2],
+  ] as const) {
+    const counts = await notificationRowsRead(t, read);
+    assert.ok(counts.length > 0);
+    for (const count of counts) assert.ok(count <= most, `${count} rows`);
+  }
+});
+
 test("older-page snapshots leave newer unseen notifications unread until returning to latest", async () => {
   const { alice, ben, conversation } = await setup();
   await friend(alice, ben);
