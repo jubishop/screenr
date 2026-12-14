@@ -1,9 +1,8 @@
-import { test, before, beforeEach, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { db, denied } from "./social-fixture";
+import { db, denied, useDatabase } from "./social-fixture";
 import type { AccessTitle } from "../../src/shared";
 
-const { migrate } = await import("../../scripts/migrate");
 const { loadScreen } = await import("../../src/server/screens");
 const { profileFor } = await import("../../src/server/profiles");
 const { changeRelationship } = await import("../../src/server/relationships");
@@ -13,11 +12,7 @@ const { updateTitleActivity, updateWatchStatus } =
 const { addComment, createTitleComment } =
   await import("../../src/server/comments");
 
-before(migrate);
-beforeEach(async () => {
-  await db.query('TRUNCATE "user", title RESTART IDENTITY CASCADE');
-});
-after(() => db.end());
+useDatabase({ reset: 'TRUNCATE "user", title RESTART IDENTITY CASCADE' });
 
 async function person(name: string) {
   await db.query(

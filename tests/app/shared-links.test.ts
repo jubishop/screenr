@@ -8,13 +8,13 @@ import {
   captureFailures,
   failureEvents,
   assertNotLogged,
+  useDatabase,
 } from "./social-fixture";
 
 // The share extension's `resolve-title` action (docs/title-catalog.md#shared-links):
 // TMDB, IMDb, and JustWatch links name one title, and Netflix and other links
 // leave a search for the member to start from.
 
-const { migrate } = await import("../../scripts/migrate");
 const { agreeToTerms } = await import("../../src/server/terms");
 const { GET } = await import("../../src/app/api/screenr/[action]/route");
 const { resolveSharedTitle, sharedSearchText } =
@@ -108,8 +108,8 @@ const listen = async (server: typeof catalog) => {
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 };
 
+useDatabase();
 before(async () => {
-  await migrate();
   process.env.SCREENR_TEST_TMDB_URL = await listen(catalog);
   process.env.SCREENR_TEST_PAGES_URL = await listen(sitePages);
   offSiteURL = await listen(offSite);
@@ -128,16 +128,12 @@ beforeEach(async () => {
     },
   };
   pages = {};
-  await db.query(
-    'TRUNCATE "user", verification, title RESTART IDENTITY CASCADE',
-  );
 });
 after(async () => {
   for (const server of [catalog, sitePages, offSite]) {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
-  await db.end();
 });
 
 const resolved = async (url: string, text = "") =>

@@ -6,6 +6,7 @@ import {
   clientAddress,
   db,
   failureEvents,
+  useDatabase,
 } from "./social-fixture";
 import {
   labelToken,
@@ -42,7 +43,6 @@ const { readVersion } = await import("../../src/server/screens");
 const { memberPath, parseMemberRoute } =
   await import("../../src/member-routes");
 const { changeRelationship } = await import("../../src/server/relationships");
-const { migrate } = await import("../../scripts/migrate");
 const { updateTitleActivity, updateTopTen, updateWatchStatus } =
   await import("../../src/server/title-actions");
 const { addComment, createDiscussionPost, createTitleComment } =
@@ -2369,8 +2369,18 @@ async function record(file: string, item: Case, world: World) {
 let world: World;
 let saved: Awaited<ReturnType<typeof saveDatabase>>;
 let closeCatalog: () => void;
+// Each case that changes the world restores it, so no reset runs between them.
+useDatabase({
+  reset: false,
+  cleanUp: async () => {
+    await saved?.remove();
+    // Later suites start without this world's members and titles.
+    await db.query(
+      'TRUNCATE "user", verification, title RESTART IDENTITY CASCADE',
+    );
+  },
+});
 before(async () => {
-  await migrate();
   closeCatalog = await startCatalog();
   world = await buildWorld();
   saved = await saveDatabase();
@@ -2379,15 +2389,7 @@ afterEach(() => {
   mock.restoreAll();
   delete process.env.SCREENR_IOS_MINIMUM_BUILD;
 });
-after(async () => {
-  closeCatalog?.();
-  await saved?.remove();
-  // Later suites start without this world's members and titles.
-  await db.query(
-    'TRUNCATE "user", verification, title RESTART IDENTITY CASCADE',
-  );
-  await db.end();
-});
+after(() => closeCatalog?.());
 
 // Reads share the world. Each write, and each read that changes the world,
 // starts from the saved world, so no case sees another's changes.

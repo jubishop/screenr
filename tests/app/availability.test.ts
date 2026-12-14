@@ -7,10 +7,10 @@ import {
   captureFailures,
   assertNotLogged,
   databaseTime,
+  useDatabase,
 } from "./social-fixture";
 import type { WatchProviders } from "../../src/server/watch-sources";
 
-const { migrate } = await import("../../scripts/migrate");
 const { loadScreen } = await import("../../src/server/screens");
 
 const provider = {
@@ -77,8 +77,8 @@ async function cachedProviders(id = "movie:42") {
   }>("SELECT availability FROM title_availability WHERE title_id=$1", [id]);
   return rows[0].availability.providers;
 }
+useDatabase({ reset: 'TRUNCATE "user", title RESTART IDENTITY CASCADE' });
 before(async () => {
-  await migrate();
   await new Promise<void>((resolve) => catalog.listen(0, "127.0.0.1", resolve));
   process.env.SCREENR_TEST_TMDB_URL = `http://127.0.0.1:${(catalog.address() as AddressInfo).port}`;
   process.env.TMDB_READ_TOKEN = "availability-test-token";
@@ -106,7 +106,6 @@ beforeEach(async () => {
   status = 200;
   slow = false;
   requests = [];
-  await db.query('TRUNCATE "user", title RESTART IDENTITY CASCADE');
   await db.query(`INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt")
     VALUES('viewer','Viewer','viewer@example.test',true,now(),now())`);
   await db.query(
@@ -122,7 +121,6 @@ beforeEach(async () => {
 after(async () => {
   catalog.closeAllConnections();
   await new Promise<void>((resolve) => catalog.close(() => resolve()));
-  await db.end();
 });
 
 async function screen(kind = "movie") {
