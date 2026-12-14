@@ -408,7 +408,7 @@ test("Sentry lists each release's commits since the previous tag, also when a ru
     async (created) => {
       fixture = created;
       await assert.rejects(fixture.run(), {
-        message: `sentry release set-commits ${sentryRelease("1.0.1", 4)} --from ios-v1.0.1b3 failed with status 1.\nios-v1.0.1b4 is uploaded and tagged. Run bin/testflight again from its commit to retry.`,
+        message: `sentry release set-commits ${sentryRelease("1.0.1", 4)} --from ios-v1.0.1b3 failed with status 1.\nios-v1.0.1b4 is uploaded and tagged. Run bin/testflight again from its commit to retry, or, once main has moved past it, bin/testflight --distribute-only to distribute it without listing its commits.`,
       });
       assert.equal(fixture.git.tags.get("ios-v1.0.1b4")?.commit, head);
       assert.ok(!fixture.git.remote.has("ios-v1.0.1b4"));

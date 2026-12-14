@@ -524,7 +524,7 @@ async function releaseLocked(
       );
     } catch (error) {
       throw new Error(
-        `${(error as Error).message}\n${tag.name} is uploaded and tagged. Run bin/testflight again from its commit to retry.`,
+        `${(error as Error).message}\n${tag.name} is uploaded and tagged. Run bin/testflight again from its commit to retry, or, once main has moved past it, bin/testflight --distribute-only to distribute it without listing its commits.`,
       );
     }
   };
