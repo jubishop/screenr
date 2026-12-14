@@ -1,6 +1,6 @@
 ---
 name: process-test-waits
-description: Tests that start a process wait for its own ready line or exit, browser expects wait for a page's poll, and application tests wait for the database and their own work, and the iPhone app's Swift tests set time limits, with a bound only a hang reaches, and check production deadlines, delays, and fresh timestamps without timing them, because test-database setup, checkpoints, and load from parallel checks stalled them for many seconds.
+description: Tests that start a process wait for its own ready line or exit, browser expects wait for a page's poll, long browser journeys get a limit sized from a starved Mac's page loads, and application tests wait for the database and their own work, and the iPhone app's Swift tests set time limits, with a bound only a hang reaches, and check production deadlines, delays, and fresh timestamps without timing them, because test-database setup, checkpoints, and load from parallel checks stalled them for many seconds.
 type: reference
 ---
 
@@ -62,6 +62,21 @@ into a gate it would open only later. Stopping the test process for 62
 seconds reproduced the hang. Once those waits threw `CancellationError` and
 the limits were five minutes, all 821 tests passed with the same stop.
 
+A browser test's own timeout bounds its whole journey, and page loads slow
+the most on a CPU-starved Mac. On 2026-12-13, in a full browser run at load
+averages of 140 to 303, the reactions journey in
+`tests/browser/reactions.spec.ts`, about 7 seconds idle, ran out of its 90
+seconds after 143 of its 214 steps
+([#826](https://github.com/jubishop/screenr/issues/826)). Its page loads
+took 11 to 14 seconds each, against about 0.1 idle, half of it waiting for
+the server's HTML, and a click after one took up to 9.4. At that pace the
+whole journey takes about 250 seconds. Load average alone predicts none of
+this: the journey took 6.7 to 7.0 seconds at load averages of 247 to 272
+that Simulator boots caused. Stopping its browser, server, and test runner
+for 97% of every second stretched it to 78 to 102 seconds, and one such run
+ran out of the old 90 seconds at its last step. At 98.5% it took 2.1 and 2.3
+minutes, within the 300 seconds it now has.
+
 **Evidence:** Dropping an empty database at 17:10 PST waited 6.0 seconds for
 a checkpoint that synced 73,941 files. Holding each harness start for 11
 seconds reproduced #427's failure, with its empty logs. Holding only the
@@ -119,6 +134,10 @@ minute.
   with its reader's reads held as above. Don't give an `expect` a shorter
   `timeout` when what it waits for depends on the machine's speed, such as
   another page's poll.
+- A browser test's own timeout bounds its whole journey. When one runs out
+  on a loaded Mac, compare its trace's page loads, and the steps after them,
+  with an idle run's before blaming a step, and size a new limit from the
+  slow stretch's pace, as the reactions journey's 300 seconds are.
 - To show that requests run together, have the fake server hold every reply
   until all of them are open at once, rather than counting overlap against
   reply delays. Turn off client timeouts that would drop a held request, and
