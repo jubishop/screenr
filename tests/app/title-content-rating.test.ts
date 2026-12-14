@@ -8,6 +8,7 @@ import {
   person,
   friend,
   captureFailures,
+  databaseTime,
   failureEvents,
 } from "./social-fixture";
 import { failureRecord } from "../../scripts/failure-lines";
@@ -310,11 +311,16 @@ test("a missing or malformed rating part keeps the stored rating and is logged o
     ...movie(762, []),
     release_dates: { results: [{ iso_3166_1: "US", release_dates: "none" }] },
   };
+  const requested = await databaseTime();
   assert.equal(await rating("movie:762"), "PG");
+  // The refresh waits five minutes after the store, which came between
+  // `requested` and this read.
   const { rows } = await db.query(
-    "SELECT retry_after>now() AS waiting FROM title WHERE id='movie:762'",
+    `SELECT retry_after BETWEEN $1::timestamptz+interval '5 minutes'
+      AND now()+interval '5 minutes' AS waiting FROM title WHERE id='movie:762'`,
+    [requested],
   );
-  assert.equal(rows[0].waiting, true, "the refresh waits");
+  assert.equal(rows[0].waiting, true, "the refresh waits five minutes");
 
   // One line for each answer, naming the part but none of its values.
   const lines = printed.map((line) => failureRecord(line));
