@@ -408,7 +408,9 @@ final class FeedTests: XCTestCase {
     app.launch(with: FixtureLaunch())
     XCTAssertTrue(app.entry(FeedFixture.benRecommend).waitForExistence(timeout: 10))
     let alice = app.entry(FeedFixture.aliceCard)
-    app.scrollTo(alice)
+    // The feed opens at its top, so dragging from there brings the card to
+    // the same layout in every run for the audit.
+    app.place(alice, atY: app.frame.midY)
     let line = alice.buttons(
       starting: "Alice Park, finished, reviewed, recommends, and added it to their top 10 at #2 · "
     )
@@ -449,13 +451,10 @@ final class FeedTests: XCTestCase {
     XCTAssertFalse(ben.staticTexts[finale].exists)
     ben.buttons["Contains spoilers · Reveal discussion"].tap()
     XCTAssertTrue(ben.staticTexts[finale].exists)
-    // In the iOS 27 Simulator, the contrast check never finishes on this
-    // page: it hangs once the page has 54 buttons, as it does with the Report
-    // actions, while 53 pass. The earlier order of checks, clipped text
-    // before contrast, finished here but hung on scrolled title pages.
-    // ReportTests' testReportsAReviewAndBlocksItsAuthor checks the contrast
-    // of the same Report controls.
-    try app.performShellAudit(for: .screenr.subtracting(.contrast))
+    // Ben's card is the profile's last entry, so the audit sees it at the
+    // page's end, in the same layout in every run.
+    app.swipeToEnd(showing: ben)
+    try app.performShellAudit()
   }
 
   // A full entry, the reader's own included, offers its title's Recommend,

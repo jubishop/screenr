@@ -113,27 +113,70 @@ extension XCUIApplication {
   }
 
   // Drags the feed without a fling until the element rests with its middle
-  // near `y`. Each drag stays between the navigation bar and the keyboard,
-  // or the tab bar while the keyboard is down: a drag into the keyboard
-  // would dismiss it.
+  // near `y`.
   @MainActor
   func drag(_ element: XCUIElement, toY y: CGFloat) {
-    let top = navigationBars.firstMatch.frame.maxY + 20
-    let keyboard = otherElements["inputView"]
-    let bottom = (keyboard.exists ? keyboard.frame.minY : tabBars.firstMatch.frame.minY) - 20
     for _ in 0..<3 {
       let distance = y - element.frame.midY
       guard abs(distance) > 20 else { return }
-      let step = max(min(distance, bottom - top), top - bottom)
-      let start = coordinate(withNormalizedOffset: .zero)
-        .withOffset(CGVector(dx: frame.midX, dy: step < 0 ? bottom : top))
-      start.press(
-        forDuration: 0.1,
-        thenDragTo: start.withOffset(CGVector(dx: 0, dy: step)),
-        withVelocity: .slow,
-        thenHoldForDuration: 0.5
-      )
+      dragFeed(by: distance)
     }
+  }
+
+  // Drags the feed up without a fling until the element shows, then until
+  // its middle rests near `y`. A drag without a fling moves the feed the
+  // same distance in every run, so from the same start, such as a screen's
+  // top as it opens, every run reaches the same layout, while a swipe stops
+  // wherever its fling runs out. Audit a scrolled screen at such a layout:
+  // in the iOS 27 Simulator, the contrast check never finishes at some.
+  @MainActor
+  func place(
+    _ element: XCUIElement,
+    atY y: CGFloat,
+    file: StaticString = #filePath,
+    line: UInt = #line
+  ) {
+    var drags = 0
+    while !(element.exists && element.isHittable) && drags < 25 {
+      dragFeed(by: -frame.height)
+      drags += 1
+    }
+    guard element.isHittable else {
+      XCTFail("Could not drag to \(element)", file: file, line: line)
+      return
+    }
+    drag(element, toY: y)
+  }
+
+  // Swipes up until the element, one at the end of the feed, stops moving,
+  // so every run reaches the feed's end in the same layout.
+  @MainActor
+  func swipeToEnd(showing element: XCUIElement) {
+    var last = element.frame
+    for _ in 0..<10 {
+      swipeUp()
+      guard element.frame != last else { return }
+      last = element.frame
+    }
+  }
+
+  // Drags the feed once without a fling, by `distance` or as far toward it
+  // as fits between the navigation bar and the keyboard, or the tab bar
+  // while the keyboard is down: a drag into the keyboard would dismiss it.
+  @MainActor
+  private func dragFeed(by distance: CGFloat) {
+    let top = navigationBars.firstMatch.frame.maxY + 20
+    let keyboard = otherElements["inputView"]
+    let bottom = (keyboard.exists ? keyboard.frame.minY : tabBars.firstMatch.frame.minY) - 20
+    let step = max(min(distance, bottom - top), top - bottom)
+    let start = coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: frame.midX, dy: step < 0 ? bottom : top))
+    start.press(
+      forDuration: 0.1,
+      thenDragTo: start.withOffset(CGVector(dx: 0, dy: step)),
+      withVelocity: .slow,
+      thenHoldForDuration: 0.5
+    )
   }
 
   // Waits for the keyboard, and for the elements to settle above it and
