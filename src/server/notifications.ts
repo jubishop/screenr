@@ -3,7 +3,7 @@ import type { PoolClient } from "pg";
 import { AppError, db, isBigintId, transaction } from "./db";
 import { cardEntries, spoilerCovered, type CardEntry } from "./feed";
 import { mentionRefs, renderMentions, type MentionRef } from "./mention-text";
-import { queueBadgePush, trackRelationshipBadges } from "./push";
+import { queueBadgePush, trackRelationshipBadges, unreadCount } from "./push";
 import { entryPath, memberPath } from "../member-routes";
 import { actionsPhrase } from "../shared";
 
@@ -133,9 +133,9 @@ function identifier(value: unknown): string {
 // visibility is checked on its own: the subquery's LIMIT keeps PostgreSQL
 // from flattening the check into joins over the viewer's whole history, so
 // a read that orders by n.id and stops early, after a page or the newest
-// notification, reads only the rows it needs through notification_recipient,
-// and the unread count only unread ones through notification_unread
-// (docs/notifications.md#bounded-reads, issue #375).
+// notification, reads only the rows it needs through notification_recipient
+// (docs/notifications.md#bounded-reads, issue #375). The unread count,
+// `unreadCount`, checks unread notifications the same way.
 const visible = (select: string, filter = "") =>
   `notification n CROSS JOIN LATERAL (
     SELECT ${select} FROM visible_notification
@@ -144,10 +144,9 @@ const visible = (select: string, filter = "") =>
 
 export async function unreadNotifications(viewer: string) {
   return (
-    await db.query<{ count: number }>(
-      `SELECT count(*)::int AS count FROM ${visible("1", "AND n.read_at IS NULL")}`,
-      [viewer],
-    )
+    await db.query<{ count: number }>(`SELECT ${unreadCount("$1")} AS count`, [
+      viewer,
+    ])
   ).rows[0].count;
 }
 
@@ -170,7 +169,7 @@ export async function notifications(
     }>(
       `SELECT coalesce($3::bigint,
          (SELECT n.id FROM ${visible("1")} ORDER BY n.id DESC LIMIT 1))::text AS through,
-       (SELECT count(*)::int FROM ${visible("1", "AND n.read_at IS NULL")}) AS unread,
+       ${unreadCount("$1")} AS unread,
        coalesce((SELECT jsonb_agg(page ORDER BY id::bigint DESC) FROM (
          SELECT v.* FROM ${visible(
            columns,
@@ -432,11 +431,16 @@ export async function saveActivityEmail(viewer: string, enabled: unknown) {
 
 // The worker's periodic cleanup deletes a notification once it is read and
 // more than a year old. Unread ones stay until read
-// (docs/notifications.md#notification-retention--2026-11-01).
+// (docs/notifications.md#notification-retention--2026-11-01). Any delete on
+// notification, even of no rows, advances the change mark and so makes every
+// remembered feed and profile screen rebuild, so it deletes only when a
+// notification is due (docs/notifications.md#bounded-reads).
 export async function pruneNotifications() {
-  await db.query(
-    "DELETE FROM notification WHERE read_at IS NOT NULL AND created_at < now()-interval '1 year'",
+  const due = "read_at IS NOT NULL AND created_at < now()-interval '1 year'";
+  const { rows } = await db.query<{ due: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM notification WHERE ${due}) AS due`,
   );
+  if (rows[0].due) await db.query(`DELETE FROM notification WHERE ${due}`);
 }
 
 // Called only by the existing worker. Notifications themselves are the durable

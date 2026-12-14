@@ -142,6 +142,20 @@ export async function savePushSettings(
   return { pushSettings: saved.rows[0] };
 }
 
+// The unread count of the member that `recipient`, an SQL expression, names,
+// among the notifications `filter` keeps: the count the bell shows, and the
+// badge each push carries. It stops at 100, which the bells show as "99+"
+// and the app icon as 100, so its cost stops growing with a backlog
+// (docs/notifications.md#unread-count-capped-at-100--2026-11-09). It walks
+// unread notifications through notification_unread and checks each one's
+// visibility on its own, as notifications.ts's `visible` does.
+export const unreadCount = (recipient: string, filter = "") =>
+  `(SELECT count(*)::int FROM (
+    SELECT 1 FROM notification n CROSS JOIN LATERAL (
+      SELECT 1 FROM visible_notification WHERE visible_notification.id=n.id LIMIT 1) v
+    WHERE n.recipient_id=${recipient} AND n.read_at IS NULL ${filter}
+    LIMIT 100) unread)`;
+
 // Queues a badge-only push with the member's current unread count to each of
 // their devices. Call it in the transaction that changes the count, so the
 // worker counts after it commits. A device that already has an update waiting
@@ -172,8 +186,7 @@ export async function trackBadges(client: Queryable, members: string[]) {
     new Map(
       (
         await client.query<{ user_id: string; unread: number }>(
-          `SELECT d.user_id,(SELECT count(*)::int FROM visible_notification v
-            WHERE v.recipient_id=d.user_id AND v.read_at IS NULL AND v.id<=$2) AS unread
+          `SELECT d.user_id,${unreadCount("d.user_id", "AND n.id<=$2")} AS unread
           FROM (SELECT DISTINCT user_id FROM push_device WHERE user_id=ANY($1)) d`,
           [users, through],
         )
@@ -332,8 +345,7 @@ export async function deliverPushes(apns: Apns, limit = 50) {
         n.kind,n.item_id::text AS thread,
         CASE WHEN s.id IS NOT NULL AND (c.notification_id IS NULL
           OR (n.id IS NOT NULL AND n.read_at IS NULL))
-        THEN (SELECT count(*)::int FROM visible_notification v
-          WHERE v.recipient_id=d.user_id AND v.read_at IS NULL) END AS badge
+        THEN ${unreadCount("d.user_id")} END AS badge
       FROM claimed c JOIN push_device d ON d.token=c.token
       JOIN profile p ON p.user_id=d.user_id
       LEFT ${liveSession}

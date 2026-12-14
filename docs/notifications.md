@@ -137,6 +137,22 @@ restored.
 **Rejected:** deleting every notification after a year, read or unread, and
 keeping all notifications indefinitely.
 
+## Unread count capped at 100 — 2026-11-09
+
+**Decision:** Count at most 100 unread notifications, for the bell and for
+every push's badge. The web's and the iPhone app's bells show "99+" past 99.
+The app icon's badge can show only a number, so it reads 100 for any backlog
+of 100 or more.
+
+**Why:** The user accepted the recommendation in
+[issue #582](https://github.com/jubishop/screenr/issues/582). Unread
+notifications stay until read, and each one counted needs its own visibility
+check, so an exact count's cost grew with a member's backlog on every screen
+read, panel poll, and push.
+
+**Rejected:** keeping exact counts with a set-based visibility check, as the
+feed uses, whose cost still grows with the backlog.
+
 ## Activity email timing — 2026-09-11
 
 **Decision:** For members who enable activity emails, wait 10 minutes and
@@ -359,13 +375,26 @@ therefore checks only the notifications it shows or counts
 through the `notification_recipient` index and checks each one's visibility
 on its own, in a lateral subquery whose `LIMIT` keeps PostgreSQL from
 flattening the check into joins over the whole history. A page stops after
-31 visible notifications, the bulk-read boundary after the newest one, and
-the unread count reads only unread notifications through `notification_unread`
-(migration `039-notification-unread.sql`), which badge pushes use too. In a
-synthetic one-year circle with 985 notifications, a page read 945 shared
-buffers instead of 8,455 and took about 3 ms instead of 34 ms.
+31 visible notifications and the bulk-read boundary after the newest one.
+The unread count, `unreadCount` in `src/server/push.ts`, which the bell,
+screens, and badge pushes share, reads only unread notifications through
+`notification_unread` (migration `039-notification-unread.sql`) and stops at
+100 ([cap](#unread-count-capped-at-100--2026-11-09)), since unread ones stay
+until read. In a synthetic one-year circle with 985 notifications, a page
+read 945 shared buffers instead of 8,455 and took about 3 ms instead of
+34 ms; a reader with 802 unread took about 20 to 25 ms per exact count.
 `tests/app/notifications.test.ts` fails if a page, the boundary, or the unread
 count reads more notifications than it needs.
+
+Any write to `notification`, even a `DELETE` of no rows, advances the
+[change mark](data-and-access.md#write-lock-and-refresh-behavior) by which
+remembered feed and profile screens answer 304. The worker's
+[retention](#notification-retention--2026-11-01) cleanup, about once a
+minute, therefore deletes only after checking that some notification is due
+([issue #582](https://github.com/jubishop/screenr/issues/582)), and
+`tests/app/retention.test.ts` fails if a cleanup with nothing due advances
+the mark. The check scans the table: one scan a minute costs less than a
+`created_at` index would add to every insert and read mark.
 
 ### Activity email
 
@@ -488,7 +517,8 @@ build the visible alert
 ```
 
 - **Badge:** the member's unread count when the push is sent, the same count
-  as the bell's.
+  as the bell's, so at most 100
+  ([cap](#unread-count-capped-at-100--2026-11-09)).
 - **Sound:** every alert plays the phone's default notification sound, the
   user's choice on 2026-10-13. Badge-only updates are silent.
 - **Category:** the app registers the categories and their

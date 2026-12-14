@@ -399,7 +399,8 @@ app:
 ### Unread badge kept in sync — 2026-10-13
 
 **Decision:** The app icon badge shows the member's unread notification
-count.
+count, which stops at 100
+([cap](notifications.md#unread-count-capped-at-100--2026-11-09)).
 
 - **New pushes:** each push carries the current count.
 - **Read elsewhere:** when read state changes anywhere, the worker sends a
@@ -579,9 +580,10 @@ account, last in Settings, under the
 **Decision:**
 
 - **Bell:** the toolbar at the root of every tab shows the bell with its
-  unread count. The bell opens Notifications as a sheet over the current
-  screen, matching the web's in-place
-  [notification panel](notifications.md#notification-panel--2026-09-11).
+  unread count, or "99+" past 99
+  ([cap](notifications.md#unread-count-capped-at-100--2026-11-09)). The bell
+  opens Notifications as a sheet over the current screen, matching the web's
+  in-place [notification panel](notifications.md#notification-panel--2026-09-11).
 - **Find a title:** this is the iOS 27 search-role tab. It sits apart in the
   Liquid Glass tab bar and opens with the search field active. Suggestions
   and Friends recommend appear below the field.

@@ -35,7 +35,7 @@ private struct RootToolbar: ViewModifier {
           }
         }
         ToolbarItem(placement: .topBarTrailing) {
-          BellButton(unread: shell.unreadNotifications) {
+          BellButton(badge: shell.unreadBadge) {
             shell.router.sheet = .notifications
           }
         }
@@ -45,14 +45,14 @@ private struct RootToolbar: ViewModifier {
 
 // Opens Notifications, with a badge counting the unread ones.
 struct BellButton: View {
-  let unread: Int
+  let badge: String?
   let action: () -> Void
 
   var body: some View {
     Button(action: action) {
       Label("Notifications", systemImage: "bell")
     }
-    .badge(unread)
+    .badge(badge)
     .accessibilityIdentifier("bell")
   }
 }
