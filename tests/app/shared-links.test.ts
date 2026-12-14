@@ -17,6 +17,7 @@ import {
 
 const { agreeToTerms } = await import("../../src/server/terms");
 const { GET } = await import("../../src/app/api/screenr/[action]/route");
+const { refillRequestLimits } = await import("../../src/server/request-limits");
 const { resolveSharedTitle, sharedSearchText } =
   await import("../../src/server/shared-links");
 
@@ -453,6 +454,8 @@ test("resolve-title answers the share extension with a title or a search", async
   await agreeToTerms("viewer");
   const token = await bearerFor("viewer");
   const resolve = async (query: Record<string, string>) => {
+    // Each case is a share of its own, never part of a burst.
+    refillRequestLimits();
     const response = await GET(
       new Request(
         `http://localhost:3000/api/screenr/resolve-title?${new URLSearchParams(query)}`,

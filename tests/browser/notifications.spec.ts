@@ -6,14 +6,19 @@ import {
   type Route,
 } from "@playwright/test";
 import { test } from "./monitored-test";
-import { prepareFriendship } from "./member-fixture";
+import { prepareFriendship, userId } from "./member-fixture";
 import { browserConfig } from "../../scripts/browser-config";
+import { retryBusyWrites } from "./busy-writes";
 import {
   commits,
   countCommits,
   nextPoll,
   openWithoutPolling,
 } from "./refresh-helpers";
+
+const { addComment } = retryBusyWrites(
+  await import("../../src/server/comments"),
+);
 
 async function post(page: Page, action: string, data: unknown) {
   const response = await page.request.post(`/api/screenr/${action}`, {
@@ -410,12 +415,11 @@ test("mark all on a polled older page preserves new arrivals until Latest is dis
     field: "recommended",
     value: true,
   });
+  // More comments than the API's burst of writes allows
+  // (docs/data-and-access.md#request-limits).
+  const readerId = await userId(reader);
   for (let i = 0; i < 34; i++)
-    await post(reader, "comment", {
-      conversation: id,
-      body: `Older notification ${i}`,
-      spoiler: false,
-    });
+    await addComment(readerId, id, `Older notification ${i}`, false);
   await owner.goto("/");
   await bell(owner).click();
   const panel = owner.getByRole("dialog");
