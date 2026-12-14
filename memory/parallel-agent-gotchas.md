@@ -53,10 +53,9 @@ the clipped-text check finished in under a second
 the Simulator shut down, and the Mac's load average rose past 200 while it
 ran. `performScreenrAudit()` now runs contrast before clipped text. That order
 did not cure every page: a profile page with one more button still hung in
-contrast, so one test skips that check until
-[#630](https://github.com/jubishop/screenr/issues/630) finds the cause. If an
-audit times out, check that Simulator's `testmanagerd` and shut the
-Simulator down if it is still busy, rather than rerunning beside it.
+contrast. Audited at its end, as below, that page now passes. If an audit
+times out, check that Simulator's `testmanagerd` and shut the Simulator down
+if it is still busy, rather than rerunning beside it.
 
 Scroll position decides it on scrolled lists. On 2026-12-03, Find's contrast
 check hung all three times a swipe left Cam's Friends recommend list at one
@@ -66,8 +65,19 @@ flake followed where the swipe stopped, not the load
 ([#668](https://github.com/jubishop/screenr/issues/668)). `sample` on the
 spinning `testmanagerd` showed each stuck audit thread in AccessibilityAudit's
 `-[AXAuditContrastDetectionManager _topColorsForImageData:optimized:]`,
-counting colors through a hash table. Audit a long list where every run
-stops the same way, such as its end, as `FindTests` now does.
+counting colors through a hash table. On 2026-12-13, with Alice's card on
+the friends feed stepped a third of a point at a time, the check hung in two
+bands 1.3 points wide and 17.7 points apart, and finished in under a second
+at the other places in the 43 points swept. `scrollTo(_:)`'s swipes, which
+stop in a different place each run, had made
+`FeedTests.testShowsCloseTogetherActionsAsOneCard` fail about one nightly
+run in three ([#630](https://github.com/jubishop/screenr/issues/630)).
+Audit a scrolled screen where every run stops the same way: at a list's end,
+as `FindTests` does and `swipeToEnd(showing:)` does, or with
+`place(_:atY:)`, which drags from where the screen opens without a fling and
+lands on the same point every run. Such a layout hangs in every run or in
+none, so a change that makes one hang fails at once: move the element a few
+points instead of skipping the check.
 
 ## Hooks start in the primary checkout
 

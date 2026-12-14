@@ -819,10 +819,11 @@ with the other statuses and Recommend, as
   ([issue #761](https://github.com/jubishop/screenr/issues/761)). The
   cascades keep the previous release's account deletion and catalog cleanup
   working. Choosing Not interested also erases the progress entry's
-  last-finished date, which the previous release kept; see the
-  [rollback guard](title-feed.md#migration-and-rollback-compatibility) of
-  migration `054-erase-withdrawn-finished-dates.sql`, which
-  [issue #790](https://github.com/jubishop/screenr/issues/790) drops.
+  last-finished date, which releases before migration
+  `054-erase-withdrawn-finished-dates.sql` kept; see its
+  [rollback guard](title-feed.md#migration-and-rollback-compatibility), which
+  migration `057-drop-finished-date-erase.sql` drops
+  ([issue #790](https://github.com/jubishop/screenr/issues/790)).
 
 ### Not interested and iPhone builds
 
@@ -1331,7 +1332,12 @@ needs more than 5 minutes per statement. The command then closes its
 connection, which drops these limits and releases the migration lock only if
 the run held it, so no cleanup can fail and hide the run's own error
 ([issue #358](https://github.com/jubishop/screenr/issues/358)). Better Auth's
-schema changes run first, on other pool connections, without these limits.
+schema changes run first, on a connection of their own that starts with the
+same limits ([issue #584](https://github.com/jubishop/screenr/issues/584)),
+so a long transaction such as the nightly `pg_dump` can't hold them, and the
+session reads queued behind them, without bound. Each of those changes
+commits on its own, so a run that stops at a limit may have applied some of
+them; the retry applies the rest.
 
 The previous release keeps writing while migrations run, so a migration that
 locks what one of its writes needs can deadlock with that write, and

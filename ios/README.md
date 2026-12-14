@@ -1010,11 +1010,17 @@ marks the visit for `ShellTests`.
    shut down. Each check runs as an activity of its own, so the test log
    times it, and a check that cannot finish fails as an `AuditFailure` that
    names the check and the test line that asked for the audit, with what
-   failed a settled audit's first attempt. On Find, whether the contrast
-   check finished depended on the layout, not the load: it never finished
-   whenever a swipe left a long list at one place, and finished in under a
-   second elsewhere, so audit a long list where every run stops the same way,
-   such as its end, as `FindTests` does.
+   failed a settled audit's first attempt. Whether the contrast check
+   finishes depends on the layout, not the load: on Find it never finished
+   whenever a swipe left a long list at one place, and on the friends feed,
+   with Alice's card stepped a third of a point at a time, it hung in two
+   bands 1.3 points wide and 17.7 points apart and finished in under a
+   second at the other places in the 43 points swept. A swipe stops
+   wherever its fling runs out, so audit a scrolled screen where every run
+   stops the same way: at a list's end, as `FindTests` does and
+   `app.swipeToEnd(showing:)` does for a feed's last entry, or with
+   `app.place(_:atY:)`, which drags from where a screen opens without a
+   fling.
    `performShellAudit()` passes over
    what the audit cannot measure in a scrolling screen, as
    [Conversations](#conversations) describes. While a list row or control
@@ -1694,7 +1700,9 @@ ScreenContent(model: model) { screen in
   `app.comment(_:)`, `app.composerField(_:)`, `app.scrollTo(_:)`, which
   leaves the element hittable with its top below the navigation bars, so a
   tap can't land on them, `app.drag(_:toY:)`, which moves the feed without
-  a fling, `app.expectAboveTheKeyboard(_:)`, which waits for elements to settle
+  a fling, `app.place(_:atY:)` and `app.swipeToEnd(showing:)`, which bring
+  an element to the same layout in every run for an audit,
+  `app.expectAboveTheKeyboard(_:)`, which waits for elements to settle
   between the navigation bar and the top of the keyboard's view, typing
   predictions included, and `RequestLog.wrote(_:_:)`, which waits for a
   write's logged JSON body and a read after it. `performShellAudit()`

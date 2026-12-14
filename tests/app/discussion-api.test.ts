@@ -1,9 +1,14 @@
-import { test, before, beforeEach, after } from "node:test";
+import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { db, cookieFor, denied, assertRouteError } from "./social-fixture";
+import {
+  db,
+  cookieFor,
+  denied,
+  assertRouteError,
+  useDatabase,
+} from "./social-fixture";
 
-const { migrate } = await import("../../scripts/migrate");
 const { POST, GET } = await import("../../src/app/api/screenr/[action]/route");
 const { createInvitation, invitationHash, completeSignup } =
   await import("../../src/server/invitations");
@@ -12,16 +17,12 @@ const { agreeToTerms } = await import("../../src/server/terms");
 const { thread } = await import("../../src/server/feed");
 const { updateTitleActivity } = await import("../../src/server/title-actions");
 
-before(migrate);
+useDatabase();
 beforeEach(async () => {
-  await db.query(
-    'TRUNCATE "user", verification, title RESTART IDENTITY CASCADE',
-  );
   await db.query(
     "INSERT INTO title(id,kind,tmdb_id,name) VALUES('movie:1','movie',1,'Discussion API fixture')",
   );
 });
-after(() => db.end());
 
 async function member(username = "member") {
   const id = randomUUID();

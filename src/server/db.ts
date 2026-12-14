@@ -19,7 +19,8 @@ const shared = globalThis as unknown as {
 // event; a checked-out one, such as one between a transaction's queries,
 // emits its own. Unheard, either would stop the process. Each broken
 // connection is logged once. The pool then drops it, and the next query on a
-// checked-out one fails for its caller to handle.
+// checked-out one fails for its caller to handle. Another pool, such as the
+// one the migration command gives Better Auth, is watched the same way.
 const brokenConnections = (shared.screenrBrokenConnections ??=
   new WeakSet<PoolClient>());
 function connectionFailed(error: Error, client: PoolClient) {
@@ -30,7 +31,7 @@ function connectionFailed(error: Error, client: PoolClient) {
 function checkedOutConnectionFailed(this: PoolClient, error: Error) {
   connectionFailed(error, this);
 }
-function watch(pool: Pool) {
+export function watchConnections(pool: Pool) {
   pool.on("error", connectionFailed);
   pool.on("acquire", (client) =>
     client.on("error", checkedOutConnectionFailed),
@@ -41,7 +42,7 @@ function watch(pool: Pool) {
   return pool;
 }
 
-export const db = (shared.screenrPool ??= watch(
+export const db = (shared.screenrPool ??= watchConnections(
   new Pool({
     connectionString: process.env.DATABASE_URL,
     max: 8,

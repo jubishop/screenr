@@ -14,23 +14,22 @@ const legacyFunctions = `SELECT proname FROM pg_proc
   WHERE pronamespace=current_schema()::text::regnamespace
   AND proname IN ('screenr_sync_actions','screenr_attach_legacy_comment',
     'screenr_withdraw_progress','screenr_leave_top_ten',
-    'screenr_end_not_interested')`;
+    'screenr_end_not_interested','screenr_skip_untargeted_mention',
+    'screenr_erase_finished_date')`;
 
-// Migrations 017, 023, 026, and 055 dropped the compatibility triggers whose
-// functions legacyFunctions names. Migration 029 queues a push for each new
-// notification, 040, 042, 043, 045, 046, 047, and 049 advance the screen
-// change mark on writes to the tables that feeds and profiles read, 043
+// Migrations 017, 023, 026, 055, 056, and 057 dropped the compatibility
+// triggers whose functions legacyFunctions names. Migration 029 queues a push
+// for each new notification, 040, 042, 043, 045, 046, 047, and 049 advance the
+// screen change mark on writes to the tables that feeds and profiles read, 043
 // refuses a suspended member's new sessions, 045 ends a friendship's activity
-// notification settings with it, 049 drops the mentions of a body that
-// changes, 053 skips a mention row the previous release's erasure writes back
-// without a target, and 054 erases the last-finished date of a progress entry
-// the previous release withdraws.
+// notification settings with it, and 049 drops the mentions of a body that
+// changes.
 const change = (table: string) => ({ table, name: `${table}_screen_change` });
 const mentions = (table: string) => ({
   table,
   name: `${table}_clear_mentions`,
 });
-test("migrated databases keep only the notification, screen change, session, friendship end, mention, and finished date triggers", async () => {
+test("migrated databases keep only the notification, screen change, session, friendship end, and mention triggers", async () => {
   assert.deepEqual((await db.query(triggers)).rows, [
     change("block"),
     mentions("comment"),
@@ -47,7 +46,6 @@ test("migrated databases keep only the notification, screen change, session, fri
     change("friendship"),
     change("member_suspension"),
     change("mention"),
-    { table: "mention", name: "mention_skip_untargeted" },
     change("not_interested"),
     { table: "notification", name: "notification_push" },
     change("notification"),
@@ -62,7 +60,6 @@ test("migrated databases keep only the notification, screen change, session, fri
     change("title_comment"),
     change("top_ten"),
     change("top_ten_entry"),
-    { table: "watch_progress", name: "watch_progress_erase_finished_date" },
     change("watch_progress"),
   ]);
   assert.deepEqual((await db.query(legacyFunctions)).rows, []);
@@ -637,6 +634,181 @@ test("Not interested guard migration drops only the triggers and their function"
       await rows("SELECT title_id FROM not_interested ORDER BY title_id"),
       [{ title_id: "movie:1" }, { title_id: "tv:2" }],
     );
+  } finally {
+    await client.query("ROLLBACK");
+    client.release();
+    await pool.end();
+  }
+});
+
+// Every retained release knows title mentions and never stores a mention row
+// without a target, so migration 056 drops the trigger migration 053 added to
+// skip the row the release before it wrote back on account erasure.
+const dropUntargetedMentionSkip = "db/056-drop-untargeted-mention-skip.sql";
+
+test("title mention rollback migration drops only the trigger and its function", async () => {
+  const pool = new Pool({ connectionString: testDatabaseURL });
+  const client = await pool.connect();
+  const rows = async (sql: string) => (await client.query(sql)).rows;
+  try {
+    await client.query("BEGIN");
+    await client.query("CREATE SCHEMA untargeted_mention_migration_test");
+    await client.query(
+      "SET LOCAL search_path=untargeted_mention_migration_test",
+    );
+    await client.query(`CREATE TABLE "user" (id text PRIMARY KEY);
+      CREATE TABLE account (id text PRIMARY KEY);
+      CREATE TABLE session (id text PRIMARY KEY, "userId" text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+        "expiresAt" timestamptz NOT NULL DEFAULT now()+interval '1 day')`);
+    const migration = dropUntargetedMentionSkip.slice("db/".length);
+    const prior = (await readdir("db"))
+      .filter((name) => name.endsWith(".sql") && name < migration)
+      .sort();
+    for (const name of prior)
+      await client.query(await readFile(`db/${name}`, "utf8"));
+    // Ben's post mentions his friend Alice and a title.
+    await client.query(`INSERT INTO "user" VALUES ('alice'),('ben');
+      INSERT INTO profile(user_id,username,display_name) VALUES ('alice','alice','Alice'),('ben','ben','Ben');
+      INSERT INTO friendship(low_id,high_id,requested_by,accepted_at) VALUES ('alice','ben','ben',now());
+      INSERT INTO title(id,kind,tmdb_id,name) VALUES ('movie:1','movie',1,'Film');
+      INSERT INTO discussion_post(id,owner_id,body) VALUES (gen_random_uuid(),'ben','Alice loves Film');
+      INSERT INTO mention(discussion_post_id,member_id,start,length) SELECT id,'alice',0,5 FROM discussion_post;
+      INSERT INTO mention(discussion_post_id,title_id,start,length) SELECT id,'movie:1',12,4 FROM discussion_post`);
+
+    const tables = ["discussion_post", "mention", "notification"];
+    const snapshot = async () => {
+      const result: Record<string, Record<string, unknown>[]> = {};
+      for (const table of tables)
+        result[table] = await rows(
+          `SELECT * FROM ${table} t ORDER BY t::text COLLATE "C"`,
+        );
+      return result;
+    };
+    const skip = { table: "mention", name: "mention_skip_untargeted" };
+    const skipFunction = `SELECT proname FROM pg_proc
+      WHERE pronamespace=current_schema()::text::regnamespace
+      AND proname='screenr_skip_untargeted_mention'`;
+    const before = await snapshot();
+    const triggersBefore = await rows(triggers);
+    assert.ok(triggersBefore.some((row) => row.name === skip.name));
+    assert.deepEqual(await rows(skipFunction), [
+      { proname: "screenr_skip_untargeted_mention" },
+    ]);
+    assert.equal(before.mention.length, 2);
+    assert.equal(before.notification.length, 1);
+
+    // It drops only the trigger and its function; running it again changes
+    // nothing.
+    for (let run = 0; run < 2; run++) {
+      await client.query(await readFile(dropUntargetedMentionSkip, "utf8"));
+      assert.deepEqual(
+        await rows(triggers),
+        triggersBefore.filter((row) => row.name !== skip.name),
+      );
+      assert.deepEqual(await rows(skipFunction), []);
+      assert.deepEqual(await snapshot(), before);
+    }
+  } finally {
+    await client.query("ROLLBACK");
+    client.release();
+    await pool.end();
+  }
+});
+
+// Every retained release erases a progress entry's last-finished date itself
+// when it withdraws the entry, and saves a date only on a current one, so
+// migration 057 drops the trigger migration 054 added for the release before
+// it.
+const dropFinishedDateErase = "db/057-drop-finished-date-erase.sql";
+
+test("finished date rollback migration drops only the trigger and its function", async () => {
+  const pool = new Pool({ connectionString: testDatabaseURL });
+  const client = await pool.connect();
+  const rows = async (sql: string) => (await client.query(sql)).rows;
+  try {
+    await client.query("BEGIN");
+    await client.query("CREATE SCHEMA finished_date_erase_migration_test");
+    await client.query(
+      "SET LOCAL search_path=finished_date_erase_migration_test",
+    );
+    await client.query(`CREATE TABLE "user" (id text PRIMARY KEY);
+      CREATE TABLE account (id text PRIMARY KEY);
+      CREATE TABLE session (id text PRIMARY KEY, "userId" text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+        "expiresAt" timestamptz NOT NULL DEFAULT now()+interval '1 day')`);
+    const migration = dropFinishedDateErase.slice("db/".length);
+    const prior = (await readdir("db"))
+      .filter((name) => name.endsWith(".sql") && name < migration)
+      .sort();
+    for (const name of prior)
+      await client.query(await readFile(`db/${name}`, "utf8"));
+    // Alice finished movie:1 and rewatches tv:2, both current; Ben cleared
+    // movie:1 after finishing it, and the trigger erased its date.
+    await client.query(`INSERT INTO "user" VALUES ('alice'),('ben');
+      INSERT INTO profile(user_id,username,display_name) SELECT id,id,id FROM "user";
+      INSERT INTO title(id,kind,tmdb_id,name) VALUES ('movie:1','movie',1,'Film'),('tv:2','tv',2,'Show');
+      INSERT INTO conversation(id,owner_id,title_id) SELECT gen_random_uuid(),u.id,t.id
+        FROM "user" u CROSS JOIN title t;
+      INSERT INTO watch_progress(id,conversation_id,owner_id,title_id,status,finished_on,active)
+        SELECT gen_random_uuid(),id,owner_id,title_id,
+          CASE WHEN title_id='tv:2' THEN 'watching' ELSE 'finished' END,'2026-10-01',owner_id='alice'
+        FROM conversation WHERE owner_id='alice' OR title_id='movie:1'`);
+
+    const tables = ["conversation", "watch_progress", "notification"];
+    const snapshot = async () => {
+      const result: Record<string, Record<string, unknown>[]> = {};
+      for (const table of tables)
+        result[table] = await rows(
+          `SELECT * FROM ${table} t ORDER BY t::text COLLATE "C"`,
+        );
+      return result;
+    };
+    // Each entry's owner, title, status, state, and date.
+    const progress = async () =>
+      (
+        await rows(`SELECT owner_id||' '||title_id||' '||status||' '||active||' '||
+          coalesce(finished_on::text,'-') AS row
+          FROM watch_progress ORDER BY 1`)
+      ).map(({ row }) => row);
+    const erase = {
+      table: "watch_progress",
+      name: "watch_progress_erase_finished_date",
+    };
+    const eraseFunction = `SELECT proname FROM pg_proc
+      WHERE pronamespace=current_schema()::text::regnamespace
+      AND proname='screenr_erase_finished_date'`;
+    const before = await snapshot();
+    const triggersBefore = await rows(triggers);
+    assert.ok(triggersBefore.some((row) => row.name === erase.name));
+    assert.deepEqual(await rows(eraseFunction), [
+      { proname: "screenr_erase_finished_date" },
+    ]);
+    assert.deepEqual(await progress(), [
+      "alice movie:1 finished true 2026-10-01",
+      "alice tv:2 watching true 2026-10-01",
+      "ben movie:1 finished false -",
+    ]);
+
+    // It drops only the trigger and its function; running it again changes
+    // nothing.
+    for (let run = 0; run < 2; run++) {
+      await client.query(await readFile(dropFinishedDateErase, "utf8"));
+      assert.deepEqual(
+        await rows(triggers),
+        triggersBefore.filter((row) => row.name !== erase.name),
+      );
+      assert.deepEqual(await rows(eraseFunction), []);
+      assert.deepEqual(await snapshot(), before);
+    }
+
+    // The database no longer erases a withdrawn entry's date; retained
+    // releases erase it in the same statement that withdraws the entry.
+    await client.query(`UPDATE watch_progress SET active=false
+      WHERE owner_id='alice' AND title_id='movie:1'`);
+    assert.deepEqual(await progress(), [
+      "alice movie:1 finished false 2026-10-01",
+      "alice tv:2 watching true 2026-10-01",
+      "ben movie:1 finished false -",
+    ]);
   } finally {
     await client.query("ROLLBACK");
     client.release();

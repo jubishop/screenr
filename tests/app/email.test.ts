@@ -1,4 +1,4 @@
-import { test, before, beforeEach, after, afterEach, mock } from "node:test";
+import { test, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
@@ -10,20 +10,16 @@ import {
   captureFailures,
   assertNotLogged,
   testDatabaseURL,
+  useDatabase,
 } from "./social-fixture";
 import { hang } from "./process-waits";
 
 process.env.EMAIL_TRANSPORT = "resend";
 process.env.RESEND_API_KEY = "test-key-never-used-on-the-network";
 process.env.EMAIL_FROM = "Screenr <screenr@example.test>";
-const { migrate } = await import("../../scripts/migrate");
 const { queueCode, deliverOne } = await import("../../src/server/email");
-before(migrate);
-beforeEach(async () => {
-  await db.query("TRUNCATE email_job CASCADE");
-});
+useDatabase({ reset: "TRUNCATE email_job CASCADE" });
 afterEach(() => mock.restoreAll());
-after(() => db.end());
 
 test("email jobs encrypt codes, deliver once under concurrent workers, and clear delivered payloads", async () => {
   await queueCode({ email: "mail@example.test", otp: "123456" });
