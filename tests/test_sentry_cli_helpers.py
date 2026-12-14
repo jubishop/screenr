@@ -303,7 +303,7 @@ class IssueBundleTests(SentryHelperTests):
         self.assertIn("user: (not set) (3)", result.stdout)
         self.assertNotIn("unavailable", result.stdout + result.stderr)
 
-    def test_server_issue_reads_event_and_request_tags(self) -> None:
+    def test_server_issue_reads_release_event_and_request_tags(self) -> None:
         output = self.root / "issue-output"
 
         result = self.run_helper("fetch_issue_bundle.sh", "123", "--out", str(output),
@@ -311,7 +311,8 @@ class IssueBundleTests(SentryHelperTests):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(sorted(path.name for path in output.glob("tags_*.json")),
-                         ["tags_environment.json", "tags_event.json", "tags_request_id.json"])
+                         ["tags_environment.json", "tags_event.json", "tags_release.json",
+                          "tags_request_id.json"])
         self.assertIn("Project: screenr-server", result.stdout)
 
     def test_issue_fetch_rejects_an_empty_event_result(self) -> None:
