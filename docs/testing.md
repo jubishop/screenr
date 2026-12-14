@@ -271,7 +271,9 @@ test imports a server module without the retry.
   waits for the pool to go idle, so a query that an earlier test left running
   cannot deadlock with it. Only a hang ends that wait: after the shared hang
   bound in `tests/app/process-waits.ts` it fails the test, and later resets
-  fail at once while the pool stays busy. A
+  fail at once while the pool stays busy. They fail at once too after a test
+  times out with the pool busy, naming that test, and the final shutdown then
+  skips waiting for the client it holds. A
   suite that resets other tables imports `db` and registers its own hooks
   instead. Node isolates files in separate processes; keep
   `--test-concurrency=1` when running them together against one database.
@@ -1181,11 +1183,18 @@ node:test skips the rest, and the bound ends that file too.
 
 In CI, an app job takes under 4 minutes, setup included, so a hung test
 fails, naming itself, within the job's 8-minute limit, as
-`tests/app/process-waits.test.ts` checks. Later waits on what the hung test
-still holds, such as the next table reset's wait for the pool or a root
-`after` hook's `db.end()` waiting for a client the test never released, can
-each add up to `hang`, which can outlast the job. The log names the test
-before then, and a local run finishes with the whole summary.
+`tests/app/process-waits.test.ts` checks. In a suite that calls
+`useDatabase()`, a test that times out while it holds a pool client or runs
+a query costs its file about that one test timeout: the later table resets
+fail at once, naming the test, and the root `after` hook skips `db.end()`,
+which would wait for that client until the guard's `hang` bound ended the
+file. Before [#651](https://github.com/jubishop/screenr/issues/651), each of
+those two waits added `hang`, and a file whose first test held a client took
+573 seconds; it now takes 215. Until
+[#798](https://github.com/jubishop/screenr/issues/798), a suite that
+registers its own hooks still waits out `hang` in its own `db.end()`, which
+can outlast the job. The log names the test before CI cancels the job, and a
+local run finishes with the whole summary.
 
 **Decision — 2026-11-10:** fail a file that its passing tests leave open,
 after `hang`, rather than end every file at once with `--test-force-exit`,

@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
+import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { hang } from "./process-waits";
 
@@ -171,6 +172,35 @@ test("runs after it", () => {});
   assert.match(output, /^not ok 1 - never settles$/m);
   assert.match(output, /test timed out after 1000ms/);
   assert.match(output, /^ok 2 - runs after it$/m);
+  assert.doesNotMatch(output, /was still running/);
+});
+
+test("a database test that times out holding a client costs its file only that timeout", async (t) => {
+  // The sample's test never returns the client it checks out, and a 1-second
+  // timeout ends it however long the machine takes. The next table reset and
+  // the pool's end would each wait out hang for that client; instead the
+  // later test fails at once, naming the hung one, and the file ends (#651).
+  const fixture = pathToFileURL(resolve("tests/app/social-fixture.ts")).href;
+  const { code, output } = await runGuarded(
+    t,
+    `import { test } from "node:test";
+import { db, useDatabase } from ${JSON.stringify(fixture)};
+useDatabase();
+test("holds a client", { timeout: 1_000 }, async () => {
+  await db.connect();
+  await new Promise(() => {});
+});
+test("runs after it", () => {});
+`,
+  );
+  assert.equal(code, 1, output);
+  assert.match(output, /^not ok 1 - holds a client$/m);
+  assert.match(output, /test timed out after 1000ms/);
+  assert.match(output, /^not ok 2 - runs after it$/m);
+  assert.match(
+    output,
+    /"holds a client" timed out without returning its database client/,
+  );
   assert.doesNotMatch(output, /was still running/);
 });
 

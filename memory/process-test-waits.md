@@ -155,9 +155,10 @@ when its deadline grows or its timestamp is left stale.
   timeout says only which test did.
 - A wait that a hook repeats before every test would wait out `hang` again
   for each remaining test once what it waits for hangs, such as a client a
-  test never released. After one such wait fails, fail the later ones at once
-  while the hang lasts, as `idle()` does, so one hang costs its file one
-  bound, not one per test.
+  test never released. After one such wait fails, or a test times out while
+  what it waits for is busy, fail the later ones at once while the hang
+  lasts, as `idle()` does, and skip a final wait on it, as `useDatabase()`
+  skips `db.end()`, so one hang costs its file one bound, not one per test.
 - Don't time a production deadline. Show what it cut off, or read the limit
   it sets. `catalogClock()` in `tests/app/catalog-clock.ts` runs a title
   list's refresh budget and request timeouts on a clock that only the test

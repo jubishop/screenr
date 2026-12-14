@@ -1,4 +1,11 @@
-import { before, beforeEach, after, mock, type TestContext } from "node:test";
+import {
+  before,
+  beforeEach,
+  after,
+  afterEach,
+  mock,
+  type TestContext,
+} from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
@@ -66,29 +73,47 @@ export function useDatabase() {
     );
   });
 
-  after(async () => {
-    await db.end();
+  // Every test's timeout is at least hang, so a test that times out has hung,
+  // and node:test never runs the rest of its body, its finally included: a
+  // client it holds, or a query it runs, may never come back (#651).
+  afterEach((context) => {
+    const { error, fullName } = context as TestContext;
+    const failure = error as { failureType?: string } | null;
+    if (failure?.failureType === "testTimeoutFailure" && busy())
+      hung = `"${fullName}" timed out without returning its database client.`;
   });
+
+  // pg's end() waits for every client to come back, so after a hang it would
+  // wait until the exit guard's bound ends the file. The file already fails,
+  // and the guard ends it as soon as its after hooks finish.
+  after(async () => {
+    if (!hung || !busy()) await db.end();
+  });
+}
+
+function busy() {
+  return db.idleCount < db.totalCount || db.waitingCount > 0;
 }
 
 // A test can end while a query it started still runs, as one that stops at a
 // failed assertion can. A table reset beside that query could deadlock with
 // its locks, so the reset first waits for the pool to go idle (#469). Load or
 // a checkpoint can hold that query up for many seconds, so only a hang ends
-// the wait. Once a reset has waited out that bound, later resets that find the
-// pool still busy fail at once: a query that never finishes, or a client a
-// test never released, would otherwise cost each remaining test another hang.
-let hung = false;
+// the wait. Once a reset has waited out that bound, or a test timed out with
+// the pool busy, later resets that find the pool still busy fail at once,
+// saying what hung: a query that never finishes, or a client a test never
+// released, would otherwise cost each remaining test another hang.
+let hung: string | undefined;
 async function idle() {
   const deadline = performance.now() + (hung ? 0 : hang);
-  while (db.idleCount < db.totalCount || db.waitingCount) {
+  while (busy()) {
     if (performance.now() >= deadline) {
-      hung = true;
-      throw new Error("An earlier test's query never finished.");
+      hung ??= "An earlier test's query never finished.";
+      throw new Error(hung);
     }
     await setTimeout(5);
   }
-  hung = false;
+  hung = undefined;
 }
 
 // The database's current time, which sets the timestamps that tests check.
