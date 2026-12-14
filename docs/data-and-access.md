@@ -181,8 +181,13 @@ sessions and clients:
 | Requests | Burst | Refill |
 | --- | --- | --- |
 | Every POST action | 30 | 1 a second |
-| `search` | 10 | 1 every 2 seconds |
+| `search` | 20 | 1 a second |
 | `resolve-title` | 3 | 1 every 6 seconds |
+
+The `search` limit covers the iPhone app's type-ahead, which searches each
+time typing pauses for 350 ms: a member typing a 25-character title at 2
+characters a second sends 24 searches in 12 seconds
+([issue #825](https://github.com/jubishop/screenr/issues/825)).
 
 A request that finds its bucket empty gets 429 with `Retry-After`, the whole
 seconds until the bucket has a token, and
