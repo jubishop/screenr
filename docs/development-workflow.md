@@ -118,8 +118,9 @@ major's newest release, so Dependabot changes one only for a new major
 release. Only the deploy job's `tailscale/github-action` is pinned to a
 commit, because that job holds deployment credentials; Dependabot moves the
 pin to each new release's commit. It rewrites the version comment after a pin
-only when that comment is a bare `# vX.Y.Z`, so the pin's explanation sits on
-the line above. The `github-actions` entry lists
+only when that comment ends with the old commit's version, so the comment is a
+bare `# vX.Y.Z` and the pin's explanation sits on the line above. The
+`github-actions` entry lists
 `.github/actions/*` beside the root, which finds only workflows, so the shared
 actions' references update too. One group per ecosystem collects minor and
 patch updates; every major update opens its own pull request. Update pull
