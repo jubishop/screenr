@@ -810,16 +810,16 @@ with the other statuses and Recommend, as
 - **Cleanup:** A Not interested title keeps its
   [catalog rows](title-catalog.md#catalog-retention), and deleting the
   profile or the title deletes the row.
-- **Rollback:** The previous release doesn't know Not interested. Migration
-  `047-not-interested.sql` adds triggers that delete the member's row for a
-  title when a `want_to_watch` or `recommended` `feed_item`, or a
-  `watch_progress` row, turns active for that member and title. This release
-  deletes the row itself in the same transaction.
-  [Issue #761](https://github.com/jubishop/screenr/issues/761) drops the
-  triggers once every retained release includes them. The cascades keep the
-  previous release's account deletion and catalog cleanup working. Choosing
-  Not interested also erases the progress entry's last-finished date, which
-  the previous release kept; see the
+- **Rollback:** The release before Not interested didn't know it, so
+  migration `047-not-interested.sql` added triggers that deleted the member's
+  row for a title when a `want_to_watch` or `recommended` `feed_item`, or a
+  `watch_progress` row, turned active for that member and title. Once every
+  retained release deleted the row itself in the same transaction, migration
+  `055-drop-not-interested-guard.sql` dropped the triggers and their function
+  ([issue #761](https://github.com/jubishop/screenr/issues/761)). The
+  cascades keep the previous release's account deletion and catalog cleanup
+  working. Choosing Not interested also erases the progress entry's
+  last-finished date, which the previous release kept; see the
   [rollback guard](title-feed.md#migration-and-rollback-compatibility) of
   migration `054-erase-withdrawn-finished-dates.sql`, which
   [issue #790](https://github.com/jubishop/screenr/issues/790) drops.

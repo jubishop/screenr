@@ -330,11 +330,9 @@ test("Recommend withdrawals and switches keep the list contiguous without a data
   assert.deepEqual(
     (
       await db.query(
-        // Only the screen change mark (db/040-screen-changes.sql) and the
-        // rollback guard that ends Not interested (db/047-not-interested.sql)
-        // remain.
+        // Only the screen change mark (db/040-screen-changes.sql) remains.
         `SELECT tgname FROM pg_trigger WHERE tgrelid='feed_item'::regclass AND NOT tgisinternal
-        AND tgfoid NOT IN ('screenr_screen_changed'::regproc,'screenr_end_not_interested'::regproc)`,
+        AND tgfoid<>'screenr_screen_changed'::regproc`,
       )
     ).rows,
     [],
