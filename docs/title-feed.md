@@ -1420,6 +1420,20 @@ once every retained release includes this one. Erased dates are not restored.
 `tests/app/finished-date-migration.test.ts` covers the migration. Take the
 normal pre-upgrade backup; no manual step is needed.
 
+Migration `055-drop-not-interested-guard.sql` drops the
+`feed_item_end_not_interested` and `watch_progress_end_not_interested`
+triggers and their `screenr_end_not_interested()` function
+([issue #761](https://github.com/jubishop/screenr/issues/761)). It changes no
+rows, keeps the `not_interested_screen_change` trigger, and leaves databases
+without the guard as they are. It shipped once every retained release
+included 46ac47e, the commit that added migration 047. Those releases delete
+the Not interested row in the same transaction that turns on Want to watch,
+Recommend, or a progress status, so activation and rollback both keep Not
+interested exclusive. A release before 46ac47e could leave Not interested
+beside another status against a migrated database.
+`tests/app/legacy-trigger-migration.test.ts` covers the migration. Take the
+normal pre-upgrade backup; no manual step is needed.
+
 ## Decisions deferred to future features
 
 - How edits to freeform comments affect existing items. Standalone comments

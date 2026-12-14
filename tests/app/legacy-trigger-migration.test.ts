@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { Pool, type PoolClient } from "pg";
 import { db, testDatabaseURL, useDatabase } from "./social-fixture";
 
@@ -13,14 +13,14 @@ const triggers = `SELECT c.relname AS "table",t.tgname AS name
 const legacyFunctions = `SELECT proname FROM pg_proc
   WHERE pronamespace=current_schema()::text::regnamespace
   AND proname IN ('screenr_sync_actions','screenr_attach_legacy_comment',
-    'screenr_withdraw_progress','screenr_leave_top_ten')`;
+    'screenr_withdraw_progress','screenr_leave_top_ten',
+    'screenr_end_not_interested')`;
 
-// Migrations 017, 023, and 026 dropped every compatibility trigger. Migration
-// 029 queues a push for each new notification, 040, 042, 043, 045, 046, 047,
-// and 049 advance the screen change mark on writes to the tables that feeds
-// and profiles read, 043 refuses a suspended member's new sessions, 045 ends a
-// friendship's activity notification settings with it, 047 ends Not
-// interested when the previous release turns on another status or Recommend,
+// Migrations 017, 023, 026, and 055 dropped the compatibility triggers whose
+// functions legacyFunctions names. Migration 029 queues a push for each new notification, 040, 042, 043, 045,
+// 046, 047, and 049 advance the screen change mark on writes to the tables
+// that feeds and profiles read, 043 refuses a suspended member's new
+// sessions, 045 ends a friendship's activity notification settings with it,
 // 049 drops the mentions of a body that changes, 053 skips a mention row the
 // previous release's erasure writes back without a target, and 054 erases
 // the last-finished date of a progress entry the previous release withdraws.
@@ -29,7 +29,7 @@ const mentions = (table: string) => ({
   table,
   name: `${table}_clear_mentions`,
 });
-test("migrated databases keep only the notification, screen change, session, friendship end, Not interested end, mention, and finished date triggers", async () => {
+test("migrated databases keep only the notification, screen change, session, friendship end, mention, and finished date triggers", async () => {
   assert.deepEqual((await db.query(triggers)).rows, [
     change("block"),
     mentions("comment"),
@@ -39,7 +39,6 @@ test("migrated databases keep only the notification, screen change, session, fri
     change("conversation"),
     mentions("discussion_post"),
     change("discussion_post"),
-    { table: "feed_item", name: "feed_item_end_not_interested" },
     change("feed_item"),
     change("friend_activity_follow"),
     { table: "friendship", name: "friendship_end_friend_activity" },
@@ -62,7 +61,6 @@ test("migrated databases keep only the notification, screen change, session, fri
     change("title_comment"),
     change("top_ten"),
     change("top_ten_entry"),
-    { table: "watch_progress", name: "watch_progress_end_not_interested" },
     { table: "watch_progress", name: "watch_progress_erase_finished_date" },
     change("watch_progress"),
   ]);
@@ -524,6 +522,120 @@ test("top 10 guard migration drops only the trigger and its function", async () 
     // entry in the same transaction that withdraws Recommend.
     await withdraw("movie:3");
     assert.deepEqual(await list(), ["1:movie:1", "2:movie:3", "3:movie:4"]);
+  } finally {
+    await client.query("ROLLBACK");
+    client.release();
+    await pool.end();
+  }
+});
+
+// Every retained release deletes the Not interested row itself when another
+// status or Recommend turns on, so migration 055 drops the guard migration
+// 047 added for the release before it.
+const dropNotInterestedGuard = "db/055-drop-not-interested-guard.sql";
+
+test("Not interested guard migration drops only the triggers and their function", async () => {
+  const pool = new Pool({ connectionString: testDatabaseURL });
+  const client = await pool.connect();
+  const rows = async (sql: string) => (await client.query(sql)).rows;
+  try {
+    await client.query("BEGIN");
+    await client.query("CREATE SCHEMA not_interested_guard_migration_test");
+    await client.query(
+      "SET LOCAL search_path=not_interested_guard_migration_test",
+    );
+    await client.query(`CREATE TABLE "user" (id text PRIMARY KEY);
+      CREATE TABLE account (id text PRIMARY KEY);
+      CREATE TABLE session (id text PRIMARY KEY, "userId" text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+        "expiresAt" timestamptz NOT NULL DEFAULT now()+interval '1 day')`);
+    const migration = dropNotInterestedGuard.slice("db/".length);
+    const prior = (await readdir("db"))
+      .filter((name) => name.endsWith(".sql") && name < migration)
+      .sort();
+    for (const name of prior)
+      await client.query(await readFile(`db/${name}`, "utf8"));
+    // Alice withdrew Want to watch on one title and a progress status on
+    // another, then chose Not interested on both; Ben recommends a third,
+    // and Alice replies and reacts.
+    await client.query(`INSERT INTO "user" VALUES ('alice'),('ben');
+      INSERT INTO profile(user_id,username,display_name) SELECT id,id,id FROM "user";
+      INSERT INTO friendship(low_id,high_id,requested_by,accepted_at) VALUES ('alice','ben','ben',now());
+      INSERT INTO title(id,kind,tmdb_id,name) VALUES
+        ('movie:1','movie',1,'Film'),('tv:2','tv',2,'Show'),('movie:3','movie',3,'Other');
+      INSERT INTO conversation(id,owner_id,title_id) SELECT gen_random_uuid(),u.id,t.id
+        FROM "user" u CROSS JOIN title t;
+      INSERT INTO feed_item(id,conversation_id,owner_id,title_id,item_type,active)
+        SELECT gen_random_uuid(),id,owner_id,title_id,'want_to_watch',false FROM conversation
+        WHERE owner_id='alice' AND title_id='movie:1';
+      INSERT INTO watch_progress(id,conversation_id,owner_id,title_id,status,active)
+        SELECT gen_random_uuid(),id,owner_id,title_id,'watching',false FROM conversation
+        WHERE owner_id='alice' AND title_id='tv:2';
+      INSERT INTO not_interested(user_id,title_id) VALUES ('alice','movie:1'),('alice','tv:2');
+      INSERT INTO feed_item(id,conversation_id,owner_id,title_id,item_type,active)
+        SELECT gen_random_uuid(),id,owner_id,title_id,'recommended',true FROM conversation
+        WHERE owner_id='ben' AND title_id='movie:3';
+      INSERT INTO comment(conversation_id,feed_item_id,author_id,body)
+        SELECT conversation_id,id,'alice','Recommend reply' FROM feed_item WHERE owner_id='ben';
+      INSERT INTO reaction(user_id,feed_item_id,kind)
+        SELECT 'alice',id,'love' FROM feed_item WHERE owner_id='ben'`);
+
+    const tables = [
+      "conversation",
+      "feed_item",
+      "watch_progress",
+      "not_interested",
+      "comment",
+      "reaction",
+      "notification",
+    ];
+    const snapshot = async () => {
+      const result: Record<string, Record<string, unknown>[]> = {};
+      for (const table of tables)
+        result[table] = await rows(
+          `SELECT * FROM ${table} t ORDER BY t::text COLLATE "C"`,
+        );
+      return result;
+    };
+    const guards = [
+      { table: "feed_item", name: "feed_item_end_not_interested" },
+      { table: "watch_progress", name: "watch_progress_end_not_interested" },
+    ];
+    const guard = `SELECT proname FROM pg_proc
+      WHERE pronamespace=current_schema()::text::regnamespace
+      AND proname='screenr_end_not_interested'`;
+    const before = await snapshot();
+    const triggersBefore = await rows(triggers);
+    for (const trigger of guards)
+      assert.ok(triggersBefore.some((row) => row.name === trigger.name));
+    assert.deepEqual(await rows(guard), [
+      { proname: "screenr_end_not_interested" },
+    ]);
+    assert.equal(before.not_interested.length, 2);
+    assert.equal(before.comment.length, 1);
+    assert.equal(before.reaction.length, 1);
+    assert.equal(before.notification.length, 2);
+
+    // It drops only the guard; running it again changes nothing.
+    for (let run = 0; run < 2; run++) {
+      await client.query(await readFile(dropNotInterestedGuard, "utf8"));
+      assert.deepEqual(
+        await rows(triggers),
+        triggersBefore.filter(
+          (row) => !guards.some((trigger) => trigger.name === row.name),
+        ),
+      );
+      assert.deepEqual(await rows(guard), []);
+      assert.deepEqual(await snapshot(), before);
+    }
+
+    // The database no longer ends Not interested; retained releases delete
+    // the row in the same transaction that turns on another status.
+    await client.query(`UPDATE feed_item SET active=true WHERE owner_id='alice';
+      UPDATE watch_progress SET active=true WHERE owner_id='alice'`);
+    assert.deepEqual(
+      await rows("SELECT title_id FROM not_interested ORDER BY title_id"),
+      [{ title_id: "movie:1" }, { title_id: "tv:2" }],
+    );
   } finally {
     await client.query("ROLLBACK");
     client.release();
