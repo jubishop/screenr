@@ -91,6 +91,21 @@ next run recreates and records it. A database stays while a process is
 connected to it or a browser run holds its database lock, which the harness
 takes before creating the database and keeps through the build.
 
+A checkout's own database that applied a migration whose file is no longer in
+the checkout's `db/`, such as one renumbered after another branch landed its
+number first, would run that file again under its new name. One that applied
+a migration whose file has since changed, as while iterating on an unmerged
+migration, fails the migration command's checksum check. Preparing either
+drops that database as it drops a removed checkout's and creates an empty one,
+which the run migrates from the start
+([#724](https://github.com/jubishop/screenr/issues/724),
+[#804](https://github.com/jubishop/screenr/issues/804)). A file applied
+before checksums existed has no recorded checksum, so changing it keeps the
+database. A database that a process is connected to stays, and the migration
+command then refuses its changed applied files, or its pending files while an
+applied one has no file, as [its checks](data-and-access.md#schema-migrations)
+list. A database that `TEST_DATABASE_URL` names is never replaced.
+
 Preparations take turns under a lock on the server, so none removes a
 database another checkout is still creating. In its turn a preparation only
 claims the databases it will drop, renaming each to a name no checkout
@@ -104,7 +119,7 @@ process and returns. That process holds a lock on each claim while it drops
 it, so concurrent drops skip each other's claims, and the next preparation
 starts another for any claim left behind, such as one whose drop stopped
 first. `tests/app/checkout-isolation.test.ts` covers the derived name, the
-override, removal, and these guarantees.
+override, removal, replacement, and these guarantees.
 
 ## Browser harness
 
@@ -951,7 +966,9 @@ whose `node_modules` has a package that its release lacks. The packaging
 check must fail when the packaged server or migration loads that package,
 pass once the release has it, and refuse to stage the release below a
 directory with `node_modules`
-([#370](https://github.com/jubishop/screenr/issues/370)).
+([#370](https://github.com/jubishop/screenr/issues/370)). It must also fail
+when the packaged `/privacy` lacks its plain `mailto:` link
+([#810](https://github.com/jubishop/screenr/issues/810)).
 An authentication test confirms that a Better Auth schema mismatch fails that
 session request.
 The proxy test runs the production Caddy routes on loopback with a temporary

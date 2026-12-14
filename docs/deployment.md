@@ -390,7 +390,24 @@ The app sends these headers itself. `next.config.ts` adds
 `Strict-Transport-Security: max-age=31536000; includeSubDomains` and the
 `Permissions-Policy` to every response. Cloudflare
 sent no HSTS header on 2026-10-12; keep its HSTS setting off so that it
-cannot send a conflicting value. The permissions policy lets trailers use
+cannot send a conflicting value.
+
+Keep the `screenr.club` zone's **Email Address Obfuscation** off too, as it
+has been since 2026-12-13
+([#655](https://github.com/jubishop/screenr/issues/655)). When on, Cloudflare
+rewrites each address in served HTML into a `__cf_email__` placeholder and
+injects its `email-decode.min.js`, which the CSP blocks, so the HTML no longer
+matches what React renders and hydration fails on every server-rendered page
+that shows an address, including any member-written one. The setting hid
+nothing: the React Server Components payload, which Cloudflare leaves alone,
+already shows each address in plain text. Changing the app to hide addresses
+from Cloudflare was rejected, because it covers only the addresses Screenr
+writes. Deployment's public checks fail when `/privacy` lacks its plain
+`mailto:` link or contains Cloudflare's placeholder or script, and the
+[packaging check](#build-and-activate-a-release) fails first when the
+packaged page lacks the link.
+
+The permissions policy lets trailers use
 autoplay, encrypted media, fullscreen, and picture-in-picture from
 `https://www.youtube.com`, and denies camera, microphone, location, payment,
 sensors, device access, and similar features. It lists only features that
@@ -931,9 +948,11 @@ and paths, and verifies the transfer checksum. It takes a backup unless the
 host has [no active release](#first-release-on-a-new-host), applies
 [host configuration](#host-configuration-drift), activates the release, and
 checks Screenr services, the public health endpoint, the login
-page, and the sign-in route: a signed-out `/api/auth/get-session` must return
-`null`. It also checks that Caddy, Health, KidsBank, and Trading retain their
-running service state. [`bin/deploy-ci`](../bin/deploy-ci) is the internal Actions helper.
+page, the sign-in route, where a signed-out `/api/auth/get-session` must return
+`null`, and that `/privacy` shows its contact address unrewritten by
+[Cloudflare's email obfuscation](#provisioning). It also checks that Caddy,
+Health, KidsBank, and Trading retain their running service state.
+[`bin/deploy-ci`](../bin/deploy-ci) is the internal Actions helper.
 On the host, [`ops/receive-release`](../ops/receive-release), the deploy
 key's forced command, checks the archive, and
 [`ops/deploy-release.sh`](../ops/deploy-release.sh) from the
@@ -990,6 +1009,31 @@ finishes, use **Re-run all jobs**. The steps that run under the lock have
 [time limits](#run-time-limits), so a hung backup or migration fails with an
 error and releases the lock, even after GitHub cancels the job.
 
+The remote steps run as their own transient unit,
+`screenr-deploy-REVISION.service`, whose output goes to the journal. Its
+lines, and those of the configuration check and migrations it runs through
+`run-release-script.sh`, carry a `SCREENR_DEPLOYMENT` field unique to the
+attempt, and the receiver streams them to the job's log while the SSH session
+lasts ([#585](https://github.com/jubishop/screenr/issues/585)). Losing the
+session, as when the job reaches its 20-minute limit or is cancelled, or
+Tailscale drops, ends only the stream: activation, and rollback after failed
+health checks, still run to the end, though the job reports no success. When
+the log stops early, run the command that the log's first line names on the
+host to read the attempt's full log:
+
+```sh
+journalctl --no-pager SCREENR_DEPLOYMENT=ID
+```
+
+`journalctl -u screenr-deploy-REVISION` shows every attempt at a revision, but
+not the configuration check's and migrations' output, which journald files
+under their own units.
+
+A retry while that unit still runs fails with the deploy lock message above.
+Once it finishes, **Re-run all jobs** runs the public checks and release
+cleanup that the lost job skipped, after verifying or redeploying the
+revision.
+
 The workflow stores release artifacts with one-day retention. After downloading
 and verifying an archive, the deployment job deletes its GitHub artifact. Build
 jobs have no production secrets. To retry a failed deploy job, use
@@ -1015,9 +1059,9 @@ activation with the
 [restore runbook](restore-and-patching.md#restore-on-the-existing-host).
 Cleanup after the next successful deployment removes the kept candidate.
 
-After the public health, login, and sign-in checks pass, the receiver's
-`finalize` command runs the kit's `ops/prune-releases.py` with the verified
-release path. Cleanup takes the same
+After the public health, login, sign-in, and privacy page checks pass, the
+receiver's `finalize` command runs the kit's `ops/prune-releases.py` with the
+verified release path. Cleanup takes the same
 host lock as activation and confirms that this release is still active. It
 keeps the active release and the two most recent successful releases, then
 removes other recognized, inactive release directories. Each complete bundle
@@ -1072,7 +1116,7 @@ including shells, `scp`, and SFTP:
 | --- | --- |
 | `status` | Prints the active revision, or `null` on a [new host](#first-release-on-a-new-host), and the installed kit's digest as JSON |
 | `upload REVISION SHA256` | Reads the release archive from stdin, up to 512 MiB in 15 minutes, and keeps it in `/var/lib/screenr-deploy` only if it passes every check |
-| `deploy REVISION SHA256 KIT` | Runs the kit's `deploy-release.sh` for the kept archive when `KIT` matches the installed kit |
+| `deploy REVISION SHA256 KIT` | Runs the kit's `deploy-release.sh` for the kept archive as the unit `screenr-deploy-REVISION.service` when `KIT` matches the installed kit, and streams the deployment's journal lines |
 | `discard` | Removes the kept archive |
 | `finalize REVISION` | Runs the kit's `prune-releases.py` for that release |
 | `postgresql-status` | Prints the [PostgreSQL updater's](restore-and-patching.md#the-daily-updater) last status as JSON, for its scheduled report |
@@ -1229,14 +1273,18 @@ needed: the checkout's own
 [application test database](testing.md#checkout-test-databases), or
 `TEST_DATABASE_URL`, whose name must end in `_test`. Like activation,
 packaging first applies migrations with the packaged migration command. It then starts the packaged
-server on loopback port 3057 and checks database health, the login page, and
-the sign-in route. A signed-out `GET /api/auth/get-session` must return HTTP 200
-with `null`. The login page renders without the auth handler, and browser tests
-send auth requests to a separate fixture, so only this request runs the built
-sign-in route. This check also verifies that Next's generated dependency aliases
-are present. Packaging then writes the archive to
-`.cache/screenr-REVISION.tar.gz` in the checkout, where CI uploads it, and
-removes earlier archives there.
+server on loopback port 3057 and checks database health, the login page, the
+sign-in route, and the privacy page. A signed-out `GET /api/auth/get-session`
+must return HTTP 200 with `null`. The login page renders without the auth
+handler, and browser tests send auth requests to a separate fixture, so only
+this request runs the built sign-in route. This check also verifies that Next's
+generated dependency aliases are present. `/privacy` must contain the plain
+`href="mailto:screenr@jubishop.com"` link that deployment's public checks
+require, so a change that drops it fails CI before it merges instead of failing
+every deployment after activation
+([#810](https://github.com/jubishop/screenr/issues/810)). Packaging then
+writes the archive to `.cache/screenr-REVISION.tar.gz` in the checkout, where
+CI uploads it, and removes earlier archives there.
 Inspect the archive manifest before transferring it. Extract into a new revision directory as root and
 keep application source and runtime packages read-only to the service users.
 Install the [deploy kit](#deploy-kit) of the same revision, so the activation
@@ -1729,6 +1777,13 @@ The event carries only the failure line:
 - **Failure context:** every field of the line except `stack`, plus
   `folded` in a folded report.
 - **Environment:** `NODE_ENV`, which is `production` on the host.
+- **Release:** the full Git revision of the release that sent it, which the
+  process reads once at start from `REVISION` in the release directory, its
+  working directory
+  ([issue #614](https://github.com/jubishop/screenr/issues/614)). Sentry
+  creates each release from the first event that names it, so the deploy
+  neither creates releases nor needs a Sentry token. A checkout has no
+  `REVISION`, so a report from tests or development names no release.
 
 A folded report's `request_id` names the latest folded failure, and its
 time is when the hour ended. The earlier failures it counts are in the
@@ -1754,7 +1809,8 @@ sh /usr/local/lib/screenr-deploy/run-release-script.sh /opt/screenr/current --in
 
 It prints the failure line, and a `sentry report failed` line if the send
 fails. The `screenr-server` project then shows an `Error: sentry check` issue
-tagged `request_id:sentry-check`.
+tagged `request_id:sentry-check`, whose event's release is the revision in
+`/opt/screenr/current/REVISION`.
 
 ## Old hostname redirect
 

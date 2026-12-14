@@ -19,6 +19,10 @@ Root runs only the deploy kit that bin/install-deploy-kit installed from Git in
 /usr/local/lib/screenr-deploy. Nothing that arrives over the connection is run
 or installed as root; the release runs as the Screenr service users.
 
+A deployment runs as the transient unit screenr-deploy-REVISION.service, with
+its output in the journal, so losing the SSH session cannot stop activation or
+rollback. The receiver streams the unit's lines to the session while it can.
+
 Arguments, which the forced command never passes, select two local modes:
 
     screenr-receive-release extract ARCHIVE /opt/screenr/releases/REVISION REVISION
@@ -39,10 +43,12 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import resource
+import secrets
 import signal
 import subprocess
 import sys
 import tarfile
+import tempfile
 import zlib
 
 SCREENR = Path('/opt/screenr')
@@ -51,6 +57,12 @@ UPLOAD = Path('/var/lib/screenr-deploy/release.tar.gz')
 # ops/update-postgresql.py records each run here for .github/workflows/postgresql-updates.yml.
 POSTGRESQL_STATUS = Path('/var/lib/screenr-postgresql-updates/status.json')
 PYTHON = Path('/usr/bin/python3')
+SYSTEMCTL = Path('/usr/bin/systemctl')
+SYSTEMD_RUN = Path('/usr/bin/systemd-run')
+JOURNALCTL = Path('/usr/bin/journalctl')
+# journalctl needs moments to stop streaming and show the deployment's last
+# lines; only a session that stopped reading holds it longer.
+STREAM_SECONDS = 30
 # Releases are about 110 MB compressed and 420 MB unpacked, in about 15,000 entries.
 ARCHIVE_LIMIT = 512 * 1024 * 1024
 CONTENT_LIMIT = 2 * 1024 * 1024 * 1024
@@ -299,10 +311,57 @@ def deploy(revision, checksum, kit):
                          f'({kit[:12]}). {INSTALL} with this revision, then {RETRY}.')
     if UPLOAD.is_symlink() or not UPLOAD.is_file():
         raise ValueError(f'No uploaded release archive; {RETRY}.')
-    print(f'Deploying {revision} with deploy kit {kit[:12]}.', flush=True)
-    # The script rechecks the kit under the deploy lock.
-    return subprocess.run(['/bin/sh', str(KIT / 'deploy-release.sh'), revision, checksum, str(UPLOAD), kit],
-                          env=ENVIRONMENT, stdin=subprocess.DEVNULL).returncode
+    # A deployment of this revision whose SSH session ended may still run,
+    # holding the deploy lock, and systemd would refuse a second unit by its name.
+    unit = f'screenr-deploy-{revision}.service'
+    state = subprocess.run([str(SYSTEMCTL), 'show', '--property=LoadState', '--value', unit], env=ENVIRONMENT,
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    if state.returncode:
+        raise ValueError(f'Could not read the state of {unit}: {state.stderr.strip()}')
+    if state.stdout.strip() != 'not-found':
+        raise ValueError(LOCK_HELD)
+    # The unit outlives the SSH session and writes only to the journal, so no
+    # write to a lost session can stop activation or rollback. Its lines carry
+    # a field unique to this run. journald files the output of the units that
+    # ops/run-release-script.sh starts under those units, so the unit's
+    # environment passes the field on to that script. systemd counts a simple
+    # service that SIGTERM ends as a success, so stopping the unit kills it
+    # with SIGKILL, which fails it. The script rechecks the kit under the
+    # deploy lock.
+    field = f'SCREENR_DEPLOYMENT={secrets.token_hex(16)}'
+    print(f'Deploying {revision} with deploy kit {kit[:12]}. The host keeps its whole log: '
+          f'journalctl --no-pager {field}', flush=True)
+    return stream_journal(field, [
+        str(SYSTEMD_RUN), f'--unit={unit}', '--wait', '--collect', '--quiet', '--property=KillSignal=SIGKILL',
+        f'--property=LogExtraFields={field}', f'--setenv={field}',
+        *(f'--setenv={name}={value}' for name, value in ENVIRONMENT.items()),
+        '/bin/sh', str(KIT / 'deploy-release.sh'), revision, checksum, str(UPLOAD), kit])
+
+
+def stream_journal(field, command):
+    """Run COMMAND, showing the session the journal lines that carry FIELD, and return its status.
+
+    journalctl writes the lines to the session itself, so a failed write ends
+    only the stream.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        # Stopped by SIGTERM, journalctl records the last line it showed here.
+        show = [str(JOURNALCTL), '--no-pager', '--quiet', '--output=cat', f'--cursor-file={directory}/cursor', field]
+        stream = subprocess.Popen([*show, '--follow', '--lines=all'], env=ENVIRONMENT, stdin=subprocess.DEVNULL)
+        try:
+            return subprocess.run(command, env=ENVIRONMENT, stdin=subprocess.DEVNULL).returncode
+        finally:
+            # journald has stored every line the unit wrote once --sync returns.
+            subprocess.run([str(JOURNALCTL), '--sync'], env=ENVIRONMENT, stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            stream.terminate()
+            try:
+                stream.wait(STREAM_SECONDS)
+                # Show the lines that the stream had not reached.
+                subprocess.run(show, env=ENVIRONMENT, stdin=subprocess.DEVNULL, timeout=STREAM_SECONDS)
+            except subprocess.TimeoutExpired:
+                stream.kill()
+                stream.wait()
 
 
 def discard():

@@ -1308,14 +1308,20 @@ orders. Before changing anything, the command fails the release when:
 - An SQL filename is invalid.
 - Two SQL files share a number.
 - A pending file sorts before the latest file the database already applied.
+- A file is pending while the database applied a file that no longer exists,
+  since a migration renamed after it ran would run again
+  ([#724](https://github.com/jubishop/screenr/issues/724)). A rollback still
+  migrates, since an older release has no pending file.
 - An applied file no longer matches its recorded checksum.
 
 When another branch lands a migration first, rebase and renumber yours after
 the latest one on `main`. Otherwise a shared number fails every migration run,
 and production rejects a pending file numbered below one it already applied.
-Restore an edited applied file and put the change in a new migration. A
-disposable development or test database that ran an outdated migration can be
-dropped instead; `npm test` and the browser harness create missing databases.
+Restore an edited, renamed, or removed applied file, and put any change in a
+new migration. A disposable development or test database that ran an outdated
+migration can be dropped instead; `npm test` and the browser harness create
+missing databases and replace a checkout's own database that applied a file
+no longer in `db/` or since changed.
 Files applied before checksums existed receive checksums from their current
 contents on the next run, without running again. The checksum column stays
 nullable so an older release's migration command can still record files; the

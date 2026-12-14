@@ -1577,10 +1577,12 @@ the user may override it.
 comes from a release newer than one that contains the fixing commit, and
 never for an event with no release
 ([Sentry help](https://www.sentry.help/en/articles/13964417-why-isn-t-an-issue-resolved-via-commit-message-marked-as-regressed)).
-Screenr's app releases name no commits, and its server events name no
-release, so a commit resolution would hide every recurrence from the daily
-intake. A next-release resolution depends on Sentry ordering builds such as
-`1.0+3` and `1.0+4`, which share a version.
+Screenr's Sentry releases, the app's and the server's, name no commits;
+Sentry creates the server's from the events that name them
+([#614](https://github.com/jubishop/screenr/issues/614)). So a commit
+resolution would hide every recurrence from the daily intake. A next-release
+resolution depends on Sentry ordering builds such as `1.0+3` and `1.0+4`,
+which share a version.
 
 **Tradeoff:** an event from an app build that predates the fix reopens the
 issue, and the next analysis closes its recurrence issue as a stale build.

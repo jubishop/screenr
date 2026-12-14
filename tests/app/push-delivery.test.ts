@@ -19,6 +19,7 @@ import {
   captureFailures,
   assertNotLogged,
   captureLog,
+  databaseTime,
   withFailingDeletes,
 } from "./social-fixture";
 
@@ -192,7 +193,9 @@ test("each new notification pushes its ID, the generic alert, the unread badge, 
   await device(alice, tokenB, "production", release);
   await device(ben, tokenC);
 
+  const before = await databaseTime();
   await changeRelationship(ben, alice, "request");
+  const queued = await databaseTime();
   const request = await latest(alice);
   assert.equal(await deliverPushes(apns), 2);
   const friendRequest = {
@@ -211,8 +214,11 @@ test("each new notification pushes its ID, the generic alert, the unread badge, 
     { token: tokenB, body: friendRequest },
   ]);
   const { headers } = sandbox.received[0];
+  // APNs keeps the push for a day after the request queued it, in whole
+  // seconds.
   const expiration = Number(headers["apns-expiration"]);
-  assert.ok(Math.abs(expiration - (Date.now() / 1000 + 86_400)) < 60);
+  assert.ok(expiration >= Math.floor(before.getTime() / 1000) + 86_400);
+  assert.ok(expiration <= Math.ceil(queued.getTime() / 1000) + 86_400);
   assert.match(
     String(headers.authorization),
     /^bearer [\w-]+\.[\w-]+\.[\w-]+$/,
@@ -404,6 +410,7 @@ test("rejected tokens delete their device, other rejections drop the push, and f
       ({ token, id }) => [token, id],
     ),
   );
+  const before = await databaseTime();
   assert.equal(await deliverPushes(apns), 5);
 
   // A token APNs no longer accepts for the app is deleted.
@@ -411,10 +418,13 @@ test("rejected tokens delete their device, other rejections drop the push, and f
     (await db.query("SELECT token FROM push_device ORDER BY token")).rows,
     [{ token: "d4".repeat(32) }, { token: "d5".repeat(32) }],
   );
+  // The retry waits 2 seconds after the failure, which came between `before`
+  // and this read.
   const pending = await db.query(
-    `SELECT token,attempts,last_error,
-      available_at BETWEEN now()+interval '1 second' AND now()+interval '3 seconds' AS backoff
+    `SELECT token,attempts,last_error,available_at
+      BETWEEN $1::timestamptz+interval '2 seconds' AND now()+interval '2 seconds' AS backoff
     FROM push_job`,
+    [before],
   );
   assert.deepEqual(pending.rows, [
     {
@@ -454,6 +464,11 @@ test("rejected tokens delete their device, other rejections drop the push, and f
   assert.ok(!failures.join("").includes("d5"), "Tokens stay out of logs.");
 
   // The retry waits for its backoff, then sends the same push again.
+  // Lengthening the wait keeps this pass inside it however long load holds
+  // the test.
+  await db.query(
+    "UPDATE push_job SET available_at=available_at+interval '1 hour'",
+  );
   assert.equal(await deliverPushes(apns), 0);
   await db.query("UPDATE push_job SET available_at=now()");
   sandbox.reply = () => ({ status: 200 });

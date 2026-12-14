@@ -303,7 +303,7 @@ class IssueBundleTests(SentryHelperTests):
         self.assertIn("user: (not set) (3)", result.stdout)
         self.assertNotIn("unavailable", result.stdout + result.stderr)
 
-    def test_server_issue_reads_event_and_request_tags(self) -> None:
+    def test_server_issue_reads_release_event_and_request_tags(self) -> None:
         output = self.root / "issue-output"
 
         result = self.run_helper("fetch_issue_bundle.sh", "123", "--out", str(output),
@@ -311,7 +311,8 @@ class IssueBundleTests(SentryHelperTests):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(sorted(path.name for path in output.glob("tags_*.json")),
-                         ["tags_environment.json", "tags_event.json", "tags_request_id.json"])
+                         ["tags_environment.json", "tags_event.json", "tags_release.json",
+                          "tags_request_id.json"])
         self.assertIn("Project: screenr-server", result.stdout)
 
     def test_issue_fetch_rejects_an_empty_event_result(self) -> None:
@@ -1551,8 +1552,35 @@ class CloseoutTests(SentryHelperTests):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("--archive", result.stdout)
-        self.assertTrue(result.stdout.endswith("# gets only the readback.\n"), result.stdout)
         self.assertEqual(self.calls(), [])
+
+
+class ShellHelpTests(SentryHelperTests):
+    # Each Bash helper's header comment, after its shebang, ends at this line.
+    HEADER_LAST_LINES = {
+        "close_sentry_issue.sh": "# --archive already archived until it escalates, gets only the readback.",
+        "download_event_attachments.sh": "#   Downloads require a fresh DIR; failed attempts retain .incomplete.",
+        "fetch_feedback_bundle.sh": '#   the member\'s message, or "Message: unavailable", never Sentry\'s paraphrase.',
+        "fetch_issue_bundle.sh": '#   fetch_issue_bundle.sh SCREENR-IOS-2 --out "$work/issue" --spans all',
+        "search_related_errors.sh": '#   search_related_errors.sh --bundle "$work/bundle" --out "$work/related.json"',
+    }
+
+    def test_help_prints_exactly_the_header_comment(self) -> None:
+        helpers = sorted(path.name for path in HELPERS.glob("*.sh") if path.name != "lib.sh")
+        self.assertEqual(helpers, sorted(self.HEADER_LAST_LINES))
+        for name in helpers:
+            with self.subTest(helper=name):
+                lines = (HELPERS / name).read_text().splitlines()
+                end = lines.index(self.HEADER_LAST_LINES[name])
+                self.assertTrue(lines[0].startswith("#!"))
+                self.assertTrue(all(line.startswith("#") for line in lines[1:end + 1]))
+                self.assertFalse(lines[end + 1].startswith("#"))
+
+                result = self.run_helper(name, "--help")
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, "".join(f"{line}\n" for line in lines[1:end + 1]))
+                self.assertEqual(self.calls(), [])
 
 
 if __name__ == "__main__":

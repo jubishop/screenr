@@ -59,7 +59,7 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     -h | --help)
-      sed -n '1,25p' "$0"
+      print_help
       exit 0
       ;;
     *)
