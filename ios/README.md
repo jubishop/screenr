@@ -145,7 +145,9 @@ The check fails fast and never hangs:
 
 - **Diagnostics:** the test run passes `-collect-test-diagnostics never`.
   Collecting a sysdiagnose after a failed UI test took about 10 minutes and
-  sometimes never finished.
+  sometimes never finished. A failed test run prints what each app that
+  crashed in it last wrote, such as a Swift fatal error's message; see
+  [app crashes](../docs/development-workflow.md#ios-checks-before-a-push).
 - **Timeouts:** the Simulator tests stop and fail once they print nothing
   for 10 minutes, as a stuck run does, or after 120 minutes in all, or
   `--test-timeout <minutes>`. The ScreenrKit tests and the Release build

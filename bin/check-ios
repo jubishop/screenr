@@ -59,13 +59,16 @@ and a wait it gives up on fails the check. The check's builds, Simulator boot, a
 tests run under that slot, so no step waits for one within its time limit
 (bin/_build_slot.py).
 
-A failing test reports at once, without collecting a sysdiagnose. When every
-failure came from outside the tests, the check runs the affected tests once
-more, and its pass then says so: each test whose runner ended from SIGTERM or
-SIGKILL, as when its Simulator shuts down, and each whole test bundle whose
-test host app or UI test runner a Simulator didn't install or launch. Stopped
-tests alone run one at a time on the same Simulator; with whole bundles, they
-run on as many clones as before.
+A failing test reports at once, without collecting a sysdiagnose. A failed
+test run then prints, for each app crash XCTest attached to a test, what the
+crashed process last wrote, which the result bundle's diagnostics keep, such
+as a Swift fatal error's message. When every failure came from outside the
+tests, the check runs the affected tests once more, and its pass then says
+so: each test whose runner ended from SIGTERM or SIGKILL, as when its
+Simulator shuts down, and each whole test bundle whose test host app or UI
+test runner a Simulator didn't install or launch. Stopped tests alone run one
+at a time on the same Simulator; with whole bundles, they run on as many
+clones as before.
 Each step runs in its own process group under a supervisor (bin/_ios_step.py),
 which stops that group and every other process the step started, even one in a
 group of its own, when the step outlasts its time limit, such as --test-timeout
@@ -105,6 +108,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import typing
@@ -160,6 +164,18 @@ STOPPED_RUNNER = re.compile(r"Test crashed with signal (term|kill)\.")
 # each installed and registered first, while the tests that need no app passed
 # on it (#769). So such bundles run once more too.
 UNLAUNCHED_RUNNER = re.compile(r"Failed to install or launch the test runner\b")
+# XCTest attaches the crash log of an app that crashed during a test to that test, but the log leaves out what the
+# app wrote as it crashed, such as a Swift fatal error's message (#800). The result bundle's diagnostics keep each
+# app's output, a section per process under a line such as "Standard output and standard error from <app> with
+# process ID <pid> beginning at <time>". Their export, about 500 MB of APFS clones for a full run on 2026-12-13, took
+# under a second.
+APP_OUTPUT = "Standard output and standard error from "
+APP_PROCESS = re.compile(APP_OUTPUT + r"(?P<app>\S+) with process ID (?P<pid>\d+) ")
+# What a failure shows of a crashed process's last OUTPUT_LINES lines: from its last Swift fatal error on, or else its
+# last LAST_LINES.
+FATAL_ERROR = "Fatal error: "
+OUTPUT_LINES = 20
+LAST_LINES = 5
 BOOT_TIMEOUT_MINUTES = 10
 # The ScreenrKit tests and the Release build each took about 40 seconds from an
 # empty build directory on the user's Mac on 2026-11-05, at a load average near
@@ -473,6 +489,59 @@ def outside_failures(bundle):
     return Rerun(tests=tuple(name for name in names if name.split("/")[0] not in unlaunched),
                  bundles=tuple(unlaunched), failures=count,
                  unlaunched=tuple(text for texts in unlaunched.values() for text in texts))
+
+
+def app_crashes(bundle):
+    """Return a line for each app crash a result bundle's tests met, naming the test and what the app wrote last."""
+    with tempfile.TemporaryDirectory(prefix="screenr-check-ios-crashes-") as folder:
+        attachments, diagnostics = Path(folder, "attachments"), Path(folder, "diagnostics")
+        capture("xcrun", "xcresulttool", "export", "attachments", "--path", str(bundle), "--output-path",
+                str(attachments), "--filter", "*.ips")
+        crashes = {}
+        for test in json.loads((attachments / "manifest.json").read_text()):
+            for attachment in test.get("attachments") or []:
+                # A crash log is a JSON header line, then the JSON report.
+                header, _, report = (attachments / attachment["exportedFileName"]).read_text().partition("\n")
+                process = (json.loads(header)["bundleID"], str(json.loads(report)["pid"]))
+                crashes[process] = test["testIdentifier"]
+        if not crashes:
+            return []
+        capture("xcrun", "xcresulttool", "export", "diagnostics", "--path", str(bundle), "--output-path",
+                str(diagnostics))
+        written = {}
+        outputs = (output for app in {app for app, _ in crashes}
+                   for output in diagnostics.rglob(f"StandardOutputAndStandardError-{app}.txt"))
+        for output in outputs:
+            lines = None
+            with output.open(errors="replace") as stream:
+                for line in stream:
+                    if APP_OUTPUT in line and (section := APP_PROCESS.search(line)):
+                        process = (section["app"], section["pid"])
+                        lines = written.setdefault(process, []) if process in crashes else None
+                    elif lines is not None and line.strip():
+                        lines.append(line.rstrip("\n"))
+                        del lines[:-OUTPUT_LINES]
+    reports = []
+    for (app, pid), test in crashes.items():
+        lines = written.get((app, pid))
+        if not lines:
+            reports.append(f"{app} crashed in {test}; the result bundle keeps no output from its process {pid}.")
+            continue
+        fatal = [index for index, line in enumerate(lines) if FATAL_ERROR in line]
+        last = lines[fatal[-1]:] if fatal else lines[-LAST_LINES:]
+        reports.append(f"{app} crashed in {test}, and its process {pid} last wrote:\n  " + "\n  ".join(last))
+    return reports
+
+
+def report_crashes(label, bundle):
+    """Print what each app that crashed in a failed test run wrote last, which never changes the check's result."""
+    try:
+        reports = app_crashes(bundle)
+    except (CheckFailure, OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+        print(f"{label}: the app crashes in {bundle} could not be read: {error}", file=sys.stderr, flush=True)
+        return
+    for report in reports:
+        print(f"{label}: {report}", file=sys.stderr, flush=True)
 
 
 class PushRelay:
@@ -1021,6 +1090,7 @@ def check_here(args):
                                      args.test_timeout, environment, QUIET_MINUTES)
             except StepFailed as failure:
                 if failure.warnings or not (rerun := outside_failures(tests)).failures:
+                    report_crashes("Simulator tests", tests)
                     raise
                 minutes, quiet = failure.minutes, failure.quiet
             check_results("Simulator tests", tests, tests=True, rerun=rerun)
@@ -1032,10 +1102,14 @@ def check_here(args):
                 # boots again if it was shut down, as for clones. With whole bundles, the UI tests' about 50 minutes
                 # one at a time, they run on as many clones as before, which xcodebuild makes anew.
                 again = OUTPUT / "Rerun.xcresult"
-                run("Simulator test rerun",
-                    test_run(parallel if rerun.bundles else serial, "-resultBundlePath", str(again),
-                             *(f"-only-testing:{name}" for name in names), "test-without-building"),
-                    args.test_timeout, environment, QUIET_MINUTES)
+                try:
+                    run("Simulator test rerun",
+                        test_run(parallel if rerun.bundles else serial, "-resultBundlePath", str(again),
+                                 *(f"-only-testing:{name}" for name in names), "test-without-building"),
+                        args.test_timeout, environment, QUIET_MINUTES)
+                except StepFailed:
+                    report_crashes("Simulator test rerun", again)
+                    raise
                 check_results("Simulator test rerun", again, tests=True)
         report_test_time(minutes, quiet, args.test_timeout)
     finally:

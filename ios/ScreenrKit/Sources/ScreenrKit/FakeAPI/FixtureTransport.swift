@@ -155,8 +155,10 @@ final class FixtureRequestLog: Sendable {
   init(file: URL, host: AppServices.Host) throws {
     switch host {
     case .app:
-      guard FileManager.default.createFile(atPath: file.path(), contents: Data()) else {
-        throw FixtureError("Cannot create the request log \(file.path())")
+      do {
+        try Data().write(to: file)
+      } catch {
+        throw FixtureError("Cannot create the request log \(file.path()): \(error)")
       }
     case .shareExtension, .notificationExtension:
       do {
