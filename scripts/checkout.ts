@@ -1,9 +1,10 @@
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
+import { readdir } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Client } from "pg";
+import { Client } from "pg";
 
 // Every process in a checkout, including harness processes and Playwright
 // workers, derives the same identity from the checkout's canonical path, even
@@ -28,6 +29,9 @@ const lock = "screenr-test-databases";
 // A claimed database has a name no checkout derives, so a checkout recreated
 // at its path gets a new database.
 const claimPattern = "^screenr_dropping_[0-9a-f]{12}$";
+// The migrations a test run applies: scripts/migrate.ts reads the db/
+// directory beside this one, even when a fixture runs from another directory.
+const migrationsDirectory = new URL("../db/", import.meta.url);
 
 async function advisory(
   admin: Client,
@@ -42,7 +46,8 @@ async function advisory(
 }
 
 // Creates a test database if it is missing. A checkout's own database also
-// records the checkout in its comment, and preparing one drops unused checkout
+// records the checkout in its comment, is replaced once it applied a migration
+// that has no file in migrations, and preparing one drops unused checkout
 // databases of removed checkouts or without a record, so they cannot
 // accumulate as checkouts come and go. A database named by an override is only
 // created.
@@ -50,22 +55,29 @@ export async function prepareTestDatabase(
   admin: Client,
   name: string,
   root = checkoutRoot,
+  migrations = migrationsDirectory,
 ) {
   // Preparations take turns, so none sees another's database before its
   // checkout is recorded. In its turn a preparation only claims the databases
   // to drop, and it leaves the drops to the background.
   await advisory(admin, "pg_advisory_lock", lock);
   try {
-    try {
-      await admin.query(`CREATE DATABASE "${name}"`);
-    } catch (error) {
-      if ((error as { code?: string }).code !== "42P04") throw error;
-    }
+    const created = await create(admin, name);
     if (
       name !== checkoutDatabase("app", root) &&
       name !== checkoutDatabase("browser", root)
     )
       return;
+    // A migration renumbered after the database applied it, as when another
+    // branch lands its number first, would run again under its new name
+    // (#724). The checkout gets an empty database instead, unless a process
+    // is connected to the old one.
+    if (
+      !created &&
+      (await appliedRemovedMigration(admin, name, migrations)) &&
+      (await claim(admin, name))
+    )
+      await create(admin, name);
     await admin.query(
       `COMMENT ON DATABASE "${name}" IS ${admin.escapeLiteral(root)}`,
     );
@@ -74,6 +86,64 @@ export async function prepareTestDatabase(
     await advisory(admin, "pg_advisory_unlock", lock);
   }
   await startDroppingClaims(admin);
+}
+
+// Returns whether it created the database, which may exist already.
+async function create(admin: Client, name: string) {
+  try {
+    await admin.query(`CREATE DATABASE "${name}"`);
+    return true;
+  } catch (error) {
+    if ((error as { code?: string }).code !== "42P04") throw error;
+    return false;
+  }
+}
+
+// Whether the database recorded a migration whose file is not in migrations.
+async function appliedRemovedMigration(
+  admin: Client,
+  name: string,
+  migrations: URL,
+) {
+  const client = new Client({
+    host: admin.host,
+    port: admin.port,
+    user: admin.user,
+    password: admin.password,
+    database: name,
+  });
+  await client.connect();
+  let applied: string[];
+  try {
+    applied = (
+      await client.query<{ name: string }>("SELECT name FROM screenr_migration")
+    ).rows.map(({ name }) => name);
+  } catch (error) {
+    // No migration has run.
+    if ((error as { code?: string }).code !== "42P01") throw error;
+    return false;
+  } finally {
+    await client.end();
+  }
+  if (!applied.length) return false;
+  const files = new Set(await readdir(migrations));
+  return applied.some((migration) => !files.has(migration));
+}
+
+// Renames a database to a claim, which a background process drops, and
+// returns whether it did. A database that a process is connected to stays,
+// and a later preparation retries.
+async function claim(admin: Client, name: string) {
+  const renamed = `screenr_dropping_${randomBytes(6).toString("hex")}`;
+  try {
+    await admin.query(`ALTER DATABASE "${name}" RENAME TO "${renamed}"`);
+    return true;
+  } catch (error) {
+    // A process is connected, or a test already dropped its own database.
+    const code = (error as { code?: string }).code;
+    if (code !== "55006" && code !== "3D000") throw error;
+    return false;
+  }
 }
 
 // Each drop waits for a PostgreSQL checkpoint, which took up to 18 seconds in
@@ -132,16 +202,7 @@ async function claimRemovedCheckoutDatabases(admin: Client) {
     // before checkouts were recorded, so it is stale once nothing uses it.
     const live = checkout && (!isAbsolute(checkout) || existsSync(checkout));
     // Renaming a connected database would also wait several seconds.
-    if (used || live) continue;
-    const claim = `screenr_dropping_${randomBytes(6).toString("hex")}`;
-    try {
-      await admin.query(`ALTER DATABASE "${name}" RENAME TO "${claim}"`);
-    } catch (error) {
-      // A process connected after the check, so a later preparation retries,
-      // or a test already dropped its own database.
-      const code = (error as { code?: string }).code;
-      if (code !== "55006" && code !== "3D000") throw error;
-    }
+    if (!used && !live) await claim(admin, name);
   }
 }
 
