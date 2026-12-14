@@ -9,6 +9,7 @@ import {
   db,
   captureFailures,
   assertNotLogged,
+  databaseTime,
   testDatabaseURL,
   useDatabase,
 } from "./social-fixture";
@@ -61,14 +62,26 @@ test("failed delivery backs off and retries with the same provider idempotency k
         : Response.json({ id: "success" });
     },
   );
+  const before = await databaseTime();
   await deliverOne();
+  // The retry waits 2 seconds after the failure, which came between `before`
+  // and this read.
   const job = (
-    await db.query("SELECT *,available_at>now() AS delayed FROM email_job")
+    await db.query(
+      `SELECT *,available_at BETWEEN $1::timestamptz+interval '2 seconds'
+      AND now()+interval '2 seconds' AS delayed FROM email_job`,
+      [before],
+    )
   ).rows[0];
   assert.equal(job.attempts, 1);
   assert.equal(job.last_error, "Resend HTTP 503");
   assert.equal(job.delayed, true);
   assert.equal(job.sent_at, null);
+  // A pass during the wait skips the job. Lengthening the wait keeps this
+  // pass inside it however long load holds the test.
+  await db.query(
+    "UPDATE email_job SET available_at=available_at+interval '1 hour'",
+  );
   assert.equal(await deliverOne(), false);
   await db.query("UPDATE email_job SET available_at=now()");
   await deliverOne();
@@ -297,6 +310,7 @@ test("a send whose result cannot be recorded holds its job for a minute, then re
       return Response.json({ id: "sent" });
     },
   );
+  const before = await databaseTime();
   try {
     await assert.rejects(deliverOne(), { code: "42P01" });
   } finally {
@@ -307,13 +321,19 @@ test("a send whose result cannot be recorded holds its job for a minute, then re
   assert.equal(db.idleCount, db.totalCount, "No client stays checked out");
   // The worker loop logs the failed pass; Resend accepted the send.
   assert.deepEqual(printed, []);
+  // The claim, between `before` and this read, held the job for a minute.
   const job = (
     await db.query(
-      `SELECT attempts,sent_at,available_at BETWEEN now()+interval '50 seconds'
+      `SELECT attempts,sent_at,available_at BETWEEN $1::timestamptz+interval '1 minute'
       AND now()+interval '1 minute' AS held FROM email_job`,
+      [before],
     )
   ).rows[0];
   assert.deepEqual(job, { attempts: 0, sent_at: null, held: true });
+  // A pass during the hold skips the job, however long load holds the test.
+  await db.query(
+    "UPDATE email_job SET available_at=available_at+interval '1 hour'",
+  );
   assert.equal(await deliverOne(), false);
   await db.query("UPDATE email_job SET available_at=now()");
   assert.equal(await deliverOne(), true);

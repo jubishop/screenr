@@ -7,6 +7,7 @@ import {
   friend,
   db,
   captureFailures,
+  databaseTime,
   failureEvents,
 } from "./social-fixture";
 // This file's own hang() makes Resend hang.
@@ -259,6 +260,7 @@ test("a database error while building an activity email still records the attemp
   await addComment(ben, conversation, "Queued", false);
   await due();
   const printed = captureFailures();
+  const before = await databaseTime();
   // Reading the email's notifications fails, which aborts the transaction.
   await db.query(
     "ALTER VIEW visible_notification RENAME TO visible_notification_hidden",
@@ -270,12 +272,21 @@ test("a database error while building an activity email still records the attemp
       "ALTER VIEW visible_notification_hidden RENAME TO visible_notification",
     );
   }
+  // The retry waits 2 seconds after the failure, which came between `before`
+  // and this read.
   const { rows } = await db.query(
-    "SELECT id,attempts,available_at>now() AS delayed,sent_at FROM email_job",
+    `SELECT id,attempts,available_at BETWEEN $1::timestamptz+interval '2 seconds'
+      AND now()+interval '2 seconds' AS delayed,sent_at FROM email_job`,
+    [before],
   );
   assert.deepEqual(
     rows.map(({ id, ...job }) => job),
     [{ attempts: 1, delayed: true, sent_at: null }],
+  );
+  // Lengthening the wait keeps this pass inside it however long load holds
+  // the test.
+  await db.query(
+    "UPDATE email_job SET available_at=available_at+interval '1 hour'",
   );
   assert.equal(await deliverOne(), false, "The retry waits for its backoff");
   assert.equal(printed.length, 1, printed.join("\n"));
