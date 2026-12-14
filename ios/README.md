@@ -2194,6 +2194,16 @@ Intents are in `Screenr/Shortcuts/`.
   Spotlight, with `AppDependencyManager`, and the intents and the query read
   it with `@Dependency`. Without a session, each action says "Sign in to
   Screenr to use this shortcut."
+- **Locked iPhone:** Add to Want to watch changes what friends see and What
+  do my friends recommend? reveals what they recommend, so each sets
+  `authenticationPolicy` to `.requiresAuthentication`, and a locked iPhone
+  asks for the passcode or Face ID before running it. An unlocked Apple
+  Watch that starts one counts, as
+  [Apple documents](https://developer.apple.com/documentation/appintents/intentauthenticationpolicy/requiresauthentication).
+  Open Friends recommend opens the app, which already needs an unlock.
+  `IntentAuthenticationTests`, a [hosted test](#hosted-tests), checks both
+  policies; whether Siri then asks for an unlock rests on Apple's
+  documentation, since the Simulator can't show it.
 - **Add to Want to watch:** asks "Which movie or show?", suggests the titles
   in Friends recommend that the member neither recommends nor has a status
   for, and finds others by name through `search`. It reads the title's page
@@ -2300,6 +2310,9 @@ and its embedded extensions, for what package tests cannot reach:
   required-reason API declarations; `tests/test_ios_privacy_manifest.py`
   scans each target's and `ScreenrKit`'s Swift sources against Apple's
   required-reason API categories.
+- `IntentAuthenticationTests` imports the app with `@testable` and checks
+  that the App Intents that change or reveal member data require an unlock;
+  see [Siri, Shortcuts, and Spotlight](#siri-shortcuts-and-spotlight).
 
 ### Shared cases
 
