@@ -9,6 +9,15 @@ public enum AppTab: String, Hashable, Sendable, CaseIterable {
   case find
 }
 
+// A link's search and tab for Find a title. Each open of a link is a new
+// request, so opening the same link again shows it again, while the screen
+// showing again keeps what the member changed.
+public struct FindRequest: Hashable, Sendable {
+  public let destination: Destination
+  // Numbers the router's requests.
+  public let id: Int
+}
+
 // A sheet over the current tab.
 public enum ShellSheet: String, Hashable, Sendable, Identifiable {
   // The bell's notifications.
@@ -42,9 +51,10 @@ public final class Router {
       open(link)
     }
   }
-  // The search and tab a link asked Find a title to show, which its root
-  // screen applies. Roots keep their destinations, so their screens persist.
-  public private(set) var findSearch: Destination = .search()
+  // The search and tab the last link asked Find a title to show, which its
+  // root screen applies. Roots keep their destinations, so their screens
+  // persist.
+  public private(set) var findSearch = FindRequest(destination: .search(), id: 0)
   // The last destination `open(_:)` received, until its screen loads.
   @ObservationIgnored private var pendingLink: PendingLink?
 
@@ -146,7 +156,7 @@ public final class Router {
       show(.circle)
       paths[.circle] = [destination]
     case .search:
-      findSearch = destination
+      requestFind(destination)
       show(.find)
     case .people:
       show(.friends)
@@ -203,9 +213,13 @@ public final class Router {
     paths = [:]
     sheet = nil
     viewerUsername = nil
-    findSearch = .search()
+    requestFind(.search())
     pendingLink = nil
     if let link { open(link) }
+  }
+
+  private func requestFind(_ search: Destination) {
+    findSearch = FindRequest(destination: search, id: findSearch.id + 1)
   }
 
   private func show(_ tab: AppTab) {

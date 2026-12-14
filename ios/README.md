@@ -1773,8 +1773,10 @@ failed screen read and the search keeps working:
   late response never replaces newer results. A search gives up after ten
   seconds, as on the web. The Search key with one character asks for two;
   typing one character shows the lists again without a request.
-- **Lists:** `FindList.suggestions` or `.friendsRecommend`. A `/search` link
-  sets the search and list once, through `apply(_:)` and `router.findSearch`.
+- **Lists:** `FindList.suggestions` or `.friendsRecommend`. Each open of a
+  `/search` link, or Open Friends recommend, sets the search and list once,
+  through `apply(_:)` and `router.findSearch`, whose request ID tells a new
+  open of the same link from the screen showing again.
 - **Filters:** My services keeps titles on the viewer's saved services, or
   free while their Count free services setting is on, across results and
   both lists, and counts the titles with unknown viewing options it leaves
