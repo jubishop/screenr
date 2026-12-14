@@ -192,7 +192,7 @@ def main():
             run('ssh', host, 'discard')
         except subprocess.SubprocessError:
             print('Could not remove the uploaded archive from the host.', file=sys.stderr)
-    for path in ('api/health', 'login', 'api/auth/get-session'):
+    for path in ('api/health', 'login', 'api/auth/get-session', 'privacy'):
         body = run('curl', '--fail', '--silent', '--show-error', '--max-time', '20',
                    f'https://screenr.club/{path}', capture=True)
         if path == 'api/health' and json.loads(body).get('ok') is not True:
@@ -203,6 +203,15 @@ def main():
         # session request proves the sign-in route itself answers.
         if path == 'api/auth/get-session' and body.strip() != 'null':
             raise ValueError('Public sign-in check failed.')
+        # Cloudflare's Email Address Obfuscation swaps addresses for a
+        # placeholder whose decoder the CSP blocks, which breaks hydration
+        # (#655). Its rewrite leaves the RSC payload's escaped copy of the
+        # link, so require the page's own link in plain HTML.
+        if path == 'privacy' and ('__cf_email__' in body or 'email-decode' in body
+                                  or 'href="mailto:screenr@jubishop.com"' not in body):
+            raise ValueError('Public privacy check failed: /privacy does not show screenr@jubishop.com '
+                             'as a plain mailto link. If Cloudflare rewrote it, turn off Email Address '
+                             'Obfuscation for the screenr.club zone, as docs/deployment.md says.')
     run('ssh', host, f'finalize {revision}')
     print(f'DEPLOY SUCCEEDED: {revision}\nhttps://screenr.club')
     print('Verify changed user flows and the other shared-host applications before closing the release.')
