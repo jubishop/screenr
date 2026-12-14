@@ -60,17 +60,23 @@ const { changeRelationship } = await import("../../src/server/relationships");
 const { agreeToTerms } = await import("../../src/server/terms");
 const { updateTitleActivity } = await import("../../src/server/title-actions");
 
-// Call once in each feature suite. Node runs test files in separate processes;
-// npm test keeps those files serial because they reset the same test database.
-// Never register hooks only as an import side effect.
-export function useDatabase() {
+// Call once in each suite that uses the test database, before its own hooks:
+// node:test runs each kind of hook in the order a file adds them, so the
+// database is migrated before the suite's own setup, and reset before each of
+// its tests. `reset` clears the tables its tests start without, or is false
+// for a suite that restores its own rows. `cleanUp` is the suite's last
+// database work, which runs before the pool ends. Node runs test files in
+// separate processes; npm test keeps those files serial because they reset
+// the same test database. Never register hooks only as an import side effect.
+export function useDatabase({
+  reset = 'TRUNCATE "user", verification, title RESTART IDENTITY CASCADE',
+  cleanUp,
+}: { reset?: string | false; cleanUp?: () => Promise<unknown> } = {}) {
   before(migrate);
 
   beforeEach(async () => {
     await idle();
-    await db.query(
-      'TRUNCATE "user", verification, title RESTART IDENTITY CASCADE',
-    );
+    if (reset) await db.query(reset);
   });
 
   // Every test's timeout is at least hang, so a test that times out has hung,
@@ -83,11 +89,14 @@ export function useDatabase() {
       hung = `"${fullName}" timed out without returning its database client.`;
   });
 
-  // pg's end() waits for every client to come back, so after a hang it would
-  // wait until the exit guard's bound ends the file. The file already fails,
-  // and the guard ends it as soon as its after hooks finish.
+  // pg's end() waits for every client to come back, and the cleanup's queries
+  // could wait on the locks of one that never does, so after a hang either
+  // would wait until the exit guard's bound ends the file. The file already
+  // fails, and the guard ends it as soon as its after hooks finish.
   after(async () => {
-    if (!hung || !busy()) await db.end();
+    if (hung && busy()) return;
+    await cleanUp?.();
+    await db.end();
   });
 }
 

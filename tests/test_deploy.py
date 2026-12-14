@@ -111,8 +111,22 @@ elif name == 'ssh':
 elif name == 'curl':
     if args[-1].endswith('health'): print(os.environ.get('HEALTH', '{"ok":true}'))
     elif args[-1].endswith('get-session'): print(os.environ.get('SESSION', 'null'))
+    elif args[-1].endswith('privacy'): print(os.environ['PRIVACY'])
     else: print(os.environ.get('LOGIN', 'Send sign-in code'))
 '''
+# The served privacy page links its contact address in plain HTML; its React
+# Server Components payload repeats the link as escaped JSON.
+PRIVACY_PAYLOAD = r'\"href\":\"mailto:screenr@jubishop.com\"'
+PRIVACY_PAGE = ('<a href="mailto:screenr@jubishop.com">screenr@jubishop.com</a>'
+                f'<script>self.__next_f.push([1,"{PRIVACY_PAYLOAD}"])</script>')
+# What Cloudflare's Email Address Obfuscation serves for that page: a
+# placeholder, and a decoder script that the enforced CSP blocks (#655).
+CLOUDFLARE_PLACEHOLDER = ('<span class="__cf_email__" data-cfemail="c3b0a0b1a6a6adb183">'
+                          '[email&#160;protected]</span>')
+CLOUDFLARE_DECODER = ('<script data-cfasync="false" '
+                      'src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script>')
+OBFUSCATED_PRIVACY_PAGE = (f'<a href="/cdn-cgi/l/email-protection#c3b0a0b1a6a6adb183">{CLOUDFLARE_PLACEHOLDER}</a>'
+                           f'<script>self.__next_f.push([1,"{PRIVACY_PAYLOAD}"])</script>{CLOUDFLARE_DECODER}')
 
 
 class DeploymentFixture(unittest.TestCase):
@@ -142,6 +156,7 @@ class DeploymentFixture(unittest.TestCase):
                             'GITHUB_REPOSITORY': 'jubishop/screenr', 'GITHUB_RUN_ID': '123',
                             'GITHUB_SHA': REVISION, 'GITHUB_REF': 'refs/heads/main',
                             'GITHUB_EVENT_NAME': 'push', 'HOST_KIT': self.checked_digest(),
+                            'PRIVACY': PRIVACY_PAGE,
                             'PATH': str(self.commands) + os.pathsep + os.environ['PATH']}
         for name in ('deploy-key', 'known-hosts'):
             (self.base / name).write_text('fixture')
@@ -222,7 +237,7 @@ class CIDeploymentTests(DeploymentFixture):
         self.assertEqual((self.base / 'uploaded').read_bytes(), (self.base / 'release.tar.gz').read_bytes())
         self.assertEqual([call[-1] for call in calls if call[0] == 'curl'],
                          ['https://screenr.club/api/health', 'https://screenr.club/login',
-                          'https://screenr.club/api/auth/get-session'])
+                          'https://screenr.club/api/auth/get-session', 'https://screenr.club/privacy'])
         self.assertIn('https://screenr.club', result.stdout)
         self.assertFalse(any(call[0] == 'scp' for call in calls))
         for call in calls:
@@ -476,9 +491,25 @@ class CIDeploymentTests(DeploymentFixture):
                 self.assertIn('Public sign-in check failed', result.stderr)
                 self.assertNotIn('DEPLOY SUCCEEDED', result.stdout)
 
+    def test_cloudflare_email_rewrite_on_privacy_page_is_not_success(self):
+        # Cloudflare's rewrite breaks hydration on every page that shows an
+        # address. Its payload copy of the link must not hide the rewrite, and
+        # a page without the plain link can no longer show that it is off.
+        plain_link = '<a href="mailto:screenr@jubishop.com">screenr@jubishop.com</a>'
+        for privacy in (OBFUSCATED_PRIVACY_PAGE, plain_link + CLOUDFLARE_PLACEHOLDER,
+                        plain_link + CLOUDFLARE_DECODER, f'<h1>Privacy</h1>{PRIVACY_PAYLOAD}'):
+            with self.subTest(privacy=privacy):
+                (self.base / 'calls').unlink(missing_ok=True)
+                result = self.execute(PRIVACY=privacy)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('Public privacy check failed', result.stderr)
+                self.assertIn('Email Address Obfuscation', result.stderr)
+                self.assertNotIn('DEPLOY SUCCEEDED', result.stdout)
+                self.assertEqual(self.sent('finalize'), [])
+
     def test_retention_runs_only_after_all_public_checks_pass(self):
         for environment in ({'HEALTH': '{"ok":false}'}, {'LOGIN': 'unavailable'},
-                            {'SESSION': 'unavailable'}, {}):
+                            {'SESSION': 'unavailable'}, {'PRIVACY': OBFUSCATED_PRIVACY_PAGE}, {}):
             with self.subTest(environment=environment):
                 (self.base / 'calls').unlink(missing_ok=True)
                 result = self.execute(**environment)

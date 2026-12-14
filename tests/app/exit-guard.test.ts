@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
 import { pathToFileURL } from "node:url";
@@ -176,18 +184,28 @@ test("runs after it", () => {});
 });
 
 test("a database test that times out holding a client costs its file only that timeout", async (t) => {
-  // The sample's test never returns the client it checks out, and a 1-second
-  // timeout ends it however long the machine takes. The next table reset and
-  // the pool's end would each wait out hang for that client; instead the
-  // later test fails at once, naming the hung one, and the file ends (#651).
+  // The sample's test never returns the client it checks out, nor ends the
+  // transaction that locks the table its suite resets, and a 1-second timeout
+  // ends it however long the machine takes. The next table reset, the suite's
+  // database cleanup, and the pool's end would each wait on that client;
+  // instead the later test fails at once, naming the hung one, and the file
+  // ends once the suite's own after hook runs (#651, #798).
   const fixture = pathToFileURL(resolve("tests/app/social-fixture.ts")).href;
   const { code, output } = await runGuarded(
     t,
-    `import { test } from "node:test";
+    `import { after, test } from "node:test";
 import { db, useDatabase } from ${JSON.stringify(fixture)};
-useDatabase();
+useDatabase({
+  reset: "TRUNCATE title RESTART IDENTITY CASCADE",
+  cleanUp: async () => {
+    console.log("cleanup ran");
+    await db.query("TRUNCATE title CASCADE");
+  },
+});
+after(() => console.log("suite's own after hook ran"));
 test("holds a client", { timeout: 1_000 }, async () => {
-  await db.connect();
+  const client = await db.connect();
+  await client.query("BEGIN; LOCK TABLE title IN ROW EXCLUSIVE MODE");
   await new Promise(() => {});
 });
 test("runs after it", () => {});
@@ -201,7 +219,31 @@ test("runs after it", () => {});
     output,
     /"holds a client" timed out without returning its database client/,
   );
+  assert.doesNotMatch(output, /cleanup ran/);
+  assert.match(output, /suite's own after hook ran/);
   assert.doesNotMatch(output, /was still running/);
+});
+
+test("every suite that imports the shared pool registers its database hooks through useDatabase", async () => {
+  // A suite's own hooks reset tables without first waiting for a hung test's
+  // client, and end the pool by waiting for it, so one hang could outlast the
+  // app job's time limit (#798).
+  const imported = /import\s*\{([^}]*)\}\s*from\s*"\.\/social-fixture"/;
+  const suites: string[] = [];
+  const missing: string[] = [];
+  for (const file of (await readdir("tests/app")).sort()) {
+    if (!file.endsWith(".test.ts")) continue;
+    const source = await readFile(join("tests/app", file), "utf8");
+    const names = source
+      .match(imported)?.[1]
+      .split(",")
+      .map((name) => name.trim());
+    if (!names?.includes("db")) continue;
+    suites.push(file);
+    if (!/^useDatabase\(/m.test(source)) missing.push(file);
+  }
+  assert.ok(suites.length > 0);
+  assert.deepEqual(missing, []);
 });
 
 test("a file that closes what its tests started exits on its own", async (t) => {
