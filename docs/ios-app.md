@@ -1169,7 +1169,10 @@ a separate channel; see [failure alerts](deployment.md#failure-alerts).
 **Decision:** Sentry runs only in Release builds, as in PodHaven. It reports:
 
 - Crashes and errors.
-- App hangs.
+- App hangs, from MetricKit's hang diagnostics, which iOS itself records. The
+  user turned off sentry-cocoa's hang watchdog on 2026-12-13
+  ([#612](https://github.com/jubishop/screenr/issues/612)), since it reported
+  launch stalls that held no Screenr code.
 - MetricKit reports.
 - Performance traces of app launch and API calls, for 20% of sessions.
 

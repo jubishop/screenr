@@ -454,13 +454,14 @@ struct TelemetryTests {
     #endif
   }
 
-  @Test func turnsOffPersonalDataAndCapturesAndTurnsOnHangsAndMetricKit() {
+  @Test func turnsOffPersonalDataCapturesAndHangWatchdogAndTurnsOnMetricKit() {
     let options = Telemetry.options(traced: false, version: "1.0", build: "7")
 
     #expect(!options.sendDefaultPii)
     #expect(!options.enableNetworkBreadcrumbs)
     #expect(!options.enableCaptureFailedRequests)
-    #expect(options.enableAppHangTracking)
+    // Hangs come from MetricKit's hang diagnostics, which iOS records, not Sentry's watchdog.
+    #expect(!options.enableAppHangTracking)
     #expect(options.enableMetricKit)
     // MetricKit events carry iOS's raw diagnostic, whose call tree Sentry doesn't trim.
     #expect(options.enableMetricKitRawPayload)

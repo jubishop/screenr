@@ -203,7 +203,11 @@ public final class Telemetry: APIRequestObserver {
     options.enableCaptureFailedRequests = false
     options.enableGraphQLOperationTracking = false
     options.tracePropagationTargets = []
-    options.enableAppHangTracking = true
+    // Sentry's hang watchdog reported stalls that held no Screenr code, so hangs come from
+    // MetricKit's hang diagnostics, which iOS itself records. Until sentry-cocoa 10, its own
+    // trackers then report nothing of an app killed while its main thread is blocked: the watchdog
+    // termination tracker leaves that case to the hang watchdog.
+    options.enableAppHangTracking = false
     options.enableMetricKit = true
     // Sentry keeps 250 frames of a stack trace, and the one that sentry-cocoa flattens from a
     // MetricKit hang's call tree can run to thousands. So each MetricKit event also carries iOS's
