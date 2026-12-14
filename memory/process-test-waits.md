@@ -111,6 +111,16 @@ Held 5 or 65 seconds both before and after the work, all eight pass the checks
 below, and each fails when its delay or timestamp is off by 1 second to 1
 minute.
 
+The iOS check tests in Python waited 5 to 60 seconds for a fake step to start
+or end or for a push's outcome, and required fake `bin/check-ios` runs that a
+limit stopped to end within 30 or 40 seconds, until
+[#663](https://github.com/jubishop/screenr/issues/663). On
+2026-12-13, at load averages from 60 to 129, two second-Mac tests failed at
+the 30-second wait. Holding each simulated Xcode tool's start for 5 seconds
+failed 20 of the 74 tests in `tests/test_check_ios.py` and
+`tests/test_check_ios_second_mac.py`, each at such a bound. With the same
+hold, all 74 pass the checks below.
+
 **How to apply:**
 
 - Have the process, or the fake it starts, print a line when it is ready.
@@ -150,7 +160,14 @@ minute.
   output. `exit` can come before the output streams end.
 - In the Python tests, pass `HANG_SECONDS` from `tests/_process_waits.py` as
   the `timeout` of every process wait, such as `subprocess.run` or
-  `communicate`. `tests/test_process_waits.py` refuses any other bound.
+  `communicate`, and as every poll's deadline, a fake's too, which gets the
+  name in a line before its text, as the fakes in `tests/test_check_ios.py`
+  do. Fail a poll at once when the process it waits on exits first, as
+  `wait_until()` there does. To show a limit stopped a run, check the run's own
+  line, such as "did not finish within 0.5 seconds, so bin/check-ios stopped
+  it", and that its processes ended, not how long it took.
+  `tests/test_process_waits.py` refuses any other timeout, any elapsed time,
+  and any other deadline unless its `DELIBERATE` set lists it.
 - In the application tests, pass `hang` from `tests/app/process-waits.ts`,
   the same 180 seconds in milliseconds, as the `timeout` of every process
   call, such as `execFile` or `spawnSync`, and bound every other wait on a

@@ -2,10 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import pg from "pg";
 import { useDatabase, db, denied, friend, setup } from "./social-fixture";
-const { thread, conversationURL } = await import("../../src/server/feed");
+const { thread, conversationURL, feedPage } =
+  await import("../../src/server/feed");
 const { addComment, createTitleComment, removeComment } =
   await import("../../src/server/comments");
 const { setReaction } = await import("../../src/server/reactions");
+const { saveReview } = await import("../../src/server/reviews");
+const { updateWatchStatus } = await import("../../src/server/title-actions");
 const { createInvitation, revokeInvitation } =
   await import("../../src/server/invitations");
 
@@ -17,6 +20,7 @@ type PlanNode = {
   "Relation Name"?: string;
   "Index Name"?: string;
   "Index Cond"?: string;
+  "Recheck Cond"?: string;
   Plans?: PlanNode[];
 };
 
@@ -227,6 +231,90 @@ test("ID lookups compare native types so PostgreSQL uses ID indexes", async () =
     () => revokeInvitation(alice, invitation),
     ["invitation"],
   );
+});
+
+// The columns that name the entry a reply belongs to.
+const entryColumns =
+  /\b(feed_item_id|title_comment_id|watch_progress_id|review_id|discussion_post_id|top_ten_entry_id)\b/;
+
+// Paged feed and profile reads place every entry the reader can see by its
+// latest reply (docs/title-feed.md#paged-histories). Every circle's replies
+// share the comment table, so a read that finds them other than by entry,
+// such as in full or by author, reads replies the reader can't see and grows
+// with all members' history rather than the reader's circle (#581). Here 200
+// other members reply to their own entries, so the reader's few entries are
+// the selective side, as in production, and fresh statistics on every table
+// keep the plans stable.
+test("feed and profile pages find replies by entry, never reading every comment", async () => {
+  const { alice, ben, conversation } = await setup();
+  await friend(alice, ben);
+  // Ben's status and review for the title fall within 24 hours, so the read
+  // checks each for discussion to decide which one holds their card.
+  await updateWatchStatus(ben, "movie:1", "finished");
+  await saveReview(ben, "movie:1", 4, "Good", false);
+  const { rows } = await db.query(
+    "SELECT id FROM watch_progress WHERE owner_id=$1",
+    [ben],
+  );
+  await addComment(alice, rows[0].id, "Reply", false);
+  await addComment(ben, conversation, "Reply", false);
+  await db.query(
+    `INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt")
+     SELECT 'filler'||n,'Filler','filler'||n||'@example.test',true,now(),now()
+     FROM generate_series(1,200) n`,
+  );
+  await db.query(
+    `INSERT INTO profile(user_id,username,display_name)
+     SELECT id,id,'Filler' FROM "user" WHERE id LIKE 'filler%'`,
+  );
+  await db.query(
+    `INSERT INTO conversation(id,owner_id,title_id)
+     SELECT gen_random_uuid(),user_id,'movie:1' FROM profile WHERE user_id LIKE 'filler%'`,
+  );
+  await db.query(
+    `INSERT INTO watch_progress(id,conversation_id,owner_id,title_id,status)
+     SELECT gen_random_uuid(),id,owner_id,title_id,'watching' FROM conversation
+     WHERE owner_id LIKE 'filler%'`,
+  );
+  await db.query(
+    `INSERT INTO review(id,conversation_id,owner_id,title_id,rating)
+     SELECT gen_random_uuid(),id,owner_id,title_id,3 FROM conversation
+     WHERE owner_id LIKE 'filler%'`,
+  );
+  await db.query(
+    `INSERT INTO comment(watch_progress_id,conversation_id,author_id,body)
+     SELECT id,conversation_id,owner_id,'Filler' FROM watch_progress, generate_series(1,10)
+     WHERE owner_id LIKE 'filler%'`,
+  );
+  await db.query(
+    `INSERT INTO comment(review_id,conversation_id,author_id,body)
+     SELECT id,conversation_id,owner_id,'Filler' FROM review, generate_series(1,5)
+     WHERE owner_id LIKE 'filler%'`,
+  );
+  await db.query("ANALYZE");
+  for (const [name, work] of [
+    ["friends feed", () => feedPage(alice, { before: Infinity })],
+    ["profile", () => feedPage(alice, { before: Infinity }, { owner: ben })],
+  ] as const) {
+    // Each node that reads comment rows, with the condition it finds them by.
+    const reads = (await plans(await statements(work)))
+      .flatMap((plan) => [...nodes(plan)])
+      .filter(
+        (node) =>
+          node.table === "comment" &&
+          /^(Seq|Index|Index Only|Bitmap Heap) Scan$/.test(node["Node Type"]),
+      )
+      .map(
+        (node) =>
+          `${node["Node Type"]} on comment by ${node["Index Cond"] ?? node["Recheck Cond"] ?? "nothing"}`,
+      );
+    assert.ok(reads.length > 0, `${name} reads replies`);
+    assert.deepEqual(
+      reads.filter((read) => !entryColumns.test(read)),
+      [],
+      `${name} finds replies only by their entry`,
+    );
+  }
 });
 
 // PostgreSQL prints a uuid in lowercase with hyphens and a bigint without
