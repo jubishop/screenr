@@ -37,7 +37,8 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     -h | --help)
-      sed -n '2,16p' "$0"
+      # The comment block after the shebang, so the help follows its edits.
+      awk 'NR > 1 && !/^#/ { exit } NR > 1' "$0"
       exit 0
       ;;
     -*)

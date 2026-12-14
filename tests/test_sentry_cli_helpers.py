@@ -1552,7 +1552,10 @@ class CloseoutTests(SentryHelperTests):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("--archive", result.stdout)
-        self.assertTrue(result.stdout.endswith("# gets only the readback.\n"), result.stdout)
+        self.assertTrue(
+            result.stdout.endswith("# --archive already archived until it escalates, gets only the readback.\n"),
+            result.stdout,
+        )
         self.assertEqual(self.calls(), [])
 
 
