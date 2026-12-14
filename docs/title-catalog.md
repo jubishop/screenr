@@ -20,8 +20,10 @@ invalid title, or no longer has the title, the page shows the stored details
 and waits five minutes before retrying. Migration `013-title-retry.sql` adds
 the nullable `title.retry_after` column for this delay, which the previous
 release ignores; `fetched_at` still records the last successful fetch. Only a
-title that was never stored depends on TMDB, with an eight-second timeout.
-For such a title, a TMDB 404 returns not found, and any other TMDB failure or
+title that was never stored depends on TMDB, with an eight-second timeout,
+and its page first draws on the member's
+[request limits](data-and-access.md#request-limits). For such a title, a
+TMDB 404 returns not found, and any other TMDB failure or
 invalid response returns a 502 catalog error. Details whose TMDB ID differs
 from the requested ID count as an invalid title, and their contents are stored
 under neither ID. Search returns the same catalog
@@ -455,7 +457,8 @@ TMDB's [TV series details](https://developer.themoviedb.org/reference/tv-series-
 and [TV season details](https://developer.themoviedb.org/reference/tv-season-details)
 through the `seasons` and `episodes` actions. `titleSeasons` and
 `seasonEpisodes` in `src/server/catalog.ts` request them only when a member
-opens the composer or chooses a season, with a five-second timeout. The
+opens the composer or chooses a season, with a five-second timeout, within
+the member's [request limits](data-and-access.md#request-limits). The
 browser keeps them for that page; the server caches nothing. Seasons and
 episodes need positive whole numbers. Specials, TMDB's season 0, are left out
 because a label reads "Season N". A season without a name shows "Season N",

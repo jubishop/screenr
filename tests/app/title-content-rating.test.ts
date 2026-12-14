@@ -13,6 +13,7 @@ import {
 } from "./social-fixture";
 import { failureRecord } from "../../scripts/failure-lines";
 const { loadScreen } = await import("../../src/server/screens");
+const { refillRequestLimits } = await import("../../src/server/request-limits");
 const { findTitles } = await import("../../src/server/title-viewing");
 const { updateTitleActivity } = await import("../../src/server/title-actions");
 const { releaseCalendar } = await import("../../src/server/title-release");
@@ -128,7 +129,10 @@ after(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()));
 });
 
+// Each page is a visit of its own, never part of a burst of titles never
+// stored (docs/data-and-access.md#request-limits).
 async function titlePage(id: string) {
+  refillRequestLimits();
   const screen = await loadScreen(viewer, `/titles/${id.replace(":", "/")}`);
   if (screen.kind !== "title") throw new Error("Expected a title screen");
   return screen;

@@ -1,9 +1,15 @@
-// Per-member request limits on /api/screenr, so one member, or a stolen
-// session, can't take the domain lock, TMDB quota, or the web process's memory
-// from everyone else (docs/data-and-access.md#request-limits, issue #588).
+import { AppError } from "./db";
+
+// Per-member request limits, so one member, or a stolen session, can't take
+// the domain lock, TMDB quota, or the web process's memory from everyone else
+// (docs/data-and-access.md#request-limits, issues #588 and #829).
 // Each limit is a token bucket: a member starts with `burst` requests and
-// regains one every `every` milliseconds, up to `burst`. Every POST draws on
-// the writes bucket; `search` and `resolve-title` reads draw on their own.
+// regains one every `every` milliseconds, up to `burst`. Every POST to
+// /api/screenr draws on the writes bucket; `search` and `resolve-title` reads
+// draw on their own, and `seasons` and `episodes` reads share one apart from
+// `search`, so the discussion composer's pickers and type-ahead never
+// compete. A title page draws on `new-title` only when it would fetch a
+// title never stored (screens.ts).
 // The iPhone app searches as the member types, so `search` covers a
 // 25-character title typed at 2 characters a second (issue #825).
 type Limit = { burst: number; every: number };
@@ -11,14 +17,19 @@ const limits = {
   writes: { burst: 30, every: 1000 },
   search: { burst: 20, every: 1000 },
   "resolve-title": { burst: 3, every: 6000 },
+  seasons: { burst: 10, every: 2000 },
+  "new-title": { burst: 10, every: 2000 },
 } satisfies Record<string, Limit>;
+type LimitName = keyof typeof limits;
 
-const limited = (action: string, method: string) =>
+const limited = (action: string, method: string): LimitName | undefined =>
   method === "POST"
     ? "writes"
     : action === "search" || action === "resolve-title"
       ? action
-      : undefined;
+      : action === "seasons" || action === "episodes"
+        ? "seasons"
+        : undefined;
 
 // The production build copies this module into each server bundle that
 // imports it, so the process keeps one map for them all, as log.ts does; a
@@ -36,11 +47,9 @@ const kept = 1000;
 const tokensAt = ({ limit, tokens, at }: Bucket, now: number) =>
   Math.min(limit.burst, tokens + Math.max(0, now - at) / limit.every);
 
-// Takes a token for the member's request, or, when the bucket is empty,
-// returns the whole seconds until it has one, for Retry-After.
-export function requestWait(userId: string, action: string, method: string) {
-  const name = limited(action, method);
-  if (!name) return;
+// Takes a token from the member's bucket, or, when it is empty, returns the
+// whole seconds until it has one, for Retry-After.
+function take(userId: string, name: LimitName) {
   const limit = limits[name];
   const now = Date.now();
   const key = `${name}\n${userId}`;
@@ -52,6 +61,28 @@ export function requestWait(userId: string, action: string, method: string) {
     for (const [key, bucket] of buckets)
       if (tokensAt(bucket, now) >= bucket.limit.burst) buckets.delete(key);
   if (!allowed) return Math.ceil(((1 - tokens) * limit.every) / 1000);
+}
+
+// A request its bucket refused, which the route answers with 429 and
+// Retry-After: `wait`, the whole seconds until the bucket has a token.
+export class RequestLimited extends AppError {
+  constructor(readonly wait: number) {
+    super("Too many tries. Wait a moment, then try again.", 429);
+  }
+}
+
+// Takes a token for the member's API request when its action has a limit,
+// or returns the seconds to wait.
+export function requestWait(userId: string, action: string, method: string) {
+  const name = limited(action, method);
+  if (name) return take(userId, name);
+}
+
+// Takes a token for the member's page of a title never stored, before it
+// sends the title's TMDB requests, or throws RequestLimited.
+export function limitNewTitle(userId: string) {
+  const wait = take(userId, "new-title");
+  if (wait) throw new RequestLimited(wait);
 }
 
 // Refills every bucket, for tests that send one member's requests past a

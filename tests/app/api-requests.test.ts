@@ -157,8 +157,9 @@ test("API route returns 404 for unknown actions and for actions sent with the wr
     });
 });
 
-// Each limit, its burst, the seconds until an empty bucket's next token, and
-// a request that draws on it (docs/data-and-access.md#request-limits).
+// Each limit, its burst, the seconds until an empty bucket's next token, a
+// request that draws on it, and any other request `alongside` that shares
+// its bucket (docs/data-and-access.md#request-limits).
 const requestLimits = [
   {
     name: "writes",
@@ -175,7 +176,23 @@ const requestLimits = [
     action: "resolve-title",
     query: "?text=Harbor",
   },
+  {
+    name: "season and episode lists",
+    burst: 10,
+    refill: 2,
+    action: "seasons",
+    query: "?title=tv:1",
+    alongside: { action: "episodes", query: "?title=tv:1&season=1" },
+  },
 ];
+// Answers the season and episode lists' TMDB requests with empty lists.
+function stubCatalog(t: TestContext) {
+  process.env.TMDB_READ_TOKEN = "request-limits-token";
+  t.after(() => delete process.env.TMDB_READ_TOKEN);
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ seasons: [], episodes: [] }),
+  );
+}
 type Limited = { action: string; body?: string; query?: string };
 // The web sends its session cookie; the iPhone app, its bearer token.
 type Session = { cookie: string } | { bearer: string };
@@ -189,6 +206,7 @@ function limitedRequest({ action, body, query }: Limited, session: Session) {
 
 for (const limit of requestLimits)
   test(`API route answers a member's ${limit.name} past a burst of ${limit.burst} with 429 until a token returns`, async (t) => {
+    stubCatalog(t);
     const alice = await person("alice");
     const web = { cookie: await cookieFor(alice) };
     const app = { bearer: await bearerFor(alice) };
@@ -199,19 +217,28 @@ for (const limit of requestLimits)
     t.mock.method(Date, "now", () => start + elapsed);
     const status = async (session: Session, request: Limited = limit) =>
       (await limitedRequest(request, session)).status;
+    // Requests that share the bucket take turns spending it.
+    const turns: Limited[] = limit.alongside
+      ? [limit, limit.alongside]
+      : [limit];
 
     for (let sent = 1; sent <= limit.burst; sent++)
-      assert.equal(await status(web), 200, `request ${sent}`);
+      assert.equal(
+        await status(web, turns[sent % turns.length]),
+        200,
+        `request ${sent}`,
+      );
     // The bucket is the member's, whichever session or client sends.
-    for (const session of [web, app]) {
-      const refused = await limitedRequest(limit, session);
-      await assertRouteError(refused, {
-        status: 429,
-        message: "Too many tries. Wait a moment, then try again.",
-      });
-      assert.equal(refused.headers.get("Retry-After"), String(limit.refill));
-      assert.equal(refused.headers.get("Cache-Control"), "private, no-store");
-    }
+    for (const session of [web, app])
+      for (const request of turns) {
+        const refused = await limitedRequest(request, session);
+        await assertRouteError(refused, {
+          status: 429,
+          message: "Too many tries. Wait a moment, then try again.",
+        });
+        assert.equal(refused.headers.get("Retry-After"), String(limit.refill));
+        assert.equal(refused.headers.get("Cache-Control"), "private, no-store");
+      }
     assert.equal(await status(bob), 200);
     // Her other limits, and reads without one, still serve her.
     for (const other of requestLimits)
