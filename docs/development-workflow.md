@@ -307,6 +307,31 @@ other long journeys, which ran at other moments, took at most 1.5 times their
 idle times. One browser run beside the iOS checks, at 2.3 times, is the only
 count near twice. Measure again this way before raising `SLOTS`.
 
+**Staggered iOS starts — 2026-12-15:** `bin/check-ios` runs don't take turns
+starting their Simulator tests, since one start alone saturates the CPU
+([#843](https://github.com/jubishop/screenr/issues/843)). A new Simulator
+keeps setting itself up for 30 to 40 seconds after `simctl bootstatus`
+reports it booted, its system services and Lock Screen poster and widget
+extensions using 11 to 16 of the Mac's 18 cores, while the tests' cold Debug
+build compiles beside it. Under `~/bin/cpu-load`, with
+`bin/check-ios --workers 1` runs on the user's Mac, each starting from an empty
+`ios/build`, and no browser runs, the CPU stayed at or below 5% idle for these
+stretches as the checks started:
+
+| iOS checks | Saturated stretches | Load average peaks |
+| --- | --- | --- |
+| 1 | 40 s | 111 |
+| 3 at once | 132 s | 986 |
+| 3, one start at a time | 38, 41, and 79 s | 170, 194, and 331 |
+
+The staggered round held a Mac-wide lock from each check's Simulator boot
+until its UI tests started. It cut the load average peaks, but saturated the
+CPU for 158 seconds in all, longest for the last start, beside two
+Simulators running UI tests, and started the last check's UI tests 130
+seconds later than three starts at once.
+[#853](https://github.com/jubishop/screenr/issues/853) evaluates making each
+start cheaper instead.
+
 ### iOS checks before a push
 
 GitHub Actions runs no iOS checks
