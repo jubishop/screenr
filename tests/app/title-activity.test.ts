@@ -129,6 +129,35 @@ test("action writes share one conversation anchor that holds only its identity",
   );
 });
 
+// Withdrawing changes only an entry that exists, so an action never set
+// leaves no conversation to keep the title from catalog pruning.
+test("withdrawing an action that was never set writes nothing and returns no entry", async () => {
+  for (const field of ["recommended", "want_to_watch"])
+    assert.equal(
+      await updateTitleActivity("owner", "movie:78", field, false),
+      null,
+    );
+  for (const table of ["conversation", "feed_item"])
+    assert.deepEqual(
+      (await db.query(`SELECT 1 FROM ${table} WHERE owner_id='owner'`)).rows,
+      [],
+      table,
+    );
+  // A set action's entry stays for a later switch back, so withdrawing it,
+  // again too, returns that entry.
+  const entry = await updateTitleActivity(
+    "owner",
+    "movie:78",
+    "recommended",
+    true,
+  );
+  for (let time = 0; time < 2; time++)
+    assert.equal(
+      await updateTitleActivity("owner", "movie:78", "recommended", false),
+      entry,
+    );
+});
+
 test("concurrent and repeated action writes leave one active entry without duplicating or bumping it", async () => {
   const ids = await Promise.all(
     ["recommended", "want_to_watch", "recommended", "want_to_watch"].map(
@@ -175,7 +204,9 @@ test("database rejects conflicting active feed items on inserts and updates", as
     ),
     { code: "23505" },
   );
-  await updateTitleActivity("owner", "movie:78", "want_to_watch", false);
+  // Switching to Want to watch and back leaves an inactive Want to watch.
+  await updateTitleActivity("owner", "movie:78", "want_to_watch", true);
+  await updateTitleActivity("owner", "movie:78", "recommended", true);
   await assert.rejects(
     db.query(
       "UPDATE feed_item SET active=true WHERE owner_id='owner' AND item_type='want_to_watch'",

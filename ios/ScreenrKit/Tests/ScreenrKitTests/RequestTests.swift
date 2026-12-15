@@ -80,6 +80,10 @@ struct RequestTests {
       .activity(title: "movie:105", .wantToWatch, value: true, surface: .shortcut)
     ),
     Shape(
+      "actions/activity/withdraw-unset",
+      .activity(title: "movie:105", .recommended, value: false)
+    ),
+    Shape(
       "actions/comment/reply",
       .comment(
         conversation: "0601645c-005d-450f-8b22-ae05a508119d",
