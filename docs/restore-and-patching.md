@@ -324,7 +324,8 @@ These facts were verified on the host on 2026-10-12:
 - Ubuntu's unattended upgrades run daily and install packages from the
   `noble` and `noble-security` pockets and Ubuntu's ESM security pockets.
   They do not install `noble-updates` bug fixes or packages from other
-  repositories, and they never reboot.
+  repositories, and they never reboot; vps-infra's
+  [automatic reboots](#reboots) do.
 - After each upgrade, `needrestart` restarts services that still use replaced
   libraries. On 2026-10-10 it restarted `screenr-db` after a libxml2 security
   update. The web and worker units require the database unit, so every
@@ -465,21 +466,30 @@ curl --fail https://screenr.club/api/health
 
 ### Reboots
 
-Kernel, libc, and some other updates take effect only after a reboot.
-`/var/run/reboot-required` signals one, and `/var/run/reboot-required.pkgs`
-names the packages. Unattended upgrades never reboot, and a reboot stops
-every application on the shared host, so schedule it for the whole host.
-vps-infra's
-[`vps-mgmt` skill](https://github.com/jubishop/vps-infra/blob/main/.agents/skills/vps-mgmt/SKILL.md)
-covers reboots. Avoid rebooting during a
-deployment, backup, or restore check. Screenr needs no other preparation: its
-database, web, and worker units are enabled and start at boot in dependency
-order, and the timers catch up on a run that was missed while the host was
-down. After the reboot:
+Kernel, libc, and some other updates take effect only after a reboot, which
+`/run/reboot-required` signals. Since 2026-11-16, vps-infra's
+[automatic reboots](https://github.com/jubishop/vps-infra/blob/main/docs/reboots.md)
+reboot the shared host in a nightly window when that flag exists and nothing
+is busy, then check every application and alert the owner only when a check
+fails. Don't reboot the host by hand for updates; that page has the window,
+busy guards, post-boot checks, and status.
 
-```sh
-test -e /var/run/reboot-required || echo 'No reboot pending'
-systemctl is-active screenr-db screenr-web screenr-worker
-systemctl list-timers 'screenr-*' --no-pager
-curl --fail https://screenr.club/api/health
-```
+Screenr needs no other preparation: its database, web, and worker units are
+enabled and start at boot in dependency order, and its timers catch up on a
+run that was missed while the host was down.
+
+The automatic reboot relies on these Screenr facts, which vps-infra copies by
+hand into its `ops/auto-reboot.json` and `ops/caddy-update.json`:
+
+- Screenr needs no other preparation, as above.
+- A held `/opt/screenr/deploy.lock` skips the night, which keeps a reboot out
+  of deployments, release cleanup, restores, and PostgreSQL updates.
+- `screenr-backup.service` and `screenr-restore-check.service` match its
+  `*-backup.service` and `*-restore-check.service` busy guards, so a reboot
+  also stays out of their timer runs, which don't take the deploy lock.
+- After boot, `screenr-db`, `screenr-web`, and `screenr-worker` are active,
+  and `https://screenr.club/` and `https://screenr.jubishop.com/` answer
+  through Caddy.
+
+Changing any of these, or adding a step a reboot needs, takes a matching
+vps-infra change; otherwise the job silently stops covering Screenr.
