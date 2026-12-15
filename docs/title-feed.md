@@ -752,10 +752,12 @@ web and in the iPhone app
   entries it sends. It places a
   [combined card](#combined-title-actions) once, through its holder.
 - **iPhone builds before paging:** builds 1 and 2 read without a window
-  and expected the whole history. Since 2026-11-05 the server's
-  [minimum build](data-and-access.md#changes-that-app-builds-depend-on) is
-  3, the first that pages, so they get the required-update screen
+  and expected the whole history. On 2026-11-05 the server's minimum build
+  became 3, the first that pages, so they get the required-update screen
   ([issue #502](https://github.com/jubishop/screenr/issues/502)).
+  Production now requires a later build; the
+  [minimum build](data-and-access.md#changes-that-app-builds-depend-on)
+  gives the current one.
 - **Unchanged polls** answer 304 from a change mark without building the
   screen, as the
   [refresh behavior](data-and-access.md#write-lock-and-refresh-behavior)
@@ -819,8 +821,10 @@ in the iPhone app. The stored entries are unchanged, so nothing migrates.
   Recommend from those flags and their review from `combined` when another
   entry holds the card. iPhone builds from before this change find no review
   inside such a card, so their header offered **Rate or review** with an
-  empty form for it. Production therefore requires build 5, the first that
-  reads cards ([minimum build](data-and-access.md#changes-that-app-builds-depend-on)).
+  empty form for it. Production therefore began requiring build 5, the
+  first that reads cards, on 2026-11-09, and now requires a later one; the
+  [minimum build](data-and-access.md#changes-that-app-builds-depend-on)
+  gives the current one.
 - **Paging:** a paged read places a card once, through its holder, by its
   newest action or the holder's replies, so it counts as one entry.
 - **Links and writes:** `?item=` for any entry in a card opens the card on

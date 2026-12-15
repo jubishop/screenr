@@ -256,6 +256,16 @@ installed apps.
 - Versioned API paths, which keep parallel payload shapes and access logic.
 - No compatibility promise, relying on TestFlight auto-update.
 
+**Updated — 2026-11-09:** The owner can also raise the minimum build without
+a breaking change. They raised it to build 5 that day for data at risk on
+older builds
+([issue #554](https://github.com/jubishop/screenr/issues/554)), and to
+build 7 on 2026-12-08 to require the
+[terms agreement](data-and-access.md#terms-agreement)
+([issue #707](https://github.com/jubishop/screenr/issues/707)). The
+[minimum build](data-and-access.md#changes-that-app-builds-depend-on)
+records the current value and why.
+
 ### Same live-update polling as the web — 2026-10-13
 
 **Decision:** The app follows the web's

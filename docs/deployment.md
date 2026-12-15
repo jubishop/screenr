@@ -1719,8 +1719,9 @@ delivery and the one-second pause go on. That line is
 every minute reaches Sentry once an hour while the journal keeps every line.
 Before, such a step started a new run of failures every minute and stopped
 the steps after it. The email loop cleans up after it delivers, so during an
-outage its failed passes skip the cleanup; the push loop deletes expired jobs
-before it sends, so an outage also logs that step's failure.
+outage its failed passes skip the cleanup; the push and report alert loops
+delete expired jobs before they send, so an outage also logs each of those
+steps' failures.
 
 When PostgreSQL ends a pooled connection, the web and the worker log
 `database connection failed` instead of stopping, and the pool opens a new

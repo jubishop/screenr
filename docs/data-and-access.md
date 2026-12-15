@@ -1324,10 +1324,13 @@ then erases the person with `eraseAccounts`:
   name them as the author, with any pending Pushover alerts. Other members whose unread count drops get a
   [badge-only update](notifications.md#badge-only-updates).
 
-Rows that limit code requests hold only a hash of the address and expire
-within a day, so they stay and keep limiting requests. Afterward the address
-can join again only with a valid invitation, like anyone new. Deleted data
-stays in [encrypted backups](deployment.md#account-deletion-and-backups)
+Rows that limit code requests hold only a hash of the address and, for a
+code sent to an address that isn't a member's, a hash of the client IP that
+requested it ([code budgets](running-screenr.md#provider-configuration)).
+They expire within a day, so they stay and keep limiting requests.
+Afterward the address can join again only with a valid invitation, like
+anyone new. Deleted data stays in
+[encrypted backups](deployment.md#account-deletion-and-backups)
 until they expire. After the transaction commits, deletion prints one
 `screenr-web` journal line, `{"event":"account deleted","userId":"..."}`,
 with no other personal data. After a restore,

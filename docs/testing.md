@@ -880,9 +880,10 @@ a network failure, or missing Google settings, and it checks at most once an
 hour.
 `tests/app/email.test.ts` also runs `scripts/worker.ts` with fetch disabled. The
 worker refuses to start without the Resend settings, deletes expired jobs on its
-first pass, says once that push delivery is off without APNs settings, and
-exits cleanly on SIGTERM. With PostgreSQL unreachable, it keeps running, logs
-the email loop's failure and the push loop's cleanup failure once each, and
+first pass, says once each that push delivery is off without APNs settings and
+that Pushover alerts are off without Pushover settings, and exits cleanly on
+SIGTERM. With PostgreSQL unreachable, it keeps running, logs the email loop's
+failure and the push and report alert loops' cleanup failures once each, and
 stops during its backoff.
 [Database failures](https://github.com/jubishop/screenr/issues/358) have their
 own tests. `tests/app/database-connections.test.ts` ends an idle pooled
