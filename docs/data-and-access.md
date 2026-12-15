@@ -659,9 +659,10 @@ the iPhone app's `TermsAgreementTests` cover them.
 - **iPhone app:** the account check reads the code and shows the same
   agreement before setup or the tabs; agreeing checks the account again. Any
   later request the server refuses with the code, such as after the terms
-  change while the app is open, replaces the tabs with the agreement. The
-  share extension, notification actions, and shortcuts show the server's
-  refusal.
+  change while the app is open, replaces the tabs or setup with the
+  agreement, and like the web, loses a draft on setup, such as a typed
+  username. The share extension, notification actions, and shortcuts show
+  the server's refusal.
 - **Older iPhone builds:** production has required build 7 (`termsBuild` in
   `src/server/api-route.ts`), the first with the agreement screen, since
   2026-12-08 ([minimum build](#changes-that-app-builds-depend-on),

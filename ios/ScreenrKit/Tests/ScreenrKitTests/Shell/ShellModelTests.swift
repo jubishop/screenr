@@ -78,6 +78,22 @@ struct ShellModelTests {
     #expect(shell.account == .ready)
   }
 
+  // A refusal during setup, such as of the setup request or a photo after
+  // the terms changed, replaces setup with the agreement, and agreeing
+  // brings setup back.
+  @Test func showsTheAgreementWhenTheTermsChangeDuringSetup() async throws {
+    let (shell, _) = try shell(FixtureScenario(viewer: "pat", profile: .pending))
+    await shell.checkAccount()
+    #expect(shell.account == .needsSetup)
+
+    shell.termsRequired()
+    #expect(shell.account == .needsTerms)
+
+    _ = try await shell.api.send(.agreeTerms)
+    await shell.checkAccount()
+    #expect(shell.account == .needsSetup)
+  }
+
   @Test func offersToTryAgainWhenTheCheckFails() async throws {
     let api = ScriptedAPI([.failure(.offline), .screen(try screen("screen/feed/default"))])
     let shell = ShellModel(api: api, clock: TestClock())
