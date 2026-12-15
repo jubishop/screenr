@@ -157,9 +157,18 @@ The check fails fast and never hangs:
   limits, and warns past two-thirds of either; see
   [time limits](../docs/development-workflow.md#ios-checks-before-a-push).
   Simulator tools can hang under heavy load, so each tool call, such as
-  `xcrun simctl create` or `xcrun xcresulttool get`, stops after 5 minutes
-  and fails the check with its command. A push that `xcrun simctl push` has
-  not sent within 20 seconds fails the test that asked for it.
+  `xcrun simctl create` or `xcrun xcresulttool get`, stops after 5 minutes,
+  with every process it started, and fails the check with its command. A
+  push that `xcrun simctl push` has not sent within 20 seconds fails the test
+  that asked for it.
+- **First launch:** before it takes a slot, a check fails at once while
+  `xcodebuild -checkFirstLaunchStatus` reports Xcode's first-launch install
+  pending, and says to run `sudo xcodebuild -runFirstLaunch`. Xcode 27.3's
+  `simctl` is a Bash script that otherwise runs that install itself, which
+  waits for an administrator's password: on 2026-12-15, after an Xcode
+  update, a check's first `simctl` call hung for its 5 minutes, and the
+  install outlived the stopped `simctl`
+  ([#847](https://github.com/jubishop/screenr/issues/847)).
 - **Cleanup:** shutting down and deleting the check's Simulator have the same
   5-minute limit but never change the check's result. A Simulator the check
   could not delete is reported with its UDID and the command that deletes
@@ -173,15 +182,15 @@ The check fails fast and never hangs:
   in use may be another checkout's running check and is left alone, so a
   reused ID only delays a deletion. Simulators named otherwise are never
   touched.
-- **Stopping:** each step runs in its own process group, under a supervisor,
-  `bin/_ios_step.py`, in a session of its own. On a timeout, Control-C, or
-  `SIGTERM`, the supervisor stops that group and every other process the step
-  started: `SIGTERM` first, then `SIGKILL` for whatever is left after 5
-  seconds. It finds those processes before it signals any, since a tool can
-  start a child in a group of its own, as SwiftPM does
+- **Stopping:** each step and tool call runs in its own process group, under a
+  supervisor, `bin/_ios_step.py`, in a session of its own. On a timeout,
+  Control-C, or `SIGTERM`, the supervisor stops that group and every other
+  process the step or call started: `SIGTERM` first, then `SIGKILL` for
+  whatever is left after 5 seconds. It finds those processes before it signals
+  any, since a tool can start a child in a group of its own, as SwiftPM does
   `swiftpm-testing-helper`, and once the child's parent ends, nothing ties it
-  to the step. Such a helper once outlived its step and kept the check's
-  build slot ([#722](https://github.com/jubishop/screenr/issues/722)). The
+  to the step. Such a helper once outlived its step and kept the check's build
+  slot ([#722](https://github.com/jubishop/screenr/issues/722)). The
   supervisor also stops the step once the check is gone, however it ended.
   Before, a second signal during a stop, or the `SIGKILL` that
   `subprocess.run` sends a quarter second after Control-C reaches

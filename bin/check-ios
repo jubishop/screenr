@@ -29,6 +29,12 @@ directory, so checks in other worktrees don't wait for it. With --reuse, a
 check that waited looks again for a recorded pass, which the check it waited
 for may have made.
 
+Once it holds its checkout, and before it takes a slot or the second Mac's
+lane, a check fails at once while Xcode's first-launch install is pending, as
+xcodebuild -checkFirstLaunchStatus reports, saying to run
+sudo xcodebuild -runFirstLaunch: Simulator tools would otherwise wait for an
+administrator's password to run it.
+
 At most SLOTS Simulators run a check's tests at once on the Mac, one for each
 check slot. Once it holds its checkout, a check waits for a free slot, saying
 so, and holds it until it exits. Just before its Simulator tests, it takes the
@@ -75,8 +81,9 @@ group of its own, when the step outlasts its time limit, such as --test-timeout
 for the Simulator tests, when Simulator tests print nothing for QUIET_MINUTES,
 when the check is interrupted, and once the check ends, however it ends, even
 by SIGKILL. A passing check says how near its Simulator tests came to both
-limits. A tool call, such as xcrun simctl create, that has not finished within
-TOOL_TIMEOUT_SECONDS is stopped, and the check fails with its command.
+limits. A tool call, such as xcrun simctl create, runs under a supervisor too,
+and one that has not finished within TOOL_TIMEOUT_SECONDS is stopped with every
+process it started, and the check fails with its command.
 Shutting down and deleting the check's Simulator have the same limit but never
 change the check's result: a Simulator it could not delete is reported with
 its UDID. Before it creates its Simulator, a check deletes, the same way, those
@@ -296,14 +303,41 @@ class StepFailed(CheckFailure):
         self.minutes, self.quiet, self.warnings = minutes, quiet, warnings
 
 
-def call(command):
-    """Run a tool with its output captured, and stop it if it outlasts TOOL_TIMEOUT_SECONDS.
+def call(command, timeout=None):
+    """Run a tool with its output captured, and stop it with every process it started if it outlasts timeout
+    seconds, or TOOL_TIMEOUT_SECONDS.
 
-    xcrun replaces itself with the tool it runs, so the timeout's SIGKILL
-    stops the tool itself.
+    The tool runs as a step does, under a supervisor (bin/_ios_step.py), which also stops it however the check ends.
+    A tool can start others: Xcode 27.3's simctl is a Bash script that can run xcodebuild -runFirstLaunch, which
+    kept waiting for an administrator's password once the check had stopped simctl itself (#847).
     """
-    return subprocess.run(command, cwd=ROOT, env=ENVIRONMENT, capture_output=True, text=True,
-                          timeout=TOOL_TIMEOUT_SECONDS)
+    step = steps.Step(command, cwd=ROOT, env=ENVIRONMENT, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    with step.process as process:
+        try:
+            stdout, stderr = process.communicate(timeout=TOOL_TIMEOUT_SECONDS if timeout is None else timeout)
+        except BaseException:
+            step.stop()
+            raise
+        finally:
+            step.close()
+    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+
+
+def require_first_launch():
+    """Fail unless Xcode's first-launch install is done.
+
+    Otherwise Xcode 27.3's simctl, a Bash script, runs xcodebuild -runFirstLaunch itself, which waits for an
+    administrator's password, and the check's first Simulator tool call never finished (#847).
+    """
+    command = ["xcodebuild", "-checkFirstLaunchStatus"]
+    try:
+        status = call(command).returncode
+    except subprocess.TimeoutExpired:
+        raise CheckFailure(stopped(command)) from None
+    if status:
+        raise CheckFailure(f"Xcode's first-launch install is pending ({shlex.join(command)} exited with status "
+                           f"{status}), and Simulator tools would wait for an administrator's password to run it. "
+                           "Run: sudo xcodebuild -runFirstLaunch")
 
 
 def stopped(command):
@@ -559,8 +593,9 @@ class PushRelay:
 
     def __exit__(self, *exception):
         self.stopped.set()
-        # A push in flight ends within its timeout; the grace covers stopping it and saying why.
-        self.thread.join(PUSH_TIMEOUT_SECONDS + steps.STOP_GRACE_SECONDS)
+        # A push in flight ends within its timeout; the grace covers stopping it, SIGTERM and then SIGKILL, and
+        # saying why.
+        self.thread.join(PUSH_TIMEOUT_SECONDS + 2 * steps.STOP_GRACE_SECONDS)
 
     def relay(self):
         while not self.stopped.wait(PUSH_POLL_SECONDS):
@@ -572,10 +607,8 @@ class PushRelay:
         device = request.parent.name
         device_set = () if device == self.udid else TESTING
         try:
-            # xcrun replaces itself with simctl, so the timeout's SIGKILL stops simctl itself.
-            result = subprocess.run(["xcrun", "simctl", *device_set, "push", device, PUSH_TOPIC, str(request)],
-                                    cwd=ROOT, env=ENVIRONMENT, capture_output=True, text=True,
-                                    timeout=PUSH_TIMEOUT_SECONDS)
+            result = call(["xcrun", "simctl", *device_set, "push", device, PUSH_TOPIC, str(request)],
+                          PUSH_TIMEOUT_SECONDS)
             outcome = ".sent" if result.returncode == 0 else ".failed"
             output = result.stdout + result.stderr
         except subprocess.TimeoutExpired:
@@ -1018,6 +1051,7 @@ def main():
               f"in {found.get('checkout')}; skipping. Run bin/check-ios without --reuse to check again.",
               flush=True)
         return
+    require_first_launch()
     host = take_lane(args, key, xcode)
     if not host:
         check_here(args)

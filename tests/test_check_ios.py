@@ -61,13 +61,22 @@ def build_into(option):
 def hang(step):
     # Start as slowly as FAKE_DELAY_<step> seconds, as on a loaded Mac. Then
     # never return, as Simulator tools can under heavy load, and report the
-    # process ID.
+    # process ID and its parent's, the process that started the tool. With
+    # FAKE_CHILD_<step>, first start a child that shares the tool's output and
+    # never returns either, and report its ID too, as Xcode 27.3's simctl, a
+    # Bash script, runs xcodebuild -runFirstLaunch, which waited for an
+    # administrator's password (#847).
     import time
     time.sleep(float(os.environ.get('FAKE_DELAY_' + step, '0')))
     if os.environ.get('FAKE_HANG_' + step):
+        pids = [os.getpid(), os.getppid()]
+        if os.environ.get('FAKE_CHILD_' + step):
+            import subprocess
+            pids.append(subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(600)'],
+                                         stdin=subprocess.DEVNULL).pid)
         pid = Path(os.environ['FAKE_HANG_' + step])
         written = pid.with_name(pid.name + '.tmp')
-        written.write_text(str(os.getpid()))
+        written.write_text(' '.join(map(str, pids)))
         written.rename(pid)
         time.sleep(600)
 def hold(step):
@@ -141,6 +150,9 @@ XCODEBUILD = RECORD + """
 if sys.argv[1:] == ['-version']:
     print(os.environ.get('FAKE_XCODE_VERSION', 'Xcode 27.0\\nBuild version 27A266a'))
     sys.exit(0)
+if sys.argv[1:] == ['-checkFirstLaunchStatus']:
+    # Xcode's first-launch install is done unless FAKE_STATUS_FIRST_LAUNCH says it is pending.
+    sys.exit(int(os.environ.get('FAKE_STATUS_FIRST_LAUNCH', '0')))
 record('xcodebuild', *sys.argv[1:])
 if '-resolvePackageDependencies' in sys.argv:
     build_into('-clonedSourcePackagesDirPath')
@@ -211,9 +223,15 @@ if testing and os.environ.get('FAKE_NO_TESTING_SET'):
              f"Provided set path does not exist: {folder}")
 if command == ['simctl', 'list', '--json', 'devices']:
     hang('DEVICES')
-    # CHECK-PID stands for the running check's process ID, the fake's parent's.
-    print(os.environ.get('FAKE_CLONES' if testing else 'FAKE_DEVICES', json.dumps({'devices': {}}))
-          .replace('CHECK-PID', str(os.getppid())))
+    listing = os.environ.get('FAKE_CLONES' if testing else 'FAKE_DEVICES', json.dumps({'devices': {}}))
+    if 'CHECK-PID' in listing:
+        # CHECK-PID stands for the running check's process ID: the parent of
+        # the supervisor that runs each of its tool calls, this fake's parent.
+        import shutil, subprocess
+        check = subprocess.run([shutil.which('ps', path=os.defpath), '-o', 'ppid=', '-p', str(os.getppid())],
+                               capture_output=True, text=True, check=True).stdout.strip()
+        listing = listing.replace('CHECK-PID', check)
+    print(listing)
 elif command[:2] == ['simctl', 'list']:
     print(os.environ['FAKE_RUNTIMES'])
 elif command[:2] == ['simctl', 'create']:
@@ -285,7 +303,7 @@ def inherited():
     return any((path.stat().st_dev, path.stat().st_ino) == (held.st_dev, held.st_ino)
                for path in slots.glob('slot-*.lock'))
 if name == 'xcodebuild':
-    heavy = not {'-version', '-resolvePackageDependencies'}.intersection(arguments)
+    heavy = not {'-version', '-checkFirstLaunchStatus', '-resolvePackageDependencies'}.intersection(arguments)
 else:
     heavy = arguments[:1] in (['build'], ['test'])
 holders = '\\n  pid 1 since 2026-11-09 16:00:00 PST, unattended: xcodebuild test in /elsewhere'
@@ -343,13 +361,13 @@ if Path(sys.argv[0]).name == 'check-ios':
 # the clock of each of the check's time limits until the hung fake writes its
 # process IDs, which a hung step does only after it prints that it started. A
 # step's limit waits for the file to exist. A tool call's or push's limit, the
-# timeout of subprocess.run, waits for the file to name that call's own
-# process, while the call's output is still read. However slowly a loaded Mac
-# starts the fakes, the step's line reaches its log before the limit stops it,
-# the hung tool writes its process ID before the limit stops it, and a step or
-# call that ends first is never stopped. The hold ends after half of
-# HANG_SECONDS, so a fake that never starts is still stopped within the test's
-# own bound.
+# timeout of Popen.communicate, waits for the file to name that call's own
+# process, the supervisor that the hung tool reports as its parent, while the
+# call's output is still read. However slowly a loaded Mac starts the fakes,
+# the step's line reaches its log before the limit stops it, the hung tool
+# writes its process ID before the limit stops it, and a step or call that ends
+# first is never stopped. The hold ends after half of HANG_SECONDS, so a fake
+# that never starts is still stopped within the test's own bound.
 HOLD_CLOCK = f"HANG_SECONDS = {HANG_SECONDS}\n" + """import os, subprocess, sys, threading, time
 from pathlib import Path
 if Path(sys.argv[0]).name == 'check-ios':
@@ -724,7 +742,9 @@ class CheckIOSTests(CheckIOSFixture):
 
     def test_a_push_simctl_never_sends_fails_its_test_with_the_reason_and_the_check_still_ends(self):
         pid = self.events.parent / "push.pid"
-        result = self.check(FAKE_PUSH=json.dumps({"aps": {"badge": 3}}), FAKE_HANG_PUSH=str(pid),
+        # simctl's own child is stopped with it.
+        self.addCleanup(self.reap_pids, pid)
+        result = self.check(FAKE_PUSH=json.dumps({"aps": {"badge": 3}}), FAKE_HANG_PUSH=str(pid), FAKE_CHILD_PUSH="1",
                             FAKE_DELAY_PUSH=SLOW_START, SCREENR_CHECK_IOS_PUSH_TIMEOUT="0.5",
                             **self.pausing_the_relay() | self.holding_the_clock(pid))
         self.assertNotEqual(result.returncode, 0)
@@ -735,6 +755,7 @@ class CheckIOSTests(CheckIOSFixture):
         self.assertEqual(self.deliveries(), [[".failed", False, reason]])
         self.assertIn("xcrun simctl push failed: " + reason.strip(), result.stderr)
         self.assertIn("Simulator tests failed with status 65", result.stderr)
+        self.assertEqual(len(pid.read_text().split()), 3)
         self.assert_stopped(pid)
         self.assertEqual(self.steps()[-2:], ["simctl shutdown", "simctl delete"])
 
@@ -1235,6 +1256,38 @@ class CheckIOSTests(CheckIOSFixture):
                 self.assertNotIn("iOS checks passed", result.stdout)
                 self.assertEqual([name for name in self.steps() if name in cleanup], cleanup)
 
+    def test_a_hung_tool_call_is_stopped_with_every_process_it_started(self):
+        # Xcode 27.3's simctl, a Bash script, ran xcodebuild -runFirstLaunch, which kept waiting for an
+        # administrator's password after the check stopped simctl itself (#847).
+        pid = self.events.parent / "devices.pid"
+        self.addCleanup(self.reap_pids, pid)
+        result = self.check(SCREENR_CHECK_IOS_TOOL_TIMEOUT="0.5", FAKE_HANG_DEVICES=str(pid), FAKE_CHILD_DEVICES="1",
+                            FAKE_DELAY_DEVICES=SLOW_START, **self.holding_the_clock(pid))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("xcrun simctl list --json devices did not finish within 0.5 seconds, so bin/check-ios stopped "
+                      "it.", result.stderr)
+        self.assertEqual(len(pid.read_text().split()), 3)
+        self.assert_stopped(pid)
+
+    def test_a_tool_that_cannot_start_fails_the_check_saying_why(self):
+        (self.tools / "xcrun").unlink()
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        # Its first xcrun call reads the Release build's result bundle.
+        self.assertRegex(result.stderr, r"xcrun xcresulttool get build-results --path .+ could not start: "
+                                        r"\[Errno 2\] No such file or directory: 'xcrun'")
+
+    def test_a_pending_xcode_first_launch_fails_the_check_at_once_before_it_takes_a_slot(self):
+        # Otherwise Xcode 27.3's simctl runs xcodebuild -runFirstLaunch, which waits for an administrator's
+        # password, and the check's first Simulator tool call never finishes (#847).
+        result = self.check(FAKE_STATUS_FIRST_LAUNCH="1")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("Xcode's first-launch install is pending (xcodebuild -checkFirstLaunchStatus exited with "
+                      "status 1)", result.stderr)
+        self.assertIn("Run: sudo xcodebuild -runFirstLaunch\n", result.stderr)
+        self.assertNotIn("iOS check slot", result.stdout)
+        self.assertEqual(self.recorded(), [])
+
     def test_a_simulator_it_cannot_shut_down_or_delete_is_reported_and_leaves_the_result_alone(self):
         pid = self.events.parent / "cleanup.pid"
         stopped = "did not finish within 0.5 seconds, so bin/check-ios stopped it."
@@ -1637,9 +1690,9 @@ class CheckIOSTests(CheckIOSFixture):
         self.events.unlink()
         # Markdown directly in ios/ is not an iOS file, committed or not.
         (self.repo / "ios/Notes.md").write_text("Draft notes.\n")
-        # A reused pass needs no slot.
+        # A reused pass needs no slot, nor Xcode's first-launch install.
         with self.holding_slots(1, 2, 3):
-            result = self.check("--reuse")
+            result = self.check("--reuse", FAKE_STATUS_FIRST_LAUNCH="1")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("iOS checks already passed for these iOS files with Xcode 27.0", result.stdout)
         self.assertEqual(self.recorded(), [])
