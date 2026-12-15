@@ -25,7 +25,11 @@ function deferred() {
 
 // Activate a control from the keyboard while its write is held. It keeps
 // focus, reports itself unavailable, and ignores repeated Enter and Space
-// presses. The write then completes, or fails with `fail`. The returned
+// presses. The write then completes, or fails with `fail`, and this returns
+// once its whole response arrives. A control that saves optimistically, such
+// as the activity email checkbox, shows its result at once, so the caller's
+// checks would otherwise pass, and the scenario could end, before the server
+// answers (issue #859). The returned
 // `pressed` locator follows the same element through label changes. A menu
 // button opens with `key`, and `choose` picks the menu item that writes.
 // Chromium leaves focus on a control that becomes disabled, but other
@@ -53,6 +57,7 @@ async function pressWhilePending(
     await gate.promise;
     if (fail) await route.fulfill({ status: 503, json: { error: fail } });
     else await route.continue();
+    await (await route.request().response())?.finished();
     handled.resolve();
   });
   await control.evaluate((element) => {
