@@ -148,11 +148,12 @@ test("an unparseable screen path is not found and logs nothing", async () => {
 });
 
 // Sends a POST over a real connection to a server that hands it to `route`
-// as Next's production server does, whose request signal aborts when the
+// as Next's production server does, with a signal that aborts when the
 // connection closes before the answer. The client sends its headers and the
 // start of its body, then closes the connection while the route waits for
 // the rest, so Node fails the body's read with ECONNRESET, as for a page
-// closed during a write. Returns the route's answer.
+// closed during a write. Returns the route's answer, a 500 that reaches no
+// one, which shows the request got past the route's other checks.
 async function closeMidBody(
   route: (request: Request) => Promise<Response>,
   url: string,
@@ -190,12 +191,13 @@ async function closeMidBody(
 test("a write whose client closes the connection before its body is read logs no failure", async () => {
   const cookie = await cookieFor(await person("member"));
   const printed = captureFailures();
-  await closeMidBody(
+  const response = await closeMidBody(
     (request) =>
       POST(request, { params: Promise.resolve({ action: "activity-email" }) }),
     "http://localhost:3000/api/screenr/activity-email",
     { Cookie: cookie, Origin: "http://localhost:3000" },
   );
+  assert.equal(response.status, 500);
   assert.deepEqual(printed, []);
 });
 
@@ -287,11 +289,12 @@ async function emailSignIn(email: string, cookie?: string) {
 test("a sign-in whose client closes the connection before Better Auth reads its body logs no failure", async () => {
   const auth = createAuth({ rateLimit: false });
   const printed = captureOutput();
-  await closeMidBody(
+  const response = await closeMidBody(
     (request) => auth.handler(request),
     "http://localhost:3000/api/auth/sign-in/email-otp",
     { Origin: "http://localhost:3000" },
   );
+  assert.equal(response.status, 500);
   assert.deepEqual(printed, []);
 });
 
