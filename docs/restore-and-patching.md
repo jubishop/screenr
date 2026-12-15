@@ -482,8 +482,9 @@ The automatic reboot relies on these Screenr facts, which vps-infra copies by
 hand into its `ops/auto-reboot.json` and `ops/caddy-update.json`:
 
 - Screenr needs no other preparation, as above.
-- A held `/opt/screenr/deploy.lock` skips the night, which keeps a reboot out
-  of deployments, release cleanup, restores, and PostgreSQL updates.
+- A `flock` held on `/opt/screenr/deploy.lock` defers the reboot to a later
+  run, which keeps it out of deployments, release cleanup, restores, and
+  PostgreSQL updates.
 - `screenr-backup.service` and `screenr-restore-check.service` match its
   `*-backup.service` and `*-restore-check.service` busy guards, so a reboot
   also stays out of their timer runs, which don't take the deploy lock.
