@@ -303,6 +303,24 @@ class CheckApplicationTests(unittest.TestCase):
         self.assertIn("The Python tests could not be loaded.", result.stderr)
         self.assertEqual(self.recorded(), [["shellcheck", "--shell=sh", "deploy.sh"]])
 
+    def python_tests(self, *names):
+        return subprocess.run([sys.executable, "-B", str(self.repo / "bin/_python_tests.py"), *names], cwd=self.repo,
+                              env=self.env, text=True, capture_output=True, timeout=HANG_SECONDS)
+
+    def test_the_python_tests_can_run_only_the_named_tests(self):
+        # CI's static job runs the ops tests again on the production host's Python (#601).
+        result = self.python_tests("test_second")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Ran 1 tests", result.stdout)
+        self.assertEqual(self.recorded(), [["second"]])
+
+    def test_named_python_tests_that_cannot_load_stop_before_any_runs(self):
+        result = self.python_tests("test_second", "test_missing")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("No module named 'test_missing'", result.stderr)
+        self.assertIn("The Python tests could not be loaded.", result.stderr)
+        self.assertEqual(self.recorded(), [])
+
     def test_failures_propagate_and_stop_later_commands(self):
         result = self.check(FAIL_PYTHON="1")
         self.assertNotEqual(result.returncode, 0)
