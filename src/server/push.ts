@@ -152,8 +152,9 @@ export async function savePushSettings(
 // unread notifications through notification_unread and checks each one's
 // visibility on its own, as notifications.ts's `visible` does, so it also
 // walks hidden unread ones, which Mark all as read skips. The cleanup's
-// pruneNotifications deletes those more than a year old, so a count reads
-// at most a year of them (docs/notifications.md#bounded-reads).
+// pruneNotifications deletes those more than a year old, unless a
+// suspension hides them, so a count reads at most a year of the rest
+// (docs/notifications.md#bounded-reads).
 export const unreadCount = (recipient: string, filter = "") =>
   `(SELECT count(*)::int FROM (
     SELECT 1 FROM notification n CROSS JOIN LATERAL (

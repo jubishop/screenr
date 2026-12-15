@@ -167,7 +167,9 @@ the user chose to delete hidden unread ones more than a year old, in
 [issue #839](https://github.com/jubishop/screenr/issues/839), so that cost
 stops growing with history. This supersedes keeping every unread
 notification until read: a notice more than a year old that access hides no
-longer returns when access does.
+longer returns when access does. One to or from a suspended member stays
+while the suspension lasts, since lifting a suspension restores everything
+it hid ([member suspension](data-and-access.md#member-suspension)).
 
 **Rejected:** deleting every notification after a year, read or unread, and
 keeping all notifications indefinitely. For hidden unread notifications:
@@ -420,7 +422,7 @@ screens, and badge pushes share, reads only unread notifications through
 visible unread ones stay until read. It also walks the hidden unread ones,
 which stay unread; the [retention](#notification-retention--2026-11-01)
 cleanup deletes those more than a year old, so a count reads at most 100
-visible notifications and a year of hidden ones
+visible notifications, a year of hidden ones, and any a suspension hides
 ([issue #839](https://github.com/jubishop/screenr/issues/839)). In a
 synthetic one-year circle with 985 notifications, a page read 945 shared
 buffers instead of 8,455 and took about 3 ms instead of 34 ms; a reader with
