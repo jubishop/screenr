@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { DatabaseError } from "pg";
 
@@ -163,6 +164,20 @@ function open(kind: string) {
   }, foldWindow).unref();
 }
 
+// The Git revision of the release this process runs, which its reports name
+// as their release. Packaging writes it to REVISION at the release's root,
+// the working directory of its processes. A checkout has no REVISION, as in
+// tests and development, so its reports name no release.
+const release = revision();
+
+function revision() {
+  try {
+    return readFileSync("REVISION", "utf8").trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 // The Sentry endpoint that SENTRY_DSN names, if it is set.
 function sentry() {
   const dsn = process.env.SENTRY_DSN;
@@ -174,8 +189,9 @@ function sentry() {
 
 // Sends the logged record to Sentry as an envelope over HTTPS, without an SDK.
 // The event holds nothing else: the record's fields as the failure context,
-// the error class as the exception type, and its stack frames. The log event
-// stands in for the exception value, which would otherwise be the message.
+// the error class as the exception type, its stack frames, the environment,
+// and the release. The log event stands in for the exception value, which
+// would otherwise be the message.
 // The caller never waits for the send, and a failed send only prints a line.
 function report(
   target: { url: string; key: string },
@@ -239,6 +255,7 @@ function sentryEvent(id: string, record: Record<string, unknown>) {
     platform: "node",
     level: "error",
     environment: process.env.NODE_ENV ?? "development",
+    release,
     exception: {
       values: [
         {

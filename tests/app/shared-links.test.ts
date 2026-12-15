@@ -17,6 +17,7 @@ import {
 
 const { agreeToTerms } = await import("../../src/server/terms");
 const { GET } = await import("../../src/app/api/screenr/[action]/route");
+const { refillRequestLimits } = await import("../../src/server/request-limits");
 const { resolveSharedTitle, sharedSearchText } =
   await import("../../src/server/shared-links");
 
@@ -139,6 +140,22 @@ after(async () => {
 const resolved = async (url: string, text = "") =>
   (await resolveSharedTitle(url, text)).title?.id ?? null;
 
+// The fields of the failure lines a test captured, without the stack frames
+// and the error's cause, which name Node's own code.
+const failureLines = (printed: string[]) =>
+  printed.map((line) => {
+    const { stack, cause, ...fields } = JSON.parse(line);
+    return fields;
+  });
+// A JustWatch or Netflix page that gives no title logs only its site and
+// why, never the shared link or text.
+const pageFailed = (site: string, reason: string, fields?: object) => ({
+  event: "shared page failed",
+  site,
+  reason,
+  ...fields,
+});
+
 test("TMDB links name their movie or show, in any of TMDB's page paths", async () => {
   for (const [url, id] of [
     ["https://www.themoviedb.org/movie/42-shared-movie", "movie:42"],
@@ -239,9 +256,13 @@ test("JustWatch links resolve through the IMDb ID on the title's page", async ()
   ]);
 });
 
-test("a JustWatch page without one IMDb ID leaves a search of the link's name", async () => {
+test("a JustWatch page without one IMDb ID, or that fails, leaves a search of the link's name and logs why", async (t) => {
+  const printed = captureFailures(t);
   pages["/us/movie/dune-2021"] = justWatchPage("tt0000042", "tt0000043");
-  pages["/us/tv-show/the-long-winter"] = { status: 503, body: "" };
+  pages["/us/movie/renamed-state"] = justWatchPage();
+  pages["/us/movie/blank"] = { status: 200, body: "" };
+  // JustWatch answers a bot challenge with 403.
+  pages["/us/tv-show/the-long-winter"] = { status: 403, body: "" };
   pages["/us/movie/elsewhere"] = {
     status: 302,
     body: "",
@@ -250,9 +271,20 @@ test("a JustWatch page without one IMDb ID leaves a search of the link's name", 
   assert.deepEqual(
     await resolveSharedTitle(
       "https://www.justwatch.com/us/movie/dune-2021",
-      "",
+      "Private shared text",
     ),
     { title: null, query: "dune" },
+  );
+  assert.deepEqual(
+    await resolveSharedTitle(
+      "https://www.justwatch.com/us/movie/renamed-state",
+      "",
+    ),
+    { title: null, query: "renamed state" },
+  );
+  assert.deepEqual(
+    await resolveSharedTitle("https://www.justwatch.com/us/movie/blank", ""),
+    { title: null, query: "blank" },
   );
   assert.deepEqual(
     await resolveSharedTitle(
@@ -277,10 +309,46 @@ test("a JustWatch page without one IMDb ID leaves a search of the link's name", 
     ),
     { title: null, query: "unreachable" },
   );
+  // A page that takes over five seconds times out.
+  t.mock.method(AbortSignal, "timeout", () =>
+    AbortSignal.abort(
+      new DOMException(
+        "The operation was aborted due to timeout",
+        "TimeoutError",
+      ),
+    ),
+  );
+  assert.deepEqual(
+    await resolveSharedTitle("https://www.justwatch.com/us/movie/stalled", ""),
+    { title: null, query: "stalled" },
+  );
   assert.equal(catalogRequests.length, 0);
+  assert.deepEqual(failureLines(printed), [
+    pageFailed("justwatch", "several IMDb IDs"),
+    pageFailed("justwatch", "no IMDb ID"),
+    pageFailed("justwatch", "no IMDb ID"),
+    pageFailed("justwatch", "status", { status: 403 }),
+    pageFailed("justwatch", "redirect off site"),
+    pageFailed("justwatch", "error", { error: "TypeError" }),
+    pageFailed("justwatch", "error", {
+      error: "DOMException",
+      name: "TimeoutError",
+    }),
+  ]);
+  assertNotLogged(printed, [
+    "dune",
+    "renamed",
+    "blank",
+    "long-winter",
+    "elsewhere",
+    "unreachable",
+    "stalled",
+    "Private shared text",
+  ]);
 });
 
-test("a JustWatch page follows at most three redirects", async () => {
+test("a JustWatch page follows at most three redirects", async (t) => {
+  const printed = captureFailures(t);
   // Three redirects within the site reach the title page.
   pages["/us/movie/moved"] = {
     status: 301,
@@ -314,9 +382,13 @@ test("a JustWatch page follows at most three redirects", async () => {
     { title: null, query: "loop" },
   );
   assert.deepEqual(pageRequests, Array(4).fill("/us/movie/loop"));
+  assert.deepEqual(failureLines(printed), [
+    pageFailed("justwatch", "too many redirects"),
+  ]);
 });
 
-test("a JustWatch page over 5 MB leaves a search of the link's name", async () => {
+test("a JustWatch page over 5 MB leaves a search of the link's name", async (t) => {
+  const printed = captureFailures(t);
   // Both pages name an IMDb ID, so only the size limit separates them.
   const page = justWatchPage("tt0000042").body;
   pages["/us/movie/largest"] = { status: 200, body: page.padEnd(5_000_000) };
@@ -334,9 +406,13 @@ test("a JustWatch page over 5 MB leaves a search of the link's name", async () =
     { title: null, query: "too large" },
   );
   assert.equal(catalogRequests.length, 0);
+  assert.deepEqual(failureLines(printed), [
+    pageFailed("justwatch", "too large"),
+  ]);
 });
 
-test("Netflix links search for the name on the title's page", async () => {
+test("Netflix links search for the name on the title's page", async (t) => {
+  const printed = captureFailures(t);
   // The page's <title> is only "Netflix"; its heading names the title.
   pages["/title/80057281"] = {
     status: 200,
@@ -352,6 +428,8 @@ test("Netflix links search for the name on the title's page", async () => {
     body: '<h1 class="title">Tom &amp; Jerry&#39;s &#x201C;Dark&#x201D;</h1>',
   };
   pages["/title/80000001"] = { status: 200, body: "<h1>Netflix</h1>" };
+  pages["/title/80000003"] = { status: 200, body: "<p>Dark</p>" };
+  pages["/title/80000004"] = { status: 200, body: "<h1> </h1><p>Dark</p>" };
   for (const [url, text, query] of [
     [
       "https://www.netflix.com/title/80057281?s=i&trkid=1",
@@ -364,6 +442,8 @@ test("Netflix links search for the name on the title's page", async () => {
     ["https://www.netflix.com/title/80000001", "Watch Dark | Netflix", "Dark"],
     ["https://www.netflix.com/title/80000002", "Dark | Netflix", "Dark"],
     ["https://www.netflix.com/title/80000002", "", ""],
+    ["https://www.netflix.com/title/80000003", "", ""],
+    ["https://www.netflix.com/title/80000004", "", ""],
   ])
     assert.deepEqual(
       await resolveSharedTitle(url, text),
@@ -378,8 +458,19 @@ test("Netflix links search for the name on the title's page", async () => {
     "/title/80000001",
     "/title/80000002",
     "/title/80000002",
+    "/title/80000003",
+    "/title/80000004",
   ]);
   assert.equal(catalogRequests.length, 0);
+  // A page without a heading that names a title, or that fails, logs why.
+  assert.deepEqual(failureLines(printed), [
+    pageFailed("netflix", "no heading"),
+    pageFailed("netflix", "status", { status: 404 }),
+    pageFailed("netflix", "status", { status: 404 }),
+    pageFailed("netflix", "no heading"),
+    pageFailed("netflix", "no heading"),
+  ]);
+  assertNotLogged(printed, ["8000000", "Dark"]);
 });
 
 test("other links leave a search of the shared text", async () => {
@@ -443,7 +534,8 @@ test("the search text drops site names, years, and links from page titles", () =
 });
 
 test("resolve-title answers the share extension with a title or a search", async (t) => {
-  // The unavailable catalog logs a failure line, which this test reads.
+  // The missing Netflix page and the unavailable catalog log failure lines,
+  // which this test reads.
   const printed = captureFailures(t);
   await db.query(`INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt")
     VALUES('viewer','Viewer','viewer@example.test',true,now(),now())`);
@@ -453,6 +545,8 @@ test("resolve-title answers the share extension with a title or a search", async
   await agreeToTerms("viewer");
   const token = await bearerFor("viewer");
   const resolve = async (query: Record<string, string>) => {
+    // Each case is a share of its own, never part of a burst.
+    refillRequestLimits();
     const response = await GET(
       new Request(
         `http://localhost:3000/api/screenr/resolve-title?${new URLSearchParams(query)}`,
@@ -501,5 +595,8 @@ test("resolve-title answers the share extension with a title or a search", async
       },
     },
   );
-  assert.deepEqual(failureEvents(printed), ["catalog request failed"]);
+  assert.deepEqual(failureEvents(printed), [
+    "shared page failed",
+    "catalog request failed",
+  ]);
 });

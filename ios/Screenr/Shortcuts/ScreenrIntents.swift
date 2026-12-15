@@ -3,12 +3,14 @@ import ScreenrKit
 
 // Saves a movie or show to Want to watch, unless the member recommends it or
 // has another status for it, which only its page changes. Siri asks which
-// title and finds it with Screenr's search.
+// title and finds it with Screenr's search. A save changes what friends see,
+// so a locked iPhone asks for the passcode or Face ID first.
 struct AddToWantToWatchIntent: AppIntent {
   static let title: LocalizedStringResource = "Add to Want to watch"
   static let description = IntentDescription(
     "Saves a movie or show to your Want to watch in Screenr."
   )
+  static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
   @Parameter(title: "Movie or show", requestValueDialog: "Which movie or show?")
   var item: TitleEntity
@@ -26,12 +28,14 @@ struct AddToWantToWatchIntent: AppIntent {
 }
 
 // Names the first movies and shows in Friends recommend, and returns them for
-// a shortcut's next action.
+// a shortcut's next action. It reveals what the member's friends recommend,
+// so a locked iPhone asks for the passcode or Face ID first.
 struct FriendsRecommendIntent: AppIntent {
   static let title: LocalizedStringResource = "What do my friends recommend?"
   static let description = IntentDescription(
     "Names the first movies and shows in Screenr’s Friends recommend."
   )
+  static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
   @Dependency private var actions: ShortcutActions
 

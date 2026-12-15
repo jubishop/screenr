@@ -145,7 +145,9 @@ The check fails fast and never hangs:
 
 - **Diagnostics:** the test run passes `-collect-test-diagnostics never`.
   Collecting a sysdiagnose after a failed UI test took about 10 minutes and
-  sometimes never finished.
+  sometimes never finished. A failed test run prints what each app that
+  crashed in it last wrote, such as a Swift fatal error's message; see
+  [app crashes](../docs/development-workflow.md#ios-checks-before-a-push).
 - **Timeouts:** the Simulator tests stop and fail once they print nothing
   for 10 minutes, as a stuck run does, or after 120 minutes in all, or
   `--test-timeout <minutes>`. The ScreenrKit tests and the Release build
@@ -569,9 +571,11 @@ try await api.send(.comment(conversation: item.id, body: text, spoiler: false))
   the Keychain, and `.signOut` removes it, as does a successful
   `.deleteAccount`. `SessionStore.ending` then says how the session ended,
   `.signedOut`, `.expired` when a 401 ended it, or `.accountDeleted`, until
-  the next sign-in, and `onEnd(_:)` handlers receive it. A sign-in made
+  the next sign-in, and `onEnd(_:)` handlers receive it. Each stored token
+  runs the `onSignIn(_:)` handlers. A sign-in made
   `.confirming(userId:)` keeps its new token only when the response names
-  that user; see [account deletion](#account-deletion). A 401 to a request
+  that user, and signs out the session it replaced; see
+  [account deletion](#account-deletion). A 401 to a request
   that carried a token removes that token, unless a newer one replaced it.
   Linking a sign-in method and confirming the member are the exceptions:
   their requests' `unauthorized` is `.rejectsCredential`, so a 401 for the
@@ -1099,6 +1103,10 @@ before launch finishes, and puts it in the environment.
   `received(token:)`, which registers it with `push-device` once per session:
   the token in lowercase hex, and the environment, topic, and build of the
   `PushTarget` that `AppConfiguration.pushTarget(infoDictionary:)` reads. A failed registration tries again on the next return.
+  A sign-in that replaces the session while the tabs show, as confirming
+  it's the member before [account deletion](#account-deletion) does,
+  registers the device for the new session at once, through
+  `SessionStore.onSignIn`.
   While notifications are off in iOS Settings, the app still asks APNs for
   the token, which APNs issues regardless of the permission, and removes the
   device with `push-device` once per launch, since an earlier launch in the
@@ -1542,7 +1550,9 @@ three steps, which `AccountDeletionModel` (ScreenrKit `Settings/`) tracks:
    an email code to the account's address, which cannot change, and Apple
    or Google when they are connected. It sends no invitation, and each
    sign-in is `.confirming(userId:)`: the client keeps the new token only
-   when Better Auth's response names the signed-in member. A sign-in that
+   when Better Auth's response names the signed-in member, then signs out
+   the session it replaced, whose push device the new session registers
+   again, as [push registration](#push-notifications) says. A sign-in that
    reaches another account, which Sign in with Apple or Google can, fails
    with `APIError.Kind.otherAccount`, keeps the member's session, and signs
    the other account's new session out. A rejected Apple or Google
@@ -1555,9 +1565,8 @@ three steps, which `AccountDeletionModel` (ScreenrKit `Settings/`) tracks:
    the `SessionStore.onEnd` handlers empty the image cache, forget any kept
    invitation, clear the error-reporting user, and reset the shell. Sign-in
    then says "Your Screenr account was deleted." The server erases the
-   account's push devices with its sessions. The app does not register for
-   push yet; when it does, its registration forgets its own state in an
-   `onEnd` handler.
+   account's push devices with its sessions, and `PushNotifications` forgets
+   its registration in an `onEnd` handler.
 
 A 403, a sign-in more than ten minutes old, returns to step 1 with the
 server's message. Any other failure, such as the 503 when Sign in with Apple
@@ -1773,8 +1782,10 @@ failed screen read and the search keeps working:
   late response never replaces newer results. A search gives up after ten
   seconds, as on the web. The Search key with one character asks for two;
   typing one character shows the lists again without a request.
-- **Lists:** `FindList.suggestions` or `.friendsRecommend`. A `/search` link
-  sets the search and list once, through `apply(_:)` and `router.findSearch`.
+- **Lists:** `FindList.suggestions` or `.friendsRecommend`. Each open of a
+  `/search` link, or Open Friends recommend, sets the search and list once,
+  through `apply(_:)` and `router.findSearch`, whose request ID tells a new
+  open of the same link from the screen showing again.
 - **Filters:** My services keeps titles on the viewer's saved services, or
   free while their Count free services setting is on, across results and
   both lists, and counts the titles with unknown viewing options it leaves
@@ -2190,6 +2201,16 @@ Intents are in `Screenr/Shortcuts/`.
   Spotlight, with `AppDependencyManager`, and the intents and the query read
   it with `@Dependency`. Without a session, each action says "Sign in to
   Screenr to use this shortcut."
+- **Locked iPhone:** Add to Want to watch changes what friends see and What
+  do my friends recommend? reveals what they recommend, so each sets
+  `authenticationPolicy` to `.requiresAuthentication`, and a locked iPhone
+  asks for the passcode or Face ID before running it. An unlocked Apple
+  Watch that starts one counts, as
+  [Apple documents](https://developer.apple.com/documentation/appintents/intentauthenticationpolicy/requiresauthentication).
+  Open Friends recommend opens the app, which already needs an unlock.
+  `IntentAuthenticationTests`, a [hosted test](#hosted-tests), checks both
+  policies; whether Siri then asks for an unlock rests on Apple's
+  documentation, since the Simulator can't show it.
 - **Add to Want to watch:** asks "Which movie or show?", suggests the titles
   in Friends recommend that the member neither recommends nor has a status
   for, and finds others by name through `search`. It reads the title's page
@@ -2296,6 +2317,9 @@ and its embedded extensions, for what package tests cannot reach:
   required-reason API declarations; `tests/test_ios_privacy_manifest.py`
   scans each target's and `ScreenrKit`'s Swift sources against Apple's
   required-reason API categories.
+- `IntentAuthenticationTests` imports the app with `@testable` and checks
+  that the App Intents that change or reveal member data require an unlock;
+  see [Siri, Shortcuts, and Spotlight](#siri-shortcuts-and-spotlight).
 
 ### Shared cases
 
@@ -2468,7 +2492,9 @@ Report errors and log only through `Telemetry` and `Log`; do not call
 
 The Screenr target's last build phase runs only when archiving. It calls
 `bin/upload-ios-symbols`, which uploads a Release device archive's dSYMs to
-`screenr-ios` with `sentry-cli`. sentry-cli reads its auth token from
+`screenr-ios` with `sentry-cli` and waits for Sentry to process them, so
+that `bin/testflight` can then confirm that Sentry lists each binary's DWARF
+before it uploads the build. sentry-cli reads its auth token from
 `SENTRY_AUTH_TOKEN` or `~/.sentryclirc`. Without sentry-cli or a token, the
 script prints a warning and skips the upload, except in `bin/testflight`'s
 archives, which set `SCREENR_REQUIRE_SENTRY_SYMBOLS=YES` so that the archive

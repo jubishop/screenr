@@ -53,20 +53,22 @@ Its result becomes the JSON response; an action without one responds
 2. A POST must come from the app's origin (403), unless it carries a
    [bearer token](#native-client-sessions).
 3. The request needs a session (401).
-4. Every action except the [terms agreement](#terms-agreement) itself,
+4. Each POST, `search`, `resolve-title`, `seasons`, and `episodes` request
+   draws on the person's [request limits](#request-limits) (429).
+5. Every action except the [terms agreement](#terms-agreement) itself,
    setup details, and account deletion needs an agreement to the current
    terms (403 with code `TERMS_NOT_AGREED`), except from an iPhone build
    older than the agreement screen when `SCREENR_IOS_MINIMUM_BUILD` allows
    it.
-5. Every action except profile setup and its
+6. Every action except profile setup and its
    [details](#invitation-tokens), photo changes, the terms agreement, and
    [account deletion](#account-deletion) needs a completed profile (403).
-6. An unknown action, or a known one with another method, returns 404.
-7. Usage telemetry records the day, with the client that sent the request,
+7. An unknown action, or a known one with another method, returns 404.
+8. Usage telemetry records the day, with the client that sent the request,
    for member POST actions, photo changes by members, title searches, and
    `screen` reads flagged as the app's visits
    ([active days](usage-telemetry.md#active-days)).
-8. A POST body must be a JSON object of at most 16,000 bytes (400 or 413).
+9. A POST body must be a JSON object of at most 16,000 bytes (400 or 413).
    A photo upload's body is the image itself, at most 200 KB.
 
 Add an action as one entry, using `read` for a member GET, `write` for a
@@ -165,6 +167,51 @@ without a profile 403. It records no usage. The answer is
 resolve. The extension then reads the title's `screen` and saves Recommend
 and Want to watch with the usual `activity` and `watch-status` actions, with
 the `title` save surface.
+
+### Request limits
+
+`src/server/request-limits.ts` limits each signed-in person's requests
+([issue #588](https://github.com/jubishop/screenr/issues/588),
+[issue #829](https://github.com/jubishop/screenr/issues/829)), so one
+member, or someone holding a stolen session, can't flood writes that wait on
+the [write lock](#write-lock-and-refresh-behavior), spend the shared TMDB
+token's rate limit on reads that send TMDB requests on demand, or buffer
+enough shared link pages to exhaust the web process's memory. Each limit is
+a token bucket for the person, across all their sessions and clients:
+
+| Requests | Burst | Refill |
+| --- | --- | --- |
+| Every POST action | 30 | 1 a second |
+| `search` | 20 | 1 a second |
+| `resolve-title` | 3 | 1 every 6 seconds |
+| `seasons` and `episodes`, together | 10 | 1 every 2 seconds |
+| Title pages of titles never stored | 10 | 1 every 2 seconds |
+
+The `search` limit covers the iPhone app's type-ahead, which searches each
+time typing pauses for 350 ms: a member typing a 25-character title at 2
+characters a second sends 24 searches in 12 seconds
+([issue #825](https://github.com/jubishop/screenr/issues/825)). The
+discussion composer's [season and episode lists](title-catalog.md#season-and-episode-lists)
+have a bucket apart from it, so the pickers and type-ahead never compete,
+and a member flipping through a show's seasons stays within it.
+
+A title page limits only the TMDB fetch of a title never stored, whose
+details, trailer, and availability every read requests until one stores it.
+`loadScreen` takes the token before those requests, so it covers both the
+`screen` read and the web's first page load, which reads the same screen,
+without the catalog needing the member's ID. A stored title's page, which
+both clients poll in the background, takes none: it refreshes each part at
+most daily, or every five minutes while TMDB fails.
+
+A request that finds its bucket empty gets 429 with `Retry-After`, the whole
+seconds until the bucket has a token, and
+`{"error":"Too many tries. Wait a moment, then try again."}`, which both
+clients show; a refused first page load shows it in the page. Both clients'
+title pages keep polling through a 429, so the page loads once a token
+returns. Other reads have no limit. The buckets live in the web
+process's memory, so a restart, such as a deploy, refills them. A test that
+sends one member's requests past a burst to check something else calls
+`refillRequestLimits()` between them.
 
 ### Client headers
 
@@ -1321,7 +1368,7 @@ Restore an edited, renamed, or removed applied file, and put any change in a
 new migration. A disposable development or test database that ran an outdated
 migration can be dropped instead; `npm test` and the browser harness create
 missing databases and replace a checkout's own database that applied a file
-no longer in `db/`.
+no longer in `db/` or since changed.
 Files applied before checksums existed receive checksums from their current
 contents on the next run, without running again. The checksum column stays
 nullable so an older release's migration command can still record files; the

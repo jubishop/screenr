@@ -117,7 +117,10 @@ Actions by major tag, such as `actions/checkout@v7`, which already runs that
 major's newest release, so Dependabot changes one only for a new major
 release. Only the deploy job's `tailscale/github-action` is pinned to a
 commit, because that job holds deployment credentials; Dependabot moves the
-pin to each new release's commit. The `github-actions` entry lists
+pin to each new release's commit. It rewrites the version comment after a pin
+only when that comment ends with the old commit's version, so the comment is a
+bare `# vX.Y.Z` and the pin's explanation sits on the line above. The
+`github-actions` entry lists
 `.github/actions/*` beside the root, which finds only workflows, so the shared
 actions' references update too. One group per ecosystem collects minor and
 patch updates; every major update opens its own pull request. Update pull
@@ -140,6 +143,17 @@ to Swift 6.4.1 on 2026-11-05, and have worked since, as
 [#672](https://github.com/jubishop/screenr/pull/672) and
 [#748](https://github.com/jubishop/screenr/pull/748) show. A tools version
 newer than Dependabot's Swift would stop them again until it catches up.
+
+Every entry waits seven days after a release before proposing it,
+`cooldown: default-days: 7`: the `docker` entry from the start, and the
+`npm`, `github-actions`, and `swift` entries since 2026-12-13
+([#603](https://github.com/jubishop/screenr/issues/603)). A merge to `main`
+deploys, so without the wait a briefly compromised npm or Actions release
+whose runtime code passes the tests could reach production, where the app's
+secrets are in the environment, and a Swift one the iPhone app's builds.
+`strict-allow-scripts` blocks only
+[install scripts](#dependency-install-scripts). Security updates ignore the
+cooldown, so the 2026-10-12 decision's security fixes still arrive at once.
 
 Dependabot pull requests run [the check workflow](../.github/workflows/check.yml),
 including every check `bin/check --full` runs, like any other pull request.
@@ -249,6 +263,49 @@ the iOS checks, and no other job runs them; a
 [pre-push hook](#ios-checks-before-a-push) requires them on a Mac. See
 [running checks](testing.md#running-checks)
 for requirements. GitHub issues track work.
+
+### Application check slots
+
+On a Mac, one `bin/check-application` run checks at a time, so parallel
+agents' checks can't starve each other's browser journeys
+([#831](https://github.com/jubishop/screenr/issues/831)). Once the Node
+runtime and packages pass, a run takes the one application check slot,
+`/tmp/screenr-check-application-slot-1.lock`, records its process ID, start
+time, command, and checkout in it, and holds it through its static,
+application, and browser checks, until its iOS step or its exit, however it
+ends, since the system releases the lock with the process. While another
+run holds it, a run prints that it is waiting, names the holder and then each
+new holder, and checks again every 2 seconds. A `--part` run takes it too.
+GitHub Actions jobs take none, since each has a runner to itself, and the iOS
+step holds none, since `bin/check-ios` has
+[check slots](#ios-checks-before-a-push) of its own. npm scripts run
+directly, such as `npm run test:browser`, take no slot, so run a whole suite
+through `bin/check-application --part`. `SLOTS` in `bin/check-application`
+sets the count, and `tests/test_check_application.py` covers the wait with
+one slot and with three, a killed holder's slot, CI, and the iOS step.
+
+**Count — 2026-12-13:** The count is the most full browser runs at once,
+beside three `bin/check-ios` runs, at which the reactions journey in
+`tests/browser/reactions.spec.ts` stays within about twice its idle time.
+Each round, under `~/bin/cpu-load`, started three `bin/check-ios --workers 1`
+runs and that many `npm run test:browser` runs at once, in fresh worktrees
+with cold builds:
+
+| Browser runs | Reactions journey | Each run's tests | Sum of test times |
+| --- | --- | --- | --- |
+| 1, without iOS checks | 6.2 s | 261 s | 482 s |
+| 1 | 14.4 s | 369 s | 698 s |
+| 2 | 17.4 and 17.6 s | 385 and 397 s | 723 and 729 s |
+| 3 | 24.4 to 31.4 s | 439 to 444 s | 838 to 840 s |
+
+In every round, the journey ran as the three iOS checks booted their
+Simulators and started their tests, when the CPU stayed 0 to 1% idle for
+about two minutes and the load average passed 450. Beside two browser runs,
+one run's block action also failed with "Screenr is busy": a write waited
+past the 2-second lock timeout of [`transaction`](../src/server/db.ts). The
+other long journeys, which ran at other moments, took at most 1.5 times their
+idle times. One browser run beside the iOS checks, at 2.3 times, is the only
+count near twice. Measure again this way before raising `SLOTS`.
 
 ### iOS checks before a push
 
@@ -366,6 +423,16 @@ changes, so the push finds that pass. Never bypass the hook with
   itself once it makes the clones. The first commit's Simulator tests
   passed on the next run
   ([#769](https://github.com/jubishop/screenr/issues/769)).
+- **App crashes:** a UI test whose app crashed fails with only "<app>
+  crashed", and the crash log XCTest attaches leaves out what the app wrote
+  as it crashed, such as a Swift fatal error's message. So a failed test run
+  prints each crash's test and its process's last output, which the result
+  bundle's diagnostics keep: from its last Swift fatal error on, or else its
+  last five lines. On 2026-12-13, Screenr Dev crashed at launch in a UI test
+  on the second Mac with the fatal error that says why it could not start
+  its API client, and the checkout's next run replaced the result bundle,
+  the only copy of that message, before anyone read it
+  ([#800](https://github.com/jubishop/screenr/issues/800)).
 - **One run per checkout:** a second `bin/check-ios` run in the same
   checkout waits for the first, since it would replace the first's
   `ios/build/check/` and build output. On 2026-11-10, `bin/check --full`
@@ -649,7 +716,8 @@ bin/testflight
 
 It needs `npm ci`, Xcode 27 with an iOS 27 Simulator runtime, Git access to
 push tags and version changes to `origin`, `sentry-cli` with an auth token,
-the `llm` CLI unless `--notes` gives the notes, and the
+the `sentry` CLI and `gh` signed in, the `llm` CLI unless `--notes` gives the
+notes, and the
 [App Store Connect API key](running-screenr.md#app-store-connect) in
 `ASC_KEY_PATH`, `ASC_KEY_ID`, and `ASC_ISSUER_ID`. One run takes about as
 long as an archive plus Apple's processing, often 15 to 30 minutes, plus
@@ -659,8 +727,9 @@ long as an archive plus Apple's processing, often 15 to 30 minutes, plus
    since two would pick the same build number. A lock file in the clone's
    Git directory names the running process. A second run stops at once, and
    a lock whose process has ended, left by a killed run, is taken over.
-2. **Checks:** it fetches `main` and the tags. `sentry-cli` must be installed
-   and signed in. `HEAD` must be `origin/main`'s commit, with no changed or
+2. **Checks:** it fetches `main` and the tags. `gh`, `sentry-cli`, and the
+   `sentry` CLI must be installed and signed in; `--distribute-only` needs
+   only `gh`. `HEAD` must be `origin/main`'s commit, with no changed or
    untracked files; a linked worktree can check that commit out detached. A
    commit that already has a release tag resumes instead; see **Recovery**.
 3. **Notes:** it settles [What to Test](#what-to-test) before it changes
@@ -691,15 +760,26 @@ long as an archive plus Apple's processing, often 15 to 30 minutes, plus
    [shared package cache](../ios/README.md#package-cache).
    `-allowProvisioningUpdates` with the API key signs it automatically for
    team `34TKMKM889`. Its last build phase uploads the
-   [symbols to Sentry](../ios/README.md#symbols), and
-   `SCREENR_REQUIRE_SENTRY_SYMBOLS=YES` makes that phase fail the archive
-   when it cannot.
+   [symbols to Sentry](../ios/README.md#symbols) and waits for Sentry to
+   process them, and `SCREENR_REQUIRE_SENTRY_SYMBOLS=YES` makes that phase
+   fail the archive when it cannot.
 7. **Upload:** it first checks that `HEAD` is still the gated commit and that
-   no files changed during the archive. Then `xcodebuild -exportArchive` with
+   no files changed during the archive. It reads the UUIDs of the app's
+   binary and every extension's with `dwarfdump --uuid` and stops unless
+   Sentry's debug files for `screenr-ios` list each one as a `dbg` file with
+   the `debug` feature: without DWARF, crash frames lack files, lines, and
+   local function names. Then `xcodebuild -exportArchive` with
    `ios/Config/ExportOptions.plist` (`app-store-connect` method, `upload`
    destination) sends the build to App Store Connect.
 8. **Tag:** it tags the commit `ios-v<version>b<build>`, with the What to
-   Test notes as the whole tag message, and pushes the tag to `origin`.
+   Test notes as the whole tag message. It creates the Sentry release
+   `com.artisanalsoftware.Screenr@<version>+<build>`, the name the app
+   reports, and lists on it the commits since the previous release tag with
+   `sentry release set-commits --from`, or the recent ones with `--local`
+   when there is none, so an issue resolved in a commit regresses only in
+   builds that contain it. Then it pushes the tag to `origin` and creates its
+   GitHub release with `gh release create --verify-tag`, titled with the tag
+   and with the tag message as its notes.
 9. **Distribute:** `scripts/app-store-connect.ts` calls the App Store Connect
    API. It checks every 30 seconds whether Apple has processed the build,
    including TestFlight's own processing for external testers, for up to two
@@ -794,16 +874,19 @@ group.
 
 #### Recovery
 
-A failure before the upload leaves no tag behind, so rerun the command. A
-version change that it could not check or push stays committed, and the rerun
-checks and pushes it. After the upload, the build number is used and the tag
-exists. Running `bin/testflight` again on that commit resumes: it pushes the
-tag if `origin` lacks it, then repeats the processing wait, notes, groups,
-and review submission. The tag message gives the notes unless `--notes`
-replaces them. `bin/testflight --distribute-only` resumes the newest tag the
-same way from any checkout, without building. When Apple is reviewing an
-older build of that tag's version, it stops and asks for a normal run, which
-can move to the next patch version.
+A failure before the upload leaves no tag behind, so rerun the command. That
+includes a debug file missing from Sentry: the rerun archives and checks
+again. A version change that it could not check or push stays committed, and
+the rerun checks and pushes it. After the upload, the build number is used
+and the tag exists. Running `bin/testflight` again on that commit resumes: it
+lists the release's commits in Sentry again, pushes the tag if `origin` lacks
+it, creates the tag's GitHub release unless one exists, then repeats the
+processing wait, notes, groups, and review submission. The tag message gives
+the notes unless `--notes` replaces them. `bin/testflight --distribute-only`
+resumes the newest tag the same way from any checkout, without building,
+except that it lists no commits in Sentry, since `sentry` reads them up to
+`HEAD`. When Apple is reviewing an older build of that tag's version, it
+stops and asks for a normal run, which can move to the next patch version.
 
 Each release keeps its archive and its `archive.log` and `upload.log` files
 in `ios/build/release/<tag>/`, which Git ignores. After each upload, the
@@ -817,8 +900,9 @@ minutes. The script signs a new 15-minute token for each request with
 `src/server/apple-jwt.ts`, the same signer as the APNs sender and Sign in
 with Apple, which reads the `.p8` file as PEM. Its tests,
 `tests/app/testflight.test.ts` and `tests/app/app-store-connect.test.ts`,
-fake Git, `llm`, `sentry-cli`, `bin/check-ios`, `bin/ios-packages`, and
-Xcode in `tests/app/testflight-fixture.ts`, and the App Store Connect API in
+fake Git, `llm`, `sentry-cli`, `sentry`, `gh`, `dwarfdump`, `bin/check-ios`,
+`bin/ios-packages`, and Xcode in `tests/app/testflight-fixture.ts`, and the
+App Store Connect API in
 `tests/app/app-store-connect-fixture.ts`. `tests/test_upload_ios_symbols.py`
 covers the symbol upload.
 
@@ -1144,6 +1228,14 @@ two runs took 141 to 187 seconds, within half their timeout. Twenty minutes
 before that timeout, `app (1/2)` of another run on `main` had timed out for
 another reason: every step on its runner, `npm ci` included, ran about five
 times slower than usual, and its rerun passed in 187 seconds.
+
+From the change that turned JIT off on 2026-12-10 through 2026-12-14, 311 app
+jobs finished in 156 check runs, 98 for pull requests and 58 on `main`, and
+took 117 to 214 seconds, at most 45 percent of their timeout
+([#773](https://github.com/jubishop/screenr/issues/773)).
+One more, `app (1/2)` of a pull request run on 2026-12-13, reached its timeout
+after a normal setup and left no log, while its rerun passed in 128 seconds;
+[#848](https://github.com/jubishop/screenr/issues/848) tracks why.
 
 In the 60 check runs through 2026-12-10, the `static` job took 262 to 371
 seconds, 55 to 77 percent of its timeout, and it was the longest job in
@@ -1481,6 +1573,19 @@ fails or runs, such as `BLOCKED` in `gh pr view --json mergeStateStatus`.
 Markdown-only one included
 ([#470](https://github.com/jubishop/screenr/issues/470)).
 
+### No force-pushes or deletion of main
+
+A second ruleset, `Block force-pushes and deletion of main`, targets
+`refs/heads/main` with the `non_fast_forward` and `deletion` rules and no
+bypass actors, so even the admin role that every agent pushes as can't
+force-push or delete `main`
+([#603](https://github.com/jubishop/screenr/issues/603)). Before it, an
+accidental `git push --force origin main` or a deletion went through, and
+[`bin/deploy-ci`](../bin/deploy-ci) then refused to deploy until someone
+recovered `main` by hand. Rewriting `main` on purpose means disabling this
+ruleset first. `gh api repos/jubishop/screenr/rules/branches/main` lists the
+rules in force on `main`.
+
 ## Sentry triage
 
 Screenr follows PodHaven's Sentry triage workflow, under the
@@ -1567,10 +1672,12 @@ the user may override it.
 comes from a release newer than one that contains the fixing commit, and
 never for an event with no release
 ([Sentry help](https://www.sentry.help/en/articles/13964417-why-isn-t-an-issue-resolved-via-commit-message-marked-as-regressed)).
-Screenr's app releases name no commits, and its server events name no
-release, so a commit resolution would hide every recurrence from the daily
-intake. A next-release resolution depends on Sentry ordering builds such as
-`1.0+3` and `1.0+4`, which share a version.
+Screenr's Sentry releases, the app's and the server's, name no commits;
+Sentry creates the server's from the events that name them
+([#614](https://github.com/jubishop/screenr/issues/614)). So a commit
+resolution would hide every recurrence from the daily intake. A next-release
+resolution depends on Sentry ordering builds such as `1.0+3` and `1.0+4`,
+which share a version.
 
 **Tradeoff:** an event from an app build that predates the fix reopens the
 issue, and the next analysis closes its recurrence issue as a stale build.
@@ -1583,8 +1690,12 @@ unresolved Sentry item has a tracking issue
 ([#569](https://github.com/jubishop/screenr/issues/569)). It adapts PodHaven's
 `bin/check-sentry-feedback` and `bin/check-sentry-issues` as one Python
 script that calls Sentry's REST API directly, so CI installs no Sentry CLI.
-It reads Sentry with the read-only `SENTRY_AUTH_TOKEN` repository secret, and
-the job needs only `contents: read` and `issues: write`.
+It reads Sentry with the read-only `SENTRY_AUTH_TOKEN` secret of the `sentry`
+environment, which accepts only `main`, so a workflow run from any other
+branch can't read it; its own environment keeps the daily runs out of
+`production`'s deployment history
+([#603](https://github.com/jubishop/screenr/issues/603)). The job needs only
+`contents: read` and `issues: write`.
 
 It reads the unresolved feedback in `screenr-ios` and the unresolved error
 issues, `is:unresolved !issue.category:feedback` as the skills list them, in

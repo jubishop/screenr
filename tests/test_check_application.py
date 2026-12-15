@@ -1,20 +1,27 @@
 """Verify the application checks that bin/check --full runs, with simulated tools, and that CI runs them all."""
 
 import ast
+import contextlib
+import fcntl
 import json
 import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 import unittest
 
 from _process_waits import HANG_SECONDS
 
 SOURCE = Path(__file__).resolve().parents[1]
+# How many runs check at once on a Mac, as bin/check-application sets it.
+SLOTS = next(ast.literal_eval(node.value) for node in ast.parse((SOURCE / "bin/check-application").read_text()).body
+             if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) == "SLOTS")
 SCRIPTS = ("format:check", "typecheck", "test", "test:browser")
 # A recorded pass for the same iOS files lets bin/check-ios skip itself.
 IOS_CHECK = ["check-ios", "--reuse"]
@@ -70,11 +77,22 @@ class CheckApplicationTests(unittest.TestCase):
                          "open(os.environ['CHECK_EVENTS'], 'a').write(json.dumps(['npm', *sys.argv[1:], *shard]) + '\\n')\n"
                          "if sys.argv[-1] == os.environ.get('FAIL_APPLICATION'):\n"
                          "    print('application check failed: ' + sys.argv[-1], file=sys.stderr)\n"
-                         "    sys.exit(17)\n")
+                         "    sys.exit(17)\n"
+                         # A run that hangs here holds its slot, as a long suite would.
+                         "if sys.argv[-1] == os.environ.get('HANG_APPLICATION'):\n"
+                         "    open(os.environ['CHECK_EVENTS'], 'a').write(json.dumps(['hung']) + '\\n')\n"
+                         "    import time\n"
+                         "    while True:\n"
+                         "        time.sleep(1)\n")
+        # The checks run here as on a Mac, even in CI, with slots kept apart from real checks on this Mac.
+        self.slots = base / "slots"
+        self.slots.mkdir()
         self.env = {key: value for key, value in os.environ.items()
-                    if key not in {"FAIL_PYTHON", "FAIL_APPLICATION", "FAIL_IOS"} and not key.startswith("GIT_")}
+                    if key not in {"FAIL_PYTHON", "FAIL_APPLICATION", "HANG_APPLICATION", "FAIL_IOS", "GITHUB_ACTIONS"}
+                    and not key.startswith("GIT_")}
         self.env.update(PATH=str(self.tools), CHECK_EVENTS=str(self.events), PYTHONDONTWRITEBYTECODE="1",
-                        GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+                        GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
+                        SCREENR_CHECK_APPLICATION_SLOT_DIR=str(self.slots))
         (self.tools / "git").symlink_to(shutil.which("git"))
         check_ios = self.repo / "bin/check-ios"
         check_ios.write_text("#!" + sys.executable + "\n"
@@ -421,6 +439,179 @@ class CheckApplicationTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.recorded()[-1], IOS_CHECK)
         self.assertNotIn("Application checks passed", result.stdout)
+
+    def start(self, name, *args, **extra):
+        """Start a run in the background, with its own events and output files named for it, and stop it and what
+        it started if the test ends first."""
+        events = self.events.with_name(f"{name}.jsonl")
+        with self.events.with_name(f"{name}.out").open("w") as output:
+            process = subprocess.Popen([str(self.repo / "bin/check-application"), *args], cwd=self.repo,
+                                       env=self.env | {"CHECK_EVENTS": str(events)} | extra, stdout=output,
+                                       stderr=subprocess.STDOUT, start_new_session=True)
+        process.name = name
+
+        def stop():
+            # Once the test has stopped a group, macOS can refuse it with EPERM while its processes finish exiting.
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(process.pid, signal.SIGKILL)
+            process.wait(timeout=HANG_SECONDS)
+        self.addCleanup(stop)
+        return process
+
+    def output(self, process):
+        return self.events.with_name(f"{process.name}.out").read_text()
+
+    def wait_until(self, ready, failure, process):
+        """Wait until ready() is true, failing at once if process, the run it waits on, exits first.
+
+        Only a hang reaches the bound, HANG_SECONDS: a loaded Mac can start each fake step seconds late.
+        """
+        deadline = time.monotonic() + HANG_SECONDS
+        while not ready():
+            # What the run does before it exits, it has done by the time it exits, so look once more.
+            if process.poll() is not None and not ready():
+                self.fail(f"{failure}: the run exited with status {process.returncode} first:\n"
+                          + self.output(process))
+            self.assertLess(time.monotonic(), deadline, failure)
+            time.sleep(0.05)
+
+    def lines(self, process, count):
+        """Wait until a started run has written at least count whole lines, and return them all."""
+        self.wait_until(lambda: self.output(process).count("\n") >= count, f"the run wrote fewer than {count} lines",
+                        process)
+        return self.output(process).splitlines()
+
+    def wait_for_hang(self, process):
+        """Wait until a run reaches its hanging step."""
+        events = self.events.with_name(f"{process.name}.jsonl")
+        self.wait_until(lambda: events.exists() and ["hung"] in map(json.loads, events.read_text().splitlines()),
+                        "the run never reached its hanging step", process)
+
+    def finish(self, process):
+        """Wait for a started run to end, and return its output."""
+        process.wait(timeout=HANG_SECONDS)
+        return self.output(process)
+
+    @contextlib.contextmanager
+    def holding_slots(self, *numbers):
+        """Hold these slots, as other runs on the Mac would, until the block ends, and yield their open files."""
+        with contextlib.ExitStack() as stack:
+            slots = []
+            for number in numbers:
+                slot = stack.enter_context((self.slots / f"screenr-check-application-slot-{number}.lock").open("w"))
+                fcntl.flock(slot, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                slots.append(slot)
+            yield slots
+
+    def free_slots(self, count):
+        """Name the slots that no run holds."""
+        free = []
+        for number in range(1, count + 1):
+            with (self.slots / f"screenr-check-application-slot-{number}.lock").open("a") as slot:
+                try:
+                    fcntl.flock(slot, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    continue
+                free.append(number)
+        return free
+
+    def with_slots(self, count):
+        """Give this checkout's copy of the check count slots, as a Mac with more would have, and return count."""
+        script = self.repo / "bin/check-application"
+        text, replaced = re.subn(r"^SLOTS = \d+$", f"SLOTS = {count}", script.read_text(), flags=re.M)
+        self.assertEqual(replaced, 1)
+        script.write_text(text)
+        return count
+
+    def test_at_most_slots_runs_check_at_once_and_the_rest_wait_naming_the_holders(self):
+        root = self.repo.resolve()
+        for count in sorted({SLOTS, 3}):
+            with self.subTest(slots=count):
+                self.with_slots(count)
+                holders = []
+                for number in range(1, count + 1):
+                    holder = self.start(f"holder-{count}-{number}", "--part", "app", HANG_APPLICATION="test")
+                    self.wait_for_hang(holder)
+                    # It took its slot before its first step.
+                    self.assertEqual(self.output(holder), f"Took application check slot {number} of {count}.\n")
+                    holders.append(holder)
+                self.assertEqual(self.free_slots(count), [])
+                waiter = self.start(f"waiter-{count}", "--part", "app")
+                lines = self.lines(waiter, 1 + count)
+                self.assertEqual(lines[0], "Waiting for an application check slot, held by other bin/check-application "
+                                           "runs on this Mac:")
+                for holder, line in zip(holders, lines[1:]):
+                    self.assertRegex(line, rf"^  pid {holder.pid} since \d{{4}}-\d\d-\d\d \d\d:\d\d:\d\d \S+: "
+                                           rf"bin/check-application --part app in {re.escape(str(root))}$")
+                # It runs no check while it waits.
+                self.assertFalse(self.events.with_name(f"waiter-{count}.jsonl").exists())
+                # The system frees a killed run's slot, though the step it started still runs.
+                holders[-1].kill()
+                holders[-1].wait(timeout=HANG_SECONDS)
+                lines = self.finish(waiter).splitlines()
+                self.assertEqual(waiter.returncode, 0, "\n".join(lines))
+                self.assertRegex(lines[1 + count],
+                                 rf"^Took application check slot {count} of {count} after waiting \d+\.\d minutes\.$")
+                self.assertEqual(lines[-1], "Application app checks passed.")
+                self.assertEqual(self.events.with_name(f"waiter-{count}.jsonl").read_text(),
+                                 json.dumps(["npm", "run", "test"]) + "\n")
+                for holder in holders:
+                    os.killpg(holder.pid, signal.SIGKILL)
+                    holder.wait(timeout=HANG_SECONDS)
+
+    def test_a_waiting_run_names_each_new_holder(self):
+        count = self.with_slots(3)
+        with self.holding_slots(*range(1, count + 1)) as slots:
+            slots[0].write("pid 1 since 2026-12-13 22:00:00 PST: bin/check-application in /first\n")
+            slots[0].flush()
+            waiter = self.start("waiter")
+            # A slot whose holder has written no record yet belongs to a run that is just starting.
+            self.assertEqual(self.lines(waiter, 1 + count), [
+                "Waiting for an application check slot, held by other bin/check-application runs on this Mac:",
+                "  pid 1 since 2026-12-13 22:00:00 PST: bin/check-application in /first",
+                *["  a run that is just starting"] * (count - 1)])
+            # Another run took the first slot between two looks. A run writes its record over the last one at once.
+            os.pwrite(slots[0].fileno(),
+                      b"pid 2 since 2026-12-13 22:05:00 PST: bin/check-application --part app in /second\n", 0)
+            self.assertEqual(self.lines(waiter, 2 + 2 * count)[1 + count:], [
+                "Still waiting for an application check slot, now held by:",
+                "  pid 2 since 2026-12-13 22:05:00 PST: bin/check-application --part app in /second",
+                *["  a run that is just starting"] * (count - 1)])
+        lines = self.finish(waiter).splitlines()
+        self.assertEqual(waiter.returncode, 0, "\n".join(lines))
+        self.assertRegex(lines[2 + 2 * count], r"^Took application check slot \d of 3 after waiting \d+\.\d minutes\.$")
+
+    def test_ci_takes_no_slot(self):
+        with self.holding_slots(*range(1, SLOTS + 1)):
+            result = self.check(GITHUB_ACTIONS="true")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("slot", result.stdout)
+        self.assertEqual(self.recorded()[-1], ["npm", "run", SCRIPTS[-1]])
+
+    def test_a_run_holds_its_slot_through_its_checks_and_frees_it_for_the_ios_checks(self):
+        self.on_mac_with_main()
+        self.edit_app()
+        # Each step records which slots are free as it runs.
+        observe = ("import fcntl, json, os, sys\n"
+                   "free = []\n"
+                   "for number in range(1, int(os.environ['CHECK_SLOTS']) + 1):\n"
+                   "    with open(os.path.join(os.environ['SCREENR_CHECK_APPLICATION_SLOT_DIR'], "
+                   "f'screenr-check-application-slot-{number}.lock'), 'a') as slot:\n"
+                   "        try:\n"
+                   "            fcntl.flock(slot, fcntl.LOCK_EX | fcntl.LOCK_NB)\n"
+                   "        except BlockingIOError:\n"
+                   "            continue\n"
+                   "        free.append(number)\n"
+                   "open(os.environ['CHECK_EVENTS'], 'a').write(json.dumps([os.path.basename(sys.argv[0]), "
+                   "sys.argv[-1], free]) + '\\n')\n")
+        self.tool("npm", observe)
+        (self.repo / "bin/check-ios").write_text("#!" + sys.executable + "\n" + observe)
+        with self.holding_slots(*range(1, SLOTS)):
+            result = self.check(CHECK_SLOTS=str(SLOTS))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"Took application check slot {SLOTS} of {SLOTS}.", result.stdout)
+        steps = [event for event in self.recorded() if event[0] in ("npm", "check-ios")]
+        self.assertEqual(steps, [*[["npm", script, []] for script in SCRIPTS], ["check-ios", "--reuse", [SLOTS]]])
 
 
 class WorkflowTests(unittest.TestCase):

@@ -403,7 +403,9 @@ nothing: the React Server Components payload, which Cloudflare leaves alone,
 already shows each address in plain text. Changing the app to hide addresses
 from Cloudflare was rejected, because it covers only the addresses Screenr
 writes. Deployment's public checks fail when `/privacy` lacks its plain
-`mailto:` link or contains Cloudflare's placeholder or script.
+`mailto:` link or contains Cloudflare's placeholder or script, and the
+[packaging check](#build-and-activate-a-release) fails first when the
+packaged page lacks the link.
 
 The permissions policy lets trailers use
 autoplay, encrypted media, fullscreen, and picture-in-picture from
@@ -518,6 +520,14 @@ and started; existing timers keep their enabled state. Units that are links
 on the host, such as masked units, stay unchanged. Host units that the
 release no longer defines are listed in the log but not removed.
 
+The web's [journal settings](#account-deletion-and-backups),
+`ops/journald@screenr-web.conf`, are installed the same way as
+`/etc/systemd/journald@screenr-web.conf`, and a change restarts that
+namespace's journald, `systemd-journald@screenr-web.service`, if it runs. It
+reads its settings only when it starts, and it keeps the web's log streams
+open across the restart. Before the web first restarts into the namespace,
+nothing runs it, and it starts with the installed settings.
+
 systemd applies timer changes when it reloads, but a running service keeps
 its old settings until it restarts. Activation restarts `screenr-web` and
 `screenr-worker`, and services that timers start use their new unit at the
@@ -569,7 +579,8 @@ systemd also starts `OnFailure=` units before each automatic restart. The
 script emails only when the unit is still `failed`: a failed job, or a
 service that reached its restart limit of five starts in 60 seconds. The
 email names the unit, its result, and the commands to inspect and restart it.
-A job that systemd stopped at its [time limit](#run-time-limits) reports the
+The inspect command also reads the unit's journal namespace when systemd
+reports one, as for the web. A job that systemd stopped at its [time limit](#run-time-limits) reports the
 result `timeout`, and the email says that it ran past its time limit.
 For a service it also reports the automatic restart count. At the restart
 limit, systemd 255 reports the last crash's result, such as `exit-code`,
@@ -1007,6 +1018,31 @@ finishes, use **Re-run all jobs**. The steps that run under the lock have
 [time limits](#run-time-limits), so a hung backup or migration fails with an
 error and releases the lock, even after GitHub cancels the job.
 
+The remote steps run as their own transient unit,
+`screenr-deploy-REVISION.service`, whose output goes to the journal. Its
+lines, and those of the configuration check and migrations it runs through
+`run-release-script.sh`, carry a `SCREENR_DEPLOYMENT` field unique to the
+attempt, and the receiver streams them to the job's log while the SSH session
+lasts ([#585](https://github.com/jubishop/screenr/issues/585)). Losing the
+session, as when the job reaches its 20-minute limit or is cancelled, or
+Tailscale drops, ends only the stream: activation, and rollback after failed
+health checks, still run to the end, though the job reports no success. When
+the log stops early, run the command that the log's first line names on the
+host to read the attempt's full log:
+
+```sh
+journalctl --no-pager SCREENR_DEPLOYMENT=ID
+```
+
+`journalctl -u screenr-deploy-REVISION` shows every attempt at a revision, but
+not the configuration check's and migrations' output, which journald files
+under their own units.
+
+A retry while that unit still runs fails with the deploy lock message above.
+Once it finishes, **Re-run all jobs** runs the public checks and release
+cleanup that the lost job skipped, after verifying or redeploying the
+revision.
+
 The workflow stores release artifacts with one-day retention. After downloading
 and verifying an archive, the deployment job deletes its GitHub artifact. Build
 jobs have no production secrets. To retry a failed deploy job, use
@@ -1089,7 +1125,7 @@ including shells, `scp`, and SFTP:
 | --- | --- |
 | `status` | Prints the active revision, or `null` on a [new host](#first-release-on-a-new-host), and the installed kit's digest as JSON |
 | `upload REVISION SHA256` | Reads the release archive from stdin, up to 512 MiB in 15 minutes, and keeps it in `/var/lib/screenr-deploy` only if it passes every check |
-| `deploy REVISION SHA256 KIT` | Runs the kit's `deploy-release.sh` for the kept archive when `KIT` matches the installed kit |
+| `deploy REVISION SHA256 KIT` | Runs the kit's `deploy-release.sh` for the kept archive as the unit `screenr-deploy-REVISION.service` when `KIT` matches the installed kit, and streams the deployment's journal lines |
 | `discard` | Removes the kept archive |
 | `finalize REVISION` | Runs the kit's `prune-releases.py` for that release |
 | `postgresql-status` | Prints the [PostgreSQL updater's](restore-and-patching.md#the-daily-updater) last status as JSON, for its scheduled report |
@@ -1118,13 +1154,13 @@ the checks.
 The deploy kit is what root runs and installs during deployment: the
 receiver, `ops/deploy-release.sh`, `ops/activate.sh`,
 `ops/run-release-script.sh`, `ops/host-config.py`, `ops/prune-releases.py`,
-every `ops/screenr-*.service` and `.timer`, and the
-`ops/Caddyfile` and `ops/postgresql.conf` copies that deployment compares. It
-also holds the scripts that the units run as root, as `screenr-db`, or with
-`/etc/screenr/backup.env`: `ops/backup.sh`, `ops/restore-check.sh`,
-`ops/failure-alert.py`, `ops/check-backup-age.py`, `ops/check-backup-size.py`,
-`ops/update-postgresql.py`, `ops/check-memory.py`, and
-`ops/check-crashes.py`. Those units run them from
+every `ops/screenr-*.service` and `.timer`, `ops/journald@screenr-web.conf`,
+and the `ops/Caddyfile` and `ops/postgresql.conf` copies that deployment
+compares. It also holds the scripts that the units run as root, as
+`screenr-db`, or with `/etc/screenr/backup.env`: `ops/backup.sh`,
+`ops/restore-check.sh`, `ops/failure-alert.py`, `ops/check-backup-age.py`,
+`ops/check-backup-size.py`, `ops/update-postgresql.py`, `ops/check-memory.py`,
+and `ops/check-crashes.py`. Those units run them from
 `/usr/local/lib/screenr-deploy`, and the release archive leaves out `ops/`.
 [`bin/_deploy_kit.py`](../bin/_deploy_kit.py) lists the kit. The receiver
 goes to `/usr/local/sbin`, and the rest to `/usr/local/lib/screenr-deploy`,
@@ -1246,14 +1282,23 @@ needed: the checkout's own
 [application test database](testing.md#checkout-test-databases), or
 `TEST_DATABASE_URL`, whose name must end in `_test`. Like activation,
 packaging first applies migrations with the packaged migration command. It then starts the packaged
-server on loopback port 3057 and checks database health, the login page, and
-the sign-in route. A signed-out `GET /api/auth/get-session` must return HTTP 200
-with `null`. The login page renders without the auth handler, and browser tests
-send auth requests to a separate fixture, so only this request runs the built
-sign-in route. This check also verifies that Next's generated dependency aliases
-are present. Packaging then writes the archive to
-`.cache/screenr-REVISION.tar.gz` in the checkout, where CI uploads it, and
-removes earlier archives there.
+server on loopback port 3057 and checks database health, the login page, the
+sign-in route, and the privacy page. A signed-out `GET /api/auth/get-session`
+must return HTTP 200 with `null`. The login page renders without the auth
+handler, and browser tests send auth requests to a separate fixture, so only
+this request runs the built sign-in route. This check also verifies that Next's
+generated dependency aliases are present. `/privacy` must contain the plain
+`href="mailto:screenr@jubishop.com"` link that deployment's public checks
+require, so a change that drops it fails CI before it merges instead of failing
+every deployment after activation
+([#810](https://github.com/jubishop/screenr/issues/810)). Packaging also
+fails if the server printed Next's warning that `metadataBase` is not set: a
+social image URL then falls back to localhost, and the warning adds noise to
+the journal that [independent acceptance](#independent-acceptance) reads
+([#819](https://github.com/jubishop/screenr/issues/819)). The root layout
+sets it from `BETTER_AUTH_URL`. Packaging then
+writes the archive to `.cache/screenr-REVISION.tar.gz` in the checkout, where
+CI uploads it, and removes earlier archives there.
 Inspect the archive manifest before transferring it. Extract into a new revision directory as root and
 keep application source and runtime packages read-only to the service users.
 Install the [deploy kit](#deploy-kit) of the same revision, so the activation
@@ -1348,7 +1393,7 @@ Useful read-only commands:
 ```sh
 systemctl status screenr-db screenr-web screenr-worker --no-pager
 systemctl show screenr-db screenr-web screenr-worker -p NRestarts -p MemoryCurrent -p MemoryPeak
-journalctl -u screenr-web -u screenr-worker --since '30 minutes ago' --no-pager
+journalctl --namespace=+screenr-web -u screenr-web -u screenr-worker --since '30 minutes ago' --no-pager
 curl --fail https://screenr.club/api/health
 ```
 
@@ -1375,11 +1420,14 @@ real member's content.
 
 The web and worker services print each unexpected failure as one JSON line
 on standard error, which the journal keeps
-([issue #126](https://github.com/jubishop/screenr/issues/126)). The host has
-no `jq`; filter with `grep`:
+([issue #126](https://github.com/jubishop/screenr/issues/126)). The web logs
+to its own [journal namespace](#account-deletion-and-backups), so read its
+lines with `--namespace=+screenr-web`, whose `+` adds the main journal, where
+the worker logs. Without it, `journalctl -u screenr-web` shows only systemd's
+messages about the unit. The host has no `jq`; filter with `grep`:
 
 ```sh
-journalctl -u screenr-web -u screenr-worker --since '1 day ago' --no-pager | grep '"event":'
+journalctl --namespace=+screenr-web -u screenr-web -u screenr-worker --since '1 day ago' --no-pager | grep '"event":'
 journalctl -u screenr-worker --since '1 day ago' --no-pager | grep '"event":"email delivery failed"'
 ```
 
@@ -1393,6 +1441,7 @@ journalctl -u screenr-worker --since '1 day ago' --no-pager | grep '"event":"ema
 | `catalog response invalid` | web | `lookup` (`details`, `search`, `seasons`, `episodes`, `find`, `videos`, or `providers`) and error fields, for a TMDB answer without the shape Screenr reads, such as after TMDB renames or retypes a field; or `lookup` `details` and `part`, without error fields, for details stored without a part Screenr couldn't read: a movie's `release_dates`, a show's `content_ratings`, or `external_ids` |
 | `wikidata request failed` | web | `status` for a Wikidata reply other than 404, or error fields for a timeout, network failure, or malformed JSON, when a title page looks up its [Rotten Tomatoes ID](title-catalog.md#rotten-tomatoes-link-implementation) |
 | `wikidata response invalid` | web | Error fields only, for a Wikidata answer without the statement list Screenr reads |
+| `shared page failed` | web | `site` (`justwatch` or `netflix`) and `reason`, never the link's path or the shared text, when a [shared link](title-catalog.md#shared-links)'s title page gives no title, so the share extension gets a search: `status` with the reply's `status`; `error` with error fields, for a timeout or network failure; `redirect off site`; `too many redirects`; `too large`, over 5 MB; `no IMDb ID` or `several IMDb IDs`, for a JustWatch page; or `no heading`, for a Netflix page without a heading that names a title |
 | `catalog cache failed` | web | `cache` (`title`, `trailer`, or `availability`) for a failed read or write of that catalog cache |
 | `auth callback failed` | web | `callback`, the Better Auth callback, such as `sendVerificationOTP` or `user.create.before` |
 | `auth endpoint failed` | web | `endpoint`, Better Auth's route pattern, such as `/sign-in/email-otp` or `/callback/:id`, when known, for an unexpected error from Better Auth's handler, such as a database error in its adapter or rate limit or a schema mismatch, which Screenr answers with a bare 500 |
@@ -1423,16 +1472,16 @@ A line written while an `/api/screenr` or `/api/photos` request runs adds
 an iPhone app error report:
 
 ```sh
-journalctl -u screenr-web --since '1 day ago' --no-pager | grep '"requestId":"REQUEST_ID"'
+journalctl --namespace=+screenr-web -u screenr-web --since '1 day ago' --no-pager | grep '"requestId":"REQUEST_ID"'
 ```
 
 Every failure prints its line, even when its
 [Sentry report is folded](#failure-reports-in-sentry) into a count, so the
 journal has a line for each request ID that a member reports. During an
-outage the journal gets one line per failed request, within journald's
-default size limit, while Sentry gets each kind of failure, such as
-`request failed` for one action, error class, and code, at most once an
-hour.
+outage the journal gets one line per failed request, within the web
+namespace's 128 MB and the main journal's 512 MB, while Sentry gets each kind
+of failure, such as `request failed` for one action, error class, and code, at
+most once an hour.
 
 The `catalog` events print at most once per request: one API request or
 member page load that meets the same catalog failure many times, such as a
@@ -1449,6 +1498,10 @@ the details refetch after five minutes, for `content_ratings` the title
 keeps its last rating, and for `external_ids` its last Wikidata item. The
 `wikidata` events print at most once per request, too. They leave the title
 page's Rotten Tomatoes link as it was, and the lookup waits five minutes.
+When every share from one site logs `shared page failed`, the site blocks
+the server, as `status` 403 shows, or changed its markup, as `no IMDb ID` or
+`no heading` shows, and its shares give only a search until
+`src/server/shared-links.ts` is fixed.
 
 A Better Auth callback failure still gets Better Auth's own answer, such as
 success for a code request whose email was never queued. When the failure
@@ -1614,7 +1667,7 @@ Google Cloud project `screenr-69420` in `app.env` and its
 settings. To find the line:
 
 ```sh
-journalctl -u screenr-web -u screenr-worker --since '1 day ago' --no-pager | grep '"event":"google client rejected"'
+journalctl --namespace=+screenr-web -u screenr-web -u screenr-worker --since '1 day ago' --no-pager | grep '"event":"google client rejected"'
 ```
 
 **Decision — 2026-11-01:** check from the worker's periodic cleanup, at most
@@ -1746,13 +1799,20 @@ The event carries only the failure line:
 - **Failure context:** every field of the line except `stack`, plus
   `folded` in a folded report.
 - **Environment:** `NODE_ENV`, which is `production` on the host.
+- **Release:** the full Git revision of the release that sent it, which the
+  process reads once at start from `REVISION` in the release directory, its
+  working directory
+  ([issue #614](https://github.com/jubishop/screenr/issues/614)). Sentry
+  creates each release from the first event that names it, so the deploy
+  neither creates releases nor needs a Sentry token. A checkout has no
+  `REVISION`, so a report from tests or development names no release.
 
 A folded report's `request_id` names the latest folded failure, and its
 time is when the hour ended. The earlier failures it counts are in the
 journal, matched by the event and the fields of the kind:
 
 ```sh
-journalctl -u screenr-web --since '2 hours ago' --no-pager | grep '"event":"request failed"' | grep '"action":"notifications"'
+journalctl --namespace=+screenr-web -u screenr-web --since '2 hours ago' --no-pager | grep '"event":"request failed"' | grep '"action":"notifications"'
 ```
 
 Like the journal, Sentry never receives error messages or anything else the
@@ -1771,7 +1831,8 @@ sh /usr/local/lib/screenr-deploy/run-release-script.sh /opt/screenr/current --in
 
 It prints the failure line, and a `sentry report failed` line if the send
 fails. The `screenr-server` project then shows an `Error: sentry check` issue
-tagged `request_id:sentry-check`.
+tagged `request_id:sentry-check`, whose event's release is the revision in
+`/opt/screenr/current/REVISION`.
 
 ## Old hostname redirect
 
@@ -1878,6 +1939,53 @@ no list of deleted accounts; each deletion leaves a journal line naming the
 user ID instead, and the runbook's
 [repeat account deletions](restore-and-patching.md#repeat-account-deletions)
 step uses those lines to erase the accounts again.
+
+**Decision — 2026-12-13:** `screenr-web` logs to its own journal namespace,
+`screenr-web`, kept 40 days with its own 128 MB cap, so its deletion lines
+last as long as the oldest snapshot
+([#586](https://github.com/jubishop/screenr/issues/586)).
+
+**Why:** The host's main journal, which the other services share, keeps
+14 days and 512 MB, set by vps-infra's
+[`ops/journald/60-retention.conf`](https://github.com/jubishop/vps-infra/blob/main/ops/journald/60-retention.conf).
+On 2026-12-13 its oldest line was from 2026-11-30, so a restore from a
+snapshot more than about 14 days old would have brought back every account
+deleted between that snapshot and the journal's oldest line, and the runbook
+could only detect it. The
+[2026-10-13 decision](product-brief.md#account-deletion--2026-10-13) to keep
+no list of deleted accounts rules out a durable list outside the database. A
+namespace of its own, as trading's web app has, changes no other application's
+logs.
+
+**Rejected alternatives:** Documenting the 14-day limit and accepting it, and
+raising the whole host's journal retention in vps-infra.
+
+`LogNamespace=screenr-web` in `ops/screenr-web.service` sends the web's
+output to the namespace, and
+[`ops/journald@screenr-web.conf`](../ops/journald@screenr-web.conf), which
+[host configuration](#host-configuration-drift) installs as
+`/etc/systemd/journald@screenr-web.conf`, sets its limits:
+
+- `MaxRetentionSec=40day`: the oldest weekly snapshot is up to about 35 days
+  old, plus a margin.
+- `MaxFileSec=1day`: journald deletes a whole archived file once its first
+  line is older than `MaxRetentionSec`, and never the file it writes. With
+  the default month-long files, the namespace would hold as little as 10 days
+  for part of each month; on the host, trading's namespace, set to 14 days,
+  still held 22 days in its one file on 2026-12-13. Daily files keep at least
+  39 days.
+- `SystemMaxUse=128M`: the web logs about 1.4 MB a month, and each day's
+  file takes under 1 MB of disk, so the cap leaves ample room for an
+  outage's flood. The runbook's check still catches lines a flood rotated
+  out.
+- `ForwardToSyslog=no`, so `/var/log/syslog` keeps no copy without these
+  limits.
+
+The namespace also keeps the web's failure lines, which hold request IDs but
+no member content, 40 days instead of 14. Read it with
+`journalctl --namespace=+screenr-web -u screenr-web`: the `+` adds the main
+journal, which keeps systemd's own messages about the unit and the web's
+lines from before the switch, for the 14 days it keeps anything.
 
 ### Run time limits
 

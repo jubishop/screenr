@@ -623,3 +623,49 @@ test("preparing a checkout's database recreates it once it applied a migration t
   );
   await dropped([migrated.oid]);
 });
+
+test("preparing a checkout's database recreates it once a migration it applied changed", async (t) => {
+  const { admin, connect, checkout, prepare, record, dropped } =
+    await databaseServer(t);
+  const root = await checkout();
+  const database = checkoutDatabase("app", root);
+  const migrations = pathToFileURL(join(root, "db") + "/");
+  const migration = join(root, "db", "001-friend-activity.sql");
+  await mkdir(join(root, "db"));
+  await writeFile(migration, "CREATE TABLE edited_activity (id int);");
+  await prepare(database, root, admin, migrations);
+  await migrateCheckout(root, database);
+  const migrated = await record(database);
+
+  // The unmerged migration changed after the database applied it (#804).
+  await writeFile(
+    migration,
+    "CREATE TABLE edited_activity (id int, note text);",
+  );
+  await prepare(database, root, admin, migrations);
+  const recreated = await record(database);
+  assert.equal(recreated?.checkout, root);
+  assert.notEqual(recreated.oid, migrated.oid);
+  await migrateCheckout(root, database);
+  const client = await connect(database);
+  const { rows } = await client.query<{ name: string }>(
+    `SELECT column_name AS name FROM information_schema.columns
+    WHERE table_name = 'edited_activity' ORDER BY column_name`,
+  );
+  assert.deepEqual(
+    rows.map(({ name }) => name),
+    ["id", "note"],
+  );
+
+  // A database that applied the file before checksums existed recorded none,
+  // so it stays after the file changes.
+  await client.query("ALTER TABLE screenr_migration DROP COLUMN checksum");
+  await client.end();
+  await writeFile(
+    migration,
+    "CREATE TABLE edited_activity (id int, note text, rating int);",
+  );
+  await prepare(database, root, admin, migrations);
+  assert.deepEqual(await record(database), recreated);
+  await dropped([migrated.oid]);
+});

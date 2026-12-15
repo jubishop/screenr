@@ -161,6 +161,23 @@ would still disclose that someone acted.
 [Watching](#watch-statuses-in-suggestions--2026-10-12) needs its own three
 people.
 
+**Accepted risk — 2026-11-09:** The minimum doesn't stop a member who invites
+sock puppets. Signing up through an invitation makes the new member the
+inviter's friend, so a member who invites one account, which then invites two
+more, gains two friends of friends they control. Once those two mark a title,
+a count of three there shows that one real friend of a friend took that
+action, and profiles list each member's friends, so a viewer with one
+candidate learns who. This exposes a non-friend's friends-only Want to watch,
+Recommend, and Watching titles. The owner accepted the risk: "who cares. this
+app is not that obsessed with this level of privacy about who recommends
+something." The minimum stays three, and invited accounts count like any
+other. Counts still never name anyone, so the
+[privacy policy](product-brief.md#public-privacy-policy--2026-10-13) stays
+accurate. Rejected: leaving out the viewer's invitees and everyone they
+invite, counting only people who are friends of two of the viewer's friends,
+raising the minimum, and dropping friends-of-friends counts. This resolves
+[issue #574](https://github.com/jubishop/screenr/issues/574).
+
 ### Watch statuses in suggestions — 2026-10-12
 
 **Decision:** Leave a title out of the viewer's suggestions while the viewer

@@ -10,11 +10,13 @@ Load only the sections relevant to the issue being diagnosed.
   `ios-v<version>b<build>`, such as `ios-v1.0b4`
   ([TestFlight releases](../../../../docs/development-workflow.md#testflight-releases)).
   Events carry no commit hash.
-- **Server:** events name no release. Releases live on the host as
-  `/opt/screenr/releases/<revision>`, and `readlink /opt/screenr/current` names
-  the active one. For an event older than the kept releases, read the
-  `deploy` job logs of the `check` runs on `main` before it: the job also
-  succeeds when it skips a deployment.
+- **Server:** each event's release is the full Git revision the sending
+  release was built from. Events sent before
+  [issue #614](https://github.com/jubishop/screenr/issues/614) shipped name
+  none: releases live on the host as `/opt/screenr/releases/<revision>`, and
+  `readlink /opt/screenr/current` names the active one. For an event older
+  than the kept releases, read the `deploy` job logs of the `check` runs on
+  `main` before it: the job also succeeds when it skips a deployment.
 
 Test whether a build contains a suspected fix with
 `git merge-base --is-ancestor <fix-commit> <build-commit>`.
@@ -75,9 +77,10 @@ on either side of the event, or the whole hour before a folded report. Read
 the output file for the lines around a failure, such as Next's `⨯` line or
 Better Auth's own line. The
 [failure logs](../../../../docs/deployment.md#failure-logs) describe each
-event and its fields. When the helper says the window has lost its earlier
-lines, report that the journal no longer reaches the event, not that no
-failures happened.
+event and its fields. When the helper says the window has lost a unit's
+earlier lines, report that its journal no longer reaches the event, not that
+no failures happened. The web's journal reaches further back than the
+worker's.
 
 ## Reporting checks
 
@@ -86,7 +89,8 @@ The deployment runbook confirms server reporting by sending a test failure,
 `request_id:sentry-check`
 ([failure reports](../../../../docs/deployment.md#failure-reports-in-sentry)).
 An issue whose events are all such checks is not a defect: record that, with
-the times of the checks, and close it as the skill's Step 6 says.
+the times of the checks, and close it as `track-sentry-findings` closes a
+stale build's issue.
 
 ## Attachments
 

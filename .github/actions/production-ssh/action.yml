@@ -38,7 +38,9 @@ runs:
         echo "::add-mask::${BASH_REMATCH[1]}"
         echo "address=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
     - name: Join the tailnet
-      uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # Pinned: third-party action in a job holding deploy credentials (v4.2.0)
+      # Pinned to a commit: a third-party action in a job holding deploy
+      # credentials. Keep the version comment bare so Dependabot rewrites it.
+      uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
       with:
         oauth-client-id: ${{ inputs.tailscale-oauth-client-id }}
         audience: ${{ inputs.tailscale-audience }}

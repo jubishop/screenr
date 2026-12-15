@@ -65,7 +65,11 @@ execution serial; `npm run test:browser` discovers all browser `*.spec.ts`
 files with two workers and full parallel scheduling. CI splits both suites
 into shards on separate runners: set `SCREENR_TEST_SHARD=2/3` for the second
 of three application shards, or pass `-- --shard=2/3` to the browser command.
-See [CI jobs](development-workflow.md#ci-jobs).
+See [CI jobs](development-workflow.md#ci-jobs). On a Mac, run a whole suite
+through `bin/check-application --part app` or `--part browser`, which waits
+for the
+[application check slot](development-workflow.md#application-check-slots);
+the npm scripts take none.
 
 Long scenarios that follow the same saved entries, drafts, or identities
 through later changes stay as one scenario. Their later checks depend on the
@@ -93,13 +97,18 @@ takes before creating the database and keeps through the build.
 
 A checkout's own database that applied a migration whose file is no longer in
 the checkout's `db/`, such as one renumbered after another branch landed its
-number first, would run that file again under its new name. Preparing it
+number first, would run that file again under its new name. One that applied
+a migration whose file has since changed, as while iterating on an unmerged
+migration, fails the migration command's checksum check. Preparing either
 drops that database as it drops a removed checkout's and creates an empty one,
 which the run migrates from the start
-([#724](https://github.com/jubishop/screenr/issues/724)). A database that a
-process is connected to stays, and the migration command then refuses its
-pending files, naming them and each applied file that has none. A database
-that `TEST_DATABASE_URL` names is never replaced.
+([#724](https://github.com/jubishop/screenr/issues/724),
+[#804](https://github.com/jubishop/screenr/issues/804)). A file applied
+before checksums existed has no recorded checksum, so changing it keeps the
+database. A database that a process is connected to stays, and the migration
+command then refuses its changed applied files, or its pending files while an
+applied one has no file, as [its checks](data-and-access.md#schema-migrations)
+list. A database that `TEST_DATABASE_URL` names is never replaced.
 
 Preparations take turns under a lock on the server, so none removes a
 database another checkout is still creating. In its turn a preparation only
@@ -961,7 +970,11 @@ whose `node_modules` has a package that its release lacks. The packaging
 check must fail when the packaged server or migration loads that package,
 pass once the release has it, and refuse to stage the release below a
 directory with `node_modules`
-([#370](https://github.com/jubishop/screenr/issues/370)).
+([#370](https://github.com/jubishop/screenr/issues/370)). It must also fail
+when the packaged `/privacy` lacks its plain `mailto:` link
+([#810](https://github.com/jubishop/screenr/issues/810)), or when the
+packaged server warns that `metadataBase` is not set
+([#819](https://github.com/jubishop/screenr/issues/819)).
 An authentication test confirms that a Better Auth schema mismatch fails that
 session request.
 The proxy test runs the production Caddy routes on loopback with a temporary

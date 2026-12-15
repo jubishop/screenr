@@ -213,8 +213,12 @@ OWNER = {"__typename": "User", "login": "jubishop"}
 STRANGER = {"__typename": "User", "login": "stranger"}
 FINDINGS = ("<!-- analyze-sentry-issue-findings:start -->\n## Findings\n"
             "<!-- analyze-sentry-issue-findings:end -->\n")
+# The web's namespace keeps more days than the main journal, where the worker logs.
 JOURNAL = (
-    "2026-11-08T19:59:59.000001+00:00 host node[1]: Ready in 120ms\n"
+    "--- screenr-web ---\n"
+    "2026-10-20T19:59:59.000001+00:00 host node[1]: Ready in 120ms\n"
+    "--- screenr-worker ---\n"
+    "2026-11-08T19:59:59.000001+00:00 host node[2]: Worker started\n"
     "--- window ---\n"
     '2026-11-08T20:14:40.000001+00:00 host node[1]: {"event":"request failed","action":"screen",'
     '"status":500,"requestId":"request-1","error":"DatabaseError","code":"57P01"}\n'
@@ -303,7 +307,7 @@ class IssueBundleTests(SentryHelperTests):
         self.assertIn("user: (not set) (3)", result.stdout)
         self.assertNotIn("unavailable", result.stdout + result.stderr)
 
-    def test_server_issue_reads_event_and_request_tags(self) -> None:
+    def test_server_issue_reads_release_event_and_request_tags(self) -> None:
         output = self.root / "issue-output"
 
         result = self.run_helper("fetch_issue_bundle.sh", "123", "--out", str(output),
@@ -311,7 +315,8 @@ class IssueBundleTests(SentryHelperTests):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(sorted(path.name for path in output.glob("tags_*.json")),
-                         ["tags_environment.json", "tags_event.json", "tags_request_id.json"])
+                         ["tags_environment.json", "tags_event.json", "tags_release.json",
+                          "tags_request_id.json"])
         self.assertIn("Project: screenr-server", result.stdout)
 
     def test_issue_fetch_rejects_an_empty_event_result(self) -> None:
@@ -775,8 +780,9 @@ class ServerJournalTests(SentryHelperTests):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(output.read_text(), JOURNAL.split("--- window ---\n", 1)[1])
-        self.assertIn("Oldest kept line: 2026-11-08T19:59:59.000001+00:00", result.stdout)
-        self.assertNotIn("earlier lines are gone", result.stdout)
+        self.assertIn("Oldest kept screenr-web line: 2026-10-20T19:59:59.000001+00:00\n", result.stdout)
+        self.assertIn("Oldest kept screenr-worker line: 2026-11-08T19:59:59.000001+00:00\n", result.stdout)
+        self.assertNotIn("earlier", result.stdout)
         self.assertIn("Lines in window: 5; failure lines: 3", result.stdout)
         self.assertIn("    request failed: 2\n    worker failed: 1\n", result.stdout)
         self.assertIn("Failure lines for request request-1: 1\n    request failed: 1\n", result.stdout)
@@ -789,17 +795,27 @@ class ServerJournalTests(SentryHelperTests):
         [call] = self.calls("ssh")
         self.assertEqual(call[:5], ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "root@example.invalid"])
         [remote] = call[5:]
-        journal = "journalctl -u screenr-web -u screenr-worker --no-pager -q -o short-iso-precise"
-        self.assertEqual(remote, f"{journal} | head -n 1; echo '--- window ---'; "
-                                 f"{journal} --since 2026-11-08T20:00:00Z --until 2026-11-08T20:30:00Z")
+        # The web logs to its own namespace; "+" adds the main journal, where the worker logs. Each
+        # unit's oldest line matches only its own lines, not systemd's messages about it.
+        journal = "journalctl --namespace=+screenr-web --no-pager -q -o short-iso-precise"
+        self.assertEqual(remote, f"echo '--- screenr-web ---'; {journal} _SYSTEMD_UNIT=screenr-web.service | head -n 1; "
+                                 f"echo '--- screenr-worker ---'; {journal} _SYSTEMD_UNIT=screenr-worker.service "
+                                 f"| head -n 1; echo '--- window ---'; {journal} -u screenr-web -u screenr-worker "
+                                 "--since 2026-11-08T20:00:00Z --until 2026-11-08T20:30:00Z")
 
-    def test_journal_says_when_the_window_starts_before_the_kept_lines(self) -> None:
-        for head in ("2026-11-08T20:10:00.000001+00:00 host node[1]: Ready\n", ""):
-            with self.subTest(head=head):
-                output, result = self.journal(output=self.root / f"journal-{bool(head)}.txt",
-                                              FAKE_SSH_OUTPUT=head + "--- window ---\n")
+    def test_journal_says_which_units_lost_the_windows_earlier_lines(self) -> None:
+        web = "--- screenr-web ---\n2026-10-20T19:59:59.000001+00:00 host node[1]: Ready\n"
+        for index, (worker, lost) in enumerate((
+                ("2026-11-08T20:10:00.000001+00:00 host node[2]: Worker started\n",
+                 "Oldest kept screenr-worker line: 2026-11-08T20:10:00.000001+00:00\n"),
+                ("", "Oldest kept screenr-worker line: none; the journal has no lines for it\n"))):
+            with self.subTest(worker=worker):
+                output, result = self.journal(output=self.root / f"journal-{index}.txt",
+                                              FAKE_SSH_OUTPUT=f"{web}--- screenr-worker ---\n{worker}--- window ---\n")
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn("earlier lines are gone", result.stdout)
+                self.assertIn(lost + "    The window starts before it, so its earlier screenr-worker lines are gone.\n",
+                              result.stdout)
+                self.assertNotIn("earlier screenr-web lines", result.stdout)
                 self.assertIn("Lines in window: 0; failure lines: 0", result.stdout)
                 self.assertEqual(output.read_text(), "")
 
@@ -840,7 +856,10 @@ class ServerJournalTests(SentryHelperTests):
         for index, (environment, diagnostic) in enumerate((
                 ({"FAKE_SSH_EXIT": "255"}, "exit status 255"),
                 ({"FAKE_SSH_OUTPUT": "partial reply\n"}, "no window separator"),
-                ({"FAKE_SSH_OUTPUT": "garbled\n--- window ---\n"}, "no readable time"))):
+                ({"FAKE_SSH_OUTPUT": "garbled\n--- window ---\n"}, "no readable time"),
+                ({"FAKE_SSH_OUTPUT": "--- screenr-web ---\ngarbled\n--- screenr-worker ---\n--- window ---\n"},
+                 "no readable time"),
+                ({"FAKE_SSH_OUTPUT": "--- screenr-web ---\n--- window ---\n"}, "no readable time"))):
             with self.subTest(environment=environment):
                 output, result = self.journal(output=self.root / f"journal-{index}.txt", **environment)
                 self.assertNotEqual(result.returncode, 0)
@@ -1551,8 +1570,35 @@ class CloseoutTests(SentryHelperTests):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("--archive", result.stdout)
-        self.assertTrue(result.stdout.endswith("# gets only the readback.\n"), result.stdout)
         self.assertEqual(self.calls(), [])
+
+
+class ShellHelpTests(SentryHelperTests):
+    # Each Bash helper's header comment, after its shebang, ends at this line.
+    HEADER_LAST_LINES = {
+        "close_sentry_issue.sh": "# --archive already archived until it escalates, gets only the readback.",
+        "download_event_attachments.sh": "#   Downloads require a fresh DIR; failed attempts retain .incomplete.",
+        "fetch_feedback_bundle.sh": '#   the member\'s message, or "Message: unavailable", never Sentry\'s paraphrase.',
+        "fetch_issue_bundle.sh": '#   fetch_issue_bundle.sh SCREENR-IOS-2 --out "$work/issue" --spans all',
+        "search_related_errors.sh": '#   search_related_errors.sh --bundle "$work/bundle" --out "$work/related.json"',
+    }
+
+    def test_help_prints_exactly_the_header_comment(self) -> None:
+        helpers = sorted(path.name for path in HELPERS.glob("*.sh") if path.name != "lib.sh")
+        self.assertEqual(helpers, sorted(self.HEADER_LAST_LINES))
+        for name in helpers:
+            with self.subTest(helper=name):
+                lines = (HELPERS / name).read_text().splitlines()
+                end = lines.index(self.HEADER_LAST_LINES[name])
+                self.assertTrue(lines[0].startswith("#!"))
+                self.assertTrue(all(line.startswith("#") for line in lines[1:end + 1]))
+                self.assertFalse(lines[end + 1].startswith("#"))
+
+                result = self.run_helper(name, "--help")
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, "".join(f"{line}\n" for line in lines[1:end + 1]))
+                self.assertEqual(self.calls(), [])
 
 
 if __name__ == "__main__":

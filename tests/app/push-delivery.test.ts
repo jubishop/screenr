@@ -19,6 +19,7 @@ import {
   captureFailures,
   assertNotLogged,
   captureLog,
+  databaseTime,
   withFailingDeletes,
 } from "./social-fixture";
 
@@ -192,7 +193,9 @@ test("each new notification pushes its ID, the generic alert, the unread badge, 
   await device(alice, tokenB, "production", release);
   await device(ben, tokenC);
 
+  const before = await databaseTime();
   await changeRelationship(ben, alice, "request");
+  const queued = await databaseTime();
   const request = await latest(alice);
   assert.equal(await deliverPushes(apns), 2);
   const friendRequest = {
@@ -211,8 +214,11 @@ test("each new notification pushes its ID, the generic alert, the unread badge, 
     { token: tokenB, body: friendRequest },
   ]);
   const { headers } = sandbox.received[0];
+  // APNs keeps the push for a day after the request queued it, in whole
+  // seconds.
   const expiration = Number(headers["apns-expiration"]);
-  assert.ok(Math.abs(expiration - (Date.now() / 1000 + 86_400)) < 60);
+  assert.ok(expiration >= Math.floor(before.getTime() / 1000) + 86_400);
+  assert.ok(expiration <= Math.ceil(queued.getTime() / 1000) + 86_400);
   assert.match(
     String(headers.authorization),
     /^bearer [\w-]+\.[\w-]+\.[\w-]+$/,
@@ -404,6 +410,7 @@ test("rejected tokens delete their device, other rejections drop the push, and f
       ({ token, id }) => [token, id],
     ),
   );
+  const before = await databaseTime();
   assert.equal(await deliverPushes(apns), 5);
 
   // A token APNs no longer accepts for the app is deleted.
@@ -411,10 +418,13 @@ test("rejected tokens delete their device, other rejections drop the push, and f
     (await db.query("SELECT token FROM push_device ORDER BY token")).rows,
     [{ token: "d4".repeat(32) }, { token: "d5".repeat(32) }],
   );
+  // The retry waits 2 seconds after the failure, which came between `before`
+  // and this read.
   const pending = await db.query(
-    `SELECT token,attempts,last_error,
-      available_at BETWEEN now()+interval '1 second' AND now()+interval '3 seconds' AS backoff
+    `SELECT token,attempts,last_error,available_at
+      BETWEEN $1::timestamptz+interval '2 seconds' AND now()+interval '2 seconds' AS backoff
     FROM push_job`,
+    [before],
   );
   assert.deepEqual(pending.rows, [
     {
@@ -454,6 +464,11 @@ test("rejected tokens delete their device, other rejections drop the push, and f
   assert.ok(!failures.join("").includes("d5"), "Tokens stay out of logs.");
 
   // The retry waits for its backoff, then sends the same push again.
+  // Lengthening the wait keeps this pass inside it however long load holds
+  // the test.
+  await db.query(
+    "UPDATE push_job SET available_at=available_at+interval '1 hour'",
+  );
   assert.equal(await deliverPushes(apns), 0);
   await db.query("UPDATE push_job SET available_at=now()");
   sandbox.reply = () => ({ status: 200 });
@@ -530,14 +545,22 @@ test("a friend's activity pushes once per card about two minutes later, and only
   const due = () => db.query("UPDATE push_job SET available_at=now()");
 
   // Finishing and reviewing a title in the same minute queue one push, which
-  // waits about two minutes.
+  // waits two minutes after the finish, which came between `before` and this
+  // read.
+  const before = await databaseTime();
   const finished = await updateWatchStatus(ben, "movie:1", "finished");
   await saveReview(ben, "movie:1", 5, "Loved it.", false);
-  const { rows } = await db.query<{ wait: number }>(
-    "SELECT extract(epoch FROM available_at-now())::float AS wait FROM push_job",
+  const { rows } = await db.query(
+    `SELECT available_at BETWEEN $1::timestamptz+interval '2 minutes'
+      AND now()+interval '2 minutes' AS waiting FROM push_job`,
+    [before],
   );
-  assert.equal(rows.length, 1);
-  assert.ok(rows[0].wait > 110 && rows[0].wait <= 120, `${rows[0].wait}s`);
+  assert.deepEqual(rows, [{ waiting: true }]);
+  // A pass during the wait skips the push. Lengthening the wait keeps this
+  // pass inside it however long load holds the test.
+  await db.query(
+    "UPDATE push_job SET available_at=available_at+interval '1 hour'",
+  );
   assert.equal(await deliverPushes(apns), 0);
   await due();
   assert.equal(await deliverPushes(apns), 1);
@@ -716,6 +739,41 @@ test("badge-only pushes carry only the current unread count", async () => {
   await deliverPushes(apns);
   assert.deepEqual(sandbox.received.at(-1)!.body, { aps: { badge: 0 } });
   assert.equal(await jobs(), 0);
+});
+
+// The badge counts unread notifications as the bell does, up to 100, so the
+// app icon reads 100 for any larger backlog.
+test("badges count at most 100 unread notifications, so a change past 100 sends no update", async () => {
+  const { alice, ben, cam, conversation } = await setup();
+  await friend(alice, ben);
+  await friend(alice, cam);
+  // 150 comments each from ben and cam before alice has a device, with both
+  // acceptances: 302 unread.
+  for (const author of [ben, cam])
+    await db.query(
+      `INSERT INTO comment(feed_item_id,conversation_id,author_id,body)
+      SELECT id,conversation_id,$2,'Comment '||n FROM feed_item, generate_series(1,150) n
+      WHERE id=$1 ORDER BY n`,
+      [conversation, author],
+    );
+  const web = { cookie: await cookieFor(alice) };
+  await device(alice, tokenA);
+  const remove = async (target: string) =>
+    assert.equal(
+      (await act(web, "relationship", { target, action: "remove" })).status,
+      200,
+    );
+
+  await addComment(ben, conversation, "One more", false);
+  assert.deepEqual(await pushed(), { updates: {}, alerts: { alice: 100 } });
+  await queueBadgePush(alice);
+  assert.deepEqual(await pushed(), { updates: { alice: 100 }, alerts: {} });
+
+  // Unfriending ben hides his 152, and cam's 151 still count as 100.
+  await remove(ben);
+  assert.deepEqual(await pushed(), { updates: {}, alerts: {} });
+  await remove(cam);
+  assert.deepEqual(await pushed(), { updates: { alice: 0 }, alerts: {} });
 });
 
 test("reads on any client send the member's devices a badge-only update with the new count", async () => {

@@ -41,7 +41,7 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     -h | --help)
-      sed -n '1,12p' "$0"
+      print_help
       exit 0
       ;;
     *)
@@ -148,11 +148,12 @@ for event in events:
     path.write_text(json.dumps(event, indent=2) + "\n")
 PY
 
-# The app tags builds and devices; the server tags each failure line's event and request.
+# The app tags builds and devices; the server tags its release's revision and
+# each failure line's event and request.
 if [[ "$ISSUE_PROJECT" == "screenr-ios" ]]; then
   TAG_KEYS=(environment release device os user)
 else
-  TAG_KEYS=(environment event request_id)
+  TAG_KEYS=(environment release event request_id)
 fi
 for key in "${TAG_KEYS[@]}"; do
   if ! sentry_api_json "organizations/${ISSUE_ORG}/issues/${NUMERIC_ID}/tags/${key}/values/" \

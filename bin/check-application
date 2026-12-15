@@ -4,15 +4,25 @@
 With --part, run one of the parts that CI runs as parallel jobs, optionally
 one --shard of the application or browser tests. Together the parts run every
 check that a full run does, except the iOS checks, which only run locally.
+
+Outside GitHub Actions, at most SLOTS runs check at once on the Mac, one for
+each application check slot. Once the Node runtime and packages pass, a run
+waits for a free slot, naming the runs that hold them, and holds it until its
+iOS step or its exit. The slots are lock files in /tmp, or in
+SCREENR_CHECK_APPLICATION_SLOT_DIR, which tests set.
 """
 
 import argparse
+from datetime import datetime
+import fcntl
 import os
 import re
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
+import time
 
 sys.dont_write_bytecode = True
 import _ios_check_records as records  # noqa: E402
@@ -20,6 +30,15 @@ import _npm_packages as packages  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 PARTS = ("static", "app", "browser")
+# Parallel agents' checks starved the Mac's CPU on 2026-12-13, and a browser
+# journey's page loads took 11 to 14 seconds instead of about 0.1 (#826).
+# Beside three bin/check-ios runs starting their Simulator tests, the reactions
+# journey took 14.4 seconds in the only browser run, about twice its idle 6.2,
+# and 17.4 to 31.4 seconds in each of two or three at once (#831). A slot
+# covers the whole run, since its builds and other suites load the Mac too.
+SLOTS = 1
+SLOT_DIRECTORY = Path(os.environ.get("SCREENR_CHECK_APPLICATION_SLOT_DIR", "/tmp"))
+SLOT_POLL_SECONDS = 2
 # A shebang naming fish, directly or through env, as bin/_checks.py matches the ShellCheck dialects.
 FISH_SHEBANG = re.compile(rb"#![ \t]*(?:\S*/)?(?:env[ \t]+(?:-\S*[ \t]+)*)?fish(?=\s|$)")
 INSTALL_HELP = "Run npm ci to install the packages that package-lock.json names, then rerun the checks."
@@ -45,6 +64,70 @@ def arguments():
     if args.shard and args.part not in ("app", "browser"):
         parser.error("--shard needs --part app or --part browser")
     return args
+
+
+def slot_path(number):
+    return SLOT_DIRECTORY / f"screenr-check-application-slot-{number}.lock"
+
+
+def try_slot():
+    """Lock a free one of the Mac's SLOTS slots without waiting, record this run in it, and return its number and
+    descriptor, or None when every slot is held.
+
+    The system releases the lock when this process ends, however it ends, and the processes the run starts do not
+    inherit its descriptor.
+    """
+    for number in range(1, SLOTS + 1):
+        descriptor = os.open(slot_path(number), os.O_RDWR | os.O_CREAT, 0o666)
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            # A file that a cleanup of /tmp removed after this run opened it holds nothing.
+            locked = os.fstat(descriptor)
+            current = os.stat(slot_path(number))
+            if (locked.st_dev, locked.st_ino) == (current.st_dev, current.st_ino):
+                since = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
+                command = shlex.join(["bin/check-application", *sys.argv[1:]])
+                record = f"pid {os.getpid()} since {since}: {command} in {ROOT}\n".encode()
+                # Written over the last holder's record at once, so a waiting run never reads an empty one.
+                os.pwrite(descriptor, record, 0)
+                os.ftruncate(descriptor, len(record))
+                return number, descriptor
+        except (BlockingIOError, FileNotFoundError):
+            pass
+        os.close(descriptor)
+    return None
+
+
+def holders():
+    """Describe the runs that hold the slots, from the record each wrote in its slot."""
+    described = []
+    for number in range(1, SLOTS + 1):
+        try:
+            record = slot_path(number).read_text(errors="replace").partition("\n")[0].strip()
+        except FileNotFoundError:
+            record = ""
+        described.append(f"\n  {record or 'a run that is just starting'}")
+    return "".join(described)
+
+
+def take_slot():
+    """Wait for one of the Mac's SLOTS slots, saying which runs hold them, and return its descriptor.
+
+    Closing the descriptor frees the slot.
+    """
+    started = time.monotonic()
+    shown = None
+    while not (slot := try_slot()):
+        if (current := holders()) != shown:
+            print("Waiting for an application check slot, held by other bin/check-application runs on this Mac:"
+                  + current if shown is None else
+                  f"Still waiting for an application check slot, now held by:{current}", flush=True)
+            shown = current
+        time.sleep(SLOT_POLL_SECONDS)
+    number, descriptor = slot
+    waited = "" if shown is None else f" after waiting {(time.monotonic() - started) / 60:.1f} minutes"
+    print(f"Took application check slot {number} of {SLOTS}{waited}.", flush=True)
+    return descriptor
 
 
 def git(*args):
@@ -80,6 +163,8 @@ def main():
         packages.require_locked_packages(ROOT)
     except packages.StalePackages as error:
         raise RuntimeError(f"{error}\n{INSTALL_HELP}") from None
+    # Each CI job has a runner to itself.
+    slot = None if os.environ.get("GITHUB_ACTIONS") == "true" else take_slot()
     if args.part in (None, "static"):
         scripts = [str(path) for path in sorted((ROOT / "ops").iterdir())
                    if path.is_file() and path.read_bytes().startswith(b"#!/bin/sh")]
@@ -107,6 +192,9 @@ def main():
         print(f"Application {args.part} checks passed" + (f" (shard {args.shard})." if args.shard else "."),
               flush=True)
         return
+    # bin/check-ios bounds its own runs with check slots of its own.
+    if slot is not None:
+        os.close(slot)
     if ios_checks_needed():
         # A recent pass for these exact iOS files counts, and this run's pass satisfies the pre-push hook.
         run(str(ROOT / "bin/check-ios"), "--reuse")

@@ -43,6 +43,11 @@ struct AccountDeletionModelTests {
     )
   }
 
+  // The sign-out of the session that a confirming sign-in replaced.
+  private static func replacedSignedOut() throws -> RecordingTransport.Reply {
+    try .json(200, ["success": true])
+  }
+
   // Confirms with an email code, as the member would.
   private func confirm(_ deletion: AccountDeletionModel) async {
     await deletion.signIn.sendCode()
@@ -65,7 +70,7 @@ struct AccountDeletionModelTests {
   @Test func confirmsTheMemberWithACodeToTheirOwnAddress() async throws {
     let test = try TestClient(
       token: "earlier-token",
-      replies: [try Self.codeSent(), try Self.signedIn()]
+      replies: [try Self.codeSent(), try Self.signedIn(), try Self.replacedSignedOut()]
     )
     let deletion = deletion(test)
     let signIn = deletion.signIn
@@ -165,7 +170,7 @@ struct AccountDeletionModelTests {
       token: "earlier-token",
       replies: [
         try .json(401, ["code": .string(code), "message": "Rejected"]),
-        try Self.codeSent(), try Self.signedIn(),
+        try Self.codeSent(), try Self.signedIn(), try Self.replacedSignedOut(),
       ]
     )
     var endings: [SessionStore.Ending] = []
@@ -218,7 +223,10 @@ struct AccountDeletionModelTests {
   @Test func deletesTheAccountOnceConfirmed() async throws {
     let test = try TestClient(
       token: "earlier-token",
-      replies: [try Self.codeSent(), try Self.signedIn(), try .json(200, ["ok": true])]
+      replies: [
+        try Self.codeSent(), try Self.signedIn(), try Self.replacedSignedOut(),
+        try .json(200, ["ok": true]),
+      ]
     )
     let deletion = deletion(test)
 
@@ -231,7 +239,7 @@ struct AccountDeletionModelTests {
     #expect(deletion.step == .deleted)
     #expect(deletion.failure == nil)
     #expect(test.transport.requests.last?.url?.path() == "/api/screenr/delete-account")
-    #expect(test.header("Authorization", request: 2) == "Bearer fresh-token")
+    #expect(test.header("Authorization", request: 3) == "Bearer fresh-token")
     #expect(try test.keychain.read() == nil)
     #expect(test.session.phase == .signedOut)
     #expect(test.session.ending == .accountDeleted)
@@ -242,7 +250,7 @@ struct AccountDeletionModelTests {
     let test = try TestClient(
       token: "earlier-token",
       replies: [
-        try Self.codeSent(), try Self.signedIn(),
+        try Self.codeSent(), try Self.signedIn(), try Self.replacedSignedOut(),
         .response(
           status: 403,
           body: try TestFixtures.body("actions/delete-account/stale-sign-in")
@@ -271,7 +279,7 @@ struct AccountDeletionModelTests {
     let test = try TestClient(
       token: "earlier-token",
       replies: [
-        try Self.codeSent(), try Self.signedIn(),
+        try Self.codeSent(), try Self.signedIn(), try Self.replacedSignedOut(),
         .response(
           status: 503,
           body: try TestFixtures.body("actions/delete-account/apple-unavailable")
@@ -296,7 +304,8 @@ struct AccountDeletionModelTests {
     let test = try TestClient(
       token: "earlier-token",
       replies: [
-        try Self.codeSent(), try Self.signedIn(), .failure(URLError(.notConnectedToInternet)),
+        try Self.codeSent(), try Self.signedIn(), try Self.replacedSignedOut(),
+        .failure(URLError(.notConnectedToInternet)),
       ]
     )
     let deletion = deletion(test)
@@ -313,7 +322,10 @@ struct AccountDeletionModelTests {
   @Test func aCancelledDeletionReturnsToTheConfirmation() async throws {
     let test = try TestClient(
       token: "earlier-token",
-      replies: [try Self.codeSent(), try Self.signedIn(), .failure(URLError(.cancelled))]
+      replies: [
+        try Self.codeSent(), try Self.signedIn(), try Self.replacedSignedOut(),
+        .failure(URLError(.cancelled)),
+      ]
     )
     let deletion = deletion(test)
     await confirm(deletion)
