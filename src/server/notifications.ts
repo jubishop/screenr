@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { AppError, db, isBigintId, transaction } from "./db";
-import { cardEntries, spoilerCovered, type CardEntry } from "./feed";
+import {
+  cardCovers,
+  cardEntries,
+  entryOf,
+  feedEntries,
+  spoilerCovered,
+  type CardEntry,
+} from "./feed";
 import { mentionRefs, renderMentions, type MentionRef } from "./mention-text";
 import { queueBadgePush, trackRelationshipBadges, unreadCount } from "./push";
 import { entryPath, memberPath } from "../member-routes";
@@ -254,23 +261,21 @@ export async function notification(viewer: string, id: unknown) {
     }>(
       `SELECT to_jsonb(content) AS content FROM (
          SELECT n.*,coalesce(cm.body,me.body) AS body,
-           cm.spoiler OR coalesce(tc.spoiler,r.spoiler,dp.spoiler,me.spoiler,false) AS spoiler,
-           cm.watch_progress_id IS NOT NULL OR cm.feed_item_id IS NOT NULL
-             OR cm.top_ten_entry_id IS NOT NULL AS carded,
+           cm.spoiler OR coalesce(e.spoiler,me.spoiler,false) AS spoiler,
+           coalesce(${cardCovers("e")},false) AS carded,
            CASE WHEN cm.id IS NOT NULL THEN ${mentionRefs("mn.comment_id=cm.id", "screenr_blocked($1,mn.member_id)")}
              WHEN me.body IS NOT NULL THEN ${mentionRefs("mn.entry_id=n.item_id::uuid", "screenr_blocked($1,mn.member_id)")}
              ELSE '[]' END AS mentions
          FROM (SELECT ${columns} FROM visible_notification
            WHERE recipient_id=$1 AND id=$2) n
          LEFT JOIN comment cm ON cm.id=n.comment_id::bigint
-         LEFT JOIN title_comment tc ON tc.id=cm.title_comment_id
-         LEFT JOIN review r ON r.id=cm.review_id
-         LEFT JOIN discussion_post dp ON dp.id=cm.discussion_post_id
+         -- The reply's entry.
+         LEFT JOIN LATERAL (
+           SELECT e.item_type,e.spoiler FROM ${feedEntries} e WHERE e.id=${entryOf("cm")} LIMIT 1
+         ) e ON true
          -- The title comment, post, or review that mentions the viewer.
          LEFT JOIN LATERAL (
-           SELECT body,spoiler FROM title_comment WHERE id=n.item_id::uuid
-           UNION ALL SELECT body,spoiler FROM discussion_post WHERE id=n.item_id::uuid
-           UNION ALL SELECT body,spoiler FROM review WHERE id=n.item_id::uuid
+           SELECT me.body,me.spoiler FROM ${feedEntries} me WHERE me.id=n.item_id::uuid LIMIT 1
          ) me ON n.kind='mention' AND n.comment_id IS NULL
        ) content`,
       [viewer, notificationId],

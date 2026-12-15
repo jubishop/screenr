@@ -4,7 +4,7 @@ import { AppError, db, isBigintId, isUuid, transaction } from "./db";
 import { itemQuery } from "./feed";
 import { renderMentions, type MentionRef } from "./mention-text";
 import { trackMentionBadges, withoutNames } from "./mentions";
-import { eraseReply } from "./comments";
+import { eraseEntry, eraseReply } from "./comments";
 import { trackBadges } from "./push";
 import { queueOwnerAlerts } from "./owner-alerts";
 import { lift, suspend } from "./suspensions";
@@ -414,28 +414,16 @@ async function removeItem(client: PoolClient, report: ReportRow) {
   const queueBadges = entry
     ? await trackMentionBadges(client, entry)
     : async () => {};
-  await removeContent(client, report);
+  await removeContent(client, report, entry);
   await queueBadges();
 }
 
-async function removeContent(client: PoolClient, report: ReportRow) {
-  if (report.discussion_post_id)
-    await client.query(
-      `UPDATE discussion_post SET removed_at=coalesce(removed_at,now()),body='[removed]'
-      WHERE id=$1`,
-      [report.discussion_post_id],
-    );
-  else if (report.title_comment_id)
-    await client.query(
-      `UPDATE title_comment SET removed_at=coalesce(removed_at,now()),body='[removed]'
-      WHERE id=$1`,
-      [report.title_comment_id],
-    );
-  else if (report.review_id)
-    await client.query(
-      "UPDATE review SET active=false,rating=NULL,body=NULL WHERE id=$1 AND active",
-      [report.review_id],
-    );
+async function removeContent(
+  client: PoolClient,
+  report: ReportRow,
+  entry: string | null,
+) {
+  if (entry) await eraseEntry(client, entry);
   else if (report.comment_id) await eraseReply(client, report.comment_id);
   else {
     await client.query(

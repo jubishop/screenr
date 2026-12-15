@@ -1,7 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { AppError, isBigintId, isUuid, text, transaction } from "./db";
-import { belongsTo, entryColumn, feedEntries, itemQuery } from "./feed";
+import {
+  belongsTo,
+  entryColumn,
+  entryKinds,
+  feedEntries,
+  itemQuery,
+} from "./feed";
 import { notifyFriendActivity } from "./friend-activity";
 import {
   mentionedText,
@@ -102,22 +108,35 @@ export async function removeComment(viewer: string, id: string) {
       AND screenr_can_read(cm.author_id,c.owner_id) AND NOT screenr_blocked($2,cm.author_id)`,
           [id, viewer],
         )
-      : // Authors delete their own comments and posts, keeping the replies.
-        await client.query(
-          `WITH removed AS (
-            UPDATE title_comment SET removed_at=coalesce(removed_at,now()),body='[removed]'
-            WHERE id=$1::uuid AND owner_id=$2 RETURNING id
-          ), post AS (
-            UPDATE discussion_post SET removed_at=coalesce(removed_at,now()),body='[removed]'
-            WHERE id=$1::uuid AND owner_id=$2 RETURNING id
-          ) SELECT id FROM removed UNION ALL SELECT id FROM post`,
-          [id, viewer],
-        );
+      : // Authors delete their own entries with text, such as title comments
+        // and posts, keeping the replies.
+        await eraseEntry(client, id, viewer);
     if (!result.rowCount) throw new AppError("Comment not found.", 404);
     for (const { recipient_id } of unread)
       await queueBadgePush(recipient_id, client);
     await queueBadges();
   });
+}
+
+// Erases entry `id`, whose text its author wrote, as its removal does,
+// keeping its replies (docs/data-and-access.md#comment-removal), or only if
+// `owner` wrote it. Its row count says whether it erased one.
+export async function eraseEntry(
+  client: Pick<PoolClient, "query">,
+  id: string,
+  owner: string | null = null,
+) {
+  const updates = entryKinds
+    .filter((kind) => kind.erase)
+    .map(
+      ({ table, erase }) => `UPDATE ${table} SET ${erase}
+      WHERE id=$1::uuid AND ($2::text IS NULL OR owner_id=$2) RETURNING id`,
+    );
+  return client.query(
+    `WITH ${updates.map((update, index) => `erased${index} AS (${update})`).join(",")}
+    ${updates.map((_, index) => `SELECT id FROM erased${index}`).join(" UNION ALL ")}`,
+    [id, owner],
+  );
 }
 
 // Erases reply `id` as the owner's removal of a reported reply does

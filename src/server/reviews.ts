@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { AppError, text, transaction } from "./db";
+import { eraseEntry } from "./comments";
 import { notifyFriendActivity } from "./friend-activity";
 import {
   mentionedText,
@@ -103,10 +104,7 @@ export async function removeReview(viewer: string, titleId: string) {
     ).rows[0];
     if (!review) throw new AppError("Review not found.", 404);
     const queueBadges = await trackMentionBadges(client, review.id);
-    await client.query(
-      "UPDATE review SET active=false,rating=NULL,body=NULL WHERE id=$1",
-      [review.id],
-    );
+    await eraseEntry(client, review.id);
     await queueBadges();
   });
 }
