@@ -102,7 +102,7 @@ class WorkerRestartTests(unittest.TestCase):
         self.assertEqual(service.get('RestartSec'), ['5'])
         # systemd 255 multiplies the wait by the same factor at each automatic
         # restart: about 5, 10, 20, 39, 77, and 152 seconds, then 5 minutes,
-        # until a manual restart, such as a deploy's, resets the count.
+        # until a deploy resets the count.
         self.assertEqual(service.get('RestartSteps'), ['6'])
         self.assertEqual(service.get('RestartMaxDelaySec'), ['5min'])
         self.assertEqual(worker['Unit'].get('StartLimitIntervalSec'), ['60'])

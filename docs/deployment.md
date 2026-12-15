@@ -938,9 +938,12 @@ loop's Sentry reports
 `ops/screenr-worker.service` keeps `Restart=on-failure` and `RestartSec=5`,
 and adds `RestartSteps=6` and `RestartMaxDelaySec=5min`. systemd 255
 multiplies the wait by the same factor at each automatic restart: about 5,
-10, 20, 39, 77, and 152 seconds, then 5 minutes. A manual restart, such as a
-deploy's, resets the count, and so does
-`systemctl reset-failed screenr-worker`, so the next wait is 5 seconds again.
+10, 20, 39, 77, and 152 seconds, then 5 minutes. A restart of the running
+worker resets the count, and so does `systemctl reset-failed screenr-worker`,
+so the next wait is 5 seconds again. A restart during a wait keeps the count,
+as systemd 255.4 showed on 2026-12-15, and a slow loop spends nearly all its
+time waiting, so each deploy's activation runs `reset-failed` on the worker
+before restarting it.
 
 **Why:** Before, a loop fast enough to reach the restart limit stopped after
 five or six reports, but a slower one, with a run of about 7 seconds or more
@@ -968,9 +971,10 @@ trips at no fewer than 500 errors an hour.
   automatic restarts alone can't reach its restart limit of five starts in
   60 seconds, which stays. The check's email, within about six minutes, is a
   worker loop's alert rather than the restart limit's failure alert.
-- Isolated crashes between deploys add up, since only a manual restart or
-  `reset-failed` resets the count: after several, the next restart waits
-  longer than 5 seconds, up to 5 minutes, until the next deploy.
+- Isolated crashes between deploys add up, since only a deploy, a restart of
+  the running worker, or `reset-failed` resets the count: after several, the
+  next restart waits longer than 5 seconds, up to 5 minutes, until the next
+  deploy.
 
 ## Build and activate a release
 
@@ -1348,7 +1352,9 @@ systemctl enable screenr-web screenr-worker
 ```
 
 Activation validates settings, applies migrations, switches the symlink and
-restarts the two application services. It replaces a `current.new` or
+restarts the two application services. It first resets the worker's restart
+count, which a restart during the worker's
+[crash-loop wait](#crash-check) would keep. It replaces a `current.new` or
 `current.rollback` link that an interrupted run left behind, rather than
 moving that stale link into place. The migration command rejects
 migrations that are out of order, share a number, or changed after they ran,
