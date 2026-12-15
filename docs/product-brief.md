@@ -807,6 +807,22 @@ owner reviewed its choices
   [restore runbook](restore-and-patching.md#repeat-account-deletions) uses
   those lines to erase the accounts again after a restore.
 
+### Unfinished signups — 2026-11-09
+
+**Decision:** The worker erases each account that has no profile and no live
+session 30 days after it was created, through the same erasure as account
+deletion, and the privacy policy states the window
+([#605](https://github.com/jubishop/screenr/issues/605)).
+
+**Why:** The owner accepted the recommendation. Signing in stores the email
+address before setup creates the profile, and only the person's own deletion
+erased an account that never finished setup, so the address stayed
+indefinitely and the privacy policy didn't say so.
+
+**Rejected alternative:** keeping unfinished signups indefinitely.
+
+**Implementation:** [unfinished signups](data-and-access.md#unfinished-signups).
+
 ### Automatic inviter friendship — 2026-09-07
 
 **Decision:** When a new member completes signup through a member's invitation,

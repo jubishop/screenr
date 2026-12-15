@@ -1371,6 +1371,30 @@ foreign keys lead to a person, and every text column, so its checks cover
 new tables. Give its departing member rows in any new table that refers to
 members.
 
+### Unfinished signups
+
+Signing in creates the `user` row, with the email address, before setup
+creates the profile, so someone who never finishes setup would leave the
+address stored indefinitely. Under the
+[2026-11-09 decision](product-brief.md#unfinished-signups--2026-11-09), the
+[email worker's](running-screenr.md#email-worker) periodic cleanup runs
+`eraseUnfinishedSignups` at most once an hour. It erases each account more
+than 30 days old that has no profile and no live session, one whose
+`expiresAt` is still ahead.
+
+- **Apple:** it revokes Apple tokens first, as deletion does, without the
+  fresh sign-in and in one round. When Apple does not confirm or its
+  settings are missing, it logs `apple revoke failed` or
+  `apple settings missing`, keeps that account for the next hour's check,
+  and goes on with the rest.
+- **Races:** the erase transaction locks the user row and checks again, so
+  someone who finishes setup or signs in meanwhile keeps the account.
+- **Erasure:** `eraseAccounts` erases it as above, and the worker prints the
+  same `account deleted` journal line, from `screenr-worker`, which a
+  [restore](restore-and-patching.md#repeat-account-deletions) repeats.
+
+`tests/app/account-deletion.test.ts` covers it.
+
 ## Schema migrations
 
 The migration command applies Better Auth's schema and numbered SQL files in

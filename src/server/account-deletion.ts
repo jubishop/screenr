@@ -81,6 +81,49 @@ async function revokeApple(userId: string) {
   }
 }
 
+// Signing in creates the account, with its email address, before setup
+// creates the profile. The worker's periodic cleanup erases each account
+// that never finished setup 30 days after it was created, once no session
+// is live, checking at most once an hour
+// (docs/data-and-access.md#unfinished-signups).
+const unfinished = `"createdAt"<now()-interval '30 days'
+  AND NOT EXISTS (SELECT 1 FROM profile WHERE user_id=u.id)
+  AND NOT EXISTS (SELECT 1 FROM session WHERE "userId"=u.id AND "expiresAt">now())`;
+const unfinishedCheckEvery = 60 * 60 * 1000;
+let lastUnfinishedCheck = -Infinity;
+
+export async function eraseUnfinishedSignups() {
+  if (Date.now() - lastUnfinishedCheck < unfinishedCheckEvery) return;
+  lastUnfinishedCheck = Date.now();
+  const { rows } = await db.query<{ id: string }>(
+    `SELECT id FROM "user" u WHERE ${unfinished}`,
+  );
+  for (const { id } of rows) {
+    // Apple's tokens are revoked first, as for deleteAccount, but with one
+    // round: a failure, which revokeApple logs, keeps the account for the
+    // next check.
+    try {
+      await revokeApple(id);
+    } catch {
+      continue;
+    }
+    // appleTokenStored locks the user row, which holds back a new profile,
+    // session, or Apple token until erasure commits, so someone who finishes
+    // setup or signs in meanwhile keeps the account.
+    const erased = await transaction(async (client) => {
+      if (await appleTokenStored(client, id)) return false;
+      const still = await client.query(
+        `SELECT 1 FROM "user" u WHERE id=$1 AND ${unfinished}`,
+        [id],
+      );
+      if (!still.rowCount) return false;
+      await eraseAccounts(client, [id]);
+      return true;
+    });
+    if (erased) journalDeletion(id);
+  }
+}
+
 // Each deletion prints one line, naming only the user ID, to the journal.
 // After a restore from a backup taken earlier, the restore runbook finds
 // these lines and erases the accounts again with redeleteAccounts
