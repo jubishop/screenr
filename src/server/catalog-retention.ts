@@ -1,9 +1,6 @@
 import { db } from "./db";
 
-// catalog.ts writes the caches that this cleanup deletes. The cleanup stays
-// out of that module because the worker pass in email.ts runs it, auth.ts
-// imports email.ts, and the browser fixtures load auth.ts with a module
-// loader that rejects catalog.ts's JSON import.
+// catalog.ts writes the caches that this cleanup deletes.
 
 // The worker's periodic cleanup (docs/title-catalog.md#catalog-retention).
 // A conversation, which every member action and post on a title has, a top

@@ -1,4 +1,3 @@
-import { APIError } from "better-auth/api";
 import type { PoolClient } from "pg";
 import { applePrivateKey, signAppleJWT } from "./apple-jwt";
 import { db } from "./db";
@@ -7,8 +6,8 @@ import { seal, unseal } from "./sealing";
 
 // Sign in with Apple for the iPhone app: docs/data-and-access.md#native-sign-in.
 // Better Auth verifies Apple's ID token. Screenr exchanges the authorization
-// code from the same sign-in for a refresh token, so account deletion can
-// revoke the person's authorization as Apple requires.
+// code from the same sign-in for a refresh token (apple-sign-in.ts), so
+// account deletion can revoke the person's authorization as Apple requires.
 
 // The Release app and the Dev variant, whose Sign in with Apple is grouped
 // with Release, so a person has the same Apple subject in both. Each app's
@@ -60,7 +59,11 @@ function clientSecret(clientId: string) {
   );
 }
 
-function post(path: string, clientId: string, fields: Record<string, string>) {
+export function post(
+  path: string,
+  clientId: string,
+  fields: Record<string, string>,
+) {
   return fetch(`${apple}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -73,81 +76,15 @@ function post(path: string, clientId: string, fields: Record<string, string>) {
   });
 }
 
-const claims = (jwt: unknown): { sub?: unknown; aud?: unknown } => {
-  try {
-    return JSON.parse(
-      Buffer.from(String(jwt).split(".")[1] ?? "", "base64url").toString(),
-    );
-  } catch {
-    return {};
-  }
-};
-
 const sealPurpose = "screenr-apple-token";
 type StoredToken = { clientId: string; refreshToken: string };
+// Seals a refresh token, with the app it was issued to, for the Apple account
+// row's refreshToken column.
+export const sealToken = (stored: StoredToken) =>
+  seal(sealPurpose, JSON.stringify(stored));
 // Throws for a token sealed under an earlier BETTER_AUTH_SECRET.
 const unsealToken = (sealed: string): StoredToken =>
   JSON.parse(unseal(sealPurpose, sealed));
-
-const notConfirmed = () =>
-  new APIError("UNAUTHORIZED", {
-    message: "Apple did not confirm this sign-in. Try again.",
-  });
-const unavailable = () =>
-  new APIError("SERVICE_UNAVAILABLE", {
-    message: "Sign in with Apple is unavailable right now. Try again later.",
-  });
-
-// Exchanges a sign-in's authorization code for a refresh token and returns
-// it sealed for the Apple account row's refreshToken column, together with
-// the app it was issued to. `idToken` must already be verified; its subject
-// and audience bind the code to the same person and app.
-export async function sealAppleRefreshToken(idToken: unknown, code: unknown) {
-  if (typeof code !== "string" || !code)
-    throw new APIError("BAD_REQUEST", {
-      message: "Sign in with Apple needs its authorization code.",
-    });
-  const { sub, aud } = claims(idToken);
-  if (typeof sub !== "string" || typeof aud !== "string") throw notConfirmed();
-  let response: Response;
-  let body: { refresh_token?: unknown; id_token?: unknown; error?: unknown };
-  try {
-    response = await post("/auth/token", aud, {
-      code,
-      grant_type: "authorization_code",
-    });
-    body = await response.json().catch(() => ({}));
-  } catch (error) {
-    logFailure("apple_token_failed", {}, error);
-    throw unavailable();
-  }
-  // An expired, reused, or unknown code. Anything else means Apple or
-  // Screenr's key is failing, which every sign-in would hit.
-  if (response.status === 400 && body.error === "invalid_grant")
-    throw notConfirmed();
-  if (!response.ok) {
-    logFailure("apple_token_failed", {
-      status: response.status,
-      reason:
-        typeof body.error === "string" && /^\w{1,64}$/.test(body.error)
-          ? body.error
-          : undefined,
-    });
-    throw unavailable();
-  }
-  // This ID token comes straight from Apple over TLS, in answer to a request
-  // authenticated with Screenr's key, so its subject needs no signature check.
-  if (
-    typeof body.refresh_token !== "string" ||
-    claims(body.id_token).sub !== sub
-  )
-    throw notConfirmed();
-  const stored: StoredToken = {
-    clientId: aud,
-    refreshToken: body.refresh_token,
-  };
-  return seal(sealPurpose, JSON.stringify(stored));
-}
 
 // Revokes the person's Sign in with Apple tokens, which ends Screenr's
 // authorization in their Apple ID settings. Account deletion calls this

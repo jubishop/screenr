@@ -14,7 +14,7 @@ import {
 import { acceptReports } from "./failure-fixture";
 
 const { POST } = await import("../../src/app/api/screenr/[action]/route");
-const { runWorkerPass } = await import("../../src/server/email");
+const { runWorkerPass } = await import("../../src/server/worker-pass");
 const { addComment, createDiscussionPost } =
   await import("../../src/server/comments");
 const { queueBadgePush } = await import("../../src/server/push");
