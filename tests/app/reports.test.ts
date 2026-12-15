@@ -403,8 +403,9 @@ test("a second open report of the same item changes nothing, and a member's repo
   );
 });
 
-test("reporting a reply hides its notification from the reporter and updates their badge", async () => {
+test("reporting a reply hides its notification from the reporter and updates their badge, which its removal then leaves alone", async (t) => {
   const { alice, ben } = await setup();
+  const ownerId = await owner(t);
   await friend(alice, ben);
   const postId = await createDiscussionPost(alice, "My post", false);
   const reply = await addComment(ben, postId, "Mean reply", false);
@@ -421,14 +422,19 @@ test("reporting a reply hides its notification from the reporter and updates the
   assert.deepEqual(await kinds(), ["comment", "friend_accepted"]);
   await reportContent(alice, { item: postId, reply, reason: "harassment" });
   assert.deepEqual(await kinds(), ["friend_accepted"]);
-  assert.equal(
+  const updates = async () =>
     (
       await db.query(
         "SELECT count(*)::int AS n FROM push_job WHERE notification_id IS NULL",
       )
-    ).rows[0].n,
-    1,
-  );
+    ).rows[0].n;
+  assert.equal(await updates(), 1);
+  // The report already took the reply off alice's badge, so the owner's
+  // removal of it queues no second update.
+  await db.query("DELETE FROM push_job");
+  const [report] = await pendingReports();
+  await reviewReport(ownerId, report.id, "remove");
+  assert.equal(await updates(), 0);
 });
 
 async function sessionOf(userId: string) {
