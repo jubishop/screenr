@@ -861,7 +861,10 @@ ScreenrApp            builds AppServices and ShellModel, opens -ScreenrOpenURL
             └─ sheets: NotificationsSheet, SettingsSheet (the /account screen)
 ```
 
-The account check reads the friends feed once after sign-in. A 403 with the
+The account check reads the friends feed once after sign-in. A failed check
+reads again as a live read does: when the app returns to the foreground, and
+after a passing failure, such as a timeout, every three seconds while the app
+is active; Try again stays. A 403 with the
 code `TERMS_NOT_AGREED`, which the server sends every member who hasn't agreed
 to the current [terms](../docs/data-and-access.md#terms-agreement), shows the
 agreement, and agreeing checks again. Later, the client reports any request
@@ -914,6 +917,8 @@ A link to a profile or one of its title lists that arrives before a screen
 names the viewer, such as at launch or after the session expired, waits in
 the router and opens by these rules once one does, so the viewer's own pages
 still open in You. A later link takes its place, and signing out forgets it.
+When the viewer changes their username, their own profile and title lists on
+every stack move to the new one, so they stay on those pages.
 
 Tab roots never change destination; a link adds to a stack or, for Find,
 sets `router.findSearch`. SwiftUI did not report a root as appearing when its
@@ -1639,7 +1644,7 @@ ScreenContent(model: model) { screen in
 | `HistoryWindow`, `HistoryPage` | ScreenrKit `Conversation/` | A paged friends feed's or profile's window in its screen path (`before=now`, `since=<time>`, or `before=<time>`), and what a paged read sent besides its entries: `since` and `older`, as `screen.historyPage`. |
 | `FeedLayout`, `ThreadLayout` | ScreenrKit `Conversation/` | The web's rules as values: which entries and replies show, their order, the New activity count, the three-comment preview, Show earlier comments, and nested groups. `SharedFeedLayoutTests` runs `FeedLayout` on the [shared cases](#shared-cases) that the web's layout runs too. |
 | `MentionCardLayout`, `MentionCardView` | ScreenrKit `Conversation/`, `Screenr/Conversation/` | A title page's [mentioned-in cards](../docs/title-feed.md#mentioned-in-cards): `MentionCardLayout` places them among the entries by when each was mentioned, as the web's `placeCards` does, and `SharedFeedLayoutTests` runs it on the shared `card_cases`. `FeedModel` accepts the first cards and those New activity shows; other people's later cards wait, and the reader's own show at once. `MentionCardView` shows the author, linked to their profile, the place, which opens the item through the router, the time, and the excerpt, behind a spoiler cover when flagged. |
-| `ConversationStarter` | ScreenrKit `Conversation/` | Start a conversation: `.post` on the friends feed, or `.title(id:kind:)`, which loads a TV show's seasons and each chosen season's episodes. |
+| `ConversationStarter` | ScreenrKit `Conversation/` | Start a conversation: `.post` on the friends feed, or `.title(id:kind:)`, which loads a TV show's seasons and each chosen season's episodes. As on the web, a list that could not load loads again when the composer reopens, and a season's episodes also when that season is chosen again. |
 | `MentionField`, `MentionBody` | `Screenr/Conversation/` | Every composer's text field, the review's included, with [`@` and `#` mentions](../docs/title-feed.md#mentions): the friends to mention list beneath the field as tappable `PersonLabel` rows, or the titles to mention with each one's kind and year, and a picked name edits as one unit. `MentionBody` shows a comment's or entry's text with each mention as an emphasized link that opens the friend's profile or the title's page on the current tab through the router. |
 | `MentionDraft`, `MentionPicker`, `AttributedString(body:mentions:)` | ScreenrKit `Conversation/` | The web's composer rules as values: the `@` or `#` query at the caret, the later one winning, which friends or titles it matches, picking one, and how edits move or drop mentions, all in UTF-16 code units; the suggestions, which ask `mention-suggestions` or `title-mention-suggestions` once typing pauses and narrow a complete answer locally, one picker per composer; and the text with its links. |
 | Presentation | ScreenrKit `EntryPresentation.swift` | `item.action(style:)`, `item.title`, `discussionLabel`, `removedLabel`, `link(reply:)`, `RelativeTime`, `ReviewStars`, `ReactionKind.options`, and `TopTenLeaving`. |
