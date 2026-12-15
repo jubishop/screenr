@@ -36,6 +36,7 @@ import {
   saveActivityEmail,
 } from "../../src/server/notifications";
 import { createInvitation, completeSignup } from "../../src/server/invitations";
+import { runWorkerPass } from "../../src/server/email";
 import { GET } from "../../src/app/api/screenr/[action]/route";
 
 useDatabase();
@@ -216,9 +217,9 @@ test("the notification sheet and badge read only the notifications they show or 
   }
 });
 
-// Unread notifications stay until read, so a member who never clears the
-// bell keeps a growing backlog. The count stops at 100, which the bell shows
-// as "99+", so its visibility checks stop there too.
+// Visible unread notifications stay until read, so a member who never clears
+// the bell keeps a growing backlog. The count stops at 100, which the bell
+// shows as "99+", so its visibility checks stop there too.
 test("the unread count stops at 100 and checks no more notifications than it counts", async (t) => {
   const { alice, ben, conversation } = await setup();
   await friend(alice, ben);
@@ -241,6 +242,64 @@ test("the unread count stops at 100 and checks no more notifications than it cou
     assert.ok(counts.length > 0);
     for (const count of counts) assert.ok(count <= most, `${count} rows`);
   }
+});
+
+// A notification its recipient can't see stays unread, since Mark all as
+// read skips it, and the unread count walks past it to find visible ones.
+// The worker's cleanup deletes hidden unread notifications more than a year
+// old, so the count walks at most a year of them.
+test("the cleanup deletes hidden unread notifications more than a year old, so the unread count stops walking them", async (t) => {
+  const { alice, ben, conversation } = await setup();
+  await friend(alice, ben);
+  await db.query(
+    `INSERT INTO comment(feed_item_id,conversation_id,author_id,body)
+    SELECT id,conversation_id,$2,'Comment '||n FROM feed_item, generate_series(1,510) n
+    WHERE id=$1 ORDER BY n`,
+    [conversation, ben],
+  );
+  // Ben removed comments 1 to 505. The notices of comments 1 to 500 and of
+  // the visible 506 to 508 are more than a year old, those of 501 to 505
+  // just under a year, and those of 509 and 510 new.
+  const number = "split_part(c.body,' ',2)::int";
+  await db.query(
+    `UPDATE comment c SET removed_at=now() WHERE author_id=$1 AND ${number}<=505`,
+    [ben],
+  );
+  await db.query(
+    `UPDATE notification n SET created_at=now()-CASE
+      WHEN ${number} BETWEEN 501 AND 505 THEN interval '1 year -1 day'
+      ELSE interval '1 year 1 day' END
+    FROM comment c WHERE c.id=n.comment_id AND ${number}<=508`,
+  );
+  await db.query("VACUUM ANALYZE notification");
+  const comments = async () =>
+    (
+      await db.query<{ number: number }>(
+        `SELECT ${number} AS number FROM notification n
+        JOIN comment c ON c.id=n.comment_id WHERE n.recipient_id=$1 ORDER BY 1`,
+        [alice],
+      )
+    ).rows.map((row) => row.number);
+  // Ben's acceptance and comments 506 to 510.
+  assert.equal(await unreadNotifications(alice), 6);
+  const [before] = await notificationRowsRead(t, () =>
+    unreadNotifications(alice),
+  );
+  assert.ok(before >= 2 * 510, `${before} rows`);
+  await runWorkerPass(0);
+  assert.deepEqual(
+    await comments(),
+    [501, 502, 503, 504, 505, 506, 507, 508, 509, 510],
+  );
+  assert.equal(await unreadNotifications(alice), 6);
+  // The count checks the six visible notifications and the five hidden ones
+  // under a year old, each by its index entry and its row.
+  const counts = await notificationRowsRead(t, () =>
+    unreadNotifications(alice),
+  );
+  assert.ok(counts.length > 0);
+  for (const count of counts)
+    assert.ok(count <= 2 * (6 + 5) + 2, `${count} rows`);
 });
 
 test("older-page snapshots leave newer unseen notifications unread until returning to latest", async () => {

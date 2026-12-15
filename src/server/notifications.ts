@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { AppError, db, isBigintId, transaction } from "./db";
-import { cardEntries, spoilerCovered, type CardEntry } from "./feed";
+import {
+  cardCovers,
+  cardEntries,
+  entryOf,
+  feedEntries,
+  spoilerCovered,
+  type CardEntry,
+} from "./feed";
 import { mentionRefs, renderMentions, type MentionRef } from "./mention-text";
 import { queueBadgePush, trackRelationshipBadges, unreadCount } from "./push";
 import { entryPath, memberPath } from "../member-routes";
@@ -254,23 +261,21 @@ export async function notification(viewer: string, id: unknown) {
     }>(
       `SELECT to_jsonb(content) AS content FROM (
          SELECT n.*,coalesce(cm.body,me.body) AS body,
-           cm.spoiler OR coalesce(tc.spoiler,r.spoiler,dp.spoiler,me.spoiler,false) AS spoiler,
-           cm.watch_progress_id IS NOT NULL OR cm.feed_item_id IS NOT NULL
-             OR cm.top_ten_entry_id IS NOT NULL AS carded,
+           cm.spoiler OR coalesce(e.spoiler,me.spoiler,false) AS spoiler,
+           coalesce(${cardCovers("e")},false) AS carded,
            CASE WHEN cm.id IS NOT NULL THEN ${mentionRefs("mn.comment_id=cm.id", "screenr_blocked($1,mn.member_id)")}
              WHEN me.body IS NOT NULL THEN ${mentionRefs("mn.entry_id=n.item_id::uuid", "screenr_blocked($1,mn.member_id)")}
              ELSE '[]' END AS mentions
          FROM (SELECT ${columns} FROM visible_notification
            WHERE recipient_id=$1 AND id=$2) n
          LEFT JOIN comment cm ON cm.id=n.comment_id::bigint
-         LEFT JOIN title_comment tc ON tc.id=cm.title_comment_id
-         LEFT JOIN review r ON r.id=cm.review_id
-         LEFT JOIN discussion_post dp ON dp.id=cm.discussion_post_id
+         -- The reply's entry.
+         LEFT JOIN LATERAL (
+           SELECT e.item_type,e.spoiler FROM ${feedEntries} e WHERE e.id=${entryOf("cm")} LIMIT 1
+         ) e ON true
          -- The title comment, post, or review that mentions the viewer.
          LEFT JOIN LATERAL (
-           SELECT body,spoiler FROM title_comment WHERE id=n.item_id::uuid
-           UNION ALL SELECT body,spoiler FROM discussion_post WHERE id=n.item_id::uuid
-           UNION ALL SELECT body,spoiler FROM review WHERE id=n.item_id::uuid
+           SELECT me.body,me.spoiler FROM ${feedEntries} me WHERE me.id=n.item_id::uuid LIMIT 1
          ) me ON n.kind='mention' AND n.comment_id IS NULL
        ) content`,
       [viewer, notificationId],
@@ -429,18 +434,41 @@ export async function saveActivityEmail(viewer: string, enabled: unknown) {
   return { activityEmail: enabled };
 }
 
-// The worker's periodic cleanup deletes a notification once it is read and
-// more than a year old. Unread ones stay until read
-// (docs/notifications.md#notification-retention--2026-11-01). Any delete on
-// notification, even of no rows, advances the change mark and so makes every
-// remembered feed and profile screen rebuild, so it deletes only when a
-// notification is due (docs/notifications.md#bounded-reads).
+// The worker's periodic cleanup deletes a notification more than a year old
+// once it is read or while its recipient can't see it. Unread ones the
+// recipient can see stay until read
+// (docs/notifications.md#notification-retention--2026-11-01). A hidden one
+// stays unread, since Mark all as read skips it, so deleting the old ones
+// bounds the hidden notifications `unreadCount` walks to a year's. Each old
+// unread one's visibility is checked on its own, as `visible` does. One a
+// suspension may hide stays, since lifting a suspension restores everything
+// it hid (docs/data-and-access.md#member-suspension): one to or from a
+// suspended member, or about a reply on their post, whose owner the view
+// checks as it does. Any delete on notification, even of no rows, advances
+// the change mark and so makes every remembered feed and profile screen
+// rebuild, so it deletes only when a notification is due
+// (docs/notifications.md#bounded-reads).
 export async function pruneNotifications() {
-  const due = "read_at IS NOT NULL AND created_at < now()-interval '1 year'";
+  const old = "created_at < now()-interval '1 year'";
+  const read = `read_at IS NOT NULL AND ${old}`;
+  const hidden = `SELECT n.id FROM notification n LEFT JOIN LATERAL (
+      SELECT 1 AS shown FROM visible_notification
+      WHERE visible_notification.id=n.id LIMIT 1) v ON true
+    WHERE n.read_at IS NULL AND n.${old} AND v.shown IS NULL
+      AND NOT EXISTS (SELECT 1 FROM member_suspension s
+        WHERE s.user_id IN (n.recipient_id,n.actor_id) OR EXISTS (
+          SELECT 1 FROM comment cm
+          LEFT JOIN conversation c ON c.id=cm.conversation_id
+          LEFT JOIN discussion_post dp ON dp.id=cm.discussion_post_id
+          WHERE cm.id=n.comment_id AND s.user_id IN (c.owner_id,dp.owner_id)))`;
   const { rows } = await db.query<{ due: boolean }>(
-    `SELECT EXISTS (SELECT 1 FROM notification WHERE ${due}) AS due`,
+    `SELECT EXISTS (SELECT 1 FROM notification WHERE ${read})
+      OR EXISTS (${hidden}) AS due`,
   );
-  if (rows[0].due) await db.query(`DELETE FROM notification WHERE ${due}`);
+  if (rows[0].due)
+    await db.query(
+      `DELETE FROM notification WHERE ${read} OR id IN (${hidden})`,
+    );
 }
 
 // Called only by the existing worker. Notifications themselves are the durable

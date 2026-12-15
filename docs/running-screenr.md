@@ -188,8 +188,8 @@ queued sign-in codes and grouped activity emails through Resend and retries
 failed sends. About once a minute it also deletes expired jobs and
 [sessions](data-and-access.md#native-client-sessions),
 [usage telemetry](usage-telemetry.md#retention-and-tests) older than 12
-months, [read notifications](notifications.md#notification-retention--2026-11-01)
-more than a year old, and
+months, [notifications](notifications.md#notification-retention--2026-11-01)
+more than a year old that are read or hidden from their recipient, and
 [unused catalog data](title-catalog.md#catalog-retention). At most once an
 hour, with `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` set, it also
 [checks that Google accepts the web client](deployment.md#google-client-check).
@@ -620,9 +620,10 @@ Resend allowance, and avoids bounces from addresses that cannot receive mail.
 These requests still count toward the per-address limits.
 
 **Isolation.** Migration `028-demo-circle.sql` marks demo profiles with
-`profile.demo`, and `screenr_blocked` treats a demo profile and a real one as
-blocked in both directions. Neither can open the other's profile or send a
-friend request, and neither appears in the other's friend lists, People you
+`profile.demo`, and `screenr_blocked`, with `screenr_hidden` for feed reads,
+treats a demo profile and a real one as blocked in both directions. Neither
+can open the other's profile or send a friend request, and neither appears in
+the other's friend lists, People you
 may know, feeds, title suggestions, Friends recommend, comments,
 notifications, or photos, even across a friendship. Someone who joins through
 a demo member's invitation joins the demo circle. The

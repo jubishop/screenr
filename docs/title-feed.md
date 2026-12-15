@@ -616,9 +616,16 @@ standalone comment, or [post without a title](#discussion-posts-without-a-title)
 and its replies in one PostgreSQL snapshot. The friends, title, and profile screens use this same
 read path. Each statement reads the reader's access once, as the owners whose
 entries they can read, each with the people who can read that owner's
-entries, and the people blocked either way, instead of calling
+entries, and everyone `screenr_hidden` hides from them, instead of calling
 `screenr_can_read` and `screenr_blocked` for every entry, reply, and
-reaction ([issue #373](https://github.com/jubishop/screenr/issues/373)). Items sort by the latest eligible activity at millisecond precision,
+reaction ([issue #373](https://github.com/jubishop/screenr/issues/373)).
+`entryKinds` in the same file defines each kind of entry once: its table,
+the column of a reply or reaction that names it, its item types and whether
+each combines into cards, how removal erases it, and its fields. Feed reads,
+replies, reactions, removal, notifications, and account deletion read those
+facts from it, so a new kind adds one entry there beside its SQL migration
+and its own feature's code
+([issue #593](https://github.com/jubishop/screenr/issues/593)). Items sort by the latest eligible activity at millisecond precision,
 then by item UUID for a stable tie. A removed or inaccessible direct comment
 remains as parent context only while it has eligible nested replies. It does
 not add activity or count as a live reply. Removed nested replies and empty

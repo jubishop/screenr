@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import type { Apns } from "./apns";
 import { AppError, db, settleAll } from "./db";
+import { entryOf, feedEntries } from "./feed";
 import { logFailure } from "./log";
 import { runCleanup } from "./worker-loop";
 
@@ -145,10 +146,15 @@ export async function savePushSettings(
 // The unread count of the member that `recipient`, an SQL expression, names,
 // among the notifications `filter` keeps: the count the bell shows, and the
 // badge each push carries. It stops at 100, which the bells show as "99+"
-// and the app icon as 100, so its cost stops growing with a backlog
+// and the app icon as 100, so a backlog of visible unread notifications
+// costs no more than 100 do
 // (docs/notifications.md#unread-count-capped-at-100--2026-11-09). It walks
 // unread notifications through notification_unread and checks each one's
-// visibility on its own, as notifications.ts's `visible` does.
+// visibility on its own, as notifications.ts's `visible` does, so it also
+// walks hidden unread ones, which Mark all as read skips. The cleanup's
+// pruneNotifications deletes those more than a year old, unless a
+// suspension hides them, so a count reads at most a year of the rest
+// (docs/notifications.md#bounded-reads).
 export const unreadCount = (recipient: string, filter = "") =>
   `(SELECT count(*)::int FROM (
     SELECT 1 FROM notification n CROSS JOIN LATERAL (
@@ -227,10 +233,9 @@ export async function trackErasureBadges(client: Queryable, ids: string[]) {
   const { rows } = await client.query<{ recipient_id: string }>(
     `SELECT DISTINCT n.recipient_id FROM notification n
     LEFT JOIN comment cm ON cm.id=n.comment_id
-    LEFT JOIN conversation c ON c.id=cm.conversation_id
-    LEFT JOIN discussion_post dp ON dp.id=cm.discussion_post_id
+    LEFT JOIN LATERAL (SELECT e.owner_id FROM ${feedEntries} e WHERE e.id=${entryOf("cm")} LIMIT 1) e ON true
     WHERE n.read_at IS NULL AND n.recipient_id<>ALL($1)
-    AND (n.actor_id=ANY($1) OR c.owner_id=ANY($1) OR dp.owner_id=ANY($1))`,
+    AND (n.actor_id=ANY($1) OR e.owner_id=ANY($1))`,
     [ids],
   );
   const members = rows.map((row) => row.recipient_id);

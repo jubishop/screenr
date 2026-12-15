@@ -70,7 +70,7 @@ test("worker cleanup deletes expired sessions with their push devices and pendin
   });
 });
 
-test("worker cleanup deletes read notifications more than a year old and keeps unread ones", async () => {
+test("worker cleanup deletes notifications more than a year old once read or hidden, and keeps unread ones their recipient sees", async () => {
   const { alice, ben, cam, conversation } = await setup();
   await friend(alice, ben);
   await friend(alice, cam);
@@ -78,12 +78,13 @@ test("worker cleanup deletes read notifications more than a year old and keeps u
   const names = { [alice]: "alice", [ben]: "ben", [cam]: "cam" };
   // Each notification's age and whether its recipient has read it. A
   // recipient read each read one yesterday: its age counts from its arrival.
+  // The requests are hidden, since Ben and Cam accepted them.
   const ages: [string, string, string, string, boolean][] = [
     [alice, ben, "comment", "1 year 1 day", true],
     [alice, ben, "friend_accepted", "1 year -1 day", true],
     [alice, cam, "friend_accepted", "3 years", false],
     [ben, alice, "friend_request", "3 years", true],
-    [cam, alice, "friend_request", "2 years", true],
+    [cam, alice, "friend_request", "2 years", false],
   ];
   for (const [recipient, actor, kind, age, read] of ages) {
     const { rowCount } = await db.query(
@@ -107,6 +108,63 @@ test("worker cleanup deletes read notifications more than a year old and keeps u
   );
 });
 
+// Lifting a suspension restores everything it hid
+// (docs/data-and-access.md#member-suspension), so the cleanup keeps old
+// unread notifications to or from a suspended member.
+test("worker cleanup keeps old unread notifications a suspension hides, so lifting it restores them", async () => {
+  const { alice, ben, cam, conversation } = await setup();
+  await friend(alice, ben);
+  await friend(alice, cam);
+  await addComment(ben, conversation, "Loved it", false);
+  await addComment(cam, conversation, "Me too", false);
+  await db.query(
+    `UPDATE notification SET created_at=now()-interval '2 years',read_at=NULL
+    WHERE recipient_id=$1 AND kind='comment'`,
+    [alice],
+  );
+  // Ben is suspended, and Cam's comment is removed.
+  await db.query("INSERT INTO member_suspension(user_id) VALUES($1)", [ben]);
+  await db.query("UPDATE comment SET removed_at=now() WHERE author_id=$1", [
+    cam,
+  ]);
+  await cleanup();
+  await db.query("DELETE FROM member_suspension WHERE user_id=$1", [ben]);
+  const { rows } = await db.query(
+    `SELECT n.actor_id,v.id IS NOT NULL AS shown FROM notification n
+    LEFT JOIN visible_notification v ON v.id=n.id
+    WHERE n.recipient_id=$1 AND n.kind='comment' AND n.read_at IS NULL`,
+    [alice],
+  );
+  assert.deepEqual(rows, [{ actor_id: ben, shown: true }]);
+});
+
+// A reply's notice also hides while the owner of the post it replies on is
+// suspended, though neither its author nor its recipient is.
+test("worker cleanup keeps old unread replies on a suspended member's post, so lifting the suspension restores them", async () => {
+  const { alice, ben, cam, conversation } = await setup();
+  await friend(alice, ben);
+  await friend(alice, cam);
+  const comment = await addComment(ben, conversation, "Loved it", false);
+  await addComment(cam, conversation, "Me too", false, comment);
+  // Cam's reply to Ben on Alice's post, which Ben hasn't read.
+  const { rowCount } = await db.query(
+    `UPDATE notification SET created_at=now()-interval '2 years',read_at=NULL
+    WHERE recipient_id=$1 AND kind='reply'`,
+    [ben],
+  );
+  assert.equal(rowCount, 1);
+  await db.query("INSERT INTO member_suspension(user_id) VALUES($1)", [alice]);
+  await cleanup();
+  await db.query("DELETE FROM member_suspension WHERE user_id=$1", [alice]);
+  const { rows } = await db.query(
+    `SELECT n.actor_id,v.id IS NOT NULL AS shown FROM notification n
+    LEFT JOIN visible_notification v ON v.id=n.id
+    WHERE n.recipient_id=$1 AND n.kind='reply' AND n.read_at IS NULL`,
+    [ben],
+  );
+  assert.deepEqual(rows, [{ actor_id: cam, shown: true }]);
+});
+
 // Every write to notification advances the change mark that remembered feed
 // and profile screens answer 304 by, even one that deletes nothing, so a
 // cleanup with nothing to prune skips the delete.
@@ -114,9 +172,11 @@ test("worker cleanup with no notification to prune leaves remembered screens cur
   const { alice, ben, conversation } = await setup();
   await friend(alice, ben);
   await addComment(ben, conversation, "Loved it", false);
-  // Old but unread, so they stay.
+  // Old but unread and shown to their recipients, so they stay, as does
+  // Ben's request from Alice, which his acceptance hid, while it is new.
   await db.query(
-    "UPDATE notification SET created_at=now()-interval '2 years',read_at=NULL",
+    `UPDATE notification SET created_at=now()-interval '2 years',read_at=NULL
+    WHERE id IN (SELECT id FROM visible_notification)`,
   );
   const state = async () =>
     (

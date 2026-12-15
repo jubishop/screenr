@@ -151,18 +151,31 @@ clear the unread count, even if they have skimmed the list.
 
 ## Notification retention — 2026-11-01
 
-**Decision:** Delete a notification once it is read and more than a year
-old, in the worker's existing periodic cleanup. Unread notifications stay
-until read. The privacy policy states this retention.
+**Decision:** Delete a notification more than a year old, counted from its
+arrival, once it is read or while its recipient can't see it, in the
+worker's existing periodic cleanup. Unread notifications the recipient can
+see stay until read. The privacy policy states this retention.
 
 **Why:** The user accepted the recommendation in
 [issue #377](https://github.com/jubishop/screenr/issues/377), which found
 notifications were never pruned. Keeping unread ones means nothing a member
-hasn't seen disappears, including a notice a block hid and an unblock
-restored.
+can see disappears unseen. A notification that access hides, as after a
+block, an unfriending, a removed reply, a withdrawn entry, or an edit that
+drops a mention, stays unread, since Mark all as read skips it, so the
+[unread count](#bounded-reads) walks past it on every read. On 2026-12-13
+the user chose to delete hidden unread ones more than a year old, in
+[issue #839](https://github.com/jubishop/screenr/issues/839), so that cost
+stops growing with history. This supersedes keeping every unread
+notification until read: a notice more than a year old that access hides no
+longer returns when access does. One to or from a suspended member, or
+about a reply on their post, stays while the suspension lasts, since lifting
+a suspension restores everything it hid
+([member suspension](data-and-access.md#member-suspension)).
 
 **Rejected:** deleting every notification after a year, read or unread, and
-keeping all notifications indefinitely.
+keeping all notifications indefinitely. For hidden unread notifications:
+having Mark all as read mark them read too, marking a notification read when
+an irreversible change hides it, and accepting the cost.
 
 ## Unread count capped at 100 — 2026-11-09
 
@@ -359,10 +372,12 @@ notifications in the write's transaction.
   setting.
 - **One notification:** a reply's comment or reply notification covers the
   people it already notifies, the entry's owner and the person it answers,
-  so a mention sends them nothing more. An entry notifies each friend at
-  most once: a review edit notifies only the friends it newly mentions, and
-  mentioning someone again brings back their earlier notification without a
-  new push. A friend who follows the writer's
+  so a mention sends them nothing more. An entry notifies each friend once:
+  a review edit notifies only the friends it newly mentions, and mentioning
+  someone again brings back their earlier notification without a new push,
+  or notifies them anew once the
+  [retention](#notification-retention--2026-11-01) cleanup has deleted it.
+  A friend who follows the writer's
   [activity](#friend-activity) and is mentioned in their new entry gets only
   the mention notification.
 - **Visibility:** `visible_notification` shows one under its reply's or
@@ -406,12 +421,18 @@ flattening the check into joins over the whole history. A page stops after
 The unread count, `unreadCount` in `src/server/push.ts`, which the bell,
 screens, and badge pushes share, reads only unread notifications through
 `notification_unread` (migration `039-notification-unread.sql`) and stops at
-100 ([cap](#unread-count-capped-at-100--2026-11-09)), since unread ones stay
-until read. In a synthetic one-year circle with 985 notifications, a page
-read 945 shared buffers instead of 8,455 and took about 3 ms instead of
-34 ms; a reader with 802 unread took about 20 to 25 ms per exact count.
+100 visible ones ([cap](#unread-count-capped-at-100--2026-11-09)), since
+visible unread ones stay until read. It also walks the hidden unread ones,
+which stay unread; the [retention](#notification-retention--2026-11-01)
+cleanup deletes those more than a year old, so a count reads at most 100
+visible notifications, a year of hidden ones, and any a suspension hides
+([issue #839](https://github.com/jubishop/screenr/issues/839)). In a
+synthetic one-year circle with 985 notifications, a page read 945 shared
+buffers instead of 8,455 and took about 3 ms instead of 34 ms; a reader with
+802 unread took about 20 to 25 ms per exact count.
 `tests/app/notifications.test.ts` fails if a page, the boundary, or the unread
-count reads more notifications than it needs.
+count reads more notifications than it needs, or if the cleanup leaves a
+hidden unread notification more than a year old for the count to walk.
 
 Any write to `notification`, even a `DELETE` of no rows, advances the
 [change mark](data-and-access.md#write-lock-and-refresh-behavior) by which
@@ -421,7 +442,11 @@ minute, therefore deletes only after checking that some notification is due
 ([issue #582](https://github.com/jubishop/screenr/issues/582)), and
 `tests/app/retention.test.ts` fails if a cleanup with nothing due advances
 the mark. The check scans the table: one scan a minute costs less than a
-`created_at` index would add to every insert and read mark.
+`created_at` index would add to every insert and read mark. Unless a read
+notification is due, it also checks the visibility of each unread
+notification more than a year old, each on its own as a page does, until it
+finds a hidden one; with 5,000 such notifications all visible, the check
+took about 75 ms on a development Mac.
 
 ### Activity email
 
