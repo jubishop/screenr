@@ -1,4 +1,4 @@
-"""Run CI's Install Caddy step against a fake Docker whose registry fails, as Docker Hub did in #379."""
+"""Check CI's Caddy pin: Dependabot can update it, and the Install Caddy step survives registry failures (#379)."""
 import os
 from pathlib import Path
 import re
@@ -11,7 +11,8 @@ from _process_waits import HANG_SECONDS
 
 
 ROOT = Path(__file__).resolve().parents[1]
-IMAGE = re.search(r"^FROM (.+)$", (ROOT / ".github/caddy/Dockerfile").read_text(), re.M)[1]
+DOCKERFILE = ROOT / "ops/ci-caddy/Dockerfile"
+IMAGE = re.search(r"^FROM (.+)$", DOCKERFILE.read_text(), re.M)[1]
 ATTEMPTS = 4
 DELAYS = ["5", "10", "15"]
 # CI run 40269940985 failed with this when Docker Hub answered a blob request with 502.
@@ -105,6 +106,16 @@ class InstallCaddyTests(unittest.TestCase):
         self.assertIn(REGISTRY_ERROR, result.stderr)
         self.assertIn(f"Could not pull {IMAGE} after {ATTEMPTS} attempts.", result.stderr)
         self.assertFalse((runner / "caddy").exists())
+
+
+class DependabotTests(unittest.TestCase):
+    def test_dependabot_watches_the_pin_outside_github(self):
+        # Dependabot refuses a docker update's pull request under .github/ (#842).
+        config = (ROOT / ".github/dependabot.yml").read_text()
+        entry = re.search(r"^  - package-ecosystem: docker\n((?:    .*\n)*)", config, re.M)[1]
+        directory = re.search(r"^    directory: (\S+)$", entry, re.M)[1]
+        self.assertFalse(directory.startswith("/.github/"), directory)
+        self.assertEqual(ROOT / directory.lstrip("/"), DOCKERFILE.parent)
 
 
 if __name__ == "__main__":

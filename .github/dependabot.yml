@@ -35,9 +35,10 @@ updates:
     labels: [improvement, "area: tooling"]
 
   # The Caddy image CI copies (docs/development-workflow.md#ci-caddy). Propose
-  # releases on production's Tuesday update day, after its seven-day soak.
+  # releases on production's Tuesday update day, after its seven-day soak. Its
+  # Dockerfile stays outside .github/, where Dependabot refuses docker changes.
   - package-ecosystem: docker
-    directory: /.github/caddy
+    directory: /ops/ci-caddy
     schedule:
       interval: weekly
       day: tuesday

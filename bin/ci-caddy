@@ -1,13 +1,13 @@
 #!/bin/sh
 # Copy /usr/bin/caddy to the path given, from the image that
-# .github/caddy/Dockerfile pins, for CI's proxy test. Docker Hub sometimes
+# ops/ci-caddy/Dockerfile pins, for CI's proxy test. Docker Hub sometimes
 # fails a pull, such as with 502 Bad Gateway (#379), so this retries the pull
 # with a short backoff before failing. tests/test_ci_caddy.py exercises it.
 # See docs/development-workflow.md#ci-caddy.
 set -eu
 
 destination=${1:?usage: bin/ci-caddy DESTINATION}
-image=$(sed -n 's/^FROM //p' "$(dirname "$0")/../.github/caddy/Dockerfile")
+image=$(sed -n 's/^FROM //p' "$(dirname "$0")/../ops/ci-caddy/Dockerfile")
 test -n "$image"
 
 attempts=4

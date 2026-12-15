@@ -1346,7 +1346,7 @@ runs. Production's host updater installs Caddy's newest stable release once it
 has been public for seven days, checking each Tuesday; see vps-infra's
 [Caddy updates](https://github.com/jubishop/vps-infra/blob/main/docs/caddy.md).
 Each `app` job copies `/usr/bin/caddy` from the official `caddy` Docker image
-that [`.github/caddy/Dockerfile`](../.github/caddy/Dockerfile) pins by release
+that [`ops/ci-caddy/Dockerfile`](../ops/ci-caddy/Dockerfile) pins by release
 tag and digest. The digest fixes the image contents, and that image holds the
 same release binary as production's package. On 2026-10-12, CI and production
 both ran Caddy 2.11.7, and the two binaries had the same SHA-256 checksum. In
@@ -1371,6 +1371,17 @@ Check production with `caddy version` on the server, or with
 `/var/lib/caddy-update/status.json`. When production holds a different release
 for longer, such as after a rollback or an early install, set the tag to
 production's release and the digest that `docker pull caddy:<version>` prints.
+
+The Dockerfile lives in `ops/ci-caddy/`, beside the `ops/Caddyfile` its image
+tests, because Dependabot refuses changes under `.github/` from every ecosystem
+but a few, mainly `github-actions`. From 2026-11-10, each weekly run that found
+a Caddy update for `.github/caddy/` failed to open its pull request with
+`400 Bad Request` and `dependency_file_not_supported`
+([#842](https://github.com/jubishop/screenr/issues/842),
+[dependabot-core#15721](https://github.com/dependabot/dependabot-core/issues/15721)).
+No permission or `dependabot.yml` option lifts the check. The deploy kit takes
+only named files directly in `ops/`, so the subfolder never reaches the server.
+`tests/test_ci_caddy.py` checks that the `docker` entry watches this folder.
 
 Before [#122](https://github.com/jubishop/screenr/issues/122), CI installed
 Ubuntu's Caddy 2.6.2 package. Its post-install script started an unused system
