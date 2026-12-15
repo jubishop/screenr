@@ -1154,7 +1154,7 @@ together they run everything `bin/check --full` runs on Linux:
 
 | Job | Work |
 | --- | --- |
-| `static` | `bin/check`, with its shell lint for `.envrc`, `bin/`, and `bin/hooks/`, then `bin/check-application --part static`: shell lint for `ops/` and `.agents/scripts/`, fish syntax checks for `bin/`, Python tests in parallel processes, formatting, and typechecking. |
+| `static` | `bin/check`, with its shell lint for `.envrc`, `bin/`, and `bin/hooks/`, then `bin/check-application --part static`: shell lint for `ops/` and `.agents/scripts/`, fish syntax checks for `bin/`, Python tests in parallel processes, formatting, and typechecking. Then the tests of the `ops/` Python scripts again, on the [host's Python](#host-python). |
 | `app (I/N)` | `bin/check-application --part app --shard I/N`: one shard of the application and PostgreSQL test files, with the [pinned Caddy](#ci-caddy) and Playwright's headless Chromium for the browser harness tests. |
 | `browser (I/N)` | `bin/check-application --part browser --shard I/N`: one Playwright shard against a production build. |
 | `release` | Runs [`bin/deployment-decision`](#main-branch-delivery), then builds the release and runs the [packaging check](deployment.md#build-and-activate-a-release) on every run, pull requests included. It uploads the release only when the run deploys. |
@@ -1360,6 +1360,9 @@ started.
   records for the asset, and prints the version. Taking the newest release
   on every run follows the
   [toolchain policy](foundation/engineering-policy.md#runtime-and-toolchain-versions).
+- **Host Python:** the `static` job's `actions/setup-python` takes the
+  [host's Python](#host-python) from the runner's tool cache, or downloads
+  its build from the `actions/python-versions` GitHub releases, not from APT.
 - **PostgreSQL client commands:** the backup round trip in
   `tests/app/backup-restore.test.ts` runs `pg_dump`, `pg_restore`, `psql`,
   `createdb`, and `dropdb` from the image's `/usr/lib/postgresql/18/bin`, the
@@ -1400,6 +1403,30 @@ Ubuntu system with Python, GnuPG, and dpkg installed:
 ```sh
 python3 -B tests/test_ci_apt.py -v
 ```
+
+### Host Python
+
+The host runs `ops/receive-release` and the monitoring units on its own
+`/usr/bin/python3`: Python 3.12, on the Ubuntu 24.04 release that
+`ops/provision.sh` requires. The other checks run newer Pythons, on the
+runner image and the Mac, so an API or syntax newer than 3.12 would pass them
+and fail only in production. In the receiver, deployments would stop; in
+`ops/failure-alert.py`, alerts would. So since
+[#601](https://github.com/jubishop/screenr/issues/601), CI also runs the
+tests of the Python scripts in `ops/` on the host's Python, and a test parses
+each of those scripts at that version.
+
+After `bin/check-application --part static`, the `static` job installs that
+Python with `actions/setup-python`, leaving the runner's own for the other
+checks, and runs the ops tests it names on that Python with
+`bin/_python_tests.py`. `tests/test_host_python.py` parses every script with
+`feature_version` set to the host's version, which covers lines the tests
+don't reach too. It also checks that the job installs the `python3` of the
+Ubuntu release that `ops/provision.sh` requires, and names a test of each
+script. When the host moves to another release, add its `python3` to that
+test's `UBUNTU_PYTHON` and to the job. On 2026-12-15 those tests took 4 to 6
+seconds, both on the Mac's Python 3.12 and in an Ubuntu 24.04 container on
+its own Python 3.12.3.
 
 ### CI Caddy
 

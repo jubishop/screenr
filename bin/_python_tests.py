@@ -2,11 +2,13 @@
 """Run the Python tests in tests/ in parallel processes, as bin/check-application does.
 
 It runs the tests that `python3 -m unittest discover -s tests -p 'test_*.py'`
-finds. Each worker process runs one test at a time and takes the next when it
-finishes, so the tests that wait on the processes they start overlap. See
-docs/development-workflow.md#ci-jobs.
+finds, or only the tests it names as unittest would from tests/, such as
+test_deploy. Each worker process runs one test at a time and takes the next
+when it finishes, so the tests that wait on the processes they start overlap.
+See docs/development-workflow.md#ci-jobs.
 """
 
+import argparse
 import collections
 import json
 import os
@@ -66,9 +68,14 @@ def serve():
         results.flush()
 
 
-def main():
+def main(names):
     loader = unittest.TestLoader()
-    found = {test.id(): str(test) for test in tests_in(loader.discover(str(TESTS), pattern="test_*.py"))}
+    if names:
+        sys.path.insert(0, str(TESTS))
+        suite = loader.loadTestsFromNames(names)
+    else:
+        suite = loader.discover(str(TESTS), pattern="test_*.py")
+    found = {test.id(): str(test) for test in tests_in(suite)}
     if loader.errors or not found:
         print(*loader.errors, "The Python tests could not be loaded." if found else "No Python tests were found.",
               sep="\n", file=sys.stderr)
@@ -139,8 +146,14 @@ def main():
     return 1 if problems else 0
 
 
+def arguments():
+    parser = argparse.ArgumentParser(prog="_python_tests.py", description=__doc__.splitlines()[0])
+    parser.add_argument("names", nargs="*", metavar="NAME", help="run only this test, module, or class in tests/")
+    return parser.parse_args().names
+
+
 if __name__ == "__main__":
     try:
-        sys.exit(serve() if sys.argv[1:] == [SERVE] else main())
+        sys.exit(serve() if sys.argv[1:] == [SERVE] else main(arguments()))
     except KeyboardInterrupt:
         sys.exit(130)
