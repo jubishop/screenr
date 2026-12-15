@@ -213,6 +213,36 @@ struct ShellModelTests {
     #expect(api.reads.count == 1)
   }
 
+  // Try again while a check that ran again still waits on a slow network:
+  // the newer check's answer stands, so the older one's failure, answering
+  // later, leaves the tabs showing.
+  @Test func keepsTheNewestAccountChecksAnswer() async throws {
+    let api = GatedAPI(
+      RecordingAPI(sequences: [
+        "screen": [.failure(.offline), .failure(.timedOut), try .fixture("screen/feed/default")]
+      ]),
+      holding: [2]
+    )
+    defer { api.open() }
+    let clock = TestClock()
+    let shell = ShellModel(api: api, clock: clock)
+    shell.appActivityChanged(true)
+    await shell.checkAccount()
+    let retry = try #require(shell.accountRetry)
+    try await clock.waitForSleep(until: .seconds(3))
+    clock.advance(by: .seconds(3))
+    try await api.waitForRequests(2)
+
+    await shell.checkAccount()
+    #expect(shell.account == .ready)
+    api.open()
+    await finish(retry)
+
+    #expect(shell.account == .ready)
+    #expect(shell.accountRetry == nil)
+    #expect(clock.sleeping == 0)
+  }
+
   private func failure(of shell: ShellModel) -> APIError.Kind? {
     guard case .failed(let error) = shell.account else { return nil }
     return error.kind

@@ -57,6 +57,9 @@ public final class ShellModel {
   // Counts the sessions that ended, so a read that an ended session started
   // reports nothing when it answers.
   @ObservationIgnored private var endedSessions = 0
+  // Counts the account checks that started, so only the newest one's answer
+  // applies, such as Try again's over a slower check that ran again.
+  @ObservationIgnored private var accountChecks = 0
   // A failed account check's next run, until that run starts its check.
   @ObservationIgnored private(set) var accountRetry: Task<Void, Never>?
 
@@ -90,14 +93,16 @@ public final class ShellModel {
   // waits for Try again or the app's return.
   public func checkAccount() async {
     cancelAccountRetry()
+    accountChecks += 1
+    let check = accountChecks
     let session = endedSessions
     do throws(APIError) {
       let screen = try await api.send(.screen(path: HistoryWindow.newest.path("/")))
-      guard session == endedSessions else { return }
+      guard session == endedSessions, check == accountChecks else { return }
       screenLoaded(screen)
       account = .ready
     } catch {
-      guard session == endedSessions else { return }
+      guard session == endedSessions, check == accountChecks else { return }
       switch error.kind {
       case .forbidden: account = error.asksForTerms ? .needsTerms : .needsSetup
       // The session's phase shows sign-in or the required update.
