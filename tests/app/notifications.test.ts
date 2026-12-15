@@ -217,9 +217,9 @@ test("the notification sheet and badge read only the notifications they show or 
   }
 });
 
-// Unread notifications stay until read, so a member who never clears the
-// bell keeps a growing backlog. The count stops at 100, which the bell shows
-// as "99+", so its visibility checks stop there too.
+// Visible unread notifications stay until read, so a member who never clears
+// the bell keeps a growing backlog. The count stops at 100, which the bell
+// shows as "99+", so its visibility checks stop there too.
 test("the unread count stops at 100 and checks no more notifications than it counts", async (t) => {
   const { alice, ben, conversation } = await setup();
   await friend(alice, ben);

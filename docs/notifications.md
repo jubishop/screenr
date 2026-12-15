@@ -167,9 +167,10 @@ the user chose to delete hidden unread ones more than a year old, in
 [issue #839](https://github.com/jubishop/screenr/issues/839), so that cost
 stops growing with history. This supersedes keeping every unread
 notification until read: a notice more than a year old that access hides no
-longer returns when access does. One to or from a suspended member stays
-while the suspension lasts, since lifting a suspension restores everything
-it hid ([member suspension](data-and-access.md#member-suspension)).
+longer returns when access does. One to or from a suspended member, or
+about a reply on their post, stays while the suspension lasts, since lifting
+a suspension restores everything it hid
+([member suspension](data-and-access.md#member-suspension)).
 
 **Rejected:** deleting every notification after a year, read or unread, and
 keeping all notifications indefinitely. For hidden unread notifications:

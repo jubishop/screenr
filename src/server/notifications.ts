@@ -440,12 +440,14 @@ export async function saveActivityEmail(viewer: string, enabled: unknown) {
 // (docs/notifications.md#notification-retention--2026-11-01). A hidden one
 // stays unread, since Mark all as read skips it, so deleting the old ones
 // bounds the hidden notifications `unreadCount` walks to a year's. Each old
-// unread one's visibility is checked on its own, as `visible` does. One to
-// or from a suspended member stays, since lifting a suspension restores
-// everything it hid (docs/data-and-access.md#member-suspension). Any delete
-// on notification, even of no rows, advances the change mark and so makes
-// every remembered feed and profile screen rebuild, so it deletes only when
-// a notification is due (docs/notifications.md#bounded-reads).
+// unread one's visibility is checked on its own, as `visible` does. One a
+// suspension may hide stays, since lifting a suspension restores everything
+// it hid (docs/data-and-access.md#member-suspension): one to or from a
+// suspended member, or about a reply on their post, whose owner the view
+// checks as it does. Any delete on notification, even of no rows, advances
+// the change mark and so makes every remembered feed and profile screen
+// rebuild, so it deletes only when a notification is due
+// (docs/notifications.md#bounded-reads).
 export async function pruneNotifications() {
   const old = "created_at < now()-interval '1 year'";
   const read = `read_at IS NOT NULL AND ${old}`;
@@ -453,8 +455,12 @@ export async function pruneNotifications() {
       SELECT 1 AS shown FROM visible_notification
       WHERE visible_notification.id=n.id LIMIT 1) v ON true
     WHERE n.read_at IS NULL AND n.${old} AND v.shown IS NULL
-      AND NOT EXISTS (SELECT 1 FROM member_suspension
-        WHERE user_id IN (n.recipient_id,n.actor_id))`;
+      AND NOT EXISTS (SELECT 1 FROM member_suspension s
+        WHERE s.user_id IN (n.recipient_id,n.actor_id) OR EXISTS (
+          SELECT 1 FROM comment cm
+          LEFT JOIN conversation c ON c.id=cm.conversation_id
+          LEFT JOIN discussion_post dp ON dp.id=cm.discussion_post_id
+          WHERE cm.id=n.comment_id AND s.user_id IN (c.owner_id,dp.owner_id)))`;
   const { rows } = await db.query<{ due: boolean }>(
     `SELECT EXISTS (SELECT 1 FROM notification WHERE ${read})
       OR EXISTS (${hidden}) AS due`,

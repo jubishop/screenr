@@ -138,6 +138,33 @@ test("worker cleanup keeps old unread notifications a suspension hides, so lifti
   assert.deepEqual(rows, [{ actor_id: ben, shown: true }]);
 });
 
+// A reply's notice also hides while the owner of the post it replies on is
+// suspended, though neither its author nor its recipient is.
+test("worker cleanup keeps old unread replies on a suspended member's post, so lifting the suspension restores them", async () => {
+  const { alice, ben, cam, conversation } = await setup();
+  await friend(alice, ben);
+  await friend(alice, cam);
+  const comment = await addComment(ben, conversation, "Loved it", false);
+  await addComment(cam, conversation, "Me too", false, comment);
+  // Cam's reply to Ben on Alice's post, which Ben hasn't read.
+  const { rowCount } = await db.query(
+    `UPDATE notification SET created_at=now()-interval '2 years',read_at=NULL
+    WHERE recipient_id=$1 AND kind='reply'`,
+    [ben],
+  );
+  assert.equal(rowCount, 1);
+  await db.query("INSERT INTO member_suspension(user_id) VALUES($1)", [alice]);
+  await cleanup();
+  await db.query("DELETE FROM member_suspension WHERE user_id=$1", [alice]);
+  const { rows } = await db.query(
+    `SELECT n.actor_id,v.id IS NOT NULL AS shown FROM notification n
+    LEFT JOIN visible_notification v ON v.id=n.id
+    WHERE n.recipient_id=$1 AND n.kind='reply' AND n.read_at IS NULL`,
+    [ben],
+  );
+  assert.deepEqual(rows, [{ actor_id: cam, shown: true }]);
+});
+
 // Every write to notification advances the change mark that remembered feed
 // and profile screens answer 304 by, even one that deletes nothing, so a
 // cleanup with nothing to prune skips the delete.
