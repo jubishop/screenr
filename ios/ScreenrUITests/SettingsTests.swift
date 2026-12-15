@@ -242,22 +242,8 @@ final class SettingsTests: XCTestCase {
   func testConnectsSignInWithApple() throws {
     let log = RequestLog.temporary()
     let app = openSettings(log: log)
-    // The section's footer reports the link once the link and the screen's
-    // next read answer, which can take longer than `scrollTo`'s swipes. Send
-    // feedback, the next control, brings the footer on screen with the
-    // button, so the test can wait for the report without scrolling.
-    app.scrollTo(app.buttons["Send feedback"])
-    let connect = app.buttons["Connect Apple"]
-    app.scrollTo(connect)
 
-    connect.tap()
-
-    wait(for: [log.logged(where: { $0.hasPrefix("POST /api/auth/link-social ") })], timeout: 10)
-    let connected = app.staticTexts["Apple connected."]
-    // Sized for a hang, not for a slow Simulator, and well past the minute
-    // or more that `scrollTo`'s 25 swipes take on a loaded Mac.
-    XCTAssertTrue(connected.waitForExistence(timeout: 120))
-    app.scrollTo(connected)
+    connectApple(in: app, log: log, reporting: "Apple connected.")
   }
 
   // Under the fixture API, feedback goes to the request log instead of
@@ -406,11 +392,11 @@ final class SettingsTests: XCTestCase {
     comments.switches.firstMatch.tap()
     let pushFailure = app.staticTexts["Something went wrong. Please try again."]
     XCTAssertTrue(pushFailure.waitForExistence(timeout: 10))
-    let connect = app.buttons["Connect Apple"]
-    app.scrollTo(connect)
-    connect.tap()
-    let linkFailure = app.staticTexts["Screenr could not confirm your Apple account. Try again."]
-    app.scrollTo(linkFailure)
+    let linkFailure = connectApple(
+      in: app,
+      log: log,
+      reporting: "Screenr could not confirm your Apple account. Try again."
+    )
 
     try failReads(beneath: app, log: log, outage: outage)
 
@@ -539,6 +525,33 @@ final class SettingsTests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
     XCTAssertTrue(app.buttons["Edit profile"].waitForExistence(timeout: 10))
     return app
+  }
+
+  // Taps Connect Apple and waits for the Sign-in methods footer's `report`,
+  // which shows once the link answers, and for a link that succeeds once the
+  // screen's next read answers too. That can take longer than `scrollTo`'s
+  // swipes, so Send feedback, the next control, first brings the footer on
+  // screen with the button, and the test waits for the report without
+  // scrolling.
+  @MainActor
+  @discardableResult
+  private func connectApple(
+    in app: XCUIApplication,
+    log: RequestLog,
+    reporting report: String
+  ) -> XCUIElement {
+    app.scrollTo(app.buttons["Send feedback"])
+    let connect = app.buttons["Connect Apple"]
+    app.scrollTo(connect)
+    connect.tap()
+
+    wait(for: [log.logged(where: { $0.hasPrefix("POST /api/auth/link-social ") })], timeout: 10)
+    let footer = app.staticTexts[report]
+    // Sized for a hang, not for a slow Simulator, and well past the minute
+    // or more that `scrollTo`'s 25 swipes take on a loaded Mac.
+    XCTAssertTrue(footer.waitForExistence(timeout: 120))
+    app.scrollTo(footer)
+    return footer
   }
 
   // Fails Settings' reads, as when the phone goes offline, until the error
