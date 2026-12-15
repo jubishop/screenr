@@ -727,7 +727,12 @@ final class FeedTests: XCTestCase {
     let refusal = entry.staticTexts["Reply contains a word Screenr doesn’t allow."]
     app.expectAboveTheKeyboard(field, post, refusal)
 
-    field.typeText("\nTwo\nThree\nFour\nFive\nSix")
+    // Unlike typing, tapping the keyboard's return key keeps the keyboard's
+    // view up, so only the field's own growth can scroll the grown composer
+    // into view.
+    let newLine = app.keyboards.buttons["Return"]
+    for _ in 0..<5 { newLine.tap() }
+    XCTAssertEqual(field.value as? String, "One\n\n\n\n\n")
     app.expectAboveTheKeyboard(field, post, refusal)
 
     update.send()

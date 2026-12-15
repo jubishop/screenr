@@ -80,15 +80,18 @@ public final class ConversationStarter {
     !draft.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && state != .saving
   }
 
-  // Opens the composer. A TV show's seasons load the first time.
+  // Opens the composer. A TV show's seasons load the first time it opens,
+  // and as on the web, the seasons or the chosen season's episodes load
+  // again when it reopens after they could not load.
   public func open() async {
+    guard visibility == .closed else { return }
     visibility = .open
-    guard case .title(let id, .tv) = subject, seasons == .notNeeded else { return }
-    seasons = .loading
-    do throws(APIError) {
-      seasons = .loaded(try await api.send(.seasons(title: id)).seasons)
-    } catch {
-      seasons = .unavailable
+    guard case .title(let id, .tv) = subject else { return }
+    if seasons == .notNeeded || seasons == .unavailable {
+      await loadSeasons(title: id)
+    }
+    if let season = draft.season, episodes[season] == .unavailable {
+      await loadEpisodes(title: id, season: season)
     }
   }
 
@@ -141,24 +144,40 @@ public final class ConversationStarter {
     }
   }
 
-  // Chooses a season, or none, which clears the episode. Each season's
-  // episodes load once.
+  // Chooses a season, or none, which clears the episode. A season's episodes
+  // load the first time it is chosen, and again each time it is chosen after
+  // they could not load.
   public func chooseSeason(_ season: Int?) async {
     draft.season = season
     draft.episode = nil
-    guard case .title(let id, _) = subject, let season, episodes[season] == nil else { return }
-    episodes[season] = .loading
-    do throws(APIError) {
-      episodes[season] = .loaded(try await api.send(.episodes(title: id, season: season)).episodes)
-    } catch {
-      episodes[season] = .unavailable
-    }
+    guard case .title(let id, _) = subject, let season,
+      episodes[season] == nil || episodes[season] == .unavailable
+    else { return }
+    await loadEpisodes(title: id, season: season)
   }
 
   // Chooses an episode of the chosen season, or the whole season.
   public func chooseEpisode(_ episode: Int?) {
     guard draft.season != nil else { return }
     draft.episode = episode
+  }
+
+  private func loadSeasons(title id: String) async {
+    seasons = .loading
+    do throws(APIError) {
+      seasons = .loaded(try await api.send(.seasons(title: id)).seasons)
+    } catch {
+      seasons = .unavailable
+    }
+  }
+
+  private func loadEpisodes(title id: String, season: Int) async {
+    episodes[season] = .loading
+    do throws(APIError) {
+      episodes[season] = .loaded(try await api.send(.episodes(title: id, season: season)).episodes)
+    } catch {
+      episodes[season] = .unavailable
+    }
   }
 
   // MARK: - Posting
