@@ -1229,6 +1229,14 @@ before that timeout, `app (1/2)` of another run on `main` had timed out for
 another reason: every step on its runner, `npm ci` included, ran about five
 times slower than usual, and its rerun passed in 187 seconds.
 
+From the change that turned JIT off on 2026-12-10 through 2026-12-14, 311 app
+jobs finished in 156 check runs, 98 for pull requests and 58 on `main`, and
+took 117 to 214 seconds, at most 45 percent of their timeout
+([#773](https://github.com/jubishop/screenr/issues/773)).
+One more, `app (1/2)` of a pull request run on 2026-12-13, reached its timeout
+after a normal setup and left no log, while its rerun passed in 128 seconds;
+[#848](https://github.com/jubishop/screenr/issues/848) tracks why.
+
 In the 60 check runs through 2026-12-10, the `static` job took 262 to 371
 seconds, 55 to 77 percent of its timeout, and it was the longest job in
 nearly every run ([#772](https://github.com/jubishop/screenr/issues/772)).
