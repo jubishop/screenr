@@ -159,13 +159,17 @@ export const unreadCount = (recipient: string, filter = "") =>
 // Queues a badge-only push with the member's current unread count to each of
 // their devices. Call it in the transaction that changes the count, so the
 // worker counts after it commits. A device that already has an update waiting
-// for its first attempt needs no second one.
+// for its first attempt needs no second one: locking that update keeps the
+// worker, which skips locked jobs, from sending it until the change commits.
+// An update another transaction holds, such as a worker claiming it, may
+// carry the count from before the change, so the device gets a new one.
 export async function queueBadgePush(userId: string, client: Queryable = db) {
   await client.query(
     `INSERT INTO push_job(token)
     SELECT d.token FROM push_device d WHERE d.user_id=$1 AND NOT EXISTS (
       SELECT 1 FROM push_job j
-      WHERE j.token=d.token AND j.notification_id IS NULL AND j.attempts=0)`,
+      WHERE j.token=d.token AND j.notification_id IS NULL AND j.attempts=0
+      FOR UPDATE SKIP LOCKED)`,
     [userId],
   );
 }
@@ -329,29 +333,39 @@ async function deliver(apns: Apns, job: PushJob) {
 // twice. A notification's push goes only while it is visible to and unread
 // by the device's current member. It is an alert when that member allows its
 // kind, and otherwise only updates the badge.
+//
+// The jobs are read, and the badges counted, in a statement after the claim.
+// A change that locked a waiting badge-only update (queueBadgePush) can
+// commit after the claim's snapshot but before the claim reaches the update,
+// so a count from that snapshot would miss the change.
 export async function deliverPushes(apns: Apns, limit = 50) {
+  const claimed = (
+    await db.query<{ id: string }>(
+      `UPDATE push_job SET attempts=attempts+1,available_at=now()+interval '1 minute'
+      WHERE id IN (SELECT id FROM push_job
+        WHERE available_at<=now() AND expires_at>now()
+        ORDER BY available_at,id LIMIT $1 FOR UPDATE SKIP LOCKED)
+      RETURNING id::text`,
+      [limit],
+    )
+  ).rows.map(({ id }) => id);
+  if (!claimed.length) return 0;
   const jobs = (
     await db.query<PushJob>(
-      `WITH claimed AS (
-        UPDATE push_job SET attempts=attempts+1,available_at=now()+interval '1 minute'
-        WHERE id IN (SELECT id FROM push_job
-          WHERE available_at<=now() AND expires_at>now()
-          ORDER BY available_at,id LIMIT $1 FOR UPDATE SKIP LOCKED)
-        RETURNING id,token,notification_id,attempts,expires_at
-      )
-      SELECT c.id::text,c.attempts,extract(epoch FROM c.expires_at)::bigint AS expires,
+      `SELECT c.id::text,c.attempts,extract(epoch FROM c.expires_at)::bigint AS expires,
         d.token,d.environment,d.topic,
         CASE WHEN ${kindAllowed} THEN c.notification_id::text END AS notification,
         n.kind,n.item_id::text AS thread,
         CASE WHEN s.id IS NOT NULL AND (c.notification_id IS NULL
           OR (n.id IS NOT NULL AND n.read_at IS NULL))
         THEN ${unreadCount("d.user_id")} END AS badge
-      FROM claimed c JOIN push_device d ON d.token=c.token
+      FROM push_job c JOIN push_device d ON d.token=c.token
       JOIN profile p ON p.user_id=d.user_id
       LEFT ${liveSession}
       LEFT JOIN visible_notification n
-        ON n.id=c.notification_id AND n.recipient_id=d.user_id`,
-      [limit],
+        ON n.id=c.notification_id AND n.recipient_id=d.user_id
+      WHERE c.id=ANY($1::bigint[])`,
+      [claimed],
     )
   ).rows;
   await settleAll(jobs.map((job) => deliver(apns, job)));

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { generateKeyPairSync, randomUUID, webcrypto } from "node:crypto";
 import {
+  constants,
   createServer,
   type IncomingHttpHeaders,
   type ServerHttp2Session,
@@ -24,6 +25,7 @@ import {
 } from "./social-fixture";
 
 const { POST } = await import("../../src/app/api/screenr/[action]/route");
+const { transaction } = await import("../../src/server/db");
 const { changeRelationship } = await import("../../src/server/relationships");
 const { addComment, removeComment } = await import("../../src/server/comments");
 const { updateTitleActivity, updateWatchStatus } =
@@ -53,7 +55,9 @@ const sound = "default";
 type Received = { token: string; headers: IncomingHttpHeaders; body: unknown };
 // `goaway` sends GOAWAY ahead of the answer, as APNs does before it closes a
 // connection, so the client reads it before the push it answers resolves.
-type Reply = { status: number; reason?: string; goaway?: true };
+// `reset` ends the stream with NO_ERROR before any response headers.
+type Reply =
+  { status: number; reason?: string; goaway?: true } | { reset: true };
 
 // One fake APNs host. It records each request and answers with `reply`.
 async function fakeApns() {
@@ -84,7 +88,9 @@ async function fakeApns() {
         body: JSON.parse(body),
       };
       received.push(request);
-      const { status, reason, goaway } = fake.reply(request);
+      const reply = fake.reply(request);
+      if ("reset" in reply) return stream.close(constants.NGHTTP2_NO_ERROR);
+      const { status, reason, goaway } = reply;
       if (goaway) stream.session?.goaway();
       stream.respond({ ":status": status, "apns-id": randomUUID() });
       stream.end(reason ? JSON.stringify({ reason }) : undefined);
@@ -484,6 +490,37 @@ test("rejected tokens delete their device, other rejections drop the push, and f
   assert.equal(await jobs(), 0);
 });
 
+test("a stream that APNs ends without a status retries the push", async () => {
+  const { alice } = await setup();
+  await device(alice, tokenA);
+  const failures = captureFailures();
+  sandbox.reply = () => ({ reset: true });
+  await queueBadgePush(alice);
+  assert.equal(await deliverPushes(apns), 1);
+  const [failure] = failures.map((line) => JSON.parse(line));
+  assert.deepEqual(
+    {
+      event: failure.event,
+      kind: failure.kind,
+      final: failure.final,
+      status: failure.status,
+    },
+    {
+      event: "push delivery failed",
+      kind: "badge",
+      final: false,
+      status: undefined,
+    },
+  );
+  assert.equal(await jobs(), 1);
+
+  await db.query("UPDATE push_job SET available_at=now()");
+  sandbox.reply = () => ({ status: 200 });
+  assert.equal(await deliverPushes(apns), 1);
+  assert.equal(sandbox.received.length, 2);
+  assert.equal(await jobs(), 0);
+});
+
 test("only kinds the member left on are pushed as alerts, and the others update the badge", async () => {
   const { alice, ben, cam, outsider, conversation } = await setup();
   await friend(alice, ben);
@@ -739,6 +776,64 @@ test("badge-only pushes carry only the current unread count", async () => {
   await deliverPushes(apns);
   assert.deepEqual(sandbox.received.at(-1)!.body, { aps: { badge: 0 } });
   assert.equal(await jobs(), 0);
+});
+
+// A change that finds an update already waiting queues none of its own, so
+// the worker must not send that update with the count from before the change
+// commits (docs/notifications.md#badge-only-updates).
+test("a badge-only update a read finds waiting is sent with the count after the read commits", async () => {
+  const { alice, ben, conversation } = await setup();
+  await friend(alice, ben);
+  await device(alice, tokenA);
+  await addComment(ben, conversation, "One", false);
+  await pushed();
+  // The read, as read-notifications makes it, with a worker pass at `pass`:
+  // after it queues its update, or before.
+  const read = async (pass: "after" | "before") => {
+    let during: Awaited<ReturnType<typeof pushed>> | undefined;
+    await transaction(async (client) => {
+      if (pass === "before") during = await pushed();
+      await client.query(
+        "UPDATE notification SET read_at=now() WHERE recipient_id=$1 AND read_at IS NULL",
+        [alice],
+      );
+      await queueBadgePush(alice, client);
+      if (pass === "after") during = await pushed();
+    });
+    return [during, await pushed()];
+  };
+
+  // The pass leaves the waiting update to a later one, which counts the read.
+  await queueBadgePush(alice);
+  assert.deepEqual(await read("after"), [
+    { updates: {}, alerts: {} },
+    { updates: { alice: 0 }, alerts: {} },
+  ]);
+
+  // A pass that claims the waiting update first sends the count before the
+  // read, and the read queues another.
+  await addComment(ben, conversation, "Two", false);
+  await pushed();
+  await queueBadgePush(alice);
+  assert.deepEqual(await read("before"), [
+    { updates: { alice: 1 }, alerts: {} },
+    { updates: { alice: 0 }, alerts: {} },
+  ]);
+  assert.equal(await jobs(), 0);
+
+  // A change that finds the waiting update held, as by a pass claiming it,
+  // queues another rather than wait.
+  await queueBadgePush(alice);
+  const claiming = await db.connect();
+  try {
+    await claiming.query("BEGIN");
+    await claiming.query("SELECT 1 FROM push_job FOR UPDATE");
+    await queueBadgePush(alice);
+    assert.equal(await jobs(), 2);
+  } finally {
+    await claiming.query("ROLLBACK");
+    claiming.release();
+  }
 });
 
 // The badge counts unread notifications as the bell does, up to 100, so the

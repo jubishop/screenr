@@ -154,8 +154,14 @@ function errorReason(body: string) {
 }
 
 // Status codes and reasons from Apple's "Handling notification responses
-// from APNs".
+// from APNs". A stream that ends without a status, as when APNs resets it
+// with NO_ERROR, got no answer, so a later attempt can succeed.
 function outcome(status: number, reason?: string): ApnsOutcome {
+  if (!status)
+    return {
+      result: "retry",
+      error: new Error("APNs ended the stream without a response."),
+    };
   if (status === 200) return { result: "sent", status };
   const result =
     status === 410 ||
