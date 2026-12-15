@@ -82,7 +82,7 @@ const catalog = createServer((request, response) => {
   // details for their content ratings.
   if (/^\/(movie|tv)\/\d+(\?|$)/.test(path)) return send(details);
   if (path.startsWith("/search/multi?")) return send(search);
-  if (slow) return; // Exercise the real network timeout.
+  if (slow) return; // Unanswered until the test's clock times it out.
   reply(status, videos);
 });
 
