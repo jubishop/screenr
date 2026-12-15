@@ -258,9 +258,10 @@ installed apps.
 
 **Updated — 2026-11-09:** The owner can also raise the minimum build without
 a breaking change. They raised it to build 5 that day for data at risk on
-older builds
-([issue #554](https://github.com/jubishop/screenr/issues/554)), and to
-build 7 on 2026-12-08 to require the
+older builds ([issue #554](https://github.com/jubishop/screenr/issues/554)).
+
+**Updated — 2026-12-08:** The owner raised the minimum to build 7, again
+without a breaking change, to require the
 [terms agreement](data-and-access.md#terms-agreement)
 ([issue #707](https://github.com/jubishop/screenr/issues/707)). The
 [minimum build](data-and-access.md#changes-that-app-builds-depend-on)
