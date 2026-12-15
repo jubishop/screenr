@@ -100,10 +100,12 @@ public final class ShellModel {
 
   // The server refused a request until the member agrees to the current
   // terms, such as after the terms changed while the app was open, so the
-  // tabs give way to the agreement. Setup and the account check find out on
-  // their own. The app calls this from `SessionStore.onTermsRequired(_:)`.
+  // tabs or setup give way to the agreement, as any page does on the web.
+  // Agreeing checks the account again, which brings them back. The account
+  // check finds out on its own. The app calls this from
+  // `SessionStore.onTermsRequired(_:)`.
   public func termsRequired() {
-    if account == .ready { account = .needsTerms }
+    if account == .ready || account == .needsSetup { account = .needsTerms }
   }
 
   // The session ended, by signing out or on the server: the member leaves
