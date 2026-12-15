@@ -1897,10 +1897,10 @@ other byte, each line's quotes, and the file's owner and mode, so each server
 file and its copy stay byte-identical. After rewriting `app.env` it runs
 `systemctl try-restart screenr-web.service screenr-worker.service`; the
 units that read `backup.env` are one-shot and read it at each start, so it
-restarts nothing for that file. It leaves `SCREENR_OWNER_EMAIL` alone, which
-names the reviewing account rather than where alerts go. For those lines
-only, this supersedes updating the server and every copy together. The owner
-decided in
+restarts nothing for that file. It leaves `SCREENR_OWNER_EMAIL` alone: it
+names the account that reviews reports, which also receives their emails,
+not a copy of `EMAIL_TO`. For those lines only, this supersedes updating the
+server and every copy together. The owner decided in
 [vps-infra#43](https://github.com/jubishop/vps-infra/issues/43) that each
 app keeps its own env files, each holding a copy of `~/.env`'s shared alert
 keys, and that a rotation in `~/.env` reaches every copy with no manual step.
