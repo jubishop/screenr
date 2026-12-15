@@ -110,7 +110,7 @@ jobs:
       # See docs/development-workflow.md#ci-dependency-sources.
       - run: npx playwright install --only-shell chromium
       - name: Install Caddy
-        # Production's Caddy release, from the image .github/caddy/Dockerfile pins.
+        # Production's Caddy release, from the image ops/ci-caddy/Dockerfile pins.
         # bin/ci-caddy retries a failed pull; tests/test_ci_caddy.py runs this step.
         run: |
           bin/ci-caddy "$RUNNER_TEMP/caddy"

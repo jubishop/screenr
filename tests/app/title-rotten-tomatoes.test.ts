@@ -1,4 +1,4 @@
-import { test, before, beforeEach, after } from "node:test";
+import { test, before, beforeEach, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -12,6 +12,7 @@ import {
   failureEvents,
 } from "./social-fixture";
 import { failureRecord } from "../../scripts/failure-lines";
+import { catalogClock } from "./catalog-clock";
 const { loadScreen } = await import("../../src/server/screens");
 const { refillRequestLimits } = await import("../../src/server/request-limits");
 const { findTitles } = await import("../../src/server/title-viewing");
@@ -65,11 +66,11 @@ const statements = (...list: unknown[]) => ({ P1258: list });
 
 // The fake TMDB answers details from `catalog`, by path, and search from
 // `results`; `failing` fails every details request but not search, and
-// `detailsDelay` holds each details answer.
+// each details answer waits for `detailsHeld`.
 let catalog: Record<string, unknown>;
 let results: unknown[];
 let failing: boolean;
-let detailsDelay: number;
+let detailsHeld: Promise<void>;
 let detailRequests: string[];
 const tmdb = createServer((request, response) => {
   const url = new URL(request.url!, "http://catalog");
@@ -90,10 +91,10 @@ const tmdb = createServer((request, response) => {
   }
   detailRequests.push(request.url!);
   const body = catalog[url.pathname];
-  setTimeout(() => {
+  void detailsHeld.then(() => {
     if (failing || !body) response.writeHead(failing ? 503 : 404).end("{}");
     else response.end(JSON.stringify(body));
-  }, detailsDelay);
+  });
 });
 
 // The fake Wikidata answers each item's statements from `items`: a body, a
@@ -134,16 +135,21 @@ before(async () => {
   process.env.SCREENR_TEST_WIKIDATA_URL = await listen(wikidata);
   process.env.TMDB_READ_TOKEN = "rotten-tomatoes-test-token";
 });
+// Each test runs the catalog's deadlines on a clock that only it moves, so
+// load that holds the title read or a fake reply never cuts off the work it
+// checks (#820).
+let clock: ReturnType<typeof catalogClock>;
 let viewer: string;
-beforeEach(async () => {
+beforeEach(async (t) => {
   catalog = {};
   results = [];
   failing = false;
-  detailsDelay = 0;
+  detailsHeld = Promise.resolve();
   detailRequests = [];
   items = {};
   wikidataRequests = [];
   viewer = await person("viewer");
+  clock = catalogClock(t as TestContext);
 });
 after(async () => {
   for (const server of [tmdb, wikidata]) {
@@ -401,7 +407,18 @@ test("a failed, invalid, or unanswered lookup keeps the stored ID, waits five mi
     items.Q881 = answer;
     const label = JSON.stringify(answer);
     const looked = await databaseTime();
-    const page = await titlePage("movie:881");
+    const sent = clock.requests.length;
+    const received = wikidataRequests.length;
+    const reading = titlePage("movie:881");
+    if ("hang" in answer) {
+      // Once Wikidata has the lookup, it times out when its two seconds pass.
+      await clock.until(() => wikidataRequests.length > received, "the lookup");
+      assert.deepEqual(clock.requests.slice(sent), [
+        { path: "/entities/items/Q881/statements", timeout: 2000, started: 0 },
+      ]);
+      clock.advanceTo(2000);
+    }
+    const page = await reading;
     assert.equal(page.rotten_tomatoes_id, "m/kept", label);
     assert.equal(page.title.name, "Movie 881", label);
     assert.deepEqual(
@@ -461,11 +478,24 @@ test("a lookup never holds a title page longer than its details could take", asy
   await expireDetails("movie:891");
   await expireLookup("movie:891");
   items.Q891 = { body: statements(statement("m/second")) };
-  detailsDelay = 1100;
-  const page = await titlePage("movie:891");
+  let answer!: () => void;
+  detailsHeld = new Promise<void>((resolve) => (answer = resolve));
+  const reading = titlePage("movie:891");
+  try {
+    await clock.until(() => detailRequests.length >= 2, "the details request");
+    assert.deepEqual(clock.requests.at(-1), {
+      path: "/movie/891",
+      timeout: 2000,
+      started: 0,
+    });
+    // The details answer 1.1 seconds into the refresh.
+    clock.advanceTo(1100);
+  } finally {
+    answer();
+  }
+  const page = await reading;
   assert.equal(page.rotten_tomatoes_id, "m/first");
   assert.equal(wikidataRequests.length, 1);
-  detailsDelay = 0;
   assert.equal(await link("movie:891"), "m/second");
   assert.equal(wikidataRequests.length, 2);
   assert.equal(detailRequests.length, 2);

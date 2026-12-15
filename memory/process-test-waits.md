@@ -208,9 +208,9 @@ hold, all 74 pass the checks below.
   lasts, as `idle()` does, and skip a final wait on it, as `useDatabase()`
   skips `db.end()`, so one hang costs its file one bound, not one per test.
 - Don't time a production deadline. Show what it cut off, or read the limit
-  it sets. `catalogClock()` in `tests/app/catalog-clock.ts` runs a title
-  list's refresh budget and request timeouts on a clock that only the test
-  advances, and the shared write lock test in
+  it sets. `catalogClock()` in `tests/app/catalog-clock.ts` runs the refresh
+  budget and request timeouts of a title list or title page on a clock that
+  only the test advances, and the shared write lock test in
   `tests/app/invitations.test.ts` reads the `lock_timeout` its transaction
   sets. Polls under that clock keep their own time, since `Date.now` reads it.
 - When a test lets a production time limit stop a fake and checks what the

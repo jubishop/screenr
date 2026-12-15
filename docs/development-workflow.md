@@ -1234,8 +1234,9 @@ jobs finished in 156 check runs, 98 for pull requests and 58 on `main`, and
 took 117 to 214 seconds, at most 45 percent of their timeout
 ([#773](https://github.com/jubishop/screenr/issues/773)).
 One more, `app (1/2)` of a pull request run on 2026-12-13, reached its timeout
-after a normal setup and left no log, while its rerun passed in 128 seconds;
-[#848](https://github.com/jubishop/screenr/issues/848) tracks why.
+after a normal setup and left no log, while its rerun passed in 128 seconds:
+its runner had stopped responding, as
+[reading a job timeout](#reading-a-job-timeout) explains.
 
 In the 60 check runs through 2026-12-10, the `static` job took 262 to 371
 seconds, 55 to 77 percent of its timeout, and it was the longest job in
@@ -1260,6 +1261,42 @@ To bring a run back under budget, find the slowest job with
 `gh run view <run> --json jobs`, then add a shard to its matrix or move work
 off the longest path. Shards cost queue time: GitHub Free runs at most 20
 Linux jobs at once for the account, and each run uses up to 7.
+
+#### Reading a job timeout
+
+How a check job ends at its 8-minute timeout shows whether its runner still
+answered GitHub. In the 776 check runs from the split into parallel jobs on
+2026-10-14 through 2026-12-15, six jobs ended at theirs
+([#848](https://github.com/jubishop/screenr/issues/848)):
+
+- **Within a minute past the timeout, with a log:** the runner cancelled the
+  running step, ran the post steps, `Stop containers` included, and uploaded
+  the log, which shows what was slow. Three app jobs ended 16 to 57 seconds
+  past: one that a slow Ubuntu mirror held
+  ([#320](https://github.com/jubishop/screenr/issues/320)), and on 2026-12-10
+  the one on a runner five times slower than usual and the one that JIT held
+  ([#770](https://github.com/jubishop/screenr/issues/770)).
+- **Exactly 5 minutes past the timeout, with no log:** the runner had stopped
+  responding. A runner that responds kills a cancelled step's process tree
+  within 10 seconds, so a step that merely hangs can't cause this; GitHub's
+  server
+  [forcibly ends](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-cancellation)
+  a job still running 5 minutes after cancelling it. No post step starts, the
+  log reads 404, and the run takes 13 minutes, over the 10-minute budget. Two
+  app jobs ended this way and passed when rerun: on 2026-12-13, run
+  49189586597's `app (1/2)`, which last reported starting its tests 41
+  seconds in, and on 2026-12-03, run 47241022276's `app (2/2)`, whose runner
+  never reported a step, so none of the repository's code ran.
+- **Every step passed, yet the job timed out:** the runner finished and
+  uploaded its log, but GitHub missed the job's end. On 2026-12-03, run
+  47238704624's `browser (3/3)` finished its steps in 2 minutes 37 seconds
+  and was recorded as cancelled 57 seconds past its timeout.
+
+Rerun the failed jobs after the last two, whose causes lie outside the
+repository. The test steps need no timeouts of their own to keep a hung
+step's log, since the job's timeout already ends that step on a runner that
+responds. One on the app step below the job's would also cut into the time a
+[hung test](testing.md#hung-tests-and-open-files) has to fail and name itself.
 
 ### CI dependency sources
 
@@ -1346,7 +1383,7 @@ runs. Production's host updater installs Caddy's newest stable release once it
 has been public for seven days, checking each Tuesday; see vps-infra's
 [Caddy updates](https://github.com/jubishop/vps-infra/blob/main/docs/caddy.md).
 Each `app` job copies `/usr/bin/caddy` from the official `caddy` Docker image
-that [`.github/caddy/Dockerfile`](../.github/caddy/Dockerfile) pins by release
+that [`ops/ci-caddy/Dockerfile`](../ops/ci-caddy/Dockerfile) pins by release
 tag and digest. The digest fixes the image contents, and that image holds the
 same release binary as production's package. On 2026-10-12, CI and production
 both ran Caddy 2.11.7, and the two binaries had the same SHA-256 checksum. In
@@ -1371,6 +1408,17 @@ Check production with `caddy version` on the server, or with
 `/var/lib/caddy-update/status.json`. When production holds a different release
 for longer, such as after a rollback or an early install, set the tag to
 production's release and the digest that `docker pull caddy:<version>` prints.
+
+The Dockerfile lives in `ops/ci-caddy/`, beside the `ops/Caddyfile` its image
+tests, because Dependabot refuses changes under `.github/` from every ecosystem
+but a few, mainly `github-actions`. From 2026-11-10, each weekly run that found
+a Caddy update for `.github/caddy/` failed to open its pull request with
+`400 Bad Request` and `dependency_file_not_supported`
+([#842](https://github.com/jubishop/screenr/issues/842),
+[dependabot-core#15721](https://github.com/dependabot/dependabot-core/issues/15721)).
+No permission or `dependabot.yml` option lifts the check. The deploy kit takes
+only named files directly in `ops/`, so the subfolder never reaches the server.
+`tests/test_ci_caddy.py` checks that the `docker` entry watches this folder.
 
 Before [#122](https://github.com/jubishop/screenr/issues/122), CI installed
 Ubuntu's Caddy 2.6.2 package. Its post-install script started an unused system

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refuse a push whose iOS files have not passed bin/check-ios on this Mac.
+"""Refuse a push whose iOS files have no recorded bin/check-ios pass.
 
 Git passes one line per ref on standard input: local ref, local commit,
 remote ref, remote commit. The hook refuses a push whose lines it cannot read.

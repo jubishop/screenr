@@ -39,13 +39,26 @@ RETRY = 'Re-run all jobs'
 # path, FIXTURE/bin/NAME, and logs its arguments to FIXTURE/calls. The journal
 # keeps a unit's lines in FIXTURE/journal/FIELD=VALUE, by the field that
 # systemd-run's LogExtraFields gives them, and a cursor counts lines.
-FAKE_SYSTEMD = r'''
+FAKE_SYSTEMD = f'HANG_SECONDS = {HANG_SECONDS}\n' + r'''
 import json, os, signal, subprocess, sys, time
 from pathlib import Path
 invoked = Path(sys.argv[0])
 name, args, base = invoked.name, sys.argv[1:], invoked.parent.parent
 with (base / 'calls').open('a') as log:
     log.write(json.dumps([name, *args]) + '\n')
+
+def follower_logged(field):
+    lines = (base / 'calls').read_text().splitlines(keepends=True)
+    calls = [json.loads(line) for line in lines if line.endswith('\n')]
+    return any(call[0] == 'journalctl' and '--follow' in call and field in call for call in calls)
+
+def follower_running(field):
+    # The receiver starts the follower and this command, so they share a parent.
+    listing = subprocess.run(['ps', '-A', '-ww', '-o', 'ppid=,command='], capture_output=True, text=True,
+                             check=True).stdout.splitlines()
+    return any(line.split(None, 1)[0] == str(os.getppid()) and '--follow' in line.split() and field in line.split()
+               for line in listing)
+
 if name == 'systemctl':
     # show --property=LoadState --value UNIT, for the units in FIXTURE/loaded-units.
     loaded = base / 'loaded-units'
@@ -56,6 +69,13 @@ elif name == 'systemd-run':
     options = args[:next(index for index, arg in enumerate(args) if not arg.startswith('--'))]
     environment = dict(option.split('=', 2)[1:] for option in options if option.startswith('--setenv='))
     field = next(option.split('=', 2)[2] for option in options if option.startswith('--property=LogExtraFields='))
+    # The receiver starts the follower first, but a loaded machine can start
+    # its Python late, and a follower stopped before it logs its call leaves
+    # no record (#845). So the unit runs once the follower has logged its call
+    # or has ended.
+    deadline = time.monotonic() + HANG_SECONDS
+    while not follower_logged(field) and follower_running(field) and time.monotonic() < deadline:
+        time.sleep(0.01)
     (base / 'journal').mkdir(exist_ok=True)
     with (base / 'journal' / field).open('ab') as journal:
         unit = subprocess.run(args[len(options):], env=environment, stdin=subprocess.DEVNULL, stdout=journal,

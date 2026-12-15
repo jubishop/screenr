@@ -35,6 +35,33 @@ its own Mentions push setting, under the
 [mentions decision](product-brief.md#mentions--2026-11-12).
 [Issue #666](https://github.com/jubishop/screenr/issues/666) tracks it.
 
+## Repeated friend requests notify again — 2026-11-09
+
+**Decision:** A member can send a friend request again after cancelling it
+or after the other person declines it, and each new request notifies like
+the first: a new bell notification, a push to each of the recipient's
+iPhones under the Friend requests push setting, and activity email for
+recipients who turned it on. Screenr adds no cooldown and collapses no
+friend request notifications. Blocking is the defense: a member who wants
+no more requests from someone blocks them, which stops new requests from
+either side.
+
+Cancelling or declining deletes the request, and a new request starts with
+a new creation time, which the friendship trigger in
+`010-notifications.sql` turns into a new notification and the push trigger
+in `029-push-jobs.sql` into a push to each device. A withdrawn request's
+notification leaves the bell and counts.
+
+**Why:** The user decided to rely on blocking in
+[issue #599](https://github.com/jubishop/screenr/issues/599), which a
+repository review raised. Screenr is
+[invite-only](product-brief.md#invite-only-launch--2026-09-04), so repeated
+requests can come only from people already in the circle.
+
+**Rejected:** a 30-day cooldown after a decline, with friend request
+notifications collapsed per pair per day, which the review recommended; and
+collapsing the notifications alone.
+
 ## Friend activity notifications — 2026-11-09
 
 **Decision:** On an accepted friend's profile, a bell toggle in the header
@@ -443,7 +470,8 @@ account screen payload includes them, and the `push-settings` action saves
 them; see
 [push devices and settings](data-and-access.md#push-devices-and-settings).
 Signing out deletes that session's devices. The worker sends each new
-notification to the member's devices as it is created. The iPhone app asks
+notification to the member's devices as it is created, or about two minutes
+later for [friend activity](#friend-activity). The iPhone app asks
 for permission after a new member joins or when a member first opens the
 bell, registers its device on each launch, removes it while notifications are
 off in iOS Settings, and opens a tapped notification's item and marks it

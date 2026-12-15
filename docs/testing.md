@@ -344,6 +344,13 @@ test imports a server module without the retry.
   A scenario that clicks Try again after a failed read also pauses polling: a
   successful poll could remove the button before the click
   ([#200](https://github.com/jubishop/screenr/issues/200)).
+- A page that reads itself again with `router.refresh()` after an action,
+  such as the review page, shows the action's result before that read ends.
+  Leaving the page or ending the test meanwhile drops the read mid-render,
+  which `next dev` logs as a `route failed` line, though production logs
+  nothing, so such a scenario waits for the read to finish, as `refreshAfter`
+  in `reports.spec.ts` does
+  ([#823](https://github.com/jubishop/screenr/issues/823)).
 - Playwright waits for a pending page load before it inspects the page, so
   a scenario can't check the page an action leaves while the next one
   loads. [Page load helpers](../tests/browser/page-loads.ts) cancel that
@@ -418,9 +425,13 @@ Each file holds one case, named for the state it shows, such as `default`,
 - `actions/<action>/<case>.json`: every other action in
   `src/server/actions.ts`, under its API name.
 - `errors/<case>.json`: errors that any action can return, such as a missing
-  session. Every error body is `{"error": "<message>"}`. The 426 for an
+  session. Every error body has its message as `error`, as in
+  `{"error": "<message>"}`. The 426 for an
   [outdated app build](data-and-access.md#client-headers) in
-  `update-required.json` also has `minimumBuild`.
+  `update-required.json` also has `minimumBuild`, and an error with a code
+  also has `code`, such as `TERMS_NOT_AGREED` for the
+  [terms refusal](data-and-access.md#terms-agreement) in
+  `terms-required.json`.
 - `auth/<route>/<case>.json`: Better Auth's routes that the app uses, as
   they succeed, such as a sign-in with its `set-auth-token` header and the
   signed-in `user.id`, and the errors the app shows as the server words them,
@@ -873,9 +884,10 @@ a network failure, or missing Google settings, and it checks at most once an
 hour.
 `tests/app/email.test.ts` also runs `scripts/worker.ts` with fetch disabled. The
 worker refuses to start without the Resend settings, deletes expired jobs on its
-first pass, says once that push delivery is off without APNs settings, and
-exits cleanly on SIGTERM. With PostgreSQL unreachable, it keeps running, logs
-the email loop's failure and the push loop's cleanup failure once each, and
+first pass, says once each that push delivery is off without APNs settings and
+that Pushover alerts are off without Pushover settings, and exits cleanly on
+SIGTERM. With PostgreSQL unreachable, it keeps running, logs the email loop's
+failure and the push and report alert loops' cleanup failures once each, and
 stops during its backoff.
 [Database failures](https://github.com/jubishop/screenr/issues/358) have their
 own tests. `tests/app/database-connections.test.ts` ends an idle pooled

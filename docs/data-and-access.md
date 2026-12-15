@@ -573,8 +573,9 @@ reads and writes.
   object with the `friendRequest`, `friendAccepted`, `comment`, `reply`,
   `friendActivity`, and `mention` booleans.
 
-Both actions are member writes, so they need a completed profile and accept
-the bearer token or the cookie. Invalid values return 400 with the usual error
+Both actions are member writes, so they need an agreement to the current
+[terms](#terms-agreement) and a completed profile, and accept the bearer
+token or the cookie. Invalid values return 400 with the usual error
 body.
 
 - **Register:** `push-device` with `{"action": "register", "token": "<hex>",
@@ -1011,6 +1012,25 @@ title, friends, and author-profile feeds, including open-page refreshes.
 A member who [deletes their account](#account-deletion) leaves the same
 placeholder, without an author, for each of their comments that has replies.
 
+**Replies after their author loses access — 2026-11-09, by the owner:** once
+a reply's author and the entry's owner stop being friends, through an
+unfriend or a block between them, neither can see or remove that reply.
+Removal requires that the author can still read the owner's entries and that
+no block stands between the remover and the author (`removeComment` in
+`src/server/comments.ts`). The reply stays stored, hidden from every reader
+as the
+[unfriending rule](product-brief.md#existing-comments-after-unfriending--2026-09-04)
+requires, leaving only a
+[**Comment unavailable**](title-feed.md#shared-feed-implementation)
+placeholder above any replies others left beneath it. It reappears if
+[the friendship returns](product-brief.md#comments-after-restoring-a-friendship--2026-09-04),
+and goes with either person's account deletion. A block by anyone else, such
+as a mutual friend, hides the reply only from that person, and the author can
+still remove it. Rejected: a way for authors to remove replies on entries
+they can no longer open, and removing such replies automatically when access
+ends ([issue #604](https://github.com/jubishop/screenr/issues/604)). The
+owner's reason wasn't recorded.
+
 ## Content reports
 
 Members report another member's post, comment, review, or profile for the
@@ -1305,10 +1325,13 @@ then erases the person with `eraseAccounts`:
   name them as the author, with any pending Pushover alerts. Other members whose unread count drops get a
   [badge-only update](notifications.md#badge-only-updates).
 
-Rows that limit code requests hold only a hash of the address and expire
-within a day, so they stay and keep limiting requests. Afterward the address
-can join again only with a valid invitation, like anyone new. Deleted data
-stays in [encrypted backups](deployment.md#account-deletion-and-backups)
+Rows that limit code requests hold only a hash of the address and, for a
+code sent to an address that isn't a member's, a hash of the client IP that
+requested it ([code budgets](running-screenr.md#provider-configuration)).
+They expire within a day, so they stay and keep limiting requests.
+Afterward the address can join again only with a valid invitation, like
+anyone new. Deleted data stays in
+[encrypted backups](deployment.md#account-deletion-and-backups)
 until they expire. After the transaction commits, deletion prints one
 `screenr-web` journal line, `{"event":"account deleted","userId":"..."}`,
 with no other personal data. After a restore,

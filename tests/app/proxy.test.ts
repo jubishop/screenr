@@ -33,7 +33,7 @@ test(
   },
   async () => {
     const pin = /^FROM caddy:(\d+\.\d+\.\d+)@sha256:[0-9a-f]{64}$/m.exec(
-      await readFile(".github/caddy/Dockerfile", "utf8"),
+      await readFile("ops/ci-caddy/Dockerfile", "utf8"),
     );
     assert.ok(pin, "Pin the Caddy image by release tag and digest");
     const { stdout } = await execute("caddy", ["version"]);
