@@ -1065,7 +1065,7 @@ test("friendship changes on any client update the badge of each member whose cou
   assert.equal(await jobs(), 0);
 });
 
-test("removing a reply updates the badge of each member who had it unread", async () => {
+test("removing a reply updates the badge of each member whose count it lowers", async () => {
   const { alice, ben, cam, conversation } = await setup();
   const web = { cookie: await cookieFor(alice) };
   await device(alice, tokenA);
@@ -1106,6 +1106,16 @@ test("removing a reply updates the badge of each member who had it unread", asyn
   // The entry's owner removes cam's comment from the web.
   await remove(web, camComment);
   assert.deepEqual(await pushed(), { updates: { alice: 0 }, alerts: {} });
+
+  // A reply whose notification cam's block already hid leaves her badge as it
+  // is, while alice's still drops.
+  const camAgain = await addComment(cam, conversation, "Cam again", false);
+  const hidden = await addComment(ben, conversation, "Hidden", false, camAgain);
+  await changeRelationship(cam, ben, "block");
+  await deliverPushes(apns);
+  sandbox.received.length = 0;
+  await remove(benApp, hidden);
+  assert.deepEqual(await pushed(), { updates: { alice: 1 }, alerts: {} });
 });
 
 test("deleting an account updates the badge of each member whose unread notifications go with it", async (t) => {
