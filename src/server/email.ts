@@ -2,18 +2,10 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { PoolClient } from "pg";
-import { pruneCatalog } from "./catalog-retention";
 import { db, domainLock, rollback } from "./db";
-import { checkGoogleClient } from "./google-client";
 import { logFailure } from "./log";
-import {
-  notificationEmail,
-  pruneNotifications,
-  queueNotificationEmails,
-} from "./notifications";
+import { notificationEmail, queueNotificationEmails } from "./notifications";
 import { seal, unseal } from "./sealing";
-import { pruneUsage } from "./usage";
-import { runCleanup } from "./worker-loop";
 
 type Mail = { to: string; subject: string; text: string };
 const encrypt = (mail: Mail) => seal("screenr-email", JSON.stringify(mail));
@@ -307,27 +299,4 @@ async function recordFailure(
       rejection ? undefined : error,
     );
   }
-}
-
-// The periodic cleanup's steps, by the name a failure logs (see runCleanup):
-// it deletes expired jobs and sessions, old usage telemetry, old read or
-// hidden notifications, and unused catalog data, and checks Google's web
-// client, at most once an hour.
-const cleanup = {
-  "email jobs": () =>
-    db.query("DELETE FROM email_job WHERE expires_at < now()"),
-  usage: pruneUsage,
-  // Better Auth deletes an expired session only when someone presents it.
-  // The push devices it registered, and their pending pushes, cascade.
-  sessions: () => db.query(`DELETE FROM session WHERE "expiresAt" < now()`),
-  notifications: pruneNotifications,
-  catalog: pruneCatalog,
-  "google client": checkGoogleClient,
-};
-
-// One pass of screenr-worker's email loop: send at most one due email. The
-// first pass and every 60th also run the periodic cleanup.
-export async function runWorkerPass(pass: number) {
-  await deliverOne();
-  if (pass % 60 === 0) await runCleanup(cleanup);
 }

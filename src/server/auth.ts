@@ -11,11 +11,8 @@ import {
 import { bearer, emailOTP } from "better-auth/plugins";
 import { codeLimitMessage, suspendedCode, suspendedMessage } from "../shared";
 import { freshSignInSeconds } from "./account-deletion";
-import {
-  appleBundleIds,
-  appleConfigured,
-  sealAppleRefreshToken,
-} from "./apple";
+import { appleBundleIds, appleConfigured } from "./apple";
+import { sealAppleRefreshToken } from "./apple-sign-in";
 import { db, holdsNul, transaction } from "./db";
 import { activeInvitation, invitationHash } from "./invitations";
 import { queueCode } from "./email";
