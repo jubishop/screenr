@@ -188,8 +188,8 @@ queued sign-in codes and grouped activity emails through Resend and retries
 failed sends. About once a minute it also deletes expired jobs and
 [sessions](data-and-access.md#native-client-sessions),
 [usage telemetry](usage-telemetry.md#retention-and-tests) older than 12
-months, [read notifications](notifications.md#notification-retention--2026-11-01)
-more than a year old, and
+months, [notifications](notifications.md#notification-retention--2026-11-01)
+more than a year old that are read or hidden from their recipient, and
 [unused catalog data](title-catalog.md#catalog-retention). At most once an
 hour, with `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` set, it also
 [checks that Google accepts the web client](deployment.md#google-client-check).

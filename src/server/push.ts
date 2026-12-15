@@ -146,10 +146,15 @@ export async function savePushSettings(
 // The unread count of the member that `recipient`, an SQL expression, names,
 // among the notifications `filter` keeps: the count the bell shows, and the
 // badge each push carries. It stops at 100, which the bells show as "99+"
-// and the app icon as 100, so its cost stops growing with a backlog
+// and the app icon as 100, so a backlog of visible unread notifications
+// costs no more than 100 do
 // (docs/notifications.md#unread-count-capped-at-100--2026-11-09). It walks
 // unread notifications through notification_unread and checks each one's
-// visibility on its own, as notifications.ts's `visible` does.
+// visibility on its own, as notifications.ts's `visible` does, so it also
+// walks hidden unread ones, which Mark all as read skips. The cleanup's
+// pruneNotifications deletes those more than a year old, unless a
+// suspension hides them, so a count reads at most a year of the rest
+// (docs/notifications.md#bounded-reads).
 export const unreadCount = (recipient: string, filter = "") =>
   `(SELECT count(*)::int FROM (
     SELECT 1 FROM notification n CROSS JOIN LATERAL (

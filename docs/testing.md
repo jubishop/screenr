@@ -869,8 +869,10 @@ A request failure names the generated request ID, and
 `tests/app/profile-photos.test.ts` checks that a failed Use my Google photo
 request names the client's.
 `tests/app/retention.test.ts` runs the worker's periodic cleanup, which must
-delete expired sessions with their push devices and pending pushes, read
-notifications more than a year old but no unread ones, and the
+delete expired sessions with their push devices and pending pushes,
+notifications more than a year old that are read or hidden from their
+recipient but no unread ones the recipient can see or a suspension hides,
+and the
 [catalog rows](title-catalog.md#catalog-retention) of titles nothing
 references once they have been expired for 30 days, keeping new search
 results, recent refreshes, and every referenced title's rows. When its first
