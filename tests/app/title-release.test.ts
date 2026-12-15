@@ -1,4 +1,11 @@
-import { test, before, beforeEach, after, mock } from "node:test";
+import {
+  test,
+  before,
+  beforeEach,
+  after,
+  mock,
+  type TestContext,
+} from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -156,8 +163,12 @@ before(async () => {
   process.env.SCREENR_TEST_TMDB_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   process.env.TMDB_READ_TOKEN = "release-test-token";
 });
+// Each test runs the catalog's deadlines on a clock that only it moves, so
+// load that holds a fake reply never fails a refresh it expects to store
+// (#851).
+let clock: ReturnType<typeof catalogClock>;
 let viewer: string;
-beforeEach(async () => {
+beforeEach(async (t) => {
   today = "2026-10-25";
   catalog = {};
   offers = {};
@@ -166,6 +177,7 @@ beforeEach(async () => {
   detailRequests = [];
   active = maximum = 0;
   viewer = await person("viewer");
+  clock = catalogClock(t as TestContext);
 });
 after(async () => {
   server.closeAllConnections();
@@ -667,7 +679,6 @@ test("Find a title bounds release requests and keeps its search deadline during 
     title: `Outage ${i}`,
   }));
   slow = true;
-  const clock = catalogClock(t);
   const details = () =>
     clock.requests
       .filter((request) => /^\/movie\/\d+$/.test(request.path))

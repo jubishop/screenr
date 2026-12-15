@@ -11,6 +11,7 @@ import {
   useDatabase,
 } from "./social-fixture";
 import { hang } from "./process-waits";
+import { catalogClock } from "./catalog-clock";
 
 const { agreeToTerms } = await import("../../src/server/terms");
 const { initialScreen, loadScreen } = await import("../../src/server/screens");
@@ -119,7 +120,11 @@ const timedOut = {
 const releaseDates = { results: [] };
 const contentRatings = { results: [] };
 const externalIds = { wikidata_id: null };
-beforeEach(async () => {
+// Each test runs the catalog's request timeouts on a clock that only it
+// moves, so load that holds a fake reply never times out a request whose
+// answer the test expects (#851).
+let clock: ReturnType<typeof catalogClock>;
+beforeEach(async (t) => {
   videos = { results: [official] };
   status = 200;
   slow = false;
@@ -151,6 +156,7 @@ beforeEach(async () => {
     VALUES('00000000-0000-4000-8000-000000000006','viewer','movie:42');
     INSERT INTO feed_item(id,conversation_id,owner_id,title_id,item_type,active)
     VALUES('00000000-0000-4000-8000-000000000007','00000000-0000-4000-8000-000000000006','viewer','movie:42','recommended',true)`);
+  clock = catalogClock(t as TestContext);
 });
 after(async () => {
   catalog.closeAllConnections();
@@ -273,7 +279,27 @@ for (const [failure, logged] of [
       delete process.env.TMDB_READ_TOKEN;
     }
     try {
-      const result = await screen();
+      const reading = screen();
+      if (failure === "timeout") {
+        // Once the viewing options are stored and TMDB has the trailer
+        // request, it times out when its two seconds pass.
+        await clock.until(
+          async () =>
+            requests.some(({ path }) => path === "/movie/42/videos") &&
+            (
+              await db.query(
+                "SELECT 1 FROM title_availability WHERE title_id='movie:42'",
+              )
+            ).rowCount === 1,
+          "the trailer request",
+        );
+        assert.deepEqual(
+          clock.requests.find(({ path }) => path === "/movie/42/videos"),
+          { path: "/movie/42/videos", timeout: 2000, started: 0 },
+        );
+        clock.advanceTo(2000);
+      }
+      const result = await reading;
       assert.equal(result.trailer, null);
       assert.equal(result.title.name, "Test Movie");
       assert.equal(result.conversations.length, 1);
@@ -311,6 +337,11 @@ for (const [failure, logged] of [
 ] as const) {
   test(`a stale stored title renders during a TMDB ${failure} failure and backs off`, async (t) => {
     const printed = captureFailures(t);
+    // A timed-out refresh runs alone: each page is first read while current,
+    // which caches its trailer and viewing options, so moving the clock past
+    // the details request's timeout cuts off nothing else.
+    if (failure === "timeout")
+      for (const kind of ["movie", "tv"]) await screen(kind);
     await db.query("UPDATE title SET fetched_at=now()-interval '2 days'");
     details.status =
       failure === "http" ? 503 : failure === "not found" ? 404 : 200;
@@ -319,7 +350,23 @@ for (const [failure, logged] of [
     if (failure === "mismatched ID")
       details.body = { id: 43, title: "Other Movie", name: "Other Show" };
     for (const kind of ["movie", "tv"]) {
-      const result = await screen(kind);
+      const reading = screen(kind);
+      if (failure === "timeout") {
+        // Once TMDB has the details request, it times out when its two
+        // seconds pass.
+        await clock.until(
+          () => detailRequests(kind) === 1,
+          "the details request",
+        );
+        const started = kind === "movie" ? 0 : 2000;
+        assert.deepEqual(clock.requests.at(-1), {
+          path: `/${kind}/42`,
+          timeout: 2000,
+          started,
+        });
+        clock.advanceTo(started + 2000);
+      }
+      const result = await reading;
       assert.equal(
         result.title.name,
         kind === "movie" ? "Test Movie" : "Test Show",
@@ -930,9 +977,9 @@ function holdReplies(t: TestContext, count: number) {
 }
 
 test("a cold title page requests details, trailer, and availability together", async (t) => {
-  // The catalog client's own timeouts would drop a held request when the
-  // machine is slow, so only the hold's bound ends the wait.
-  t.mock.method(AbortSignal, "timeout", () => new AbortController().signal);
+  // The catalog's request timeouts run on the test's clock, so no held
+  // request times out, however slow the machine, and only the hold's bound
+  // ends the wait.
   const together = holdReplies(t, 3);
   details.delay = 300; // Optional metadata arrives before the title is stored.
   details.body = {
@@ -959,10 +1006,8 @@ test("a cold title page requests details, trailer, and availability together", a
 });
 
 test("a member's pages of titles never stored past a burst of 10 get 429 before any catalog request", async (t) => {
-  // The clock stands still unless the test moves it.
-  const start = Date.now();
-  let elapsed = 0;
-  t.mock.method(Date, "now", () => start + elapsed);
+  // Date.now reads the catalog clock, which stands still unless the test
+  // moves it.
   // Other tests' cold pages leave the viewer's bucket part spent, and this
   // one leaves it empty.
   refillRequestLimits();
@@ -1007,9 +1052,9 @@ test("a member's pages of titles never stored past a burst of 10 get 429 before 
     404,
   );
 
-  elapsed = 1999;
+  clock.advanceTo(1999);
   assert.equal((await page("/titles/movie/43")).status, 429);
-  elapsed = 2000;
+  clock.advanceTo(2000);
   assert.equal((await page("/titles/movie/43")).status, 404);
 });
 
