@@ -299,10 +299,25 @@ async function setAction(
   value: boolean,
   surface?: unknown,
 ) {
+  // Withdrawing changes only an existing entry, which keeps its replies and
+  // activity date for a later switch back, and returns it. An action never
+  // set has no entry to change, so withdrawing it writes nothing, not even a
+  // conversation, which would keep the title from catalog pruning. A top 10
+  // entry is a current Recommend, so withdrawing the Recommend removes the
+  // entry and closes its gap.
+  if (!value) {
+    if (field === "recommended") await leaveTopTen(client, viewer, titleId);
+    const withdrawn = await client.query<{ id: string }>(
+      `UPDATE feed_item SET active=false
+      WHERE owner_id=$1 AND title_id=$2 AND item_type=$3 RETURNING id`,
+      [viewer, titleId, field],
+    );
+    return withdrawn.rows[0]?.id ?? null;
+  }
   const other = field === "recommended" ? "want_to_watch" : "recommended";
   // A save turns Want to watch on. Store only whether any direct friend
   // recommends the title now, never who.
-  if (field === "want_to_watch" && value)
+  if (field === "want_to_watch")
     await client.query(
       `INSERT INTO want_to_watch_save(user_id,title_id,surface,friend_recommending)
       SELECT $1,$2,$3,EXISTS (
@@ -314,31 +329,29 @@ async function setAction(
       [viewer, titleId, surface ?? null],
     );
   await anchor(client, viewer, titleId);
-  if (value) await endNotInterested(client, viewer, titleId);
-  // A top 10 entry is a current Recommend, so withdrawing the Recommend, or
-  // switching to Want to watch, removes the entry and closes its gap.
-  if (field === "recommended" ? !value : value)
-    await leaveTopTen(client, viewer, titleId);
+  await endNotInterested(client, viewer, titleId);
+  // Switching to Want to watch removes the top 10 entry, a current
+  // Recommend, and closes its gap.
+  if (field === "want_to_watch") await leaveTopTen(client, viewer, titleId);
   // Recommend and Want to watch are exclusive. Withdraw the other entry
   // first so the unique active-action index holds; it keeps its replies
   // and activity date for a later switch back. Want to watch is also a
   // status, so it replaces any progress status.
-  if (value)
-    await client.query(
-      `UPDATE feed_item SET active=false
-      WHERE owner_id=$1 AND title_id=$2 AND item_type=$3 AND active`,
-      [viewer, titleId, other],
-    );
-  if (field === "want_to_watch" && value)
+  await client.query(
+    `UPDATE feed_item SET active=false
+    WHERE owner_id=$1 AND title_id=$2 AND item_type=$3 AND active`,
+    [viewer, titleId, other],
+  );
+  if (field === "want_to_watch")
     await withdrawProgress(client, viewer, titleId);
   const row = (
     await client.query(
       `INSERT INTO feed_item(id,conversation_id,owner_id,title_id,item_type,active)
-      SELECT $1,id,owner_id,title_id,$4,$5 FROM conversation WHERE owner_id=$2 AND title_id=$3
-      ON CONFLICT(owner_id,title_id,item_type) DO UPDATE SET active=$5,
-      activity_at=CASE WHEN $5 AND NOT feed_item.active THEN now() ELSE feed_item.activity_at END
-      RETURNING id,new.active AND (old.id IS NULL OR NOT old.active) AS acted`,
-      [randomUUID(), viewer, titleId, field, value],
+      SELECT $1,id,owner_id,title_id,$4,true FROM conversation WHERE owner_id=$2 AND title_id=$3
+      ON CONFLICT(owner_id,title_id,item_type) DO UPDATE SET active=true,
+      activity_at=CASE WHEN feed_item.active THEN feed_item.activity_at ELSE now() END
+      RETURNING id,old.id IS NULL OR NOT old.active AS acted`,
+      [randomUUID(), viewer, titleId, field],
     )
   ).rows[0];
   // Turning Recommend or Want to watch on notifies the friends who follow

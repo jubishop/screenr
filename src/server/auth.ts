@@ -13,7 +13,7 @@ import { codeLimitMessage, suspendedCode, suspendedMessage } from "../shared";
 import { freshSignInSeconds } from "./account-deletion";
 import { appleBundleIds, appleConfigured } from "./apple";
 import { sealAppleRefreshToken } from "./apple-sign-in";
-import { db, transaction } from "./db";
+import { db, holdsNul, transaction } from "./db";
 import { activeInvitation, invitationHash } from "./invitations";
 import { queueCode } from "./email";
 import { googleClientRejections } from "./google-client";
@@ -544,6 +544,8 @@ export function createAuth(
           reached.provider = ctx.params?.id;
         }
         return logCallbackFailure("hooks.before", async () => {
+          if (holdsNul(ctx.body) || holdsNul(ctx.query))
+            throw new APIError("BAD_REQUEST", { message: "Invalid request." });
           // The web has no Sign in with Apple; its redirect sign-in would
           // otherwise fail for want of a client secret. Its OAuth callback is
           // refused too: Better Auth doesn't tie a state to its provider, so

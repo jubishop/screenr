@@ -499,6 +499,53 @@ test("Better Auth password, code-check, and token routes are disabled", async ()
   assert.deepEqual(sent, ["sign-in"]);
 });
 
+// PostgreSQL text can't hold U+0000, so Better Auth's endpoints refuse a body
+// or query that carries it before a query fails on it, as the API route does.
+test("Better Auth refuses U+0000 in a body or query with 400", async (t) => {
+  Object.assign(process.env, {
+    GOOGLE_CLIENT_ID: "web-client.apps.googleusercontent.com",
+    GOOGLE_CLIENT_SECRET: "web-secret",
+  });
+  t.after(() => {
+    delete process.env.GOOGLE_CLIENT_ID;
+    delete process.env.GOOGLE_CLIENT_SECRET;
+  });
+  const sent: string[] = [];
+  const auth = createAuth({
+    rateLimit: false,
+    sendCode: async ({ email }) => {
+      sent.push(email);
+    },
+  });
+  const post = (path: string, data: unknown) =>
+    new Request(`http://localhost:3000/api/auth${path}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:3000",
+      },
+      body: JSON.stringify(data),
+    });
+  for (const request of [
+    post("/email-otp/send-verification-otp", {
+      email: "a\u0000b@example.test",
+      type: "sign-in",
+    }),
+    post("/sign-in/email-otp", { email: "a\u0000b@example.test", otp: "1" }),
+    post("/sign-in/social", {
+      provider: "google",
+      idToken: { token: "id\u0000token" },
+    }),
+    new Request(
+      "http://localhost:3000/api/auth/callback/google?state=a%00b&code=private-code",
+    ),
+  ])
+    await assertAuthError(await auth.handler(request), 400, {
+      message: "Invalid request.",
+    });
+  assert.deepEqual(sent, []);
+});
+
 test("a signed-out session request fails while Better Auth cannot use the database schema", async () => {
   // Activation keeps a release only when this request returns null.
   const session = () =>

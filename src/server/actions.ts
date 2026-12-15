@@ -514,6 +514,9 @@ const actions = {
     run: ({ target, action }, { userId }) =>
       changeRelationship(userId, target, action),
   }),
+  // The Recommend or Want to watch entry, or a null `id` after withdrawing an
+  // action never set. Released iPhone builds, which read the `id` as never
+  // null, withdraw only an action their screen showed set, whose entry stays.
   activity: write({
     fields: ["title", "field", "value", "surface?"],
     input: ({ title, field, value, surface }) => ({

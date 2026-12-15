@@ -1041,6 +1041,21 @@ test("friendship changes on any client update the badge of each member whose cou
     alerts: { ben: 1 },
   });
 
+  // A request back accepts the pending request as Accept does, with the
+  // same badges.
+  await relationship(web, ben, "remove");
+  assert.deepEqual(await pushed(), {
+    updates: { alice: 1, ben: 0, cam: 1 },
+    alerts: {},
+  });
+  await relationship(benApp, alice, "request");
+  assert.deepEqual(await pushed(), { updates: {}, alerts: { alice: 2 } });
+  await relationship(web, ben, "request");
+  assert.deepEqual(await pushed(), {
+    updates: { cam: 2 },
+    alerts: { ben: 1 },
+  });
+
   // A failed change rolls back and queues nothing.
   const failed = await act(web, "relationship", {
     target: cam,

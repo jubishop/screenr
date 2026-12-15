@@ -596,8 +596,9 @@ Complete signup, Google sign-in, friendship, invitation, and access-restoration
 journeys retain browser interaction. Request-only reaction and title-comment
 validation is covered through the real HTTP handler in
 `tests/app/discussion-api.test.ts`. `tests/app/api-requests.test.ts` covers
-the same handler's 16,000-byte body limit, missing or non-object JSON, unknown
-actions, and origin and session checks before a body is read. It also covers
+the same handler's 16,000-byte body limit, missing or non-object JSON,
+U+0000 in a body, query, member path, or photo URL, unknown actions, and
+origin and session checks before a body is read. It also covers
 the [client headers](data-and-access.md#client-headers) on that handler and
 the photo route: 426 for a build below the minimum, a build at the minimum,
 requests without the header, malformed headers, request ID echo, and the

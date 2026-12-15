@@ -257,13 +257,19 @@ export async function chooseGooglePhoto(
 // the viewer, also a member, can open. Blocking hides it in both directions.
 // Without `image`, it only checks that the viewer may see this version and
 // leaves the image bytes, up to 200 KB, unread, as a revalidation needs.
+// No user ID holds U+0000, which PostgreSQL text can't.
 export async function viewablePhoto(
   viewer: string,
   owner: string,
   version: string,
   { image = true } = {},
 ) {
-  if (!/^[0-9a-f]{16}$/.test(version) || owner.length > 255) return null;
+  if (
+    !/^[0-9a-f]{16}$/.test(version) ||
+    owner.length > 255 ||
+    owner.includes("\0")
+  )
+    return null;
   const { rows } = await db.query<{ image?: Buffer; content_type: string }>(
     `SELECT ${image ? "image," : ""}content_type FROM profile_photo WHERE user_id=$2 AND version=$3
     AND ($1=$2 OR (EXISTS (SELECT 1 FROM profile WHERE user_id=$1)
