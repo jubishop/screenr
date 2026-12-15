@@ -70,7 +70,7 @@ test("worker cleanup deletes expired sessions with their push devices and pendin
   });
 });
 
-test("worker cleanup deletes read notifications more than a year old and keeps unread ones", async () => {
+test("worker cleanup deletes notifications more than a year old once read or hidden, and keeps unread ones their recipient sees", async () => {
   const { alice, ben, cam, conversation } = await setup();
   await friend(alice, ben);
   await friend(alice, cam);
@@ -78,12 +78,13 @@ test("worker cleanup deletes read notifications more than a year old and keeps u
   const names = { [alice]: "alice", [ben]: "ben", [cam]: "cam" };
   // Each notification's age and whether its recipient has read it. A
   // recipient read each read one yesterday: its age counts from its arrival.
+  // The requests are hidden, since Ben and Cam accepted them.
   const ages: [string, string, string, string, boolean][] = [
     [alice, ben, "comment", "1 year 1 day", true],
     [alice, ben, "friend_accepted", "1 year -1 day", true],
     [alice, cam, "friend_accepted", "3 years", false],
     [ben, alice, "friend_request", "3 years", true],
-    [cam, alice, "friend_request", "2 years", true],
+    [cam, alice, "friend_request", "2 years", false],
   ];
   for (const [recipient, actor, kind, age, read] of ages) {
     const { rowCount } = await db.query(
@@ -114,9 +115,11 @@ test("worker cleanup with no notification to prune leaves remembered screens cur
   const { alice, ben, conversation } = await setup();
   await friend(alice, ben);
   await addComment(ben, conversation, "Loved it", false);
-  // Old but unread, so they stay.
+  // Old but unread and shown to their recipients, so they stay, as does
+  // Ben's request from Alice, which his acceptance hid, while it is new.
   await db.query(
-    "UPDATE notification SET created_at=now()-interval '2 years',read_at=NULL",
+    `UPDATE notification SET created_at=now()-interval '2 years',read_at=NULL
+    WHERE id IN (SELECT id FROM visible_notification)`,
   );
   const state = async () =>
     (

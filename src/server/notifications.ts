@@ -434,18 +434,31 @@ export async function saveActivityEmail(viewer: string, enabled: unknown) {
   return { activityEmail: enabled };
 }
 
-// The worker's periodic cleanup deletes a notification once it is read and
-// more than a year old. Unread ones stay until read
-// (docs/notifications.md#notification-retention--2026-11-01). Any delete on
-// notification, even of no rows, advances the change mark and so makes every
-// remembered feed and profile screen rebuild, so it deletes only when a
-// notification is due (docs/notifications.md#bounded-reads).
+// The worker's periodic cleanup deletes a notification more than a year old
+// once it is read or while its recipient can't see it. Unread ones the
+// recipient can see stay until read
+// (docs/notifications.md#notification-retention--2026-11-01). A hidden one
+// stays unread, since Mark all as read skips it, so deleting the old ones
+// bounds the hidden notifications `unreadCount` walks to a year's. Each old
+// unread one's visibility is checked on its own, as `visible` does. Any
+// delete on notification, even of no rows, advances the change mark and so
+// makes every remembered feed and profile screen rebuild, so it deletes only
+// when a notification is due (docs/notifications.md#bounded-reads).
 export async function pruneNotifications() {
-  const due = "read_at IS NOT NULL AND created_at < now()-interval '1 year'";
+  const old = "created_at < now()-interval '1 year'";
+  const read = `read_at IS NOT NULL AND ${old}`;
+  const hidden = `SELECT n.id FROM notification n LEFT JOIN LATERAL (
+      SELECT 1 AS shown FROM visible_notification
+      WHERE visible_notification.id=n.id LIMIT 1) v ON true
+    WHERE n.read_at IS NULL AND n.${old} AND v.shown IS NULL`;
   const { rows } = await db.query<{ due: boolean }>(
-    `SELECT EXISTS (SELECT 1 FROM notification WHERE ${due}) AS due`,
+    `SELECT EXISTS (SELECT 1 FROM notification WHERE ${read})
+      OR EXISTS (${hidden}) AS due`,
   );
-  if (rows[0].due) await db.query(`DELETE FROM notification WHERE ${due}`);
+  if (rows[0].due)
+    await db.query(
+      `DELETE FROM notification WHERE ${read} OR id IN (${hidden})`,
+    );
 }
 
 // Called only by the existing worker. Notifications themselves are the durable
