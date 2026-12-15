@@ -32,9 +32,7 @@ final class AppStoreScreenshotTests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Maya"].waitForExistence(timeout: 10))
     XCTAssertTrue(app.buttons["#1 Paddington 2"].waitForExistence(timeout: 10))
     try capture("3-profile")
-    // The clipped-text check flags Maya's byline at every text size, even where
-    // it shows whole, yet passes Theo's byline on the demo feed.
-    try app.performShellAudit(for: XCUIAccessibilityAuditType.screenr.subtracting(.textClipped))
+    try app.performShellAudit()
 
     app = launch(link: "search")
     XCTAssertTrue(app.buttons(starting: "Paddington 2").waitForExistence(timeout: 10))

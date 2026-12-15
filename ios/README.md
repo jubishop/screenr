@@ -1058,6 +1058,14 @@ marks the visit for `ShellTests`.
    though nothing in the app's content clips: the field's text. The shell
    audit passes over that one issue; a second, one with an element, or one
    while the field is empty still fails.
+   The clipped-text check can also flag text that shows whole, depending on
+   the layout around it: on 2026-12-15, with the app as of 2026-12-04, it
+   flagged Maya's demo byline, at an unchanged frame, while her review below
+   it ran two lines, and passed it at one or three
+   ([#713](https://github.com/jubishop/screenr/issues/713)). Before calling
+   a flag a misreport, show that a change elsewhere on the screen moves it;
+   then pass over only that issue, with the reason, through
+   `performShellAudit(for:ignoring:)`.
    `FindTests.testAuditStillFailsFaintAndClippedTextWhileSearching` launches
    with `FixtureLaunch(auditProbe: .faintClippedText)` and checks that the
    shell audit still fails faint and cut-off text on Find's results.
