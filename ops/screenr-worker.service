@@ -22,6 +22,10 @@ ExecStart=/opt/screenr/node/bin/node --import tsx scripts/worker.ts
 ExecStopPost=-/usr/bin/systemctl show %n --property=MemoryPeak
 Restart=on-failure
 RestartSec=5
+# Each crash reports to Sentry, so a crash loop's wait grows to 5 minutes,
+# until a manual restart, such as a deploy's (docs/deployment.md#crash-check).
+RestartSteps=6
+RestartMaxDelaySec=5min
 MemoryMax=128M
 CPUQuota=15%
 # The web and worker units share this sandbox; only the web writes files.

@@ -863,7 +863,9 @@ cases send no email:
   reached its restart limit, and its own failure alert emails the owner. The
   check records its ends as a loop without a second email. A slow loop that
   speeds up and reaches the limit later sends both emails: one that the
-  service keeps crashing, and one that systemd stopped it.
+  service keeps crashing, and one that systemd stopped it. The worker's
+  growing restart wait, below, keeps its automatic restarts from reaching
+  the limit, so this check's email is a worker loop's alert.
 
 Each run counts once: at the restart limit, systemd 255 logs the last run's
 message a second time with the same `INVOCATION_ID`. An OOM kill alerts here
@@ -927,12 +929,48 @@ which systemd restarts and the check reports. Before, Node printed the error
 with its message and exited, and nothing reached Sentry.
 
 Each crash ends its process, and the next run's folds start empty, so every
-crash reports. A loop fast enough to reach the restart limit sends five or six
-reports. A slower one, which the check emails about, sends one for each crash
-until it is fixed: at most about 300 an hour, at the limit's four or five
-starts a minute, against the 5,000 errors a month of Sentry's free plan.
-[Issue #632](https://github.com/jubishop/screenr/issues/632) tracks bounding
-them across restarts.
+crash reports.
+
+**Decision — 2026-12-13:** The worker's wait before each automatic restart
+grows as a crash loop goes on, from 5 seconds to 5 minutes, which bounds the
+loop's Sentry reports
+([issue #632](https://github.com/jubishop/screenr/issues/632)).
+`ops/screenr-worker.service` keeps `Restart=on-failure` and `RestartSec=5`,
+and adds `RestartSteps=6` and `RestartMaxDelaySec=5min`. systemd 255
+multiplies the wait by the same factor at each automatic restart: about 5,
+10, 20, 39, 77, and 152 seconds, then 5 minutes. A manual restart, such as a
+deploy's, resets the count, and so does
+`systemctl reset-failed screenr-worker`, so the next wait is 5 seconds again.
+
+**Why:** Before, a loop fast enough to reach the restart limit stopped after
+five or six reports, but a slower one, with a run of about 7 seconds or more
+before each crash, reported every crash: up to about 300 an hour, at the
+limit's four or five starts a minute. The 5,000 errors a month of Sentry's
+free plan are [shared by three projects](#failure-reports-in-sentry), so an
+overnight loop could send a few thousand and hide other errors for the rest
+of the month. Now a loop with a run of about 7 seconds sends about 17 reports
+in its first hour, and any loop sends at most about 12 an hour once the wait
+reaches 5 minutes: about 100 overnight instead of about 2,400. Sentry itself
+wouldn't stop the loop: its per-key rate limits need a Business or Enterprise
+plan ([rate limiting](https://docs.sentry.io/pricing/quotas/manage-event-stream-guide/#rate-limiting)),
+and on the free plan [spike protection](https://docs.sentry.io/pricing/quotas/spike-protection/)
+trips at no fewer than 500 errors an hour.
+
+**Rejected alternatives:** folding crashes across restarts in a preserved
+`RuntimeDirectory=`, which needed code and a write exception to the
+[service sandbox](#service-sandbox), and keeping the old bound.
+
+**Tradeoffs:**
+
+- A looping worker restarts at most every 5 minutes, so it does even less
+  work between crashes, such as sending sign-in codes.
+- Five starts take at least about 73 seconds of waits, so the worker's
+  automatic restarts alone can't reach its restart limit of five starts in
+  60 seconds, which stays. The check's email, within about six minutes, is a
+  worker loop's alert rather than the restart limit's failure alert.
+- Isolated crashes between deploys add up, since only a manual restart or
+  `reset-failed` resets the count: after several, the next restart waits
+  longer than 5 seconds, up to 5 minutes, until the next deploy.
 
 ## Build and activate a release
 
@@ -1768,7 +1806,8 @@ These lines still report every time:
   the worker's delivery failures or `user` in `google photo copy failed`:
   each line is its own kind. Their retries and backoff bound them.
 - `worker crashed`: each crash ends its process, which drops the fold, so
-  every crash reports, as the [crash check](#crash-check) describes.
+  every crash reports. The worker's restart wait, which grows to 5 minutes in
+  a crash loop, bounds them, as the [crash check](#crash-check) describes.
 
 The hour comes from these numbers, checked on 2026-11-01:
 
