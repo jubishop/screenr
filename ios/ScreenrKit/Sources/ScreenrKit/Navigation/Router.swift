@@ -44,9 +44,13 @@ public final class Router {
   // Where an invitation link's token waits for sign-in and setup to send it.
   public let invitation: PendingInvitation
   // The signed-in member, whose profile is the You tab. Once a screen names
-  // them, a link that waited for them opens.
+  // them, a link that waited for them opens. When they change their
+  // username, their own pages on every tab follow it.
   public var viewerUsername: String? {
     didSet {
+      if let oldValue, let viewerUsername, oldValue != viewerUsername {
+        viewerRenamed(from: oldValue, to: viewerUsername)
+      }
       guard viewerUsername != nil, case .awaitingViewer(let link) = pendingLink else { return }
       open(link)
     }
@@ -216,6 +220,30 @@ public final class Router {
     requestFind(.search())
     pendingLink = nil
     if let link { open(link) }
+  }
+
+  // Moves the viewer's own profile and title lists on every stack to their
+  // new username, since the old one no longer finds them.
+  private func viewerRenamed(from old: String, to new: String) {
+    let old = old.lowercased()
+    func renamed(_ destination: Destination) -> Destination {
+      switch destination {
+      case .profile(let username) where username.lowercased() == old:
+        .profile(username: new)
+      case .wantToWatch(let username, let mode) where username.lowercased() == old:
+        .wantToWatch(username: new, mode: mode)
+      case .watching(let username) where username.lowercased() == old:
+        .watching(username: new)
+      case .recommends(let username) where username.lowercased() == old:
+        .recommends(username: new)
+      default:
+        destination
+      }
+    }
+    for (tab, stack) in paths {
+      let moved = stack.map(renamed)
+      if moved != stack { paths[tab] = moved }
+    }
   }
 
   private func requestFind(_ search: Destination) {

@@ -109,6 +109,115 @@ struct ShellModelTests {
     #expect(shell.account == .ready)
   }
 
+  // As a live read does, the check runs again every three seconds after a
+  // passing failure while the app is active, and the failure shows until
+  // one succeeds.
+  @Test func checksAgainEveryThreeSecondsAfterAPassingFailure() async throws {
+    let api = ScriptedAPI([
+      .failure(.offline), .failure(.timedOut), .screen(try screen("screen/feed/default")),
+    ])
+    let clock = TestClock()
+    let shell = ShellModel(api: api, clock: clock)
+    shell.appActivityChanged(true)
+
+    await shell.checkAccount()
+    #expect(failure(of: shell) == .offline)
+    let first = try #require(shell.accountRetry)
+    try await clock.waitForSleep(until: .seconds(3))
+    clock.advance(by: .seconds(3))
+    await finish(first)
+    #expect(failure(of: shell) == .timedOut)
+
+    let second = try #require(shell.accountRetry)
+    try await clock.waitForSleep(until: .seconds(6))
+    clock.advance(by: .seconds(3))
+    await finish(second)
+    #expect(shell.account == .ready)
+    #expect(shell.accountRetry == nil)
+    #expect(clock.sleeping == 0)
+    #expect(api.reads.count == 3)
+  }
+
+  // In the background the check waits, and it runs again as the app
+  // returns. Try again replaces a check that waits.
+  @Test func checksAgainOnReturningRatherThanInTheBackground() async throws {
+    let api = ScriptedAPI([
+      .failure(.offline), .failure(.server(status: 503)), .failure(.offline),
+      .screen(try screen("screen/feed/default")),
+    ])
+    let clock = TestClock()
+    let shell = ShellModel(api: api, clock: clock)
+    shell.appActivityChanged(true)
+    await shell.checkAccount()
+    let waiting = try #require(shell.accountRetry)
+    try await clock.waitForSleep(until: .seconds(3))
+
+    shell.appActivityChanged(false)
+    await finish(waiting)
+    #expect(shell.accountRetry == nil)
+    #expect(clock.sleeping == 0)
+
+    shell.appActivityChanged(true)
+    await finish(try #require(shell.accountRetry))
+    #expect(api.reads.count == 2)
+    #expect(failure(of: shell) == .server(status: 503))
+
+    let replaced = try #require(shell.accountRetry)
+    await shell.checkAccount()
+    await finish(replaced)
+    #expect(api.reads.count == 3)
+    let retry = try #require(shell.accountRetry)
+    try await clock.waitForSleep(until: .seconds(3))
+    clock.advance(by: .seconds(3))
+    await finish(retry)
+    #expect(shell.account == .ready)
+    #expect(api.reads.count == 4)
+  }
+
+  // A permanent failure waits for Try again or the app's return, as a live
+  // read's does.
+  @Test func checksAgainAfterAPermanentFailureOnlyWhenTheAppReturns() async throws {
+    let api = ScriptedAPI([
+      .failure(.rejected(status: 400)), .screen(try screen("screen/feed/default")),
+    ])
+    let clock = TestClock()
+    let shell = ShellModel(api: api, clock: clock)
+    shell.appActivityChanged(true)
+
+    await shell.checkAccount()
+    #expect(failure(of: shell) == .rejected(status: 400))
+    #expect(shell.accountRetry == nil)
+
+    shell.appActivityChanged(false)
+    shell.appActivityChanged(true)
+    await finish(try #require(shell.accountRetry))
+    #expect(shell.account == .ready)
+    #expect(clock.sleeping == 0)
+  }
+
+  // A check that waits to run again belongs to the session that failed it.
+  @Test func stopsCheckingAgainWhenTheSessionEnds() async throws {
+    let api = ScriptedAPI([.failure(.offline)])
+    let clock = TestClock()
+    let shell = ShellModel(api: api, clock: clock)
+    shell.appActivityChanged(true)
+    await shell.checkAccount()
+    let waiting = try #require(shell.accountRetry)
+    try await clock.waitForSleep(until: .seconds(3))
+
+    shell.sessionEnded(.signedOut)
+    await finish(waiting)
+
+    #expect(shell.accountRetry == nil)
+    #expect(clock.sleeping == 0)
+    #expect(api.reads.count == 1)
+  }
+
+  private func failure(of shell: ShellModel) -> APIError.Kind? {
+    guard case .failed(let error) = shell.account else { return nil }
+    return error.kind
+  }
+
   @Test func leavesAnEndedSessionToTheSessionPhase() async throws {
     let api = ScriptedAPI([.failure(.signedOut)])
     let shell = ShellModel(api: api, clock: TestClock())

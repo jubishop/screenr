@@ -135,6 +135,54 @@ struct ConversationStarterTests {
     )
   }
 
+  // As on the web, seasons that could not load load again when the composer
+  // reopens, and stay once they load.
+  @Test func loadsUnavailableSeasonsAgainWhenTheComposerReopens() async {
+    let api = RecordingAPI(sequences: [
+      "seasons": [.failure(.offline), .success(["seasons": [["number": 1, "name": "Season 1"]]])]
+    ])
+    let starter = ConversationStarter(subject: .title(id: "tv:201", kind: .tv), api: api) {}
+
+    await starter.open()
+    #expect(starter.seasons == .unavailable)
+    // Start a conversation while the composer shows leaves it as it is.
+    await starter.open()
+    #expect(api.requests.count == 1)
+
+    starter.cancel()
+    await starter.open()
+    #expect(starter.seasons == .loaded([Season(number: 1, name: "Season 1")]))
+    starter.cancel()
+    await starter.open()
+    #expect(api.requests.map(\.action) == ["seasons", "seasons"])
+  }
+
+  // As on the web, a season's episodes that could not load load again when
+  // that season is chosen again or the composer reopens on it.
+  @Test func loadsUnavailableEpisodesAgainWhenTheirSeasonReturns() async {
+    let api = RecordingAPI(sequences: [
+      "seasons": [.success(["seasons": [["number": 2, "name": "Season 2"]]])],
+      "episodes": [
+        .failure(.offline), .failure(.server(status: 502)),
+        .success(["episodes": [["number": 1, "name": "Arrival"]]]),
+      ],
+    ])
+    let starter = ConversationStarter(subject: .title(id: "tv:201", kind: .tv), api: api) {}
+    await starter.open()
+
+    await starter.chooseSeason(2)
+    #expect(starter.episodeList == .unavailable)
+    await starter.chooseSeason(nil)
+    await starter.chooseSeason(2)
+    #expect(starter.episodeList == .unavailable)
+
+    starter.cancel()
+    await starter.open()
+    #expect(starter.episodeOptions.map(\.label) == ["Episode 1 · Arrival"])
+    #expect(api.requests.map(\.action) == ["seasons", "episodes", "episodes", "episodes"])
+    #expect(api.requests.dropFirst().allSatisfy { $0.query["season"] == "2" })
+  }
+
   @Test func asksForNoSeasonsForAMovie() async {
     let api = RecordingAPI()
     let starter = ConversationStarter(subject: .title(id: "movie:101", kind: .movie), api: api) {}
