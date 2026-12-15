@@ -1730,9 +1730,9 @@ ScreenContent(model: model) { screen in
   write's logged JSON body and a read after it. `performShellAudit()`
   passes over what the audit cannot measure in a scrolling screen: text
   beneath the glass bars, the floating New activity control, or the
-  keyboard, or past the screen's edges, and Dynamic Type for scrolling
-  content, which larger text moves past the screen's ends. To check large
-  text, launch with
+  keyboard's view, its suggestion bar included, or past the screen's edges,
+  and Dynamic Type for scrolling content, which larger text moves past the
+  screen's ends. To check large text, launch with
   `FixtureLaunch(textSize: "UICTContentSizeCategoryAccessibilityXXXL")` and
   audit there, as `FeedTests` does. Audit a composer after typing, once the
   keyboard has settled. ScreenrKit's `Support/FeedSupport.swift` has

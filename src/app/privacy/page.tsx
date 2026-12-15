@@ -293,6 +293,13 @@ export default function Privacy() {
           in with Apple, Screenr also revokes its access with Apple.
         </p>
         <p>
+          Screenr also deletes an account that never finishes setup. If you sign
+          in but never create your profile, Screenr deletes the account, with
+          your email address, and revokes any Sign in with Apple access, once 30
+          days have passed since you first signed in and you&rsquo;re no longer
+          signed in anywhere.
+        </p>
+        <p>
           Deleted information stays in Screenr&rsquo;s encrypted backups until
           they expire. Backups keep seven daily and four weekly copies, so this
           takes about a month.

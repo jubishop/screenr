@@ -6,7 +6,7 @@ import {
   requestClient,
 } from "../../../../server/api-route";
 import { AppError, holdsNul } from "../../../../server/db";
-import { logFailure } from "../../../../server/log";
+import { clientClosed, logFailure } from "../../../../server/log";
 import { member } from "../../../../server/profiles";
 import { RequestLimited, requestWait } from "../../../../server/request-limits";
 import { readVersion } from "../../../../server/screens";
@@ -162,11 +162,12 @@ async function handle(
           : undefined,
       );
     // The path segment is client input; only a known action is named.
-    logFailure(
-      "request failed",
-      { action: action && name, method: request.method, status: 500 },
-      error,
-    );
+    if (!clientClosed(request, error))
+      logFailure(
+        "request failed",
+        { action: action && name, method: request.method, status: 500 },
+        error,
+      );
     return json({ error: "Something went wrong. Please try again." }, 500);
   }
 }

@@ -1527,6 +1527,13 @@ namespace's 128 MB and the main journal's 512 MB, while Sentry gets each kind
 of failure, such as `request failed` for one action, error class, and code, at
 most once an hour.
 
+A request whose client closes its connection before the server reads its
+whole body, as when a member closes a page during a write, logs neither
+`request failed` nor `auth endpoint failed`. Node fails the body's read with
+`ECONNRESET`, and Next aborts the request's signal, so the server knows the
+client left and no one receives the answer
+([issue #859](https://github.com/jubishop/screenr/issues/859)).
+
 The `catalog` events print at most once per request: one API request or
 member page load that meets the same catalog failure many times, such as a
 title page's details, trailer, and availability lookups during a TMDB outage,

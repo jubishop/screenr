@@ -291,10 +291,13 @@ extension XCUIApplication {
   // navigation bar sits below the status bar, so a navigation bar covers the
   // screen from its top down to the bar's bottom. A bar behind a sheet covers
   // nothing the audit reaches, and can reach below the sheet's own bar, so
-  // only bars in front count.
+  // only bars in front count. The keyboard's glass reaches past the Keyboard
+  // element, which holds only the keys: its view, `inputView`, also holds the
+  // suggestion bar above them and the row of controls below, though typing
+  // hides that view for a moment.
   func glassCovers() -> [CGRect] {
     let screen = windows.firstMatch.frame
-    var covers = [keyboards.firstMatch].filter(\.exists).map(\.frame)
+    var covers = [keyboards.firstMatch, otherElements["inputView"]].filter(\.exists).map(\.frame)
     for bar in navigationBars.allElementsBoundByIndex where bar.exists && bar.isHittable {
       let bottom = bar.frame.maxY
       covers.append(CGRect(x: 0, y: screen.minY, width: screen.width, height: bottom - screen.minY))

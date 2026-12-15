@@ -230,13 +230,17 @@ final class FeedTests: XCTestCase {
     XCTAssertTrue(cam.label.hasPrefix("Cam Rivera"))
     XCTAssertTrue(app.buttons["mention-ben"].exists)
     XCTAssertTrue(app.buttons["mention-hana"].exists)
-    // With the list open, the composer is taller than the room above the
-    // keyboard, so the feed keeps the field and its list in view, and Cancel
-    // and Post reach beneath the keyboard's suggestion bar, which lies above
-    // the keyboard's own frame that the audit passes over.
-    try app.performShellAudit { issue in
-      issue.auditType == .contrast && ["Cancel", "Post"].contains(issue.element?.label)
-    }
+    // The feed's text can rest beneath the keyboard's suggestion bar, which
+    // lies above the Keyboard element's frame. The audit passes over it there,
+    // as beneath the keys, and still checks the composer above the bar. On an
+    // iPad, the bar reaches past the app's window.
+    let suggestions = app.otherElements["SystemInputAssistantView"]
+    XCTAssertTrue(suggestions.exists)
+    let bar = suggestions.frame.intersection(app.windows.firstMatch.frame)
+    let covers = app.glassCovers()
+    XCTAssertTrue(covers.contains { $0.contains(bar) })
+    XCTAssertFalse(covers.contains { $0.intersects(field.frame) })
+    try app.performShellAudit()
     cam.tap()
     XCTAssertTrue(cam.waitForNonExistence(timeout: 5))
     field.typeText("on Friday?")
@@ -284,10 +288,7 @@ final class FeedTests: XCTestCase {
     XCTAssertTrue(harbor.label.hasPrefix("Harbor Lights"))
     XCTAssertTrue(harbor.label.contains("TV show · 2021"))
     XCTAssertFalse(app.buttons["mention-title-movie:101"].exists)
-    // The feed's entries reach beneath the keyboard's suggestion bar here,
-    // which the contrast check can't see past. The list's rows share the
-    // friends list's styles, whose contrast the test above checks.
-    try app.performShellAudit(for: .screenr.subtracting(.contrast))
+    try app.performShellAudit()
     harbor.tap()
     XCTAssertTrue(harbor.waitForNonExistence(timeout: 5))
     field.typeText("tonight")

@@ -191,10 +191,13 @@ failed sends. About once a minute it also deletes expired jobs and
 months, [notifications](notifications.md#notification-retention--2026-11-01)
 more than a year old that are read or hidden from their recipient, and
 [unused catalog data](title-catalog.md#catalog-retention). At most once an
-hour, with `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` set, it also
+hour, it also erases
+[accounts that never finished setup](data-and-access.md#unfinished-signups)
+once they are 30 days old and, with `GOOGLE_CLIENT_ID` and
+`GOOGLE_CLIENT_SECRET` set,
 [checks that Google accepts the web client](deployment.md#google-client-check).
-Each of these cleanup steps runs on its own: one that fails logs
-`worker cleanup failed` and the rest still run
+`src/server/worker-pass.ts` lists these cleanup steps. Each runs on its own:
+one that fails logs `worker cleanup failed` and the rest still run
 ([worker outages](deployment.md#worker-outages)). An exception that nothing
 catches ends the worker after it logs `worker crashed` and sends that line to
 Sentry; systemd restarts it, and the

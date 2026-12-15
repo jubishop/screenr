@@ -657,14 +657,14 @@ alike:
   member whose count it changed, the two people or those reply recipients,
   and none for a count that stayed the same, as when accepting an unread
   request restores one earlier comment.
-- `remove-comment` on a reply queues an update for each member who had its
-  notification unread: the entry's owner and the person it answered. The
-  removal skips the bell's visibility check, so a member whose notification
-  a block or lost access had already hidden gets an update with an
-  unchanged count. Removing a discussion post or a standalone top-level
-  comment keeps its replies and their notifications, so it sends an update
-  only to those its [mentions](#mentions) notified, and removing a reply
-  again sends nothing.
+- `remove-comment` on a reply, and the owner's removal of a reported one,
+  queue an update for each member whose count its notifications lowered:
+  the entry's owner, the person it answered, and those it mentioned. A
+  member whose notification a block, lost access, or their own report had
+  already hidden gets none. Removing a discussion post or a standalone
+  top-level comment keeps its replies and their notifications, so it sends
+  an update only to those its [mentions](#mentions) notified, and removing a
+  reply again sends nothing.
 - `review` and `remove-review` queue an update for each member whose unread
   mention notification an edit or the withdrawal hides.
 - `delete-account` erases the member's notifications to others and the

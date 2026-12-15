@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { useDatabase, captureFailures } from "./social-fixture";
 import { fakeGoogle, serve } from "./identity-providers";
 
-const { runWorkerPass } = await import("../../src/server/email");
+const { runWorkerPass } = await import("../../src/server/worker-pass");
 useDatabase();
 afterEach(() => {
   mock.restoreAll();
