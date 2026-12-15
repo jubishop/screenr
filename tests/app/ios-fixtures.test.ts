@@ -1449,6 +1449,12 @@ const actions: Record<Exclude<ActionName, "screen">, Record<string, Case>> = {
       },
       "Saving a title to Want to watch from Siri or the Shortcuts app.",
     ),
+    "withdraw-unset": write(
+      "activity",
+      "alice",
+      { title: "movie:105", field: "recommended", value: false },
+      "Withdrawing an action that was never set returns no entry.",
+    ),
   },
   "watch-status": {
     watching: write(

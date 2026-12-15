@@ -58,6 +58,30 @@ test("screens count incoming requests once and replace them with the acceptance 
   assert.equal(await unread(ben), 1);
 });
 
+// Clients offer Accept for a pending request, so a request back from a stale
+// page or another client means the same.
+test("a request back to a pending requester accepts their request, as Accept does", async () => {
+  const { alice, ben } = await setup();
+  const friendship = async () =>
+    (
+      await db.query(
+        `SELECT requested_by,accepted_at IS NOT NULL AS accepted FROM friendship
+        WHERE low_id=least($1,$2) AND high_id=greatest($1,$2)`,
+        [alice, ben],
+      )
+    ).rows;
+  await changeRelationship(ben, alice, "request");
+  await changeRelationship(alice, ben, "request");
+  assert.deepEqual(await friendship(), [{ requested_by: ben, accepted: true }]);
+  assert.equal(await unread(alice), 0);
+  assert.equal(await unread(ben), 1);
+  // Between friends, a request from either one changes nothing.
+  await changeRelationship(alice, ben, "request");
+  await changeRelationship(ben, alice, "request");
+  assert.deepEqual(await friendship(), [{ requested_by: ben, accepted: true }]);
+  assert.equal(await unread(ben), 1);
+});
+
 test("notifications link to exact replies, use current names, and omit spoiler text", async () => {
   const { alice, ben } = await setup();
   await db.query("UPDATE title SET name='Test Movie' WHERE id='movie:1'");

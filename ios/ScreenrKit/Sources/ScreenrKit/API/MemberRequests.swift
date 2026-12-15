@@ -408,7 +408,7 @@ extension APIRequest where Response == CreatedInvitation {
   }
 }
 
-extension APIRequest where Response == EntryID {
+extension APIRequest where Response == SavedTitleActivity {
   public static func activity(
     title: String,
     _ activity: TitleActivity,
@@ -425,7 +425,9 @@ extension APIRequest where Response == EntryID {
       ]
     )
   }
+}
 
+extension APIRequest where Response == EntryID {
   // `rating` is whole stars from 1 to 5, or nil for a review with only text.
   // Each write of text sends its mentions, or none without any.
   public static func review(

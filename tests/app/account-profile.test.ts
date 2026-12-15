@@ -333,7 +333,11 @@ test("display names reject control and bidirectional override characters in ever
       await editProfile(cookie, { name, username: "new_name" }),
     ]) {
       assert.equal(response.status, 400);
-      assert.equal((await response.json()).error, hiddenCharacterError);
+      // The API refuses U+0000 anywhere in a body before reading the name.
+      assert.equal(
+        (await response.json()).error,
+        character === "\u0000" ? "Invalid request." : hiddenCharacterError,
+      );
     }
     await assert.rejects(completeSignup(newcomer, name, "newcomer"), {
       message: hiddenCharacterError,
