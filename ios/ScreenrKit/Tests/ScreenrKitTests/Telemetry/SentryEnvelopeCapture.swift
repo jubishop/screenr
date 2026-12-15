@@ -69,6 +69,14 @@ final class SentryEnvelopeCapture: Sendable {
     }
   }
 
+  // Sends an event as Sentry's own integrations, such as its hang tracker, capture one: through
+  // the hub with a scope of its own, so the client runs beforeSend on it.
+  func capture(event: Event) {
+    for reporter in reporters.withLock({ $0 }) {
+      reporter.capture(event: event)
+    }
+  }
+
   // Starts and finishes a transaction directly on each started client.
   func recordTransaction(name: String, configure: (any Span) -> Void) {
     for reporter in reporters.withLock({ $0 }) {
@@ -216,6 +224,10 @@ private final class HubReporter: SentryReporter, @unchecked Sendable {
 
   func capture(feedback: sending SentryFeedback) {
     hub.capture(feedback: feedback)
+  }
+
+  func capture(event: Event) {
+    hub.capture(event: event, scope: Scope())
   }
 
   func log(_ level: SentryLog.Level, _ body: String, attributes: sending [String: Any]) {

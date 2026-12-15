@@ -2413,6 +2413,19 @@ Sentry organization `artisanal-software`, under these
   can't read, app hangs, MetricKit diagnostics, Sentry logs at warning and
   above, and user feedback from the [feedback form](#feedback). Traces cover
   app launch and API calls, for one launch in five.
+- **Hangs:** hangs come from MetricKit's hang diagnostics, which iOS itself
+  records. `enableAppHangTracking` stays on, but `Telemetry`'s `beforeSend`
+  drops the hang tracker's non-fatal events, `App Hang Fully Blocked`,
+  `App Hang Non Fully Blocked`, and `App Hanging`, which reported launch
+  stalls that held no Screenr code
+  ([#612](https://github.com/jubishop/screenr/issues/612)). The tracker's
+  fatal report, `Fatal App Hang Fully Blocked` or
+  `Fatal App Hang Non Fully Blocked`, still goes out on the next launch when
+  iOS or the member ended the app during a hang; 9.37.0's watchdog
+  termination tracker skips such a run and leaves it to that report.
+  sentry-cocoa's version 10 code removes the setting and reports such a run
+  as a watchdog termination, so the sentry-cocoa 10 update removes the
+  setting and the filter together.
 - **MetricKit diagnostics:** `enableMetricKit` captures MetricKit's hang,
   CPU exception, and disk write exception diagnostics, but not its crash or
   memory exception diagnostics. So a watchdog termination event goes out

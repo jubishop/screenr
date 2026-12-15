@@ -203,6 +203,10 @@ public final class Telemetry: APIRequestObserver {
     options.enableCaptureFailedRequests = false
     options.enableGraphQLOperationTracking = false
     options.tracePropagationTargets = []
+    // The hang tracker stays on for its fatal report, sent on the next launch when iOS or the
+    // member ended the app during a hang: sentry-cocoa 9's watchdog termination report leaves that
+    // case to it. beforeSend drops the tracker's other events. sentry-cocoa 10 removes this setting,
+    // so its update removes the setting and that filter together.
     options.enableAppHangTracking = true
     options.enableMetricKit = true
     // Sentry keeps 250 frames of a stack trace, and the one that sentry-cocoa flattens from a
@@ -234,12 +238,29 @@ public final class Telemetry: APIRequestObserver {
       scope.setUser(User())
       return scope
     }
-    options.beforeSend = SentryPrivacy.scrub
+    options.beforeSend = Self.beforeSend
     options.beforeBreadcrumb = SentryPrivacy.scrub
     options.beforeSendSpan = SentryPrivacy.scrub
     options.beforeSendLog = SentryPrivacy.scrub
     return options
   }
+
+  // Drops the hang tracker's non-fatal events, then scrubs the rest. The tracker sends one when a
+  // hang of 2 seconds or more ends, and it reported launch stalls that held no Screenr code, so
+  // hangs come from MetricKit's hang diagnostics, which iOS itself records. Its fatal report of a
+  // hang, whose type starts with "Fatal App Hang", goes out.
+  private static func beforeSend(_ event: Event) -> Event? {
+    if let exception = event.exceptions?.first, exception.mechanism?.type == "AppHang",
+      let type = exception.type, nonFatalAppHangTypes.contains(type)
+    {
+      return nil
+    }
+    return SentryPrivacy.scrub(event)
+  }
+
+  private static let nonFatalAppHangTypes: Set<String> = [
+    "App Hang Fully Blocked", "App Hang Non Fully Blocked", "App Hanging",
+  ]
 
   private static func spanStatus(forHTTPStatus status: Int) -> SentrySpanStatus {
     switch status {
