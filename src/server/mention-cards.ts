@@ -1,5 +1,11 @@
 import { db, settleAll } from "./db";
-import { access, entryOf, feedEntries, spoilerCovered } from "./feed";
+import {
+  access,
+  cardCovers,
+  entryOf,
+  feedEntries,
+  spoilerCovered,
+} from "./feed";
 import { mentionRefs, renderMentions, type MentionRef } from "./mention-text";
 import { excerpt } from "./notifications";
 import type { MentionCard } from "../shared";
@@ -51,20 +57,13 @@ export async function mentionCards(
       SELECT x.entry_id::text AS id,e.item_type,x.entry_id::text AS entry_id,e.title_id,
         e.owner_id AS author_id,e.body,e.spoiler,x.mentioned_at,false AS carded,
         ${shownMentions("mn.entry_id=x.entry_id")} AS mentions
-      FROM mentioning x JOIN LATERAL (
-        SELECT owner_id,title_id,'comment' AS item_type,body,spoiler FROM title_comment
-          WHERE id=x.entry_id AND removed_at IS NULL
-        UNION ALL SELECT owner_id,NULL,'post',body,spoiler FROM discussion_post
-          WHERE id=x.entry_id AND removed_at IS NULL
-        UNION ALL SELECT owner_id,title_id,'review',body,spoiler FROM review
-          WHERE id=x.entry_id AND active AND body IS NOT NULL
-      ) e ON true
+      FROM mentioning x JOIN LATERAL (SELECT * FROM ${feedEntries} e WHERE e.id=x.entry_id LIMIT 1) e ON true
       JOIN audience a ON a.owner_id=e.owner_id CROSS JOIN hidden h
-      WHERE e.title_id IS DISTINCT FROM $2 AND NOT x.entry_id=ANY(h.entries)
+      WHERE e.active AND e.body IS NOT NULL AND e.title_id IS DISTINCT FROM $2 AND NOT x.entry_id=ANY(h.entries)
       UNION ALL
       SELECT cm.id::text,'reply',e.id::text,e.title_id,cm.author_id,cm.body,
         cm.spoiler OR e.spoiler,x.mentioned_at,
-        e.item_type IN ('progress','recommended','want_to_watch','top_ten'),
+        ${cardCovers("e")},
         ${shownMentions("mn.comment_id=cm.id")}
       FROM mentioning x JOIN comment cm ON cm.id=x.comment_id AND cm.removed_at IS NULL
       JOIN LATERAL (SELECT * FROM ${feedEntries} e WHERE e.id=${entryOf("cm")} LIMIT 1) e ON true

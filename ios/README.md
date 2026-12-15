@@ -866,7 +866,8 @@ code `TERMS_NOT_AGREED`, which the server sends every member who hasn't agreed
 to the current [terms](../docs/data-and-access.md#terms-agreement), shows the
 agreement, and agreeing checks again. Later, the client reports any request
 refused with that code through `SessionStore.onTermsRequired`, and
-`ShellModel.termsRequired()` replaces the tabs with the agreement. Any other 403, which the server sends
+`ShellModel.termsRequired()` replaces the tabs or setup with the agreement,
+as the web does on any page. Any other 403, which the server sends
 every member without a profile, shows setup; otherwise the
 feed's `user` is the viewer, whose opaque user ID the app gives error
 reporting, and whose username makes the You tab. When the session ends,

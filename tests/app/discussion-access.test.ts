@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { useDatabase, db, denied, friend, setup } from "./social-fixture";
+import {
+  useDatabase,
+  db,
+  denied,
+  friend,
+  person,
+  setup,
+} from "./social-fixture";
 const { loadScreen } = await import("../../src/server/screens");
 const { profileFor } = await import("../../src/server/profiles");
 const { changeRelationship } = await import("../../src/server/relationships");
@@ -184,6 +191,56 @@ test("a block beside a retained friendship hides feeds, profiles, Want to watch,
       blocked,
     ]);
   }
+});
+
+// Feed reads take everyone hidden from the reader at once from
+// screenr_hidden, while other reads and writes check each pair with
+// screenr_blocked (db/059-hidden-people.sql). The two must hide the same
+// people, for every part of the rule and for no one else.
+test("screenr_hidden lists exactly whom screenr_blocked hides: blocks either way, the demo circle and real members, and suspended members", async () => {
+  const { alice, ben, cam, outsider } = await setup();
+  const maya = await person("maya"),
+    theo = await person("theo"),
+    sam = await person("sam");
+  await db.query("UPDATE profile SET demo=true WHERE user_id=ANY($1)", [
+    [maya, theo],
+  ]);
+  await changeRelationship(alice, ben, "block");
+  await db.query("INSERT INTO member_suspension(user_id) VALUES($1)", [sam]);
+  const people = { alice, ben, cam, outsider, maya, theo, sam };
+  const names = new Map(Object.entries(people).map(([name, id]) => [id, name]));
+  const { rows } = await db.query<{
+    a: string;
+    b: string;
+    blocked: boolean;
+    hidden: boolean;
+  }>(
+    `SELECT a.id AS a,b.id AS b,screenr_blocked(a.id,b.id) AS blocked,
+      EXISTS (SELECT 1 FROM screenr_hidden(a.id) h WHERE h.user_id=b.id) AS hidden
+    FROM unnest($1::text[]) a(id) CROSS JOIN unnest($1::text[]) b(id)`,
+    [Object.values(people)],
+  );
+  assert.deepEqual(
+    rows
+      .filter((row) => row.blocked !== row.hidden)
+      .map((row) => `${names.get(row.a)}, ${names.get(row.b)}`),
+    [],
+    "screenr_blocked and screenr_hidden disagree for these pairs",
+  );
+  const hidden = (a: string, b: string) =>
+    rows.find((row) => row.a === a && row.b === b)!.hidden;
+  for (const [a, b, expected, part] of [
+    [alice, ben, true, "a block"],
+    [ben, alice, true, "a block, the other way"],
+    [alice, maya, true, "a real member and the demo circle"],
+    [maya, alice, true, "the demo circle and a real member"],
+    [maya, theo, false, "two demo profiles"],
+    [cam, sam, true, "a suspended member"],
+    [sam, maya, true, "everyone, for a suspended member"],
+    [alice, cam, false, "an ordinary pair"],
+    [alice, alice, false, "oneself"],
+  ] as const)
+    assert.equal(hidden(a, b), expected, part);
 });
 
 test("screen reads and legacy links preserve item identity and filter reply targets before navigation", async () => {

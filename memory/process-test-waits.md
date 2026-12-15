@@ -213,6 +213,12 @@ hold, all 74 pass the checks below.
   only the test advances, and the shared write lock test in
   `tests/app/invitations.test.ts` reads the `lock_timeout` its transaction
   sets. Polls under that clock keep their own time, since `Date.now` reads it.
+  The database's `now()` runs on past that clock, so expire a cache entry
+  that code checks against `Date.now`, such as cached viewing options, before
+  the clock began, as at the epoch. Moving the clock times out every request
+  whose timeout has passed, so move it only once each request the test
+  expects answered has stored its answer or was never sent
+  ([#851](https://github.com/jubishop/screenr/issues/851)).
 - When a test lets a production time limit stop a fake and checks what the
   fake printed or recorded first, such as its process ID, start the limit's
   clock only once the fake has done so, and keep the limit from stopping any

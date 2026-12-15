@@ -32,7 +32,12 @@ suggestions; each caller adds its own checks between the viewer and those
 friends. `screenr_blocked` also keeps the
 [demo circle for Apple review](running-screenr.md#demo-circle-for-apple-review)
 and real members apart, and hides a
-[suspended member](#member-suspension) from everyone. The title page friend line comes
+[suspended member](#member-suspension) from everyone. Feed reads apply the
+same rule through `screenr_hidden`, which lists everyone hidden from the
+reader. Migration `059-hidden-people.sql` defines it beside `screenr_blocked`,
+and `tests/app/discussion-access.test.ts` checks that the two agree, so a new
+part of the rule changes both there
+([issue #593](https://github.com/jubishop/screenr/issues/593)). The title page friend line comes
 from the viewer's title feed read, so it names only friends whose entries
 that feed shows. Friendship pairs are ordered by
 PostgreSQL, including mixed-case auth IDs. No private feed or permission
@@ -665,9 +670,10 @@ the iPhone app's `TermsAgreementTests` cover them.
 - **iPhone app:** the account check reads the code and shows the same
   agreement before setup or the tabs; agreeing checks the account again. Any
   later request the server refuses with the code, such as after the terms
-  change while the app is open, replaces the tabs with the agreement. The
-  share extension, notification actions, and shortcuts show the server's
-  refusal.
+  change while the app is open, replaces the tabs or setup with the
+  agreement, and like the web, loses a draft on setup, such as a typed
+  username. The share extension, notification actions, and shortcuts show
+  the server's refusal.
 - **Older iPhone builds:** production has required build 7 (`termsBuild` in
   `src/server/api-route.ts`), the first with the agreement screen, since
   2026-12-08 ([minimum build](#changes-that-app-builds-depend-on),
@@ -1179,8 +1185,8 @@ everything else.
   checks blocks hides them: their profile and photo, feed entries of every
   kind, including Recommend, Want to watch, and statuses, their replies and
   reactions, notifications they caused, friend lists and requests,
-  suggestions, and their part in Find's counts. The feed's own `hidden` set
-  includes every suspended member too, and blocked lists leave them out.
+  suggestions, and their part in Find's counts. Feed reads hide them through
+  `screenr_hidden`, the same rule, and blocked lists leave them out.
   Nobody can reply to, react to, or befriend them meanwhile. Their
   friendships, blocks, and content stay, and show again once lifted.
 - **Lift:** the review page lists suspended members, most recently

@@ -412,8 +412,8 @@ export function topTenPhrase(
 }
 
 // The order a card names its actions in: status, review, Recommend or Want to
-// watch, then top 10.
-const cardOrder: Partial<Record<Conversation["item_type"], number>> = {
+// watch, then top 10. The server lists a card's entries in this order too.
+export const cardOrder: Partial<Record<Conversation["item_type"], number>> = {
   progress: 0,
   review: 1,
   recommended: 2,
