@@ -312,8 +312,8 @@ describes the records behind them.
 | `REVIEW_SIGN_IN_CODE` | Fixed six-digit sign-in code for the [demo circle](running-screenr.md#demo-circle-for-apple-review)'s reviewer, given in App Store Connect's review notes | [#247](https://github.com/jubishop/screenr/issues/247) |
 | `SCREENR_IPHONE_INSTALL_URL` | Optional https link where an iPhone installs the app, now TestFlight's [public link](running-screenr.md#app-store-connect). Invitation links opened on an iPhone without a session go there after saving the invitation; without it they open the web's sign-in. Activation rejects a value that is not an https URL | [#539](https://github.com/jubishop/screenr/issues/539), [#540](https://github.com/jubishop/screenr/issues/540) |
 | `SCREENR_OWNER_EMAIL` | Optional email address of the account that reviews members' [reports](data-and-access.md#content-reports) at `/reports`, where it can also [suspend members](data-and-access.md#member-suspension), and receives an email for each new one. Without it no one can open the review page. Activation rejects a value that is not an email address | [#555](https://github.com/jubishop/screenr/issues/555) |
-| `PUSHOVER_API_KEY` | Optional token of Screenr's Pushover application, for a Pushover alert about each new report. Set it with `PUSHOVER_USER_KEY` or not at all; activation rejects one without the other | [#555](https://github.com/jubishop/screenr/issues/555) |
-| `PUSHOVER_USER_KEY` | Optional Pushover user key of the owner, who receives the alerts | [#555](https://github.com/jubishop/screenr/issues/555) |
+| `PUSHOVER_API_KEY` | Optional token of the Pushover application the owner's alerts share through the Mac's `~/.env`, for a Pushover alert about each new report. Set it with `PUSHOVER_USER_KEY` or not at all; activation rejects one without the other. Change it only in `~/.env`, which vps-infra's [alert settings sync](https://github.com/jubishop/vps-infra/blob/main/docs/alert-env-sync.md) copies here and into the [working copy](#encrypted-backups-and-restore-check), then restarts `screenr-web` and `screenr-worker` | [#555](https://github.com/jubishop/screenr/issues/555) |
+| `PUSHOVER_USER_KEY` | Optional Pushover user key of the owner, who receives the alerts. Change it only in `~/.env`, which the sync copies as it does `PUSHOVER_API_KEY` | [#555](https://github.com/jubishop/screenr/issues/555) |
 | `SCREENR_IOS_MINIMUM_BUILD` | Optional lowest app build served; older builds get HTTP 426. Raise it only when a breaking payload change needs it, or when the owner chooses to, such as for data at risk on older builds (build 5 on 2026-11-09, [#554](https://github.com/jubishop/screenr/issues/554)) or to require the [terms agreement](data-and-access.md#terms-agreement) (build 7 on 2026-12-08, [#707](https://github.com/jubishop/screenr/issues/707)); [changes that app builds depend on](data-and-access.md#changes-that-app-builds-depend-on) records the current value and why. Activation rejects a value that is not a whole number | [#213](https://github.com/jubishop/screenr/issues/213), [#502](https://github.com/jubishop/screenr/issues/502), [#554](https://github.com/jubishop/screenr/issues/554), [#707](https://github.com/jubishop/screenr/issues/707) |
 
 Both private keys use the
@@ -1885,6 +1885,26 @@ On 2026-11-08 the user dropped the 1Password copy that was added on
 from the Mac. The Screenr documents left in 1Password are no longer updated,
 and restores don't use them.
 
+**Updated — 2026-11-16:** The shared alert lines change only in the Mac's
+`~/.env`, not on the server or in a copy: `RESEND_API_KEY`,
+`PUSHOVER_API_KEY`, and `PUSHOVER_USER_KEY` in `app.env`, and
+`RESEND_API_KEY` and `BACKUP_ALERT_TO`, from `~/.env`'s `EMAIL_TO`, in
+`backup.env`. vps-infra's
+[alert settings sync](https://github.com/jubishop/vps-infra/blob/main/docs/alert-env-sync.md)
+copies them into both server files and both Mac copies whenever `~/.env`
+changes, and daily, changing only those lines' values and keeping every
+other byte, each line's quotes, and the file's owner and mode, so each server
+file and its copy stay byte-identical. After rewriting `app.env` it runs
+`systemctl try-restart screenr-web.service screenr-worker.service`; the
+units that read `backup.env` are one-shot and read it at each start, so it
+restarts nothing for that file. It leaves `SCREENR_OWNER_EMAIL` alone, which
+names the reviewing account rather than where alerts go. For those lines
+only, this supersedes updating the server and every copy together. The owner
+decided in
+[vps-infra#43](https://github.com/jubishop/vps-infra/issues/43) that each
+app keeps its own env files, each holding a copy of `~/.env`'s shared alert
+keys, and that a rotation in `~/.env` reaches every copy with no manual step.
+
 Initialize the Restic repository once, using the backup service's user and
 environment. Start `screenr-backup.service`, then `screenr-restore-check.service`,
 `screenr-backup-age.service`, and `screenr-backup-size.service`, and inspect
@@ -2056,10 +2076,15 @@ The measurement excludes incomplete multipart uploads, other buckets, and
 temporary upload peaks. It is a warning, not a billing limit. R2's allowance
 and billing apply to the whole account.
 
-Before deploying this monitor, add `EMAIL_FROM`, `RESEND_API_KEY`, and
-`BACKUP_ALERT_TO` to the root-owned, mode-0600 `/etc/screenr/backup.env`.
-Use the verified Screenr sender and a sending-only key. Keep the owner's
-recipient private. The size check does not need the rest of `app.env`.
+The monitor reads `EMAIL_FROM`, `RESEND_API_KEY`, and `BACKUP_ALERT_TO` from
+the root-owned, mode-0600 `/etc/screenr/backup.env`; the size check does not
+need the rest of `app.env`. Set `EMAIL_FROM` to the verified Screenr sender.
+The other two are copies of the Mac's `~/.env`, which vps-infra's
+[alert settings sync](https://github.com/jubishop/vps-infra/blob/main/docs/alert-env-sync.md)
+keeps: `RESEND_API_KEY`, its shared sending-only key, and `BACKUP_ALERT_TO`,
+its `EMAIL_TO`. Change them only in `~/.env`, as the
+[secrets decision](#encrypted-backups-and-restore-check) notes. Keep the
+owner's recipient private.
 
 Latest bytes, object count, check time, and warning state are saved atomically
 in `/var/lib/screenr-backup/size.json`, mode 0600, outside release directories.

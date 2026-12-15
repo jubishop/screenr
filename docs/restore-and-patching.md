@@ -33,6 +33,18 @@ copies of both files off the VPS:
 The owner's private home repository tracks the Mac copies, so its GitHub
 remote holds a second copy.
 
+Both files also hold copies of the shared alert settings in the Mac's
+`~/.env`, which vps-infra's
+[alert settings sync](https://github.com/jubishop/vps-infra/blob/main/docs/alert-env-sync.md)
+keeps in step in each server file and its Mac copy, as the
+[decision's update](deployment.md#encrypted-backups-and-restore-check)
+describes. Change them only in `~/.env`:
+
+| File | Lines the sync keeps | After rewriting it |
+| --- | --- | --- |
+| `app.env` | `RESEND_API_KEY`, `PUSHOVER_API_KEY`, `PUSHOVER_USER_KEY` | restarts `screenr-web` and `screenr-worker` |
+| `backup.env` | `RESEND_API_KEY`, and `BACKUP_ALERT_TO` from `EMAIL_TO` | nothing: its units read it at each start |
+
 `app.env` also holds the Apple keys for Sign in with Apple and APNs, in
 `APPLE_PRIVATE_KEY` and `APNS_PRIVATE_KEY`. Restoring `app.env` restores
 them. Their original `.p8` files cannot be downloaded from Apple again and
@@ -51,9 +63,24 @@ ssh root@YOUR_SSH_HOST cat /etc/screenr/app.env | cmp - ~/.config/screenr/produc
 ssh root@YOUR_SSH_HOST cat /etc/screenr/backup.env | cmp - ~/.config/screenr/backup.env
 ```
 
-The server holds the live values. When a copy differs, confirm that the
-server file is correct, refresh the Mac copy from it, and commit and push the
-change in the home repository. For `app.env`:
+The alert settings sync rewrites the
+[shared alert lines](#production-secrets) in a server file and its copy
+together, so a difference in one of them means a sync failed, which its
+log, `~/Library/Logs/vps-infra-alert-env-sync.log`, and a macOS
+notification report, as its
+[failures](https://github.com/jubishop/vps-infra/blob/main/docs/alert-env-sync.md#failures)
+section describes. `~/.env` holds those lines' live values, so fix the
+failure and rerun vps-infra's `ops/alert-env-sync` rather than refresh the
+copy from the server. To name the setting on the line `cmp` reports, such as
+line 7, without printing its value:
+
+```sh
+sed -n 7p ~/.config/screenr/production.env | cut -d= -f1
+```
+
+For every other line, the server holds the live values. When a copy differs,
+confirm that the server file is correct, refresh the Mac copy from it, and
+commit and push the change in the home repository. For `app.env`:
 
 ```sh
 ssh root@YOUR_SSH_HOST cat /etc/screenr/app.env > ~/.config/screenr/production.env
