@@ -206,7 +206,10 @@ A snapshot still holds every account deleted after it was taken
 ([backups and deletion](deployment.md#account-deletion-and-backups)), so a
 restore brings those accounts back. Screenr keeps no list of deleted
 accounts. Instead, each [account deletion](data-and-access.md#account-deletion)
-prints one `screenr-web` journal line that names only the user ID:
+prints one journal line that names only the user ID, from `screenr-web`, or
+from `screenr-worker` for an
+[unfinished signup](data-and-access.md#unfinished-signups) its cleanup
+erased:
 
 ```json
 {"event":"account deleted","userId":"USER_ID"}
@@ -226,6 +229,11 @@ journal namespace, kept 40 days, longer than the oldest snapshot, under the
 `--namespace=+screenr-web`, whose `+` adds the main journal and the web's
 lines from before the namespace.
 
+The worker logs to the main journal, so its lines last only 14 days. An
+unfinished signup that a restore from an older snapshot brings back needs no
+line: it still qualifies, so the worker's cleanup erases it again once any
+session restored with it has expired.
+
 1. Set `since` to a few minutes before the restored snapshot's time, as
    `restic snapshots` lists it, for example `since='2026-10-13 04:55'`.
 2. Check that the journal reaches back that far. The first line this prints
@@ -243,7 +251,7 @@ lines from before the namespace.
    many it deleted:
 
    ```sh
-   journalctl --namespace=+screenr-web -u screenr-web --since "$since" -o cat --no-pager |
+   journalctl --namespace=+screenr-web -u screenr-web -u screenr-worker --since "$since" -o cat --no-pager |
      sh /usr/local/lib/screenr-deploy/run-release-script.sh /opt/screenr/current scripts/delete-accounts.ts
    ```
 

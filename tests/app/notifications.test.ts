@@ -36,7 +36,7 @@ import {
   saveActivityEmail,
 } from "../../src/server/notifications";
 import { createInvitation, completeSignup } from "../../src/server/invitations";
-import { runWorkerPass } from "../../src/server/email";
+import { runWorkerPass } from "../../src/server/worker-pass";
 import { GET } from "../../src/app/api/screenr/[action]/route";
 
 useDatabase();

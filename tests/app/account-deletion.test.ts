@@ -44,6 +44,7 @@ const { notifications, saveActivityEmail } =
   await import("../../src/server/notifications");
 const { recordActiveDay } = await import("../../src/server/usage");
 const { codeRecipientHash, queueCode } = await import("../../src/server/email");
+const { runWorkerPass } = await import("../../src/server/worker-pass");
 useDatabase();
 
 // Account deletion (docs/data-and-access.md#account-deletion): a fresh
@@ -1042,6 +1043,139 @@ test("a person who never finished setup can delete their account", async (t) => 
   assert.equal(response.status, 200, await response.clone().text());
   assert.deepEqual(await references(pat), []);
   assert.deepEqual(printed, [journaled(pat)]);
+});
+
+// Unfinished signups (docs/data-and-access.md#unfinished-signups): the
+// worker's cleanup erases an account that never finished setup 30 days after
+// it was created, once no session is live.
+
+const minute = 60 * 1000;
+const hour = 60 * minute;
+
+// The worker's periodic cleanup, which its first pass and every 60th run
+// (docs/running-screenr.md#email-worker), `after` the previous one in this
+// file: its erasure of unfinished signups runs at most once an hour.
+let cleanupTime = Date.now();
+async function cleanup(t: TestContext, after = hour) {
+  cleanupTime += after;
+  t.mock.timers.enable({ apis: ["Date"], now: cleanupTime });
+  try {
+    await runWorkerPass(0);
+  } finally {
+    t.mock.timers.reset();
+  }
+}
+
+// Someone who signed in through an invitation `age` ago and never finished
+// setup.
+async function unfinishedSignup(name: string, age = "30 days 1 minute") {
+  const { token } = await createInvitation(null);
+  const id = await pending(name, token);
+  await db.query(
+    `UPDATE "user" SET "createdAt"=now()-$2::interval WHERE id=$1`,
+    [id, age],
+  );
+  return id;
+}
+
+const expireSessions = (userId: string) =>
+  db.query(
+    `UPDATE session SET "expiresAt"=now()-interval '1 second' WHERE "userId"=$1`,
+    [userId],
+  );
+
+test("30 days after signing in, the worker's cleanup erases an account that never finished setup, revoking Sign in with Apple first", async (t) => {
+  const apple = fakeApple();
+  configureApple(t, apple);
+  const withApple = await unfinishedSignup("with_apple");
+  await linkApple(apple, withApple);
+  await expireSessions(withApple);
+  const lapsed = await unfinishedSignup("lapsed");
+  await bearerFor(lapsed);
+  await expireSessions(lapsed);
+  // Kept: a signup a minute short of 30 days, one still signed in, and a
+  // member who finished setup.
+  const recent = await unfinishedSignup("recent", "30 days -1 minute");
+  const signedIn = await unfinishedSignup("signed_in");
+  await bearerFor(signedIn);
+  const member = await person("member");
+  await db.query(
+    `UPDATE "user" SET "createdAt"=now()-interval '1 year' WHERE id=$1`,
+    [member],
+  );
+
+  const printed = captureLog(t);
+  await cleanup(t);
+  assert.deepEqual(
+    apple.revoked.map(({ token }) => token),
+    [apple.exchanged[0]!.refreshToken],
+  );
+  for (const erased of [withApple, lapsed])
+    assert.deepEqual(await references(erased), []);
+  assert.deepEqual(
+    await mentions(["with_apple@example.test", "lapsed@example.test"]),
+    [],
+  );
+  for (const kept of [recent, signedIn, member])
+    assert.equal(
+      (await db.query('SELECT 1 FROM "user" WHERE id=$1', [kept])).rowCount,
+      1,
+    );
+  // Each erasure leaves the journal line a restore repeats it from.
+  assert.deepEqual(
+    new Set(printed),
+    new Set([journaled(withApple), journaled(lapsed)]),
+  );
+});
+
+test("when Apple does not confirm revocation, the worker's cleanup keeps the unfinished signup until a cleanup an hour later revokes it", async (t) => {
+  const apple = fakeApple();
+  configureApple(t, apple);
+  const withApple = await unfinishedSignup("with_apple");
+  await linkApple(apple, withApple);
+  await expireSessions(withApple);
+  const lapsed = await unfinishedSignup("lapsed");
+
+  // Apple rejects Screenr's key until it is fixed.
+  apple.rotateKey();
+  const failures = captureFailures(t);
+  const printed = captureLog(t);
+  await cleanup(t);
+  assert.deepEqual(failureEvents(failures), ["apple revoke failed"]);
+  assert.equal(await appleTokenCount(withApple), 1);
+  assert.notDeepEqual(await references(withApple), []);
+  // The failure holds back only that account.
+  assert.deepEqual(await references(lapsed), []);
+
+  process.env.APPLE_PRIVATE_KEY = apple.env().APPLE_PRIVATE_KEY;
+  await cleanup(t, hour - minute);
+  assert.equal(apple.revoked.length, 0);
+  await cleanup(t, minute);
+  assert.equal(apple.revoked.length, 1);
+  assert.deepEqual(await references(withApple), []);
+  assert.deepEqual(printed, [journaled(lapsed), journaled(withApple)]);
+});
+
+test("an unfinished signup that finishes setup while the worker's cleanup revokes Sign in with Apple keeps its account", async (t) => {
+  const apple = fakeApple();
+  const pat = await unfinishedSignup("pat");
+  configureApple(t, apple, {
+    async handle(url: URL, init?: RequestInit) {
+      if (url.pathname === "/auth/revoke")
+        await completeSignup(pat, "pat", "pat");
+      return apple.handle(url, init);
+    },
+  });
+  await linkApple(apple, pat);
+  await expireSessions(pat);
+  const printed = captureLog(t);
+  await cleanup(t);
+  assert.equal(apple.revoked.length, 1);
+  assert.equal(
+    (await db.query("SELECT 1 FROM profile WHERE user_id=$1", [pat])).rowCount,
+    1,
+  );
+  assert.deepEqual(printed, []);
 });
 
 test("each deletion leaves one journal line that names only the user ID", async (t) => {
