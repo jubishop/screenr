@@ -18,6 +18,14 @@ threadAttributed, which need not be the main thread. Offsets are MetricKit's
 offsetIntoBinaryTextSegment, in hexadecimal. It counts the frames and call
 stacks it cannot read and skips them.
 
+MetricKit sometimes gives a frame's binary, such as Screenr's, only by UUID.
+Such a frame takes the name that FILE gives the UUID elsewhere, or else is
+Screenr's when Sentry's screenr-ios project holds a debug file for the UUID
+named Screenr, which the UUID's symbols line then says. A line counts the
+frames left with only a UUID, shown as "(no binary)", and with --offline, or
+when the lookup fails, says Screenr's frames may be among them. It never
+prints their UUIDs: an unnamed kernel's UUID identifies the device's OS build.
+
 It finds Screenr's dSYM, or else an executable with only its symbol table, by
 the binary's UUID in Sentry's screenr-ios project through the sentry CLI, and
 turns offsets into functions with atos, which comes with Xcode; atos names a
@@ -45,6 +53,7 @@ from api_payload import payload  # noqa: E402
 
 ORGANIZATION = "artisanal-software"
 PROJECT = "screenr-ios"
+DEBUG_FILE_ENDPOINT = f"projects/{ORGANIZATION}/{PROJECT}/files/dsyms/"
 APP_BINARY = "Screenr"
 NO_BINARY = "(no binary)"
 # A whole MXDiagnosticPayload's lists of diagnostics, in the order to print them, and their kinds.
@@ -257,10 +266,9 @@ def dwarf(record):
     return data.get("type") == "dbg" or "debug" in features
 
 
-def debug_file(sentry, binary_uuid, directory):
-    """Download the debug file that Sentry holds for a UUID, a dSYM when it has one. Return its path and source."""
-    endpoint = f"projects/{ORGANIZATION}/{PROJECT}/files/dsyms/"
-    result = run([sentry, "api", f"{endpoint}?debug_id={binary_uuid}", "--json"])
+def debug_files(sentry, binary_uuid):
+    """List the debug files that Sentry holds for a UUID, leaving out any whose ID is unsafe to request."""
+    result = run([sentry, "api", f"{DEBUG_FILE_ENDPOINT}?debug_id={binary_uuid}", "--json"])
     if result.returncode != 0:
         raise Unreadable(failure(result, "listing Sentry's debug files"))
     try:
@@ -271,16 +279,20 @@ def debug_file(sentry, binary_uuid, directory):
         records = payload(response, "debug files")
     except ValueError as error:
         raise Unreadable(f"Sentry's debug file list is unreadable: {error}") from None
-    usable = [record for record in records if isinstance(record.get("id"), (str, int))
-              and not isinstance(record["id"], bool) and SAFE_ID.fullmatch(str(record["id"]))]
-    if not usable:
+    return [record for record in records if isinstance(record.get("id"), (str, int))
+            and not isinstance(record["id"], bool) and SAFE_ID.fullmatch(str(record["id"]))]
+
+
+def debug_file(sentry, records, binary_uuid, directory):
+    """Download one of a UUID's debug files, a dSYM when Sentry holds one. Return its path and source."""
+    if not records:
         raise Unreadable("Sentry holds no debug file for it")
     # Sentry lists the newest file first, which may be an executable with only its symbol table.
-    record = min(usable, key=lambda candidate: not dwarf(candidate))
+    record = min(records, key=lambda candidate: not dwarf(candidate))
     path = directory / binary_uuid / APP_BINARY
     path.parent.mkdir()
     with open(path, "wb") as stream:
-        result = subprocess.run([sentry, "api", f"{endpoint}?id={record['id']}"], stdout=stream,
+        result = subprocess.run([sentry, "api", f"{DEBUG_FILE_ENDPOINT}?id={record['id']}"], stdout=stream,
                                 stderr=subprocess.PIPE, check=False)
     if result.returncode != 0:
         raise Unreadable(failure(result, f"downloading Sentry's debug file {record['id']}"))
@@ -309,20 +321,59 @@ def symbolicate(atos, path, offsets):
     return functions
 
 
+def name_binaries(frames, offline, sentry):
+    """Name the binaries of frames that give only a UUID: by another frame that names it, or as Screenr's when
+    Sentry holds a debug file for it named Screenr. Return the debug files listed for the UUIDs found to be
+    Screenr's, and a line for each reason that frames stay unnamed, which never names their UUIDs."""
+    known = {frame.uuid: frame.binary for frame in frames if frame.binary and frame.uuid}
+    unnamed = Counter()
+    for frame in frames:
+        if not frame.binary and frame.uuid:
+            frame.binary = known.get(frame.uuid)
+            if not frame.binary:
+                unnamed[frame.uuid] += 1
+    listed, left = {}, Counter()
+    for binary_uuid, times in sorted(unnamed.items()):
+        try:
+            if offline:
+                raise Unreadable("not looked up with --offline")
+            if not sentry:
+                raise Unreadable("the sentry CLI is not on PATH")
+            records = [record for record in debug_files(sentry, binary_uuid)
+                       if record.get("objectName") == APP_BINARY]
+        except Unreadable as reason:
+            hidden = re.sub(re.escape(binary_uuid), "UUID", str(reason), flags=re.IGNORECASE)
+            left[f"unmatched, {hidden}; {APP_BINARY}'s frames may be among them"] += times
+            continue
+        if records:
+            listed[binary_uuid] = records
+        else:
+            left[f"in binaries Sentry holds no {APP_BINARY} debug file for"] += times
+    for frame in frames:
+        if not frame.binary and frame.uuid in listed:
+            frame.binary = APP_BINARY
+    return listed, [f"Frames that name only a binary UUID: {times}, {reason}" for reason, times in left.items()]
+
+
 def symbols(stacks, offline):
-    """Look up the functions of Screenr's frames. Return them by (UUID, offset), and a status line for each UUID."""
+    """Name the binaries of frames that give only a UUID, and look up the functions of Screenr's frames. Return
+    the functions by (UUID, offset), and status lines."""
+    frames = list(walk(root for roots in stacks for root in roots))
+    sentry = os.environ.get("SENTRY_BIN") or shutil.which("sentry")
+    listed, unnamed = name_binaries(frames, offline, sentry)
     offsets = {}
-    for frame in walk(root for roots in stacks for root in roots):
+    for frame in frames:
         if frame.binary == APP_BINARY and frame.uuid and frame.offset is not None:
             offsets.setdefault(frame.uuid, set()).add(frame.offset)
     if not offsets:
-        return {}, [f"Symbols: no {APP_BINARY} frame has both a binary UUID and an offset."]
+        return {}, [f"Symbols: no {APP_BINARY} frame has both a binary UUID and an offset.", *unnamed]
     found, status = {}, []
-    sentry = os.environ.get("SENTRY_BIN") or shutil.which("sentry")
     atos = shutil.which("atos")
     with tempfile.TemporaryDirectory(prefix="screenr-dsym-") as scratch:
         for binary_uuid, wanted in sorted(offsets.items()):
             prefix = f"Symbols for {APP_BINARY} {binary_uuid}"
+            if binary_uuid in listed:
+                prefix += ", named by Sentry's debug files since MetricKit named no binary"
             try:
                 if offline:
                     raise Unreadable("not looked up with --offline")
@@ -330,14 +381,15 @@ def symbols(stacks, offline):
                     raise Unreadable("the sentry CLI is not on PATH")
                 if not atos:
                     raise Unreadable("atos is not on PATH; it comes with Xcode")
-                path, source = debug_file(sentry, binary_uuid, Path(scratch))
+                records = listed.get(binary_uuid) or debug_files(sentry, binary_uuid)
+                path, source = debug_file(sentry, records, binary_uuid, Path(scratch))
                 functions = symbolicate(atos, path, wanted)
             except Unreadable as reason:
                 status.append(f"{prefix}: unavailable, {reason}; showing offsets only")
                 continue
             found.update(((binary_uuid, offset), function) for offset, function in functions.items())
             status.append(f"{prefix}: {source}; atos placed {len(functions)} of {plural(len(wanted), 'offset')}")
-    return found, status
+    return found, status + unnamed
 
 
 def summarize(label, roots, functions):

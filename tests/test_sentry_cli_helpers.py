@@ -100,7 +100,10 @@ if args and args[0] == "api":
         sys.stdout.buffer.write(bytes.fromhex(os.environ.get("FAKE_SENTRY_DSYM_HEX", "cffaedfe")) + b"synthetic dSYM")
         raise SystemExit(0)
     if "/files/dsyms/?debug_id=" in endpoint:
+        # FAKE_SENTRY_DSYMS lists the debug files for every UUID, or as an object, those for each UUID it names.
         body = json.loads(os.environ.get("FAKE_SENTRY_DSYMS", "[]"))
+        if isinstance(body, dict):
+            body = body.get(endpoint.split("?debug_id=", 1)[1], [])
     elif endpoint.endswith("/attachments/"):
         body = [
             {"id": "attachment-1", "name": "app.ndjson", "size": 4},
@@ -145,6 +148,9 @@ if args and args[0] == "api":
         elif mode == "exit":
             print("synthetic CLI failure", file=sys.stderr)
             print(json.dumps(response))
+            raise SystemExit(1)
+        elif mode == "exit_echo":
+            print(f"synthetic CLI failure for {endpoint}", file=sys.stderr)
             raise SystemExit(1)
     print(json.dumps(response))
     raise SystemExit(0)
@@ -987,9 +993,11 @@ class LogTailSummaryTests(SentryHelperTests):
 
 
 SCREENR_UUID = "0A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D"
-DEBUG_FILES = [{"id": "exe-1", "data": {"type": "exe", "features": ["symtab", "unwind"]}},
-               {"id": "../escape", "data": {"type": "dbg", "features": ["debug"]}},
-               {"id": "dsym-1", "data": {"type": "dbg", "features": ["unwind", "symtab", "debug"]}}]
+KERNEL = "libsystem_kernel.dylib"
+DEBUG_FILES = [{"id": "exe-1", "objectName": "Screenr", "data": {"type": "exe", "features": ["symtab", "unwind"]}},
+               {"id": "../escape", "objectName": "Screenr", "data": {"type": "dbg", "features": ["debug"]}},
+               {"id": "dsym-1", "objectName": "Screenr",
+                "data": {"type": "dbg", "features": ["unwind", "symtab", "debug"]}}]
 FUNCTIONS = {"0x2000": "main (in Screenr) (ScreenrApp.swift:0)",
              "0x4000": "FeedView.body.getter (in Screenr) (FeedView.swift:42)"}
 # Device metadata that the summary must never print.
@@ -997,15 +1005,34 @@ DEVICE = {"appVersion": "9.9", "appBuildVersion": "99", "deviceType": "iPhone99,
           "osVersion": "iPhone OS 99.0 (99A999)", "regionFormat": "ZZ", "platformArchitecture": "arm64e"}
 
 
+def binary_uuid(binary: str) -> str:
+    """A synthetic binary's UUID, in MetricKit's uppercase form."""
+    return SCREENR_UUID if binary == "Screenr" else str(uuid.uuid5(uuid.NAMESPACE_URL, binary)).upper()
+
+
 def mx_frame(binary: str, offset: int, samples: int | None, *callees: object) -> dict:
     """One frame of a synthetic call stack tree, in the format Apple documents for MXCallStackTree."""
-    frame: dict = {"binaryUUID": SCREENR_UUID if binary == "Screenr" else "11111111-2222-4333-8444-555555555555",
-                   "offsetIntoBinaryTextSegment": offset, "binaryName": binary, "address": 0x1_0000_0000 + offset}
+    frame: dict = {"binaryUUID": binary_uuid(binary), "offsetIntoBinaryTextSegment": offset, "binaryName": binary,
+                   "address": 0x1_0000_0000 + offset}
     if samples is not None:
         frame["sampleCount"] = samples
     if callees:
         frame["subFrames"] = list(callees)
     return frame
+
+
+def unnamed(stack: tuple[bool, list], *binaries: str) -> tuple[bool, list]:
+    """A copy of a synthetic call stack whose frames in the binaries given name only their UUID, as MetricKit
+    sometimes sends Screenr's frames, and the kernel's."""
+    def frame(original: dict) -> dict:
+        copy = {key: value for key, value in original.items()
+                if key != "subFrames" and not (key == "binaryName" and value in binaries)}
+        if "subFrames" in original:
+            copy["subFrames"] = [frame(callee) for callee in original["subFrames"]]
+        return copy
+
+    attributed, roots = stack
+    return attributed, [frame(root) for root in roots]
 
 
 def mx_diagnostic(*stacks: tuple[bool, list], per_thread: bool = True, **metadata: str) -> dict:
@@ -1023,12 +1050,9 @@ def ios27_report(result: str, *stacks: tuple[bool, list], per_thread: bool = Tru
     names: dict[str, str] = {}
 
     def frame(legacy: dict) -> dict:
-        name = legacy["binaryName"]
-        binary_uuid = SCREENR_UUID if name == "Screenr" else str(uuid.uuid5(uuid.NAMESPACE_URL, name)).upper()
-        names[binary_uuid] = name
+        names[legacy["binaryUUID"]] = legacy["binaryName"]
         converted = {key: value for key, value in legacy.items() if key not in ("binaryName", "subFrames")}
-        return {**converted, "binaryUUID": binary_uuid,
-                "subFrames": [frame(callee) for callee in legacy.get("subFrames", [])]}
+        return {**converted, "subFrames": [frame(callee) for callee in legacy.get("subFrames", [])]}
 
     threads = [{"threadAttributed": attributed, "rootFrames": [frame(root) for root in roots]}
                for attributed, roots in stacks]
@@ -1040,7 +1064,7 @@ def ios27_report(result: str, *stacks: tuple[bool, list], per_thread: bool = Tru
     return {"version": "2.0.0", "timeRange": {"begin": 786_000_000, "end": 786_000_060}, "environment": environment,
             result: {**measurements, "callStackTree": {
                 "callStackPerThread": per_thread, "callStackThreads": threads,
-                "binaryInfo": [{"uuid": binary_uuid, "name": name} for binary_uuid, name in names.items()]}}}
+                "binaryInfo": [{"uuid": identifier, "name": name} for identifier, name in names.items()]}}}
 
 # A hang's main thread: Screenr's main calls UIKit, which spends 70 samples in a Screenr view, whose
 # rendering calls back into it for 10, and 30 waiting in the run loop.
@@ -1239,6 +1263,94 @@ class MetricKitDiagnosticTests(SentryHelperTests):
         self.assertIn("      (no binary)  3 own, 3 on the stack\n", result.stdout)
         self.assertNotIn("\x1b", result.stdout)
 
+    def test_screenr_frames_that_name_only_their_uuid_are_found_by_sentrys_debug_files(self) -> None:
+        # Sentry holds Screenr's debug files but none for the kernel, whose frames stay unnamed.
+        report = ios27_report("hangDiagnostic", MAIN_THREAD)
+        info = report["hangDiagnostic"]["callStackTree"]["binaryInfo"]
+        info[:] = [entry for entry in info if entry["name"] not in ("Screenr", KERNEL)]
+        for name, document, kind in (
+                ("MXDiagnosticPayload.json", mx_diagnostic(unnamed(MAIN_THREAD, "Screenr", KERNEL)), "unknown kind"),
+                ("DiagnosticReport.json", report, "hang")):
+            with self.subTest(name=name):
+                self.call_log.unlink(missing_ok=True)
+                result = self.summarize(document, name=name,
+                                        FAKE_SENTRY_DSYMS=json.dumps({SCREENR_UUID.lower(): DEBUG_FILES}))
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, (
+                    f"{name}: 1 diagnostic\n"
+                    "Symbols for Screenr 0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d, named by Sentry's debug files since "
+                    "MetricKit named no binary: Sentry's debug file dsym-1, a dSYM; atos placed 2 of 3 offsets\n"
+                    "Frames that name only a binary UUID: 1, in binaries Sentry holds no Screenr debug file for\n"
+                    f"Diagnostic 1 of 1, {kind}: 1 call stack, one per thread\n"
+                    + MAIN_SUMMARY.format(**SYMBOLS).replace(KERNEL, "(no binary)")))
+                endpoint = "projects/artisanal-software/screenr-ios/files/dsyms/"
+                kernel = binary_uuid(KERNEL).lower()
+                self.assertCountEqual(self.calls("sentry"), [
+                    ["api", f"{endpoint}?debug_id={kernel}", "--json"],
+                    ["api", f"{endpoint}?debug_id=0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", "--json"],
+                    ["api", f"{endpoint}?id=dsym-1"]])
+                self.assertNotIn(kernel, result.stdout.lower())
+
+    def test_a_uuid_whose_debug_files_name_another_binary_stays_unnamed(self) -> None:
+        share = [{"id": "share-1", "objectName": "ScreenrShare", "data": {"type": "dbg", "features": ["debug"]}}]
+
+        result = self.summarize(mx_diagnostic(unnamed(MAIN_THREAD, "Screenr")), FAKE_SENTRY_DSYMS=json.dumps(share))
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Symbols: no Screenr frame has both a binary UUID and an offset.\n"
+                      "Frames that name only a binary UUID: 4, in binaries Sentry holds no Screenr debug file for\n",
+                      result.stdout)
+        self.assertIn("      (no binary)  70 own, 100 on the stack\n", result.stdout)
+        self.assertIn("    Screenr frames: none\n", result.stdout)
+        self.assertEqual(len(self.calls("sentry")), 1)
+        self.assertEqual(self.calls("atos"), [])
+
+    def test_a_frame_that_names_only_its_uuid_takes_the_name_another_frame_gives_it(self) -> None:
+        document = {"hangDiagnostics": [mx_diagnostic(MAIN_THREAD),
+                                        mx_diagnostic(unnamed(MAIN_THREAD, "Screenr", KERNEL))]}
+
+        result = self.summarize(document)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, (
+            "MXDiagnosticPayload.json: 2 diagnostics\n"
+            "Symbols for Screenr 0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d: Sentry's debug file dsym-1, a dSYM; "
+            "atos placed 2 of 3 offsets\n"
+            "Diagnostic 1 of 2, hang: 1 call stack, one per thread\n"
+            + MAIN_SUMMARY.format(**SYMBOLS) +
+            "Diagnostic 2 of 2, hang: 1 call stack, one per thread\n"
+            + MAIN_SUMMARY.format(**SYMBOLS)))
+        self.assertEqual(len(self.calls("sentry")), 2)
+
+    def test_unmatched_frames_that_name_only_a_uuid_are_counted_without_their_uuids(self) -> None:
+        no_sentry = self.root / "no-sentry"
+        no_sentry.mkdir()
+        cases = (
+            (("--offline",), {}, "not looked up with --offline", 0),
+            ((), {"SENTRY_BIN": "", "PATH": str(no_sentry)}, "the sentry CLI is not on PATH", 0),
+            # A CLI error that repeats the request still hides the UUID.
+            ((), {"FAKE_SENTRY_API_MATCH": "/files/dsyms/", "FAKE_SENTRY_API_MODE": "exit_echo"},
+             "listing Sentry's debug files failed with exit status 1: synthetic CLI failure for "
+             "projects/artisanal-software/screenr-ios/files/dsyms/?debug_id=UUID", 2),
+        )
+        for arguments, environment, reason, sentry_calls in cases:
+            with self.subTest(reason=reason):
+                self.call_log.unlink(missing_ok=True)
+                result = self.summarize(mx_diagnostic(unnamed(MAIN_THREAD, "Screenr", KERNEL)), *arguments,
+                                        **environment)
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("Symbols: no Screenr frame has both a binary UUID and an offset.\n"
+                              f"Frames that name only a binary UUID: 5, unmatched, {reason}; "
+                              "Screenr's frames may be among them\n", result.stdout)
+                self.assertIn("      (no binary)  95 own, 100 on the stack\n", result.stdout)
+                self.assertIn("    Screenr frames: none\n", result.stdout)
+                self.assertEqual(len(self.calls("sentry")), sentry_calls)
+                self.assertEqual(self.calls("atos"), [])
+                for binary in ("Screenr", KERNEL):
+                    self.assertNotIn(binary_uuid(binary).lower(), result.stdout.lower())
+
     def test_a_lone_diagnostic_names_its_kind_from_its_metadata(self) -> None:
         for metadata, kind in (({"writesCaused": "1 GB"}, "disk write exception"), ({}, "unknown kind")):
             with self.subTest(kind=kind):
@@ -1300,7 +1412,7 @@ class MetricKitDiagnosticTests(SentryHelperTests):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         for term in ("DiagnosticReport.json", "MXDiagnosticPayload.json", "attributed",
-                     "offsetIntoBinaryTextSegment", "<deduplicated_symbol>", "exits 1"):
+                     "offsetIntoBinaryTextSegment", "only by UUID", "<deduplicated_symbol>", "exits 1"):
             self.assertIn(term, result.stdout)
         self.assertEqual(result.stdout.lower().count("usage:"), 1, result.stdout)
         self.assertEqual(self.calls(), [])
