@@ -927,7 +927,8 @@ key's public key and its 50-minute reuse, and covers per-kind settings,
 including badge-only updates for kinds turned off, and visibility, read
 state, expired sessions, and moved tokens at send time. It also checks that
 rejected tokens delete their device, that other rejections and retryable
-failures are logged without tokens, badge-only updates, and reconnection
+failures, including a stream that ends without a status, are logged without
+tokens, badge-only updates, and reconnection
 after GOAWAY or a lost connection, and that a failing delete of expired
 jobs logs `worker cleanup failed` while the pass still sends. Its fake host
 sends GOAWAY ahead of the answer to a push in flight, so the test needs no
@@ -936,7 +937,9 @@ again. Each read action, friendship change, reply removal, and account
 deletion, from the web or the app, sends a badge-only update with the new
 count to each member whose count it changed, including people sent a reply
 on the changed friends' entries. Changes that leave every count unchanged,
-and failed ones, queue none.
+and failed ones, queue none. An update a read finds waiting goes out with the
+count after the read commits, whether a worker pass comes before or after the
+read queues it, and a read that finds the update held queues another.
 Operational tests check activation rollback after a stalled health request, a
 failed signed-out session request, or a web or worker service that crashes on
 startup. They also check a production-down report when the restored release
