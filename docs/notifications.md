@@ -513,8 +513,9 @@ the jobs and their delivery.
 - **Stale tokens:** APNs status 410, or 400 with `BadDeviceToken` or
   `DeviceTokenNotForTopic`, deletes the device and its jobs. The app
   registers again on its next launch.
-- **Retries:** status 429 or 5xx, a 403 `ExpiredProviderToken`, a connection
-  failure, or a timeout retries the job after 2, 4, 8, and up to 60 seconds.
+- **Retries:** status 429 or 5xx, a 403 `ExpiredProviderToken`, a stream
+  that ends without a status, a connection failure, or a timeout retries the
+  job after 2, 4, 8, and up to 60 seconds.
   Any other rejection drops the push. Jobs that are not sent within 24 hours
   expire, and the worker deletes them. Each failure is logged as
   [`push delivery failed`](deployment.md#failure-logs).
@@ -664,4 +665,9 @@ The update's payload is only `{"aps": {"badge": 2}}`, sent with
 `apns-priority: 5`, which lets the phone defer it to save power. It has no
 collapse ID, sends regardless of the per-kind settings, and is skipped for a
 device that already has an update waiting for its first attempt. The count
-is read when the update is sent.
+is read when the update is sent. Queuing locks the waiting update until the
+change commits, and the worker skips locked jobs and counts in a statement
+after it claims them, so the count includes the change. An update another
+transaction holds, as when the worker is claiming it, doesn't stand in: the
+device gets a new one
+([issue #583](https://github.com/jubishop/screenr/issues/583)).
