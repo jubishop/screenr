@@ -36,6 +36,20 @@ function writes(page: Page) {
     sent.filter((write) => write.action === action).map(({ body }) => body);
 }
 
+// The review page shows each action's result at once, then reads the page
+// again with router.refresh(). Leaving the page, or ending the test, while
+// that read renders drops it, which `next dev` logs as a failed route (#823),
+// so the owner waits for each action's read to finish.
+async function refreshAfter(page: Page, action: () => Promise<void>) {
+  const read = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/reports" &&
+      response.request().headers().rsc === "1",
+  );
+  await action();
+  await (await read).finished();
+}
+
 test("members report posts, comments, and reviews from the feed, which then leave their feed, and can block the author", async ({
   member,
 }) => {
@@ -319,12 +333,16 @@ test("only the owner reaches the review page, where Remove and Dismiss resolve r
   await expect(
     confirm.getByRole("button", { name: "Cancel", exact: true }),
   ).toBeFocused();
-  await confirm.getByRole("button", { name: "Remove", exact: true }).click();
+  await refreshAfter(owner, () =>
+    confirm.getByRole("button", { name: "Remove", exact: true }).click(),
+  );
   await expect(owner.getByText("Remove me")).toHaveCount(0);
-  await cards
-    .filter({ hasText: "Keep me" })
-    .getByRole("button", { name: "Dismiss", exact: true })
-    .click();
+  await refreshAfter(owner, () =>
+    cards
+      .filter({ hasText: "Keep me" })
+      .getByRole("button", { name: "Dismiss", exact: true })
+      .click(),
+  );
   await expect(cards).toHaveCount(0);
   await owner.reload();
   await expect(
@@ -362,9 +380,9 @@ test("only the owner reaches the review page, where Remove and Dismiss resolve r
   const suspend = card.getByRole("button", { name: "Suspend", exact: true });
   await expect(suspend).toBeFocused();
   await suspend.click();
-  await suspension
-    .getByRole("button", { name: "Suspend", exact: true })
-    .click();
+  await refreshAfter(owner, () =>
+    suspension.getByRole("button", { name: "Suspend", exact: true }).click(),
+  );
   await expect(card.getByText("Al Author is suspended.")).toBeFocused();
   await expect(suspend).toHaveCount(0);
   await expect(card.getByRole("link")).toHaveCount(0);
@@ -404,7 +422,9 @@ test("only the owner reaches the review page, where Remove and Dismiss resolve r
   ).toBeVisible();
 
   // Lift restores everything, and the author signs in again.
-  await row.getByRole("button", { name: "Lift", exact: true }).click();
+  await refreshAfter(owner, () =>
+    row.getByRole("button", { name: "Lift", exact: true }).click(),
+  );
   await expect(
     suspendedList.getByRole("heading", { name: "Suspended members" }),
   ).toBeFocused();
@@ -417,6 +437,8 @@ test("only the owner reaches the review page, where Remove and Dismiss resolve r
   await expect(
     author.getByRole("heading", { name: "Your circle", exact: true }),
   ).toBeVisible();
-  await card.getByRole("button", { name: "Dismiss", exact: true }).click();
+  await refreshAfter(owner, () =>
+    card.getByRole("button", { name: "Dismiss", exact: true }).click(),
+  );
   await expect(cards).toHaveCount(0);
 });

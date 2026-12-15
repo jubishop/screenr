@@ -344,6 +344,13 @@ test imports a server module without the retry.
   A scenario that clicks Try again after a failed read also pauses polling: a
   successful poll could remove the button before the click
   ([#200](https://github.com/jubishop/screenr/issues/200)).
+- A page that reads itself again with `router.refresh()` after an action,
+  such as the review page, shows the action's result before that read ends.
+  Leaving the page or ending the test meanwhile drops the read mid-render,
+  which `next dev` logs as a `route failed` line, though production logs
+  nothing, so such a scenario waits for the read to finish, as `refreshAfter`
+  in `reports.spec.ts` does
+  ([#823](https://github.com/jubishop/screenr/issues/823)).
 - Playwright waits for a pending page load before it inspects the page, so
   a scenario can't check the page an action leaves while the next one
   loads. [Page load helpers](../tests/browser/page-loads.ts) cancel that
