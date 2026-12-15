@@ -91,6 +91,24 @@ class PrivilegedScriptTests(unittest.TestCase):
                 self.assertEqual(unit_file(unit)['Service']['User'], ['screenr'])
 
 
+class WorkerRestartTests(unittest.TestCase):
+    """Each worker crash sends a Sentry report, so a crash loop's restart wait
+    grows from 5 seconds to 5 minutes to bound the reports (#632)."""
+
+    def test_worker_restart_wait_grows_to_five_minutes(self):
+        worker = unit_file('screenr-worker.service')
+        service = worker['Service']
+        self.assertEqual(service.get('Restart'), ['on-failure'])
+        self.assertEqual(service.get('RestartSec'), ['5'])
+        # systemd 255 multiplies the wait by the same factor at each automatic
+        # restart: about 5, 10, 20, 39, 77, and 152 seconds, then 5 minutes,
+        # until a deploy resets the count.
+        self.assertEqual(service.get('RestartSteps'), ['6'])
+        self.assertEqual(service.get('RestartMaxDelaySec'), ['5min'])
+        self.assertEqual(worker['Unit'].get('StartLimitIntervalSec'), ['60'])
+        self.assertEqual(worker['Unit'].get('StartLimitBurst'), ['5'])
+
+
 class WebJournalTests(unittest.TestCase):
     """The web's account deletion lines must outlast the oldest backup, so a
     restore can erase those accounts again (#586)."""
