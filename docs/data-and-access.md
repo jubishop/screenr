@@ -334,12 +334,15 @@ The iPhone app signs in with Better Auth's bearer plugin instead of the
 session cookie ([decision](ios-app.md#bearer-sessions-in-the-keychain--2026-10-13),
 [issue #212](https://github.com/jubishop/screenr/issues/212)).
 
-- **Receiving the token:** a sign-in response that sets the session cookie
-  also returns its signed value in the `set-auth-token` header when the
-  request has no `Origin`. That covers the email code
-  (`POST /api/auth/sign-in/email-otp`) and ID-token sign-in through
-  `POST /api/auth/sign-in/social`. Browsers send an `Origin`, so their
-  responses omit the header and page scripts never see a usable token.
+- **Receiving the token:** a response that sets the session cookie also
+  returns its signed value in the `set-auth-token` header when the request
+  has no `Origin`, no cookies, and no `Sec-Fetch-Site` header. That covers
+  the email code (`POST /api/auth/sign-in/email-otp`), ID-token sign-in
+  through `POST /api/auth/sign-in/social`, and a session read that extends a
+  session more than a day old. A browser's request carries at least one of
+  the three, even a page script's same-origin GET, which has no `Origin`,
+  so browser responses omit the header and page scripts never see a usable
+  token ([issue #587](https://github.com/jubishop/screenr/issues/587)).
 - **Sending it:** the app keeps the token in the Keychain and sends
   `Authorization: Bearer <token>` on every request, including photo fetches.
   It sends no cookies, because Better Auth checks the `Origin` of any POST

@@ -434,6 +434,35 @@ test("only a sign-in without an Origin returns its session token in set-auth-tok
   assert.match(native.headers.get("set-auth-token") ?? "", /^[\w-]+\./);
 });
 
+// A browser sends no Origin with a same-origin GET, so a page script's
+// session read, which extends a session more than a day old and sets its
+// cookie again, gets no token: it sends the cookie, and Fetch Metadata such
+// as Sec-Fetch-Site with every request. The app sends neither.
+test("a browser request that refreshes the session gets no session token", async () => {
+  const alice = await person("alice");
+  const cookie = await cookieFor(alice);
+  const bearer = { Authorization: `Bearer ${await bearerFor(alice)}` };
+  for (const [headers, returned] of [
+    [{ Cookie: cookie }, false],
+    [{ ...bearer, "Sec-Fetch-Site": "same-origin" }, false],
+    [bearer, true],
+  ] as const) {
+    await db.query(
+      `UPDATE session SET "expiresAt"=now()+interval '28 days' WHERE "userId"=$1`,
+      [alice],
+    );
+    const response = await auth().handler(
+      new Request(`${origin}/api/auth/get-session`, {
+        headers: { ...headers, ...clientAddress },
+      }),
+    );
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).user.id, alice);
+    assert.ok(response.headers.getSetCookie().length > 0, "refreshed");
+    assert.equal(Boolean(response.headers.get("set-auth-token")), returned);
+  }
+});
+
 test("bearer sessions are the web's session rows, with the same 30-day lifetime", async () => {
   const alice = await person("alice");
   const row = await sessionRow(await bearerFor(alice));
