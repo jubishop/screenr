@@ -520,10 +520,23 @@ launch, and forgets one the server reports unavailable
 
 Setup in the app starts from `GET /api/screenr/setup-details`, which works
 before the profile exists and answers what the web's setup page reads:
-`{"userId", "name", "photo", "google"}`. `name` is the name the sign-in gave
-the account, such as Google's or Apple's, or empty; `photo` is the photo
-version, such as a Google signup's copy, or `null`; and `google` says
-whether a Google account can supply a photo.
+`{"userId", "name", "photo", "google", "inviter"}`. `name` is the name the
+sign-in gave the account, such as Google's or Apple's, or empty; `photo` is
+the photo version, such as a Google signup's copy, or `null`; and `google`
+says whether a Google account can supply a photo. `inviter` is
+`{"username", "displayName"}` for the creator of the invitation that setup
+would use, read from the request as setup reads it, or `null` when that
+invitation is unavailable or has no creator. The app sends its pending
+invitation's header with the read, and reads again when another link
+replaces it.
+
+Both setup screens name that inviter, so a swapped invitation shows
+([issue #587](https://github.com/jubishop/screenr/issues/587)): `/join`
+replaces the web's invitation cookie even for a link another site opened,
+so a site could send someone who is still joining to another member's link
+and make setup befriend that member instead. `/join` keeps replacing the
+cookie, because real links mostly arrive from other sites, such as a webmail
+page, and someone may switch to a second friend's link.
 
 ### Invitation pickup
 

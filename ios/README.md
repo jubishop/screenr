@@ -1352,7 +1352,9 @@ in Screenr or `screenr-dev://join/<token>` in Screenr Dev
    or older, as on the web, before setup.
 4. **Setup:** a signed-in person without a profile gets `SetupView`, whose
    `SetupModel` starts from `setup-details`: the name the sign-in gave the
-   account, and its photo. Joining sends the name, username, and token to
+   account, its photo, and the inviter, whom the screen names as the web's
+   does. The read sends the token, and runs again when another link
+   replaces it. Joining sends the name, username, and token to
    `setup`, and shows the server's words for any problem. A 403 checks the
    invitation again, so one that is gone is forgotten. Once setup succeeds,
    `PendingInvitation.finish()` forgets the token and `shell.checkAccount()`

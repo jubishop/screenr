@@ -37,7 +37,45 @@ struct SetupModelTests {
     #expect(model.photo.userId == "user-pat")
     #expect(model.photo.version == "4136d3dfc694c315")
     #expect(model.photo.google)
+    #expect(model.inviter == nil)
     #expect(test.transport.requests.first?.url?.path() == "/api/screenr/setup-details")
+    #expect(test.header("Screenr-Invitation") == nil)
+  }
+
+  @Test func namesTheInviterOfThePendingInvitation() async throws {
+    let test = try TestClient(
+      token: "session",
+      replies: [try Self.fixture("actions/setup-details/with-invitation")]
+    )
+    let model = model(test, invitation: PendingInvitation(token: "invite-1"))
+
+    await model.load()
+
+    #expect(model.inviter?.displayName == "Alice Park")
+    #expect(model.inviter?.username == "alice")
+    #expect(test.header("Screenr-Invitation") == "invite-1")
+  }
+
+  // Once another link replaces the invitation, a read that fails names no
+  // one, rather than an inviter setup would no longer use.
+  @Test func namesNoOneWhenTheReadForANewLinkFails() async throws {
+    let test = try TestClient(
+      token: "session",
+      replies: [
+        try Self.fixture("actions/setup-details/with-invitation"),
+        .failure(URLError(.notConnectedToInternet)),
+      ]
+    )
+    let invitation = PendingInvitation(token: "invite-1")
+    let model = model(test, invitation: invitation)
+    await model.load()
+    invitation.open("invite-2")
+
+    await model.load()
+
+    #expect(model.inviter == nil)
+    #expect(model.name == "Pat Morgan")
+    #expect(test.header("Screenr-Invitation", request: 1) == "invite-2")
   }
 
   @Test func keepsANameTheMemberAlreadyTyped() async throws {

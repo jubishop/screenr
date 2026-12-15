@@ -279,6 +279,7 @@ test("setup starts from the account's name, its photo, and whether Google can su
     name: "Pat Morgan",
     photo: null,
     google: false,
+    inviter: { username: "inviter", displayName: "inviter" },
   });
   // A Google signup copies its picture before setup.
   const jpeg = Buffer.alloc(3000, 5);
@@ -294,8 +295,48 @@ test("setup starts from the account's name, its photo, and whether Google can su
     name: "Pat Morgan",
     photo,
     google: true,
+    inviter: { username: "inviter", displayName: "inviter" },
   });
   await assertRouteError(await setupDetails({}), denied.signedOut);
+});
+
+// Another site can send a person who is still joining to another member's
+// /join link, which replaces the web's invitation cookie, so setup names the
+// member whose invitation it would use.
+test("setup names the member whose invitation it would use", async () => {
+  const friend = await person("friend");
+  const other = await person("other");
+  const original = await createInvitation(friend);
+  const replacement = await createInvitation(other);
+  const revoked = await createInvitation(other);
+  await revokeInvitation(other, revoked.id);
+  const userId = await pending("pat", original.token);
+  const bearer = { Authorization: `Bearer ${await bearerFor(userId)}` };
+  const cookie = await cookieFor(userId);
+  const inviter = async (headers: Fields) => {
+    const response = await setupDetails(headers);
+    assert.equal(response.status, 200);
+    return (await response.json()).inviter;
+  };
+  const named = (username: string) => ({ username, displayName: username });
+  assert.deepEqual(await inviter(bearer), named("friend"));
+  assert.deepEqual(await inviter({ Cookie: cookie }), named("friend"));
+  assert.deepEqual(
+    await inviter({ ...bearer, ...invited(replacement.token) }),
+    named("other"),
+  );
+  assert.deepEqual(
+    await inviter({
+      Cookie: `${cookie}; ${inviteCookie(replacement.token).Cookie}`,
+    }),
+    named("other"),
+  );
+  // An invitation setup would refuse, or one without a creator, names no one.
+  assert.equal(await inviter({ ...bearer, ...invited(revoked.token) }), null);
+  const unnamed = await createInvitation(null);
+  assert.equal(await inviter({ ...bearer, ...invited(unnamed.token) }), null);
+  await revokeInvitation(friend, original.id);
+  assert.equal(await inviter(bearer), null);
 });
 
 // A code request never says whether its invitation counts, so the app asks

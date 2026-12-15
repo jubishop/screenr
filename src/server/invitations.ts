@@ -132,13 +132,37 @@ export async function completeSignup(
 }
 
 // What setup starts from: the name a sign-in gave the account, its photo,
-// such as a Google signup's copy, and whether Google can supply one.
-export async function setupDetails(userId: string) {
-  const { rows } = await db.query<{ name: string }>(
-    'SELECT name FROM "user" WHERE id=$1',
-    [userId],
+// such as a Google signup's copy, whether Google can supply one, and the
+// inviter. `currentToken` is the invitation the request names, as setup
+// itself reads it.
+export async function setupDetails(userId: string, currentToken?: string) {
+  const { rows } = await db.query<{
+    name: string;
+    invitationHash: string | null;
+  }>('SELECT name, "invitationHash" FROM "user" WHERE id=$1', [userId]);
+  return {
+    userId,
+    name: rows[0]?.name ?? "",
+    ...(await photoSetup(userId)),
+    inviter: await inviter(
+      currentToken ? invitationHash(currentToken) : rows[0]?.invitationHash,
+    ),
+  };
+}
+
+// The creator of the invitation setup would use, which completeSignup makes
+// the new member's friend, or null when it can't be used or has no creator.
+// Another site can send a person who is still joining to another member's
+// /join link, which replaces the web's invitation cookie, so setup names
+// this member to make such a swap visible.
+async function inviter(hash?: string | null) {
+  if (!hash) return null;
+  const { rows } = await db.query<{ username: string; displayName: string }>(
+    `SELECT username,display_name AS "displayName" FROM profile
+    WHERE user_id=(SELECT creator_id FROM invitation WHERE ${usable})`,
+    [hash],
   );
-  return { userId, name: rows[0]?.name ?? "", ...(await photoSetup(userId)) };
+  return rows[0] ?? null;
 }
 
 export async function listInvitations(userId: string) {

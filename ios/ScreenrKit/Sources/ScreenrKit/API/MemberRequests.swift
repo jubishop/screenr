@@ -168,8 +168,10 @@ public enum SaveSurface: String, Hashable, Sendable {
 
 extension APIRequest where Response == SetupDetails {
   // What first-time setup starts from. It works before the profile exists.
-  public static var setupDetails: Self {
-    APIRequest(method: .get, endpoint: .action("setup-details"))
+  // `invitation` is the token of the link the member joined through, whose
+  // creator the details name, as setup uses it.
+  public static func setupDetails(invitation: String? = nil) -> Self {
+    APIRequest(method: .get, endpoint: .action("setup-details"), invitation: invitation)
   }
 }
 

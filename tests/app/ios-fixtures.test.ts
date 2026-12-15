@@ -987,7 +987,16 @@ const actions: Record<Exclude<ActionName, "screen">, Record<string, Case>> = {
       "setup-details",
       "pat",
       {},
-      "Setup's starting values for Pat: the name his sign-in gave him, no photo, and no Google sign-in.",
+      "Setup's starting values for Pat: the name his sign-in gave him, no photo, no Google sign-in, and no inviter, since he joined through an invitation without a creator.",
+    ),
+    "with-invitation": withHeaders(
+      read(
+        "setup-details",
+        "pat",
+        {},
+        "Setup's starting values with Alice's invitation, which the app opened: setup names her as the inviter.",
+      ),
+      (world) => ({ "Screenr-Invitation": world.invitations.spare }),
     ),
     google: {
       ...read(

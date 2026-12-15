@@ -124,11 +124,13 @@ test("active invitation cards retain links across reloads and disappear after us
     token: new URL(url).pathname.split("/").at(-1),
     complete: false,
   });
-  await expect
-    .soft(
-      guest.getByText(/member’s invitation automatically makes you friends/),
-    )
-    .toBeVisible();
+  // Setup names the inviter, so a link another site opened in its place
+  // would show.
+  await expect(
+    guest.getByText(
+      /Your invitation is from invitationowner \(@invitationowner\), and joining automatically makes you friends with them\./,
+    ),
+  ).toBeVisible();
   await guest.getByLabel("Display name").fill("invitationguest");
   await guest.getByLabel("Username", { exact: true }).fill("invitationguest");
   await guest
