@@ -733,6 +733,15 @@ class RemoteDeploymentTests(unittest.TestCase):
     def first_restart(self):
         return next(i for i, call in enumerate(self.systemctl_calls) if call.startswith('restart'))
 
+    def test_activation_resets_the_worker_restart_count_before_restarting(self):
+        # systemd 255 keeps the restart count, and with it the worker's
+        # crash-loop wait of up to 5 minutes, across a restart during that
+        # wait; reset-failed clears it, so each deploy starts from 5 seconds.
+        result, events, current = self.execute_remote()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('reset-failed screenr-worker', self.systemctl_calls)
+        self.assertLess(self.systemctl_calls.index('reset-failed screenr-worker'), self.first_restart())
+
     def test_host_configuration_applies_after_backup_and_before_activation(self):
         # The backup runs the active release's script under its own units;
         # activation restarts the services under the release's units.

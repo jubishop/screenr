@@ -21,6 +21,9 @@ previous=$(readlink /opt/screenr/current || true)
 # link inside the release it points to.
 ln -sfT "$release" /opt/screenr/current.new
 mv -Tf /opt/screenr/current.new /opt/screenr/current
+# A restart during the worker's crash-loop wait keeps its restart count, and
+# with it a wait of up to 5 minutes, so each deploy resets the count first.
+systemctl reset-failed screenr-worker || true
 systemctl restart screenr-web screenr-worker || true
 local_get() {
     curl --fail --silent --connect-timeout 1 --max-time 2 "http://127.0.0.1:3060/api/$1"
