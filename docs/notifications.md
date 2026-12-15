@@ -40,10 +40,11 @@ its own Mentions push setting, under the
 **Decision:** A member can send a friend request again after cancelling it
 or after the other person declines it, and each new request notifies like
 the first: a new bell notification, a push to each of the recipient's
-iPhones, and activity email for recipients who turned it on. Screenr adds no
-cooldown and collapses no friend request notifications. Blocking is the
-defense: a member who wants no more requests from someone blocks them, which
-stops new requests from either side.
+iPhones under the Friend requests push setting, and activity email for
+recipients who turned it on. Screenr adds no cooldown and collapses no
+friend request notifications. Blocking is the defense: a member who wants
+no more requests from someone blocks them, which stops new requests from
+either side.
 
 Cancelling or declining deletes the request, and a new request starts with
 a new creation time, which the friendship trigger in
