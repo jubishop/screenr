@@ -4,6 +4,9 @@
 import "next/dist/server/node-environment-baseline";
 import { test, afterEach, mock, type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { connect, type AddressInfo } from "node:net";
 import { format, stripVTControlCharacters } from "node:util";
 import {
   useDatabase,
@@ -25,12 +28,17 @@ import {
 import { fakeGoogle, serve } from "./identity-providers";
 import { error as logNextError } from "next/dist/build/output/log";
 import { createReactServerErrorHandler } from "next/dist/server/app-render/create-error-handler";
+import { NodeNextRequest } from "next/dist/server/base-http/node";
+import {
+  NextRequestAdapter,
+  signalFromNodeResponse,
+} from "next/dist/server/web/spec-extension/adapters/next-request";
 
 // What each failure prints, for request, page, Better Auth, Next
 // onRequestError, and worker failures (docs/deployment.md#failure-logs).
 // sentry-reports.test.ts covers how failures reach Sentry.
 
-const { GET } = await import("../../src/app/api/screenr/[action]/route");
+const { GET, POST } = await import("../../src/app/api/screenr/[action]/route");
 const { initialScreen } = await import("../../src/server/screens");
 const { createAuth } = await import("../../src/server/auth");
 const { createInvitation, invitationHash } =
@@ -139,6 +147,58 @@ test("an unparseable screen path is not found and logs nothing", async () => {
   assert.deepEqual(printed, []);
 });
 
+// Sends a POST over a real connection to a server that hands it to `route`
+// as Next's production server does, whose request signal aborts when the
+// connection closes before the answer. The client sends its headers and the
+// start of its body, then closes the connection while the route waits for
+// the rest, so Node fails the body's read with ECONNRESET, as for a page
+// closed during a write. Returns the route's answer.
+async function closeMidBody(
+  route: (request: Request) => Promise<Response>,
+  url: string,
+  headers: Record<string, string>,
+) {
+  let answer: Promise<Response> | undefined;
+  const server = createServer((request, response) => {
+    answer = route(
+      NextRequestAdapter.fromNodeNextRequest(
+        new NodeNextRequest(request),
+        signalFromNodeResponse(response),
+      ),
+    );
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const socket = connect((server.address() as AddressInfo).port, "127.0.0.1");
+    const lines = Object.entries({
+      Host: new URL(url).host,
+      "Content-Type": "application/json",
+      "Content-Length": "100",
+      ...headers,
+    }).map(([name, value]) => `${name}: ${value}\r\n`);
+    socket.write(`POST ${url} HTTP/1.1\r\n${lines.join("")}\r\n{"enabled":`);
+    await once(server, "request");
+    socket.destroy();
+    return await answer!;
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
+test("a write whose client closes the connection before its body is read logs no failure", async () => {
+  const cookie = await cookieFor(await person("member"));
+  const printed = captureFailures();
+  await closeMidBody(
+    (request) =>
+      POST(request, { params: Promise.resolve({ action: "activity-email" }) }),
+    "http://localhost:3000/api/screenr/activity-email",
+    { Cookie: cookie, Origin: "http://localhost:3000" },
+  );
+  assert.deepEqual(printed, []);
+});
+
 // Better Auth prints its own unstructured lines beside a failure; only JSON
 // lines are failure logs.
 const structured = (printed: string[]) =>
@@ -223,6 +283,17 @@ async function emailSignIn(email: string, cookie?: string) {
     signIn: () => post("sign-in/email-otp", { email, otp: code }),
   };
 }
+
+test("a sign-in whose client closes the connection before Better Auth reads its body logs no failure", async () => {
+  const auth = createAuth({ rateLimit: false });
+  const printed = captureOutput();
+  await closeMidBody(
+    (request) => auth.handler(request),
+    "http://localhost:3000/api/auth/sign-in/email-otp",
+    { Origin: "http://localhost:3000" },
+  );
+  assert.deepEqual(printed, []);
+});
 
 test("a database failure inside Better Auth during an email code sign-in logs its endpoint pattern, error class, code, and stack without the address or code", async () => {
   await person("member");
