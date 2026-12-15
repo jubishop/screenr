@@ -319,6 +319,18 @@ acceptances, comments on the member's entries, and replies to their comments.
 - The same pushes controlled only by iOS Settings.
 - A 10-minute batched summary like the activity email.
 
+**Updated — 2026-11-09:** The
+[friend activity notifications decision](notifications.md#friend-activity-notifications--2026-11-09)
+adds a fifth kind with its own Friend activity setting. Its pushes wait about
+two minutes, so a card's close-together actions arrive as one alert; the
+other kinds are still pushed as they are created
+([issue #648](https://github.com/jubishop/screenr/issues/648)).
+
+**Updated — 2026-11-12:** The
+[mentions decision](product-brief.md#mentions--2026-11-12) adds a sixth kind
+with its own Mentions setting, pushed as it is created
+([issue #666](https://github.com/jubishop/screenr/issues/666)).
+
 ### The extension fetches push content — 2026-10-13
 
 **Decision:** A push's APNs payload carries only the notification ID, a

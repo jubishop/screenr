@@ -425,9 +425,13 @@ Each file holds one case, named for the state it shows, such as `default`,
 - `actions/<action>/<case>.json`: every other action in
   `src/server/actions.ts`, under its API name.
 - `errors/<case>.json`: errors that any action can return, such as a missing
-  session. Every error body is `{"error": "<message>"}`. The 426 for an
+  session. Every error body has its message as `error`, as in
+  `{"error": "<message>"}`. The 426 for an
   [outdated app build](data-and-access.md#client-headers) in
-  `update-required.json` also has `minimumBuild`.
+  `update-required.json` also has `minimumBuild`, and an error with a code
+  also has `code`, such as `TERMS_NOT_AGREED` for the
+  [terms refusal](data-and-access.md#terms-agreement) in
+  `terms-required.json`.
 - `auth/<route>/<case>.json`: Better Auth's routes that the app uses, as
   they succeed, such as a sign-in with its `set-auth-token` header and the
   signed-in `user.id`, and the errors the app shows as the server words them,

@@ -573,8 +573,9 @@ reads and writes.
   object with the `friendRequest`, `friendAccepted`, `comment`, `reply`,
   `friendActivity`, and `mention` booleans.
 
-Both actions are member writes, so they need a completed profile and accept
-the bearer token or the cookie. Invalid values return 400 with the usual error
+Both actions are member writes, so they need an agreement to the current
+[terms](#terms-agreement) and a completed profile, and accept the bearer
+token or the cookie. Invalid values return 400 with the usual error
 body.
 
 - **Register:** `push-device` with `{"action": "register", "token": "<hex>",

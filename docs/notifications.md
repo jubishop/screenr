@@ -470,7 +470,8 @@ account screen payload includes them, and the `push-settings` action saves
 them; see
 [push devices and settings](data-and-access.md#push-devices-and-settings).
 Signing out deletes that session's devices. The worker sends each new
-notification to the member's devices as it is created. The iPhone app asks
+notification to the member's devices as it is created, or about two minutes
+later for [friend activity](#friend-activity). The iPhone app asks
 for permission after a new member joins or when a member first opens the
 bell, registers its device on each launch, removes it while notifications are
 off in iOS Settings, and opens a tapped notification's item and marks it
