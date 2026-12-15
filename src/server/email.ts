@@ -310,9 +310,9 @@ async function recordFailure(
 }
 
 // The periodic cleanup's steps, by the name a failure logs (see runCleanup):
-// it deletes expired jobs and sessions, old usage telemetry and read
-// notifications, and unused catalog data, and checks Google's web client, at
-// most once an hour.
+// it deletes expired jobs and sessions, old usage telemetry, old read or
+// hidden notifications, and unused catalog data, and checks Google's web
+// client, at most once an hour.
 const cleanup = {
   "email jobs": () =>
     db.query("DELETE FROM email_job WHERE expires_at < now()"),
