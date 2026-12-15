@@ -32,6 +32,12 @@ public struct EntryID: Codable, Hashable, Sendable {
   public let id: String
 }
 
+// `activity`: the Recommend or Want to watch entry, or nil after withdrawing
+// an action that was never set.
+public struct SavedTitleActivity: Codable, Hashable, Sendable {
+  public let id: String?
+}
+
 // `watch-status`: the progress entry, or nil after clearing the status.
 public struct SavedWatchStatus: Codable, Hashable, Sendable {
   public let id: String?

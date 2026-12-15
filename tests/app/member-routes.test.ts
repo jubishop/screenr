@@ -167,6 +167,11 @@ test("member routes reject unknown paths and extra segments", () => {
     "/%E0%A4%A",
     // Not a URL at all: a protocol-relative path with an invalid host.
     "//[",
+    // U+0000, which no stored name or ID holds, in a segment or a value.
+    "/people/al%00ice",
+    "/titles/movie/1%00",
+    "/watch-together?with=al%00ice",
+    "/?item=%00",
   ])
     assert.equal(parseMemberRoute(path).kind, "not-found", path);
 });

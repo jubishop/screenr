@@ -5,7 +5,7 @@ import {
   asksForTerms,
   requestClient,
 } from "../../../../server/api-route";
-import { AppError } from "../../../../server/db";
+import { AppError, holdsNul } from "../../../../server/db";
 import { logFailure } from "../../../../server/log";
 import { member } from "../../../../server/profiles";
 import { RequestLimited, requestWait } from "../../../../server/request-limits";
@@ -56,16 +56,27 @@ async function read(request: Request, limit: number) {
   }
   return Buffer.concat(chunks);
 }
+// A body or query that carries U+0000 is refused (holdsNul).
 async function body(request: Request) {
   const bytes = await read(request, 16_000);
   try {
     const parsed = JSON.parse(bytes.toString());
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
-      throw new Error("Expected an object");
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      Array.isArray(parsed) ||
+      holdsNul(parsed)
+    )
+      throw new Error("Expected an object without U+0000");
     return parsed as Record<string, unknown>;
   } catch {
     throw new AppError("Invalid request.");
   }
+}
+function readQuery(request: Request) {
+  const params = new URL(request.url).searchParams;
+  if (holdsNul([...params])) throw new AppError("Invalid request.");
+  return params;
 }
 async function handle(
   request: Request,
@@ -96,12 +107,11 @@ async function handle(
     };
     const client = requestClient(request.headers);
     const terms = asksForTerms(request.headers);
+    const query = readQuery(request);
     if (action && !action.profile) {
       if (action.terms && terms) await requireAgreement(context.userId);
-      if (action.method === "GET") {
-        const query = new URL(request.url).searchParams;
+      if (action.method === "GET")
         return json((await action.respond(query, context)) ?? { ok: true });
-      }
       if (action.usage) await recordActiveDay(context.userId, client);
       const input = action.upload
         ? { upload: await read(request, action.upload) }
@@ -110,7 +120,6 @@ async function handle(
     }
     // A read that changes only with the database reads the change mark
     // before anything it sends, the reader's own profile included.
-    const query = new URL(request.url).searchParams;
     const key =
       action?.method === "GET" && action.profile
         ? action.remembers?.(query, context.userId)

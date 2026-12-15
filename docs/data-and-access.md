@@ -60,21 +60,27 @@ Its result becomes the JSON response; an action without one responds
 3. The request needs a session (401).
 4. Each POST, `search`, `resolve-title`, `seasons`, and `episodes` request
    draws on the person's [request limits](#request-limits) (429).
-5. Every action except the [terms agreement](#terms-agreement) itself,
+5. No query key or value may hold U+0000, which PostgreSQL text can't (400).
+6. Every action except the [terms agreement](#terms-agreement) itself,
    setup details, and account deletion needs an agreement to the current
    terms (403 with code `TERMS_NOT_AGREED`), except from an iPhone build
    older than the agreement screen when `SCREENR_IOS_MINIMUM_BUILD` allows
    it.
-6. Every action except profile setup and its
+7. Every action except profile setup and its
    [details](#invitation-tokens), photo changes, the terms agreement, and
    [account deletion](#account-deletion) needs a completed profile (403).
-7. An unknown action, or a known one with another method, returns 404.
-8. Usage telemetry records the day, with the client that sent the request,
+8. An unknown action, or a known one with another method, returns 404.
+9. Usage telemetry records the day, with the client that sent the request,
    for member POST actions, photo changes by members, title searches, and
    `screen` reads flagged as the app's visits
    ([active days](usage-telemetry.md#active-days)).
-9. A POST body must be a JSON object of at most 16,000 bytes (400 or 413).
-   A photo upload's body is the image itself, at most 200 KB.
+10. A POST body must be a JSON object of at most 16,000 bytes, with no
+    U+0000 in any key or string (400 or 413). A photo upload's body is the
+    image itself, at most 200 KB.
+
+Better Auth's endpoints refuse a body or query that holds U+0000 the same
+way (400), a member path whose segment or query value decodes to it names no
+page (404), and a photo URL whose member ID holds it finds no photo (404).
 
 Add an action as one entry, using `read` for a member GET, `write` for a
 member POST, `signup` for a POST that runs before profile setup,
