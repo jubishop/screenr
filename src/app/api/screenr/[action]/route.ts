@@ -1,10 +1,6 @@
 import { bearerRequest, requestSession } from "../../../../server/auth";
 import { findAction } from "../../../../server/actions";
-import {
-  apiRoute,
-  asksForTerms,
-  requestClient,
-} from "../../../../server/api-route";
+import { apiRoute, requestClient } from "../../../../server/api-route";
 import { AppError, holdsNul } from "../../../../server/db";
 import { clientClosed, logFailure } from "../../../../server/log";
 import { member } from "../../../../server/profiles";
@@ -106,10 +102,9 @@ async function handle(
       headers: request.headers,
     };
     const client = requestClient(request.headers);
-    const terms = asksForTerms(request.headers);
     const query = readQuery(request);
     if (action && !action.profile) {
-      if (action.terms && terms) await requireAgreement(context.userId);
+      if (action.terms) await requireAgreement(context.userId);
       if (action.method === "GET")
         return json((await action.respond(query, context)) ?? { ok: true });
       if (action.usage) await recordActiveDay(context.userId, client);
@@ -125,7 +120,7 @@ async function handle(
         ? action.remembers?.(query, context.userId)
         : undefined;
     const remembered = key && { key, mark: await changeMark() };
-    const user = await member(context.userId, terms);
+    const user = await member(context.userId);
     if (!action) throw new AppError("Action not found.", 404);
     // A visit records the day before the read, so an unchanged screen's 304
     // records it too.

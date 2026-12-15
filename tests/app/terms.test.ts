@@ -15,7 +15,6 @@ import { termsVersion } from "../../src/shared";
 
 const { createInvitation, completeSignup } =
   await import("../../src/server/invitations");
-const { termsBuild } = await import("../../src/server/api-route");
 const { GET, POST } = await import("../../src/app/api/screenr/[action]/route");
 
 useDatabase();
@@ -165,33 +164,41 @@ test("agreeing records the current version and when, keeps the first time, and r
   assert.equal((await screen(app)).status, 200);
 });
 
-test("an iPhone build older than the agreement screen isn't asked, and can finish setup without agreeing", async () => {
+test("every iPhone build is asked to agree, even one below build 7 when no minimum build refuses it", async (t) => {
+  const minimum = process.env.SCREENR_IOS_MINIMUM_BUILD;
+  delete process.env.SCREENR_IOS_MINIMUM_BUILD;
+  t.after(() => {
+    if (minimum !== undefined) process.env.SCREENR_IOS_MINIMUM_BUILD = minimum;
+  });
+  // Screenr Dev reports build 1, build 6 is the last before the agreement
+  // screen, and build 7 the first with it.
+  const builds = [1, 6, 7];
   const member = await existingMember();
   const token = { Authorization: `Bearer ${await bearerFor(member)}` };
-  const old = { ...token, ...build(termsBuild - 1) };
-  assert.equal((await screen(old)).status, 200);
-  assert.equal(
-    (
+  for (const number of builds) {
+    const headers = { ...token, ...build(number) };
+    await assertRouteError(await screen(headers), denied.terms);
+    await assertRouteError(
       await write(
         "discussion-post",
-        old,
+        headers,
         JSON.stringify({ body: "Hi", spoiler: false }),
-      )
-    ).status,
-    200,
-  );
-  await assertRouteError(
-    await screen({ ...token, ...build(termsBuild) }),
-    denied.terms,
-  );
+      ),
+      denied.terms,
+    );
+  }
   assert.equal(await agreement(member), undefined);
 
   const joining = await newcomer();
   const app = { Authorization: `Bearer ${await bearerFor(joining)}` };
-  await assertRouteError(
-    await setup({ ...app, ...build(termsBuild) }),
-    denied.terms,
+  for (const number of builds)
+    await assertRouteError(
+      await setup({ ...app, ...build(number) }),
+      denied.terms,
+    );
+  assert.equal(
+    (await db.query("SELECT 1 FROM profile WHERE user_id=$1", [joining]))
+      .rowCount,
+    0,
   );
-  assert.equal((await setup({ ...app, ...build(termsBuild - 1) })).status, 200);
-  assert.equal(await agreement(joining), undefined);
 });
