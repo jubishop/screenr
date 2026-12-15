@@ -372,10 +372,12 @@ notifications in the write's transaction.
   setting.
 - **One notification:** a reply's comment or reply notification covers the
   people it already notifies, the entry's owner and the person it answers,
-  so a mention sends them nothing more. An entry notifies each friend at
-  most once: a review edit notifies only the friends it newly mentions, and
-  mentioning someone again brings back their earlier notification without a
-  new push. A friend who follows the writer's
+  so a mention sends them nothing more. An entry notifies each friend once:
+  a review edit notifies only the friends it newly mentions, and mentioning
+  someone again brings back their earlier notification without a new push,
+  or notifies them anew once the
+  [retention](#notification-retention--2026-11-01) cleanup has deleted it.
+  A friend who follows the writer's
   [activity](#friend-activity) and is mentioned in their new entry gets only
   the mention notification.
 - **Visibility:** `visible_notification` shows one under its reply's or
