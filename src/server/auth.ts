@@ -17,7 +17,7 @@ import { db, holdsNul, transaction } from "./db";
 import { activeInvitation, invitationHash } from "./invitations";
 import { queueCode } from "./email";
 import { googleClientRejections } from "./google-client";
-import { logFailure } from "./log";
+import { clientClosed, logFailure } from "./log";
 import { copyGooglePhoto } from "./photos";
 import { isSuspended } from "./suspensions";
 
@@ -701,13 +701,14 @@ export function createAuth(
     },
   });
   // Each request records the endpoint it reaches for logEndpointFailure, which
-  // logs any error Better Auth throws before the handler answers 500.
+  // logs any error Better Auth throws before the handler answers 500, unless
+  // the client closed the connection before Better Auth read the body.
   const handler = (request: Request) =>
     endpointReached.run({}, async () => {
       try {
         return await betterAuthInstance.handler(request);
       } catch (error) {
-        logEndpointFailure(error);
+        if (!clientClosed(request, error)) logEndpointFailure(error);
         return new Response(null, {
           status: 500,
           statusText: "Internal Server Error",

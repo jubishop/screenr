@@ -351,6 +351,12 @@ test imports a server module without the retry.
   nothing, so such a scenario waits for the read to finish, as `refreshAfter`
   in `reports.spec.ts` does
   ([#823](https://github.com/jubishop/screenr/issues/823)).
+- A scenario that holds a write in a route waits for the write's response
+  before checking its result, as `pressWhilePending` in
+  `pending-actions.spec.ts` does. A control that saves optimistically, such
+  as the activity email checkbox, shows its new state at once, so checks of
+  that state alone would pass, and the scenario could end, before the server
+  answers ([#859](https://github.com/jubishop/screenr/issues/859)).
 - Playwright waits for a pending page load before it inspects the page, so
   a scenario can't check the page an action leaves while the next one
   loads. [Page load helpers](../tests/browser/page-loads.ts) cancel that
@@ -843,7 +849,9 @@ previous release's writes.
 Auth callback and endpoint, worker, and Resend failures, and of failures
 Better Auth catches itself: a Google ID token signup whose account insert
 fails, a failed session read, and a failed OAuth state read, beside an unknown
-OAuth state that logs nothing.
+OAuth state that logs nothing. A write or sign-in whose client closes its
+connection before the body is read logs nothing either; those tests send it
+over a real connection, through Next's own request adapter.
 `tests/app/sentry-reports.test.ts` checks the
 [failure reports in Sentry](deployment.md#failure-reports-in-sentry). A
 request failure's envelope carries the logged fields, frames, and request ID
