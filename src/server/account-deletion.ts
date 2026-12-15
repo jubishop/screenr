@@ -7,6 +7,7 @@ import {
 import { AppError, db, transaction } from "./db";
 import { codeRecipientHash, codeTypes } from "./email";
 import { logFailure } from "./log";
+import { entryKinds } from "./feed";
 import { eraseMentions } from "./mentions";
 import { trackErasureBadges } from "./push";
 import { eraseReportMentions } from "./reports";
@@ -146,12 +147,9 @@ export async function eraseAccounts(client: PoolClient, ids: string[]) {
     "DELETE FROM comment WHERE root_id IN (SELECT id FROM comment WHERE author_id=ANY($1))",
     "DELETE FROM comment WHERE author_id=ANY($1)",
     "UPDATE comment SET addressed_id=NULL WHERE addressed_id=ANY($1)",
-    "DELETE FROM feed_item WHERE owner_id=ANY($1)",
-    "DELETE FROM review WHERE owner_id=ANY($1)",
-    "DELETE FROM watch_progress WHERE owner_id=ANY($1)",
-    "DELETE FROM title_comment WHERE owner_id=ANY($1)",
-    "DELETE FROM discussion_post WHERE owner_id=ANY($1)",
-    "DELETE FROM top_ten_entry WHERE owner_id=ANY($1)",
+    ...entryKinds.map(
+      ({ table }) => `DELETE FROM ${table} WHERE owner_id=ANY($1)`,
+    ),
     "DELETE FROM top_ten WHERE owner_id=ANY($1)",
     "DELETE FROM conversation WHERE owner_id=ANY($1)",
     "DELETE FROM friendship WHERE low_id=ANY($1) OR high_id=ANY($1)",
