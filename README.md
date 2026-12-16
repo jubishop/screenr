@@ -3,7 +3,8 @@
 A social app for TV and movies, centered on people you know.
 
 Screenr is a mobile-friendly web app for phone and computer browsers, live at
-<https://screenr.club> for invited members. The
+<https://screenr.club> for invited members, who can also get its native
+[iPhone app](ios/README.md) through TestFlight. The
 [product brief](docs/product-brief.md) defines the agreed product. Features
 ship continuously as their issues are completed; there is
 [no release gate](docs/product-brief.md#no-release-gate--2026-10-12). Start
@@ -34,10 +35,12 @@ test flow, and [Testing Screenr](docs/testing.md) for the automated suites.
   recommend tab lists titles that direct friends recommend, most recommended
   first, with who recommends each, a Movies/TV filter, and Want to watch. It
   hides titles the member marked Finished until they turn on Show finished.
-  Title pages show details, which friends recommend or want to watch the
-  title, a trailer, US viewing options under Subs and Free, and the title's
-  feed in compact entries. Saved streaming services mark matching titles and
-  enable a My services filter.
+  Title pages show details, the US content rating, a Rotten Tomatoes link
+  when Wikidata records one, which friends recommend or want to watch the
+  title, a trailer, US viewing options under Subs and Free, and the
+  title's feed in compact entries. Saved streaming services mark matching
+  titles and enable a My services filter; any free option counts too unless
+  the member turns off Count free services.
 - **Profile top 10:** Members rank up to 10 titles they recommend on their
   profile, which every signed-in member who isn't blocked can see. Title pages
   add titles, and the profile's edit mode reorders and removes them. Top 10
@@ -45,9 +48,12 @@ test flow, and [Testing Screenr](docs/testing.md) for the automated suites.
   appear beside their names.
 - **Watch statuses:** A status menu on a title page or a full feed entry sets
   one current status: Want to watch, Watching, Caught up (TV only), Finished,
-  or Stopped watching, with an optional last-finished date. Watching through
-  Stopped watching share one feed entry per person and title that updates as
-  the status changes. Recommend can go with any status except Want to watch.
+  Stopped watching, or Not interested. Watching through Stopped watching take
+  an optional last-finished date and share one feed entry per person and
+  title that updates as the status changes. Not interested is private: only
+  the member sees it, and it keeps the title out of their suggestions and
+  Friends recommend. Recommend can go with any status except Want to watch
+  and Not interested.
 - **Reviews:** Rate or review on a title page or a full feed entry saves one
   review per title: a rating from 1 to 5 stars, written text, or both, with an
   optional spoiler flag. The review is a feed entry with replies and
@@ -60,6 +66,9 @@ test flow, and [Testing Screenr](docs/testing.md) for the automated suites.
   profile. The friends, profile, and title feeds show the same entries.
   Members reply inline with one level of nested replies, flag spoilers, react
   with emoji, and delete their comments; hosts can remove others' comments.
+  Comments, replies, posts, and reviews can mention friends with `@`, which
+  notifies them, and, with `#`, titles the writer has interacted with, which
+  adds a mentioned-in card to the title's page.
 - **Watch together:** A friend's profile links to a page that compares both
   people's Want to watch choices, listing titles on either person's services
   first.
@@ -68,9 +77,10 @@ test flow, and [Testing Screenr](docs/testing.md) for the automated suites.
   Watching and Caught up, and Recommend titles, newest first, marking the
   viewer's services, with a My services filter.
 - **Notifications and account:** An in-app panel covers friend requests,
-  acceptances, comments, and replies, with optional activity email. Account
-  settings edit the display name, username, and profile photo, connect
-  Google, and save streaming services.
+  acceptances, comments, replies, mentions, and new feed entries from friends
+  whose profile bell the member turned on, with optional activity email.
+  Account settings edit the display name, username, and profile photo,
+  connect Google, and save streaming services.
 - **Appearance:** Every page, including sign-in, setup, credits, and the
   offline page, follows the device's light or dark appearance setting.
 - **Home screen:** Members can add Screenr to a phone's home screen and open
@@ -90,28 +100,36 @@ features are tracked as
 
 ## Stack and code map
 
-Screenr is one TypeScript application: Next.js and React for pages and request
-handling, PostgreSQL through `pg` with owned SQL migrations, and Better Auth
-for Google and email-code sign-in with database sessions. A worker process
-sends email through Resend from a PostgreSQL job queue. TMDB supplies catalog
+Screenr's web app and server are one TypeScript application: Next.js and
+React for pages and request handling, PostgreSQL through `pg` with owned SQL
+migrations, and Better Auth for Google and email-code sign-in with database
+sessions. A worker process sends email through Resend, iPhone push
+notifications through APNs, and the owner's report alerts through Pushover,
+from PostgreSQL job queues. TMDB supplies catalog
 data, trailers, season and episode lists, and JustWatch-backed US
-availability. Production runs as
-systemd services behind Caddy on a shared Hetzner VPS, with encrypted backups
-in Cloudflare R2. See the [application stack](docs/application-stack.md) and
+availability; Wikidata supplies Rotten Tomatoes page IDs. Production runs
+as systemd services behind Caddy on a shared Hetzner VPS, with encrypted backups
+in Cloudflare R2. The iPhone app is Swift and SwiftUI for iOS 27. See the
+[application stack](docs/application-stack.md) and
 [deployment guide](docs/deployment.md).
 
 | Path | Contents |
 | --- | --- |
-| `src/app/` | Next.js routes: sign-in, profile setup, invitation links, credits, member screens, API handlers, app icons, the web manifest, and stylesheets |
+| `src/app/` | Next.js routes: sign-in, profile setup, invitation links, credits, the privacy, terms, and support pages, member screens, API handlers, app icons, the web manifest, the iPhone app's universal-link association, and stylesheets |
 | `src/components/` | React views and controls for feeds, titles, people, invitations, notifications, and account settings |
 | `src/server/` | Server-only domain code: authentication, access rules, social reads and writes, profile photos, invitations, catalog and availability, suggestions, notifications, email, reports and the owner's alerts, and usage telemetry |
-| `src/shared.ts`, `src/viewing.ts`, `src/member-routes.ts` | Types, helpers, and the member route parser shared by browser and server code |
+| `src/shared.ts`, `src/member-routes.ts`, `src/mention-drafts.ts` | Types, helpers, the member route parser, and composer mention matching shared by browser and server code |
+| `src/feed-layout.ts` | The browser's New activity layout for interactive feeds |
+| `src/proxy.ts`, `src/instrumentation.ts` | Next.js hooks: each request's content security policy, and logging for failures that escape a request |
 | `public/` | Static files: the TMDB logo, manifest icons, and the offline-page service worker |
+| `ios/` | The native iPhone app; see its [guide](ios/README.md) |
+| `app-store/` | The App Store listing's text and screenshots |
 | `db/` | Numbered SQL migrations |
-| `scripts/` | Migration, bootstrap invitation, email, push, and report alert worker, usage report, release packaging, icon generation, and browser-test harness commands |
+| `scripts/` | Migration, bootstrap invitation, email, push, and report alert worker, usage report, release packaging, TestFlight and App Store listing, icon generation, and browser-test harness commands |
 | `tests/` | Application and PostgreSQL tests in `app/`, Playwright suites in `browser/`, and Python tests for operations and check scripts |
 | `ops/` | VPS provisioning, release activation, systemd units, Caddy and PostgreSQL configuration, backups, restore checks, failure alerts, and CI's Caddy image pin in `ci-caddy/` |
-| `bin/` | Repository setup, checks, knowledge search, deployment helpers, and Git hooks |
+| `bin/` | Repository setup, checks, knowledge search, deployment and iPhone release helpers, Sentry triage, and Git hooks |
+| `.github/` | GitHub Actions workflows and their shared actions, and Dependabot settings |
 | `docs/`, `memory/` | Design documents, decisions, and durable guidance |
 
 Member screens share one catch-all route in `src/app/(member)/`. It loads

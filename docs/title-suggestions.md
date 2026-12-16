@@ -372,9 +372,11 @@ while preserving search text and submitted results. Search requests have a
 timeout and an abort controller. Clearing, submitting a newer query, or
 leaving the page cancels the old request; only the current request can
 publish results or errors. The existing Poster component accepts responsive
-image sizes for the grid. The optional **My services** filter includes titles
-on a saved service or with a free option. It starts off and preserves the
-existing social order.
+image sizes for the grid. The optional **My services** filter includes the
+titles that the viewer's saved services and
+[Count free services](title-availability.md#viewing-access) setting make
+available, as the server's filter below describes. It starts off and
+preserves the existing social order.
 
 Find a title lists the 50 highest-ranked titles of each list
 ([superseded decision](#show-all-eligible-titles--2026-09-07),
@@ -395,8 +397,9 @@ hidden, and its Siri shortcuts read with finished titles hidden
 filters lists every title, finished ones included, as iPhone builds from
 before #448 expect; they filter the capped lists themselves. On the server, My
 services leaves out titles whose stored viewing options, current or stale,
-list neither a subscription from one of the viewer's services nor a free
-option, unless they are upcoming shows coming to one of those services, the
+list no subscription or free option from one of the viewer's services, nor,
+while the viewer's Count free services setting is on, any free option,
+unless they are upcoming shows coming to one of those services, the
 [viewing access](title-availability.md#viewing-access) rule; titles with
 unknown options stay in, and clients leave them out with their notice. Every
 listed title and search result carries its `access`, `matchingServiceIds`,
