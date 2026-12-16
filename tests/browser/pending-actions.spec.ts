@@ -1,12 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./monitored-test";
-import { prepareFriendship } from "./member-fixture";
+import { prepareFriendship, userId } from "./member-fixture";
 import { apiWrite } from "./busy-writes";
-
-async function userId(page: Page) {
-  const response = await page.request.get("/api/auth/get-session");
-  return (await response.json()).user.id as string;
-}
 
 function deferred() {
   let resolve!: () => void;
