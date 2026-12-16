@@ -360,11 +360,11 @@ seconds after the last check's UI tests started:
 | New | 3 at once | 130 s | 909 | 162 s |
 | Template clone | 3 at once | 114 s | 721 | 124 s |
 
-The last column is the seconds from the Simulator's creation until the UI
-tests started. Most of a clone's start is the Lock Screen poster
-extensions, which render again at each boot, beside the cold Debug build.
-The third row, a `--simulator` check on a Simulator that had booted and
-settled, is the least a start can cost; but a Simulator kept booted between
+The last column is the seconds from the Simulator's creation, or for the
+third row its boot step, until the UI tests started. The Lock Screen poster
+extensions, which render again at each boot, took about 30% of a clone's
+Simulator CPU. The third row, a `--simulator` check on a Simulator that had
+booted and settled, is the least a start can cost; but a Simulator kept booted between
 checks would carry one check's apps, Keychain, and permissions into the next,
 and xcodebuild shuts it down to make the clones for parallel tests. Nothing
 turns the posters off for a clone: `simctl boot
@@ -375,8 +375,8 @@ a launch angel in the user's domain, and the host keeps a Simulator's
 which a clone doesn't copy. Making the template added about 110 seconds to
 the first check after an Xcode or runtime change.
 
-Three starts at once still saturate the CPU for about two minutes, so the
-count stays at one. Measured as the count above, two browser runs beside three
+Three starts at once still saturate the CPU for about two minutes, so
+`SLOTS` stays at one. Measured as the count above, two browser runs beside three
 template-clone checks took 28.9 and 8.4 seconds for the reactions journey,
 4.7 and 1.4 times its idle time, both started about 105 seconds into the
 checks' 129 saturated seconds. Each run's tests took 383 and 378 seconds, and
