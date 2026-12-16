@@ -1248,7 +1248,8 @@ compares. It also holds the scripts that the units run as root, as
 `screenr-db`, or with `/etc/screenr/backup.env`: `ops/backup.sh`,
 `ops/restore-check.sh`, `ops/failure-alert.py`, `ops/check-backup-age.py`,
 `ops/check-backup-size.py`, `ops/update-postgresql.py`, `ops/check-memory.py`,
-and `ops/check-crashes.py`. Those units run them from
+and `ops/check-crashes.py`, with `ops/_state.py`, through which the backup
+size, memory, and crash checks save their state. Those units run them from
 `/usr/local/lib/screenr-deploy`, and the release archive leaves out `ops/`.
 [`bin/_deploy_kit.py`](../bin/_deploy_kit.py) lists the kit. The receiver
 goes to `/usr/local/sbin`, and the rest to `/usr/local/lib/screenr-deploy`,

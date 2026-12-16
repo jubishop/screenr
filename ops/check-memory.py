@@ -12,13 +12,13 @@ the owner. Each run above a limit is reported once.
 """
 import argparse
 import datetime
+import importlib.util
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
-import tempfile
 import time
 
 LIMIT = 75
@@ -53,6 +53,18 @@ KERNEL_OOM = re.compile(r'oom-kill:.*[:,]task_memcg=(?P<memcg>[^,]+),task=(?P<ta
 # -k and -b need the boot ID, which the sandbox's ProcSubset=pid hides, so the
 # kernel's lines are read with a _TRANSPORT=kernel match instead.
 JOURNALCTL = ('journalctl', '--quiet', '--no-pager', '--output=json')
+
+
+def kit_module(name):
+    """Load the module in the named file beside this one, from the same deploy kit."""
+    spec = importlib.util.spec_from_file_location(
+        Path(name).stem.replace('-', '_'), Path(__file__).resolve().with_name(name))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+saved_state = kit_module('_state.py')
 
 
 def journal(*arguments):
@@ -120,32 +132,18 @@ def service(unit):
 
 def load(path):
     """Return the saved end of the previous check, in microseconds, and the runs it reported."""
-    try:
-        state = json.loads(path.read_text())
+    def parse(state):
         until = microseconds(datetime.datetime.fromisoformat(state['checked_until']).timestamp())
         reported = state['reported']
         if not isinstance(reported, list) or not all(isinstance(run, str) for run in reported):
             raise TypeError
         return until, set(reported)
-    except FileNotFoundError:
-        return None, set()
-    except (KeyError, TypeError, ValueError):
-        raise ValueError(f'Invalid saved state in {path}') from None
+    return saved_state.load(path, parse, (None, set()))
 
 
 def save(path, until, reported):
     moment = datetime.datetime.fromtimestamp(until / 1_000_000, datetime.timezone.utc)
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    descriptor, temporary = tempfile.mkstemp(prefix='.state-', dir=path.parent)
-    try:
-        with os.fdopen(descriptor, 'w') as output:
-            json.dump({'checked_until': moment.isoformat(), 'reported': sorted(reported)}, output)
-            output.write('\n')
-            output.flush()
-            os.fsync(output.fileno())
-        os.replace(temporary, path)
-    finally:
-        Path(temporary).unlink(missing_ok=True)
+    saved_state.save(path, {'checked_until': moment.isoformat(), 'reported': sorted(reported)})
 
 
 def microseconds(seconds):

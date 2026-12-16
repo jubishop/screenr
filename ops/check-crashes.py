@@ -14,13 +14,11 @@ import argparse
 from collections import Counter
 import datetime
 import importlib.util
-import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
-import tempfile
 import time
 
 UNIT = re.compile(r'screenr-[a-z0-9-]+\.service')
@@ -32,13 +30,16 @@ LOOP = 3600 * 1_000_000
 FAILED = 'd9b373ed55a64feb8242e02dbe79a49c'
 
 
-def memory_check():
-    """Load the journal reading of check-memory.py from the same deploy kit."""
+def kit_module(name):
+    """Load the module in the named file beside this one, from the same deploy kit."""
     spec = importlib.util.spec_from_file_location(
-        'check_memory', Path(__file__).resolve().with_name('check-memory.py'))
+        Path(name).stem.replace('-', '_'), Path(__file__).resolve().with_name(name))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+saved_state = kit_module('_state.py')
 
 
 def service(unit):
@@ -61,32 +62,17 @@ def iso(microseconds):
 
 def load(path):
     """Return the saved end of the previous check, and when each service last ended unexpectedly, in microseconds."""
-    try:
-        state = json.loads(path.read_text())
+    def parse(state):
         ended = state['ended']
         if not isinstance(ended, dict) or not all(isinstance(value, str) for value in ended.values()):
             raise TypeError
         return moment(state['checked_until']), {unit: moment(value) for unit, value in ended.items()}
-    except FileNotFoundError:
-        return None, {}
-    except (KeyError, TypeError, ValueError):
-        raise ValueError(f'Invalid saved state in {path}') from None
+    return saved_state.load(path, parse, (None, {}))
 
 
 def save(path, until, ended):
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    descriptor, temporary = tempfile.mkstemp(prefix='.state-', dir=path.parent)
-    try:
-        with os.fdopen(descriptor, 'w') as output:
-            json.dump({'checked_until': iso(until),
-                       'ended': {unit: iso(at) for unit, at in sorted(ended.items()) if until - at <= LOOP}},
-                      output)
-            output.write('\n')
-            output.flush()
-            os.fsync(output.fileno())
-        os.replace(temporary, path)
-    finally:
-        Path(temporary).unlink(missing_ok=True)
+    saved_state.save(path, {'checked_until': iso(until),
+                            'ended': {unit: iso(at) for unit, at in sorted(ended.items()) if until - at <= LOOP}})
 
 
 def utc(microseconds):
@@ -148,7 +134,8 @@ def main():
             return 2
     path = Path(os.environ.get('STATE_DIRECTORY', '/var/lib/screenr-crash-check')) / 'state.json'
     try:
-        journal = memory_check()
+        # The journal reading of check-memory.py.
+        journal = kit_module('check-memory.py')
         until = journal.microseconds(time.time())
         since, ended = load(path)
         if since is None or since > until:
