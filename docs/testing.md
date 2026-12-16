@@ -998,15 +998,15 @@ Release packaging runs only in Linux CI, so
 `tests/app/release-package.test.ts` checks locally that the package includes
 every module its maintenance scripts load
 ([#201](https://github.com/jubishop/screenr/issues/201)). It parses the
-scripts production runs from the release (`validate-config`, `migrate`,
-`worker`, `bootstrap`, `report-usage`, and `seed-review` in `scripts/`) with TypeScript's
-parser and follows their `import`, `export … from`, and literal `import()`
+scripts production runs from the release, which `maintenanceScripts` in
+`scripts/release-paths.ts` lists, with TypeScript's parser and follows their `import`, `export … from`, and literal `import()`
 specifiers, including extensionless and index paths. It skips `import type`,
 `export type`, comments, and strings. It fails when a reached local module is
 outside the paths in `scripts/release-paths.ts`, which `scripts/package.ts`
 copies. It also fails on an unresolved import, a computed `import()`, a
-package outside the production dependencies, or a script that `ops/` runs
-but the test does not list.
+package outside the production dependencies, a script that `ops/` runs but
+the list leaves out, or a release path that copies any other file from
+`scripts/`.
 On Linux x64, the same file runs `scripts/package.ts` in a stand-in checkout
 whose `node_modules` has a package that its release lacks. The packaging
 check must fail when the packaged server or migration loads that package,

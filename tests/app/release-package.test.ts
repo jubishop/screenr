@@ -26,23 +26,7 @@ import {
   type SourceFile,
 } from "typescript/unstable/ast";
 import { API } from "typescript/unstable/sync";
-import { releasePaths } from "../../scripts/release-paths";
-
-// Production runs these from the unpacked release with `node --import tsx`:
-// ops/activate.sh, ops/screenr-worker.service, and the one-off commands in
-// docs/deployment.md, docs/usage-telemetry.md, and
-// docs/restore-and-patching.md.
-const maintenanceScripts = [
-  "scripts/validate-config.ts",
-  "scripts/migrate.ts",
-  "scripts/worker.ts",
-  "scripts/bootstrap.ts",
-  "scripts/report-usage.ts",
-  "scripts/seed-review.ts",
-  "scripts/review-details.ts",
-  "scripts/read-screen.ts",
-  "scripts/delete-accounts.ts",
-];
+import { maintenanceScripts, releasePaths } from "../../scripts/release-paths";
 
 // The specifiers of imports that load at runtime, in source order. Declarations
 // marked `import type` or `export type` are erased. Other imports count even
@@ -164,6 +148,17 @@ test("the release leaves out ops/, which runs only from the root-installed deplo
   assert.deepEqual(
     releasePaths.filter((path) => path === "ops" || path.startsWith("ops/")),
     [],
+  );
+});
+
+test("the release takes only the maintenance scripts from scripts/", () => {
+  // Development scripts, such as the browser harness and the App Store
+  // Connect and TestFlight tools, never reach the host.
+  assert.deepEqual(
+    releasePaths.filter(
+      (path) => path === "scripts" || path.startsWith("scripts/"),
+    ),
+    maintenanceScripts,
   );
 });
 

@@ -1352,10 +1352,11 @@ npm run build
 npm run release:package
 ```
 
-Packaging copies the repository paths in `scripts/release-paths.ts` for the
-maintenance scripts, and an
-[application test](testing.md#coverage) checks that they cover every module
-those scripts load.
+Packaging copies the repository paths in `scripts/release-paths.ts`: the
+maintenance scripts that production runs, which it lists, and the modules
+they load, never the development scripts beside them. An
+[application test](testing.md#coverage) checks that those paths cover every
+module the maintenance scripts load.
 Packaging excludes local environment files and generated caches. It stages
 the release in a new directory under the system temporary directory and
 removes it afterward. Node finds a package by walking up from the file that
