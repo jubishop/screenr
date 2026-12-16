@@ -39,6 +39,9 @@ export type ListingOptions = {
   missingReviewDetail?: "null" | "not found";
   // Whether App Store Connect stores URLs with a trailing slash.
   slashUrls?: boolean;
+  // Whether App Store Connect returns the age rating answers INFREQUENT and
+  // FREQUENT by their deprecated names, as it did on 2026-12-16.
+  deprecatedAgeRatings?: boolean;
   // The state a committed screenshot reaches on each poll, last repeating.
   processing?: (fileName: string) => string[];
 };
@@ -132,12 +135,20 @@ export function fakeListing(options: ListingOptions = {}) {
   const screenshots = new Map<string, FakeScreenshot[]>();
   const polls = new Map<string, string[]>();
 
+  const deprecated: Record<string, string> = {
+    INFREQUENT: "INFREQUENT_OR_MILD",
+    FREQUENT: "FREQUENT_OR_INTENSE",
+  };
   const stored = (value: unknown) =>
     options.slashUrls &&
     typeof value === "string" &&
     /^https:\/\/[^/]+$/.test(value)
       ? `${value}/`
-      : value;
+      : options.deprecatedAgeRatings &&
+          typeof value === "string" &&
+          Object.hasOwn(deprecated, value)
+        ? deprecated[value]
+        : value;
   const store = (row: Attributes, attributes: Attributes) => {
     for (const [key, value] of Object.entries(attributes))
       row[key] = stored(value);

@@ -618,6 +618,20 @@ test("a URL App Store Connect stores with a trailing slash counts as unchanged",
   assert.deepEqual(await sync(), []);
 });
 
+test("an age rating answer App Store Connect returns by its deprecated name counts as unchanged", async () => {
+  const { connect, sync, listing } = await connected({
+    deprecatedAgeRatings: true,
+  });
+  listing.ageRating.violenceRealistic = "INFREQUENT";
+  listing.ageRating.horrorOrFearThemes = "FREQUENT";
+  await sync();
+  const { ageRating } = connect.infos[0]!;
+  assert.equal(ageRating.violenceRealistic, "INFREQUENT_OR_MILD");
+  assert.equal(ageRating.horrorOrFearThemes, "FREQUENT_OR_INTENSE");
+  connect.requests.length = 0;
+  assert.deepEqual(await sync(), []);
+});
+
 test("production's review details come over SSH from the release's one-off script", async () => {
   const calls: [string, string[]][] = [];
   const answer =

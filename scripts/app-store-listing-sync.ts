@@ -34,6 +34,14 @@ export type Sync = {
 
 type Attributes = Record<string, unknown>;
 
+// The age rating answers that App Store Connect deprecated for INFREQUENT and
+// FREQUENT, but still returns for them
+// (https://developer.apple.com/documentation/appstoreconnectapi/patch-v1-ageratingdeclarations-_id_).
+const deprecatedAnswers: Record<string, string> = {
+  INFREQUENT_OR_MILD: "INFREQUENT",
+  FREQUENT_OR_INTENSE: "FREQUENT",
+};
+
 // App Store Connect returns URLs as entered or with a trailing slash.
 const comparable = (value: unknown) => {
   if (typeof value === "string" && /^https:\/\//.test(value))
@@ -42,6 +50,8 @@ const comparable = (value: unknown) => {
     } catch {
       return value;
     }
+  if (typeof value === "string" && Object.hasOwn(deprecatedAnswers, value))
+    return deprecatedAnswers[value];
   return value ?? null;
 };
 const differing = (current: Attributes, wanted: Attributes) =>
