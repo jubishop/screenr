@@ -48,8 +48,10 @@ JOBS = {
         'service near its memory limit or OOM-killed',
         'The daily memory check found a run of the Screenr web application, email worker, or '
         'database that peaked above 75% of its MemoryMax, or above its MemoryHigh where that is '
-        'higher, or a process of one killed by the OOM killer, or it could not read the journal. '
-        'Its journal names the service and when. For the worker, follow '
+        'higher; a web or database run holding more than 75% of its MemoryMax that the kernel '
+        'cannot reclaim, as a slow leak would; a process of one killed by the OOM killer; or it '
+        'could not read the journal or a service\'s memory.stat. Its journal names the service and '
+        'when. For the worker, follow '
         'https://github.com/jubishop/screenr/blob/main/docs/deployment.md#worker-memory-headroom '
         'and for the web application or database, '
         'https://github.com/jubishop/screenr/blob/main/docs/deployment.md#daily-memory-check'),

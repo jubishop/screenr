@@ -675,7 +675,8 @@ peaks above 75% of its unit's `MemoryMax`, or the OOM killer kills one of
 their processes. It sends at most one email a day.
 [Issue #486](https://github.com/jubishop/screenr/issues/486) tracks the work.
 The 2026-12-12 decision below raises the line for the web and database to
-their `MemoryHigh`.
+their `MemoryHigh`, and the 2026-12-15 decision holds their unreclaimable
+memory to 75%.
 
 **Why:** These are the [worker's](#worker-memory-headroom) triggers for
 revisiting its limit, and nothing watched for them. A single OOM kill
@@ -708,7 +709,33 @@ under 4 MiB.
 
 **Tradeoff:** For the web and database, a working set between 75% of
 `MemoryMax` and `MemoryHigh` goes unreported, since no cgroup counter keeps a
-run's peak apart from its cache.
+run's peak apart from its cache. The 2026-12-15 decision below narrows this
+to a working set that stays there only between two daily checks.
+
+**Decision — 2026-12-15:** For the web and database, the check also reads
+each current run's unreclaimable memory, `anon` plus `shmem` plus `kernel`
+minus `slab_reclaimable` from its cgroup's `memory.stat`, and reports the run
+once when that passes 75% of its `MemoryMax`. Planned by agents in
+[issue #795](https://github.com/jubishop/screenr/issues/795), which the review
+of [#794](https://github.com/jubishop/screenr/pull/794) opened for the lost
+early warning.
+
+**Why:** Under the 2026-12-12 line alone, the check fired only once a
+working set passed `MemoryHigh`, where the kernel has already reclaimed the
+unit's cache and throttles its tasks, so a slow leak in the web's Node
+process or growth in the database's backends could slow the site for up to a
+day before the email. A peak can't keep cache apart, but `memory.stat` can at the moment of
+the check. The host has no swap, so the kernel can't reclaim `anon` or
+`shmem`, nor kernel memory other than reclaimable slab, which counts toward
+`MemoryMax` too. `file` includes `shmem`, so the sum leaves file cache out
+without counting `shmem` twice. A leak grows over days, so a daily sample
+sees it before `MemoryHigh`. The worker needs no sample: its peak, held to
+75%, includes its unreclaimable memory.
+
+**Tradeoff:** A working set that passes 75% only between two checks goes
+unreported until its peak passes `MemoryHigh`. A run is reported once, so a
+reported run that later passes `MemoryHigh` sends no second email; an OOM
+kill still does.
 
 `screenr-memory-check.service` runs `ops/check-memory.py` with the three
 services' names. A run's limit is 75% of its unit's `MemoryMax`, or its
@@ -718,6 +745,10 @@ when it finds any of these:
 - **A current run above the limit:** `systemctl show` gives each service's
   `MemoryMax` and `MemoryHigh`, and its current run's `MemoryPeak`, which
   systemd reads from the service's cgroup at that moment.
+- **Unreclaimable memory above 75%:** for the web and database, `anon`
+  plus `shmem` plus `kernel` minus `slab_reclaimable` in the current run's
+  `memory.stat`, read from the cgroup that `systemctl show` names as its
+  `ControlGroup`, under `/sys/fs/cgroup`. The check prints each part.
 - **A logged peak above the limit:** systemd's line for each run that
   stopped, with the memory peak it logged. systemd 255 logs the value it last
   read, if anything read one, so each service's `ExecStopPost=` reads it as
@@ -731,8 +762,8 @@ on its first run, so the timer's random delay and missed runs leave no gap.
 It counts only systemd's entries from PID 1, since any local process can log
 the same fields. `/var/lib/screenr-memory-check/state.json` records where it
 stopped and the runs it reported while they were still running, so each
-problem is reported once: neither that run's next check nor its line when it
-stops sends another email. When reading fails, the check fails and alerts
+problem is reported once: neither that run's later checks nor its line when
+it stops sends another email. When reading fails, the check fails and alerts
 without saving, and the next check covers the same time again. A damaged
 state file also fails the check; delete it to start again from the last day.
 
@@ -757,20 +788,28 @@ which `journalctl` opens no journal files. It reads the kernel's lines with a
 `_TRANSPORT=kernel` match: `journalctl -k` and `-b` fail in the sandbox with
 `Failed to get boot id`, because `ProcSubset=pid` hides the boot ID. It also
 requires the journal to show an entry from PID 1, since `journalctl` with
-partial access can show nothing and still succeed.
+partial access can show nothing and still succeed. `ProtectControlGroups=true`
+mounts `/sys/fs/cgroup` read-only, not hidden, and every user may read
+`memory.stat`, so the sandbox reads it.
 
 For the worker, follow its [memory headroom](#worker-memory-headroom)
 decision. For the web or database, a peak past `MemoryHigh` means the kernel
-ran out of cache to reclaim. Before raising either limit, read the service's
-`memory.events` and the `anon`, `file`, and `shmem` lines of its
-`memory.stat` under `/sys/fs/cgroup/system.slice/`; `file` includes `shmem`,
-which holds PostgreSQL's shared buffers.
+ran out of cache to reclaim, and unreclaimable memory past 75% means the
+working set itself nears the limit. The check's journal gives that memory's
+parts: `anon` grows with the web's Node process or the database's backends,
+and `shmem` holds PostgreSQL's shared memory, such as its shared buffers.
+Before raising either limit, read the service's `memory.events` and the
+`anon`, `file`, and `shmem` lines of its `memory.stat` under
+`/sys/fs/cgroup/system.slice/`; `file` includes `shmem`.
 
-Show the findings without saving state:
+Show the findings without saving state, in the sandbox settings that decide
+what the check can read:
 
 ```sh
 systemd-run --quiet --wait --pipe --collect -p User=screenr-db -p Group=screenr-db \
     -p SupplementaryGroups=systemd-journal -p StateDirectory=screenr-memory-check \
+    -p ProtectSystem=strict -p ProtectKernelTunables=true -p ProtectControlGroups=true \
+    -p ProtectProc=invisible -p ProcSubset=pid \
     /usr/bin/python3 /usr/local/lib/screenr-deploy/check-memory.py --dry-run \
     screenr-web.service screenr-worker.service screenr-db.service
 ```
@@ -793,6 +832,13 @@ the check against the three services and two probe units on the host:
   day, 13 runs each of the web and worker logged peaks of at most 117.5 MiB
   (31%) and 59.2 MiB (46%).
 - `systemd-analyze security` rated the unit 1.5 (OK).
+
+On 2026-12-15, before rollout of the unreclaimable memory sample, a transient
+unit with every setting of the unit's `[Service]` section ran the new check
+with `--dry-run` on the host. In it `/sys/fs/cgroup` was mounted read-only,
+and the check read the web's unreclaimable memory, 61.1 MiB (16%), and the
+database's, 32.9 MiB (13%): 13.8 MiB `anon`, 15.9 MiB `shmem`, and 3.2 MiB
+kernel.
 
 Also on 2026-11-05, before rollout of the services' read, transient units
 with each service's settings ran probes on the host. `systemctl show` read
