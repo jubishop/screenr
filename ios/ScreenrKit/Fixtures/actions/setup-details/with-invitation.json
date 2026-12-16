@@ -1,0 +1,26 @@
+{
+  "description": "Setup's starting values with Alice's invitation, which the app opened: setup names her as the inviter.",
+  "viewer": "pat",
+  "request": {
+    "method": "GET",
+    "action": "setup-details",
+    "path": "/api/screenr/setup-details",
+    "query": {},
+    "headers": {
+      "Screenr-Invitation": "8FdwRYhlFy9tcqxOibjISU88FZTgsFeusFjHMbgJ1As"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "userId": "user-pat",
+      "name": "Pat Morgan",
+      "photo": null,
+      "google": false,
+      "inviter": {
+        "username": "alice",
+        "displayName": "Alice Park"
+      }
+    }
+  }
+}

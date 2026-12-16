@@ -1,5 +1,5 @@
 {
-  "description": "Setup's starting values for Pat: the name his sign-in gave him, no photo, and no Google sign-in.",
+  "description": "Setup's starting values for Pat: the name his sign-in gave him, no photo, no Google sign-in, and no inviter, since he joined through an invitation without a creator.",
   "viewer": "pat",
   "request": {
     "method": "GET",
@@ -13,7 +13,8 @@
       "userId": "user-pat",
       "name": "Pat Morgan",
       "photo": null,
-      "google": false
+      "google": false,
+      "inviter": null
     }
   }
 }

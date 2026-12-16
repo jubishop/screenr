@@ -323,20 +323,25 @@ function betterAuthLog(level: string, message: unknown, ...args: unknown[]) {
 }
 
 // The bearer plugin returns the session token in `set-auth-token` whenever a
-// response sets the session cookie. Browsers send an Origin with sign-in
-// requests and keep the session in the HttpOnly cookie, so their responses
-// drop the header and page scripts never see the token. Native clients send
-// no Origin. This must follow the bearer plugin, whose hook adds the header.
+// response sets the session cookie, which a session read does as it extends a
+// session more than a day old. Browsers keep the session in the HttpOnly
+// cookie, so their responses drop the header and page scripts never see the
+// token. A browser's request carries an Origin, its cookies, or Fetch
+// Metadata such as Sec-Fetch-Site: a page script's same-origin GET sends no
+// Origin, but sends the other two. The iPhone app sends none of them. This
+// must follow the bearer plugin, whose hook adds the header. That plugin adds
+// a bearer token to its copy of the headers as a cookie, so this reads the
+// request as the client sent it.
+const browserHeaders = ["origin", "cookie", "sec-fetch-site"];
 const nativeTokenOnly = {
   id: "native-token-only",
   hooks: {
     after: [
       {
-        matcher: (context) =>
-          Boolean(
-            context.request?.headers.get("origin") ??
-            context.headers?.get("origin"),
-          ),
+        matcher: (context) => {
+          const headers = context.request?.headers ?? context.headers;
+          return browserHeaders.some((name) => headers?.has(name));
+        },
         handler: createAuthMiddleware(async (ctx) => {
           ctx.context.responseHeaders?.delete("set-auth-token");
         }),

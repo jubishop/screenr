@@ -223,7 +223,11 @@ struct RequestTests {
     Shape("actions/search/results", .search("night")),
     Shape("actions/seasons/default", .seasons(title: "tv:201")),
     Shape("actions/setup/complete", .setup(name: "Pat Morgan", username: "pat")),
-    Shape("actions/setup-details/default", .setupDetails),
+    Shape("actions/setup-details/default", .setupDetails()),
+    Shape(
+      "actions/setup-details/with-invitation",
+      .setupDetails(invitation: "8FdwRYhlFy9tcqxOibjISU88FZTgsFeusFjHMbgJ1As")
+    ),
     Shape(
       "actions/setup/with-invitation",
       .setup(

@@ -332,12 +332,15 @@ The iPhone app signs in with Better Auth's bearer plugin instead of the
 session cookie ([decision](ios-app.md#bearer-sessions-in-the-keychain--2026-10-13),
 [issue #212](https://github.com/jubishop/screenr/issues/212)).
 
-- **Receiving the token:** a sign-in response that sets the session cookie
-  also returns its signed value in the `set-auth-token` header when the
-  request has no `Origin`. That covers the email code
-  (`POST /api/auth/sign-in/email-otp`) and ID-token sign-in through
-  `POST /api/auth/sign-in/social`. Browsers send an `Origin`, so their
-  responses omit the header and page scripts never see a usable token.
+- **Receiving the token:** a response that sets the session cookie also
+  returns its signed value in the `set-auth-token` header when the request
+  has no `Origin`, no cookies, and no `Sec-Fetch-Site` header. That covers
+  the email code (`POST /api/auth/sign-in/email-otp`), ID-token sign-in
+  through `POST /api/auth/sign-in/social`, and a session read that extends a
+  session more than a day old. A browser's request carries at least one of
+  the three, even a page script's same-origin GET, which has no `Origin`,
+  so browser responses omit the header and page scripts never see a usable
+  token ([issue #587](https://github.com/jubishop/screenr/issues/587)).
 - **Sending it:** the app keeps the token in the Keychain and sends
   `Authorization: Bearer <token>` on every request, including photo fetches.
   It sends no cookies, because Better Auth checks the `Origin` of any POST
@@ -515,10 +518,23 @@ launch, and forgets one the server reports unavailable
 
 Setup in the app starts from `GET /api/screenr/setup-details`, which works
 before the profile exists and answers what the web's setup page reads:
-`{"userId", "name", "photo", "google"}`. `name` is the name the sign-in gave
-the account, such as Google's or Apple's, or empty; `photo` is the photo
-version, such as a Google signup's copy, or `null`; and `google` says
-whether a Google account can supply a photo.
+`{"userId", "name", "photo", "google", "inviter"}`. `name` is the name the
+sign-in gave the account, such as Google's or Apple's, or empty; `photo` is
+the photo version, such as a Google signup's copy, or `null`; and `google`
+says whether a Google account can supply a photo. `inviter` is
+`{"username", "displayName"}` for the creator of the invitation that setup
+would use, read from the request as setup reads it, or `null` when that
+invitation is unavailable or has no creator. The app sends its pending
+invitation's header with the read, and reads again when another link
+replaces it.
+
+Both setup screens name that inviter, so a swapped invitation shows
+([issue #587](https://github.com/jubishop/screenr/issues/587)): `/join`
+replaces the web's invitation cookie even for a link another site opened,
+so a site could send someone who is still joining to another member's link
+and make setup befriend that member instead. `/join` keeps replacing the
+cookie, because real links mostly arrive from other sites, such as a webmail
+page, and someone may switch to a second friend's link.
 
 ### Invitation pickup
 

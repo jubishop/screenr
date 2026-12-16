@@ -101,7 +101,7 @@ struct FixtureTransportTests {
     }
     #expect(refusal?.asksForTerms == true)
     #expect(refusal?.message == "Agree to the Terms of Use to continue.")
-    _ = try await services.api.send(.setupDetails)
+    _ = try await services.api.send(.setupDetails())
 
     _ = try await services.api.send(.agreeTerms)
     let feed = try await services.api.send(.screen(path: "/"))
@@ -333,7 +333,7 @@ struct FixtureTransportTests {
     let beforeSetup = await #expect(throws: APIError.self) {
       try await services.api.send(.screen(path: "/"))
     }
-    let details = try await services.api.send(.setupDetails)
+    let details = try await services.api.send(.setupDetails())
     let taken = await #expect(throws: APIError.self) {
       try await services.api.send(.setup(name: "Pat Morgan", username: "alice"))
     }

@@ -3,8 +3,9 @@ import SwiftUI
 
 // First-time setup, for a signed-in person without a profile, as on the web:
 // a display name and a username, and an optional photo. Joining sends the
-// pending invitation, which makes the new member its creator's friend, and
-// once it succeeds, `shell.checkAccount()` shows the tabs at Circle.
+// pending invitation, which makes the new member its creator's friend, whom
+// setup names, and once it succeeds, `shell.checkAccount()` shows the tabs at
+// Circle.
 struct SetupView: View {
   @Environment(\.screenrAPI) private var api
   @Environment(PendingInvitation.self) private var invitation
@@ -57,7 +58,7 @@ private struct SetupForm: View {
     }
     .scrollDismissesKeyboard(.interactively)
     .background(Color(uiColor: .systemBackground))
-    .task { await model.load() }
+    .task(id: invitation.token) { await model.load() }
     .signOutFailure(signOut)
   }
 
@@ -66,14 +67,23 @@ private struct SetupForm: View {
       Wordmark()
       Text("What should friends call you?")
         .font(.title2.weight(.bold))
-      Text(
-        "Two details, and you’re in. Joining through a member’s invitation automatically makes you friends with them."
-      )
+      Text(welcome)
       if invitation.status == .unavailable {
         notice("That invitation is no longer available. Ask for a new link.")
       }
     }
     .multilineTextAlignment(.center)
+  }
+
+  // Names the inviter, as the web does, so that a link opened in place of the
+  // member's own shows.
+  private var welcome: String {
+    guard let inviter = model.inviter else {
+      return
+        "Two details, and you’re in. Joining through a member’s invitation automatically makes you friends with them."
+    }
+    return
+      "Two details, and you’re in. Your invitation is from \(inviter.displayName) (@\(inviter.username)), and joining automatically makes you friends with them."
   }
 
   private var fields: some View {

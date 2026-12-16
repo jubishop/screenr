@@ -280,6 +280,7 @@ export function Setup({
   next,
   photo: initialPhoto,
   google,
+  inviter,
 }: {
   userId: string;
   email: string;
@@ -288,6 +289,9 @@ export function Setup({
   next?: string;
   photo: string | null;
   google: boolean;
+  // The member whose invitation setup would use, named so that a link
+  // another site opened in its place shows.
+  inviter: { username: string; displayName: string } | null;
 }) {
   const interactive = useInteractive();
   const [photo, setPhoto] = useState(initialPhoto);
@@ -334,9 +338,11 @@ export function Setup({
           {verified ? "What should friends call you?" : "Verify your email"}
         </h1>
         <p className="muted">
-          {verified
-            ? "Two details, and you’re in. Joining through a member’s invitation automatically makes you friends with them."
-            : `Confirm ownership of ${email} to finish joining.`}
+          {!verified
+            ? `Confirm ownership of ${email} to finish joining.`
+            : inviter
+              ? `Two details, and you’re in. Your invitation is from ${inviter.displayName} (@${inviter.username}), and joining automatically makes you friends with them.`
+              : "Two details, and you’re in. Joining through a member’s invitation automatically makes you friends with them."}
         </p>
         <form onSubmit={submit}>
           {verified ? (
