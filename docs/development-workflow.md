@@ -1092,8 +1092,10 @@ Each circle has 15 mutual friends and a year of activity: 4,800 entries of
 every kind, from statuses and reviews to posts, 12,750 replies over them, and
 about 7,200 entry and 9,500 reply reactions. Member IDs name their circle, as
 `c3m7`. It is the generator
-[issue #581](https://github.com/jubishop/screenr/issues/581) measured with;
-earlier reviews built their own data of about the same shape.
+[issue #581](https://github.com/jubishop/screenr/issues/581) measured with.
+Earlier reviews built their own data, mostly of this size, but the circle
+[issue #374](https://github.com/jubishop/screenr/issues/374) erased from had
+33,500 comments.
 
 It builds into the checkout's own `screenr_perf_<checkout hash>_test`
 database on the application tests' server, which it prepares and migrates as
