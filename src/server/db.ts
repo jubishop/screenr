@@ -154,6 +154,23 @@ export const isBigintId = (value: unknown): value is string =>
   /^[1-9][0-9]{0,18}$/.test(value) &&
   BigInt(value) <= 9223372036854775807n;
 
+// PostgreSQL text can't hold U+0000, so request input that carries it, in any
+// string or key, is refused where it enters, before a query fails on it. It
+// walks parsed JSON without recursion, so no nesting depth overflows it.
+export function holdsNul(input: unknown) {
+  const pending = [input];
+  while (pending.length) {
+    const value = pending.pop();
+    if (typeof value === "string" && value.includes("\0")) return true;
+    if (value && typeof value === "object")
+      for (const [key, item] of Object.entries(value)) {
+        if (key.includes("\0")) return true;
+        pending.push(item);
+      }
+  }
+  return false;
+}
+
 // Text a member writes for others to read, trimmed: a post, comment, reply,
 // review, display name, or username. Text with a blocked word is refused
 // (docs/data-and-access.md#blocked-words).

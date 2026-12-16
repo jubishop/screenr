@@ -19,9 +19,20 @@ import unittest
 from _process_waits import HANG_SECONDS
 
 SOURCE = Path(__file__).resolve().parents[1]
-# How many runs check at once on a Mac, as bin/check-application sets it.
-SLOTS = next(ast.literal_eval(node.value) for node in ast.parse((SOURCE / "bin/check-application").read_text()).body
-             if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) == "SLOTS")
+
+
+def script_constant(name):
+    """Read the value of a constant that bin/check-application sets."""
+    return next(ast.literal_eval(node.value) for node in ast.parse((SOURCE / "bin/check-application").read_text()).body
+                if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) == name)
+
+
+# How many runs check at once on a Mac.
+SLOTS = script_constant("SLOTS")
+# The oldest Python that runs the checks, as major and minor version.
+PYTHON_MINIMUM = script_constant("PYTHON_MINIMUM")
+# macOS's /usr/bin/python3, the oldest Python a developer would plausibly run the checks with.
+SYSTEM_PYTHON = (3, 9)
 SCRIPTS = ("format:check", "typecheck", "test", "test:browser")
 # A recorded pass for the same iOS files lets bin/check-ios skip itself.
 IOS_CHECK = ["check-ios", "--reuse"]
@@ -235,6 +246,41 @@ class CheckApplicationTests(unittest.TestCase):
         self.assertIn("Node.js >=24 is required", result.stderr)
         self.assertEqual(self.recorded(), [])
 
+    def as_python(self, version):
+        """Return the environment in which each Python the checks start reports this version."""
+        site = self.repo.parent / ("python-" + ".".join(map(str, version)))
+        site.mkdir(exist_ok=True)
+        (site / "sitecustomize.py").write_text(f"import sys\nsys.version_info = {(*version, 'final', 0)!r}\n")
+        return {"PYTHONPATH": str(site)}
+
+    def test_pythons_older_than_the_minimum_stop_before_any_check(self):
+        # bin/sentry-intake and its tests failed to load on macOS's Python 3.9 (#662).
+        major, minor = PYTHON_MINIMUM
+        for version in ((*SYSTEM_PYTHON, 6), (major, minor - 1, 9)):
+            for args in ([], ["--part", "static"]):
+                with self.subTest(version=version, args=args):
+                    result = self.check(*args, **self.as_python(version))
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(f"Python {major}.{minor} or later is required", result.stderr)
+                    self.assertIn("Select the latest Python 3 release", result.stderr)
+                    self.assertIn("Found Python " + ".".join(map(str, version)), result.stderr)
+                    self.assertEqual(self.recorded(), [])
+
+    def test_the_minimum_python_runs_the_checks(self):
+        # Every other test runs the checks on the Python that runs the tests, the newest one in CI.
+        result = self.check(**self.as_python((*PYTHON_MINIMUM, 0)))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.recorded()[-1], ["npm", "run", SCRIPTS[-1]])
+
+    def test_an_older_python_can_read_the_checks_to_reach_the_python_check(self):
+        # Python parses the whole script before it runs any of it.
+        ast.parse((SOURCE / "bin/check-application").read_bytes(), "bin/check-application",
+                  feature_version=SYSTEM_PYTHON)
+
+    def test_the_setup_guide_names_the_minimum_python(self):
+        guide = " ".join((SOURCE / "docs/running-screenr.md").read_text().split())
+        self.assertIn("Python %d.%d or later" % PYTHON_MINIMUM, guide)
+
     def test_stale_installed_packages_stop_before_any_check(self):
         # A pull moved package-lock.json to Next.js 16.4.2 while node_modules kept 16.4.0 (#334).
         self.install(INSTALLED | {"node_modules/next": NEXT | {
@@ -302,6 +348,24 @@ class CheckApplicationTests(unittest.TestCase):
         self.assertIn("No module named 'a_module_no_check_installs'", result.stderr)
         self.assertIn("The Python tests could not be loaded.", result.stderr)
         self.assertEqual(self.recorded(), [["shellcheck", "--shell=sh", "deploy.sh"]])
+
+    def python_tests(self, *names):
+        return subprocess.run([sys.executable, "-B", str(self.repo / "bin/_python_tests.py"), *names], cwd=self.repo,
+                              env=self.env, text=True, capture_output=True, timeout=HANG_SECONDS)
+
+    def test_the_python_tests_can_run_only_the_named_tests(self):
+        # CI's static job runs the ops tests again on the production host's Python (#601).
+        result = self.python_tests("test_second")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Ran 1 tests", result.stdout)
+        self.assertEqual(self.recorded(), [["second"]])
+
+    def test_named_python_tests_that_cannot_load_stop_before_any_runs(self):
+        result = self.python_tests("test_second", "test_missing")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("No module named 'test_missing'", result.stderr)
+        self.assertIn("The Python tests could not be loaded.", result.stderr)
+        self.assertEqual(self.recorded(), [])
 
     def test_failures_propagate_and_stop_later_commands(self):
         result = self.check(FAIL_PYTHON="1")

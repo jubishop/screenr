@@ -1,8 +1,10 @@
 "use client";
-import { useEffect, useState } from "react";
-import { codeLimitMessage } from "../shared";
+import { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { codeLimitMessage, invitationChangedCode } from "../shared";
 import { loginPath, setupPath } from "../member-routes";
 import {
+  ApiError,
   authClient,
   api,
   forgetResults,
@@ -280,6 +282,7 @@ export function Setup({
   next,
   photo: initialPhoto,
   google,
+  inviter,
 }: {
   userId: string;
   email: string;
@@ -288,8 +291,13 @@ export function Setup({
   next?: string;
   photo: string | null;
   google: boolean;
+  // The member whose invitation setup would use, named so that a link
+  // another site opened in its place shows.
+  inviter: { username: string; displayName: string } | null;
 }) {
   const interactive = useInteractive();
+  const router = useRouter();
+  const [refreshing, startRefresh] = useTransition();
   const [photo, setPhoto] = useState(initialPhoto);
   const [displayName, setName] = useState(name),
     [username, setUsername] = useState(""),
@@ -315,11 +323,20 @@ export function Setup({
         if (sent) return window.location.reload();
         setSent(true);
       } else {
-        await api("setup", { name: displayName, username });
+        await api("setup", {
+          name: displayName,
+          username,
+          inviter: inviter?.username ?? null,
+        });
         return window.location.assign(next ?? "/");
       }
     } catch (error) {
       setError((error as Error).message);
+      // Another /join link replaced the invitation after this page named its
+      // inviter. Reading the page again names the current one and keeps
+      // what the person typed.
+      if (error instanceof ApiError && error.code === invitationChangedCode)
+        startRefresh(() => router.refresh());
     }
     setBusy(false);
   }
@@ -334,9 +351,11 @@ export function Setup({
           {verified ? "What should friends call you?" : "Verify your email"}
         </h1>
         <p className="muted">
-          {verified
-            ? "Two details, and you’re in. Joining through a member’s invitation automatically makes you friends with them."
-            : `Confirm ownership of ${email} to finish joining.`}
+          {!verified
+            ? `Confirm ownership of ${email} to finish joining.`
+            : inviter
+              ? `Two details, and you’re in. Your invitation is from ${inviter.displayName} (@${inviter.username}), and joining automatically makes you friends with them.`
+              : "Two details, and you’re in. Joining through a member’s invitation automatically makes you friends with them."}
         </p>
         <form onSubmit={submit}>
           {verified ? (
@@ -400,9 +419,9 @@ export function Setup({
           <ActionButton
             className="primary wide"
             disabled={!interactive}
-            unavailable={busy}
+            unavailable={busy || refreshing}
           >
-            {busy
+            {busy || refreshing
               ? "One moment…"
               : verified
                 ? "Join Screenr"

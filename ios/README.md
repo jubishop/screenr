@@ -157,9 +157,18 @@ The check fails fast and never hangs:
   limits, and warns past two-thirds of either; see
   [time limits](../docs/development-workflow.md#ios-checks-before-a-push).
   Simulator tools can hang under heavy load, so each tool call, such as
-  `xcrun simctl create` or `xcrun xcresulttool get`, stops after 5 minutes
-  and fails the check with its command. A push that `xcrun simctl push` has
-  not sent within 20 seconds fails the test that asked for it.
+  `xcrun simctl create` or `xcrun xcresulttool get`, stops after 5 minutes,
+  with every process it started, and fails the check with its command. A
+  push that `xcrun simctl push` has not sent within 20 seconds fails the test
+  that asked for it.
+- **First launch:** before it takes a slot, a check fails at once while
+  `xcodebuild -checkFirstLaunchStatus` reports Xcode's first-launch install
+  pending, and says to run `sudo xcodebuild -runFirstLaunch`. Xcode 27.3's
+  `simctl` is a Bash script that otherwise runs that install itself, which
+  waits for an administrator's password: on 2026-12-15, after an Xcode
+  update, a check's first `simctl` call hung for its 5 minutes, and the
+  install outlived the stopped `simctl`
+  ([#847](https://github.com/jubishop/screenr/issues/847)).
 - **Cleanup:** shutting down and deleting the check's Simulator have the same
   5-minute limit but never change the check's result. A Simulator the check
   could not delete is reported with its UDID and the command that deletes
@@ -173,15 +182,15 @@ The check fails fast and never hangs:
   in use may be another checkout's running check and is left alone, so a
   reused ID only delays a deletion. Simulators named otherwise are never
   touched.
-- **Stopping:** each step runs in its own process group, under a supervisor,
-  `bin/_ios_step.py`, in a session of its own. On a timeout, Control-C, or
-  `SIGTERM`, the supervisor stops that group and every other process the step
-  started: `SIGTERM` first, then `SIGKILL` for whatever is left after 5
-  seconds. It finds those processes before it signals any, since a tool can
-  start a child in a group of its own, as SwiftPM does
+- **Stopping:** each step and tool call runs in its own process group, under a
+  supervisor, `bin/_ios_step.py`, in a session of its own. On a timeout,
+  Control-C, or `SIGTERM`, the supervisor stops that group and every other
+  process the step or call started: `SIGTERM` first, then `SIGKILL` for
+  whatever is left after 5 seconds. It finds those processes before it signals
+  any, since a tool can start a child in a group of its own, as SwiftPM does
   `swiftpm-testing-helper`, and once the child's parent ends, nothing ties it
-  to the step. Such a helper once outlived its step and kept the check's
-  build slot ([#722](https://github.com/jubishop/screenr/issues/722)). The
+  to the step. Such a helper once outlived its step and kept the check's build
+  slot ([#722](https://github.com/jubishop/screenr/issues/722)). The
   supervisor also stops the step once the check is gone, however it ended.
   Before, a second signal during a stop, or the `SIGKILL` that
   `subprocess.run` sends a quarter second after Control-C reaches
@@ -712,7 +721,7 @@ since the laws cover App Store apps and the API is Apple's.
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| `AgeCheck` | ScreenrKit `AgeCheck/` | `@Observable`, in the environment through `.screenrServices(_:)`. Its `phase` is `checking`, `allowed`, or `refused` with `minor`, `declined`, or `failed`. `check(using:)` checks once while the phase is `checking`, and `retry()` returns a refusal to `checking`. |
+| `AgeCheck` | ScreenrKit `AgeCheck/` | `@Observable`, in the environment through `.screenrServices(_:)`. Its `phase` is `checking`, `allowed`, or `refused` with `minor`, `declined`, or `failed`. `check(using:)` checks once while the phase is `checking`, and signs out a saved session when it refuses a minor or a decline. `retry()` returns a refusal to `checking`. |
 | `AgeAssurance`, `DeclaredAge` | ScreenrKit `AgeCheck/` | The service's two questions: whether the law requires the check, and the person's age range around a gate, `declined` or `shared(lowerBound:)`. |
 | `SystemAgeAssurance` | `Screenr/Shell/` | Apple's service: `isEligibleForAgeFeatures`, then `requestAgeRange(ageGates: 18, in:)`, which shows Apple's sheet from the window's top view controller. SwiftUI's `requestAgeRange` action isn't `Sendable`, so Swift 6 can't call it from the main actor. |
 | `AgeCheckView`, `AdultsOnlyView` | `Screenr/Shell/` | A spinner while the check runs, from when the app is first active, and the refusal, "Screenr is for adults". |
@@ -741,6 +750,18 @@ since the laws cover App Store apps and the API is Apple's.
   server, so a refused app reads nothing. Links that arrive during the check
   wait in the router, and an invitation link is checked with the server once
   the age check passes.
+- **Sessions from before a refusal:** a refused person never reaches
+  sign-in, but a session saved earlier, such as by a build without the
+  check, would still let the share extension, notification actions, and
+  Siri and Shortcuts act, since they run no check. So when the check refuses
+  a minor or a decline, the app signs that session out as Sign out does: the
+  server ends it and its push devices, and the client removes its token from
+  the Keychain the extensions share. The server learns of a sign-out, never
+  the age. A sign-out the server doesn't confirm keeps the session, and the
+  next refusal tries again. A failed check keeps the session, since a
+  failure is usually passing and the next launch checks again. Someone who
+  declined signs in again once they share their age range
+  ([decision](https://github.com/jubishop/screenr/issues/623)).
 - **Each launch:** the check runs at every launch and on Try again, never on
   a return to the foreground. Apple caches each person's answer, so its sheet
   doesn't show every time.
@@ -752,7 +773,8 @@ since the laws cover App Store apps and the API is Apple's.
 `AgeCheckTests` in ScreenrKit cover the rules against a fake service, and the
 UI tests' `AgeCheckTests` cover each screen against `FixtureAgeAssurance`:
 the request log shows the app never asks for a range where the law doesn't
-require it, and a refused app sends no request.
+require it, and a refused app sends only the sign-out of a saved session
+after refusing a minor or a decline, and nothing else.
 
 What the tests can't reach:
 
@@ -763,12 +785,6 @@ What the tests can't reach:
   `SystemAgeAssurance` gets there rests on Apple's documentation.
   `LaunchTests.testLaunchShowsTheWordmark`, which launches without fixtures,
   does run it in the Simulator, where it lets the person in without asking.
-- **Sessions from before a refusal:** the check gates the app's screens. The
-  share extension, notification actions, and Siri and Shortcuts use the
-  session the app saved and run no check, so one saved before a refusal,
-  such as by a build without the check, still works there. A refused person
-  never reaches sign-in, so they can't save a new one
-  ([#623](https://github.com/jubishop/screenr/issues/623)).
 
 ## Sign-in
 
@@ -852,12 +868,16 @@ ScreenrApp            builds AppServices and ShellModel, opens -ScreenrOpenURL
             └─ sheets: NotificationsSheet, SettingsSheet (the /account screen)
 ```
 
-The account check reads the friends feed once after sign-in. A 403 with the
+The account check reads the friends feed once after sign-in. A failed check
+reads again as a live read does: when the app returns to the foreground, and
+after a passing failure, such as a timeout, every three seconds while the app
+is active; Try again stays. A 403 with the
 code `TERMS_NOT_AGREED`, which the server sends every member who hasn't agreed
 to the current [terms](../docs/data-and-access.md#terms-agreement), shows the
 agreement, and agreeing checks again. Later, the client reports any request
 refused with that code through `SessionStore.onTermsRequired`, and
-`ShellModel.termsRequired()` replaces the tabs with the agreement. Any other 403, which the server sends
+`ShellModel.termsRequired()` replaces the tabs or setup with the agreement,
+as the web does on any page. Any other 403, which the server sends
 every member without a profile, shows setup; otherwise the
 feed's `user` is the viewer, whose opaque user ID the app gives error
 reporting, and whose username makes the You tab. When the session ends,
@@ -904,6 +924,8 @@ A link to a profile or one of its title lists that arrives before a screen
 names the viewer, such as at launch or after the session expired, waits in
 the router and opens by these rules once one does, so the viewer's own pages
 still open in You. A later link takes its place, and signing out forgets it.
+When the viewer changes their username, their own profile and title lists on
+every stack move to the new one, so they stay on those pages.
 
 Tab roots never change destination; a link adds to a stack or, for Find,
 sets `router.findSearch`. SwiftUI did not report a root as appearing when its
@@ -1342,7 +1364,9 @@ in Screenr or `screenr-dev://join/<token>` in Screenr Dev
    or older, as on the web, before setup.
 4. **Setup:** a signed-in person without a profile gets `SetupView`, whose
    `SetupModel` starts from `setup-details`: the name the sign-in gave the
-   account, and its photo. Joining sends the name, username, and token to
+   account, its photo, and the inviter, whom the screen names as the web's
+   does. The read sends the token, and runs again when another link
+   replaces it. Joining sends the name, username, and token to
    `setup`, and shows the server's words for any problem. A 403 checks the
    invitation again, so one that is gone is forgotten. Once setup succeeds,
    `PendingInvitation.finish()` forgets the token and `shell.checkAccount()`
@@ -1627,7 +1651,7 @@ ScreenContent(model: model) { screen in
 | `HistoryWindow`, `HistoryPage` | ScreenrKit `Conversation/` | A paged friends feed's or profile's window in its screen path (`before=now`, `since=<time>`, or `before=<time>`), and what a paged read sent besides its entries: `since` and `older`, as `screen.historyPage`. |
 | `FeedLayout`, `ThreadLayout` | ScreenrKit `Conversation/` | The web's rules as values: which entries and replies show, their order, the New activity count, the three-comment preview, Show earlier comments, and nested groups. `SharedFeedLayoutTests` runs `FeedLayout` on the [shared cases](#shared-cases) that the web's layout runs too. |
 | `MentionCardLayout`, `MentionCardView` | ScreenrKit `Conversation/`, `Screenr/Conversation/` | A title page's [mentioned-in cards](../docs/title-feed.md#mentioned-in-cards): `MentionCardLayout` places them among the entries by when each was mentioned, as the web's `placeCards` does, and `SharedFeedLayoutTests` runs it on the shared `card_cases`. `FeedModel` accepts the first cards and those New activity shows; other people's later cards wait, and the reader's own show at once. `MentionCardView` shows the author, linked to their profile, the place, which opens the item through the router, the time, and the excerpt, behind a spoiler cover when flagged. |
-| `ConversationStarter` | ScreenrKit `Conversation/` | Start a conversation: `.post` on the friends feed, or `.title(id:kind:)`, which loads a TV show's seasons and each chosen season's episodes. |
+| `ConversationStarter` | ScreenrKit `Conversation/` | Start a conversation: `.post` on the friends feed, or `.title(id:kind:)`, which loads a TV show's seasons and each chosen season's episodes. As on the web, a list that could not load loads again when the composer reopens, and a season's episodes also when that season is chosen again. |
 | `MentionField`, `MentionBody` | `Screenr/Conversation/` | Every composer's text field, the review's included, with [`@` and `#` mentions](../docs/title-feed.md#mentions): the friends to mention list beneath the field as tappable `PersonLabel` rows, or the titles to mention with each one's kind and year, and a picked name edits as one unit. `MentionBody` shows a comment's or entry's text with each mention as an emphasized link that opens the friend's profile or the title's page on the current tab through the router. |
 | `MentionDraft`, `MentionPicker`, `AttributedString(body:mentions:)` | ScreenrKit `Conversation/` | The web's composer rules as values: the `@` or `#` query at the caret, the later one winning, which friends or titles it matches, picking one, and how edits move or drop mentions, all in UTF-16 code units; the suggestions, which ask `mention-suggestions` or `title-mention-suggestions` once typing pauses and narrow a complete answer locally, one picker per composer; and the text with its links. |
 | Presentation | ScreenrKit `EntryPresentation.swift` | `item.action(style:)`, `item.title`, `discussionLabel`, `removedLabel`, `link(reply:)`, `RelativeTime`, `ReviewStars`, `ReactionKind.options`, and `TopTenLeaving`. |
@@ -1715,9 +1739,9 @@ ScreenContent(model: model) { screen in
   write's logged JSON body and a read after it. `performShellAudit()`
   passes over what the audit cannot measure in a scrolling screen: text
   beneath the glass bars, the floating New activity control, or the
-  keyboard, or past the screen's edges, and Dynamic Type for scrolling
-  content, which larger text moves past the screen's ends. To check large
-  text, launch with
+  keyboard's view, its suggestion bar included, or past the screen's edges,
+  and Dynamic Type for scrolling content, which larger text moves past the
+  screen's ends. To check large text, launch with
   `FixtureLaunch(textSize: "UICTContentSizeCategoryAccessibilityXXXL")` and
   audit there, as `FeedTests` does. Audit a composer after typing, once the
   keyboard has settled. ScreenrKit's `Support/FeedSupport.swift` has
@@ -2404,6 +2428,19 @@ Sentry organization `artisanal-software`, under these
   can't read, app hangs, MetricKit diagnostics, Sentry logs at warning and
   above, and user feedback from the [feedback form](#feedback). Traces cover
   app launch and API calls, for one launch in five.
+- **Hangs:** hangs come from MetricKit's hang diagnostics, which iOS itself
+  records. `enableAppHangTracking` stays on, but `Telemetry`'s `beforeSend`
+  drops the hang tracker's non-fatal events, `App Hang Fully Blocked`,
+  `App Hang Non Fully Blocked`, and `App Hanging`, which reported launch
+  stalls that held no Screenr code
+  ([#612](https://github.com/jubishop/screenr/issues/612)). The tracker's
+  fatal report, `Fatal App Hang Fully Blocked` or
+  `Fatal App Hang Non Fully Blocked`, still goes out on the next launch when
+  iOS or the member ended the app during a hang; 9.37.0's watchdog
+  termination tracker skips such a run and leaves it to that report.
+  sentry-cocoa's version 10 code removes the setting and reports such a run
+  as a watchdog termination, so the sentry-cocoa 10 update removes the
+  setting and the filter together.
 - **MetricKit diagnostics:** `enableMetricKit` captures MetricKit's hang,
   CPU exception, and disk write exception diagnostics, but not its crash or
   memory exception diagnostics. So a watchdog termination event goes out

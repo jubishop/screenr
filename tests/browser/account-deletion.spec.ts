@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { readFile, rm, stat } from "node:fs/promises";
 import { test } from "./monitored-test";
@@ -11,19 +11,11 @@ import {
   expectPendingWhileLeaving,
   stayOnPage,
 } from "./page-loads";
+import { apiWrite } from "./busy-writes";
 
 // Where the file transport delivers an address's sign-in code.
 const codeFile = (email: string) =>
   `.cache/mail/${createHash("sha256").update(email).digest("hex")}.json`;
-
-async function post(page: Page, action: string, data: unknown) {
-  const response = await page.request.post(`/api/screenr/${action}`, {
-    headers: { Origin: browserConfig.baseURL },
-    data,
-  });
-  expect(response.status()).toBe(200);
-  return response.json();
-}
 
 test("a member confirms it's them with an email code, deletes their account, and cannot sign back in", async ({
   member,
@@ -36,16 +28,16 @@ test("a member confirms it's them with an email code, deletes their account, and
   const email = "deletingmember.browser@example.test";
   const id = await userId(departing);
   // The departing member's comment on a friend's post has the friend's reply.
-  const { id: postId } = await post(friend, "discussion-post", {
+  const { id: postId } = await apiWrite(friend, "discussion-post", {
     body: "Movie night on Friday?",
     spoiler: false,
   });
-  const { id: commentId } = await post(departing, "comment", {
+  const { id: commentId } = await apiWrite(departing, "comment", {
     conversation: postId,
     body: "Only if we watch something scary.",
     spoiler: false,
   });
-  await post(friend, "comment", {
+  await apiWrite(friend, "comment", {
     conversation: postId,
     body: "Deal, bring snacks.",
     spoiler: false,

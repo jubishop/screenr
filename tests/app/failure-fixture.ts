@@ -11,7 +11,7 @@ import { hang } from "./process-waits";
 // each test.
 
 const { POST } = await import("../../src/app/api/screenr/[action]/route");
-const { runWorkerPass } = await import("../../src/server/email");
+const { runWorkerPass } = await import("../../src/server/worker-pass");
 const { runWorkerLoop } = await import("../../src/server/worker-loop");
 
 // Each failure prints one JSON line. Its stack holds only frames, so the

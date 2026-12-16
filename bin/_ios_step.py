@@ -189,7 +189,8 @@ def supervise(control, passed, command):
     try:
         step = subprocess.Popen(command, start_new_session=True, pass_fds=passed)
     except OSError as error:
-        print(f"{shlex.join(command)} could not start: {error}", flush=True)
+        # On standard error, where a tool call's failure looks for why; a step's log has both.
+        print(f"{shlex.join(command)} could not start: {error}", file=sys.stderr, flush=True)
         return 127
     finally:
         for descriptor in passed:

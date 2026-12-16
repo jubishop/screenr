@@ -2,39 +2,18 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "./monitored-test";
 import { prepareFriendship } from "./member-fixture";
 import { db } from "./database-fixture";
-import { browserConfig } from "../../scripts/browser-config";
 import fixtures from "../fixtures/streaming-titles.json" with { type: "json" };
+import { apiWrite } from "./busy-writes";
 
 const titles = fixtures.map((title) => `${title.media_type}:${title.id}`);
 async function save(page: Page, serviceIds: string[]) {
-  expect(
-    (
-      await page.request.post("/api/screenr/streaming-services", {
-        headers: { Origin: browserConfig.baseURL },
-        data: { serviceIds },
-      })
-    ).status(),
-  ).toBe(200);
+  await apiWrite(page, "streaming-services", { serviceIds });
 }
 async function countFree(page: Page, countFreeServices: boolean) {
-  expect(
-    (
-      await page.request.post("/api/screenr/streaming-services", {
-        headers: { Origin: browserConfig.baseURL },
-        data: { countFreeServices },
-      })
-    ).status(),
-  ).toBe(200);
+  await apiWrite(page, "streaming-services", { countFreeServices });
 }
 async function choose(page: Page, id: string, field: string) {
-  expect(
-    (
-      await page.request.post("/api/screenr/activity", {
-        headers: { Origin: browserConfig.baseURL },
-        data: { title: id, field, value: true },
-      })
-    ).status(),
-  ).toBe(200);
+  await apiWrite(page, "activity", { title: id, field, value: true });
 }
 async function noOverflow(page: Page, prefix: string) {
   for (const width of [1440, 390, 320]) {

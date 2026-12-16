@@ -1,88 +1,194 @@
 import type { PoolClient } from "pg";
 import { AppError, db, isUuid } from "./db";
-import type {
-  CombinedEntry,
-  FeedItem,
-  FriendActivity,
-  Thread,
+import {
+  cardOrder,
+  type CombinedEntry,
+  type Conversation,
+  type FeedItem,
+  type FriendActivity,
+  type Thread,
 } from "../shared";
 import { entryPath, memberPath } from "../member-routes";
 import { mentionRefs, renderItem } from "./mention-text";
 
+type ItemType = Conversation["item_type"];
+
+// Every entry's fields as feedEntries reads them, each with its value for a
+// kind of entry that doesn't set it.
+const entryFields = {
+  id: "id",
+  conversation_id: "conversation_id",
+  owner_id: "owner_id",
+  title_id: "title_id",
+  item_type: "item_type",
+  active: "active",
+  created_at: "created_at",
+  activity_at: "activity_at",
+  body: "NULL::text",
+  spoiler: "false",
+  status: "NULL::text",
+  finished_on: "NULL::text",
+  rating: "NULL::smallint",
+  edited: "false",
+  season: "NULL::int",
+  episode: "NULL::int",
+  top_ten_rank: "NULL::smallint",
+  added_at: "NULL::timestamptz",
+};
+
+type EntryKind = {
+  // The table that stores it.
+  table: string;
+  // The column of a reply or reaction that names an entry of this kind.
+  column: string;
+  // Its item types, each with its rank from 0 to 3 to hold a card when it
+  // combines into one, where the lowest holds it, or null when it never does.
+  types: Partial<Record<ItemType, number | null>>;
+  // How removal erases an entry whose text its author wrote, keeping its
+  // replies; other entries are withdrawn instead.
+  erase?: string;
+  // Its fields where they differ from entryFields; a kind of one item type
+  // names it.
+  fields: Partial<Record<keyof typeof entryFields, string>>;
+};
+
+// How removal erases a standalone comment or post.
+const removedText = "removed_at=coalesce(removed_at,now()),body='[removed]'";
+// Every kind of feed entry. The server's queries read each kind's facts from
+// here (issue #593), so a new kind adds one entry here beside its SQL
+// migration and its own feature's code. The order is entryOf's, which the
+// comment_entry index matches.
+export const entryKinds: EntryKind[] = [
+  {
+    // Recommend, Want to watch, and the Earlier discussion of replies that
+    // came before actions had their own entries.
+    table: "feed_item",
+    column: "feed_item_id",
+    types: { recommended: 2, want_to_watch: 2, earlier: null },
+    fields: {},
+  },
+  {
+    // A deleted standalone comment keeps its replies without its text.
+    table: "title_comment",
+    column: "title_comment_id",
+    types: { comment: null },
+    erase: removedText,
+    fields: {
+      active: "removed_at IS NULL",
+      activity_at: "created_at",
+      body: "CASE WHEN removed_at IS NULL THEN body ELSE '' END",
+      spoiler: "spoiler",
+      season: "season_number",
+      episode: "episode_number",
+    },
+  },
+  {
+    table: "watch_progress",
+    column: "watch_progress_id",
+    types: { progress: 1 },
+    fields: { status: "status", finished_on: "finished_on::text" },
+  },
+  {
+    // A review is edited once a later save changes it; removal erases its
+    // rating and text.
+    table: "review",
+    column: "review_id",
+    types: { review: 0 },
+    erase: "active=false,rating=NULL,body=NULL",
+    fields: {
+      body: "body",
+      spoiler: "spoiler",
+      rating: "rating",
+      edited: "active AND activity_at>created_at",
+    },
+  },
+  {
+    // A post has no title, and so no conversation.
+    table: "discussion_post",
+    column: "discussion_post_id",
+    types: { post: null },
+    erase: removedText,
+    fields: {
+      conversation_id: "NULL",
+      title_id: "NULL",
+      active: "removed_at IS NULL",
+      activity_at: "created_at",
+      body: "CASE WHEN removed_at IS NULL THEN body ELSE '' END",
+      spoiler: "spoiler",
+    },
+  },
+  {
+    table: "top_ten_entry",
+    column: "top_ten_entry_id",
+    types: { top_ten: 3 },
+    fields: { top_ten_rank: "rank", added_at: "added_at" },
+  },
+];
+const typesOf = (kind: EntryKind) => Object.keys(kind.types) as ItemType[];
+const kindOf = (itemType: string) =>
+  entryKinds.find((kind) => Object.hasOwn(kind.types, itemType))!;
+const sqlList = (types: string[]) => types.map((type) => `'${type}'`).join(",");
+// The item types that combine into cards, each with its rank to hold one,
+// and the kinds that store them.
+const holdRanks = entryKinds.flatMap((kind) =>
+  Object.entries(kind.types).flatMap(([type, rank]) =>
+    rank == null ? [] : [[type, rank] as const],
+  ),
+);
+const cardTypes = holdRanks.map(([type]) => type);
+const cardKinds = entryKinds.filter((kind) =>
+  typesOf(kind).some((type) => cardTypes.includes(type)),
+);
+
 // Access, replies, counts, and activity are read in one PostgreSQL snapshot.
 // All surfaces use this query; reply authors never expand the parent audience.
-// A review is edited once a later save changes it; removal erases it.
-// Posts without a title have no conversation or title.
-export const feedEntries = `(SELECT id,conversation_id,owner_id,title_id,item_type,active,created_at,activity_at,
-    NULL::text AS body,false AS spoiler,NULL::text AS status,NULL::text AS finished_on,
-    NULL::smallint AS rating,false AS edited,NULL::int AS season,NULL::int AS episode,
-    NULL::smallint AS top_ten_rank,NULL::timestamptz AS added_at FROM feed_item
-  UNION ALL
-  SELECT id,conversation_id,owner_id,title_id,'comment',removed_at IS NULL,created_at,created_at,
-    CASE WHEN removed_at IS NULL THEN body ELSE '' END,spoiler,NULL,NULL,NULL,false,
-    season_number,episode_number,NULL,NULL FROM title_comment
-  UNION ALL
-  SELECT id,conversation_id,owner_id,title_id,'progress',active,created_at,activity_at,
-    NULL,false,status,finished_on::text,NULL,false,NULL,NULL,NULL,NULL FROM watch_progress
-  UNION ALL
-  SELECT id,conversation_id,owner_id,title_id,'review',active,created_at,activity_at,
-    body,spoiler,NULL,NULL,rating,active AND activity_at>created_at,NULL,NULL,NULL,NULL FROM review
-  UNION ALL
-  SELECT id,NULL,owner_id,NULL,'post',removed_at IS NULL,created_at,created_at,
-    CASE WHEN removed_at IS NULL THEN body ELSE '' END,spoiler,NULL,NULL,NULL,false,NULL,NULL,NULL,NULL
-    FROM discussion_post
-  UNION ALL
-  SELECT id,conversation_id,owner_id,title_id,'top_ten',active,created_at,activity_at,
-    NULL,false,NULL,NULL,NULL,false,NULL,NULL,rank,added_at FROM top_ten_entry)`;
+export const feedEntries = `(${entryKinds
+  .map((kind) => {
+    const types = typesOf(kind);
+    const fields = {
+      ...entryFields,
+      ...(types.length === 1 && { item_type: `'${types[0]}'` }),
+      ...kind.fields,
+    };
+    return `SELECT ${Object.entries(fields)
+      .map(([name, value]) => (value === name ? name : `${value} AS ${name}`))
+      .join(",")} FROM ${kind.table}`;
+  })
+  .join("\n  UNION ALL ")})`;
 // Replies and reactions name their entry in the column for its type.
-export const entryColumn = (itemType: string) =>
-  itemType === "comment"
-    ? "title_comment_id"
-    : itemType === "progress"
-      ? "watch_progress_id"
-      : itemType === "review"
-        ? "review_id"
-        : itemType === "post"
-          ? "discussion_post_id"
-          : itemType === "top_ten"
-            ? "top_ten_entry_id"
-            : "feed_item_id";
-// The columns of a reply or reaction that name its entry, one per entry type.
+export const entryColumn = (itemType: string) => kindOf(itemType).column;
+// The columns of a reply or reaction that name its entry, one per entry kind.
 // The comment_entry index matches entryOf over them for comment, so a new
 // column needs a migration that replaces that index.
-const entryColumns = [
-  "feed_item_id",
-  "title_comment_id",
-  "watch_progress_id",
-  "review_id",
-  "discussion_post_id",
-  "top_ten_entry_id",
-];
+const entryColumns = entryKinds.map((kind) => kind.column);
 // Whether reply or reaction `row` belongs to the entry with ID `entry`.
 export const belongsTo = (row: string, entry: string) =>
   `(${entryColumns.map((column) => `${row}.${column}=${entry}`).join(" OR ")})`;
 // The ID of the entry that reply `row` belongs to.
 export const entryOf = (row: string) =>
   `coalesce(${entryColumns.map((column) => `${row}.${column}`).join(",")})`;
-// Deleted standalone comments and posts and removed reviews keep their
-// replies but have no content, so they show and take no reactions.
-export const erasable = (itemType: string) =>
-  itemType === "comment" || itemType === "review" || itemType === "post";
+// Entries whose text their author wrote, title comments, posts, and reviews,
+// can mention people. Removing one erases its content but keeps its replies,
+// so it shows and takes no reactions.
+export const erasable = (itemType: string) => !!kindOf(itemType).erase;
+const erasableTypes = entryKinds.filter((kind) => kind.erase).flatMap(typesOf);
+// Whether entry `entry` is erasable.
+export const erasableEntry = (entry: string) =>
+  `${entry}.item_type IN (${sqlList(erasableTypes)})`;
 // The reader's ($1) access, read once per statement instead of calling
 // screenr_can_read and screenr_blocked for each row (issue #373). `audience`
 // has a row for each owner whose entries the reader can read, the reader and
 // their friends, with `readers`, everyone who can read that owner's entries.
-// `hidden` lists everyone the reader has blocked or been blocked by and every
-// suspended member, as screenr_blocked does
-// (docs/data-and-access.md#member-suspension), and the entries and replies
-// the reader reported (docs/data-and-access.md#content-reports).
+// `hidden` lists everyone hidden from the reader as screenr_blocked hides
+// them, from screenr_hidden (db/059-hidden-people.sql): blocks either way,
+// the demo circle and real members, and every suspended member
+// (docs/data-and-access.md#member-suspension). It also lists the entries and
+// replies the reader reported (docs/data-and-access.md#content-reports).
 export const access = `audience AS MATERIALIZED (
     SELECT r.owner_id,ARRAY(SELECT user_id FROM screenr_friends(r.owner_id)) || r.owner_id AS readers
     FROM (SELECT $1::text AS owner_id UNION ALL SELECT user_id FROM screenr_friends($1)) r
   ), hidden AS MATERIALIZED (
-    SELECT ARRAY(SELECT CASE WHEN blocker_id=$1 THEN blocked_id ELSE blocker_id END
-      FROM block WHERE $1 IN (blocker_id,blocked_id)
-      UNION ALL SELECT user_id FROM member_suspension) AS users,
+    SELECT ARRAY(SELECT user_id FROM screenr_hidden($1)) AS users,
       ARRAY(SELECT entry_id FROM content_report WHERE reporter_id=$1 AND entry_id IS NOT NULL) AS entries,
       ARRAY(SELECT comment_id FROM content_report WHERE reporter_id=$1 AND comment_id IS NOT NULL) AS replies
   )`;
@@ -91,7 +197,25 @@ export const access = `audience AS MATERIALIZED (
 // hours (docs/title-feed.md#combined-title-actions). Their action times alone
 // decide it, never replies, so every reader sees the same cards.
 const combinable = (entry: string) =>
-  `${entry}.active AND ${entry}.item_type IN ('progress','review','recommended','want_to_watch','top_ten')`;
+  `${entry}.active AND ${entry}.item_type IN (${sqlList(cardTypes)})`;
+// Whether the spoiler flag of another entry in a card can cover entry
+// `entry`: it combines into cards with a kind that has a spoiler flag, such
+// as a status with a review. A reply's excerpt checks its entry's card then.
+const coveredTypes = cardTypes.filter((type) =>
+  cardKinds.some(
+    (kind) => kind.fields.spoiler && !Object.hasOwn(kind.types, type),
+  ),
+);
+export const cardCovers = (entry: string) =>
+  `${entry}.item_type IN (${sqlList(coveredTypes)})`;
+// Combinable entry `entry`'s rank to hold a card.
+const holdRank = (entry: string) =>
+  `CASE ${entry}.item_type ${holdRanks.map(([type, rank]) => `WHEN '${type}' THEN ${rank}`).join(" ")} END`;
+// Combinable entry `entry`'s place in its card's author line.
+const linePlace = (entry: string) =>
+  `CASE ${entry}.item_type ${Object.entries(cardOrder)
+    .map(([type, place]) => `WHEN '${type}' THEN ${place}`)
+    .join(" ")} END`;
 // Whether combinable entry `entry` has any stored reply or reaction, removed
 // or not, whoever wrote it, so every reader sees the same holder. Each OFFSET
 // keeps PostgreSQL probing the entry's index rather than reading every stored
@@ -99,10 +223,12 @@ const combinable = (entry: string) =>
 const discussed = (entry: string) => {
   const has = (column: string) =>
     `(EXISTS (SELECT 1 FROM comment WHERE ${column}=${entry}.id OFFSET 0) OR EXISTS (SELECT 1 FROM reaction WHERE ${column}=${entry}.id OFFSET 0))`;
-  return `CASE ${entry}.item_type WHEN 'progress' THEN ${has("watch_progress_id")}
-    WHEN 'review' THEN ${has("review_id")}
-    WHEN 'top_ten' THEN ${has("top_ten_entry_id")}
-    ELSE ${has("feed_item_id")} END`;
+  return `CASE ${cardKinds
+    .map(
+      (kind) =>
+        `WHEN ${entry}.item_type IN (${sqlList(typesOf(kind))}) THEN ${has(kind.column)}`,
+    )
+    .join("\n    ")} END`;
 };
 // Every entry of `source`, a query of entries with id, owner_id, title_id,
 // item_type, active, created_at, and activity_at, with those columns but the
@@ -146,7 +272,7 @@ const cardsOf = (source: string) => {
     -- review, the status, Recommend or Want to watch, and top 10. An entry
     -- with no other within 24 hours is alone whatever its discussion.
     SELECT r.*,CASE WHEN r.joins AND r.near AND ${discussed("r")} THEN 0 ELSE 4 END
-      +CASE r.item_type WHEN 'review' THEN 0 WHEN 'progress' THEN 1 WHEN 'top_ten' THEN 3 ELSE 2 END AS rank
+      +${holdRank("r")} AS rank
     FROM ranked r OFFSET 0
   ), spread AS (
     SELECT d.id,d.item_type,d.active,d.created_at,d.activity_at,d.joins,
@@ -221,9 +347,9 @@ const takesPart = (person: string) =>
 const mentionsWhere = (where: string) =>
   mentionRefs(where, "mn.member_id=ANY(h.users)");
 // Counts include only current participants visible to this reader. A reaction
-// to a reply also requires that its author can still see the reply's author.
-// Deleted standalone comments and removed reviews have no content, so they
-// show no reactions.
+// to a reply also requires that its author can still see the reply's author,
+// whom screenr_hidden doesn't hide from them. Erased entries have no content,
+// so they show no reactions.
 const reactionSummary = (
   reply: boolean,
 ) => `(SELECT coalesce(jsonb_agg(summary ORDER BY kind),'[]') FROM (
@@ -231,9 +357,8 @@ const reactionSummary = (
   WHERE ${
     reply
       ? `r.comment_id=cm.id AND cm.accessible AND cm.removed_at IS NULL AND NOT EXISTS (
-    SELECT 1 FROM block b WHERE (b.blocker_id=r.user_id AND b.blocked_id=cm.author_id)
-      OR (b.blocker_id=cm.author_id AND b.blocked_id=r.user_id))`
-      : `${belongsTo("r", "c.id")} AND (c.item_type NOT IN ('comment','review','post') OR c.active)`
+    SELECT 1 FROM screenr_hidden(cm.author_id) x WHERE x.user_id=r.user_id)`
+      : `${belongsTo("r", "c.id")} AND (NOT ${erasableEntry("c")} OR c.active)`
   }
     AND ${takesPart("r.user_id")}
   GROUP BY r.kind
@@ -257,7 +382,7 @@ export const viewerStatus = (title: string) => `coalesce(
 const items = (
   entries: string,
 ) => `SELECT c.id,c.owner_id,c.title_id,c.item_type,c.active,greatest(c.activity_at,card.activity) AS activity_at,
-  c.body,CASE WHEN c.active AND c.item_type IN ('comment','review','post')
+  c.body,CASE WHEN c.active AND ${erasableEntry("c")}
     THEN ${mentionsWhere("mn.entry_id=c.id")} ELSE '[]' END AS mentions,
   c.spoiler OR coalesce(card.spoiler,false) AS spoiler,
   c.status,c.finished_on,c.rating,c.edited,c.season,c.episode,
@@ -289,10 +414,10 @@ const items = (
     -- Recommend or Want to watch, then top 10.
     SELECT jsonb_agg(jsonb_build_object('id',m.id::text,'item_type',m.item_type,'status',m.status,
         'rating',m.rating,'body',m.body,'spoiler',m.spoiler,'edited',m.edited,
-        'mentions',CASE WHEN m.item_type='review' THEN ${mentionsWhere("mn.entry_id=m.id")} ELSE '[]' END,
+        'mentions',CASE WHEN ${erasableEntry("m")} THEN ${mentionsWhere("mn.entry_id=m.id")} ELSE '[]' END,
         'top_ten_rank',m.top_ten_rank,
         'top_ten_added',coalesce(m.added_at>=k.newest-interval '24 hours',false))
-        ORDER BY CASE m.item_type WHEN 'progress' THEN 0 WHEN 'review' THEN 1 WHEN 'top_ten' THEN 3 ELSE 2 END) AS entries,
+        ORDER BY ${linePlace("m")}) AS entries,
       bool_or(m.spoiler) AS spoiler,max(m.activity_at) AS activity,
       bool_or(m.item_type='recommended') AS recommended,bool_or(m.item_type='want_to_watch') AS want_to_watch,
       bool_or(m.id=ANY(h.entries)) AS reported
@@ -393,7 +518,7 @@ export async function cardEntries(
         'status',m.status,'body',m.body,'spoiler',m.spoiler,
         'top_ten_rank',m.top_ten_rank,
         'top_ten_added',coalesce(m.added_at>=coalesce(mb.newest,m.activity_at)-interval '24 hours',false))
-      ORDER BY CASE m.item_type WHEN 'progress' THEN 0 WHEN 'review' THEN 1 WHEN 'top_ten' THEN 3 ELSE 2 END) AS entries
+      ORDER BY ${linePlace("m")}) AS entries
     FROM members mb CROSS JOIN LATERAL (SELECT * FROM ${feedEntries} m WHERE m.id=mb.member LIMIT 1) m
     GROUP BY mb.id`,
     [ids],

@@ -45,6 +45,10 @@ export const termsVersion = "2026-12-04";
 // this message and code, which sends the clients to the agreement screen.
 export const termsMessage = "Agree to the Terms of Use to continue.";
 export const termsCode = "TERMS_NOT_AGREED";
+// Setup refuses with this code when the invitation it would use isn't from
+// the member the setup screen named, so the web's page reads the inviter
+// again (docs/data-and-access.md#invitation-tokens).
+export const invitationChangedCode = "INVITATION_CHANGED";
 export const watchCategories = [
   "flatrate",
   "free",
@@ -412,8 +416,8 @@ export function topTenPhrase(
 }
 
 // The order a card names its actions in: status, review, Recommend or Want to
-// watch, then top 10.
-const cardOrder: Partial<Record<Conversation["item_type"], number>> = {
+// watch, then top 10. The server lists a card's entries in this order too.
+export const cardOrder: Partial<Record<Conversation["item_type"], number>> = {
   progress: 0,
   review: 1,
   recommended: 2,

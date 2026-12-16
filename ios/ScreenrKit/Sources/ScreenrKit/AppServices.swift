@@ -42,6 +42,7 @@ public struct AppServices: Sendable {
   // the extensions, which leave them to the app.
   public let push: (any PushSystem)?
   // The app's age check at launch, which the extensions leave to the app.
+  // Its refusal of a minor or a decline signs out `session`.
   public let ageCheck: AgeCheck
   // Fixture override for StoreKit's `AppTransaction` environment, or nil to
   // read the system's transaction.
@@ -64,7 +65,7 @@ public struct AppServices: Sendable {
     trailers: TrailerLoading = .network,
     shareEndings: ShareEndings = .none,
     push: (any PushSystem)? = nil,
-    ageCheck: AgeCheck = AgeCheck(),
+    ageAssurance: (any AgeAssurance)? = nil,
     installSource: (any AppTransactionEnvironmentSource)? = nil
   ) {
     self.api = api
@@ -79,7 +80,7 @@ public struct AppServices: Sendable {
     self.trailers = trailers
     self.shareEndings = shareEndings
     self.push = push
-    self.ageCheck = ageCheck
+    ageCheck = AgeCheck(api: api, session: session, fixture: ageAssurance)
     self.installSource = installSource
     client = api as? ScreenrClient
     let imageSession = URLSession(configuration: Self.imageConfiguration(cache: imageCache))
@@ -139,7 +140,7 @@ public struct AppServices: Sendable {
     let shareEndings: ShareEndings
     let push: (any PushSystem)?
     let pickup: InvitationPickup?
-    let ageCheck: AgeCheck
+    let ageAssurance: (any AgeAssurance)?
     let installSource: (any AppTransactionEnvironmentSource)?
     // Whether a member signed in on this iPhone before this launch.
     var member = false
@@ -179,7 +180,7 @@ public struct AppServices: Sendable {
       feedbackSender = feedback
       trailers = .network
       shareEndings = .none
-      ageCheck = AgeCheck()
+      ageAssurance = nil
       installSource = nil
     case .fixtures(let directory, let scenario):
       let token: String? =
@@ -214,9 +215,7 @@ public struct AppServices: Sendable {
       } else {
         pickup = nil
       }
-      ageCheck = AgeCheck(
-        fixture: FixtureAgeAssurance(age: scenario.age, record: fixtures.recordAgeCheck)
-      )
+      ageAssurance = FixtureAgeAssurance(age: scenario.age, record: fixtures.recordAgeCheck)
       if let install = scenario.install {
         installSource = FixtureInstallSource(install: install)
       } else {
@@ -266,7 +265,7 @@ public struct AppServices: Sendable {
       trailers: trailers,
       shareEndings: shareEndings,
       push: push,
-      ageCheck: ageCheck,
+      ageAssurance: ageAssurance,
       installSource: installSource
     )
   }

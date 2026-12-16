@@ -301,7 +301,8 @@ export async function saveMentions(
 // writer, with a mention notification. A reply's shares its comment and reply
 // notifications' key, so a member one of those already notifies gets nothing
 // more; an entry notifies each member once, so a review edit notifies only
-// the friends it newly mentions. Call it in the save's transaction, after
+// the friends it newly mentions or whose earlier mention notification
+// pruneNotifications deleted. Call it in the save's transaction, after
 // saveMentions.
 export async function notifyMentions(
   client: Queryable,

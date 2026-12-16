@@ -257,14 +257,17 @@ import these helpers instead of defining their own copies.
 Setup writes take the shared write lock beside the other worker's setup and
 the application's writes, and a loaded CI runner once held it past the
 two-second bound, failing a member's setup with "Screenr is busy"
-([#725](https://github.com/jubishop/screenr/issues/725)). So the fixtures and
-specs load server modules through `retryBusyWrites` in
-[busy-writes.ts](../tests/browser/busy-writes.ts), and `prepareFriendship`
-sends its requests through `retryBusyRequest`: each tries a busy write again
-until it succeeds, or until a minute, which only a hang reaches, has passed.
-The application keeps its bound. `tests/app/busy-writes.test.ts` holds the
-lock past it, and `tests/app/browser-harness.test.ts` fails when a browser
-test imports a server module without the retry.
+([#725](https://github.com/jubishop/screenr/issues/725)), as did a spec's
+own API write ([#868](https://github.com/jubishop/screenr/issues/868)). So
+the fixtures and specs load server modules through `retryBusyWrites` in
+[busy-writes.ts](../tests/browser/busy-writes.ts), and send API writes
+through `sendWrite`, which returns the response for the test to check, or
+`apiWrite`, which expects success and returns the body: each tries a busy
+write again until it succeeds, or until a minute, which only a hang reaches,
+has passed, and returns any other answer, such as a refusal, at once. The
+application keeps its bound. `tests/app/busy-writes.test.ts` holds the lock
+past it, and `tests/app/browser-harness.test.ts` fails when a browser test
+imports a server module or sends an API write without the retry.
 
 - Every application suite that uses the test database or server modules
   imports [social-fixture.ts](../tests/app/social-fixture.ts) first. Before
@@ -344,6 +347,19 @@ test imports a server module without the retry.
   A scenario that clicks Try again after a failed read also pauses polling: a
   successful poll could remove the button before the click
   ([#200](https://github.com/jubishop/screenr/issues/200)).
+- A page that reads itself again with `router.refresh()` after an action,
+  such as the review page, shows the action's result before that read ends.
+  Leaving the page or ending the test meanwhile drops the read mid-render,
+  which `next dev` logs as a `route failed` line, though production logs
+  nothing, so such a scenario waits for the read to finish, as `refreshAfter`
+  in `reports.spec.ts` does
+  ([#823](https://github.com/jubishop/screenr/issues/823)).
+- A scenario that holds a write in a route waits for the write's response
+  before checking its result, as `pressWhilePending` in
+  `pending-actions.spec.ts` does. A control that saves optimistically, such
+  as the activity email checkbox, shows its new state at once, so checks of
+  that state alone would pass, and the scenario could end, before the server
+  answers ([#859](https://github.com/jubishop/screenr/issues/859)).
 - Playwright waits for a pending page load before it inspects the page, so
   a scenario can't check the page an action leaves while the next one
   loads. [Page load helpers](../tests/browser/page-loads.ts) cancel that
@@ -418,9 +434,13 @@ Each file holds one case, named for the state it shows, such as `default`,
 - `actions/<action>/<case>.json`: every other action in
   `src/server/actions.ts`, under its API name.
 - `errors/<case>.json`: errors that any action can return, such as a missing
-  session. Every error body is `{"error": "<message>"}`. The 426 for an
+  session. Every error body has its message as `error`, as in
+  `{"error": "<message>"}`. The 426 for an
   [outdated app build](data-and-access.md#client-headers) in
-  `update-required.json` also has `minimumBuild`.
+  `update-required.json` also has `minimumBuild`, and an error with a code
+  also has `code`, such as `TERMS_NOT_AGREED` for the
+  [terms refusal](data-and-access.md#terms-agreement) in
+  `terms-required.json`.
 - `auth/<route>/<case>.json`: Better Auth's routes that the app uses, as
   they succeed, such as a sign-in with its `set-auth-token` header and the
   signed-in `user.id`, and the errors the app shows as the server words them,
@@ -585,8 +605,9 @@ Complete signup, Google sign-in, friendship, invitation, and access-restoration
 journeys retain browser interaction. Request-only reaction and title-comment
 validation is covered through the real HTTP handler in
 `tests/app/discussion-api.test.ts`. `tests/app/api-requests.test.ts` covers
-the same handler's 16,000-byte body limit, missing or non-object JSON, unknown
-actions, and origin and session checks before a body is read. It also covers
+the same handler's 16,000-byte body limit, missing or non-object JSON,
+U+0000 in a body, query, member path, or photo URL, unknown actions, and
+origin and session checks before a body is read. It also covers
 the [client headers](data-and-access.md#client-headers) on that handler and
 the photo route: 426 for a build below the minimum, a build at the minimum,
 requests without the header, malformed headers, request ID echo, and the
@@ -831,7 +852,9 @@ previous release's writes.
 Auth callback and endpoint, worker, and Resend failures, and of failures
 Better Auth catches itself: a Google ID token signup whose account insert
 fails, a failed session read, and a failed OAuth state read, beside an unknown
-OAuth state that logs nothing.
+OAuth state that logs nothing. A write or sign-in whose client closes its
+connection before the body is read logs nothing either; those tests send it
+over a real connection, through Next's own request adapter.
 `tests/app/sentry-reports.test.ts` checks the
 [failure reports in Sentry](deployment.md#failure-reports-in-sentry). A
 request failure's envelope carries the logged fields, frames, and request ID
@@ -857,8 +880,10 @@ A request failure names the generated request ID, and
 `tests/app/profile-photos.test.ts` checks that a failed Use my Google photo
 request names the client's.
 `tests/app/retention.test.ts` runs the worker's periodic cleanup, which must
-delete expired sessions with their push devices and pending pushes, read
-notifications more than a year old but no unread ones, and the
+delete expired sessions with their push devices and pending pushes,
+notifications more than a year old that are read or hidden from their
+recipient but no unread ones the recipient can see or a suspension hides,
+and the
 [catalog rows](title-catalog.md#catalog-retention) of titles nothing
 references once they have been expired for 30 days, keeping new search
 results, recent refreshes, and every referenced title's rows. When its first
@@ -873,9 +898,10 @@ a network failure, or missing Google settings, and it checks at most once an
 hour.
 `tests/app/email.test.ts` also runs `scripts/worker.ts` with fetch disabled. The
 worker refuses to start without the Resend settings, deletes expired jobs on its
-first pass, says once that push delivery is off without APNs settings, and
-exits cleanly on SIGTERM. With PostgreSQL unreachable, it keeps running, logs
-the email loop's failure and the push loop's cleanup failure once each, and
+first pass, says once each that push delivery is off without APNs settings and
+that Pushover alerts are off without Pushover settings, and exits cleanly on
+SIGTERM. With PostgreSQL unreachable, it keeps running, logs the email loop's
+failure and the push and report alert loops' cleanup failures once each, and
 stops during its backoff.
 [Database failures](https://github.com/jubishop/screenr/issues/358) have their
 own tests. `tests/app/database-connections.test.ts` ends an idle pooled
@@ -915,7 +941,8 @@ key's public key and its 50-minute reuse, and covers per-kind settings,
 including badge-only updates for kinds turned off, and visibility, read
 state, expired sessions, and moved tokens at send time. It also checks that
 rejected tokens delete their device, that other rejections and retryable
-failures are logged without tokens, badge-only updates, and reconnection
+failures, including a stream that ends without a status, are logged without
+tokens, badge-only updates, and reconnection
 after GOAWAY or a lost connection, and that a failing delete of expired
 jobs logs `worker cleanup failed` while the pass still sends. Its fake host
 sends GOAWAY ahead of the answer to a push in flight, so the test needs no
@@ -924,7 +951,9 @@ again. Each read action, friendship change, reply removal, and account
 deletion, from the web or the app, sends a badge-only update with the new
 count to each member whose count it changed, including people sent a reply
 on the changed friends' entries. Changes that leave every count unchanged,
-and failed ones, queue none.
+and failed ones, queue none. An update a read finds waiting goes out with the
+count after the read commits, whether a worker pass comes before or after the
+read queues it, and a read that finds the update held queues another.
 Operational tests check activation rollback after a stalled health request, a
 failed signed-out session request, or a web or worker service that crashes on
 startup. They also check a production-down report when the restored release

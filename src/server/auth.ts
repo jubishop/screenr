@@ -11,16 +11,13 @@ import {
 import { bearer, emailOTP } from "better-auth/plugins";
 import { codeLimitMessage, suspendedCode, suspendedMessage } from "../shared";
 import { freshSignInSeconds } from "./account-deletion";
-import {
-  appleBundleIds,
-  appleConfigured,
-  sealAppleRefreshToken,
-} from "./apple";
-import { db, transaction } from "./db";
+import { appleBundleIds, appleConfigured } from "./apple";
+import { sealAppleRefreshToken } from "./apple-sign-in";
+import { db, holdsNul, transaction } from "./db";
 import { activeInvitation, invitationHash } from "./invitations";
 import { queueCode } from "./email";
 import { googleClientRejections } from "./google-client";
-import { logFailure } from "./log";
+import { clientClosed, logFailure } from "./log";
 import { copyGooglePhoto } from "./photos";
 import { isSuspended } from "./suspensions";
 
@@ -326,20 +323,25 @@ function betterAuthLog(level: string, message: unknown, ...args: unknown[]) {
 }
 
 // The bearer plugin returns the session token in `set-auth-token` whenever a
-// response sets the session cookie. Browsers send an Origin with sign-in
-// requests and keep the session in the HttpOnly cookie, so their responses
-// drop the header and page scripts never see the token. Native clients send
-// no Origin. This must follow the bearer plugin, whose hook adds the header.
+// response sets the session cookie, which a session read does as it extends a
+// session more than a day old. Browsers keep the session in the HttpOnly
+// cookie, so their responses drop the header and page scripts never see the
+// token. A browser's request carries an Origin, its cookies, or Fetch
+// Metadata such as Sec-Fetch-Site: a page script's same-origin GET sends no
+// Origin, but sends the other two. The iPhone app sends none of them. This
+// must follow the bearer plugin, whose hook adds the header. That plugin adds
+// a bearer token to its copy of the headers as a cookie, so this reads the
+// request as the client sent it.
+const browserHeaders = ["origin", "cookie", "sec-fetch-site"];
 const nativeTokenOnly = {
   id: "native-token-only",
   hooks: {
     after: [
       {
-        matcher: (context) =>
-          Boolean(
-            context.request?.headers.get("origin") ??
-            context.headers?.get("origin"),
-          ),
+        matcher: (context) => {
+          const headers = context.request?.headers ?? context.headers;
+          return browserHeaders.some((name) => headers?.has(name));
+        },
         handler: createAuthMiddleware(async (ctx) => {
           ctx.context.responseHeaders?.delete("set-auth-token");
         }),
@@ -547,6 +549,8 @@ export function createAuth(
           reached.provider = ctx.params?.id;
         }
         return logCallbackFailure("hooks.before", async () => {
+          if (holdsNul(ctx.body) || holdsNul(ctx.query))
+            throw new APIError("BAD_REQUEST", { message: "Invalid request." });
           // The web has no Sign in with Apple; its redirect sign-in would
           // otherwise fail for want of a client secret. Its OAuth callback is
           // refused too: Better Auth doesn't tie a state to its provider, so
@@ -702,13 +706,14 @@ export function createAuth(
     },
   });
   // Each request records the endpoint it reaches for logEndpointFailure, which
-  // logs any error Better Auth throws before the handler answers 500.
+  // logs any error Better Auth throws before the handler answers 500, unless
+  // the client closed the connection before Better Auth read the body.
   const handler = (request: Request) =>
     endpointReached.run({}, async () => {
       try {
         return await betterAuthInstance.handler(request);
       } catch (error) {
-        logEndpointFailure(error);
+        if (!clientClosed(request, error)) logEndpointFailure(error);
         return new Response(null, {
           status: 500,
           statusText: "Internal Server Error",

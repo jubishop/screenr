@@ -616,9 +616,16 @@ standalone comment, or [post without a title](#discussion-posts-without-a-title)
 and its replies in one PostgreSQL snapshot. The friends, title, and profile screens use this same
 read path. Each statement reads the reader's access once, as the owners whose
 entries they can read, each with the people who can read that owner's
-entries, and the people blocked either way, instead of calling
+entries, and everyone `screenr_hidden` hides from them, instead of calling
 `screenr_can_read` and `screenr_blocked` for every entry, reply, and
-reaction ([issue #373](https://github.com/jubishop/screenr/issues/373)). Items sort by the latest eligible activity at millisecond precision,
+reaction ([issue #373](https://github.com/jubishop/screenr/issues/373)).
+`entryKinds` in the same file defines each kind of entry once: its table,
+the column of a reply or reaction that names it, its item types and whether
+each combines into cards, how removal erases it, and its fields. Feed reads,
+replies, reactions, removal, notifications, and account deletion read those
+facts from it, so a new kind adds one entry there beside its SQL migration
+and its own feature's code
+([issue #593](https://github.com/jubishop/screenr/issues/593)). Items sort by the latest eligible activity at millisecond precision,
 then by item UUID for a stable tie. A removed or inaccessible direct comment
 remains as parent context only while it has eligible nested replies. It does
 not add activity or count as a live reply. Removed nested replies and empty
@@ -752,10 +759,12 @@ web and in the iPhone app
   entries it sends. It places a
   [combined card](#combined-title-actions) once, through its holder.
 - **iPhone builds before paging:** builds 1 and 2 read without a window
-  and expected the whole history. Since 2026-11-05 the server's
-  [minimum build](data-and-access.md#changes-that-app-builds-depend-on) is
-  3, the first that pages, so they get the required-update screen
+  and expected the whole history. On 2026-11-05 the server's minimum build
+  became 3, the first that pages, so they get the required-update screen
   ([issue #502](https://github.com/jubishop/screenr/issues/502)).
+  Production now requires a later build; the
+  [minimum build](data-and-access.md#changes-that-app-builds-depend-on)
+  gives the current one.
 - **Unchanged polls** answer 304 from a change mark without building the
   screen, as the
   [refresh behavior](data-and-access.md#write-lock-and-refresh-behavior)
@@ -819,8 +828,10 @@ in the iPhone app. The stored entries are unchanged, so nothing migrates.
   Recommend from those flags and their review from `combined` when another
   entry holds the card. iPhone builds from before this change find no review
   inside such a card, so their header offered **Rate or review** with an
-  empty form for it. Production therefore requires build 5, the first that
-  reads cards ([minimum build](data-and-access.md#changes-that-app-builds-depend-on)).
+  empty form for it. Production therefore began requiring build 5, the
+  first that reads cards, on 2026-11-09, and now requires a later one; the
+  [minimum build](data-and-access.md#changes-that-app-builds-depend-on)
+  gives the current one.
 - **Paging:** a paged read places a card once, through its holder, by its
   newest action or the holder's replies, so it counts as one entry.
 - **Links and writes:** `?item=` for any entry in a card opens the card on

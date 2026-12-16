@@ -15,7 +15,7 @@ export default function Privacy() {
       <article className="auth-card policy">
         <h1>Privacy policy</h1>
         <p className="muted">
-          Effective <time dateTime="2026-12-13">December 13, 2026</time>
+          Effective <time dateTime="2026-12-15">December 15, 2026</time>
         </p>
         <p>
           Screenr is a private, invite-only social app for TV and movies. Justin
@@ -59,8 +59,10 @@ export default function Privacy() {
             activity you chose to be notified about, and in the iPhone app, your
             push notification settings and devices. Only you can see which
             friends&rsquo; activity notifies you; ending a friendship turns it
-            off. Screenr deletes a notification once you have read it and it is
-            more than a year old; unread notifications stay until you read them.
+            off. Screenr deletes a notification more than a year old once you
+            have read it, or while you can&rsquo;t see it, as after a block, an
+            ended friendship, or a removed post; unread notifications you can
+            see stay until you read them.
           </li>
           <li>
             <strong>Reports:</strong> when you report a post, comment, review,
@@ -289,6 +291,13 @@ export default function Privacy() {
           &ldquo;Comment removed&rdquo; so the replies remain. Where friends
           mentioned you, your name is removed from their text. If you used Sign
           in with Apple, Screenr also revokes its access with Apple.
+        </p>
+        <p>
+          Screenr also deletes an account that never finishes setup. If you sign
+          in but never create your profile, Screenr deletes the account, with
+          your email address, and revokes any Sign in with Apple access, once 30
+          days have passed since you first signed in and you&rsquo;re no longer
+          signed in anywhere.
         </p>
         <p>
           Deleted information stays in Screenr&rsquo;s encrypted backups until

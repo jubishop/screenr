@@ -32,7 +32,12 @@ suggestions; each caller adds its own checks between the viewer and those
 friends. `screenr_blocked` also keeps the
 [demo circle for Apple review](running-screenr.md#demo-circle-for-apple-review)
 and real members apart, and hides a
-[suspended member](#member-suspension) from everyone. The title page friend line comes
+[suspended member](#member-suspension) from everyone. Feed reads apply the
+same rule through `screenr_hidden`, which lists everyone hidden from the
+reader. Migration `059-hidden-people.sql` defines it beside `screenr_blocked`,
+and `tests/app/discussion-access.test.ts` checks that the two agree, so a new
+part of the rule changes both there
+([issue #593](https://github.com/jubishop/screenr/issues/593)). The title page friend line comes
 from the viewer's title feed read, so it names only friends whose entries
 that feed shows. Friendship pairs are ordered by
 PostgreSQL, including mixed-case auth IDs. No private feed or permission
@@ -55,21 +60,25 @@ Its result becomes the JSON response; an action without one responds
 3. The request needs a session (401).
 4. Each POST, `search`, `resolve-title`, `seasons`, and `episodes` request
    draws on the person's [request limits](#request-limits) (429).
-5. Every action except the [terms agreement](#terms-agreement) itself,
+5. No query key or value may hold U+0000, which PostgreSQL text can't (400).
+6. Every action except the [terms agreement](#terms-agreement) itself,
    setup details, and account deletion needs an agreement to the current
-   terms (403 with code `TERMS_NOT_AGREED`), except from an iPhone build
-   older than the agreement screen when `SCREENR_IOS_MINIMUM_BUILD` allows
-   it.
-6. Every action except profile setup and its
+   terms (403 with code `TERMS_NOT_AGREED`), from every client and build.
+7. Every action except profile setup and its
    [details](#invitation-tokens), photo changes, the terms agreement, and
    [account deletion](#account-deletion) needs a completed profile (403).
-7. An unknown action, or a known one with another method, returns 404.
-8. Usage telemetry records the day, with the client that sent the request,
+8. An unknown action, or a known one with another method, returns 404.
+9. Usage telemetry records the day, with the client that sent the request,
    for member POST actions, photo changes by members, title searches, and
    `screen` reads flagged as the app's visits
    ([active days](usage-telemetry.md#active-days)).
-9. A POST body must be a JSON object of at most 16,000 bytes (400 or 413).
-   A photo upload's body is the image itself, at most 200 KB.
+10. A POST body must be a JSON object of at most 16,000 bytes, with no
+    U+0000 in any key or string (400 or 413). A photo upload's body is the
+    image itself, at most 200 KB.
+
+Better Auth's endpoints refuse a body or query that holds U+0000 the same
+way (400), a member path whose segment or query value decodes to it names no
+page (404), and a photo URL whose member ID holds it finds no photo (404).
 
 Add an action as one entry, using `read` for a member GET, `write` for a
 member POST, `signup` for a POST that runs before profile setup,
@@ -323,12 +332,15 @@ The iPhone app signs in with Better Auth's bearer plugin instead of the
 session cookie ([decision](ios-app.md#bearer-sessions-in-the-keychain--2026-10-13),
 [issue #212](https://github.com/jubishop/screenr/issues/212)).
 
-- **Receiving the token:** a sign-in response that sets the session cookie
-  also returns its signed value in the `set-auth-token` header when the
-  request has no `Origin`. That covers the email code
-  (`POST /api/auth/sign-in/email-otp`) and ID-token sign-in through
-  `POST /api/auth/sign-in/social`. Browsers send an `Origin`, so their
-  responses omit the header and page scripts never see a usable token.
+- **Receiving the token:** a response that sets the session cookie also
+  returns its signed value in the `set-auth-token` header when the request
+  has no `Origin`, no cookies, and no `Sec-Fetch-Site` header. That covers
+  the email code (`POST /api/auth/sign-in/email-otp`), ID-token sign-in
+  through `POST /api/auth/sign-in/social`, and a session read that extends a
+  session more than a day old. A browser's request carries at least one of
+  the three, even a page script's same-origin GET, which has no `Origin`,
+  so browser responses omit the header and page scripts never see a usable
+  token ([issue #587](https://github.com/jubishop/screenr/issues/587)).
 - **Sending it:** the app keeps the token in the Keychain and sends
   `Authorization: Bearer <token>` on every request, including photo fetches.
   It sends no cookies, because Better Auth checks the `Origin` of any POST
@@ -506,10 +518,35 @@ launch, and forgets one the server reports unavailable
 
 Setup in the app starts from `GET /api/screenr/setup-details`, which works
 before the profile exists and answers what the web's setup page reads:
-`{"userId", "name", "photo", "google"}`. `name` is the name the sign-in gave
-the account, such as Google's or Apple's, or empty; `photo` is the photo
-version, such as a Google signup's copy, or `null`; and `google` says
-whether a Google account can supply a photo.
+`{"userId", "name", "photo", "google", "inviter"}`. `name` is the name the
+sign-in gave the account, such as Google's or Apple's, or empty; `photo` is
+the photo version, such as a Google signup's copy, or `null`; and `google`
+says whether a Google account can supply a photo. `inviter` is
+`{"username", "displayName"}` for the creator of the invitation that setup
+would use, read from the request as setup reads it, or `null` when that
+invitation is unavailable or has no creator. The app sends its pending
+invitation's header with the read, and reads again when another link
+replaces it.
+
+Both setup screens name that inviter, so a swapped invitation shows
+([issue #587](https://github.com/jubishop/screenr/issues/587)): `/join`
+replaces the web's invitation cookie even for a link another site opened,
+so a site could send someone who is still joining to another member's link
+and make setup befriend that member instead. `/join` keeps replacing the
+cookie, because real links mostly arrive from other sites, such as a webmail
+page, and someone may switch to a second friend's link.
+
+The web's setup page names the inviter when it loads, and the cookie can
+change before the person presses Join, so the page sends the inviter it named
+as `setup`'s `inviter` field: the username, or `null` when it named none
+([issue #870](https://github.com/jubishop/screenr/issues/870)). When the
+invitation setup would use is from anyone else, setup refuses with 409,
+`{"error": "Your invitation changed. Check who it’s from, then join again.",
+"code": "INVITATION_CHANGED"}`, uses nothing up, and makes no friendship.
+The page then reads its details again, keeping what the person typed, and
+names the current inviter. The field is optional: a request without it, as the
+iPhone app sends, joins through whichever invitation is current, since the
+app sends the same invitation with `setup-details` and `setup`.
 
 ### Invitation pickup
 
@@ -573,8 +610,9 @@ reads and writes.
   object with the `friendRequest`, `friendAccepted`, `comment`, `reply`,
   `friendActivity`, and `mention` booleans.
 
-Both actions are member writes, so they need a completed profile and accept
-the bearer token or the cookie. Invalid values return 400 with the usual error
+Both actions are member writes, so they need an agreement to the current
+[terms](#terms-agreement) and a completed profile, and accept the bearer
+token or the cookie. Invalid values return 400 with the usual error
 body.
 
 - **Register:** `push-device` with `{"action": "register", "token": "<hex>",
@@ -658,16 +696,18 @@ the iPhone app's `TermsAgreementTests` cover them.
 - **iPhone app:** the account check reads the code and shows the same
   agreement before setup or the tabs; agreeing checks the account again. Any
   later request the server refuses with the code, such as after the terms
-  change while the app is open, replaces the tabs with the agreement. The
-  share extension, notification actions, and shortcuts show the server's
-  refusal.
-- **Older iPhone builds:** production has required build 7 (`termsBuild` in
-  `src/server/api-route.ts`), the first with the agreement screen, since
-  2026-12-08 ([minimum build](#changes-that-app-builds-depend-on),
+  change while the app is open, replaces the tabs or setup with the
+  agreement, and like the web, loses a draft on setup, such as a typed
+  username. The share extension, notification actions, and shortcuts show
+  the server's refusal.
+- **Older iPhone builds:** production has required build 7, the first with
+  the agreement screen, since 2026-12-08
+  ([minimum build](#changes-that-app-builds-depend-on),
   [issue #707](https://github.com/jubishop/screenr/issues/707)), so builds
-  before 7 get HTTP 426 before the terms check and every served client is
-  asked to agree. When `SCREENR_IOS_MINIMUM_BUILD` is unset or lower,
-  `asksForTerms` still exempts builds before `termsBuild`.
+  before 7 get HTTP 426 before the terms check. The route asks every client
+  to agree whatever its build, so a server without that minimum, such as a
+  local one, asks Screenr Dev, which reports build 1, too
+  ([issue #755](https://github.com/jubishop/screenr/issues/755)).
 - **Changing the terms:** a material change sets a new effective date on the
   page and in `termsVersion`, which asks every member to agree again.
 - **Demo circle:** the [review demo](running-screenr.md#demo-circle-for-apple-review) seeds
@@ -1011,6 +1051,25 @@ title, friends, and author-profile feeds, including open-page refreshes.
 A member who [deletes their account](#account-deletion) leaves the same
 placeholder, without an author, for each of their comments that has replies.
 
+**Replies after their author loses access — 2026-11-09, by the owner:** once
+a reply's author and the entry's owner stop being friends, through an
+unfriend or a block between them, neither can see or remove that reply.
+Removal requires that the author can still read the owner's entries and that
+no block stands between the remover and the author (`removeComment` in
+`src/server/comments.ts`). The reply stays stored, hidden from every reader
+as the
+[unfriending rule](product-brief.md#existing-comments-after-unfriending--2026-09-04)
+requires, leaving only a
+[**Comment unavailable**](title-feed.md#shared-feed-implementation)
+placeholder above any replies others left beneath it. It reappears if
+[the friendship returns](product-brief.md#comments-after-restoring-a-friendship--2026-09-04),
+and goes with either person's account deletion. A block by anyone else, such
+as a mutual friend, hides the reply only from that person, and the author can
+still remove it. Rejected: a way for authors to remove replies on entries
+they can no longer open, and removing such replies automatically when access
+ends ([issue #604](https://github.com/jubishop/screenr/issues/604)). The
+owner's reason wasn't recorded.
+
 ## Content reports
 
 Members report another member's post, comment, review, or profile for the
@@ -1153,8 +1212,8 @@ everything else.
   checks blocks hides them: their profile and photo, feed entries of every
   kind, including Recommend, Want to watch, and statuses, their replies and
   reactions, notifications they caused, friend lists and requests,
-  suggestions, and their part in Find's counts. The feed's own `hidden` set
-  includes every suspended member too, and blocked lists leave them out.
+  suggestions, and their part in Find's counts. Feed reads hide them through
+  `screenr_hidden`, the same rule, and blocked lists leave them out.
   Nobody can reply to, react to, or befriend them meanwhile. Their
   friendships, blocks, and content stay, and show again once lifted.
 - **Lift:** the review page lists suspended members, most recently
@@ -1305,10 +1364,13 @@ then erases the person with `eraseAccounts`:
   name them as the author, with any pending Pushover alerts. Other members whose unread count drops get a
   [badge-only update](notifications.md#badge-only-updates).
 
-Rows that limit code requests hold only a hash of the address and expire
-within a day, so they stay and keep limiting requests. Afterward the address
-can join again only with a valid invitation, like anyone new. Deleted data
-stays in [encrypted backups](deployment.md#account-deletion-and-backups)
+Rows that limit code requests hold only a hash of the address and, for a
+code sent to an address that isn't a member's, a hash of the client IP that
+requested it ([code budgets](running-screenr.md#provider-configuration)).
+They expire within a day, so they stay and keep limiting requests.
+Afterward the address can join again only with a valid invitation, like
+anyone new. Deleted data stays in
+[encrypted backups](deployment.md#account-deletion-and-backups)
 until they expire. After the transaction commits, deletion prints one
 `screenr-web` journal line, `{"event":"account deleted","userId":"..."}`,
 with no other personal data. After a restore,
@@ -1341,6 +1403,30 @@ comment.
 foreign keys lead to a person, and every text column, so its checks cover
 new tables. Give its departing member rows in any new table that refers to
 members.
+
+### Unfinished signups
+
+Signing in creates the `user` row, with the email address, before setup
+creates the profile, so someone who never finishes setup would leave the
+address stored indefinitely. Under the
+[2026-11-09 decision](product-brief.md#unfinished-signups--2026-11-09), the
+[email worker's](running-screenr.md#email-worker) periodic cleanup runs
+`eraseUnfinishedSignups` at most once an hour. It erases each account more
+than 30 days old that has no profile and no live session, one whose
+`expiresAt` is still ahead.
+
+- **Apple:** it revokes Apple tokens first, as deletion does, without the
+  fresh sign-in and in one round. When Apple does not confirm or its
+  settings are missing, it logs `apple revoke failed` or
+  `apple settings missing`, keeps that account for the next hour's check,
+  and goes on with the rest.
+- **Races:** the erase transaction locks the user row and checks again, so
+  someone who finishes setup or signs in meanwhile keeps the account.
+- **Erasure:** `eraseAccounts` erases it as above, and the worker prints the
+  same `account deleted` journal line, from `screenr-worker`, which a
+  [restore](restore-and-patching.md#repeat-account-deletions) repeats.
+
+`tests/app/account-deletion.test.ts` covers it.
 
 ## Schema migrations
 

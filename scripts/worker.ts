@@ -1,4 +1,4 @@
-import { runWorkerPass } from "../src/server/email";
+import { runWorkerPass } from "../src/server/worker-pass";
 import { apnsFromEnvironment } from "../src/server/apns";
 import { db } from "../src/server/db";
 import { logFailure, reportsSent } from "../src/server/log";

@@ -12,6 +12,8 @@ final class InvitationTests: XCTestCase {
     "Welcome back. Sign in to your circle. New members need an invitation."
   private static let tapAgain =
     "Screenr couldn’t find your invitation. If you’re new, tap your invitation link again to open it here."
+  private static let fromAlice =
+    "Two details, and you’re in. Your invitation is from Alice Park (@alice), and joining automatically makes you friends with them."
 
   override func setUp() {
     continueAfterFailure = false
@@ -27,6 +29,7 @@ final class InvitationTests: XCTestCase {
         session: .signedOut,
         profile: .pending,
         terms: .pending,
+        overrides: ["actions/setup-details/with-invitation"],
         link: Self.link,
         requestLog: log.file
       )
@@ -57,9 +60,11 @@ final class InvitationTests: XCTestCase {
     app.buttons["Continue"].tap()
     wait(for: [log.logged("POST /api/screenr/agree-terms {}")], timeout: 10)
 
-    // Setup starts from the name the sign-in gave the account.
+    // Setup starts from the name the sign-in gave the account, and names
+    // Alice, whose invitation the link opened.
     XCTAssertTrue(app.staticTexts["What should friends call you?"].waitForExistence(timeout: 10))
     waitForName(in: app)
+    XCTAssertTrue(app.staticTexts[Self.fromAlice].exists)
     XCTAssertTrue(app.buttons["Add photo"].exists)
     XCTAssertFalse(app.buttons["Join Screenr"].isEnabled)
     try app.performScreenrAudit()

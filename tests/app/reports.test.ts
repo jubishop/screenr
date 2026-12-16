@@ -403,32 +403,46 @@ test("a second open report of the same item changes nothing, and a member's repo
   );
 });
 
-test("reporting a reply hides its notification from the reporter and updates their badge", async () => {
-  const { alice, ben } = await setup();
+test("reporting a reply hides its notification from the reporter and updates their badge, and its removal updates only the badges it still lowers", async (t) => {
+  const { alice, ben, cam } = await setup();
+  const ownerId = await owner(t);
   await friend(alice, ben);
+  await friend(cam, alice);
   const postId = await createDiscussionPost(alice, "My post", false);
-  const reply = await addComment(ben, postId, "Mean reply", false);
-  await changePushDevice(alice, await sessionOf(alice), {
-    action: "register",
-    token: "ab".repeat(32),
-    environment: "sandbox",
-    topic: "com.artisanalsoftware.Screenr.dev",
-    build: 1,
-  });
+  const camReply = await addComment(cam, postId, "Cam's reply", false);
+  const reply = await addComment(ben, postId, "Mean reply", false, camReply);
+  for (const [member, token] of [
+    [alice, "ab"],
+    [cam, "cd"],
+  ])
+    await changePushDevice(member, await sessionOf(member), {
+      action: "register",
+      token: token.repeat(32),
+      environment: "sandbox",
+      topic: "com.artisanalsoftware.Screenr.dev",
+      build: 1,
+    });
   await db.query("DELETE FROM push_job");
   const kinds = async () =>
     (await notifications(alice)).items.map((item) => item.kind).sort();
-  assert.deepEqual(await kinds(), ["comment", "friend_accepted"]);
+  assert.deepEqual(await kinds(), ["comment", "comment", "friend_accepted"]);
   await reportContent(alice, { item: postId, reply, reason: "harassment" });
-  assert.deepEqual(await kinds(), ["friend_accepted"]);
-  assert.equal(
-    (
-      await db.query(
-        "SELECT count(*)::int AS n FROM push_job WHERE notification_id IS NULL",
-      )
-    ).rows[0].n,
-    1,
-  );
+  assert.deepEqual(await kinds(), ["comment", "friend_accepted"]);
+  // The members sent a badge-only update since the last check.
+  const updated = async () => {
+    const { rows } = await db.query<{ user_id: string }>(
+      `SELECT d.user_id FROM push_job j JOIN push_device d ON d.token=j.token
+      WHERE j.notification_id IS NULL`,
+    );
+    await db.query("DELETE FROM push_job");
+    return rows.map((row) => row.user_id);
+  };
+  assert.deepEqual(await updated(), [alice]);
+  // The report already took the reply off alice's badge, so the owner's
+  // removal of it updates only cam's, whose reply notification it hides.
+  const [report] = await pendingReports();
+  await reviewReport(ownerId, report.id, "remove");
+  assert.deepEqual(await updated(), [cam]);
 });
 
 async function sessionOf(userId: string) {

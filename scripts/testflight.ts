@@ -270,9 +270,10 @@ async function signedIn(
 }
 
 // The release gate from docs/development-workflow.md#ios-release-gate:
-// bin/check-ios on the clean commit, on this Mac. It skips itself when the
-// same iOS files passed with this Xcode in the last week, such as before the
-// push that brought them to main.
+// bin/check-ios on the clean commit, which runs on the second Mac when its
+// lane is free (docs/development-workflow.md#ios-checks-on-a-second-mac). It
+// skips itself when the same iOS files passed with this Xcode in the last
+// week, such as before the push that brought them to main.
 export async function checkIos(
   exec: Exec,
   root: string,

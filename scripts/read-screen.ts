@@ -10,6 +10,7 @@
 // Usage: tsx scripts/read-screen.ts PATH...
 
 import { parseArgs } from "node:util";
+import type { Person } from "../src/shared";
 
 // A local checkout keeps its settings in .env. The server passes its private
 // environment instead, and variables already set take precedence.
@@ -20,24 +21,25 @@ try {
 }
 const { AppError, db } = await import("../src/server/db");
 const { reviewerEmail } = await import("../src/server/auth");
-const { member } = await import("../src/server/profiles");
 const { loadScreen, screenResponse } = await import("../src/server/screens");
 
 try {
   const { positionals: paths } = parseArgs({ allowPositionals: true });
   if (!paths.length) throw new Error("Usage: read-screen.ts PATH...");
-  const { rows } = await db.query<{ id: string }>(
-    `SELECT u.id FROM "user" u JOIN profile p ON p.user_id=u.id
+  // The reviewer's profile, read directly: the reviewer hasn't agreed to the
+  // terms, by design (demo-circle.ts), so member() would refuse them.
+  const { rows } = await db.query<Person>(
+    `SELECT p.user_id,p.username,p.display_name,screenr_photo(p.user_id) AS photo
+    FROM "user" u JOIN profile p ON p.user_id=u.id
     WHERE u.email=$1 AND p.demo`,
     [reviewerEmail],
   );
-  if (!rows[0])
+  const user = rows[0];
+  if (!user)
     throw new Error(
       "The demo circle has no reviewer. Seed it with scripts/seed-review.ts first.",
     );
-  const userId = rows[0].id;
-  // The reviewer hasn't agreed to the terms, by design (demo-circle.ts).
-  const user = await member(userId, false);
+  const userId = user.user_id;
   for (const path of paths) {
     try {
       const screen = screenResponse(await loadScreen(userId, path), user);

@@ -312,8 +312,8 @@ describes the records behind them.
 | `REVIEW_SIGN_IN_CODE` | Fixed six-digit sign-in code for the [demo circle](running-screenr.md#demo-circle-for-apple-review)'s reviewer, given in App Store Connect's review notes | [#247](https://github.com/jubishop/screenr/issues/247) |
 | `SCREENR_IPHONE_INSTALL_URL` | Optional https link where an iPhone installs the app, now TestFlight's [public link](running-screenr.md#app-store-connect). Invitation links opened on an iPhone without a session go there after saving the invitation; without it they open the web's sign-in. Activation rejects a value that is not an https URL | [#539](https://github.com/jubishop/screenr/issues/539), [#540](https://github.com/jubishop/screenr/issues/540) |
 | `SCREENR_OWNER_EMAIL` | Optional email address of the account that reviews members' [reports](data-and-access.md#content-reports) at `/reports`, where it can also [suspend members](data-and-access.md#member-suspension), and receives an email for each new one. Without it no one can open the review page. Activation rejects a value that is not an email address | [#555](https://github.com/jubishop/screenr/issues/555) |
-| `PUSHOVER_API_KEY` | Optional token of Screenr's Pushover application, for a Pushover alert about each new report. Set it with `PUSHOVER_USER_KEY` or not at all; activation rejects one without the other | [#555](https://github.com/jubishop/screenr/issues/555) |
-| `PUSHOVER_USER_KEY` | Optional Pushover user key of the owner, who receives the alerts | [#555](https://github.com/jubishop/screenr/issues/555) |
+| `PUSHOVER_API_KEY` | Optional token of the Pushover application the owner's alerts share through the Mac's `~/.env`, for a Pushover alert about each new report. Set it with `PUSHOVER_USER_KEY` or not at all; activation rejects one without the other. Change it only in `~/.env`, which vps-infra's [alert settings sync](https://github.com/jubishop/vps-infra/blob/main/docs/alert-env-sync.md) copies here and into the [working copy](#encrypted-backups-and-restore-check), then restarts `screenr-web` and `screenr-worker` | [#555](https://github.com/jubishop/screenr/issues/555) |
+| `PUSHOVER_USER_KEY` | Optional Pushover user key of the owner, who receives the alerts. Change it only in `~/.env`, which the sync copies as it does `PUSHOVER_API_KEY` | [#555](https://github.com/jubishop/screenr/issues/555) |
 | `SCREENR_IOS_MINIMUM_BUILD` | Optional lowest app build served; older builds get HTTP 426. Raise it only when a breaking payload change needs it, or when the owner chooses to, such as for data at risk on older builds (build 5 on 2026-11-09, [#554](https://github.com/jubishop/screenr/issues/554)) or to require the [terms agreement](data-and-access.md#terms-agreement) (build 7 on 2026-12-08, [#707](https://github.com/jubishop/screenr/issues/707)); [changes that app builds depend on](data-and-access.md#changes-that-app-builds-depend-on) records the current value and why. Activation rejects a value that is not a whole number | [#213](https://github.com/jubishop/screenr/issues/213), [#502](https://github.com/jubishop/screenr/issues/502), [#554](https://github.com/jubishop/screenr/issues/554), [#707](https://github.com/jubishop/screenr/issues/707) |
 
 Both private keys use the
@@ -863,7 +863,9 @@ cases send no email:
   reached its restart limit, and its own failure alert emails the owner. The
   check records its ends as a loop without a second email. A slow loop that
   speeds up and reaches the limit later sends both emails: one that the
-  service keeps crashing, and one that systemd stopped it.
+  service keeps crashing, and one that systemd stopped it. The worker's
+  growing restart wait, below, keeps its automatic restarts from reaching
+  the limit, so this check's email is a worker loop's alert.
 
 Each run counts once: at the restart limit, systemd 255 logs the last run's
 message a second time with the same `INVOCATION_ID`. An OOM kill alerts here
@@ -927,12 +929,52 @@ which systemd restarts and the check reports. Before, Node printed the error
 with its message and exited, and nothing reached Sentry.
 
 Each crash ends its process, and the next run's folds start empty, so every
-crash reports. A loop fast enough to reach the restart limit sends five or six
-reports. A slower one, which the check emails about, sends one for each crash
-until it is fixed: at most about 300 an hour, at the limit's four or five
-starts a minute, against the 5,000 errors a month of Sentry's free plan.
-[Issue #632](https://github.com/jubishop/screenr/issues/632) tracks bounding
-them across restarts.
+crash reports.
+
+**Decision — 2026-12-13:** The worker's wait before each automatic restart
+grows as a crash loop goes on, from 5 seconds to 5 minutes, which bounds the
+loop's Sentry reports
+([issue #632](https://github.com/jubishop/screenr/issues/632)).
+`ops/screenr-worker.service` keeps `Restart=on-failure` and `RestartSec=5`,
+and adds `RestartSteps=6` and `RestartMaxDelaySec=5min`. systemd 255
+multiplies the wait by the same factor at each automatic restart: about 5,
+10, 20, 39, 77, and 152 seconds, then 5 minutes. A restart of the running
+worker resets the count, and so does `systemctl reset-failed screenr-worker`,
+so the next wait is 5 seconds again. A restart during a wait keeps the count,
+as systemd 255.4 showed on 2026-12-15, and a slow loop spends nearly all its
+time waiting, so each deploy's activation runs `reset-failed` on the worker
+before restarting it.
+
+**Why:** Before, a loop fast enough to reach the restart limit stopped after
+five or six reports, but a slower one, with a run of about 7 seconds or more
+before each crash, reported every crash: up to about 300 an hour, at the
+limit's four or five starts a minute. The 5,000 errors a month of Sentry's
+free plan are [shared by three projects](#failure-reports-in-sentry), so an
+overnight loop could send a few thousand and hide other errors for the rest
+of the month. Now a loop with a run of about 7 seconds sends about 17 reports
+in its first hour, and any loop sends at most about 12 an hour once the wait
+reaches 5 minutes: about 100 overnight instead of about 2,400. Sentry itself
+wouldn't stop the loop: its per-key rate limits need a Business or Enterprise
+plan ([rate limiting](https://docs.sentry.io/pricing/quotas/manage-event-stream-guide/#rate-limiting)),
+and on the free plan [spike protection](https://docs.sentry.io/pricing/quotas/spike-protection/)
+trips at no fewer than 500 errors an hour.
+
+**Rejected alternatives:** folding crashes across restarts in a preserved
+`RuntimeDirectory=`, which needed code and a write exception to the
+[service sandbox](#service-sandbox), and keeping the old bound.
+
+**Tradeoffs:**
+
+- A looping worker restarts at most every 5 minutes, so it does even less
+  work between crashes, such as sending sign-in codes.
+- Five starts take at least about 73 seconds of waits, so the worker's
+  automatic restarts alone can't reach its restart limit of five starts in
+  60 seconds, which stays. The check's email, within about six minutes, is a
+  worker loop's alert rather than the restart limit's failure alert.
+- Isolated crashes between deploys add up, since only a deploy, a restart of
+  the running worker, or `reset-failed` resets the count: after several, the
+  next restart waits longer than 5 seconds, up to 5 minutes, until the next
+  deploy.
 
 ## Build and activate a release
 
@@ -1310,7 +1352,9 @@ systemctl enable screenr-web screenr-worker
 ```
 
 Activation validates settings, applies migrations, switches the symlink and
-restarts the two application services. It replaces a `current.new` or
+restarts the two application services. It first resets the worker's restart
+count, which a restart during the worker's
+[crash-loop wait](#crash-check) would keep. It replaces a `current.new` or
 `current.rollback` link that an interrupted run left behind, rather than
 moving that stale link into place. The migration command rejects
 migrations that are out of order, share a number, or changed after they ran,
@@ -1482,6 +1526,13 @@ outage the journal gets one line per failed request, within the web
 namespace's 128 MB and the main journal's 512 MB, while Sentry gets each kind
 of failure, such as `request failed` for one action, error class, and code, at
 most once an hour.
+
+A request whose client closes its connection before the server reads its
+whole body, as when a member closes a page during a write, logs neither
+`request failed` nor `auth endpoint failed`. Node fails the body's read with
+`ECONNRESET`, and Next aborts the request's signal, so the server knows the
+client left and no one receives the answer
+([issue #859](https://github.com/jubishop/screenr/issues/859)).
 
 The `catalog` events print at most once per request: one API request or
 member page load that meets the same catalog failure many times, such as a
@@ -1719,8 +1770,9 @@ delivery and the one-second pause go on. That line is
 every minute reaches Sentry once an hour while the journal keeps every line.
 Before, such a step started a new run of failures every minute and stopped
 the steps after it. The email loop cleans up after it delivers, so during an
-outage its failed passes skip the cleanup; the push loop deletes expired jobs
-before it sends, so an outage also logs that step's failure.
+outage its failed passes skip the cleanup; the push and report alert loops
+delete expired jobs before they send, so an outage also logs each of those
+steps' failures.
 
 When PostgreSQL ends a pooled connection, the web and the worker log
 `database connection failed` instead of stopping, and the pool opens a new
@@ -1767,7 +1819,8 @@ These lines still report every time:
   the worker's delivery failures or `user` in `google photo copy failed`:
   each line is its own kind. Their retries and backoff bound them.
 - `worker crashed`: each crash ends its process, which drops the fold, so
-  every crash reports, as the [crash check](#crash-check) describes.
+  every crash reports. The worker's restart wait, which grows to 5 minutes in
+  a crash loop, bounds them, as the [crash check](#crash-check) describes.
 
 The hour comes from these numbers, checked on 2026-11-01:
 
@@ -1884,6 +1937,26 @@ On 2026-11-08 the user dropped the 1Password copy that was added on
 2026-10-12: the home repository's GitHub remote already holds a copy apart
 from the Mac. The Screenr documents left in 1Password are no longer updated,
 and restores don't use them.
+
+**Updated — 2026-11-16:** The shared alert lines change only in the Mac's
+`~/.env`, not on the server or in a copy: `RESEND_API_KEY`,
+`PUSHOVER_API_KEY`, and `PUSHOVER_USER_KEY` in `app.env`, and
+`RESEND_API_KEY` and `BACKUP_ALERT_TO`, from `~/.env`'s `EMAIL_TO`, in
+`backup.env`. vps-infra's
+[alert settings sync](https://github.com/jubishop/vps-infra/blob/main/docs/alert-env-sync.md)
+copies them into both server files and both Mac copies whenever `~/.env`
+changes, and daily, changing only those lines' values and keeping every
+other byte, each line's quotes, and the file's owner and mode, so each server
+file and its copy stay byte-identical. After rewriting `app.env` it runs
+`systemctl try-restart screenr-web.service screenr-worker.service`; the
+units that read `backup.env` are one-shot and read it at each start, so it
+restarts nothing for that file. It leaves `SCREENR_OWNER_EMAIL` alone: it
+names the account that reviews reports, which also receives their emails,
+not a copy of `EMAIL_TO`. For those lines only, this supersedes updating the
+server and every copy together. The owner decided in
+[vps-infra#43](https://github.com/jubishop/vps-infra/issues/43) that each
+app keeps its own env files, each holding a copy of `~/.env`'s shared alert
+keys, and that a rotation in `~/.env` reaches every copy with no manual step.
 
 Initialize the Restic repository once, using the backup service's user and
 environment. Start `screenr-backup.service`, then `screenr-restore-check.service`,
@@ -2056,10 +2129,15 @@ The measurement excludes incomplete multipart uploads, other buckets, and
 temporary upload peaks. It is a warning, not a billing limit. R2's allowance
 and billing apply to the whole account.
 
-Before deploying this monitor, add `EMAIL_FROM`, `RESEND_API_KEY`, and
-`BACKUP_ALERT_TO` to the root-owned, mode-0600 `/etc/screenr/backup.env`.
-Use the verified Screenr sender and a sending-only key. Keep the owner's
-recipient private. The size check does not need the rest of `app.env`.
+The monitor reads `EMAIL_FROM`, `RESEND_API_KEY`, and `BACKUP_ALERT_TO` from
+the root-owned, mode-0600 `/etc/screenr/backup.env`; the size check does not
+need the rest of `app.env`. Set `EMAIL_FROM` to the verified Screenr sender.
+The other two are copies of the Mac's `~/.env`, which vps-infra's
+[alert settings sync](https://github.com/jubishop/vps-infra/blob/main/docs/alert-env-sync.md)
+keeps: `RESEND_API_KEY`, its shared sending-only key, and `BACKUP_ALERT_TO`,
+its `EMAIL_TO`. Change them only in `~/.env`, as the
+[secrets decision](#encrypted-backups-and-restore-check) notes. Keep the
+owner's recipient private.
 
 Latest bytes, object count, check time, and warning state are saved atomically
 in `/var/lib/screenr-backup/size.json`, mode 0600, outside release directories.

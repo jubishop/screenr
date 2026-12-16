@@ -1,9 +1,8 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import { browserConfig } from "../../scripts/browser-config";
 import { test } from "./monitored-test";
 import { friend, person, prepareFriendship, userId } from "./member-fixture";
 import { keepThroughFailedRead, openWithoutPolling } from "./refresh-helpers";
-import { retryBusyWrites } from "./busy-writes";
+import { apiWrite, retryBusyWrites } from "./busy-writes";
 
 const { addComment } = retryBusyWrites(
   await import("../../src/server/comments"),
@@ -11,15 +10,6 @@ const { addComment } = retryBusyWrites(
 const { createInvitation } = retryBusyWrites(
   await import("../../src/server/invitations"),
 );
-
-async function post(page: Page, action: string, data: unknown) {
-  const response = await page.request.post(`/api/screenr/${action}`, {
-    headers: { Origin: browserConfig.baseURL },
-    data,
-  });
-  expect(response.status()).toBe(200);
-  return (await response.json()).id as string;
-}
 
 // Counts the writes a page sends for each action, and records browser
 // dialogs, which destructive actions must never open.
@@ -75,22 +65,22 @@ test("Delete and Remove on comments ask for an in-page confirmation first", asyn
   const host = await member("confirmhost", { displayName: "Hana Host" });
   const guest = await member("confirmguest", { displayName: "Gus Guest" });
   await prepareFriendship(host, guest);
-  const entry = await post(host, "activity", {
+  const { id: entry } = await apiWrite(host, "activity", {
     title: "movie:987654",
     field: "recommended",
     value: true,
   });
-  const guestReply = await post(guest, "comment", {
+  const { id: guestReply } = await apiWrite(guest, "comment", {
     conversation: entry,
     body: "A guest reply to remove",
     spoiler: false,
   });
-  const hostReply = await post(host, "comment", {
+  const { id: hostReply } = await apiWrite(host, "comment", {
     conversation: entry,
     body: "A host reply to delete",
     spoiler: false,
   });
-  const standalone = await post(guest, "title-comment", {
+  const { id: standalone } = await apiWrite(guest, "title-comment", {
     title: "movie:987655",
     body: "A standalone comment to delete",
     spoiler: false,
@@ -177,7 +167,7 @@ test("Decline on the Friends page and Revoke invitation ask for an in-page confi
 }) => {
   const viewer = await member("confirmdecliner");
   const maya = await member("confirmmaya", { displayName: "Maya Chen" });
-  await post(maya, "relationship", {
+  await apiWrite(maya, "relationship", {
     target: await userId(viewer),
     action: "request",
   });
@@ -214,7 +204,7 @@ test("Decline on the Friends page and Revoke invitation ask for an in-page confi
   await viewer.reload();
   await expect(viewer.getByText("Maya Chen")).toHaveCount(0);
 
-  await post(viewer, "invite", { limit: 1 });
+  await apiWrite(viewer, "invite", { limit: 1 });
   await viewer.goto("/invites");
   const card = viewer.locator(".invite-card");
   const revoke = card.getByRole("button", { name: "Revoke", exact: true });
@@ -252,14 +242,14 @@ test("a failed read keeps an open Revoke, Delete, or Remove confirmation open, w
   const fay = await person("keepopenfay", "Fay Friend");
   await friend(id, fay);
   await createInvitation(id, 1);
-  const entry = await post(viewer, "activity", {
+  const { id: entry } = await apiWrite(viewer, "activity", {
     title: "movie:987656",
     field: "recommended",
     value: true,
   });
   const reply = await addComment(fay, entry, "A friend’s reply", false);
   const nested = await addComment(fay, entry, "A nested reply", false, reply);
-  const standalone = await post(viewer, "title-comment", {
+  const { id: standalone } = await apiWrite(viewer, "title-comment", {
     title: "movie:987657",
     body: "A standalone comment to delete",
     spoiler: false,

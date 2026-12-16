@@ -364,7 +364,7 @@ struct ScreenrClientTests {
     test.session.onTermsRequired { reports.withLock { $0 += 1 } }
 
     let refusal = await #expect(throws: APIError.self) {
-      try await test.client.send(.setupDetails)
+      try await test.client.send(.setupDetails())
     }
     #expect(refusal?.asksForTerms == true)
     #expect(reports.withLock { $0 } == 1)

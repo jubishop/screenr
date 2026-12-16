@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
-import { browserConfig } from "../../scripts/browser-config";
 import { test } from "./monitored-test";
 import { prepareFriendship } from "./member-fixture";
+import { apiWrite, sendWrite } from "./busy-writes";
 import { confirmAction } from "./journey-helpers";
 import { openWithoutPolling, refreshOnReturn } from "./refresh-helpers";
 
@@ -157,9 +157,10 @@ test("standalone title comments persist and share replies across all three mobil
   await expect(
     reader.getByRole("form", { name: "New title comment" }),
   ).toHaveCount(0);
-  const denied = await outsider.request.post("/api/screenr/comment", {
-    headers: { Origin: browserConfig.baseURL },
-    data: { conversation: id, body: "No access", spoiler: false },
+  const denied = await sendWrite(outsider, "comment", {
+    conversation: id,
+    body: "No access",
+    spoiler: false,
   });
   expect(denied.status()).toBe(404);
   await outsider.goto(`/titles/movie/987654?item=${id}`);
@@ -249,23 +250,22 @@ test("standalone deletion preserves discussions across feeds, keeps spoilers hid
   const owner = await member("deleteowner");
   const reader = await member("deletereader");
   await prepareFriendship(owner, reader);
-  const headers = { Origin: browserConfig.baseURL };
-  const create = async (body: string, spoiler = false) => {
-    const response = await owner.request.post("/api/screenr/title-comment", {
-      headers,
-      data: { title: "tv:987654", body, spoiler },
-    });
-    expect(response.status()).toBe(200);
-    return (await response.json()).id as string;
-  };
-  const reply = async (id: string, body: string) => {
-    const response = await reader.request.post("/api/screenr/comment", {
-      headers,
-      data: { conversation: id, body, spoiler: false },
-    });
-    expect(response.status()).toBe(200);
-    return (await response.json()).id as string;
-  };
+  const create = async (body: string, spoiler = false) =>
+    (
+      await apiWrite(owner, "title-comment", {
+        title: "tv:987654",
+        body,
+        spoiler,
+      })
+    ).id as string;
+  const reply = async (id: string, body: string) =>
+    (
+      await apiWrite(reader, "comment", {
+        conversation: id,
+        body,
+        spoiler: false,
+      })
+    ).id as string;
   const item = (page: Page, id: string) =>
     page.locator(`[data-item-id="${id}"]`);
   const heading = (page: Page, id: string) =>
@@ -283,14 +283,9 @@ test("standalone deletion preserves discussions across feeds, keeps spoilers hid
     await expect(
       heading(reader, id).getByRole("button", { name: "Delete", exact: true }),
     ).toHaveCount(0);
-    expect(
-      (
-        await reader.request.post("/api/screenr/remove-comment", {
-          headers,
-          data: { id },
-        })
-      ).status(),
-    ).toBe(404);
+    expect((await sendWrite(reader, "remove-comment", { id })).status()).toBe(
+      404,
+    );
     const button = heading(owner, id).getByRole("button", {
       name: "Delete",
       exact: true,

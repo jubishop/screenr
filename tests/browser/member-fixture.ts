@@ -2,7 +2,7 @@ import { expect, type Page, type BrowserContext } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { test as databaseTest, db } from "./database-fixture";
 import { browserConfig } from "../../scripts/browser-config";
-import { retryBusyRequest, retryBusyWrites } from "./busy-writes";
+import { apiWrite, retryBusyWrites } from "./busy-writes";
 
 const { createAuth } = retryBusyWrites(await import("../../src/server/auth"));
 const { createInvitation, invitationHash, completeSignup } = retryBusyWrites(
@@ -193,16 +193,6 @@ export async function userId(page: Page) {
 // unread friend_accepted notification, which `a`'s notification badge counts.
 export async function prepareFriendship(a: Page, b: Page) {
   const [aId, bId] = await Promise.all([userId(a), userId(b)]);
-  for (const [page, target, action] of [
-    [a, bId, "request"],
-    [b, aId, "accept"],
-  ] as const) {
-    const response = await retryBusyRequest(() =>
-      page.request.post("/api/screenr/relationship", {
-        headers: { Origin: browserConfig.baseURL },
-        data: { target, action },
-      }),
-    );
-    expect(response.status()).toBe(200);
-  }
+  await apiWrite(a, "relationship", { target: bId, action: "request" });
+  await apiWrite(b, "relationship", { target: aId, action: "accept" });
 }

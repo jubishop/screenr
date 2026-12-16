@@ -17,7 +17,8 @@ public final class ShellModel {
     // A new member who has not chosen a name and username.
     case needsSetup
     case ready
-    // The check failed, such as offline. The app offers Try again.
+    // The check failed, such as offline. The app offers Try again, and the
+    // check runs again as a live read does; see `checkAccount()`.
     case failed(APIError)
   }
 
@@ -56,6 +57,11 @@ public final class ShellModel {
   // Counts the sessions that ended, so a read that an ended session started
   // reports nothing when it answers.
   @ObservationIgnored private var endedSessions = 0
+  // Counts the account checks that started, so only the newest one's answer
+  // applies, such as Try again's over a slower check that ran again.
+  @ObservationIgnored private var accountChecks = 0
+  // A failed account check's next run, until that run starts its check.
+  @ObservationIgnored private(set) var accountRetry: Task<Void, Never>?
 
   // `onViewer` learns who is signed in each time a new member's first screen
   // loads, such as to name the opaque user ID in error reports. `onScreen`
@@ -80,30 +86,67 @@ public final class ShellModel {
   // sends them to the agreement, and then a member without a profile gets
   // 403, which sends them to setup. The agreement and setup call this again
   // when they are done.
+  //
+  // As a live read does, a failed check runs again when the app returns to
+  // the foreground, and after a passing failure, such as a timeout or lost
+  // network, every three seconds while the app is active. A permanent one
+  // waits for Try again or the app's return.
   public func checkAccount() async {
+    cancelAccountRetry()
+    accountChecks += 1
+    let check = accountChecks
     let session = endedSessions
     do throws(APIError) {
       let screen = try await api.send(.screen(path: HistoryWindow.newest.path("/")))
-      guard session == endedSessions else { return }
+      guard session == endedSessions, check == accountChecks else { return }
       screenLoaded(screen)
       account = .ready
     } catch {
-      guard session == endedSessions else { return }
+      guard session == endedSessions, check == accountChecks else { return }
       switch error.kind {
       case .forbidden: account = error.asksForTerms ? .needsTerms : .needsSetup
       // The session's phase shows sign-in or the required update.
       case .signedOut, .updateRequired, .cancelled: account = .checking
-      default: account = .failed(error)
+      default:
+        account = .failed(error)
+        if !error.isPermanent, isAppActive { retryAccountCheck(after: LiveReadTiming.interval) }
       }
     }
   }
 
+  // Runs the account check again, after `delay` when one is given. A check
+  // that starts meanwhile, the app leaving the foreground, or the session
+  // ending cancels it.
+  private func retryAccountCheck(after delay: Duration? = nil) {
+    accountRetry?.cancel()
+    accountRetry = Task { [weak self, clock] in
+      if let delay {
+        do {
+          try await clock.sleep(for: delay)
+        } catch {
+          return
+        }
+      }
+      guard let self, !Task.isCancelled else { return }
+      // The check it starts must not cancel itself.
+      accountRetry = nil
+      await checkAccount()
+    }
+  }
+
+  private func cancelAccountRetry() {
+    accountRetry?.cancel()
+    accountRetry = nil
+  }
+
   // The server refused a request until the member agrees to the current
   // terms, such as after the terms changed while the app was open, so the
-  // tabs give way to the agreement. Setup and the account check find out on
-  // their own. The app calls this from `SessionStore.onTermsRequired(_:)`.
+  // tabs or setup give way to the agreement, as any page does on the web.
+  // Agreeing checks the account again, which brings them back. The account
+  // check finds out on its own. The app calls this from
+  // `SessionStore.onTermsRequired(_:)`.
   public func termsRequired() {
-    if account == .ready { account = .needsTerms }
+    if account == .ready || account == .needsSetup { account = .needsTerms }
   }
 
   // The session ended, by signing out or on the server: the member leaves
@@ -112,6 +155,7 @@ public final class ShellModel {
   // `SessionStore.onEnd(_:)`.
   public func sessionEnded(_ ending: SessionStore.Ending) {
     endedSessions += 1
+    cancelAccountRetry()
     account = .checking
     viewer = nil
     setUnreadNotifications(0)
@@ -198,7 +242,15 @@ public final class ShellModel {
     keptReplies.removeValue(forKey: target)
   }
 
+  // A failed account check runs again as the app returns, and one that
+  // waits stops as it leaves.
   public func appActivityChanged(_ isActive: Bool) {
-    if isAppActive != isActive { isAppActive = isActive }
+    guard isAppActive != isActive else { return }
+    isAppActive = isActive
+    if !isActive {
+      cancelAccountRetry()
+    } else if case .failed = account {
+      retryAccountCheck()
+    }
   }
 }

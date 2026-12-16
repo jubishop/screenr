@@ -2,15 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "./monitored-test";
 import { prepareFriendship, userId } from "./member-fixture";
 import { db } from "./database-fixture";
-import { browserConfig } from "../../scripts/browser-config";
-
-async function post(page: Page, action: string, data: unknown) {
-  const response = await page.request.post(`/api/screenr/${action}`, {
-    headers: { Origin: browserConfig.baseURL },
-    data,
-  });
-  expect(response.status()).toBe(200);
-}
+import { apiWrite } from "./busy-writes";
 
 // Sets the owner's entries' times, the first newest.
 async function newestFirst(owner: Page, titles: string[]) {
@@ -108,12 +100,14 @@ test("Want to watch opens from own and friends' profiles, lists every title with
     ],
   );
   await prepareFriendship(page, owner);
-  await post(page, "streaming-services", { serviceIds: ["service:netflix"] });
-  await post(owner, "streaming-services", {
+  await apiWrite(page, "streaming-services", {
+    serviceIds: ["service:netflix"],
+  });
+  await apiWrite(owner, "streaming-services", {
     serviceIds: ["service:amc-plus"],
   });
   for (const title of wanted)
-    await post(owner, "activity", {
+    await apiWrite(owner, "activity", {
       title,
       field: "want_to_watch",
       value: true,
@@ -282,7 +276,7 @@ test("Want to watch opens from own and friends' profiles, lists every title with
 
   // Refreshes drop a title moved off Want to watch, and follow the viewer's
   // services: without any, only free titles count, and the page says why.
-  await post(owner, "activity", {
+  await apiWrite(owner, "activity", {
     title: "movie:939103",
     field: "want_to_watch",
     value: false,
@@ -291,7 +285,7 @@ test("Want to watch opens from own and friends' profiles, lists every title with
   await expect(listed.first()).toHaveText("Night Harbor");
   await myServices.click();
   await expect(listed).toHaveText(["Night Crossing", "Night Archive"]);
-  await post(page, "streaming-services", { serviceIds: [] });
+  await apiWrite(page, "streaming-services", { serviceIds: [] });
   await expect(
     page.getByRole("heading", { name: "No titles on your services or free." }),
   ).toBeVisible();
@@ -308,7 +302,7 @@ test("Want to watch opens from own and friends' profiles, lists every title with
   });
 
   // Unfriending ends access on the next read.
-  await post(owner, "relationship", {
+  await apiWrite(owner, "relationship", {
     target: await userId(page),
     action: "remove",
   });
@@ -360,16 +354,22 @@ test("Watching and Recommends list a friend's titles with the My services filter
   ).toBeVisible();
 
   await prepareFriendship(page, owner);
-  await post(page, "streaming-services", { serviceIds: ["service:netflix"] });
+  await apiWrite(page, "streaming-services", {
+    serviceIds: ["service:netflix"],
+  });
   for (const [title, status] of [
     ["tv:939102", "caught_up"],
     ["movie:939101", "watching"],
     ["tv:939105", "watching"],
     ["movie:939104", "finished"],
   ])
-    await post(owner, "watch-status", { title, status });
+    await apiWrite(owner, "watch-status", { title, status });
   for (const title of ["movie:939104", "movie:939101", "movie:939103"])
-    await post(owner, "activity", { title, field: "recommended", value: true });
+    await apiWrite(owner, "activity", {
+      title,
+      field: "recommended",
+      value: true,
+    });
   await newestFirst(owner, [
     "tv:939102",
     "movie:939104",

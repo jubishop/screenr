@@ -4,10 +4,9 @@ import { termsRefusal } from "./terms";
 
 // The signed-in person's profile, for member pages and actions. Someone who
 // hasn't agreed to the current terms is refused first, then someone without a
-// profile, so a new member agrees before setup. `terms` is false only for an
-// iPhone app build too old to show the agreement
+// profile, so a new member agrees before setup
 // (docs/data-and-access.md#terms-agreement).
-export async function member(userId: string, terms = true): Promise<Person> {
+export async function member(userId: string): Promise<Person> {
   const { agreed, ...profile } = (
     await db.query(
       `SELECT EXISTS (SELECT 1 FROM terms_agreement WHERE user_id=$1 AND version=$2) AS agreed,
@@ -16,7 +15,7 @@ export async function member(userId: string, terms = true): Promise<Person> {
       [userId, termsVersion],
     )
   ).rows[0];
-  if (terms && !agreed) throw termsRefusal();
+  if (!agreed) throw termsRefusal();
   if (!profile.user_id) throw new AppError("Complete your profile first.", 403);
   return profile as Person;
 }

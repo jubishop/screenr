@@ -7,13 +7,13 @@ import { hang } from "./process-waits";
 // clock's time when it started, in milliseconds after the clock began.
 export type TimedRequest = { path: string; timeout: number; started: number };
 
-// Runs a title list's refresh deadlines on a clock that only the test moves,
-// so the test shows what each deadline cut off instead of timing the list:
-// load and slow database work stretch the time a list takes, though its
-// deadlines hold (#646). Until the test ends, Date.now reads the clock, and a
-// request bounded by AbortSignal.timeout times out only when advanceTo moves
-// the clock past its timeout. `requests` lists each such request as it
-// starts.
+// Runs the catalog deadlines of a title list or title page on a clock that
+// only the test moves, so the test shows what each deadline cut off instead
+// of timing the work: load and slow database work stretch the time a list or
+// page takes, though its deadlines hold (#646, #820). Until the test ends,
+// Date.now reads the clock, and a request bounded by AbortSignal.timeout
+// times out only when advanceTo moves the clock past its timeout. `requests`
+// lists each such request as it starts.
 export function catalogClock(t: TestContext) {
   const origin = Date.now();
   let now = 0;

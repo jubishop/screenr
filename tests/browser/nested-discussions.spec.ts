@@ -1,8 +1,8 @@
 import { expect, type Page } from "@playwright/test";
-import { browserConfig } from "../../scripts/browser-config";
 import { test, monitorErrors } from "./monitored-test";
 import { prepareFriendship, type Member } from "./member-fixture";
 import { confirmAction } from "./journey-helpers";
+import { apiWrite, sendWrite } from "./busy-writes";
 
 async function nestedDiscussion(member: Member, suffix: string) {
   const owner = await member(`nestowner${suffix}`);
@@ -10,24 +10,25 @@ async function nestedDiscussion(member: Member, suffix: string) {
   const other = await member(`nestother${suffix}`);
   await prepareFriendship(owner, reader);
   await prepareFriendship(owner, other);
-  const response = await owner.request.post("/api/screenr/activity", {
-    headers: { Origin: browserConfig.baseURL },
-    data: { title: "movie:987654", field: "recommended", value: true },
+  const { id } = await apiWrite(owner, "activity", {
+    title: "movie:987654",
+    field: "recommended",
+    value: true,
   });
-  expect(response.status()).toBe(200);
-  const { id } = await response.json();
   async function write(
     page: Page,
     body: string,
     replyTo?: string,
     spoiler = false,
   ) {
-    const result = await page.request.post("/api/screenr/comment", {
-      headers: { Origin: browserConfig.baseURL },
-      data: { conversation: id, body, replyTo, spoiler },
-    });
-    expect(result.status()).toBe(200);
-    return (await result.json()).id as string;
+    return (
+      await apiWrite(page, "comment", {
+        conversation: id,
+        body,
+        replyTo,
+        spoiler,
+      })
+    ).id as string;
   }
   const item = reader.locator(`[data-item-id="${id}"]`);
   const comment = (id: string) => item.locator(`[data-comment-id="${id}"]`);
@@ -40,29 +41,27 @@ test("own nested replies keep their parent when another tab has not accepted new
   const owner = await member("pendingparentowner");
   const reader = await member("pendingparentreader");
   await prepareFriendship(owner, reader);
-  const response = await owner.request.post("/api/screenr/activity", {
-    headers: { Origin: browserConfig.baseURL },
-    data: { title: "movie:987654", field: "recommended", value: true },
+  const { id } = await apiWrite(owner, "activity", {
+    title: "movie:987654",
+    field: "recommended",
+    value: true,
   });
-  expect(response.status()).toBe(200);
-  const { id } = await response.json();
   await reader.goto(`/titles/movie/987654?item=${id}`);
   const item = reader.locator(`[data-item-id="${id}"]`);
   await expect(
     item.getByRole("button", { name: "Comment", exact: true }),
   ).toBeVisible();
   await expect(item.locator("[data-comment-id]")).toHaveCount(0);
-  const parentResponse = await owner.request.post("/api/screenr/comment", {
-    headers: { Origin: browserConfig.baseURL },
-    data: { conversation: id, body: "Pending parent", spoiler: false },
+  const { id: parent } = await apiWrite(owner, "comment", {
+    conversation: id,
+    body: "Pending parent",
+    spoiler: false,
   });
-  expect(parentResponse.status()).toBe(200);
-  const { id: parent } = await parentResponse.json();
-  const unrelated = await owner.request.post("/api/screenr/comment", {
-    headers: { Origin: browserConfig.baseURL },
-    data: { conversation: id, body: "Still pending", spoiler: false },
+  await apiWrite(owner, "comment", {
+    conversation: id,
+    body: "Still pending",
+    spoiler: false,
   });
-  expect(unrelated.status()).toBe(200);
   await expect(
     reader.getByRole("button", { name: /New activity/ }),
   ).toBeVisible();
@@ -353,14 +352,7 @@ test("nested updates preserve drafts, expansion, and position while parent acces
   const root = await write(other, "Parent that will be hidden");
   const child = await write(owner, "Eligible child", root);
   const removed = await write(owner, "Removed nested reply", root);
-  expect(
-    (
-      await owner.request.post("/api/screenr/remove-comment", {
-        headers: { Origin: browserConfig.baseURL },
-        data: { id: removed },
-      })
-    ).status(),
-  ).toBe(200);
+  await apiWrite(owner, "remove-comment", { id: removed });
   await reader.goto(`/titles/movie/987654?item=${id}`);
   await item.getByRole("button", { name: "View 1 reply", exact: true }).click();
   await comment(root)
@@ -403,14 +395,7 @@ test("nested updates preserve drafts, expansion, and position while parent acces
     "/api/screenr/screen?path=/people/nestotheraccess",
   );
   const otherId = (await otherScreen.json()).profile.user_id;
-  expect(
-    (
-      await reader.request.post("/api/screenr/relationship", {
-        headers: { Origin: browserConfig.baseURL },
-        data: { target: otherId, action: "block" },
-      })
-    ).status(),
-  ).toBe(200);
+  await apiWrite(reader, "relationship", { target: otherId, action: "block" });
   await expect(
     comment(root).getByText("Comment unavailable", { exact: true }),
   ).toBeVisible();
@@ -422,9 +407,10 @@ test("nested updates preserve drafts, expansion, and position while parent acces
   ).toHaveCount(0);
   expect(
     (
-      await reader.request.post("/api/screenr/reaction", {
-        headers: { Origin: browserConfig.baseURL },
-        data: { item: id, reply: root, kind: "like" },
+      await sendWrite(reader, "reaction", {
+        item: id,
+        reply: root,
+        kind: "like",
       })
     ).status(),
   ).toBe(404);
@@ -458,36 +444,22 @@ test("nested updates preserve drafts, expansion, and position while parent acces
   expect(await data.text()).not.toContain("nestotheraccess");
   expect(
     (
-      await reader.request.post("/api/screenr/comment", {
-        headers: { Origin: browserConfig.baseURL },
-        data: {
-          conversation: id,
-          body: "Reject stale target",
-          spoiler: false,
-          replyTo: root,
-        },
+      await sendWrite(reader, "comment", {
+        conversation: id,
+        body: "Reject stale target",
+        spoiler: false,
+        replyTo: root,
       })
     ).status(),
   ).toBe(404);
-  expect(
-    (
-      await reader.request.post("/api/screenr/relationship", {
-        headers: { Origin: browserConfig.baseURL },
-        data: { target: otherId, action: "unblock" },
-      })
-    ).status(),
-  ).toBe(200);
+  await apiWrite(reader, "relationship", {
+    target: otherId,
+    action: "unblock",
+  });
   await expect(nested.getByRole("textbox")).toHaveValue(
     "Keep this nested draft",
   );
-  expect(
-    (
-      await owner.request.post("/api/screenr/remove-comment", {
-        headers: { Origin: browserConfig.baseURL },
-        data: { id: root },
-      })
-    ).status(),
-  ).toBe(200);
+  await apiWrite(owner, "remove-comment", { id: root });
   await expect(
     comment(root).getByText("Comment removed", { exact: true }),
   ).toBeVisible();
@@ -505,17 +477,10 @@ test("nested updates preserve drafts, expansion, and position while parent acces
   const ownerScreen = await reader.request.get(
     "/api/screenr/screen?path=/people/nestowneraccess",
   );
-  expect(
-    (
-      await reader.request.post("/api/screenr/relationship", {
-        headers: { Origin: browserConfig.baseURL },
-        data: {
-          target: (await ownerScreen.json()).profile.user_id,
-          action: "remove",
-        },
-      })
-    ).status(),
-  ).toBe(200);
+  await apiWrite(reader, "relationship", {
+    target: (await ownerScreen.json()).profile.user_id,
+    action: "remove",
+  });
   await expect(item).toHaveCount(0);
   for (const page of [owner, reader, other]) await page.context().close();
 });

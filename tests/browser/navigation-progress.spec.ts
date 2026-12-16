@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import { browserConfig } from "../../scripts/browser-config";
 import { test } from "./monitored-test";
 import { prepareFriendship } from "./member-fixture";
+import { apiWrite } from "./busy-writes";
 
 type ProgressWindow = Window & {
   firstProgressOpacity?: Promise<string>;
@@ -51,11 +51,11 @@ test("member screens show a progress bar while the next screen loads", async ({
   const viewer = await member("progressviewer");
   const friend = await member("progressfriend");
   await prepareFriendship(viewer, friend);
-  const recommended = await friend.request.post("/api/screenr/activity", {
-    headers: { Origin: browserConfig.baseURL },
-    data: { title: "tv:987657", field: "recommended", value: true },
+  await apiWrite(friend, "activity", {
+    title: "tv:987657",
+    field: "recommended",
+    value: true,
   });
-  expect(recommended.status()).toBe(200);
   const main = viewer.getByRole("main");
   const progress = viewer.getByRole("progressbar", { name: "Loading page" });
   const nav = viewer.getByRole("navigation", { name: "Main navigation" });

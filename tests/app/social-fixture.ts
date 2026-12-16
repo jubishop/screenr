@@ -324,6 +324,11 @@ export const denied = {
     status: 403,
     message: "This invitation is no longer available. Ask for a new link.",
   },
+  changedInvitation: {
+    status: 409,
+    message: "Your invitation changed. Check who it’s from, then join again.",
+    code: "INVITATION_CHANGED",
+  },
   unverified: { status: 403, message: "Verify your email before joining." },
   incompleteProfile: { status: 403, message: "Complete your profile first." },
   terms: {

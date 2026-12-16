@@ -1,14 +1,17 @@
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { Setup, TermsAgreement } from "../../components/sign-in";
 import { returnPath } from "../../member-routes";
+import { invitationToken } from "../../server/auth";
 import { signedIn } from "../../server/session";
 import { db } from "../../server/db";
-import { photoSetup } from "../../server/photos";
+import { setupDetails } from "../../server/invitations";
 import { hasAgreed } from "../../server/terms";
 export const dynamic = "force-dynamic";
 // Sign-in lands here, so members continue to the page they first requested.
 // Agreeing to the terms comes first, for new and existing members alike
-// (docs/data-and-access.md#terms-agreement), then a new member's profile.
+// (docs/data-and-access.md#terms-agreement), then a new member's profile,
+// which names the member whose invitation setup would use.
 export default async function SetupPage({
   searchParams,
 }: {
@@ -26,7 +29,10 @@ export default async function SetupPage({
     ).rowCount
   )
     redirect(next ?? "/");
-  const { photo, google } = await photoSetup(session.user.id);
+  const { photo, google, inviter } = await setupDetails(
+    session.user.id,
+    invitationToken(await headers()),
+  );
   return (
     <Setup
       userId={session.user.id}
@@ -36,6 +42,7 @@ export default async function SetupPage({
       next={next}
       photo={photo}
       google={google}
+      inviter={inviter}
     />
   );
 }

@@ -67,13 +67,27 @@ export async function changeRelationship(
     )
       throw new AppError("Person not found.", 404);
     const pair = [viewer, target];
+    // A request back to someone whose own request is pending accepts it, as
+    // Accept does: clients offer Accept then, so a stale page's or another
+    // client's request means the same.
+    const change =
+      action === "request" &&
+      (
+        await client.query(
+          `SELECT 1 FROM friendship WHERE low_id=least($1,$2)
+          AND high_id=greatest($1,$2) AND requested_by=$2 AND accepted_at IS NULL`,
+          pair,
+        )
+      ).rowCount
+        ? "accept"
+        : action;
     // A request's own push carries the count; the other changes can hide or
     // restore notifications (docs/notifications.md#badge-only-updates).
     const queueBadges =
-      action === "request"
+      change === "request"
         ? undefined
         : await trackRelationshipBadges(client, viewer, target);
-    if (action === "block") {
+    if (change === "block") {
       await client.query(
         "INSERT INTO block(blocker_id,blocked_id) VALUES($1,$2) ON CONFLICT DO NOTHING",
         [viewer, target],
@@ -89,12 +103,12 @@ export async function changeRelationship(
       await client.query(
         "UPDATE email_job SET generation=generation+1 WHERE notification_recipient IS NOT NULL AND sent_at IS NULL",
       );
-    } else if (action === "unblock") {
+    } else if (change === "unblock") {
       await client.query(
         "DELETE FROM block WHERE blocker_id=$1 AND blocked_id=$2",
         [viewer, target],
       );
-    } else if (action === "remove") {
+    } else if (change === "remove") {
       await client.query(
         "DELETE FROM friendship WHERE low_id=least($1,$2) AND high_id=greatest($1,$2)",
         pair,
@@ -109,7 +123,7 @@ export async function changeRelationship(
         ).rows[0].blocked
       )
         throw new AppError("Person not found.", 404);
-      if (action === "request") {
+      if (change === "request") {
         await client.query(
           "INSERT INTO friendship(low_id,high_id,requested_by) VALUES(least($1,$2),greatest($1,$2),$3) ON CONFLICT DO NOTHING",
           [...pair, viewer],

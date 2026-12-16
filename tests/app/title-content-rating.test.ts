@@ -1,4 +1,11 @@
-import { test, before, beforeEach, after, mock } from "node:test";
+import {
+  test,
+  before,
+  beforeEach,
+  after,
+  mock,
+  type TestContext,
+} from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -12,6 +19,7 @@ import {
   failureEvents,
 } from "./social-fixture";
 import { failureRecord } from "../../scripts/failure-lines";
+import { catalogClock } from "./catalog-clock";
 const { loadScreen } = await import("../../src/server/screens");
 const { refillRequestLimits } = await import("../../src/server/request-limits");
 const { findTitles } = await import("../../src/server/title-viewing");
@@ -116,13 +124,17 @@ before(async () => {
   process.env.SCREENR_TEST_TMDB_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   process.env.TMDB_READ_TOKEN = "rating-test-token";
 });
+// Each test runs the catalog's deadlines on a clock that only it moves, so
+// load that holds the title read or a fake reply never cuts off the work it
+// checks (#820).
 let viewer: string;
-beforeEach(async () => {
+beforeEach(async (t) => {
   catalog = {};
   results = [];
   failing = false;
   detailRequests = [];
   viewer = await person("viewer");
+  catalogClock(t as TestContext);
 });
 after(async () => {
   server.closeAllConnections();

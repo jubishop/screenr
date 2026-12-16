@@ -35,6 +35,33 @@ its own Mentions push setting, under the
 [mentions decision](product-brief.md#mentions--2026-11-12).
 [Issue #666](https://github.com/jubishop/screenr/issues/666) tracks it.
 
+## Repeated friend requests notify again — 2026-11-09
+
+**Decision:** A member can send a friend request again after cancelling it
+or after the other person declines it, and each new request notifies like
+the first: a new bell notification, a push to each of the recipient's
+iPhones under the Friend requests push setting, and activity email for
+recipients who turned it on. Screenr adds no cooldown and collapses no
+friend request notifications. Blocking is the defense: a member who wants
+no more requests from someone blocks them, which stops new requests from
+either side.
+
+Cancelling or declining deletes the request, and a new request starts with
+a new creation time, which the friendship trigger in
+`010-notifications.sql` turns into a new notification and the push trigger
+in `029-push-jobs.sql` into a push to each device. A withdrawn request's
+notification leaves the bell and counts.
+
+**Why:** The user decided to rely on blocking in
+[issue #599](https://github.com/jubishop/screenr/issues/599), which a
+repository review raised. Screenr is
+[invite-only](product-brief.md#invite-only-launch--2026-09-04), so repeated
+requests can come only from people already in the circle.
+
+**Rejected:** a 30-day cooldown after a decline, with friend request
+notifications collapsed per pair per day, which the review recommended; and
+collapsing the notifications alone.
+
 ## Friend activity notifications — 2026-11-09
 
 **Decision:** On an accepted friend's profile, a bell toggle in the header
@@ -124,18 +151,31 @@ clear the unread count, even if they have skimmed the list.
 
 ## Notification retention — 2026-11-01
 
-**Decision:** Delete a notification once it is read and more than a year
-old, in the worker's existing periodic cleanup. Unread notifications stay
-until read. The privacy policy states this retention.
+**Decision:** Delete a notification more than a year old, counted from its
+arrival, once it is read or while its recipient can't see it, in the
+worker's existing periodic cleanup. Unread notifications the recipient can
+see stay until read. The privacy policy states this retention.
 
 **Why:** The user accepted the recommendation in
 [issue #377](https://github.com/jubishop/screenr/issues/377), which found
 notifications were never pruned. Keeping unread ones means nothing a member
-hasn't seen disappears, including a notice a block hid and an unblock
-restored.
+can see disappears unseen. A notification that access hides, as after a
+block, an unfriending, a removed reply, a withdrawn entry, or an edit that
+drops a mention, stays unread, since Mark all as read skips it, so the
+[unread count](#bounded-reads) walks past it on every read. On 2026-12-13
+the user chose to delete hidden unread ones more than a year old, in
+[issue #839](https://github.com/jubishop/screenr/issues/839), so that cost
+stops growing with history. This supersedes keeping every unread
+notification until read: a notice more than a year old that access hides no
+longer returns when access does. One to or from a suspended member, or
+about a reply on their post, stays while the suspension lasts, since lifting
+a suspension restores everything it hid
+([member suspension](data-and-access.md#member-suspension)).
 
 **Rejected:** deleting every notification after a year, read or unread, and
-keeping all notifications indefinitely.
+keeping all notifications indefinitely. For hidden unread notifications:
+having Mark all as read mark them read too, marking a notification read when
+an irreversible change hides it, and accepting the cost.
 
 ## Unread count capped at 100 — 2026-11-09
 
@@ -332,10 +372,12 @@ notifications in the write's transaction.
   setting.
 - **One notification:** a reply's comment or reply notification covers the
   people it already notifies, the entry's owner and the person it answers,
-  so a mention sends them nothing more. An entry notifies each friend at
-  most once: a review edit notifies only the friends it newly mentions, and
-  mentioning someone again brings back their earlier notification without a
-  new push. A friend who follows the writer's
+  so a mention sends them nothing more. An entry notifies each friend once:
+  a review edit notifies only the friends it newly mentions, and mentioning
+  someone again brings back their earlier notification without a new push,
+  or notifies them anew once the
+  [retention](#notification-retention--2026-11-01) cleanup has deleted it.
+  A friend who follows the writer's
   [activity](#friend-activity) and is mentioned in their new entry gets only
   the mention notification.
 - **Visibility:** `visible_notification` shows one under its reply's or
@@ -379,12 +421,18 @@ flattening the check into joins over the whole history. A page stops after
 The unread count, `unreadCount` in `src/server/push.ts`, which the bell,
 screens, and badge pushes share, reads only unread notifications through
 `notification_unread` (migration `039-notification-unread.sql`) and stops at
-100 ([cap](#unread-count-capped-at-100--2026-11-09)), since unread ones stay
-until read. In a synthetic one-year circle with 985 notifications, a page
-read 945 shared buffers instead of 8,455 and took about 3 ms instead of
-34 ms; a reader with 802 unread took about 20 to 25 ms per exact count.
+100 visible ones ([cap](#unread-count-capped-at-100--2026-11-09)), since
+visible unread ones stay until read. It also walks the hidden unread ones,
+which stay unread; the [retention](#notification-retention--2026-11-01)
+cleanup deletes those more than a year old, so a count reads at most 100
+visible notifications, a year of hidden ones, and any a suspension hides
+([issue #839](https://github.com/jubishop/screenr/issues/839)). In a
+synthetic one-year circle with 985 notifications, a page read 945 shared
+buffers instead of 8,455 and took about 3 ms instead of 34 ms; a reader with
+802 unread took about 20 to 25 ms per exact count.
 `tests/app/notifications.test.ts` fails if a page, the boundary, or the unread
-count reads more notifications than it needs.
+count reads more notifications than it needs, or if the cleanup leaves a
+hidden unread notification more than a year old for the count to walk.
 
 Any write to `notification`, even a `DELETE` of no rows, advances the
 [change mark](data-and-access.md#write-lock-and-refresh-behavior) by which
@@ -394,7 +442,11 @@ minute, therefore deletes only after checking that some notification is due
 ([issue #582](https://github.com/jubishop/screenr/issues/582)), and
 `tests/app/retention.test.ts` fails if a cleanup with nothing due advances
 the mark. The check scans the table: one scan a minute costs less than a
-`created_at` index would add to every insert and read mark.
+`created_at` index would add to every insert and read mark. Unless a read
+notification is due, it also checks the visibility of each unread
+notification more than a year old, each on its own as a page does, until it
+finds a hidden one; with 5,000 such notifications all visible, the check
+took about 75 ms on a development Mac.
 
 ### Activity email
 
@@ -443,7 +495,8 @@ account screen payload includes them, and the `push-settings` action saves
 them; see
 [push devices and settings](data-and-access.md#push-devices-and-settings).
 Signing out deletes that session's devices. The worker sends each new
-notification to the member's devices as it is created. The iPhone app asks
+notification to the member's devices as it is created, or about two minutes
+later for [friend activity](#friend-activity). The iPhone app asks
 for permission after a new member joins or when a member first opens the
 bell, registers its device on each launch, removes it while notifications are
 off in iOS Settings, and opens a tapped notification's item and marks it
@@ -485,8 +538,9 @@ the jobs and their delivery.
 - **Stale tokens:** APNs status 410, or 400 with `BadDeviceToken` or
   `DeviceTokenNotForTopic`, deletes the device and its jobs. The app
   registers again on its next launch.
-- **Retries:** status 429 or 5xx, a 403 `ExpiredProviderToken`, a connection
-  failure, or a timeout retries the job after 2, 4, 8, and up to 60 seconds.
+- **Retries:** status 429 or 5xx, a 403 `ExpiredProviderToken`, a stream
+  that ends without a status, a connection failure, or a timeout retries the
+  job after 2, 4, 8, and up to 60 seconds.
   Any other rejection drops the push. Jobs that are not sent within 24 hours
   expire, and the worker deletes them. Each failure is logged as
   [`push delivery failed`](deployment.md#failure-logs).
@@ -603,14 +657,14 @@ alike:
   member whose count it changed, the two people or those reply recipients,
   and none for a count that stayed the same, as when accepting an unread
   request restores one earlier comment.
-- `remove-comment` on a reply queues an update for each member who had its
-  notification unread: the entry's owner and the person it answered. The
-  removal skips the bell's visibility check, so a member whose notification
-  a block or lost access had already hidden gets an update with an
-  unchanged count. Removing a discussion post or a standalone top-level
-  comment keeps its replies and their notifications, so it sends an update
-  only to those its [mentions](#mentions) notified, and removing a reply
-  again sends nothing.
+- `remove-comment` on a reply, and the owner's removal of a reported one,
+  queue an update for each member whose count its notifications lowered:
+  the entry's owner, the person it answered, and those it mentioned. A
+  member whose notification a block, lost access, or their own report had
+  already hidden gets none. Removing a discussion post or a standalone
+  top-level comment keeps its replies and their notifications, so it sends
+  an update only to those its [mentions](#mentions) notified, and removing a
+  reply again sends nothing.
 - `review` and `remove-review` queue an update for each member whose unread
   mention notification an edit or the withdrawal hides.
 - `delete-account` erases the member's notifications to others and the
@@ -636,4 +690,9 @@ The update's payload is only `{"aps": {"badge": 2}}`, sent with
 `apns-priority: 5`, which lets the phone defer it to save power. It has no
 collapse ID, sends regardless of the per-kind settings, and is skipped for a
 device that already has an update waiting for its first attempt. The count
-is read when the update is sent.
+is read when the update is sent. Queuing locks the waiting update until the
+change commits, and the worker skips locked jobs and counts in a statement
+after it claims them, so the count includes the change. An update another
+transaction holds, as when the worker is claiming it, doesn't stand in: the
+device gets a new one
+([issue #583](https://github.com/jubishop/screenr/issues/583)).

@@ -2,10 +2,9 @@ import { expect } from "@playwright/test";
 import { db } from "./database-fixture";
 import { test } from "./monitored-test";
 import { person, friend } from "./member-fixture";
-import { browserConfig } from "../../scripts/browser-config";
 import { chooseStatus } from "./watch-status";
 import { openWithoutPolling } from "./refresh-helpers";
-import { retryBusyWrites } from "./busy-writes";
+import { retryBusyWrites, sendWrite } from "./busy-writes";
 
 const { changeRelationship } = retryBusyWrites(
   await import("../../src/server/relationships"),
@@ -89,13 +88,10 @@ test("suggestion tiles explain the circle without revealing second-degree identi
       )
     ).status(),
   ).toBe(404);
-  const deniedReply = await page.request.post("/api/screenr/comment", {
-    headers: { origin: browserConfig.baseURL },
-    data: {
-      conversation: privateItem,
-      body: "Not my friend's thread",
-      spoiler: false,
-    },
+  const deniedReply = await sendWrite(page, "comment", {
+    conversation: privateItem,
+    body: "Not my friend's thread",
+    spoiler: false,
   });
   expect(deniedReply.status()).toBe(404);
   const another = await person("tileotherhidden");
