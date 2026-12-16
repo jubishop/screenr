@@ -521,9 +521,10 @@ changes, so the push finds that pass. Never bypass the hook with
 - **Build slots:** some Macs limit heavy Xcode and Swift jobs Mac-wide with
   build-slot wrappers: `xcodebuild` and `swift` on `PATH` link to a script
   named `build-slots`, and a heavy call takes a slot first. In an unattended
-  agent run it waits for one, naming the holders, and gives up after 45
-  minutes. There, `bin/check-ios` takes one build slot through the wrapper
-  after resolving its packages, which needs none, and holds it until it exits
+  agent run it waits for one, naming the holders, and gives up after the
+  wrapper's configured wait, `BUILD_SLOTS_WAIT_SECONDS`. There,
+  `bin/check-ios` takes one build slot through the wrapper after resolving
+  its packages, which needs none, and holds it until it exits
   ([#625](https://github.com/jubishop/screenr/issues/625)). A wait the
   wrapper gives up on fails the check before it builds. It waits holding its
   check slot and the package cache's shared lock. Nothing waits for that
