@@ -224,7 +224,13 @@ hold, all 74 pass the checks below.
   catalog, as `tests/app/title-viewing.test.ts` does. On 2026-12-15, holding
   each fake catalog reply for 10 seconds failed 80 tests in 8 files that
   didn't ([#855](https://github.com/jubishop/screenr/issues/855)). It can't
-  reach a child process, such as the review seed command's
+  reach a child process, such as the review seed command's. When the test
+  checks none of the child's deadlines, load the module that
+  `hangRequestTimeouts` in `tests/app/catalog-clock.ts` names into the child
+  with `--import`, directly or through `NODE_OPTIONS`, which gives each
+  request timeout there `hang`. The
+  same hold failed the two tests that read a fake catalog from a child, at 8
+  seconds, until they did
   ([#881](https://github.com/jubishop/screenr/issues/881)).
 - When a test lets a production time limit stop a fake and checks what the
   fake printed or recorded first, such as its process ID, start the limit's

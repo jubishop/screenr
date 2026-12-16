@@ -7,6 +7,15 @@ import { hang } from "./process-waits";
 // clock's time when it started, in milliseconds after the clock began.
 export type TimedRequest = { path: string; timeout: number; started: number };
 
+// catalogClock can't reach a child process, such as the review seed
+// command's. A test whose child reads a fake catalog, and that checks none of
+// its deadlines, loads this module into the child with --import, directly or
+// through NODE_OPTIONS, so each request timeout there ends only a hang (#881).
+export const hangRequestTimeouts = new URL(
+  "./hang-request-timeouts.mjs",
+  import.meta.url,
+).href;
+
 // Runs the catalog deadlines of a title list or title page on a clock that
 // only the test moves, so the test shows what each deadline cut off instead
 // of timing the work: load and slow database work stretch the time a list or
