@@ -2,7 +2,7 @@
 import { Link } from "./pending-navigation";
 import { useRef, useState, type ReactNode } from "react";
 import type { ScreenData } from "../server/screens";
-import type { Person } from "../shared";
+import { usernamePattern, type Person } from "../shared";
 import { memberPath } from "../member-routes";
 import { useInteractive } from "./client";
 import { Avatar } from "./avatar";
@@ -242,7 +242,7 @@ export function PeopleView({
               spellCheck={false}
               value={query}
               required
-              pattern="[a-zA-Z0-9_]{3,24}"
+              pattern={usernamePattern}
               onChange={(e) => setQuery(e.target.value)}
             />
             <button className="primary">Find</button>
