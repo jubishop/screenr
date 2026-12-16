@@ -26,6 +26,9 @@ public enum DeclaredAge: Hashable, Sendable {
 // age category that Apple shares, the app checks it at each launch, before
 // sign-in, and refuses anyone the category doesn't show to be an adult: a
 // minor, someone who declines to share, and anyone whose check fails.
+// Refusing a minor or a decline signs out a session saved before the
+// refusal, which the share extension, notification actions, and shortcuts
+// would otherwise use without a check; a failure, usually passing, keeps it.
 // Elsewhere it never asks. The age stays in this check: the app never sends
 // it to the server, keeps it, or logs it.
 @MainActor
@@ -52,8 +55,13 @@ public final class AgeCheck {
   // The fixture launch's stand-in for Apple's service, which UI tests cannot
   // drive, or nil for the service the app passes to `check(using:)`.
   @ObservationIgnored private let fixture: (any AgeAssurance)?
+  // Where a refusal signs out the saved session.
+  @ObservationIgnored private let api: any ScreenrAPI
+  @ObservationIgnored private let session: SessionStore
 
-  public init(fixture: (any AgeAssurance)? = nil) {
+  public init(api: any ScreenrAPI, session: SessionStore, fixture: (any AgeAssurance)? = nil) {
+    self.api = api
+    self.session = session
     self.fixture = fixture
   }
 
@@ -72,8 +80,10 @@ public final class AgeCheck {
         phase = .allowed
       case .shared:
         phase = .refused(.minor)
+        await signOut()
       case .declined:
         phase = .refused(.declined)
+        await signOut()
       }
     } catch {
       guard !Task.isCancelled else { return }
@@ -86,5 +96,32 @@ public final class AgeCheck {
   // range in Settings.
   public func retry() {
     if case .refused = phase { phase = .checking }
+  }
+
+  // Signs out the saved session, if any, as Sign out does: the server ends
+  // it and the client removes its token, or if the server doesn't confirm,
+  // it stays for the next refusal to try again. The server learns of a
+  // sign-out, never the age, and the log lines, at most notice level, which
+  // stays in the log file, don't name the refusal. The refusal replaces the
+  // view whose task checked, cancelling that task, so the sign-out runs in a
+  // task of its own.
+  private func signOut() async {
+    guard session.token != nil else { return }
+    let api = api
+    let signOut = Task {
+      Log.session.info("Signing out the saved session")
+      do throws(APIError) {
+        _ = try await api.send(.signOut)
+      } catch  where error.kind == .signedOut {
+        Log.session.info("The saved session had already ended")
+      } catch {
+        Log.session.notice(
+          "Could not sign out the saved session",
+          .error(error),
+          .identifier("request_id", error.requestID)
+        )
+      }
+    }
+    await signOut.value
   }
 }

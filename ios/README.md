@@ -721,7 +721,7 @@ since the laws cover App Store apps and the API is Apple's.
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| `AgeCheck` | ScreenrKit `AgeCheck/` | `@Observable`, in the environment through `.screenrServices(_:)`. Its `phase` is `checking`, `allowed`, or `refused` with `minor`, `declined`, or `failed`. `check(using:)` checks once while the phase is `checking`, and `retry()` returns a refusal to `checking`. |
+| `AgeCheck` | ScreenrKit `AgeCheck/` | `@Observable`, in the environment through `.screenrServices(_:)`. Its `phase` is `checking`, `allowed`, or `refused` with `minor`, `declined`, or `failed`. `check(using:)` checks once while the phase is `checking`, and signs out a saved session when it refuses a minor or a decline. `retry()` returns a refusal to `checking`. |
 | `AgeAssurance`, `DeclaredAge` | ScreenrKit `AgeCheck/` | The service's two questions: whether the law requires the check, and the person's age range around a gate, `declined` or `shared(lowerBound:)`. |
 | `SystemAgeAssurance` | `Screenr/Shell/` | Apple's service: `isEligibleForAgeFeatures`, then `requestAgeRange(ageGates: 18, in:)`, which shows Apple's sheet from the window's top view controller. SwiftUI's `requestAgeRange` action isn't `Sendable`, so Swift 6 can't call it from the main actor. |
 | `AgeCheckView`, `AdultsOnlyView` | `Screenr/Shell/` | A spinner while the check runs, from when the app is first active, and the refusal, "Screenr is for adults". |
@@ -750,6 +750,18 @@ since the laws cover App Store apps and the API is Apple's.
   server, so a refused app reads nothing. Links that arrive during the check
   wait in the router, and an invitation link is checked with the server once
   the age check passes.
+- **Sessions from before a refusal:** a refused person never reaches
+  sign-in, but a session saved earlier, such as by a build without the
+  check, would still let the share extension, notification actions, and
+  Siri and Shortcuts act, since they run no check. So when the check refuses
+  a minor or a decline, the app signs that session out as Sign out does: the
+  server ends it and its push devices, and the client removes its token from
+  the Keychain the extensions share. The server learns of a sign-out, never
+  the age. A sign-out the server doesn't confirm keeps the session, and the
+  next refusal tries again. A failed check keeps the session, since a
+  failure is usually passing and the next launch checks again. Someone who
+  declined signs in again once they share their age range
+  ([decision](https://github.com/jubishop/screenr/issues/623)).
 - **Each launch:** the check runs at every launch and on Try again, never on
   a return to the foreground. Apple caches each person's answer, so its sheet
   doesn't show every time.
@@ -761,7 +773,8 @@ since the laws cover App Store apps and the API is Apple's.
 `AgeCheckTests` in ScreenrKit cover the rules against a fake service, and the
 UI tests' `AgeCheckTests` cover each screen against `FixtureAgeAssurance`:
 the request log shows the app never asks for a range where the law doesn't
-require it, and a refused app sends no request.
+require it, and a refused app sends only the sign-out of a saved session
+after refusing a minor or a decline, and nothing else.
 
 What the tests can't reach:
 
@@ -772,12 +785,6 @@ What the tests can't reach:
   `SystemAgeAssurance` gets there rests on Apple's documentation.
   `LaunchTests.testLaunchShowsTheWordmark`, which launches without fixtures,
   does run it in the Simulator, where it lets the person in without asking.
-- **Sessions from before a refusal:** the check gates the app's screens. The
-  share extension, notification actions, and Siri and Shortcuts use the
-  session the app saved and run no check, so one saved before a refusal,
-  such as by a build without the check, still works there. A refused person
-  never reaches sign-in, so they can't save a new one
-  ([#623](https://github.com/jubishop/screenr/issues/623)).
 
 ## Sign-in
 
