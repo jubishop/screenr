@@ -1,4 +1,11 @@
-import { test, before, beforeEach, after, mock } from "node:test";
+import {
+  test,
+  before,
+  beforeEach,
+  after,
+  mock,
+  type TestContext,
+} from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -12,6 +19,7 @@ import {
   captureFailures,
   failureEvents,
 } from "./social-fixture";
+import { catalogClock } from "./catalog-clock";
 const { loadScreen } = await import("../../src/server/screens");
 const { changeRelationship } = await import("../../src/server/relationships");
 const { updateTitleActivity } = await import("../../src/server/title-actions");
@@ -56,11 +64,15 @@ before(async () => {
   process.env.SCREENR_TEST_TMDB_URL = `http://127.0.0.1:${(catalog.address() as AddressInfo).port}`;
   process.env.TMDB_READ_TOKEN = "in-theaters-test-token";
 });
-beforeEach(async () => {
+// Each test runs the catalog's deadlines on a clock that only it moves, so
+// load that holds a fake reply never times out a details request or ends a
+// list's refresh budget before the release data it expects is stored (#855).
+beforeEach(async (t) => {
   today = "2026-10-25";
   details = {};
   failing = false;
   providerRequests = [];
+  catalogClock(t as TestContext);
 });
 after(async () => {
   catalog.closeAllConnections();

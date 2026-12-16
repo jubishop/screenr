@@ -219,7 +219,13 @@ hold, all 74 pass the checks below.
   the clock began, as at the epoch. Moving the clock times out every request
   whose timeout has passed, so move it only once each request the test
   expects answered has stored its answer or was never sent
-  ([#851](https://github.com/jubishop/screenr/issues/851)).
+  ([#851](https://github.com/jubishop/screenr/issues/851)). Start it in the
+  `beforeEach` of every application test file whose process reads a fake
+  catalog, as `tests/app/title-viewing.test.ts` does. On 2026-12-15, holding
+  each fake catalog reply for 10 seconds failed 80 tests in 8 files that
+  didn't ([#855](https://github.com/jubishop/screenr/issues/855)). It can't
+  reach a child process, such as the review seed command's
+  ([#881](https://github.com/jubishop/screenr/issues/881)).
 - When a test lets a production time limit stop a fake and checks what the
   fake printed or recorded first, such as its process ID, start the limit's
   clock only once the fake has done so, and keep the limit from stopping any

@@ -1,4 +1,11 @@
-import { test, before, after, mock } from "node:test";
+import {
+  test,
+  before,
+  beforeEach,
+  after,
+  mock,
+  type TestContext,
+} from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -13,6 +20,7 @@ import {
   failureEvents,
   assertNotLogged,
 } from "./social-fixture";
+import { catalogClock } from "./catalog-clock";
 const { loadScreen } = await import("../../src/server/screens");
 const { thread } = await import("../../src/server/feed");
 const { createTitleComment, removeComment } =
@@ -64,6 +72,12 @@ before(async () => {
   await new Promise<void>((resolve) => catalog.listen(0, "127.0.0.1", resolve));
   process.env.SCREENR_TEST_TMDB_URL = `http://127.0.0.1:${(catalog.address() as AddressInfo).port}`;
   process.env.TMDB_READ_TOKEN = "labels-test-token";
+});
+// Each test runs the catalog's request timeouts on a clock that only it
+// moves, so load that holds a fake reply never times out a request whose
+// answer the test expects (#855).
+beforeEach((t) => {
+  catalogClock(t as TestContext);
 });
 after(() => catalog.close());
 

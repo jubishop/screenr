@@ -1,4 +1,4 @@
-import { test, before, beforeEach, after } from "node:test";
+import { test, before, beforeEach, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -12,6 +12,7 @@ import {
   captureFailures,
   failureEvents,
 } from "./social-fixture";
+import { catalogClock } from "./catalog-clock";
 const { loadScreen } = await import("../../src/server/screens");
 const { changeRelationship } = await import("../../src/server/relationships");
 const { updateTitleActivity, updateTopTen, updateWatchStatus } =
@@ -48,9 +49,16 @@ before(async () => {
   process.env.SCREENR_TEST_TMDB_URL = `http://127.0.0.1:${(catalog.address() as AddressInfo).port}`;
   process.env.TMDB_READ_TOKEN = "want-to-watch-test-token";
 });
-beforeEach(async () => {
+// Each test runs the catalog's deadlines on a clock that only it moves, so
+// load that holds a fake reply never times out a request or ends a list's
+// refresh budget before the viewing options it expects are stored (#855).
+// Date.now reads that clock, which stands still from the test's start while
+// the database's now() runs on, so tests expire cached viewing options at
+// the epoch, never a moment before now().
+beforeEach(async (t) => {
   offers = {};
   providerRequests = [];
+  catalogClock(t as TestContext);
 });
 after(async () => {
   catalog.closeAllConnections();
@@ -158,7 +166,7 @@ test("a friend's Want to watch page lists every title newest first with the view
   const stale = await title("movie:6", "Older Free Movie");
   await db.query(
     `INSERT INTO title_availability(title_id,country,availability,fetched_at,refresh_after)
-    VALUES($1,'US',$2,now()-interval '2 days',now()-interval '1 second')`,
+    VALUES($1,'US',$2,now()-interval '2 days','epoch')`,
     [stale, { link: null, providers: { free: [tubi] } }],
   );
   const alicesOnly = await title("movie:7", "Alice Only", { ads: [tubi] });

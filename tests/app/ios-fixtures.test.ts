@@ -1,4 +1,12 @@
-import { test, before, after, afterEach, mock } from "node:test";
+import {
+  test,
+  before,
+  after,
+  beforeEach,
+  afterEach,
+  mock,
+  type TestContext,
+} from "node:test";
 import assert from "node:assert/strict";
 import {
   captureFailures,
@@ -27,6 +35,7 @@ import {
   type Viewer,
   type World,
 } from "./ios-fixture-world";
+import { catalogClock } from "./catalog-clock";
 import type { Action, ActionName } from "../../src/server/actions";
 import type { Apns, ApnsPush } from "../../src/server/apns";
 import type { MemberRoute } from "../../src/member-routes";
@@ -2400,6 +2409,12 @@ before(async () => {
   closeCatalog = await startCatalog();
   world = await buildWorld();
   saved = await saveDatabase();
+});
+// Each case runs the catalog's deadlines on a clock that only it moves, so
+// load that holds a fake reply never times out a request or ends a list's
+// refresh budget before the answer its fixture records is stored (#855).
+beforeEach((t) => {
+  catalogClock(t as TestContext);
 });
 // Each case is a request of its own, never part of a viewer's burst.
 afterEach(() => {
