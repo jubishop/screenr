@@ -61,7 +61,10 @@ JOBS = {
         'ended unexpectedly, such as a crash, and systemd restarted it, or it could not read the '
         'journal. Its journal names the service, how its runs ended, and when. A crash loop sends one '
         'email: the check reports a service again only after an hour without a crash. A crashing '
-        'worker delays sign-in codes, activity emails, and pushes.'),
+        'worker delays sign-in codes, activity emails, and pushes, and its wait before each restart '
+        'grows to 5 minutes. After fixing a worker loop outside a deploy, run: systemctl reset-failed '
+        'screenr-worker && systemctl restart screenr-worker, as a deploy does; a restart alone during '
+        'a wait keeps the grown wait for its next crash.'),
 }
 SERVICES = {
     'screenr-web.service': 'web application',

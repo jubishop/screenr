@@ -145,6 +145,11 @@ class FailureAlertTests(unittest.TestCase):
         self.assertIn('ended unexpectedly', message['text'])
         self.assertIn('one email', message['text'])
         self.assertIn('sign-in codes', message['text'])
+        # The worker's growing restart wait keeps it from its restart limit, so
+        # this is a worker loop's only email. A restart during a wait keeps the
+        # grown wait, so it names the reset that each deploy's activation runs.
+        self.assertIn('After fixing a worker loop outside a deploy, run: systemctl reset-failed screenr-worker && '
+                      'systemctl restart screenr-worker', message['text'])
         self.assertIn('journalctl -u screenr-crash-check.service', message['text'])
 
     def test_service_at_its_restart_limit_emails_the_owner(self):
