@@ -1077,7 +1077,12 @@ marks the visit for `ShellTests`.
    flagged Maya's demo byline while her review below it ran two lines, and
    passed it at one or three, though the byline's frame never changed; with
    it, `AppStoreScreenshotTests` passes her profile with every check
-   ([#713](https://github.com/jubishop/screenr/issues/713)).
+   ([#713](https://github.com/jubishop/screenr/issues/713)). One flag is a
+   misreport that `fixedSize` doesn't clear: on an iPad Simulator at @2x,
+   the check flags Find's "On Netflix" line with a saved service's inline
+   checkmark at each text size tried, up to the largest, though the line
+   shows whole, and passes it without the checkmark. `FindTests` passes over
+   that one flag ([#875](https://github.com/jubishop/screenr/issues/875)).
    `ShellTests`
    check the shell through navigation titles and `FixtureLaunch(requestLog:)`,
    so they hold when a placeholder changes; keep `DestinationView`'s

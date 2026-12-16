@@ -239,8 +239,16 @@ final class FindTests: XCTestCase {
     XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10))
     try app.performShellAudit(file: file, line: line) { issue in
       // On an iPad Simulator at @2x, the clipped-text check flags Night
-      // Crossing's "On Netflix" line with its checkmark even though it shows
-      // whole at every size the check renders.
+      // Crossing's "On Netflix" line, whose checkmark marks a saved service,
+      // as text that "may be clipped at larger Dynamic Type sizes". It is a
+      // misreport the checkmark sets off. On 2026-12-15 the check flagged the
+      // line at the default size, XXXL, AccessibilityM, and
+      // AccessibilityXXXL, the largest, though at each the text and
+      // checkmark showed whole inside the line's frame. Without the checkmark
+      // it passed the line at every size. A vertical `fixedSize` on the line
+      // changed no frame and cleared no flag: without this exemption,
+      // `FindTests` failed on the line in three runs with it and three
+      // without.
       XCUIApplication.isIPadSimulator
         && issue.auditType == .textClipped
         && issue.element?.elementType == .staticText
