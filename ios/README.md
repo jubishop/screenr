@@ -182,7 +182,17 @@ The check fails fast and never hangs:
   process ID. One whose process has ended is deleted. One whose process ID is
   in use may be another checkout's running check and is left alone, so a
   reused ID only delays a deletion. Simulators named otherwise are never
-  touched.
+  touched, except the templates below.
+- **Template:** a check's Simulator is a clone of a Simulator named
+  `screenr-template <device>, <runtime> (<build>), <Xcode>, v<n>`, which
+  booted once and settled, so the clone boots in seconds and skips most of a
+  new Simulator's first-boot work. When no such template is shut down, a
+  check makes it, under a Mac-wide lock that other checks wait for: it first
+  deletes the templates of other runtimes and Xcodes, then boots a new
+  Simulator, lets it settle for 90 seconds, and shuts it down. A template
+  never runs tests, and one that is deleted, or booted since, is made again
+  by the next check. See
+  [template Simulators](../docs/development-workflow.md#application-check-slots).
 - **Stopping:** each step and tool call runs in its own process group, under a
   supervisor, `bin/_ios_step.py`, in a session of its own. On a timeout,
   Control-C, or `SIGTERM`, the supervisor stops that group and every other

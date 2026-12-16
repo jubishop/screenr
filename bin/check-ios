@@ -7,7 +7,10 @@ booting, marks the keyboard's one-time slide-to-type introduction as shown,
 and runs the Screenr scheme's tests (ScreenrKit and the UI tests) on it, or on
 clones of it at once.
 Without --simulator, the check creates its own Simulator and deletes it
-afterward, so concurrent checkouts never share one.
+afterward, so concurrent checkouts never share one. Its Simulator is a clone of
+a template that booted once and settled. When none is shut down for its device
+type, runtime, and Xcode, a check makes one under a Mac-wide lock, first
+deleting the templates of other runtimes and Xcodes.
 Build output, logs, and result bundles stay in ios/build/, which Git ignores.
 The package and app builds there are removed before building when
 ios/ScreenrKit/Package.resolved, or the package sources they used, differ from
@@ -107,6 +110,7 @@ bin/testflight relies on the same records.
 """
 
 import argparse
+import contextlib
 import fcntl
 import json
 import os
@@ -260,6 +264,20 @@ PUSH_TIMEOUT_SECONDS = float(os.environ.get("SCREENR_CHECK_IOS_PUSH_TIMEOUT", 20
 # <name>, in Xcode's device set for testing, and deletes them once the tests end.
 CHECK_SIMULATOR = re.compile(r"(?:Clone \d+ of )?screenr-check-.+-(?P<pid>\d+)")
 TESTING = ("--set", "testing")
+# A check's Simulator is a clone of a template that booted once and settled, rather than a new one (#853). A new
+# Simulator keeps setting itself up for 30 to 40 seconds after simctl bootstatus says it booted, its system services
+# and Lock Screen poster and widget extensions using most of the Mac's cores: about 630 core-seconds in a boot's first
+# 2.5 minutes on the user's Mac on 2026-12-16, against about 340 for a clone of a settled one, which booted in 1.5
+# seconds rather than 14. A check makes the template when none is shut down for its device type, runtime, and Xcode,
+# which its name gives, under TEMPLATE_LOCK in SLOT_DIRECTORY. A template runs no tests and holds no app, and each
+# check still deletes its own clone. TEMPLATE_SETTLE_SECONDS is twice the 45 seconds a new Simulator took to settle
+# after its boot; a template that settled that long made clones as cheap as one that settled for 4 minutes. Raise
+# TEMPLATE_VERSION when the making changes, so checks make it again. Tests shorten the settling with
+# SCREENR_CHECK_IOS_TEMPLATE_SETTLE.
+TEMPLATE_PREFIX = "screenr-template "
+TEMPLATE_VERSION = 1
+TEMPLATE_SETTLE_SECONDS = float(os.environ.get("SCREENR_CHECK_IOS_TEMPLATE_SETTLE", 90))
+TEMPLATE_LOCK = "screenr-check-ios-template.lock"
 # What simctl says, failing, for a device set whose folder doesn't exist, as the testing set's doesn't on a Mac where
 # xcodebuild has never made a clone, checked on 2026-12-04 with Xcode 27. Such a set holds no clones.
 MISSING_SET = "Provided set path does not exist"
@@ -948,8 +966,76 @@ def simulator_name():
     return f"screenr-check-{ROOT.name}-{os.getpid()}"
 
 
-def create_simulator(family="iPhone"):
-    """Create a Simulator of this product family on the newest iOS runtime and return its UDID.
+@contextlib.contextmanager
+def template_lock(shared):
+    """Hold TEMPLATE_LOCK, shared to clone the template or exclusive to make or delete one, until the block ends.
+
+    While another check holds it, as while it makes a template, it says so and waits.
+    """
+    descriptor = os.open(SLOT_DIRECTORY / TEMPLATE_LOCK, os.O_RDWR | os.O_CREAT, 0o666)
+    try:
+        mode = fcntl.LOCK_SH if shared else fcntl.LOCK_EX
+        try:
+            fcntl.flock(descriptor, mode | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("Waiting for another bin/check-ios run to finish with the Simulator template, as while it makes "
+                  "one.", flush=True)
+            fcntl.flock(descriptor, mode)
+        yield
+    finally:
+        os.close(descriptor)
+
+
+def make_template(device, runtime, name, suffix):
+    """Make the settled template, named name, of this device type and runtime, and return its UDID.
+
+    It first deletes the other templates whose names don't end with suffix, which names the runtime and Xcode, such
+    as those an Xcode update replaced, and one of this name that isn't shut down. It makes the template under a
+    check's name, so a later check deletes it if this one stops first.
+    """
+    for template, udid in templates():
+        if (template == name or not template.endswith(suffix)) and delete_simulator(udid):
+            print(f"Deleted the Simulator template {template} ({udid}).", flush=True)
+    print(f"Making the Simulator template {name}, which checks clone: booting it once and letting it settle for "
+          f"{TEMPLATE_SETTLE_SECONDS:g} seconds.", flush=True)
+    udid = capture("xcrun", "simctl", "create", f"screenr-check-template-{os.getpid()}", device["identifier"],
+                   runtime["identifier"]).strip()
+    try:
+        run("Simulator template boot", ["xcrun", "simctl", "bootstatus", udid, "-b"], BOOT_TIMEOUT_MINUTES)
+        time.sleep(TEMPLATE_SETTLE_SECONDS)
+        capture("xcrun", "simctl", "shutdown", udid)
+        capture("xcrun", "simctl", "rename", udid, name)
+    except BaseException:
+        delete_simulator(udid)
+        raise
+    return udid
+
+
+def templates(states=None):
+    """Return the names and UDIDs of the Simulator templates in the default set, in any state or one of these."""
+    listing = json.loads(capture("xcrun", "simctl", "list", "--json", "devices"))
+    return [(device["name"], device["udid"]) for devices in listing.get("devices", {}).values() for device in devices
+            if device.get("name", "").startswith(TEMPLATE_PREFIX) and (states is None or device.get("state") in states)]
+
+
+def clone_template(device, runtime, xcode, name):
+    """Clone the settled template of this device type, runtime, and Xcode as a Simulator of this name, making the
+    template first when there is none, and return the clone's UDID."""
+    suffix = f", {runtime['name']} ({runtime.get('buildversion') or runtime['version']}), {xcode}, v{TEMPLATE_VERSION}"
+    template = TEMPLATE_PREFIX + device["name"] + suffix
+    for shared in (True, False):
+        with template_lock(shared):
+            # One booted since it was made isn't settled and shut down, so it is made again.
+            udid = next((udid for found, udid in templates({"Shutdown"}) if found == template), None)
+            if udid is None and not shared:
+                udid = make_template(device, runtime, template, suffix)
+            if udid:
+                return capture("xcrun", "simctl", "clone", udid, name).strip()
+
+
+def create_simulator(xcode, family="iPhone"):
+    """Create a Simulator of this product family on the newest iOS runtime, as a clone of its settled template, and
+    return its UDID.
 
     It first deletes the Simulators that earlier checks left behind.
     """
@@ -967,9 +1053,9 @@ def create_simulator(family="iPhone"):
     if not devices:
         raise CheckFailure(f"{runtime['name']} supports no {family} Simulator.")
     name = simulator_name()
-    udid = capture("xcrun", "simctl", "create", name, devices[0]["identifier"],
-                   runtime["identifier"]).strip()
-    print(f"Created {devices[0]['name']} Simulator {name} ({udid}) on {runtime['name']}.", flush=True)
+    udid = clone_template(devices[0], runtime, xcode, name)
+    print(f"Created {devices[0]['name']} Simulator {name} ({udid}) on {runtime['name']}, a clone of its settled "
+          "template.", flush=True)
     return udid
 
 
@@ -1063,7 +1149,7 @@ def main():
     require_first_launch()
     host = take_lane(args, key, xcode)
     if not host:
-        check_here(args)
+        check_here(args, xcode)
     if args.ipad:
         return
     if key and records.working_key(ROOT) == key:
@@ -1080,7 +1166,7 @@ def main():
               "or is not in Git.", flush=True)
 
 
-def check_here(args):
+def check_here(args, xcode):
     """Build and test on this Mac, in the slot the check holds, and fail unless every step passes."""
     clear_stale_package_builds()
     shutil.rmtree(OUTPUT, ignore_errors=True)
@@ -1097,7 +1183,7 @@ def check_here(args):
                               "generic/platform=iOS Simulator", "-resultBundlePath", str(release), "build"],
             BUILD_TIMEOUT_MINUTES)
         check_results("Release build", release, tests=False)
-    udid = args.simulator or create_simulator("iPad" if args.ipad else "iPhone")
+    udid = args.simulator or create_simulator(xcode, "iPad" if args.ipad else "iPhone")
     try:
         # A new Simulator keeps setting itself up after xcodebuild boots it, and
         # on a slow Mac that can outlast a UI test's app launch timeout.

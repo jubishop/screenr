@@ -339,9 +339,48 @@ The staggered round held a Mac-wide lock from each check's Simulator boot
 until its UI tests started. It cut the load average peaks, but saturated the
 CPU for 158 seconds in all, longest for the last start, beside two
 Simulators running UI tests, and started the last check's UI tests 130
-seconds later than three starts at once.
-[#853](https://github.com/jubishop/screenr/issues/853) evaluates making each
-start cheaper instead.
+seconds later than three starts at once. Template Simulators, below, make
+each start cheaper instead.
+
+**Template Simulators — 2026-12-16:** each `bin/check-ios` Simulator is a
+clone of a template that booted once and settled, as the
+[iPhone app guide](../ios/README.md#checks) describes
+([#853](https://github.com/jubishop/screenr/issues/853)). With no build
+beside it, a new Simulator used about 630 core-seconds above the idle Mac's
+in its first 2.5 minutes and saturated the CPU for 20 seconds; a clone of a
+settled one booted in 1.5 seconds rather than 14, used about 340, and
+saturated it for 7. Measured as above, from the Simulator's creation until 30
+seconds after the last check's UI tests started:
+
+| Simulator | iOS checks | Saturated | Load average peak | UI tests start |
+| --- | --- | --- | --- | --- |
+| New | 1 | 40 s | 94 | 84 s |
+| Template clone | 1 | 26 s | 51 | 62 s |
+| Already booted and settled | 1 | 3 s | 10 | 51 s |
+| New | 3 at once | 130 s | 909 | 162 s |
+| Template clone | 3 at once | 114 s | 721 | 124 s |
+
+The last column is the seconds from the Simulator's creation until the UI
+tests started. Most of a clone's start is the Lock Screen poster
+extensions, which render again at each boot, beside the cold Debug build.
+The third row, a `--simulator` check on a Simulator that had booted and
+settled, is the least a start can cost; but a Simulator kept booted between
+checks would carry one check's apps, Keychain, and permissions into the next,
+and xcodebuild shuts it down to make the clones for parallel tests. Nothing
+turns the posters off for a clone: `simctl boot
+--disabledJob=com.apple.PosterBoard` left them running, since PosterBoard is
+a launch angel in the user's domain, and the host keeps a Simulator's
+`launchctl disable` in
+`/private/var/tmp/com.apple.CoreSimulator.SimDevice.<UDID>/disabled.plist`,
+which a clone doesn't copy. Making the template added about 110 seconds to
+the first check after an Xcode or runtime change.
+
+Three starts at once still saturate the CPU for about two minutes, so the
+count stays at one. Measured as the count above, two browser runs beside three
+template-clone checks took 28.9 and 8.4 seconds for the reactions journey,
+4.7 and 1.4 times its idle time, both started about 105 seconds into the
+checks' 129 saturated seconds. Each run's tests took 383 and 378 seconds, and
+the sums of test times were 727 and 716.
 
 ### iOS checks before a push
 

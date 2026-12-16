@@ -18,7 +18,7 @@ import time
 import unittest
 
 from _process_waits import HANG_SECONDS
-from test_check_ios import RUNTIMES, SOURCE, CheckIOSFixture
+from test_check_ios import RUNTIMES, SOURCE, CheckIOSFixture, with_templates
 
 # How the lane's command starts: home-infra's lane lock helper, in the host's home.
 LANE_COMMAND = '/usr/bin/python3 "$HOME"/'
@@ -129,7 +129,7 @@ HOST = "mini"
 NIGHTLY = "nightly test runs, pid 1, since 2026-12-03 04:00 PST"
 PODHAVEN = "PodHaven bin/test-all from studio for 0123456789ab, pid 2, since 2026-12-03 10:00 PST"
 LOCAL_XCODE = "Xcode 27.0 Build version 27A266a"
-STEPS = ["xcodebuild", "swift", "xcodebuild", "simctl create", "simctl bootstatus", "simctl spawn", "xcodebuild",
+STEPS = ["xcodebuild", "swift", "xcodebuild", "simctl clone", "simctl bootstatus", "simctl spawn", "xcodebuild",
          "simctl shutdown", "simctl delete"]
 
 
@@ -162,6 +162,8 @@ class SecondMacTests(CheckIOSFixture):
                         FAKE_SSH_PATH=os.pathsep.join([str(commands), str(self.tools), "/usr/bin", "/bin"]),
                         REMOTE_CHECK_EVENTS=str(self.remote_events), REMOTE_DESKTOP_EVENTS=str(self.desktop_events),
                         REMOTE_FAKE_RUNTIMES=json.dumps(RUNTIMES), REMOTE_SCREENR_CHECK_IOS_SLOT_DIR=str(remote_slots),
+                        REMOTE_FAKE_DEVICES=json.dumps(with_templates({"devices": {}})),
+                        REMOTE_SCREENR_CHECK_IOS_TEMPLATE_SETTLE="0",
                         REMOTE_SCREENR_IOS_PACKAGE_CACHE=str(base / "remote-cache"))
         (self.repo / "bin/pre-push-application").write_bytes((SOURCE / "bin/pre-push-application").read_bytes())
         (self.repo / "bin/pre-push-application").chmod(0o755)
