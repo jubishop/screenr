@@ -1014,9 +1014,9 @@ extensionless and index paths. It skips `import type`,
 `export type`, comments, and strings. It fails when a reached local module is
 outside the paths in `scripts/release-paths.ts`, which `scripts/package.ts`
 copies. It also fails on an unresolved import, a computed `import()`, a
-package outside the production dependencies, a script that `ops/` runs but
-the list leaves out, or a release path that copies any other file from
-`scripts/`.
+package outside the production dependencies, a script that `ops/` runs, or
+that a runbook or tool runs through `run-release-script.sh`, but the list
+leaves out, or a release path that copies any other file from `scripts/`.
 On Linux x64, the same file runs `scripts/package.ts` in a stand-in checkout
 whose `node_modules` has a package that its release lacks. The packaging
 check must fail when the packaged server or migration loads that package,

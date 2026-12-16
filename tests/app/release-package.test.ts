@@ -162,15 +162,32 @@ test("the release takes only the maintenance scripts from scripts/", () => {
   );
 });
 
-test("the maintenance script list includes every script the ops files run", async () => {
+// The release holds no other script, so one missing from the list would be
+// missing on the host.
+test("the maintenance script list includes every script the ops files run and every one-off script run from the release", async () => {
   const run = new Set<string>();
-  for (const item of await readdir("ops", { withFileTypes: true }))
-    if (item.isFile())
-      for (const [path] of (
-        await readFile(join("ops", item.name), "utf8")
-      ).matchAll(/\bscripts\/[\w.-]+\.[cm]?tsx?\b/g))
-        run.add(path);
-  assert.ok(run.has("scripts/worker.ts"));
+  const scan = async (directory: string, pattern: RegExp) => {
+    for (const item of await readdir(directory, { withFileTypes: true }))
+      if (item.isFile())
+        for (const [, path] of (
+          await readFile(join(directory, item.name), "utf8")
+        ).matchAll(pattern))
+          run.add(path);
+  };
+  await scan("ops", /\b(scripts\/[\w.-]+\.[cm]?tsx?)\b/g);
+  // The runbooks, and tools such as bin/app-store-listing, run one-off
+  // scripts through the deploy kit's run-release-script.sh.
+  for (const directory of ["docs", "scripts", "bin"])
+    await scan(
+      directory,
+      /run-release-script\.sh +\S+ +(scripts\/[\w.-]+\.[cm]?tsx?)\b/g,
+    );
+  for (const path of [
+    "scripts/worker.ts",
+    "scripts/report-usage.ts",
+    "scripts/review-details.ts",
+  ])
+    assert.ok(run.has(path), path);
   assert.deepEqual(
     [...run].filter((path) => !maintenanceScripts.includes(path)),
     [],
