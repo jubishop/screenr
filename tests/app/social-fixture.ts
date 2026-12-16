@@ -253,8 +253,8 @@ export async function person(name: string) {
 
 // Members written straight to the database, each with its ID as its username
 // and display name, for suites that need hundreds at once or name members by
-// ID in their own SQL. Unlike person's, these signed up with no invitation
-// and haven't agreed to the terms.
+// ID in their own SQL. Unlike person's, these skip signup, so they have no
+// invitation and haven't agreed to the terms.
 export async function members(ids: readonly string[]) {
   await db.query(
     `INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt")
