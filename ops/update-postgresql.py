@@ -31,7 +31,6 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-import tempfile
 import time
 import urllib.request
 
@@ -55,6 +54,11 @@ PSQL = ('runuser', '-u', 'screenr-db', '--', '/usr/lib/postgresql/18/bin/psql', 
         '-p', '5439', '-d', 'screenr', '-X', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-c')
 LINE = re.compile(r'(?P<package>[a-z0-9][a-z0-9+.-]*)/(?P<suites>\S+) (?P<candidate>\S+) \S+ '
                   r'\[upgradable from: (?P<installed>[^\]\s]+)\]')
+
+# Import the kit's modules from this file's directory without writing bytecode there; see _state.py.
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _state as saved_state  # noqa: E402
 
 
 class Retry(Exception):
@@ -136,19 +140,8 @@ def load(path):
 
 
 def save(path, status):
-    path.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
-    descriptor, temporary = tempfile.mkstemp(prefix='.status-', dir=path.parent)
-    try:
-        with os.fdopen(descriptor, 'w') as output:
-            json.dump(status, output, indent=2, sort_keys=True)
-            output.write('\n')
-            output.flush()
-            os.fsync(output.fileno())
-        # The deploy key's postgresql-status command reads it as root; nothing in it is secret.
-        os.chmod(temporary, 0o644)
-        os.replace(temporary, path)
-    finally:
-        Path(temporary).unlink(missing_ok=True)
+    # The deploy key's postgresql-status command reads it as root; nothing in it is secret.
+    saved_state.save(path, status, mode=0o644)
 
 
 @contextlib.contextmanager
