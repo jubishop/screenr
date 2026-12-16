@@ -1,7 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import pg from "pg";
-import { useDatabase, db, denied, friend, setup } from "./social-fixture";
+import {
+  useDatabase,
+  db,
+  denied,
+  friend,
+  members,
+  setup,
+} from "./social-fixture";
 const { thread, conversationURL, feedPage } =
   await import("../../src/server/feed");
 const { addComment, createTitleComment, removeComment } =
@@ -121,6 +128,10 @@ async function assertIndexedLookups(
     );
 }
 
+// Members filler1 to fillerN, whose rows fill the ID-keyed tables.
+const fillers = (count: number) =>
+  members(Array.from({ length: count }, (_, n) => `filler${n + 1}`));
+
 // Adds a few hundred rows to each ID-keyed table. The other indexes that these
 // statements could use, by owner, title, or entry, match most of them, so the
 // ID is the selective condition, as in production. Notifications, too, reach
@@ -131,15 +142,7 @@ async function assertIndexedLookups(
 // and near-empty tables leave the planner's choice arbitrary. Every row
 // belongs to a member, so the next reset removes it.
 async function fill(owner: string, reply: string) {
-  await db.query(
-    `INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt")
-     SELECT 'filler'||n,'Filler','filler'||n||'@example.test',true,now(),now()
-     FROM generate_series(1,300) n`,
-  );
-  await db.query(
-    `INSERT INTO profile(user_id,username,display_name)
-     SELECT id,id,'Filler' FROM "user" WHERE id LIKE 'filler%'`,
-  );
+  await fillers(300);
   await db.query(
     `INSERT INTO conversation(id,owner_id,title_id)
      SELECT gen_random_uuid(),user_id,'movie:1' FROM profile WHERE user_id LIKE 'filler%'`,
@@ -258,15 +261,7 @@ test("feed and profile pages find replies by entry, never reading every comment"
   );
   await addComment(alice, rows[0].id, "Reply", false);
   await addComment(ben, conversation, "Reply", false);
-  await db.query(
-    `INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt")
-     SELECT 'filler'||n,'Filler','filler'||n||'@example.test',true,now(),now()
-     FROM generate_series(1,200) n`,
-  );
-  await db.query(
-    `INSERT INTO profile(user_id,username,display_name)
-     SELECT id,id,'Filler' FROM "user" WHERE id LIKE 'filler%'`,
-  );
+  await fillers(200);
   await db.query(
     `INSERT INTO conversation(id,owner_id,title_id)
      SELECT gen_random_uuid(),user_id,'movie:1' FROM profile WHERE user_id LIKE 'filler%'`,

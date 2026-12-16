@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { db, denied, useDatabase } from "./social-fixture";
+import { db, denied, friend, members, useDatabase } from "./social-fixture";
 import type { AccessTitle } from "../../src/shared";
 
 const { loadScreen } = await import("../../src/server/screens");
@@ -14,27 +14,9 @@ const { addComment, createTitleComment } =
 
 useDatabase({ reset: 'TRUNCATE "user", title RESTART IDENTITY CASCADE' });
 
-async function person(name: string) {
-  await db.query(
-    `INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt")
-     VALUES($1,$1,$2,true,now(),now())`,
-    [name, `${name}@example.test`],
-  );
-  await db.query(
-    "INSERT INTO profile(user_id,username,display_name) VALUES($1,$1,$1)",
-    [name],
-  );
-  return name;
-}
-async function friend(a: string, b: string) {
-  await changeRelationship(a, b, "request");
-  await changeRelationship(b, a, "accept");
-}
 async function friendsOf(via: string, ...names: string[]) {
-  for (const name of names) {
-    await person(name);
-    await friend(via, name);
-  }
+  await members(names);
+  for (const name of names) await friend(via, name);
   return names;
 }
 async function title(id: string, name = id) {
@@ -57,7 +39,7 @@ async function suggestions(viewer = "alice") {
 }
 
 test("find a title suggests direct and anonymous second-degree choices before searching", async () => {
-  for (const name of ["alice", "ben"]) await person(name);
+  await members(["alice", "ben"]);
   await friend("alice", "ben");
   const hidden = await friendsOf(
     "ben",
@@ -92,8 +74,7 @@ test("find a title suggests direct and anonymous second-degree choices before se
 });
 
 test("suggestions rank recommendations first with 3:1 weights, distinct people, and stable ties", async () => {
-  for (const name of ["alice", "ben", "cam", "dee", "eli", "fay", "gia"])
-    await person(name);
+  await members(["alice", "ben", "cam", "dee", "eli", "fay", "gia"]);
   await friend("alice", "ben");
   await friend("alice", "cam");
   await friend("ben", "cam"); // A direct friend must not also count as second-degree.
@@ -167,7 +148,7 @@ test("suggestions rank recommendations first with 3:1 weights, distinct people, 
 });
 
 test("one or two friends of friends cannot qualify, rank, or label a title; three can", async () => {
-  for (const name of ["alice", "ben", "cam"]) await person(name);
+  await members(["alice", "ben", "cam"]);
   await friend("alice", "ben");
   await friend("alice", "cam");
   const [dee, eli, fay, gia, hal] = await friendsOf(
@@ -238,7 +219,7 @@ async function rankIn(owner: string, id: string, rank: number) {
 }
 
 test("top 10 Recommends count 1.5× at #10 up to 1.95× at #1 in groups that meet the minimum", async () => {
-  for (const name of ["alice", "ben", "cam", "dee"]) await person(name);
+  await members(["alice", "ben", "cam", "dee"]);
   for (const name of ["ben", "cam", "dee"]) await friend("alice", name);
   const [eve, fin, gus, hep, ivy] = await friendsOf(
     "ben",
@@ -346,7 +327,7 @@ test("top 10 Recommends count 1.5× at #10 up to 1.95× at #1 in groups that mee
 });
 
 test("the second-degree minimum counts only current, unblocked, connected people", async () => {
-  for (const name of ["alice", "ben"]) await person(name);
+  await members(["alice", "ben"]);
   await friend("alice", "ben");
   const [dee, eli, fay, gia] = await friendsOf(
     "ben",
@@ -394,8 +375,7 @@ test("the second-degree minimum counts only current, unblocked, connected people
 });
 
 test("only current viewer and source actions affect eligibility, not comments or history", async () => {
-  await person("alice");
-  await person("ben");
+  await members(["alice", "ben"]);
   await friend("alice", "ben");
   await title("movie:1");
   await title("movie:2");
@@ -427,7 +407,7 @@ test("only current viewer and source actions affect eligibility, not comments or
 });
 
 test("friends' Watching and Caught up suggest titles; Finished, Stopped, and cleared statuses do not", async () => {
-  for (const name of ["alice", "ben", "cam"]) await person(name);
+  await members(["alice", "ben", "cam"]);
   await friend("alice", "ben");
   await friend("alice", "cam");
   for (const [id, name] of [
@@ -475,7 +455,7 @@ test("friends' Watching and Caught up suggest titles; Finished, Stopped, and cle
 });
 
 test("any current viewer status excludes a title until the viewer clears it", async () => {
-  for (const name of ["alice", "ben"]) await person(name);
+  await members(["alice", "ben"]);
   await friend("alice", "ben");
   await title("movie:1");
   await title("tv:1");
@@ -511,8 +491,7 @@ test("any current viewer status excludes a title until the viewer clears it", as
 });
 
 test("Watching ranks after Recommend and Want to watch with 3:1 weights and its own latest activity", async () => {
-  for (const name of ["alice", "ben", "cam", "dee", "eli", "fay", "gia"])
-    await person(name);
+  await members(["alice", "ben", "cam", "dee", "eli", "fay", "gia"]);
   await friend("alice", "ben");
   await friend("alice", "cam");
   for (const name of ["dee", "eli", "fay", "gia"]) {
@@ -567,7 +546,7 @@ test("Watching ranks after Recommend and Want to watch with 3:1 weights and its 
 });
 
 test("second-degree Watching needs three people of its own and stays anonymous", async () => {
-  for (const name of ["alice", "ben"]) await person(name);
+  await members(["alice", "ben"]);
   await friend("alice", "ben");
   const [dee, eli, fay, gia] = await friendsOf(
     "ben",
@@ -623,8 +602,7 @@ test("second-degree Watching needs three people of its own and stays anonymous",
 });
 
 test("pending edges, self, outsiders, and more distant people cannot supply suggestions", async () => {
-  for (const name of ["alice", "ben", "dee", "eli", "cam", "fay", "gus", "out"])
-    await person(name);
+  await members(["alice", "ben", "dee", "eli", "cam", "fay", "gus", "out"]);
   await friend("alice", "ben");
   await friend("ben", "dee");
   await friend("dee", "eli");
@@ -662,7 +640,7 @@ test("pending edges, self, outsiders, and more distant people cannot supply sugg
 });
 
 test("suggestions refresh friendship paths, attribution, blocking, and restoration", async () => {
-  for (const name of ["alice", "ben", "cam", "dee"]) await person(name);
+  await members(["alice", "ben", "cam", "dee"]);
   for (const [a, b] of [
     ["alice", "ben"],
     ["alice", "cam"],
@@ -712,7 +690,7 @@ test("suggestions refresh friendship paths, attribution, blocking, and restorati
 });
 
 test("blocking either edge suppresses a path even with a retained accepted friendship", async () => {
-  for (const name of ["alice", "ben", "cam", "dee"]) await person(name);
+  await members(["alice", "ben", "cam", "dee"]);
   await friend("alice", "ben");
   await friend("alice", "cam");
   await friend("ben", "dee");
@@ -744,8 +722,7 @@ test("blocking either edge suppresses a path even with a retained accepted frien
 
 // Find a title lists the top 50 suggestions (docs/title-suggestions.md#show-all-eligible-titles--2026-09-07).
 test("suggestions list the 50 highest-ranked eligible titles", async () => {
-  await person("alice");
-  await person("ben");
+  await members(["alice", "ben"]);
   await friend("alice", "ben");
   await db.query(`INSERT INTO title(id,kind,tmdb_id,name)
     SELECT 'movie:'||n,'movie',n,'Title '||n FROM generate_series(1,205) AS n`);
@@ -783,7 +760,7 @@ type Offer = readonly [
   age?: string,
 ];
 async function checkMyServices(offers: readonly Offer[]) {
-  await person("ben");
+  await members(["ben"]);
   await friend("alice", "ben");
   await db.query(`INSERT INTO title(id,kind,tmdb_id,name)
     SELECT 'movie:'||n,'movie',n,'Title '||n FROM generate_series(1,90) AS n`);
@@ -827,7 +804,7 @@ async function checkMyServices(offers: readonly Offer[]) {
 }
 
 test("My services keeps suggestions on the viewer's services, free, or unknown, then lists the top 50", async () => {
-  await person("alice");
+  await members(["alice"]);
   await db.query(
     "INSERT INTO member_streaming_service(user_id,service_id) VALUES('alice','service:netflix')",
   );
@@ -850,7 +827,7 @@ test("My services keeps suggestions on the viewer's services, free, or unknown, 
 // With Count free services off, only the viewer's saved services count, by
 // subscription or free.
 test("My services without free services keeps suggestions a saved service offers by subscription or free, or unknown", async () => {
-  await person("alice");
+  await members(["alice"]);
   await db.query(
     `INSERT INTO member_streaming_service(user_id,service_id)
     VALUES('alice','service:netflix'),('alice','service:kanopy')`,

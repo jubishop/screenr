@@ -317,11 +317,15 @@ imports a server module or sends an API write without the retry.
   that every suite that imports `db` calls it. Node isolates files in
   separate processes; keep `--test-concurrency=1` when running them together
   against one database.
-- The same helper contains pending/completed members, accepted friendship,
-  a signed session cookie for route tests (`cookieFor`), the bearer token a
-  native client receives from the same sign-in (`bearerFor`), and a small
-  discussion fixture. Feature-specific setup and assertions stay in their
-  feature files. When one feature's tests span suites, their shared helpers
+- The same helper contains pending and completed members (`pending` and
+  `person`), accepted friendship (`friend`), a signed session cookie for
+  route tests (`cookieFor`), the bearer token a native client receives from
+  the same sign-in (`bearerFor`), and a small discussion fixture. `members`
+  writes members whose IDs are their usernames straight to the database, for
+  suites that need hundreds or name members by ID in their own SQL. Only the
+  helper, the browser suites' member fixture, and migration tests write
+  `"user"` rows themselves. Feature-specific setup and assertions stay in
+  their feature files. When one feature's tests span suites, their shared helpers
   live in a module beside them, such as
   [failure-fixture.ts](../tests/app/failure-fixture.ts) for the failure log
   and Sentry report suites. No suite imports another test file.

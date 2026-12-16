@@ -8,15 +8,14 @@ import {
   captureFailures,
   assertNotLogged,
   databaseTime,
+  person,
   useDatabase,
 } from "./social-fixture";
 import { hang } from "./process-waits";
 import { catalogClock } from "./catalog-clock";
 
-const { agreeToTerms } = await import("../../src/server/terms");
 const { initialScreen, loadScreen } = await import("../../src/server/screens");
 const { GET, POST } = await import("../../src/app/api/screenr/[action]/route");
-const { refillRequestLimits } = await import("../../src/server/request-limits");
 const {
   getTitle,
   getTitleAvailability,
@@ -124,6 +123,8 @@ const externalIds = { wikidata_id: null };
 // moves, so load that holds a fake reply never times out a request whose
 // answer the test expects (#851).
 let clock: ReturnType<typeof catalogClock>;
+// The member who reads each test's titles.
+let viewer: string;
 beforeEach(async (t) => {
   videos = { results: [official] };
   status = 200;
@@ -144,18 +145,19 @@ beforeEach(async (t) => {
   search = { status: 200, slow: false, body: { results: [] }, delay: 0 };
   providerRequests = 0;
   requests = [];
-  await db.query(`INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt")
-    VALUES('viewer','Viewer','viewer@example.test',true,now(),now())`);
-  await db.query(
-    "INSERT INTO profile(user_id,username,display_name) VALUES('viewer','viewer','Viewer')",
-  );
-  await agreeToTerms("viewer");
+  viewer = await person("viewer");
   await db.query(`INSERT INTO title(id,kind,tmdb_id,name) VALUES
     ('movie:42','movie',42,'Test Movie'), ('tv:42','tv',42,'Test Show')`);
-  await db.query(`INSERT INTO conversation(id,owner_id,title_id)
-    VALUES('00000000-0000-4000-8000-000000000006','viewer','movie:42');
-    INSERT INTO feed_item(id,conversation_id,owner_id,title_id,item_type,active)
-    VALUES('00000000-0000-4000-8000-000000000007','00000000-0000-4000-8000-000000000006','viewer','movie:42','recommended',true)`);
+  await db.query(
+    `INSERT INTO conversation(id,owner_id,title_id)
+    VALUES('00000000-0000-4000-8000-000000000006',$1,'movie:42')`,
+    [viewer],
+  );
+  await db.query(
+    `INSERT INTO feed_item(id,conversation_id,owner_id,title_id,item_type,active)
+    VALUES('00000000-0000-4000-8000-000000000007','00000000-0000-4000-8000-000000000006',$1,'movie:42','recommended',true)`,
+    [viewer],
+  );
   clock = catalogClock(t as TestContext);
 });
 after(async () => {
@@ -164,7 +166,7 @@ after(async () => {
 });
 
 async function screen(kind = "movie") {
-  const result = await loadScreen("viewer", `/titles/${kind}/42`);
+  const result = await loadScreen(viewer, `/titles/${kind}/42`);
   assert.equal(result.kind, "title");
   if (result.kind !== "title") throw new Error("Expected a title screen");
   return result;
@@ -437,12 +439,12 @@ const storedTitle = async (id: string) =>
 test("a title missing from storage still needs the catalog", async (t) => {
   const printed = captureFailures(t);
   details.status = 404;
-  await assert.rejects(loadScreen("viewer", "/titles/movie/43"), {
+  await assert.rejects(loadScreen(viewer, "/titles/movie/43"), {
     status: 404,
     message: "Title not found.",
   });
   details.status = 503;
-  await assert.rejects(loadScreen("viewer", "/titles/movie/43"), unavailable);
+  await assert.rejects(loadScreen(viewer, "/titles/movie/43"), unavailable);
   // Only the outage logs; TMDB's 404 is an answer.
   assert.deepEqual(failureLines(printed), [outage]);
 });
@@ -495,7 +497,7 @@ for (const [failure, [reply, logged]] of Object.entries(failures)) {
 
 test("a rejected TMDB token logs one failure for each request, with its status", async (t) => {
   const printed = captureFailures(t);
-  const cookie = await cookieFor("viewer");
+  const cookie = await cookieFor(viewer);
   const get = (action: string, query: Record<string, string>) =>
     GET(
       new Request(
@@ -515,7 +517,7 @@ test("a rejected TMDB token logs one failure for each request, with its status",
   assert.ok(requests.some(({ path }) => path === detailPath("movie:42")));
   assert.ok(requests.some(({ path }) => path === "/movie/42/videos"));
   // A server-rendered page counts as one request too.
-  assert.equal((await initialScreen("viewer", "/titles/tv/42")).status, 200);
+  assert.equal((await initialScreen(viewer, "/titles/tv/42")).status, 200);
   assert.ok(requests.some(({ path }) => path === "/tv/42/videos"));
   // A cold title fails only once its trailer and availability requests
   // finish (#469), so they print nothing after this test ends. The title they
@@ -535,7 +537,7 @@ test("a rejected TMDB token logs one failure for each request, with its status",
 
 test("invalid TMDB answers log one failure for each request, without their values", async (t) => {
   const printed = captureFailures(t);
-  const cookie = await cookieFor("viewer");
+  const cookie = await cookieFor(viewer);
   const get = (action: string, query: Record<string, string>) =>
     GET(
       new Request(
@@ -582,7 +584,7 @@ test("invalid TMDB answers log one failure for each request, without their value
 
 test("movie details without usable release dates are stored and log one failure for each request, without their values", async (t) => {
   const printed = captureFailures(t);
-  const cookie = await cookieFor("viewer");
+  const cookie = await cookieFor(viewer);
   const page = async () => {
     const response = await GET(
       new Request(
@@ -917,7 +919,7 @@ test("search rejects and logs an invalid movie or TV result", async (t) => {
 
 test("the search API returns catalog errors with their statuses", async (t) => {
   const printed = captureFailures(t);
-  const cookie = await cookieFor("viewer");
+  const cookie = await cookieFor(viewer);
   const find = async (q: string) => {
     const response = await GET(
       new Request(
@@ -989,7 +991,7 @@ test("a cold title page requests details, trailer, and availability together", a
     external_ids: externalIds,
   };
   const [result, met] = await Promise.all([
-    loadScreen("viewer", "/titles/movie/43"),
+    loadScreen(viewer, "/titles/movie/43"),
     together,
   ]);
   assert.ok(
@@ -1001,25 +1003,16 @@ test("a cold title page requests details, trailer, and availability together", a
   assert.equal(result.trailer?.key, official.key);
   assert.equal(result.availability.status, "ok");
   const count = requests.length + providerRequests;
-  await loadScreen("viewer", "/titles/movie/43");
+  await loadScreen(viewer, "/titles/movie/43");
   assert.equal(requests.length + providerRequests, count);
 });
 
-test("a member's pages of titles never stored past a burst of 10 get 429 before any catalog request", async (t) => {
+test("a member's pages of titles never stored past a burst of 10 get 429 before any catalog request", async () => {
   // Date.now reads the catalog clock, which stands still unless the test
-  // moves it.
-  // Other tests' cold pages leave the viewer's bucket part spent, and this
-  // one leaves it empty.
-  refillRequestLimits();
-  t.after(refillRequestLimits);
-  await db.query(`INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt")
-    VALUES('other','Other','other@example.test',true,now(),now())`);
-  await db.query(
-    "INSERT INTO profile(user_id,username,display_name) VALUES('other','other','Other')",
-  );
-  await agreeToTerms("other");
-  const viewer = await cookieFor("viewer");
-  const page = async (path: string, cookie = viewer) =>
+  // moves it. Each test's viewer is a new member, whose bucket starts full.
+  const other = await person("other");
+  const viewerCookie = await cookieFor(viewer);
+  const page = async (path: string, cookie = viewerCookie) =>
     GET(
       new Request(
         `http://localhost:3000/api/screenr/screen?${new URLSearchParams({ path })}`,
@@ -1039,7 +1032,7 @@ test("a member's pages of titles never stored past a burst of 10 get 429 before 
   assert.deepEqual(await refused.json(), { error: tooMany });
   assert.equal(refused.headers.get("Retry-After"), "2");
   // The web's first page load reads the same screen.
-  assert.deepEqual(await initialScreen("viewer", "/titles/tv/43"), {
+  assert.deepEqual(await initialScreen(viewer, "/titles/tv/43"), {
     data: null,
     error: tooMany,
     status: 429,
@@ -1048,7 +1041,7 @@ test("a member's pages of titles never stored past a burst of 10 get 429 before 
   // A stored title's page, and another member's, take no token from her.
   assert.equal((await page("/titles/movie/42")).status, 200);
   assert.equal(
-    (await page("/titles/movie/43", await cookieFor("other"))).status,
+    (await page("/titles/movie/43", await cookieFor(other))).status,
     404,
   );
 
@@ -1061,7 +1054,7 @@ test("a member's pages of titles never stored past a burst of 10 get 429 before 
 test("actions and comments on a stored title skip the catalog after TMDB drops it", async () => {
   await db.query("UPDATE title SET fetched_at=now()-interval '2 days'");
   details.status = 404;
-  const cookie = await cookieFor("viewer");
+  const cookie = await cookieFor(viewer);
   const post = (action: string, data: unknown) =>
     POST(
       new Request(`http://localhost:3000/api/screenr/${action}`, {
@@ -1084,7 +1077,8 @@ test("actions and comments on a stored title skip the catalog after TMDB drops i
   assert.equal(
     (
       await db.query(
-        "SELECT active FROM feed_item WHERE owner_id='viewer' AND title_id='movie:42' AND item_type='recommended'",
+        "SELECT active FROM feed_item WHERE owner_id=$1 AND title_id='movie:42' AND item_type='recommended'",
+        [viewer],
       )
     ).rows[0].active,
     false,
