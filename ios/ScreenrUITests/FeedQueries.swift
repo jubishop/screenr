@@ -52,26 +52,6 @@ extension XCUIApplication {
       .firstMatch
   }
 
-  // The shell audit of a screen with a composer open, then `text` typed in
-  // its `field`, so that a tap beneath the field after it lands where it
-  // means to. The audit's Dynamic Type check can leave the field taller than
-  // before, 126 points rather than 64 for a one-line post, which moves
-  // everything beneath it, such as the mention list and Post. The app
-  // reports the new layout as soon as the audit ends but can go on drawing,
-  // and taking taps in, the old one: under load, a tap on a mention right
-  // after the audit chose the row beneath it. Typing has the app lay out and
-  // draw the composer again, and a feed then scrolls to keep the taller
-  // composer above the keyboard.
-  func performComposerAudit(
-    thenTyping text: String,
-    in field: XCUIElement,
-    file: StaticString = #fileID,
-    line: UInt = #line
-  ) throws {
-    try performShellAudit(file: file, line: line)
-    field.typeText(text)
-  }
-
   // Scrolls the feed until the element is on screen, clear of the navigation
   // bars. Until the lazy list loads the element, it swipes quickly down the
   // feed; then it moves slowly toward the element, up or down, so it settles

@@ -604,9 +604,11 @@ kept audits passing in [#308](https://github.com/jubishop/screenr/issues/308)
   check writes. A check that stops during its tests deletes the clones
   xcodebuild left, and one stopped with `SIGKILL` leaves them for the next
   check to delete with its Simulator.
-- **Pushes:** a UI test asks for a push in a folder of the push relay named
-  for the Simulator it runs on, from `SIMULATOR_UDID`, and the check sends
-  the push to that clone, through the testing device set.
+- **Pushes and text sizes:** a UI test asks for a push or a text size in a
+  folder of the Simulator relay named for the Simulator it runs on, from
+  `SIMULATOR_UDID`, and the check sends the push to that clone, or sets its
+  text size, through the testing device set. A test that sets the text size
+  restores the size it found, since the clone runs later test classes too.
 - **Load:** booting the clones at once pushes the load average far past
   where audits failed in #308, briefly: in the runs below it peaked at 585
   on the user's Mac and at 675 on the second Mac with three clones, and fell
@@ -711,9 +713,9 @@ repository is public, so the destination stays out of it. With no value set,
   ignored file except the build output in `ios/build`, which every checkout
   keeps between checks. It then runs that checkout's `bin/check-ios` in the
   host's desktop session under `nice`, as the host's nightly test runs do, so
-  the push relay runs there beside the UI tests. The mirror keeps the newest
-  20 commits pushed to it, and the lane only its latest check's files, so
-  the host's disk use stays bounded.
+  the Simulator relay runs there beside the UI tests. The mirror keeps the
+  newest 20 commits pushed to it, and the lane only its latest check's files,
+  so the host's disk use stays bounded.
 - **Results:** the output streams back as the check runs, with the lane's
   paths shown as this checkout's, and the logs and result bundles come back
   into this checkout's `ios/build/check`. A pass there is recorded here for

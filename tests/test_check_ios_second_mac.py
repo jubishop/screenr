@@ -279,8 +279,8 @@ class SecondMacTests(CheckIOSFixture):
                       result.stdout.splitlines())
         self.assertNotIn(str(self.lane), result.stdout + result.stderr)
         self.assertEqual(sorted(path.name for path in check.iterdir()),
-                         ["Release.xcresult", "Tests.xcresult", "package-resolution.log", "push-relay",
-                          "release-build.log", "screenrkit-tests.log", "simulator-boot.log", "simulator-tests.log"])
+                         ["Release.xcresult", "Tests.xcresult", "package-resolution.log", "release-build.log",
+                          "screenrkit-tests.log", "simulator-boot.log", "simulator-relay", "simulator-tests.log"])
         self.assertFalse((self.repo / "ios/build/second-mac").exists())
         self.assertEqual(result.stdout.splitlines()[-1],
                          f"Recorded the pass on the second Mac, {HOST}, for these iOS files, so the pre-push hook "

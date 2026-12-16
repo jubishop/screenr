@@ -19,6 +19,8 @@ struct MentionField: View {
   // For UI tests to find the field; its label otherwise.
   var identifier: String?
   @State private var selection: TextSelection?
+  @State private var measure = Measure.settled
+  @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
@@ -29,7 +31,17 @@ struct MentionField: View {
         prompt: Text(prompt),
         axis: .vertical
       )
-      .lineLimit(lines)
+      .lineLimit(lines.lowerBound...(lines.upperBound + measure.extraLines))
+      // After the text size changes, SwiftUI keeps the field's height for its
+      // text laid out at the old size until the text changes: text that
+      // wrapped at an accessibility size kept its lines' height once it fit
+      // on one line at a smaller size. A different line limit has SwiftUI
+      // measure the field again, so it takes one more line for a moment and
+      // returns once the field has laid its text out at the new size.
+      .onChange(of: textSize) {
+        measure = .again
+        Task { measure = .settled }
+      }
       .focused(focused)
       .padding(8)
       .background(
@@ -113,6 +125,20 @@ struct MentionField: View {
   private func place(_ caret: Int, in body: String) {
     let index = String.Index(utf16Offset: min(caret, body.utf16.count), in: body)
     selection = TextSelection(insertionPoint: index)
+  }
+}
+
+// Whether the field's line limit takes one more line, so SwiftUI measures the
+// field again.
+private enum Measure {
+  case settled
+  case again
+
+  var extraLines: Int {
+    switch self {
+    case .settled: 0
+    case .again: 1
+    }
   }
 }
 

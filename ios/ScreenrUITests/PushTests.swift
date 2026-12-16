@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 
 // Pushes and what the member does with them. bin/check-ios delivers the
-// pushes the server's tests recorded, through `PushRelay`, so they reach the
+// pushes the server's tests recorded, through `SimulatorRelay`, so they reach the
 // app delegate as real pushes do; a tap that launches the app goes through
 // `FixtureLaunch(pushTap:)` instead.
 final class PushTests: XCTestCase {
@@ -43,11 +43,11 @@ final class PushTests: XCTestCase {
   // it opens its item, as a tap on a closed app's push does.
   @MainActor
   func testTappingAPushBannerOpensItsItem() throws {
-    let relay = try PushRelay()
+    let relay = try SimulatorRelay()
     let log = RequestLog.temporary()
     let app = launchAllowingNotifications(log: log)
 
-    try relay.send("comment")
+    try relay.push("comment")
     let banner = XCUIApplication.pushBanner
     XCTAssertTrue(banner.waitForExistence(timeout: 30))
     banner.tap()
@@ -67,11 +67,11 @@ final class PushTests: XCTestCase {
   // opens.
   @MainActor
   func testAcceptsAFriendRequestFromItsPush() throws {
-    let relay = try PushRelay()
+    let relay = try SimulatorRelay()
     let log = RequestLog.temporary()
     let app = launchAllowingNotifications(log: log)
 
-    try relay.send("friend-request")
+    try relay.push("friend-request")
     let banner = XCUIApplication.pushBanner
     XCTAssertTrue(banner.waitForExistence(timeout: 30))
     expandBanner(banner)
@@ -88,11 +88,11 @@ final class PushTests: XCTestCase {
   // reply to the comment, then marks the notification read.
   @MainActor
   func testRepliesToACommentFromItsPush() throws {
-    let relay = try PushRelay()
+    let relay = try SimulatorRelay()
     let log = RequestLog.temporary()
     _ = launchAllowingNotifications(log: log)
 
-    try relay.send("comment")
+    try relay.push("comment")
     let banner = XCUIApplication.pushBanner
     XCTAssertTrue(banner.waitForExistence(timeout: 30))
     // Reply is the comment's only action, so expanding the banner opens its

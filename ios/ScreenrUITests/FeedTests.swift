@@ -140,8 +140,8 @@ final class FeedTests: XCTestCase {
     XCTAssertTrue(entry.staticTexts["Replying to @ben"].waitForExistence(timeout: 5))
     let reply = app.composerField("Your nested reply")
     XCTAssertTrue(reply.waitForExistence(timeout: 5))
-    reply.typeText("Adding it to my list")
-    try app.performComposerAudit(thenTyping: ".", in: reply)
+    reply.typeText("Adding it to my list.")
+    try app.performShellAudit()
     app.buttons["Post reply"].tap()
     wait(
       for: [
@@ -242,11 +242,11 @@ final class FeedTests: XCTestCase {
     let covers = app.glassCovers()
     XCTAssertTrue(covers.contains { $0.contains(bar) })
     XCTAssertFalse(covers.contains { $0.intersects(field.frame) })
-    // C narrows the list to Cam, the one friend with a name or username
-    // that starts with it.
-    try app.performComposerAudit(thenTyping: "C", in: field)
-    XCTAssertTrue(app.buttons["mention-ben"].waitForNonExistence(timeout: 5))
-    XCTAssertFalse(app.buttons["mention-hana"].exists)
+    // The audit's Dynamic Type check leaves the field's height, and the list
+    // beneath it, where they were, so the tap after it picks Cam.
+    let row = cam.frame
+    try app.performShellAudit()
+    XCTAssertEqual(cam.frame, row)
     cam.tap()
     XCTAssertTrue(cam.waitForNonExistence(timeout: 5))
     XCTAssertEqual(field.value as? String, "Movie night with Cam Rivera ")
@@ -295,7 +295,7 @@ final class FeedTests: XCTestCase {
     XCTAssertTrue(harbor.label.hasPrefix("Harbor Lights"))
     XCTAssertTrue(harbor.label.contains("TV show · 2021"))
     XCTAssertFalse(app.buttons["mention-title-movie:101"].exists)
-    try app.performComposerAudit(thenTyping: "r", in: field)
+    try app.performShellAudit()
     harbor.tap()
     XCTAssertTrue(harbor.waitForNonExistence(timeout: 5))
     XCTAssertEqual(field.value as? String, "Watching Harbor Lights ")

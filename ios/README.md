@@ -100,8 +100,9 @@ It resolves the app's packages into the
    depends on every earlier test's keyboard. On 2026-11-05 it covered the
    Post button of a push's reply field in `PushTests`; see
    [run one test](#run-one-test) for a Simulator of your own. Meanwhile
-   it delivers the pushes the UI tests ask for; see
-   [push tests](#push-tests). `AppStoreScreenshotTests` writes the
+   it delivers the pushes and sets the text sizes the UI tests ask for; see
+   [push tests](#push-tests), and text size changes in
+   [conversations](#conversations). `AppStoreScreenshotTests` writes the
    [App Store listing's screenshots](../docs/running-screenr.md#app-store-listing)
    to `ios/build/check/screenshots/`, which `SCREENR_SCREENSHOTS` names.
 
@@ -1302,13 +1303,13 @@ a badge-only update. `PushPayloadTests` check that each alert is mutable and
 names the notification its `actions/notification/` fixture reads, and that
 the alerts use the categories the app registers.
 
-`PushTests` deliver those pushes to the app delegate through `PushRelay`: the
-test writes the payload to the folder bin/check-ios names in
-`SCREENR_PUSH_RELAY`, under its Simulator's `SIMULATOR_UDID`, and the check
-sends it to that Simulator, the check's own or a clone, with `xcrun simctl
-push` while the test waits; run outside the check, these tests skip. The app
-launches with `FixtureLaunch(push: .system)` and allows notifications at iOS's
-prompt when the bell first opens. On a new Simulator under load the prompt can
+`PushTests` deliver those pushes to the app delegate through
+`SimulatorRelay`: the test writes the payload to the folder bin/check-ios
+names in `SCREENR_SIMULATOR_RELAY`, under its Simulator's `SIMULATOR_UDID`,
+and the check sends it to that Simulator, the check's own or a clone, with
+`xcrun simctl push` while the test waits; run outside the check, these tests
+skip. The app launches with `FixtureLaunch(push: .system)` and allows
+notifications at iOS's prompt when the bell first opens. On a new Simulator under load the prompt can
 take over half a minute to come up, so the run's first test keeps the bell's
 sheet open until Springboard shows it, for up to two minutes. Tapping the
 banner opens the item, and pressing and holding it offers Accept and Decline
@@ -1721,6 +1722,30 @@ ScreenContent(model: model) { screen in
   a second, and its return scrolls the composer into view as a rising
   keyboard does. So wait for it with `expectAboveTheKeyboard` before
   posting; otherwise the return, not the change, reveals the refusal.
+- **Text size changes:** after the text size changes, SwiftUI keeps a
+  vertical `TextField`'s height for its text laid out at the old size until
+  the text changes. On 2026-12-16, in an iOS 27 Simulator, a post's field
+  holding "Movie night with @" grew from 64.3 to 123.3 points at the largest
+  accessibility size, but stayed 126 points tall once
+  `xcrun simctl ui content_size` set large again, until the next keystroke,
+  so the mention list and Post sat 61.67 points lower; a nested reply did
+  the same, and "Watching #ha", which wraps less, kept its height. The
+  accessibility audit's Dynamic Type check left the field 126 points tall
+  too, and a tap right after the audit chose the mention row beneath the one
+  meant ([#880](https://github.com/jubishop/screenr/issues/880),
+  [#883](https://github.com/jubishop/screenr/issues/883)). So when
+  `dynamicTypeSize` changes, `MentionField` raises its line limit by one line
+  and lowers it again on the main actor's next turn, once the field has its
+  new font, which has SwiftUI measure the field again. Giving the field a new
+  identity instead also measured it again, but dropped its focus and the
+  keyboard. The notes of Report and Send feedback, in grouped forms, returned
+  to their height without it. `TextSizeTests` raises and lowers the text size
+  with a composer open, through `SimulatorRelay`, which bin/check-ios carries
+  out with `xcrun simctl ui content_size` on the test's Simulator, and checks
+  that the field and the mention list return to where they were and the
+  keyboard stays up; its teardown restores the size it found, and it skips
+  outside the check. `FeedTests.testMentionsFriends` checks the audit leaves
+  the list in place before tapping a mention.
 - **Paged histories:** the friends feed and profiles read a page of their
   history at a time, as on the web
   ([paged histories](../docs/title-feed.md#paged-histories)).
@@ -1767,12 +1792,9 @@ ScreenContent(model: model) { screen in
   screen's ends. To check large text, launch with
   `FixtureLaunch(textSize: "UICTContentSizeCategoryAccessibilityXXXL")` and
   audit there, as `FeedTests` does. Audit a composer after typing, once the
-  keyboard has settled, and with `app.performComposerAudit(thenTyping:in:)`
-  when a tap beneath its field follows: the audit's Dynamic Type check can
-  leave the field taller, and the app can still take a tap right after it in
-  the old layout, so the helper types before that tap. ScreenrKit's
-  `Support/FeedSupport.swift` has `FeedFixtures.entry(_:changing:)` for
-  entries with changed fields and `RecordingAPI` for scripted writes.
+  keyboard has settled. ScreenrKit's `Support/FeedSupport.swift` has
+  `FeedFixtures.entry(_:changing:)` for entries with changed fields and
+  `RecordingAPI` for scripted writes.
 
 ### Reports
 
