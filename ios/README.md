@@ -1767,9 +1767,12 @@ ScreenContent(model: model) { screen in
   screen's ends. To check large text, launch with
   `FixtureLaunch(textSize: "UICTContentSizeCategoryAccessibilityXXXL")` and
   audit there, as `FeedTests` does. Audit a composer after typing, once the
-  keyboard has settled. ScreenrKit's `Support/FeedSupport.swift` has
-  `FeedFixtures.entry(_:changing:)` for entries with changed fields and
-  `RecordingAPI` for scripted writes.
+  keyboard has settled, and with `app.performComposerAudit(thenTyping:in:)`
+  when a tap beneath its field follows: the audit's Dynamic Type check can
+  leave the field taller, and the app can still take a tap right after it in
+  the old layout, so the helper types before that tap. ScreenrKit's
+  `Support/FeedSupport.swift` has `FeedFixtures.entry(_:changing:)` for
+  entries with changed fields and `RecordingAPI` for scripted writes.
 
 ### Reports
 

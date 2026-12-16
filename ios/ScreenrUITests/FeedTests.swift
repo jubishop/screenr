@@ -140,8 +140,8 @@ final class FeedTests: XCTestCase {
     XCTAssertTrue(entry.staticTexts["Replying to @ben"].waitForExistence(timeout: 5))
     let reply = app.composerField("Your nested reply")
     XCTAssertTrue(reply.waitForExistence(timeout: 5))
-    reply.typeText("Adding it to my list.")
-    try app.performShellAudit()
+    reply.typeText("Adding it to my list")
+    try app.performComposerAudit(thenTyping: ".", in: reply)
     app.buttons["Post reply"].tap()
     wait(
       for: [
@@ -156,7 +156,9 @@ final class FeedTests: XCTestCase {
     XCTAssertTrue(reply.waitForNonExistence(timeout: 10))
     XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
 
-    // A spoiler comment on the entry itself.
+    // A spoiler comment on the entry itself. Keeping the reply's composer
+    // above the keyboard can scroll the entry's Comment beneath the bars.
+    app.scrollTo(entry.buttons["Comment"])
     entry.buttons["Comment"].tap()
     let comment = app.composerField("Add your reply")
     XCTAssertTrue(comment.waitForExistence(timeout: 5))
@@ -240,9 +242,14 @@ final class FeedTests: XCTestCase {
     let covers = app.glassCovers()
     XCTAssertTrue(covers.contains { $0.contains(bar) })
     XCTAssertFalse(covers.contains { $0.intersects(field.frame) })
-    try app.performShellAudit()
+    // C narrows the list to Cam, the one friend with a name or username
+    // that starts with it.
+    try app.performComposerAudit(thenTyping: "C", in: field)
+    XCTAssertTrue(app.buttons["mention-ben"].waitForNonExistence(timeout: 5))
+    XCTAssertFalse(app.buttons["mention-hana"].exists)
     cam.tap()
     XCTAssertTrue(cam.waitForNonExistence(timeout: 5))
+    XCTAssertEqual(field.value as? String, "Movie night with Cam Rivera ")
     field.typeText("on Friday?")
     app.buttons["Post"].tap()
     wait(
@@ -288,9 +295,10 @@ final class FeedTests: XCTestCase {
     XCTAssertTrue(harbor.label.hasPrefix("Harbor Lights"))
     XCTAssertTrue(harbor.label.contains("TV show · 2021"))
     XCTAssertFalse(app.buttons["mention-title-movie:101"].exists)
-    try app.performShellAudit()
+    try app.performComposerAudit(thenTyping: "r", in: field)
     harbor.tap()
     XCTAssertTrue(harbor.waitForNonExistence(timeout: 5))
+    XCTAssertEqual(field.value as? String, "Watching Harbor Lights ")
     field.typeText("tonight")
     app.buttons["Post"].tap()
     wait(
