@@ -185,21 +185,21 @@ bundle.mkdir(parents=True)
 # files' paths and text.
 (bundle / 'crashes.json').write_text(os.environ.get('FAKE_CRASHES_' + step, '[]'))
 (bundle / 'diagnostics.json').write_text(os.environ.get('FAKE_DIAGNOSTICS_' + step, '{}'))
-if step == 'TEST' and os.environ.get('FAKE_PUSH'):
-    # Ask for a push as a UI test does, wait until the check delivers it or
-    # gives up, and fail with the check's reason, as PushRelay.swift does.
+def ask(name, body, answered):
+    # Ask the check's Simulator relay as SimulatorRelay.swift does, in the
+    # folder named for the Simulator the test runs on: the check's own, or with
+    # FAKE_RELAY_DEVICE, a clone's. Wait until the check answers or gives up,
+    # record what the test saw the moment the answer appeared, and return it.
     import time
-    # A test asks in the folder named for the Simulator it runs on, as
-    # PushRelay.swift does: the check's own, or with FAKE_PUSH_DEVICE, a clone's.
     destination = sys.argv[sys.argv.index('-destination') + 1]
-    device = os.environ.get('FAKE_PUSH_DEVICE') or destination.split('id=')[1]
-    relay = Path(os.environ['TEST_RUNNER_SCREENR_PUSH_RELAY']) / device
+    device = os.environ.get('FAKE_RELAY_DEVICE') or destination.split('id=')[1]
+    relay = Path(os.environ['TEST_RUNNER_SCREENR_SIMULATOR_RELAY']) / device
     relay.mkdir(parents=True, exist_ok=True)
-    request = relay / 'friend-request.json'
-    (relay / 'friend-request.json.tmp').write_text(os.environ['FAKE_PUSH'])
-    (relay / 'friend-request.json.tmp').rename(request)
+    request = relay / name
+    (relay / (name + '.tmp')).write_text(body)
+    (relay / (name + '.tmp')).rename(request)
     def outcome():
-        for suffix in ('.sent', '.failed'):
+        for suffix in (answered, '.failed'):
             try:
                 return suffix, request.with_suffix(suffix).read_text()
             except FileNotFoundError:
@@ -211,9 +211,21 @@ if step == 'TEST' and os.environ.get('FAKE_PUSH'):
         time.sleep(0.01)
     suffix, text = seen or (None, None)
     record('delivered', suffix, request.exists(), text)
+    return suffix, text
+if step == 'TEST' and os.environ.get('FAKE_PUSH'):
+    # Ask for a push as PushTests does, and fail with the check's reason.
+    suffix, text = ask('friend-request.json', os.environ['FAKE_PUSH'], '.sent')
     if suffix == '.failed':
         print('PushTests.swift:70: error: -[PushTests testAcceptsAFriendRequestFromItsPush] : failed: '
               'xcrun simctl push failed: ' + text)
+        sys.exit(65)
+if step == 'TEST' and os.environ.get('FAKE_TEXT_SIZE'):
+    # Ask for a text size as TextSizeTests does, and fail with the check's reason.
+    suffix, text = ask('larger.textsize', os.environ['FAKE_TEXT_SIZE'], '.set')
+    if suffix == '.failed':
+        print('TextSizeTests.swift:30: error: -[TextSizeTests '
+              'testAComposersFieldReturnsToItsHeightWhenTheTextShrinks] : failed: '
+              'xcrun simctl ui content_size failed: ' + text)
         sys.exit(65)
 if step == 'TEST' and os.environ.get('FAKE_SCREENSHOT') and os.environ.get('TEST_RUNNER_SCREENR_SCREENSHOTS'):
     # Take a screenshot as AppStoreScreenshotTests does, where the check says.
@@ -265,6 +277,23 @@ elif command[:2] == ['simctl', 'push']:
     record('xcrun', *arguments, Path(arguments[-1]).read_text())
     hang('PUSH')
     print("Notification sent to '" + command[3] + "'")
+elif command[:2] == ['simctl', 'ui']:
+    # Print the Simulator's text size, the last one set, or at first
+    # FAKE_TEXT_SIZE_NOW or large. Or set it, unless FAKE_STATUS_UI fails the
+    # call, printing FAKE_OUTPUT_UI, or FAKE_IGNORED_SIZE names a size that
+    # simctl leaves unset, though it succeeds. simctl names the testing set
+    # on standard error, as the real one does.
+    record('xcrun', *arguments)
+    hang('UI')
+    if testing:
+        print("Using Parallel Testing Device Clones Device Set: '/testing'", file=sys.stderr)
+    state = Path(os.environ['CHECK_EVENTS'] + '.text-size-' + command[2])
+    if command[3:] == ['content_size']:
+        print(state.read_text() if state.exists() else os.environ.get('FAKE_TEXT_SIZE_NOW', 'large'))
+        sys.exit(0)
+    if int(os.environ.get('FAKE_STATUS_UI', '0')) == 0 and command[4] != os.environ.get('FAKE_IGNORED_SIZE'):
+        state.write_text(command[4])
+    finish('UI')
 elif command[0] == 'simctl':
     # shutdown, delete, spawn, and rename
     record('xcrun', *arguments)
@@ -356,13 +385,14 @@ sys.exit('no ' + name + ' on PATH besides the wrapper')
 """
 # The check loads this sitecustomize when PYTHONPATH names its folder. It holds
 # the check's thread for a quarter second after each file the check opens,
-# renames, or removes in the push relay folder, so the fake test runner, which
-# looks every hundredth of a second, sees each state the folder passes through.
-# A look the runner misses can only hide a race, never fail a correct check.
+# renames, or removes in the Simulator relay folder, so the fake test runner,
+# which looks every hundredth of a second, sees each state the folder passes
+# through. A look the runner misses can only hide a race, never fail a correct
+# check.
 PAUSE_RELAY = """import io, os, sys, time
 from pathlib import Path
 if Path(sys.argv[0]).name == 'check-ios':
-    relay = os.environ['PAUSE_PUSH_RELAY']
+    relay = os.environ['PAUSE_SIMULATOR_RELAY']
     def in_relay(argument):
         return (isinstance(argument, (str, os.PathLike))
                 and os.path.dirname(os.path.dirname(os.path.abspath(argument))) == relay)
@@ -595,8 +625,9 @@ class CheckIOSFixture(unittest.TestCase):
         return {"PYTHONPATH": str(site)}
 
     def pausing_the_relay(self):
-        """Return the environment that holds the check's push relay after each change it makes to the folder."""
-        return self.customizing(PAUSE_RELAY) | {"PAUSE_PUSH_RELAY": str(self.repo / "ios/build/check/push-relay")}
+        """Return the environment that holds the check's Simulator relay after each change it makes to the folder."""
+        relay = self.repo / "ios/build/check/simulator-relay"
+        return self.customizing(PAUSE_RELAY) | {"PAUSE_SIMULATOR_RELAY": str(relay)}
 
     def holding_the_clock(self, pids):
         """Return the environment that starts the check's time limits once the hung fake writes pids."""
@@ -609,7 +640,7 @@ class CheckIOSFixture(unittest.TestCase):
         return [event[:-1] for event in events]
 
     def deliveries(self):
-        """Return what the fake test runner saw the moment each push's outcome appeared."""
+        """Return what the fake test runner saw the moment the answer to each of its relay requests appeared."""
         return [event[1:] for event in self.recorded() if event[0] == "delivered"]
 
     def steps(self):
@@ -752,7 +783,7 @@ class CheckIOSTests(CheckIOSFixture):
         payload = json.dumps({"aps": {"alert": {"body": "New activity on Screenr"}}, "notificationId": "14"})
         result = self.check(FAKE_PUSH=payload, **self.pausing_the_relay())
         self.assertEqual(result.returncode, 0, result.stderr)
-        relay = str(self.repo / "ios/build/check/push-relay")
+        relay = str(self.repo / "ios/build/check/simulator-relay")
         test_run = next(event for event in self.recorded() if event[-1] == "test")
         self.assertIn("platform=iOS Simulator,id=NEW-UDID", test_run)
         pushes = [event for event in self.recorded() if event[:3] == ["xcrun", "simctl", "push"]]
@@ -770,7 +801,7 @@ class CheckIOSTests(CheckIOSFixture):
         # simctl's own child is stopped with it.
         self.addCleanup(self.reap_pids, pid)
         result = self.check(FAKE_PUSH=json.dumps({"aps": {"badge": 3}}), FAKE_HANG_PUSH=str(pid), FAKE_CHILD_PUSH="1",
-                            FAKE_DELAY_PUSH=SLOW_START, SCREENR_CHECK_IOS_PUSH_TIMEOUT="0.5",
+                            FAKE_DELAY_PUSH=SLOW_START, SCREENR_CHECK_IOS_RELAY_TIMEOUT="0.5",
                             **self.pausing_the_relay() | self.holding_the_clock(pid))
         self.assertNotEqual(result.returncode, 0)
         # The test that asked for the push failed with the check's reason for
@@ -840,15 +871,43 @@ class CheckIOSTests(CheckIOSFixture):
 
     def test_delivers_a_push_to_the_clone_whose_test_asked_for_it(self):
         payload = json.dumps({"aps": {"badge": 1}})
-        result = self.check(FAKE_PUSH=payload, FAKE_PUSH_DEVICE="CLONE-UDID", **self.pausing_the_relay())
+        result = self.check(FAKE_PUSH=payload, FAKE_RELAY_DEVICE="CLONE-UDID", **self.pausing_the_relay())
         self.assertEqual(result.returncode, 0, result.stderr)
-        relay = str(self.repo / "ios/build/check/push-relay/CLONE-UDID")
+        relay = str(self.repo / "ios/build/check/simulator-relay/CLONE-UDID")
         pushes = [event for event in self.recorded() if event[:2] == ["xcrun", "simctl"] and "push" in event]
         # xcodebuild keeps its clones in Xcode's device set for testing.
         self.assertEqual(pushes, [["xcrun", "simctl", "--set", "testing", "push", "CLONE-UDID",
                                    "com.artisanalsoftware.Screenr.dev", relay + "/friend-request.json", payload]])
         self.assertEqual(self.deliveries(),
                          [[".sent", False, "Notification sent to 'com.artisanalsoftware.Screenr.dev'\n"]])
+
+    def test_sets_the_text_size_ui_tests_ask_for_and_answers_with_the_one_it_replaced(self):
+        larger = "accessibility-extra-extra-extra-large"
+        # xcodebuild keeps its clones in Xcode's device set for testing.
+        for device, device_set in (("NEW-UDID", []), ("CLONE-UDID", ["--set", "testing"])):
+            with self.subTest(device=device):
+                self.events.unlink(missing_ok=True)
+                result = self.check(FAKE_TEXT_SIZE=larger, FAKE_RELAY_DEVICE=device, FAKE_TEXT_SIZE_NOW="medium",
+                                    **self.pausing_the_relay())
+                self.assertEqual(result.returncode, 0, result.stderr)
+                sizes = [event for event in self.recorded() if event[:2] == ["xcrun", "simctl"] and "ui" in event]
+                ask = ["xcrun", "simctl", *device_set, "ui", device, "content_size"]
+                self.assertEqual(sizes, [ask, [*ask, larger], ask])
+                # The test saw the size the request replaced, alone and whole,
+                # and the request was gone, the moment .set appeared.
+                self.assertEqual(self.deliveries(), [[".set", False, "medium"]])
+
+    def test_a_text_size_simctl_refuses_or_leaves_unset_fails_its_test_with_the_reason(self):
+        for case, reason in (({"FAKE_STATUS_UI": "1", "FAKE_OUTPUT_UI": "Invalid content size: huge"},
+                              "Invalid content size: huge\n"),
+                             ({"FAKE_IGNORED_SIZE": "huge"}, "the text size stayed large, not huge\n")):
+            with self.subTest(case=case):
+                self.events.unlink(missing_ok=True)
+                result = self.check(FAKE_TEXT_SIZE="huge", **case, **self.pausing_the_relay())
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(self.deliveries(), [[".failed", False, reason]])
+                self.assertIn("xcrun simctl ui content_size failed: " + reason.strip(), result.stderr)
+                self.assertIn("Simulator tests failed with status 65", result.stderr)
 
     def test_deletes_the_clones_xcodebuild_left_of_its_simulator_and_of_ended_checks(self):
         left = self.ended_process()

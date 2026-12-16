@@ -99,7 +99,8 @@ layout, commands, and toolchain notes, and the
   [hosted tests](README.md#hosted-tests).
 - **UI journeys:** XCUITest in `ScreenrUITests`, against in-process fakes
   rather than a server. Mark test methods that drive the app `@MainActor`.
-  A push comes from `PushRelay`, which bin/check-ios delivers.
+  A push or a text size change comes from `SimulatorRelay`, which
+  bin/check-ios carries out.
 - **Simulators:** never use a shared booted Simulator. `bin/check-ios`
   creates its own; for direct `xcodebuild` runs, create and delete one as the
   [guide](README.md#run-the-dev-app) shows.

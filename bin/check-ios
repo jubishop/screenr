@@ -97,11 +97,12 @@ that earlier checks left behind, and their clones: each is named for its
 check's process ID, and one whose ID no process holds is left over. One whose
 ID is in use may be another checkout's running check, so it stays.
 
-UI tests that need a push, which a test cannot send, write its payload to the
-push relay directory, in a folder named for the Simulator they run on, and the
-check delivers it to that Simulator with xcrun simctl push while the tests run.
-A push that simctl has not sent within PUSH_TIMEOUT_SECONDS is stopped, and the
-test that asked for it fails with that reason.
+UI tests that need a push or a text size change, which a test cannot make,
+write a request to the Simulator relay directory, in a folder named for the
+Simulator they run on, and the check carries it out on that Simulator with
+xcrun simctl push or xcrun simctl ui content_size while the tests run. A simctl
+call that has not finished within RELAY_TIMEOUT_SECONDS is stopped, and the
+test that asked fails with that reason.
 
 A pass on a checkout whose iOS files match HEAD is recorded for those exact
 files and this Xcode. With --reuse, the check skips itself when such a pass
@@ -238,26 +239,32 @@ REMOTE_POLL_SECONDS = float(os.environ.get("SCREENR_CHECK_IOS_REMOTE_POLL", 30))
 CHECK_SCRIPTS = ("bin/check-ios", "bin/_*.py")
 # Where the second Mac's logs and result bundles arrive before they replace OUTPUT.
 SECOND_MAC_OUTPUT = BUILD / "second-mac"
-# UI tests ask for a push by writing its payload to <udid>/<name>.json here,
-# under the SIMULATOR_UDID of the Simulator they run on, which the check sends
-# to Screenr Dev on that Simulator with xcrun simctl push, then removes and
-# answers with <name>.sent, or <name>.failed with simctl's output or why it
-# stopped simctl. The answer appears whole, and only once the request is gone.
-# xcodebuild passes the directory to the tests in SCREENR_PUSH_RELAY. It is
-# inside OUTPUT, which each run removes.
-PUSH_RELAY = OUTPUT / "push-relay"
+# UI tests ask for what they cannot do to their Simulator by writing a request
+# here, under the SIMULATOR_UDID of the Simulator they run on, which the check
+# carries out on that Simulator, then removes and answers. A push's payload,
+# <udid>/<name>.json, goes to Screenr Dev with xcrun simctl push, answered by
+# <name>.sent with simctl's output. A text size, <udid>/<name>.textsize, such
+# as accessibility-extra-extra-extra-large, is set with xcrun simctl ui
+# content_size, answered by <name>.set with the size it replaced once simctl
+# reports the new one. Either fails with <name>.failed, holding simctl's
+# output or why the relay failed.
+# The answer appears whole, and only once the request is gone. xcodebuild
+# passes the directory to the tests in SCREENR_SIMULATOR_RELAY. It is inside
+# OUTPUT, which each run removes.
+SIMULATOR_RELAY = OUTPUT / "simulator-relay"
 # The App Store listing's screenshots, which AppStoreScreenshotTests writes
 # here as SCREENR_SCREENSHOTS names, and bin/app-store-listing --screenshots
 # copies into app-store/screenshots. Each run removes them with OUTPUT.
 SCREENSHOTS = OUTPUT / "screenshots"
 PUSH_TOPIC = "com.artisanalsoftware.Screenr.dev"
-PUSH_POLL_SECONDS = 0.5
-# How long simctl gets to send a push, since Simulator tools can hang under
-# heavy load. A push it has not sent by then fails, so the relay always finishes
-# once the tests end. This is shorter than the 30 seconds that
-# ios/ScreenrUITests/PushRelay.swift waits, so the waiting test reports this
-# reason. Tests shorten it with SCREENR_CHECK_IOS_PUSH_TIMEOUT.
-PUSH_TIMEOUT_SECONDS = float(os.environ.get("SCREENR_CHECK_IOS_PUSH_TIMEOUT", 20))
+RELAY_POLL_SECONDS = 0.5
+# How long each simctl call of the relay gets, since Simulator tools can hang
+# under heavy load. A request whose call has not finished by then fails, so the
+# relay always finishes once the tests end. A text size takes three calls,
+# which together, with their stops, stay shorter than the 120 seconds that
+# ios/ScreenrUITests/SimulatorRelay.swift waits, so the waiting test reports
+# this reason. Tests shorten it with SCREENR_CHECK_IOS_RELAY_TIMEOUT.
+RELAY_TIMEOUT_SECONDS = float(os.environ.get("SCREENR_CHECK_IOS_RELAY_TIMEOUT", 20))
 # Each check names its Simulator screenr-check-<checkout>-<pid> after its own
 # process ID, so a later check can tell whether the check that made it has ended.
 # xcodebuild names the clones it makes of it for parallel tests Clone <n> of
@@ -605,8 +612,8 @@ def report_crashes(label, bundle):
         print(f"{label}: {report}", file=sys.stderr, flush=True)
 
 
-class PushRelay:
-    """Deliver the pushes UI tests ask for to their Simulators while the block runs."""
+class SimulatorRelay:
+    """Carry out what UI tests ask of their Simulators, pushes and text sizes, while the block runs."""
 
     def __init__(self, udid):
         self.udid = udid
@@ -614,39 +621,75 @@ class PushRelay:
         self.thread = threading.Thread(target=self.relay, daemon=True)
 
     def __enter__(self):
-        PUSH_RELAY.mkdir(parents=True, exist_ok=True)
+        SIMULATOR_RELAY.mkdir(parents=True, exist_ok=True)
         self.thread.start()
         return self
 
     def __exit__(self, *exception):
         self.stopped.set()
-        # A push in flight ends within its timeout; the grace covers stopping it, SIGTERM and then SIGKILL, and
-        # saying why.
-        self.thread.join(PUSH_TIMEOUT_SECONDS + 2 * steps.STOP_GRACE_SECONDS)
+        # A request in flight ends within its calls' timeouts, three at most; the grace covers stopping each,
+        # SIGTERM and then SIGKILL, and saying why.
+        self.thread.join(3 * (RELAY_TIMEOUT_SECONDS + 2 * steps.STOP_GRACE_SECONDS))
 
     def relay(self):
-        while not self.stopped.wait(PUSH_POLL_SECONDS):
-            for request in sorted(PUSH_RELAY.glob("*/*.json")):
-                self.send(request)
+        while not self.stopped.wait(RELAY_POLL_SECONDS):
+            for request in sorted(SIMULATOR_RELAY.glob("*/*.json")):
+                self.answer(request, ".sent", self.push)
+            for request in sorted(SIMULATOR_RELAY.glob("*/*.textsize")):
+                self.answer(request, ".set", self.resize)
 
-    def send(self, request):
+    def push(self, request):
+        """Send the payload a request holds to Screenr Dev, and return simctl's output."""
+        result = self.simctl(request, "push", PUSH_TOPIC, str(request))
+        return result.stdout + result.stderr
+
+    def resize(self, request):
+        """Set the text size a request names, and return the size it replaced, once simctl reports the new one.
+
+        simctl prints the size on standard output, and for a clone first names the testing device set on standard
+        error. It succeeded on 2026-12-16 without changing the size when given one it doesn't know, which left a clone
+        at the largest size for every later test class there.
+        """
+        size = request.read_text().strip()
+        replaced = self.simctl(request, "ui", "content_size").stdout.strip()
+        self.simctl(request, "ui", "content_size", size)
+        now = self.simctl(request, "ui", "content_size").stdout.strip()
+        if now != size:
+            raise RelayFailure(f"the text size stayed {now}, not {size}\n")
+        return replaced
+
+    def simctl(self, request, command, *arguments):
+        """Run a simctl command on the Simulator that made a request, and return the finished process, or raise
+        RelayFailure."""
         # A test asks in the folder named for the Simulator it runs on: the check's own, or a clone of it.
         device = request.parent.name
         device_set = () if device == self.udid else TESTING
         try:
-            result = call(["xcrun", "simctl", *device_set, "push", device, PUSH_TOPIC, str(request)],
-                          PUSH_TIMEOUT_SECONDS)
-            outcome = ".sent" if result.returncode == 0 else ".failed"
-            output = result.stdout + result.stderr
+            result = call(["xcrun", "simctl", *device_set, command, device, *arguments], RELAY_TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired:
-            outcome = ".failed"
-            output = f"it did not finish within {PUSH_TIMEOUT_SECONDS:g} seconds, so bin/check-ios stopped it\n"
+            raise RelayFailure(f"it did not finish within {RELAY_TIMEOUT_SECONDS:g} seconds, so bin/check-ios "
+                               "stopped it\n") from None
+        if result.returncode:
+            raise RelayFailure(result.stdout + result.stderr)
+        return result
+
+    @staticmethod
+    def answer(request, done, carry_out):
+        """Carry a request out, then remove it and answer: done with what carry_out returns, or .failed with why."""
+        try:
+            outcome, output = done, carry_out(request)
+        except RelayFailure as failure:
+            outcome, output = ".failed", str(failure)
         # A waiting test reads the outcome as soon as it exists, so the request
         # goes first and the outcome is renamed into place once it is written.
         request.unlink()
         draft = request.with_suffix(outcome + ".part")
         draft.write_text(output)
         draft.replace(request.with_suffix(outcome))
+
+
+class RelayFailure(Exception):
+    """What a failed simctl call of the Simulator relay answers: simctl's output, or why the check stopped it."""
 
 
 def try_lock(path):
@@ -1208,7 +1251,7 @@ def check_here(args, xcode):
             return [*XCODEBUILD, "-configuration", "Debug", "-destination", f"platform=iOS Simulator,id={udid}",
                     *workers_option, "-collect-test-diagnostics", "never", *arguments]
         # xcodebuild passes TEST_RUNNER_ variables to the tests without the prefix.
-        environment = {"TEST_RUNNER_SCREENR_PUSH_RELAY": str(PUSH_RELAY)}
+        environment = {"TEST_RUNNER_SCREENR_SIMULATOR_RELAY": str(SIMULATOR_RELAY)}
         if not args.ipad:
             environment["TEST_RUNNER_SCREENR_SCREENSHOTS"] = str(SCREENSHOTS)
         only_ui = ("-only-testing:ScreenrUITests",) if args.ipad else ()
@@ -1239,7 +1282,7 @@ def check_here(args, xcode):
             return further
 
         rerun = again = NO_RERUN
-        with PushRelay(udid):
+        with SimulatorRelay(udid):
             try:
                 minutes, quiet = run("Simulator tests",
                                      test_run(parallel, *only_ui, "-resultBundlePath", str(tests), "test"),

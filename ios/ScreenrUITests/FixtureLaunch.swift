@@ -39,7 +39,7 @@ struct FixtureLaunch {
 
   enum Push: String {
     // iOS's own notification permission and APNs registration, for pushes
-    // that `PushRelay` delivers.
+    // that `SimulatorRelay` delivers.
     case system
   }
 
