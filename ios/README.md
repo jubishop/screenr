@@ -193,7 +193,8 @@ The check fails fast and never hangs:
   booted once and settled, so the clone boots in seconds and skips most of a
   new Simulator's first-boot work. When no such template is shut down, a
   check makes it, under a Mac-wide lock that other checks wait for: it first
-  deletes the templates of other runtimes, Xcodes, and versions, then boots a
+  deletes the templates of other runtimes and Xcodes and of older versions,
+  keeping newer versions', which checks on newer commits clone, then boots a
   new Simulator, marks the keyboard's slide-to-type introduction as shown,
   lets it settle for 90 seconds, and shuts it down. A template
   never runs tests. The next check makes it again when it is deleted or

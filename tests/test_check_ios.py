@@ -940,7 +940,7 @@ class CheckIOSTests(CheckIOSFixture):
         self.assertNotIn("could not be listed", result.stderr)
         self.assertEqual(self.simctl_calls(), ["clone", "shutdown NEW-UDID", "delete NEW-UDID"])
 
-    def test_makes_the_template_it_clones_once_and_deletes_those_of_other_runtimes_xcodes_and_versions(self):
+    def test_makes_the_template_it_clones_once_and_deletes_those_of_other_runtimes_xcodes_and_older_versions(self):
         devices = {"devices": {
             "runtime-27-0": [
                 # Made with an earlier Xcode.
@@ -949,13 +949,17 @@ class CheckIOSTests(CheckIOSFixture):
                 # Made before the making changed.
                 {"name": "screenr-template iPhone 18 Pro, iOS 27.0 (24A100), Xcode 27.0 Build version 27A266a, v1",
                  "udid": "OLD-VERSION", "state": "Shutdown"},
+                # Made by a check on a later commit, such as another worktree's, which keeps cloning it.
+                {"name": "screenr-template iPhone 18 Pro, iOS 27.0 (24A100), Xcode 27.0 Build version 27A266a, v3",
+                 "udid": "NEWER-VERSION", "state": "Shutdown"},
                 # Booted since it was made, so not settled and shut down.
                 {"name": TEMPLATE, "udid": "BOOTED-TEMPLATE", "state": "Booted"},
                 # The iPad checks' template for this runtime and Xcode.
                 TEMPLATES[1],
                 {"name": "iPhone 18 Pro", "udid": "DEFAULT", "state": "Shutdown"}],
             "runtime-26-4": [
-                {"name": "screenr-template iPhone 17 Pro, iOS 26.4 (23E100), Xcode 27.0 Build version 27A266a, v1",
+                # Of an earlier runtime, so deleted whatever its version.
+                {"name": "screenr-template iPhone 17 Pro, iOS 26.4 (23E100), Xcode 27.0 Build version 27A266a, v3",
                  "udid": "OLD-RUNTIME", "state": "Shutdown"}]}}
         result = self.check(FAKE_DEVICES=json.dumps(devices), SCREENR_CHECK_IOS_TEMPLATE_SETTLE="0.2")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -963,6 +967,8 @@ class CheckIOSTests(CheckIOSFixture):
                       "settle for 0.2 seconds.", result.stdout)
         for udid in ("OLD-XCODE", "OLD-VERSION", "BOOTED-TEMPLATE", "OLD-RUNTIME"):
             self.assertRegex(result.stdout, rf"Deleted the Simulator template screenr-template .+ \({udid}\)\.")
+        # It keeps the newer version's template, which checks on newer commits clone, as it keeps the iPad checks'.
+        self.assertNotIn("NEWER-VERSION", result.stdout)
         self.assertEqual(self.simctl_calls(), [
             "shutdown OLD-XCODE", "delete OLD-XCODE", "shutdown OLD-VERSION", "delete OLD-VERSION",
             "shutdown BOOTED-TEMPLATE", "delete BOOTED-TEMPLATE", "shutdown OLD-RUNTIME", "delete OLD-RUNTIME",

@@ -373,7 +373,11 @@ a launch angel in the user's domain, and the host keeps a Simulator's
 `launchctl disable` in
 `/private/var/tmp/com.apple.CoreSimulator.SimDevice.<UDID>/disabled.plist`,
 which a clone doesn't copy. Making the template added about 110 seconds to
-the first check after an Xcode or runtime change.
+the first check after an Xcode or runtime change. A check that makes one
+first deletes the templates of other runtimes and Xcodes and of older
+`TEMPLATE_VERSION`s, but keeps newer versions', so worktrees on commits from
+either side of a version change don't take turns deleting and making theirs
+([#891](https://github.com/jubishop/screenr/issues/891)).
 
 Three starts at once still saturate the CPU for about two minutes, so
 `SLOTS` stays at one. Measured as the count above, two browser runs beside three

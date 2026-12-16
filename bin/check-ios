@@ -12,7 +12,8 @@ afterward, so concurrent checkouts never share one. Its Simulator is a clone of
 a template that booted once, marked that introduction as shown, and settled.
 When none is shut down for its device type, runtime, Xcode, and
 TEMPLATE_VERSION, a check makes one under a Mac-wide lock, first deleting the
-templates of other runtimes, Xcodes, and versions.
+templates of other runtimes and Xcodes and of older versions, but not newer
+ones, which checks on newer commits clone.
 Build output, logs, and result bundles stay in ios/build/, which Git ignores.
 The package and app builds there are removed before building when
 ios/ScreenrKit/Package.resolved, or the package sources they used, differ from
@@ -286,6 +287,7 @@ TESTING = ("--set", "testing")
 # Tests shorten the settling with SCREENR_CHECK_IOS_TEMPLATE_SETTLE.
 TEMPLATE_PREFIX = "screenr-template "
 TEMPLATE_VERSION = 2
+TEMPLATE_NAME = re.compile(re.escape(TEMPLATE_PREFIX) + r"(?P<kind>.+), v(?P<version>\d+)")
 TEMPLATE_SETTLE_SECONDS = float(os.environ.get("SCREENR_CHECK_IOS_TEMPLATE_SETTLE", 90))
 TEMPLATE_LOCK = "screenr-check-ios-template.lock"
 # What simctl says, failing, for a device set whose folder doesn't exist, as the testing set's doesn't on a Mac where
@@ -1035,12 +1037,17 @@ def template_lock(shared):
 def make_template(device, runtime, name, suffix):
     """Make the settled template, named name, of this device type and runtime, and return its UDID.
 
-    It first deletes the other templates whose names don't end with suffix, which names the runtime and Xcode, such
-    as those an Xcode update replaced, and one of this name that isn't shut down. It makes the template under a
-    check's name, so a later check deletes it if this one stops first.
+    It first deletes the templates of other runtimes and Xcodes, which suffix names, such as those an Xcode update
+    replaced, those of older TEMPLATE_VERSIONs, and one of this name that isn't shut down. It keeps newer versions',
+    which checks on newer commits, such as other worktrees', clone, so checks on either side of a version change don't
+    take turns making theirs (#891). It makes the template under a check's name, so a later check deletes it if this
+    one stops first.
     """
     for template, udid in templates():
-        if (template == name or not template.endswith(suffix)) and delete_simulator(udid):
+        parts = TEMPLATE_NAME.fullmatch(template)
+        stale = (template == name or not parts or not parts["kind"].endswith(suffix)
+                 or int(parts["version"]) < TEMPLATE_VERSION)
+        if stale and delete_simulator(udid):
             print(f"Deleted the Simulator template {template} ({udid}).", flush=True)
     print(f"Making the Simulator template {name}, which checks clone: booting it once and letting it settle for "
           f"{TEMPLATE_SETTLE_SECONDS:g} seconds.", flush=True)
@@ -1079,8 +1086,8 @@ def templates(states=None):
 def clone_template(device, runtime, xcode, name):
     """Clone the settled template of this device type, runtime, and Xcode as a Simulator of this name, making the
     template first when there is none, and return the clone's UDID."""
-    suffix = f", {runtime['name']} ({runtime.get('buildversion') or runtime['version']}), {xcode}, v{TEMPLATE_VERSION}"
-    template = TEMPLATE_PREFIX + device["name"] + suffix
+    suffix = f", {runtime['name']} ({runtime.get('buildversion') or runtime['version']}), {xcode}"
+    template = f"{TEMPLATE_PREFIX}{device['name']}{suffix}, v{TEMPLATE_VERSION}"
     for shared in (True, False):
         with template_lock(shared):
             # One that isn't shut down, such as one something booted after it was made, is made again. One booted and
