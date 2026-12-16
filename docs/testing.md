@@ -565,14 +565,19 @@ release dates, are fixed in the world, and release status is derived on
 
 ### Adding a fixture
 
-The case tables in `tests/app/ios-fixtures.test.ts` are keyed by
-`MemberRoute["kind"]` and by the `ActionName` type from
+The case tables live beside `tests/app/ios-fixtures.test.ts`, which runs
+them, one module per fixture family: `screens` in `ios-fixture-screens.ts`,
+`actions` and `errors` in `ios-fixture-actions.ts`, Better Auth's routes in
+`ios-fixture-auth.ts`, and the pushes in `ios-fixture-pushes.ts`, with what
+more than one shares in `ios-fixture-cases.ts`. `screens` and `actions` are
+keyed by `MemberRoute["kind"]` and by the `ActionName` type from
 `src/server/actions.ts`. A new route kind or action fails
 `npm run typecheck` until it has an entry. To add cases:
 
 1. Add the entry under the action's API name in `actions`, or the route kind
    in `screens`, with one case for each state the app must decode. `read`,
-   `write`, and `screen` build GET, POST, and screen cases. Pass the
+   `write`, and `screen` from `ios-fixture-cases.ts` build GET, POST, and
+   screen cases. Pass the
    expected status for an error case. A request or body may be a function of
    the world, to use its IDs or prepare more state.
 2. Add any members or records the cases need to `buildWorld`. Its label
