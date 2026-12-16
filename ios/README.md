@@ -544,9 +544,11 @@ first pushes the first TestFlight version, 1.0.1, to `main`. See
 
 `bin/format-swift` formats every Swift file under `ios/` with the
 `swift-format` in Xcode and the rules in `ios/.swift-format`.
-`bin/format-swift --check` reports differences without changing files. The
-app target's build phase runs it, so an unformatted file fails the build
-before Swift compiles.
+`bin/format-swift --check` changes no files. It reports differences, and
+rule violations that formatting can't fix, such as a call that passes a
+closure argument and a trailing closure, so run it after formatting. The app
+target's build phase runs it, so either fails the build before Swift
+compiles.
 
 ## ScreenrKit API
 
