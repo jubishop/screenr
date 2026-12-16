@@ -885,15 +885,22 @@ audience, replies, or notifications. `updateWatchStatus` keeps it exclusive
 with the other statuses and Recommend, as
 [watch progress entries](title-feed.md#watch-progress-entries) describe.
 
-- **Reads:** Only the reader's own status reads the table: `viewerStatus` in
-  `src/server/feed.ts` gives a title page's `watch.status` and each feed
-  entry's `viewer_status`. Nothing another member reads uses it: feeds,
-  title-page friend lines, profiles and their lists, Watch together,
+- **Reads:** Of the reads members make, only the reader's own use the
+  table: their status, which `viewerStatus` in `src/server/feed.ts` gives as
+  a title page's `watch.status` and each feed entry's `viewer_status`, and
+  the discovery and title mentions below. Nothing another member reads uses
+  it: feeds, title-page friend lines, profiles and their lists, Watch together,
   notifications, and others' suggestions. `tests/app/not-interested.test.ts`
   checks that choosing it changes no screen another member reads.
 - **Discovery:** Find a title suggestions and Friends recommend leave out the
   reader's Not interested titles for every client. Friends recommend drops
   them before its cap, `recommendationCount`, and `finishedRecommendations`.
+- **Title mentions:** `interacted` in `src/server/mentions.ts` counts a Not
+  interested title among the titles the reader has interacted with, which
+  `#` suggests and a save accepts as a title mention, timed by the
+  `not_interested.created_at` column that migration `053-title-mentions.sql`
+  adds. The mention shows no status, as
+  [mentions](title-feed.md#mentions) describe.
 - **Cleanup:** A Not interested title keeps its
   [catalog rows](title-catalog.md#catalog-retention), and deleting the
   profile or the title deletes the row.

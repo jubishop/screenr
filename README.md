@@ -35,10 +35,12 @@ test flow, and [Testing Screenr](docs/testing.md) for the automated suites.
   recommend tab lists titles that direct friends recommend, most recommended
   first, with who recommends each, a Movies/TV filter, and Want to watch. It
   hides titles the member marked Finished until they turn on Show finished.
-  Title pages show details, which friends recommend or want to watch the
-  title, a trailer, US viewing options under Subs and Free, and the title's
-  feed in compact entries. Saved streaming services mark matching titles and
-  enable a My services filter.
+  Title pages show details, the US content rating, a Rotten Tomatoes link
+  when Wikidata records one, which friends recommend or want to watch the
+  title, a trailer, US viewing options under Subs and Free, and the
+  title's feed in compact entries. Saved streaming services mark matching
+  titles and enable a My services filter; any free option counts too unless
+  the member turns off Count free services.
 - **Profile top 10:** Members rank up to 10 titles they recommend on their
   profile, which every signed-in member who isn't blocked can see. Title pages
   add titles, and the profile's edit mode reorders and removes them. Top 10
@@ -46,9 +48,12 @@ test flow, and [Testing Screenr](docs/testing.md) for the automated suites.
   appear beside their names.
 - **Watch statuses:** A status menu on a title page or a full feed entry sets
   one current status: Want to watch, Watching, Caught up (TV only), Finished,
-  or Stopped watching, with an optional last-finished date. Watching through
-  Stopped watching share one feed entry per person and title that updates as
-  the status changes. Recommend can go with any status except Want to watch.
+  Stopped watching, or Not interested. Watching through Stopped watching take
+  an optional last-finished date and share one feed entry per person and
+  title that updates as the status changes. Not interested is private: only
+  the member sees it, and it keeps the title out of their suggestions and
+  Friends recommend. Recommend can go with any status except Want to watch
+  and Not interested.
 - **Reviews:** Rate or review on a title page or a full feed entry saves one
   review per title: a rating from 1 to 5 stars, written text, or both, with an
   optional spoiler flag. The review is a feed entry with replies and
@@ -61,6 +66,9 @@ test flow, and [Testing Screenr](docs/testing.md) for the automated suites.
   profile. The friends, profile, and title feeds show the same entries.
   Members reply inline with one level of nested replies, flag spoilers, react
   with emoji, and delete their comments; hosts can remove others' comments.
+  Comments, replies, posts, and reviews can mention friends with `@`, which
+  notifies them, and, with `#`, titles the writer has interacted with, which
+  adds a mentioned-in card to the title's page.
 - **Watch together:** A friend's profile links to a page that compares both
   people's Want to watch choices, listing titles on either person's services
   first.
@@ -69,9 +77,10 @@ test flow, and [Testing Screenr](docs/testing.md) for the automated suites.
   Watching and Caught up, and Recommend titles, newest first, marking the
   viewer's services, with a My services filter.
 - **Notifications and account:** An in-app panel covers friend requests,
-  acceptances, comments, and replies, with optional activity email. Account
-  settings edit the display name, username, and profile photo, connect
-  Google, and save streaming services.
+  acceptances, comments, replies, mentions, and new feed entries from friends
+  whose profile bell the member turned on, with optional activity email.
+  Account settings edit the display name, username, and profile photo,
+  connect Google, and save streaming services.
 - **Appearance:** Every page, including sign-in, setup, credits, and the
   offline page, follows the device's light or dark appearance setting.
 - **Home screen:** Members can add Screenr to a phone's home screen and open
@@ -98,8 +107,8 @@ sessions. A worker process sends email through Resend, iPhone push
 notifications through APNs, and the owner's report alerts through Pushover,
 from PostgreSQL job queues. TMDB supplies catalog
 data, trailers, season and episode lists, and JustWatch-backed US
-availability. Production runs as
-systemd services behind Caddy on a shared Hetzner VPS, with encrypted backups
+availability; Wikidata supplies Rotten Tomatoes page IDs. Production runs
+as systemd services behind Caddy on a shared Hetzner VPS, with encrypted backups
 in Cloudflare R2. The iPhone app is Swift and SwiftUI for iOS 27. See the
 [application stack](docs/application-stack.md) and
 [deployment guide](docs/deployment.md).
