@@ -387,10 +387,11 @@ Simulator tests run on clones leaves its Simulator shut down
 ([#885](https://github.com/jubishop/screenr/issues/885)). xcodebuild makes
 the clones from it shut down without booting it, and shuts down one the
 check booted, so that boot served only the keyboard's slide-to-type mark,
-which the template now carries. One at a time, as with `--simulator` and the
-reruns, the check still boots it. Measured as above, but with lone checks
-that each took all three slots, from the Simulator's creation until 30
-seconds after the first UI test class started:
+which the template now carries. The check still boots it for tests one at a
+time, as with `--simulator` and the reruns of stopped tests or of bundles
+that failed to launch twice. Measured as above, but with lone checks that
+each took all three slots, from the Simulator's creation until 30 seconds
+after the first UI test class started:
 
 | Check's own boot | Clones made | UI tests start | Saturated | Core-seconds above idle | Load average peak |
 | --- | --- | --- | --- | --- | --- |

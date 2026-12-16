@@ -282,7 +282,7 @@ TESTING = ("--set", "testing")
 # app, and each check still deletes its own clone. TEMPLATE_SETTLE_SECONDS is twice the 45 seconds a new Simulator
 # took to settle after its boot; a template that settled that long made clones as cheap as one that settled for 4
 # minutes. Raise TEMPLATE_VERSION when the making changes, so checks make it again: version 2 marks the keyboard's
-# slide-to-type introduction as shown, so a check whose tests run on clones never boots its own Simulator (#885).
+# slide-to-type introduction as shown, so a check whose tests run on clones doesn't boot its own Simulator first (#885).
 # Tests shorten the settling with SCREENR_CHECK_IOS_TEMPLATE_SETTLE.
 TEMPLATE_PREFIX = "screenr-template "
 TEMPLATE_VERSION = 2
