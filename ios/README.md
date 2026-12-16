@@ -190,8 +190,8 @@ The check fails fast and never hangs:
   check makes it, under a Mac-wide lock that other checks wait for: it first
   deletes the templates of other runtimes and Xcodes, then boots a new
   Simulator, lets it settle for 90 seconds, and shuts it down. A template
-  never runs tests, and one that is deleted, or booted since, is made again
-  by the next check. See
+  never runs tests. The next check makes it again when it is deleted or
+  isn't shut down; one booted and shut down again is cloned as it is. See
   [template Simulators](../docs/development-workflow.md#application-check-slots).
 - **Stopping:** each step and tool call runs in its own process group, under a
   supervisor, `bin/_ios_step.py`, in a session of its own. On a timeout,

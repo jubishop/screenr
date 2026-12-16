@@ -1025,7 +1025,8 @@ def clone_template(device, runtime, xcode, name):
     template = TEMPLATE_PREFIX + device["name"] + suffix
     for shared in (True, False):
         with template_lock(shared):
-            # One booted since it was made isn't settled and shut down, so it is made again.
+            # One that isn't shut down, such as one something booted after it was made, is made again. One booted and
+            # shut down again is cloned as it is, since simctl doesn't say when a Simulator last booted.
             udid = next((udid for found, udid in templates({"Shutdown"}) if found == template), None)
             if udid is None and not shared:
                 udid = make_template(device, runtime, template, suffix)
