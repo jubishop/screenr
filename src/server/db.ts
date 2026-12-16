@@ -3,8 +3,8 @@ import { logFailure } from "./log";
 import { hasBlockedWord } from "./word-filter";
 import {
   displayNameLimit,
+  usernameFormat,
   usernameLimit,
-  usernamePattern,
   writingLimit,
 } from "../shared";
 
@@ -210,7 +210,7 @@ export function displayNameText(value: unknown): string {
 
 export function usernameText(value: unknown): string {
   const username = text(value, "Username", usernameLimit).toLowerCase();
-  if (!new RegExp(`^${usernamePattern}$`).test(username))
+  if (!usernameFormat.test(username))
     throw new AppError(
       "Use 3–24 letters, numbers, or underscores for your username.",
     );

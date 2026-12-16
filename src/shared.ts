@@ -194,8 +194,10 @@ export const reportNoteLimit = 500;
 export const writingLimit = 2000;
 export const displayNameLimit = 60;
 export const usernameLimit = 24;
-// A username in any case, as an input's pattern attribute takes it.
+// A username in any case, as an input's pattern attribute takes it, and as
+// a whole-text match.
 export const usernamePattern = `[a-zA-Z0-9_]{3,${usernameLimit}}`;
+export const usernameFormat = new RegExp(`^${usernamePattern}$`);
 // Where a member saved a title to Want to watch, for usage telemetry.
 // db/015-usage-telemetry.sql and db/032-shortcut-save-surface.sql enforce the
 // same list.

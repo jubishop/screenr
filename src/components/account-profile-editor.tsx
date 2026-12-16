@@ -3,8 +3,8 @@ import { Link } from "./pending-navigation";
 import { useRef, useState } from "react";
 import {
   displayNameLimit,
+  usernameFormat,
   usernameLimit,
-  usernamePattern,
   type Person,
 } from "../shared";
 import { memberPath } from "../member-routes";
@@ -35,7 +35,7 @@ export function AccountProfileEditor({
     draft &&
     draft.name.trim().length > 0 &&
     draft.name.trim().length <= displayNameLimit &&
-    new RegExp(`^${usernamePattern}$`).test(draft.username.trim());
+    usernameFormat.test(draft.username.trim());
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !draft || !valid) return;
