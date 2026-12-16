@@ -1,4 +1,11 @@
-import { after, before, mock, test } from "node:test";
+import {
+  after,
+  before,
+  beforeEach,
+  mock,
+  test,
+  type TestContext,
+} from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createServer } from "node:http";
@@ -8,11 +15,13 @@ import { format, promisify } from "node:util";
 import {
   useDatabase,
   db,
+  databaseTime,
   denied,
   friend,
   pending,
   person,
 } from "./social-fixture";
+import { catalogClock } from "./catalog-clock";
 import { hang } from "./process-waits";
 import type { Person } from "../../src/shared";
 const { createAuth } = await import("../../src/server/auth");
@@ -65,6 +74,12 @@ before(async () => {
   await new Promise<void>((done) => catalog.listen(0, "127.0.0.1", done));
   process.env.SCREENR_TEST_TMDB_URL = `http://127.0.0.1:${(catalog.address() as AddressInfo).port}`;
   process.env.TMDB_READ_TOKEN = "demo-catalog-token";
+});
+// Each test runs the catalog's request timeouts on a clock that only it
+// moves, so load that holds a fake reply never times out a title the seed
+// resolves in this process (#855).
+beforeEach((t) => {
+  catalogClock(t as TestContext);
 });
 after(() => {
   catalog.close();
@@ -496,14 +511,26 @@ test("joining through a demo invitation joins the demo circle", async () => {
 test("the seed issues the review notes' demo invitation, which joins the circle as Maya's friend and keeps its link across reseeds", async () => {
   assert.equal(await demoInvitationStatus(), undefined);
   const alice = await person("alice");
+  const seeding = await databaseTime();
   await seedDemoCircle();
   const first = await demoInvitationStatus();
   assert.ok(first);
   const token = /\/join\/([A-Za-z0-9_-]{43})$/.exec(first.url)?.[1];
   assert.ok(token, first.url);
   assert.equal(first.remaining, 12);
-  const days = (Date.parse(first.expiresAt) - Date.now()) / 86_400_000;
-  assert.ok(days > 89 && days <= 90, `expires in ${days} days`);
+  // The invitation lasts 90 days from the seed, which came between `seeding`
+  // and this read.
+  assert.equal(
+    (
+      await db.query(
+        `SELECT $1::timestamptz BETWEEN $2::timestamptz+interval '90 days'
+          AND now()+interval '90 days' AS lasts`,
+        [first.expiresAt, seeding],
+      )
+    ).rows[0].lasts,
+    true,
+    `expires at ${first.expiresAt}`,
+  );
 
   const newcomer = await pending("newcomer", token);
   await completeSignup(newcomer, "Newcomer", "newcomer");

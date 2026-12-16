@@ -1,4 +1,11 @@
-import { test, before, beforeEach, after, mock } from "node:test";
+import {
+  test,
+  before,
+  beforeEach,
+  after,
+  mock,
+  type TestContext,
+} from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -10,6 +17,7 @@ import {
   assertNotLogged,
   useDatabase,
 } from "./social-fixture";
+import { catalogClock } from "./catalog-clock";
 
 // The share extension's `resolve-title` action (docs/title-catalog.md#shared-links):
 // TMDB, IMDb, and JustWatch links name one title, and Netflix and other links
@@ -21,8 +29,15 @@ const { refillRequestLimits } = await import("../../src/server/request-limits");
 const { resolveSharedTitle, sharedSearchText } =
   await import("../../src/server/shared-links");
 
-// `drop` ends the connection without an answer, as a network failure does.
-type Reply = { status: number; body: string; location?: string; drop?: true };
+// `drop` ends the connection without an answer, as a network failure does,
+// and `stall` never answers, as a page that hangs does.
+type Reply = {
+  status: number;
+  body: string;
+  location?: string;
+  drop?: true;
+  stall?: true;
+};
 let catalogRequests: string[] = [];
 let pageRequests: string[] = [];
 let detailsStatus = 200;
@@ -78,6 +93,7 @@ const sitePages = createServer((request, response) => {
   pageRequests.push(request.url!);
   const page = pages[request.url!] ?? { status: 404, body: "" };
   if (page.drop) return request.socket.destroy();
+  if (page.stall) return;
   response.writeHead(page.status, {
     "Content-Type": "text/html",
     ...(page.location && { Location: page.location }),
@@ -116,7 +132,11 @@ before(async () => {
   offSiteURL = await listen(offSite);
   process.env.TMDB_READ_TOKEN = "shared-links-test-token";
 });
-beforeEach(async () => {
+// Each test runs the catalog's and the pages' request timeouts on a clock
+// that only it moves, so load that holds a fake reply never times out a
+// request whose answer the test expects (#855).
+let clock: ReturnType<typeof catalogClock>;
+beforeEach(async (t) => {
   catalogRequests = [];
   pageRequests = [];
   offSiteRequests = [];
@@ -129,6 +149,7 @@ beforeEach(async () => {
     },
   };
   pages = {};
+  clock = catalogClock(t as TestContext);
 });
 after(async () => {
   for (const server of [catalog, sitePages, offSite]) {
@@ -310,18 +331,22 @@ test("a JustWatch page without one IMDb ID, or that fails, leaves a search of th
     { title: null, query: "unreachable" },
   );
   // A page that takes over five seconds times out.
-  t.mock.method(AbortSignal, "timeout", () =>
-    AbortSignal.abort(
-      new DOMException(
-        "The operation was aborted due to timeout",
-        "TimeoutError",
-      ),
-    ),
+  pages["/us/movie/stalled"] = { status: 200, body: "", stall: true };
+  const stalled = resolveSharedTitle(
+    "https://www.justwatch.com/us/movie/stalled",
+    "",
   );
-  assert.deepEqual(
-    await resolveSharedTitle("https://www.justwatch.com/us/movie/stalled", ""),
-    { title: null, query: "stalled" },
+  await clock.until(
+    () => pageRequests.includes("/us/movie/stalled"),
+    "the stalled page",
   );
+  assert.deepEqual(clock.requests.at(-1), {
+    path: "/us/movie/stalled",
+    timeout: 5000,
+    started: 0,
+  });
+  clock.advanceTo(5000);
+  assert.deepEqual(await stalled, { title: null, query: "stalled" });
   assert.equal(catalogRequests.length, 0);
   assert.deepEqual(failureLines(printed), [
     pageFailed("justwatch", "several IMDb IDs"),

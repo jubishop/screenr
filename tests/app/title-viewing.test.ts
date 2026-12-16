@@ -1,4 +1,4 @@
-import { test, before, beforeEach, after } from "node:test";
+import { test, before, beforeEach, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -90,7 +90,14 @@ before(async () => {
   process.env.SCREENR_TEST_TMDB_URL = `http://127.0.0.1:${(catalog.address() as AddressInfo).port}`;
   process.env.TMDB_READ_TOKEN = "streaming-test-token";
 });
-beforeEach(async () => {
+// Each test runs the catalog's deadlines on a clock that only it moves, so
+// load that holds a fake reply never times out a request or ends a list's
+// refresh budget before the reply it expects is stored (#851, #855). Date.now
+// reads that clock, which stands still from the test's start while the
+// database's now() runs on, so tests expire cached viewing options at the
+// epoch, never a moment before now().
+let clock: ReturnType<typeof catalogClock>;
+beforeEach(async (t) => {
   items = [
     {
       id: 93901,
@@ -105,14 +112,15 @@ beforeEach(async () => {
   providers = [];
   details = 0;
   active = maximum = 0;
+  clock = catalogClock(t as TestContext);
 });
 after(async () => {
   catalog.closeAllConnections();
   await new Promise<void>((resolve) => catalog.close(() => resolve()));
 });
 
-// The start time and timeout of each provider request made under `clock`.
-const providerRequests = (clock: ReturnType<typeof catalogClock>) => () =>
+// The start time and timeout of each provider request.
+const providerRequests = () =>
   clock.requests
     .filter(({ path }) => path.endsWith("/watch/providers"))
     .map(({ started, timeout }) => ({ started, timeout }));
@@ -190,7 +198,7 @@ test("failed list refresh retains older options and an initial failure stays unk
   const printed = captureFailures(t);
   await findTitles("streaming", "viewer");
   await db.query(
-    "UPDATE title_availability SET fetched_at=now()-interval '2 days',refresh_after=now()-interval '1 second'",
+    "UPDATE title_availability SET fetched_at=now()-interval '2 days',refresh_after='epoch'",
   );
   failure = true;
   items.push({
@@ -229,18 +237,19 @@ test("a cold list bounds concurrent provider requests and returns every title du
     media_type: "movie",
   }));
   slow = true;
-  const clock = catalogClock(t);
-  const requests = providerRequests(clock);
   const finding = findTitles("streaming", "viewer");
   // Four provider requests start at once, each with a two-second timeout.
-  await clock.until(() => requests().length >= 4, "the first requests");
-  assert.deepEqual(requests(), Array(4).fill({ started: 0, timeout: 2000 }));
+  await clock.until(() => providerRequests().length >= 4, "the first requests");
+  assert.deepEqual(
+    providerRequests(),
+    Array(4).fill({ started: 0, timeout: 2000 }),
+  );
   // When they time out, a second of the list's three-second budget remains,
   // so four more start.
   clock.advanceTo(2000);
-  await clock.until(() => requests().length >= 8, "the next requests");
+  await clock.until(() => providerRequests().length >= 8, "the next requests");
   assert.deepEqual(
-    requests().slice(4),
+    providerRequests().slice(4),
     Array(4).fill({ started: 2000, timeout: 2000 }),
   );
   // When those time out, the budget has passed, so the list returns at four
@@ -274,8 +283,6 @@ test("slow catalog search leaves time to return titles within the browser search
   let answer!: () => void;
   searchHeld = new Promise<void>((resolve) => (answer = resolve));
   slow = true;
-  const clock = catalogClock(t);
-  const requests = providerRequests(clock);
   const finding = findTitles("streaming", "viewer");
   // The search answers after six seconds, within its own eight-second
   // timeout.
@@ -288,8 +295,14 @@ test("slow catalog search leaves time to return titles within the browser search
   // Find stops starting provider requests at seven seconds, so the four that
   // start at six end by eight seconds, and none starts when they time out.
   // Without that cutoff, four more would start then and run until ten.
-  await clock.until(() => requests().length >= 4, "the provider requests");
-  assert.deepEqual(requests(), Array(4).fill({ started: 6000, timeout: 2000 }));
+  await clock.until(
+    () => providerRequests().length >= 4,
+    "the provider requests",
+  );
+  assert.deepEqual(
+    providerRequests(),
+    Array(4).fill({ started: 6000, timeout: 2000 }),
+  );
   clock.advanceTo(8000);
   const result = await clock.finish(finding);
   assert.equal(result.length, 12);
@@ -323,12 +336,7 @@ test("suggestion and Watch together lists read cached availability in one query 
       "now()+interval '5 minutes'",
     ],
     ["movie:96004", "failed", null, "now()+interval '5 minutes'"],
-    [
-      "movie:96005",
-      "expired",
-      "now()-interval '2 days'",
-      "now()-interval '1 second'",
-    ],
+    ["movie:96005", "expired", "now()-interval '2 days'", "'epoch'"],
     ["tv:96006", "missing", null, null],
   ];
   for (const [id, state, fetched, refresh] of cache) {
