@@ -536,6 +536,18 @@ and make setup befriend that member instead. `/join` keeps replacing the
 cookie, because real links mostly arrive from other sites, such as a webmail
 page, and someone may switch to a second friend's link.
 
+The web's setup page names the inviter when it loads, and the cookie can
+change before the person presses Join, so the page sends the inviter it named
+as `setup`'s `inviter` field: the username, or `null` when it named none
+([issue #870](https://github.com/jubishop/screenr/issues/870)). When the
+invitation setup would use is from anyone else, setup refuses with 409,
+`{"error": "Your invitation changed. Check who it’s from, then join again.",
+"code": "INVITATION_CHANGED"}`, uses nothing up, and makes no friendship.
+The page then reads its details again, keeping what the person typed, and
+names the current inviter. The field is optional: a request without it, as the
+iPhone app sends, joins through whichever invitation is current, since the
+app sends the same invitation with `setup-details` and `setup`.
+
 ### Invitation pickup
 
 On an iPhone without the app, an invitation link goes to install it
