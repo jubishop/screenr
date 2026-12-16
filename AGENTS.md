@@ -91,15 +91,15 @@ installed.
 
 ## Testing
 
-For browser tests unrelated to signup or friendship, prepare authenticated
-users and relationships through isolated fixtures or existing APIs. Keep
-dedicated browser coverage for the complete signup and friendship journeys.
-See the [browser setup decision](docs/development-workflow.md#browser-test-setup).
-
-Put repeated rule checks in application or database tests when the browser
-adds no distinct evidence. Preserve coverage for each moved case and retain
-browser-specific behavior and complete user journeys. Follow the
-[coverage placement decision](docs/development-workflow.md#test-coverage-placement).
+Browser tests unrelated to signup or friendship prepare authenticated users
+and relationships through isolated fixtures or existing APIs. Repeated rule
+checks go in application or database tests when the browser adds no distinct
+evidence, preserving coverage for each moved case. Keep browser-specific
+behavior and complete user journeys in browser tests, with dedicated tests for
+signup and friendship. See the
+[browser setup](docs/development-workflow.md#browser-test-setup) and
+[coverage placement](docs/development-workflow.md#test-coverage-placement)
+decisions.
 
 What only a real device shows rests on Apple's and other vendors'
 documentation, never an owner device check; see
@@ -114,8 +114,7 @@ core stack. Screenr rolls out continuously with no first-release gate; the
 user invites people when they choose.
 
 Record each accepted interview decision as
-[recording decisions](docs/README.md#recording-decisions) describes; an
-interview recommendation is not an accepted decision.
+[recording decisions](docs/README.md#recording-decisions) describes.
 
 This is a public repository: keep credentials, private records, and local
 environment files out of Git.
