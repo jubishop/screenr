@@ -77,7 +77,8 @@ from outside the tests, the check runs the affected tests once more, and
 passes, saying so, if they pass: each test whose test runner ended from
 `SIGTERM` or `SIGKILL`, as when something shuts down its Simulator, and each
 whole test bundle whose test host app or UI test runner a Simulator failed
-to install or launch; see
+to install or launch, and once more if it fails to launch on that rerun
+too; see
 [stopped and unlaunched test runners](../docs/development-workflow.md#ios-checks-before-a-push).
 It resolves the app's packages into the
 [shared package cache](#package-cache), then runs:

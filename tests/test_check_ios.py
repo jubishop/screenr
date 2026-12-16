@@ -158,9 +158,11 @@ if '-resolvePackageDependencies' in sys.argv:
     build_into('-clonedSourcePackagesDirPath')
     finish('RESOLVE')
 build_into('-derivedDataPath')
-# BUILD, TEST, or TEST_WITHOUT_BUILDING.
+# BUILD, TEST, or TEST_WITHOUT_BUILDING, or SECOND_RERUN for the second rerun, which runs test-without-building too.
 step = sys.argv[-1].upper().replace('-', '_')
 bundle = Path(sys.argv[sys.argv.index('-resultBundlePath') + 1])
+if bundle.name == 'SecondRerun.xcresult':
+    step = 'SECOND_RERUN'
 bundle.mkdir(parents=True)
 (bundle / 'build.json').write_text(os.environ.get('FAKE_BUILD_RESULTS_' + step, json.dumps(
     {'errorCount': 0, 'warningCount': 0, 'analyzerWarningCount': 0})))
@@ -481,14 +483,15 @@ UNDERLYING = {"ScreenrAppTests": "Simulator device failed to launch com.artisana
               "ScreenrUITests": "Simulator device failed to launch com.artisanalsoftware.ScreenrUITests.xctrunner."}
 
 
-def failed_summary(failures, failed=None):
+def failed_summary(failures, failed=None, passed=5):
     """Return the summary of a test run with these failures, one test each unless failed says how many.
 
     A failure without a URL, as an unlaunched bundle's, is a test of its own.
     """
     tests = {failure.get("testIdentifierURL") or id(failure) for failure in failures}
-    return json.dumps({"result": "Failed", "passedTests": 5, "failedTests": len(tests) if failed is None else failed,
-                       "skippedTests": 0, "testFailures": failures})
+    return json.dumps({"result": "Failed", "passedTests": passed,
+                       "failedTests": len(tests) if failed is None else failed, "skippedTests": 0,
+                       "testFailures": failures})
 
 
 def unlaunched_results(failures, *others):
@@ -948,6 +951,11 @@ class CheckIOSTests(CheckIOSFixture):
         self.assertEqual(self.reruns(), [[*options, "-resultBundlePath", build + "/check/Rerun.xcresult",
                                           *("-only-testing:" + name for name in STOPPED_NAMES),
                                           "test-without-building"]])
+        # Once that Simulator, which xcodebuild shut down to clone it, finishes booting again.
+        events = self.recorded()
+        rerun = events.index(self.reruns()[0])
+        self.assertEqual(events[rerun - 2:rerun], [test_run, ["xcrun", "simctl", "bootstatus", "NEW-UDID", "-b"]])
+        self.assertIn("==> Simulator boot before the rerun", result.stdout)
         self.assertIn("Simulator tests: 2 test(s) failed only because something outside them stopped their test "
                       "runner", result.stdout)
         self.assertIn("\n  " + "\n  ".join(STOPPED_NAMES) + "\n", result.stdout)
@@ -975,7 +983,93 @@ class CheckIOSTests(CheckIOSFixture):
         self.assertIn("\n  " + "\n  ".join(UNLAUNCHED_NAMES) + "\n", result.stdout)
         self.assertIn("iOS checks passed with no warnings, with 2 test bundle(s) passing on a rerun after the "
                       "Simulator failed to install or launch their test runner.", result.stdout)
+        # xcodebuild makes the clones anew, so the check waits for no boot of its own.
+        self.assertEqual(self.steps().count("simctl bootstatus"), 1)
         self.assertEqual(self.steps()[-2:], ["simctl shutdown", "simctl delete"])
+
+    def test_reruns_what_failed_to_launch_again_one_at_a_time_on_its_simulator_once_it_finishes_booting(self):
+        # On 2026-12-15, a check's first clone failed to launch both bundles'
+        # apps. On the rerun's new clones, the UI tests passed, but Screenr Dev
+        # failed to launch again, 12 seconds after its clone began booting,
+        # which xcodebuild took as booted within a second.
+        build = str(self.repo / "ios/build")
+        unlaunched = {"FAKE_TEST_SUMMARY_TEST": failed_summary(UNLAUNCHED_BUNDLES), "FAKE_STATUS_TEST": "65",
+                      "FAKE_BUILD_RESULTS_TEST": unlaunched_results(UNLAUNCHED_BUNDLES)}
+        stopped = {"FAKE_TEST_SUMMARY_TEST": failed_summary(STOPPED_TESTS), "FAKE_STATUS_TEST": "65"}
+        for case, first, names, again, passed, last in (
+                ("the hosted tests", unlaunched, UNLAUNCHED_NAMES, UNLAUNCHED_BUNDLES[:1], 140, UNLAUNCHED_NAMES[:1]),
+                # A rerun whose every test runs again passes none.
+                ("both bundles", unlaunched, UNLAUNCHED_NAMES, UNLAUNCHED_BUNDLES, 0, UNLAUNCHED_NAMES),
+                # Only the tests the rerun ran of a bundle run again, not the whole bundle.
+                ("a stopped test's bundle", stopped, STOPPED_NAMES, UNLAUNCHED_BUNDLES[1:], 1, STOPPED_NAMES[:1])):
+            with self.subTest(case=case):
+                self.events.unlink(missing_ok=True)
+                result = self.check(**first, FAKE_STATUS_TEST_WITHOUT_BUILDING="65",
+                                    FAKE_TEST_SUMMARY_TEST_WITHOUT_BUILDING=failed_summary(again, passed=passed),
+                                    FAKE_BUILD_RESULTS_TEST_WITHOUT_BUILDING=unlaunched_results(again))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                test_run = next(event for event in self.recorded() if event[-1] == "test")
+                options = test_run[:test_run.index("-resultBundlePath")]
+                parallel = options.index("-parallel-testing-enabled")
+                serial = [*options[:parallel], "-parallel-testing-enabled", "NO", *options[parallel + 4:]]
+                rerun, second = self.reruns()
+                self.assertEqual(rerun[-len(names) - 1:], [*("-only-testing:" + name for name in names),
+                                                           "test-without-building"])
+                # One at a time on the check's own Simulator, with the build the test run made, once it
+                # finishes booting, not on clones that xcodebuild launches apps on as they boot.
+                self.assertEqual(second, [*serial, "-resultBundlePath", build + "/check/SecondRerun.xcresult",
+                                          *("-only-testing:" + name for name in last), "test-without-building"])
+                events = self.recorded()
+                self.assertEqual(events[events.index(second) - 1], ["xcrun", "simctl", "bootstatus", "NEW-UDID", "-b"])
+                self.assertIn(f"Simulator test rerun: the Simulator failed to install or launch the test runner of "
+                              f"{len(again)} test bundle(s) again. Running them once more, one at a time on its "
+                              "Simulator once it finishes booting:\n  " + "\n  ".join(last) + "\n", result.stdout)
+                self.assertIn("==> Simulator boot before the second rerun", result.stdout)
+                self.assertIn("==> Simulator test second rerun", result.stdout)
+                self.assertIn(f", and {len(again)} test bundle(s) passing only on a second rerun, one at a time on "
+                              "its Simulator, after the Simulator failed to install or launch their test runner "
+                              "again.", result.stdout)
+                self.assertEqual(self.steps()[-2:], ["simctl shutdown", "simctl delete"])
+
+    def test_a_second_rerun_that_fails_fails_the_check_without_another(self):
+        unlaunched = {"FAKE_TEST_SUMMARY_TEST": failed_summary(UNLAUNCHED_BUNDLES), "FAKE_STATUS_TEST": "65",
+                      "FAKE_BUILD_RESULTS_TEST": unlaunched_results(UNLAUNCHED_BUNDLES)}
+        for step in ("TEST_WITHOUT_BUILDING", "SECOND_RERUN"):
+            unlaunched.update({f"FAKE_STATUS_{step}": "65",
+                               f"FAKE_TEST_SUMMARY_{step}": failed_summary(UNLAUNCHED_BUNDLES[:1]),
+                               f"FAKE_BUILD_RESULTS_{step}": unlaunched_results(UNLAUNCHED_BUNDLES[:1])})
+        result = self.check(**unlaunched)
+        self.assertNotEqual(result.returncode, 0)
+        # An app that never launches, as code can cause, fails after its bounded reruns.
+        self.assertIn("Simulator test second rerun failed with status 65", result.stderr)
+        self.assertEqual(len(self.reruns()), 2)
+        self.assertNotIn("iOS checks passed", result.stdout)
+        self.assertEqual(self.steps()[-2:], ["simctl shutdown", "simctl delete"])
+
+    def test_a_rerun_with_another_failure_beside_an_unlaunched_bundle_fails_without_another(self):
+        warning = "/checkout/ios/Screenr/App.swift:3:7: warning: variable 'x' was never used"
+        failed = "Simulator test rerun failed with status 65"
+        for case, failures, passed, extra, message in (
+                ("an assertion", [UNLAUNCHED_BUNDLES[0], ASSERTION], 5, {}, failed),
+                ("a stopped test outside it", [UNLAUNCHED_BUNDLES[1], STOPPED_TESTS[1]], 5, {}, failed),
+                ("a warning", UNLAUNCHED_BUNDLES[:1], 5, {"FAKE_OUTPUT_TEST_WITHOUT_BUILDING": warning}, failed),
+                # The hosted tests, which don't run again, passed none.
+                ("no passing test outside it", UNLAUNCHED_BUNDLES[1:], 0, {},
+                 "Simulator test rerun: no tests passed")):
+            with self.subTest(case=case):
+                self.events.unlink(missing_ok=True)
+                result = self.check(FAKE_TEST_SUMMARY_TEST=failed_summary(UNLAUNCHED_BUNDLES), FAKE_STATUS_TEST="65",
+                                    FAKE_BUILD_RESULTS_TEST=unlaunched_results(UNLAUNCHED_BUNDLES),
+                                    FAKE_STATUS_TEST_WITHOUT_BUILDING="65",
+                                    FAKE_TEST_SUMMARY_TEST_WITHOUT_BUILDING=failed_summary(failures, passed=passed),
+                                    FAKE_BUILD_RESULTS_TEST_WITHOUT_BUILDING=unlaunched_results(
+                                        [failure for failure in failures if "testIdentifierURL" not in failure]),
+                                    **extra)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+                self.assertEqual(len(self.reruns()), 1)
+                self.assertNotIn("iOS checks passed", result.stdout)
+                self.assertEqual(self.steps()[-2:], ["simctl shutdown", "simctl delete"])
 
     def test_reruns_an_unlaunched_bundle_and_the_stopped_tests_outside_it_together(self):
         result = self.check(FAKE_TEST_SUMMARY_TEST=failed_summary([UNLAUNCHED_BUNDLES[1], *STOPPED_TESTS]),

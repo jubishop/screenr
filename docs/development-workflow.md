@@ -426,15 +426,15 @@ changes, so the push finds that pass. Never bypass the hook with
   signal term." or "signal kill." ended because its test runner got `SIGTERM`
   or `SIGKILL`, which come from outside the test. When every failed test is
   such a test, the check runs them once more, one at a time on its own
-  Simulator, names them, and passes if they pass; a failure in that rerun
-  fails it. On 2026-12-03, two checks failed this way within a second of each
-  other. Quitting Device Hub, Xcode's Simulator app, from the Dock, with its
-  "Stop simulators on quit" setting on, as by default, shut down every booted
-  Simulator, both checks' included, and launchd stopped their processes with
-  `SIGTERM`. xcodebuild noticed about 2.4 minutes later, at a load average
-  near 78, booted each Simulator again, and ran the remaining tests, which
-  passed. Load caused neither failure; shutting down a check's Simulator
-  during a UI test reproduced it
+  Simulator once it finishes booting, names them, and passes if they pass; a
+  failure in that rerun fails it. On 2026-12-03, two checks failed this way
+  within a second of each other. Quitting Device Hub, Xcode's Simulator app,
+  from the Dock, with its "Stop simulators on quit" setting on, as by
+  default, shut down every booted Simulator, both checks' included, and
+  launchd stopped their processes with `SIGTERM`. xcodebuild noticed about
+  2.4 minutes later, at a load average near 78, booted each Simulator again,
+  and ran the remaining tests, which passed. Load caused neither failure;
+  shutting down a check's Simulator during a UI test reproduced it
   ([#714](https://github.com/jubishop/screenr/issues/714)).
 - **Unlaunched test runners:** a test bundle whose failure begins "Failed to
   install or launch the test runner" ran no tests where a Simulator couldn't
@@ -458,6 +458,17 @@ changes, so the push finds that pass. Never bypass the hook with
   itself once it makes the clones. The first commit's Simulator tests
   passed on the next run
   ([#769](https://github.com/jubishop/screenr/issues/769)).
+  A bundle that fails to launch on the rerun too runs a second and last
+  time, the rerun's tests in it, one at a time on the check's own Simulator
+  once `simctl bootstatus` says it has finished booting, as before the test
+  run. xcodebuild takes a clone as booted within a second of starting it and
+  launches its apps seconds later, and the check can't wait for clones that
+  xcodebuild makes. On 2026-12-15 at 16:00 PST, after three other checks had
+  held every slot, a first clone's launches failed 7 and 20 seconds after
+  its boot. The rerun's new clones booted half a minute later, and while its
+  UI tests passed, Screenr Dev failed to launch again 12 seconds after its
+  clone's boot and 3 seconds after its registration, so the check failed
+  after 35 minutes ([#872](https://github.com/jubishop/screenr/issues/872)).
 - **App crashes:** a UI test whose app crashed fails with only "<app>
   crashed", and the crash log XCTest attaches leaves out what the app wrote
   as it crashed, such as a Swift fatal error's message. So a failed test run
