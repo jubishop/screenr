@@ -102,6 +102,31 @@ final class AgeCheckTests: XCTestCase {
     }
   }
 
+  // A tapped notification, here one that launched the app, waits for the
+  // check, as a link does: an adult's opens its item once the check lets
+  // them in, and a refusal drops it, so the app neither reads it nor marks it
+  // read.
+  @MainActor
+  func testATappedNotificationWaitsForTheCheck() throws {
+    let lookup = "GET /api/screenr/notification?id=19"
+    let adultLog = RequestLog.temporary()
+    let app = XCUIApplication()
+    app.launch(with: FixtureLaunch(requestLog: adultLog.file, pushTap: "19", age: .adult))
+
+    XCTAssertTrue(app.navigationBars["Harbor Lights"].waitForExistence(timeout: 10))
+    wait(for: [adultLog.logged(#"POST /api/screenr/read-notification {"id":"19"}"#)], timeout: 10)
+    let lines = try adultLog.loggedLines()
+    let asked = try XCTUnwrap(lines.firstIndex(of: "AGE range 18"))
+    XCTAssertLessThan(asked, try XCTUnwrap(lines.firstIndex(of: lookup)))
+    app.terminate()
+
+    let minorLog = RequestLog.temporary()
+    app.launch(with: FixtureLaunch(requestLog: minorLog.file, pushTap: "19", age: .minor))
+
+    XCTAssertTrue(app.staticTexts["Screenr is for adults"].waitForExistence(timeout: 10))
+    try expectOnly([Self.signOut], in: minorLog, "minor")
+  }
+
   // Waits for `requests`, then a moment more for any other, and checks that
   // the app sent exactly those, apart from the age check's questions.
   @MainActor

@@ -203,8 +203,7 @@ final class Deliveries: Sendable {
 final class PhotoRequests: Sendable {
   private struct State {
     var requested: [String] = []
-    var nextID = 0
-    var watchers: [(id: Int, continuation: CheckedContinuation<Void, any Error>)] = []
+    var watchers = Waiters<Void>()
   }
 
   private let answer: Result<Data, URLError>?
@@ -221,8 +220,7 @@ final class PhotoRequests: Sendable {
     PushAvatars { userId, version in
       let watchers = self.state.withLock { state in
         state.requested.append("\(userId)/\(version)")
-        defer { state.watchers.removeAll() }
-        return state.watchers.map(\.continuation)
+        return state.watchers.wake()
       }
       for watcher in watchers { watcher.resume() }
       guard let answer = self.answer else {
@@ -238,32 +236,6 @@ final class PhotoRequests: Sendable {
   // Waits until a photo has been asked for, throwing if the waiting task is
   // cancelled.
   func waitForRequest() async throws {
-    let id = state.withLock { state in
-      state.nextID += 1
-      return state.nextID
-    }
-    try await withTaskCancellationHandler {
-      try await withCheckedThrowingContinuation {
-        (continuation: CheckedContinuation<Void, any Error>) in
-        let outcome: Result<Bool, any Error> = state.withLock { state in
-          if Task.isCancelled { return .failure(CancellationError()) }
-          if !state.requested.isEmpty { return .success(true) }
-          state.watchers.append((id, continuation))
-          return .success(false)
-        }
-        switch outcome {
-        case .success(true): continuation.resume()
-        case .success(false): break
-        case .failure(let error): continuation.resume(throwing: error)
-        }
-      }
-    } onCancel: {
-      let watcher = state.withLock { state in
-        let watcher = state.watchers.first { $0.id == id }
-        state.watchers.removeAll { $0.id == id }
-        return watcher
-      }
-      watcher?.continuation.resume(throwing: CancellationError())
-    }
+    try await state.wait(in: \.watchers) { !$0.requested.isEmpty }
   }
 }

@@ -85,15 +85,16 @@ checkouts on one machine therefore never share a database or reset each
 other's tables. An explicit `TEST_DATABASE_URL` overrides the default and is
 used as named; CI sets it on each runner.
 
-Preparing a checkout's own application or browser database records the
-checkout's path in the database comment. Each such preparation then drops the
-checkout databases whose recorded checkout no longer exists, so removing a
-worktree frees its databases on the next test run in any checkout. A
-database without a record, left by an interrupted preparation or created by
-a browser run before checkouts were recorded, is dropped too; its checkout's
-next run recreates and records it. A database stays while a process is
-connected to it or a browser run holds its database lock, which the harness
-takes before creating the database and keeps through the build.
+Preparing a checkout's own application, browser, or
+[synthetic circles](development-workflow.md#synthetic-circles) database
+records the checkout's path in the database comment. Each such preparation
+then drops the checkout databases whose recorded checkout no longer exists,
+so removing a worktree frees its databases on the next test run in any
+checkout. A database without a record, left by an interrupted preparation or
+created by a browser run before checkouts were recorded, is dropped too; its
+checkout's next run recreates and records it. A database stays while a
+process is connected to it or a browser run holds its database lock, which
+the harness takes before creating the database and keeps through the build.
 
 A checkout's own database that applied a migration whose file is no longer in
 the checkout's `db/`, such as one renumbered after another branch landed its

@@ -13,8 +13,7 @@ final class GatedAPI: ScreenrAPI {
     var recorded = 0
     var opened = false
     var gates: [CheckedContinuation<Void, Never>] = []
-    var nextID = 0
-    var watchers: [(id: Int, count: Int, continuation: CheckedContinuation<Void, any Error>)] = []
+    var watchers = Waiters<Int>()
   }
 
   let answers: RecordingAPI
@@ -42,9 +41,7 @@ final class GatedAPI: ScreenrAPI {
     let watchers = state.withLock { state in
       state.recorded += 1
       let count = state.recorded
-      let woken = state.watchers.filter { $0.count <= count }.map(\.continuation)
-      state.watchers.removeAll { $0.count <= count }
-      return woken
+      return state.watchers.wake { $0 <= count }
     }
     for watcher in watchers { watcher.resume() }
     if held?.contains(number) ?? true {
@@ -72,32 +69,6 @@ final class GatedAPI: ScreenrAPI {
   // Waits until `count` requests have arrived and been recorded, throwing if
   // the waiting task is cancelled.
   func waitForRequests(_ count: Int) async throws {
-    let id = state.withLock { state in
-      state.nextID += 1
-      return state.nextID
-    }
-    try await withTaskCancellationHandler {
-      try await withCheckedThrowingContinuation {
-        (continuation: CheckedContinuation<Void, any Error>) in
-        let outcome: Result<Bool, any Error> = state.withLock { state in
-          if Task.isCancelled { return .failure(CancellationError()) }
-          if state.recorded >= count { return .success(true) }
-          state.watchers.append((id, count, continuation))
-          return .success(false)
-        }
-        switch outcome {
-        case .success(true): continuation.resume()
-        case .success(false): break
-        case .failure(let error): continuation.resume(throwing: error)
-        }
-      }
-    } onCancel: {
-      let watcher = state.withLock { state in
-        let watcher = state.watchers.first { $0.id == id }
-        state.watchers.removeAll { $0.id == id }
-        return watcher
-      }
-      watcher?.continuation.resume(throwing: CancellationError())
-    }
+    try await state.wait(in: \.watchers, for: count) { $0.recorded >= count }
   }
 }

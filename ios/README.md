@@ -544,9 +544,11 @@ first pushes the first TestFlight version, 1.0.1, to `main`. See
 
 `bin/format-swift` formats every Swift file under `ios/` with the
 `swift-format` in Xcode and the rules in `ios/.swift-format`.
-`bin/format-swift --check` reports differences without changing files. The
-app target's build phase runs it, so an unformatted file fails the build
-before Swift compiles.
+`bin/format-swift --check` changes no files. It reports differences, and
+rule violations that formatting can't fix, such as a call that passes a
+closure argument and a trailing closure, so run it after formatting. The app
+target's build phase runs it, so either fails the build before Swift
+compiles.
 
 ## ScreenrKit API
 
@@ -722,7 +724,7 @@ since the laws cover App Store apps and the API is Apple's.
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| `AgeCheck` | ScreenrKit `AgeCheck/` | `@Observable`, in the environment through `.screenrServices(_:)`. Its `phase` is `checking`, `allowed`, or `refused` with `minor`, `declined`, or `failed`. `check(using:)` checks once while the phase is `checking`, and signs out a saved session when it refuses a minor or a decline. `retry()` returns a refusal to `checking`. |
+| `AgeCheck` | ScreenrKit `AgeCheck/` | `@Observable`, in the environment through `.screenrServices(_:)`. Its `phase` is `checking`, `allowed`, or `refused` with `minor`, `declined`, or `failed`. `check(using:)` checks once while the phase is `checking`, and signs out a saved session when it refuses a minor or a decline. `retry()` returns a refusal to `checking`. `allows()` waits while the phase is `checking`, then says whether the check let the person in. |
 | `AgeAssurance`, `DeclaredAge` | ScreenrKit `AgeCheck/` | The service's two questions: whether the law requires the check, and the person's age range around a gate, `declined` or `shared(lowerBound:)`. |
 | `SystemAgeAssurance` | `Screenr/Shell/` | Apple's service: `isEligibleForAgeFeatures`, then `requestAgeRange(ageGates: 18, in:)`, which shows Apple's sheet from the window's top view controller. SwiftUI's `requestAgeRange` action isn't `Sendable`, so Swift 6 can't call it from the main actor. |
 | `AgeCheckView`, `AdultsOnlyView` | `Screenr/Shell/` | A spinner while the check runs, from when the app is first active, and the refusal, "Screenr is for adults". |
@@ -750,7 +752,11 @@ since the laws cover App Store apps and the API is Apple's.
 - **First:** the check comes before every screen that reads from the
   server, so a refused app reads nothing. Links that arrive during the check
   wait in the router, and an invitation link is checked with the server once
-  the age check passes.
+  the age check passes. A tapped notification, even one that launched the
+  app, waits for the check too, through `allows()`, before
+  `PushNotifications.open(_:)` reads it or marks it read, and a refusal drops
+  it. Accept, Decline, and Reply, which run in the background with no
+  screen to ask in, don't wait; the sign-out below covers them.
 - **Sessions from before a refusal:** a refused person never reaches
   sign-in, but a session saved earlier, such as by a build without the
   check, would still let the share extension, notification actions, and
@@ -775,7 +781,8 @@ since the laws cover App Store apps and the API is Apple's.
 UI tests' `AgeCheckTests` cover each screen against `FixtureAgeAssurance`:
 the request log shows the app never asks for a range where the law doesn't
 require it, and a refused app sends only the sign-out of a saved session
-after refusing a minor or a decline, and nothing else.
+after refusing a minor or a decline, and nothing else, even for a tapped
+notification.
 
 What the tests can't reach:
 
@@ -1171,7 +1178,8 @@ before launch finishes, and puts it in the environment.
   A notification the member can no longer see, a payload without an ID, or
   a failed read opens the bell instead; while signed out or with a required
   update, a tap does nothing. A tap that launches the app works the same
-  way: the router keeps the destination until the tabs show.
+  way: the router keeps the destination until the tabs show. Each tap first
+  waits for the [age check](#age-check), and does nothing if it refuses.
 - **Actions:** `AppDelegate`'s `userNotificationCenter(_:didReceive:)`
   reads any other identifier as a `PushAction`, with a Reply's
   `UNTextInputNotificationResponse.userText`, and awaits

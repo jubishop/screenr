@@ -377,8 +377,10 @@ test("preparing a checkout's database records the checkout and drops the databas
   const busyDatabase = checkoutDatabase("app", busy);
   await prepare(checkoutDatabase("app", removed), removed);
   await prepare(checkoutDatabase("browser", removed), removed);
+  await prepare(checkoutDatabase("perf", removed), removed);
   await prepare(busyDatabase, busy);
   await prepare(checkoutDatabase("browser", live), live);
+  await prepare(checkoutDatabase("perf", live), live);
   // A database named by an override is created but not recorded.
   const chosen = `screenr_chosen_${randomBytes(6).toString("hex")}_test`;
   await prepare(chosen, live);
@@ -419,13 +421,14 @@ test("preparing a checkout's database records the checkout and drops the databas
       [
         checkoutDatabase("app", removed),
         checkoutDatabase("browser", removed),
+        checkoutDatabase("perf", removed),
         interrupted,
         unrecordedBrowser,
         abandoned,
       ],
     ],
   );
-  assert.ok(stale.rows.length >= 2);
+  assert.ok(stale.rows.length >= 3);
   await rm(removed, { recursive: true });
   await rm(busy, { recursive: true });
 
@@ -441,6 +444,7 @@ test("preparing a checkout's database records the checkout and drops the databas
     {
       [checkoutDatabase("app", live)]: live,
       [checkoutDatabase("browser", live)]: live,
+      [checkoutDatabase("perf", live)]: live,
       // A removed checkout's database stays while a process is connected.
       [busyDatabase]: busy,
       // A browser run's lock keeps its database without a connection.

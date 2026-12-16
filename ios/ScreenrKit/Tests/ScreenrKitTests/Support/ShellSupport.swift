@@ -30,18 +30,12 @@ final class TestClock: Clock {
     static func < (left: Instant, right: Instant) -> Bool { left.offset < right.offset }
   }
 
-  private struct Sleeper {
-    let id: Int
-    let deadline: Instant
-    let continuation: CheckedContinuation<Void, any Error>
-  }
-
   private struct State {
     var now = Instant(offset: .zero)
-    var nextID = 0
-    var sleepers: [Sleeper] = []
-    var watchers:
-      [(id: Int, deadline: Instant, continuation: CheckedContinuation<Void, any Error>)] = []
+    // Sleeps, by deadline.
+    var sleepers = Waiters<Instant>()
+    // Waits for a sleep, by its deadline.
+    var watchers = Waiters<Instant>()
   }
 
   private let state = Mutex(State())
@@ -52,33 +46,10 @@ final class TestClock: Clock {
   var sleeping: Int { state.withLock { $0.sleepers.count } }
 
   func sleep(until deadline: Instant, tolerance: Duration?) async throws {
-    let id = newID()
-    try await withTaskCancellationHandler {
-      try await withCheckedThrowingContinuation {
-        (continuation: CheckedContinuation<Void, any Error>) in
-        let (outcome, watchers) = state.withLock {
-          state -> (Result<Bool, any Error>, [CheckedContinuation<Void, any Error>]) in
-          if Task.isCancelled { return (.failure(CancellationError()), []) }
-          if deadline <= state.now { return (.success(true), []) }
-          state.sleepers.append(Sleeper(id: id, deadline: deadline, continuation: continuation))
-          let woken = state.watchers.filter { $0.deadline == deadline }.map(\.continuation)
-          state.watchers.removeAll { $0.deadline == deadline }
-          return (.success(false), woken)
-        }
-        for watcher in watchers { watcher.resume() }
-        switch outcome {
-        case .success(true): continuation.resume()
-        case .success(false): break
-        case .failure(let error): continuation.resume(throwing: error)
-        }
-      }
-    } onCancel: {
-      let sleeper = state.withLock { state in
-        let sleeper = state.sleepers.first { $0.id == id }
-        state.sleepers.removeAll { $0.id == id }
-        return sleeper
-      }
-      sleeper?.continuation.resume(throwing: CancellationError())
+    try await state.wait(in: \.sleepers, for: deadline) {
+      deadline <= $0.now
+    } onRegister: {
+      $0.watchers.wake { $0 == deadline }
     }
   }
 
@@ -87,47 +58,17 @@ final class TestClock: Clock {
     let due = state.withLock { state in
       state.now = state.now.advanced(by: duration)
       let now = state.now
-      let due = state.sleepers.filter { $0.deadline <= now }
-      state.sleepers.removeAll { $0.deadline <= now }
-      return due
+      return state.sleepers.wake { $0 <= now }
     }
-    for sleeper in due { sleeper.continuation.resume() }
+    for sleeper in due { sleeper.resume() }
   }
 
   // Waits until something sleeps until `offset` from the clock's start,
   // throwing if the waiting task is cancelled.
   func waitForSleep(until offset: Duration) async throws {
     let deadline = Instant(offset: offset)
-    let id = newID()
-    try await withTaskCancellationHandler {
-      try await withCheckedThrowingContinuation {
-        (continuation: CheckedContinuation<Void, any Error>) in
-        let outcome: Result<Bool, any Error> = state.withLock { state in
-          if Task.isCancelled { return .failure(CancellationError()) }
-          if state.sleepers.contains(where: { $0.deadline == deadline }) { return .success(true) }
-          state.watchers.append((id, deadline, continuation))
-          return .success(false)
-        }
-        switch outcome {
-        case .success(true): continuation.resume()
-        case .success(false): break
-        case .failure(let error): continuation.resume(throwing: error)
-        }
-      }
-    } onCancel: {
-      let watcher = state.withLock { state in
-        let watcher = state.watchers.first { $0.id == id }
-        state.watchers.removeAll { $0.id == id }
-        return watcher
-      }
-      watcher?.continuation.resume(throwing: CancellationError())
-    }
-  }
-
-  private func newID() -> Int {
-    state.withLock { state in
-      state.nextID += 1
-      return state.nextID
+    try await state.wait(in: \.watchers, for: deadline) {
+      $0.sleepers.conditions.contains(deadline)
     }
   }
 }
@@ -146,8 +87,7 @@ final class ScriptedAPI: ScreenrAPI {
     var replies: [Reply]
     var reads: [String] = []
     var triggers: [RequestTrigger] = []
-    var nextID = 0
-    var watchers: [(id: Int, count: Int, continuation: CheckedContinuation<Void, any Error>)] = []
+    var watchers = Waiters<Int>()
   }
 
   private let state: Mutex<State>
@@ -166,9 +106,7 @@ final class ScriptedAPI: ScreenrAPI {
       state.triggers.append(request.trigger)
       let reply = state.replies.count > 1 ? state.replies.removeFirst() : state.replies.first
       let count = state.reads.count
-      let woken = state.watchers.filter { $0.count <= count }.map(\.continuation)
-      state.watchers.removeAll { $0.count <= count }
-      return (reply, "request-\(count)", woken)
+      return (reply, "request-\(count)", state.watchers.wake { $0 <= count })
     }
     for watcher in watchers { watcher.resume() }
     switch reply {
@@ -190,32 +128,6 @@ final class ScriptedAPI: ScreenrAPI {
   // Waits until the API has received `count` reads, throwing if the waiting
   // task is cancelled.
   func waitForReads(_ count: Int) async throws {
-    let id = state.withLock { state in
-      state.nextID += 1
-      return state.nextID
-    }
-    try await withTaskCancellationHandler {
-      try await withCheckedThrowingContinuation {
-        (continuation: CheckedContinuation<Void, any Error>) in
-        let outcome: Result<Bool, any Error> = state.withLock { state in
-          if Task.isCancelled { return .failure(CancellationError()) }
-          if state.reads.count >= count { return .success(true) }
-          state.watchers.append((id, count, continuation))
-          return .success(false)
-        }
-        switch outcome {
-        case .success(true): continuation.resume()
-        case .success(false): break
-        case .failure(let error): continuation.resume(throwing: error)
-        }
-      }
-    } onCancel: {
-      let watcher = state.withLock { state in
-        let watcher = state.watchers.first { $0.id == id }
-        state.watchers.removeAll { $0.id == id }
-        return watcher
-      }
-      watcher?.continuation.resume(throwing: CancellationError())
-    }
+    try await state.wait(in: \.watchers, for: count) { $0.reads.count >= count }
   }
 }

@@ -51,10 +51,19 @@ public final class AgeCheck {
 
   public static let minimumAge = 18
 
-  public private(set) var phase = Phase.checking
+  public private(set) var phase = Phase.checking {
+    didSet {
+      guard phase != .checking else { return }
+      let waiting = self.waiting
+      self.waiting = []
+      for continuation in waiting { continuation.resume(returning: phase == .allowed) }
+    }
+  }
   // The fixture launch's stand-in for Apple's service, which UI tests cannot
   // drive, or nil for the service the app passes to `check(using:)`.
   @ObservationIgnored private let fixture: (any AgeAssurance)?
+  // Callers of `allows()` while the check runs.
+  @ObservationIgnored private var waiting: [CheckedContinuation<Bool, Never>] = []
   // Where a refusal signs out the saved session.
   @ObservationIgnored private let api: any ScreenrAPI
   @ObservationIgnored private let session: SessionStore
@@ -89,6 +98,17 @@ public final class AgeCheck {
       guard !Task.isCancelled else { return }
       Log.app.notice("The age check failed", .error(error))
       phase = .refused(.failed)
+    }
+  }
+
+  // Waits while the check runs, then says whether it let the person in, for
+  // what must not reach the server before the check, such as a tapped
+  // notification.
+  public func allows() async -> Bool {
+    switch phase {
+    case .allowed: true
+    case .refused: false
+    case .checking: await withCheckedContinuation { waiting.append($0) }
     }
   }
 

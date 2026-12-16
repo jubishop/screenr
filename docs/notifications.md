@@ -427,9 +427,10 @@ which stay unread; the [retention](#notification-retention--2026-11-01)
 cleanup deletes those more than a year old, so a count reads at most 100
 visible notifications, a year of hidden ones, and any a suspension hides
 ([issue #839](https://github.com/jubishop/screenr/issues/839)). In a
-synthetic one-year circle with 985 notifications, a page read 945 shared
-buffers instead of 8,455 and took about 3 ms instead of 34 ms; a reader with
-802 unread took about 20 to 25 ms per exact count.
+[synthetic one-year circle](development-workflow.md#synthetic-circles) with
+985 notifications, a page read 945 shared buffers instead of 8,455 and took
+about 3 ms instead of 34 ms; a reader with 802 unread took about 20 to 25 ms
+per exact count.
 `tests/app/notifications.test.ts` fails if a page, the boundary, or the unread
 count reads more notifications than it needs, or if the cleanup leaves a
 hidden unread notification more than a year old for the count to walk.

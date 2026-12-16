@@ -21,6 +21,8 @@ import Observation
 //   extension.
 // - Taps: a tapped notification opens its item, as selecting it in the bell
 //   does, and marks it read. One the member can no longer see opens the bell.
+//   A tap waits for the launch's age check, and one the check refuses opens
+//   nothing, so a refused app reads nothing.
 // - Actions: Accept and Decline answer a friend request, and Reply posts a
 //   reply to the notification's comment and marks it read, in the
 //   background, without opening the app. One that fails for a reason that
@@ -50,6 +52,7 @@ public final class PushNotifications {
 
   @ObservationIgnored private let api: any ScreenrAPI
   @ObservationIgnored private let shell: ShellModel
+  @ObservationIgnored private let ageCheck: AgeCheck
   @ObservationIgnored private let system: any PushSystem
   @ObservationIgnored private let target: PushTarget
   @ObservationIgnored private var member = Member.away
@@ -67,12 +70,14 @@ public final class PushNotifications {
   public init(
     api: any ScreenrAPI,
     shell: ShellModel,
+    ageCheck: AgeCheck,
     system: any PushSystem,
     target: PushTarget,
     session: SessionStore
   ) {
     self.api = api
     self.shell = shell
+    self.ageCheck = ageCheck
     self.system = system
     self.target = target
     shell.onUnreadCount { [weak self] count in self?.showBadge(count) }
@@ -165,8 +170,11 @@ public final class PushNotifications {
 
   // The member tapped a notification: opens its item on the current tab, or
   // a feed entry on Circle, then marks it read. A notification the member can
-  // no longer see, or one that fails to load, opens the bell instead.
+  // no longer see, or one that fails to load, opens the bell instead. A tap
+  // while the age check runs waits for it, as a link waits in the router,
+  // and one the check refuses opens nothing.
   public func open(_ tap: PushTap) async {
+    guard await ageCheck.allows() else { return }
     guard let id = tap.notificationID else {
       shell.router.sheet = .notifications
       return

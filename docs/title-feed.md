@@ -460,7 +460,8 @@ unpaginated read model described under
 
 **Why:** The user chose to page now, before the circle accumulates months
 of activity, over keeping full histories and revisiting in 2027. A
-repository review measured a synthetic one-year, 15-member circle: an
+repository review measured a
+[synthetic one-year, 15-member circle](development-workflow.md#synthetic-circles): an
 8.7 MB feed, about 2 s for an unchanged poll, and a page load past the web
 server's memory limit
 ([issue #373](https://github.com/jubishop/screenr/issues/373)).
@@ -711,7 +712,8 @@ On the web, an entry with nothing waiting keeps the object and
 `visible_activity` the server sent, which equal the layout's own with every
 reply accepted, so a large feed rebuilds only the entries whose activity
 waits. Ties in visible activity break by entry ID in code-unit order, as the
-server orders by UUID. On 2026-11-04, laying out a synthetic 4,800-entry feed with
+server orders by UUID. On 2026-11-04, laying out a
+[synthetic](development-workflow.md#synthetic-circles) 4,800-entry feed with
 every activity accepted took 0.8 ms in Node 26 on an Apple M5 Pro, down from
 4.9 ms when every entry rebuilt its replies and visible activity
 ([issue #376](https://github.com/jubishop/screenr/issues/376) measured that
@@ -771,11 +773,13 @@ web and in the iPhone app
   describes.
 
 At the one-year synthetic size, 15 members with 4,800 entries and 12,800
-comments, a page of the friends feed is about 107 KB and builds in about
-60 ms, where the whole history was 8.1 MB and took 1.3 to 2 s. An unchanged
-poll takes about 1 ms, where it took as long as a full read. One load of
-the friends feed peaked the web process at 161 MB, against about 400 MB for
-the whole history and the service's 384 MB limit.
+comments, which `npm run synthetic-circles`
+[now builds](development-workflow.md#synthetic-circles), a page of the
+friends feed is about 107 KB and builds in about 60 ms, where the whole
+history was 8.1 MB and took 1.3 to 2 s. An unchanged poll takes about 1 ms,
+where it took as long as a full read. One load of the friends feed peaked the
+web process at 161 MB, against about 400 MB for the whole history and the
+service's 384 MB limit.
 
 Placing entries reads their replies through `comment_entry`, an index on the
 entry each reply belongs to, and checks a card's discussion through each
