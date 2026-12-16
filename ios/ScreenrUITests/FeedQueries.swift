@@ -168,8 +168,8 @@ extension XCUIApplication {
     drag(element, toY: y)
   }
 
-  // Swipes up until the element, one at the end of the feed, stops moving,
-  // so every run reaches the feed's end in the same layout.
+  // Swipes up until the element, one at the end of a feed or list, stops
+  // moving, so every run reaches the end in the same layout.
   @MainActor
   func swipeToEnd(showing element: XCUIElement) {
     var last = element.frame

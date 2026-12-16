@@ -430,15 +430,17 @@ final class TitleTests: XCTestCase {
     )
     XCTAssertTrue(app.buttons["watch-status"].waitForExistence(timeout: 10))
 
+    // Dragging from the page's top, where it opens, brings each card to the
+    // same layout in every run, so every run audits the same page.
     let reply = app.otherElements["mention-card-10"]
-    app.scrollTo(reply)
+    app.place(reply, atY: app.frame.midY)
     XCTAssertTrue(reply.buttons["Ben Ortiz"].exists)
     let place = reply.buttons(starting: "mentioned Winter Garden in a reply to a post · ")
     XCTAssertTrue(place.exists)
     XCTAssertTrue(reply.staticTexts["Or Winter Garden, if you want snow."].exists)
 
     let review = app.otherElements["mention-card-f0a222c0-d2f9-45e6-8f45-53413b726eed"]
-    app.scrollTo(review)
+    app.place(review, atY: app.frame.midY)
     let excerpt = review.staticTexts["The keeper's twist is better than the one in Winter Garden."]
     XCTAssertFalse(excerpt.exists)
     try app.performShellAudit()

@@ -1060,9 +1060,11 @@ marks the visit for `ShellTests`.
    second at the other places in the 43 points swept. A swipe stops
    wherever its fling runs out, so audit a scrolled screen where every run
    stops the same way: at a list's end, as `FindTests` does and
-   `app.swipeToEnd(showing:)` does for a feed's last entry, or with
+   `app.swipeToEnd(showing:)` does for any feed or list, or with
    `app.place(_:atY:)`, which drags from where a screen opens without a
-   fling.
+   fling. An audit between such drags changes the layout the same way in
+   every run: on 2026-12-16, each audit's elements had the same frames in
+   two runs, to the fraction of a point.
    `performShellAudit()` passes over
    what the audit cannot measure in a scrolling screen, as
    [Conversations](#conversations) describes. While a list row or control

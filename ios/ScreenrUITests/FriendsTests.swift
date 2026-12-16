@@ -63,6 +63,8 @@ final class FriendsTests: XCTestCase {
       for: [log.wrote("relationship", #"{"action":"unblock","target":"user-dana"}"#)],
       timeout: 10
     )
+    // Dana is the list's last row, so every run audits its end.
+    app.swipeToEnd(showing: dana)
     try app.performShellAudit()
   }
 

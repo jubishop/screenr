@@ -64,11 +64,12 @@ final class FeedTests: XCTestCase {
       (FeedFixture.benWantToWatch, "Ben Ortiz, wants to watch · "),
       (FeedFixture.aliceCard, card),
     ]
+    // Dragging from the feed's top, where it opens, brings each byline to the
+    // same layout in every run, the audits between them included.
     for (id, byline) in bylines {
       let entry = app.entry(id)
       let line = entry.buttons(starting: byline)
-      app.scrollTo(line)
-      app.drag(line, toY: app.frame.midY)
+      app.place(line, atY: app.frame.midY)
       XCTAssertLessThan(line.frame.minX - entry.frame.minX, entry.frame.width / 4, byline)
       try app.performShellAudit()
     }
@@ -77,8 +78,7 @@ final class FeedTests: XCTestCase {
     XCUIDevice.shared.system.open(try XCTUnwrap(URL(string: "screenr-dev://titles/movie/102")))
     XCTAssertTrue(app.navigationBars["Paper Lanterns"].waitForExistence(timeout: 10))
     let compact = app.entry(FeedFixture.aliceCard).buttons(starting: card)
-    app.scrollTo(compact)
-    app.drag(compact, toY: app.frame.midY)
+    app.place(compact, atY: app.frame.midY)
     try app.performShellAudit()
   }
 
@@ -98,6 +98,8 @@ final class FeedTests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Post 51"].waitForExistence(timeout: 10))
     let older = app.buttons["Show older"]
     app.scrollTo(older)
+    // Show older ends the feed, where every run audits the same layout.
+    app.swipeToEnd(showing: older)
     XCTAssertFalse(app.staticTexts["Post 1"].exists)
     try app.performShellAudit()
     older.tap()
