@@ -237,24 +237,9 @@ function signupRead<const Field extends string, Input, Output>(
   };
 }
 
-// Agreeing to the terms comes before everything else, profile setup
-// included, and records no usage.
-function agreement<const Field extends string, Input, Output>(
-  definition: Definition<Field, unknown, Input, SignedIn, Output>,
-): SignupWrite<Field, Output> {
-  return {
-    method: "POST",
-    profile: false,
-    usage: false,
-    terms: false,
-    ...writes(definition),
-  };
-}
-
-// Account deletion works with or without a profile or the terms agreement.
-// It records no usage, since it erases the person's usage rows with
-// everything else.
-function erasure<const Field extends string, Input, Output>(
+// A write that works with or without a profile or the terms agreement, and
+// records no usage. Each action that uses it says why.
+function ungated<const Field extends string, Input, Output>(
   definition: Definition<Field, unknown, Input, SignedIn, Output>,
 ): SignupWrite<Field, Output> {
   return {
@@ -306,8 +291,10 @@ const id = (value: unknown) => String(value);
 
 const actions = {
   // Records the signed-in person's agreement to the current terms of use,
-  // with their confirmation that they're 18 or older.
-  "agree-terms": agreement({
+  // with their confirmation that they're 18 or older. Agreeing to the terms
+  // comes before everything else, profile setup included, and records no
+  // usage.
+  "agree-terms": ungated({
     fields: [],
     input: () => undefined,
     run: (_, { userId }) => agreeToTerms(userId),
@@ -330,8 +317,10 @@ const actions = {
       setupDetails(userId, invitationToken(headers)),
   }),
   // Deletes the signed-in person's account. The session must come from a
-  // sign-in in the last ten minutes.
-  "delete-account": erasure({
+  // sign-in in the last ten minutes. Account deletion works with or without
+  // a profile or the terms agreement. It records no usage, since it erases
+  // the person's usage rows with everything else.
+  "delete-account": ungated({
     fields: [],
     input: () => undefined,
     run: (_, { userId, sessionId }) => deleteAccount(userId, sessionId),

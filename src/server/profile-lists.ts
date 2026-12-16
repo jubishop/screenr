@@ -1,5 +1,6 @@
 import { AppError, db, settleAll } from "./db";
 import { titleColumns } from "./catalog";
+import { personColumns } from "./profiles";
 import type { Person, ProgressStatus, Title } from "../shared";
 import type { ListMode } from "../member-routes";
 import { serviceSettings } from "./streaming-services";
@@ -30,7 +31,7 @@ async function ownerTitles<T extends Title>(
 ) {
   const { rows } = await db.query<{ owner: Person; titles: T[] }>(
     `WITH owner AS (
-      SELECT user_id,username,display_name,screenr_photo(user_id) AS photo
+      SELECT ${personColumns()}
       FROM profile WHERE username=$2 AND screenr_can_read($1,user_id)
     ), titles AS (${entries})
     SELECT to_jsonb(o) AS owner,

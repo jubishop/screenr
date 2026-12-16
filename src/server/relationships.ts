@@ -1,11 +1,12 @@
 import { AppError, db, transaction } from "./db";
+import { personColumns } from "./profiles";
 import { trackRelationshipBadges } from "./push";
 import type { Person } from "../shared";
 
 export async function people(viewer: string) {
   const connections = (
     await db.query<Person & { requested_by: string; accepted_at: Date | null }>(
-      `SELECT p.user_id,p.username,p.display_name,screenr_photo(p.user_id) AS photo,
+      `SELECT ${personColumns("p")},
     f.requested_by,f.accepted_at
     FROM friendship f JOIN profile p ON p.user_id=CASE WHEN f.low_id=$1 THEN f.high_id ELSE f.low_id END
     WHERE $1 IN (f.low_id,f.high_id) AND NOT screenr_blocked($1,p.user_id) ORDER BY p.username`,
@@ -30,8 +31,7 @@ export async function people(viewer: string) {
         SELECT p.user_id,p.username,p.display_name
         FROM screenr_friends($1) friend JOIN profile p ON p.user_id=friend.user_id
       )
-      SELECT candidate.user_id,candidate.username,candidate.display_name,
-        screenr_photo(candidate.user_id) AS photo,
+      SELECT ${personColumns("candidate")},
         jsonb_agg(jsonb_build_object(
           'user_id',mutual.user_id,'username',mutual.username,'display_name',mutual.display_name,
           'photo',screenr_photo(mutual.user_id)

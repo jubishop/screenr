@@ -280,12 +280,22 @@ export async function viewablePhoto(
   return rows[0] ?? null;
 }
 
+// Whether the person signed in with Google or linked it, so Google can
+// supply a photo and Account shows Google connected.
+export async function googleLinked(userId: string) {
+  return !!(
+    await db.query(
+      `SELECT 1 FROM account WHERE "userId"=$1 AND "providerId"='google' LIMIT 1`,
+      [userId],
+    )
+  ).rowCount;
+}
+
 // The setup page's photo state, before the profile exists.
 export async function photoSetup(userId: string) {
-  const { rows } = await db.query<{ photo: string | null; google: boolean }>(
-    `SELECT screenr_photo($1) AS photo,EXISTS (SELECT 1 FROM account
-      WHERE "userId"=$1 AND "providerId"='google') AS google`,
+  const { rows } = await db.query<{ photo: string | null }>(
+    "SELECT screenr_photo($1) AS photo",
     [userId],
   );
-  return rows[0];
+  return { photo: rows[0].photo, google: await googleLinked(userId) };
 }

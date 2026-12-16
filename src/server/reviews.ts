@@ -34,7 +34,7 @@ export async function saveReview(
     throw new AppError("Invalid review text.");
   // Text is optional; blank text saves none.
   const content =
-    typeof body === "string" && body.trim() ? text(body, "Review", 2000) : null;
+    typeof body === "string" && body.trim() ? text(body, "Review") : null;
   if (typeof spoiler !== "boolean") throw new AppError("Invalid spoiler flag.");
   if (rating == null && content == null)
     throw new AppError("Add a star rating or review text.");

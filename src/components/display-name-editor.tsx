@@ -2,6 +2,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { useInteractive } from "./client";
 import { ActionButton } from "./action-button";
+import { displayNameLimit } from "../shared";
 
 // Children render under the name, above the form while editing.
 export function DisplayNameEditor({
@@ -26,7 +27,7 @@ export function DisplayNameEditor({
   }
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !draft.trim() || draft.trim().length > 60) return;
+    if (busy || !draft.trim() || draft.trim().length > displayNameLimit) return;
     setBusy(true);
     setError("");
     try {
@@ -70,7 +71,7 @@ export function DisplayNameEditor({
             <input
               autoFocus
               required
-              maxLength={60}
+              maxLength={displayNameLimit}
               autoComplete="name"
               value={draft}
               readOnly={busy}

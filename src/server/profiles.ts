@@ -2,6 +2,13 @@ import { AppError, db, displayNameText, transaction, usernameText } from "./db";
 import { termsVersion, type Person } from "../shared";
 import { termsRefusal } from "./terms";
 
+// A Person's columns, read from the profile rows of `table`, or from the
+// query's only profile table when no table is named.
+export const personColumns = (table?: string) => {
+  const column = table ? `${table}.` : "";
+  return `${column}user_id,${column}username,${column}display_name,screenr_photo(${column}user_id) AS photo`;
+};
+
 // The signed-in person's profile, for member pages and actions. Someone who
 // hasn't agreed to the current terms is refused first, then someone without a
 // profile, so a new member agrees before setup
@@ -10,7 +17,7 @@ export async function member(userId: string): Promise<Person> {
   const { agreed, ...profile } = (
     await db.query(
       `SELECT EXISTS (SELECT 1 FROM terms_agreement WHERE user_id=$1 AND version=$2) AS agreed,
-      p.user_id,p.username,p.display_name,screenr_photo(p.user_id) AS photo
+      ${personColumns("p")}
       FROM (SELECT) one LEFT JOIN profile p ON p.user_id=$1`,
       [userId, termsVersion],
     )
@@ -19,6 +26,12 @@ export async function member(userId: string): Promise<Person> {
   if (!profile.user_id) throw new AppError("Complete your profile first.", 403);
   return profile as Person;
 }
+// Whether the person has set up a profile, which sends a signed-in member on
+// from setup and from an invitation link.
+export async function hasProfile(userId: string) {
+  return !!(await db.query("SELECT 1 FROM profile WHERE user_id=$1", [userId]))
+    .rowCount;
+}
 export async function updateDisplayName(
   userId: string,
   name: unknown,
@@ -26,7 +39,7 @@ export async function updateDisplayName(
   const displayName = displayNameText(name);
   return transaction(async (client) => {
     const { rows } = await client.query<Person>(
-      "UPDATE profile SET display_name=$2 WHERE user_id=$1 RETURNING user_id,username,display_name,screenr_photo(user_id) AS photo",
+      `UPDATE profile SET display_name=$2 WHERE user_id=$1 RETURNING ${personColumns()}`,
       [userId, displayName],
     );
     if (!rows[0]) throw new AppError("Complete your profile first.", 403);
@@ -43,7 +56,7 @@ export async function updateProfile(
   return transaction(async (client) => {
     try {
       const { rows } = await client.query<Person>(
-        "UPDATE profile SET display_name=$2,username=$3 WHERE user_id=$1 RETURNING user_id,username,display_name,screenr_photo(user_id) AS photo",
+        `UPDATE profile SET display_name=$2,username=$3 WHERE user_id=$1 RETURNING ${personColumns()}`,
         [userId, displayName, handle],
       );
       if (!rows[0]) throw new AppError("Complete your profile first.", 403);
@@ -66,7 +79,7 @@ export async function profileFor(viewer: string, username: string) {
         friends: Person[];
       }
     >(
-      `SELECT p.user_id,p.username,p.display_name,screenr_photo(p.user_id) AS photo,
+      `SELECT ${personColumns("p")},
     screenr_can_read($1,p.user_id) AS can_read,
     f.requested_by,f.accepted_at,
     -- Whether the viewer gets notifications about this friend's activity,
