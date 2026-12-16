@@ -6,6 +6,7 @@ of the simulated Xcode tools on PATH. It passes on none of the check's test sett
 without REMOTE_. Like a real client, it relays its input to the session and closes the session's input when it
 exits."""
 
+import ast
 import contextlib
 import fcntl
 import json
@@ -126,6 +127,8 @@ assert sys.argv[1:] == ['isactive'], sys.argv
 sys.exit(0 if os.environ.get('FAKE_FILEVAULT') else 1)
 '''
 HOST = "mini"
+# The host's /usr/bin/python3, macOS's Python 3.9, which runs bin/_ios_lane_host.py.
+HOST_PYTHON = (3, 9)
 NIGHTLY = "nightly test runs, pid 1, since 2026-12-03 04:00 PST"
 PODHAVEN = "PodHaven bin/test-all from studio for 0123456789ab, pid 2, since 2026-12-03 10:00 PST"
 LOCAL_XCODE = "Xcode 27.0 Build version 27A266a"
@@ -532,6 +535,14 @@ class SecondMacTests(CheckIOSFixture):
         self.assertEqual(self.git("for-each-ref", "--format=%(refname)", cwd=self.mirror),
                          f"refs/check-ios/{second}")
         self.assertNotEqual(first, second)
+
+
+class LaneHostPythonTests(unittest.TestCase):
+    def test_the_hosts_side_parses_on_the_hosts_python(self):
+        # The other tests run it on their own Python, so syntax newer than the host's, such as 3.10's match, would
+        # pass them and stop it only on the host (#890).
+        ast.parse((SOURCE / "bin/_ios_lane_host.py").read_bytes(), "bin/_ios_lane_host.py",
+                  feature_version=HOST_PYTHON)
 
 
 if __name__ == "__main__":
