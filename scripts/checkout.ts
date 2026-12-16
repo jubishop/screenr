@@ -15,7 +15,13 @@ const identity = (root: string) =>
   createHash("sha256").update(root).digest("hex");
 export const checkoutIdentity = identity(checkoutRoot);
 
-export function checkoutDatabase(kind: "app" | "browser", root = checkoutRoot) {
+// The application tests', the browser tests', and the synthetic circles'
+// (scripts/synthetic-circles.ts) databases.
+const kinds = ["app", "browser", "perf"] as const;
+export function checkoutDatabase(
+  kind: (typeof kinds)[number],
+  root = checkoutRoot,
+) {
   return `screenr_${kind}_${identity(root).slice(0, 12)}_test`;
 }
 
@@ -63,11 +69,7 @@ export async function prepareTestDatabase(
   await advisory(admin, "pg_advisory_lock", lock);
   try {
     const created = await create(admin, name);
-    if (
-      name !== checkoutDatabase("app", root) &&
-      name !== checkoutDatabase("browser", root)
-    )
-      return;
+    if (!kinds.some((kind) => name === checkoutDatabase(kind, root))) return;
     // A migration renumbered after the database applied it, as when another
     // branch lands its number first, would run again under its new name
     // (#724), and the migration command refuses one edited since it ran
@@ -202,7 +204,7 @@ async function claimRemovedCheckoutDatabases(admin: Client) {
           AND classid::bigint = ((key >> 32) & 4294967295)
           AND objid::bigint = (key & 4294967295)
       ) AS used
-    FROM pg_database WHERE datname ~ '^screenr_(app|browser)_[0-9a-f]{12}_test$'`,
+    FROM pg_database WHERE datname ~ '^screenr_(${kinds.join("|")})_[0-9a-f]{12}_test$'`,
   );
   for (const { name, checkout, used } of rows) {
     // Test databases are disposable; a checkout's next run recreates its own.

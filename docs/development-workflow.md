@@ -1082,6 +1082,33 @@ device checks had kept #340, #540, and #250 open for weeks.
 invitation pickup sharing Safari's cookies, is first seen when members use
 it. Where possible, cover such a gap with an automated test, not a manual one.
 
+### Synthetic circles
+
+`npm run synthetic-circles -- <N>`, which runs `scripts/synthetic-circles.ts`,
+builds N synthetic one-year circles, the data these docs' performance
+measurements read, so a measurement reruns one command instead of rebuilding
+its data by hand ([issue #837](https://github.com/jubishop/screenr/issues/837)).
+Each circle has 15 mutual friends and a year of activity: 4,800 entries of
+every kind, from statuses and reviews to posts, 12,750 replies over them, and
+about 7,200 entry and 9,500 reply reactions. Member IDs name their circle, as
+`c3m7`. It is the generator
+[issue #581](https://github.com/jubishop/screenr/issues/581) measured with;
+earlier reviews built their own data of about the same shape.
+
+It builds into the checkout's own `screenr_perf_<checkout hash>_test`
+database on the application tests' server, which it prepares and migrates as
+the tests do theirs, so removing the checkout frees it
+([checkout test databases](testing.md#checkout-test-databases)).
+`SCREENR_PERF_DATABASE` names another, such as to keep two sizes side by side.
+Each build truncates every member, so the command refuses a name that doesn't
+end in `_test`, and the application tests' own database. It sets the
+database's `work_mem` and `max_parallel_workers_per_gather` from
+`ops/postgresql.conf`, so new sessions plan as production's do, and prints
+the counts it built. The build skips triggers and foreign key checks, so it
+writes no notifications, change marks, or other rows that triggers add; a
+measurement that needs them adds them. Ten circles took about 5 seconds on an
+Apple-silicon Mac.
+
 ### Browser runtime optimization sequence
 
 **Decision — 2026-09-08:** First optimize setup and redistribute coverage with

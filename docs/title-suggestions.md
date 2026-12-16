@@ -263,8 +263,8 @@ Friends recommend lists on the server, applying its filters before the cap,
 and refreshes viewing information only for the titles it sends. Titles
 below the cap are no longer listed there, though search still finds them.
 The user chose this over keeping every eligible title after a repository
-review measured a 1.8 MB Find screen with 1,516 suggestions for a synthetic
-one-year circle
+review measured a 1.8 MB Find screen with 1,516 suggestions for a
+[synthetic one-year circle](development-workflow.md#synthetic-circles)
 ([issue #375](https://github.com/jubishop/screenr/issues/375)).
 
 ## Implementation guidance
@@ -407,8 +407,10 @@ and `comingServices`, which the web and the iPhone app filter and mark by. Both
 queries score every eligible title, then read title details, gather direct
 friends' names, and build JSON only for the listed ones. Viewing options are
 read and refreshed only for listed titles, so titles below the cap are not
-refreshed from Find. In a synthetic one-year circle, the screen went from
-1,617 suggestions and 920 recommendations in 1.4 MB to 50 of each in 60 KB. Service notes use broad names, such as AMC+, without
+refreshed from Find. In a
+[synthetic one-year circle](development-workflow.md#synthetic-circles), the
+screen went from 1,617 suggestions and 920 recommendations in 1.4 MB to 50 of
+each in 60 KB. Service notes use broad names, such as AMC+, without
 plan or reseller suffixes. Failed availability remains visible with the filter
 off; when it is on, a notice explains how to see titles with unknown options.
 These additions follow the
