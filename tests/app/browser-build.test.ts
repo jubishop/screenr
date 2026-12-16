@@ -17,7 +17,7 @@ const harness = resolve("scripts/browser-server.ts");
 // checkpoints (#427). The test waits for the harness's own signals instead of
 // a deadline, and the hang bound only ends a run that hangs.
 
-test("the browser command builds current checkout sources before serving and stops on build failure", async (t) => {
+test("the browser command builds current checkout sources before serving and stops on build failure or warning", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "screenr-browser-build-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const env = {
@@ -66,6 +66,10 @@ require('node:http').createServer((req,res) => res.end(source)).listen(Number(pr
 `;
   // Next is the external process boundary. All project resource ownership,
   // fixture setup, environment preparation, and lifecycle logic stays real.
+  // Each build prints, in CI's colors, the cache notice every CI build
+  // prints. A "warning" build adds a warning of Next's own, and a "turbopack"
+  // build Turbopack's warning summary, in the form #809's Edge Runtime
+  // warnings took.
   await writeFile(
     join(root, "node_modules/next/dist/bin/next"),
     `
@@ -74,7 +78,22 @@ const mode = process.argv[2];
 const source = fs.readFileSync('source.txt', 'utf8');
 ${record}
 if (mode === 'build') {
+  console.log('▲ Fake Next build');
+  console.log('\\x1b[33m\\x1b[1m⚠\\x1b[22m\\x1b[39m No build cache found. Please configure build caching for faster rebuilds.');
   if (source === 'fail') process.exit(23);
+  if (source === 'warning') console.log('\\x1b[33m\\x1b[1m⚠\\x1b[22m\\x1b[39m Fake Next warning');
+  if (source === 'turbopack') console.warn([
+    'Turbopack build encountered 1 warning:',
+    './src/server/log.ts:2:1',
+    "\\x1b[1m\\x1b[33mWarning\\x1b[39m: A Node.js module is loaded ('node:crypto' at line 2) which is not supported in the Edge Runtime.\\x1b[22m",
+    '    Learn More: https://nextjs.org/docs/messages/node-module-in-edge-runtime',
+    '',
+    'Import traces:',
+    '  Edge Instrumentation:',
+    '    ./src/server/log.ts',
+    '    ./src/instrumentation.ts',
+    '',
+  ].join('\\n'));
   fs.writeFileSync('.next/BUILD_ID', source);
   fs.mkdirSync('.next/static', {recursive:true});
   fs.writeFileSync('.next/static/source', source);
@@ -133,13 +152,13 @@ if (mode === 'build') {
     // The harness announces its fixture once its proxy listens.
     const announced = /^Browser fixture: /m;
     try {
-      if (source === "fail") {
+      // A build that fails or warns stops the harness; this returns its logs.
+      if (["fail", "warning", "turbopack"].includes(source)) {
         if (await signaled(announced))
           throw new Error(`Failed build kept serving: ${logs}`);
         const [code] = await closed;
         assert.equal(code, 1, logs);
-        assert.match(logs, /production build failed/i);
-        return;
+        return logs;
       }
       // With the proxy and the fake Next both listening, /login answers.
       if (!(await signaled(announced, /^Fake Next ready$/m)))
@@ -159,14 +178,27 @@ if (mode === 'build') {
   assert.equal(await run("first"), "first");
   assert.equal(await run("edited"), "edited");
   assert.equal(await run("diagnostic", "development"), "edited");
-  await run("fail");
+  assert.match(await run("fail"), /production build failed/i);
+  // A warning fails the build, named in the error, while the build's own
+  // output still prints. The allowed cache notice, which the builds above
+  // printed too, isn't named.
+  const warned = await run("warning");
+  assert.match(warned, /^▲ Fake Next build$/m);
+  assert.match(
+    warned,
+    /production build printed warnings.*:\n⚠ Fake Next warning$/im,
+  );
+  assert.match(
+    await run("turbopack"),
+    /production build printed warnings.*:\nTurbopack build encountered 1 warning:\n\.\/src\/server\/log\.ts:2:1 Warning: A Node\.js module is loaded \('node:crypto' at line 2\)/i,
+  );
   const calls = (await readFile(join(root, "calls.jsonl"), "utf8"))
     .trim()
     .split("\n")
     .map((line) => JSON.parse(line));
   assert.deepEqual(
     calls.map((call) => call.mode),
-    ["build", "start", "build", "start", "dev", "build"],
+    ["build", "start", "build", "start", "dev", "build", "build", "build"],
   );
   for (const call of calls) {
     assert.equal(call.cwd, config.root);
