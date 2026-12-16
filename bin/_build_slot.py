@@ -6,9 +6,9 @@ on PATH are wrappers, links to a script named build-slots. A heavy call, such
 as a build or a test run, takes one of the Mac's build slots, a flock lock, and
 then runs the next xcodebuild or swift on PATH, which inherits the locked
 descriptor, named in BUILD_SLOT_FD. In an unattended agent run the call first
-waits for a free slot; after 45 minutes it gives up with status 75, naming the
-holders. A nested call whose BUILD_SLOT_FD names a slot it inherited runs at
-once.
+waits for a free slot; after the wrapper's configured wait,
+BUILD_SLOTS_WAIT_SECONDS, it gives up with status 75, naming the holders. A
+nested call whose BUILD_SLOT_FD names a slot it inherited runs at once.
 
 bin/check-ios takes one slot for all its builds and tests, so that no step's
 time limit counts a wait. It runs the wrapper as xcodebuild with this file

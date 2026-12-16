@@ -7,6 +7,8 @@ import { appendFileSync } from "node:fs";
 import { cp, mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { createInterface } from "node:readline";
+import type { Readable } from "node:stream";
+import { stripVTControlCharacters } from "node:util";
 import { createServer, type Server as HTTPServer } from "node:http";
 import { createBrowserProxy } from "./browser-proxy";
 import { releaseTitles } from "../tests/browser/release-titles";
@@ -57,6 +59,41 @@ async function releasePort(port: number) {
       .close((error) => (error ? reject(error) : resolve())),
   );
   reservations.delete(port);
+}
+// Every warning the production build prints fails the browser check, so a new
+// one can't hide among warnings that print on every build (#815): a `⚠` line
+// of Next's, or Turbopack's warning summary, named by each issue's location
+// and title. Allow a `⚠` line only by name below, with its reason, and a
+// Turbopack warning with next.config.ts's turbopack.ignoreIssue, which keeps
+// it out of the build's output.
+const allowedBuildWarnings = [
+  // Next prints this in CI, where no job keeps a .next/cache. It describes
+  // the build machine's cache, not the code or its dependencies.
+  "⚠ No build cache found.",
+];
+const turbopackWarnings = /^Turbopack build encountered \d+ warnings?:$/;
+function collectBuildWarnings(output: Readable, warnings: string[]) {
+  let summary = false;
+  let previous = "";
+  createInterface({ input: output }).on("line", (printed) => {
+    const line = stripVTControlCharacters(printed).trim();
+    if (turbopackWarnings.test(line)) {
+      summary = true;
+      warnings.push(line);
+    } else if (summary && line.startsWith("Warning: ")) {
+      // An issue's location, when it has one, prints just before its title.
+      warnings.push(
+        previous && !turbopackWarnings.test(previous)
+          ? `${previous} ${line}`
+          : line,
+      );
+    } else if (
+      line.includes("⚠") &&
+      !allowedBuildWarnings.some((allowed) => line.startsWith(allowed))
+    )
+      warnings.push(line);
+    previous = line;
+  });
 }
 try {
   // Reserve all four ports before any migration, reset, or capture-file write.
@@ -443,13 +480,23 @@ try {
       ["node_modules/next/dist/bin/next", "build"],
       {
         cwd: browserConfig.root,
-        stdio: "inherit",
+        stdio: ["inherit", "pipe", "pipe"],
         env: nextEnv,
       },
     );
-    const [code] = await once(app, "exit");
+    const warnings: string[] = [];
+    app.stdout!.pipe(process.stdout, { end: false });
+    app.stderr!.pipe(process.stderr, { end: false });
+    collectBuildWarnings(app.stdout!, warnings);
+    collectBuildWarnings(app.stderr!, warnings);
+    // "close" follows the exit once the build's output has ended.
+    const [code] = await once(app, "close");
     if (code !== 0)
       throw new Error(`Browser production build failed (${code}).`);
+    if (warnings.length)
+      throw new Error(
+        `Browser production build printed warnings. Fix each, or allow it as scripts/browser-server.ts says:\n${warnings.join("\n")}`,
+      );
     // Standalone output excludes static/public assets, just as in release
     // packaging. Serve the supported generated entry point with those assets.
     await cp(".next/static", ".next/standalone/.next/static", {

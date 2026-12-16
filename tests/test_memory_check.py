@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from test_failure_alert import unit_file
 
+OPEN = open
 ROOT = Path(__file__).resolve().parents[1]
 CHECK = ROOT / 'ops/check-memory.py'
 SERVICES = ('screenr-web.service', 'screenr-worker.service', 'screenr-db.service')
@@ -75,6 +76,27 @@ def kernel_oom(at, unit, task='node', pid=4242):
 BACKGROUND = [systemd(NOW - hours * 3600, 'trading-midday.service', STARTED, 'Started trading-midday.service.')
               for hours in range(0, 72, 6)]
 
+# The fields of a cgroup's memory.stat on the host's Linux 6.8, in its order.
+STAT_FIELDS = (
+    'anon file kernel kernel_stack pagetables sec_pagetables percpu sock vmalloc shmem zswap zswapped file_mapped '
+    'file_dirty file_writeback swapcached anon_thp file_thp shmem_thp inactive_anon active_anon inactive_file '
+    'active_file unevictable slab_reclaimable slab_unreclaimable slab workingset_refault_anon').split()
+
+
+def memory_stat(anon, file, shmem, kernel, slab_reclaimable):
+    """A cgroup's memory.stat, in bytes; file includes shmem, as the kernel counts it."""
+    values = {'anon': anon, 'file': file, 'shmem': shmem, 'kernel': kernel, 'slab_reclaimable': slab_reclaimable,
+              'slab': slab_reclaimable + 64 * 1024, 'active_anon': anon, 'inactive_file': file - shmem}
+    return ''.join(f'{field} {values.get(field, 0)}\n' for field in STAT_FIELDS)
+
+
+# Each service's memory, well under 75% of its MemoryMax. The web's and the
+# database's kernel memory, and the database's anon and file, 33.6 MiB of that
+# shmem, are the host's on 2026-12-12.
+STATS = {'screenr-web.service': memory_stat(60 * MIB, 2 * MIB, 0, 3_250_586, 157_286),
+         'screenr-db.service': memory_stat(14_260_634, 72_142_028, 35_232_153, 5_138_022, 2_097_152),
+         'screenr-worker.service': memory_stat(47 * MIB, MIB // 4, 0, 2_695_168, 152_704)}
+
 
 class FakeHost:
     """systemctl show and journalctl over fixture units and journal entries.
@@ -84,14 +106,33 @@ class FakeHost:
     alternative groups. --since and --until are inclusive.
     """
 
-    def __init__(self, entries=(), limits=None, runs=None, journal_error=None, highs=None):
+    def __init__(self, entries=(), limits=None, runs=None, journal_error=None, highs=None, stats=None):
         self.entries = sorted([*BACKGROUND, *entries], key=lambda item: int(item['__REALTIME_TIMESTAMP']))
         self.limits = LIMITS if limits is None else limits
         self.highs = HIGHS if highs is None else highs
         # {unit: (invocation ID, memory peak)} for each active service's current run.
         self.runs = runs or {}
+        # {unit: memory.stat text, or the error reading it raises} for each active service.
+        self.stats = {**STATS, **(stats or {})}
         self.journal_error = journal_error
         self.commands = []
+        self.reads = []
+
+    def open(self, file, *arguments, **options):
+        """Serve each active service's memory.stat under /sys/fs/cgroup; pass other files through."""
+        path = file if isinstance(file, int) else os.fsdecode(file)
+        if not isinstance(path, str) or not path.startswith('/sys/'):
+            return OPEN(file, *arguments, **options)
+        self.reads.append(path)
+        unit = path.removeprefix('/sys/fs/cgroup/system.slice/').removesuffix('/memory.stat')
+        if path != f'/sys/fs/cgroup/system.slice/{unit}/memory.stat' or unit not in self.runs:
+            raise FileNotFoundError(2, 'No such file or directory', path)
+        if arguments not in ((), ('r',)) or 'b' in options.get('mode', ''):
+            raise AssertionError(f'Unexpected open of {path}: {arguments} {options}')
+        if isinstance(self.stats[unit], OSError):
+            error = self.stats[unit]
+            raise type(error)(error.errno, error.strerror, path)
+        return io.StringIO(self.stats[unit])
 
     def run(self, command, **options):
         command = list(command)
@@ -106,20 +147,25 @@ class FakeHost:
 
     def systemctl(self, command, options):
         unit = command[2]
-        if command[:2] != ['systemctl', 'show'] or len(command) != 4 or \
-                command[3] != '--property=LoadState,MemoryMax,MemoryHigh,ActiveState,InvocationID,MemoryPeak':
+        if command[:2] != ['systemctl', 'show'] or len(command) != 4 or not command[3].startswith('--property='):
             raise AssertionError(f'Unexpected systemctl call {command}')
         limit = self.limits.get(unit)
         # An inactive or failed unit keeps its last invocation ID, and a failed
-        # one a memory peak that systemd 255 does not keep up to date.
+        # one a memory peak that systemd 255 does not keep up to date. Only a
+        # running unit has a cgroup.
         invocation, peak = self.runs.get(unit, (f'last-{unit}', None))
-        state = 'active' if peak is not None else 'inactive'
-        output = (f'LoadState={"loaded" if limit is not None else "not-found"}\n'
-                  f'MemoryMax={limit if limit is not None else "infinity"}\n'
-                  f'MemoryHigh={self.highs.get(unit, "infinity")}\nActiveState={state}\n'
-                  f'InvocationID={invocation if limit is not None else ""}\n'
-                  f'MemoryPeak={peak if peak is not None else "[not set]"}\n')
-        return subprocess.CompletedProcess(command, 0, stdout=output)
+        values = {'LoadState': 'loaded' if limit is not None else 'not-found',
+                  'MemoryMax': limit if limit is not None else 'infinity',
+                  'MemoryHigh': self.highs.get(unit, 'infinity'),
+                  'ActiveState': 'active' if peak is not None else 'inactive',
+                  'InvocationID': invocation if limit is not None else '',
+                  'MemoryPeak': peak if peak is not None else '[not set]',
+                  'ControlGroup': f'/system.slice/{unit}' if peak is not None else ''}
+        properties = command[3].removeprefix('--property=').split(',')
+        if not set(properties) <= set(values):
+            raise AssertionError(f'Unexpected systemctl properties {properties}')
+        return subprocess.CompletedProcess(command, 0, stdout=''.join(f'{name}={values[name]}\n'
+                                                                      for name in properties))
 
     def journalctl(self, command, options):
         if self.journal_error:
@@ -173,7 +219,8 @@ class MemoryCheckTests(unittest.TestCase):
         output, errors = io.StringIO(), io.StringIO()
         with patch.dict(os.environ, {'STATE_DIRECTORY': str(self.state)}, clear=True), \
                 patch('sys.argv', [str(CHECK), *arguments]), patch('subprocess.run', host.run), \
-                patch('time.time', return_value=at), redirect_stdout(output), redirect_stderr(errors):
+                patch('builtins.open', host.open), patch('time.time', return_value=at), \
+                redirect_stdout(output), redirect_stderr(errors):
             try:
                 runpy.run_path(str(CHECK), run_name='__main__')
             except SystemExit as result:
@@ -226,7 +273,8 @@ class MemoryCheckTests(unittest.TestCase):
                 self.assertEqual(code, 0, errors)
                 self.assertEqual(errors, '')
                 self.assertIn('No run peaked above its limit (75% of its MemoryMax, or 4 MiB past its MemoryHigh '
-                              'where that is higher), and the journal shows no OOM kill', output)
+                              'where that is higher), no current run held unreclaimable memory above 75% of its '
+                              'MemoryMax, and the journal shows no OOM kill', output)
 
     def test_fails_when_a_run_passes_its_memory_high(self):
         # Without swap the kernel can reclaim only file cache, so a peak past
@@ -261,6 +309,77 @@ class MemoryCheckTests(unittest.TestCase):
                 code, _, errors = self.execute(host)
                 self.assertEqual(code, 1)
                 self.assertIn('peaked at 97.0 MiB, 76% of its 128 MiB MemoryMax, above the 75% limit', errors)
+
+    def test_fails_once_when_a_runs_unreclaimable_memory_passes_75_percent(self):
+        # A leak in the web's Node process, or growth in the database's
+        # backends, grows memory the kernel cannot reclaim without swap: anon,
+        # shmem, and kernel memory but for reclaimable slab. A daily sample sees
+        # it pass 75% of MemoryMax while the run's peak is still under
+        # MemoryHigh. 192 MiB is 75% of the database's 256 MiB.
+        for unit, stat, text in [
+                ('screenr-db.service', memory_stat(150 * MIB + 1, 50 * MIB, 40 * MIB, 3 * MIB, MIB),
+                 '192.0 MiB, 75% of its 256 MiB'),
+                ('screenr-web.service', memory_stat(290 * MIB, 20 * MIB, 0, 3 * MIB, MIB // 2),
+                 '292.5 MiB, 76% of its 384 MiB')]:
+            high = HIGHS[unit]
+            with self.subTest(unit=unit):
+                for path in self.state.iterdir():
+                    path.unlink()
+                code, _, errors = self.execute(FakeHost(runs={unit: ('leaking', high)}, stats={unit: stat}))
+                self.assertEqual(code, 1)
+                self.assertIn(f"{unit}: the current run's unreclaimable memory is {text} MemoryMax, "
+                              'above the 75% limit', errors)
+                self.assertNotIn('peaked', errors)
+                # The run is reported once: not again while its sample dips and
+                # climbs back, nor by its line when it ends past MemoryHigh.
+                for day, sample in [(1, STATS[unit]), (2, stat)]:
+                    code, output, errors = self.execute(FakeHost(runs={unit: ('leaking', high)},
+                                                                 stats={unit: sample}), at=NOW + day * DAY)
+                    self.assertEqual(code, 0, errors)
+                    self.assertIn(f'{unit}: current run {high / MIB:.1f} MiB', output)
+                    self.assertIn('already reported', output)
+                ended = run_ended(NOW + 2 * DAY + 600, unit, high + 5 * MIB, invocation='leaking')
+                code, _, errors = self.execute(FakeHost([ended], runs={unit: ('next', 100 * MIB)}), at=NOW + 3 * DAY)
+                self.assertEqual(code, 0, errors)
+
+    def test_a_run_whose_excess_is_file_cache_passes(self):
+        # file includes shmem, so only shmem counts from it, and reclaimable
+        # slab does not count: each run below holds 75% of its MemoryMax or less.
+        for unit, stat, peak, text in [
+                ('screenr-db.service', memory_stat(150 * MIB, 70 * MIB, 40 * MIB, 3 * MIB, MIB), 224 * MIB,
+                 '192.0 MiB, 75% of its 256 MiB MemoryMax: 150.0 MiB anon, 40.0 MiB shmem, 2.0 MiB kernel'),
+                ('screenr-web.service', memory_stat(270 * MIB, 30 * MIB, 0, 20 * MIB, 18 * MIB), 320 * MIB,
+                 '272.0 MiB, 71% of its 384 MiB MemoryMax: 270.0 MiB anon, 0.0 MiB shmem, 2.0 MiB kernel')]:
+            with self.subTest(unit=unit):
+                for path in self.state.iterdir():
+                    path.unlink()
+                code, output, errors = self.execute(FakeHost(runs={unit: ('cached', peak)}, stats={unit: stat}))
+                self.assertEqual(code, 0, errors)
+                self.assertEqual(errors, '')
+                self.assertIn(f'{unit}: unreclaimable now {text}\n', output)
+
+    def test_reads_memory_stat_only_for_running_services_held_to_memory_high(self):
+        # The worker's peak is held to 75% of its MemoryMax, and its peak is at
+        # least its unreclaimable memory, so its sample would add nothing.
+        host = FakeHost(runs={'screenr-worker.service': ('worker', 50 * MIB), 'screenr-db.service': ('db', 100 * MIB)})
+        code, output, errors = self.execute(host)
+        self.assertEqual(code, 0, errors)
+        self.assertEqual(host.reads, ['/sys/fs/cgroup/system.slice/screenr-db.service/memory.stat'])
+        self.assertIn('screenr-db.service: unreclaimable now 50.1 MiB, 20% of its 256 MiB MemoryMax: '
+                      '13.6 MiB anon, 33.6 MiB shmem, 2.9 MiB kernel', output)
+        self.assertIn('screenr-web.service: not running', output)
+        self.assertNotIn('screenr-worker.service: unreclaimable', output)
+
+    def test_unreadable_memory_stat_fails_the_check(self):
+        for stat in [PermissionError(13, 'Permission denied'), FileNotFoundError(2, 'No such file or directory'),
+                     'anon 1\nfile 2\nshmem 0\n', 'anon many\nfile 2\nshmem 0\nkernel 3\nslab_reclaimable 1\n']:
+            with self.subTest(stat=stat):
+                code, _, errors = self.execute(FakeHost(runs={'screenr-db.service': ('db', 100 * MIB)},
+                                                        stats={'screenr-db.service': stat}))
+                self.assertEqual(code, 1)
+                self.assertIn('Memory check failed: ', errors)
+                self.assertIn('screenr-db.service/memory.stat', errors)
+                self.assertEqual(self.saved(), [])
 
     def test_fails_when_systemd_reports_an_oom_kill(self):
         code, _, errors = self.execute(FakeHost([systemd_oom(NOW - 600, 'screenr-worker.service')]))
