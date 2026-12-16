@@ -58,8 +58,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     return [.banner, .list, .sound, .badge]
   }
 
-  // Tapping a notification, its default action, opens its item. It returns
-  // at once, so the system is not kept waiting on the network.
+  // Tapping a notification, its default action, opens its item once the age
+  // check lets the person in. It returns at once, so the system is not kept
+  // waiting on the check or the network.
   //
   // Accept, Decline, and Reply run in the background, possibly in an app
   // that iOS launched for them. They return only after their requests

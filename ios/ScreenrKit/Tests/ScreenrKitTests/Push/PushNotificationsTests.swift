@@ -21,20 +21,27 @@ struct PushNotificationsTests {
   private let entry = "e22cb5a7-a2dd-4582-8f62-db3e31f2761b"
   // The session the app launched with, unless a test chooses another.
   private let session: SessionStore
+  // The launch's age check, which let the person in unless a test chooses
+  // another.
+  private let ageCheck: AgeCheck
 
-  init() throws {
+  init() async throws {
     session = try SessionStore(keychain: InMemoryKeychain(token: "signed-token"))
+    ageCheck = AgeCheck(api: RecordingAPI(), session: session)
+    await ageCheck.check(using: FakeAgeAssurance(required: .success(false)))
   }
 
   private func push(
     _ system: RecordingPushSystem,
     api: RecordingAPI = RecordingAPI(["push-device": .success(["ok": true])]),
-    session: SessionStore? = nil
+    session: SessionStore? = nil,
+    ageCheck: AgeCheck? = nil
   ) -> (PushNotifications, ShellModel) {
     let shell = ShellModel(api: api, clock: TestClock())
     let push = PushNotifications(
       api: api,
       shell: shell,
+      ageCheck: ageCheck ?? self.ageCheck,
       system: system,
       target: target,
       session: session ?? self.session
@@ -140,6 +147,7 @@ struct PushNotificationsTests {
     let push = PushNotifications(
       api: api,
       shell: shell,
+      ageCheck: ageCheck,
       system: system,
       target: target,
       session: session
@@ -512,6 +520,63 @@ struct PushNotificationsTests {
 
     #expect(shell.router.sheet == .notifications)
     #expect(api.requests.isEmpty)
+  }
+
+  // A tap while the launch's age check runs, such as one that launched the
+  // app, waits for it, as a link waits in the router, and opens its item
+  // once the check lets the person in.
+  @Test func aTapWaitsForTheAgeCheck() async throws {
+    let api = RecordingAPI([
+      "notification": try .fixture("actions/notification/comment"),
+      "read-notification": try .fixture("actions/read-notification/default"),
+    ])
+    let ageCheck = AgeCheck(api: api, session: session)
+    let (push, shell) = push(RecordingPushSystem(.allowed), api: api, ageCheck: ageCheck)
+    // Runs once the tap waits.
+    let checking = Task {
+      let sentWhileChecking = api.requests
+      await ageCheck.check(using: FakeAgeAssurance(answers: [.shared(lowerBound: 18)]))
+      return sentWhileChecking
+    }
+
+    await push.open(PushTap(notificationID: "19"))
+
+    #expect(await checking.value.isEmpty)
+    #expect(ageCheck.phase == .allowed)
+    #expect(api.requests.map(\.action) == ["notification", "read-notification"])
+    #expect(shell.router[stack: .circle] == [.title(id: "tv:201", item: entry, reply: "3")])
+  }
+
+  // A tap the age check refuses opens nothing, not even the bell, so a
+  // refused app neither reads the notification nor marks it read. It sends
+  // only the sign-out of the saved session that refusing a minor or a
+  // decline makes.
+  @Test(arguments: [AgeCheck.Refusal.minor, .declined, .failed])
+  func aTapTheAgeCheckRefusesOpensNothing(_ refusal: AgeCheck.Refusal) async throws {
+    let api = RecordingAPI([
+      "notification": try .fixture("actions/notification/comment"),
+      "read-notification": try .fixture("actions/read-notification/default"),
+      "sign-out": .success(["success": true]),
+    ])
+    let ageCheck = AgeCheck(api: api, session: session)
+    let (push, shell) = push(RecordingPushSystem(.allowed), api: api, ageCheck: ageCheck)
+    let service = FakeAgeAssurance()
+    switch refusal {
+    case .minor: service.answers = [.success(.shared(lowerBound: 16))]
+    case .declined: service.answers = [.success(.declined)]
+    case .failed: service.answers = [.failure(FakeAgeAssurance.Failure())]
+    }
+    // Runs once the tap waits.
+    let checking = Task { await ageCheck.check(using: service) }
+
+    await push.open(PushTap(notificationID: "19"))
+    await checking.value
+    await push.open(PushTap(notificationID: nil))
+
+    #expect(ageCheck.phase == .refused(refusal))
+    #expect(api.requests.map(\.action) == (refusal == .failed ? [] : ["sign-out"]))
+    #expect(shell.router.sheet == nil)
+    #expect(shell.router[stack: .circle].isEmpty)
   }
 
   @Test func aFailedReadStillShowsTheItem() async throws {

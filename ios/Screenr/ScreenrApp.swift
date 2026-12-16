@@ -91,6 +91,7 @@ struct ScreenrApp: App {
     let push = PushNotifications(
       api: services.api,
       shell: shell,
+      ageCheck: services.ageCheck,
       system: pushSystem,
       target: pushTarget,
       session: services.session

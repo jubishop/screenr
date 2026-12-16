@@ -93,6 +93,7 @@ struct SignOutTests {
     let push = PushNotifications(
       api: test.client,
       shell: shell,
+      ageCheck: AgeCheck(api: test.client, session: test.session),
       system: system,
       target: PushTarget(
         environment: .sandbox,
@@ -145,6 +146,7 @@ struct SignOutTests {
     let push = PushNotifications(
       api: test.client,
       shell: shell,
+      ageCheck: AgeCheck(api: test.client, session: test.session),
       system: RecordingPushSystem(.allowed),
       target: PushTarget(
         environment: .sandbox,
