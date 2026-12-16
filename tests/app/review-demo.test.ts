@@ -14,13 +14,13 @@ import {
   person,
 } from "./social-fixture";
 import { hang } from "./process-waits";
+import type { Person } from "../../src/shared";
 const { createAuth } = await import("../../src/server/auth");
 const { demoInvitationStatus, seedDemoCircle } =
   await import("../../src/server/demo-circle");
 const { createInvitation, completeSignup } =
   await import("../../src/server/invitations");
-const { member: memberProfile, profileFor } =
-  await import("../../src/server/profiles");
+const { profileFor } = await import("../../src/server/profiles");
 const { changeRelationship, people } =
   await import("../../src/server/relationships");
 const { loadScreen, screenResponse } = await import("../../src/server/screens");
@@ -596,7 +596,12 @@ test("the screen reader prints the reviewer's screens and changes no member's da
   );
   assert.equal(code, 1);
   assert.deepEqual(await memberData(), before);
-  const user = await memberProfile(id, false);
+  const user = (
+    await db.query<Person>(
+      "SELECT user_id,username,display_name,screenr_photo(user_id) AS photo FROM profile WHERE user_id=$1",
+      [id],
+    )
+  ).rows[0];
   assert.equal(user.username, "demo_reviewer");
   const screen = async (path: string) => ({
     path,
