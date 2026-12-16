@@ -29,6 +29,16 @@ public final class LogFile: LogSink {
     directory.appending(path: "\(name).ndjson")
   }
 
+  // Creates an empty log file at url unless one is there. When it can't, it throws the file
+  // system's reason, such as a missing permission or a full disk.
+  static func createIfMissing(_ url: URL) throws {
+    do {
+      try Data().write(to: url, options: .withoutOverwriting)
+    } catch CocoaError.fileWriteFileExists {
+      // It's already there.
+    }
+  }
+
   public init(
     directory: URL,
     name: String,
@@ -227,11 +237,7 @@ private struct Writer {
   private mutating func openHandle() throws -> FileHandle {
     if let handle { return handle }
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    if !FileManager.default.fileExists(atPath: current.path()) {
-      guard FileManager.default.createFile(atPath: current.path(), contents: nil) else {
-        throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: current.path()])
-      }
-    }
+    try LogFile.createIfMissing(current)
     let handle = try FileHandle(forWritingTo: current)
     size = Int(try handle.seekToEnd())
     self.handle = handle

@@ -175,6 +175,16 @@ struct LogFileTests {
     #expect(records.map { $0["launch"] as? String } == [launch.uuidString, later.uuidString])
   }
 
+  // A file the log can't create, here for want of its folder, fails with the file system's
+  // reason, which goes to the unified log, not with an unknown write error.
+  @Test func namesWhyItCannotCreateTheFile() {
+    let file = LogFile.currentURL("app", in: directory.url)
+
+    let error = #expect(throws: CocoaError.self) { try LogFile.createIfMissing(file) }
+
+    #expect(error?.code == .fileNoSuchFile)
+  }
+
   private static func records(in url: URL) throws -> [[String: Any]] {
     try Data(contentsOf: url).split(separator: 0x0A)
       .map { line in
