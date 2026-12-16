@@ -8,6 +8,7 @@ import {
   confirmProfileAction,
 } from "./journey-helpers";
 import { chooseStatus } from "./watch-status";
+import { sendWrite } from "./busy-writes";
 
 test("invited friends discover, save, and share inline discussions with live access enforcement", async ({
   browser,
@@ -108,9 +109,11 @@ test("invited friends discover, save, and share inline discussions with live acc
   );
   expect(denied.status()).toBe(404);
   const write = (page: Page, body: string, replyTo?: string) =>
-    page.request.post("/api/screenr/comment", {
-      headers: { Origin: browserConfig.baseURL },
-      data: { conversation: id, body, spoiler: false, replyTo },
+    sendWrite(page, "comment", {
+      conversation: id,
+      body,
+      spoiler: false,
+      replyTo,
     });
   expect((await write(outsider, "Unauthorized")).status()).toBe(404);
   await outsider.goto(conversationURL);
@@ -191,13 +194,9 @@ test("invited friends discover, save, and share inline discussions with live acc
   }
   const ownId = await ownComment(ben).getAttribute("data-comment-id");
   for (const page of [cam, outsider]) {
-    const deniedRemoval = await page.request.post(
-      "/api/screenr/remove-comment",
-      {
-        headers: { Origin: browserConfig.baseURL },
-        data: { id: ownId },
-      },
-    );
+    const deniedRemoval = await sendWrite(page, "remove-comment", {
+      id: ownId,
+    });
     expect(deniedRemoval.status()).toBe(404);
   }
   await ben.route(

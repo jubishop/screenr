@@ -14,9 +14,9 @@ today and links the features that are not built yet. Related guides cover
 
 ## Local setup
 
-Use the latest Node.js LTS release, npm, Python 3.9+, ShellCheck, fish, Caddy,
-OpenSSL, and PostgreSQL 18. Caddy and OpenSSL are used by the local proxy test;
-do not start a system Caddy service. fish runs the
+Use the latest Node.js LTS release, npm, Python 3.12 or later, ShellCheck, fish,
+Caddy, OpenSSL, and PostgreSQL 18. Caddy and OpenSSL are used by the local proxy
+test; do not start a system Caddy service. fish runs the
 [Sentry triage commands](development-workflow.md#sentry-triage-commands) and
 their tests. On macOS, install them with
 `brew install caddy fish openssl postgresql@18`.
@@ -33,6 +33,11 @@ The package policy rejects Node versions below 24 before installation or script
 execution. `bin/check --full` also checks Node before running behavior tests.
 Fast and document-only checks do not need Node. See the
 [runtime decision](development-workflow.md#node-runtime) for upgrade policy.
+
+`bin/check --full` stops before any application check under a Python older
+than 3.12, such as macOS's own `/usr/bin/python3`; select the latest Python 3
+release as `python3`, such as Homebrew's `python`. See
+[checks](development-workflow.md#checks).
 
 PostgreSQL runs natively from Homebrew's `postgresql@18` as a login service on
 port 5439, not in Docker; see the
@@ -188,13 +193,16 @@ queued sign-in codes and grouped activity emails through Resend and retries
 failed sends. About once a minute it also deletes expired jobs and
 [sessions](data-and-access.md#native-client-sessions),
 [usage telemetry](usage-telemetry.md#retention-and-tests) older than 12
-months, [read notifications](notifications.md#notification-retention--2026-11-01)
-more than a year old, and
+months, [notifications](notifications.md#notification-retention--2026-11-01)
+more than a year old that are read or hidden from their recipient, and
 [unused catalog data](title-catalog.md#catalog-retention). At most once an
-hour, with `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` set, it also
+hour, it also erases
+[accounts that never finished setup](data-and-access.md#unfinished-signups)
+once they are 30 days old and, with `GOOGLE_CLIENT_ID` and
+`GOOGLE_CLIENT_SECRET` set,
 [checks that Google accepts the web client](deployment.md#google-client-check).
-Each of these cleanup steps runs on its own: one that fails logs
-`worker cleanup failed` and the rest still run
+`src/server/worker-pass.ts` lists these cleanup steps. Each runs on its own:
+one that fails logs `worker cleanup failed` and the rest still run
 ([worker outages](deployment.md#worker-outages)). An exception that nothing
 catches ends the worker after it logs `worker crashed` and sends that line to
 Sentry; systemd restarts it, and the
@@ -620,9 +628,10 @@ Resend allowance, and avoids bounces from addresses that cannot receive mail.
 These requests still count toward the per-address limits.
 
 **Isolation.** Migration `028-demo-circle.sql` marks demo profiles with
-`profile.demo`, and `screenr_blocked` treats a demo profile and a real one as
-blocked in both directions. Neither can open the other's profile or send a
-friend request, and neither appears in the other's friend lists, People you
+`profile.demo`, and `screenr_blocked`, with `screenr_hidden` for feed reads,
+treats a demo profile and a real one as blocked in both directions. Neither
+can open the other's profile or send a friend request, and neither appears in
+the other's friend lists, People you
 may know, feeds, title suggestions, Friends recommend, comments,
 notifications, or photos, even across a friendship. Someone who joins through
 a demo member's invitation joins the demo circle. The

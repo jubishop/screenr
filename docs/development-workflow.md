@@ -225,9 +225,10 @@ The foundation checks in `bin/check` run ShellCheck on `.envrc` and on each
 script in `bin/` and `bin/hooks/` whose shebang names `sh`, `bash`, `dash`,
 or `ksh`.
 `bin/check-application`, which `bin/check --full` runs after the foundation
-checks, verifies the Node runtime and the installed packages, lints the POSIX
-shell scripts in `ops/` and the [Sentry helpers](#sentry-triage)' Bash
-scripts, checks the syntax of each fish script in `bin/`, such as the
+checks, verifies the Python and Node runtimes and the installed packages,
+lints the POSIX shell scripts in `ops/` and the
+[Sentry helpers](#sentry-triage)' Bash scripts, checks the syntax of each fish
+script in `bin/`, such as the
 [Sentry triage commands](#sentry-triage-commands), with
 `fish --no-execute`, runs the Python tests in parallel processes with
 `bin/_python_tests.py`, and then runs formatting, typechecking, application
@@ -242,7 +243,16 @@ the iOS checks. The
 [iPhone app guide](../ios/README.md#checks) describes `bin/check-ios`, and
 `tests/test_check_ios.py` covers it with simulated Xcode tools.
 
-Before any check, and in every CI part, `bin/check-application` compares
+Before anything else, `bin/check-application` stops under a Python older than
+3.12, naming the version found and how to select a newer one
+([#662](https://github.com/jubishop/screenr/issues/662)). The Sentry tooling and
+its tests use `X | None` annotations, which macOS's Python 3.9 can't evaluate,
+and 3.12 is the [host's Python](#host-python). Python parses the whole script
+before running that check, so `tests/test_check_application.py` checks that
+it still parses as Python 3.9, and that the
+[setup guide](running-screenr.md#local-setup) names the same minimum.
+
+Before any other check, and in every CI part, `bin/check-application` compares
 `node_modules/.package-lock.json`, which npm writes after each install, with
 `package-lock.json`. When a package's version or source differs, a locked
 package is not installed, an unlocked one is, or nothing is installed, it
@@ -306,6 +316,31 @@ past the 2-second lock timeout of [`transaction`](../src/server/db.ts). The
 other long journeys, which ran at other moments, took at most 1.5 times their
 idle times. One browser run beside the iOS checks, at 2.3 times, is the only
 count near twice. Measure again this way before raising `SLOTS`.
+
+**Staggered iOS starts — 2026-12-15:** `bin/check-ios` runs don't take turns
+starting their Simulator tests, since one start alone saturates the CPU
+([#843](https://github.com/jubishop/screenr/issues/843)). A new Simulator
+keeps setting itself up for 30 to 40 seconds after `simctl bootstatus`
+reports it booted, its system services and Lock Screen poster and widget
+extensions using 11 to 16 of the Mac's 18 cores, while the tests' cold Debug
+build compiles beside it. Under `~/bin/cpu-load`, with
+`bin/check-ios --workers 1` runs on the user's Mac, each starting from an empty
+`ios/build`, and no browser runs, the CPU stayed at or below 5% idle for these
+stretches as the checks started:
+
+| iOS checks | Saturated stretches | Load average peaks |
+| --- | --- | --- |
+| 1 | 40 s | 111 |
+| 3 at once | 132 s | 986 |
+| 3, one start at a time | 38, 41, and 79 s | 170, 194, and 331 |
+
+The staggered round held a Mac-wide lock from each check's Simulator boot
+until its UI tests started. It cut the load average peaks, but saturated the
+CPU for 158 seconds in all, longest for the last start, beside two
+Simulators running UI tests, and started the last check's UI tests 130
+seconds later than three starts at once.
+[#853](https://github.com/jubishop/screenr/issues/853) evaluates making each
+start cheaper instead.
 
 ### iOS checks before a push
 
@@ -391,15 +426,15 @@ changes, so the push finds that pass. Never bypass the hook with
   signal term." or "signal kill." ended because its test runner got `SIGTERM`
   or `SIGKILL`, which come from outside the test. When every failed test is
   such a test, the check runs them once more, one at a time on its own
-  Simulator, names them, and passes if they pass; a failure in that rerun
-  fails it. On 2026-12-03, two checks failed this way within a second of each
-  other. Quitting Device Hub, Xcode's Simulator app, from the Dock, with its
-  "Stop simulators on quit" setting on, as by default, shut down every booted
-  Simulator, both checks' included, and launchd stopped their processes with
-  `SIGTERM`. xcodebuild noticed about 2.4 minutes later, at a load average
-  near 78, booted each Simulator again, and ran the remaining tests, which
-  passed. Load caused neither failure; shutting down a check's Simulator
-  during a UI test reproduced it
+  Simulator once it finishes booting, names them, and passes if they pass; a
+  failure in that rerun fails it. On 2026-12-03, two checks failed this way
+  within a second of each other. Quitting Device Hub, Xcode's Simulator app,
+  from the Dock, with its "Stop simulators on quit" setting on, as by
+  default, shut down every booted Simulator, both checks' included, and
+  launchd stopped their processes with `SIGTERM`. xcodebuild noticed about
+  2.4 minutes later, at a load average near 78, booted each Simulator again,
+  and ran the remaining tests, which passed. Load caused neither failure;
+  shutting down a check's Simulator during a UI test reproduced it
   ([#714](https://github.com/jubishop/screenr/issues/714)).
 - **Unlaunched test runners:** a test bundle whose failure begins "Failed to
   install or launch the test runner" ran no tests where a Simulator couldn't
@@ -423,6 +458,17 @@ changes, so the push finds that pass. Never bypass the hook with
   itself once it makes the clones. The first commit's Simulator tests
   passed on the next run
   ([#769](https://github.com/jubishop/screenr/issues/769)).
+  A bundle that fails to launch on the rerun too runs a second and last
+  time, the rerun's tests in it, one at a time on the check's own Simulator
+  once `simctl bootstatus` says it has finished booting, as before the test
+  run. xcodebuild takes a clone as booted within a second of starting it and
+  launches its apps seconds later, and the check can't wait for clones that
+  xcodebuild makes. On 2026-12-15 at 16:00 PST, after three other checks had
+  held every slot, a first clone's launches failed 7 and 20 seconds after
+  its boot. The rerun's new clones booted half a minute later, and while its
+  UI tests passed, Screenr Dev failed to launch again 12 seconds after its
+  clone's boot and 3 seconds after its registration, so the check failed
+  after 35 minutes ([#872](https://github.com/jubishop/screenr/issues/872)).
 - **App crashes:** a UI test whose app crashed fails with only "<app>
   crashed", and the crash log XCTest attaches leaves out what the app wrote
   as it crashed, such as a Swift fatal error's message. So a failed test run
@@ -1129,7 +1175,7 @@ together they run everything `bin/check --full` runs on Linux:
 
 | Job | Work |
 | --- | --- |
-| `static` | `bin/check`, with its shell lint for `.envrc`, `bin/`, and `bin/hooks/`, then `bin/check-application --part static`: shell lint for `ops/` and `.agents/scripts/`, fish syntax checks for `bin/`, Python tests in parallel processes, formatting, and typechecking. |
+| `static` | `bin/check`, with its shell lint for `.envrc`, `bin/`, and `bin/hooks/`, then `bin/check-application --part static`: shell lint for `ops/` and `.agents/scripts/`, fish syntax checks for `bin/`, Python tests in parallel processes, formatting, and typechecking. Then the tests of the `ops/` Python scripts again, on the [host's Python](#host-python). |
 | `app (I/N)` | `bin/check-application --part app --shard I/N`: one shard of the application and PostgreSQL test files, with the [pinned Caddy](#ci-caddy) and Playwright's headless Chromium for the browser harness tests. |
 | `browser (I/N)` | `bin/check-application --part browser --shard I/N`: one Playwright shard against a production build. |
 | `release` | Runs [`bin/deployment-decision`](#main-branch-delivery), then builds the release and runs the [packaging check](deployment.md#build-and-activate-a-release) on every run, pull requests included. It uploads the release only when the run deploys. |
@@ -1234,8 +1280,9 @@ jobs finished in 156 check runs, 98 for pull requests and 58 on `main`, and
 took 117 to 214 seconds, at most 45 percent of their timeout
 ([#773](https://github.com/jubishop/screenr/issues/773)).
 One more, `app (1/2)` of a pull request run on 2026-12-13, reached its timeout
-after a normal setup and left no log, while its rerun passed in 128 seconds;
-[#848](https://github.com/jubishop/screenr/issues/848) tracks why.
+after a normal setup and left no log, while its rerun passed in 128 seconds:
+its runner had stopped responding, as
+[reading a job timeout](#reading-a-job-timeout) explains.
 
 In the 60 check runs through 2026-12-10, the `static` job took 262 to 371
 seconds, 55 to 77 percent of its timeout, and it was the longest job in
@@ -1260,6 +1307,42 @@ To bring a run back under budget, find the slowest job with
 `gh run view <run> --json jobs`, then add a shard to its matrix or move work
 off the longest path. Shards cost queue time: GitHub Free runs at most 20
 Linux jobs at once for the account, and each run uses up to 7.
+
+#### Reading a job timeout
+
+How a check job ends at its 8-minute timeout shows whether its runner still
+answered GitHub. In the 776 check runs from the split into parallel jobs on
+2026-10-14 through 2026-12-15, six jobs ended at theirs
+([#848](https://github.com/jubishop/screenr/issues/848)):
+
+- **Within a minute past the timeout, with a log:** the runner cancelled the
+  running step, ran the post steps, `Stop containers` included, and uploaded
+  the log, which shows what was slow. Three app jobs ended 16 to 57 seconds
+  past: one that a slow Ubuntu mirror held
+  ([#320](https://github.com/jubishop/screenr/issues/320)), and on 2026-12-10
+  the one on a runner five times slower than usual and the one that JIT held
+  ([#770](https://github.com/jubishop/screenr/issues/770)).
+- **Exactly 5 minutes past the timeout, with no log:** the runner had stopped
+  responding. A runner that responds kills a cancelled step's process tree
+  within 10 seconds, so a step that merely hangs can't cause this; GitHub's
+  server
+  [forcibly ends](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-cancellation)
+  a job still running 5 minutes after cancelling it. No post step starts, the
+  log reads 404, and the run takes 13 minutes, over the 10-minute budget. Two
+  app jobs ended this way and passed when rerun: on 2026-12-13, run
+  49189586597's `app (1/2)`, which last reported starting its tests 41
+  seconds in, and on 2026-12-03, run 47241022276's `app (2/2)`, whose runner
+  never reported a step, so none of the repository's code ran.
+- **Every step passed, yet the job timed out:** the runner finished and
+  uploaded its log, but GitHub missed the job's end. On 2026-12-03, run
+  47238704624's `browser (3/3)` finished its steps in 2 minutes 37 seconds
+  and was recorded as cancelled 57 seconds past its timeout.
+
+Rerun the failed jobs after the last two, whose causes lie outside the
+repository. The test steps need no timeouts of their own to keep a hung
+step's log, since the job's timeout already ends that step on a runner that
+responds. One on the app step below the job's would also cut into the time a
+[hung test](testing.md#hung-tests-and-open-files) has to fail and name itself.
 
 ### CI dependency sources
 
@@ -1298,6 +1381,9 @@ started.
   records for the asset, and prints the version. Taking the newest release
   on every run follows the
   [toolchain policy](foundation/engineering-policy.md#runtime-and-toolchain-versions).
+- **Host Python:** the `static` job's `actions/setup-python` takes the
+  [host's Python](#host-python) from the runner's tool cache, or downloads
+  its build from the `actions/python-versions` GitHub releases, not from APT.
 - **PostgreSQL client commands:** the backup round trip in
   `tests/app/backup-restore.test.ts` runs `pg_dump`, `pg_restore`, `psql`,
   `createdb`, and `dropdb` from the image's `/usr/lib/postgresql/18/bin`, the
@@ -1338,6 +1424,30 @@ Ubuntu system with Python, GnuPG, and dpkg installed:
 ```sh
 python3 -B tests/test_ci_apt.py -v
 ```
+
+### Host Python
+
+The host runs `ops/receive-release` and the monitoring units on its own
+`/usr/bin/python3`: Python 3.12, on the Ubuntu 24.04 release that
+`ops/provision.sh` requires. The other checks run newer Pythons, on the
+runner image and the Mac, so an API or syntax newer than 3.12 would pass them
+and fail only in production. In the receiver, deployments would stop; in
+`ops/failure-alert.py`, alerts would. So since
+[#601](https://github.com/jubishop/screenr/issues/601), CI also runs the
+tests of the Python scripts in `ops/` on the host's Python, and a test parses
+each of those scripts at that version.
+
+After `bin/check-application --part static`, the `static` job installs that
+Python with `actions/setup-python`, leaving the runner's own for the other
+checks, and runs the ops tests it names on that Python with
+`bin/_python_tests.py`. `tests/test_host_python.py` parses every script with
+`feature_version` set to the host's version, which covers lines the tests
+don't reach too. It also checks that the job installs the `python3` of the
+Ubuntu release that `ops/provision.sh` requires, and names a test of each
+script. When the host moves to another release, add its `python3` to that
+test's `UBUNTU_PYTHON` and to the job. On 2026-12-15 those tests took 4 to 6
+seconds, both on the Mac's Python 3.12 and in an Ubuntu 24.04 container on
+its own Python 3.12.3.
 
 ### CI Caddy
 

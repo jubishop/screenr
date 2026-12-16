@@ -107,6 +107,59 @@ test("API route rejects missing, malformed, and non-object JSON bodies", async (
     });
 });
 
+// PostgreSQL text can't hold U+0000, so requests that carry it are refused
+// where they enter instead of failing a query with a logged 500.
+test("API requests and member pages refuse U+0000 in bodies, query values, and path segments", async () => {
+  const alice = await person("alice");
+  const cookie = await cookieFor(alice);
+  const invalid = { status: 400, message: "Invalid request." };
+  for (const [action, body] of [
+    ["discussion-post", { body: "Hi\u0000there", spoiler: false }],
+    ["title-comment", { title: "movie:1\u0000", body: "Hi", spoiler: false }],
+    ["relationship", { target: "al\u0000ice", action: "request" }],
+  ] as const)
+    await assertRouteError(
+      await send(action, cookie, JSON.stringify(body)),
+      invalid,
+    );
+  for (const [action, query] of [
+    ["mention-suggestions", "?q=a%00"],
+    ["title-mention-suggestions", "?q=a%00"],
+    ["seasons", "?title=tv%3A1%00"],
+    ["screen", "?path=%2Fpeople%2Fal%00ice"],
+  ])
+    await assertRouteError(await get(action, cookie, query), invalid);
+  // A member path whose segment or query value decodes to U+0000 names no
+  // page.
+  for (const path of [
+    "/people/al%00ice",
+    "/titles/movie/1%00",
+    "/watch-together?with=al%00ice",
+  ]) {
+    await assertRouteError(
+      await get("screen", cookie, `?path=${encodeURIComponent(path)}`),
+      { status: 404, message: "Page not found." },
+    );
+    assert.deepEqual(await initialScreen(alice, path), {
+      data: null,
+      error: "Page not found.",
+      status: 404,
+    });
+  }
+  const response = await photoRoute(
+    new Request(`${origin}/api/photos/al%00ice/0123456789abcdef`, {
+      headers: { Cookie: cookie },
+    }),
+    {
+      params: Promise.resolve({
+        user: "al\u0000ice",
+        version: "0123456789abcdef",
+      }),
+    },
+  );
+  assert.equal(response.status, 404);
+});
+
 test("API route accepts 16,000-byte bodies and rejects larger ones with 413", async () => {
   const alice = await person("alice");
   const cookie = await cookieFor(alice);
@@ -379,6 +432,35 @@ test("only a sign-in without an Origin returns its session token in set-auth-tok
   assert.ok(web.headers.getSetCookie().length > 0);
   const native = await signIn(alice, {});
   assert.match(native.headers.get("set-auth-token") ?? "", /^[\w-]+\./);
+});
+
+// A browser sends no Origin with a same-origin GET, so a page script's
+// session read, which extends a session more than a day old and sets its
+// cookie again, gets no token: it sends the cookie, and Fetch Metadata such
+// as Sec-Fetch-Site with every request. The app sends neither.
+test("a browser request that refreshes the session gets no session token", async () => {
+  const alice = await person("alice");
+  const cookie = await cookieFor(alice);
+  const bearer = { Authorization: `Bearer ${await bearerFor(alice)}` };
+  for (const [headers, returned] of [
+    [{ Cookie: cookie }, false],
+    [{ ...bearer, "Sec-Fetch-Site": "same-origin" }, false],
+    [bearer, true],
+  ] as const) {
+    await db.query(
+      `UPDATE session SET "expiresAt"=now()+interval '28 days' WHERE "userId"=$1`,
+      [alice],
+    );
+    const response = await auth().handler(
+      new Request(`${origin}/api/auth/get-session`, {
+        headers: { ...headers, ...clientAddress },
+      }),
+    );
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).user.id, alice);
+    assert.ok(response.headers.getSetCookie().length > 0, "refreshed");
+    assert.equal(Boolean(response.headers.get("set-auth-token")), returned);
+  }
 });
 
 test("bearer sessions are the web's session rows, with the same 30-day lifetime", async () => {

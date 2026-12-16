@@ -2,6 +2,7 @@ import { expect } from "@playwright/test";
 import { test } from "./monitored-test";
 import { prepareFriendship } from "./member-fixture";
 import { browserConfig } from "../../scripts/browser-config";
+import { apiWrite } from "./busy-writes";
 
 test("prepared member sessions keep concurrent setup, access, and sign-out independent", async ({
   member,
@@ -25,12 +26,11 @@ test("prepared member sessions keep concurrent setup, access, and sign-out indep
   expect(viewerUser.username).toBe("fixturereader");
   expect(ownerUser.user_id).not.toBe(viewerUser.user_id);
   expect((await screen(pending)).status()).toBe(403);
-  const activity = await owner.request.post("/api/screenr/activity", {
-    headers: { Origin: browserConfig.baseURL },
-    data: { title: "movie:987654", field: "recommended", value: true },
+  const { id } = await apiWrite(owner, "activity", {
+    title: "movie:987654",
+    field: "recommended",
+    value: true,
   });
-  expect(activity.status()).toBe(200);
-  const { id } = await activity.json();
   const read = () =>
     viewer.request.get(`/api/screenr/screen?path=/conversations/${id}`);
   expect((await read()).status()).toBe(404);

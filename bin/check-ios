@@ -29,6 +29,12 @@ directory, so checks in other worktrees don't wait for it. With --reuse, a
 check that waited looks again for a recorded pass, which the check it waited
 for may have made.
 
+Once it holds its checkout, and before it takes a slot or the second Mac's
+lane, a check fails at once while Xcode's first-launch install is pending, as
+xcodebuild -checkFirstLaunchStatus reports, saying to run
+sudo xcodebuild -runFirstLaunch: Simulator tools would otherwise wait for an
+administrator's password to run it.
+
 At most SLOTS Simulators run a check's tests at once on the Mac, one for each
 check slot. Once it holds its checkout, a check waits for a free slot, saying
 so, and holds it until it exits. Just before its Simulator tests, it takes the
@@ -67,16 +73,20 @@ tests, the check runs the affected tests once more, and its pass then says
 so: each test whose runner ended from SIGTERM or SIGKILL, as when its
 Simulator shuts down, and each whole test bundle whose test host app or UI
 test runner a Simulator didn't install or launch. Stopped tests alone run one
-at a time on the same Simulator; with whole bundles, they run on as many
-clones as before.
+at a time on the same Simulator, once it finishes booting; with whole
+bundles, they run on as many clones as before. A bundle that fails to launch
+on that rerun too runs a second and last time, one at a time on the check's
+Simulator once it finishes booting, since xcodebuild launches apps on each
+clone before the clone finishes booting.
 Each step runs in its own process group under a supervisor (bin/_ios_step.py),
 which stops that group and every other process the step started, even one in a
 group of its own, when the step outlasts its time limit, such as --test-timeout
 for the Simulator tests, when Simulator tests print nothing for QUIET_MINUTES,
 when the check is interrupted, and once the check ends, however it ends, even
 by SIGKILL. A passing check says how near its Simulator tests came to both
-limits. A tool call, such as xcrun simctl create, that has not finished within
-TOOL_TIMEOUT_SECONDS is stopped, and the check fails with its command.
+limits. A tool call, such as xcrun simctl create, runs under a supervisor too,
+and one that has not finished within TOOL_TIMEOUT_SECONDS is stopped with every
+process it started, and the check fails with its command.
 Shutting down and deleting the check's Simulator have the same limit but never
 change the check's result: a Simulator it could not delete is reported with
 its UDID. Before it creates its Simulator, a check deletes, the same way, those
@@ -162,7 +172,11 @@ STOPPED_RUNNER = re.compile(r"Test crashed with signal (term|kill)\.")
 # which the failure quotes. Twice on 2026-12-10, a check's first clone failed
 # to launch both apps seconds after it booted, though its install log shows
 # each installed and registered first, while the tests that need no app passed
-# on it (#769). So such bundles run once more too.
+# on it (#769). So such bundles run once more too. xcodebuild takes a clone as
+# booted within a second of starting it, and on 2026-12-15, a rerun's new clone
+# failed to launch Screenr Dev again 12 seconds later, so a bundle that fails
+# that way twice runs a last time on the check's own Simulator once it finishes
+# booting (#872).
 UNLAUNCHED_RUNNER = re.compile(r"Failed to install or launch the test runner\b")
 # XCTest attaches the crash log of an app that crashed during a test to that test, but the log leaves out what the
 # app wrote as it crashed, such as a Swift fatal error's message (#800). The result bundle's diagnostics keep each
@@ -296,14 +310,41 @@ class StepFailed(CheckFailure):
         self.minutes, self.quiet, self.warnings = minutes, quiet, warnings
 
 
-def call(command):
-    """Run a tool with its output captured, and stop it if it outlasts TOOL_TIMEOUT_SECONDS.
+def call(command, timeout=None):
+    """Run a tool with its output captured, and stop it with every process it started if it outlasts timeout
+    seconds, or TOOL_TIMEOUT_SECONDS.
 
-    xcrun replaces itself with the tool it runs, so the timeout's SIGKILL
-    stops the tool itself.
+    The tool runs as a step does, under a supervisor (bin/_ios_step.py), which also stops it however the check ends.
+    A tool can start others: Xcode 27.3's simctl is a Bash script that can run xcodebuild -runFirstLaunch, which
+    kept waiting for an administrator's password once the check had stopped simctl itself (#847).
     """
-    return subprocess.run(command, cwd=ROOT, env=ENVIRONMENT, capture_output=True, text=True,
-                          timeout=TOOL_TIMEOUT_SECONDS)
+    step = steps.Step(command, cwd=ROOT, env=ENVIRONMENT, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    with step.process as process:
+        try:
+            stdout, stderr = process.communicate(timeout=TOOL_TIMEOUT_SECONDS if timeout is None else timeout)
+        except BaseException:
+            step.stop()
+            raise
+        finally:
+            step.close()
+    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+
+
+def require_first_launch():
+    """Fail unless Xcode's first-launch install is done.
+
+    Otherwise Xcode 27.3's simctl, a Bash script, runs xcodebuild -runFirstLaunch itself, which waits for an
+    administrator's password, and the check's first Simulator tool call never finished (#847).
+    """
+    command = ["xcodebuild", "-checkFirstLaunchStatus"]
+    try:
+        status = call(command).returncode
+    except subprocess.TimeoutExpired:
+        raise CheckFailure(stopped(command)) from None
+    if status:
+        raise CheckFailure(f"Xcode's first-launch install is pending ({shlex.join(command)} exited with status "
+                           f"{status}), and Simulator tools would wait for an administrator's password to run it. "
+                           "Run: sudo xcodebuild -runFirstLaunch")
 
 
 def stopped(command):
@@ -424,11 +465,12 @@ def test_summary(bundle):
     return json.loads(capture("xcrun", "xcresulttool", "get", "test-results", "summary", "--path", str(bundle)))
 
 
-def check_results(label, bundle, tests, rerun=NO_RERUN):
+def check_results(label, bundle, tests, rerun=NO_RERUN, ran=()):
     """Require a clean build, and for test runs, at least one test with none failed or skipped.
 
     The failures that rerun covers, which outside_failures() found in this bundle and the check runs again, don't
     count, nor do the build errors of its unlaunched bundles: each one's failure, and any error its failure quotes.
+    A run limited to the -only-testing names in ran, every one of them in a bundle that runs again, may pass none.
     """
     build = json.loads(capture("xcrun", "xcresulttool", "get", "build-results", "--path", str(bundle)))
     counts = {key: build.get(key) for key in ("errorCount", "warningCount", "analyzerWarningCount")}
@@ -447,7 +489,8 @@ def check_results(label, bundle, tests, rerun=NO_RERUN):
                             f"{summary.get('failedTests')} failed test(s)")
         if summary.get("skippedTests") != 0:
             problems.append(f"{summary.get('skippedTests')} test(s) were skipped")
-        if not summary.get("passedTests"):
+        if not summary.get("passedTests") and not (
+                ran and all(name.split("/")[0] in rerun.bundles for name in ran)):
             problems.append("no tests passed")
     if problems:
         raise CheckFailure(f"{label}: " + "; ".join(problems) + f"; see {bundle}")
@@ -559,8 +602,9 @@ class PushRelay:
 
     def __exit__(self, *exception):
         self.stopped.set()
-        # A push in flight ends within its timeout; the grace covers stopping it and saying why.
-        self.thread.join(PUSH_TIMEOUT_SECONDS + steps.STOP_GRACE_SECONDS)
+        # A push in flight ends within its timeout; the grace covers stopping it, SIGTERM and then SIGKILL, and
+        # saying why.
+        self.thread.join(PUSH_TIMEOUT_SECONDS + 2 * steps.STOP_GRACE_SECONDS)
 
     def relay(self):
         while not self.stopped.wait(PUSH_POLL_SECONDS):
@@ -572,10 +616,8 @@ class PushRelay:
         device = request.parent.name
         device_set = () if device == self.udid else TESTING
         try:
-            # xcrun replaces itself with simctl, so the timeout's SIGKILL stops simctl itself.
-            result = subprocess.run(["xcrun", "simctl", *device_set, "push", device, PUSH_TOPIC, str(request)],
-                                    cwd=ROOT, env=ENVIRONMENT, capture_output=True, text=True,
-                                    timeout=PUSH_TIMEOUT_SECONDS)
+            result = call(["xcrun", "simctl", *device_set, "push", device, PUSH_TOPIC, str(request)],
+                          PUSH_TIMEOUT_SECONDS)
             outcome = ".sent" if result.returncode == 0 else ".failed"
             output = result.stdout + result.stderr
         except subprocess.TimeoutExpired:
@@ -1018,6 +1060,7 @@ def main():
               f"in {found.get('checkout')}; skipping. Run bin/check-ios without --reuse to check again.",
               flush=True)
         return
+    require_first_launch()
     host = take_lane(args, key, xcode)
     if not host:
         check_here(args)
@@ -1082,7 +1125,33 @@ def check_here(args):
         if not args.ipad:
             environment["TEST_RUNNER_SCREENR_SCREENSHOTS"] = str(SCREENSHOTS)
         only_ui = ("-only-testing:ScreenrUITests",) if args.ipad else ()
-        rerun = NO_RERUN
+
+        def rerun_tests(which, result, names, workers_option, last=False):
+            """Run the tests these -only-testing names select once more, and fail unless they pass or, unless last,
+            every failure is a test bundle that failed to launch, whose Rerun it then returns.
+
+            One at a time, the tests first wait for the check's Simulator to finish booting, as the test run did:
+            xcodebuild shuts it down to clone it, and boots it again, as it boots each clone, without waiting for the
+            boot to finish (#872).
+            """
+            label, bundle = f"Simulator test {which}", OUTPUT / result
+            if workers_option is serial:
+                run(f"Simulator boot before the {which}", ["xcrun", "simctl", "bootstatus", udid, "-b"],
+                    BOOT_TIMEOUT_MINUTES)
+            further = NO_RERUN
+            try:
+                run(label, test_run(workers_option, "-resultBundlePath", str(bundle),
+                                    *(f"-only-testing:{name}" for name in names), "test-without-building"),
+                    args.test_timeout, environment, QUIET_MINUTES)
+            except StepFailed as failure:
+                if (last or failure.warnings or not (further := outside_failures(bundle)).bundles
+                        or further.tests):
+                    report_crashes(label, bundle)
+                    raise
+            check_results(label, bundle, tests=True, rerun=further, ran=names)
+            return further
+
+        rerun = again = NO_RERUN
         with PushRelay(udid):
             try:
                 minutes, quiet = run("Simulator tests",
@@ -1098,32 +1167,34 @@ def check_here(args):
                 names = (*rerun.bundles, *rerun.tests)
                 print("Simulator tests: " + ", and ".join(reason for reason, _ in rerun_reasons(rerun))
                       + ". Running them once more:\n  " + "\n  ".join(names), flush=True)
-                # Once only. Stopped tests alone run one at a time on the check's Simulator, which xcodebuild
-                # boots again if it was shut down, as for clones. With whole bundles, the UI tests' about 50 minutes
-                # one at a time, they run on as many clones as before, which xcodebuild makes anew.
-                again = OUTPUT / "Rerun.xcresult"
-                try:
-                    run("Simulator test rerun",
-                        test_run(parallel if rerun.bundles else serial, "-resultBundlePath", str(again),
-                                 *(f"-only-testing:{name}" for name in names), "test-without-building"),
-                        args.test_timeout, environment, QUIET_MINUTES)
-                except StepFailed:
-                    report_crashes("Simulator test rerun", again)
-                    raise
-                check_results("Simulator test rerun", again, tests=True)
+                # Stopped tests alone run one at a time on the check's Simulator. With whole bundles, the UI tests'
+                # about 50 minutes one at a time, they run on as many clones as before, which xcodebuild makes anew.
+                again = rerun_tests("rerun", "Rerun.xcresult", names, parallel if rerun.bundles else serial)
+                if again.bundles:
+                    # xcodebuild launches the apps on each new clone within seconds of its boot, before the clone
+                    # finishes booting, and on 2026-12-15, with the Mac still busy, Screenr Dev failed to launch
+                    # that way on the rerun too (#872). So the rerun's tests in each bundle that failed to launch
+                    # again run once more, the last time, one at a time on the check's Simulator once it finishes
+                    # booting.
+                    names = tuple(name for name in names if name.split("/")[0] in again.bundles)
+                    print("Simulator test rerun: " + rerun_reasons(NO_RERUN, again)[0][0] + ". Running them once "
+                          "more, one at a time on its Simulator once it finishes booting:\n  " + "\n  ".join(names),
+                          flush=True)
+                    rerun_tests("second rerun", "SecondRerun.xcresult", names, serial, last=True)
         report_test_time(minutes, quiet, args.test_timeout)
     finally:
         if not args.simulator:
             delete_clones()
             delete_simulator(udid)
-    passed = [passing for _, passing in rerun_reasons(rerun)]
+    passed = [passing for _, passing in rerun_reasons(rerun, again)]
     reran = f", with {', and '.join(passed)}" if passed else ""
     subject = "iPad UI tests" if args.ipad else "iOS checks"
     print(f"{subject} passed with no warnings{reran}. Logs and result bundles are in {OUTPUT}.", flush=True)
 
 
-def rerun_reasons(rerun):
-    """Say, for each kind of failure from outside the tests that rerun covers, why it runs again and what passed."""
+def rerun_reasons(rerun, again=NO_RERUN):
+    """Say, for each kind of failure from outside the tests that rerun covers, why it runs again and what passed, and
+    then for the test bundles that failed to launch on that rerun too, which again covers."""
     reasons = []
     if rerun.bundles:
         reasons.append((f"the Simulator failed to install or launch the test runner of {len(rerun.bundles)} test "
@@ -1136,6 +1207,11 @@ def rerun_reasons(rerun):
                         "shutting down every booted Simulator",
                         f"{len(rerun.tests)} test(s) passing on a rerun after something outside them stopped their "
                         "test runner"))
+    if again.bundles:
+        reasons.append((f"the Simulator failed to install or launch the test runner of {len(again.bundles)} test "
+                        "bundle(s) again",
+                        f"{len(again.bundles)} test bundle(s) passing only on a second rerun, one at a time on its "
+                        "Simulator, after the Simulator failed to install or launch their test runner again"))
     return reasons
 
 

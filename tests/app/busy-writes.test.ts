@@ -1,7 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import type { Page } from "@playwright/test";
 import { useDatabase, db, person, cookieFor } from "./social-fixture";
-import { retryBusyRequest, retryBusyWrites } from "../browser/busy-writes";
+import {
+  apiWrite,
+  retryBusyRequest,
+  retryBusyWrites,
+  sendWrite,
+} from "../browser/busy-writes";
+import { browserConfig } from "../../scripts/browser-config";
 const invitations = await import("../../src/server/invitations");
 const { people } = await import("../../src/server/relationships");
 const { AppError, domainLock } = await import("../../src/server/db");
@@ -50,29 +58,51 @@ test("browser setup tries a server write again once the shared write lock frees"
   );
 });
 
-test("browser setup sends an API write again once the shared write lock frees", async () => {
+// A member's page as sendWrite uses it: its request context posts to the
+// real API route with the member's session, calling `tried` before each send.
+// The browser application answers at browserConfig.baseURL, which sendWrite
+// names as the Origin, and this suite's route at http://localhost:3000.
+function memberPage(cookie: string, tried: () => Promise<void>) {
+  const post = async (
+    path: string,
+    { headers, data }: { headers: Record<string, string>; data: unknown },
+  ) => {
+    assert.deepEqual(headers, { Origin: browserConfig.baseURL });
+    await tried();
+    const response = await POST(
+      new Request(`http://localhost:3000${path}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "http://localhost:3000",
+          Cookie: cookie,
+        },
+        body: JSON.stringify(data),
+      }),
+      { params: Promise.resolve({ action: path.split("/").at(-1)! }) },
+    );
+    // A Playwright response reads its body as often as asked.
+    const body = await response.text();
+    return {
+      status: () => response.status,
+      text: async () => body,
+      json: async () => JSON.parse(body),
+    };
+  };
+  return { request: { post } } as unknown as Page;
+}
+
+test("browser tests send an API write again once the shared write lock frees", async () => {
   const [member, other] = await Promise.all([person("asker"), person("other")]);
   const cookie = await cookieFor(member);
-  const { value: response, tries } = await busyOnce((tried) =>
-    retryBusyRequest(async () => {
-      await tried();
-      const response = await POST(
-        new Request("http://localhost:3000/api/screenr/relationship", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Origin: "http://localhost:3000",
-            Cookie: cookie,
-          },
-          body: JSON.stringify({ target: other, action: "request" }),
-        }),
-        { params: Promise.resolve({ action: "relationship" }) },
-      );
-      return { status: () => response.status, json: () => response.json() };
+  const { value: body, tries } = await busyOnce((tried) =>
+    apiWrite(memberPage(cookie, tried), "relationship", {
+      target: other,
+      action: "request",
     }),
   );
   assert.equal(tries, 2);
-  assert.equal(response.status(), 200);
+  assert.deepEqual(body, { ok: true });
   assert.deepEqual(
     (await people(member)).connections.map((row) => [
       row.user_id,
@@ -110,4 +140,18 @@ test("browser setup stops at once on any other failure and leaves other exports 
   });
   assert.equal(response.status(), 503);
   assert.equal(sends, 1);
+});
+
+test("browser tests return an API write's refusal at once", async () => {
+  const cookie = await cookieFor(await person("refused"));
+  let sends = 0;
+  const page = memberPage(cookie, async () => {
+    sends += 1;
+  });
+  const refused = { conversation: randomUUID(), body: "No", spoiler: false };
+  const response = await sendWrite(page, "comment", refused);
+  assert.equal(response.status(), 404);
+  assert.equal(sends, 1);
+  await assert.rejects(apiWrite(page, "comment", refused), /Received: 404/);
+  assert.equal(sends, 2);
 });

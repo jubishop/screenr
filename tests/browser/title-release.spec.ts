@@ -5,8 +5,7 @@ import { test } from "./monitored-test";
 import { friend, person } from "./member-fixture";
 import { fromToday } from "./release-titles";
 import { storeTitle } from "./stored-titles";
-import { retryBusyWrites } from "./busy-writes";
-import { browserConfig } from "../../scripts/browser-config";
+import { apiWrite, retryBusyWrites } from "./busy-writes";
 
 const { updateTitleActivity } = retryBusyWrites(
   await import("../../src/server/title-actions"),
@@ -202,14 +201,9 @@ test("an upcoming show's card names the service its network belongs to, marked o
   );
 
   // Saves HBO Max as the signed-in viewer's only service.
-  expect(
-    (
-      await page.request.post("/api/screenr/streaming-services", {
-        headers: { Origin: browserConfig.baseURL },
-        data: { serviceIds: ["service:hbo-max"] },
-      })
-    ).status(),
-  ).toBe(200);
+  await apiWrite(page, "streaming-services", {
+    serviceIds: ["service:hbo-max"],
+  });
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/people/comingcards/want-to-watch");

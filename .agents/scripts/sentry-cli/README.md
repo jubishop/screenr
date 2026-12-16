@@ -14,7 +14,7 @@ verified with version 0.45.0, and accept only Screenr's projects,
 | `search_related_errors.sh` | Error events in both projects that match a query in a time window, or a feedback bundle's member and its log tails' failed calls near the submission |
 | `fetch_server_journal.py` | The `screenr-web` and `screenr-worker` journal for a time window, over SSH |
 | `summarize_log_tails.py` | The log tails that feedback attaches, around the time it was sent |
-| `summarize_metrickit_diagnostic.py` | The raw MetricKit diagnostic that a MetricKit event attaches, and Screenr's dSYM for it, which `bin/upload-ios-symbols` uploads ([symbols](../../../ios/README.md#symbols)) |
+| `summarize_metrickit_diagnostic.py` | The raw MetricKit diagnostic that a MetricKit event attaches; Screenr's dSYM for it, which `bin/upload-ios-symbols` uploads ([symbols](../../../ios/README.md#symbols)); and, for frames that MetricKit gives only by binary UUID, whether Sentry's debug files name that binary Screenr |
 | `find_tracking_issues.py` | The GitHub issues that track one Sentry issue or feedback item |
 
 Each helper's `--help` gives its usage, and each Python helper's gives its

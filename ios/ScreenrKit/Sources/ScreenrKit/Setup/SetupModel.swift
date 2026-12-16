@@ -3,8 +3,9 @@ import Observation
 
 // First-time setup, as on the web: a display name and a username, which every
 // member needs, and an optional photo. Joining sends the pending invitation,
-// which the server uses up as it makes the new member its creator's friend.
-// The server words every problem with the name, username, or invitation.
+// which the server uses up as it makes the new member its creator's friend,
+// whom setup names. The server words every problem with the name, username,
+// or invitation.
 @MainActor
 @Observable
 public final class SetupModel {
@@ -20,6 +21,9 @@ public final class SetupModel {
   public private(set) var failure: String?
   // The optional photo, which saves as soon as the member chooses it.
   public let photo: ProfilePhotoModel
+  // The member whose invitation setup would use, or nil when the server
+  // names no one.
+  public private(set) var inviter: PersonName?
 
   @ObservationIgnored private let api: any ScreenrAPI
   @ObservationIgnored private let invitation: PendingInvitation
@@ -44,13 +48,20 @@ public final class SetupModel {
   // Starts from the name the sign-in gave the account, unless the member has
   // typed one, and from the account's photo, such as a Google signup's copy.
   // Setup works without them, so a failed read leaves the fields as they are.
+  // It also names the inviter of the pending invitation; read again once
+  // another link replaces it. A failed read names no one rather than an
+  // inviter setup may no longer use.
   public func load() async {
+    let token = invitation.token
     do throws(APIError) {
-      let details = try await api.send(.setupDetails)
+      let details = try await api.send(.setupDetails(invitation: token))
+      // Another link replaced the invitation while the server answered.
+      guard invitation.token == token else { return }
       if name.isEmpty { name = details.name }
       photo.show(userId: details.userId, version: details.photo, google: details.google)
+      inviter = details.inviter
     } catch {
-      return
+      if error.kind != .cancelled, invitation.token == token { inviter = nil }
     }
   }
 

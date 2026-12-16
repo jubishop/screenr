@@ -1,7 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { AppError, isBigintId, isUuid, text, transaction } from "./db";
-import { belongsTo, entryColumn, feedEntries, itemQuery } from "./feed";
+import {
+  belongsTo,
+  entryColumn,
+  entryKinds,
+  feedEntries,
+  itemQuery,
+} from "./feed";
 import { notifyFriendActivity } from "./friend-activity";
 import {
   mentionedText,
@@ -9,7 +15,7 @@ import {
   saveMentions,
   trackMentionBadges,
 } from "./mentions";
-import { queueBadgePush } from "./push";
+import { trackBadges } from "./push";
 
 // A reply to the entry `conversationId`. `mentions` places the friends it
 // mentions in `body` (docs/title-feed.md#mentions).
@@ -88,11 +94,11 @@ export async function removeComment(viewer: string, id: string) {
   const reply = isBigintId(id);
   if (!reply && !isUuid(id)) throw new AppError("Comment not found.", 404);
   await transaction(async (client) => {
-    // A removed entry keeps its replies and their notifications.
-    const unread = reply ? await unreadRecipients(client, id) : [];
-    // A removed entry's mention notifications leave their badges.
+    // A removed reply's notifications leave their badges. A removed entry
+    // keeps its replies and their notifications, and only its mention
+    // notifications leave.
     const queueBadges = reply
-      ? async () => {}
+      ? await trackReplyBadges(client, id)
       : await trackMentionBadges(client, id);
     const result = reply
       ? await client.query(
@@ -102,50 +108,58 @@ export async function removeComment(viewer: string, id: string) {
       AND screenr_can_read(cm.author_id,c.owner_id) AND NOT screenr_blocked($2,cm.author_id)`,
           [id, viewer],
         )
-      : // Authors delete their own comments and posts, keeping the replies.
-        await client.query(
-          `WITH removed AS (
-            UPDATE title_comment SET removed_at=coalesce(removed_at,now()),body='[removed]'
-            WHERE id=$1::uuid AND owner_id=$2 RETURNING id
-          ), post AS (
-            UPDATE discussion_post SET removed_at=coalesce(removed_at,now()),body='[removed]'
-            WHERE id=$1::uuid AND owner_id=$2 RETURNING id
-          ) SELECT id FROM removed UNION ALL SELECT id FROM post`,
-          [id, viewer],
-        );
+      : // Authors delete their own entries with text, such as title comments
+        // and posts, keeping the replies.
+        await eraseEntry(client, id, viewer);
     if (!result.rowCount) throw new AppError("Comment not found.", 404);
-    for (const { recipient_id } of unread)
-      await queueBadgePush(recipient_id, client);
     await queueBadges();
   });
+}
+
+// Erases entry `id`, whose text its author wrote, as its removal does,
+// keeping its replies (docs/data-and-access.md#comment-removal), or only if
+// `owner` wrote it. Its row count says whether it erased one.
+export async function eraseEntry(
+  client: Pick<PoolClient, "query">,
+  id: string,
+  owner: string | null = null,
+) {
+  const updates = entryKinds
+    .filter((kind) => kind.erase)
+    .map(
+      ({ table, erase }) => `UPDATE ${table} SET ${erase}
+      WHERE id=$1::uuid AND ($2::text IS NULL OR owner_id=$2) RETURNING id`,
+    );
+  return client.query(
+    `WITH ${updates.map((update, index) => `erased${index} AS (${update})`).join(",")}
+    ${updates.map((_, index) => `SELECT id FROM erased${index}`).join(" UNION ALL ")}`,
+    [id, owner],
+  );
 }
 
 // Erases reply `id` as the owner's removal of a reported reply does
 // (docs/data-and-access.md#content-reports), keeping a "Comment removed"
 // placeholder for any replies beneath it.
 export async function eraseReply(client: PoolClient, id: string) {
-  const unread = await unreadRecipients(client, id);
+  const queueBadges = await trackReplyBadges(client, id);
   await client.query(
     "UPDATE comment SET removed_at=coalesce(removed_at,now()),body='[removed]' WHERE id=$1::bigint",
     [id],
   );
-  for (const { recipient_id } of unread)
-    await queueBadgePush(recipient_id, client);
+  await queueBadges();
 }
 
-// Removing a reply hides its notifications, its comment, reply, and mention
-// ones, lowering the count of each member who has one unread. One already hidden by a block or lost access sends an
-// update with the same count: telling it apart takes the visibility view,
-// whose joins PostgreSQL can plan as whole-table reads here
-// (tests/app/id-lookups.test.ts).
-async function unreadRecipients(client: PoolClient, id: string) {
-  return (
-    await client.query<{ recipient_id: string }>(
-      `SELECT n.recipient_id FROM notification n JOIN comment cm ON cm.id=n.comment_id
-      WHERE n.comment_id=$1::bigint AND n.read_at IS NULL AND cm.removed_at IS NULL`,
-      [id],
-    )
-  ).rows;
+// `trackBadges` for removing reply `id`, which hides its comment, reply, and
+// mention notifications (docs/notifications.md#badge-only-updates).
+async function trackReplyBadges(client: PoolClient, id: string) {
+  const { rows } = await client.query<{ recipient_id: string }>(
+    "SELECT recipient_id FROM notification WHERE comment_id=$1::bigint AND read_at IS NULL",
+    [id],
+  );
+  return trackBadges(
+    client,
+    rows.map((row) => row.recipient_id),
+  );
 }
 
 // A discussion post without a title, for the author and their friends.

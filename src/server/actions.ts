@@ -312,18 +312,22 @@ const actions = {
     input: () => undefined,
     run: (_, { userId }) => agreeToTerms(userId),
   }),
+  // `inviter` is the username of the inviter the setup screen named, or null
+  // for none; setup refuses an invitation from anyone else.
   setup: signup({
-    fields: ["name", "username"],
-    input: ({ name, username }) => ({ name, username }),
-    run: ({ name, username }, { userId, headers }) =>
-      completeSignup(userId, name, username, invitationToken(headers)),
+    fields: ["name", "username", "inviter?"],
+    input: ({ name, username, inviter }) => ({ name, username, inviter }),
+    run: ({ name, username, inviter }, { userId, headers }) =>
+      completeSignup(userId, name, username, invitationToken(headers), inviter),
   }),
   // What the iPhone app's setup starts from, as the web's setup page reads
-  // it: the account's name, its photo, and whether Google can supply one.
+  // it: the account's name, its photo, whether Google can supply one, and
+  // the member whose invitation setup would use.
   "setup-details": signupRead({
     fields: [],
     input: () => undefined,
-    run: (_, { userId }) => setupDetails(userId),
+    run: (_, { userId, headers }) =>
+      setupDetails(userId, invitationToken(headers)),
   }),
   // Deletes the signed-in person's account. The session must come from a
   // sign-in in the last ten minutes.
@@ -514,6 +518,9 @@ const actions = {
     run: ({ target, action }, { userId }) =>
       changeRelationship(userId, target, action),
   }),
+  // The Recommend or Want to watch entry, or a null `id` after withdrawing an
+  // action never set. Released iPhone builds, which read the `id` as never
+  // null, withdraw only an action their screen showed set, whose entry stays.
   activity: write({
     fields: ["title", "field", "value", "surface?"],
     input: ({ title, field, value, surface }) => ({

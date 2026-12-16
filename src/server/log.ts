@@ -31,6 +31,19 @@ export function logFailureOnce(...failure: Parameters<typeof logFailure>) {
   logFailure(...failure);
 }
 
+// Whether a request failed because its client closed the connection before
+// the server read the whole body, as when a member closes a page during a
+// write: Node fails the body's read with ECONNRESET, and Next aborts the
+// request's signal. The client left, so the failure is not the server's and
+// no one receives the answer; handlers log nothing for it (issue #859).
+export function clientClosed({ signal }: Request, error: unknown) {
+  return (
+    signal.aborted &&
+    error instanceof Error &&
+    (error as { code?: unknown }).code === "ECONNRESET"
+  );
+}
+
 // Failures print one JSON line to standard error, which the journal keeps
 // for screenr-web and screenr-worker. Error messages are left out: PostgreSQL
 // and parser messages can quote the values that failed, and request or email

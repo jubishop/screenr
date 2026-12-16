@@ -1,9 +1,9 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import { browserConfig } from "../../scripts/browser-config";
 import { expectTextContrast } from "./contrast";
 import { test } from "./monitored-test";
 import { prepareFriendship } from "./member-fixture";
 import { renderRefreshes } from "./refresh-helpers";
+import { apiWrite } from "./busy-writes";
 
 const sections = [
   { path: "/", heading: "Your circle", current: "Your circle" },
@@ -244,27 +244,22 @@ test("phone navigation is a four-item bottom bar below a slim sticky header", as
   ).toBe(true);
 
   // The New activity control stays below the header on a scrolled feed.
-  for (let index = 0; index < 4; index++) {
-    const posted = await friend.request.post("/api/screenr/title-comment", {
-      headers: { Origin: browserConfig.baseURL },
-      data: {
-        title: "movie:987654",
-        body: `Frame discussion ${index}\n\nWith a second paragraph.`,
-        spoiler: false,
-      },
+  for (let index = 0; index < 4; index++)
+    await apiWrite(friend, "title-comment", {
+      title: "movie:987654",
+      body: `Frame discussion ${index}\n\nWith a second paragraph.`,
+      spoiler: false,
     });
-    expect(posted.status()).toBe(200);
-  }
   await viewer.goto("/");
   await expect(viewer.locator("[data-item-id]")).toHaveCount(4);
   await viewer.evaluate(() =>
     window.scrollTo(0, document.documentElement.scrollHeight),
   );
-  const posted = await friend.request.post("/api/screenr/title-comment", {
-    headers: { Origin: browserConfig.baseURL },
-    data: { title: "movie:987654", body: "Arriving later", spoiler: false },
+  await apiWrite(friend, "title-comment", {
+    title: "movie:987654",
+    body: "Arriving later",
+    spoiler: false,
   });
-  expect(posted.status()).toBe(200);
   const update = viewer.getByRole("button", { name: /New activity/ });
   await expect(update).toBeVisible();
   expect((await box(update)).y).toBeGreaterThanOrEqual(headerBox.height);

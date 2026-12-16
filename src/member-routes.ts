@@ -86,6 +86,11 @@ export function parseMemberRoute(path: string): MemberRoute {
   } catch {
     return { kind: "not-found", path: url.pathname };
   }
+  // No stored name or ID holds U+0000, which PostgreSQL text can't, so a
+  // segment or value that decodes to it names nothing. The app's parser has
+  // no such rule, and the screen it reads for such a path is not found.
+  if ([...parts, ...url.searchParams.values()].some((s) => s.includes("\0")))
+    return { kind: "not-found", path: url.pathname };
   const [section, ...rest] = parts;
   if (!parts.length) return { kind: "feed", ...target(), ...history() };
   if (!rest.length) {

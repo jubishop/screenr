@@ -1,8 +1,8 @@
 import { expect, type Response } from "@playwright/test";
-import { browserConfig } from "../../scripts/browser-config";
 import { test } from "./monitored-test";
 import { db } from "./database-fixture";
 import { prepareFriendship } from "./member-fixture";
+import { apiWrite } from "./busy-writes";
 import { commits, countCommits, nextPoll } from "./refresh-helpers";
 import { chooseStatus, entryStatusName, statusButton } from "./watch-status";
 
@@ -15,15 +15,7 @@ test("unchanged refreshes send no body and render nothing, while changes and tim
   const poster = await member("unchangedposter");
   const viewer = await member("unchangedviewer");
   await prepareFriendship(poster, viewer);
-  const post = async (action: string, data: object) => {
-    const response = await poster.request.post(`/api/screenr/${action}`, {
-      headers: { Origin: browserConfig.baseURL },
-      data,
-    });
-    expect(response.status()).toBe(200);
-    return (await response.json()).id as string;
-  };
-  const entry = await post("activity", {
+  const { id: entry } = await apiWrite(poster, "activity", {
     title: "movie:987654",
     field: "recommended",
     value: true,
@@ -68,7 +60,7 @@ test("unchanged refreshes send no body and render nothing, while changes and tim
   await expect(draft).toHaveValue("Keep this unsent reply");
 
   // A change sends the whole screen, which the page renders.
-  await post("comment", {
+  await apiWrite(poster, "comment", {
     conversation: entry,
     body: "A reply after quiet refreshes",
     spoiler: false,
@@ -102,14 +94,12 @@ test("Back and Forward read the screen at once instead of showing the copy cache
   const friend = await member("historyfriend");
   const viewer = await member("historyviewer");
   await prepareFriendship(friend, viewer);
-  const recommended = await friend.request.post("/api/screenr/activity", {
-    headers: { Origin: browserConfig.baseURL },
-    data: { title: "movie:987654", field: "recommended", value: true },
+  const recommended = await apiWrite(friend, "activity", {
+    title: "movie:987654",
+    field: "recommended",
+    value: true,
   });
-  expect(recommended.status()).toBe(200);
-  const entry = viewer.locator(
-    `[data-item-id="${(await recommended.json()).id}"]`,
-  );
+  const entry = viewer.locator(`[data-item-id="${recommended.id}"]`);
   const status = (label?: string) =>
     entry.getByRole("button", { name: entryStatusName(label), exact: true });
   const ownEntry = viewer

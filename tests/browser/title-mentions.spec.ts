@@ -1,8 +1,8 @@
 import { expect, type Page } from "@playwright/test";
-import { browserConfig } from "../../scripts/browser-config";
 import { db } from "./database-fixture";
 import { test } from "./monitored-test";
 import { prepareFriendship, userId } from "./member-fixture";
+import { apiWrite } from "./busy-writes";
 
 // Title mentions in the web composers and the mentioned-in cards on the
 // mentioned title's page (docs/title-feed.md#mentions,
@@ -80,18 +80,13 @@ test("# lists the writer's titles, most recent first, and the mentioned title's 
 
   // A spoiler-flagged post's card covers its excerpt until revealed.
   const body = "Lumen Drift's ending is a dream.";
-  const response = await writer.request.post("/api/screenr/discussion-post", {
-    headers: { Origin: browserConfig.baseURL },
-    data: {
-      body,
-      spoiler: true,
-      mentions: [
-        { type: "title", start: 0, length: 11, titleId: "movie:998371" },
-      ],
-    },
+  const { id: spoiler } = await apiWrite(writer, "discussion-post", {
+    body,
+    spoiler: true,
+    mentions: [
+      { type: "title", start: 0, length: 11, titleId: "movie:998371" },
+    ],
   });
-  expect(response.status()).toBe(200);
-  const spoiler = (await response.json()).id as string;
   await reader.goto("/titles/movie/998371");
   const covered = reader.locator(`#mention-${spoiler}`);
   await expect(covered.locator(".mention-card-excerpt")).toHaveCount(0);

@@ -80,6 +80,10 @@ struct RequestTests {
       .activity(title: "movie:105", .wantToWatch, value: true, surface: .shortcut)
     ),
     Shape(
+      "actions/activity/withdraw-unset",
+      .activity(title: "movie:105", .recommended, value: false)
+    ),
+    Shape(
       "actions/comment/reply",
       .comment(
         conversation: "0601645c-005d-450f-8b22-ae05a508119d",
@@ -219,7 +223,11 @@ struct RequestTests {
     Shape("actions/search/results", .search("night")),
     Shape("actions/seasons/default", .seasons(title: "tv:201")),
     Shape("actions/setup/complete", .setup(name: "Pat Morgan", username: "pat")),
-    Shape("actions/setup-details/default", .setupDetails),
+    Shape("actions/setup-details/default", .setupDetails()),
+    Shape(
+      "actions/setup-details/with-invitation",
+      .setupDetails(invitation: "8FdwRYhlFy9tcqxOibjISU88FZTgsFeusFjHMbgJ1As")
+    ),
     Shape(
       "actions/setup/with-invitation",
       .setup(

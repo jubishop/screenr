@@ -5,6 +5,10 @@ import XCTest
 // the request log: `AGE required`, and `AGE range 18` where the law requires
 // the check. ScreenrKit's AgeCheckTests cover the check's rules.
 final class AgeCheckTests: XCTestCase {
+  // The sign-out of a session saved before a refusal, the only request a
+  // refused app sends.
+  private static let signOut = "POST /api/auth/sign-out {}"
+
   // Every other UI test launches where the law doesn't require the check.
   @MainActor
   func testNeverAsksWhereTheLawDoesNotRequireIt() throws {
@@ -30,10 +34,16 @@ final class AgeCheckTests: XCTestCase {
   }
 
   // A minor gets no way in: not the signed-in member's screens, not sign-in,
-  // and no request to the server.
+  // and no request to the server but the sign-out of a session saved before
+  // the check, which the share extension, notification actions, and
+  // shortcuts would otherwise use.
   @MainActor
   func testRefusesAMinor() throws {
-    for session in [FixtureLaunch.Session.signedIn, .signedOut] {
+    let expected: [(FixtureLaunch.Session, [String])] = [
+      (.signedIn, [Self.signOut]),
+      (.signedOut, []),
+    ]
+    for (session, requests) in expected {
       let log = RequestLog.temporary()
       let app = XCUIApplication()
       app.launch(with: FixtureLaunch(session: session, requestLog: log.file, age: .minor))
@@ -43,23 +53,22 @@ final class AgeCheckTests: XCTestCase {
       XCTAssertFalse(app.buttons["Try again"].exists)
       XCTAssertFalse(app.tabBars.firstMatch.exists)
       XCTAssertFalse(app.textFields["Email address"].exists)
-      let request = log.logged { !$0.hasPrefix("AGE ") }
-      request.isInverted = true
-      wait(for: [request], timeout: 3)
+      try expectOnly(requests, in: log, "\(session)")
       try app.performScreenrAudit()
       app.terminate()
     }
   }
 
   // Someone who declined to share, or whose check failed, can check again;
-  // the fixture answers the same each time.
+  // the fixture answers the same each time. A decline signs out the saved
+  // session, once, and a failure, usually passing, keeps it.
   @MainActor
   func testChecksAgainAfterADeclineOrAFailure() throws {
-    let explanations: [(FixtureLaunch.Age, String)] = [
-      (.declined, "Personal Information"),
-      (.failing, "couldn’t check your age range"),
+    let explanations: [(FixtureLaunch.Age, String, [String])] = [
+      (.declined, "Personal Information", [Self.signOut]),
+      (.failing, "couldn’t check your age range", []),
     ]
-    for (age, explanation) in explanations {
+    for (age, explanation, requests) in explanations {
       let log = RequestLog.temporary()
       let app = XCUIApplication()
       app.launch(with: FixtureLaunch(requestLog: log.file, age: age))
@@ -68,6 +77,11 @@ final class AgeCheckTests: XCTestCase {
       let message = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", explanation))
       XCTAssertTrue(message.firstMatch.exists, "\(age)")
       try app.performScreenrAudit()
+      // The sign-out goes before Try again, so the next refusal finds the
+      // session gone.
+      for request in requests {
+        wait(for: [log.logged(request)], timeout: 10)
+      }
 
       app.buttons["Try again"].tap()
       let askedAgain = XCTNSPredicateExpectation(
@@ -83,7 +97,37 @@ final class AgeCheckTests: XCTestCase {
       wait(for: [askedAgain], timeout: 10)
       XCTAssertTrue(app.buttons["Try again"].waitForExistence(timeout: 10), "\(age)")
       XCTAssertFalse(app.tabBars.firstMatch.exists)
+      try expectOnly(requests, in: log, "\(age)")
       app.terminate()
     }
+  }
+
+  // Waits for `requests`, then a moment more for any other, and checks that
+  // the app sent exactly those, apart from the age check's questions.
+  @MainActor
+  private func expectOnly(
+    _ requests: [String],
+    in log: RequestLog,
+    _ message: String
+  ) throws {
+    let sent = { @Sendable () throws -> [String] in
+      try log.loggedLines().filter { !$0.hasPrefix("AGE ") }
+    }
+    for request in requests {
+      wait(for: [log.logged(request)], timeout: 10)
+    }
+    let another = XCTNSPredicateExpectation(
+      predicate: NSPredicate { _, _ in
+        do {
+          return try sent().count > requests.count
+        } catch {
+          return false
+        }
+      },
+      object: nil
+    )
+    another.isInverted = true
+    wait(for: [another], timeout: 3)
+    XCTAssertEqual(try sent(), requests, message)
   }
 }

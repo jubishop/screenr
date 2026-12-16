@@ -454,12 +454,41 @@ struct TelemetryTests {
     #endif
   }
 
+  // sentry-cocoa's hang tracker reported launch stalls that held no Screenr code, so its non-fatal
+  // events are dropped. Its fatal report, sent on the next launch when iOS or the member ended the
+  // app during a hang, still goes out, as do MetricKit's hang diagnostics and other errors.
+  @Test func dropsOnlyTheHangTrackersNonFatalEvents() async throws {
+    defer { capture.close() }
+    let telemetry = telemetry(.release)
+
+    for type in ["App Hang Fully Blocked", "App Hang Non Fully Blocked", "App Hanging"] {
+      capture.capture(event: Self.appHang(type, level: .error))
+    }
+    capture.capture(event: Self.appHang("Fatal App Hang Fully Blocked", level: .fatal))
+    capture.capture(event: Self.metricKitHang())
+    telemetry.capture(Failure.noResults(query: "dune"), requestID: "3f2a9c")
+
+    _ = try await capture.items(ofType: "event", count: 3)
+    // beforeSend drops an event before it queues, so the flush shows that no other was sent.
+    let events = try capture.items(ofType: "event").map { try $0.json }
+    let exceptions = events.map { event in
+      ((event["exception"] as? [String: Any])?["values"] as? [[String: Any]])?.first
+    }
+    #expect(
+      exceptions.compactMap { $0?["type"] as? String }.filter { $0.contains("Hang") }.sorted()
+        == ["Fatal App Hang Fully Blocked", "MXHangDiagnostic"]
+    )
+    #expect(events.count { ($0["tags"] as? [String: String])?["request_id"] == "3f2a9c" } == 1)
+    #expect(events.count == 3)
+  }
+
   @Test func turnsOffPersonalDataAndCapturesAndTurnsOnHangsAndMetricKit() {
     let options = Telemetry.options(traced: false, version: "1.0", build: "7")
 
     #expect(!options.sendDefaultPii)
     #expect(!options.enableNetworkBreadcrumbs)
     #expect(!options.enableCaptureFailedRequests)
+    // The hang tracker stays on for its fatal report; beforeSend drops its non-fatal events.
     #expect(options.enableAppHangTracking)
     #expect(options.enableMetricKit)
     // MetricKit events carry iOS's raw diagnostic, whose call tree Sentry doesn't trim.
@@ -488,6 +517,33 @@ struct TelemetryTests {
     conversations[1] = .object(conversation)
     body["conversations"] = .array(conversations)
     return .response(status: 200, body: try JSONEncoder().encode(JSONValue.object(body)))
+  }
+
+  // An event of sentry-cocoa 9.37.0's hang tracker: an error-level one when a hang ends, or, as
+  // its report on the next launch of a hang the app was ended in, a fatal, unhandled one.
+  private static func appHang(_ type: String, level: SentryLevel) -> Event {
+    let event = Event(level: level)
+    let exception = Exception(value: "App hanging between 2.5 and 3.3 seconds.", type: type)
+    let mechanism = Mechanism(type: "AppHang")
+    if level == .fatal { mechanism.handled = NSNumber(value: false) }
+    exception.mechanism = mechanism
+    event.exceptions = [exception]
+    return event
+  }
+
+  // An event of sentry-cocoa's MetricKit integration for a hang diagnostic that iOS recorded.
+  private static func metricKitHang() -> Event {
+    let event = Event(level: .error)
+    let exception = Exception(
+      value: "MXHangDiagnostic hangDuration:3 sec",
+      type: "MXHangDiagnostic"
+    )
+    let mechanism = Mechanism(type: "mx_hang_diagnostic")
+    mechanism.handled = NSNumber(value: true)
+    mechanism.synthetic = NSNumber(value: true)
+    exception.mechanism = mechanism
+    event.exceptions = [exception]
+    return event
   }
 
   private static func lineCount(of file: LogFile) throws -> Int {

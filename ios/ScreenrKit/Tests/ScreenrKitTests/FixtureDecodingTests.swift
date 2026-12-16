@@ -48,7 +48,7 @@ struct FixtureDecodingTests {
       model(.report(.profile(""), reason: .other)),
       model(.agreeTerms),
       model(.setup(name: "", username: "")),
-      model(.setupDetails),
+      model(.setupDetails()),
       model(.invitation(token: "")),
       model(.sendCode(email: "")),
       model(.signIn(email: "", code: "")),

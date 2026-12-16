@@ -256,6 +256,17 @@ installed apps.
 - Versioned API paths, which keep parallel payload shapes and access logic.
 - No compatibility promise, relying on TestFlight auto-update.
 
+**Updated — 2026-11-09:** The owner can also raise the minimum build without
+a breaking change. They raised it to build 5 that day for data at risk on
+older builds ([issue #554](https://github.com/jubishop/screenr/issues/554)).
+
+**Updated — 2026-12-08:** The owner raised the minimum to build 7, again
+without a breaking change, to require the
+[terms agreement](data-and-access.md#terms-agreement)
+([issue #707](https://github.com/jubishop/screenr/issues/707)). The
+[minimum build](data-and-access.md#changes-that-app-builds-depend-on)
+records the current value and why.
+
 ### Same live-update polling as the web — 2026-10-13
 
 **Decision:** The app follows the web's
@@ -307,6 +318,18 @@ acceptances, comments on the member's entries, and replies to their comments.
 
 - The same pushes controlled only by iOS Settings.
 - A 10-minute batched summary like the activity email.
+
+**Updated — 2026-11-09:** The
+[friend activity notifications decision](notifications.md#friend-activity-notifications--2026-11-09)
+adds a fifth kind with its own Friend activity setting. Its pushes wait about
+two minutes, so a card's close-together actions arrive as one alert; the
+other kinds are still pushed as they are created
+([issue #648](https://github.com/jubishop/screenr/issues/648)).
+
+**Updated — 2026-11-12:** The
+[mentions decision](product-brief.md#mentions--2026-11-12) adds a sixth kind
+with its own Mentions setting, pushed as it is created
+([issue #666](https://github.com/jubishop/screenr/issues/666)).
 
 ### The extension fetches push content — 2026-10-13
 
@@ -1184,7 +1207,14 @@ a separate channel; see [failure alerts](deployment.md#failure-alerts).
 **Decision:** Sentry runs only in Release builds, as in PodHaven. It reports:
 
 - Crashes and errors.
-- App hangs.
+- App hangs, from MetricKit's hang diagnostics, which iOS itself records, and
+  from sentry-cocoa's hang tracker only when iOS or the member ended the app
+  during a hang. On 2026-12-13 the user had the tracker's non-fatal hang
+  events filtered out before they're sent, since they reported launch stalls
+  that held no Screenr code, rather than turning the tracker off, which in
+  sentry-cocoa 9 would also stop its fatal report
+  ([#612](https://github.com/jubishop/screenr/issues/612)). The sentry-cocoa
+  10 update removes the tracker's setting and the filter together.
 - MetricKit reports.
 - Performance traces of app launch and API calls, for 20% of sessions.
 

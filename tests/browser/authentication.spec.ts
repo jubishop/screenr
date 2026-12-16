@@ -12,7 +12,7 @@ import {
   expectPendingWhileLeaving,
   stayOnPage,
 } from "./page-loads";
-import { retryBusyWrites } from "./busy-writes";
+import { apiWrite, retryBusyWrites } from "./busy-writes";
 const { createInvitation } = retryBusyWrites(
   await import("../../src/server/invitations"),
 );
@@ -490,20 +490,15 @@ test("a signed-out pending member can finish with one visit to a replacement inv
   member,
 }) => {
   const owner = await member("replacementowner");
-  const post = (action: string, data: unknown) =>
-    owner.request.post(`/api/screenr/${action}`, {
-      headers: { Origin: browserConfig.baseURL },
-      data,
-    });
-  const original = await (await post("invite", { limit: 1 })).json();
+  const original = await apiWrite(owner, "invite", { limit: 1 });
   const pending = await join(browser, "replacementpending", {
     token: original.token,
     complete: false,
   });
-  await post("revoke-invite", { id: original.id });
+  await apiWrite(owner, "revoke-invite", { id: original.id });
   await pending.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(pending).toHaveURL(/\/login$/);
-  const replacement = await (await post("invite", { limit: 1 })).json();
+  const replacement = await apiWrite(owner, "invite", { limit: 1 });
   await pending.goto(`/join/${replacement.token}`);
   const email = "replacementpending.browser@example.test";
   await pending.getByLabel("Email address").fill(email);

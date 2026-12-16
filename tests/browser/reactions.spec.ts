@@ -1,7 +1,7 @@
 import { expect, type Locator } from "@playwright/test";
-import { browserConfig } from "../../scripts/browser-config";
 import { test } from "./monitored-test";
 import { prepareFriendship } from "./member-fixture";
+import { apiWrite, sendWrite } from "./busy-writes";
 import { confirmProfileAction } from "./journey-helpers";
 
 test("emoji reactions persist across feeds on entries and replies, with change, removal, and retry", async ({
@@ -17,40 +17,32 @@ test("emoji reactions persist across feeds on entries and replies, with change, 
   });
   await prepareFriendship(owner, reader);
   await owner.goto("/titles/movie/987654");
-  const post = async (action: string, data: object) => {
-    const response = await owner.request.post(`/api/screenr/${action}`, {
-      headers: { Origin: browserConfig.baseURL },
-      data,
-    });
-    expect(response.status()).toBe(200);
-    return (await response.json()).id as string;
-  };
-  const recommended = await post("activity", {
+  const { id: recommended } = await apiWrite(owner, "activity", {
     title: "movie:987654",
     field: "recommended",
     value: true,
   });
-  await post("comment", {
+  await apiWrite(owner, "comment", {
     conversation: recommended,
     body: "Keep the recommendation discussion when switching actions",
     spoiler: false,
   });
-  const watch = await post("activity", {
+  const { id: watch } = await apiWrite(owner, "activity", {
     title: "movie:987654",
     field: "want_to_watch",
     value: true,
   });
-  const standalone = await post("title-comment", {
+  const { id: standalone } = await apiWrite(owner, "title-comment", {
     title: "movie:987654",
     body: "A discussion worth reacting to",
     spoiler: false,
   });
-  const reply = await post("comment", {
+  const { id: reply } = await apiWrite(owner, "comment", {
     conversation: standalone,
     body: "A reply worth reacting to",
     spoiler: false,
   });
-  const nested = await post("comment", {
+  const { id: nested } = await apiWrite(owner, "comment", {
     conversation: standalone,
     body: "A nested reply",
     spoiler: false,
@@ -215,7 +207,7 @@ test("emoji reactions persist across feeds on entries and replies, with change, 
     });
     await reactions.getByRole("button", { name: "React", exact: true }).click();
   }
-  await post("remove-comment", { id: standalone });
+  await apiWrite(owner, "remove-comment", { id: standalone });
   for (const path of ["/", "/people/reactionowner", "/titles/movie/987654"]) {
     await reader.goto(path);
     await expect(
@@ -244,18 +236,15 @@ test("emoji reactions persist across feeds on entries and replies, with change, 
   ).toHaveAttribute("aria-pressed", "true");
   expect(
     (
-      await reader.request.post("/api/screenr/reaction", {
-        headers: { Origin: browserConfig.baseURL },
-        data: { item: standalone, kind: "like" },
-      })
+      await sendWrite(reader, "reaction", { item: standalone, kind: "like" })
     ).status(),
   ).toBe(404);
-  const hidden = await post("title-comment", {
+  const { id: hidden } = await apiWrite(owner, "title-comment", {
     title: "movie:987654",
     body: "Spoiler discussion",
     spoiler: true,
   });
-  const hiddenReply = await post("comment", {
+  const { id: hiddenReply } = await apiWrite(owner, "comment", {
     conversation: hidden,
     body: "Spoiler reply",
     spoiler: true,
@@ -298,8 +287,6 @@ test("emoji reactions persist across feeds on entries and replies, with change, 
       exact: true,
     }),
   ).toBeVisible();
-  const data = { item: recommended, kind: "like" };
-  const headers = { Origin: browserConfig.baseURL };
   await reader.goto("/people/reactionowner");
   await confirmProfileAction(reader, "Unfriend");
   await expect(
@@ -307,7 +294,7 @@ test("emoji reactions persist across feeds on entries and replies, with change, 
   ).not.toBeVisible();
   expect(
     (
-      await reader.request.post("/api/screenr/reaction", { headers, data })
+      await sendWrite(reader, "reaction", { item: recommended, kind: "like" })
     ).status(),
   ).toBe(404);
   await expect(

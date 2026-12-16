@@ -4,6 +4,7 @@ import { test } from "./monitored-test";
 import { prepareFriendship } from "./member-fixture";
 import { openWithoutPolling, refreshOnReturn } from "./refresh-helpers";
 import { chooseStatus } from "./watch-status";
+import { apiWrite } from "./busy-writes";
 
 test("discussion links copy from every feed without navigating or losing drafts and recover from clipboard failures", async ({
   member,
@@ -17,15 +18,11 @@ test("discussion links copy from every feed without navigating or losing drafts 
     .click();
   const recommendation = owner.locator("[data-item-id]");
   const recommendationId = await recommendation.getAttribute("data-item-id");
-  const keepDiscussion = await owner.request.post("/api/screenr/comment", {
-    headers: { Origin: browserConfig.baseURL },
-    data: {
-      conversation: recommendationId,
-      body: "A retained recommendation discussion",
-      spoiler: false,
-    },
+  await apiWrite(owner, "comment", {
+    conversation: recommendationId,
+    body: "A retained recommendation discussion",
+    spoiler: false,
   });
-  expect(keepDiscussion.status()).toBe(200);
   await chooseStatus(owner, "Want to watch");
   await owner
     .getByRole("button", { name: "Start a conversation", exact: true })
@@ -256,16 +253,11 @@ test("an item link on the friends feed renders the feed through refreshes", asyn
   const owner = await member("itemlinkowner");
   const reader = await member("itemlinkreader");
   await prepareFriendship(owner, reader);
-  const posted = await owner.request.post("/api/screenr/title-comment", {
-    headers: { Origin: browserConfig.baseURL },
-    data: {
-      title: "movie:987654",
-      body: "Linked from the friends feed",
-      spoiler: false,
-    },
+  const { id } = await apiWrite(owner, "title-comment", {
+    title: "movie:987654",
+    body: "Linked from the friends feed",
+    spoiler: false,
   });
-  expect(posted.status()).toBe(200);
-  const id = (await posted.json()).id as string;
   await openWithoutPolling(reader, `/?item=${id}`);
   await expect(
     reader.getByRole("heading", { name: "Your circle", exact: true }),

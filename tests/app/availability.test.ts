@@ -1,4 +1,4 @@
-import { test, before, beforeEach, after } from "node:test";
+import { test, before, beforeEach, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -9,6 +9,7 @@ import {
   databaseTime,
   useDatabase,
 } from "./social-fixture";
+import { catalogClock } from "./catalog-clock";
 import type { WatchProviders } from "../../src/server/watch-sources";
 
 const { loadScreen } = await import("../../src/server/screens");
@@ -101,7 +102,13 @@ const invalidProviders = {
   lookup: "providers",
   error: "Error",
 };
-beforeEach(async () => {
+// Each test runs the catalog's request timeouts on a clock that only it
+// moves, so load that holds a fake reply never fails a refresh it expects to
+// store (#851). Date.now reads that clock, which stands still from the test's
+// start while the database's now() runs on, so tests expire cached viewing
+// options at the epoch, never a moment before now().
+let clock: ReturnType<typeof catalogClock>;
+beforeEach(async (t) => {
   payload = options();
   status = 200;
   slow = false;
@@ -117,6 +124,7 @@ beforeEach(async () => {
     VALUES('00000000-0000-4000-8000-000000000006','viewer','movie:42');
     INSERT INTO feed_item(id,conversation_id,owner_id,title_id,item_type,active)
     VALUES('00000000-0000-4000-8000-000000000007','00000000-0000-4000-8000-000000000006','viewer','movie:42','recommended',true)`);
+  clock = catalogClock(t as TestContext);
 });
 after(async () => {
   catalog.closeAllConnections();
@@ -207,7 +215,7 @@ for (const results of [
     assert.deepEqual(await screen(), empty);
     assert.equal(requests.length, 1);
     await db.query(
-      "UPDATE title_availability SET refresh_after=now()-interval '1 second', fetched_at=now()-interval '25 hours'",
+      "UPDATE title_availability SET refresh_after='epoch', fetched_at=now()-interval '25 hours'",
     );
     assert.deepEqual(displayed(await screen()), harbor);
     assert.equal(requests.length, 2);
@@ -234,7 +242,7 @@ test("successful availability stays cached for 24 hours and then refreshes on de
 test("a successful refresh removes offers which are no longer listed", async () => {
   await screen();
   await db.query(
-    "UPDATE title_availability SET refresh_after=now()-interval '1 second', fetched_at=now()-interval '25 hours'",
+    "UPDATE title_availability SET refresh_after='epoch', fetched_at=now()-interval '25 hours'",
   );
   payload = { id: 42, results: {} };
   const before = await databaseTime();
@@ -257,7 +265,7 @@ for (const [failure, logged] of [
     const initial = await screen();
     const age = "2020-01-01T00:00:00.000Z";
     await db.query(
-      "UPDATE title_availability SET refresh_after=now()-interval '1 second', fetched_at=$1",
+      "UPDATE title_availability SET refresh_after='epoch', fetched_at=$1",
       [age],
     );
     const testURL = process.env.SCREENR_TEST_TMDB_URL;
@@ -270,7 +278,18 @@ for (const [failure, logged] of [
       delete process.env.TMDB_READ_TOKEN;
     }
     try {
-      const stale = await screen();
+      const reading = screen();
+      if (failure === "timeout") {
+        // Once TMDB has the refresh, it times out when its two seconds pass.
+        await clock.until(() => requests.length === 2, "the refresh");
+        assert.deepEqual(clock.requests.at(-1), {
+          path: "/movie/42/watch/providers",
+          timeout: 2000,
+          started: 0,
+        });
+        clock.advanceTo(2000);
+      }
+      const stale = await reading;
       assert.equal(stale.status, "stale");
       assert.equal(stale.checked_at, age);
       assert.deepEqual(stale.sections, initial.sections);
@@ -285,9 +304,7 @@ for (const [failure, logged] of [
       slow = false;
     }
     payload = { id: 42, results: {} };
-    await db.query(
-      "UPDATE title_availability SET refresh_after=now()-interval '1 second'",
-    );
+    await db.query("UPDATE title_availability SET refresh_after='epoch'");
     const recovered = await screen();
     assert.equal(recovered.status, "ok");
     assert.deepEqual(recovered.sections, []);
@@ -336,9 +353,7 @@ test("an initial HTTP failure can recover after the retry delay", async (t) => {
   assert.equal((await screen()).status, "unavailable");
   assert.equal(requests.length, 1);
   status = 200;
-  await db.query(
-    "UPDATE title_availability SET refresh_after=now()-interval '1 second'",
-  );
+  await db.query("UPDATE title_availability SET refresh_after='epoch'");
   assert.equal((await screen()).status, "ok");
   assert.equal(requests.length, 2);
   assert.deepEqual(failureLines(printed), [outage]);
@@ -565,9 +580,7 @@ for (const stale of [false, true]) {
       { label: "Free", services: ["Apple TV"] },
     ]);
     status = 503;
-    await db.query(
-      "UPDATE title_availability SET refresh_after=now()-interval '1 second'",
-    );
+    await db.query("UPDATE title_availability SET refresh_after='epoch'");
     assert.deepEqual((await screen()).sections, result.sections);
     const stored = (
       await db.query("SELECT availability,fetched_at FROM title_availability")

@@ -1,8 +1,8 @@
 import { expect } from "@playwright/test";
-import { browserConfig } from "../../scripts/browser-config";
 import { db } from "./database-fixture";
 import { test, monitorErrors } from "./monitored-test";
 import { befriend, confirmProfileAction } from "./journey-helpers";
+import { apiWrite } from "./busy-writes";
 
 test("profile friends support discovery and refresh accepted friendships and blocks", async ({
   member,
@@ -99,12 +99,11 @@ test("an unavailable legacy link navigates after friendship restores access", as
   const owner = await member("recoveryowner");
   const reader = await member("recoveryreader");
   await owner.goto("/titles/movie/987654");
-  const response = await owner.request.post("/api/screenr/activity", {
-    headers: { Origin: browserConfig.baseURL },
-    data: { title: "movie:987654", field: "recommended", value: true },
+  const { id } = await apiWrite(owner, "activity", {
+    title: "movie:987654",
+    field: "recommended",
+    value: true,
   });
-  expect(response.status()).toBe(200);
-  const { id } = await response.json();
   // An old /conversations link names the entry's conversation, which the API
   // doesn't send.
   const [{ conversation_id }] = (

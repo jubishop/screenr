@@ -328,6 +328,65 @@ test("browser tests load server modules through the busy write retry", async () 
   assert.deepEqual(bare, []);
 });
 
+// The URL argument of each call in `source` that may write to the API
+// without the busy retry: one that names the API, or a request context's
+// whose URL isn't a literal, since it could. A call inside retryBusyRequest
+// passes.
+function bareWrites(source: string) {
+  const bare: string[] = [];
+  for (const [, retried, request, target] of source.matchAll(
+    /(retryBusyRequest\(\s*(?:async\s*)?\(\)\s*=>\s*[\w$.]*)?(\brequest\s*)?\.\s*(?:post|put|patch|delete|fetch)\(\s*([^,)]*)/g,
+  ))
+    if (
+      !retried &&
+      (target.includes("/api/screenr/") || (request && !/^["'`]/.test(target)))
+    )
+      bare.push(target.trim());
+  return bare;
+}
+
+test("browser tests send API writes through the busy write retry", async () => {
+  // A spec's API write takes the shared lock too, and once failed a spec's
+  // setup as busy on a loaded CI runner (#868). Specs send them through
+  // sendWrite or apiWrite in busy-writes.ts.
+  const directory = resolve("tests/browser");
+  const files = (await readdir(directory, { recursive: true }))
+    .filter((path) => /\.[cm]?[jt]sx?$/.test(path))
+    .sort();
+  const bare: string[] = [];
+  for (const file of files)
+    for (const target of bareWrites(
+      await readFile(join(directory, file), "utf8"),
+    ))
+      bare.push(`${file}: ${target}`);
+  assert.deepEqual(bare, []);
+  assert.deepEqual(
+    bareWrites(
+      [
+        'await page.request.post("/api/screenr/comment", { data });',
+        "owner.request.put(\n  `/api/screenr/${action}`,\n  { data },\n);",
+        'request.patch("/api/screenr/profile");',
+        'api.delete("/api/screenr/comment");',
+        'page.request.fetch("/api/screenr/comment", { method: "POST" });',
+        "page.request.post(path, { data });",
+        "retryBusyRequest(() =>\n  page.request.post(`/api/screenr/${action}`, { data }),\n);",
+        'page.request.post("/api/auth/sign-out", { data: {} });',
+        "page.request.delete(`${browserConfig.catalogURL}/failure`);",
+        'path.searchParams.delete("since");',
+        "await route.fetch();",
+      ].join("\n"),
+    ),
+    [
+      '"/api/screenr/comment"',
+      "`/api/screenr/${action}`",
+      '"/api/screenr/profile"',
+      '"/api/screenr/comment"',
+      '"/api/screenr/comment"',
+      "path",
+    ],
+  );
+});
+
 // Modules that supply a spec's runtime `test` binding, including a whole
 // Playwright import that could reach `test` through a namespace or default.
 function testSources(source: string) {

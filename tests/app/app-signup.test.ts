@@ -114,12 +114,16 @@ async function sessionToken(response: Response) {
   return { token, userId: (await response.json()).user.id as string };
 }
 
-function setup(username: string, headers: Fields) {
+function setup(
+  username: string,
+  headers: Fields,
+  fields: Record<string, unknown> = {},
+) {
   return POST(
     new Request(`${origin}/api/screenr/setup`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...headers },
-      body: JSON.stringify({ name: username, username }),
+      body: JSON.stringify({ name: username, username, ...fields }),
     }),
     { params: Promise.resolve({ action: "setup" }) },
   );
@@ -279,6 +283,7 @@ test("setup starts from the account's name, its photo, and whether Google can su
     name: "Pat Morgan",
     photo: null,
     google: false,
+    inviter: { username: "inviter", displayName: "inviter" },
   });
   // A Google signup copies its picture before setup.
   const jpeg = Buffer.alloc(3000, 5);
@@ -294,8 +299,118 @@ test("setup starts from the account's name, its photo, and whether Google can su
     name: "Pat Morgan",
     photo,
     google: true,
+    inviter: { username: "inviter", displayName: "inviter" },
   });
   await assertRouteError(await setupDetails({}), denied.signedOut);
+});
+
+// Another site can send a person who is still joining to another member's
+// /join link, which replaces the web's invitation cookie, so setup names the
+// member whose invitation it would use.
+test("setup names the member whose invitation it would use", async () => {
+  const friend = await person("friend");
+  const other = await person("other");
+  const original = await createInvitation(friend);
+  const replacement = await createInvitation(other);
+  const revoked = await createInvitation(other);
+  await revokeInvitation(other, revoked.id);
+  const userId = await pending("pat", original.token);
+  const bearer = { Authorization: `Bearer ${await bearerFor(userId)}` };
+  const cookie = await cookieFor(userId);
+  const inviter = async (headers: Fields) => {
+    const response = await setupDetails(headers);
+    assert.equal(response.status, 200);
+    return (await response.json()).inviter;
+  };
+  const named = (username: string) => ({ username, displayName: username });
+  assert.deepEqual(await inviter(bearer), named("friend"));
+  assert.deepEqual(await inviter({ Cookie: cookie }), named("friend"));
+  assert.deepEqual(
+    await inviter({ ...bearer, ...invited(replacement.token) }),
+    named("other"),
+  );
+  assert.deepEqual(
+    await inviter({
+      Cookie: `${cookie}; ${inviteCookie(replacement.token).Cookie}`,
+    }),
+    named("other"),
+  );
+  // An invitation setup would refuse, or one without a creator, names no one.
+  assert.equal(await inviter({ ...bearer, ...invited(revoked.token) }), null);
+  const unnamed = await createInvitation(null);
+  assert.equal(await inviter({ ...bearer, ...invited(unnamed.token) }), null);
+  await revokeInvitation(friend, original.id);
+  assert.equal(await inviter(bearer), null);
+});
+
+// The web's setup page names the inviter when it loads, but /join can replace
+// the invitation cookie before the person presses Join, so setup refuses an
+// invitation from anyone but the member the page named.
+test("setup refuses an invitation from a member other than the one the screen named", async () => {
+  const friend = await person("friend");
+  const other = await person("other");
+  const original = await createInvitation(friend);
+  const replacement = await createInvitation(other);
+  const unnamed = await createInvitation(null);
+  const userId = await pending("pat", original.token);
+  const signedIn = { ...web, Cookie: await cookieFor(userId) };
+  const swapped = {
+    ...signedIn,
+    Cookie: `${signedIn.Cookie}; ${inviteCookie(replacement.token).Cookie}`,
+  };
+  const friends = async () =>
+    (
+      await db.query(
+        "SELECT count(*)::int AS n FROM friendship WHERE $1 IN (low_id,high_id)",
+        [userId],
+      )
+    ).rows[0].n;
+  const profiles = async () =>
+    (await db.query("SELECT 1 FROM profile WHERE user_id=$1", [userId]))
+      .rowCount;
+  for (const named of ["friend", null, "nobody"])
+    await assertRouteError(
+      await setup("pat", swapped, { inviter: named }),
+      denied.changedInvitation,
+    );
+  await assertRouteError(
+    await setup(
+      "pat",
+      {
+        ...signedIn,
+        Cookie: `${signedIn.Cookie}; ${inviteCookie(unnamed.token).Cookie}`,
+      },
+      { inviter: "friend" },
+    ),
+    denied.changedInvitation,
+  );
+  await assertRouteError(await setup("pat", swapped, { inviter: 7 }), {
+    status: 400,
+    message: "Invalid request.",
+  });
+  assert.equal(await profiles(), 0);
+  assert.equal(await friends(), 0);
+  assert.equal(await uses(replacement.id), 0);
+  assert.equal(await uses(original.id), 0);
+  // Once the screen names the member whose invitation setup would use, the
+  // person joins and becomes that member's friend alone.
+  const joined = await setup("pat", swapped, { inviter: "other" });
+  assert.equal(joined.status, 200);
+  assert.equal(await uses(replacement.id), 1);
+  assert.ok((await profileFor(userId, "other")).accepted_at);
+  assert.equal(await friends(), 1);
+});
+
+test("setup through an invitation without a creator joins when the screen named no one", async () => {
+  const { token, id } = await createInvitation(null);
+  const userId = await pending("pat", token);
+  const joined = await setup(
+    "pat",
+    { ...web, Cookie: await cookieFor(userId) },
+    { inviter: null },
+  );
+  assert.equal(joined.status, 200);
+  assert.equal(await uses(id), 1);
 });
 
 // A code request never says whether its invitation counts, so the app asks

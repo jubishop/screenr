@@ -24,6 +24,14 @@ import subprocess
 import sys
 import time
 
+# The oldest Python that runs the application's Python code: the production host's (#662). An older one stops
+# here, before the helpers below load, so this script must still parse on one, such as macOS's Python 3.9.
+PYTHON_MINIMUM = (3, 12)
+if sys.version_info < PYTHON_MINIMUM:
+    sys.exit("Python %d.%d or later is required for application checks. " % PYTHON_MINIMUM +
+             "Select the latest Python 3 release as python3 on PATH and rerun bin/check --full. " +
+             "Found Python %s at %s." % (".".join(map(str, sys.version_info[:3])), sys.executable))
+
 sys.dont_write_bytecode = True
 import _ios_check_records as records  # noqa: E402
 import _npm_packages as packages  # noqa: E402

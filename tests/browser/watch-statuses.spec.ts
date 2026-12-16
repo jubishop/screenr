@@ -1,6 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import { browserConfig } from "../../scripts/browser-config";
 import { db } from "./database-fixture";
 import { test } from "./monitored-test";
 import { prepareFriendship } from "./member-fixture";
@@ -10,6 +9,7 @@ import {
   entryStatusName,
   statusButton,
 } from "./watch-status";
+import { apiWrite } from "./busy-writes";
 
 async function box(locator: Locator) {
   const bounds = await locator.boundingBox();
@@ -152,11 +152,11 @@ test("members choose, date, and clear watch statuses from the title page, and fr
     entryStatusName("Watching"),
   );
   const id = await entry.getAttribute("data-item-id");
-  const reply = await friend.request.post("/api/screenr/comment", {
-    headers: { Origin: browserConfig.baseURL },
-    data: { conversation: id, body: "No spoilers please", spoiler: false },
+  await apiWrite(friend, "comment", {
+    conversation: id,
+    body: "No spoilers please",
+    spoiler: false,
   });
-  expect(reply.status()).toBe(200);
 
   // Clearing keeps an entry with replies, marked as no longer current, and
   // erases the last-finished date with the status.

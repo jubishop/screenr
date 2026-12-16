@@ -427,6 +427,37 @@ struct RouterTests {
     #expect(shown.findSearch.destination == .search())
   }
 
+  // A member who changes their username stays on their own pages, which
+  // follow the new username on every tab; the old one no longer finds them.
+  @Test func movesTheViewersOwnPagesToTheirNewUsername() {
+    let router = Router()
+    router.viewerUsername = "alice"
+    router[stack: .you] = [
+      .wantToWatch(username: "alice", mode: .inTheaters), .watching(username: "alice"),
+    ]
+    router[stack: .circle] = [
+      .profile(username: "Alice"), .recommends(username: "alice"), .profile(username: "ben"),
+      .wantToWatch(username: "ben"),
+    ]
+    router[stack: .find] = [.title(id: "tv:201")]
+
+    router.viewerUsername = "alice_b"
+
+    #expect(router.root(of: .you) == .profile(username: "alice_b"))
+    #expect(
+      router[stack: .you] == [
+        .wantToWatch(username: "alice_b", mode: .inTheaters), .watching(username: "alice_b"),
+      ]
+    )
+    #expect(
+      router[stack: .circle] == [
+        .profile(username: "alice_b"), .recommends(username: "alice_b"),
+        .profile(username: "ben"), .wantToWatch(username: "ben"),
+      ]
+    )
+    #expect(router[stack: .find] == [.title(id: "tv:201")])
+  }
+
   // A destination that no longer loads closes on every tab, with whatever
   // was opened above it.
   @Test func closesDestinationsOnEveryTab() {
