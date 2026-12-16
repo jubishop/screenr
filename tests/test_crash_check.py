@@ -146,7 +146,7 @@ class CrashCheckTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn('screenr-worker.service: 20 runs ended unexpectedly, with exit-code, between '
                       '2026-11-05 17:33:30 UTC and 2026-11-05 17:38:15 UTC. systemd has restarted it 20 times '
-                      'since it last started by hand, and it is activating (auto-restart).', errors)
+                      'since reset-failed or a restart while it ran, and it is activating (auto-restart).', errors)
         self.assertNotIn('screenr-web.service', errors)
         # The loop goes on, and later checks fold it into that email.
         for minutes in (10, 15, 60):

@@ -39,7 +39,10 @@ journal = importlib.import_module('check-memory')
 
 
 def service(unit):
-    """Return a service's state and its automatic restarts since it last started by hand."""
+    """Return a service's state and its automatic restarts since reset-failed or a restart while it ran.
+
+    systemd 255 keeps the count through a start or restart during a restart wait.
+    """
     output = subprocess.run(['systemctl', 'show', unit, '--property=LoadState,ActiveState,SubState,NRestarts'],
                             check=True, stdout=subprocess.PIPE, text=True, timeout=30).stdout
     state = dict(line.split('=', 1) for line in output.splitlines() if '=' in line)
@@ -89,7 +92,7 @@ def describe(runs, at, state):
     restarts = state.get('NRestarts', '')
     return (f'{len(at)} run{"s" if len(at) > 1 else ""} ended unexpectedly, with {how}, {when}. '
             f'systemd has restarted it {times(int(restarts)) if restarts.isdigit() else "an unknown number of times"} '
-            f'since it last started by hand, and it is {state.get("ActiveState") or "unknown"} '
+            f'since reset-failed or a restart while it ran, and it is {state.get("ActiveState") or "unknown"} '
             f'({state.get("SubState") or "unknown"}).')
 
 

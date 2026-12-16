@@ -893,13 +893,23 @@ with a result other than success, such as `exit-code`, `signal`, `timeout`, or
 before any automatic restart. A deploy or manual restart stops the services
 cleanly, which logs `Deactivated successfully` instead, so it never alerts. A
 stop that runs past its time limit ends with `timeout`, which does.
-`systemctl show` adds each service's state and `NRestarts`, the automatic
-restarts since it last started by hand, which a deploy restart resets.
+`systemctl show` adds each service's state and `NRestarts`, its automatic
+restarts since `systemctl reset-failed` or a restart while it ran, such as a
+deploy's. A start or restart during a restart wait keeps the count: systemd
+255 holds a start until the automatic restart, which counts, and resets the
+count only at `reset-failed` or at the first start after a run that ended
+with no automatic restart to follow
+([`service.c`](https://github.com/systemd/systemd/blob/v255/src/core/service.c)).
 
 The check fails, which starts the alert, when a service has a run that ended
 unexpectedly since the previous check. Its journal names the service, how
-many runs ended, their results, when, its restart count, and its state. Two
-cases send no email:
+many runs ended, their results, when, its restart count, and its state. Its
+email, the same for every service, gives the worker's recovery once a loop's
+cause is fixed outside a deploy:
+`systemctl reset-failed screenr-worker && systemctl restart screenr-worker`,
+as each deploy's activation runs. That starts the worker's growing restart
+wait, below, over at 5 seconds, which a restart alone during a wait doesn't.
+Two cases send no email:
 
 - **The same loop:** a service's unexpected ends less than an hour apart are
   one crash loop. The check emails at the loop's first end, and the next
