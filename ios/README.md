@@ -1058,6 +1058,9 @@ marks the visit for `ShellTests`.
    though nothing in the app's content clips: the field's text. The shell
    audit passes over that one issue; a second, one with an element, or one
    while the field is empty still fails.
+   `FindTests.testAuditStillFailsFaintAndClippedTextWhileSearching` launches
+   with `FixtureLaunch(auditProbe: .faintClippedText)` and checks that the
+   shell audit still fails faint and cut-off text on Find's results.
    The clipped-text check can also flag text that shows whole, as text that
    "may be clipped at larger Dynamic Type sizes", and whether it does can
    turn on the layout around it. Wrapping text that its stack can squeeze
@@ -1067,9 +1070,6 @@ marks the visit for `ShellTests`.
    passed it at one or three, though the byline's frame never changed; with
    it, `AppStoreScreenshotTests` passes her profile with every check
    ([#713](https://github.com/jubishop/screenr/issues/713)).
-   `FindTests.testAuditStillFailsFaintAndClippedTextWhileSearching` launches
-   with `FixtureLaunch(auditProbe: .faintClippedText)` and checks that the
-   shell audit still fails faint and cut-off text on Find's results.
    `ShellTests`
    check the shell through navigation titles and `FixtureLaunch(requestLog:)`,
    so they hold when a placeholder changes; keep `DestinationView`'s
