@@ -1249,8 +1249,9 @@ compares. It also holds the scripts that the units run as root, as
 `ops/restore-check.sh`, `ops/failure-alert.py`, `ops/check-backup-age.py`,
 `ops/check-backup-size.py`, `ops/update-postgresql.py`, `ops/check-memory.py`,
 and `ops/check-crashes.py`, with `ops/_state.py`, through which the backup
-size, memory, and crash checks save their state. Those units run them from
-`/usr/local/lib/screenr-deploy`, and the release archive leaves out `ops/`.
+size, memory, and crash checks and the PostgreSQL updater save their state.
+Those units run them from `/usr/local/lib/screenr-deploy`, and the release
+archive leaves out `ops/`.
 [`bin/_deploy_kit.py`](../bin/_deploy_kit.py) lists the kit. The receiver
 goes to `/usr/local/sbin`, and the rest to `/usr/local/lib/screenr-deploy`,
 all root-owned. Nothing that arrives over the deploy key is run or installed
@@ -1279,8 +1280,9 @@ for the owner. `YOUR_SSH_HOST` is a placeholder, because this repository is
 public; the owner's home instructions say where to find the host.
 
 The script sends the kit files from `git archive` at that revision, never the
-working tree. Under the deploy lock, the host replaces the kit, removes kit
-files that the revision no longer has, and reports its digest, which must
+working tree. Under the deploy lock, the host replaces the kit, removes
+anything else in the kit's directory, such as a file that the revision no
+longer has or a stray `__pycache__`, and reports its digest, which must
 match. Then retry the deployment with **Re-run all jobs**. Installing a kit
 changes the scripts that the backup and alert units run at their next start,
 and no running service: the deployment installs the kit's changed units under

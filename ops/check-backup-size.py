@@ -4,7 +4,7 @@ import datetime
 import fcntl
 import hashlib
 import hmac
-import importlib.util
+import importlib
 import json
 import os
 from pathlib import Path
@@ -20,16 +20,12 @@ THRESHOLD = 1_000_000_000
 RETRY_WINDOW = 23 * 3600
 
 
-def kit_module(name):
-    """Load the module in the named file beside this one, from the same deploy kit."""
-    spec = importlib.util.spec_from_file_location(
-        Path(name).stem.replace('-', '_'), Path(__file__).resolve().with_name(name))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-saved_state = kit_module('_state.py')
+# Import the kit's modules from this file's directory without writing bytecode there; see _state.py.
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _state as saved_state  # noqa: E402
+# The settings and Resend delivery of failure-alert.py.
+alert = importlib.import_module('failure-alert')
 
 
 def bucket_url(setting):
@@ -133,8 +129,6 @@ def send_warning(alert, path, state, api_key):
 def main():
     if sys.version_info < (3, 10):
         raise ValueError('Python 3.10 or newer is required')
-    # The settings and Resend delivery of failure-alert.py.
-    alert = kit_module('failure-alert.py')
     setting = alert.setting
     url = bucket_url(setting)
     access, secret = setting('AWS_ACCESS_KEY_ID'), setting('AWS_SECRET_ACCESS_KEY')

@@ -45,7 +45,8 @@ install -d -m 0700 "$uploads"
 for path in "$kit"/* "$kit"/.[!.]*; do
     name=${path##*/}
     if { [ -e "$path" ] || [ -L "$path" ]; } && { [ ! -e "$staging/$name" ] || [ "$name" = receive-release ]; }; then
-        rm -f "$path"
+        # A directory, such as __pycache__ from a kit script run by hand, goes too; a link goes, not what it names.
+        rm -rf "$path"
         echo "Removed $name, which this revision's kit does not include."
     fi
 done

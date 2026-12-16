@@ -221,6 +221,23 @@ class RemoteInstallTests(unittest.TestCase):
                          {name: data for name, data in self.files.items() if name != RECEIVER})
         self.assertIn('Removed screenr-retired.timer', result.stdout.decode())
 
+    def test_reinstall_removes_a_stray_directory_and_only_the_link_to_one(self):
+        # A kit script run by hand as root can leave __pycache__, which makes
+        # ops/receive-release refuse every deploy until the kit is reinstalled.
+        self.assertEqual(self.install().returncode, 0)
+        (self.kit / '__pycache__').mkdir()
+        (self.kit / '__pycache__/_state.cpython-312.pyc').write_bytes(b'stale')
+        elsewhere = self.base / 'elsewhere'
+        elsewhere.mkdir()
+        (elsewhere / 'kept').write_text('kept\n')
+        (self.kit / 'linked').symlink_to(elsewhere)
+        result = self.install()
+        self.assertEqual(result.returncode, 0, result.stderr.decode())
+        self.assertEqual(result.stdout.decode().splitlines()[-1], kit_digest(self.files))
+        self.assertEqual({path.name for path in self.kit.iterdir()}, set(self.files) - {RECEIVER})
+        self.assertIn('Removed __pycache__', result.stdout.decode())
+        self.assertEqual((elsewhere / 'kept').read_text(), 'kept\n')
+
     def test_running_deployment_blocks_installation(self):
         result = self.install(FAIL_LOCK='yes')
         self.assertEqual(result.returncode, 1)

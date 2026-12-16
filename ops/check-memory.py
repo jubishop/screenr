@@ -12,7 +12,6 @@ the owner. Each run above a limit is reported once.
 """
 import argparse
 import datetime
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -54,17 +53,10 @@ KERNEL_OOM = re.compile(r'oom-kill:.*[:,]task_memcg=(?P<memcg>[^,]+),task=(?P<ta
 # kernel's lines are read with a _TRANSPORT=kernel match instead.
 JOURNALCTL = ('journalctl', '--quiet', '--no-pager', '--output=json')
 
-
-def kit_module(name):
-    """Load the module in the named file beside this one, from the same deploy kit."""
-    spec = importlib.util.spec_from_file_location(
-        Path(name).stem.replace('-', '_'), Path(__file__).resolve().with_name(name))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-saved_state = kit_module('_state.py')
+# Import the kit's modules from this file's directory without writing bytecode there; see _state.py.
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _state as saved_state  # noqa: E402
 
 
 def journal(*arguments):

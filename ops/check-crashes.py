@@ -13,7 +13,7 @@ failure alert reports, so its ends send no second email.
 import argparse
 from collections import Counter
 import datetime
-import importlib.util
+import importlib
 import os
 from pathlib import Path
 import re
@@ -30,16 +30,12 @@ LOOP = 3600 * 1_000_000
 FAILED = 'd9b373ed55a64feb8242e02dbe79a49c'
 
 
-def kit_module(name):
-    """Load the module in the named file beside this one, from the same deploy kit."""
-    spec = importlib.util.spec_from_file_location(
-        Path(name).stem.replace('-', '_'), Path(__file__).resolve().with_name(name))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-saved_state = kit_module('_state.py')
+# Import the kit's modules from this file's directory without writing bytecode there; see _state.py.
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _state as saved_state  # noqa: E402
+# The journal reading of check-memory.py.
+journal = importlib.import_module('check-memory')
 
 
 def service(unit):
@@ -134,8 +130,6 @@ def main():
             return 2
     path = Path(os.environ.get('STATE_DIRECTORY', '/var/lib/screenr-crash-check')) / 'state.json'
     try:
-        # The journal reading of check-memory.py.
-        journal = kit_module('check-memory.py')
         until = journal.microseconds(time.time())
         since, ended = load(path)
         if since is None or since > until:

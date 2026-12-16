@@ -1,7 +1,12 @@
-"""Saved state for the deploy kit's checkers: check-memory.py, check-crashes.py, and check-backup-size.py.
+"""Saved state for the deploy kit's scripts that keep it.
 
-They load this file from their own directory, the installed kit's
-/usr/local/lib/screenr-deploy, by path.
+check-memory.py, check-crashes.py, check-backup-size.py, and
+update-postgresql.py import this file, and any other kit module they use, from
+their own directory, the installed kit's /usr/local/lib/screenr-deploy, which
+python3 -I leaves off the path. Each first sets sys.dont_write_bytecode: a run
+as root, such as a dry run by hand, would otherwise write __pycache__ into the
+kit, and ops/receive-release refuses to deploy while the kit holds anything
+else.
 """
 import json
 import os
@@ -23,12 +28,16 @@ def load(path, parse, missing):
         raise ValueError(f'Invalid saved state in {path}') from None
 
 
-def save(path, state):
-    """Replace the JSON at path with state, durably: the file and its directory are synced before this returns."""
+def save(path, state, mode=0o600):
+    """Replace the JSON at path with state, in a file with the given mode.
+
+    The file and its directory are synced before this returns, so the new state survives a crash.
+    """
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     descriptor, temporary = tempfile.mkstemp(prefix=f'.{path.stem}-', dir=path.parent)
     try:
         with os.fdopen(descriptor, 'w') as output:
+            os.fchmod(output.fileno(), mode)
             json.dump(state, output, indent=2)
             output.write('\n')
             output.flush()
