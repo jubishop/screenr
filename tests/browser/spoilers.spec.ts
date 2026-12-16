@@ -1,7 +1,7 @@
 import { expect, type Locator } from "@playwright/test";
-import { browserConfig } from "../../scripts/browser-config";
 import { test } from "./monitored-test";
 import { prepareFriendship } from "./member-fixture";
+import { apiWrite } from "./busy-writes";
 
 test("spoiler reveal labels have readable contrast and protect discussions and comments", async ({
   member,
@@ -10,25 +10,17 @@ test("spoiler reveal labels have readable contrast and protect discussions and c
   const reader = await member("spoilerreader");
   await prepareFriendship(owner, reader);
   await owner.goto("/titles/movie/987654");
-  const post = async (action: string, data: object) => {
-    const response = await owner.request.post(`/api/screenr/${action}`, {
-      headers: { Origin: browserConfig.baseURL },
-      data,
-    });
-    expect(response.status()).toBe(200);
-    return (await response.json()).id as string;
-  };
-  const discussion = await post("title-comment", {
+  const { id: discussion } = await apiWrite(owner, "title-comment", {
     title: "movie:987654",
     body: "The visitor is the missing lighthouse keeper.",
     spoiler: true,
   });
-  await post("comment", {
+  await apiWrite(owner, "comment", {
     conversation: discussion,
     body: "The final scene explains the light.",
     spoiler: false,
   });
-  const reply = await post("comment", {
+  const { id: reply } = await apiWrite(owner, "comment", {
     conversation: discussion,
     body: "The keeper leaves again at dawn.",
     spoiler: true,
@@ -144,32 +136,24 @@ test("spoiler reply links reach the hidden discussion before revealing the targe
   member,
 }) => {
   const page = await member("commentlinks");
-  const headers = { Origin: browserConfig.baseURL };
   const body = "Hidden discussion.\n".repeat(60).trim();
-  const response = await page.request.post("/api/screenr/title-comment", {
-    headers,
-    data: { title: "movie:987655", body, spoiler: true },
+  const { id } = await apiWrite(page, "title-comment", {
+    title: "movie:987655",
+    body,
+    spoiler: true,
   });
-  expect(response.ok()).toBe(true);
-  const { id } = await response.json();
-  const replyResponse = await page.request.post("/api/screenr/comment", {
-    headers,
-    data: { conversation: id, body: "Linked hidden reply", spoiler: false },
+  const { id: replyId } = await apiWrite(page, "comment", {
+    conversation: id,
+    body: "Linked hidden reply",
+    spoiler: false,
   });
-  expect(replyResponse.ok()).toBe(true);
-  const { id: replyId } = await replyResponse.json();
   // Newer entries put the linked discussion below the initial viewport.
-  for (let index = 0; index < 2; index++) {
-    const newer = await page.request.post("/api/screenr/title-comment", {
-      headers,
-      data: {
-        title: "movie:987655",
-        body: `Newer discussion ${index}`,
-        spoiler: false,
-      },
+  for (let index = 0; index < 2; index++)
+    await apiWrite(page, "title-comment", {
+      title: "movie:987655",
+      body: `Newer discussion ${index}`,
+      spoiler: false,
     });
-    expect(newer.ok()).toBe(true);
-  }
   await page.goto(`/titles/movie/987655?item=${id}&reply=${replyId}`);
   const item = page.locator(`[data-item-id="${id}"]`);
   const reveal = item.getByRole("button", {

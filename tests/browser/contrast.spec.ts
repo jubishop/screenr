@@ -1,10 +1,9 @@
 import { expect, type Page } from "@playwright/test";
-import { browserConfig } from "../../scripts/browser-config";
 import { test } from "./monitored-test";
 import { expectTextContrast, expectThemedPage } from "./contrast";
 import { friend, person } from "./member-fixture";
 import { chooseStatus, statusButton } from "./watch-status";
-import { retryBusyWrites } from "./busy-writes";
+import { apiWrite, retryBusyWrites } from "./busy-writes";
 
 const { changeRelationship } = retryBusyWrites(
   await import("../../src/server/relationships"),
@@ -174,13 +173,8 @@ for (const width of [390, 1366])
     for (const [title, field] of [
       ["movie:987654", "recommended"],
       ["movie:939101", "want_to_watch"],
-    ]) {
-      const response = await page.request.post("/api/screenr/activity", {
-        headers: { Origin: browserConfig.baseURL },
-        data: { title, field, value: true },
-      });
-      expect(response.status()).toBe(200);
-    }
+    ])
+      await apiWrite(page, "activity", { title, field, value: true });
     await updateTitleActivity(maya, "movie:939101", "want_to_watch", true);
     const entry = await updateTitleActivity(
       maya,

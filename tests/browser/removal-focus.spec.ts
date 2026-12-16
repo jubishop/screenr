@@ -1,8 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import { browserConfig } from "../../scripts/browser-config";
 import { test } from "./monitored-test";
 import { person, friend, userId } from "./member-fixture";
-import { retryBusyWrites } from "./busy-writes";
+import { apiWrite, retryBusyWrites } from "./busy-writes";
 
 const { changeRelationship } = retryBusyWrites(
   await import("../../src/server/relationships"),
@@ -10,15 +9,6 @@ const { changeRelationship } = retryBusyWrites(
 const { addComment } = retryBusyWrites(
   await import("../../src/server/comments"),
 );
-
-async function post(page: Page, action: string, data: unknown) {
-  const response = await page.request.post(`/api/screenr/${action}`, {
-    headers: { Origin: browserConfig.baseURL },
-    data,
-  });
-  expect(response.status()).toBe(200);
-  return (await response.json()).id as string;
-}
 
 // Press `control` from the keyboard. A destructive action first opens its
 // in-page confirmation with Cancel focused; Shift+Tab and Enter confirm it.
@@ -54,8 +44,9 @@ for (const width of [390, 1366]) {
     await owner.setViewportSize({ width, height: 844 });
     const bea = await person(`focusentrybea${width}`, "Bea Friend");
     await friend(await userId(owner), bea);
-    const comment = (title: string, body: string) =>
-      post(owner, "title-comment", { title, body, spoiler: false });
+    const comment = async (title: string, body: string) =>
+      (await apiWrite(owner, "title-comment", { title, body, spoiler: false }))
+        .id as string;
     const replied = await comment("movie:996301", "An entry with a reply");
     const oldest = await comment("movie:996302", "The oldest entry");
     const newest = await comment("movie:996303", "The newest entry");
@@ -120,7 +111,7 @@ for (const width of [390, 1366]) {
     const hostId = await userId(host);
     const gus = await person(`focuscommentgus${width}`, "Gus Guest");
     await friend(hostId, gus);
-    const entry = await post(host, "activity", {
+    const { id: entry } = await apiWrite(host, "activity", {
       title: "movie:996310",
       field: "recommended",
       value: true,
@@ -275,7 +266,7 @@ for (const width of [390, 1366]) {
   }) => {
     const viewer = await member(`focusinvites${width}`);
     await viewer.setViewportSize({ width, height: 844 });
-    for (const limit of [1, 2, 3]) await post(viewer, "invite", { limit });
+    for (const limit of [1, 2, 3]) await apiWrite(viewer, "invite", { limit });
     const card = (uses: string) =>
       viewer.getByRole("article", { name: new RegExp(`^${uses} signups`) });
     const revoke = (uses: string) =>

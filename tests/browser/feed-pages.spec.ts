@@ -3,6 +3,7 @@ import { db } from "./database-fixture";
 import { test } from "./monitored-test";
 import { prepareFriendship, userId } from "./member-fixture";
 import { nextAccountRefreshForPath } from "./refresh-helpers";
+import { apiWrite } from "./busy-writes";
 
 // The friends feed and profiles page their histories 50 entries at a time,
 // with Show older (docs/title-feed.md#paged-histories).
@@ -46,11 +47,10 @@ test("the friends feed and profiles show older entries with Show older, and a li
   }
 
   // New activity still waits for the reader while the older entries stay.
-  const added = await owner.request.post("/api/screenr/discussion-post", {
-    headers: { Origin: new URL(reader.url()).origin },
-    data: { body: "A brand new post", spoiler: false },
+  await apiWrite(owner, "discussion-post", {
+    body: "A brand new post",
+    spoiler: false,
   });
-  expect(added.status()).toBe(200);
   const incoming = reader.getByRole("button", { name: "New activity (1)" });
   await expect(incoming).toBeVisible();
   await expect(entries).toHaveCount(60);

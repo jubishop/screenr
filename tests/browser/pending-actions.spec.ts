@@ -1,16 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import { browserConfig } from "../../scripts/browser-config";
 import { test } from "./monitored-test";
 import { prepareFriendship } from "./member-fixture";
-
-async function post(page: Page, action: string, data: unknown) {
-  const response = await page.request.post(`/api/screenr/${action}`, {
-    headers: { Origin: browserConfig.baseURL },
-    data,
-  });
-  expect(response.status()).toBe(200);
-  return (await response.json()).id as string;
-}
+import { apiWrite } from "./busy-writes";
 
 async function userId(page: Page) {
   const response = await page.request.get("/api/auth/get-session");
@@ -100,12 +91,12 @@ test("feed entry and title actions keep keyboard focus while their writes are pe
   const owner = await member("pendingfeedowner");
   const reader = await member("pendingfeedreader");
   await prepareFriendship(owner, reader);
-  const id = await post(owner, "activity", {
+  const { id } = await apiWrite(owner, "activity", {
     title: "movie:987654",
     field: "recommended",
     value: true,
   });
-  const own = await post(reader, "title-comment", {
+  const { id: own } = await apiWrite(reader, "title-comment", {
     title: "movie:987655",
     body: "A comment to delete",
     spoiler: false,
@@ -277,7 +268,7 @@ test("profile relationship actions keep keyboard focus while pending, then stay 
   expect(pending.requests()).toBe(1);
 
   // Accepting replaces the button with Watch together, which takes focus.
-  await post(other, "relationship", {
+  await apiWrite(other, "relationship", {
     target: await userId(viewer),
     action: "request",
   });
@@ -326,7 +317,7 @@ test("Friends rows, notification answers, invitations, and Account settings keep
   const maya = await member("pendingothermaya", { displayName: "Maya P" });
   const sam = await member("pendingothersam", { displayName: "Sam P" });
   for (const requester of [maya, sam])
-    await post(requester, "relationship", {
+    await apiWrite(requester, "relationship", {
       target: viewerId,
       action: "request",
     });

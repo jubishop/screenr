@@ -1,9 +1,10 @@
 import { nextAccountRefreshForPath } from "./refresh-helpers";
-import { expect, type Locator, type Page, type Route } from "@playwright/test";
+import { expect, type Locator, type Route } from "@playwright/test";
 import { browserConfig } from "../../scripts/browser-config";
 import { expectTextContrast } from "./contrast";
 import { test } from "./monitored-test";
 import { prepareFriendship } from "./member-fixture";
+import { apiWrite } from "./busy-writes";
 import { confirmProfileAction } from "./journey-helpers";
 import { expectErrorBeside, failAction, press } from "./action-errors";
 
@@ -17,16 +18,11 @@ test("unified feeds show separate entries and support inline replies on title, f
   await owner
     .getByRole("button", { name: "Recommend to friends", exact: true })
     .click();
-  const separate = await owner.request.post("/api/screenr/title-comment", {
-    headers: { Origin: browserConfig.baseURL },
-    data: {
-      title: "movie:987654",
-      body: "A separate title discussion",
-      spoiler: false,
-    },
+  const { id: separateId } = await apiWrite(owner, "title-comment", {
+    title: "movie:987654",
+    body: "A separate title discussion",
+    spoiler: false,
   });
-  expect(separate.status()).toBe(200);
-  const separateId = (await separate.json()).id as string;
   await expect(owner.getByLabel("Add your reply")).toHaveCount(0);
   await expect(
     owner
@@ -159,33 +155,25 @@ test("feed entries lay out icon actions in full-width rows with a reply count", 
   await reader
     .context()
     .grantPermissions(["clipboard-read", "clipboard-write"]);
-  const post = async (page: Page, action: string, data: object) => {
-    const response = await page.request.post(`/api/screenr/${action}`, {
-      headers: { Origin: browserConfig.baseURL },
-      data,
-    });
-    expect(response.status()).toBe(200);
-    return (await response.json()).id as string;
-  };
-  const id = await post(owner, "activity", {
+  const { id } = await apiWrite(owner, "activity", {
     title: "movie:987654",
     field: "recommended",
     value: true,
   });
-  const parent = await post(owner, "comment", {
+  const { id: parent } = await apiWrite(owner, "comment", {
     conversation: id,
     body: "Worth a weekend",
     spoiler: false,
   });
-  const nested = await post(reader, "comment", {
+  const { id: nested } = await apiWrite(reader, "comment", {
     conversation: id,
     body: "Agreed",
     spoiler: false,
     replyTo: parent,
   });
-  await post(reader, "reaction", { item: id, kind: "like" });
-  await post(reader, "reaction", { item: id, reply: parent, kind: "love" });
-  await post(owner, "reaction", { item: id, reply: nested, kind: "haha" });
+  await apiWrite(reader, "reaction", { item: id, kind: "like" });
+  await apiWrite(reader, "reaction", { item: id, reply: parent, kind: "love" });
+  await apiWrite(owner, "reaction", { item: id, reply: nested, kind: "haha" });
   const box = async (locator: Locator) => (await locator.boundingBox())!;
   const center = (bounds: { y: number; height: number }) =>
     bounds.y + bounds.height / 2;
@@ -390,27 +378,17 @@ test("a failed entry, comment, or title action shows its error beside that contr
   const owner = await member("erroractionowner");
   const reader = await member("erroractionreader");
   await prepareFriendship(owner, reader);
-  const post = async (page: Page, action: string, data: object) => {
-    const response = await page.request.post(`/api/screenr/${action}`, {
-      headers: { Origin: browserConfig.baseURL },
-      data,
-    });
-    expect(response.status()).toBe(200);
-    return (await response.json()).id as string;
-  };
-  const [id, otherId] = [
-    await post(owner, "activity", {
-      title: "movie:987654",
-      field: "recommended",
-      value: true,
-    }),
-    await post(owner, "activity", {
-      title: "movie:987655",
-      field: "recommended",
-      value: true,
-    }),
-  ];
-  const ownComment = await post(reader, "comment", {
+  const { id } = await apiWrite(owner, "activity", {
+    title: "movie:987654",
+    field: "recommended",
+    value: true,
+  });
+  const { id: otherId } = await apiWrite(owner, "activity", {
+    title: "movie:987655",
+    field: "recommended",
+    value: true,
+  });
+  const { id: ownComment } = await apiWrite(reader, "comment", {
     conversation: otherId,
     body: "A reply to remove",
     spoiler: false,
@@ -532,27 +510,18 @@ test("every feed holds incoming activity, preserves drafts and position, and exp
   const owner = await member("incomingowner");
   const reader = await member("incomingreader");
   await prepareFriendship(owner, reader);
-  async function action(field: string, value: boolean) {
-    const result = await owner.request.post("/api/screenr/activity", {
-      headers: { Origin: browserConfig.baseURL },
-      data: { title: "movie:987654", field, value },
-    });
-    expect(result.status()).toBe(200);
-    return (await result.json()).id as string;
-  }
+  const action = async (field: string, value: boolean) =>
+    (await apiWrite(owner, "activity", { title: "movie:987654", field, value }))
+      .id as string;
   const id = await action("recommended", true);
   const replies: string[] = [];
   for (let index = 0; index < 5; index++) {
-    const response = await owner.request.post("/api/screenr/comment", {
-      headers: { Origin: browserConfig.baseURL },
-      data: {
-        conversation: id,
-        body: `Preview reply ${index}`,
-        spoiler: index === 0,
-      },
+    const { id: reply } = await apiWrite(owner, "comment", {
+      conversation: id,
+      body: `Preview reply ${index}`,
+      spoiler: index === 0,
     });
-    expect(response.status()).toBe(200);
-    replies.push((await response.json()).id);
+    replies.push(reply);
   }
   const saved = await action("want_to_watch", true);
   for (const [index, path] of [
@@ -585,15 +554,11 @@ test("every feed holds incoming activity, preserves drafts and position, and exp
     const draft = item.getByLabel("Add your reply");
     await draft.fill(`Draft on surface ${index}`);
     await item.getByLabel("Contains spoilers", { exact: true }).check();
-    const added = await owner.request.post("/api/screenr/comment", {
-      headers: { Origin: browserConfig.baseURL },
-      data: {
-        conversation: id,
-        body: `Incoming on surface ${index}`,
-        spoiler: false,
-      },
+    await apiWrite(owner, "comment", {
+      conversation: id,
+      body: `Incoming on surface ${index}`,
+      spoiler: false,
     });
-    expect(added.status()).toBe(200);
     await expect(
       reader.getByRole("button", { name: /New activity/ }),
     ).toBeVisible();
@@ -662,18 +627,13 @@ test("loading activity retains the visible three-reply preview and its reading a
   const owner = await member("previewowner");
   const reader = await member("previewreader");
   await prepareFriendship(owner, reader);
-  const activity = await owner.request.post("/api/screenr/activity", {
-    headers: { Origin: browserConfig.baseURL },
-    data: { title: "movie:987654", field: "recommended", value: true },
+  const { id } = await apiWrite(owner, "activity", {
+    title: "movie:987654",
+    field: "recommended",
+    value: true,
   });
-  const { id } = await activity.json();
-  async function reply(body: string) {
-    const response = await owner.request.post("/api/screenr/comment", {
-      headers: { Origin: browserConfig.baseURL },
-      data: { conversation: id, body, spoiler: false },
-    });
-    expect(response.status()).toBe(200);
-  }
+  const reply = (body: string) =>
+    apiWrite(owner, "comment", { conversation: id, body, spoiler: false });
   for (let index = 0; index < 3; index++) await reply(`Reading reply ${index}`);
   await reader.goto("/");
   await expect(reader.locator("[data-comment-id]")).toHaveCount(3);
@@ -683,15 +643,11 @@ test("loading activity retains the visible three-reply preview and its reading a
   );
   const beforeArrival = (await anchor.boundingBox())!.y;
   await reply("New reply after the preview");
-  const incomingItem = await owner.request.post("/api/screenr/title-comment", {
-    headers: { Origin: browserConfig.baseURL },
-    data: {
-      title: "movie:987654",
-      body: "A newly started discussion",
-      spoiler: false,
-    },
+  await apiWrite(owner, "title-comment", {
+    title: "movie:987654",
+    body: "A newly started discussion",
+    spoiler: false,
   });
-  expect(incomingItem.status()).toBe(200);
   await expect(
     reader.getByRole("button", { name: /New activity/ }),
   ).toBeVisible();
@@ -723,18 +679,15 @@ test("slow and failed refreshes enforce access while preserving reply drafts", a
   member,
 }) => {
   const page = await member("draftrefresh");
-  const activity = await page.request.post("/api/screenr/activity", {
-    headers: { Origin: browserConfig.baseURL },
-    data: { title: "movie:987654", field: "recommended", value: true },
+  const { id } = await apiWrite(page, "activity", {
+    title: "movie:987654",
+    field: "recommended",
+    value: true,
   });
-  const { id } = await activity.json();
-  await page.request.post("/api/screenr/comment", {
-    headers: { Origin: browserConfig.baseURL },
-    data: {
-      conversation: id,
-      body: "Visible conversation content",
-      spoiler: false,
-    },
+  await apiWrite(page, "comment", {
+    conversation: id,
+    body: "Visible conversation content",
+    spoiler: false,
   });
   await page.goto(`/conversations/${id}`);
   await page.getByRole("button", { name: "Comment", exact: true }).click();
@@ -762,13 +715,8 @@ test("slow and failed refreshes enforce access while preserving reply drafts", a
   await expect(
     page.getByText("Keep this unsent reply", { exact: true }),
   ).toBeVisible();
-  const invitation = await page.request.post("/api/screenr/invite", {
-    headers: { Origin: browserConfig.baseURL },
-    data: { limit: 1 },
-  });
-  const viewer = await member("slowviewer", {
-    token: (await invitation.json()).token,
-  });
+  const invitation = await apiWrite(page, "invite", { limit: 1 });
+  const viewer = await member("slowviewer", { token: invitation.token });
   await page.goto("/people/slowviewer");
   await expect(
     page.getByRole("link", { name: "Watch together", exact: true }),
@@ -794,9 +742,10 @@ test("slow and failed refreshes enforce access while preserving reply drafts", a
   await viewer.getByLabel("Add your reply").fill("Keep my slow-network draft");
   await viewer.clock.runFor(3000);
   await expect.poll(() => reads.length).toBe(1);
-  await page.request.post("/api/screenr/comment", {
-    headers: { Origin: browserConfig.baseURL },
-    data: { conversation: id, body: "A slow incoming reply", spoiler: false },
+  await apiWrite(page, "comment", {
+    conversation: id,
+    body: "A slow incoming reply",
+    spoiler: false,
   });
   // Two polls come due while the first read is pending. A poll that replaced
   // it would leave its own read held, so New activity would never appear.
@@ -857,11 +806,11 @@ test("posting preserves later typing and background refresh preserves action err
   member,
 }) => {
   const page = await member("draftposting");
-  const response = await page.request.post("/api/screenr/activity", {
-    headers: { Origin: browserConfig.baseURL },
-    data: { title: "movie:987654", field: "recommended", value: true },
+  const { id } = await apiWrite(page, "activity", {
+    title: "movie:987654",
+    field: "recommended",
+    value: true,
   });
-  const { id } = await response.json();
   await page.goto(`/conversations/${id}`);
   await page.getByRole("button", { name: "Comment", exact: true }).click();
   const draft = page.getByLabel("Add your reply");

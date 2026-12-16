@@ -8,7 +8,7 @@ import {
 import { test } from "./monitored-test";
 import { prepareFriendship, userId } from "./member-fixture";
 import { browserConfig } from "../../scripts/browser-config";
-import { retryBusyWrites } from "./busy-writes";
+import { apiWrite, retryBusyWrites } from "./busy-writes";
 import {
   commits,
   countCommits,
@@ -20,14 +20,6 @@ const { addComment } = retryBusyWrites(
   await import("../../src/server/comments"),
 );
 
-async function post(page: Page, action: string, data: unknown) {
-  const response = await page.request.post(`/api/screenr/${action}`, {
-    headers: { Origin: browserConfig.baseURL },
-    data,
-  });
-  expect(response.status()).toBe(200);
-  return response.json();
-}
 const bell = (page: Page) =>
   page.getByRole("button", { name: /^Notifications/ });
 const isNotificationRead = (read: Request | Response) =>
@@ -39,12 +31,12 @@ test("an open panel reads once on return and skips unchanged polls without rende
   const owner = await member("quietpanelowner");
   const reader = await member("quietpanelreader");
   await prepareFriendship(owner, reader);
-  const { id } = await post(owner, "activity", {
+  const { id } = await apiWrite(owner, "activity", {
     title: "movie:987654",
     field: "recommended",
     value: true,
   });
-  await post(reader, "comment", {
+  await apiWrite(reader, "comment", {
     conversation: id,
     body: "A first comment",
     spoiler: false,
@@ -90,7 +82,7 @@ test("an open panel reads once on return and skips unchanged polls without rende
 
   // An arrival sends and renders the whole page, and Mark all as read uses
   // its boundary.
-  await post(reader, "comment", {
+  await apiWrite(reader, "comment", {
     conversation: id,
     body: "A second comment",
     spoiler: false,
@@ -116,13 +108,13 @@ test("desktop dropdown and mobile panel preserve drafts, scroll, and unread stat
   const owner = await member("panelowner");
   const reader = await member("panelreader");
   await prepareFriendship(owner, reader);
-  const { id } = await post(owner, "activity", {
+  const { id } = await apiWrite(owner, "activity", {
     title: "tv:987657",
     field: "recommended",
     value: true,
   });
   for (let i = 0; i < 5; i++)
-    await post(reader, "comment", {
+    await apiWrite(reader, "comment", {
       conversation: id,
       body: `Panel comment ${i}`,
       spoiler: false,
@@ -192,18 +184,18 @@ test("notification selection opens the exact older reply, with read filters and 
   const owner = await member("noticeowner");
   const reader = await member("noticereader");
   await prepareFriendship(owner, reader);
-  const { id } = await post(owner, "activity", {
+  const { id } = await apiWrite(owner, "activity", {
     title: "tv:987657",
     field: "recommended",
     value: true,
   });
-  const first = await post(reader, "comment", {
+  const first = await apiWrite(reader, "comment", {
     conversation: id,
     body: "Notification target outside initial preview",
     spoiler: false,
   });
   for (let i = 0; i < 5; i++)
-    await post(reader, "comment", {
+    await apiWrite(reader, "comment", {
       conversation: id,
       body: `Later reply ${i}`,
       spoiler: false,
@@ -311,7 +303,7 @@ test("open panel removes blocked activity, recovers from failed reads, and activ
   await expect(
     panel.getByText("noticeblocked became your friend."),
   ).toBeVisible();
-  await post(owner, "relationship", {
+  await apiWrite(owner, "relationship", {
     target: session.user.id,
     action: "block",
   });
@@ -363,7 +355,7 @@ test("a friend's profile bell turns activity notifications on and off, and their
   ).toBeVisible();
 
   // The friend's new entry reaches the bell and opens on its title page.
-  const { id } = await post(followed, "activity", {
+  const { id } = await apiWrite(followed, "activity", {
     title: "movie:987654",
     field: "recommended",
     value: true,
@@ -410,7 +402,7 @@ test("mark all on a polled older page preserves new arrivals until Latest is dis
   const owner = await member("olderowner");
   const reader = await member("olderreader");
   await prepareFriendship(owner, reader);
-  const { id } = await post(owner, "activity", {
+  const { id } = await apiWrite(owner, "activity", {
     title: "tv:987657",
     field: "recommended",
     value: true,
@@ -425,7 +417,7 @@ test("mark all on a polled older page preserves new arrivals until Latest is dis
   const panel = owner.getByRole("dialog");
   await panel.getByRole("button", { name: "Earlier notifications" }).click();
   await expect(panel.locator(".notification-item")).toHaveCount(5);
-  await post(reader, "comment", {
+  await apiWrite(reader, "comment", {
     conversation: id,
     body: "A new arrival while browsing an older page",
     spoiler: false,
@@ -454,7 +446,7 @@ test("pending friend-request notifications accept or confirm Decline in the pane
     await (await owner.request.get("/api/auth/get-session")).json()
   ).user.id;
   for (const requester of [maya, sam])
-    await post(requester, "relationship", {
+    await apiWrite(requester, "relationship", {
       target: ownerId,
       action: "request",
     });
@@ -552,7 +544,7 @@ test("a failed notification action keeps the list and focus, with its message be
     await (await owner.request.get("/api/auth/get-session")).json()
   ).user.id;
   for (const requester of [maya, sam])
-    await post(requester, "relationship", {
+    await apiWrite(requester, "relationship", {
       target: ownerId,
       action: "request",
     });

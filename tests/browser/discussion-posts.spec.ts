@@ -3,6 +3,7 @@ import { browserConfig } from "../../scripts/browser-config";
 import { test } from "./monitored-test";
 import { prepareFriendship } from "./member-fixture";
 import { confirmAction } from "./journey-helpers";
+import { sendWrite } from "./busy-writes";
 
 async function noOverflow(page: Page, width: number) {
   await page.setViewportSize({ width, height: 844 });
@@ -132,9 +133,10 @@ test("members start conversations without a title from Your circle, and friends 
     outsider.getByText("This activity is unavailable."),
   ).toBeVisible();
   await expect(outsider.locator(`[data-item-id="${id}"]`)).toHaveCount(0);
-  const denied = await outsider.request.post("/api/screenr/comment", {
-    headers: { Origin: browserConfig.baseURL },
-    data: { conversation: id, body: "No access", spoiler: false },
+  const denied = await sendWrite(outsider, "comment", {
+    conversation: id,
+    body: "No access",
+    spoiler: false,
   });
   expect(denied.status()).toBe(404);
 

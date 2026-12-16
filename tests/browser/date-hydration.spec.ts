@@ -1,10 +1,9 @@
 import { expect, type Response } from "@playwright/test";
 import { test } from "./monitored-test";
-import { browserConfig } from "../../scripts/browser-config";
 import { db } from "./database-fixture";
 import { prepareFriendship, userId } from "./member-fixture";
 import { commits, countCommits } from "./refresh-helpers";
-import { retryBusyWrites } from "./busy-writes";
+import { apiWrite, retryBusyWrites } from "./busy-writes";
 
 const { updateTitleActivity } = retryBusyWrites(
   await import("../../src/server/title-actions"),
@@ -296,12 +295,11 @@ test("a screen reached by client navigation shows local dates and enabled contro
   const friend = await member("firstframefriend");
   const viewer = await member("firstframeviewer");
   await prepareFriendship(friend, viewer);
-  const recommended = await friend.request.post("/api/screenr/activity", {
-    headers: { Origin: browserConfig.baseURL },
-    data: { title: "movie:987654", field: "recommended", value: true },
+  const { id: item } = await apiWrite(friend, "activity", {
+    title: "movie:987654",
+    field: "recommended",
+    value: true,
   });
-  expect(recommended.status()).toBe(200);
-  const item = (await recommended.json()).id as string;
   // Relative times last only until the reader's midnight, so the entry and
   // the viewer's clock share a fixed noon.
   const noon = Date.parse(`${new Date().getUTCFullYear() + 1}-06-15T19:00:00Z`);

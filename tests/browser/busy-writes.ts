@@ -1,3 +1,6 @@
+import { expect, type Page } from "@playwright/test";
+import { browserConfig } from "../../scripts/browser-config";
+
 // A domain write waits at most two seconds for the shared write lock, then
 // changes nothing and fails with this message
 // (docs/data-and-access.md#write-lock-and-refresh-behavior). Test setup takes
@@ -43,6 +46,27 @@ export async function retryBusyRequest<
     if (body?.error !== busyMessage) return response;
     throw Object.assign(new Error(busyMessage), { status: 503 });
   });
+}
+
+// Sends `data` to the API's `action` as `page`'s member, and again while the
+// API answers it as busy, returning the response, a refusal included, for the
+// caller to check. Browser tests send every API write through it or apiWrite
+// (tests/app/browser-harness.test.ts).
+export function sendWrite(page: Page, action: string, data?: unknown) {
+  return retryBusyRequest(() =>
+    page.request.post(`/api/screenr/${action}`, {
+      headers: { Origin: browserConfig.baseURL },
+      data,
+    }),
+  );
+}
+
+// Sends a write that must succeed, as sendWrite does, and returns the
+// response's body.
+export async function apiWrite(page: Page, action: string, data?: unknown) {
+  const response = await sendWrite(page, action, data);
+  expect(response.status(), await response.text()).toBe(200);
+  return response.json();
 }
 
 // A server module whose functions each try a busy write again, for test setup

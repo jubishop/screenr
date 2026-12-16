@@ -1,25 +1,16 @@
 import { expect, type Page } from "@playwright/test";
-import { browserConfig } from "../../scripts/browser-config";
 import { test } from "./monitored-test";
 import { prepareFriendship, userId } from "./member-fixture";
 import { expectThemedPage } from "./contrast";
 import { failOneRead, openWithoutPolling, readAgain } from "./refresh-helpers";
 import { signInWithCode } from "./journey-helpers";
 import { suspendedCode, suspendedMessage } from "../../src/shared";
+import { apiWrite } from "./busy-writes";
 
 // Members' reports and the owner's review page, with suspension
 // (docs/data-and-access.md#content-reports,
 // docs/data-and-access.md#member-suspension). The browser server names
 // reviewowner.browser@example.test as the owner.
-
-async function post(page: Page, action: string, data: unknown) {
-  const response = await page.request.post(`/api/screenr/${action}`, {
-    headers: { Origin: browserConfig.baseURL },
-    data,
-  });
-  expect(response.status(), await response.text()).toBe(200);
-  return (await response.json()).id as string;
-}
 
 // The writes a page sends to each action.
 function writes(page: Page) {
@@ -56,20 +47,20 @@ test("members report posts, comments, and reviews from the feed, which then leav
   const reporter = await member("reportreader");
   const author = await member("reportauthor", { displayName: "Rex Rude" });
   await prepareFriendship(reporter, author);
-  const own = await post(reporter, "discussion-post", {
+  const { id: own } = await apiWrite(reporter, "discussion-post", {
     body: "My own movie night",
     spoiler: false,
   });
-  const reply = await post(author, "comment", {
+  const { id: reply } = await apiWrite(author, "comment", {
     conversation: own,
     body: "A rude reply",
     spoiler: false,
   });
-  const rudePost = await post(author, "discussion-post", {
+  const { id: rudePost } = await apiWrite(author, "discussion-post", {
     body: "A rude post",
     spoiler: false,
   });
-  const review = await post(author, "review", {
+  const { id: review } = await apiWrite(author, "review", {
     title: "movie:987654",
     rating: 1,
     body: "A rude review",
@@ -175,16 +166,16 @@ test("an open report form keeps its choices through a failed read and sends afte
   const reporter = await member("reportkeeper");
   const author = await member("reportkept", { displayName: "Kim Kept" });
   await prepareFriendship(reporter, author);
-  const own = await post(reporter, "discussion-post", {
+  const { id: own } = await apiWrite(reporter, "discussion-post", {
     body: "Keeper's post",
     spoiler: false,
   });
-  const reply = await post(author, "comment", {
+  const { id: reply } = await apiWrite(author, "comment", {
     conversation: own,
     body: "Kept reply",
     spoiler: false,
   });
-  const entry = await post(author, "discussion-post", {
+  const { id: entry } = await apiWrite(author, "discussion-post", {
     body: "Kept post",
     spoiler: false,
   });
@@ -275,11 +266,11 @@ test("only the owner reaches the review page, where Remove and Dismiss resolve r
   });
   const author = await member("reviewauthor", { displayName: "Al Author" });
   await prepareFriendship(reporter, author);
-  const removed = await post(author, "discussion-post", {
+  const { id: removed } = await apiWrite(author, "discussion-post", {
     body: "Remove me",
     spoiler: false,
   });
-  const kept = await post(author, "discussion-post", {
+  const { id: kept } = await apiWrite(author, "discussion-post", {
     body: "Keep me",
     spoiler: false,
   });
@@ -287,7 +278,7 @@ test("only the owner reaches the review page, where Remove and Dismiss resolve r
     [removed, "harassment", "Targets me."],
     [kept, "spam", undefined],
   ])
-    await post(reporter, "report", { item, reason, note });
+    await apiWrite(reporter, "report", { item, reason, note });
 
   // Signed-out visitors sign in, and other members see Page not found.
   await visitor.goto("/reports");
@@ -359,15 +350,15 @@ test("only the owner reaches the review page, where Remove and Dismiss resolve r
   // and their report stays open. The owner's one session runs this too,
   // since only one address is the owner. The reporter no longer sees what
   // they reported, so another post shows what suspension hides.
-  const reported = await post(author, "discussion-post", {
+  const { id: reported } = await apiWrite(author, "discussion-post", {
     body: "Report this one too",
     spoiler: false,
   });
-  await post(author, "discussion-post", {
+  await apiWrite(author, "discussion-post", {
     body: "Al's movie night",
     spoiler: false,
   });
-  await post(reporter, "report", { item: reported, reason: "hate" });
+  await apiWrite(reporter, "report", { item: reported, reason: "hate" });
   await reporter.goto("/");
   await expect(reporter.getByText("Al's movie night")).toBeVisible();
   await owner.reload();

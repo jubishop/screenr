@@ -257,14 +257,17 @@ import these helpers instead of defining their own copies.
 Setup writes take the shared write lock beside the other worker's setup and
 the application's writes, and a loaded CI runner once held it past the
 two-second bound, failing a member's setup with "Screenr is busy"
-([#725](https://github.com/jubishop/screenr/issues/725)). So the fixtures and
-specs load server modules through `retryBusyWrites` in
-[busy-writes.ts](../tests/browser/busy-writes.ts), and `prepareFriendship`
-sends its requests through `retryBusyRequest`: each tries a busy write again
-until it succeeds, or until a minute, which only a hang reaches, has passed.
-The application keeps its bound. `tests/app/busy-writes.test.ts` holds the
-lock past it, and `tests/app/browser-harness.test.ts` fails when a browser
-test imports a server module without the retry.
+([#725](https://github.com/jubishop/screenr/issues/725)), as did a spec's
+own API write ([#868](https://github.com/jubishop/screenr/issues/868)). So
+the fixtures and specs load server modules through `retryBusyWrites` in
+[busy-writes.ts](../tests/browser/busy-writes.ts), and send API writes
+through `sendWrite`, which returns the response for the test to check, or
+`apiWrite`, which expects success and returns the body: each tries a busy
+write again until it succeeds, or until a minute, which only a hang reaches,
+has passed, and returns any other answer, such as a refusal, at once. The
+application keeps its bound. `tests/app/busy-writes.test.ts` holds the lock
+past it, and `tests/app/browser-harness.test.ts` fails when a browser test
+imports a server module or sends an API write without the retry.
 
 - Every application suite that uses the test database or server modules
   imports [social-fixture.ts](../tests/app/social-fixture.ts) first. Before
