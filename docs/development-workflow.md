@@ -1535,8 +1535,9 @@ The host runs `ops/receive-release` and the monitoring units on its own
 `.agents/scripts/`, and `tests/`, as [checks](#checks) describes, except
 `bin/_ios_lane_host.py`: `bin/check-ios` runs that on the
 [second Mac](#ios-checks-on-a-second-mac)'s `/usr/bin/python3`, macOS's
-Python 3.9, so `tests/test_check_ios_second_mac.py` parses it at 3.9. The
-other checks run newer Pythons, on the runner image and the Mac, so an API or
+Python 3.9. `tests/test_check_ios_second_mac.py` runs it on the local
+`/usr/bin/python3`, also 3.9 on a Mac but newer on CI's runner, so it parses
+it at 3.9 too. The other checks run newer Pythons, on the runner image and the Mac, so an API or
 syntax newer than 3.12, such as 3.13's `copy.replace`, would pass them and fail
 only in production or for someone on the minimum. In the receiver, deployments
 would stop; in `ops/failure-alert.py`, alerts would. So since

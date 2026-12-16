@@ -539,8 +539,8 @@ class SecondMacTests(CheckIOSFixture):
 
 class LaneHostPythonTests(unittest.TestCase):
     def test_the_hosts_side_parses_on_the_hosts_python(self):
-        # The other tests run it on their own Python, so syntax newer than the host's, such as 3.10's match, would
-        # pass them and stop it only on the host (#890).
+        # The other tests run it on this machine's /usr/bin/python3, the host's 3.9 on a Mac but newer on CI's Linux,
+        # where syntax newer than the host's, such as 3.10's match, would pass them and stop it only on the host (#890).
         ast.parse((SOURCE / "bin/_ios_lane_host.py").read_bytes(), "bin/_ios_lane_host.py",
                   feature_version=HOST_PYTHON)
 
