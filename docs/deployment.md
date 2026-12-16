@@ -2182,7 +2182,9 @@ finish. The service runs the [deploy kit](#deploy-kit)'s `ops/check-backup-size.
 `screenr-db`, with `backup.env`. Six hours keeps automatic retries well within
 the retry window below, and limits a persistent failure to four alerts a day.
 
-`ops/check-backup-size.py` uses Python 3.10 or newer and its standard library.
+`ops/check-backup-size.py` runs on the
+[host's Python](development-workflow.md#host-python), 3.12, and uses only
+its standard library.
 It lists every page of R2 objects, including Restic data and metadata, even
 when the repository URL specifies a prefix. It does not download backups.
 The measurement excludes incomplete multipart uploads, other buckets, and

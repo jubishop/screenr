@@ -127,8 +127,6 @@ def send_warning(alert, path, state, api_key):
 
 
 def main():
-    if sys.version_info < (3, 10):
-        raise ValueError('Python 3.10 or newer is required')
     setting = alert.setting
     url = bucket_url(setting)
     access, secret = setting('AWS_ACCESS_KEY_ID'), setting('AWS_SECRET_ACCESS_KEY')
