@@ -82,16 +82,15 @@ page (404), and a photo URL whose member ID holds it finds no photo (404).
 
 Add an action as one entry, using `read` for a member GET, `write` for a
 member POST, `signup` for a POST that runs before profile setup,
-`signupRead` for a GET that runs before it, `photo`
-for a photo change, which works before and after setup, `photoUpload` for one
-whose body is the image itself, `agreement` for the terms agreement, or
-`erasure` for account deletion, which also works either way and records no
-usage. List
-the `fields` it reads; only those reach its `input`, and a name ending in `?`
-marks one that a request may leave out. Its `run` receives the user ID, the
-request's session ID, and the request headers. Give it an
-[iPhone API fixture](testing.md#iphone-api-fixtures) case in the same
-change.
+`signupRead` for a GET that runs before it, `photo` for a photo change, which
+works before and after setup, `photoUpload` for one whose body is the image
+itself, or `ungated` for a POST that works with or without a profile or the
+terms agreement and records no usage, as the terms agreement and account
+deletion do, each with a comment saying why. List the `fields` it reads; only
+those reach its `input`, and a name ending in `?` marks one that a request may
+leave out. Its `run` receives the user ID, the request's session ID, and the
+request headers. Give it an
+[iPhone API fixture](testing.md#iphone-api-fixtures) case in the same change.
 
 Each entry keeps its result's type, and `ActionResult<Name>` gives it to the
 web ([issue #387](https://github.com/jubishop/screenr/issues/387)). The web
