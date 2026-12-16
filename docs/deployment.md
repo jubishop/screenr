@@ -724,13 +724,13 @@ early warning.
 working set passed `MemoryHigh`, where the kernel has already reclaimed the
 unit's cache and throttles its tasks, so a slow leak in the web's Node
 process or growth in the database's backends could slow the site for up to a
-day before the email. A peak can't keep cache apart, but `memory.stat` can at the moment of
-the check. The host has no swap, so the kernel can't reclaim `anon` or
-`shmem`, nor kernel memory other than reclaimable slab, which counts toward
-`MemoryMax` too. `file` includes `shmem`, so the sum leaves file cache out
-without counting `shmem` twice. A leak grows over days, so a daily sample
-sees it before `MemoryHigh`. The worker needs no sample: its peak, held to
-75%, includes its unreclaimable memory.
+day before the email. A peak can't keep cache apart, but `memory.stat` can
+at the moment of the check. The host has no swap, so the kernel can't
+reclaim `anon` or `shmem`, nor kernel memory other than reclaimable slab,
+which counts toward `MemoryMax` too. `file` includes `shmem`, so the sum
+leaves file cache out without counting `shmem` twice. A leak grows over days,
+so a daily sample sees it before `MemoryHigh`. The worker needs no sample:
+its peak, held to 75%, includes its unreclaimable memory.
 
 **Tradeoff:** A working set that passes 75% only between two checks goes
 unreported until its peak passes `MemoryHigh`. A run is reported once, so a
