@@ -27,6 +27,7 @@ import { withAccess, withViewingOptions } from "./title-viewing";
 import { activityEmail, unreadNotifications } from "./notifications";
 import { pushSettings } from "./push";
 import { appleConfigured } from "./apple";
+import { googleLinked } from "./photos";
 import { logFailure, withRequest } from "./log";
 import { watchStatus } from "./title-actions";
 import { topTen, topTenRanks } from "./top-ten";
@@ -226,12 +227,7 @@ async function loadContent(userId: string, route: MemberRoute) {
       googleEnabled: !!(
         process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
       ),
-      googleConnected: !!(
-        await db.query(
-          'SELECT 1 FROM account WHERE "userId"=$1 AND "providerId"=$2 LIMIT 1',
-          [userId, "google"],
-        )
-      ).rowCount,
+      googleConnected: await googleLinked(userId),
       // Sign in with Apple, which only the iPhone app offers and links.
       appleEnabled: appleConfigured(),
       appleConnected: !!(

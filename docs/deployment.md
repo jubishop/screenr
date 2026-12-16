@@ -1248,7 +1248,8 @@ compares. It also holds the scripts that the units run as root, as
 `screenr-db`, or with `/etc/screenr/backup.env`: `ops/backup.sh`,
 `ops/restore-check.sh`, `ops/failure-alert.py`, `ops/check-backup-age.py`,
 `ops/check-backup-size.py`, `ops/update-postgresql.py`, `ops/check-memory.py`,
-and `ops/check-crashes.py`. Those units run them from
+and `ops/check-crashes.py`, with `ops/_state.py`, through which the backup
+size, memory, and crash checks save their state. Those units run them from
 `/usr/local/lib/screenr-deploy`, and the release archive leaves out `ops/`.
 [`bin/_deploy_kit.py`](../bin/_deploy_kit.py) lists the kit. The receiver
 goes to `/usr/local/sbin`, and the rest to `/usr/local/lib/screenr-deploy`,
@@ -1352,10 +1353,11 @@ npm run build
 npm run release:package
 ```
 
-Packaging copies the repository paths in `scripts/release-paths.ts` for the
-maintenance scripts, and an
-[application test](testing.md#coverage) checks that they cover every module
-those scripts load.
+Packaging copies the repository paths in `scripts/release-paths.ts`: the
+maintenance scripts that production runs, which it lists, and the modules
+they load, never the development scripts beside them. An
+[application test](testing.md#coverage) checks that those paths cover every
+module the maintenance scripts load.
 Packaging excludes local environment files and generated caches. It stages
 the release in a new directory under the system temporary directory and
 removes it afterward. Node finds a package by walking up from the file that

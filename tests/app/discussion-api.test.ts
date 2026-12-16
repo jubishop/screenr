@@ -1,19 +1,17 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import {
   db,
   cookieFor,
   denied,
   assertRouteError,
+  friend,
+  person,
   useDatabase,
 } from "./social-fixture";
 
 const { POST, GET } = await import("../../src/app/api/screenr/[action]/route");
-const { createInvitation, invitationHash, completeSignup } =
-  await import("../../src/server/invitations");
 const { changeRelationship } = await import("../../src/server/relationships");
-const { agreeToTerms } = await import("../../src/server/terms");
 const { thread } = await import("../../src/server/feed");
 const { updateTitleActivity } = await import("../../src/server/title-actions");
 
@@ -25,16 +23,7 @@ beforeEach(async () => {
 });
 
 async function member(username = "member") {
-  const id = randomUUID();
-  const email = `${id}@example.test`;
-  const { token } = await createInvitation(null, 1);
-  await db.query(
-    `INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt","invitationHash")
-     VALUES($1,'Member',$2,true,now(),now(),$3)`,
-    [id, email, invitationHash(token)],
-  );
-  await agreeToTerms(id);
-  await completeSignup(id, "Member", username);
+  const id = await person(username);
   return { id, cookie: await cookieFor(id) };
 }
 function post(
@@ -121,8 +110,7 @@ test("notification API enforces authentication, origin, ownership, read actions,
 test("reaction API rejects anonymous, cross-origin, and invalid requests without changing a saved reaction", async () => {
   const owner = await member("owner");
   const { id, cookie } = await member("reader");
-  await changeRelationship(owner.id, id, "request");
-  await changeRelationship(id, owner.id, "accept");
+  await friend(owner.id, id);
   const item = await updateTitleActivity(
     owner.id,
     "movie:1",

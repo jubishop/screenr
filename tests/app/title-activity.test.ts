@@ -1,46 +1,41 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { db, useDatabase } from "./social-fixture";
+import { db, friend, person, useDatabase } from "./social-fixture";
 
-const { changeRelationship } = await import("../../src/server/relationships");
 const { thread, conversations } = await import("../../src/server/feed");
 const { updateTitleActivity } = await import("../../src/server/title-actions");
 const { addComment } = await import("../../src/server/comments");
 const { setReaction } = await import("../../src/server/reactions");
 
 useDatabase();
+// The member whose title activity each test changes, and a friend who reads
+// it.
+let owner: string, reader: string;
 beforeEach(async () => {
-  await db.query(`INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt")
-    VALUES ('owner','Owner','owner@example.test',true,now(),now()),
-           ('friend','Friend','friend@example.test',true,now(),now());
-    INSERT INTO profile(user_id,username,display_name)
-    VALUES ('owner','owner','Owner'),('friend','friend','Friend');
-    INSERT INTO title(id,kind,tmdb_id,name) VALUES ('movie:78','movie',78,'Switching')`);
-  await changeRelationship("owner", "friend", "request");
-  await changeRelationship("friend", "owner", "accept");
+  owner = await person("owner");
+  reader = await person("friend");
+  await friend(owner, reader);
+  await db.query(
+    "INSERT INTO title(id,kind,tmdb_id,name) VALUES ('movie:78','movie',78,'Switching')",
+  );
 });
 
 for (const first of ["recommended", "want_to_watch"] as const) {
   const second = first === "recommended" ? "want_to_watch" : "recommended";
   test(`switching from ${first} preserves both discussions and restores original entries`, async () => {
-    const original = await updateTitleActivity(
-      "owner",
-      "movie:78",
-      first,
-      true,
-    );
+    const original = await updateTitleActivity(owner, "movie:78", first, true);
     const comment = await addComment(
-      "friend",
+      reader,
       original,
       "Original comment",
       false,
     );
-    await addComment("owner", original, "Nested reply", false, comment);
-    await setReaction("friend", original, null, "love");
-    const before = await thread("friend", original);
-    const other = await updateTitleActivity("owner", "movie:78", second, true);
+    await addComment(owner, original, "Nested reply", false, comment);
+    await setReaction(reader, original, null, "love");
+    const before = await thread(reader, original);
+    const other = await updateTitleActivity(owner, "movie:78", second, true);
     assert.notEqual(original, other);
-    const withdrawn = await thread("friend", original);
+    const withdrawn = await thread(reader, original);
     assert.equal(withdrawn.conversation.active, false);
     assert.deepEqual(
       withdrawn.conversation.activity_at,
@@ -48,17 +43,17 @@ for (const first of ["recommended", "want_to_watch"] as const) {
     );
     assert.deepEqual(withdrawn.comments, before.comments);
     const otherComment = await addComment(
-      "friend",
+      reader,
       other,
       "Other discussion",
       false,
     );
 
     assert.equal(
-      await updateTitleActivity("owner", "movie:78", first, true),
+      await updateTitleActivity(owner, "movie:78", first, true),
       original,
     );
-    const restored = await thread("friend", original);
+    const restored = await thread(reader, original);
     assert.equal(restored.conversation.active, true);
     assert.deepEqual(restored.comments, before.comments);
     assert.deepEqual(
@@ -69,32 +64,29 @@ for (const first of ["recommended", "want_to_watch"] as const) {
       new Date(restored.conversation.activity_at).getTime() >
         new Date(before.conversation.activity_at).getTime(),
     );
-    assert.equal((await thread("friend", other)).conversation.active, false);
+    assert.equal((await thread(reader, other)).conversation.active, false);
 
     assert.equal(
-      await updateTitleActivity("owner", "movie:78", second, true),
+      await updateTitleActivity(owner, "movie:78", second, true),
       other,
     );
-    assert.equal((await thread("friend", other)).comments[0].id, otherComment);
-    assert.equal((await thread("friend", original)).conversation.active, false);
-    await updateTitleActivity("owner", "movie:78", second, false);
-    const removed = await thread("friend", other);
+    assert.equal((await thread(reader, other)).comments[0].id, otherComment);
+    assert.equal((await thread(reader, original)).conversation.active, false);
+    await updateTitleActivity(owner, "movie:78", second, false);
+    const removed = await thread(reader, other);
     assert.equal(removed.conversation.active, false);
     assert.equal(
-      (await conversations("owner")).some((item) => item.active),
+      (await conversations(owner)).some((item) => item.active),
       false,
     );
     assert.equal(
-      await updateTitleActivity("owner", "movie:78", second, true),
+      await updateTitleActivity(owner, "movie:78", second, true),
       other,
     );
-    assert.deepEqual(
-      (await thread("friend", other)).comments,
-      removed.comments,
-    );
+    assert.deepEqual((await thread(reader, other)).comments, removed.comments);
 
-    for (const filter of [{}, { title: "movie:78" }, { owner: "owner" }]) {
-      const entries = await conversations("owner", filter);
+    for (const filter of [{}, { title: "movie:78" }, { owner }]) {
+      const entries = await conversations(owner, filter);
       assert.equal(entries.length, 2);
       for (const entry of entries) {
         assert.equal(entry.viewer_recommended, second === "recommended");
@@ -107,19 +99,20 @@ for (const first of ["recommended", "want_to_watch"] as const) {
 // Feed items are the only action model; the conversation row anchors them
 // and holds no action state.
 test("action writes share one conversation anchor that holds only its identity", async () => {
-  await updateTitleActivity("owner", "movie:78", "recommended", true);
-  await updateTitleActivity("owner", "movie:78", "want_to_watch", true);
+  await updateTitleActivity(owner, "movie:78", "recommended", true);
+  await updateTitleActivity(owner, "movie:78", "want_to_watch", true);
   const anchors = (
-    await db.query("SELECT * FROM conversation WHERE owner_id='owner'")
+    await db.query("SELECT * FROM conversation WHERE owner_id=$1", [owner])
   ).rows;
   assert.equal(anchors.length, 1);
   const [{ id, created_at, ...identity }] = anchors;
   assert.ok(created_at instanceof Date);
-  assert.deepEqual(identity, { owner_id: "owner", title_id: "movie:78" });
+  assert.deepEqual(identity, { owner_id: owner, title_id: "movie:78" });
   assert.deepEqual(
     (
       await db.query(
-        "SELECT conversation_id,item_type,active FROM feed_item WHERE owner_id='owner' ORDER BY item_type",
+        "SELECT conversation_id,item_type,active FROM feed_item WHERE owner_id=$1 ORDER BY item_type",
+        [owner],
       )
     ).rows,
     [
@@ -134,26 +127,27 @@ test("action writes share one conversation anchor that holds only its identity",
 test("withdrawing an action that was never set writes nothing and returns no entry", async () => {
   for (const field of ["recommended", "want_to_watch"])
     assert.equal(
-      await updateTitleActivity("owner", "movie:78", field, false),
+      await updateTitleActivity(owner, "movie:78", field, false),
       null,
     );
   for (const table of ["conversation", "feed_item"])
     assert.deepEqual(
-      (await db.query(`SELECT 1 FROM ${table} WHERE owner_id='owner'`)).rows,
+      (await db.query(`SELECT 1 FROM ${table} WHERE owner_id=$1`, [owner]))
+        .rows,
       [],
       table,
     );
   // A set action's entry stays for a later switch back, so withdrawing it,
   // again too, returns that entry.
   const entry = await updateTitleActivity(
-    "owner",
+    owner,
     "movie:78",
     "recommended",
     true,
   );
   for (let time = 0; time < 2; time++)
     assert.equal(
-      await updateTitleActivity("owner", "movie:78", "recommended", false),
+      await updateTitleActivity(owner, "movie:78", "recommended", false),
       entry,
     );
 });
@@ -161,27 +155,28 @@ test("withdrawing an action that was never set writes nothing and returns no ent
 test("concurrent and repeated action writes leave one active entry without duplicating or bumping it", async () => {
   const ids = await Promise.all(
     ["recommended", "want_to_watch", "recommended", "want_to_watch"].map(
-      (field) => updateTitleActivity("owner", "movie:78", field, true),
+      (field) => updateTitleActivity(owner, "movie:78", field, true),
     ),
   );
   assert.equal(ids[0], ids[2]);
   assert.equal(ids[1], ids[3]);
-  const entries = await conversations("owner");
+  const entries = await conversations(owner);
   assert.equal(entries.length, 1);
   const active = entries[0];
   await Promise.all(
     Array.from({ length: 4 }, () =>
-      updateTitleActivity("owner", "movie:78", active.item_type, true),
+      updateTitleActivity(owner, "movie:78", active.item_type, true),
     ),
   );
   assert.deepEqual(
-    (await thread("owner", active.id)).conversation.activity_at,
+    (await thread(owner, active.id)).conversation.activity_at,
     active.activity_at,
   );
   assert.equal(
     (
       await db.query(
-        "SELECT count(*)::int AS active FROM feed_item WHERE owner_id='owner' AND active",
+        "SELECT count(*)::int AS active FROM feed_item WHERE owner_id=$1 AND active",
+        [owner],
       )
     ).rows[0].active,
     1,
@@ -190,7 +185,7 @@ test("concurrent and repeated action writes leave one active entry without dupli
 
 test("database rejects conflicting active feed items on inserts and updates", async () => {
   const recommendation = await updateTitleActivity(
-    "owner",
+    owner,
     "movie:78",
     "recommended",
     true,
@@ -205,16 +200,14 @@ test("database rejects conflicting active feed items on inserts and updates", as
     { code: "23505" },
   );
   // Switching to Want to watch and back leaves an inactive Want to watch.
-  await updateTitleActivity("owner", "movie:78", "want_to_watch", true);
-  await updateTitleActivity("owner", "movie:78", "recommended", true);
+  await updateTitleActivity(owner, "movie:78", "want_to_watch", true);
+  await updateTitleActivity(owner, "movie:78", "recommended", true);
   await assert.rejects(
     db.query(
-      "UPDATE feed_item SET active=true WHERE owner_id='owner' AND item_type='want_to_watch'",
+      "UPDATE feed_item SET active=true WHERE owner_id=$1 AND item_type='want_to_watch'",
+      [owner],
     ),
     { code: "23505" },
   );
-  assert.equal(
-    (await thread("owner", recommendation)).conversation.active,
-    true,
-  );
+  assert.equal((await thread(owner, recommendation)).conversation.active, true);
 });

@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import { AppError, db, isUuid, text } from "./db";
 import { feedEntries } from "./feed";
+import { personColumns } from "./profiles";
 import { trackBadges } from "./push";
 import type { MentionTitle, Person } from "../shared";
 import {
@@ -72,8 +73,7 @@ export async function mentionSuggestions(
   }
   if (query.length > mentionQueryLimit) return { suggestions: [] };
   const { rows } = await db.query<Person>(
-    `SELECT m.user_id,m.username,m.display_name,screenr_photo(m.user_id) AS photo
-    FROM (${mentionable()}) m`,
+    `SELECT ${personColumns("m")} FROM (${mentionable()}) m`,
     [viewer, owner],
   );
   const suggestions = rows

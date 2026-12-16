@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { activeInvitation, invitationHash } from "../../../server/invitations";
 import { auth } from "../../../server/auth";
-import { db } from "../../../server/db";
+import { hasProfile } from "../../../server/profiles";
 import {
   invitationCookie,
+  invitationFormat,
   iphoneBrowser,
   iphoneInstallURL,
 } from "../../../server/invitation-pickup";
@@ -14,17 +15,10 @@ export async function GET(
   const { token } = await params;
   const url = new URL(process.env.BETTER_AUTH_URL!);
   const session = await auth().api.getSession({ headers: request.headers });
-  if (
-    session &&
-    (
-      await db.query("SELECT 1 FROM profile WHERE user_id=$1", [
-        session.user.id,
-      ])
-    ).rowCount
-  )
+  if (session && (await hasProfile(session.user.id)))
     return NextResponse.redirect(new URL("/", url));
   const hash = invitationHash(token);
-  if (!/^[a-zA-Z0-9_-]{43}$/.test(token) || !(await activeInvitation(hash)))
+  if (!invitationFormat.test(token) || !(await activeInvitation(hash)))
     return NextResponse.redirect(new URL("/login?invitation=unavailable", url));
   // Setup validates and consumes this invitation in its signup transaction,
   // whether the pending account follows the link before or after signing in.

@@ -1,5 +1,6 @@
 import { AppError, db } from "./db";
 import { titleColumns } from "./catalog";
+import { personColumns } from "./profiles";
 import type { Person, Title } from "../shared";
 import type { ListMode } from "../member-routes";
 import { inTheaters, withAccess, withViewingOptions } from "./title-viewing";
@@ -25,7 +26,7 @@ export async function watchTogether(
     titles: Title[];
   }>(
     `WITH participants AS (
-      SELECT user_id,username,display_name,screenr_photo(user_id) AS photo
+      SELECT ${personColumns()}
       FROM profile WHERE user_id=$1 OR username=ANY($2::text[])
     ), eligible AS (
       SELECT count(*)=cardinality($2::text[])+1

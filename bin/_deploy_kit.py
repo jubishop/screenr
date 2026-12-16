@@ -19,8 +19,10 @@ DEPLOY_SCRIPTS = (RECEIVER, 'deploy-release.sh', 'activate.sh', 'run-release-scr
                   'prune-releases.py')
 # Screenr's units run these as root, as screenr-db, or with the backup
 # secrets, so they never come from the release that the deploy key uploads.
+# _state.py is the saved state that the checkers among them load.
 SERVICE_SCRIPTS = ('backup.sh', 'restore-check.sh', 'failure-alert.py', 'check-backup-age.py',
-                   'check-backup-size.py', 'update-postgresql.py', 'check-memory.py', 'check-crashes.py')
+                   'check-backup-size.py', 'update-postgresql.py', 'check-memory.py', 'check-crashes.py',
+                   '_state.py')
 SCRIPTS = DEPLOY_SCRIPTS + SERVICE_SCRIPTS
 # Deployment compares these with the shared host configuration but never installs them.
 SHARED = ('Caddyfile', 'postgresql.conf')

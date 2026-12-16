@@ -15,14 +15,12 @@ import { appleBundleIds, appleConfigured } from "./apple";
 import { sealAppleRefreshToken } from "./apple-sign-in";
 import { db, holdsNul, transaction } from "./db";
 import { activeInvitation, invitationHash } from "./invitations";
+import { invitationFormat } from "./invitation-pickup";
 import { queueCode } from "./email";
 import { googleClientRejections } from "./google-client";
 import { clientClosed, logFailure } from "./log";
 import { copyGooglePhoto } from "./photos";
 import { isSuspended } from "./suspensions";
-
-// Every invitation token is 32 random bytes in base64url.
-const invitationFormat = /^[a-zA-Z0-9_-]{43}$/;
 
 // The invitation a signup request names, which every invite-only check reads:
 // code delivery, account creation for each sign-in method, and setup

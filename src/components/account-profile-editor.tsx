@@ -1,7 +1,12 @@
 "use client";
 import { Link } from "./pending-navigation";
 import { useRef, useState } from "react";
-import type { Person } from "../shared";
+import {
+  displayNameLimit,
+  usernameFormat,
+  usernameLimit,
+  type Person,
+} from "../shared";
 import { memberPath } from "../member-routes";
 import { useInteractive } from "./client";
 import { ActionButton } from "./action-button";
@@ -29,8 +34,8 @@ export function AccountProfileEditor({
   const valid =
     draft &&
     draft.name.trim().length > 0 &&
-    draft.name.trim().length <= 60 &&
-    /^[a-zA-Z0-9_]{3,24}$/.test(draft.username.trim());
+    draft.name.trim().length <= displayNameLimit &&
+    usernameFormat.test(draft.username.trim());
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !draft || !valid) return;
@@ -59,7 +64,7 @@ export function AccountProfileEditor({
             <input
               autoFocus
               required
-              maxLength={60}
+              maxLength={displayNameLimit}
               autoComplete="name"
               value={draft.name}
               readOnly={busy}
@@ -72,7 +77,7 @@ export function AccountProfileEditor({
             Username
             <input
               required
-              maxLength={24}
+              maxLength={usernameLimit}
               autoComplete="username"
               autoCapitalize="none"
               spellCheck={false}

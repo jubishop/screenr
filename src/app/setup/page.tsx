@@ -4,7 +4,7 @@ import { Setup, TermsAgreement } from "../../components/sign-in";
 import { returnPath } from "../../member-routes";
 import { invitationToken } from "../../server/auth";
 import { signedIn } from "../../server/session";
-import { db } from "../../server/db";
+import { hasProfile } from "../../server/profiles";
 import { setupDetails } from "../../server/invitations";
 import { hasAgreed } from "../../server/terms";
 export const dynamic = "force-dynamic";
@@ -21,14 +21,7 @@ export default async function SetupPage({
   const session = await signedIn(next);
   if (!(await hasAgreed(session.user.id)))
     return <TermsAgreement next={next} />;
-  if (
-    (
-      await db.query("SELECT 1 FROM profile WHERE user_id=$1", [
-        session.user.id,
-      ])
-    ).rowCount
-  )
-    redirect(next ?? "/");
+  if (await hasProfile(session.user.id)) redirect(next ?? "/");
   const { photo, google, inviter } = await setupDetails(
     session.user.id,
     invitationToken(await headers()),

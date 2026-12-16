@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
-import type { Mention, ViewerReview } from "../shared";
+import { writingLimit, type Mention, type ViewerReview } from "../shared";
 import { sentMentions } from "../mention-drafts";
 import { api, useInteractive } from "./client";
 import { MentionField } from "./mentions";
@@ -216,7 +216,7 @@ export function useReviewEditor({
             id={ids.body}
             conversation={null}
             rows={4}
-            maxLength={2000}
+            maxLength={writingLimit}
             readOnly={busy}
             disabled={!interactive}
             value={draft}

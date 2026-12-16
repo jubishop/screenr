@@ -1,7 +1,13 @@
 "use client";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { codeLimitMessage, invitationChangedCode } from "../shared";
+import {
+  codeLimitMessage,
+  displayNameLimit,
+  invitationChangedCode,
+  usernameLimit,
+  usernamePattern,
+} from "../shared";
 import { loginPath, setupPath } from "../member-routes";
 import {
   ApiError,
@@ -365,7 +371,7 @@ export function Setup({
                 <input
                   disabled={!interactive}
                   required
-                  maxLength={60}
+                  maxLength={displayNameLimit}
                   autoComplete="name"
                   value={displayName}
                   onChange={(e) => setName(e.target.value)}
@@ -376,8 +382,8 @@ export function Setup({
                 <input
                   disabled={!interactive}
                   required
-                  pattern="[a-zA-Z0-9_]{3,24}"
-                  maxLength={24}
+                  pattern={usernamePattern}
+                  maxLength={usernameLimit}
                   autoComplete="username"
                   autoCapitalize="none"
                   spellCheck={false}

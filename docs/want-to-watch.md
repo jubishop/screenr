@@ -164,7 +164,8 @@ Neither page has an In theaters switch.
 
 The [iPhone app](#iphone-app) reads both pages, so their route cases are in
 `ios/ScreenrKit/SharedCases/member-routes.json`, and
-`tests/app/ios-fixtures.test.ts` records their fixtures in
+`tests/app/ios-fixtures.test.ts` records their fixtures, from the cases in
+`tests/app/ios-fixture-screens.ts`, in
 `ios/ScreenrKit/Fixtures/screen/watching/` and `screen/recommends/`. Builds
 from before [issue #743](https://github.com/jubishop/screenr/issues/743)
 have no links to them, but the universal links file's `/people/*` claims

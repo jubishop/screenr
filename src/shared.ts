@@ -186,6 +186,18 @@ export type ReportReason = (typeof reportReasons)[number]["reason"];
 // What a report covers. A comment is a standalone title comment or a reply.
 export type ReportKind = "post" | "comment" | "review" | "profile";
 export const reportNoteLimit = 500;
+// The most characters a member's text may hold once trimmed: a post,
+// comment, reply, or review; a display name; and a username, which also
+// needs at least 3 letters, numbers, or underscores and is saved in
+// lowercase. src/server/db.ts enforces them, the web's inputs share them,
+// and the database's checks repeat them.
+export const writingLimit = 2000;
+export const displayNameLimit = 60;
+export const usernameLimit = 24;
+// A username in any case, as an input's pattern attribute takes it, and as
+// a whole-text match.
+export const usernamePattern = `[a-zA-Z0-9_]{3,${usernameLimit}}`;
+export const usernameFormat = new RegExp(`^${usernamePattern}$`);
 // Where a member saved a title to Want to watch, for usage telemetry.
 // db/015-usage-telemetry.sql and db/032-shortcut-save-surface.sql enforce the
 // same list.

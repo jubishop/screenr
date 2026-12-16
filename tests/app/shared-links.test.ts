@@ -15,6 +15,7 @@ import {
   captureFailures,
   failureEvents,
   assertNotLogged,
+  person,
   useDatabase,
 } from "./social-fixture";
 import { catalogClock } from "./catalog-clock";
@@ -23,7 +24,6 @@ import { catalogClock } from "./catalog-clock";
 // TMDB, IMDb, and JustWatch links name one title, and Netflix and other links
 // leave a search for the member to start from.
 
-const { agreeToTerms } = await import("../../src/server/terms");
 const { GET } = await import("../../src/app/api/screenr/[action]/route");
 const { refillRequestLimits } = await import("../../src/server/request-limits");
 const { resolveSharedTitle, sharedSearchText } =
@@ -562,13 +562,7 @@ test("resolve-title answers the share extension with a title or a search", async
   // The missing Netflix page and the unavailable catalog log failure lines,
   // which this test reads.
   const printed = captureFailures(t);
-  await db.query(`INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt")
-    VALUES('viewer','Viewer','viewer@example.test',true,now(),now())`);
-  await db.query(
-    "INSERT INTO profile(user_id,username,display_name) VALUES('viewer','viewer','Viewer')",
-  );
-  await agreeToTerms("viewer");
-  const token = await bearerFor("viewer");
+  const token = await bearerFor(await person("viewer"));
   const resolve = async (query: Record<string, string>) => {
     // Each case is a share of its own, never part of a burst.
     refillRequestLimits();

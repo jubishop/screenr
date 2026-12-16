@@ -27,7 +27,7 @@ export async function addComment(
   replyTo?: unknown,
   mentions?: unknown,
 ) {
-  text(body, "Reply", 2000);
+  text(body, "Reply");
   if (typeof spoiler !== "boolean") throw new AppError("Invalid spoiler flag.");
   if (
     replyTo != null &&
@@ -169,7 +169,7 @@ export async function createDiscussionPost(
   spoiler: unknown,
   mentions?: unknown,
 ) {
-  text(body, "Post", 2000);
+  text(body, "Post");
   if (typeof spoiler !== "boolean") throw new AppError("Invalid spoiler flag.");
   const id = randomUUID();
   await transaction(async (client) => {
@@ -223,7 +223,7 @@ export async function createTitleComment(
   episodeNumber?: unknown,
   mentions?: unknown,
 ) {
-  text(body, "Comment", 2000);
+  text(body, "Comment");
   if (typeof spoiler !== "boolean") throw new AppError("Invalid spoiler flag.");
   const season = label(seasonNumber, "season");
   const episode = label(episodeNumber, "episode");

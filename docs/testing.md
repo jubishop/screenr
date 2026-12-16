@@ -317,12 +317,16 @@ imports a server module or sends an API write without the retry.
   that every suite that imports `db` calls it. Node isolates files in
   separate processes; keep `--test-concurrency=1` when running them together
   against one database.
-- The same helper contains pending/completed members, accepted friendship,
-  a signed session cookie for route tests (`cookieFor`), the bearer token a
-  native client receives from the same sign-in (`bearerFor`), and a small
-  discussion fixture. Feature-specific setup and assertions stay in their
-  feature files. When one feature's tests span suites, their shared helpers
-  live in a module beside them, such as
+- The same helper contains pending and completed members (`pending` and
+  `person`), accepted friendship (`friend`), a signed session cookie for
+  route tests (`cookieFor`), the bearer token a native client receives from
+  the same sign-in (`bearerFor`), and a small discussion fixture. `members`
+  writes members whose IDs are their usernames straight to the database, for
+  suites that need hundreds or name members by ID in their own SQL. Only the
+  helper, the browser suites' member fixture, and migration tests write
+  `"user"` rows themselves. Feature-specific setup and assertions stay in
+  their feature files. When one feature's tests span suites, their shared
+  helpers live in a module beside them, such as
   [failure-fixture.ts](../tests/app/failure-fixture.ts) for the failure log
   and Sentry report suites. No suite imports another test file.
 - Authorization tests assert the exact error: status and message for
@@ -561,16 +565,21 @@ release dates, are fixed in the world, and release status is derived on
 
 ### Adding a fixture
 
-The case tables in `tests/app/ios-fixtures.test.ts` are keyed by
-`MemberRoute["kind"]` and by the `ActionName` type from
+The case tables live beside `tests/app/ios-fixtures.test.ts`, which runs
+them, one module per fixture family: `screens` in `ios-fixture-screens.ts`,
+`actions` and `errors` in `ios-fixture-actions.ts`, Better Auth's routes in
+`ios-fixture-auth.ts`, and the pushes in `ios-fixture-pushes.ts`, with what
+more than one shares in `ios-fixture-cases.ts`. `screens` and `actions` are
+keyed by `MemberRoute["kind"]` and by the `ActionName` type from
 `src/server/actions.ts`. A new route kind or action fails
 `npm run typecheck` until it has an entry. To add cases:
 
 1. Add the entry under the action's API name in `actions`, or the route kind
    in `screens`, with one case for each state the app must decode. `read`,
-   `write`, and `screen` build GET, POST, and screen cases. Pass the
-   expected status for an error case. A request or body may be a function of
-   the world, to use its IDs or prepare more state.
+   `write`, and `screen` from `ios-fixture-cases.ts` build GET, POST, and
+   screen cases. Pass the expected status for an error case. A request or
+   body may be a function of the world, to use its IDs or prepare more
+   state.
 2. Add any members or records the cases need to `buildWorld`. Its label
    query names the UUIDs of feed entries, comments, posts, conversations,
    and invitations. Extend it when a new table's UUIDs appear in responses.
@@ -998,15 +1007,16 @@ Release packaging runs only in Linux CI, so
 `tests/app/release-package.test.ts` checks locally that the package includes
 every module its maintenance scripts load
 ([#201](https://github.com/jubishop/screenr/issues/201)). It parses the
-scripts production runs from the release (`validate-config`, `migrate`,
-`worker`, `bootstrap`, `report-usage`, and `seed-review` in `scripts/`) with TypeScript's
-parser and follows their `import`, `export … from`, and literal `import()`
-specifiers, including extensionless and index paths. It skips `import type`,
+scripts production runs from the release, which `maintenanceScripts` in
+`scripts/release-paths.ts` lists, with TypeScript's parser and follows their
+`import`, `export … from`, and literal `import()` specifiers, including
+extensionless and index paths. It skips `import type`,
 `export type`, comments, and strings. It fails when a reached local module is
 outside the paths in `scripts/release-paths.ts`, which `scripts/package.ts`
 copies. It also fails on an unresolved import, a computed `import()`, a
-package outside the production dependencies, or a script that `ops/` runs
-but the test does not list.
+package outside the production dependencies, a script that `ops/` runs, or
+that a runbook or tool runs through `run-release-script.sh`, but the list
+leaves out, or a release path that copies any other file from `scripts/`.
 On Linux x64, the same file runs `scripts/package.ts` in a stand-in checkout
 whose `node_modules` has a package that its release lacks. The packaging
 check must fail when the packaged server or migration loads that package,

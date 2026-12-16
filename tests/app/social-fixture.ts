@@ -251,6 +251,24 @@ export async function person(name: string) {
   return id;
 }
 
+// Members written straight to the database, each with its ID as its username
+// and display name, for suites that need hundreds at once or name members by
+// ID in their own SQL. Unlike person's, these skip signup, so they have no
+// invitation and haven't agreed to the terms.
+export async function members(ids: readonly string[]) {
+  await db.query(
+    `INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt")
+    SELECT id,id,id||'@example.test',true,now(),now() FROM unnest($1::text[]) id`,
+    [ids],
+  );
+  await db.query(
+    `INSERT INTO profile(user_id,username,display_name)
+    SELECT id,id,id FROM unnest($1::text[]) id`,
+    [ids],
+  );
+  return ids;
+}
+
 // Signs in an existing verified user through email OTP for route tests. The
 // web sends its Origin; the iPhone app sends none.
 export async function signIn(userId: string, headers: Record<string, string>) {

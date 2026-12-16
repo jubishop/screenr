@@ -1,6 +1,6 @@
 "use client";
 import type { ReactNode, Ref } from "react";
-import type { Mention } from "../shared";
+import { writingLimit, type Mention } from "../shared";
 import { ActionButton } from "./action-button";
 import { MentionField } from "./mentions";
 
@@ -79,7 +79,7 @@ export function CommentComposer({
         conversation={conversation}
         rows={3}
         required
-        maxLength={2000}
+        maxLength={writingLimit}
         disabled={!interactive}
         value={draft}
         placeholder="What do you think?"

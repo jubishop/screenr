@@ -1,6 +1,12 @@
 import { Pool, types, type PoolClient } from "pg";
 import { logFailure } from "./log";
 import { hasBlockedWord } from "./word-filter";
+import {
+  displayNameLimit,
+  usernameFormat,
+  usernameLimit,
+  writingLimit,
+} from "../shared";
 
 // The production build copies this module into each server bundle that
 // imports it, such as the pages' and the route handlers', and runs every copy
@@ -174,7 +180,11 @@ export function holdsNul(input: unknown) {
 // Text a member writes for others to read, trimmed: a post, comment, reply,
 // review, display name, or username. Text with a blocked word is refused
 // (docs/data-and-access.md#blocked-words).
-export function text(value: unknown, label: string, max = 2000): string {
+export function text(
+  value: unknown,
+  label: string,
+  max = writingLimit,
+): string {
   if (typeof value !== "string" || !value.trim() || value.trim().length > max) {
     throw new AppError(`${label} must contain 1–${max} characters.`);
   }
@@ -190,7 +200,7 @@ export function text(value: unknown, label: string, max = 2000): string {
 const hiddenCharacters = /[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u;
 
 export function displayNameText(value: unknown): string {
-  const name = text(value, "Display name", 60);
+  const name = text(value, "Display name", displayNameLimit);
   if (hiddenCharacters.test(name))
     throw new AppError(
       "Remove line breaks and hidden control characters from your display name.",
@@ -199,8 +209,8 @@ export function displayNameText(value: unknown): string {
 }
 
 export function usernameText(value: unknown): string {
-  const username = text(value, "Username", 24).toLowerCase();
-  if (!/^[a-z0-9_]{3,24}$/.test(username))
+  const username = text(value, "Username", usernameLimit).toLowerCase();
+  if (!usernameFormat.test(username))
     throw new AppError(
       "Use 3–24 letters, numbers, or underscores for your username.",
     );

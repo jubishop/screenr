@@ -7,6 +7,7 @@ import {
   captureFailures,
   assertNotLogged,
   databaseTime,
+  person,
   useDatabase,
 } from "./social-fixture";
 import { catalogClock } from "./catalog-clock";
@@ -108,22 +109,26 @@ const invalidProviders = {
 // start while the database's now() runs on, so tests expire cached viewing
 // options at the epoch, never a moment before now().
 let clock: ReturnType<typeof catalogClock>;
+// The member who reads each test's titles.
+let viewer: string;
 beforeEach(async (t) => {
   payload = options();
   status = 200;
   slow = false;
   requests = [];
-  await db.query(`INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt")
-    VALUES('viewer','Viewer','viewer@example.test',true,now(),now())`);
-  await db.query(
-    "INSERT INTO profile(user_id,username,display_name) VALUES('viewer','viewer','Viewer')",
-  );
+  viewer = await person("viewer");
   await db.query(`INSERT INTO title(id,kind,tmdb_id,name) VALUES
     ('movie:42','movie',42,'Test Movie'), ('tv:42','tv',42,'Test Show')`);
-  await db.query(`INSERT INTO conversation(id,owner_id,title_id)
-    VALUES('00000000-0000-4000-8000-000000000006','viewer','movie:42');
-    INSERT INTO feed_item(id,conversation_id,owner_id,title_id,item_type,active)
-    VALUES('00000000-0000-4000-8000-000000000007','00000000-0000-4000-8000-000000000006','viewer','movie:42','recommended',true)`);
+  await db.query(
+    `INSERT INTO conversation(id,owner_id,title_id)
+    VALUES('00000000-0000-4000-8000-000000000006',$1,'movie:42')`,
+    [viewer],
+  );
+  await db.query(
+    `INSERT INTO feed_item(id,conversation_id,owner_id,title_id,item_type,active)
+    VALUES('00000000-0000-4000-8000-000000000007','00000000-0000-4000-8000-000000000006',$1,'movie:42','recommended',true)`,
+    [viewer],
+  );
   clock = catalogClock(t as TestContext);
 });
 after(async () => {
@@ -132,7 +137,7 @@ after(async () => {
 });
 
 async function screen(kind = "movie") {
-  const result = await loadScreen("viewer", `/titles/${kind}/42`);
+  const result = await loadScreen(viewer, `/titles/${kind}/42`);
   assert.equal(result.kind, "title");
   if (result.kind !== "title") throw new Error("Expected a title screen");
   assert.equal(

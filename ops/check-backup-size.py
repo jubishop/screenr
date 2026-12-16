@@ -9,7 +9,6 @@ import json
 import os
 from pathlib import Path
 import sys
-import tempfile
 import time
 import urllib.parse
 import urllib.request
@@ -21,13 +20,16 @@ THRESHOLD = 1_000_000_000
 RETRY_WINDOW = 23 * 3600
 
 
-def failure_alert():
-    """Load the settings and Resend delivery of failure-alert.py from the same release."""
+def kit_module(name):
+    """Load the module in the named file beside this one, from the same deploy kit."""
     spec = importlib.util.spec_from_file_location(
-        'failure_alert', Path(__file__).resolve().with_name('failure-alert.py'))
+        Path(name).stem.replace('-', '_'), Path(__file__).resolve().with_name(name))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+saved_state = kit_module('_state.py')
 
 
 def bucket_url(setting):
@@ -90,21 +92,7 @@ def list_bucket(url, access, secret):
 
 
 def save(path, state):
-    descriptor, temporary = tempfile.mkstemp(prefix='.size-', dir=path.parent)
-    try:
-        with os.fdopen(descriptor, 'w') as output:
-            json.dump(state, output, indent=2)
-            output.write('\n')
-            output.flush()
-            os.fsync(output.fileno())
-        os.replace(temporary, path)
-        directory = os.open(path.parent, os.O_RDONLY)
-        try:
-            os.fsync(directory)
-        finally:
-            os.close(directory)
-    finally:
-        Path(temporary).unlink(missing_ok=True)
+    saved_state.save(path, state)
 
 
 def send_warning(alert, path, state, api_key):
@@ -145,7 +133,8 @@ def send_warning(alert, path, state, api_key):
 def main():
     if sys.version_info < (3, 10):
         raise ValueError('Python 3.10 or newer is required')
-    alert = failure_alert()
+    # The settings and Resend delivery of failure-alert.py.
+    alert = kit_module('failure-alert.py')
     setting = alert.setting
     url = bucket_url(setting)
     access, secret = setting('AWS_ACCESS_KEY_ID'), setting('AWS_SECRET_ACCESS_KEY')
