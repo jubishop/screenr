@@ -13,7 +13,8 @@
       "userId": "user-pat",
       "name": "Pat Morgan",
       "photo": "4136d3dfc694c315",
-      "google": true
+      "google": true,
+      "inviter": null
     }
   }
 }

@@ -225,9 +225,10 @@ The foundation checks in `bin/check` run ShellCheck on `.envrc` and on each
 script in `bin/` and `bin/hooks/` whose shebang names `sh`, `bash`, `dash`,
 or `ksh`.
 `bin/check-application`, which `bin/check --full` runs after the foundation
-checks, verifies the Node runtime and the installed packages, lints the POSIX
-shell scripts in `ops/` and the [Sentry helpers](#sentry-triage)' Bash
-scripts, checks the syntax of each fish script in `bin/`, such as the
+checks, verifies the Python and Node runtimes and the installed packages,
+lints the POSIX shell scripts in `ops/` and the
+[Sentry helpers](#sentry-triage)' Bash scripts, checks the syntax of each fish
+script in `bin/`, such as the
 [Sentry triage commands](#sentry-triage-commands), with
 `fish --no-execute`, runs the Python tests in parallel processes with
 `bin/_python_tests.py`, and then runs formatting, typechecking, application
@@ -242,7 +243,16 @@ the iOS checks. The
 [iPhone app guide](../ios/README.md#checks) describes `bin/check-ios`, and
 `tests/test_check_ios.py` covers it with simulated Xcode tools.
 
-Before any check, and in every CI part, `bin/check-application` compares
+Before anything else, `bin/check-application` stops under a Python older than
+3.12, naming the version found and how to select a newer one
+([#662](https://github.com/jubishop/screenr/issues/662)). The Sentry tooling and
+its tests use `X | None` annotations, which macOS's Python 3.9 can't evaluate,
+and 3.12 is the [host's Python](#host-python). Python parses the whole script
+before running that check, so `tests/test_check_application.py` checks that
+it still parses as Python 3.9, and that the
+[setup guide](running-screenr.md#local-setup) names the same minimum.
+
+Before any other check, and in every CI part, `bin/check-application` compares
 `node_modules/.package-lock.json`, which npm writes after each install, with
 `package-lock.json`. When a package's version or source differs, a locked
 package is not installed, an unlocked one is, or nothing is installed, it

@@ -64,18 +64,27 @@ public struct InvitationAvailability: Codable, Hashable, Sendable {
 // `setup-details`: what first-time setup starts from. `name` is the name the
 // sign-in gave the account, such as Google's, or empty. `photo` is a photo
 // the account already has, such as a Google signup's copy, and `google` says
-// whether Google can supply one.
+// whether Google can supply one. `inviter` is the member whose invitation
+// setup would use, or nil when it can't be used or has no creator.
 public struct SetupDetails: Codable, Hashable, Sendable {
   public let userId: String
   public let name: String
   public let photo: String?
   public let google: Bool
+  public let inviter: PersonName?
 
-  public init(userId: String, name: String, photo: String?, google: Bool) {
+  public init(
+    userId: String,
+    name: String,
+    photo: String?,
+    google: Bool,
+    inviter: PersonName? = nil
+  ) {
     self.userId = userId
     self.name = name
     self.photo = photo
     self.google = google
+    self.inviter = inviter
   }
 }
 

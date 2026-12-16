@@ -319,11 +319,13 @@ const actions = {
       completeSignup(userId, name, username, invitationToken(headers)),
   }),
   // What the iPhone app's setup starts from, as the web's setup page reads
-  // it: the account's name, its photo, and whether Google can supply one.
+  // it: the account's name, its photo, whether Google can supply one, and
+  // the member whose invitation setup would use.
   "setup-details": signupRead({
     fields: [],
     input: () => undefined,
-    run: (_, { userId }) => setupDetails(userId),
+    run: (_, { userId, headers }) =>
+      setupDetails(userId, invitationToken(headers)),
   }),
   // Deletes the signed-in person's account. The session must come from a
   // sign-in in the last ten minutes.

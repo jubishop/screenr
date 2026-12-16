@@ -14,9 +14,9 @@ today and links the features that are not built yet. Related guides cover
 
 ## Local setup
 
-Use the latest Node.js LTS release, npm, Python 3.9+, ShellCheck, fish, Caddy,
-OpenSSL, and PostgreSQL 18. Caddy and OpenSSL are used by the local proxy test;
-do not start a system Caddy service. fish runs the
+Use the latest Node.js LTS release, npm, Python 3.12 or later, ShellCheck, fish,
+Caddy, OpenSSL, and PostgreSQL 18. Caddy and OpenSSL are used by the local proxy
+test; do not start a system Caddy service. fish runs the
 [Sentry triage commands](development-workflow.md#sentry-triage-commands) and
 their tests. On macOS, install them with
 `brew install caddy fish openssl postgresql@18`.
@@ -33,6 +33,11 @@ The package policy rejects Node versions below 24 before installation or script
 execution. `bin/check --full` also checks Node before running behavior tests.
 Fast and document-only checks do not need Node. See the
 [runtime decision](development-workflow.md#node-runtime) for upgrade policy.
+
+`bin/check --full` stops before any application check under a Python older
+than 3.12, such as macOS's own `/usr/bin/python3`; select the latest Python 3
+release as `python3`, such as Homebrew's `python`. See
+[checks](development-workflow.md#checks).
 
 PostgreSQL runs natively from Homebrew's `postgresql@18` as a login service on
 port 5439, not in Docker; see the
