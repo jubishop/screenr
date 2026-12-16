@@ -3,7 +3,8 @@
 A social app for TV and movies, centered on people you know.
 
 Screenr is a mobile-friendly web app for phone and computer browsers, live at
-<https://screenr.club> for invited members. The
+<https://screenr.club> for invited members, who can also get its native
+[iPhone app](ios/README.md) through TestFlight. The
 [product brief](docs/product-brief.md) defines the agreed product. Features
 ship continuously as their issues are completed; there is
 [no release gate](docs/product-brief.md#no-release-gate--2026-10-12). Start
@@ -90,28 +91,36 @@ features are tracked as
 
 ## Stack and code map
 
-Screenr is one TypeScript application: Next.js and React for pages and request
-handling, PostgreSQL through `pg` with owned SQL migrations, and Better Auth
-for Google and email-code sign-in with database sessions. A worker process
-sends email through Resend from a PostgreSQL job queue. TMDB supplies catalog
+Screenr's web app and server are one TypeScript application: Next.js and
+React for pages and request handling, PostgreSQL through `pg` with owned SQL
+migrations, and Better Auth for Google and email-code sign-in with database
+sessions. A worker process sends email through Resend, iPhone push
+notifications through APNs, and the owner's report alerts through Pushover,
+from PostgreSQL job queues. TMDB supplies catalog
 data, trailers, season and episode lists, and JustWatch-backed US
 availability. Production runs as
 systemd services behind Caddy on a shared Hetzner VPS, with encrypted backups
-in Cloudflare R2. See the [application stack](docs/application-stack.md) and
+in Cloudflare R2. The iPhone app is Swift and SwiftUI for iOS 27. See the
+[application stack](docs/application-stack.md) and
 [deployment guide](docs/deployment.md).
 
 | Path | Contents |
 | --- | --- |
-| `src/app/` | Next.js routes: sign-in, profile setup, invitation links, credits, member screens, API handlers, app icons, the web manifest, and stylesheets |
+| `src/app/` | Next.js routes: sign-in, profile setup, invitation links, credits, the privacy, terms, and support pages, member screens, API handlers, app icons, the web manifest, the iPhone app's universal-link association, and stylesheets |
 | `src/components/` | React views and controls for feeds, titles, people, invitations, notifications, and account settings |
 | `src/server/` | Server-only domain code: authentication, access rules, social reads and writes, profile photos, invitations, catalog and availability, suggestions, notifications, email, reports and the owner's alerts, and usage telemetry |
-| `src/shared.ts`, `src/viewing.ts`, `src/member-routes.ts` | Types, helpers, and the member route parser shared by browser and server code |
+| `src/shared.ts`, `src/member-routes.ts`, `src/mention-drafts.ts` | Types, helpers, the member route parser, and composer mention matching shared by browser and server code |
+| `src/feed-layout.ts` | The browser's New activity layout for interactive feeds |
+| `src/proxy.ts`, `src/instrumentation.ts` | Next.js hooks: each request's content security policy, and logging for failures that escape a request |
 | `public/` | Static files: the TMDB logo, manifest icons, and the offline-page service worker |
+| `ios/` | The native iPhone app; see its [guide](ios/README.md) |
+| `app-store/` | The App Store listing's text and screenshots |
 | `db/` | Numbered SQL migrations |
-| `scripts/` | Migration, bootstrap invitation, email, push, and report alert worker, usage report, release packaging, icon generation, and browser-test harness commands |
+| `scripts/` | Migration, bootstrap invitation, email, push, and report alert worker, usage report, release packaging, TestFlight and App Store listing, icon generation, and browser-test harness commands |
 | `tests/` | Application and PostgreSQL tests in `app/`, Playwright suites in `browser/`, and Python tests for operations and check scripts |
 | `ops/` | VPS provisioning, release activation, systemd units, Caddy and PostgreSQL configuration, backups, restore checks, failure alerts, and CI's Caddy image pin in `ci-caddy/` |
-| `bin/` | Repository setup, checks, knowledge search, deployment helpers, and Git hooks |
+| `bin/` | Repository setup, checks, knowledge search, deployment and iPhone release helpers, Sentry triage, and Git hooks |
+| `.github/` | GitHub Actions workflows and their shared actions, and Dependabot settings |
 | `docs/`, `memory/` | Design documents, decisions, and durable guidance |
 
 Member screens share one catch-all route in `src/app/(member)/`. It loads
