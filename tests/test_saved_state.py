@@ -74,7 +74,9 @@ class SavedStateTests(unittest.TestCase):
     def test_loading_the_kit_modules_writes_no_bytecode_into_the_kit(self):
         # Run by hand as root, a script would otherwise write __pycache__ into
         # the installed kit, and ops/receive-release would refuse every deploy.
-        # -I ignores PYTHONDONTWRITEBYTECODE, as the units' python3 -I does.
+        # -I keeps a developer's PYTHONDONTWRITEBYTECODE from hiding the
+        # bytecode and, as the updater's unit does, leaves the script's
+        # directory off the path.
         for name in sorted(name for name in SCRIPTS if name.endswith('.py')):
             with self.subTest(script=name):
                 kit = self.directory / name / 'screenr-deploy'
