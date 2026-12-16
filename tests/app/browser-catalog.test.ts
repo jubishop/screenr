@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
+import { hangRequestTimeouts } from "./catalog-clock";
 import { hang } from "./process-waits";
 
 const execute = promisify(execFile);
@@ -38,12 +39,16 @@ test("production catalog fixtures require an explicit isolated browser environme
     SCREENR_TEST_TMDB_URL: `http://127.0.0.1:${address.port}`,
     TMDB_READ_TOKEN: "",
   };
+  // The search runs in a child process, which catalogClock can't reach, so
+  // its request times out only after hang (#881).
   async function search(overrides = {}) {
     return execute(
       process.execPath,
       [
         "--import",
         "tsx",
+        "--import",
+        hangRequestTimeouts,
         "--input-type=module",
         "-e",
         `import {searchTitles} from ${JSON.stringify(resolve("src/server/catalog.ts"))};

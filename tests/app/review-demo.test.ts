@@ -21,7 +21,7 @@ import {
   pending,
   person,
 } from "./social-fixture";
-import { catalogClock } from "./catalog-clock";
+import { catalogClock, hangRequestTimeouts } from "./catalog-clock";
 import { hang } from "./process-waits";
 import type { Person } from "../../src/shared";
 const { createAuth } = await import("../../src/server/auth");
@@ -198,11 +198,23 @@ test("the seed command creates a closed demo circle with real activity, and rese
   const real = await updateTitleActivity(alice, "movie:1", "recommended", true);
   await addComment(ben, real, "A real reply.", false);
 
+  // The seed resolves titles in a child process, which catalogClock can't
+  // reach, so its requests time out only after hang (#881).
   const seed = async (code: string) =>
     (
       await execute("npm", ["run", "--silent", "seed:review"], {
         cwd: root,
-        env: { ...process.env, REVIEW_SIGN_IN_CODE: code },
+        env: {
+          ...process.env,
+          REVIEW_SIGN_IN_CODE: code,
+          NODE_OPTIONS: [
+            process.env.NODE_OPTIONS,
+            `--import=${hangRequestTimeouts}`,
+          ]
+            .filter(Boolean)
+            .join(" "),
+        },
+        timeout: hang,
       })
     ).stdout;
   assert.equal(
