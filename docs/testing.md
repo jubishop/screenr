@@ -162,6 +162,18 @@ There is no build-reuse switch: focused runs also build first, even when `.next/
 already exists. Compiler caches remain local and may be reused by Next. Listing
 tests with `--list` does not start a server or build.
 
+A build that prints a warning, a `⚠` line or Turbopack's
+`Turbopack build encountered N warnings` summary, stops the run with an error
+that names each warning, so `bin/check --full` and CI's browser jobs fail on
+it ([#815](https://github.com/jubishop/screenr/issues/815)). A warning that
+prints on every build hides a new one that matters, as the Edge Runtime
+warnings of [#809](https://github.com/jubishop/screenr/issues/809) did.
+Dependency warnings count too, so the change that brings one fixes it or
+allows it by name: a `⚠` line in `scripts/browser-server.ts`, with its reason,
+and a Turbopack warning with `turbopack.ignoreIssue` in `next.config.ts`. The
+allowed lines include Next's `⚠ No build cache found`, which CI's builds print
+because no job keeps a `.next/cache`.
+
 Use `npm run test:browser:dev` to diagnose behavior specific to `next dev`.
 This diagnostic command does not perform a production build. A full check
 always selects production serving, even if `SCREENR_BROWSER_MODE=development`
