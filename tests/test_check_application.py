@@ -353,8 +353,24 @@ class CheckApplicationTests(unittest.TestCase):
         return subprocess.run([sys.executable, "-B", str(self.repo / "bin/_python_tests.py"), *names], cwd=self.repo,
                               env=self.env, text=True, capture_output=True, timeout=HANG_SECONDS)
 
+    def test_the_python_tests_start_python3_scripts_on_their_own_python(self):
+        # CI runs the tests again on the minimum Python, which must run the bin/ scripts they start too (#873).
+        (self.tools / "python3").unlink()
+        self.tool("python3", "import sys\nsys.exit('the python3 on PATH ran instead of the tests\\' Python')\n")
+        self.write_probe("started", """
+            import subprocess, sys
+            script = Path(os.environ['CHECK_EVENTS']).with_name('script')
+            script.write_text('#!/usr/bin/env python3\\nimport sys\\nprint(sys.executable)\\n')
+            script.chmod(0o755)
+            started = subprocess.run([str(script)], capture_output=True, text=True)
+            self.assertEqual(started.returncode, 0, started.stderr)
+            self.assertEqual(os.path.realpath(started.stdout.strip()), os.path.realpath(sys.executable))
+            """)
+        result = self.python_tests("test_started")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Ran 1 tests", result.stdout)
+
     def test_the_python_tests_can_run_only_the_named_tests(self):
-        # CI's static job runs the ops tests again on the production host's Python (#601).
         result = self.python_tests("test_second")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("Ran 1 tests", result.stdout)
