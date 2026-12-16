@@ -11,11 +11,13 @@ import type {
   ReadAction,
   WriteAction,
 } from "../server/actions";
-// `status` is the HTTP status, or undefined when no response arrived.
+// `status` is the HTTP status, or undefined when no response arrived, and
+// `code` the refusal's code, such as the terms agreement's, when it has one.
 export class ApiError extends Error {
   constructor(
     message: string,
     readonly status?: number,
+    readonly code?: string,
   ) {
     super(message);
     this.name = "ApiError";
@@ -231,6 +233,7 @@ function readReply<T>(response: Response, text: string): T {
         ? unavailable
         : "Request failed. Please try again.",
     response.status,
+    typeof code === "string" ? code : undefined,
   );
 }
 

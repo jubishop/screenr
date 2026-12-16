@@ -2,8 +2,13 @@ import { expect } from "@playwright/test";
 import { Pool } from "pg";
 import { browserConfig } from "../../scripts/browser-config";
 import { test } from "./monitored-test";
-import { type Member } from "./member-fixture";
+import { person, type Member } from "./member-fixture";
 import { confirmAction, join } from "./journey-helpers";
+import { retryBusyWrites } from "./busy-writes";
+
+const { createInvitation } = retryBusyWrites(
+  await import("../../src/server/invitations"),
+);
 
 async function invitationCreator(member: Member, name: string) {
   const page = await member(name, {
@@ -215,6 +220,61 @@ test("active invitation cards retain links across reloads and disappear after us
     guest.getByRole("button", { name: "Send friend request", exact: true }),
   ).toBeVisible();
   for (const page of [owner, guest, finalGuest]) await page.context().close();
+});
+
+// /join replaces the invitation cookie even for a link another site opened, so
+// setup refuses an invitation from anyone but the member the page named, and
+// the page then names the current inviter
+// (docs/data-and-access.md#invitation-tokens).
+test("setup refuses an invitation that another link replaced after the page named its inviter, then names the new inviter", async ({
+  member,
+}) => {
+  const original = await createInvitation(await person("swapfriend"), 1);
+  const replacement = await createInvitation(
+    await person("swapother", "Swap Other"),
+    1,
+  );
+  const guest = await member("swapguest", {
+    token: original.token,
+    complete: false,
+  });
+  const named = (inviter: string) =>
+    guest.getByText(
+      `Two details, and you’re in. Your invitation is from ${inviter}, and joining automatically makes you friends with them.`,
+      { exact: true },
+    );
+  await expect(named("swapfriend (@swapfriend)")).toBeVisible();
+  // Another site opens the other member's link in a popup and closes it.
+  const popup = await guest.context().newPage();
+  await popup.goto(`/join/${replacement.token}`);
+  await popup.close();
+  await guest.getByLabel("Display name").fill("Swap Guest");
+  await guest.getByLabel("Username", { exact: true }).fill("swapguest");
+  const join = guest.getByRole("button", { name: "Join Screenr", exact: true });
+  await join.click();
+  await expect(
+    guest.getByText(
+      "Your invitation changed. Check who it’s from, then join again.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(named("Swap Other (@swapother)")).toBeVisible();
+  await expect(guest.getByLabel("Display name")).toHaveValue("Swap Guest");
+  await expect(guest.getByLabel("Username", { exact: true })).toHaveValue(
+    "swapguest",
+  );
+  await join.click();
+  await expect(
+    guest.getByRole("heading", { name: "Your circle", exact: true }),
+  ).toBeVisible();
+  await guest.goto("/people/swapother");
+  await expect(
+    guest.getByRole("link", { name: "Watch together", exact: true }),
+  ).toBeVisible();
+  await guest.goto("/people/swapfriend");
+  await expect(
+    guest.getByRole("button", { name: "Send friend request", exact: true }),
+  ).toBeVisible();
 });
 
 test("invitation links remain manually copyable when clipboard access fails or is unavailable", async ({

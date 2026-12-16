@@ -1,8 +1,10 @@
 "use client";
-import { useEffect, useState } from "react";
-import { codeLimitMessage } from "../shared";
+import { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { codeLimitMessage, invitationChangedCode } from "../shared";
 import { loginPath, setupPath } from "../member-routes";
 import {
+  ApiError,
   authClient,
   api,
   forgetResults,
@@ -294,6 +296,8 @@ export function Setup({
   inviter: { username: string; displayName: string } | null;
 }) {
   const interactive = useInteractive();
+  const router = useRouter();
+  const [refreshing, startRefresh] = useTransition();
   const [photo, setPhoto] = useState(initialPhoto);
   const [displayName, setName] = useState(name),
     [username, setUsername] = useState(""),
@@ -319,11 +323,20 @@ export function Setup({
         if (sent) return window.location.reload();
         setSent(true);
       } else {
-        await api("setup", { name: displayName, username });
+        await api("setup", {
+          name: displayName,
+          username,
+          inviter: inviter?.username ?? null,
+        });
         return window.location.assign(next ?? "/");
       }
     } catch (error) {
       setError((error as Error).message);
+      // Another /join link replaced the invitation after this page named its
+      // inviter. Reading the page again names the current one and keeps
+      // what the person typed.
+      if (error instanceof ApiError && error.code === invitationChangedCode)
+        startRefresh(() => router.refresh());
     }
     setBusy(false);
   }
@@ -406,9 +419,9 @@ export function Setup({
           <ActionButton
             className="primary wide"
             disabled={!interactive}
-            unavailable={busy}
+            unavailable={busy || refreshing}
           >
-            {busy
+            {busy || refreshing
               ? "One moment…"
               : verified
                 ? "Join Screenr"

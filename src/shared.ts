@@ -45,6 +45,10 @@ export const termsVersion = "2026-12-04";
 // this message and code, which sends the clients to the agreement screen.
 export const termsMessage = "Agree to the Terms of Use to continue.";
 export const termsCode = "TERMS_NOT_AGREED";
+// Setup refuses with this code when the invitation it would use isn't from
+// the member the setup screen named, so the web's page reads the inviter
+// again (docs/data-and-access.md#invitation-tokens).
+export const invitationChangedCode = "INVITATION_CHANGED";
 export const watchCategories = [
   "flatrate",
   "free",

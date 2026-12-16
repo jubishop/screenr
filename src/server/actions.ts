@@ -312,11 +312,13 @@ const actions = {
     input: () => undefined,
     run: (_, { userId }) => agreeToTerms(userId),
   }),
+  // `inviter` is the username of the inviter the setup screen named, or null
+  // for none; setup refuses an invitation from anyone else.
   setup: signup({
-    fields: ["name", "username"],
-    input: ({ name, username }) => ({ name, username }),
-    run: ({ name, username }, { userId, headers }) =>
-      completeSignup(userId, name, username, invitationToken(headers)),
+    fields: ["name", "username", "inviter?"],
+    input: ({ name, username, inviter }) => ({ name, username, inviter }),
+    run: ({ name, username, inviter }, { userId, headers }) =>
+      completeSignup(userId, name, username, invitationToken(headers), inviter),
   }),
   // What the iPhone app's setup starts from, as the web's setup page reads
   // it: the account's name, its photo, whether Google can supply one, and
