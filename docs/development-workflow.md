@@ -247,7 +247,8 @@ Before anything else, `bin/check-application` stops under a Python older than
 3.12, naming the version found and how to select a newer one
 ([#662](https://github.com/jubishop/screenr/issues/662)). The Sentry tooling and
 its tests use `X | None` annotations, which macOS's Python 3.9 can't evaluate,
-and 3.12 is the [host's Python](#host-python). Python parses the whole script
+and 3.12 is the [host's Python](#host-python), on which CI runs every Python
+test again. Python parses the whole script
 before running that check, so `tests/test_check_application.py` checks that
 it still parses as Python 3.9, and that the
 [setup guide](running-screenr.md#local-setup) names the same minimum.
@@ -1175,7 +1176,7 @@ together they run everything `bin/check --full` runs on Linux:
 
 | Job | Work |
 | --- | --- |
-| `static` | `bin/check`, with its shell lint for `.envrc`, `bin/`, and `bin/hooks/`, then `bin/check-application --part static`: shell lint for `ops/` and `.agents/scripts/`, fish syntax checks for `bin/`, Python tests in parallel processes, formatting, and typechecking. Then the tests of the `ops/` Python scripts again, on the [host's Python](#host-python). |
+| `static` | `bin/check`, with its shell lint for `.envrc`, `bin/`, and `bin/hooks/`, then `bin/check-application --part static`: shell lint for `ops/` and `.agents/scripts/`, fish syntax checks for `bin/`, Python tests in parallel processes, formatting, and typechecking. Then every Python test again, on the [host's Python](#host-python), the application's minimum. |
 | `app (I/N)` | `bin/check-application --part app --shard I/N`: one shard of the application and PostgreSQL test files, with the [pinned Caddy](#ci-caddy) and Playwright's headless Chromium for the browser harness tests. |
 | `browser (I/N)` | `bin/check-application --part browser --shard I/N`: one Playwright shard against a production build. |
 | `release` | Runs [`bin/deployment-decision`](#main-branch-delivery), then builds the release and runs the [packaging check](deployment.md#build-and-activate-a-release) on every run, pull requests included. It uploads the release only when the run deploys. |
@@ -1429,25 +1430,40 @@ python3 -B tests/test_ci_apt.py -v
 
 The host runs `ops/receive-release` and the monitoring units on its own
 `/usr/bin/python3`: Python 3.12, on the Ubuntu 24.04 release that
-`ops/provision.sh` requires. The other checks run newer Pythons, on the
-runner image and the Mac, so an API or syntax newer than 3.12 would pass them
-and fail only in production. In the receiver, deployments would stop; in
-`ops/failure-alert.py`, alerts would. So since
-[#601](https://github.com/jubishop/screenr/issues/601), CI also runs the
-tests of the Python scripts in `ops/` on the host's Python, and a test parses
-each of those scripts at that version.
+`ops/provision.sh` requires. It is also the application's minimum, which
+`bin/check-application` requires for the rest of the Python code in `bin/`,
+`.agents/scripts/`, and `tests/`, as [checks](#checks) describes. The other
+checks run newer Pythons, on the runner image and the Mac, so an API or syntax
+newer than 3.12, such as 3.13's `copy.replace`, would pass them and fail only
+in production or for someone on the minimum. In the receiver, deployments
+would stop; in `ops/failure-alert.py`, alerts would. So since
+[#601](https://github.com/jubishop/screenr/issues/601), CI also runs tests on
+the host's Python, and a test parses each script in `ops/` at that version.
+Until [#873](https://github.com/jubishop/screenr/issues/873), CI ran only the
+ops scripts' tests there; it now runs every Python test.
 
 After `bin/check-application --part static`, the `static` job installs that
 Python with `actions/setup-python`, leaving the runner's own for the other
-checks, and runs the ops tests it names on that Python with
-`bin/_python_tests.py`. `tests/test_host_python.py` parses every script with
+checks, and runs every Python test on it with `bin/_python_tests.py`. That
+runner puts the Python that runs it first on `PATH` as `python3`, so the
+scripts the tests start through `python3`, such as the commands in `bin/`, run
+on it too. `tests/test_host_python.py` parses every ops script with
 `feature_version` set to the host's version, which covers lines the tests
 don't reach too. It also checks that the job installs the `python3` of the
-Ubuntu release that `ops/provision.sh` requires, and names a test of each
-script. When the host moves to another release, add its `python3` to that
-test's `UBUNTU_PYTHON` and to the job. On 2026-12-15 those tests took 4 to 6
-seconds, both on the Mac's Python 3.12 and in an Ubuntu 24.04 container on
-its own Python 3.12.3.
+Ubuntu release that `ops/provision.sh` requires, that this is `PYTHON_MINIMUM`
+in `bin/check-application`, that the job runs every test on it, and that a
+test names each ops script. When the host moves to another release, add its
+`python3` to that test's `UBUNTU_PYTHON`, and set the job and
+`PYTHON_MINIMUM` to it.
+
+On 2026-12-15 the 643 Python tests passed on the Mac's Python 3.12.15 in 24
+seconds. In six check runs that day, before #873, the runner's Python ran the
+638 to 641 tests in 76 to 119 seconds, the ops tests' 241 took 10 to 17 on
+Python 3.12, and the `static` job took 124 to 176 seconds, while the slowest
+job of each run took 177 to 208. Running every test on Python 3.12 instead of
+the ops tests alone adds about as much as the first run, so the `static` job
+takes about 190 to 280 seconds, under 60 percent of its timeout, and becomes
+the longest job in most runs, lengthening a run by up to about 100 seconds.
 
 ### CI Caddy
 
