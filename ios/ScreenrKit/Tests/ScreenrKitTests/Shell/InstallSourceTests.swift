@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import ScreenrKit
@@ -26,23 +27,27 @@ struct InstallSourceTests {
     }
   }
 
-  private actor BlockingSource: AppTransactionEnvironmentSource {
-    private var started: CheckedContinuation<Void, Never>?
-    private var hasStarted = false
+  private final class BlockingSource: AppTransactionEnvironmentSource {
+    private struct State {
+      var started = false
+      var watchers = Waiters<Void>()
+    }
+
+    private let state = Mutex(State())
 
     func environment() async throws -> AppTransactionEnvironment? {
-      hasStarted = true
-      started?.resume()
-      started = nil
+      let watchers = state.withLock { state in
+        state.started = true
+        return state.watchers.wake()
+      }
+      for watcher in watchers { watcher.resume() }
       try await Task.sleep(for: TestWaits.hang)
       return .sandbox
     }
 
-    func waitUntilStarted() async {
-      if hasStarted { return }
-      await withCheckedContinuation { continuation in
-        started = continuation
-      }
+    // Waits until a load starts, throwing if the waiting task is cancelled.
+    func waitUntilStarted() async throws {
+      try await state.wait(in: \.watchers) { $0.started }
     }
   }
 
@@ -104,12 +109,12 @@ struct InstallSourceTests {
     #expect(model.state == .ready(.testFlight))
   }
 
-  @Test func staysLoadingWhenCancelledBeforeResolving() async {
+  @Test func staysLoadingWhenCancelledBeforeResolving() async throws {
     let model = RequiredUpdateModel()
     let source = BlockingSource()
     let task = Task { await model.load(using: source) }
 
-    await source.waitUntilStarted()
+    try await source.waitUntilStarted()
     task.cancel()
     await task.value
 

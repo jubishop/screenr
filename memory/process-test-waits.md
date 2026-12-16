@@ -135,10 +135,11 @@ hold, all 74 pass the checks below.
 - In the iPhone app's Swift tests, pass `.hang` from
   `ios/ScreenrKit/Tests/ScreenrKitTests/Support/TestWaits.swift` to every
   `.timeLimit`, and `TestWaits.hang` to a `Task.sleep` that bounds a wait.
-  `tests/test_ios_test_waits.py` refuses any other. Have a test's wait on its
-  fake, such as `waitForRequests`, throw `CancellationError` once the test is
-  cancelled, so a test whose limit fires stops there, and open the fake's gate
-  or release its hold in a `defer`.
+  `tests/test_ios_test_waits.py` refuses any other. Build a ScreenrKit
+  fake's wait, such as `waitForRequests`, on `Mutex.wait` from the same file,
+  which throws `CancellationError` once the test is cancelled, so a test whose
+  limit fires stops there; that check refuses any other continuation but a
+  fake's held reply. Open the fake's gate or release its hold in a `defer`.
 - A browser `expect` is a wait too. `playwright.config.ts` sets its timeout
   to 60 seconds, which ends only a hang. The deletion test passes under it
   with its reader's reads held as above. Don't give an `expect` a shorter

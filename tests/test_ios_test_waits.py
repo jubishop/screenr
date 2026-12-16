@@ -4,7 +4,10 @@ Parallel checks and Simulators booting beside them starved ScreenrKit's tests
 for over a minute, so one-minute time limits failed hundreds of healthy tests
 (#721, #745). ios/ScreenrKit/Tests/ScreenrKitTests/Support/TestWaits.swift
 holds the shared bounds: `.hang` for `.timeLimit` and `TestWaits.hang` for a
-`Task.sleep` that bounds a wait. See memory/process-test-waits.md.
+`Task.sleep` that bounds a wait. It also holds the one wait on a fake's state,
+`Mutex.wait`, which throws CancellationError once its test is cancelled: in
+#721, fakes' own waits that returned instead hung the whole run (#757). See
+memory/process-test-waits.md.
 """
 
 from pathlib import Path
@@ -20,6 +23,12 @@ WAITS = Path("ios/ScreenrKit/Tests/ScreenrKitTests/Support/TestWaits.swift")
 ARGUMENT = r"((?:[^()]|\([^()]*\))*)"
 TIME_LIMIT = re.compile(r"\.timeLimit\(" + ARGUMENT + r"\)")
 TASK_SLEEP = re.compile(r"Task\.sleep\(" + ARGUMENT + r"\)")
+CONTINUATION = re.compile(r"\bwith(?:Checked|Unsafe)(?:Throwing)?Continuation\b")
+FUNCTION = re.compile(r"\bfunc (\w+)")
+# Fakes' held replies, as "file: function", which wait for the test to release
+# them and ignore cancellation on purpose, as a server that already has a
+# request still answers it. Tests release them in a `defer`.
+HELD_REPLIES = {"GatedAPI.swift: send", "TestSupport.swift: hold", "FindSupport.swift: wait"}
 
 
 def calls(root, pattern, allowed):
@@ -56,6 +65,30 @@ class IOSTestWaitTests(unittest.TestCase):
         count, others = calls(ROOT, TASK_SLEEP, "for: TestWaits.hang")
         self.assertGreater(count, 0)
         self.assertEqual([], others, "Pass TestWaits.hang from TestWaits.swift to Task.sleep(for:).")
+
+    def test_every_wait_on_a_fake_uses_the_shared_wait(self):
+        self.assertRegex((ROOT / WAITS).read_text(), CONTINUATION)
+        others, kept = [], set()
+        for path in sorted((ROOT / "ios/ScreenrKit/Tests").rglob("*.swift")):
+            relative = path.relative_to(ROOT)
+            if relative == WAITS:
+                continue
+            function = None
+            for number, line in enumerate(path.read_text().splitlines(), 1):
+                code = line.split("//", 1)[0]
+                if match := FUNCTION.search(code):
+                    function = match[1]
+                if CONTINUATION.search(code):
+                    if f"{path.name}: {function}" in HELD_REPLIES:
+                        kept.add(f"{path.name}: {function}")
+                    else:
+                        others.append(f"{relative}:{number}: in {function}")
+        self.assertEqual(
+            [], others,
+            "Wait on a fake's state with Mutex.wait from TestWaits.swift, which throws "
+            "CancellationError once the test is cancelled.",
+        )
+        self.assertEqual(kept, HELD_REPLIES)
 
     def test_a_hang_fails_by_name_before_bin_check_ios_stops_the_tests(self):
         # A wait's bound ends first and says what hung, then the test's limit

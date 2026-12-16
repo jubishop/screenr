@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import ScreenrKit
@@ -6,86 +7,58 @@ import Testing
 // A test's waits on its fakes throw CancellationError once the test is
 // cancelled, as its time limit does. A wait that returned instead let the test
 // go on into a fake it would release only later, so it never ended, and the
-// whole run waited for it.
+// whole run waited for it. Every fake waits through Mutex.wait, so these tests
+// cover them all.
 struct TestWaitsTests {
-  // Runs `operation` in a task cancelled before the operation starts, or once
-  // it may be waiting, and requires it to throw CancellationError.
-  private func expectCancelled(
-    alreadyCancelled: Bool,
-    _ operation: @escaping @Sendable () async throws -> Void
-  ) async throws {
+  // A fake whose condition never holds, which lets a test see the wait hold
+  // its waiter.
+  private final class Waiting: Sendable {
+    private struct State {
+      var waiters = Waiters<Void>()
+      var watchers = Waiters<Void>()
+    }
+
+    private let state = Mutex(State())
+
+    // How many waits hold a waiter.
+    var waiting: Int { state.withLock { $0.waiters.count } }
+
+    // Waits for a condition that never holds.
+    func wait() async throws {
+      try await state.wait(in: \.waiters, until: { _ in false }, onRegister: { $0.watchers.wake() })
+    }
+
+    // Waits until wait() holds its waiter.
+    func waitForWaiter() async throws {
+      try await state.wait(in: \.watchers) { $0.waiters.count > 0 }
+    }
+  }
+
+  @Test func waitThrowsWhenCancelledBeforeItStarts() async throws {
+    let fake = Waiting()
     let start = Hold()
     defer { start.release() }
     let task = Task {
       await start.hold()
-      try await operation()
+      try await fake.wait()
     }
     try await start.arrival()
-    if alreadyCancelled {
-      task.cancel()
-      start.release()
-    } else {
-      start.release()
-      await Task.yield()
-      task.cancel()
-    }
+    task.cancel()
+    start.release()
+
     await #expect(throws: CancellationError.self) { try await task.value }
+    #expect(fake.waiting == 0)
   }
 
-  @Test(arguments: [true, false])
-  func gatedAPIWaitThrowsWhenCancelled(alreadyCancelled: Bool) async throws {
-    let api = GatedAPI(RecordingAPI(["report": .success(["ok": true])]), holding: [1])
-    defer { api.open() }
+  @Test func waitThrowsWhenCancelledWhileItHoldsItsWaiter() async throws {
+    let fake = Waiting()
+    let task = Task { try await fake.wait() }
+    try await fake.waitForWaiter()
+    #expect(fake.waiting == 1)
+    task.cancel()
 
-    try await expectCancelled(alreadyCancelled: alreadyCancelled) {
-      try await api.waitForRequests(1)
-    }
-  }
-
-  @Test(arguments: [true, false])
-  func holdArrivalThrowsWhenCancelled(alreadyCancelled: Bool) async throws {
-    let hold = Hold()
-    defer { hold.release() }
-
-    try await expectCancelled(alreadyCancelled: alreadyCancelled) {
-      try await hold.arrival()
-    }
-  }
-
-  @Test(arguments: [true, false])
-  func testClockWaitForSleepThrowsWhenCancelled(alreadyCancelled: Bool) async throws {
-    let clock = TestClock()
-
-    try await expectCancelled(alreadyCancelled: alreadyCancelled) {
-      try await clock.waitForSleep(until: .seconds(3))
-    }
-  }
-
-  @Test(arguments: [true, false])
-  func scriptedAPIWaitForReadsThrowsWhenCancelled(alreadyCancelled: Bool) async throws {
-    let api = ScriptedAPI([.hang])
-
-    try await expectCancelled(alreadyCancelled: alreadyCancelled) {
-      try await api.waitForReads(1)
-    }
-  }
-
-  @Test(arguments: [true, false])
-  func findAPIWaitForRequestsThrowsWhenCancelled(alreadyCancelled: Bool) async throws {
-    let api = FindAPI([:])
-
-    try await expectCancelled(alreadyCancelled: alreadyCancelled) {
-      try await api.waitForRequests(1)
-    }
-  }
-
-  @Test(arguments: [true, false])
-  func photoRequestsWaitThrowsWhenCancelled(alreadyCancelled: Bool) async throws {
-    let photos = PhotoRequests(answer: nil)
-
-    try await expectCancelled(alreadyCancelled: alreadyCancelled) {
-      try await photos.waitForRequest()
-    }
+    await #expect(throws: CancellationError.self) { try await task.value }
+    #expect(fake.waiting == 0)
   }
 
   // A test cancelled before its request arrives stops at waitForRequests. Had
