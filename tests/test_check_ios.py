@@ -37,7 +37,7 @@ RUNTIMES = {"runtimes": [
 ]}
 # The settled Simulator templates that checks clone, as a Mac where checks have run has them, for the newest runtime
 # and the simulated Xcode.
-TEMPLATE_SUFFIX = ", iOS 27.0 (24A100), Xcode 27.0 Build version 27A266a, v1"
+TEMPLATE_SUFFIX = ", iOS 27.0 (24A100), Xcode 27.0 Build version 27A266a, v2"
 TEMPLATE = "screenr-template iPhone 18 Pro" + TEMPLATE_SUFFIX
 TEMPLATES = [{"name": TEMPLATE, "udid": "TEMPLATE-UDID", "state": "Shutdown"},
              {"name": "screenr-template iPad Pro" + TEMPLATE_SUFFIX, "udid": "IPAD-TEMPLATE-UDID", "state": "Shutdown"}]
@@ -755,19 +755,15 @@ class CheckIOSTests(CheckIOSFixture):
         self.assertEqual(len(events[3]), 5)
         self.assertIn(f"Created iPhone 18 Pro Simulator {events[3][4]} (NEW-UDID) on iOS 27.0, a clone of its "
                       "settled template.", result.stdout)
-        # A new Simulator finishes its first boot before tests launch the app.
-        self.assertEqual(events[4], ["xcrun", "simctl", "bootstatus", "NEW-UDID", "-b"])
-        # The keyboard's one-time introduction never covers what a test taps.
-        self.assertEqual(events[5], ["xcrun", "simctl", "spawn", "NEW-UDID", "defaults", "write",
-                                     "com.apple.keyboard.preferences", "DidShowContinuousPathIntroduction",
-                                     "-bool", "true"])
-        self.assertEqual(events[6], ["xcodebuild", *project, "-configuration", "Debug", "-destination",
+        # xcodebuild clones it shut down, so the check doesn't boot it first, and the template marks the keyboard's
+        # introduction shown.
+        self.assertEqual(events[4], ["xcodebuild", *project, "-configuration", "Debug", "-destination",
                                      "platform=iOS Simulator,id=NEW-UDID", "-parallel-testing-enabled", "YES",
                                      "-parallel-testing-worker-count", "3",
                                      # A failure reports at once instead of gathering a sysdiagnose.
                                      "-collect-test-diagnostics", "never",
                                      "-resultBundlePath", build + "/check/Tests.xcresult", "test"])
-        self.assertEqual(events[7:], [["xcrun", "simctl", "shutdown", "NEW-UDID"],
+        self.assertEqual(events[5:], [["xcrun", "simctl", "shutdown", "NEW-UDID"],
                                       ["xcrun", "simctl", "delete", "NEW-UDID"]])
 
     def test_keeps_the_app_store_screenshots_the_ui_tests_take_until_its_next_run(self):
@@ -842,6 +838,11 @@ class CheckIOSTests(CheckIOSFixture):
                 self.assertEqual(test_run[parallel:parallel + 4 if workers else parallel + 2],
                                  ["-parallel-testing-enabled", "YES", "-parallel-testing-worker-count", workers]
                                  if workers else ["-parallel-testing-enabled", "NO"])
+                # One at a time, the tests run on its Simulator once it finishes booting, with the keyboard's
+                # introduction marked shown. xcodebuild makes clones from it shut down, which the template carries
+                # that mark to, so it boots nothing first.
+                self.assertEqual(self.steps()[3:6], ["simctl clone", "xcodebuild", "simctl shutdown"] if workers
+                                 else ["simctl clone", "simctl bootstatus", "simctl spawn"])
 
     def test_takes_no_slot_beyond_its_workers_and_runs_one_at_a_time_on_a_given_simulator(self):
         for args in (("--workers", "2"), ("--workers", "1"), ("--simulator", "MY-UDID")):
@@ -939,12 +940,15 @@ class CheckIOSTests(CheckIOSFixture):
         self.assertNotIn("could not be listed", result.stderr)
         self.assertEqual(self.simctl_calls(), ["clone", "shutdown NEW-UDID", "delete NEW-UDID"])
 
-    def test_makes_the_template_it_clones_once_and_deletes_those_of_other_runtimes_and_xcodes(self):
+    def test_makes_the_template_it_clones_once_and_deletes_those_of_other_runtimes_xcodes_and_versions(self):
         devices = {"devices": {
             "runtime-27-0": [
                 # Made with an earlier Xcode.
-                {"name": "screenr-template iPhone 18 Pro, iOS 27.0 (24A100), Xcode 27.0 Build version 27A100, v1",
+                {"name": "screenr-template iPhone 18 Pro, iOS 27.0 (24A100), Xcode 27.0 Build version 27A100, v2",
                  "udid": "OLD-XCODE", "state": "Shutdown"},
+                # Made before the making changed.
+                {"name": "screenr-template iPhone 18 Pro, iOS 27.0 (24A100), Xcode 27.0 Build version 27A266a, v1",
+                 "udid": "OLD-VERSION", "state": "Shutdown"},
                 # Booted since it was made, so not settled and shut down.
                 {"name": TEMPLATE, "udid": "BOOTED-TEMPLATE", "state": "Booted"},
                 # The iPad checks' template for this runtime and Xcode.
@@ -957,12 +961,12 @@ class CheckIOSTests(CheckIOSFixture):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(f"Making the Simulator template {TEMPLATE}, which checks clone: booting it once and letting it "
                       "settle for 0.2 seconds.", result.stdout)
-        for udid in ("OLD-XCODE", "BOOTED-TEMPLATE", "OLD-RUNTIME"):
+        for udid in ("OLD-XCODE", "OLD-VERSION", "BOOTED-TEMPLATE", "OLD-RUNTIME"):
             self.assertRegex(result.stdout, rf"Deleted the Simulator template screenr-template .+ \({udid}\)\.")
         self.assertEqual(self.simctl_calls(), [
-            "shutdown OLD-XCODE", "delete OLD-XCODE", "shutdown BOOTED-TEMPLATE", "delete BOOTED-TEMPLATE",
-            "shutdown OLD-RUNTIME", "delete OLD-RUNTIME", "create", "shutdown MADE-UDID", "rename MADE-UDID",
-            "clone", "shutdown NEW-UDID", "delete NEW-UDID"])
+            "shutdown OLD-XCODE", "delete OLD-XCODE", "shutdown OLD-VERSION", "delete OLD-VERSION",
+            "shutdown BOOTED-TEMPLATE", "delete BOOTED-TEMPLATE", "shutdown OLD-RUNTIME", "delete OLD-RUNTIME",
+            "create", "shutdown MADE-UDID", "rename MADE-UDID", "clone", "shutdown NEW-UDID", "delete NEW-UDID"])
         events = self.recorded()
         # It makes the template under a check's name, so a later check deletes it if this one stops first, boots it
         # and lets it settle, and names it only once it is shut down.
@@ -970,7 +974,12 @@ class CheckIOSTests(CheckIOSFixture):
         self.assertRegex(create[3], r"^screenr-check-template-\d+$")
         self.assertEqual(create[4:], ["iphone-18-pro", "runtime-27-0"])
         pid = create[3].rsplit("-", 1)[1]
-        self.assertIn(["xcrun", "simctl", "bootstatus", "MADE-UDID", "-b"], events)
+        # Its boot finishes before it marks the keyboard's introduction shown, which its clones keep.
+        boot = events.index(["xcrun", "simctl", "bootstatus", "MADE-UDID", "-b"])
+        self.assertEqual(events[boot + 1:boot + 3], [
+            ["xcrun", "simctl", "spawn", "MADE-UDID", "defaults", "write", "com.apple.keyboard.preferences",
+             "DidShowContinuousPathIntroduction", "-bool", "true"],
+            ["xcrun", "simctl", "shutdown", "MADE-UDID"]])
         self.assertIn(["xcrun", "simctl", "rename", "MADE-UDID", TEMPLATE], events)
         self.assertEqual(next(event for event in events if event[2] == "clone")[:4],
                          ["xcrun", "simctl", "clone", "MADE-UDID"])
@@ -1022,7 +1031,7 @@ class CheckIOSTests(CheckIOSFixture):
         self.assertEqual(self.steps()[:2], ["xcodebuild", "swift"])
 
     def test_a_failed_boot_still_deletes_its_simulator(self):
-        result = self.check(FAKE_STATUS_BOOTSTATUS="1")
+        result = self.check("--workers", "1", FAKE_STATUS_BOOTSTATUS="1")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Simulator boot failed with status 1", result.stderr)
         self.assertEqual(self.steps()[-3:], ["simctl bootstatus", "simctl shutdown", "simctl delete"])
@@ -1094,7 +1103,7 @@ class CheckIOSTests(CheckIOSFixture):
         self.assertEqual(self.reruns(), [[*options, "-resultBundlePath", build + "/check/Rerun.xcresult",
                                           *("-only-testing:" + name for name in STOPPED_NAMES),
                                           "test-without-building"]])
-        # Once that Simulator, which xcodebuild shut down to clone it, finishes booting again.
+        # Once that Simulator, which xcodebuild cloned shut down, finishes booting.
         events = self.recorded()
         rerun = events.index(self.reruns()[0])
         self.assertEqual(events[rerun - 2:rerun], [test_run, ["xcrun", "simctl", "bootstatus", "NEW-UDID", "-b"]])
@@ -1126,8 +1135,8 @@ class CheckIOSTests(CheckIOSFixture):
         self.assertIn("\n  " + "\n  ".join(UNLAUNCHED_NAMES) + "\n", result.stdout)
         self.assertIn("iOS checks passed with no warnings, with 2 test bundle(s) passing on a rerun after the "
                       "Simulator failed to install or launch their test runner.", result.stdout)
-        # xcodebuild makes the clones anew, so the check waits for no boot of its own.
-        self.assertEqual(self.steps().count("simctl bootstatus"), 1)
+        # xcodebuild makes the clones anew, so the check waits for no boot of its own, before either run.
+        self.assertEqual(self.steps().count("simctl bootstatus"), 0)
         self.assertEqual(self.steps()[-2:], ["simctl shutdown", "simctl delete"])
 
     def test_reruns_what_failed_to_launch_again_one_at_a_time_on_its_simulator_once_it_finishes_booting(self):
@@ -1472,19 +1481,20 @@ class CheckIOSTests(CheckIOSFixture):
 
     def test_a_hung_tool_call_is_stopped_and_fails_the_check_with_its_command(self):
         bundle = shlex.quote(str(self.repo / "ios/build/check/Tests.xcresult"))
-        for step, command, cleanup in (
+        for step, command, cleanup, args in (
                 # Before the Simulator exists, so there is none to delete.
-                ("DEVICES", re.escape("xcrun simctl list --json devices"), []),
-                ("CLONE", r"xcrun simctl clone TEMPLATE-UDID screenr-check-checkout-\d+", []),
+                ("DEVICES", re.escape("xcrun simctl list --json devices"), [], ()),
+                ("CLONE", r"xcrun simctl clone TEMPLATE-UDID screenr-check-checkout-\d+", [], ()),
+                # Only a check that runs its tests one at a time marks the keyboard's introduction shown.
                 ("SPAWN", re.escape("xcrun simctl spawn NEW-UDID defaults write com.apple.keyboard.preferences "
                                     "DidShowContinuousPathIntroduction -bool true"),
-                 ["simctl shutdown", "simctl delete"]),
+                 ["simctl shutdown", "simctl delete"], ("--workers", "1")),
                 ("SUMMARY", re.escape(f"xcrun xcresulttool get test-results summary --path {bundle}"),
-                 ["simctl shutdown", "simctl delete"])):
+                 ["simctl shutdown", "simctl delete"], ())):
             with self.subTest(step=step):
                 self.events.unlink(missing_ok=True)
                 pid = self.events.parent / f"{step}.pid"
-                result = self.check(SCREENR_CHECK_IOS_TOOL_TIMEOUT="0.5", **{"FAKE_HANG_" + step: str(pid)},
+                result = self.check(*args, SCREENR_CHECK_IOS_TOOL_TIMEOUT="0.5", **{"FAKE_HANG_" + step: str(pid)},
                                     **{"FAKE_DELAY_" + step: SLOW_START}, **self.holding_the_clock(pid))
                 self.assertNotEqual(result.returncode, 0)
                 self.assertRegex(result.stderr, command + " did not finish within 0.5 seconds, so bin/check-ios "
@@ -1529,7 +1539,7 @@ class CheckIOSTests(CheckIOSFixture):
         pid = self.events.parent / "cleanup.pid"
         stopped = "did not finish within 0.5 seconds, so bin/check-ios stopped it."
         left = "Simulator NEW-UDID was not deleted. Delete it with: xcrun simctl delete NEW-UDID"
-        for case, extra, passes, reports in (
+        for case, extra, passes, reports, *args in (
                 ("shutdown hangs", {"FAKE_HANG_SHUTDOWN": str(pid), "FAKE_DELAY_SHUTDOWN": SLOW_START}, True,
                  [f"xcrun simctl shutdown NEW-UDID {stopped}"]),
                 ("delete hangs", {"FAKE_HANG_DELETE": str(pid), "FAKE_DELAY_DELETE": SLOW_START}, True,
@@ -1538,11 +1548,12 @@ class CheckIOSTests(CheckIOSFixture):
                  True, ["xcrun simctl delete NEW-UDID failed with status 1: Invalid device: NEW-UDID", left]),
                 # A failed check keeps its own failure.
                 ("boot and delete fail", {"FAKE_STATUS_BOOTSTATUS": "1", "FAKE_STATUS_DELETE": "1"}, False,
-                 ["Simulator boot failed with status 1", left])):
+                 ["Simulator boot failed with status 1", left], "--workers", "1")):
             with self.subTest(case=case):
                 self.events.unlink(missing_ok=True)
                 pid.unlink(missing_ok=True)
-                result = self.check(SCREENR_CHECK_IOS_TOOL_TIMEOUT="0.5", **extra, **self.holding_the_clock(pid))
+                result = self.check(*args, SCREENR_CHECK_IOS_TOOL_TIMEOUT="0.5", **extra,
+                                    **self.holding_the_clock(pid))
                 self.assertEqual(result.returncode == 0, passes, result.stderr)
                 self.assertEqual("iOS checks passed with no warnings" in result.stdout, passes)
                 for report in reports:
@@ -1759,10 +1770,10 @@ class CheckIOSTests(CheckIOSFixture):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 # It takes one slot after resolving packages, which needs none,
                 # and before its first build. Its builds and tests reuse it, and
-                # it creates and boots its Simulator while it holds it.
+                # it creates its Simulator while it holds it.
                 self.assertEqual(self.steps(), ["xcodebuild", "build-slots", "build-slots", "swift", "build-slots",
-                                                "xcodebuild", "simctl clone", "simctl bootstatus", "simctl spawn",
-                                                "build-slots", "xcodebuild", "simctl shutdown", "simctl delete"])
+                                                "xcodebuild", "simctl clone", "build-slots", "xcodebuild",
+                                                "simctl shutdown", "simctl delete"])
                 self.assertEqual([event for event in self.recorded() if event[0] == "build-slots"],
                                  [["build-slots", "took", "xcodebuild", "bin/check-ios"],
                                   ["build-slots", "reused", "swift"], ["build-slots", "reused", "xcodebuild"],
@@ -1776,7 +1787,7 @@ class CheckIOSTests(CheckIOSFixture):
                 # step and its time limit started, and no step waited.
                 self.assertEqual(result.stderr.count(waiting), 1 if extra else 0)
                 logs = list((self.repo / "ios/build/check").glob("*.log"))
-                self.assertEqual(len(logs), 5)
+                self.assertEqual(len(logs), 4)
                 for log in logs:
                     self.assertNotIn("build slot", log.read_text(), log.name)
 
@@ -1799,8 +1810,8 @@ class CheckIOSTests(CheckIOSFixture):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("xcodebuild: running without a build slot, since taking one failed", result.stderr)
         self.assertNotIn("Took a Mac build slot", result.stdout)
-        self.assertEqual(self.steps(), ["xcodebuild", "swift", "xcodebuild", "simctl clone", "simctl bootstatus",
-                                        "simctl spawn", "xcodebuild", "simctl shutdown", "simctl delete"])
+        self.assertEqual(self.steps(), ["xcodebuild", "swift", "xcodebuild", "simctl clone", "xcodebuild",
+                                        "simctl shutdown", "simctl delete"])
 
     def build_slot_held(self):
         """Return whether any process, such as one a check left running, holds the simulated build slot."""
@@ -1992,11 +2003,11 @@ class CheckIOSTests(CheckIOSFixture):
         self.assertFalse((self.repo / ".git/screenr-ios-checks").exists())
         self.assertFalse((self.repo / "ios/build/check/screenshots").exists())
         events = self.recorded()
-        # Package resolution, clone the iPad template, boot, keyboard preference, UI tests, shutdown, delete.
-        self.assertEqual(self.steps(), ["xcodebuild", "simctl clone", "simctl bootstatus", "simctl spawn",
-                                        "xcodebuild", "simctl shutdown", "simctl delete"])
+        # Package resolution, clone the iPad template, UI tests on clones of it, shutdown, delete.
+        self.assertEqual(self.steps(), ["xcodebuild", "simctl clone", "xcodebuild", "simctl shutdown",
+                                        "simctl delete"])
         self.assertEqual(events[1][:4], ["xcrun", "simctl", "clone", "IPAD-TEMPLATE-UDID"])
-        self.assertIn("-only-testing:ScreenrUITests", events[4])
+        self.assertIn("-only-testing:ScreenrUITests", events[2])
 
     def test_ipad_rejects_simulator_and_reuse_flags(self):
         for extra in (("--simulator", "MY-UDID"), ("--reuse",)):

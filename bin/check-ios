@@ -2,15 +2,17 @@
 """Build and test the iPhone app, failing on any warning.
 
 Runs ScreenrKit's tests with swift test on the Mac, builds the Release variant
-for the Simulator, then boots an iPhone Simulator, waits for it to finish
-booting, marks the keyboard's one-time slide-to-type introduction as shown,
-and runs the Screenr scheme's tests (ScreenrKit and the UI tests) on it, or on
-clones of it at once.
+for the Simulator, then runs the Screenr scheme's tests (ScreenrKit and the UI
+tests) in an iPhone Simulator: on clones of it at once, which xcodebuild makes
+from it while it is shut down, or one at a time on it, once the check has
+booted it, waited for the boot to finish, and marked the keyboard's one-time
+slide-to-type introduction as shown.
 Without --simulator, the check creates its own Simulator and deletes it
 afterward, so concurrent checkouts never share one. Its Simulator is a clone of
-a template that booted once and settled. When none is shut down for its device
-type, runtime, and Xcode, a check makes one under a Mac-wide lock, first
-deleting the templates of other runtimes and Xcodes.
+a template that booted once, marked that introduction as shown, and settled.
+When none is shut down for its device type, runtime, Xcode, and
+TEMPLATE_VERSION, a check makes one under a Mac-wide lock, first deleting the
+templates of other runtimes, Xcodes, and versions.
 Build output, logs, and result bundles stay in ios/build/, which Git ignores.
 The package and app builds there are removed before building when
 ios/ScreenrKit/Package.resolved, or the package sources they used, differ from
@@ -275,14 +277,15 @@ TESTING = ("--set", "testing")
 # Simulator keeps setting itself up for 30 to 40 seconds after simctl bootstatus says it booted, its system services
 # and Lock Screen poster and widget extensions using most of the Mac's cores: about 630 core-seconds in a boot's first
 # 2.5 minutes on the user's Mac on 2026-12-16, against about 340 for a clone of a settled one, which booted in 1.5
-# seconds rather than 14. A check makes the template when none is shut down for its device type, runtime, and Xcode,
-# which its name gives, under TEMPLATE_LOCK in SLOT_DIRECTORY. A template runs no tests and holds no app, and each
-# check still deletes its own clone. TEMPLATE_SETTLE_SECONDS is twice the 45 seconds a new Simulator took to settle
-# after its boot; a template that settled that long made clones as cheap as one that settled for 4 minutes. Raise
-# TEMPLATE_VERSION when the making changes, so checks make it again. Tests shorten the settling with
-# SCREENR_CHECK_IOS_TEMPLATE_SETTLE.
+# seconds rather than 14. A check makes the template when none is shut down for its device type, runtime, Xcode, and
+# TEMPLATE_VERSION, which its name gives, under TEMPLATE_LOCK in SLOT_DIRECTORY. A template runs no tests and holds no
+# app, and each check still deletes its own clone. TEMPLATE_SETTLE_SECONDS is twice the 45 seconds a new Simulator
+# took to settle after its boot; a template that settled that long made clones as cheap as one that settled for 4
+# minutes. Raise TEMPLATE_VERSION when the making changes, so checks make it again: version 2 marks the keyboard's
+# slide-to-type introduction as shown, so a check whose tests run on clones never boots its own Simulator (#885).
+# Tests shorten the settling with SCREENR_CHECK_IOS_TEMPLATE_SETTLE.
 TEMPLATE_PREFIX = "screenr-template "
-TEMPLATE_VERSION = 1
+TEMPLATE_VERSION = 2
 TEMPLATE_SETTLE_SECONDS = float(os.environ.get("SCREENR_CHECK_IOS_TEMPLATE_SETTLE", 90))
 TEMPLATE_LOCK = "screenr-check-ios-template.lock"
 # What simctl says, failing, for a device set whose folder doesn't exist, as the testing set's doesn't on a Mac where
@@ -1045,6 +1048,7 @@ def make_template(device, runtime, name, suffix):
                    runtime["identifier"]).strip()
     try:
         run("Simulator template boot", ["xcrun", "simctl", "bootstatus", udid, "-b"], BOOT_TIMEOUT_MINUTES)
+        hide_keyboard_introduction(udid)
         time.sleep(TEMPLATE_SETTLE_SECONDS)
         capture("xcrun", "simctl", "shutdown", udid)
         capture("xcrun", "simctl", "rename", udid, name)
@@ -1052,6 +1056,17 @@ def make_template(device, runtime, name, suffix):
         delete_simulator(udid)
         raise
     return udid
+
+
+def hide_keyboard_introduction(udid):
+    """Mark the keyboard's slide-to-type introduction as shown on a booted Simulator.
+
+    A Simulator covers its keyboard once, at an early keyboard appearance, with an introduction to sliding across the
+    letters, which a test's tap there then misses, such as Post in a push's reply field. Which test meets it depends on
+    every earlier test's keyboard, so it never shows. The template's clones, and xcodebuild's clones of those, keep it.
+    """
+    capture("xcrun", "simctl", "spawn", udid, "defaults", "write", "com.apple.keyboard.preferences",
+            "DidShowContinuousPathIntroduction", "-bool", "true")
 
 
 def templates(states=None):
@@ -1229,19 +1244,18 @@ def check_here(args, xcode):
         check_results("Release build", release, tests=False)
     udid = args.simulator or create_simulator(xcode, "iPad" if args.ipad else "iPhone")
     try:
-        # A new Simulator keeps setting itself up after xcodebuild boots it, and
-        # on a slow Mac that can outlast a UI test's app launch timeout.
-        run("Simulator boot", ["xcrun", "simctl", "bootstatus", udid, "-b"], BOOT_TIMEOUT_MINUTES)
-        # A Simulator covers its keyboard once, at an early keyboard appearance,
-        # with an introduction to sliding across the letters, which a test's tap
-        # there then misses, such as Post in a push's reply field. Which test
-        # meets it depends on every earlier test's keyboard, so it never shows.
-        capture("xcrun", "simctl", "spawn", udid, "defaults", "write", "com.apple.keyboard.preferences",
-                "DidShowContinuousPathIntroduction", "-bool", "true")
-        tests = OUTPUT / "Tests.xcresult"
-        serial = ["-parallel-testing-enabled", "NO"]
         # Clones of a given Simulator would shut it down while they run.
         workers = 1 if args.simulator else take_workers(args.workers)
+        # For clones, the check leaves its Simulator shut down: xcodebuild makes them from it without booting it, the
+        # template marks the keyboard's introduction as shown for them, and a boot beside the tests' cold Debug build
+        # only started their UI tests about 20 seconds later on 2026-12-16 (#885).
+        if workers == 1:
+            # A new Simulator keeps setting itself up after xcodebuild boots it, and
+            # on a slow Mac that can outlast a UI test's app launch timeout.
+            run("Simulator boot", ["xcrun", "simctl", "bootstatus", udid, "-b"], BOOT_TIMEOUT_MINUTES)
+            hide_keyboard_introduction(udid)
+        tests = OUTPUT / "Tests.xcresult"
+        serial = ["-parallel-testing-enabled", "NO"]
         parallel = (["-parallel-testing-enabled", "YES", "-parallel-testing-worker-count", str(workers)]
                     if workers > 1 else serial)
 
@@ -1260,9 +1274,8 @@ def check_here(args, xcode):
             """Run the tests these -only-testing names select once more, and fail unless they pass or, unless last,
             every failure is a test bundle that failed to launch, whose Rerun it then returns.
 
-            One at a time, the tests first wait for the check's Simulator to finish booting, as the test run did:
-            xcodebuild shuts it down to clone it, and boots it again, as it boots each clone, without waiting for the
-            boot to finish (#872).
+            One at a time, the tests first wait for the check's Simulator to finish booting, as a test run one at a
+            time does: xcodebuild boots it, as it boots each clone, without waiting for the boot to finish (#872).
             """
             label, bundle = f"Simulator test {which}", OUTPUT / result
             if workers_option is serial:

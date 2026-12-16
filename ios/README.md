@@ -90,16 +90,20 @@ It resolves the app's packages into the
    to three clones of the Simulator at once, one per free check slot, or one
    at a time on the Simulator itself with no other slot free; see
    [parallel Simulator tests](../docs/development-workflow.md#parallel-simulator-tests).
-   `--workers <count>` lowers that most. It first boots the Simulator and
-   waits with `xcrun simctl bootstatus` until the boot finishes, since a new
-   Simulator's first boot can otherwise outlast a UI test's launch timeout on
-   a slow Mac. Then it marks the keyboard's slide-to-type introduction as
-   shown (`DidShowContinuousPathIntroduction` in
-   `com.apple.keyboard.preferences`). A Simulator shows it once, over the
-   keyboard, at an early keyboard appearance, and the test that meets it
-   depends on every earlier test's keyboard. On 2026-11-05 it covered the
-   Post button of a push's reply field in `PushTests`; see
-   [run one test](#run-one-test) for a Simulator of your own. Meanwhile
+   `--workers <count>` lowers that most. One at a time, it first boots the
+   Simulator and waits with `xcrun simctl bootstatus` until the boot
+   finishes, since a new Simulator's first boot can otherwise outlast a UI
+   test's launch timeout on a slow Mac. Then it marks the keyboard's
+   slide-to-type introduction as shown (`DidShowContinuousPathIntroduction`
+   in `com.apple.keyboard.preferences`). On clones it does neither:
+   xcodebuild makes them from the Simulator shut down, and the Simulator's
+   template, below, already marks the introduction as shown; see
+   [parallel starts](../docs/development-workflow.md#application-check-slots).
+   A Simulator shows the introduction once, over the keyboard, at an early
+   keyboard appearance, and the test that meets it depends on every earlier
+   test's keyboard. On 2026-11-05 it covered the Post button of a push's
+   reply field in `PushTests`; see [run one test](#run-one-test) for a
+   Simulator of your own. Meanwhile
    it delivers the pushes and sets the text sizes the UI tests ask for; see
    [push tests](#push-tests), and text size changes in
    [conversations](#conversations). `AppStoreScreenshotTests` writes the
@@ -189,8 +193,9 @@ The check fails fast and never hangs:
   booted once and settled, so the clone boots in seconds and skips most of a
   new Simulator's first-boot work. When no such template is shut down, a
   check makes it, under a Mac-wide lock that other checks wait for: it first
-  deletes the templates of other runtimes and Xcodes, then boots a new
-  Simulator, lets it settle for 90 seconds, and shuts it down. A template
+  deletes the templates of other runtimes, Xcodes, and versions, then boots a
+  new Simulator, marks the keyboard's slide-to-type introduction as shown,
+  lets it settle for 90 seconds, and shuts it down. A template
   never runs tests. The next check makes it again when it is deleted or
   isn't shut down; one booted and shut down again is cloned as it is. See
   [template Simulators](../docs/development-workflow.md#application-check-slots).

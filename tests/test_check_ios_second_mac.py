@@ -129,8 +129,9 @@ HOST = "mini"
 NIGHTLY = "nightly test runs, pid 1, since 2026-12-03 04:00 PST"
 PODHAVEN = "PodHaven bin/test-all from studio for 0123456789ab, pid 2, since 2026-12-03 10:00 PST"
 LOCAL_XCODE = "Xcode 27.0 Build version 27A266a"
-STEPS = ["xcodebuild", "swift", "xcodebuild", "simctl clone", "simctl bootstatus", "simctl spawn", "xcodebuild",
-         "simctl shutdown", "simctl delete"]
+# A check's steps with its Simulator tests on clones, and one at a time, when the other slots are held.
+STEPS = ["xcodebuild", "swift", "xcodebuild", "simctl clone", "xcodebuild", "simctl shutdown", "simctl delete"]
+ONE_AT_A_TIME = [*STEPS[:4], "simctl bootstatus", "simctl spawn", *STEPS[4:]]
 
 
 class SecondMacTests(CheckIOSFixture):
@@ -282,7 +283,7 @@ class SecondMacTests(CheckIOSFixture):
         self.assertNotIn(str(self.lane), result.stdout + result.stderr)
         self.assertEqual(sorted(path.name for path in check.iterdir()),
                          ["Release.xcresult", "Tests.xcresult", "package-resolution.log", "release-build.log",
-                          "screenrkit-tests.log", "simulator-boot.log", "simulator-relay", "simulator-tests.log"])
+                          "screenrkit-tests.log", "simulator-relay", "simulator-tests.log"])
         self.assertFalse((self.repo / "ios/build/second-mac").exists())
         self.assertEqual(result.stdout.splitlines()[-1],
                          f"Recorded the pass on the second Mac, {HOST}, for these iOS files, so the pre-push hook "
@@ -371,7 +372,7 @@ class SecondMacTests(CheckIOSFixture):
         lines = output.splitlines()
         self.assertEqual(lines[0], f"Running on this Mac: the second Mac's lane is held by {NIGHTLY}.")
         self.assertRegex(lines[1], r"^Took iOS check slot 2 of 3 after waiting \d+\.\d minutes\.$")
-        self.assertEqual(self.steps(), STEPS)
+        self.assertEqual(self.steps(), ONE_AT_A_TIME)
         self.assertEqual(self.remote_steps(), [])
 
     def test_stays_here_saying_why_when_the_second_mac_cant_run_it(self):

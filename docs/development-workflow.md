@@ -382,6 +382,30 @@ template-clone checks took 28.9 and 8.4 seconds for the reactions journey,
 checks' 129 saturated seconds. Each run's tests took 383 and 378 seconds, and
 the sums of test times were 727 and 716.
 
+**Parallel starts without the check's own boot — 2026-12-16:** a check whose
+Simulator tests run on clones leaves its Simulator shut down
+([#885](https://github.com/jubishop/screenr/issues/885)). xcodebuild makes
+the clones from it shut down without booting it, and shuts down one the
+check booted, so that boot served only the keyboard's slide-to-type mark,
+which the template now carries. One at a time, as with `--simulator` and the
+reruns, the check still boots it. Measured as above, but with lone checks
+that each took all three slots, from the Simulator's creation until 30
+seconds after the first UI test class started:
+
+| Check's own boot | Clones made | UI tests start | Saturated | Core-seconds above idle | Load average peak |
+| --- | --- | --- | --- | --- | --- |
+| Yes, 3 runs | 41 to 52 s | 78 to 91 s | 58 to 84 s | 1,017 to 1,411 | 214 to 302 |
+| No, 3 runs | 25 to 26 s | 55 to 65 s | 47 to 48 s | 740 to 812 | 223 to 256 |
+
+The second and third columns are seconds from the Simulator's creation, and
+idle is the busy cores in the 10 seconds before each run, 4.1 to 6.4 of the
+18, mostly other sessions'. The check's own boot ran beside the tests' cold
+Debug build for 37 to 48 seconds before xcodebuild shut it down to clone it,
+and xcodebuild didn't boot it again before the runs stopped, a minute after
+the UI tests started. Over the first two minutes, the CPU still saturated
+for 62 to 65 seconds without the boot, against 59 to 86 with it, since the
+clones boot and the tests start in that time.
+
 ### iOS checks before a push
 
 GitHub Actions runs no iOS checks
@@ -498,17 +522,17 @@ changes, so the push finds that pass. Never bypass the hook with
   itself once it makes the clones. The first commit's Simulator tests
   passed on the next run
   ([#769](https://github.com/jubishop/screenr/issues/769)).
-  A bundle that fails to launch on the rerun too runs a second and last
-  time, the rerun's tests in it, one at a time on the check's own Simulator
-  once `simctl bootstatus` says it has finished booting, as before the test
-  run. xcodebuild takes a clone as booted within a second of starting it and
-  launches its apps seconds later, and the check can't wait for clones that
-  xcodebuild makes. On 2026-12-15 at 16:00 PST, after three other checks had
-  held every slot, a first clone's launches failed 7 and 20 seconds after
+  A bundle that fails to launch on the rerun too runs a second and last time,
+  the rerun's tests in it, one at a time on the check's own Simulator once
+  `simctl bootstatus` says it has finished booting, as before a test run one
+  at a time. xcodebuild takes a clone as booted within a second of starting it
+  and launches its apps seconds later, and the check can't wait for clones
+  that xcodebuild makes. On 2026-12-15 at 16:00 PST, after three other checks
+  had held every slot, a first clone's launches failed 7 and 20 seconds after
   its boot. The rerun's new clones booted half a minute later, and while its
   UI tests passed, Screenr Dev failed to launch again 12 seconds after its
-  clone's boot and 3 seconds after its registration, so the check failed
-  after 35 minutes ([#872](https://github.com/jubishop/screenr/issues/872)).
+  clone's boot and 3 seconds after its registration, so the check failed after
+  35 minutes ([#872](https://github.com/jubishop/screenr/issues/872)).
 - **App crashes:** a UI test whose app crashed fails with only "<app>
   crashed", and the crash log XCTest attaches leaves out what the app wrote
   as it crashed, such as a Swift fatal error's message. So a failed test run
@@ -634,15 +658,15 @@ kept audits passing in [#308](https://github.com/jubishop/screenr/issues/308)
   PodHaven's, and three clones passed there
   [beside a PodHaven run](#beside-a-podhaven-run-on-the-second-mac) as well
   as alone ([#723](https://github.com/jubishop/screenr/issues/723)).
-- **Clones:** xcodebuild shuts the check's Simulator down after its boot,
-  makes the clones from it, named `Clone <n> of <Simulator>`, in Xcode's
-  device set for testing (`xcrun simctl --set testing`), boots them, and
-  deletes them once the tests end. It gives each clone whole test classes,
-  longest first, so the run takes at least as long as the longest class,
-  `FeedTests`, about 9 minutes. The clones keep the keyboard setting the
-  check writes. A check that stops during its tests deletes the clones
-  xcodebuild left, and one stopped with `SIGKILL` leaves them for the next
-  check to delete with its Simulator.
+- **Clones:** xcodebuild makes the clones from the check's Simulator, which
+  the check leaves shut down, names them `Clone <n> of <Simulator>`, in
+  Xcode's device set for testing (`xcrun simctl --set testing`), boots
+  them, and deletes them once the tests end. It gives each clone whole test
+  classes, longest first, so the run takes at least as long as the longest
+  class, `FeedTests`, about 9 minutes. The clones keep the keyboard setting
+  the [template](#application-check-slots) carries. A check that stops
+  during its tests deletes the clones xcodebuild left, and one stopped with
+  `SIGKILL` leaves them for the next check to delete with its Simulator.
 - **Pushes and text sizes:** a UI test asks for a push or a text size in a
   folder of the Simulator relay named for the Simulator it runs on, from
   `SIMULATOR_UDID`, and the check sends the push to that clone, or sets its
