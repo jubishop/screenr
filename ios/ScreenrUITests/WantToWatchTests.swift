@@ -42,6 +42,8 @@ final class WantToWatchTests: XCTestCase {
     let glass = app.buttons(starting: "Glass Meridian")
     let orchard = app.buttons(starting: "The Quiet Orchard")
     app.scrollTo(orchard)
+    // The Quiet Orchard is the list's last row, so every run audits its end.
+    app.swipeToEnd(showing: orchard)
     XCTAssertTrue(glass.exists)
     // The TMDB user score follows the release status.
     XCTAssertTrue(orchard.label.contains("In theaters · Digital Nov 20, 73%,"), orchard.label)
@@ -91,6 +93,8 @@ final class WantToWatchTests: XCTestCase {
     XCTAssertTrue(app.staticTexts["3 titles"].exists)
     let garden = app.buttons(starting: "Winter Garden")
     app.scrollTo(garden)
+    // Every run audits the list's end in the same layout.
+    app.swipeToEnd(showing: garden)
     XCTAssertTrue(app.buttons(starting: "The Quiet Orchard").label.contains("In theaters"))
     XCTAssertTrue(garden.label.contains("Included in your saved services"))
     try app.performShellAudit()

@@ -33,6 +33,8 @@ final class WatchingAndRecommendsTests: XCTestCase {
     let harbor = app.buttons(starting: "Harbor Lights")
     let signal = app.buttons(starting: "Signal Fire")
     app.scrollTo(signal)
+    // Signal Fire is the list's last row, so every run audits its end.
+    app.swipeToEnd(showing: signal)
     XCTAssertTrue(harbor.label.contains("TV show · 2021, Caught up,"), harbor.label)
     XCTAssertFalse(signal.label.contains("Caught up"), signal.label)
     XCTAssertTrue(signal.label.contains("Included in your saved services"), signal.label)

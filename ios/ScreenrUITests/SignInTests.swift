@@ -123,6 +123,9 @@ final class SignInTests: XCTestCase {
     XCTAssertTrue(app.buttons["Edit profile"].waitForExistence(timeout: 10))
     let signOut = app.buttons["Sign out"]
     app.scrollTo(signOut)
+    // Sign out shows at the list's end, where every run audits the same
+    // layout.
+    app.swipeToEnd(showing: signOut)
     try app.performSettingsAudit()
     // The audit can scroll the list.
     app.scrollTo(signOut)

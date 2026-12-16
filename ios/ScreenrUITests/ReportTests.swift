@@ -78,19 +78,22 @@ final class ReportTests: XCTestCase {
     let app = XCUIApplication()
     app.launch(with: FixtureLaunch(link: "screenr-dev://titles/tv/201", requestLog: log.file))
     XCTAssertTrue(app.navigationBars["Harbor Lights"].waitForExistence(timeout: 10))
+    // Dragging from the page's top, where it opens, brings each entry and
+    // reply to the same layout in every run, so every run audits the same
+    // page.
     let own = app.entry(FeedFixture.aliceComment)
-    app.scrollTo(own)
+    app.place(own, atY: app.frame.midY)
     XCTAssertFalse(own.buttons["Report comment"].exists)
     own.buttons["View 2 replies"].tap()
     let ownReply = app.comment("4")
-    app.scrollTo(ownReply)
+    app.place(ownReply, atY: app.frame.midY)
     XCTAssertFalse(ownReply.buttons["Report"].exists)
     XCTAssertTrue(app.comment("3").buttons["Report"].exists)
 
     // The full audit, contrast included, covers an entry's Report and a
     // reply's Report on one screen.
     let review = app.entry(FeedFixture.benCard)
-    app.scrollTo(review.buttons["Report review"])
+    app.place(review.buttons["Report review"], atY: app.frame.midY)
     let replyReports = app.buttons.matching(identifier: "Report").allElementsBoundByIndex
     XCTAssertTrue(replyReports.contains(where: \.isHittable))
     try app.performShellAudit()

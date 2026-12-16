@@ -183,7 +183,17 @@ The check fails fast and never hangs:
   process ID. One whose process has ended is deleted. One whose process ID is
   in use may be another checkout's running check and is left alone, so a
   reused ID only delays a deletion. Simulators named otherwise are never
-  touched.
+  touched, except the templates below.
+- **Template:** a check's Simulator is a clone of a Simulator named
+  `screenr-template <device>, <runtime> (<build>), <Xcode>, v<n>`, which
+  booted once and settled, so the clone boots in seconds and skips most of a
+  new Simulator's first-boot work. When no such template is shut down, a
+  check makes it, under a Mac-wide lock that other checks wait for: it first
+  deletes the templates of other runtimes and Xcodes, then boots a new
+  Simulator, lets it settle for 90 seconds, and shuts it down. A template
+  never runs tests. The next check makes it again when it is deleted or
+  isn't shut down; one booted and shut down again is cloned as it is. See
+  [template Simulators](../docs/development-workflow.md#application-check-slots).
 - **Stopping:** each step and tool call runs in its own process group, under a
   supervisor, `bin/_ios_step.py`, in a session of its own. On a timeout,
   Control-C, or `SIGTERM`, the supervisor stops that group and every other
@@ -1051,9 +1061,11 @@ marks the visit for `ShellTests`.
    second at the other places in the 43 points swept. A swipe stops
    wherever its fling runs out, so audit a scrolled screen where every run
    stops the same way: at a list's end, as `FindTests` does and
-   `app.swipeToEnd(showing:)` does for a feed's last entry, or with
+   `app.swipeToEnd(showing:)` does for any feed or list, or with
    `app.place(_:atY:)`, which drags from where a screen opens without a
-   fling.
+   fling. An audit between such drags changes the layout the same way in
+   every run: on 2026-12-16, each audit's elements had the same frames in
+   two runs, to the fraction of a point.
    `performShellAudit()` passes over
    what the audit cannot measure in a scrolling screen, as
    [Conversations](#conversations) describes. While a list row or control
