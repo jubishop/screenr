@@ -5,7 +5,8 @@ It runs the tests that `python3 -m unittest discover -s tests -p 'test_*.py'`
 finds, or only the tests it names as unittest would from tests/, such as
 test_deploy. Each worker process runs one test at a time and takes the next
 when it finishes, so the tests that wait on the processes they start overlap.
-See docs/development-workflow.md#ci-jobs.
+The tests, and the scripts they start through python3, run on the Python that
+runs this script. See docs/development-workflow.md#ci-jobs.
 """
 
 import argparse
@@ -16,6 +17,7 @@ from pathlib import Path
 import selectors
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 
@@ -84,6 +86,11 @@ def main(names):
     count = min(WORKERS, len(found))
     print(f"Running {len(found)} Python tests in {count} processes.", flush=True)
     started = time.monotonic()
+    # Scripts the tests start through python3, such as the commands in bin/, run on this Python too, so a run on
+    # an older one, as CI's on the minimum Python, covers them (#873).
+    links = tempfile.TemporaryDirectory(prefix="screenr-python-tests-")
+    os.symlink(sys.executable, os.path.join(links.name, "python3"))
+    environment = os.environ | {"PATH": links.name + os.pathsep + os.environ.get("PATH", os.defpath)}
     selector = selectors.DefaultSelector()
     # Each worker, and the test it runs with the time it started.
     workers, running = [], {}
@@ -102,7 +109,7 @@ def main(names):
 
     def start():
         worker = subprocess.Popen([sys.executable, "-B", str(Path(__file__).resolve()), SERVE], cwd=ROOT,
-                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+                                  env=environment, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         workers.append(worker)
         selector.register(worker.stdout, selectors.EVENT_READ, worker)
         assign(worker)
@@ -136,6 +143,7 @@ def main(names):
     finally:
         for worker in workers:
             worker.wait()
+        links.cleanup()
     for kind, description, text in problems:
         print("=" * 70, f"{kind}: {description}", "-" * 70, text, sep="\n")
     print("-" * 70, f"Ran {len(found)} tests in {time.monotonic() - started:.3f}s", "", sep="\n")

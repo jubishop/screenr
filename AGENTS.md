@@ -61,14 +61,14 @@ application commands, CI, and production. See the
 
 `bin/check --full` runs
 [`bin/check-application`](docs/development-workflow.md#checks), which on a
-Mac also runs `bin/check-ios` when `ios/` changed. CI runs the same checks,
-except iOS, in parallel jobs. Require successful full CI before merge and
-deployment, and follow the
+Mac also runs `bin/check-ios --reuse` when the iOS files changed. CI runs the
+same checks, except iOS, in parallel jobs. Require successful full CI before
+merge and deployment, and follow the
 [validation policy](docs/development-workflow.md#local-and-ci-validation).
 
-Run `bin/check-ios` before every push that changes `ios/`; a pre-push hook
-enforces it, so never use `--no-verify`. See
-[iOS checks before a push](docs/development-workflow.md#ios-checks-before-a-push).
+Run `bin/check-ios` before every push that changes the
+[iOS files](docs/development-workflow.md#ios-checks-before-a-push), `ios/` and
+`bin/format-swift`; a pre-push hook enforces it, so never use `--no-verify`.
 
 Keep remote CI under 10 minutes of wall-clock time, both for pull request
 checks and for checks plus deployment on `main`. A change that pushes a run

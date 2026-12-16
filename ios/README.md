@@ -77,7 +77,8 @@ from outside the tests, the check runs the affected tests once more, and
 passes, saying so, if they pass: each test whose test runner ended from
 `SIGTERM` or `SIGKILL`, as when something shuts down its Simulator, and each
 whole test bundle whose test host app or UI test runner a Simulator failed
-to install or launch; see
+to install or launch, and once more if it fails to launch on that rerun
+too; see
 [stopped and unlaunched test runners](../docs/development-workflow.md#ios-checks-before-a-push).
 It resolves the app's packages into the
 [shared package cache](#package-cache), then runs:
@@ -205,8 +206,8 @@ iOS files match `HEAD` is recorded for those exact files and the Xcode
 version. With `--reuse`, the check skips itself when those files passed with
 the same Xcode in the last 7 days.
 
-There is no iOS CI. Run `bin/check-ios` before every push that changes
-`ios/`. The `pre-push` hook refuses such a push at once unless a recorded
+There is no iOS CI. Run `bin/check-ios` before every push that changes the
+iOS files. The `pre-push` hook refuses such a push at once unless a recorded
 pass covers the pushed files, and never runs the check itself; never bypass
 it with `--no-verify`. See
 [iOS checks before a push](../docs/development-workflow.md#ios-checks-before-a-push).
@@ -1061,6 +1062,15 @@ marks the visit for `ShellTests`.
    `FindTests.testAuditStillFailsFaintAndClippedTextWhileSearching` launches
    with `FixtureLaunch(auditProbe: .faintClippedText)` and checks that the
    shell audit still fails faint and cut-off text on Find's results.
+   The clipped-text check can also flag text that shows whole, as text that
+   "may be clipped at larger Dynamic Type sizes", and whether it does can
+   turn on the layout around it. Wrapping text that its stack can squeeze
+   needs `.fixedSize(horizontal: false, vertical: true)`, so look for a
+   missing one before calling such a flag a misreport. Without it, the check
+   flagged Maya's demo byline while her review below it ran two lines, and
+   passed it at one or three, though the byline's frame never changed; with
+   it, `AppStoreScreenshotTests` passes her profile with every check
+   ([#713](https://github.com/jubishop/screenr/issues/713)).
    `ShellTests`
    check the shell through navigation titles and `FixtureLaunch(requestLog:)`,
    so they hold when a placeholder changes; keep `DestinationView`'s

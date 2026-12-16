@@ -74,22 +74,22 @@ jobs:
         run: ./bin/check
       - name: Check shell scripts, Python, formatting, and types
         run: bin/check-application --part static
-      - name: Install the production host's Python
-        # The python3 of the host's Ubuntu release, which runs the ops scripts there,
-        # beside the runner's newer one. See docs/development-workflow.md#host-python.
-        id: host-python
+      - name: Install the minimum Python, the production host's
+        # The python3 of the host's Ubuntu release, which runs the ops scripts there and is
+        # the oldest Python the application's Python code supports, beside the runner's
+        # newer one. See docs/development-workflow.md#host-python.
+        id: minimum-python
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           update-environment: false
-      - name: Run the ops scripts' tests on the production host's Python
-        # tests/test_host_python.py checks that these name every Python script in ops/.
+      - name: Run the Python tests on the minimum Python
+        # tests/test_host_python.py checks that this is the host's Python and bin/check-application's
+        # PYTHON_MINIMUM. The scripts the tests start through python3 run on it too.
         env:
-          HOST_PYTHON: ${{ steps.host-python.outputs.python-path }}
+          MINIMUM_PYTHON: ${{ steps.minimum-python.outputs.python-path }}
         run: >-
-          "$HOST_PYTHON" -B bin/_python_tests.py
-          test_backup_size test_crash_check test_deploy test_failure_alert test_host_config test_host_python
-          test_memory_check test_postgresql_updates test_receive_release test_release_retention test_restore_check
+          "$MINIMUM_PYTHON" -B bin/_python_tests.py
 
   app:
     name: app (${{ matrix.shard }}/${{ strategy.job-total }})
