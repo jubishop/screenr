@@ -82,11 +82,12 @@ couldn't see. It can be added later.
 **Rejected alternatives:** Reporting removals as well, which is much larger,
 and filtering by creation time alone, which misses edits to older items.
 
-### Documentation on Artisanal Software
+### Documentation at screenr.club/docs/api
 
-**Decision:** The API reference lives on the Screenr pages of
-artisanalsoftware.com, alongside Screenr's
-[public pages](product-brief.md#public-pages-on-artisanal-software--2026-12-16).
+**Decision:** The API reference is a public page at `/docs/api` on
+screenr.club. It is rendered from the API's own route declarations, which
+also produce the machine-readable `/api/v1/openapi.json`. This replaces the
+same day's plan to publish it on artisanalsoftware.com.
 
-**Why:** It is the owner's choice: they want Screenr's public site there, as
-PodHaven's is.
+**Why:** It is the owner's choice. The page lives beside the API it
+describes, and rendering it from the declarations keeps it from drifting.

@@ -263,8 +263,6 @@ and the sign-in page and sidebar link to it. The owner approved its wording
 on 2026-10-13. A change to what Screenr collects, who can see it, which
 services receive it, or how long it is kept must update the policy and its
 effective date in the same change. `src/app/privacy/page.tsx` holds the text.
-The [public pages decision](#public-pages-on-artisanal-software--2026-12-16)
-moves the policy to artisanalsoftware.com.
 
 - **Operator:** the policy names Justin Bishop as the person who runs
   Screenr, with `screenr@jubishop.com` as the contact.
@@ -334,18 +332,16 @@ page, the agreement and its record, and the invitation and join lines. The
 agreement's version is the terms' effective date, so a new effective date asks
 every member to agree again.
 
-### Public pages on Artisanal Software — 2026-12-16
+### Marketing page on Artisanal Software — 2026-12-16
 
-**Decision:** Screenr's public site moves to artisanalsoftware.com/screenr,
-as PodHaven's already has. It will have a homepage, feature pages, guides,
-the privacy policy, the terms of use, the support page, and the
-[member API](member-api.md) reference. Screenr's own `/privacy`, `/terms`,
-and `/support` will redirect there, so links already published keep
-working. The terms' effective date stays Screenr's
-[agreement version](data-and-access.md#terms-agreement).
+**Decision:** artisanalsoftware.com/screenr is a marketing page about the
+app, like PodHaven's page there. Screenr's privacy policy, terms of use,
+support page, and [member API](member-api.md) reference stay on
+screenr.club. This replaces the same day's plan to move those pages to
+artisanalsoftware.com.
 
-**Why:** It is the owner's choice: they want Screenr's public pages there,
-as PodHaven's are.
+**Why:** It is the owner's choice, made on remembering that Screenr has its
+own domain.
 
 ### Mutual friendships — 2026-09-04
 
