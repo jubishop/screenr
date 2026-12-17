@@ -332,10 +332,11 @@ page, the agreement and its record, and the invitation and join lines. The
 agreement's version is the terms' effective date, so a new effective date asks
 every member to agree again.
 
-### Marketing page on Artisanal Software — 2026-12-16
+### Screenr pages on Artisanal Software — 2026-12-16
 
-**Decision:** artisanalsoftware.com/screenr is a marketing page about the
-app, like PodHaven's page there. Screenr's privacy policy, terms of use,
+**Decision:** artisanalsoftware.com/screenr describes the app and how to use
+it, as PodHaven's pages there do: a homepage, feature pages, and guides.
+Screenr's privacy policy, terms of use,
 support page, and [member API](member-api.md) reference stay on
 screenr.club. This replaces the same day's plan to move those pages to
 artisanalsoftware.com.
