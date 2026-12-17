@@ -29,6 +29,6 @@
   "overrides": {},
   "syncCommitTrailers": {
     "Screenr-Deploy": "skip",
-    "Screenr-Deploy-Reason": "Project Starter sync with no manual follow-up; nothing it changes runs in production."
+    "Screenr-Deploy-Reason": "Project Starter sync; nothing it changes runs in production."
   }
 }
