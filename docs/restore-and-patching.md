@@ -514,7 +514,7 @@ enabled and start at boot in dependency order, and its timers catch up on a
 run that was missed while the host was down.
 
 The automatic reboot relies on these Screenr facts, which vps-infra copies by
-hand into its `ops/auto-reboot.json` and `ops/caddy-update.json`:
+hand into its `ops/` configuration:
 
 - Screenr needs no other preparation, as above.
 - A `flock` held on `/opt/screenr/deploy.lock` defers the reboot to a later
