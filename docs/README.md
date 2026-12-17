@@ -108,6 +108,8 @@ both memory and design documents.
   and the failed script load guard.
 - [Notifications](notifications.md): accepted trigger, delivery, panel, read
   state, and activity email decisions, with their implementation.
+- [Member API](member-api.md): accepted decisions for personal API keys and
+  the versioned API that reads and writes a member's data.
 - [Data and access rules](data-and-access.md): shared-feed access checks,
   display names, profile friends and suggestions, the write lock and refresh
   behavior, comment removal, and schema migrations.

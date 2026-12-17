@@ -263,6 +263,8 @@ and the sign-in page and sidebar link to it. The owner approved its wording
 on 2026-10-13. A change to what Screenr collects, who can see it, which
 services receive it, or how long it is kept must update the policy and its
 effective date in the same change. `src/app/privacy/page.tsx` holds the text.
+The [public pages decision](#public-pages-on-artisanal-software--2026-12-16)
+moves the policy to artisanalsoftware.com.
 
 - **Operator:** the policy names Justin Bishop as the person who runs
   Screenr, with `screenr@jubishop.com` as the contact.
@@ -331,6 +333,19 @@ legal counsel for compliance questions.
 page, the agreement and its record, and the invitation and join lines. The
 agreement's version is the terms' effective date, so a new effective date asks
 every member to agree again.
+
+### Public pages on Artisanal Software — 2026-12-16
+
+**Decision:** Screenr's public site moves to artisanalsoftware.com/screenr,
+as PodHaven's already has. It will have a homepage, feature pages, guides,
+the privacy policy, the terms of use, the support page, and the
+[member API](member-api.md) reference. Screenr's own `/privacy`, `/terms`,
+and `/support` will redirect there, so links already published keep
+working. The terms' effective date stays Screenr's
+[agreement version](data-and-access.md#terms-agreement).
+
+**Why:** It is the owner's choice: they want Screenr's public pages there,
+as PodHaven's are.
 
 ### Mutual friendships — 2026-09-04
 
@@ -1692,6 +1707,15 @@ the initial proposal to retain channel notes alongside matches.
 
 **Tradeoff:** A match identifies a service, not a verified entitlement for
 the member's specific subscription plan or purchase route.
+
+### Member API — 2026-12-16
+
+**Decision:** Members can use a personal API key to read and write, through
+a versioned API with pagination and date filters, everything they can in the
+apps apart from account control. [Member API](member-api.md) holds the
+decisions.
+
+**Why:** It is the owner's request.
 
 ### Non-commercial scope — 2026-09-05
 
