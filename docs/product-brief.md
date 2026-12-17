@@ -341,8 +341,10 @@ support page, and [member API](member-api.md) reference stay on
 screenr.club. This replaces the same day's plan to move those pages to
 artisanalsoftware.com.
 
-**Why:** It is the owner's choice, made on remembering that Screenr has its
-own domain.
+**Why:** The owner's rule: artisanalsoftware.com only points to Screenr,
+with high-level marketing and details about the app. Anything that must stay
+in step with how Screenr works, such as policies and API docs, lives on
+screenr.club and in this repository, where a change can't miss it.
 
 ### Mutual friendships — 2026-09-04
 
