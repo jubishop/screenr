@@ -479,7 +479,7 @@ in base64.
 | --- | --- | --- |
 | App "Screenr", Apple ID `6822501070`, SKU `screenr-ios` | The app record for TestFlight and the App Store, where 1.0 was released on 2026-12-17 ([#564](https://github.com/jubishop/screenr/issues/564)) | App Store Connect |
 | TestFlight internal group "Screenr team" | Internal testing; the owner is a member, and it has access to every build | App Store Connect |
-| TestFlight external group "Public testers" | External testing by email ([#562](https://github.com/jubishop/screenr/issues/562)); its public link ([#250](https://github.com/jubishop/screenr/issues/250)) is off since the App Store release | App Store Connect |
+| TestFlight external group "Public testers" | External testing through a public link ([#250](https://github.com/jubishop/screenr/issues/250)) and by email ([#562](https://github.com/jubishop/screenr/issues/562)) | App Store Connect |
 | API key "Agents", key ID `A9CMX47R79`, Admin role | Signing, upload, and TestFlight distribution in the release script ([#246](https://github.com/jubishop/screenr/issues/246)), and the [App Store listing](#app-store-listing) upload | The owner's Mac |
 
 Releases reuse the team's existing "Agents" key, which PodHaven also uses.
@@ -491,14 +491,20 @@ is missing. `bin/testflight --add-tester EMAIL`, `--remove-tester EMAIL`,
 and `--testers` add, remove, and list the group's testers by email through
 the same key ([testers by email](development-workflow.md#testers-by-email)).
 
-**Public link:** "Public testers" had its public link on from 2026-11-04,
-after build 1.0 (2) passed Beta App Review
-([#250](https://github.com/jubishop/screenr/issues/250)), until the App
-Store release on 2026-12-17, when it went off through the API's
-`publicLinkEnabled` attribute of
-`/v1/betaGroups/34f3f27c-157a-4567-add5-5e34c2a03843`
-([#564](https://github.com/jubishop/screenr/issues/564)). Testers who
-joined through it stay in the group and keep getting every build.
+**Public link:** "Public testers" has had its public link on since
+2026-11-04, after build 1.0 (2) passed Beta App Review
+([#250](https://github.com/jubishop/screenr/issues/250)). The App Store
+release turned it off briefly on 2026-12-17, and the owner had it turned back
+on the same day
+([TestFlight beside the App Store](ios-app.md#app-store-listing--2026-11-09)).
+The link itself stays out of the repository. In App Store Connect, open
+Screenr's TestFlight tab and select "Public testers" under External Testing;
+the group's page shows the link. The API returns it as the `publicLink`
+attribute of `GET /v1/betaGroups/34f3f27c-157a-4567-add5-5e34c2a03843` and
+switches it with `publicLinkEnabled`. Apple caches the link's page for about
+ten minutes, so a change shows there only after that. The link has no tester
+limit of its own, and anyone who installs from it still needs an invitation
+to join Screenr.
 
 **Install link for invitations:** production's `SCREENR_IPHONE_INSTALL_URL`
 in `app.env` holds the App Store listing,

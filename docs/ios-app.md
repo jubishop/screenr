@@ -749,7 +749,8 @@ and the [terms decision](product-brief.md#terms-of-use-and-adults-only--2026-11-
 - **Availability:** the United States only, on iPhone only. Availability on
   Apple silicon Macs and Apple Vision Pro, which App Store Connect enables by
   default, is turned off.
-- **TestFlight after launch:** the public TestFlight link is turned off. The
+- **TestFlight after launch:** the public TestFlight link is turned off
+  (changed on 2026-12-17, below: the link is on again). The
   external group keeps getting every build, and the owner adds or removes
   friends by email through a command that calls the App Store Connect API.
   Testers who joined through the link stay until the owner removes them.
@@ -823,6 +824,18 @@ Connect allows only once a version is released. Once the listing resolved,
 the [install link for invitations](running-screenr.md#app-store-connect)
 moved to the App Store and the public TestFlight link went off, leaving
 "Public testers" and its testers in place.
+
+**Changed — 2026-12-17:** The public TestFlight link is on again, at the same
+URL. The owner turned it back on right after the release, when they asked for
+a link to share the TestFlight build. The link is a beta channel beside the
+App Store, and adding testers by email still works. Anyone who installs from
+it still needs an invitation to join Screenr.
+
+**Why:** The owner wants a link they can share for the TestFlight build. They
+gave no further reason.
+
+**Rejected alternative:** Keeping the link off and adding each TestFlight
+tester by email, as the 2026-11-09 decision said.
 
 ### App identity — 2026-10-13
 

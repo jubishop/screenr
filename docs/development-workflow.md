@@ -952,15 +952,15 @@ wait for review ([#502](https://github.com/jubishop/screenr/issues/502)). The
 first build of a new version, such as 1.0.1, may wait longer. The script
 never enables the group's public link.
 [#250](https://github.com/jubishop/screenr/issues/250) submitted the first
-external build and turned the link on through the API on 2026-11-04, and
-the App Store release turned it off on 2026-12-17
+external build and turned the link on through the API on 2026-11-04. It
+stays on beside the App Store
 ([App Store Connect records](running-screenr.md#app-store-connect)).
 
 #### Testers by email
 
-Since the App Store launch turned the public link off, friends keep getting
-every build as testers in "Public testers", added by email under the
-[App Store listing decision](ios-app.md#app-store-listing--2026-11-09);
+Besides the public link, the owner can add friends to "Public testers" by
+email, and they get every build
+([App Store listing decision](ios-app.md#app-store-listing--2026-11-09));
 internal testers would need App Store Connect team accounts
 ([#562](https://github.com/jubishop/screenr/issues/562)). The tester flags
 change or list that group without a release. They need only the API key,
