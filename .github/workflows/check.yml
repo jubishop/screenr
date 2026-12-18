@@ -56,17 +56,27 @@ jobs:
         # The newest fish release's static Linux build, from GitHub rather than
         # the Ubuntu mirror, for the fish scripts' syntax checks and tests.
         # See docs/development-workflow.md#ci-dependency-sources.
+        # GitHub's API sometimes answers a request with a 500, as on
+        # 2026-12-18, so each request gets three tries.
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          asset=$(gh api repos/fish-shell/fish-shell/releases/latest --jq '
+          retry() {
+            local try
+            for try in 1 2 3; do
+              "$@" && return
+              (( try < 3 )) && sleep $(( try * 5 ))
+            done
+            return 1
+          }
+          asset=$(retry gh api repos/fish-shell/fish-shell/releases/latest --jq '
             .tag_name as $tag
             | [.assets[] | select(.name | test("^fish-[0-9.]+-linux-x86_64[.]tar[.]xz$"))]
             | if length == 1 then .[0] else error("expected one x86_64 Linux build") end
             | "\($tag) \(.name) \(.digest)"')
           read -r tag name digest <<<"$asset"
           [[ $digest == sha256:* ]]
-          gh release download "$tag" --repo fish-shell/fish-shell --pattern "$name" --dir "$RUNNER_TEMP"
+          retry gh release download "$tag" --repo fish-shell/fish-shell --pattern "$name" --dir "$RUNNER_TEMP" --clobber
           echo "${digest#sha256:}  $RUNNER_TEMP/$name" | sha256sum --check --strict
           sudo tar -xJf "$RUNNER_TEMP/$name" -C /usr/local/bin fish
           fish --version
