@@ -280,7 +280,8 @@ changes to screen payloads and action results additive
   ([issue #387](https://github.com/jubishop/screenr/issues/387)).
 
 When a breaking change is unavoidable, first ship an app build that reads
-the new shape. Then set `SCREENR_IOS_MINIMUM_BUILD` in `/etc/screenr/app.env`
+the new shape, released on the App Store as well as TestFlight
+([App Store updates](development-workflow.md#app-store-updates)). Then set `SCREENR_IOS_MINIMUM_BUILD` in `/etc/screenr/app.env`
 to that build and deploy the change: activation checks the value and
 restarts `screenr-web`, so both take effect together.
 

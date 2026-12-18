@@ -952,13 +952,13 @@ wait for review ([#502](https://github.com/jubishop/screenr/issues/502)). The
 first build of a new version, such as 1.0.1, may wait longer. The script
 never enables the group's public link.
 [#250](https://github.com/jubishop/screenr/issues/250) submitted the first
-external build and turned the link on through the API on 2026-11-04;
-[App Store Connect records](running-screenr.md#app-store-connect) say where
-the link lives.
+external build and turned the link on through the API on 2026-11-04, and
+the App Store release turned it off on 2026-12-17
+([App Store Connect records](running-screenr.md#app-store-connect)).
 
 #### Testers by email
 
-After the App Store launch turns the public link off, friends keep getting
+Since the App Store launch turned the public link off, friends keep getting
 every build as testers in "Public testers", added by email under the
 [App Store listing decision](ios-app.md#app-store-listing--2026-11-09);
 internal testers would need App Store Connect team accounts
@@ -1023,6 +1023,25 @@ fake Git, `llm`, `sentry-cli`, `sentry`, `gh`, `dwarfdump`, `bin/check-ios`,
 App Store Connect API in
 `tests/app/app-store-connect-fixture.ts`. `tests/test_upload_ios_symbols.py`
 covers the symbol upload.
+
+### App Store updates
+
+Screenr 1.0 has been on the App Store since 2026-12-17
+([#564](https://github.com/jubishop/screenr/issues/564)). Until Screenr
+adopts Project Starter's `bin/appstore`
+([#897](https://github.com/jubishop/screenr/issues/897)), an update repeats
+#564's steps by hand: build the next one-dot version as its version and build
+step says, reseed the demo circle, upload the listing with
+`bin/app-store-listing`, submit the version set to release manually, and
+after approval release it through the API's
+`appStoreVersionReleaseRequests`. The next `bin/testflight` then moves `main`
+to that version's first TestFlight version.
+
+Every App Store update passes App Review, which can take a day or more, and
+App Store installs get only released builds. So raise
+[`SCREENR_IOS_MINIMUM_BUILD`](data-and-access.md#changes-that-app-builds-depend-on)
+only to a build the App Store has released; otherwise App Store members are
+sent to update to a build they can't install.
 
 ## TypeScript checkout isolation
 

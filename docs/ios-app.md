@@ -481,7 +481,7 @@ member paths map directly onto app destinations.
 
 **Decision:** On an iPhone without Screenr, an invitation link saves the
 invitation in Safari and goes straight to Screenr's install link: TestFlight
-now, the App Store later. When a person with no pending invitation first
+until the launch, and the App Store since 2026-12-17. When a person with no pending invitation first
 signs in, the app picks up the invitation Safari saved, through iOS's
 "wants to use screenr.club to sign in" prompt, and continues as if they had
 followed the link. If nothing turns up, such as when the link opened in
@@ -812,6 +812,17 @@ description, keywords, categories, 18+ age rating, and four screenshots on
 `--remove-tester`, and `--testers` add, remove, and list the external group's
 testers by email ([issue #562](https://github.com/jubishop/screenr/issues/562));
 [testers by email](development-workflow.md#testers-by-email) describes them.
+
+**Released — 2026-12-17:** App Review approved Screenr 1.0 (10), submitted
+on 2026-12-16, and an agent released it on 2026-12-17 through the App Store
+Connect API's `appStoreVersionReleaseRequests`, with no website step
+([issue #564](https://github.com/jubishop/screenr/issues/564)). The API's
+`accessibilityDeclarations` also published the App Accessibility draft
+(iPhone: Larger Text, Dark Interface, Sufficient Contrast), which App Store
+Connect allows only once a version is released. Once the listing resolved,
+the [install link for invitations](running-screenr.md#app-store-connect)
+moved to the App Store and the public TestFlight link went off, leaving
+"Public testers" and its testers in place.
 
 ### App identity — 2026-10-13
 
