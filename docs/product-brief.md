@@ -1070,6 +1070,20 @@ supersedes it. A Find a title tab. A home feed strip.
 and the [mode in the URL](watch-together.md#the-selected-mode-stays-in-the-url--2026-10-16)
 follow the Watch together decisions.
 
+**At home leaves out theater-only movies — 2026-12-19:** At home, here and
+on [Watch together](watch-together.md#at-home-and-in-theaters-modes--2026-10-16),
+leaves out a movie that is in US theaters now and has no US streaming, free,
+ad-supported, rental, or purchase offer. A movie in theaters that can
+already be streamed, rented, or bought stays in At home and also appears in
+In theaters. This narrows the
+[every-title listing](#watching-and-recommends-pages--2026-12-04) for At
+home only. The user found Behemoth!, in theaters with no home offer, on
+their At home page. They rejected leaving out every movie in theaters,
+whose 44-day window often overlaps a movie's digital release, and leaving
+out unreleased titles as well, which would then appear in neither mode.
+[Issue #907](https://github.com/jubishop/screenr/issues/907) tracks the
+change.
+
 [In theaters](want-to-watch.md#in-theaters) describes the web implementation
 from [issue #311](https://github.com/jubishop/screenr/issues/311).
 [Issue #312](https://github.com/jubishop/screenr/issues/312) brought it to

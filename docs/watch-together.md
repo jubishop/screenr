@@ -128,6 +128,10 @@ location setting.
 Adding showtimes and nearby theaters. Filing the data source as research
 first.
 
+Since 2026-12-19, At home leaves out theater-only movies, as the
+[At home decision](product-brief.md#in-theaters-on-want-to-watch-pages--2026-10-16)
+records.
+
 [Issue #311](https://github.com/jubishop/screenr/issues/311) implemented it
 for the web, as described under [Implementation](#implementation), and
 [issue #312](https://github.com/jubishop/screenr/issues/312) brought it to the
