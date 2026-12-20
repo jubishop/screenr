@@ -982,10 +982,14 @@ stays in the feed response but no feed entry shows it; it appears only in the
 person's status control. A cleared entry kept for its replies reads
 "removed their watch status". Replies and reactions use their
 `watch_progress_id` columns, and comment notifications link to the entry.
-Status changes create no notifications. Each entry's `viewer_status` is the
-reader's own status for its title, Not interested included, and
-`viewer_finished_on` the last-finished date of the reader's own progress
-status for it, which the entry's status menu starts from.
+A new or changed status, Want to watch included, notifies the friends who
+turned on
+[activity notifications](notifications.md#friend-activity-notifications--2026-11-09)
+for the member; choosing the current status, clearing, and Not interested
+notify no one. Each entry's `viewer_status` is the reader's own status for its
+title, Not interested included, and `viewer_finished_on` the last-finished
+date of the reader's own progress status for it, which the entry's status menu
+starts from.
 
 ### Reviews
 
@@ -1026,9 +1030,13 @@ entry with its replies and stored reactions, marked Edited.
 Entries read "reviewed" with text or "rated" with only stars, followed by the
 stars and the text, in the full friends and profile entries and the compact
 title page entries. The spoiler flag hides the text, reactions, and discussion
-behind the spoiler control, but not the stars. Reviews and their edits create
-no notifications. Comments on a review notify its author like comments on
-other entries and open the review. Replies and reactions use their
+behind the spoiler control, but not the stars. A new review notifies the
+friends who turned on
+[activity notifications](notifications.md#friend-activity-notifications--2026-11-09)
+for its author. A review or edit notifies each friend it newly
+[mentions](#mentions); other edits notify no one. Comments on a review notify
+its author like comments on other entries and open the review. Replies and
+reactions use their
 `review_id` columns. Each entry's `viewer_review` holds the reader's own
 current rating, text, and spoiler flag for its title, or null, so a full
 entry's Rate or review opens the same form, starting from the saved review
