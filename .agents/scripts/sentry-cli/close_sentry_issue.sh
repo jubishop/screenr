@@ -9,13 +9,13 @@
 #   --archive     The error is accepted as expected behavior: archive it until
 #                 it escalates, so the daily intake ignores it.
 #   --commit SHA  A screenr-ios fix ships in the iPhone app: resolve the issue
-#                 in SHA, the full SHA of the commit on main that lands it.
-#                 Until a TestFlight build lists SHA on its Sentry release, no
-#                 event reopens the issue; after, only events from that build
-#                 or a newer one do. When a release already lists SHA, Sentry
-#                 resolves the issue in that release instead, to the same
-#                 effect. A resolved issue is reopened first, since Sentry
-#                 skips resolving it again.
+#                 in SHA, the full SHA of the commit on main that lands it,
+#                 after build 10's tag. Until a TestFlight build lists SHA on
+#                 its Sentry release, no event reopens the issue; after, only
+#                 events from that build or a newer one do. When a release
+#                 already lists SHA, Sentry resolves the issue in that release
+#                 instead, to the same effect. A resolved issue is reopened
+#                 first, since Sentry skips resolving it again.
 #
 # Otherwise it resolves the issue plainly, so any later event reopens it: for
 # screenr-server, whose releases name no commits, and for work that no app
@@ -33,6 +33,10 @@ USAGE="Usage: close_sentry_issue.sh ISSUE_ID [--archive | --commit SHA]"
 # The GitHub repository whose commits the app's Sentry releases list, named
 # as Sentry's GitHub integration names it.
 REPOSITORY="jubishop/screenr"
+# Sentry's release order is build order from build 10 on. No release lists a
+# commit before build 9's, and 1.0.1 (9) sorts above 1.0 (10), so resolving
+# in an earlier commit would hide regressions from builds that contain it.
+ORDERED_FROM="ios-v1.0b10"
 ISSUE_ID=""
 ARCHIVE=0
 COMMIT=""
@@ -98,8 +102,9 @@ except (ValueError, KeyError, TypeError, AttributeError):
 ' "$issue_json"
 }
 
-# Succeeds when the issue's newest status change resolved it in COMMIT, as a
-# commit resolution that Sentry recorded in a release shows.
+# Succeeds when the issue's newest status change resolved it in COMMIT: the
+# commit resolution, or the release resolution that Sentry records for it once
+# a release lists COMMIT.
 last_resolved_in_commit() {
   local activities result=0
   activities="$(mktemp)" || return
@@ -112,10 +117,20 @@ with open(sys.argv[1]) as stream:
     rows = json.load(stream)["activity"]
 latest = next((row for row in rows if row.get("type") in changes), {})
 commit = (latest.get("data") or {}).get("commit") or {}
-sys.exit(latest.get("type") != "set_resolved_in_commit" or commit.get("id") != sys.argv[2])
+sys.exit(latest.get("type") not in {"set_resolved_in_commit", "set_resolved_in_release"}
+         or commit.get("id") != sys.argv[2])
 ' "$activities" "$COMMIT" || result=1
   rm -f "$activities"
   return "$result"
+}
+
+# Prints how GitHub compares COMMIT with the ref $1: ahead, behind, identical,
+# or diverged.
+compare_with() {
+  gh api "repos/${REPOSITORY}/compare/$1...${COMMIT}" --jq .status || {
+    echo "Error: GitHub could not compare commit ${COMMIT} with $1." >&2
+    return 1
+  }
 }
 
 # Succeeds when the status, substatus, commit, and release show the closure
@@ -156,12 +171,14 @@ if [[ "$ARCHIVE" == 1 ]]; then
 elif [[ -n "$COMMIT" ]]; then
   # A commit off main, such as a squash-merged branch's, never reaches a
   # release, so the issue would never reopen.
-  COMPARISON="$(gh api "repos/${REPOSITORY}/compare/main...${COMMIT}" --jq .status)" || {
-    echo "Error: GitHub could not compare commit ${COMMIT} with main." >&2
-    exit 1
-  }
+  COMPARISON="$(compare_with main)" || exit 1
   if [[ "$COMPARISON" != behind && "$COMPARISON" != identical ]]; then
     echo "Error: commit ${COMMIT} is not on main (GitHub compares it as ${COMPARISON}); give the commit that lands the fix on main." >&2
+    exit 1
+  fi
+  COMPARISON="$(compare_with "$ORDERED_FROM")" || exit 1
+  if [[ "$COMPARISON" != ahead && "$COMPARISON" != identical ]]; then
+    echo "Error: commit ${COMMIT} predates build 10's tag ${ORDERED_FROM}, before which Sentry's release order isn't build order, so resolving in it would hide regressions: resolve the issue without --commit." >&2
     exit 1
   fi
   if [[ "$STATUS" == resolved ]]; then

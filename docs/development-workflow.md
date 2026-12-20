@@ -1980,10 +1980,10 @@ as after `bin/testflight --distribute-only` sends a build without listing its
 commits, since the next build lists only those after that build's tag
 ([jubishop/project-starter#148](https://github.com/jubishop/project-starter/issues/148)).
 Fixes resolved plainly before this update still reopen from builds that
-predate them, and the next analysis closes those as stale builds. Resolving
-one in its commit instead suits only a commit after build 10's tag: Sentry
-lists no earlier commit but those on 1.0.1 (9), which sorts above 1.0 (10),
-so it would hide regressions from builds that contain the fix.
+predate them, and the next analysis closes those as stale builds.
+`--commit` refuses a commit before build 10's tag: Sentry lists no earlier
+commit but those on 1.0.1 (9), which sorts above 1.0 (10), so resolving in
+one would hide regressions from builds that contain the fix.
 
 ### Daily Sentry intake
 

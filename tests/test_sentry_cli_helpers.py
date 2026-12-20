@@ -139,9 +139,12 @@ if args and args[0] == "api":
                  "contexts": {"feedback": {"message": "Example feedback"}}}]
     elif endpoint.endswith("/activities/"):
         body = {"activity": [{"id": "activity-1", "type": "set_unresolved"}]}
+        # FAKE_SENTRY_RESOLVED_IN sets that change's type, such as the release resolution that Sentry records
+        # once a release lists the commit.
         if state[4] != "-":
             body["activity"][:0] = [{"id": "activity-3", "type": "note"},
-                                    {"id": "activity-2", "type": "set_resolved_in_commit",
+                                    {"id": "activity-2",
+                                     "type": os.environ.get("FAKE_SENTRY_RESOLVED_IN", "set_resolved_in_commit"),
                                      "data": {"commit": {"id": state[4]}}}]
     elif endpoint.endswith("/notes/"):
         body = [{"id": "note-1", "text": "Example note"}]
@@ -192,7 +195,8 @@ print(f"unsupported fake sentry command: {args}", file=sys.stderr)
 raise SystemExit(2)
 '''
 
-# Records its arguments, then prints FAKE_GH_OUTPUT and exits with FAKE_GH_EXIT.
+# Records its arguments, then prints FAKE_GH_OUTPUT, or the value of the first key of the JSON object
+# FAKE_GH_OUTPUTS that an argument contains, and exits with FAKE_GH_EXIT.
 FAKE_GH = r'''
 import json
 import os
@@ -200,7 +204,9 @@ import sys
 
 with open(os.environ["FAKE_CALL_LOG"], "a") as stream:
     stream.write(json.dumps(["gh", *sys.argv[1:]]) + "\n")
-print(os.environ.get("FAKE_GH_OUTPUT", "[]"))
+outputs = json.loads(os.environ.get("FAKE_GH_OUTPUTS", "{}"))
+print(next((output for key, output in outputs.items() if any(key in argument for argument in sys.argv[1:])),
+           os.environ.get("FAKE_GH_OUTPUT", "[]")))
 if os.environ.get("FAKE_GH_EXIT", "0") != "0":
     print("synthetic gh failure", file=sys.stderr)
 raise SystemExit(int(os.environ.get("FAKE_GH_EXIT", "0")))
@@ -1633,8 +1639,11 @@ class CloseoutTests(SentryHelperTests):
               **environment: str) -> subprocess.CompletedProcess[str]:
         self.status_file = self.root / "status"
         self.status_file.write_text(status)
+        # Unless a test says otherwise, the commit comes after build 10's tag, and FAKE_GH_OUTPUT compares it with main.
         return self.run_helper("close_sentry_issue.sh", *arguments,
-                               extra_environment={"FAKE_SENTRY_STATUS_FILE": str(self.status_file), **environment})
+                               extra_environment={"FAKE_SENTRY_STATUS_FILE": str(self.status_file),
+                                                  "FAKE_GH_OUTPUTS": json.dumps({"compare/ios-v1.0b10...": "ahead"}),
+                                                  **environment})
 
     def writes(self) -> list[list[str]]:
         return [call for call in self.calls("sentry")
@@ -1659,7 +1668,8 @@ class CloseoutTests(SentryHelperTests):
 
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(self.calls("gh"),
-                                 [["api", f"repos/jubishop/screenr/compare/main...{FIX}", "--jq", ".status"]])
+                                 [["api", f"repos/jubishop/screenr/compare/main...{FIX}", "--jq", ".status"],
+                                  ["api", f"repos/jubishop/screenr/compare/ios-v1.0b10...{FIX}", "--jq", ".status"]])
                 self.assertEqual(self.writes(), [RESOLVE_IN_FIX])
                 self.assertEqual(self.status_file.read_text(), f"resolved - {FIX} - {FIX}")
                 self.assertEqual(result.stdout, "Sentry issue 123 is resolved in commit 0123456789ab.\n")
@@ -1697,6 +1707,16 @@ class CloseoutTests(SentryHelperTests):
         result = self.close("123", "--commit", FIX, FAKE_GH_EXIT="1")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(f"GitHub could not compare commit {FIX} with main", result.stderr)
+        self.assertEqual(self.writes(), [])
+
+    def test_a_commit_before_build_10s_tag_leaves_the_issue_open(self) -> None:
+        # No release lists a commit before build 9's, and one that 1.0.1 (9) lists would hide regressions from 1.0 (10).
+        result = self.close("123", "--commit", FIX, FAKE_GH_OUTPUT="behind",
+                            FAKE_GH_OUTPUTS=json.dumps({"compare/ios-v1.0b10...": "behind"}))
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"commit {FIX} predates build 10's tag ios-v1.0b10", result.stderr)
+        self.assertIn("resolve the issue without --commit", result.stderr)
         self.assertEqual(self.writes(), [])
 
     def test_a_server_issue_is_never_resolved_in_a_commit(self) -> None:
@@ -1749,6 +1769,16 @@ class CloseoutTests(SentryHelperTests):
                 self.assertEqual(self.writes(), [])
                 self.assertEqual(self.calls("gh"), [])
                 self.assertEqual(result.stdout, f"Sentry issue 123 was already {message}.\n")
+
+    def test_a_commit_resolution_that_a_build_then_listed_gets_only_the_readback(self) -> None:
+        # Once a build lists the commit, Sentry resolves the issue in its release, newest in the activity.
+        result = self.close("123", "--commit", FIX, status=f"resolved - - {RELEASE} {FIX}",
+                            FAKE_SENTRY_RESOLVED_IN="set_resolved_in_release")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.writes(), [])
+        self.assertEqual(result.stdout, f"Sentry issue 123 was already resolved in release {RELEASE}, "
+                                        "which lists commit 0123456789ab.\n")
 
     def test_a_closure_that_sentry_did_not_record_fails(self) -> None:
         other = "f" * 40
