@@ -47,7 +47,8 @@ public final class APIKeyModel {
 public final class NewAPIKeyModel {
   public enum Step: Hashable, Sendable {
     case making
-    // Signing in again.
+    // Signing in again. After a sign-in the server still found too old,
+    // `failure` holds its reason.
     case verify
     // The new key, which no later read shows.
     case made(key: String)
@@ -63,6 +64,7 @@ public final class NewAPIKeyModel {
   @ObservationIgnored private let api: any ScreenrAPI
   @ObservationIgnored private let onMake: @MainActor () async -> Void
   @ObservationIgnored private var sending = false
+  @ObservationIgnored private var signedInAgain = false
   // The key's request after a confirming sign-in, which tests wait for.
   @ObservationIgnored private(set) var afterSignIn: Task<Void, Never>?
 
@@ -95,6 +97,10 @@ public final class NewAPIKeyModel {
       if error.asksForNewSignIn {
         signIn.useAnotherEmail()
         step = .verify
+        // The sheet already asks for the first sign-in.
+        if signedInAgain {
+          failure = error.explanation(otherwise: "Confirm it’s you again with a new sign-in.")
+        }
       } else {
         step = .failed
         if error.kind != .cancelled {
@@ -109,6 +115,7 @@ public final class NewAPIKeyModel {
 
   private func confirmed() {
     guard step == .verify else { return }
+    signedInAgain = true
     afterSignIn = Task { await make() }
   }
 }

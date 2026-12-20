@@ -63,7 +63,12 @@ final class APIKeyTests: XCTestCase {
       object: nil
     )
     wait(for: [keyRequests], timeout: 10)
-    XCTAssertTrue(verify.waitForExistence(timeout: 10))
+    XCTAssertTrue(
+      app.staticTexts["To make an API key, confirm it’s you again with a new sign-in."]
+        .waitForExistence(timeout: 10)
+    )
+    XCTAssertTrue(verify.exists)
+    XCTAssertTrue(app.buttons["Continue with Google"].exists)
     // Google's sign-in carries a new nonce each time, so only its route is
     // compared.
     XCTAssertEqual(
@@ -88,7 +93,7 @@ final class APIKeyTests: XCTestCase {
 
     app.buttons["Rotate key"].tap()
     XCTAssertTrue(app.staticTexts["Rotate your API key?"].waitForExistence(timeout: 10))
-    app.popovers.buttons["Rotate key"].tap()
+    app.confirmationButton("Rotate key").tap()
     expectNewKey(in: app)
     app.navigationBars["New API key"].buttons["Done"].tap()
     XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
@@ -96,7 +101,7 @@ final class APIKeyTests: XCTestCase {
     app.scrollTo(revoke)
     revoke.tap()
     XCTAssertTrue(app.staticTexts["Revoke your API key?"].waitForExistence(timeout: 10))
-    app.popovers.buttons["Revoke key"].tap()
+    app.confirmationButton("Revoke key").tap()
     wait(for: [log.logged("POST /api/screenr/revoke-api-key {}")], timeout: 10)
     XCTAssertEqual(
       try log.loggedLines().filter { $0.hasPrefix("POST") },

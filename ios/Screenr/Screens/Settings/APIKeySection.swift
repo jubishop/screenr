@@ -120,6 +120,7 @@ struct NewAPIKeySheet: View {
           case .verify:
             Text("First, confirm it’s you by signing in again.")
               .font(.headline)
+            if let failure = model.failure { FailureLabel(failure) }
             SignInControls(model: model.signIn)
           case .made(let key):
             made(key)

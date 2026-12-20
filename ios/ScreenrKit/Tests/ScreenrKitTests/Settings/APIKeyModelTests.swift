@@ -88,6 +88,7 @@ struct APIKeyModelTests {
     let model = newKey(test)
 
     await model.make()
+    // The sheet itself asks for the first sign-in.
     #expect(model.step == .verify)
     #expect(model.failure == nil)
     #expect(model.signIn.fixedEmail == "alice@example.test")
@@ -102,6 +103,37 @@ struct APIKeyModelTests {
     #expect(
       test.header("Authorization", request: test.transport.requests.count - 1)
         == "Bearer fresh-token"
+    )
+  }
+
+  // A sign-in the server still finds too old, as when the device's clock
+  // runs ahead, keeps the sign-in with the server's reason.
+  @Test func explainsARefusalAfterTheNewSignIn() async throws {
+    let test = try TestClient(
+      token: "earlier-token",
+      replies: [
+        try Self.fixture("actions/api-key/sign-in-again", status: 403),
+        try .json(200, ["success": true]),
+        try .json(
+          200,
+          ["token": "unsigned", "user": ["id": "user-alice"]],
+          headers: ["set-auth-token": "fresh-token"]
+        ),
+        try .json(200, ["success": true]),
+        try Self.fixture("actions/api-key/sign-in-again", status: 403),
+      ]
+    )
+    let model = newKey(test)
+
+    await model.make()
+    await model.signIn.sendCode()
+    model.signIn.enterCode("123456")
+    await model.signIn.checkCode()
+    await model.afterSignIn?.value
+
+    #expect(model.step == .verify)
+    #expect(
+      model.failure == "To make an API key, confirm it’s you again with a new sign-in."
     )
   }
 
