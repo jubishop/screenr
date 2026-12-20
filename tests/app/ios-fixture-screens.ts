@@ -83,8 +83,6 @@ async function longFeed(world: World) {
   );
 }
 
-// A time in a member path, as URLSearchParams writes it, and in the API path
-// that names that member path.
 // Copper Coast is in US theaters now, and TMDB lists no way to watch it at
 // home. Each of `owners` wants to watch it, so At home on Want to watch pages
 // and Watch together leaves it out
@@ -103,6 +101,8 @@ const theatersOnly = (item: Case, owners: Viewer[]) =>
       );
   });
 
+// A time in a member path, as URLSearchParams writes it, and in the API path
+// that names that member path.
 const inPath = (time: string) =>
   new URLSearchParams({ t: time }).toString().slice(2);
 const inApiPath = (time: string) =>
