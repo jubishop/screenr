@@ -233,7 +233,9 @@ test("phone navigation is a four-item bottom bar below a slim sticky header", as
     window.scrollTo(0, document.documentElement.scrollHeight),
   );
   expect(await viewer.evaluate(() => window.scrollY)).toBeGreaterThan(0);
-  await expectUncovered(signOut);
+  await expectUncovered(
+    viewer.getByRole("button", { name: "Delete account", exact: true }),
+  );
   expect((await box(header)).y).toBe(0);
   const scrolledNav = await box(nav);
   expect(scrolledNav.y + scrolledNav.height).toBe(844);
