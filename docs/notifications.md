@@ -4,9 +4,9 @@ status: current
 
 # Notifications
 
-Screenr notifies members about friend requests, acceptances, comments, and
-the activity of friends they choose through a bell panel, optional activity
-email, and iPhone push notifications.
+Screenr notifies members about friend requests, acceptances, comments,
+replies, mentions, and the activity of friends they choose through a bell
+panel, optional activity email, and iPhone push notifications.
 This page holds the accepted notification decisions and describes their
 implementation. The [email worker](running-screenr.md#email-worker) and
 [provider configuration](running-screenr.md#provider-configuration) describe
