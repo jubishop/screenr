@@ -87,7 +87,13 @@ final class APIKeyTests: XCTestCase {
     let app = openSettings(log: log, overrides: ["screen/account/api-key"])
     let revoke = app.buttons["Revoke key"]
     app.scrollTo(revoke)
-    XCTAssertTrue(app.staticTexts["screenr_Fx2kQa…"].exists)
+    // Each row joins its name and value in one element.
+    let start = NSPredicate(
+      format: "label CONTAINS %@ OR value CONTAINS %@",
+      "screenr_Fx2kQa…",
+      "screenr_Fx2kQa…"
+    )
+    XCTAssertTrue(app.descendants(matching: .any).matching(start).firstMatch.exists)
     XCTAssertFalse(app.buttons["Generate API key"].exists)
     try app.performSettingsAudit()
 
