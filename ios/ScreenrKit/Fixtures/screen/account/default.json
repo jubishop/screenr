@@ -1,5 +1,5 @@
 {
-  "description": "Account settings with Google connected, Apple not connected, activity email off, saved services, and every push kind on.",
+  "description": "Account settings with Google connected, Apple not connected, activity email off, saved services, every push kind on, and no API key.",
   "viewer": "alice",
   "request": {
     "method": "GET",
@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"4vsJje3SPbhKrGHQthqRxlynZdbyn4k_yHSo0EIck0Q\"",
+    "etag": "W/\"_Xm_hx9Jcy5SCiFtYUPqYfohvg2S_bdcHe8u3PmLPcU\"",
     "body": {
       "kind": "account",
       "email": "alice@example.test",
@@ -1095,6 +1095,7 @@
       "googleConnected": true,
       "appleEnabled": true,
       "appleConnected": false,
+      "apiKey": null,
       "unreadNotifications": 9,
       "user": {
         "user_id": "user-alice",

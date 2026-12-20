@@ -12,6 +12,9 @@ import { AppError } from "./db";
 // title never stored (screens.ts).
 // The iPhone app searches as the member types, so `search` covers a
 // 25-character title typed at 2 characters a second (issue #825).
+// A member API request with their key draws on the same buckets as their
+// sessions, and a read that no bucket covers draws on `key-reads`, so a
+// script that loops can't flood the database (issue #900).
 type Limit = { burst: number; every: number };
 const limits = {
   writes: { burst: 30, every: 1000 },
@@ -19,8 +22,9 @@ const limits = {
   "resolve-title": { burst: 3, every: 6000 },
   seasons: { burst: 10, every: 2000 },
   "new-title": { burst: 10, every: 2000 },
+  "key-reads": { burst: 60, every: 1000 },
 } satisfies Record<string, Limit>;
-type LimitName = keyof typeof limits;
+export type LimitName = keyof typeof limits;
 
 const limited = (action: string, method: string): LimitName | undefined =>
   method === "POST"
@@ -78,11 +82,17 @@ export function requestWait(userId: string, action: string, method: string) {
   if (name) return take(userId, name);
 }
 
+// Takes a token from the member's bucket `name`, for a member API request, or
+// throws RequestLimited.
+export function limitRequest(userId: string, name: LimitName) {
+  const wait = take(userId, name);
+  if (wait) throw new RequestLimited(wait);
+}
+
 // Takes a token for the member's page of a title never stored, before it
 // sends the title's TMDB requests, or throws RequestLimited.
 export function limitNewTitle(userId: string) {
-  const wait = take(userId, "new-title");
-  if (wait) throw new RequestLimited(wait);
+  limitRequest(userId, "new-title");
 }
 
 // Refills every bucket, for tests that send one member's requests past a

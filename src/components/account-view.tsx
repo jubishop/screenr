@@ -11,6 +11,7 @@ import { PhotoEditor, type PhotoChange } from "./photo-editor";
 import { StreamingServicesEditor } from "./streaming-services-editor";
 import { ActivityEmailSetting } from "./activity-email-setting";
 import { AccountDeletion } from "./account-deletion";
+import { ApiKeySetting } from "./api-key-setting";
 export function AccountView({
   data,
   user,
@@ -36,9 +37,10 @@ export function AccountView({
   const [connectingGoogle, setConnectingGoogle] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const signOutFailure = useActionError();
-  // A failed read clears `data`. Sign-in methods and Delete account keep the
-  // last account, so a step in progress, such as an emailed deletion code,
-  // survives; their actions wait for the next read.
+  // A failed read clears `data`. Sign-in methods, the API key, and Delete
+  // account keep the last account, so a step in progress, such as an emailed
+  // deletion code or a new key, survives; their actions wait for the next
+  // read.
   const [account, setAccount] = useState(data);
   if (data && data !== account) setAccount(data);
   const waiting = !data;
@@ -138,6 +140,14 @@ export function AccountView({
           </ActionButton>
           {signOutFailure.alert}
         </section>
+      )}
+      {account && (
+        <ApiKeySetting
+          apiKey={account.apiKey}
+          email={account.email}
+          available={!waiting}
+          refresh={refresh}
+        />
       )}
       {account && (
         <AccountDeletion

@@ -87,6 +87,13 @@ public struct APIError: Error, Hashable, Sendable {
   // The server refused the member until they agree to the current terms.
   public var asksForTerms: Bool { kind == .forbidden && code == Self.termsCode }
 
+  // The code of the server's refusal of a session from a sign-in more than
+  // ten minutes old, for what needs a recent one, such as a new API key.
+  static let signInAgainCode = "SIGN_IN_AGAIN"
+
+  // The server asked the member to sign in again first.
+  public var asksForNewSignIn: Bool { kind == .forbidden && code == Self.signInAgainCode }
+
   // Repeating the request cannot help, so background reads stop until the
   // member acts. Timeouts, rate limits, server errors, and network failures
   // can pass, so polling continues through them.

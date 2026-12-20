@@ -149,6 +149,17 @@ public struct AccountScreen: Codable, Hashable, Sendable, FreeServicesSetting {
   // does not report it yet.
   public let appleEnabled: Bool?
   public let appleConnected: Bool?
+  // The member's API key, or nil without one, or from a server that does not
+  // report it yet.
+  public let apiKey: APIKeyDetails?
+}
+
+// What Settings shows of the member's API key: its first characters, and
+// when it was made and last used. The whole key shows only when it is made.
+public struct APIKeyDetails: Codable, Hashable, Sendable {
+  public let start: String
+  public let createdAt: Date
+  public let lastUsedAt: Date?
 }
 
 // Watch together, at `/watch-together?with=<username>`.

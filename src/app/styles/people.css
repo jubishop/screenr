@@ -289,6 +289,38 @@ a.person:hover strong {
 .invitation-created input {
   cursor: pointer;
 }
+/* The API key on Account: its start and dates, its actions, and a new key
+   while it shows. */
+.api-key-details {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+  margin: 0 0 18px;
+}
+.api-key-details > div {
+  display: contents;
+}
+.api-key-details dt {
+  color: var(--muted);
+}
+.api-key-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.api-key-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.api-key-created input {
+  font-family: ui-monospace, monospace;
+}
+.api-key-created .api-key-actions {
+  margin-top: 14px;
+}
+.api-key-created .action-status {
+  margin-bottom: 0;
+}
 .invitation-created .action-status {
   margin-bottom: 0;
 }

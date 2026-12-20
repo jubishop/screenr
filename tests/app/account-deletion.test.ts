@@ -415,6 +415,19 @@ async function departingMember(t: TestContext) {
     },
   );
   await recordActiveDay(departing, "ios");
+  // Their API key, made from the fresh session, queues a notice to them.
+  const key = await POST(
+    new Request(`${origin}/api/screenr/api-key`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${session}`,
+      },
+      body: "{}",
+    }),
+    { params: Promise.resolve({ action: "api-key" }) },
+  );
+  assert.equal(key.status, 200, await key.clone().text());
   await db.query(
     `INSERT INTO email_job(id,payload,expires_at,notification_recipient)
     VALUES($1,'',now()+interval '1 day',$2)`,
@@ -489,6 +502,8 @@ test("deleting an account erases every row that refers to the member, keeping re
     "friend_activity_follow.member_id",
     "friend_activity_follow.friend_id",
     "mention.member_id",
+    "api_key.user_id",
+    "email_job.notice_recipient",
   ])
     assert.ok(columns.includes(column), column);
   assert.notDeepEqual(await references(departing), []);

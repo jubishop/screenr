@@ -59,6 +59,7 @@ private struct SettingsScreen: View {
           ActivityEmailSection(settings)
           StreamingServicesSection(settings)
           SignInMethodsSection(settings)
+          APIKeySection(settings)
           FeedbackSection(settings)
           AboutSection()
           SignOutSection(settings)
@@ -72,6 +73,7 @@ private struct SettingsScreen: View {
       case .streamingServices(let model): StreamingServicesSheet(model: model)
       case .feedback(let model): FeedbackSheet(model: model)
       case .deleteAccount(let model): AccountDeletionSheet(model: model)
+      case .newAPIKey(let model): NewAPIKeySheet(model: model)
       }
     }
     .signOutFailure(models.signOut)

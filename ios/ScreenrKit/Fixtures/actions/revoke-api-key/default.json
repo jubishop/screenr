@@ -1,0 +1,16 @@
+{
+  "description": "Revoking the API key, which stops working at once.",
+  "viewer": "alice",
+  "request": {
+    "method": "POST",
+    "action": "revoke-api-key",
+    "path": "/api/screenr/revoke-api-key",
+    "body": {}
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "ok": true
+    }
+  }
+}

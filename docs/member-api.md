@@ -6,8 +6,14 @@ status: current
 
 A member can use a personal API key to read and write their Screenr data
 from their own scripts and tools. The decisions below were accepted in the
-owner's interview on 2026-12-16 and aren't built yet;
+owner's interview on 2026-12-16;
 [issue #899](https://github.com/jubishop/screenr/issues/899) tracks the work.
+Keys and their authentication, with `GET /api/v1/me` and the OpenAPI
+description, are built
+([issue #900](https://github.com/jubishop/screenr/issues/900));
+[API keys](data-and-access.md#api-keys) and the
+[member API](data-and-access.md#member-api) describe how they work. The
+read and write endpoints and the reference page aren't built yet.
 
 ## Accepted decisions — 2026-12-16
 

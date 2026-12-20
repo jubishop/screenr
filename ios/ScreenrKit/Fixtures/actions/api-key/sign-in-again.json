@@ -1,0 +1,17 @@
+{
+  "description": "A session older than ten minutes must sign in again before making an API key. The refusal's code says so.",
+  "viewer": "alice",
+  "request": {
+    "method": "POST",
+    "action": "api-key",
+    "path": "/api/screenr/api-key",
+    "body": {}
+  },
+  "response": {
+    "status": 403,
+    "body": {
+      "error": "To make an API key, confirm it’s you again with a new sign-in.",
+      "code": "SIGN_IN_AGAIN"
+    }
+  }
+}

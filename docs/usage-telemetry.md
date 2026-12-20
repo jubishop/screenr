@@ -168,6 +168,9 @@ counts as a visit, records the day before the limit refuses it. A request with a
 [`Screenr-Client` header](data-and-access.md#client-headers) records an
 iPhone app day; any other records a website day.
 
+[Member API](data-and-access.md#member-api) requests with a member's API
+key record nothing, so a scheduled script doesn't count as a visit.
+
 Screen and notification reads, which clients repeat in the background while
 a page, an app screen, or the notification panel stays open, record nothing,
 with one exception: a `screen` read that carries `Screenr-Visit: 1`. The

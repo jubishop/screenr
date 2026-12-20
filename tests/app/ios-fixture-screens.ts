@@ -5,7 +5,14 @@ import {
   topTenTitles,
   type World,
 } from "./ios-fixture-world";
-import { changed, read, screen, send, type Case } from "./ios-fixture-cases";
+import {
+  aliceHasKey,
+  changed,
+  read,
+  screen,
+  send,
+  type Case,
+} from "./ios-fixture-cases";
 import type { MemberRoute } from "../../src/member-routes";
 
 // The iPhone API fixture cases for each screen route, which the screen action
@@ -263,7 +270,15 @@ export const screens: Record<MemberRoute["kind"], Record<string, Case>> = {
     default: screen(
       "alice",
       "/account",
-      "Account settings with Google connected, Apple not connected, activity email off, saved services, and every push kind on.",
+      "Account settings with Google connected, Apple not connected, activity email off, saved services, every push kind on, and no API key.",
+    ),
+    "api-key": changed(
+      screen(
+        "alice",
+        "/account",
+        "Account settings with an API key: its start, when it was made, and when it was last used.",
+      ),
+      aliceHasKey,
     ),
   },
   "watch-together": {

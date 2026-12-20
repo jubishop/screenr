@@ -72,6 +72,21 @@ export async function queueOwnerEmail(
   );
 }
 
+// Queues a notice to a member's own address that isn't a sign-in code, such
+// as the email about a new API key, in the transaction that causes it. It is
+// sent like an owner alert, whatever the member's activity email setting, and
+// goes with the account (db/060-api-keys.sql).
+export async function queueNotice(
+  client: Pick<PoolClient, "query">,
+  userId: string,
+  mail: Mail,
+) {
+  await client.query(
+    "INSERT INTO email_job(id,payload,expires_at,notice_recipient) VALUES($1,$2,now()+interval '1 day',$3)",
+    [randomUUID(), encrypt(mail), userId],
+  );
+}
+
 // A non-2xx reply from Resend. Its error name, such as
 // `daily_quota_exceeded`, comes from a fixed list; its message can quote the
 // request, so it is not kept.
@@ -108,8 +123,9 @@ type Job = {
   attempts: number;
   generation: number;
   notification_recipient: string | null;
-  // A code's recipient; an owner alert has neither.
+  // A code's recipient, and a notice's member; an owner alert has neither.
   recipient_hash: string | null;
+  notice_recipient: string | null;
 };
 
 // Sends at most one due email and reports whether a job was due. Sign-in
@@ -289,7 +305,9 @@ async function recordFailure(
           ? "activity"
           : job.recipient_hash
             ? "code"
-            : "alert",
+            : job.notice_recipient
+              ? "notice"
+              : "alert",
         attempt: job.attempts + 1,
         status: rejection?.status,
         provider: rejection?.provider,

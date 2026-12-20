@@ -27,6 +27,7 @@ import { withAccess, withViewingOptions } from "./title-viewing";
 import { activityEmail, unreadNotifications } from "./notifications";
 import { pushSettings } from "./push";
 import { appleConfigured } from "./apple";
+import { apiKey } from "./api-keys";
 import { googleLinked } from "./photos";
 import { logFailure, withRequest } from "./log";
 import { watchStatus } from "./title-actions";
@@ -236,6 +237,8 @@ async function loadContent(userId: string, route: MemberRoute) {
           [userId, "apple"],
         )
       ).rowCount,
+      // The member's API key's start and dates, or null without one.
+      apiKey: await apiKey(userId),
     };
   if (route.kind === "title") {
     const { id } = route;
