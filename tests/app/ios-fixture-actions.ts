@@ -1,9 +1,11 @@
 import { mock } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { db } from "./social-fixture";
 import { labelToken } from "./ios-fixtures";
 import { jpeg, mention, topTenTitles, type World } from "./ios-fixture-world";
 import {
+  aliceHasKey,
   benMentionsAlice,
   changed,
   pushDevice,
@@ -25,6 +27,23 @@ const { addComment } = await import("../../src/server/comments");
 const { updateTopTen } = await import("../../src/server/title-actions");
 const { uploadPhoto } = await import("../../src/server/photos");
 const { seal } = await import("../../src/server/sealing");
+const { keySource } = await import("../../src/server/api-keys");
+
+// Ages Alice's session past the ten minutes since sign-in that account
+// deletion and a new API key allow.
+async function staleSignIn(world: World) {
+  await db.query(
+    `UPDATE session SET "createdAt"=now()-interval '11 minutes' WHERE token=$1`,
+    [decodeURIComponent(world.tokens.alice).split(".")[0]],
+  );
+}
+
+// A new key for Alice comes from known bytes, so its fixtures keep one key.
+function aliceKeyBytes() {
+  mock.method(keySource, "bytes", () =>
+    createHash("sha256").update("api-key/alice").digest(),
+  );
+}
 
 // Ben answers Alice's post 30 times, so her notifications fill more than a
 // page.
@@ -817,10 +836,7 @@ export const actions: Record<
       "delete-account",
       "alice",
       async (world) => {
-        await db.query(
-          `UPDATE session SET "createdAt"=now()-interval '11 minutes' WHERE token=$1`,
-          [decodeURIComponent(world.tokens.alice).split(".")[0]],
-        );
+        await staleSignIn(world);
         return {};
       },
       "A session older than ten minutes must sign in again before deleting the account.",
@@ -864,6 +880,38 @@ export const actions: Record<
       // The server logs that Apple did not confirm the revocation.
       failures: ["apple revoke failed"],
     },
+  },
+  "api-key": {
+    default: write(
+      "api-key",
+      "alice",
+      () => {
+        aliceKeyBytes();
+        return {};
+      },
+      "Making an API key with a session from a sign-in in the last ten minutes. The answer holds the whole key, which no later read shows, and what Settings shows of it.",
+    ),
+    "sign-in-again": write(
+      "api-key",
+      "alice",
+      async (world) => {
+        await staleSignIn(world);
+        return {};
+      },
+      "A session older than ten minutes must sign in again before making an API key. The refusal's code says so.",
+      403,
+    ),
+  },
+  "revoke-api-key": {
+    default: changed(
+      write(
+        "revoke-api-key",
+        "alice",
+        {},
+        "Revoking the API key, which stops working at once.",
+      ),
+      aliceHasKey,
+    ),
   },
 };
 

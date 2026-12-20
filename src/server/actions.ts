@@ -1,4 +1,5 @@
 import { deleteAccount } from "./account-deletion";
+import { createApiKey, revokeApiKey } from "./api-keys";
 import { showsNotInterested } from "./api-route";
 import { invitationToken } from "./auth";
 import { ensureTitle, seasonEpisodes, titleSeasons } from "./catalog";
@@ -324,6 +325,20 @@ const actions = {
     fields: [],
     input: () => undefined,
     run: (_, { userId, sessionId }) => deleteAccount(userId, sessionId),
+  }),
+  // Makes the member's API key for the member API, or rotates it, ending
+  // the old one. The session must come from a sign-in in the last ten
+  // minutes; an older one gets 403 with code SIGN_IN_AGAIN. The answer holds
+  // the whole key, which no later read shows (docs/data-and-access.md#api-keys).
+  "api-key": write({
+    fields: [],
+    input: () => undefined,
+    run: (_, { userId, sessionId }) => createApiKey(userId, sessionId),
+  }),
+  "revoke-api-key": write({
+    fields: [],
+    input: () => undefined,
+    run: (_, { userId }) => revokeApiKey(userId),
   }),
   // The iPhone app flags its first screen read after launch, and after each
   // return to the foreground, as a visit.

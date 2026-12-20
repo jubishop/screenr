@@ -49,6 +49,10 @@ export const termsCode = "TERMS_NOT_AGREED";
 // the member the setup screen named, so the web's page reads the inviter
 // again (docs/data-and-access.md#invitation-tokens).
 export const invitationChangedCode = "INVITATION_CHANGED";
+// Making an API key needs a sign-in in the last ten minutes. The server
+// refuses an older session with this code, so the clients ask the member to
+// sign in again and then make the key (docs/data-and-access.md#api-keys).
+export const signInAgainCode = "SIGN_IN_AGAIN";
 export const watchCategories = [
   "flatrate",
   "free",

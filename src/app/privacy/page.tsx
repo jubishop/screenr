@@ -15,7 +15,7 @@ export default function Privacy() {
       <article className="auth-card policy">
         <h1>Privacy policy</h1>
         <p className="muted">
-          Effective <time dateTime="2026-12-15">December 15, 2026</time>
+          Effective <time dateTime="2026-12-20">December 20, 2026</time>
         </p>
         <p>
           Screenr is a private, invite-only social app for TV and movies. Justin
@@ -32,6 +32,12 @@ export default function Privacy() {
             <strong>Account:</strong> your email address and the sign-in methods
             you use: email codes, Google, or Sign in with Apple. Every method
             for the same email address leads to one account.
+          </li>
+          <li>
+            <strong>API key:</strong> if you make a personal API key for your
+            own scripts and tools, a one-way hash of the key, its first
+            characters, and when you made it and last used it. Screenr emails
+            you each time you make one.
           </li>
           <li>
             <strong>Terms agreement:</strong> when you agreed to the Terms of
@@ -262,6 +268,11 @@ export default function Privacy() {
             you.
           </li>
           <li>
+            Make, rotate, or revoke your API key in Account, or in Settings in
+            the iPhone app. Rotating or revoking it stops the old key working
+            right away.
+          </li>
+          <li>
             Turn activity emails on or off in Account, and notifications about a
             friend&rsquo;s activity on or off on their profile. In the iPhone
             app, choose which kinds of push notifications you receive.
@@ -281,16 +292,17 @@ export default function Privacy() {
         </p>
         <p>
           Deleting an account is permanent. It erases your sessions and push
-          devices, terms agreement, profile and photo, friendships, invitations,
-          blocks, recommendations, watch statuses, reviews, top 10, reactions,
-          notifications, usage records, the reports you made, and reports about
-          you or what you wrote. Your posts, reviews, and comments about titles
-          are removed along with their conversations, as are the conversations
-          on your recommendations and watch statuses. Your comments in other
-          members&rsquo; conversations are erased; one that has replies becomes
-          &ldquo;Comment removed&rdquo; so the replies remain. Where friends
-          mentioned you, your name is removed from their text. If you used Sign
-          in with Apple, Screenr also revokes its access with Apple.
+          devices, API key, terms agreement, profile and photo, friendships,
+          invitations, blocks, recommendations, watch statuses, reviews, top 10,
+          reactions, notifications, usage records, the reports you made, and
+          reports about you or what you wrote. Your posts, reviews, and comments
+          about titles are removed along with their conversations, as are the
+          conversations on your recommendations and watch statuses. Your
+          comments in other members&rsquo; conversations are erased; one that
+          has replies becomes &ldquo;Comment removed&rdquo; so the replies
+          remain. Where friends mentioned you, your name is removed from their
+          text. If you used Sign in with Apple, Screenr also revokes its access
+          with Apple.
         </p>
         <p>
           Screenr also deletes an account that never finishes setup. If you sign

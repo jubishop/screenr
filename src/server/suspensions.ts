@@ -16,10 +16,11 @@ export async function isSuspended(userId: string) {
 
 // Suspends `userId` in the caller's domain write transaction and ends every
 // session they have, on the web and in the iPhone app, with the push devices
-// those sessions registered. It holds the account's row until it commits,
-// which a new session waits for (db/043-member-suspension.sql), so a sign-in
-// already past its check can't keep a session. Suspending again changes
-// nothing more.
+// those sessions registered, and their API key. It holds the account's row
+// until it commits, which a new session waits for
+// (db/043-member-suspension.sql), so a sign-in already past its check can't
+// keep a session. A new key waits for the domain lock. Suspending again
+// changes nothing more.
 export async function suspend(client: PoolClient, userId: string) {
   await client.query('SELECT 1 FROM "user" WHERE id=$1 FOR UPDATE', [userId]);
   // Other members' unread notifications from them, or about replies on their
@@ -30,6 +31,7 @@ export async function suspend(client: PoolClient, userId: string) {
     [userId],
   );
   await client.query('DELETE FROM session WHERE "userId"=$1', [userId]);
+  await client.query("DELETE FROM api_key WHERE user_id=$1", [userId]);
   // Like a block, suspension hides notifications from other members'
   // activity email, so an email being sent now becomes stale
   // (docs/notifications.md#activity-email-sends-without-the-write-lock--2026-11-01).

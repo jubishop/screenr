@@ -290,6 +290,19 @@ extension APIRequest where Response == Acknowledgement {
   }
 }
 
+extension APIRequest where Response == NewAPIKey {
+  // Makes the member's API key, or rotates it, which ends the old one. The
+  // session must come from a sign-in in the last ten minutes; an older one
+  // gets a 403 that `asksForNewSignIn`, and the member signs in again first,
+  // with a sign-in made `confirming(userId:)`.
+  public static var makeAPIKey: Self { .write("api-key", [:]) }
+}
+
+extension APIRequest where Response == Acknowledgement {
+  // Ends the member's API key at once.
+  public static var revokeAPIKey: Self { .write("revoke-api-key", [:]) }
+}
+
 extension APIRequest where Response == ActivityEmailSetting {
   public static func activityEmail(enabled: Bool) -> Self {
     .write("activity-email", ["enabled": .bool(enabled)])

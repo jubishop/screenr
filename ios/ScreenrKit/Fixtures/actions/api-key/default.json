@@ -1,0 +1,21 @@
+{
+  "description": "Making an API key with a session from a sign-in in the last ten minutes. The answer holds the whole key, which no later read shows, and what Settings shows of it.",
+  "viewer": "alice",
+  "request": {
+    "method": "POST",
+    "action": "api-key",
+    "path": "/api/screenr/api-key",
+    "body": {}
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "key": "screenr_ZzsUGyZKe6ltnpUGC_U8L1JzyGj3hxopL_jbbJStMHw",
+      "apiKey": {
+        "start": "screenr_ZzsUGy",
+        "createdAt": "2026-10-13T12:00:00.000Z",
+        "lastUsedAt": null
+      }
+    }
+  }
+}

@@ -172,3 +172,10 @@ public struct ErrorBody: Codable, Hashable, Sendable {
   public let code: String?
   public let minimumBuild: Int?
 }
+
+// A new API key: the whole key, which no later read shows, and what Settings
+// shows of it.
+public struct NewAPIKey: Decodable, Hashable, Sendable {
+  public let key: String
+  public let apiKey: APIKeyDetails
+}

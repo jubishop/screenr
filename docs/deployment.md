@@ -1537,7 +1537,7 @@ journalctl -u screenr-worker --since '1 day ago' --no-pager | grep '"event":"ema
 
 | `event` | Service | Fields |
 | --- | --- | --- |
-| `request failed` | web | `action` (known names only), `method`, and `status` 500 |
+| `request failed` | web | `action` (known names only), or a [member API](data-and-access.md#member-api) request's declared `route`, `method`, and `status` 500 |
 | `page failed` | web | `route`, the member route kind, such as `search` or `profile` |
 | `route failed` | web | `route`, Next's route pattern, such as `/api/photos/[user]/[version]`; `type` (`render`, `route`, `action`, or `proxy`); and `method`, for an error no handler caught |
 | `catalog token rejected` | web | `status` 401 or 403: TMDB rejected `TMDB_READ_TOKEN`, so every catalog lookup fails until it is replaced |
@@ -1559,7 +1559,7 @@ journalctl -u screenr-worker --since '1 day ago' --no-pager | grep '"event":"ema
 | `apple token replaced` | web | No fields: Apple sign-ins kept storing new tokens through three rounds of revocation, so the account was not deleted |
 | `worker failed` | worker | `failures`, the loop's failed passes in a row; see [worker outages](#worker-outages) |
 | `worker cleanup failed` | worker | `step`, the periodic cleanup step that failed: `email jobs`, `usage`, `sessions`, `notifications`, `catalog`, `google client`, `push jobs`, or `pushover jobs`; the other steps still run ([worker outages](#worker-outages)) |
-| `email delivery failed` | worker | `job` ID, `kind` (`code`, `activity`, or `alert` for an owner's report alert), `attempt`, `final`, and `stale` when a block or opt-out committed during the send ([stale sends](notifications.md#activity-email)) |
+| `email delivery failed` | worker | `job` ID, `kind` (`code`, `activity`, `notice` for a member's [new API key](data-and-access.md#api-keys) email, or `alert` for an owner's report alert), `attempt`, `final`, and `stale` when a block or opt-out committed during the send ([stale sends](notifications.md#activity-email)) |
 | `push delivery failed` | worker | `job` ID, `kind` (`alert` or `badge`), `environment` (`sandbox` or `production`), `attempt`, `final`, and `status` and `reason` for an APNs reply |
 | `push delivery off` | worker | `missing` setting names, or `reason` `invalid key` with error fields; see [push settings](#provisioning) |
 | `pushover delivery failed` | worker | `job` ID, `attempt`, `final`, and `status` for a Pushover reply or error fields: an owner's [report alert](data-and-access.md#content-reports) was not sent, and is retried unless `final` |

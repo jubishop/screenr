@@ -27,6 +27,7 @@ struct SettingsModels {
   let activityEmail: ActivityEmailModel
   let countFreeServices: CountFreeServicesModel
   let accountLink: AccountLinkModel
+  let apiKey: APIKeyModel
   let signOut: SignOutModel
 
   // `refresh` reads the screen again after a change.
@@ -40,6 +41,7 @@ struct SettingsModels {
     activityEmail = ActivityEmailModel(api: api, onSave: refresh)
     countFreeServices = CountFreeServicesModel(api: api, onSave: refresh)
     accountLink = AccountLinkModel(api: api, providers: providers, onLink: refresh)
+    apiKey = APIKeyModel(api: api, onChange: refresh)
     signOut = SignOutModel(api: api)
   }
 }
@@ -50,6 +52,7 @@ enum SettingsEditor: Identifiable {
   case streamingServices(StreamingServicesModel)
   case feedback(FeedbackModel)
   case deleteAccount(AccountDeletionModel)
+  case newAPIKey(NewAPIKeyModel)
 
   var id: ObjectIdentifier {
     switch self {
@@ -57,6 +60,7 @@ enum SettingsEditor: Identifiable {
     case .streamingServices(let model): ObjectIdentifier(model)
     case .feedback(let model): ObjectIdentifier(model)
     case .deleteAccount(let model): ObjectIdentifier(model)
+    case .newAPIKey(let model): ObjectIdentifier(model)
     }
   }
 }

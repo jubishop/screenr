@@ -194,6 +194,7 @@ a token bucket for the person, across all their sessions and clients:
 | `resolve-title` | 3 | 1 every 6 seconds |
 | `seasons` and `episodes`, together | 10 | 1 every 2 seconds |
 | Title pages of titles never stored | 10 | 1 every 2 seconds |
+| [Member API](#member-api) reads that no other limit covers | 60 | 1 a second |
 
 The `search` limit covers the iPhone app's type-ahead, which searches each
 time typing pauses for 350 ms: a member typing a 25-character title at 2
@@ -210,6 +211,15 @@ details, trailer, and availability every read requests until one stores it.
 without the catalog needing the member's ID. A stored title's page, which
 both clients poll in the background, takes none: it refreshes each part at
 most daily, or every five minutes while TMDB fails.
+
+A member API request with an [API key](#api-keys) draws on the same buckets
+as the member's sessions: a write on the POST bucket, and a search or
+another read the table names on its own. A key's other reads, which the
+apps' reads leave unlimited, draw on a bucket of their own, so a script
+that loops can't flood the database
+([issue #900](https://github.com/jubishop/screenr/issues/900)). It holds a
+minute of steady reading at one request a second, which pages through a
+member's lists in seconds.
 
 A request that finds its bucket empty gets 429 with `Retry-After`, the whole
 seconds until the bucket has a token, and
@@ -370,6 +380,106 @@ session cookie ([decision](ios-app.md#bearer-sessions-in-the-keychain--2026-10-1
   not sign out. Try again." and sets no cookie. The app keeps its token and
   the browser its cookie, so neither leaves a live session, with its push
   devices, behind a client that looks signed out.
+
+## API keys
+
+Each member can generate, rotate, and revoke one personal API key on
+Account on the web and in You → Settings in the iPhone app, for the
+[member API](#member-api)
+([decisions](member-api.md),
+[issue #900](https://github.com/jubishop/screenr/issues/900)).
+`src/server/api-keys.ts` holds the rules, migration `060-api-keys.sql` the
+`api_key` table, and `tests/app/api-keys.test.ts` and
+`tests/browser/api-keys.spec.ts` cover them.
+
+- **Format:** `screenr_` followed by 32 random bytes in base64url, 51
+  characters in all. The server keeps only the key's SHA-256 hash, which
+  requests look it up by, and its first 14 characters, which Settings shows
+  as the key's start. The key is random, so a slow password hash would add
+  nothing.
+- **Making a key:** `POST /api/screenr/api-key` with `{}` makes the
+  member's key, or rotates it, which ends the old key at once. It answers
+  `{"key": "screenr_…", "apiKey": {"start", "createdAt", "lastUsedAt"}}`,
+  the only time the whole key appears. Like
+  [account deletion](#account-deletion), it needs a session created in the
+  last ten minutes; an older one gets 403 with code `SIGN_IN_AGAIN` and "To
+  make an API key, confirm it’s you again with a new sign-in." Each new key
+  queues an email to the member's address, whatever their activity email
+  setting, with its start and a note to revoke it if they didn't make it.
+  The [seeded demo addresses](running-screenr.md#demo-circle-for-apple-review)
+  get none. Because each key sends an email, a member makes at most 10 keys
+  in a day, counted from the notices queued in the last day, so no member
+  can use up the shared Resend allowance that sign-in codes need; the next
+  gets 429 with "You’ve made a lot of API keys today. Please try again
+  tomorrow.", before any request to sign in again. It is a member write, so
+  it needs the terms agreement and a profile, draws on the POST limit, and
+  records the day.
+- **Revoking:** `POST /api/screenr/revoke-api-key` with `{}` deletes the key
+  at once. It needs no recent sign-in.
+- **Settings:** the account screen's `apiKey` holds the key's `start`,
+  `createdAt`, and `lastUsedAt`, or null without a key. The web's API key
+  card and the app's API key section show the start and dates, and offer
+  Generate API key without a key, and Rotate key and Revoke key, each after
+  a confirmation, with one. When the server asks for a new sign-in, each
+  client offers the member's usual methods
+  ([decision](member-api.md#recent-sign-in-and-email-to-make-a-key)): the
+  web an emailed code, and Google when the account has it connected, and
+  the app any sign-in method the account has. The key's request follows
+  without another press. Google's sign-in on the web leaves the page, so
+  before it leaves, the card notes the member in the tab's session storage
+  for ten minutes, the life of Better Auth's sign-in state, and the Account
+  page that Google returns to takes the note and makes the key. Only the
+  tab's own press leaves a note, so no link can make or rotate a key. The
+  new key shows once, with Copy key, until Done.
+- **Last used:** a request with the key records when it was last used, at
+  most once a minute, so a script's requests don't each write.
+- **Ending:** [suspension](#member-suspension) deletes the key, as it ends
+  sessions, and [account deletion](#account-deletion) erases it with its
+  pending email. Keys never expire.
+
+## Member API
+
+`/api/v1` is the member API, which members' own scripts and tools call with
+their [API key](#api-keys) ([decisions](member-api.md),
+[issue #899](https://github.com/jubishop/screenr/issues/899)). The apps keep
+using [the actions](#api-actions). `src/server/api-v1.ts` declares each route
+once, with its method, path, documentation, request limit, and response, and
+`src/app/api/v1/[[...path]]/route.ts` serves those routes alone. The same
+declarations build `GET /api/v1/openapi.json`, an OpenAPI 3.1 description
+that needs no key, and `tests/app/api-keys.test.ts` fails when a route is
+missing from it or another route file appears under `/api/v1`. The route
+applies these rules in order:
+
+1. An undeclared path gets 404, and a declared path with another method 405
+   with `Allow`, each with a JSON `error`.
+2. Every route but the description needs `Authorization: Bearer <key>`. A
+   missing, malformed, revoked, or rotated-out key gets 401 with
+   `WWW-Authenticate: Bearer` and `{"error":"A valid API key is required."}`.
+   Cookies and the apps' session tokens never sign in here, so no `Origin`
+   check applies, and an API key never signs in to the apps' actions.
+3. The request draws on the member's [request limits](#request-limits)
+   (429 with `Retry-After`).
+4. The member must have agreed to the current [terms](#terms-agreement)
+   (403 with code `TERMS_NOT_AGREED`) and have a completed profile (403), as
+   for the apps' actions.
+
+A key's requests record no [active days](usage-telemetry.md#active-days),
+so a scheduled script doesn't count as a visit. Responses are JSON with
+`Cache-Control: private, no-store`, and carry `Screenr-Request-Id` as the
+apps' do, without the [`Screenr-Client`](#client-headers) gate. A failure
+log names only the declared route, never the requested path, the key, or
+its header.
+
+A key can do what a member can in the apps apart from
+[account control](member-api.md#account-control-stays-in-the-apps). Routes
+receive only the member, never a session, so nothing that needs one, such as
+deleting the account, a new key, or a push device, can run there, and sign-in
+lives in Better Auth's routes alone. The test also fails when the v1 modules
+name account deletion, a key change, the terms agreement, a push device, or a
+session.
+
+- **`GET /api/v1/me`:** the key's member, as
+  `{"user_id", "username", "display_name"}`, to check a key.
 
 ## Native sign-in
 
@@ -1185,14 +1295,14 @@ suspension there later
 `043-member-suspension.sql` the table and the access rule, and
 `tests/app/suspensions.test.ts` and `tests/browser/reports.spec.ts` cover
 them. A suspension is a `member_suspension` row with its start. Apart from
-ending the member's sessions, it deletes nothing, so lifting it restores
-everything else.
+ending the member's sessions and their [API key](#api-keys), it deletes
+nothing, so lifting it restores everything else.
 
 - **Suspend:** Suspend on a report, after an
   [in-page confirmation](interface-design.md#confirm-other-destructive-actions--2026-10-12)
   that says what it does, suspends the report's author. It ends all their
   sessions, on the web and in the iPhone app, with the push devices those
-  sessions registered, and queues badge updates for members whose unread
+  sessions registered, deletes their API key, and queues badge updates for members whose unread
   notifications it hides. The owner can't suspend their own account. The
   report stays open, and every open report of the author shows "… is
   suspended." with Remove and Dismiss, and their name without a link to the
@@ -1227,7 +1337,7 @@ everything else.
   suspended first, with when each began and **Lift**, which posts
   `{"member": userId, "action": "lift"}` to `/api/reports` under the same
   owner-only rules and restores the member and their content for everyone.
-  The member then signs in again.
+  The member then signs in again, and can make a new API key.
 - **Records:** a suspension goes with its member's
   [account](#account-deletion). The member can still email the owner, which
   the refusal says.
@@ -1366,7 +1476,8 @@ then erases the person with `eraseAccounts`:
 - **The account:** deleting the `user` row cascades to the profile with its
   settings, push settings, and demo flag, and to the photo, sessions, push
   devices, sign-in accounts, saved services, notifications, reactions, usage
-  rows, activity emails, [terms agreement](#terms-agreement), and
+  rows, activity emails, [API key](#api-keys) and its pending emails,
+  [terms agreement](#terms-agreement), and
   [reports](#content-reports) they made or that
   name them as the author, with any pending Pushover alerts. Other members whose unread count drops get a
   [badge-only update](notifications.md#badge-only-updates).

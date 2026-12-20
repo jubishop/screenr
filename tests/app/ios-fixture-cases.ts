@@ -193,3 +193,12 @@ export const withoutAgreement = (item: Case, viewer: Viewer): Case => ({
     return item.request(world);
   },
 });
+
+// Alice has an API key she made two days ago and last used yesterday.
+export async function aliceHasKey(world: World) {
+  await db.query(
+    `INSERT INTO api_key(user_id,hash,start,created_at,last_used_at)
+    VALUES($1,$2,'screenr_Fx2kQa',now()-interval '2 days',now()-interval '1 day')`,
+    [world.users.alice, "0".repeat(64)],
+  );
+}

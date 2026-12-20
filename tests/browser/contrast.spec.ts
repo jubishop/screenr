@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "./monitored-test";
 import { expectTextContrast, expectThemedPage } from "./contrast";
 import { friend, person } from "./member-fixture";
+import { db } from "./database-fixture";
 import { chooseStatus, statusButton } from "./watch-status";
 import { apiWrite, retryBusyWrites } from "./busy-writes";
 
@@ -231,7 +232,14 @@ for (const width of [390, 1366])
       .click();
     await expect(page.locator(".invitation-created")).toBeVisible();
     await expectBothThemes(page, `invites-${width}`);
+    // The viewer's API key shows its start and dates.
+    await db.query(
+      `INSERT INTO api_key(user_id,hash,start,last_used_at)
+      VALUES($1,$2,'screenr_Theme1',now())`,
+      [viewer, String(width).padStart(64, "0")],
+    );
     await page.goto("/account");
+    await expect(page.locator(".api-key-details")).toBeVisible();
     await page
       .getByRole("button", { name: "Edit services", exact: true })
       .click();

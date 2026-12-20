@@ -60,7 +60,7 @@ export function reviewSignInCode() {
 
 // The seeded demo addresses never receive email: the reviewer types the
 // fixed code from the review notes, and demo friends never sign in.
-const seededDemoAddress = (email: string) =>
+export const seededDemoAddress = (email: string) =>
   email.toLowerCase() === reviewerEmail ||
   email.toLowerCase().endsWith(`@${demoFriendDomain}`);
 

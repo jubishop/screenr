@@ -56,6 +56,8 @@ struct FixtureDecodingTests {
       model(.linkGoogle(idToken: "", nonce: "")),
       model(.signOut),
       model(.deleteAccount),
+      model(.makeAPIKey),
+      model(.revokeAPIKey),
     ]
   )
 
