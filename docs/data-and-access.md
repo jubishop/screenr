@@ -415,10 +415,17 @@ Account on the web and in You → Settings in the iPhone app, for the
   `createdAt`, and `lastUsedAt`, or null without a key. The web's API key
   card and the app's API key section show the start and dates, and offer
   Generate API key without a key, and Rotate key and Revoke key, each after
-  a confirmation, with one. When the server asks for a new sign-in, the web
-  emails a sign-in code, as account deletion does, and the app offers any
-  sign-in method the account has; the key's request follows without another
-  press. The new key shows once, with Copy key, until Done.
+  a confirmation, with one. When the server asks for a new sign-in, each
+  client offers the member's usual methods
+  ([decision](member-api.md#recent-sign-in-and-email-to-make-a-key)): the
+  web an emailed code, and Google when the account has it connected, and
+  the app any sign-in method the account has. The key's request follows
+  without another press. Google's sign-in on the web leaves the page, so
+  before it leaves, the card notes the member in the tab's session storage
+  for ten minutes, the life of Better Auth's sign-in state, and the Account
+  page that Google returns to takes the note and makes the key. Only the
+  tab's own press leaves a note, so no link can make or rotate a key. The
+  new key shows once, with Copy key, until Done.
 - **Last used:** a request with the key records when it was last used, at
   most once a minute, so a script's requests don't each write.
 - **Ending:** [suspension](#member-suspension) deletes the key, as it ends

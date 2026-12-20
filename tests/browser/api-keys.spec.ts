@@ -5,10 +5,13 @@ import { test } from "./monitored-test";
 import { userId } from "./member-fixture";
 import { db } from "./database-fixture";
 import { browserConfig } from "../../scripts/browser-config";
+import { approveGoogle, useTestGoogle } from "./google-sign-in";
+import { nextAccountRefresh, renderRefreshes } from "./refresh-helpers";
 
 // The API key on Account (docs/data-and-access.md#api-keys): generating a
-// key after a new sign-in, copying it while it shows once, rotating, and
-// revoking. tests/app/api-keys.test.ts covers the server's rules.
+// key after a new sign-in, by an emailed code or Google, copying it while it
+// shows once, rotating, and revoking. tests/app/api-keys.test.ts covers the
+// server's rules.
 
 // Where the file transport delivers an address's sign-in code.
 const codeFile = (email: string) =>
@@ -119,4 +122,76 @@ test("a member signs in again to generate a key, copies it once, then rotates an
     (await db.query("SELECT 1 FROM email_job WHERE notice_recipient=$1", [id]))
       .rowCount,
   ).toBe(2);
+});
+
+test("a member with Google connected signs in again with Google, and the key follows on return", async ({
+  member,
+}) => {
+  const page = await member("keygoogle");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await useTestGoogle(page);
+  const email = "keygoogle.browser@example.test";
+  const id = await userId(page);
+  await page.goto("/account");
+  await page
+    .getByRole("button", { name: "Connect Google", exact: true })
+    .click();
+  await approveGoogle(page, email);
+  const methods = page.getByRole("region", { name: "Sign-in methods" });
+  await expect(methods.getByText("Google connected.")).toBeVisible();
+  // The page's sign-in is older than the ten minutes a new key allows.
+  await db.query(
+    `UPDATE session SET "createdAt"=now()-interval '11 minutes' WHERE "userId"=$1`,
+    [id],
+  );
+  const card = page.getByRole("region", { name: "API key" });
+  const generate = card.getByRole("button", {
+    name: "Generate API key",
+    exact: true,
+  });
+  const choice = card.getByRole("group", {
+    name: `First, confirm it’s you with Google, or we’ll email a sign-in code to ${email}.`,
+  });
+  await generate.click();
+  await expect(
+    choice.getByRole("button", { name: "Cancel", exact: true }),
+  ).toBeFocused();
+  await expect(
+    choice.getByRole("button", { name: "Email me a code", exact: true }),
+  ).toBeVisible();
+  const continueWithGoogle = choice.getByRole("button", {
+    name: "Continue with Google",
+    exact: true,
+  });
+  // A refresh that renders leaves focus where the member put it.
+  await continueWithGoogle.focus();
+  await renderRefreshes(page, 1);
+  await nextAccountRefresh(page);
+  await nextAccountRefresh(page);
+  await expect(continueWithGoogle).toBeFocused();
+
+  // Canceling at Google makes no key. The key's card says so, and Sign-in
+  // methods reports no failed connection.
+  await continueWithGoogle.click();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(card.locator(".error")).toHaveText(
+    "Google didn’t confirm it’s you. Please try again.",
+  );
+  await expect(methods.locator(".error")).toHaveCount(0);
+  expect(
+    (await db.query("SELECT 1 FROM api_key WHERE user_id=$1", [id])).rowCount,
+  ).toBe(0);
+
+  // Google's sign-in starts a fresh session, and the returning page makes
+  // the key without another press.
+  await generate.click();
+  await continueWithGoogle.click();
+  await approveGoogle(page, email);
+  const key = await shownKey(page);
+  expect((await me(key)).status).toBe(200);
+  await expect(methods.locator(".error")).toHaveCount(0);
+  expect(
+    (await db.query("SELECT 1 FROM email_job WHERE notice_recipient=$1", [id]))
+      .rowCount,
+  ).toBe(1);
 });

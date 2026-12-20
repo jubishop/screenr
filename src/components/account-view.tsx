@@ -144,9 +144,14 @@ export function AccountView({
       {account && (
         <ApiKeySetting
           apiKey={account.apiKey}
+          userId={user.user_id}
           email={account.email}
+          google={account.googleEnabled && account.googleConnected}
           available={!waiting}
           refresh={refresh}
+          // A Google sign-in for a new key brings any failure here, where
+          // the key's card reports it, not as a failed connection.
+          onResume={() => setGoogleError("")}
         />
       )}
       {account && (

@@ -1,12 +1,12 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ApiKey } from "../server/api-keys";
 import { signInAgainCode } from "../shared";
 import { ActionButton } from "./action-button";
 import { useActionError } from "./action-error";
 import { api, ApiError, dateLabel, useInteractive } from "./client";
 import { ConfirmAction, Confirmation } from "./confirmation";
-import { SignInAgain } from "./sign-in-again";
+import { SignInAgain, resumeAfterSignIn } from "./sign-in-again";
 
 const shownDate: Intl.DateTimeFormatOptions = {
   month: "short",
@@ -19,20 +19,29 @@ const shownDate: Intl.DateTimeFormatOptions = {
 // The member's personal API key for the member API
 // (docs/data-and-access.md#api-keys). Generate and Rotate make a new key,
 // which shows once, with a copy control. The server makes one only from a
-// sign-in in the last ten minutes, so an older session first signs in again
-// with an emailed code and then makes the key. Revoke ends the key. A failed
-// read keeps the step; its actions, but not Cancel, wait until the account
-// is `available` again.
+// sign-in in the last ten minutes, so an older session first signs in again,
+// with Google when the account has it connected or an emailed code, and then
+// makes the key. Google's sign-in returns to a new Account page, which makes
+// the key there and calls `onResume`. Revoke ends the key. A failed read
+// keeps the step; its actions, but not Cancel, wait until the account is
+// `available` again.
 export function ApiKeySetting({
   apiKey,
+  userId,
   email,
+  google,
   available,
   refresh,
+  onResume,
 }: {
   apiKey: ApiKey | null;
+  userId: string;
   email: string;
+  // Whether the member can sign in with Google.
+  google: boolean;
   available: boolean;
   refresh: () => Promise<void>;
+  onResume: () => void;
 }) {
   const interactive = useInteractive();
   const [step, setStep] = useState<
@@ -42,7 +51,9 @@ export function ApiKeySetting({
   const [busy, setBusy] = useState(false);
   const failure = useActionError();
 
-  async function generate() {
+  // `afterGoogle` makes the key on return from Google's sign-in, which
+  // didn't confirm the member when the server still asks for one.
+  async function generate(afterGoogle = false) {
     setBusy(true);
     let signInAgain = false;
     let key = "";
@@ -50,9 +61,11 @@ export function ApiKeySetting({
       try {
         key = (await api("api-key", {})).key;
       } catch (error) {
-        signInAgain =
-          error instanceof ApiError && error.code === signInAgainCode;
-        if (!signInAgain) throw error;
+        if (!(error instanceof ApiError && error.code === signInAgainCode))
+          throw error;
+        if (afterGoogle)
+          throw new Error("Google didn’t confirm it’s you. Please try again.");
+        signInAgain = true;
       }
     });
     setBusy(false);
@@ -67,6 +80,13 @@ export function ApiKeySetting({
     failure.clear();
     setStep("closed");
   }
+  // The note is taken once, so the key is made once.
+  useEffect(() => {
+    if (!resumeAfterSignIn("api-key", userId)) return;
+    onResume();
+    void generate(true);
+    // Only the page's first render can follow Google's sign-in.
+  }, []);
 
   return (
     <section className="settings-card" aria-labelledby="api-key-heading">
@@ -170,6 +190,15 @@ export function ApiKeySetting({
       {step === "verify" && (
         <SignInAgain
           email={email}
+          google={
+            google
+              ? {
+                  userId,
+                  resume: "api-key",
+                  returnTo: "/account#api-key-heading",
+                }
+              : null
+          }
           available={available}
           onConfirmed={() => {
             // The key's answer, or its failure, shows in the card.

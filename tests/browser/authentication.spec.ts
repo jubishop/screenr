@@ -6,6 +6,7 @@ import { browserConfig } from "../../scripts/browser-config";
 import { db } from "./database-fixture";
 import { test } from "./monitored-test";
 import { agreeToTheTerms, join, signInWithCode } from "./journey-helpers";
+import { approveGoogle, useTestGoogle } from "./google-sign-in";
 import { friend, person } from "./member-fixture";
 import {
   countRequests,
@@ -187,20 +188,6 @@ test("email verification, setup, sign-in, and sign-out stay pending until their 
   await expect(page.getByLabel("Email address")).toBeEditable();
   expect(signOuts()).toBe(1);
 });
-
-async function useTestGoogle(page: Page) {
-  // The harness owns the provider boundary. Never fall through to real Google
-  // when running with test credentials.
-  await page.route("https://accounts.google.com/**", (route) => route.abort());
-}
-
-async function approveGoogle(page: Page, email: string) {
-  await expect(
-    page.getByRole("heading", { name: "Test identity provider" }),
-  ).toBeVisible();
-  await page.getByLabel("Email", { exact: true }).fill(email);
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-}
 
 test("Google signup preserves edited display names across email and Google sign-ins", async ({
   page,
