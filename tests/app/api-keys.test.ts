@@ -178,6 +178,39 @@ test("rotating ends the old key at once", async () => {
   assert.equal((await notices(alice)).length, 2);
 });
 
+test("a member makes at most 10 keys a day, since each one emails them", async () => {
+  const alice = await person("alice");
+  const token = await bearerFor(alice);
+  for (let made = 0; made < 10; made++) await makeKey(alice, token);
+  const last = await db.query("SELECT hash FROM api_key WHERE user_id=$1", [
+    alice,
+  ]);
+  await assertRouteError(await action("api-key", token), {
+    status: 429,
+    message: "You’ve made a lot of API keys today. Please try again tomorrow.",
+  });
+  // The refusal keeps the last key and emails nothing more.
+  assert.deepEqual(
+    (await db.query("SELECT hash FROM api_key WHERE user_id=$1", [alice])).rows,
+    last.rows,
+  );
+  assert.equal((await notices(alice)).length, 10);
+  // A member at the limit isn't asked to sign in again first.
+  await age(token);
+  assert.equal((await action("api-key", token)).status, 429);
+  // A day after the notices were queued, the member can make keys again.
+  await db.query(
+    "UPDATE email_job SET expires_at=now() WHERE notice_recipient=$1",
+    [alice],
+  );
+  await assertRouteError(await action("api-key", token), {
+    status: 403,
+    message: "To make an API key, confirm it’s you again with a new sign-in.",
+    code: signInAgainCode,
+  });
+  await makeKey(alice);
+});
+
 test("only a valid key signs in: never a cookie, an app session token, or another scheme", async () => {
   const alice = await person("alice");
   const { key } = await makeKey(alice);

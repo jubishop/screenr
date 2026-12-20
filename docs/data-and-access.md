@@ -407,8 +407,13 @@ Account on the web and in You → Settings in the iPhone app, for the
   queues an email to the member's address, whatever their activity email
   setting, with its start and a note to revoke it if they didn't make it.
   The [seeded demo addresses](running-screenr.md#demo-circle-for-apple-review)
-  get none. It is a member write, so it needs the terms agreement and a
-  profile, draws on the POST limit, and records the day.
+  get none. Because each key sends an email, a member makes at most 10 keys
+  in a day, counted from the notices queued in the last day, so no member
+  can use up the shared Resend allowance that sign-in codes need; the next
+  gets 429 with "You’ve made a lot of API keys today. Please try again
+  tomorrow.", before any request to sign in again. It is a member write, so
+  it needs the terms agreement and a profile, draws on the POST limit, and
+  records the day.
 - **Revoking:** `POST /api/screenr/revoke-api-key` with `{}` deletes the key
   at once. It needs no recent sign-in.
 - **Settings:** the account screen's `apiKey` holds the key's `start`,

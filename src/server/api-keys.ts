@@ -18,6 +18,10 @@ const startLength = prefix.length + 6;
 // Writing when the key was last used at most this often spares a write on
 // every request.
 const lastUsedStep = "1 minute";
+// Each new key emails the member, so a member makes at most this many keys
+// a day, which keeps them from using up the shared Resend allowance that
+// sign-in codes need.
+export const dailyKeyLimit = 10;
 
 // The key's random bytes. The iPhone fixtures replace them for a known key.
 export const keySource = { bytes: () => randomBytes(32) };
@@ -47,13 +51,27 @@ export async function apiKey(userId: string): Promise<ApiKey | null> {
 
 // Makes the member's key, or rotates it, which ends the old key at once.
 // It needs a session from a sign-in in the last ten minutes, as account
-// deletion does, and emails the member about the new key. The full key is in
-// this answer alone. The domain lock orders it with suspension and account
+// deletion does, and emails the member about the new key. A member at the
+// daily limit is refused before being asked to sign in again. The full key is
+// in this answer alone. The domain lock orders it with suspension and account
 // deletion, so neither can commit between the session check and the key.
 export async function createApiKey(userId: string, sessionId: string) {
   const key = prefix + keySource.bytes().toString("base64url");
   const start = key.slice(0, startLength);
   return transaction(async (client) => {
+    // A notice stays, sent or not, until it expires a day after it was
+    // queued, so the unexpired ones are the day's new keys.
+    const { made } = (
+      await client.query<{ made: number }>(
+        "SELECT count(*)::int AS made FROM email_job WHERE notice_recipient=$1 AND expires_at>now()",
+        [userId],
+      )
+    ).rows[0];
+    if (made >= dailyKeyLimit)
+      throw new AppError(
+        "You’ve made a lot of API keys today. Please try again tomorrow.",
+        429,
+      );
     const { rows } = await client.query<{ email: string }>(
       `SELECT u.email FROM "user" u JOIN session s ON s."userId"=u.id
       WHERE u.id=$1 AND s.id=$2 AND s."createdAt">now()-make_interval(secs=>$3)`,
