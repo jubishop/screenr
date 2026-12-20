@@ -3,6 +3,7 @@ import {
   mention,
   seedDemo,
   topTenTitles,
+  type Viewer,
   type World,
 } from "./ios-fixture-world";
 import { changed, read, screen, send, type Case } from "./ios-fixture-cases";
@@ -84,6 +85,24 @@ async function longFeed(world: World) {
 
 // A time in a member path, as URLSearchParams writes it, and in the API path
 // that names that member path.
+// Copper Coast is in US theaters now, and TMDB lists no way to watch it at
+// home. Each of `owners` wants to watch it, so At home on Want to watch pages
+// and Watch together leaves it out
+// (docs/want-to-watch.md#movies-only-in-theaters).
+const theatersOnly = (item: Case, owners: Viewer[]) =>
+  changed(item, async (world) => {
+    await db.query("UPDATE title SET release=$1 WHERE id='movie:301'", [
+      { theatrical: ["2026-10-09"], digital: [] },
+    ]);
+    for (const owner of owners)
+      await updateTitleActivity(
+        world.users[owner],
+        "movie:301",
+        "want_to_watch",
+        true,
+      );
+  });
+
 const inPath = (time: string) =>
   new URLSearchParams({ t: time }).toString().slice(2);
 const inApiPath = (time: string) =>
@@ -293,6 +312,14 @@ export const screens: Record<MemberRoute["kind"], Record<string, Case>> = {
       "/watch-together?with=cam&mode=theaters",
       "In theaters with a friend who shares no Want to watch movies.",
     ),
+    "theaters-only": theatersOnly(
+      screen(
+        "alice",
+        "/watch-together?with=hana",
+        "Alice and Hana share only Copper Coast, which is in US theaters now with no way to watch it at home, so At home lists nothing and points to In theaters.",
+      ),
+      ["alice", "hana"],
+    ),
     unmatched: {
       ...changed(
         screen(
@@ -404,6 +431,14 @@ export const screens: Record<MemberRoute["kind"], Record<string, Case>> = {
       "nora",
       "/people/nora/want-to-watch?mode=theaters",
       "In theaters for a member with no Want to watch titles.",
+    ),
+    "theaters-only": theatersOnly(
+      screen(
+        "alice",
+        "/people/hana/want-to-watch",
+        "Hana's Want to watch page as Alice sees it: her only title, Copper Coast, is in US theaters now with no way to watch it at home, so At home lists nothing and points to In theaters.",
+      ),
+      ["hana"],
     ),
   },
   watching: {

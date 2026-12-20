@@ -1,0 +1,44 @@
+{
+  "description": "Alice and Hana share only Copper Coast, which is in US theaters now with no way to watch it at home, so At home lists nothing and points to In theaters.",
+  "viewer": "alice",
+  "request": {
+    "method": "GET",
+    "action": "screen",
+    "path": "/api/screenr/screen?path=%2Fwatch-together%3Fwith%3Dhana",
+    "query": {
+      "path": "/watch-together?with=hana"
+    }
+  },
+  "response": {
+    "status": 200,
+    "etag": "W/\"DqYLjFoXEI-6_0Y6fnHicccIxTVuAUOXUeaiVnk_1iY\"",
+    "body": {
+      "kind": "watch-together",
+      "participants": [
+        {
+          "photo": "486e0212c15728ee",
+          "user_id": "user-alice",
+          "username": "alice",
+          "display_name": "Alice Park"
+        },
+        {
+          "photo": null,
+          "user_id": "user-hana",
+          "username": "hana",
+          "display_name": "Hana Ito"
+        }
+      ],
+      "viewerHasServices": true,
+      "hasSharedTitles": true,
+      "countFreeServices": true,
+      "titles": [],
+      "unreadNotifications": 9,
+      "user": {
+        "user_id": "user-alice",
+        "username": "alice",
+        "display_name": "Alice Park",
+        "photo": "486e0212c15728ee"
+      }
+    }
+  }
+}

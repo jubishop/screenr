@@ -89,6 +89,32 @@ final class WatchTogetherTests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Friends"].waitForExistence(timeout: 10))
   }
 
+  // When every shared title is a movie only in theaters, At home says so,
+  // and See In theaters takes the page's place with In theaters.
+  @MainActor
+  func testPointsToInTheatersWhenEverySharedTitleIsOnlyInTheaters() throws {
+    let log = RequestLog.temporary()
+    let app = XCUIApplication()
+    app.launch(
+      with: FixtureLaunch(link: "screenr-dev://watch-together?with=hana", requestLog: log.file)
+    )
+    XCTAssertTrue(app.staticTexts["Only in theaters right now."].waitForExistence(timeout: 10))
+    XCTAssertTrue(
+      app.staticTexts[
+        "The movies you both want to watch are in US theaters now, with no way to watch them at "
+          + "home yet."
+      ]
+      .exists
+    )
+    XCTAssertTrue(app.staticTexts["0 shared titles"].exists)
+    XCTAssertTrue(app.buttons["At home"].isSelected)
+    XCTAssertFalse(app.collectionViews.buttons["Find a title"].exists)
+    try app.performShellAudit()
+
+    app.collectionViews.buttons["See In theaters"].tap()
+    wait(for: [log.read("/watch-together?with=hana&mode=theaters")], timeout: 10)
+  }
+
   // At the largest accessibility text size, nothing clips or loses contrast.
   // The audit scrolls the list to reach each title.
   @MainActor
@@ -133,7 +159,7 @@ final class WatchTogetherTests: XCTestCase {
       names,
       [
         "default", "missing-friend", "nothing-shared", "theaters", "theaters-nothing-shared",
-        "unmatched", "without-free",
+        "theaters-only", "unmatched", "without-free",
       ]
     )
     let expected = [
@@ -142,6 +168,7 @@ final class WatchTogetherTests: XCTestCase {
       "nothing-shared": "No shared titles yet.",
       "theaters": "1 shared movie in theaters",
       "theaters-nothing-shared": "No shared movies in theaters.",
+      "theaters-only": "Only in theaters right now.",
       "unmatched": "Not on your services",
       "without-free":
         "Everything you both want to watch. Your services first, then your other shared picks.",

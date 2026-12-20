@@ -144,6 +144,31 @@ export async function withViewingOptions<T extends Title>(
   titles: T[],
   refreshDeadline = Infinity,
 ): Promise<ViewingTitle<T>[]> {
+  return (await viewingOptions(titles, refreshDeadline)).map(
+    ({ title }) => title,
+  );
+}
+
+// At home on Want to watch pages and Watch together
+// (docs/want-to-watch.md#movies-only-in-theaters): `titles` with their viewing
+// options, in their order, leaving out each movie only in theaters. Such a
+// movie's release status says In theaters, and its US viewing options loaded
+// and list no offer of any kind, rentals and purchases included. A movie
+// whose options or release data could not be loaded stays.
+export async function atHome<T extends Title>(
+  titles: T[],
+): Promise<ViewingTitle<T>[]> {
+  return (await viewingOptions(titles)).flatMap(({ title, theatersOnly }) =>
+    theatersOnly ? [] : [title],
+  );
+}
+
+// Each title as withViewingOptions sends it, and whether it is only in
+// theaters, as atHome reads it.
+async function viewingOptions<T extends Title>(
+  titles: T[],
+  refreshDeadline = Infinity,
+): Promise<{ title: ViewingTitle<T>; theatersOnly: boolean }[]> {
   // Read each cache for the whole list in one query. Stop starting provider
   // requests after three seconds. Existing cache entries remain readable;
   // unconfirmed titles remain visible as unknown. Each in-flight provider
@@ -156,15 +181,18 @@ export async function withViewingOptions<T extends Title>(
     getTitleReleases(ids, deadline),
   ]);
   return titles.map((title, index) => {
-    const { status, checked_at, sections } = availability[index];
+    const { status, checked_at, sections, offered } = availability[index];
     const { release, tmdb_score, comingNetwork } = statuses[index];
     const viewing = { status, checked_at, sections };
     return {
-      ...title,
-      viewing,
-      release,
-      tmdb_score,
-      comingServices: comingServices(viewing, comingNetwork),
+      title: {
+        ...title,
+        viewing,
+        release,
+        tmdb_score,
+        comingServices: comingServices(viewing, comingNetwork),
+      },
+      theatersOnly: release.in_theaters && status !== "unavailable" && !offered,
     };
   });
 }

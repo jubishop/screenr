@@ -17,9 +17,9 @@ type Page = Extract<ScreenData, { kind: "watch-together" }>;
 type AtHomePage = Exclude<Page, { mode: "theaters" }>;
 
 // Watch together (docs/watch-together.md). At home lists every title both
-// people want to watch, their services first, with free options too unless
-// the viewer's setting leaves them out. In theaters lists the shared movies
-// in US theaters now.
+// people want to watch but the movies only in theaters, their services
+// first, with free options too unless the viewer's setting leaves them out.
+// In theaters lists the shared movies in US theaters now.
 export function WatchTogether({
   data,
   route,
@@ -75,22 +75,52 @@ export function WatchTogether({
           from="watch_together"
         />
       ) : (
-        <AtHome data={data} filter={filter} setFilter={setFilter} />
+        <AtHome
+          data={data}
+          route={route}
+          filter={filter}
+          setFilter={setFilter}
+        />
       )}
     </>
   );
 }
 
 function AtHome({
-  data: { titles, viewerHasServices, countFreeServices },
+  data: { titles, viewerHasServices, hasSharedTitles, countFreeServices },
+  route,
   filter,
   setFilter,
 }: {
   data: AtHomePage;
+  route: ListRoute;
   filter: TitleKindFilter;
   setFilter: (filter: TitleKindFilter) => void;
 }) {
   const visible = titles.filter(ofKind(filter));
+  // Why no title shows: none of the selected type, every shared title a
+  // movie only in theaters, or nothing shared.
+  const empty = titles.length
+    ? {
+        heading: `No shared ${filter === "movie" ? "movies" : "TV shows"} yet.`,
+        message: "Try All to see your other shared choices.",
+      }
+    : hasSharedTitles
+      ? {
+          heading: "Only in theaters right now.",
+          message:
+            "The movies you both want to watch are in US theaters now, with no way to watch them at home yet.",
+          link: {
+            href: memberPath({ ...route, mode: "theaters" }),
+            label: "See In theaters",
+          },
+        }
+      : {
+          heading: "No shared titles yet.",
+          message:
+            "When you both add a title to Want to watch, it will appear here.",
+          link: { href: "/search", label: "Find a title" },
+        };
   return (
     <>
       <TitleKindButtons value={filter} onChange={setFilter} />
@@ -150,19 +180,11 @@ function AtHome({
       {visible.length > 0 && <ViewingAttribution />}
       {visible.length === 0 && (
         <div className="empty-card">
-          <h2>
-            {titles.length === 0
-              ? "No shared titles yet."
-              : `No shared ${filter === "movie" ? "movies" : "TV shows"} yet.`}
-          </h2>
-          <p>
-            {titles.length === 0
-              ? "When you both add a title to Want to watch, it will appear here."
-              : "Try All to see your other shared choices."}
-          </p>
-          {titles.length === 0 && (
-            <Link href="/search" prefetch={false}>
-              Find a title
+          <h2>{empty.heading}</h2>
+          <p>{empty.message}</p>
+          {empty.link && (
+            <Link href={empty.link.href} prefetch={false}>
+              {empty.link.label}
             </Link>
           )}
         </div>
