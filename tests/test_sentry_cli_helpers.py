@@ -27,22 +27,42 @@ with open(os.environ["FAKE_CALL_LOG"], "a") as stream:
 if args[:2] == ["auth", "status"]:
     raise SystemExit(int(os.environ.get("FAKE_SENTRY_AUTH_EXIT", "0")))
 
-# FAKE_SENTRY_STATUS_FILE holds the issue's status and any substatus, which resolve and archive set unless
-# FAKE_SENTRY_CLOSE_LOST is 1.
+# FAKE_SENTRY_STATUS_FILE holds the issue's status, then its substatus, the commit and the release it is resolved
+# in, and the commit its newest status change resolved it in, each "-" or left off for none. Resolve, unresolve,
+# and archive set it unless FAKE_SENTRY_CLOSE_LOST is 1, and FAKE_SENTRY_CLOSE_EXIT fails them instead. A commit
+# resolution names FAKE_SENTRY_COMMIT_RELEASE, the release that lists the commit, in place of the commit.
 status_file = os.environ.get("FAKE_SENTRY_STATUS_FILE")
+state = ["unresolved", "ongoing", "-", "-", "-"]
+if status_file:
+    with open(status_file) as stream:
+        state = (stream.read().split() + ["-"] * 4)[:5]
 
-if args[:2] in (["issue", "resolve"], ["issue", "archive"]):
+if args[:2] in (["issue", "resolve"], ["issue", "unresolve"], ["issue", "archive"]):
+    if os.environ.get("FAKE_SENTRY_CLOSE_EXIT", "0") != "0":
+        print("synthetic closure failure", file=sys.stderr)
+        raise SystemExit(int(os.environ["FAKE_SENTRY_CLOSE_EXIT"]))
     if status_file and os.environ.get("FAKE_SENTRY_CLOSE_LOST") != "1":
+        spec = args[args.index("--in") + 1] if "--in" in args else ""
+        if args[1] == "unresolve":
+            state = "unresolved"
+        elif args[1] == "archive":
+            state = "ignored archived_until_escalating"
+        elif spec.startswith("@commit:jubishop/screenr@"):
+            commit = spec.rpartition("@")[2]
+            release = os.environ.get("FAKE_SENTRY_COMMIT_RELEASE")
+            state = f"resolved - - {release} {commit}" if release else f"resolved - {commit} - {commit}"
+        else:
+            state = "resolved"
         with open(status_file, "w") as stream:
-            stream.write("resolved" if args[1] == "resolve" else "ignored archived_until_escalating")
+            stream.write(state)
     raise SystemExit(0)
 
 if args[:2] == ["issue", "view"]:
     project = os.environ.get("FAKE_SENTRY_PROJECT", "screenr-ios")
-    status, substatus = "unresolved", "ongoing"
-    if status_file:
-        with open(status_file) as stream:
-            status, _, substatus = stream.read().partition(" ")
+    status, substatus, commit, release, _ = [None if field == "-" else field for field in state]
+    details = {"inCommit": {"id": commit, "repository": {"name": "jubishop/screenr"}}} if commit else {}
+    if release:
+        details["inRelease"] = release
     # FAKE_SENTRY_ISSUE_MESSAGE sets the feedback message that Sentry keeps in the issue's metadata.
     metadata = {"message": os.environ["FAKE_SENTRY_ISSUE_MESSAGE"]} if "FAKE_SENTRY_ISSUE_MESSAGE" in os.environ else {}
     print(json.dumps({
@@ -51,8 +71,8 @@ if args[:2] == ["issue", "view"]:
         "title": "Example failure",
         "metadata": metadata,
         "status": status,
-        "substatus": substatus or None,
-        "statusDetails": {},
+        "substatus": substatus,
+        "statusDetails": details,
         "level": "error",
         "count": "3",
         "userCount": 2,
@@ -119,6 +139,10 @@ if args and args[0] == "api":
                  "contexts": {"feedback": {"message": "Example feedback"}}}]
     elif endpoint.endswith("/activities/"):
         body = {"activity": [{"id": "activity-1", "type": "set_unresolved"}]}
+        if state[4] != "-":
+            body["activity"][:0] = [{"id": "activity-3", "type": "note"},
+                                    {"id": "activity-2", "type": "set_resolved_in_commit",
+                                     "data": {"commit": {"id": state[4]}}}]
     elif endpoint.endswith("/notes/"):
         body = [{"id": "note-1", "text": "Example note"}]
     else:
@@ -219,6 +243,10 @@ OWNER = {"__typename": "User", "login": "jubishop"}
 STRANGER = {"__typename": "User", "login": "stranger"}
 FINDINGS = ("<!-- analyze-sentry-issue-findings:start -->\n## Findings\n"
             "<!-- analyze-sentry-issue-findings:end -->\n")
+# A fixing commit's full SHA, the closeout's request to resolve an issue in it, and a release that lists it.
+FIX = "0123456789abcdef0123456789abcdef01234567"
+RESOLVE_IN_FIX = ["issue", "resolve", "artisanal-software/123", "--in", f"@commit:jubishop/screenr@{FIX}"]
+RELEASE = "com.artisanalsoftware.Screenr@1.0.1+11"
 # The web's namespace keeps more days than the main journal, where the worker logs.
 JOURNAL = (
     "--- screenr-web ---\n"
@@ -1609,7 +1637,8 @@ class CloseoutTests(SentryHelperTests):
                                extra_environment={"FAKE_SENTRY_STATUS_FILE": str(self.status_file), **environment})
 
     def writes(self) -> list[list[str]]:
-        return [call for call in self.calls("sentry") if call[:2] in (["issue", "resolve"], ["issue", "archive"])]
+        return [call for call in self.calls("sentry")
+                if call[:2] in (["issue", "resolve"], ["issue", "unresolve"], ["issue", "archive"])]
 
     def test_resolves_plainly_and_reads_the_resolution_back(self) -> None:
         result = self.close("123")
@@ -1618,8 +1647,73 @@ class CloseoutTests(SentryHelperTests):
         self.assertEqual(self.writes(), [["issue", "resolve", "artisanal-software/123"]])
         self.assertEqual(self.calls("sentry")[-1],
                          ["issue", "view", "artisanal-software/123", "--fresh", "--json",
-                          "--fields", "id,status,substatus,project.slug"])
+                          "--fields", "id,status,substatus,project.slug,statusDetails"])
+        self.assertEqual(self.calls("gh"), [])
         self.assertEqual(result.stdout, "Sentry issue 123 is resolved.\n")
+
+    def test_resolves_an_app_fix_in_its_commit_on_main(self) -> None:
+        for comparison in ("behind", "identical"):
+            with self.subTest(comparison=comparison):
+                self.call_log.unlink(missing_ok=True)
+                result = self.close("123", "--commit", FIX, FAKE_GH_OUTPUT=comparison)
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.calls("gh"),
+                                 [["api", f"repos/jubishop/screenr/compare/main...{FIX}", "--jq", ".status"]])
+                self.assertEqual(self.writes(), [RESOLVE_IN_FIX])
+                self.assertEqual(self.status_file.read_text(), f"resolved - {FIX} - {FIX}")
+                self.assertEqual(result.stdout, "Sentry issue 123 is resolved in commit 0123456789ab.\n")
+
+    def test_a_commit_that_a_release_lists_resolves_the_issue_in_that_release(self) -> None:
+        result = self.close("123", "--commit", FIX, FAKE_GH_OUTPUT="behind", FAKE_SENTRY_COMMIT_RELEASE=RELEASE)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.writes(), [RESOLVE_IN_FIX])
+        self.assertIn(["api", "organizations/artisanal-software/issues/123/activities/", "--json"], self.calls("sentry"))
+        self.assertEqual(result.stdout,
+                         f"Sentry issue 123 is resolved in release {RELEASE}, which lists commit 0123456789ab.\n")
+
+    def test_a_resolved_issue_is_reopened_first_since_sentry_skips_it(self) -> None:
+        other = "f" * 40
+        for status in ("resolved", f"resolved - {other} - {other}", f"resolved - - {RELEASE} {other}",
+                       f"resolved - - {RELEASE} -"):
+            with self.subTest(status=status):
+                self.call_log.unlink(missing_ok=True)
+                result = self.close("123", "--commit", FIX, status=status, FAKE_GH_OUTPUT="behind")
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.writes(), [["issue", "unresolve", "artisanal-software/123"], RESOLVE_IN_FIX])
+                self.assertEqual(result.stdout, "Sentry issue 123 is resolved in commit 0123456789ab.\n")
+
+    def test_a_commit_off_main_leaves_the_issue_open(self) -> None:
+        for comparison in ("ahead", "diverged"):
+            with self.subTest(comparison=comparison):
+                result = self.close("123", "--commit", FIX, FAKE_GH_OUTPUT=comparison)
+
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"commit {FIX} is not on main", result.stderr)
+                self.assertEqual(self.writes(), [])
+
+        result = self.close("123", "--commit", FIX, FAKE_GH_EXIT="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"GitHub could not compare commit {FIX} with main", result.stderr)
+        self.assertEqual(self.writes(), [])
+
+    def test_a_server_issue_is_never_resolved_in_a_commit(self) -> None:
+        result = self.close("123", "--commit", FIX, FAKE_SENTRY_PROJECT="screenr-server", FAKE_GH_OUTPUT="behind")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("screenr-server's releases name no commits", result.stderr)
+        self.assertEqual(self.writes(), [])
+        self.assertEqual(self.calls("gh"), [])
+
+    def test_a_commit_that_sentry_rejects_fails_with_how_sentry_learns_it(self) -> None:
+        result = self.close("123", "--commit", FIX, FAKE_GH_OUTPUT="behind", FAKE_SENTRY_CLOSE_EXIT="1")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("synthetic closure failure", result.stderr)
+        self.assertIn(f"Sentry did not resolve issue 123 in commit {FIX}", result.stderr)
+        self.assertEqual(result.stdout, "")
 
     def test_archive_lasts_until_the_issue_escalates(self) -> None:
         result = self.close("123", "--archive", FAKE_SENTRY_PROJECT="screenr-server")
@@ -1642,23 +1736,33 @@ class CloseoutTests(SentryHelperTests):
     def test_an_issue_already_closed_gets_only_the_readback(self) -> None:
         for arguments, status, message in ((("123",), "resolved", "resolved"),
                                            (("123", "--archive"), "ignored archived_until_escalating",
-                                            "archived until it escalates")):
+                                            "archived until it escalates"),
+                                           (("123", "--commit", FIX), f"resolved - {FIX} - {FIX}",
+                                            "resolved in commit 0123456789ab"),
+                                           (("123", "--commit", FIX), f"resolved - - {RELEASE} {FIX}",
+                                            f"resolved in release {RELEASE}, which lists commit 0123456789ab")):
             with self.subTest(status=status):
                 self.call_log.unlink(missing_ok=True)
                 result = self.close(*arguments, status=status)
 
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(self.writes(), [])
+                self.assertEqual(self.calls("gh"), [])
                 self.assertEqual(result.stdout, f"Sentry issue 123 was already {message}.\n")
 
     def test_a_closure_that_sentry_did_not_record_fails(self) -> None:
-        for arguments in (("123",), ("123", "--archive")):
-            with self.subTest(arguments=arguments):
-                result = self.close(*arguments, FAKE_SENTRY_CLOSE_LOST="1")
+        other = "f" * 40
+        for arguments, status, state in (
+                (("123",), "unresolved ongoing", "unresolved (ongoing)"),
+                (("123", "--archive"), "unresolved ongoing", "unresolved (ongoing)"),
+                (("123", "--commit", FIX), "unresolved ongoing", "unresolved (ongoing), commit none, release none"),
+                (("123", "--commit", FIX), f"resolved - - {RELEASE} {other}",
+                 f"resolved (-), commit none, release {RELEASE}")):
+            with self.subTest(arguments=arguments, status=status):
+                result = self.close(*arguments, status=status, FAKE_SENTRY_CLOSE_LOST="1", FAKE_GH_OUTPUT="behind")
 
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("Sentry did not record the closure: issue 123 reads status unresolved (ongoing).",
-                              result.stderr)
+                self.assertIn(f"Sentry did not record the closure: issue 123 reads status {state}.", result.stderr)
                 self.assertEqual(result.stdout, "")
 
     def test_an_issue_outside_screenr_stays_open(self) -> None:
@@ -1669,7 +1773,9 @@ class CloseoutTests(SentryHelperTests):
         self.assertEqual(self.writes(), [])
 
     def test_bad_arguments_stop_before_any_request(self) -> None:
-        for arguments in ((), ("SCREENR-IOS-2",), ("123", "456"), ("123", "--next")):
+        for arguments in ((), ("SCREENR-IOS-2",), ("123", "456"), ("123", "--next"), ("123", "--commit"),
+                          ("123", "--commit", FIX[:12]), ("123", "--commit", FIX.upper()),
+                          ("123", "--commit", FIX, "--commit", FIX), ("123", "--archive", "--commit", FIX)):
             with self.subTest(arguments=arguments):
                 result = self.close(*arguments)
 
@@ -1682,13 +1788,14 @@ class CloseoutTests(SentryHelperTests):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("--archive", result.stdout)
+        self.assertIn("--commit SHA", result.stdout)
         self.assertEqual(self.calls(), [])
 
 
 class ShellHelpTests(SentryHelperTests):
     # Each Bash helper's header comment, after its shebang, ends at this line.
     HEADER_LAST_LINES = {
-        "close_sentry_issue.sh": "# --archive already archived until it escalates, gets only the readback.",
+        "close_sentry_issue.sh": "# until it escalates, gets only the readback.",
         "download_event_attachments.sh": "#   Downloads require a fresh DIR; failed attempts retain .incomplete.",
         "fetch_feedback_bundle.sh": '#   the member\'s message, or "Message: unavailable", never Sentry\'s paraphrase.',
         "fetch_issue_bundle.sh": '#   fetch_issue_bundle.sh SCREENR-IOS-2 --out "$work/issue" --spans all',

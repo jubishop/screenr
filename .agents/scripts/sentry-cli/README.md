@@ -21,8 +21,9 @@ Each helper's `--help` gives its usage, and each Python helper's gives its
 whole contract.
 
 `close_sentry_issue.sh`, the closeout, is the one helper that changes Sentry:
-it resolves an issue or feedback item, or archives it with `--archive`, then
-reads it back and fails unless Sentry recorded the closure.
+it resolves an issue or feedback item, resolves a `screenr-ios` issue in its
+fixing commit on `main` with `--commit`, or archives it with `--archive`,
+then reads it back and fails unless Sentry recorded the closure.
 
 Each helper that saves evidence writes it to a fresh path that the caller
 names. Keep those paths outside the repository: they hold Sentry data and
