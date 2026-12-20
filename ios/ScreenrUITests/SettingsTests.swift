@@ -215,6 +215,13 @@ final class SettingsTests: XCTestCase {
     app.scrollTo(turnOn)
     turnOn.tap()
     XCTAssertTrue(turnOn.waitForNonExistence(timeout: 10))
+
+    // Activity emails' note names every kind it emails, as the push kinds do.
+    app.scrollTo(
+      app.staticTexts[
+        "Get an email about friend requests, new friendships, comments, replies, mentions, and activity from friends you choose. We wait 10 minutes and group notifications you have not read yet."
+      ]
+    )
   }
 
   // Count free services saves on its own when flipped, naming only itself,

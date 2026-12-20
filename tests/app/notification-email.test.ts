@@ -1,6 +1,8 @@
 import { test, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import {
   useDatabase,
   setup,
@@ -28,6 +30,7 @@ import { saveReview } from "../../src/server/reviews";
 import { saveActivityNotifications } from "../../src/server/friend-activity";
 import { deliverOne, queueCode } from "../../src/server/email";
 import { domainLock } from "../../src/server/db";
+import { ActivityEmailSetting } from "../../src/components/activity-email-setting";
 
 useDatabase();
 process.env.EMAIL_TRANSPORT = "resend";
@@ -161,6 +164,19 @@ test("a mention reaches activity email under the opt-in without the text", async
     ),
   );
   assert.ok(!sent[0].text.includes("secret"));
+});
+
+test("the Activity emails setting names every kind of notification it emails", () => {
+  const text = renderToStaticMarkup(
+    createElement(ActivityEmailSetting, {
+      enabled: true,
+      refresh: async () => {},
+    }),
+  ).replace(/\s+/g, " ");
+  assert.match(
+    text,
+    /Get an email about friend requests, new friendships, comments, replies, mentions, and activity from friends you choose\./,
+  );
 });
 
 test("pending emails recheck removal, blocking, friendship, and read state before retry", async () => {
