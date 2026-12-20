@@ -80,7 +80,7 @@ struct ProfileListsTests {
         == ProfileListEmpty(
           title: "No TV shows on your services.",
           message: "Turn off My services to see all TV shows.",
-          offersFind: false
+          action: nil
         )
     )
     #expect(try self.page("screen/recommends/own").0.countsFreeServices)
@@ -113,7 +113,7 @@ struct ProfileListsTests {
         == ProfileListEmpty(
           title: "No TV shows on this list.",
           message: "Try All to see the other titles.",
-          offersFind: false
+          action: nil
         )
     )
     // The type comes first, so My services has nothing to hide.
@@ -142,7 +142,7 @@ struct ProfileListsTests {
         == ProfileListEmpty(
           title: "No titles on your services or free.",
           message: "Turn off My services to see all titles.",
-          offersFind: false
+          action: nil
         )
     )
     #expect(
@@ -150,8 +150,31 @@ struct ProfileListsTests {
         == ProfileListEmpty(
           title: "No movies on your services or free.",
           message: "Turn off My services to see all movies.",
-          offersFind: false
+          action: nil
         )
+    )
+  }
+
+  // When every Want to watch title is a movie only in theaters, At home
+  // lists none and points to In theaters, whatever the filters.
+  @Test func pointsToInTheatersWhenEveryTitleIsOnlyInTheaters() throws {
+    let (page, viewer) = try page("screen/want-to-watch/theaters-only")
+
+    #expect(page.hasTitles)
+    #expect(page.titles(ProfileListFilters()).isEmpty)
+    #expect(page.count(ProfileListFilters()) == "0 titles")
+    let empty = ProfileListEmpty(
+      title: "Only in theaters right now.",
+      message:
+        "Hana Ito’s Want to watch movies are in US theaters now, with no way to watch them at home "
+        + "yet.",
+      action: .inTheaters
+    )
+    #expect(page.empty(ProfileListFilters(), viewer: viewer) == empty)
+    #expect(page.empty(Self.filters(.tv, .myServices), viewer: viewer) == empty)
+    #expect(
+      page.empty(ProfileListFilters(), viewer: "user-hana")?.message
+        == "Your Want to watch movies are in US theaters now, with no way to watch them at home yet."
     )
   }
 
@@ -166,7 +189,7 @@ struct ProfileListsTests {
         == ProfileListEmpty(
           title: "No Want to watch titles yet.",
           message: "When you add titles to Want to watch, they appear here.",
-          offersFind: true
+          action: .findTitle
         )
     )
     // Another member's empty page names them and offers no search, whatever
@@ -176,7 +199,7 @@ struct ProfileListsTests {
         == ProfileListEmpty(
           title: "No Want to watch titles yet.",
           message: "When Nora Quinn adds titles to Want to watch, they appear here.",
-          offersFind: false
+          action: nil
         )
     )
     #expect(
@@ -216,7 +239,7 @@ struct ProfileListsTests {
         == ProfileListEmpty(
           title: "No titles on your services or free.",
           message: "Turn off My services to see all titles.",
-          offersFind: false
+          action: nil
         )
     )
   }
@@ -229,7 +252,7 @@ struct ProfileListsTests {
         == ProfileListEmpty(
           title: "No Watching titles yet.",
           message: "When you mark a title Watching or Caught up, it appears here.",
-          offersFind: true
+          action: .findTitle
         )
     )
     #expect(
@@ -266,7 +289,7 @@ struct ProfileListsTests {
         == ProfileListEmpty(
           title: "No recommended titles yet.",
           message: "When you recommend a title, it appears here.",
-          offersFind: true
+          action: .findTitle
         )
     )
     #expect(

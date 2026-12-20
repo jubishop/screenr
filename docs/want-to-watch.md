@@ -23,6 +23,8 @@ the iPhone app, [issue #312](https://github.com/jubishop/screenr/issues/312)
 added the switch there, and
 [issue #743](https://github.com/jubishop/screenr/issues/743) added the
 Watching and Recommends pages and the My services filter there.
+[Issue #907](https://github.com/jubishop/screenr/issues/907) had At home
+leave out [movies only in theaters](#movies-only-in-theaters) on both.
 
 ## Implementation
 
@@ -60,10 +62,11 @@ services, or, unless the viewer turned off
 [Count free services](title-availability.md#viewing-access), any free or
 ad-supported option, makes it `available`; a failed lookup makes
 it `unknown`; anything else, such as only rental and purchase offers, makes
-it `unmatched`. The server sends every title, `unmatched` ones too, so the
-page can list them all and filter in the browser. The owner's saved services
-are never read: on a friend's page, the viewer's services decide, and the
-response is the same whatever the owner saves.
+it `unmatched`. The server sends every title, `unmatched` ones too, but
+[movies only in theaters](#movies-only-in-theaters), so the page can list
+them all and filter in the browser. The owner's saved services are never
+read: on a friend's page, the viewer's services decide, and the response is
+the same whatever the owner saves.
 
 The screen payload, which the iPhone app also reads through
 `/api/screenr/screen?path=/people/<username>/want-to-watch`, is:
@@ -74,9 +77,11 @@ owner              the profile owner: user_id, username, display_name, photo
 viewerHasServices  whether the viewer has saved any streaming services
 countFreeServices  whether the viewer's Count free services setting is on,
                    which the page's wording follows
-hasWantToWatch     whether the owner has any current Want to watch titles
-titles             every one, newest first; each title's fields, viewing,
-                   access ("available", "unmatched", or "unknown"),
+hasWantToWatch     whether the owner has any current Want to watch titles,
+                   including movies only in theaters
+titles             every one but the movies only in theaters, newest
+                   first; each title's fields, viewing, access
+                   ("available", "unmatched", or "unknown"),
                    matchingServiceIds, the viewer's saved services that
                    carry it, and comingServices, as viewing access says
 ```
@@ -117,15 +122,37 @@ read that hides the list, and reset on reload. On the Want to watch page, the
 and the filters.
 
 Empty states distinguish an owner with no titles in the list ("No Want to
-watch titles yet.", with Find a title on the viewer's own page), none of the
-selected title type ("No TV shows on this list."), and none that My services
-leaves ("No TV shows on your services or free.", which says to turn off My
-services). A viewer without saved services sees Watch together's "Save your
-streaming services to see what you can watch right now." note, linked to
-`/account#streaming-services`. The pages refresh like other member screens.
+watch titles yet.", with Find a title on the viewer's own page), a Want to
+watch page whose titles are all movies only in theaters ("Only in theaters
+right now.", whatever the filters, with a See In theaters link to the page's
+In theaters mode), none of the selected title type ("No TV shows on this
+list."), and none that My services leaves ("No TV shows on your services or
+free.", which says to turn off My services). A viewer without saved services
+sees Watch together's "Save your streaming services to see what you can watch
+right now." note, linked to `/account#streaming-services`. The pages refresh
+like other member screens.
 
 Saves started from these pages' title links count under the `title` surface
 in [usage telemetry](usage-telemetry.md#save-attribution).
+
+## Movies only in theaters
+
+At home, here and on [Watch together](watch-together.md#implementation),
+leaves out a movie only in theaters, following the
+[At home decision](product-brief.md#in-theaters-on-want-to-watch-pages--2026-10-16):
+one whose [release status](title-availability.md#release-status-implementation)
+has `in_theaters` set, and whose US viewing options loaded, `ok` or `stale`,
+and list no subscription, free, ad-supported, rental, or purchase offer.
+`atHome` in `src/server/title-viewing.ts` decides it from the reads
+`withViewingOptions` makes, where the availability cache's `offered` says
+whether TMDB listed any US offer, including the rentals and purchases that
+the sections clients get leave out. A movie in theaters with any offer stays,
+and In theaters lists it too. A movie whose viewing options or release data
+could not be loaded stays, as do unreleased movies, shows, and movies out of
+theaters. Each read decides again, so the movie returns once an offer
+appears or its theatrical window ends. The My services filter, its count,
+and its unknown-options note work on what At home lists. Watching and
+Recommends leave nothing out.
 
 ## Watching and Recommends
 
@@ -249,7 +276,11 @@ when the profile's `canRead` is true. `WantToWatchView`, for At home, and
 `ios/ScreenrKit/Sources/ScreenrKit/People/ProfileLists.swift`, reads
 `WantToWatchScreen`, `WatchingScreen`, or `RecommendsScreen` and holds the
 introduction, the filters, the count, the unknown-options note, and the
-empty states in the web's words.
+empty states in the web's words. Each empty state's `EmptyListAction` offers
+Find a title or See In theaters, which `EmptyListSection` shows; See In
+theaters replaces the screen as the mode switch does. Builds from before
+[issue #907](https://github.com/jubishop/screenr/issues/907) say "No titles
+on this list." when every title is a movie only in theaters.
 
 The page lists every title in one list, in the server's order. Each title's
 row shows its release status and TMDB user score, as other iPhone title lists
@@ -301,6 +332,10 @@ friend's page, unknown and older availability, ordering, titles moved off
 Want to watch, Watching and Caught up statuses and the statuses left out,
 Recommends with a top 10 entry, ties by name, one cache read for each list,
 and the friendship and blocking rules on all three pages.
+`tests/app/in-theaters.test.ts` covers At home on both pages leaving out
+movies only in theaters, and keeping one with only a rental offer, one with
+unknown viewing options, one with unknown release data, and movies out of
+theaters, unreleased movies, and shows.
 `tests/app/member-routes.test.ts` covers the routes, the Want to watch
 page's mode, and their document titles. `tests/app/in-theaters.test.ts` uses a fake TMDB service and
 the real database to cover In theaters on a friend's page and the viewer's
@@ -322,7 +357,9 @@ and My services filter, and the viewer's own empty pages.
 release data through fixtures. It switches both pages to In theaters and
 back, including from the keyboard, reloads in In theaters, checks 1440,
 390, and 320px widths without horizontal overflow, opens a movie, and
-follows a refresh to Watch together's empty state.
+follows a refresh to Watch together's empty state. It also follows See In
+theaters from both pages' At home when every title is a movie only in
+theaters.
 
 In the iPhone app, ScreenrKit's `ProfileListsTests`, `InTheatersTests`,
 `DestinationTests`, `RouterTests`, `ProfileModelTests`, and
@@ -331,9 +368,10 @@ theaters, the routes and the mode, placement and the mode switch, Block, and
 Spotlight. The UI tests' `WantToWatchTests` check the three links' order,
 open the viewer's own page from the You tab, filter it with My services and
 by type, and open a title, open a friend's page and switch it to In theaters
-and back, open a movie from In theaters, check that a non-friend's profile
-has no links, audit both modes at the largest text size, and render every
-`screen/want-to-watch` fixture from its link in its mode, and
+and back, open a movie from In theaters, follow See In theaters from a page
+whose titles are all movies only in theaters, check that a non-friend's
+profile has no links, audit both modes at the largest text size, and render
+every `screen/want-to-watch` fixture from its link in its mode, and
 `WatchTogetherTests` does the same for Watch together.
 `WatchingAndRecommendsTests` open a friend's Watching page from its link,
 with its Caught up show, and the viewer's own Watching and Recommends pages

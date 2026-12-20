@@ -4,6 +4,7 @@ import Foundation
 // Recommends. Each lists every one of the owner's titles in its status, in
 // the server's newest-first order, marking the viewer's matching services,
 // with the All, Movies, and TV and My services filters, in the web's words.
+// At home leaves out the movies only in theaters.
 public enum ProfileList: Hashable, Sendable {
   case wantToWatch
   case watching
@@ -18,11 +19,17 @@ public struct ProfileListFilters: Hashable, Sendable {
   public init() {}
 }
 
-// Why a list shows no titles, with whether to offer Find a title.
+// What an empty list offers: Find a title, or the list's In theaters mode.
+public enum EmptyListAction: Hashable, Sendable {
+  case findTitle
+  case inTheaters
+}
+
+// Why a list shows no titles, with what it offers, if anything.
 public struct ProfileListEmpty: Hashable, Sendable {
   public let title: String
   public let message: String
-  public let offersFind: Bool
+  public let action: EmptyListAction?
 }
 
 // One of the lists, from its screen. `viewer` is the signed-in member's user
@@ -126,7 +133,17 @@ public struct ProfileListPage: Hashable, Sendable {
 
   // Nil while the filters show a title.
   public func empty(_ filters: ProfileListFilters, viewer: String) -> ProfileListEmpty? {
-    guard hasTitles else { return none(own: owner.userId == viewer) }
+    let own = owner.userId == viewer
+    guard hasTitles else { return none(own: own) }
+    // Only At home leaves titles out, the movies only in theaters.
+    if titles.isEmpty {
+      return ProfileListEmpty(
+        title: "Only in theaters right now.",
+        message: "\(own ? "Your" : "\(owner.displayName)’s") Want to watch movies are in US "
+          + "theaters now, with no way to watch them at home yet.",
+        action: .inTheaters
+      )
+    }
     let noun =
       switch filters.kind {
       case .all: "titles"
@@ -137,14 +154,14 @@ public struct ProfileListPage: Hashable, Sendable {
       return ProfileListEmpty(
         title: "No \(noun) on this list.",
         message: "Try All to see the other titles.",
-        offersFind: false
+        action: nil
       )
     }
     guard titles(filters).isEmpty else { return nil }
     return ProfileListEmpty(
       title: "No \(noun)\(place(filters)).",
       message: "Turn off My services to see all \(noun).",
-      offersFind: false
+      action: nil
     )
   }
 
@@ -189,6 +206,6 @@ public struct ProfileListPage: Hashable, Sendable {
             : "When \(name) recommends a title, it appears here."
         )
       }
-    return ProfileListEmpty(title: title, message: message, offersFind: own)
+    return ProfileListEmpty(title: title, message: message, action: own ? .findTitle : nil)
   }
 }

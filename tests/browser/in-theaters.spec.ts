@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./monitored-test";
+import { db } from "./database-fixture";
 import { friend, person } from "./member-fixture";
 import { fromToday } from "./release-titles";
 import { storeTitle } from "./stored-titles";
@@ -206,4 +207,67 @@ test("In theaters switches Want to watch pages and Watch together to movies in t
     path: ".cache/in-theaters-watch-together-empty-390.png",
     fullPage: true,
   });
+});
+
+test("At home points to In theaters when every title is a movie only in theaters", async ({
+  page,
+  signIn,
+}) => {
+  const viewer = await signIn(page, "homeviewer", {
+    displayName: "Hal Viewer",
+  });
+  const other = await person("homefriend", "Holly Friend");
+  await friend(viewer, other);
+  await storeTitle("movie:996606", "Opening Night", {
+    theatrical: [fromToday(-2)],
+    digital: [],
+  });
+  // TMDB lists no US offer for it, so At home leaves it out.
+  await db.query(
+    `INSERT INTO title_availability(title_id,country,availability,fetched_at,refresh_after)
+    VALUES($1,'US',$2,now(),now()+interval '1 day')
+    ON CONFLICT(title_id,country) DO UPDATE SET availability=excluded.availability,
+      fetched_at=excluded.fetched_at,refresh_after=excluded.refresh_after`,
+    ["movie:996606", { link: null, providers: {} }],
+  );
+  for (const member of [viewer, other])
+    await updateTitleActivity(member, "movie:996606", "want_to_watch", true);
+
+  for (const [path, message, theaters] of [
+    [
+      "/people/homefriend/want-to-watch",
+      "Holly Friend’s Want to watch movies are in US theaters now, with no way to watch them at home yet.",
+      "/people/homefriend/want-to-watch?mode=theaters",
+    ],
+    [
+      "/watch-together?with=homefriend",
+      "The movies you both want to watch are in US theaters now, with no way to watch them at home yet.",
+      "/watch-together?with=homefriend&mode=theaters",
+    ],
+  ]) {
+    await page.goto(path);
+    await expect(
+      page.getByRole("heading", { name: "Only in theaters right now." }),
+    ).toBeVisible();
+    await expect(page.getByText(message)).toBeVisible();
+    await expect(page.getByText("Opening Night")).toHaveCount(0);
+    await expect(
+      page.getByRole("main").getByRole("link", { name: "Find a title" }),
+    ).toHaveCount(0);
+    await page.setViewportSize({ width: 320, height: 900 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(320);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page
+      .getByRole("main")
+      .getByRole("link", { name: "See In theaters", exact: true })
+      .click();
+    await expect(page).toHaveURL(theaters);
+    await expect(mode(page, "In theaters")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(listed(page, "In theaters now")).toHaveText(["Opening Night"]);
+  }
 });

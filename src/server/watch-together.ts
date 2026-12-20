@@ -3,13 +3,13 @@ import { titleColumns } from "./catalog";
 import { personColumns } from "./profiles";
 import type { Person, Title } from "../shared";
 import type { ListMode } from "../member-routes";
-import { inTheaters, withAccess, withViewingOptions } from "./title-viewing";
+import { atHome, inTheaters, withAccess } from "./title-viewing";
 
 // Watch together (docs/watch-together.md): every title all participants
-// currently want to watch, newest shared first. At home sorts them by the
-// participants' streaming services and the viewer's own free services
-// setting; In theaters keeps the shared movies in US theaters now and reads
-// no services.
+// currently want to watch, newest shared first. At home leaves out the
+// movies only in theaters and sorts the rest by the participants' streaming
+// services and the viewer's own free services setting; In theaters keeps the
+// shared movies in US theaters now and reads no services.
 export async function watchTogether(
   viewer: string,
   usernames: string[],
@@ -78,11 +78,15 @@ export async function watchTogether(
     participants,
     // Prompts the viewer to save services; reveals nothing about the friend's.
     viewerHasServices,
+    // Whether the participants share any title, including movies only in
+    // theaters, which At home leaves out, so an empty page can say which is
+    // the case.
+    hasSharedTitles: titles.length > 0,
     // The viewer's own setting, which the page's wording follows.
     countFreeServices,
     // Each title names only the participants' services that offer it, not a
     // friend's full list.
-    titles: withAccess(await withViewingOptions(titles), {
+    titles: withAccess(await atHome(titles), {
       serviceIds,
       countFreeServices,
     }),

@@ -168,6 +168,10 @@ This issue tracks [Sentry issue `<shortId>`](<permalink>) (numeric issue ID `<nu
   `bash .agents/scripts/sentry-cli/close_sentry_issue.sh <numeric-id>`, which
   resolves it and reads it back, adding `--archive` when the error is
   accepted as expected behavior.
+- <for a `screenr-ios` issue> When the fix ships in the iPhone app, add
+  `--commit` with the full SHA of the commit that lands it on `main`, such as
+  its pull request's merge commit, so builds without the fix stop reopening
+  the issue.
 <the shared closeout handoff>
 <!-- analyze-sentry-issue-findings:end -->
 ```

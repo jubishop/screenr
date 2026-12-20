@@ -1928,19 +1928,62 @@ in a commit or the next release as PodHaven does. Settled by the agent that
 implemented [#566](https://github.com/jubishop/screenr/issues/566) as routine;
 the user may override it.
 
-**Why:** Sentry marks a commit-resolved issue as regressed only when an event
-comes from a release newer than one that contains the fixing commit, and
-never for an event with no release
-([Sentry help](https://www.sentry.help/en/articles/13964417-why-isn-t-an-issue-resolved-via-commit-message-marked-as-regressed)).
-Screenr's Sentry releases, the app's and the server's, name no commits;
-Sentry creates the server's from the events that name them
-([#614](https://github.com/jubishop/screenr/issues/614)). So a commit
-resolution would hide every recurrence from the daily intake. A next-release
-resolution depends on Sentry ordering builds such as `1.0+3` and `1.0+4`,
-which share a version.
+**Updated — 2026-12-20:** the closeout resolves a `screenr-ios` issue whose
+fix ships in the iPhone app in the commit that lands the fix on `main`, with
+`close_sentry_issue.sh --commit`, so builds without the fix stop reopening it
+([#908](https://github.com/jubishop/screenr/issues/908)). Server issues, and
+work that no app build ships, such as a server fix or a stale-build
+closeout, stay resolved plainly. Settled by the agent that implemented #908
+from Sentry's source, as that issue directed; the user may override it. It
+replaces the earlier reason that Screenr's app releases name no commits.
 
-**Tradeoff:** an event from an app build that predates the fix reopens the
-issue, and the next analysis closes its recurrence issue as a stale build.
+**Why:** any event reopens a plainly resolved issue. An issue resolved in a
+commit reopens on no event until a release lists the commit. Then Sentry
+records it resolved in that release, as it does at once when a release
+already lists the commit, and only an event from that release or a newer one
+reopens it. Since [#619](https://github.com/jubishop/screenr/issues/619),
+`bin/testflight` lists each app build's commits on its Sentry release, from
+1.0.1 (9) on. The server's releases name none, since Sentry creates them from
+the events that name them
+([#614](https://github.com/jubishop/screenr/issues/614)), so a commit
+resolution would hide every server recurrence.
+
+Sentry orders the app's releases by semantic version, not by date: for a
+project whose recent releases name a package, as every
+`com.artisanalsoftware.Screenr@<version>+<build>` does, it compares major,
+minor, patch, and pre-release, then the numeric build. Its semantic-version
+sort of `screenr-ios`'s releases puts 1.0.1 (9) above 1.0 (10). From build
+10 on, that order is build order, since each App Store update takes the next
+one-dot version and each TestFlight version adds a patch to it, as
+[App Store updates](#app-store-updates) and step 4 of
+[TestFlight releases](#testflight-releases) say. So for a fix that a later
+build first lists, every build that contains it can reopen the issue and no
+earlier one can. A version that sorted below an earlier build's would hide
+regressions from it.
+
+**Evidence:** Sentry's source at
+[`d32c7ba`](https://github.com/getsentry/sentry/tree/d32c7bad3a0b989c915bbf88ffeaf6408ebc5060)
+of 2026-12-19:
+[`has_pending_commit_resolution`](https://github.com/getsentry/sentry/blob/d32c7bad3a0b989c915bbf88ffeaf6408ebc5060/src/sentry/event_manager.py#L229-L258),
+[`update_group_resolutions`](https://github.com/getsentry/sentry/blob/d32c7bad3a0b989c915bbf88ffeaf6408ebc5060/src/sentry/models/releases/set_commits.py#L244),
+[the commit resolution request](https://github.com/getsentry/sentry/blob/d32c7bad3a0b989c915bbf88ffeaf6408ebc5060/src/sentry/api/helpers/group_index/update.py#L512-L551),
+which resolves the issue at once but skips one already resolved,
+[`GroupResolution.has_resolution`](https://github.com/getsentry/sentry/blob/d32c7bad3a0b989c915bbf88ffeaf6408ebc5060/src/sentry/models/groupresolution.py#L201-L220),
+[`follows_semver_versioning_scheme`](https://github.com/getsentry/sentry/blob/d32c7bad3a0b989c915bbf88ffeaf6408ebc5060/src/sentry/models/release.py#L1004-L1064),
+and the release parser's
+[version order](https://github.com/getsentry/sentry-release-parser/blob/166a6c2c75e9ca09755723d75624e7d375d3aa8c/src/parser.rs#L335-L365).
+[Sentry's help](https://www.sentry.help/en/articles/13964417-why-isn-t-an-issue-resolved-via-commit-message-marked-as-regressed)
+says only that such an issue regresses for a release newer than the fix's.
+
+**Tradeoff:** an issue whose fixing commit no release lists stays resolved,
+as after `bin/testflight --distribute-only` sends a build without listing its
+commits, since the next build lists only those after that build's tag
+([jubishop/project-starter#148](https://github.com/jubishop/project-starter/issues/148)).
+Fixes resolved plainly before this update still reopen from builds that
+predate them, and the next analysis closes those as stale builds.
+`--commit` refuses a commit before build 10's tag: Sentry lists no earlier
+commit but those on 1.0.1 (9), which sorts above 1.0 (10), so resolving in
+one would hide regressions from builds that contain the fix.
 
 ### Daily Sentry intake
 

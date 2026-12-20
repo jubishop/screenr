@@ -51,17 +51,12 @@ struct WatchTogetherList: View {
         }
       }
       if let empty = page.empty(filter) {
-        Section {
-          VStack(alignment: .leading, spacing: 4) {
-            ListHeader(empty.title)
-            Text(empty.message)
-          }
-          if empty.offersFind {
-            Button("Find a title") {
-              shell.router.open(.search())
-            }
-          }
-        }
+        EmptyListSection(
+          title: empty.title,
+          message: empty.message,
+          action: empty.action,
+          destination: destination
+        )
       } else {
         ViewingAttribution()
       }
