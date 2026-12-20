@@ -155,6 +155,33 @@ final class WantToWatchTests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Ben Ortiz"].waitForExistence(timeout: 10))
   }
 
+  // When every Want to watch title is a movie only in theaters, At home says
+  // so, and See In theaters takes the page's place with In theaters.
+  @MainActor
+  func testPointsToInTheatersWhenEveryTitleIsOnlyInTheaters() throws {
+    let log = RequestLog.temporary()
+    let app = XCUIApplication()
+    app.launch(
+      with: FixtureLaunch(link: "screenr-dev://people/hana/want-to-watch", requestLog: log.file)
+    )
+    XCTAssertTrue(app.staticTexts["Only in theaters right now."].waitForExistence(timeout: 10))
+    XCTAssertTrue(
+      app.staticTexts[
+        "Hana Ito’s Want to watch movies are in US theaters now, with no way to watch them at "
+          + "home yet."
+      ]
+      .exists
+    )
+    XCTAssertTrue(app.staticTexts["0 titles"].exists)
+    XCTAssertTrue(app.buttons["At home"].isSelected)
+    try app.performShellAudit()
+
+    app.swipeUp()
+    XCTAssertFalse(app.collectionViews.buttons["Find a title"].exists)
+    app.collectionViews.buttons["See In theaters"].tap()
+    wait(for: [log.read("/people/hana/want-to-watch?mode=theaters")], timeout: 10)
+  }
+
   // A link with the mode opens In theaters, in You once the viewer is known,
   // and a movie there opens its title page.
   @MainActor
@@ -261,7 +288,7 @@ final class WantToWatchTests: XCTestCase {
       names,
       [
         "coming", "empty", "friend", "not-friends", "nothing-to-watch", "own", "theaters-empty",
-        "theaters-friend", "theaters-nothing", "theaters-own",
+        "theaters-friend", "theaters-nothing", "theaters-only", "theaters-own",
       ]
     )
     let expected = [
@@ -276,6 +303,7 @@ final class WantToWatchTests: XCTestCase {
       "theaters-friend":
         "Movies Ben Ortiz wants to watch that are in US theaters now, newest first.",
       "theaters-nothing": "Nothing in theaters right now.",
+      "theaters-only": "Only in theaters right now.",
       "theaters-own": "Movies you want to watch that are in US theaters now, newest first.",
     ]
     let fixtures = try names.map { try ScreenFixtureFile("screen/want-to-watch/\($0)") }

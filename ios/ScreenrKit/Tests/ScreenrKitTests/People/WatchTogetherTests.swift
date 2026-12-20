@@ -43,7 +43,7 @@ struct WatchTogetherTests {
         == WatchTogetherEmpty(
           title: "No shared TV shows yet.",
           message: "Try All to see your other shared choices.",
-          offersFind: false
+          action: nil
         )
     )
   }
@@ -51,6 +51,7 @@ struct WatchTogetherTests {
   @Test func saysWhenNothingIsShared() throws {
     let page = try page("screen/watch-together/nothing-shared")
 
+    #expect(page.hasSharedTitles == false)
     #expect(page.sections(.all).isEmpty)
     #expect(page.count(.all) == "0 shared titles")
     #expect(
@@ -58,10 +59,29 @@ struct WatchTogetherTests {
         == WatchTogetherEmpty(
           title: "No shared titles yet.",
           message: "When you both add a title to Want to watch, it will appear here.",
-          offersFind: true
+          action: .findTitle
         )
     )
     #expect(page.empty(.movies)?.title == "No shared titles yet.")
+  }
+
+  // When every shared title is a movie only in theaters, At home lists none
+  // and points to In theaters, whatever the filter.
+  @Test func pointsToInTheatersWhenEverySharedTitleIsOnlyInTheaters() throws {
+    let page = try page("screen/watch-together/theaters-only")
+
+    #expect(page.hasSharedTitles == true)
+    #expect(page.sections(.all).isEmpty)
+    #expect(page.count(.all) == "0 shared titles")
+    let empty = WatchTogetherEmpty(
+      title: "Only in theaters right now.",
+      message:
+        "The movies you both want to watch are in US theaters now, with no way to watch them at "
+        + "home yet.",
+      action: .inTheaters
+    )
+    #expect(page.empty(.all) == empty)
+    #expect(page.empty(.tv) == empty)
   }
 
   @Test func namesEachSection() throws {

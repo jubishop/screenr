@@ -70,7 +70,13 @@ const votes = (average: unknown, count: unknown) => ({
 
 // The fake catalog answers details from `catalog`, by path, and search from
 // `results`. A missing entry answers 404; `failing` fails every details
-// request but not search.
+// request but not search. Every title is offered to rent, so At home lists
+// the movies in theaters too (docs/want-to-watch.md#movies-only-in-theaters).
+const rental = {
+  provider_id: 2,
+  provider_name: "Apple TV Store",
+  logo_path: null,
+};
 let catalog: Record<string, unknown>;
 let results: unknown[];
 let failing: boolean;
@@ -88,7 +94,7 @@ const server = createServer((request, response) => {
     response.end(
       JSON.stringify({
         id: Number(url.pathname.split("/")[2]),
-        results: { US: { free: [] } },
+        results: { US: { rent: [rental] } },
       }),
     );
     return;

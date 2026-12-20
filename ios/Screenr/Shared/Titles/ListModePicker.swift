@@ -20,16 +20,21 @@ struct ListModePicker: View {
     .fixedSize()
   }
 
+  // Shows `destination` in `mode` in its place, without a push's slide, as
+  // choosing a mode does.
+  static func show(_ mode: Destination.ListMode, of destination: Destination, router: Router) {
+    var transaction = Transaction()
+    transaction.disablesAnimations = true
+    withTransaction(transaction) {
+      router.replace(destination, with: destination.inMode(mode))
+    }
+  }
+
   private var mode: Binding<Destination.ListMode> {
     Binding {
       destination.listMode ?? .atHome
     } set: { mode in
-      // The other mode takes this screen's place without a push's slide.
-      var transaction = Transaction()
-      transaction.disablesAnimations = true
-      withTransaction(transaction) {
-        shell.router.replace(destination, with: destination.inMode(mode))
-      }
+      Self.show(mode, of: destination, router: shell.router)
     }
   }
 }

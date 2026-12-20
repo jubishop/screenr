@@ -155,6 +155,10 @@ public struct AccountScreen: Codable, Hashable, Sendable, FreeServicesSetting {
 public struct WatchTogetherScreen: Decodable, Hashable, Sendable, FreeServicesSetting {
   public let participants: [Person]
   public let viewerHasServices: Bool
+  // Whether the two people share any Want to watch title, including movies
+  // only in theaters, which At home leaves out, so an empty page can say
+  // which is the case. Nil from a server that does not report it yet.
+  public let hasSharedTitles: Bool?
   // The viewer's own setting, whichever person's services count.
   public let countFreeServices: Bool?
   public let titles: [SharedTitle]
@@ -170,15 +174,15 @@ public struct WatchTogetherInTheatersScreen: Decodable, Hashable, Sendable {
 }
 
 // A profile's Want to watch page, at `/people/<username>/want-to-watch`: all
-// of the owner's current Want to watch titles, newest first, with the
-// viewer's access to each. The viewer's own saved services decide, and the
-// owner's are never sent.
+// of the owner's current Want to watch titles but the movies only in
+// theaters, newest first, with the viewer's access to each. The viewer's own
+// saved services decide, and the owner's are never sent.
 public struct WantToWatchScreen: Decodable, Hashable, Sendable, FreeServicesSetting {
   public let owner: Person
   public let viewerHasServices: Bool
   public let countFreeServices: Bool?
-  // Whether the owner has any current Want to watch titles, so an empty page
-  // can say which is the case.
+  // Whether the owner has any current Want to watch titles, including movies
+  // only in theaters, so an empty page can say which is the case.
   public let hasWantToWatch: Bool
   public let titles: [ProfileListTitle]
 }

@@ -199,8 +199,17 @@ The page shares the search result title card in
 `src/components/title-card.tsx`. Its All / Movies / TV filter stays selected
 during background refreshes, including a failed one that hides the list until
 the next read, as on the iPhone; opening or reloading the page starts with
-All. Empty states distinguish no shared choices from no matches for the
-selected title type. **Ready to watch** contains titles with a matching saved
+All. At home leaves out the shared
+[movies only in theaters](want-to-watch.md#movies-only-in-theaters) through
+`atHome`, as Want to watch pages do. The payload's `hasSharedTitles` says
+whether the pair shares any title, those included, so empty states
+distinguish no shared choices ("No shared titles yet.", with Find a title),
+shared choices that are all movies only in theaters ("Only in theaters right
+now.", with a See In theaters link to In theaters), and no matches for the
+selected title type. iPhone builds from before
+[issue #907](https://github.com/jubishop/screenr/issues/907) ignore
+`hasSharedTitles` and say "No shared titles yet." in the second case.
+**Ready to watch** contains titles with a matching saved
 service, by subscription or free, or any free option. **Not on your services**
 keeps other known shared choices below. Either participant's saved services
 count, but only the viewer's own

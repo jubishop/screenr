@@ -285,6 +285,7 @@ struct FixtureDecodingTests {
       return
     }
     #expect(together.participants.map(\.username) == ["alice", "ben"])
+    #expect(together.hasSharedTitles == true)
     #expect(together.titles.map(\.access) == [.unknown, .available])
     #expect(together.titles.last?.matchingServiceIds == ["service:hulu"])
   }

@@ -10,6 +10,9 @@ struct ProfileTitleList<Controls: View>: View {
   let page: ProfileListPage
   // The signed-in member's user ID.
   let viewer: String
+  // The screen the list is on, which an empty Want to watch page's In
+  // theaters replaces.
+  let destination: Destination
   @Binding var filters: ProfileListFilters
   @ViewBuilder var controls: () -> Controls
   @Environment(ShellModel.self) private var shell
@@ -56,17 +59,12 @@ struct ProfileTitleList<Controls: View>: View {
         }
       }
       if let empty = page.empty(filters, viewer: viewer) {
-        Section {
-          VStack(alignment: .leading, spacing: 4) {
-            ListHeader(empty.title)
-            Text(empty.message)
-          }
-          if empty.offersFind {
-            Button("Find a title") {
-              shell.router.open(.search())
-            }
-          }
-        }
+        EmptyListSection(
+          title: empty.title,
+          message: empty.message,
+          action: empty.action,
+          destination: destination
+        )
       }
       if !titles.isEmpty {
         ViewingAttribution()
