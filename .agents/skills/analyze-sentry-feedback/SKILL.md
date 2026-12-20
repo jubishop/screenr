@@ -223,7 +223,9 @@ This issue tracks [Sentry feedback `<shortId>`](<permalink>) (`screenr-ios:<nume
   tracking issue covers> Also close [Sentry issue `<related shortId>`](https://artisanal-software.sentry.io/issues/<related numeric-id>/)
   (numeric issue ID `<related numeric-id>`) with
   `bash .agents/scripts/sentry-cli/close_sentry_issue.sh <related numeric-id>`,
-  adding `--archive` when it is accepted as expected behavior.
+  adding `--archive` when it is accepted as expected behavior, or for a
+  `screenr-ios` issue whose fix ships in the iPhone app, `--commit` with the
+  full SHA of the commit that lands the fix on `main`.
 <the shared closeout handoff>
 
 What the member wrote and showed stays in Sentry.
