@@ -94,6 +94,13 @@ export function WantToWatch({
               : `When ${owner.display_name} adds titles to Want to watch, they appear here.`,
             findTitle: own,
           }}
+          theatersOnly={{
+            heading: "Only in theaters right now.",
+            message: own
+              ? "Your Want to watch movies are in US theaters now, with no way to watch them at home yet."
+              : `${owner.display_name}’s Want to watch movies are in US theaters now, with no way to watch them at home yet.`,
+            inTheaters: memberPath({ ...route, mode: "theaters" }),
+          }}
           filters={filters}
         />
       )}
@@ -218,7 +225,9 @@ function ListHeading({
 // My services keeps the titles the viewer can watch on their services, or
 // free while their setting counts free services, as Find a title's filter
 // does, and a note counts those it hides because their viewing options are
-// unknown. `none` says the owner has no titles in the list.
+// unknown. `none` says the owner has no titles in the list, and
+// `theatersOnly`, on Want to watch At home, that every one is a movie only in
+// theaters, linking to In theaters.
 function TitleList({
   label,
   titles,
@@ -226,6 +235,7 @@ function TitleList({
   viewerHasServices,
   countFreeServices,
   none,
+  theatersOnly,
   filters: { kind, setKind, myServices, setMyServices },
 }: {
   label: string;
@@ -234,6 +244,7 @@ function TitleList({
   viewerHasServices: boolean;
   countFreeServices: boolean;
   none: { heading: string; message: string; findTitle: boolean };
+  theatersOnly?: { heading: string; message: string; inTheaters: string };
   filters: ListFilters;
 }) {
   const ofType = titles.filter(ofKind(kind));
@@ -245,17 +256,19 @@ function TitleList({
   const where = myServices ? myServicesPlace(countFreeServices) : "";
   const empty = !hasTitles
     ? none
-    : !ofType.length
-      ? {
-          heading: `No ${kindName} on this list.`,
-          message: "Try All to see the other titles.",
-        }
-      : !shown.length
+    : !titles.length && theatersOnly
+      ? theatersOnly
+      : !ofType.length
         ? {
-            heading: `No ${kindName}${where}.`,
-            message: `Turn off My services to see all ${kindName}.`,
+            heading: `No ${kindName} on this list.`,
+            message: "Try All to see the other titles.",
           }
-        : null;
+        : !shown.length
+          ? {
+              heading: `No ${kindName}${where}.`,
+              message: `Turn off My services to see all ${kindName}.`,
+            }
+          : null;
   return (
     <>
       <MyServicesFilter
@@ -289,6 +302,11 @@ function TitleList({
           {"findTitle" in empty && empty.findTitle && (
             <Link href="/search" prefetch={false}>
               Find a title
+            </Link>
+          )}
+          {"inTheaters" in empty && (
+            <Link href={empty.inTheaters} prefetch={false}>
+              See In theaters
             </Link>
           )}
         </div>

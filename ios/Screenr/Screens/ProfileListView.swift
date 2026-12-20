@@ -17,7 +17,12 @@ struct ProfileListView: View {
   var body: some View {
     ScreenContent(model: model) { screen in
       if let page = ProfileListPage(screen.content) {
-        ProfileTitleList(page: page, viewer: screen.user.userId, filters: $filters) {
+        ProfileTitleList(
+          page: page,
+          viewer: screen.user.userId,
+          destination: destination,
+          filters: $filters
+        ) {
           EmptyView()
         }
       }

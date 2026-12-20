@@ -33,11 +33,11 @@ public struct WatchTogetherSection: Hashable, Sendable, Identifiable {
   }
 }
 
-// Why Watch together shows no titles, with whether to offer Find a title.
+// Why Watch together shows no titles, with what it offers, if anything.
 public struct WatchTogetherEmpty: Hashable, Sendable {
   public let title: String
   public let message: String
-  public let offersFind: Bool
+  public let action: EmptyListAction?
 }
 
 // Watch together, in the web's words and order.
@@ -78,17 +78,25 @@ extension WatchTogetherScreen {
   // Nil while the filter shows titles.
   public func empty(_ filter: TitleKindFilter) -> WatchTogetherEmpty? {
     guard titles(filter).isEmpty else { return nil }
+    if titles.isEmpty, hasSharedTitles == true {
+      return WatchTogetherEmpty(
+        title: "Only in theaters right now.",
+        message: "The movies you both want to watch are in US theaters now, with no way to watch "
+          + "them at home yet.",
+        action: .inTheaters
+      )
+    }
     if titles.isEmpty {
       return WatchTogetherEmpty(
         title: "No shared titles yet.",
         message: "When you both add a title to Want to watch, it will appear here.",
-        offersFind: true
+        action: .findTitle
       )
     }
     return WatchTogetherEmpty(
       title: "No shared \(filter == .movies ? "movies" : "TV shows") yet.",
       message: "Try All to see your other shared choices.",
-      offersFind: false
+      action: nil
     )
   }
 }

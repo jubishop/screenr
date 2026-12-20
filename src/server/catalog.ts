@@ -795,8 +795,16 @@ function parseAvailability(data: unknown, id: string): AvailabilityData {
   return result;
 }
 
-function availabilityResult(cached?: CachedAvailability): WatchAvailability {
+// A title list's viewing options: a title screen's, and whether TMDB lists
+// any US offer for the title, rentals and purchases included, which At home
+// reads (title-viewing.ts atHome). Clients never get `offered`.
+export type ListedAvailability = WatchAvailability & { offered: boolean };
+
+function availabilityResult(cached?: CachedAvailability): ListedAvailability {
   return {
+    offered: Object.values(cached?.availability?.providers ?? {}).some(
+      (providers) => providers?.length,
+    ),
     status: !cached?.fetched_at
       ? "unavailable"
       : Date.now() - cached.fetched_at.getTime() < 86_400_000
@@ -823,7 +831,7 @@ async function refreshAvailability(
   id: string,
   cached: CachedAvailability | undefined,
   titleStored: Promise<unknown>,
-): Promise<WatchAvailability> {
+): Promise<ListedAvailability> {
   try {
     let availability: AvailabilityData;
     try {
@@ -873,8 +881,8 @@ export async function getTitleAvailabilities(
   ids: string[],
   refreshBefore = Infinity,
   titleStored: Promise<unknown> = Promise.resolve(),
-): Promise<WatchAvailability[]> {
-  const results = new Map<string, WatchAvailability>();
+): Promise<ListedAvailability[]> {
+  const results = new Map<string, ListedAvailability>();
   const valid = [...new Set(ids)].filter((id) =>
     /^(movie|tv):[1-9][0-9]*$/.test(id),
   );
@@ -911,5 +919,10 @@ export async function getTitleAvailability(
   refreshBefore = Infinity,
   titleStored: Promise<unknown> = Promise.resolve(),
 ): Promise<WatchAvailability> {
-  return (await getTitleAvailabilities([id], refreshBefore, titleStored))[0];
+  const [{ offered: _offered, ...availability }] = await getTitleAvailabilities(
+    [id],
+    refreshBefore,
+    titleStored,
+  );
+  return availability;
 }

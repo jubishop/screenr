@@ -30,16 +30,20 @@ useDatabase();
 // In theaters on Want to watch pages and Watch together
 // (docs/want-to-watch.md#in-theaters, docs/watch-together.md): movies whose
 // release status says In theaters, and movies whose release data cannot be
-// loaded. Each test fixes the US date, so the window's edges never depend on
-// when the suite runs.
+// loaded. At home on both pages leaves out the movies only in theaters. Each
+// test fixes the US date, so the window's edges never depend on when the
+// suite runs.
 let today: string;
 mock.method(releaseCalendar, "today", () => today);
 
 // A TMDB stand-in that answers movie and show details from `details`, by
 // path. A missing entry, or any title while `failing`, answers 503, so its
 // release data cannot be loaded. Watch provider requests are recorded:
-// In theaters reads none.
+// In theaters reads none. Each answers the title's US offers from `offers`,
+// by ID, or no offer at all; a null entry answers 503, so the title's viewing
+// options cannot be loaded.
 let details: Record<string, unknown>;
+let offers: Record<string, Record<string, unknown> | null>;
 let failing: boolean;
 let providerRequests: string[];
 const catalog = createServer((request, response) => {
@@ -47,12 +51,13 @@ const catalog = createServer((request, response) => {
   response.setHeader("Content-Type", "application/json");
   if (url.pathname.endsWith("/watch/providers")) {
     providerRequests.push(url.pathname);
-    response.end(
-      JSON.stringify({
-        id: Number(url.pathname.split("/")[2]),
-        results: { US: { free: [] } },
-      }),
-    );
+    const [, kind, id] = url.pathname.split("/");
+    const listed = offers[`${kind}:${id}`];
+    if (listed === null) response.writeHead(503).end("{}");
+    else
+      response.end(
+        JSON.stringify({ id: Number(id), results: { US: listed ?? {} } }),
+      );
     return;
   }
   const body = details[url.pathname];
@@ -70,6 +75,7 @@ before(async () => {
 beforeEach(async (t) => {
   today = "2026-10-25";
   details = {};
+  offers = {};
   failing = false;
   providerRequests = [];
   catalogClock(t as TestContext);
@@ -155,6 +161,20 @@ async function together(viewer: string, username: string) {
     throw new Error("Expected In theaters on Watch together");
   return screen;
 }
+async function wantToWatchAtHome(viewer: string, username: string) {
+  const screen = await loadScreen(viewer, `/people/${username}/want-to-watch`);
+  if (screen.kind !== "want-to-watch" || "mode" in screen)
+    throw new Error("Expected At home on a Want to watch page");
+  return screen;
+}
+async function togetherAtHome(viewer: string, username: string) {
+  const screen = await loadScreen(viewer, `/watch-together?with=${username}`);
+  if (screen.kind !== "watch-together" || "mode" in screen)
+    throw new Error("Expected At home on Watch together");
+  return screen;
+}
+const ids = (screen: { titles: { id: string }[] }) =>
+  screen.titles.map((t) => t.id);
 // Each listed movie, and whether it is in theaters or its release data is
 // unavailable.
 const listed = (screen: { titles: ReleaseTitle[] }) =>
@@ -301,15 +321,13 @@ test("In theaters on Watch together lists only movies in theaters that both peop
   ]);
   assert.deepEqual(providerRequests, []);
 
-  // At home is unchanged without the mode, and still lists every shared
-  // title.
-  const home = await loadScreen(alice, "/watch-together?with=ben");
-  if (home.kind !== "watch-together" || "mode" in home)
-    throw new Error("Expected At home on Watch together");
-  assert.deepEqual(
-    home.titles.map((t) => t.id),
-    [first, second, unknown, old, show],
-  );
+  // At home, without the mode, lists every other shared title, leaving out
+  // the movies in theaters, which no one offers at home.
+  assert.deepEqual(ids(await togetherAtHome(alice, "ben")), [
+    unknown,
+    old,
+    show,
+  ]);
   providerRequests = [];
 
   // Removing either person's Want to watch removes the movie on the next
@@ -324,6 +342,83 @@ test("In theaters on Watch together lists only movies in theaters that both peop
     [unknown, "unavailable"],
   ]);
   assert.deepEqual(failureEvents(printed), ["catalog request failed"]);
+});
+
+test("At home on a Want to watch page and Watch together leaves out movies in theaters that no one offers at home", async (t) => {
+  // The movie whose viewing options cannot be loaded, and the one whose
+  // release data cannot, each log a failed catalog request, which this test
+  // reads.
+  const printed = captureFailures(t);
+  const { alice, ben } = await setup();
+  await friend(alice, ben);
+  const theatersOnly = await title("movie:61", "Theaters Only", [[3, today]]);
+  // Any offer keeps a movie in theaters at home, a rental alone included.
+  const rental = await title("movie:62", "Also to Rent", [[3, today]]);
+  offers[rental] = {
+    rent: [
+      { provider_id: 2, provider_name: "Apple TV Store", logo_path: null },
+    ],
+  };
+  // Nothing shows that a movie is only in theaters when its viewing options
+  // or its release data could not be loaded.
+  const viewingUnknown = await title("movie:63", "Viewing Unknown", [
+    [3, today],
+  ]);
+  offers[viewingUnknown] = null;
+  const releaseUnknown = await title("movie:64", "Release Unknown");
+  // Movies out of theaters or not yet released, and shows, stay too.
+  const ended = await title("movie:65", "Left Theaters", [[3, "2026-01-01"]]);
+  const upcoming = await title("movie:66", "Opens Later", [[3, "2026-11-20"]]);
+  const show = await title("tv:67", "Premieres Later", [[0, "2026-11-04"]]);
+  const home = [rental, viewingUnknown, releaseUnknown, ended, upcoming, show];
+  await want(ben, [theatersOnly, ...home]);
+  await want(alice, [theatersOnly, ...home]);
+
+  const page = await wantToWatchAtHome(alice, "ben");
+  assert.deepEqual(ids(page), home);
+  assert.equal(page.hasWantToWatch, true);
+  const byId = Object.fromEntries(page.titles.map((t) => [t.id, t]));
+  assert.equal(byId[rental].release.in_theaters, true);
+  assert.equal(byId[viewingUnknown].viewing.status, "unavailable");
+  assert.equal(byId[releaseUnknown].release.status, "unavailable");
+  assert.deepEqual(ids(await wantToWatchAtHome(ben, "ben")), home);
+  const shared = await togetherAtHome(alice, "ben");
+  assert.deepEqual(ids(shared), home);
+  assert.equal(shared.hasSharedTitles, true);
+
+  // In theaters still lists the movie only in theaters, beside the others.
+  assert.deepEqual(listed(await wantToWatch(alice, "ben")), [
+    [theatersOnly, "in theaters"],
+    [rental, "in theaters"],
+    [viewingUnknown, "in theaters"],
+    [releaseUnknown, "unavailable"],
+  ]);
+  assert.deepEqual(ids(await together(alice, "ben")), [
+    theatersOnly,
+    rental,
+    viewingUnknown,
+    releaseUnknown,
+  ]);
+
+  // When every title is only in theaters, At home lists none, while the
+  // owner still wants to watch them and the pair still shares them.
+  for (const id of home)
+    await updateTitleActivity(ben, id, "want_to_watch", false);
+  const theatersOnlyPage = await wantToWatchAtHome(alice, "ben");
+  assert.deepEqual(theatersOnlyPage.titles, []);
+  assert.equal(theatersOnlyPage.hasWantToWatch, true);
+  const theatersOnlyShared = await togetherAtHome(alice, "ben");
+  assert.deepEqual(theatersOnlyShared.titles, []);
+  assert.equal(theatersOnlyShared.hasSharedTitles, true);
+
+  // Without that movie, neither has anything.
+  await updateTitleActivity(ben, theatersOnly, "want_to_watch", false);
+  assert.equal((await wantToWatchAtHome(alice, "ben")).hasWantToWatch, false);
+  assert.equal((await togetherAtHome(alice, "ben")).hasSharedTitles, false);
+  assert.deepEqual(failureEvents(printed), [
+    "catalog request failed",
+    "catalog request failed",
+  ]);
 });
 
 test("In theaters keeps empty pages and lists every movie under unknown release data when the catalog fails", async (t) => {
