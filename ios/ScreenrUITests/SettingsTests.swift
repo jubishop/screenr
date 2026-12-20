@@ -217,11 +217,10 @@ final class SettingsTests: XCTestCase {
     XCTAssertTrue(turnOn.waitForNonExistence(timeout: 10))
 
     // Activity emails' note names every kind it emails, as the push kinds do.
-    app.scrollTo(
-      app.staticTexts[
-        "Get an email about friend requests, new friendships, comments, replies, mentions, and activity from friends you choose. We wait 10 minutes and group notifications you have not read yet."
-      ]
-    )
+    // A subscript refuses a label longer than 128 characters.
+    let note =
+      "Get an email about friend requests, new friendships, comments, replies, mentions, and activity from friends you choose. We wait 10 minutes and group notifications you have not read yet."
+    app.scrollTo(app.staticTexts.matching(NSPredicate(format: "label == %@", note)).firstMatch)
   }
 
   // Count free services saves on its own when flipped, naming only itself,
