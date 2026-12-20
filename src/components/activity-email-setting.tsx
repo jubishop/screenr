@@ -19,9 +19,9 @@ export function ActivityEmailSetting({
     <section className="settings-card" aria-labelledby="activity-email-heading">
       <h2 id="activity-email-heading">Activity emails</h2>
       <p>
-        Get an email about friend requests, new friendships, comments, and
-        replies. We wait 10 minutes and group notifications you have not read
-        yet.
+        Get an email about friend requests, new friendships, comments, replies,
+        mentions, and activity from friends you choose. We wait 10 minutes and
+        group notifications you have not read yet.
       </p>
       <label className="checkbox">
         {/* While saving, the setting keeps focus but ignores changes. */}
