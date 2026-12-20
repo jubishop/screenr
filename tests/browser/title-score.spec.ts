@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { expectTextContrast } from "./contrast";
 import { test } from "./monitored-test";
+import { db } from "./database-fixture";
 import { friend, person } from "./member-fixture";
 import { fromToday } from "./release-titles";
 import { storeTitle } from "./stored-titles";
@@ -118,6 +119,29 @@ test("title cards show the TMDB score in Find a title and Watch together", async
     "Unscored Share",
     { theatrical: [fromToday(-3)], digital: [] },
     { average: 8, count: 3 },
+  );
+  // A rental keeps the movie in theaters on Watch together's At home
+  // (docs/want-to-watch.md#movies-only-in-theaters).
+  await db.query(
+    `INSERT INTO title_availability(title_id,country,availability,fetched_at,refresh_after)
+    VALUES($1,'US',$2,now(),now()+interval '1 day')
+    ON CONFLICT(title_id,country) DO UPDATE SET availability=excluded.availability,
+      fetched_at=excluded.fetched_at,refresh_after=excluded.refresh_after`,
+    [
+      "movie:996611",
+      {
+        link: null,
+        providers: {
+          rent: [
+            {
+              provider_id: 2,
+              provider_name: "Apple TV Store",
+              logo_path: null,
+            },
+          ],
+        },
+      },
+    ],
   );
   await storeTitle(
     "movie:996612",
