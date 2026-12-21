@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { ApiKey } from "../server/api-keys";
 import { signInAgainCode } from "../shared";
@@ -17,14 +18,14 @@ const shownDate: Intl.DateTimeFormatOptions = {
 };
 
 // The member's personal API key for the member API
-// (docs/data-and-access.md#api-keys). Generate and Rotate make a new key,
-// which shows once, with a copy control. The server makes one only from a
-// sign-in in the last ten minutes, so an older session first signs in again,
-// with Google when the account has it connected or an emailed code, and then
-// makes the key. Google's sign-in returns to a new Account page, which makes
-// the key there and calls `onResume`. Revoke ends the key. A failed read
-// keeps the step; its actions, but not Cancel, wait until the account is
-// `available` again.
+// (docs/data-and-access.md#api-keys), with a link to the API documentation
+// at /docs/api. Generate and Rotate make a new key, which shows once, with a
+// copy control. The server makes one only from a sign-in in the last ten
+// minutes, so an older session first signs in again, with Google when the
+// account has it connected or an emailed code, and then makes the key.
+// Google's sign-in returns to a new Account page, which makes the key there
+// and calls `onResume`. Revoke ends the key. A failed read keeps the step;
+// its actions, but not Cancel, wait until the account is `available` again.
 export function ApiKeySetting({
   apiKey,
   userId,
@@ -95,6 +96,9 @@ export function ApiKeySetting({
         Use a personal API key to read and change your Screenr data from your
         own scripts and tools. It can do anything you can in Screenr except
         manage your account. Keep it secret, like a password.
+      </p>
+      <p>
+        <Link href="/docs/api">API documentation</Link>
       </p>
       {apiKey && step !== "created" && (
         <dl className="api-key-details">

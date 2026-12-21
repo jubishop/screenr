@@ -63,9 +63,18 @@ export const v1Routes: V1Route[] = [
       type: "object",
       required: ["user_id", "username", "display_name"],
       properties: {
-        user_id: { type: "string" },
-        username: { type: "string" },
-        display_name: { type: "string" },
+        user_id: {
+          type: "string",
+          description: "The member's ID, which never changes.",
+        },
+        username: {
+          type: "string",
+          description: "The member's username, as in their profile's link.",
+        },
+        display_name: {
+          type: "string",
+          description: "The name the member shows in Screenr.",
+        },
       },
     },
     run: async ({ user }) => ({
@@ -137,7 +146,7 @@ export function openApiDocument() {
           ),
           "429": {
             ...errorResponse(
-              "The member's request limit is used up. Retry-After gives the seconds to wait.",
+              "The member's request limit is used up. Wait as `Retry-After` says.",
             ),
             headers: {
               "Retry-After": {

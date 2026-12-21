@@ -12,8 +12,10 @@ Keys and their authentication, with `GET /api/v1/me` and the OpenAPI
 description, are built
 ([issue #900](https://github.com/jubishop/screenr/issues/900));
 [API keys](data-and-access.md#api-keys) and the
-[member API](data-and-access.md#member-api) describe how they work. The
-read and write endpoints and the reference page aren't built yet.
+[member API](data-and-access.md#member-api) describe how they work, and so
+does the public reference at `/docs/api`
+([issue #904](https://github.com/jubishop/screenr/issues/904)). The read and
+write endpoints aren't built yet.
 
 ## Accepted decisions — 2026-12-16
 
