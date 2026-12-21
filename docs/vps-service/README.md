@@ -13,8 +13,7 @@ binary or on the host's shared Node LTS:
   accepts only the receiver's commands.
 - The deploy kit in `ops/vps-service/`, with any
   [host files](#host-files) of the app's own, which root runs on the host,
-  installs
-  the app's systemd units, journal settings, and isolation from the
+  installs the app's systemd units, journal settings, and isolation from the
   settings, then activates the release, rolling back when it fails its health
   checks.
 - When the settings enable them, [backups](#backups) of the app's database
@@ -152,9 +151,10 @@ no subfolders, is installed beside the kit's scripts in
 - `SERVICE-NAME.service` and `SERVICE-NAME.timer` files, under names the
   settings don't generate, are installed with the app's units. A deployment
   installs a changed one, enables a new one that has an `[Install]` section,
-  starting a new timer at once, removes one that `ops/host/` no longer has,
-  and restores them all when it rolls back. It never restarts them, so a
-  changed service applies when it next starts.
+  starting a new timer at once, stops and removes one that `ops/host/` no
+  longer has, and restores them all when it rolls back, starting again a
+  removed service that was running. It never restarts them, so a changed
+  service applies when it next starts.
 - Every other file is one those units use, such as
   `ExecStart=/usr/bin/python3 -I /usr/local/lib/SERVICE-deploy/check.py`. A
   Python script that imports another beside it must set
@@ -251,8 +251,8 @@ check passes.
 
 The deploy kit is everything root runs or compares on the host:
 `ops/vps-service/`, the app's [host files](#host-files), `ops/Caddyfile`, and
-the settings at the revision. The
-receiver goes to `/usr/local/sbin/SERVICE-receive-release` and the rest to
+the settings at the revision. The receiver goes to
+`/usr/local/sbin/SERVICE-receive-release` and the rest to
 `/usr/local/lib/SERVICE-deploy`. Units, journal settings, and isolation are
 written from the kit during deployment, so changing a setting changes the kit.
 
@@ -360,8 +360,9 @@ lock:
 
 1. Rechecks the kit and archive, refuses when the hosted-apps list doesn't
    name the app, `/etc/SERVICE/backup.env` lacks a value that enabled
-   backups read, or a service in `requires` isn't active, and runs `SERVICE-backup.service` first when the app has
-   one and a release is active, stopping when it fails.
+   backups read, or a service in `requires` isn't active, and runs
+   `SERVICE-backup.service` first when the app has one and a release is
+   active, stopping when it fails.
 2. Checks that `/etc/caddy/Caddyfile` has `ops/Caddyfile`'s sites, and any
    `postgresqlConf` the settings in `ops/host/postgresql.conf`, stopping with
    `HOST CONFIGURATION DRIFT` before changing anything when one doesn't.
@@ -370,10 +371,9 @@ lock:
    the active release and its units untouched.
 4. Installs the units, the backup jobs and their timers, the app's own units,
    and journal settings, removing units and timers the kit no longer has,
-   links the
-   [isolation](#isolation) generator, reloads systemd, starts new timers,
-   switches `/opt/SERVICE/current` to the release, and restarts the app's
-   units.
+   links the [isolation](#isolation) generator, reloads systemd, starts new
+   timers, switches `/opt/SERVICE/current` to the release, and restarts the
+   app's units.
 5. Requires the health path on the loopback port to answer 2xx, any
    `healthChecks` page its text, and every unit to be active, then 15 seconds
    without any unit restarting. Otherwise it

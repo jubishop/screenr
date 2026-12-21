@@ -1,7 +1,7 @@
 {
   "version": "4.23.0",
   "source": "https://github.com/jubishop/project-starter",
-  "ref": "5eac7bf",
+  "ref": "919ee6e",
   "managed": {
     ".github/actions/vps-ssh/action.yml": "02fdcfedaad27d30bfcede2146c901a2c410f2c11441c944f1fec9bb409d03a4",
     ".github/workflows/vps-deploy.yml": "f13e4a04b1a9fdb730fec9e0cb939e6756d8575df3312919e67d9faee1e251f6",
@@ -28,11 +28,11 @@
     "docs/foundation/README.md": "4f95b4ffa4b64103d895ef3b7a8c047dfd94aceab91da630df8a6d3b4775c0cc",
     "docs/foundation/engineering-policy.md": "68b6216991204420df0e5538c426b18857b865c12168e28af0d07c64d9b10fb5",
     "docs/foundation/knowledge-search.md": "72bbb7f354d7d7870d57c67e74c464e597c7e91bd6a7a24adc3fc7f6795830e3",
-    "docs/vps-service/README.md": "92c75f15d412868afce51c7548ab9c8c23227aa6a457f758f851d56a7b80c196",
+    "docs/vps-service/README.md": "bc74feea1a01cd8688d805f262b944e25e418f39ecd2ec452c9430ef6cbc1bce",
     "ops/vps-service/_vps_kit.py": "1c16023b3ddc51e65576ef7ff7d68879e9d5816e2a767e23ce78da733d7389e8",
-    "ops/vps-service/deploy-release": "34794f125ee5a6c608a16c04b47881ea9679b22e7cef3c9d31cdaf36b10a6b96",
+    "ops/vps-service/deploy-release": "6b10ed658366adc5e876be0c046cfe9502b458c9f0aa3b4619561c5ad869534e",
     "ops/vps-service/host-job": "2a5d8e5dd1399b6159a3b6cd9491ca8c5ba5a1ce85b060607b859b3b32339126",
-    "ops/vps-service/isolation-generator": "0e10eee3168b5a4c2a379149d03c7547f05c3d7e845ce97b9f4aa9d4404f3174",
+    "ops/vps-service/isolation-generator": "92dd3475012fe915ad2d9752bff63f2528f1e0afdb7241d00201654e7dce6f40",
     "ops/vps-service/prune-releases": "135b0ffd1744054eecc44b52fa4db4cd7caf0f47d2ba9cd6cf70328d0ae4bac3",
     "ops/vps-service/receive-release": "ec26240608e9cb83b5ba4760655889fe6adeeefe70a614aa32533771df00a618",
     "ops/vps-service/run-release-script": "192c7ec7aa4bfb465190b81cdc8ba4e6d774d1978f16bd2d40135d64ea528540"
