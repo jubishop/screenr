@@ -101,22 +101,33 @@ worth recommending again, as when a new season comes out.
 watching, which the owner briefly chose and then dropped for the new-season
 case, and refusing Want to watch, Not interested, or dismissed titles.
 
-### The guide advises rather than polices
+### The guide is a setup interview and an API manual
 
-**Decision:** The guide explains how the feature works and suggests good
-practice. It doesn't tell agents what they may fetch or do elsewhere. The new
-endpoints name a title by the same identifying fields as the
+**Decision:** The guide has two jobs:
+
+- **Interview the member:** by default, setup is mostly the agent asking its
+  member what they want, in depth and one question at a time, each with a
+  suggested answer. It reads their Screenr data first, so it asks about what
+  the data can't answer.
+- **Explain the API:** the endpoints, their limits, and how to keep a private
+  copy and update it.
+
+It leaves how to choose titles to the agent and its member, and doesn't tell
+agents what they may fetch or do elsewhere. The new endpoints name a title by
+the same identifying fields as the
 [other reads](data-and-access.md#member-api-reads).
 
-**Why:** What an agent does on its own is its own and its member's business.
+**Why:** Members want different things, so the member's answers should shape
+the recommendations rather than Screenr's advice. What an agent does on its
+own is its own and its member's business.
 
 ### 20 new a day and 50 waiting
 
 **Decision:** Screenr accepts at most 20 new recommendations per member in any
 24 hours, and at most 50 in the main list at once. Past either, it refuses
-and says why. Editing a reason doesn't count. The guide suggests a gentle
-default pace, about 10 to start and then up to 5 a week, which the member can
-change by prompting their agent.
+and says why. Editing a reason doesn't count. The guide has the agent ask its
+member how often they want new ones, suggesting a gentle pace of about 10 to
+start and then up to 5 a week.
 
 **Why:** The owner wants members to choose the pace, guidance against adding
 too often, and a rate limit.
