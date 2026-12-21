@@ -564,6 +564,30 @@ dates, and access, and reads every route.
   which come before a profile; and the push extension's single
   notification, which `/me/notifications` lists.
 
+### API documentation
+
+`/docs/api` is the API's public documentation, served signed out like
+`/privacy`
+([decision](member-api.md#documentation-at-screenrclubdocsapi),
+[issue #904](https://github.com/jubishop/screenr/issues/904)). Account's
+API key card and the app's API key section link to it, and
+[universal links](ios-app.md#universal-links-for-member-routes-and-invitations--2026-10-13)
+exclude `/docs/*`, so it always opens in a browser.
+
+- **Guides:** `src/app/docs/api/page.tsx` covers getting started, keys,
+  pagination, `since` and `until`, request limits, and errors, from this
+  page's rules and the [decisions](member-api.md). The pagination guide
+  names `limit`, `cursor`, and `nextCursor`, as
+  [issue #901](https://github.com/jubishop/screenr/issues/901) plans them,
+  so a list route that names them otherwise changes the guide too.
+- **Reference:** `src/app/docs/api/reference.tsx` renders each declared
+  route from the OpenAPI document that `/api/v1/openapi.json` serves: its
+  parameters, request body, response fields and headers, and errors, with
+  the [request limit](#request-limits) it draws on from
+  `src/server/request-limits.ts`. `tests/app/api-docs.test.ts` fails when a
+  route is missing from the page, or the document uses a field, such as a
+  schema keyword, that the reference doesn't show.
+
 ## Native sign-in
 
 Besides the email code, the iPhone app signs in with Apple or Google

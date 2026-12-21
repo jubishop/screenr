@@ -1,4 +1,5 @@
-/* Sign-in, signup, and the public credits, terms, privacy, and support pages. */
+/* Sign-in, signup, and the public credits, terms, privacy, support, and API
+   documentation pages. */
 .auth-page {
   max-width: 620px;
   margin: 45px auto;
@@ -62,6 +63,68 @@
 }
 .policy p a {
   text-decoration: underline;
+}
+/* The API documentation's code, steps, field lists, and reference routes. */
+.api-docs code {
+  font-family: ui-monospace, monospace;
+  font-size: 0.92em;
+  overflow-wrap: anywhere;
+}
+.api-docs pre {
+  overflow-x: auto;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+.api-docs pre code {
+  overflow-wrap: normal;
+}
+.api-docs ol {
+  margin: 0 0 16px;
+  padding-left: 20px;
+}
+.api-docs ol li + li {
+  margin-top: 8px;
+}
+.api-docs li a,
+.api-docs dd a {
+  text-decoration: underline;
+}
+.api-docs li ul {
+  margin: 8px 0 0;
+}
+.api-docs h3 {
+  font-size: 17px;
+  margin: 0 0 8px;
+}
+.api-docs h4 {
+  font-size: 15px;
+  margin: 16px 0 6px;
+}
+.api-route {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.api-fields {
+  margin: 0 0 16px;
+}
+.api-fields > div + div {
+  margin-top: 10px;
+}
+.api-fields dt {
+  font-weight: 600;
+}
+.api-fields dt .muted {
+  font-weight: 400;
+}
+.api-fields dd {
+  margin: 2px 0 0;
+}
+.api-fields .api-fields {
+  margin: 8px 0 0 16px;
 }
 .divider {
   text-align: center;

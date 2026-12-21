@@ -14,9 +14,10 @@ import { AppError } from "./db";
 // 25-character title typed at 2 characters a second (issue #825).
 // A member API request with their key draws on the same buckets as their
 // sessions, and a read that no bucket covers draws on `key-reads`, so a
-// script that loops can't flood the database (issue #900).
+// script that loops can't flood the database (issue #900). The API
+// reference at /docs/api shows each route's limit from this table.
 type Limit = { burst: number; every: number };
-const limits = {
+export const limits = {
   writes: { burst: 30, every: 1000 },
   search: { burst: 20, every: 1000 },
   "resolve-title": { burst: 3, every: 6000 },
