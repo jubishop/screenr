@@ -525,10 +525,12 @@ dates, and access, and reads every route.
   of the member counts by its text's last save, which each save of a review
   moves, while a title's mentioned-in card keeps the time it first mentioned
   the title, as on its page, so its excerpt and spoiler flag are as of the
-  read. Lists
-  read a page's keys first and build only the items they send. Invitations
-  and a title's mentions, which the apps read whole, page in memory the same
-  way.
+  read. Lists report no removals, as
+  [decided](member-api.md#pagination-and-dates), and an older item that
+  becomes readable, such as a new friend's, keeps its time and so falls
+  outside a later window; an exact copy reads the whole list. Lists read a
+  page's keys first and build only the items they send. Invitations and a
+  title's mentions, which the apps read whole, page in memory the same way.
 - **Edit times:** migration `061-edit-times.sql` adds `updated_at` to
   `watch_progress`, `review`, `top_ten`, and `reaction`, which a
   `screenr_touch` trigger moves whenever a status or finished date, a
