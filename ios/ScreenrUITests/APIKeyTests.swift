@@ -20,7 +20,7 @@ final class APIKeyTests: XCTestCase {
     let log = RequestLog.temporary()
     let app = openSettings(log: log)
     let generate = app.buttons["Generate API key"]
-    app.scrollTo(generate)
+    placeKeyButton(generate, in: app)
     XCTAssertTrue(app.links["API documentation"].exists)
     try app.performSettingsAudit()
     generate.tap()
@@ -88,7 +88,7 @@ final class APIKeyTests: XCTestCase {
     let log = RequestLog.temporary()
     let app = openSettings(log: log, overrides: ["screen/account/api-key"])
     let revoke = app.buttons["Revoke key"]
-    app.scrollTo(revoke)
+    placeKeyButton(revoke, in: app)
     // Each row joins its name and value in one element.
     let start = NSPredicate(
       format: "label CONTAINS %@ OR value CONTAINS %@",
@@ -116,6 +116,16 @@ final class APIKeyTests: XCTestCase {
       try log.loggedLines().filter { $0.hasPrefix("POST") },
       [Self.keyRequest, "POST /api/screenr/revoke-api-key {}"]
     )
+  }
+
+  // Drags the section's last button, Generate API key or Revoke key, to the
+  // screen's middle without a fling. A swipe can stop with it at the
+  // screen's bottom edge, before the list makes API documentation, the row
+  // below it. In the middle, the section shows from its header to that link,
+  // in the same layout for every run's audit.
+  @MainActor
+  private func placeKeyButton(_ button: XCUIElement, in app: XCUIApplication) {
+    app.place(button, atY: app.frame.midY)
   }
 
   // The new key's sheet, once the key shows.
