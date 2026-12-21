@@ -79,7 +79,9 @@ recommendation once the member gave its title a status.
 
 **Tradeoff:** Titles the member has acted on stay in the list, oldest first,
 and count toward the [50 waiting](#20-new-a-day-and-50-waiting) until someone
-clears them. The guide suggests that agents withdraw those.
+clears them. Dismiss is the one way to do that in the apps. The API lets an
+agent withdraw a recommendation if its member wants that, but the guide
+doesn't suggest it, since the owner doesn't want to be that prescriptive.
 
 **Rejected alternatives:** Moving one when the member gives its title a
 status, removing it for good, and keeping it until the agent removes it.
@@ -89,7 +91,7 @@ status, removing it for good, and keeping it until the agent removes it.
 **Decision:** The API accepts any movie or show, whatever the member's status
 for it or their earlier answer. When the agent adds one, the response gives
 the member's current status for the title and any earlier recommendation of
-it, so the agent can notice a mistake and withdraw it.
+it, for the agent to use as it likes.
 
 **Why:** The owner's view is that the agent is smart and decides with the
 member's prompting what to show. A show the member already watched can be
