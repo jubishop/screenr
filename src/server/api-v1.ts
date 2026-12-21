@@ -1,6 +1,6 @@
 import type { Person } from "../shared";
 import type { LimitName } from "./request-limits";
-import { itemSchemas } from "./api-v1-items";
+import { itemSchemas, person } from "./api-v1-items";
 import { readRoutes } from "./api-v1-reads";
 
 // The member API's routes at /api/v1 (docs/member-api.md,
@@ -84,29 +84,9 @@ export const v1Routes: V1Route[] = [
       "Who the key belongs to: the member's user ID, username, and display name. Use it to check a key.",
     key: true,
     limit: "key-reads",
-    response: {
-      type: "object",
-      required: ["user_id", "username", "display_name"],
-      properties: {
-        user_id: {
-          type: "string",
-          description: "The member's ID, which never changes.",
-        },
-        username: {
-          type: "string",
-          description: "The member's username, as in their profile's link.",
-        },
-        display_name: {
-          type: "string",
-          description: "The name the member shows in Screenr.",
-        },
-      },
-    },
-    run: async ({ user }) => ({
-      user_id: user.user_id,
-      username: user.username,
-      display_name: user.display_name,
-    }),
+    // The Person that every read names a member with.
+    response: { $ref: "#/components/schemas/Person" },
+    run: async ({ user }) => person(user),
   },
   {
     method: "GET",

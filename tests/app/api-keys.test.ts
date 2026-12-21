@@ -85,10 +85,11 @@ test("a new key answers GET /api/v1/me, emails the member, and shows only its st
   const response = await v1("/me", withKey(key));
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("Cache-Control"), "private, no-store");
+  // It names the member as every read does.
   assert.deepEqual(await response.json(), {
-    user_id: alice,
+    userId: alice,
     username: "alice",
-    display_name: "alice",
+    displayName: "alice",
   });
   // Settings shows the key's start and dates, now with its first use.
   const screen = await loadScreen(alice, "/account");
@@ -325,6 +326,17 @@ test("the OpenAPI description needs no key and describes every v1 route", async 
     assert.deepEqual(operation.security, route.key ? [{ apiKey: [] }] : []);
     assert.ok(operation.responses["200"]);
   }
+  // /me answers the Person that every read names a member with.
+  assert.deepEqual(
+    document.paths["/me"].get.responses["200"].content["application/json"]
+      .schema,
+    { $ref: "#/components/schemas/Person" },
+  );
+  assert.deepEqual(document.components.schemas.Person.required, [
+    "userId",
+    "username",
+    "displayName",
+  ]);
   const described = Object.values(document.paths).flatMap((methods) =>
     Object.keys(methods as object),
   );

@@ -478,8 +478,8 @@ lives in Better Auth's routes alone. The test also fails when the v1 modules
 name account deletion, a key change, the terms agreement, a push device, or a
 session.
 
-- **`GET /api/v1/me`:** the key's member, as
-  `{"user_id", "username", "display_name"}`, to check a key.
+- **`GET /api/v1/me`:** the key's member, to check a key, as the `Person`
+  that every read names a member with: `{"userId", "username", "displayName"}`.
 
 ### Member API reads
 
