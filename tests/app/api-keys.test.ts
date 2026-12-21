@@ -324,7 +324,7 @@ test("the OpenAPI description needs no key and describes every v1 route", async 
     assert.ok(operation, `${route.method} ${route.path} is described`);
     assert.equal(operation.operationId, route.operationId);
     assert.deepEqual(operation.security, route.key ? [{ apiKey: [] }] : []);
-    assert.ok(operation.responses["200"]);
+    assert.ok(operation.responses[String(route.status ?? 200)]);
   }
   // /me answers the Person that every read names a member with.
   assert.deepEqual(
@@ -362,7 +362,63 @@ test("the OpenAPI description needs no key and describes every v1 route", async 
   await assertRouteError(await v1(""), { status: 404, message: "Not found." });
   const post = await v1("/me", {}, "POST");
   await assertRouteError(post, { status: 405, message: "Method not allowed." });
-  assert.equal(post.headers.get("Allow"), "GET");
+  assert.equal(post.headers.get("Allow"), "GET, PATCH");
+});
+
+// Next.js answers a method the route doesn't export itself, with an empty
+// 405 and none of the member API's headers (issue #917), so the route
+// exports every method through the one handler.
+test("every method follows the member API's rules for paths and methods", async () => {
+  const alice = await person("alice");
+  const { key } = await makeKey(alice);
+  for (const method of ["POST", "PUT", "PATCH", "DELETE", "OPTIONS"]) {
+    const declared = await v1(
+      "/feed",
+      { ...withKey(key), "Screenr-Request-Id": "method-probe" },
+      method,
+    );
+    await assertRouteError(declared, {
+      status: 405,
+      message: "Method not allowed.",
+    });
+    assert.equal(declared.headers.get("Allow"), "GET", method);
+    assert.equal(
+      declared.headers.get("Screenr-Request-Id"),
+      "method-probe",
+      method,
+    );
+    assert.equal(
+      declared.headers.get("Cache-Control"),
+      "private, no-store",
+      method,
+    );
+    await assertRouteError(await v1("/nothing", withKey(key), method), {
+      status: 404,
+      message: "Not found.",
+    });
+  }
+  // Allow lists each method a path declares.
+  const get = await v1("/me/photo", withKey(key));
+  await assertRouteError(get, { status: 405, message: "Method not allowed." });
+  assert.equal(get.headers.get("Allow"), "PUT, DELETE");
+  // HEAD reads a GET route and answers without a body.
+  for (const path of ["/me", "/openapi.json"]) {
+    const head = await v1(path, withKey(key), "HEAD");
+    assert.equal(head.status, 200, path);
+    assert.equal(head.headers.get("Content-Type"), "application/json", path);
+    assert.equal(await head.text(), "", path);
+  }
+  assert.equal((await v1("/me", {}, "HEAD")).status, 401);
+  // A path that holds U+0000, which PostgreSQL text can't, names nothing.
+  for (const path of ["/people/%00", "/people/a%00b/entries", "/entries/%00"])
+    await assertRouteError(await v1(path, withKey(key)), {
+      status: 404,
+      message: "Not found.",
+    });
+  await assertRouteError(await v1("/me/recommends?until=%00", withKey(key)), {
+    status: 400,
+    message: "Invalid request.",
+  });
 });
 
 // docs/member-api.md#account-control-stays-in-the-apps: a key can't delete

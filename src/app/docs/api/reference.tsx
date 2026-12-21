@@ -42,6 +42,8 @@ type Parameter = {
 };
 type Body = {
   description?: string;
+  // Whether a request must send it, for a request body.
+  required?: boolean;
   content?: Record<string, { schema?: Schema }>;
   headers?: Record<string, { description?: string; schema?: Schema }>;
 };
@@ -61,7 +63,9 @@ type Schemas = Record<string, Schema>;
 // and catalog searches: those that take no cursor.
 export const wholeLists = v1Routes.filter(
   (route) =>
-    (route.response.properties as Record<string, unknown> | undefined)?.items &&
+    route.method === "GET" &&
+    (route.response?.properties as Record<string, unknown> | undefined)
+      ?.items &&
     !route.query?.some((parameter) => parameter.name === "cursor"),
 );
 
@@ -313,7 +317,14 @@ export function ApiReference({
                 <Inline text={operation.requestBody.description} />
               </p>
             )}
-            <Fields schemas={schemas} schema={json(operation.requestBody)} />
+            {!operation.requestBody.required && (
+              <p>Optional: a request without a body sends no fields.</p>
+            )}
+            {json(operation.requestBody) ? (
+              <Fields schemas={schemas} schema={json(operation.requestBody)} />
+            ) : (
+              <MediaTypes body={operation.requestBody} />
+            )}
           </>
         )}
         <h4>Response</h4>

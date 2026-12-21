@@ -3,6 +3,8 @@ import { entryColumn, erasable, itemQuery } from "./feed";
 import type { FeedItem } from "../shared";
 import { reactionOptions } from "../shared";
 
+// Sets or, with a null `kind`, removes the viewer's reaction to entry
+// `itemId`, or to its reply `replyId`. Returns the entry that took it.
 export async function setReaction(
   viewer: string,
   itemId: string,
@@ -17,7 +19,7 @@ export async function setReaction(
   )
     throw new AppError("Invalid reply target.");
   if (!isUuid(itemId)) throw new AppError("Conversation not found.", 404);
-  await transaction(async (client) => {
+  return transaction(async (client) => {
     const item: FeedItem | undefined = (
       await client.query(itemQuery("c.id=$2::uuid"), [viewer, itemId])
     ).rows[0];
@@ -48,5 +50,6 @@ export async function setReaction(
         [target, viewer, kind],
       );
     }
+    return item.id;
   });
 }

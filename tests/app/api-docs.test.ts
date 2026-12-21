@@ -55,10 +55,11 @@ test("the API reference shows every v1 route with its key, limit, fields, and er
         name,
       );
     // A response that names a component shows the component's fields.
-    const { $ref } = route.response as { $ref?: string };
+    // A write that answers without a body declares no response.
+    const { $ref } = (route.response ?? {}) as { $ref?: string };
     const response = $ref
       ? schemas[$ref.replace("#/components/schemas/", "")]
-      : route.response;
+      : (route.response ?? {});
     assert.ok(response, `${name} declares a known component`);
     for (const field of Object.keys(
       (response.properties as object | undefined) ?? {},
@@ -76,12 +77,13 @@ test("the API reference shows every v1 route with its key, limit, fields, and er
   }
 });
 
-test("the API documentation's guides cover keys, pages, dates, limits, and errors", () => {
+test("the API documentation's guides cover keys, pages, dates, changes, limits, and errors", () => {
   for (const id of [
     "getting-started",
     "keys",
     "pagination",
     "dates",
+    "changes",
     "request-limits",
     "errors",
     "reference",
@@ -91,8 +93,26 @@ test("the API documentation's guides cover keys, pages, dates, limits, and error
   }
   assert.ok(page.includes("<code>https://screenr.club/api/v1</code>"));
   assert.ok(page.includes('href="/api/v1/openapi.json"'));
-  const { burst } = limits["key-reads"];
-  assert.ok(page.includes(`share one: ${burst} requests at once`));
+  for (const [text, limit] of [
+    ["share one", "key-reads"],
+    ["limit for changes", "writes"],
+  ] as const)
+    assert.ok(
+      page.includes(`${text}: ${limits[limit].burst} requests at once`),
+      limit,
+    );
+  // The Errors guide explains every status an endpoint answers with.
+  const errors = page.slice(
+    page.indexOf('<h2 id="errors">'),
+    page.indexOf('<h2 id="reference">'),
+  );
+  for (const methods of Object.values(openApiDocument().paths))
+    for (const operation of Object.values(methods))
+      for (const status of Object.keys(
+        (operation as { responses: object }).responses,
+      ))
+        if (!status.startsWith("2"))
+          assert.ok(errors.includes(`<code>${status}</code>`), status);
   // Pagination names the pages' limits and every list that answers whole.
   const pagination = page.slice(
     page.indexOf('<h2 id="pagination">'),
@@ -140,7 +160,7 @@ test("the reference shows every part of the OpenAPI document that routes use", (
       "responses",
     ],
     parameter: ["name", "in", "required", "description", "schema"],
-    body: ["description", "content", "headers"],
+    body: ["description", "required", "content", "headers"],
     header: ["description", "schema"],
     schema: [
       "$ref",

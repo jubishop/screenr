@@ -1,7 +1,9 @@
 import type { Person } from "../shared";
 import type { LimitName } from "./request-limits";
+import { jsonLimit } from "./request-body";
 import { itemSchemas, person } from "./api-v1-items";
 import { readRoutes } from "./api-v1-reads";
+import { writeRoutes } from "./api-v1-writes";
 
 // The member API's routes at /api/v1 (docs/member-api.md,
 // docs/data-and-access.md#member-api). Each route is declared once, with its
@@ -22,8 +24,10 @@ export type QueryParameter = {
   required?: boolean;
   schema: Schema;
 };
+// The refusals a route documents beyond the shared ones, by status.
+type ErrorStatus = "400" | "403" | "404" | "413" | "415" | "429" | "502";
 type Documented = {
-  method: "GET";
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   // Segments after /api/v1, such as "/me" or "/people/{username}", where a
   // segment in braces names a path parameter that pathParameters describes.
   path: string;
@@ -32,23 +36,36 @@ type Documented = {
   description: string;
   // The query parameters it reads; a list reads pageParameters.
   query?: QueryParameter[];
+  // A write's JSON request body, an object whose fields `run` reads as
+  // `body`. A request may leave the body out when no field is required.
+  body?: Schema;
+  // A write whose request body is a JPEG image of at most this many bytes,
+  // which `run` reads as `upload`.
+  upload?: number;
   // Its refusals beyond the shared ones, by status, such as 404.
-  errors?: Partial<Record<"400" | "403" | "404", string>>;
-  // The 200 response's JSON body, or for an `image` route, which answers
-  // a Response with the image itself, the image's.
-  response: Schema;
+  errors?: Partial<Record<ErrorStatus, string>>;
+  // Its success: 200 unless it says 201, for a POST that makes something,
+  // or 204, for a change that answers without a body.
+  status?: 201 | 204;
+  // The success's JSON body, or for an `image` route, which answers a
+  // Response with the image itself, the image's. A 204 route has none.
+  response?: Schema;
   image?: true;
 };
 // What a member route's `run` receives: the key's member, the path's
-// parameters by name, and the query.
+// parameters by name, the query, and a write's JSON body, or {} without one,
+// or its `upload`.
 export type MemberRequest = {
   userId: string;
   user: Person;
   path: Record<string, string>;
   query: URLSearchParams;
+  body: Record<string, unknown>;
+  upload?: Buffer;
 };
 // A route that needs a member's key. It draws on the member's request
-// limits; a read that the apps' limits don't cover draws on `key-reads`.
+// limits: a write on `writes`, as the apps' changes do, and a read that the
+// apps' limits don't cover on `key-reads`.
 export type MemberRoute = Documented & {
   key: true;
   limit: LimitName;
@@ -100,6 +117,7 @@ export const v1Routes: V1Route[] = [
     run: async () => openApiDocument(),
   },
   ...readRoutes,
+  ...writeRoutes,
 ];
 
 // Each path parameter's description, by name.
@@ -117,6 +135,15 @@ const pathParameters: Record<string, { description: string; schema: Schema }> =
     season: {
       description: "A season's number.",
       schema: { type: "integer", minimum: 1 },
+    },
+    comment: { description: "A reply's ID.", schema: { type: "string" } },
+    notification: {
+      description: "A notification's ID.",
+      schema: { type: "string" },
+    },
+    invitation: {
+      description: "An invitation's ID.",
+      schema: { type: "string" },
     },
   };
 const parameterName = (segment: string) =>
@@ -163,6 +190,67 @@ const errorResponse = (description: string) => ({
     "application/json": { schema: { $ref: "#/components/schemas/Error" } },
   },
 });
+const retryAfter = {
+  "Retry-After": {
+    schema: { type: "integer" },
+    description: "Whole seconds until the next request can pass.",
+  },
+};
+
+// The refusals each route shares with others of its kind, by status, before
+// its own refusals of the same status.
+const sharedErrors = (route: V1Route): Record<string, string> => ({
+  ...(route.body && {
+    "400": "The body isn't a JSON object.",
+    "413": `The body is over ${jsonLimit.toLocaleString("en-US")} bytes.`,
+  }),
+  ...(route.upload && {
+    "413": `The image is over ${route.upload / 1024} KB.`,
+  }),
+  ...(route.key && {
+    "401":
+      "The request has no key, or its key is malformed, revoked, or rotated out.",
+    "403":
+      "The member hasn't agreed to the current terms (`TERMS_NOT_AGREED`) or finished their profile in a Screenr app.",
+    "429": "The member's request limit is used up. Wait as `Retry-After` says.",
+  }),
+  ...(route.method !== "GET" && {
+    "503":
+      "Screenr was too busy with other changes to make this one, and changed nothing. Try again.",
+  }),
+});
+function errorResponses(route: V1Route) {
+  const shared = sharedErrors(route);
+  const own: Record<string, string> = route.errors ?? {};
+  const statuses = [...new Set([...Object.keys(shared), ...Object.keys(own)])];
+  return Object.fromEntries(
+    statuses.map((status) => [
+      status,
+      {
+        ...errorResponse(
+          [shared[status], own[status]].filter(Boolean).join(" Or: "),
+        ),
+        ...(status === "429" && shared[status] && { headers: retryAfter }),
+      },
+    ]),
+  );
+}
+
+// A write's request body: a JSON object, or a JPEG image.
+function requestBody(route: V1Route) {
+  if (route.body)
+    return {
+      required: !!(route.body.required as string[] | undefined)?.length,
+      content: { "application/json": { schema: route.body } },
+    };
+  if (route.upload)
+    return {
+      required: true,
+      content: {
+        "image/jpeg": { schema: { type: "string", format: "binary" } },
+      },
+    };
+}
 
 // The OpenAPI document for every route.
 export function openApiDocument() {
@@ -180,6 +268,7 @@ export function openApiDocument() {
         })),
       ...(route.query ?? []),
     ];
+    const body = requestBody(route);
     paths[route.path] ??= {};
     paths[route.path][route.method.toLowerCase()] = {
       operationId: route.operationId,
@@ -187,46 +276,20 @@ export function openApiDocument() {
       description: route.description,
       security: route.key ? [{ apiKey: [] }] : [],
       ...(parameters.length && { parameters }),
+      ...(body && { requestBody: body }),
       responses: {
-        "200": {
+        [String(route.status ?? 200)]: {
           description: route.summary,
-          content: Object.fromEntries(
-            (route.image ? imageTypes : ["application/json"]).map((type) => [
-              type,
-              { schema: route.response },
-            ]),
-          ),
-        },
-        ...Object.fromEntries(
-          Object.entries(route.errors ?? {}).map(([status, description]) => [
-            status,
-            errorResponse(description),
-          ]),
-        ),
-        ...(route.key && {
-          "401": errorResponse(
-            "The request has no key, or its key is malformed, revoked, or rotated out.",
-          ),
-          "403": errorResponse(
-            [
-              "The member hasn't agreed to the current terms (`TERMS_NOT_AGREED`) or finished their profile in a Screenr app.",
-              route.errors?.["403"],
-            ]
-              .filter(Boolean)
-              .join(" Or: "),
-          ),
-          "429": {
-            ...errorResponse(
-              "The member's request limit is used up. Wait as `Retry-After` says.",
+          ...(route.response && {
+            content: Object.fromEntries(
+              (route.image ? imageTypes : ["application/json"]).map((type) => [
+                type,
+                { schema: route.response },
+              ]),
             ),
-            headers: {
-              "Retry-After": {
-                schema: { type: "integer" },
-                description: "Whole seconds until the next request can pass.",
-              },
-            },
-          },
-        }),
+          }),
+        },
+        ...errorResponses(route),
       },
     };
   }
@@ -238,6 +301,7 @@ export function openApiDocument() {
       description: [
         "Read and change your own Screenr data with the personal API key from Settings. Send it as `Authorization: Bearer <key>`. Version 1 only adds things; a breaking change needs a new version.",
         "Each read applies the same rules as the Screenr apps when it runs, so you read only what you can see there, and blocking, unfriending, and removal take effect at once.",
+        "Each change runs as the same change in the apps does, with the same checks, notifications, emails, and pushes. A change that takes details reads them from a JSON object in its body, and a photo upload reads the JPEG image itself. A change answers 201 with something new it made, such as a reply, 200 with what it changed, or 204 without a body when it leaves nothing to show, as most removals and a report do.",
         "Lists are paginated, newest first: pass a page's `nextCursor` as `cursor` for the next one. `since` and `until` select the items created or last edited in a window, by each item's `updatedAt`, or its `createdAt` when it can't be edited. Counts and read state, such as an entry's `commentCount`, an invitation's `uses`, or a notification's `read`, are as of the read and aren't edits. Lists don't report removals, and an older item that becomes readable, such as a new friend's, falls outside a later window, so a script that needs an exact copy reads the whole list again.",
         "Titles come from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.",
       ].join("\n\n"),
