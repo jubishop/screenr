@@ -201,7 +201,10 @@ const person_ = {
       type: "string",
       description: "Their username, which they can change.",
     },
-    displayName: { type: "string" },
+    displayName: {
+      type: "string",
+      description: "The name they show in Screenr.",
+    },
   },
 };
 const mentions = {

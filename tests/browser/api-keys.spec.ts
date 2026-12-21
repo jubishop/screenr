@@ -70,9 +70,9 @@ test("a member signs in again to generate a key, copies it once, then rotates an
   await card.getByRole("button", { name: "Confirm code", exact: true }).click();
   const first = await shownKey(page);
   expect(await (await me(first)).json()).toEqual({
-    user_id: id,
+    userId: id,
     username: "keymember",
-    display_name: "keymember",
+    displayName: "keymember",
   });
 
   // Done hides the key for good; the card shows its start and dates.

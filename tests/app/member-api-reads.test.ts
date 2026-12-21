@@ -14,6 +14,7 @@ import { makeKey, read, readAll, v1, withKey } from "./member-api-fixture";
 // access rules, and a read for every route the API declares.
 
 const { v1Routes } = await import("../../src/server/api-v1");
+const { itemSchemas } = await import("../../src/server/api-v1-items");
 const { refillRequestLimits } = await import("../../src/server/request-limits");
 const {
   updateTitleActivity,
@@ -816,7 +817,14 @@ test("every route answers a key's request with what it declares", async (t: Test
       continue;
     }
     const body = await read(key, example);
-    const schema = route.response as { $ref?: string; required?: string[] };
+    // A response that names a component answers the component's fields.
+    const { $ref } = route.response as { $ref?: string };
+    const schema = (
+      $ref
+        ? itemSchemas[$ref.replace("#/components/schemas/", "")]
+        : route.response
+    ) as { required?: string[] };
+    assert.ok(schema, `${route.path} declares a known component`);
     for (const field of schema.required ?? [])
       assert.ok(field in body, `${route.path} answers ${field}`);
     // A list's request names a page.
