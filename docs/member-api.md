@@ -14,8 +14,10 @@ description, are built
 [API keys](data-and-access.md#api-keys) and the
 [member API](data-and-access.md#member-api) describe how they work, and so
 does the public reference at `/docs/api`
-([issue #904](https://github.com/jubishop/screenr/issues/904)). The read and
-write endpoints aren't built yet.
+([issue #904](https://github.com/jubishop/screenr/issues/904)). The
+[reads](data-and-access.md#member-api-reads) are built
+([issue #901](https://github.com/jubishop/screenr/issues/901)); the write
+endpoints aren't yet.
 
 ## Accepted decisions — 2026-12-16
 

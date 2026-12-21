@@ -129,7 +129,11 @@ test("a member signs in again to generate a key, copies it once, then rotates an
     .click();
   await expect(page).toHaveURL("/docs/api");
   await expect(
-    page.getByRole("heading", { level: 3, name: "GET /api/v1/me" }),
+    page.getByRole("heading", {
+      level: 3,
+      name: "GET /api/v1/me",
+      exact: true,
+    }),
   ).toBeVisible();
 });
 

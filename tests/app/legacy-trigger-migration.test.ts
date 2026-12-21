@@ -22,14 +22,16 @@ const legacyFunctions = `SELECT proname FROM pg_proc
 // for each new notification, 040, 042, 043, 045, 046, 047, and 049 advance the
 // screen change mark on writes to the tables that feeds and profiles read, 043
 // refuses a suspended member's new sessions, 045 ends a friendship's activity
-// notification settings with it, and 049 drops the mentions of a body that
-// changes.
+// notification settings with it, 049 drops the mentions of a body that
+// changes, and 061 moves the edit time of a status, review, top 10 place, or
+// reaction that changes.
 const change = (table: string) => ({ table, name: `${table}_screen_change` });
 const mentions = (table: string) => ({
   table,
   name: `${table}_clear_mentions`,
 });
-test("migrated databases keep only the notification, screen change, session, friendship end, and mention triggers", async () => {
+const touch = (table: string) => ({ table, name: `${table}_touch` });
+test("migrated databases keep only the notification, screen change, session, friendship end, mention, and edit time triggers", async () => {
   assert.deepEqual((await db.query(triggers)).rows, [
     change("block"),
     mentions("comment"),
@@ -52,15 +54,19 @@ test("migrated databases keep only the notification, screen change, session, fri
     change("profile"),
     change("profile_photo"),
     change("reaction"),
+    touch("reaction"),
     mentions("review"),
     change("review"),
+    touch("review"),
     { table: "session", name: "session_allowed" },
     change("title"),
     mentions("title_comment"),
     change("title_comment"),
     change("top_ten"),
+    touch("top_ten"),
     change("top_ten_entry"),
     change("watch_progress"),
+    touch("watch_progress"),
   ]);
   assert.deepEqual((await db.query(legacyFunctions)).rows, []);
 });

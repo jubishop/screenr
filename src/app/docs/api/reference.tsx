@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import {
   openApiDocument,
   v1Routes,
@@ -21,6 +22,16 @@ type Schema = {
   properties?: Record<string, Schema>;
   required?: string[];
   items?: Schema;
+  // One of several shapes, such as an object or null.
+  oneOf?: Schema[];
+  // An object with the fields of each part.
+  allOf?: Schema[];
+  format?: string;
+  minimum?: number;
+  maximum?: number;
+  default?: unknown;
+  pattern?: string;
+  maxLength?: number;
 };
 type Parameter = {
   name: string;
@@ -45,6 +56,14 @@ export type Document = {
   components: { schemas: Record<string, unknown> };
 };
 type Schemas = Record<string, Schema>;
+
+// The lists that answer whole, without pages or dates, such as rankings
+// and catalog searches: those that take no cursor.
+export const wholeLists = v1Routes.filter(
+  (route) =>
+    (route.response.properties as Record<string, unknown> | undefined)?.items &&
+    !route.query?.some((parameter) => parameter.name === "cursor"),
+);
 
 // What shares each request limit, as a member reads it.
 const sharedBy: Record<LimitName, string> = {
@@ -73,34 +92,79 @@ function Inline({ text = "" }: { text?: string }) {
     .map((part, index) => (index % 2 ? <code key={index}>{part}</code> : part));
 }
 
-const resolve = (schemas: Schemas, schema: Schema = {}): Schema =>
-  schema.$ref
-    ? resolve(
-        schemas,
-        schemas[schema.$ref.replace("#/components/schemas/", "")],
-      )
-    : schema;
+// A schema with its reference followed, and an allOf merged into one
+// object with every part's fields.
+function resolve(schemas: Schemas, schema: Schema = {}): Schema {
+  if (schema.$ref)
+    return resolve(
+      schemas,
+      schemas[schema.$ref.replace("#/components/schemas/", "")],
+    );
+  if (!schema.allOf) return schema;
+  const parts = schema.allOf.map((part) => resolve(schemas, part));
+  return {
+    type: "object",
+    description:
+      schema.description ?? parts.find((part) => part.description)?.description,
+    properties: Object.assign({}, ...parts.map((part) => part.properties)),
+    required: parts.flatMap((part) => part.required ?? []),
+  };
+}
+
+// The shape whose fields a value has: the object among a oneOf's choices,
+// such as an object or null, or else the value itself.
+function shape(schemas: Schemas, schema?: Schema): Schema {
+  const resolved = resolve(schemas, schema);
+  if (!resolved.oneOf) return resolved;
+  const choices = resolved.oneOf.map((choice) => resolve(schemas, choice));
+  return (
+    choices.find((choice) => choice.properties || choice.items) ?? resolved
+  );
+}
+
+// A value's limits, as a member reads them beside its type.
+function limitsText(schema: Schema) {
+  const { minimum, maximum } = schema;
+  return [
+    minimum !== undefined && maximum !== undefined
+      ? `from ${minimum} to ${maximum}`
+      : minimum !== undefined
+        ? `at least ${minimum}`
+        : maximum !== undefined && `at most ${maximum}`,
+    schema.pattern !== undefined && `matching ${schema.pattern}`,
+    schema.maxLength !== undefined && `at most ${schema.maxLength} characters`,
+    schema.default !== undefined && `default ${JSON.stringify(schema.default)}`,
+  ].filter(Boolean);
+}
 
 function typeText(schemas: Schemas, schema?: Schema): string {
   const resolved = resolve(schemas, schema);
+  if (resolved.oneOf)
+    return resolved.oneOf
+      .map((choice) => typeText(schemas, choice))
+      .join(" or ");
   if (resolved.enum)
     return `one of ${resolved.enum.map((value) => JSON.stringify(value)).join(", ")}`;
   const types = [resolved.type ?? []].flat();
   if (!types.length) return "any JSON value";
-  return types
+  const type = types
     .map((type) =>
       type === "array" ? `array of ${typeText(schemas, resolved.items)}` : type,
     )
     .join(" or ");
+  return [
+    resolved.format ? `${type} (${resolved.format})` : type,
+    ...limitsText(resolved),
+  ].join(", ");
 }
 
 // An object's fields, or an array's items' fields, with nested objects'
 // fields beneath theirs; any other value as its type.
 function Fields({ schemas, schema }: { schemas: Schemas; schema?: Schema }) {
   if (!schema) return <p>No body.</p>;
-  const resolved = resolve(schemas, schema);
+  const resolved = shape(schemas, schema);
   const object =
-    resolved.type === "array" ? resolve(schemas, resolved.items) : resolved;
+    resolved.type === "array" ? shape(schemas, resolved.items) : resolved;
   const fields = Object.entries(object.properties ?? {});
   if (!fields.length)
     return (
@@ -114,9 +178,9 @@ function Fields({ schemas, schema }: { schemas: Schemas; schema?: Schema }) {
       {object !== resolved && <p>A JSON array of objects with these fields:</p>}
       <dl className="api-fields">
         {fields.map(([name, field]) => {
-          const value = resolve(schemas, field);
+          const value = shape(schemas, field);
           const nested =
-            value.properties ?? resolve(schemas, value.items).properties;
+            value.properties ?? shape(schemas, value.items).properties;
           return (
             <div key={name}>
               <dt>
@@ -127,7 +191,11 @@ function Fields({ schemas, schema }: { schemas: Schemas; schema?: Schema }) {
                 </span>
               </dt>
               <dd>
-                <Inline text={value.description} />
+                <Inline
+                  text={
+                    resolve(schemas, field).description ?? value.description
+                  }
+                />
                 {nested && <Fields schemas={schemas} schema={field} />}
               </dd>
             </div>
@@ -150,6 +218,24 @@ function ResponseHeaders({ schemas, body }: { schemas: Schemas; body: Body }) {
 }
 
 const json = (body?: Body) => body?.content?.["application/json"]?.schema;
+
+// A body that isn't JSON, such as a photo, by its media types.
+function MediaTypes({ body }: { body: Body }) {
+  const types = Object.keys(body.content ?? {});
+  const named = types.map((type, index) => (
+    <Fragment key={type}>
+      {index > 0 &&
+        (index < types.length - 1 ? ", " : types.length > 2 ? ", or " : " or ")}
+      <code>{type}</code>
+    </Fragment>
+  ));
+  return (
+    <p>
+      {types.every((type) => type.startsWith("image/")) ? "An image" : "A body"}
+      , as {named}.
+    </p>
+  );
+}
 
 export function ApiReference({
   routes = v1Routes,
@@ -242,7 +328,11 @@ export function ApiReference({
             <ResponseHeaders schemas={schemas} body={answer} />
           </p>
         )}
-        <Fields schemas={schemas} schema={json(answer)} />
+        {answer.content && !json(answer) ? (
+          <MediaTypes body={answer} />
+        ) : (
+          <Fields schemas={schemas} schema={json(answer)} />
+        )}
         {!!errors.length && (
           <>
             <h4>Errors</h4>

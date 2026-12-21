@@ -14,7 +14,7 @@ import { queueBadgePush, trackRelationshipBadges, unreadCount } from "./push";
 import { entryPath, memberPath } from "../member-routes";
 import { actionsPhrase } from "../shared";
 
-type NotificationRow = {
+export type NotificationRow = {
   id: string;
   kind:
     | "friend_request"
@@ -37,7 +37,8 @@ type NotificationRow = {
   read_at: string | null;
 };
 
-const columns = `id::text,kind,actor_id,display_name,username,
+// The bell's columns of visible_notification, which present reads.
+export const notificationColumns = `id::text,kind,actor_id,display_name,username,
   screenr_photo(actor_id) AS photo,title_id,title_name,
   item_id::text,comment_id::text,entry_type,created_at,read_at`;
 
@@ -114,7 +115,7 @@ function present(row: NotificationRow, card: CardEntry[] = []) {
 
 // The rows as the bell shows them, with the current card of each friend
 // activity notification's entry.
-async function presentAll(
+export async function presentAll(
   rows: NotificationRow[],
   client: Pick<PoolClient, "query"> = db,
 ) {
@@ -179,7 +180,7 @@ export async function notifications(
        ${unreadCount("$1")} AS unread,
        coalesce((SELECT jsonb_agg(page ORDER BY id::bigint DESC) FROM (
          SELECT v.* FROM ${visible(
-           columns,
+           notificationColumns,
            `AND ($2::bigint IS NULL OR n.id<$2) AND ($3::bigint IS NULL OR n.id<=$3)
            ${unread ? "AND n.read_at IS NULL" : ""}`,
          )}
@@ -204,7 +205,7 @@ export async function readNotification(viewer: string, id: unknown) {
   return transaction(async (client) => {
     const row = (
       await client.query<NotificationRow>(
-        `SELECT ${columns} FROM visible_notification WHERE recipient_id=$1 AND id=$2`,
+        `SELECT ${notificationColumns} FROM visible_notification WHERE recipient_id=$1 AND id=$2`,
         [viewer, notificationId],
       )
     ).rows[0];
@@ -266,7 +267,7 @@ export async function notification(viewer: string, id: unknown) {
            CASE WHEN cm.id IS NOT NULL THEN ${mentionRefs("mn.comment_id=cm.id", "screenr_blocked($1,mn.member_id)")}
              WHEN me.body IS NOT NULL THEN ${mentionRefs("mn.entry_id=n.item_id::uuid", "screenr_blocked($1,mn.member_id)")}
              ELSE '[]' END AS mentions
-         FROM (SELECT ${columns} FROM visible_notification
+         FROM (SELECT ${notificationColumns} FROM visible_notification
            WHERE recipient_id=$1 AND id=$2) n
          LEFT JOIN comment cm ON cm.id=n.comment_id::bigint
          -- The reply's entry.
@@ -358,7 +359,7 @@ export async function respondToFriendRequest(
   await transaction(async (client) => {
     const row = (
       await client.query<NotificationRow>(
-        `SELECT ${columns} FROM visible_notification
+        `SELECT ${notificationColumns} FROM visible_notification
          WHERE recipient_id=$1 AND id=$2 AND kind='friend_request'`,
         [viewer, notificationId],
       )
@@ -510,7 +511,7 @@ export async function notificationEmail(
   if (!user) return null;
   const rows = (
     await client.query<NotificationRow>(
-      `SELECT ${columns} FROM visible_notification
+      `SELECT ${notificationColumns} FROM visible_notification
        WHERE recipient_id=$1 AND email_job_id=$2 AND read_at IS NULL ORDER BY visible_notification.id DESC`,
       [viewer, id],
     )

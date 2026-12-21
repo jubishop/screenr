@@ -24,6 +24,11 @@ const entryFields = {
   active: "active",
   created_at: "created_at",
   activity_at: "activity_at",
+  // When an editable entry last changed, for the member API's date filters
+  // (docs/member-api.md#pagination-and-dates), or null for one that can't
+  // change. A Recommend, Want to watch, or top 10 entry changes only when it
+  // turns on again or moves, which moves its activity.
+  updated_at: "activity_at",
   body: "NULL::text",
   spoiler: "false",
   status: "NULL::text",
@@ -76,6 +81,7 @@ export const entryKinds: EntryKind[] = [
     fields: {
       active: "removed_at IS NULL",
       activity_at: "created_at",
+      updated_at: "NULL::timestamptz",
       body: "CASE WHEN removed_at IS NULL THEN body ELSE '' END",
       spoiler: "spoiler",
       season: "season_number",
@@ -86,7 +92,11 @@ export const entryKinds: EntryKind[] = [
     table: "watch_progress",
     column: "watch_progress_id",
     types: { progress: 1 },
-    fields: { status: "status", finished_on: "finished_on::text" },
+    fields: {
+      status: "status",
+      finished_on: "finished_on::text",
+      updated_at: "updated_at",
+    },
   },
   {
     // A review is edited once a later save changes it; removal erases its
@@ -100,6 +110,7 @@ export const entryKinds: EntryKind[] = [
       spoiler: "spoiler",
       rating: "rating",
       edited: "active AND activity_at>created_at",
+      updated_at: "updated_at",
     },
   },
   {
@@ -113,6 +124,7 @@ export const entryKinds: EntryKind[] = [
       title_id: "NULL",
       active: "removed_at IS NULL",
       activity_at: "created_at",
+      updated_at: "NULL::timestamptz",
       body: "CASE WHEN removed_at IS NULL THEN body ELSE '' END",
       spoiler: "spoiler",
     },
@@ -339,7 +351,7 @@ const readableEntries = `${feedEntries} c
 // Whether `person` takes part in entry c's discussion for this reader: they
 // can read its owner's entries, and neither they nor the reader blocked the
 // other.
-const takesPart = (person: string) =>
+export const takesPart = (person: string) =>
   `(${person}=ANY(a.readers) AND NOT ${person}=ANY(h.users))`;
 // The stored mentions of the item whose mention rows meet `where`, with
 // those of people hidden from the reader marked
@@ -350,7 +362,7 @@ const mentionsWhere = (where: string) =>
 // to a reply also requires that its author can still see the reply's author,
 // whom screenr_hidden doesn't hide from them. Erased entries have no content,
 // so they show no reactions.
-const reactionSummary = (
+export const reactionSummary = (
   reply: boolean,
 ) => `(SELECT coalesce(jsonb_agg(summary ORDER BY kind),'[]') FROM (
   SELECT r.kind,count(*)::int AS count,bool_or(r.user_id=$1) AS reacted FROM reaction r

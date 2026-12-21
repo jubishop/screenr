@@ -31,13 +31,15 @@ async function handle(
   request: Request,
   { params }: { params: Promise<{ path?: string[] }> },
 ) {
-  const { path = [] } = await params;
-  const route = findV1Route(path, request.method);
+  const { path: segments = [] } = await params;
+  const found = findV1Route(segments, request.method);
+  const route = "route" in found ? found.route : undefined;
   try {
-    if ("allowed" in route) {
-      if (!route.allowed.length) throw new AppError("Not found.", 404);
+    if (!route) {
+      const allowed = "allowed" in found ? found.allowed : [];
+      if (!allowed.length) throw new AppError("Not found.", 404);
       return json({ error: "Method not allowed." }, 405, {
-        Allow: route.allowed.join(", "),
+        Allow: allowed.join(", "),
       });
     }
     if (!route.key) return json(await route.run());
@@ -48,7 +50,19 @@ async function handle(
       });
     limitRequest(userId, route.limit);
     const user = await member(userId);
-    return json(await route.run({ userId, user }));
+    const result = await route.run({
+      userId,
+      user,
+      path: "path" in found ? found.path : {},
+      query: new URL(request.url).searchParams,
+    });
+    // An image route answers with the image itself.
+    if (result instanceof Response) {
+      for (const [name, value] of Object.entries(headers))
+        result.headers.set(name, value);
+      return result;
+    }
+    return json(result);
   } catch (error) {
     if (error instanceof AppError)
       return json(
@@ -63,7 +77,7 @@ async function handle(
       logFailure(
         "request failed",
         {
-          route: "path" in route ? route.path : undefined,
+          route: route?.path,
           method: request.method,
           status: 500,
         },
