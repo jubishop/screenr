@@ -608,7 +608,7 @@ const sharedRoutes: MemberRoute[] = [
     operationId: "listTitleMentions",
     summary: "Where a title is mentioned",
     description:
-      "Each comment, post, review, or reply about something else that mentions the title with # and that you can read, as its page's mentioned-in cards show them.",
+      "Each comment, post, review, or reply about something else that mentions the title with # and that you can read, as its page's mentioned-in cards show them. Each counts by when it first mentioned the title, which a review's later edits keep, so its `excerpt` and `spoiler` are as of this read; the reviews lists count a review's edits.",
     key: true,
     limit: "key-reads",
     query: pageParameters as QueryParameter[],
@@ -625,12 +625,18 @@ const sharedRoutes: MemberRoute[] = [
         title: nullable(ref("Title")),
         excerpt: {
           type: "string",
-          description: "Its text on one line, at most 160 characters.",
+          description:
+            "Its text on one line, at most 160 characters, as of this read.",
         },
-        spoiler: { type: "boolean" },
+        spoiler: {
+          type: "boolean",
+          description:
+            "Whether a spoiler flag on it, its entry, or a review in its entry's card covers it, as of this read.",
+        },
         createdAt: {
           ...time,
-          description: "When it first mentioned the title.",
+          description:
+            "When it first mentioned the title, which a review's later edits keep.",
         },
       }),
     ),

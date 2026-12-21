@@ -522,7 +522,10 @@ dates, and access, and reads every route.
   the last item's time and key, stays stable as new items arrive. Counts and
   read state, such as an entry's `commentCount`, an invitation's `uses`, or
   a notification's `read`, are as of the read and aren't edits; a mention
-  counts by its text's last save, which each save of a review moves. Lists
+  of the member counts by its text's last save, which each save of a review
+  moves, while a title's mentioned-in card keeps the time it first mentioned
+  the title, as on its page, so its excerpt and spoiler flag are as of the
+  read. Lists
   read a page's keys first and build only the items they send. Invitations
   and a title's mentions, which the apps read whole, page in memory the same
   way.
