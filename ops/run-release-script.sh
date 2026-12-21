@@ -30,6 +30,6 @@ systemd-run --quiet --wait --pipe --collect --uid=screenr --gid=screenr \
     -p LockPersonality=true \
     -p SystemCallFilter=@system-service -p SystemCallArchitectures=native \
     -p SystemCallErrorNumber=EPERM -p CapabilityBoundingSet= \
-    -p 'InaccessiblePaths=-/etc/caddy -/var/log/caddy -/opt/health -/opt/health-site -/opt/kidsbank -/opt/news -/opt/trading' \
+    -p 'InaccessiblePaths=-/etc/caddy -/var/log/caddy -/opt/arclab -/opt/groceries -/opt/health -/opt/health-site -/opt/kidsbank -/opt/news -/opt/trading' \
     -p UMask=0077 \
     /opt/screenr/node/bin/node --import tsx "$@"

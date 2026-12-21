@@ -77,7 +77,8 @@ NEEDED = ('/opt/screenr', '/opt/node', '/etc/screenr', '/usr', '/etc/ssl', '/etc
           '/var/lib/dpkg', '/etc/apt', '/var/lib/private', '/var/log/journal', '/run/log/journal',
           '/var/lib/screenr-memory-check', '/var/lib/screenr-crash-check')
 # Other applications' directories on the shared host.
-OTHER_APPLICATIONS = ('/opt/health', '/opt/kidsbank', '/opt/news', '/opt/trading', '/etc/caddy')
+OTHER_APPLICATIONS = ('/opt/arclab', '/opt/groceries', '/opt/health', '/opt/kidsbank', '/opt/news', '/opt/trading',
+                      '/etc/caddy')
 # The Markdown that the runbook test scans.
 RUNBOOKS = ('docs/**/*.md', 'memory/**/*.md', '*.md')
 # Records the arguments systemd-run receives and exits with FIXTURE_STATUS.

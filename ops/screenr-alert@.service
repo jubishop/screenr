@@ -37,5 +37,5 @@ SystemCallArchitectures=native
 SystemCallErrorNumber=EPERM
 CapabilityBoundingSet=
 # Other applications on the shared host. '-' ignores a path that is missing.
-InaccessiblePaths=-/etc/caddy -/var/log/caddy -/opt/health -/opt/health-site -/opt/kidsbank -/opt/news -/opt/trading
+InaccessiblePaths=-/etc/caddy -/var/log/caddy -/opt/arclab -/opt/groceries -/opt/health -/opt/health-site -/opt/kidsbank -/opt/news -/opt/trading
 UMask=0077
