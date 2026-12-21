@@ -471,12 +471,13 @@ applies these rules in order:
    a request without a body as `{}`; a photo upload reads the image itself,
    at most 200 KB.
 
-A key's requests record no [active days](usage-telemetry.md#active-days),
-so a scheduled script doesn't count as a visit. Responses are JSON with
-`Cache-Control: private, no-store`, and carry `Screenr-Request-Id` as the
-apps' do, without the [`Screenr-Client`](#client-headers) gate. A failure
-log names only the declared route, never the requested path, the key, or
-its header.
+A key's requests record no [active days](usage-telemetry.md#active-days)
+or [Want to watch saves](usage-telemetry.md#save-attribution), so a
+scheduled script doesn't count as a visit or swamp the save measures.
+Responses are JSON with `Cache-Control: private, no-store`, and carry
+`Screenr-Request-Id` as the apps' do, without the
+[`Screenr-Client`](#client-headers) gate. A failure log names only the
+declared route, never the requested path, the key, or its header.
 
 A key can do what a member can in the apps apart from
 [account control](member-api.md#account-control-stays-in-the-apps). Routes
@@ -629,8 +630,11 @@ after changing nothing. Every write draws on the actions' POST
   a write has no use for that.
 - **Settings:** `PATCH /me/settings` checks each setting it names, then
   saves them in one transaction, so a refusal or a 503 changes none.
-- **No surface:** a write saves no Want to watch `surface`, which records
-  where in the apps a member tapped.
+- **No save telemetry:** a Want to watch save, through
+  `/titles/{title}/want-to-watch` or `/titles/{title}/status`, records no
+  [save](usage-telemetry.md#save-attribution), since a script that imports
+  a watchlist would swamp the measure. A status still marks the member's
+  earlier saves [followed through](usage-telemetry.md#save-follow-through).
 
 `tests/app/member-api-writes.test.ts` runs each write and its app action
 from the same database and compares every table after them, apart from

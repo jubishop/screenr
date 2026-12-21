@@ -15,6 +15,11 @@ import { saveSurfaces, topTenChanges, watchStatuses } from "../shared";
 
 const pacificToday = "(now() AT TIME ZONE 'America/Los_Angeles')::date";
 
+// The surface of a Want to watch save that usage telemetry leaves out: one
+// made with a member's API key, so a script's saves don't swamp the measure
+// (docs/usage-telemetry.md#save-attribution). No request body can hold it.
+export const unrecordedSave = Symbol("unrecorded save");
+
 // `surface` reports where a Want to watch save was made, for usage telemetry.
 export async function updateTitleActivity(
   viewer: string,
@@ -213,7 +218,11 @@ export async function watchStatus(
 }
 
 function validSurface(surface: unknown) {
-  return surface == null || saveSurfaces.includes(surface as SaveSurface);
+  return (
+    surface == null ||
+    surface === unrecordedSave ||
+    saveSurfaces.includes(surface as SaveSurface)
+  );
 }
 
 // A real calendar date from 1900 through today in the earliest time zone.
@@ -317,7 +326,7 @@ async function setAction(
   const other = field === "recommended" ? "want_to_watch" : "recommended";
   // A save turns Want to watch on. Store only whether any direct friend
   // recommends the title now, never who.
-  if (field === "want_to_watch")
+  if (field === "want_to_watch" && surface !== unrecordedSave)
     await client.query(
       `INSERT INTO want_to_watch_save(user_id,title_id,surface,friend_recommending)
       SELECT $1,$2,$3,EXISTS (

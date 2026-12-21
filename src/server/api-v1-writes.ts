@@ -56,6 +56,7 @@ import { removeReview, saveReview } from "./reviews";
 import { serviceChoice, writeServices } from "./streaming-services";
 import {
   setFinishedDate,
+  unrecordedSave,
   updateTitleActivity,
   updateTopTen,
   updateWatchStatus,
@@ -76,8 +77,11 @@ import {
 // (docs/member-api.md#account-control-stays-in-the-apps). Each runs through
 // the services the apps' actions do, with the same arguments, so the same
 // checks, write lock, notifications, emails, and pushes follow, and draws on
-// the `writes` limit the apps' changes share. Each answers with what it
-// changed, in the shape the reads use, or 204 when nothing is left to show.
+// the `writes` limit the apps' changes share. Only a Want to watch save's
+// surface differs: `unrecordedSave`, so it records no save in usage
+// telemetry (docs/usage-telemetry.md#save-attribution). Each answers with
+// what it changed, in the shape the reads use, or 204 when nothing is left
+// to show.
 
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
 // A JSON request body's object, with the fields a request must send.
@@ -186,6 +190,7 @@ const titleRoutes: MemberRoute[] = [
         // A null status would clear it, which DELETE does.
         request.body.status ?? undefined,
         request.body.finishedOn,
+        unrecordedSave,
       );
       return titleWithViewer(request.userId, id);
     },
@@ -256,7 +261,13 @@ const titleRoutes: MemberRoute[] = [
         ...titleState,
         run: async (request) => {
           const id = await storedTitle(request);
-          await updateTitleActivity(request.userId, id, field, value);
+          await updateTitleActivity(
+            request.userId,
+            id,
+            field,
+            value,
+            unrecordedSave,
+          );
           return titleWithViewer(request.userId, id);
         },
       }),
