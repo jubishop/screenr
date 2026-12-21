@@ -12,7 +12,8 @@ public typealias ScreenModel = LiveRead<Screen>
 // - It stops in the background or when the view disappears, and reads again
 //   when either returns, and when a push notification arrives.
 // - Each read gives up after ten seconds. A failed read replaces the content
-//   with the error until a read succeeds. Passing failures, such as timeouts,
+//   with the error until a read succeeds, and `lastLoaded` keeps the content
+//   for the view to keep beneath it. Passing failures, such as timeouts,
 //   rate limits, server errors, and network loss, keep polling. A permanent
 //   error stops polling until `refresh()` or the view's return reads again.
 // - A screen's path can change, such as Find a title's with its filters. The
@@ -35,6 +36,9 @@ public final class LiveRead<Value: Decodable & Hashable & Sendable> {
   // move, as a paged screen's window does.
   public private(set) var request: APIRequest<Value>
   public private(set) var phase: Phase = .loading
+  // The last value a read loaded, which a failed read keeps, so a view can
+  // keep its content, and what that content presents, beneath the failure.
+  public private(set) var lastLoaded: Value?
 
   @ObservationIgnored private let api: any ScreenrAPI
   @ObservationIgnored private let clock: any Clock<Duration>
@@ -213,7 +217,10 @@ public final class LiveRead<Value: Decodable & Hashable & Sendable> {
     case .success(let value):
       if let next = follow(value, sent), next.query != request.query { request = next }
       let change: ReadChange = phase == .loaded(value) ? .unchanged : .changed
-      if change == .changed { phase = .loaded(value) }
+      if change == .changed {
+        phase = .loaded(value)
+        if lastLoaded != value { lastLoaded = value }
+      }
       onLoad(value, change)
     case .failure(let error) where error.kind == .cancelled:
       break

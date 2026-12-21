@@ -41,9 +41,8 @@ struct ProfileView: View {
   }
 }
 
-// The models and the confirmations live here, outside the screen's content,
-// so drafts in the activity, the reader's place, and an open confirmation
-// survive a failed read.
+// The models live here, outside the screen's content, so drafts in the
+// activity and the reader's place survive a failed read.
 private struct ProfilePage: View {
   let model: ScreenModel
   let editTopTen: (() -> Void)?
@@ -117,7 +116,6 @@ private struct ProfilePage: View {
         }
       }
     }
-    .profileConfirmation(actions)
     .feedPrompts(feed)
     .reporting(feed.reports)
     // The header names the person, so the bar keeps the name small, from

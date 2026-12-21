@@ -60,9 +60,8 @@ extension XCUIApplication {
   }
 
   // The open confirmation dialog. iOS 27 shows one as a popover without
-  // Cancel, at the control that asked or at the top of the screen, or, for a
-  // dialog that a whole screen presents, sometimes as a sheet with Cancel in
-  // the middle of the screen. Runs of the same test have seen all three.
+  // Cancel at the view it's attached to, or, for one attached to a whole
+  // screen, sometimes as a sheet with Cancel in the middle of the screen.
   // Use it once the dialog shows.
   var openDialog: XCUIElement {
     popovers.firstMatch.exists ? popovers.firstMatch : sheets.firstMatch
@@ -71,6 +70,46 @@ extension XCUIApplication {
   // A button in the open confirmation dialog, such as "Decline".
   func confirmationButton(_ label: String) -> XCUIElement {
     openDialog.buttons[label]
+  }
+
+  // Checks that the open confirmation dialog is a popover at the control
+  // that asked, whose frame `control` was as it asked and on screen. A
+  // popover points its arrow at the view the dialog is attached to, which
+  // may sit inside the control, such as a list row's label, so its facing
+  // edge lies just off the control or inside it, short of the control's
+  // middle, above, below, or to either side, and it spans the control's
+  // middle along that edge. A popover from a toolbar button instead grows
+  // from it, covering it with a corner at the button's matching corner. A
+  // dialog attached to a whole screen points near the screen's middle or top.
+  func expectDialog(
+    beside control: CGRect,
+    file: StaticString = #filePath,
+    line: UInt = #line
+  ) {
+    // The last popover is the newest, such as the share extension's dialog
+    // over the share sheet's own popover.
+    guard let popover = popovers.allElementsBoundByIndex.last else {
+      XCTFail("The confirmation isn't a popover", file: file, line: line)
+      return
+    }
+    let dialog = popover.frame
+    let gap: CGFloat = 16
+    let spansX = (dialog.minX...dialog.maxX).contains(control.midX)
+    let spansY = (dialog.minY...dialog.maxY).contains(control.midY)
+    let above = dialog.maxY >= control.minY - gap && dialog.maxY < control.midY && spansX
+    let below = dialog.minY <= control.maxY + gap && dialog.minY > control.midY && spansX
+    let before = dialog.maxX >= control.minX - gap && dialog.maxX < control.midX && spansY
+    let after = dialog.minX <= control.maxX + gap && dialog.minX > control.midX && spansY
+    let fromIt =
+      dialog.contains(control)
+      && (abs(dialog.minY - control.minY) <= gap || abs(dialog.maxY - control.maxY) <= gap)
+      && (abs(dialog.minX - control.minX) <= gap || abs(dialog.maxX - control.maxX) <= gap)
+    XCTAssertTrue(
+      above || below || before || after || fromIt,
+      "The confirmation, at \(dialog), isn't beside its control, at \(control)",
+      file: file,
+      line: line
+    )
   }
 
   // Closes the open confirmation dialog without its action: with Cancel when

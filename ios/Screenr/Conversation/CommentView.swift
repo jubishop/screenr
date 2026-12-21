@@ -126,6 +126,7 @@ struct CommentView: View {
         } label: {
           Label(removal.label, systemImage: "trash")
         }
+        .feedConfirmation(feed, at: .comment(comment.id))
       }
       if !feed.isHidden(comment) {
         ReactionControls(

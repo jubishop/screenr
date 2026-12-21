@@ -200,12 +200,15 @@ final class NotificationsTests: XCTestCase {
     app.launch(with: FixtureLaunch(requestLog: log.file, outage: outage))
     XCTAssertTrue(app.navigationBars["Your circle"].waitForExistence(timeout: 10))
     app.buttons["bell"].tap()
-    XCTAssertTrue(app.buttons["Decline"].waitForExistence(timeout: 10))
-    app.buttons["Decline"].tap()
+    let decline = app.buttons["Decline"]
+    XCTAssertTrue(decline.waitForExistence(timeout: 10))
+    let asked = decline.frame
+    decline.tap()
     let question = app.staticTexts["Decline Fay Chen’s friend request?"]
     XCTAssertTrue(question.waitForExistence(timeout: 10))
+    app.expectDialog(beside: asked)
 
-    // The first failed read has replaced the list beneath with the error by
+    // The first failed read has hidden the list beneath behind the error by
     // the time the sheet polls again.
     outage.begin()
     let reads = try log.lines().filter(Self.isNotificationsRead).count
@@ -216,10 +219,12 @@ final class NotificationsTests: XCTestCase {
     let failure = app.staticTexts["Screenr didn't load"]
     XCTAssertTrue(failure.exists)
     XCTAssertTrue(question.exists)
+    app.expectDialog(beside: asked)
 
     outage.end()
     XCTAssertTrue(failure.waitForNonExistence(timeout: 10))
     XCTAssertTrue(question.exists)
+    app.expectDialog(beside: asked)
     app.confirmationButton("Decline").tap()
     wait(
       for: [

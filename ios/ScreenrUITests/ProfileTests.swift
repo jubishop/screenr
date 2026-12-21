@@ -135,12 +135,15 @@ final class ProfileTests: XCTestCase {
       with: FixtureLaunch(link: "screenr-dev://people/ben", requestLog: log.file, outage: outage)
     )
     XCTAssertTrue(app.buttons["Watch together"].waitForExistence(timeout: 10))
-    app.buttons["More actions for Ben Ortiz"].tap()
+    let menu = app.buttons["More actions for Ben Ortiz"]
+    let asked = menu.frame
+    menu.tap()
     app.buttons["Unfriend"].tap()
     let question = app.staticTexts["Unfriend Ben Ortiz?"]
     XCTAssertTrue(question.waitForExistence(timeout: 10))
+    app.expectDialog(beside: asked)
 
-    // The first failed read has replaced the profile beneath with the error
+    // The first failed read has hidden the profile beneath behind the error
     // by the time the app polls again.
     outage.begin()
     let reads = try log.screenPaths().count
@@ -148,10 +151,12 @@ final class ProfileTests: XCTestCase {
     let failure = app.staticTexts["Screenr didn't load"]
     XCTAssertTrue(failure.exists)
     XCTAssertTrue(question.exists)
+    app.expectDialog(beside: asked)
 
     outage.end()
     XCTAssertTrue(failure.waitForNonExistence(timeout: 10))
     XCTAssertTrue(question.exists)
+    app.expectDialog(beside: asked)
     app.confirmationButton("Unfriend").tap()
     wait(for: [log.wrote("relationship", #"{"action":"remove","target":"user-ben"}"#)], timeout: 10)
   }
@@ -177,10 +182,13 @@ final class ProfileTests: XCTestCase {
       timeout: 10
     )
 
-    app.buttons["More actions for Erin Walsh"].tap()
+    let menu = app.buttons["More actions for Erin Walsh"]
+    let asked = menu.frame
+    menu.tap()
     XCTAssertFalse(app.buttons["Unfriend"].exists)
     app.buttons["Block"].tap()
     XCTAssertTrue(app.staticTexts["Block Erin Walsh?"].waitForExistence(timeout: 10))
+    app.expectDialog(beside: asked)
     app.confirmationButton("Block").tap()
 
     wait(for: [log.wrote("relationship", #"{"action":"block","target":"user-erin"}"#)], timeout: 10)

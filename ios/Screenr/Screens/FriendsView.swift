@@ -14,9 +14,8 @@ struct FriendsView: View {
   }
 }
 
-// The model and Decline's confirmation live here, outside the screen's
-// content, so the search draft, an action's result, and an open confirmation
-// survive a failed read.
+// The model lives here, outside the screen's content, so the search draft
+// and an action's result survive a failed read.
 private struct FriendsScreen: View {
   let model: ScreenModel
   @State private var friends: FriendsModel
@@ -36,6 +35,5 @@ private struct FriendsScreen: View {
           }
       }
     }
-    .declineConfirmation(friends)
   }
 }

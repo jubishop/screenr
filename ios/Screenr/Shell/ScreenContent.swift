@@ -2,10 +2,12 @@ import ScreenrKit
 import SwiftUI
 
 // A member screen's states: a spinner while it first loads, the error with
-// Try again after a failed read, and the loaded screen. A feature screen keeps
-// state that must outlive a failed read, such as a draft, outside this view,
-// and presents its sheets and confirmations outside it too, since a failed
-// read replaces the content and closes what the content presents.
+// Try again after a failed read, and the loaded screen. A failed read keeps
+// the last loaded screen mounted beneath the error, hidden and disabled, so
+// a confirmation dialog attached to a control in it stays open at that
+// control and works once reads succeed again. iOS 27 points a dialog's
+// popover at the view it's attached to, so one attached to the whole screen
+// pointed near the top or middle of the screen, at no control.
 struct ScreenContent<Content: View>: View {
   let model: ScreenModel
   @ViewBuilder let content: (Screen) -> Content
@@ -15,7 +17,12 @@ struct ScreenContent<Content: View>: View {
     // view as they change. When the root itself changed, a confirmation
     // dialog attached outside this view stayed on screen through a failed
     // read but closed in SwiftUI's eyes, and its buttons did nothing.
-    VStack(spacing: 0) {
+    ZStack {
+      if let screen = kept {
+        // Only a failed read leaves the read without a value once loaded.
+        content(screen)
+          .keptBeneathFailure(hidden: model.value == nil)
+      }
       switch model.phase {
       case .loading:
         ProgressView("Loading")
@@ -36,10 +43,33 @@ struct ScreenContent<Content: View>: View {
             message: "This page needs a newer version of Screenr."
           )
         default:
-          content(screen)
+          EmptyView()
         }
       }
     }
+  }
+
+  // The screen the content shows: the last loaded one, unless it has none.
+  private var kept: Screen? {
+    guard let screen = model.lastLoaded else { return nil }
+    switch screen.content {
+    case .redirect, .unknown: return nil
+    default: return screen
+    }
+  }
+}
+
+extension View {
+  // Keeps a live read's last loaded content mounted, and while `hidden`,
+  // beneath a failed read's error, hides it from sight, touch, and
+  // accessibility. Disabling it takes the keyboard from a field in it and
+  // disables its toolbar items; a confirmation dialog it presents stays open,
+  // with its buttons working.
+  func keptBeneathFailure(hidden: Bool) -> some View {
+    opacity(hidden ? 0 : 1)
+      .disabled(hidden)
+      .allowsHitTesting(!hidden)
+      .accessibilityHidden(hidden)
   }
 }
 

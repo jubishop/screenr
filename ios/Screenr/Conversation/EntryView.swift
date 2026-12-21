@@ -150,6 +150,7 @@ struct EntryView: View {
         } label: {
           Label("Delete", systemImage: "trash")
         }
+        .feedConfirmation(feed, at: .entry(item.id))
       }
       if style == .full, let header = TitleHeader(item) {
         TitleActionIcons(feed: feed, item: item, viewer: viewer, header: header)
@@ -205,6 +206,7 @@ private struct TitleActionIcons: View {
         Label("Recommend", systemImage: header.recommendSymbol)
       }
       .buttonStyle(.feedAction(chosen: header.recommended))
+      .leavingConfirmation(feed.titleActions, at: .recommend, asking: actsForTitle)
       // The chevron marks it as a menu of statuses, unlike its neighbors.
       Button {
         feed.openStatus(item, viewer: viewer)
@@ -215,6 +217,7 @@ private struct TitleActionIcons: View {
         }
       }
       .buttonStyle(.feedAction(chosen: header.status != nil))
+      .leavingConfirmation(feed.titleActions, at: .status, asking: actsForTitle)
       Button {
         feed.openReview(item, viewer: viewer)
       } label: {
@@ -225,4 +228,8 @@ private struct TitleActionIcons: View {
     .labelStyle(.iconOnly)
     .disabled(feed.titleActions.write == .saving)
   }
+
+  // Whether the title actions act for this entry, which then asks before
+  // its title leaves the top 10.
+  private var actsForTitle: Bool { feed.actsForTitle(of: item) }
 }

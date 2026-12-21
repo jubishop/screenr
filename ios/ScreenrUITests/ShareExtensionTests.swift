@@ -13,10 +13,10 @@ final class ShareExtensionTests: XCTestCase {
   // The extension finds the shared title, shows it with the friends who
   // recommend it or want to watch it, and switches Alice's Recommend of it,
   // which is in her top 10, to Want to watch once she confirms, as the
-  // title page does. Then Close completes the share. A later share, which iOS
-  // may run in the same process with the first share's services, finds it
-  // again, and a swipe down cancels it, which returns Alice to the app's
-  // share sheet.
+  // title page does, each question beside the button that asked. Then Close
+  // completes the share. A later share, which iOS may run in the same
+  // process with the first share's services, finds it again, and a swipe
+  // down cancels it, which returns Alice to the app's share sheet.
   @MainActor
   func testSavesASharedTitleToWantToWatch() throws {
     let log = RequestLog.temporary()
@@ -47,9 +47,31 @@ final class ShareExtensionTests: XCTestCase {
     )
     try app.performScreenrAudit()
 
-    app.collectionViews.buttons["Want to watch"].tap()
+    // Taking the Recommend away asks first too, beside Recommended.
+    let recommended = app.collectionViews.buttons["Recommended"]
+    let recommendAsked = recommended.frame
+    let title = sheet.frame
+    recommended.tap()
+    let withdrawal = app.staticTexts[
+      "Remove your recommendation? Night Crossing also leaves your top 10 at #1."
+    ]
+    XCTAssertTrue(withdrawal.waitForExistence(timeout: 10))
+    app.expectDialog(beside: recommendAsked)
+    // A tap where the extension's title shows, away from the question,
+    // closes it. The share sheet beneath has a dismiss region of its own, so
+    // `cancelConfirmation()` can't tell them apart, and the question hides
+    // the title from queries.
+    app.coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: title.midX, dy: title.midY))
+      .tap()
+    XCTAssertTrue(withdrawal.waitForNonExistence(timeout: 10))
+
+    let wantToWatch = app.collectionViews.buttons["Want to watch"]
+    let asked = wantToWatch.frame
+    wantToWatch.tap()
     let confirm = app.buttons["Switch to Want to watch"]
     XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+    app.expectDialog(beside: asked)
     confirm.tap()
     wait(
       for: [

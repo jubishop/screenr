@@ -977,10 +977,10 @@ either returns, on pull-to-refresh, and when `ShellModel.pushArrived()` or
 `refreshLiveReads()` runs. Each of these, except a return, replaces a read
 already in flight, which may have started before a write or the push. A
 read that answers after its screen stopped never applies. Each read gives up
-after ten seconds. A failed read replaces the content with the
-error; passing failures keep polling, and a permanent error stops it until a
-read succeeds. An unchanged screen keeps its `phase`, so nothing renders
-again, and the model's `onLoad` hears it was `.unchanged`: the shell then
+after ten seconds. A failed read shows the error in the content's place,
+with the last loaded content kept hidden beneath it; passing failures keep
+polling, and a permanent error stops it until a read succeeds. An unchanged
+screen keeps its `phase`, so nothing renders again, and the model's `onLoad` hears it was `.unchanged`: the shell then
 passes on only its unread count, for the badge, and that a link to it
 arrived, and skips the rest, such as Spotlight's scan of the screen. Each
 read after the three-second wait is a poll, sent as
@@ -1022,14 +1022,22 @@ marks the visit for `ShellTests`.
    or `ScrollView`), and redirects.
 2. **Behavior:** put it in an `@Observable` view model in ScreenrKit that takes
    `any ScreenrAPI` (from `@Environment(\.screenrAPI)`). After a write, call
-   `await model.refresh()`. A failed read replaces the content, so keep drafts
-   in the view model or in state outside `ScreenContent`, and attach sheets
-   and confirmation dialogs outside it too, or the failure closes them.
+   `await model.refresh()`. Keep drafts in the view model or in state
+   outside `ScreenContent`, and present sheets outside it. Attach a
+   confirmation dialog to the control that asks, since iOS 27 points its
+   popover at the view it's attached to. A failed read shows the error over
+   the last loaded content, which `ScreenContent` keeps mounted beneath it,
+   hidden from sight, touch, and accessibility, and disabled, so a dialog
+   attached in it stays open at its control and works once reads succeed,
+   a focused field gives up the keyboard, and the content's toolbar items
+   wait. In the iOS 27 Simulator, UI tests still find a hidden `List`'s
+   rows, disabled, so a test checks them with `isEnabled` rather than
+   `exists`; once reads succeed, they stay where the reader scrolled them.
    `ScreenContent` keeps one container as the screen's root through every
    phase: in the iOS 27 Simulator, when the root itself changed with the
    phase, a confirmation dialog attached outside stayed on screen through a
-   failed read, but SwiftUI reset its binding and its buttons did nothing. A
-   prompt that a later read can make stale takes each read through its
+   failed read, but SwiftUI reset its binding and its buttons did nothing.
+   A prompt that a later read can make stale takes each read through its
    model's `reconcile(with:)`, as `TitlePageModel` and `ProfileModel` do.
 3. **Navigation:** push with `NavigationLink(value: Destination.title(id:))`;
    the tab's stack shows it. Use `shell.router.open(_:)` only for links from
@@ -1129,8 +1137,9 @@ over the page. Its behavior is ScreenrKit's `NotificationsModel`
   `through`, which an earlier page keeps, so later arrivals stay unread.
 - **Friend requests:** Accept, and Decline after a confirmation, through
   `respond-friend-request`. The answered row keeps its result until the view
-  changes. The confirmation sits outside the read's content, so a failed
-  read beneath leaves it open, and `reconcile()` closes it once the page no
+  changes. The confirmation shows at the row's Decline. A failed read keeps
+  the last loaded list beneath its error, as `ScreenContent` does, so the
+  confirmation stays open, and `reconcile()` closes it once the page no
   longer offers the request an answer.
 - **Counts:** after each action, `shell.refreshLiveReads()` makes the screen
   beneath read again, so every screen's unread count, and the bell's, catch
@@ -1505,7 +1514,7 @@ edits a draft opens its editor with
 `settings.open(_:)` after adding a case to `SettingsEditor`, and a section
 that acts in place keeps its model in `SettingsModels`. `AccountView`
 keeps those models and presents those sheets and the sign-out failure alert
-outside `ScreenContent`, so a failed read, which replaces the sections with
+outside `ScreenContent`, so a failed read, which hides the sections behind
 the error, keeps an open draft or alert, a change still saving, such as a
 photo upload or a link, and the last change's failure or confirmation, as on
 the web. Setup and the terms agreement show `SignOutButton` too and present
@@ -1657,8 +1666,8 @@ screen uses them:
 //     showOlder: { await model.showOlder() })
 //   ConversationStarter(subject: .title(id: id, kind: kind), api: api) { … }
 // The inner view keeps them in State, outside ScreenContent, and presents the
-// feed's prompts there, so drafts, the reader's place, and an open sheet or
-// confirmation outlive a failed read.
+// feed's sheets there, so drafts, the reader's place, and an open sheet
+// outlive a failed read.
 init(model: ScreenModel, feed: FeedModel, starter: ConversationStarter) {
   self.model = model
   _feed = State(initialValue: feed)
@@ -1682,7 +1691,7 @@ ScreenContent(model: model) { screen in
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| `FeedList` | `Screenr/Conversation/` | The scrolling feed beneath a header: entries in visible-activity order, New activity, the permalink's scroll and highlight, "This activity is unavailable.", and the empty message. On a title page, `mentionedIn` places its mentioned-in cards among the entries, and their New activity count joins the entries'. Its screen attaches the feed's prompts, `feedPrompts(_:)`, outside `ScreenContent`: the confirmation dialog, and the title actions' sheets and top 10 confirmation. `style: .compact` drops the poster, title, and title actions for title pages. Changing `headerRequests` scrolls back to the header, such as when Start a conversation opens. Its `ScrollPosition` keeps the reader's place; see Reading place below. It shows a composer that takes focus whole above the keyboard; see Composers and the keyboard below. |
+| `FeedList` | `Screenr/Conversation/` | The scrolling feed beneath a header: entries in visible-activity order, New activity, the permalink's scroll and highlight, "This activity is unavailable.", and the empty message. On a title page, `mentionedIn` places its mentioned-in cards among the entries, and their New activity count joins the entries'. Its screen attaches the title actions' sheets, `feedPrompts(_:)`, outside `ScreenContent`. A removal's confirmation shows at its Delete or Remove, through `feedConfirmation(_:at:)`, and the title actions' top 10 confirmation at the entry's Recommend or status button. `style: .compact` drops the poster, title, and title actions for title pages. Changing `headerRequests` scrolls back to the header, such as when Start a conversation opens. Its `ScrollPosition` keeps the reader's place; see Reading place below. It shows a composer that takes focus whole above the keyboard; see Composers and the keyboard below. |
 | `ComposerReveal` | ScreenrKit `Conversation/` | What the feed scrolls into view as a composer takes focus or the keyboard rises: the whole composer when it fits above the keyboard, its text field when only that fits, or nothing when even the field is taller, so the system's own scroll keeps the caret in view. |
 | `FeedAnchor` | ScreenrKit `Conversation/` | What the feed's scroll position names just before New activity shows: what it already names, the first entry before the reader scrolls, or nothing beneath a header that fills the screen. |
 | `EntryView`, `ThreadView`, `CommentView` | `Screenr/Conversation/` | An entry, its discussion, and one comment, following the web's `feed.tsx` and `thread.tsx`. A full entry's title actions, Recommend, Watch status, and Rate or review, are [icons](../docs/interface-design.md#icon-actions-on-feed-entries--2026-11-09), as are React, Comment, Reply, Share, and Report; each keeps its action's name as its accessibility label. At accessibility sizes an entry's poster moves above its byline and title, and the author's photo above their name and action. Each entry and comment carries the accessibility identifier `entry-<id>` or `comment-<id>`. |
@@ -1822,7 +1831,7 @@ reply, or profile for Screenr's owner to review, as on the web
 ([decision](../docs/product-brief.md#reports-review-and-suspension--2026-11-09)).
 The friends feed, title pages, and profiles present the form, and the offer
 that follows it, with `.reporting(feed.reports)` outside their content, as
-they do the feed's confirmation, so a failed read beneath leaves them open.
+they do the title sheets, so a failed read beneath leaves them open.
 
 | Piece | Where | What it does |
 | --- | --- | --- |
@@ -1967,7 +1976,7 @@ ScreenrKit's `TitlePage/`:
 | `FriendActivity.lineParts`, `lineGroups`, `sentence` | ScreenrKit | The friend line in the web's words, such as "Recommended by Ben Ortiz (#1) · Cam Rivera wants to watch", as pieces that wrap between words. On a phone, each group starts its own line in place of " · ". |
 | `WatchAvailability.notice`, `emptyMessage`, `checkedLabel()` | ScreenrKit | Where to watch's messages, in the web's words. |
 | `CalendarDay` | ScreenrKit | `YYYY-MM-DD` days, such as today for Finished: Gregorian days in the reader's time zone, whatever calendar the phone uses. |
-| `TitleHeaderView`, `WatchStatusSheet`, `ReviewSheet`, `TopTenReplaceSheet`, `AvailabilitySection`, `TrailerSection` | `Screenr/TitlePage/` | The views. The status button opens a sheet of choices with Last finished, since a SwiftUI `Menu` holds no date field. It ends in `MenuChevron`, from `Screenr/Shared/`, the down chevron that marks a control as opening a menu of choices. `titleSheets(_:)` and `leavingConfirmation(_:)` present a `TitlePageModel`'s sheets and Recommend confirmation, for the title page and for a feed's `titleActions`. |
+| `TitleHeaderView`, `WatchStatusSheet`, `ReviewSheet`, `TopTenReplaceSheet`, `AvailabilitySection`, `TrailerSection` | `Screenr/TitlePage/` | The views. The status button opens a sheet of choices with Last finished, since a SwiftUI `Menu` holds no date field. It ends in `MenuChevron`, from `Screenr/Shared/`, the down chevron that marks a control as opening a menu of choices. `titleSheets(_:)` presents a `TitlePageModel`'s sheets, and `leavingConfirmation(_:at:asking:)` its top 10 confirmation at Recommend, or at the status button for a switch the closed status sheet left open, for the title page and for a feed's `titleActions`. |
 
 - **Surface:** `Destination.title(id:item:reply:from:)` carries the list that
   opened a title, as the web's `?from=` does; `destination.saveSurface` is
@@ -1981,11 +1990,11 @@ ScreenrKit's `TitlePage/`:
   top 10 themselves; `TitleHeader.topTenLimit` is the list's size.
 - **Friend line:** each name is a button that shows that friend's entry
   through `FeedList`'s `entryRequest`.
-- **Sheets:** the status, review, and replacement sheets, and the
-  confirmations of the header's Recommend and the feed's actions, sit outside
-  the screen's content, as the profile's top 10 editor does, so a failed read
+- **Sheets:** the status, review, and replacement sheets sit outside the
+  screen's content, as the profile's top 10 editor does, so a failed read
   beneath leaves them open with the page's last header and the review's
-  draft.
+  draft. The header's Recommend confirmation shows at Recommend, and the
+  page stays beneath a failed read's error, so it stays open too.
 - **Credits:** Where to watch links TMDB's viewing options page and credits
   JustWatch and TMDB, with TMDB's notice that it does not endorse Screenr.
 - **Rotten Tomatoes:** `TitleScreen.rottenTomatoesURL` is the title's page
@@ -2126,20 +2135,22 @@ is in ScreenrKit's `People/`.
   `FixtureHolds` to see the choice it shows meanwhile. Accept, Send friend
   request, and Watch together use `.buttonStyle(.accent)`, and
   `FriendsTests` measures their labels with `labelContrast()` in dark mode.
-- **Confirmations:** Unfriend's, Block's, and Decline's confirmations sit
-  outside the screens' content, as the feed's do, so a failed read beneath
-  leaves them open, and `reconcile(with:)` closes one that a read makes
-  stale. `FriendsTests` and `ProfileTests` fail a poll beneath Decline's and
-  Unfriend's with `FixtureOutage`.
+- **Confirmations:** Unfriend's and Block's confirmations show at More
+  actions, and Decline's at the request's Decline. A failed read keeps the
+  screen beneath its error, so they stay open, and `reconcile(with:)` closes
+  one that a read makes stale. `FriendsTests` and `ProfileTests` fail a poll
+  beneath Decline's and Unfriend's with `FixtureOutage`.
 - **iOS 27 controls:** a confirmation dialog shows as a popover without
-  Cancel, at the control that asked or at the top of the screen, or, for one
-  that a whole screen presents, sometimes as a sheet with Cancel in the
-  middle of the screen; runs of the same test have seen all three.
-  `app.confirmationButton(_:)` finds a dialog's button in any of them, and
-  `app.cancelConfirmation()` closes it with Cancel or with a tap on
-  `PopoverDismissRegion` away from the dialog. Avoid `ViewThatFits`, which
-  the Dynamic Type audit fails, and use symbol buttons rather than text
-  buttons in toolbars, which the audit also fails.
+  Cancel, pointing at the view it's attached to, so each attaches to the
+  control that asks; one that a toolbar button asks for grows from the
+  button. Attached to a whole screen, one pointed near the top or middle of
+  the screen or, in some runs, showed as a sheet with Cancel in the middle of
+  the screen. `app.expectDialog(beside:)` checks that the open dialog is a
+  popover at the control that asked, `app.confirmationButton(_:)` finds a
+  dialog's button, and `app.cancelConfirmation()` closes it with Cancel or
+  with a tap on `PopoverDismissRegion` away from the dialog. Avoid
+  `ViewThatFits`, which the Dynamic Type audit fails, and use symbol buttons
+  rather than text buttons in toolbars, which the audit also fails.
 
 ### Top 10 editor
 

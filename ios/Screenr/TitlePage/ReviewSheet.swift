@@ -50,6 +50,19 @@ struct ReviewSheet: View {
               }
               .buttonStyle(.feedAction)
               .disabled(editor.state == .saving)
+              .confirmationDialog(
+                "Remove your review? Its rating and text will be erased.",
+                isPresented: Binding(
+                  get: { editor.step == .confirmingRemoval },
+                  set: { presented in if !presented { editor.step = .editing } }
+                ),
+                titleVisibility: .visible
+              ) {
+                Button("Remove", role: .destructive) {
+                  Task { await model.removeReview(for: header) }
+                }
+                Button("Cancel", role: .cancel) {}
+              }
             }
           }
           WriteFailure(message: editor.state.failure)
@@ -60,19 +73,6 @@ struct ReviewSheet: View {
       .navigationTitle(header.review == nil ? "Rate or review" : "Edit your review")
       .toolbarTitleDisplayMode(.inline)
       .toolbar { CloseButton() }
-      .confirmationDialog(
-        "Remove your review? Its rating and text will be erased.",
-        isPresented: Binding(
-          get: { editor.step == .confirmingRemoval },
-          set: { presented in if !presented { editor.step = .editing } }
-        ),
-        titleVisibility: .visible
-      ) {
-        Button("Remove", role: .destructive) {
-          Task { await model.removeReview(for: header) }
-        }
-        Button("Cancel", role: .cancel) {}
-      }
     }
   }
 }

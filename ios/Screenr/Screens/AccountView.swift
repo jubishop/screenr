@@ -28,7 +28,7 @@ struct AccountView: View {
 }
 
 // The editor sheets and the sections' models live here, outside the screen's
-// content, so a failed read, which replaces the sections with the error,
+// content, so a failed read, which hides the sections behind the error,
 // keeps an open editor with its draft, a change in flight, a change's failure
 // or confirmation, and a sign-out's failure alert.
 private struct SettingsScreen: View {

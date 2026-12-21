@@ -56,7 +56,7 @@ public struct ReactionTarget: Hashable, Sendable {
   }
 }
 
-// Where a failed removal reports beneath its control.
+// A removal's control, which asks first and reports a failure beneath it.
 public enum FeedPlace: Hashable, Sendable {
   case entry(String)
   case comment(String)
@@ -110,6 +110,14 @@ public enum FeedConfirmation: Hashable, Sendable, Identifiable {
     case .removeComment(_, let removal): removal.label
     }
   }
+
+  // The control that asked, which presents the confirmation.
+  public var place: FeedPlace {
+    switch self {
+    case .deleteEntry(let item): .entry(item.id)
+    case .removeComment(let comment, _): .comment(comment.id)
+    }
+  }
 }
 
 // The interactive feed that the friends feed, title pages, and profiles
@@ -154,12 +162,13 @@ public final class FeedModel {
   // A full entry's title actions, the title page's own without the top 10:
   // Recommend, the status choices with the last-finished date, and the
   // review, one write at a time. They act for the entry the reader last used
-  // them on, whose action line shows their failure. The screen presents
-  // their sheets and the top 10 confirmation.
+  // them on, whose action line shows their failure and presents their top
+  // 10 confirmation. The screen presents their sheets.
   public let titleActions: TitlePageModel
   // The entry the title actions last acted for.
   private var titleEntry: String?
-  // The action waiting for confirmation, which the screen presents.
+  // The action waiting for confirmation, which the control that asked
+  // presents.
   public var confirmation: FeedConfirmation?
   // The reader's reports of the page's entries and replies, and of a
   // profile's person, whose form and offer the screen presents.
@@ -523,10 +532,15 @@ public final class FeedModel {
     if self.confirmation == confirmation { self.confirmation = nil }
     switch confirmation {
     case .deleteEntry(let item):
-      await remove(id: item.id, place: .entry(item.id))
+      await remove(id: item.id, place: confirmation.place)
     case .removeComment(let comment, _):
-      await remove(id: comment.id, place: .comment(comment.id))
+      await remove(id: comment.id, place: confirmation.place)
     }
+  }
+
+  // The confirmation waiting at a control, which presents it.
+  public func confirmation(at place: FeedPlace) -> FeedConfirmation? {
+    confirmation?.place == place ? confirmation : nil
   }
 
   private func remove(id: String, place: FeedPlace) async {
@@ -565,8 +579,14 @@ public final class FeedModel {
 
   // The title actions' failure, beneath the entry they last acted for.
   public func titleFailure(for item: FeedItem) -> String? {
-    guard titleEntry == item.id else { return nil }
+    guard actsForTitle(of: item) else { return nil }
     return titleActions.failure?.message
+  }
+
+  // Whether the title actions last acted for this entry, whose controls
+  // present their top 10 confirmation.
+  public func actsForTitle(of item: FeedItem) -> Bool {
+    titleEntry == item.id
   }
 
   // Points the title actions at an entry's title, unless a write is running

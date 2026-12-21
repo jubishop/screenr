@@ -5,7 +5,7 @@ import SwiftUI
 // member, a way to read the screen again after a change, the sections'
 // models, and a way to open an editor sheet. Editor sheets and the models
 // belong to the Settings screen rather than to a section, so a failed read,
-// which replaces the sections with the error, keeps an open editor with its
+// which hides the sections behind the error, keeps an open editor with its
 // draft, a change in flight, a change's failure or confirmation, and a
 // sign-out's failure alert.
 struct SettingsContext {

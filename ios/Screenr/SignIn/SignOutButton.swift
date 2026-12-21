@@ -19,7 +19,7 @@ struct SignOutButton: View {
 
 extension View {
   // Why a sign-out failed. A screen keeps the model and presents this alert
-  // outside content that a failed read replaces, so the alert stays up.
+  // outside content that a failed read hides, so the alert stays up.
   func signOutFailure(_ model: SignOutModel) -> some View {
     modifier(SignOutFailureAlert(model: model))
   }
