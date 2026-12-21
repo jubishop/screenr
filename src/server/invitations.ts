@@ -186,12 +186,15 @@ async function inviter(hash?: string | null) {
   return rows[0] ?? null;
 }
 
-export async function listInvitations(userId: string) {
+// The member's usable invitations, newest first, as Invites lists them, each
+// with its creation time and the user ID of everyone who joined through it,
+// which the member API sends too.
+export async function invitationList(userId: string) {
   // Invites refreshes poll, so this read must not wait for the shared write
   // lock. One statement keeps the list in a single snapshot.
   const { rows } = await db.query(
-    `SELECT i.id,i.max_uses,i.uses,i.expires_at,i.token_hash,i.share_token_hash,
-    coalesce((SELECT jsonb_agg(jsonb_build_object('username',p.username,'display_name',p.display_name))
+    `SELECT i.id,i.max_uses,i.uses,i.expires_at,i.created_at,i.token_hash,i.share_token_hash,
+    coalesce((SELECT jsonb_agg(jsonb_build_object('user_id',p.user_id,'username',p.username,'display_name',p.display_name))
       FROM invitation_signup s JOIN profile p ON p.user_id=s.user_id
       WHERE s.invitation_id=i.id AND NOT screenr_blocked($1,p.user_id)), '[]') AS joined
    FROM invitation i WHERE creator_id=$1 AND revoked_at IS NULL
@@ -220,6 +223,18 @@ export async function listInvitations(userId: string) {
         );
     });
   return invitations;
+}
+
+export async function listInvitations(userId: string) {
+  return (await invitationList(userId)).map(
+    ({ created_at: _created, joined, url, ...invitation }) => ({
+      ...invitation,
+      joined: joined.map(
+        ({ user_id: _user, ...person }: { user_id: string }) => person,
+      ),
+      url,
+    }),
+  );
 }
 
 export async function revokeInvitation(userId: string, id: string) {

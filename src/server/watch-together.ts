@@ -15,6 +15,50 @@ export async function watchTogether(
   usernames: string[],
   mode?: ListMode,
 ) {
+  const { participants, titles } = await sharedWantToWatch(viewer, usernames);
+  if (mode === "theaters")
+    return { mode, participants, titles: await inTheaters(titles) };
+  // Either participant's saved services count, and the viewer's own setting
+  // decides whether other free services do, as on their Want to watch pages.
+  const {
+    rows: [services],
+  } = await db.query<{
+    serviceIds: string[];
+    viewerHasServices: boolean;
+    countFreeServices: boolean;
+  }>(
+    `SELECT array(SELECT DISTINCT service_id FROM member_streaming_service
+        WHERE user_id=ANY($1::text[])) AS "serviceIds",
+      EXISTS (SELECT 1 FROM member_streaming_service WHERE user_id=$2)
+        AS "viewerHasServices",
+      (SELECT count_free_services FROM profile WHERE user_id=$2)
+        AS "countFreeServices"`,
+    [participants.map((person) => person.user_id), viewer],
+  );
+  const { serviceIds, viewerHasServices, countFreeServices } = services;
+  return {
+    participants,
+    // Prompts the viewer to save services; reveals nothing about the friend's.
+    viewerHasServices,
+    // Whether the participants share any title, including movies only in
+    // theaters, which At home leaves out, so an empty page can say which is
+    // the case.
+    hasSharedTitles: titles.length > 0,
+    // The viewer's own setting, which the page's wording follows.
+    countFreeServices,
+    // Each title names only the participants' services that offer it, not a
+    // friend's full list.
+    titles: withAccess(await atHome(titles), {
+      serviceIds,
+      countFreeServices,
+    }),
+  };
+}
+
+// The viewer and the other participants, who must all be friends the viewer
+// can read, and every title they all currently want to watch, newest shared
+// first, as Watch together and the member API read them.
+export async function sharedWantToWatch(viewer: string, usernames: string[]) {
   const names = usernames.map((name) => name.toLowerCase());
   if (!names.length || new Set(names).size !== names.length)
     throw new AppError("Watch together not found.", 404);
@@ -53,42 +97,5 @@ export async function watchTogether(
     [viewer, names],
   );
   if (!rows[0]) throw new AppError("Watch together not found.", 404);
-  const { participants, titles } = rows[0];
-  if (mode === "theaters")
-    return { mode, participants, titles: await inTheaters(titles) };
-  // Either participant's saved services count, and the viewer's own setting
-  // decides whether other free services do, as on their Want to watch pages.
-  const {
-    rows: [services],
-  } = await db.query<{
-    serviceIds: string[];
-    viewerHasServices: boolean;
-    countFreeServices: boolean;
-  }>(
-    `SELECT array(SELECT DISTINCT service_id FROM member_streaming_service
-        WHERE user_id=ANY($1::text[])) AS "serviceIds",
-      EXISTS (SELECT 1 FROM member_streaming_service WHERE user_id=$2)
-        AS "viewerHasServices",
-      (SELECT count_free_services FROM profile WHERE user_id=$2)
-        AS "countFreeServices"`,
-    [participants.map((person) => person.user_id), viewer],
-  );
-  const { serviceIds, viewerHasServices, countFreeServices } = services;
-  return {
-    participants,
-    // Prompts the viewer to save services; reveals nothing about the friend's.
-    viewerHasServices,
-    // Whether the participants share any title, including movies only in
-    // theaters, which At home leaves out, so an empty page can say which is
-    // the case.
-    hasSharedTitles: titles.length > 0,
-    // The viewer's own setting, which the page's wording follows.
-    countFreeServices,
-    // Each title names only the participants' services that offer it, not a
-    // friend's full list.
-    titles: withAccess(await atHome(titles), {
-      serviceIds,
-      countFreeServices,
-    }),
-  };
+  return rows[0];
 }

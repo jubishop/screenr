@@ -5,6 +5,7 @@ import { AppError, holdsNul } from "../../../../server/db";
 import { clientClosed, logFailure } from "../../../../server/log";
 import { member } from "../../../../server/profiles";
 import { RequestLimited, requestWait } from "../../../../server/request-limits";
+import { jsonBody, readBody } from "../../../../server/request-body";
 import { readVersion } from "../../../../server/screens";
 import { requireAgreement } from "../../../../server/terms";
 import {
@@ -34,40 +35,6 @@ function versioned(request: Request, body: string, version: string) {
   return new Response(body, {
     headers: { ...headers, ETag: version, "Content-Type": "application/json" },
   });
-}
-async function read(request: Request, limit: number) {
-  const reader = request.body?.getReader();
-  if (!reader) throw new AppError("A request body is required.");
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    size += value.length;
-    if (size > limit) {
-      await reader.cancel();
-      throw new AppError("Request too large.", 413);
-    }
-    chunks.push(value);
-  }
-  return Buffer.concat(chunks);
-}
-// A body or query that carries U+0000 is refused (holdsNul).
-async function body(request: Request) {
-  const bytes = await read(request, 16_000);
-  try {
-    const parsed = JSON.parse(bytes.toString());
-    if (
-      !parsed ||
-      typeof parsed !== "object" ||
-      Array.isArray(parsed) ||
-      holdsNul(parsed)
-    )
-      throw new Error("Expected an object without U+0000");
-    return parsed as Record<string, unknown>;
-  } catch {
-    throw new AppError("Invalid request.");
-  }
 }
 function readQuery(request: Request) {
   const params = new URL(request.url).searchParams;
@@ -109,8 +76,8 @@ async function handle(
         return json((await action.respond(query, context)) ?? { ok: true });
       if (action.usage) await recordActiveDay(context.userId, client);
       const input = action.upload
-        ? { upload: await read(request, action.upload) }
-        : await body(request);
+        ? { upload: await readBody(request, action.upload) }
+        : await jsonBody(request);
       return json((await action.respond(input, context)) ?? { ok: true });
     }
     // A read that changes only with the database reads the change mark
@@ -140,7 +107,7 @@ async function handle(
       if (remembered) rememberVersion(remembered, version);
       return versioned(request, body, version);
     }
-    const result = await action.respond(await body(request), {
+    const result = await action.respond(await jsonBody(request), {
       ...context,
       user,
     });

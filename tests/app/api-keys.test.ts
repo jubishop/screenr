@@ -14,6 +14,7 @@ import {
   assertNotLogged,
 } from "./social-fixture";
 import { acceptReports, logged } from "./failure-fixture";
+import { action, makeKey, v1, withKey } from "./member-api-fixture";
 import { signInAgainCode, termsCode } from "../../src/shared";
 
 // Personal API keys and the member API's authentication
@@ -22,7 +23,6 @@ import { signInAgainCode, termsCode } from "../../src/shared";
 // accepts.
 
 const actionRoute = await import("../../src/app/api/screenr/[action]/route");
-const v1Route = await import("../../src/app/api/v1/[[...path]]/route");
 const { v1Routes } = await import("../../src/server/api-v1");
 const { createInvitation } = await import("../../src/server/invitations");
 const { refillRequestLimits } = await import("../../src/server/request-limits");
@@ -38,51 +38,6 @@ afterEach(() => {
   delete process.env.SENTRY_DSN;
 });
 
-const origin = "http://localhost:3000";
-const keyFormat = /^screenr_[A-Za-z0-9_-]{43}$/;
-
-// An app action, as the iPhone app sends it with its session token.
-function action(name: string, token: string) {
-  return actionRoute.POST(
-    new Request(`${origin}/api/screenr/${name}`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: "{}",
-    }),
-    { params: Promise.resolve({ action: name }) },
-  );
-}
-// Makes the member's key from a session that just signed in.
-async function makeKey(userId: string, token?: string) {
-  const response = await action("api-key", token ?? (await bearerFor(userId)));
-  assert.equal(response.status, 200, await response.clone().text());
-  const body = await response.json();
-  assert.match(body.key, keyFormat);
-  return body as {
-    key: string;
-    apiKey: { start: string; createdAt: string; lastUsedAt: string | null };
-  };
-}
-// A request to the member API at `path`, after /api/v1.
-function v1(
-  path: string,
-  headers: Record<string, string> = {},
-  method = "GET",
-) {
-  const request = new Request(`${origin}/api/v1${path}`, { method, headers });
-  const context = {
-    params: Promise.resolve({
-      path: path === "" ? undefined : path.slice(1).split("/"),
-    }),
-  };
-  return method === "POST"
-    ? v1Route.POST(request, context)
-    : v1Route.GET(request, context);
-}
-const withKey = (key: string) => ({ Authorization: `Bearer ${key}` });
 const missingKey = { status: 401, message: "A valid API key is required." };
 // Ages the session that `token` names past the ten minutes since sign-in.
 const age = (token: string) =>
@@ -130,10 +85,11 @@ test("a new key answers GET /api/v1/me, emails the member, and shows only its st
   const response = await v1("/me", withKey(key));
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("Cache-Control"), "private, no-store");
+  // It names the member as every read does.
   assert.deepEqual(await response.json(), {
-    user_id: alice,
+    userId: alice,
     username: "alice",
-    display_name: "alice",
+    displayName: "alice",
   });
   // Settings shows the key's start and dates, now with its first use.
   const screen = await loadScreen(alice, "/account");
@@ -242,7 +198,7 @@ test("only a valid key signs in: never a cookie, an app session token, or anothe
   // A key is no app session either.
   await assertRouteError(
     await actionRoute.GET(
-      new Request(`${origin}/api/screenr/screen?path=%2F`, {
+      new Request("http://localhost:3000/api/screenr/screen?path=%2F", {
         headers: withKey(key),
       }),
       { params: Promise.resolve({ action: "screen" }) },
@@ -368,8 +324,19 @@ test("the OpenAPI description needs no key and describes every v1 route", async 
     assert.ok(operation, `${route.method} ${route.path} is described`);
     assert.equal(operation.operationId, route.operationId);
     assert.deepEqual(operation.security, route.key ? [{ apiKey: [] }] : []);
-    assert.ok(operation.responses["200"]);
+    assert.ok(operation.responses[String(route.status ?? 200)]);
   }
+  // /me answers the Person that every read names a member with.
+  assert.deepEqual(
+    document.paths["/me"].get.responses["200"].content["application/json"]
+      .schema,
+    { $ref: "#/components/schemas/Person" },
+  );
+  assert.deepEqual(document.components.schemas.Person.required, [
+    "userId",
+    "username",
+    "displayName",
+  ]);
   const described = Object.values(document.paths).flatMap((methods) =>
     Object.keys(methods as object),
   );
@@ -395,7 +362,63 @@ test("the OpenAPI description needs no key and describes every v1 route", async 
   await assertRouteError(await v1(""), { status: 404, message: "Not found." });
   const post = await v1("/me", {}, "POST");
   await assertRouteError(post, { status: 405, message: "Method not allowed." });
-  assert.equal(post.headers.get("Allow"), "GET");
+  assert.equal(post.headers.get("Allow"), "GET, PATCH");
+});
+
+// Next.js answers a method the route doesn't export itself, with an empty
+// 405 and none of the member API's headers (issue #917), so the route
+// exports every method through the one handler.
+test("every method follows the member API's rules for paths and methods", async () => {
+  const alice = await person("alice");
+  const { key } = await makeKey(alice);
+  for (const method of ["POST", "PUT", "PATCH", "DELETE", "OPTIONS"]) {
+    const declared = await v1(
+      "/feed",
+      { ...withKey(key), "Screenr-Request-Id": "method-probe" },
+      method,
+    );
+    await assertRouteError(declared, {
+      status: 405,
+      message: "Method not allowed.",
+    });
+    assert.equal(declared.headers.get("Allow"), "GET", method);
+    assert.equal(
+      declared.headers.get("Screenr-Request-Id"),
+      "method-probe",
+      method,
+    );
+    assert.equal(
+      declared.headers.get("Cache-Control"),
+      "private, no-store",
+      method,
+    );
+    await assertRouteError(await v1("/nothing", withKey(key), method), {
+      status: 404,
+      message: "Not found.",
+    });
+  }
+  // Allow lists each method a path declares.
+  const get = await v1("/me/photo", withKey(key));
+  await assertRouteError(get, { status: 405, message: "Method not allowed." });
+  assert.equal(get.headers.get("Allow"), "PUT, DELETE");
+  // HEAD reads a GET route and answers without a body.
+  for (const path of ["/me", "/openapi.json"]) {
+    const head = await v1(path, withKey(key), "HEAD");
+    assert.equal(head.status, 200, path);
+    assert.equal(head.headers.get("Content-Type"), "application/json", path);
+    assert.equal(await head.text(), "", path);
+  }
+  assert.equal((await v1("/me", {}, "HEAD")).status, 401);
+  // A path that holds U+0000, which PostgreSQL text can't, names nothing.
+  for (const path of ["/people/%00", "/people/a%00b/entries", "/entries/%00"])
+    await assertRouteError(await v1(path, withKey(key)), {
+      status: 404,
+      message: "Not found.",
+    });
+  await assertRouteError(await v1("/me/recommends?until=%00", withKey(key)), {
+    status: 400,
+    message: "Invalid request.",
+  });
 });
 
 // docs/member-api.md#account-control-stays-in-the-apps: a key can't delete
@@ -404,8 +427,12 @@ test("the OpenAPI description needs no key and describes every v1 route", async 
 // needs a session or lives in Better Auth, and v1 routes get neither; the
 // rest are kept out of the modules that serve v1.
 test("no v1 route reaches account control", async () => {
+  const modules = (
+    await readdir(new URL("../../src/server", import.meta.url))
+  ).filter((name) => /^api-v1[\w-]*\.ts$/.test(name));
+  assert.ok(modules.includes("api-v1.ts"));
   const sources = [
-    "src/server/api-v1.ts",
+    ...modules.map((name) => `src/server/${name}`),
     "src/app/api/v1/[[...path]]/route.ts",
   ];
   for (const source of sources) {

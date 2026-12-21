@@ -37,16 +37,13 @@ export async function serviceSettings(
   return rows[0];
 }
 
-// Saves what the request names, the saved services or whether free services
-// count, and keeps the other, so installed iPhone builds that send only
-// `serviceIds` leave the setting alone.
-export async function saveServices(
-  userId: string,
-  {
-    serviceIds,
-    countFreeServices,
-  }: { serviceIds?: unknown; countFreeServices?: unknown },
-): Promise<ServiceSettings> {
+type ServiceChoice = { serviceIds?: unknown; countFreeServices?: unknown };
+// Checks the services and setting a request names, which a change does
+// before it saves anything.
+export function serviceChoice({
+  serviceIds,
+  countFreeServices,
+}: ServiceChoice) {
   if (
     serviceIds !== undefined &&
     (!Array.isArray(serviceIds) ||
@@ -58,23 +55,40 @@ export async function saveServices(
     throw new AppError("Choose whether to count free services.");
   if (serviceIds === undefined && countFreeServices === undefined)
     throw new AppError("Choose services from the list.");
-  return transaction(async (client) => {
-    if (serviceIds !== undefined) {
-      await client.query(
-        "DELETE FROM member_streaming_service WHERE user_id=$1",
-        [userId],
-      );
-      await client.query(
-        `INSERT INTO member_streaming_service(user_id,service_id)
-        SELECT $1,unnest($2::text[])`,
-        [userId, [...new Set(serviceIds as string[])]],
-      );
-    }
-    if (countFreeServices !== undefined)
-      await client.query(
-        "UPDATE profile SET count_free_services=$2 WHERE user_id=$1",
-        [userId, countFreeServices],
-      );
-    return serviceSettings(userId, client);
-  });
+}
+
+// Saves what the request names, the saved services or whether free services
+// count, and keeps the other, so installed iPhone builds that send only
+// `serviceIds` leave the setting alone.
+export async function saveServices(
+  userId: string,
+  choice: ServiceChoice,
+): Promise<ServiceSettings> {
+  serviceChoice(choice);
+  return transaction((client) => writeServices(client, userId, choice));
+}
+
+// Saves a checked choice in the caller's transaction.
+export async function writeServices(
+  client: PoolClient,
+  userId: string,
+  { serviceIds, countFreeServices }: ServiceChoice,
+) {
+  if (serviceIds !== undefined) {
+    await client.query(
+      "DELETE FROM member_streaming_service WHERE user_id=$1",
+      [userId],
+    );
+    await client.query(
+      `INSERT INTO member_streaming_service(user_id,service_id)
+      SELECT $1,unnest($2::text[])`,
+      [userId, [...new Set(serviceIds as string[])]],
+    );
+  }
+  if (countFreeServices !== undefined)
+    await client.query(
+      "UPDATE profile SET count_free_services=$2 WHERE user_id=$1",
+      [userId, countFreeServices],
+    );
+  return serviceSettings(userId, client);
 }

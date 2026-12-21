@@ -1,11 +1,22 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { v1Routes } from "../../../server/api-v1";
-import { ApiReference, limitText } from "./reference";
+import { v1Routes, type V1Route } from "../../../server/api-v1";
+import { defaultLimit, maximumLimit } from "../../../server/api-v1-pages";
+import { photoLimit } from "../../../server/photos";
+import { jsonLimit } from "../../../server/request-body";
+import { ApiReference, limitText, wholeLists } from "./reference";
 
 export const metadata: Metadata = { title: "API documentation · Screenr" };
 
 const base = "https://screenr.club/api/v1";
+
+const routeLink = (route: V1Route) => (
+  <a key={route.operationId} href={`#${route.operationId}`}>
+    <code>
+      {route.method} /api/v1{route.path}
+    </code>
+  </a>
+);
 
 // The member API's guides and reference, a public page like the privacy
 // policy: docs/member-api.md#documentation-at-screenrclubdocsapi
@@ -40,6 +51,9 @@ export default function ApiDocs() {
               <a href="#dates">
                 <code>since</code> and <code>until</code>
               </a>
+            </li>
+            <li>
+              <a href="#changes">Changing data</a>
             </li>
             <li>
               <a href="#request-limits">Request limits</a>
@@ -129,32 +143,91 @@ export default function ApiDocs() {
 
         <h2 id="pagination">Pagination</h2>
         <p>
-          An endpoint that returns a list returns it a page at a time, newest
-          first. Ask for up to <code>limit</code> items a page: 50 unless you
-          say otherwise, and at most 200. Each page has a{" "}
-          <code>nextCursor</code>; send it back as <code>cursor</code> for the
-          next page, until <code>nextCursor</code> is <code>null</code> on the
-          last page. Treat a cursor as opaque. Paging stays stable while new
-          items arrive.
+          An endpoint whose reference lists a <code>cursor</code> returns its
+          list a page at a time, newest first, as{" "}
+          <code>{`{"items": [...], "nextCursor": "..."}`}</code>. Ask for up to{" "}
+          <code>limit</code> items a page: {defaultLimit} unless you say
+          otherwise, and at most {maximumLimit}. Send a page&rsquo;s{" "}
+          <code>nextCursor</code> back as <code>cursor</code>, with the same{" "}
+          <code>since</code> and <code>until</code>, for the next page, until{" "}
+          <code>nextCursor</code> is <code>null</code> on the last page. Treat a
+          cursor as opaque. Paging stays stable while new items arrive.
+        </p>
+        <p>
+          Rankings and catalog lists answer whole, as{" "}
+          <code>{`{"items": [...]}`}</code>, and take no <code>limit</code>,{" "}
+          <code>cursor</code>, <code>since</code>, or <code>until</code>:{" "}
+          {wholeLists.map((route, index) => (
+            <span key={route.operationId}>
+              {index > 0 && (index < wholeLists.length - 1 ? ", " : ", and ")}
+              {routeLink(route)}
+            </span>
+          ))}
+          . Another member&rsquo;s top 10 and friends come whole too, as the
+          apps show them, unless you&rsquo;re their friend: without times, with{" "}
+          <code>nextCursor</code> <code>null</code>, and with 400 for a{" "}
+          <code>cursor</code>, <code>since</code>, or <code>until</code>.
         </p>
 
         <h2 id="dates">
           <code>since</code> and <code>until</code>
         </h2>
         <p>
-          Every list takes <code>since</code> and <code>until</code>, as ISO
-          8601 times such as <code>2026-12-01T00:00:00Z</code>, and returns only
-          the items created or last edited between them. An item that can be
-          edited counts by its last edit, and any other by when it was made.
-          Each item has <code>createdAt</code>, and <code>updatedAt</code> when
-          it can be edited.
+          Every paged list takes <code>since</code> and <code>until</code>, as
+          ISO 8601 times such as <code>2026-12-01T00:00:00Z</code>, and returns
+          only the items created or last edited from <code>since</code> up to
+          but not including <code>until</code>. An item that can be edited
+          counts by its last edit, and any other by when it was made. Each item
+          has <code>createdAt</code>, and <code>updatedAt</code> when it can be
+          edited. Counts and read state, such as an entry&rsquo;s{" "}
+          <code>commentCount</code>, an invitation&rsquo;s <code>uses</code>, or
+          a notification&rsquo;s <code>read</code>, are as of the read and
+          aren&rsquo;t edits.
         </p>
         <p>
           The API doesn&rsquo;t report removals. An item that&rsquo;s deleted,
           or that leaves your view, as when someone unfriends or blocks you,
-          just stops appearing in lists. To keep an exact copy of a list, read
+          just stops appearing in lists. An older item that enters your view,
+          such as a new friend&rsquo;s, keeps its time, so a later{" "}
+          <code>since</code> misses it. To keep an exact copy of a list, read
           the whole list again rather than only what changed.
         </p>
+
+        <h2 id="changes">Changing data</h2>
+        <p>
+          The <code>POST</code>, <code>PUT</code>, <code>PATCH</code>, and{" "}
+          <code>DELETE</code> endpoints change your data. Each makes the change
+          its action in the apps makes, with the same checks, and sends the same
+          notifications, emails, and pushes.
+        </p>
+        <ul>
+          <li>
+            <strong>Bodies:</strong> an endpoint that takes details reads them
+            from a JSON object in the request body, at most{" "}
+            {jsonLimit.toLocaleString("en-US")} bytes, and ignores fields its
+            reference doesn&rsquo;t list. A request without a body sends no
+            fields. A photo upload sends the JPEG image itself, at most{" "}
+            {photoLimit / 1024} KB.
+          </li>
+          <li>
+            <strong>Answers:</strong> a change answers with what it made or
+            changed, in the shape a read gives it: <code>201</code> for
+            something new, such as a reply, and <code>200</code> for a change. A
+            change that leaves nothing to show, such as most removals or a
+            report, answers <code>204</code> without a body.
+          </li>
+          <li>
+            <strong>Entries the apps show together:</strong> a reaction or reply
+            to an entry that the apps show in one card with others, such as a
+            friend&rsquo;s status and review of the same title, goes to the
+            entry that holds the card, which the answer names.
+          </li>
+          <li>
+            <strong>Busy moments:</strong> a change that waits too long on
+            others answers <code>503</code> and changes nothing, so you can send
+            it again.
+          </li>
+        </ul>
 
         <h2 id="request-limits">Request limits</h2>
         <p>
@@ -163,7 +236,8 @@ export default function ApiDocs() {
           requests, then refills at a steady rate. Your key shares the
           apps&rsquo; limits with your sessions in them, and each endpoint in
           the reference names its limit. This API&rsquo;s reads that no app
-          limit covers share one: {limitText("key-reads")}.
+          limit covers share one: {limitText("key-reads")}. Changes share the
+          apps&rsquo; limit for changes: {limitText("writes")}.
         </p>
         <p>
           A request past its limit gets 429 with a <code>Retry-After</code>{" "}
@@ -184,6 +258,20 @@ export default function ApiDocs() {
         <dl className="api-fields">
           <div>
             <dt>
+              <code>400</code>
+            </dt>
+            <dd>
+              A parameter is invalid, such as a <code>limit</code> out of range,
+              a <code>cursor</code> that isn&rsquo;t a page&rsquo;s{" "}
+              <code>nextCursor</code>, a <code>since</code> or{" "}
+              <code>until</code> that isn&rsquo;t an ISO 8601 time, or a search{" "}
+              <code>q</code> over 120 characters. Or a change&rsquo;s body
+              isn&rsquo;t a JSON object, or it breaks a rule the apps keep, as
+              for text that&rsquo;s too long.
+            </dd>
+          </div>
+          <div>
+            <dt>
               <code>401</code>
             </dt>
             <dd>
@@ -199,14 +287,19 @@ export default function ApiDocs() {
             <dd>
               You haven&rsquo;t agreed to the current Terms of Use (
               <code>TERMS_NOT_AGREED</code>) or finished your profile in a
-              Screenr app.
+              Screenr app. Or the endpoint reads another member&rsquo;s list
+              that only their friends can read.
             </dd>
           </div>
           <div>
             <dt>
               <code>404</code>
             </dt>
-            <dd>No endpoint has that path.</dd>
+            <dd>
+              No endpoint has that path, or the member, entry, reply, title,
+              notification, or invitation it names doesn&rsquo;t exist or
+              isn&rsquo;t one you can see, as after a block.
+            </dd>
           </div>
           <div>
             <dt>
@@ -216,6 +309,21 @@ export default function ApiDocs() {
               The endpoint doesn&rsquo;t take that method. The{" "}
               <code>Allow</code> header lists the methods it takes.
             </dd>
+          </div>
+          <div>
+            <dt>
+              <code>413</code>
+            </dt>
+            <dd>
+              The body is over {jsonLimit.toLocaleString("en-US")} bytes, or a
+              photo over {photoLimit / 1024} KB.
+            </dd>
+          </div>
+          <div>
+            <dt>
+              <code>415</code>
+            </dt>
+            <dd>A photo upload isn&rsquo;t a JPEG image.</dd>
           </div>
           <div>
             <dt>
@@ -231,6 +339,21 @@ export default function ApiDocs() {
               <code>500</code>
             </dt>
             <dd>Something went wrong in Screenr. Try again.</dd>
+          </div>
+          <div>
+            <dt>
+              <code>502</code>
+            </dt>
+            <dd>Screenr couldn&rsquo;t copy your Google photo. Try again.</dd>
+          </div>
+          <div>
+            <dt>
+              <code>503</code>
+            </dt>
+            <dd>
+              Screenr was too busy with other changes to make yours, and changed
+              nothing. Try again.
+            </dd>
           </div>
         </dl>
         <p>

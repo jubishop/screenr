@@ -189,7 +189,7 @@ a token bucket for the person, across all their sessions and clients:
 
 | Requests | Burst | Refill |
 | --- | --- | --- |
-| Every POST action | 30 | 1 a second |
+| Every POST action and [member API write](#member-api-writes), together | 30 | 1 a second |
 | `search` | 20 | 1 a second |
 | `resolve-title` | 3 | 1 every 6 seconds |
 | `seasons` and `episodes`, together | 10 | 1 every 2 seconds |
@@ -450,8 +450,11 @@ that needs no key, and `tests/app/api-keys.test.ts` fails when a route is
 missing from it or another route file appears under `/api/v1`. The route
 applies these rules in order:
 
-1. An undeclared path gets 404, and a declared path with another method 405
-   with `Allow`, each with a JSON `error`.
+1. An undeclared path, or one with U+0000 in a segment, gets 404, and a
+   declared path with another method 405 with `Allow`, each with a JSON
+   `error`, for every method, `OPTIONS` included. `HEAD` answers a `GET`
+   route as `GET` does, without the body
+   ([issue #917](https://github.com/jubishop/screenr/issues/917)).
 2. Every route but the description needs `Authorization: Bearer <key>`. A
    missing, malformed, revoked, or rotated-out key gets 401 with
    `WWW-Authenticate: Bearer` and `{"error":"A valid API key is required."}`.
@@ -462,6 +465,11 @@ applies these rules in order:
 4. The member must have agreed to the current [terms](#terms-agreement)
    (403 with code `TERMS_NOT_AGREED`) and have a completed profile (403), as
    for the apps' actions.
+5. No query key or value may hold U+0000 (400). A
+   [write](#member-api-writes) that takes details reads a JSON object of at
+   most 16,000 bytes, with no U+0000 in any key or string (400 or 413), and
+   a request without a body as `{}`; a photo upload reads the image itself,
+   at most 200 KB.
 
 A key's requests record no [active days](usage-telemetry.md#active-days),
 so a scheduled script doesn't count as a visit. Responses are JSON with
@@ -478,8 +486,157 @@ lives in Better Auth's routes alone. The test also fails when the v1 modules
 name account deletion, a key change, the terms agreement, a push device, or a
 session.
 
-- **`GET /api/v1/me`:** the key's member, as
-  `{"user_id", "username", "display_name"}`, to check a key.
+- **`GET /api/v1/me`:** the key's member, to check a key, as the `Person`
+  that every read names a member with: `{"userId", "username", "displayName"}`.
+
+### Member API reads
+
+`src/server/api-v1-reads.ts` declares a read for each kind of data the apps
+read ([issue #901](https://github.com/jubishop/screenr/issues/901)),
+`src/server/api-v1-data.ts` reads them, and `src/server/api-v1-items.ts`
+holds each item's shape beside its schema. A route's path may name
+parameters in braces, such as `/people/{username}`, and its `run` receives
+them with the query. `tests/app/member-api-reads.test.ts` covers paging,
+dates, and access, and reads every route.
+
+| Data | Reads |
+| --- | --- |
+| The member's own | `/me/settings`, `/me/not-interested`, `/me/comments` (their replies), `/me/reactions`, `/me/mentions` (where others mention them), `/me/notifications`, `/me/friend-requests`, `/me/blocks`, `/me/invitations` |
+| A member's lists | `/me/{list}` and `/people/{username}/{list}` for `entries`, `watch-statuses`, `want-to-watch`, `recommends`, `reviews`, `discussions` (title comments and posts), `top-ten`, and `friends` |
+| Rankings | `/me/friends-recommend`, `/me/title-suggestions`, `/me/people-suggestions`, `/people/{username}/watch-together` |
+| Others | `/feed`, `/people/{username}`, `/people/{username}/photo`, `/entries/{entry}`, `/entries/{entry}/comments` |
+| Titles | `/titles/{title}`, `/titles/{title}/entries`, `/titles/{title}/mentions`, `/titles/{title}/seasons`, `/titles/{title}/seasons/{season}/episodes`, `/search?q=` |
+
+- **Entries:** the feed, profiles, and title pages list entries, each a
+  Recommend, Want to watch, watch status (`progress`), review, title
+  comment, post, or top 10 entry, apart rather than combined into cards.
+  Lists hold live entries; `/entries/{entry}` also opens a withdrawn or
+  removed one, with `active` false, while it has replies the member can
+  read, as the apps keep its discussion.
+- **Access:** each read applies the feed's `access` for the key's member
+  when it runs, as the [shared feeds](#shared-feeds-and-access-checks) do:
+  an entry shows while its author is the member or their friend and the
+  member hasn't reported it, and a reply while it isn't removed, its author
+  takes part, and the member hasn't reported it. Another member's entry
+  lists need a friendship (403); their profile, top 10, and friends need
+  only that neither blocked the other (404). To someone who isn't the
+  owner's friend, the top 10 and friends come whole, in rank order and by
+  username, as profiles show them, without `createdAt` or `updatedAt`,
+  with `nextCursor` null, and with 400 for a `cursor`, `since`, or `until`,
+  since the apps show only friends when a title joined or moved or a
+  friendship began
+  ([issue #916](https://github.com/jubishop/screenr/issues/916)). Reporting an entry hides only
+  that entry, not the rest of a card it is in.
+- **Pages:** `src/server/api-v1-pages.ts` reads `limit` (1 to 200, 50 by
+  default), `cursor`, `since`, and `until`, and answers
+  `{"items": [...], "nextCursor": "…" | null}`, newest first. An item's time
+  is its `updatedAt` when it can be edited, else its `createdAt`, both in
+  whole milliseconds; `since` keeps its own time and `until` stops before
+  its own. Items at one time follow their key's byte order, so the cursor,
+  the last item's time and key, stays stable as new items arrive. Counts and
+  read state, such as an entry's `commentCount`, an invitation's `uses`, or
+  a notification's `read`, are as of the read and aren't edits; a mention
+  of the member counts by its text's last save, which each save of a review
+  moves, while a title's mentioned-in card keeps the time it first mentioned
+  the title, as on its page, so its excerpt and spoiler flag are as of the
+  read. Lists report no removals, as
+  [decided](member-api.md#pagination-and-dates), and an older item that
+  becomes readable, such as a new friend's, keeps its time and so falls
+  outside a later window; an exact copy reads the whole list. Lists read a
+  page's keys first and build only the items they send. Invitations and a
+  title's mentions, which the apps read whole, page in memory the same way.
+- **Edit times:** migration `061-edit-times.sql` adds `updated_at` to
+  `watch_progress`, `review`, `top_ten`, and `reaction`, which a
+  `screenr_touch` trigger moves whenever a status or finished date, a
+  review, a rank, including a shifted one, or a reaction's kind changes, so
+  every write path keeps it. Recommend, Want to watch, and top 10 entries
+  report their `activity_at`, which moves when they turn on again or move.
+  Top 10 places, reactions, and blocks gained `created_at`; rows from before
+  the migration took their feed entry's times, or the migration's.
+- **Titles:** a title is `{"id", "name", "year", "kind", "tmdbId"}`. TMDB's
+  [API terms](https://www.themoviedb.org/api-terms-of-use) license its
+  catalog to Screenr without the right to license it on, so the API passes
+  on only what identifies a title, and season and episode names, and never
+  overviews, artwork, scores, trailers, or JustWatch's availability, which
+  carries its own attribution and revocation terms. Scripts read the rest
+  from TMDB by `tmdbId`. The OpenAPI description carries TMDB's notice.
+- **Rankings and catalog lists:** Find a title's Friends recommend and
+  suggestions, People suggestions, Watch together, search, seasons, and
+  episodes rank or list what they compute rather than dated items, so each
+  answers `{"items": [...]}` whole, without pages or dates; Find a title's
+  lists hold at most 50, as in the apps. Watch
+  together holds every shared title, at home or in theaters, since the API
+  passes on no availability.
+- **Photos:** `/people/{username}/photo` answers the image itself, which a
+  route declares with `image` and returns as a `Response`, under the same
+  rules as `/api/photos`, which serves only sessions.
+- **Limits:** search draws on the `search` bucket, seasons and episodes on
+  `seasons`, and a title page of a title never stored on `new-title` too;
+  every other read draws on `key-reads`.
+- **Not read:** the composers' mention suggestions and the share
+  extension's link lookup, which serve the apps' interfaces; setup details,
+  which come before a profile; and the push extension's single
+  notification, which `/me/notifications` lists.
+
+### Member API writes
+
+`src/server/api-v1-writes.ts` declares a write for each change a member
+makes in the apps, apart from
+[account control](member-api.md#account-control-stays-in-the-apps)
+([issue #902](https://github.com/jubishop/screenr/issues/902)). Each calls
+the services its action calls, with the same checks and refusals, so it
+sends the same notifications, emails, and pushes and takes the same
+[write lock](#write-lock-and-refresh-behavior), whose timeout answers 503
+after changing nothing. Every write draws on the actions' POST
+[request limit](#request-limits).
+
+| App action | Member API write |
+| --- | --- |
+| `watch-status`, `finished-date` | `PUT`, `PATCH`, and `DELETE /titles/{title}/status` |
+| `activity` | `PUT` and `DELETE /titles/{title}/recommend` and `/titles/{title}/want-to-watch` |
+| `review`, `remove-review` | `PUT` and `DELETE /titles/{title}/review` |
+| `top-ten` | `PUT`, `PATCH` (`rank`, for up, down, and move), and `DELETE /me/top-ten/{title}` |
+| `title-comment`, `discussion-post` | `POST /me/discussions`, with or without `title` |
+| `comment`, `remove-comment` | `POST /entries/{entry}/comments`, `DELETE /entries/{entry}`, `DELETE /entries/{entry}/comments/{comment}` |
+| `reaction` | `PUT` and `DELETE /entries/{entry}/reaction` and `/entries/{entry}/comments/{comment}/reaction` |
+| `report` | `POST /reports` |
+| `relationship`, `respond-friend-request` | `PUT` and `DELETE /people/{username}/friendship`, `POST /me/blocks`, `DELETE /me/blocks/{username}` |
+| `activity-notifications` | `PATCH /people/{username}` |
+| `read-notification`, `read-notifications` | `PATCH /me/notifications/{notification}`, `PATCH /me/notifications` |
+| `invite`, `revoke-invite` | `POST /me/invitations`, `DELETE /me/invitations/{invitation}` |
+| `activity-email`, `push-settings`, `streaming-services` | `PATCH /me/settings` |
+| `display-name`, `profile` | `PATCH /me` |
+| `photo`, `remove-photo`, `google-photo` | `PUT` and `DELETE /me/photo`, `POST /me/photo/google` |
+| `agree-terms`, `setup`, `delete-account`, `api-key`, `revoke-api-key`, `push-device` | None: account control |
+
+- **Answers:** a write answers what it changed in its read's shape: 201
+  with what it made, such as a reply, and 200 with what it changed, such as
+  a title's state, a friendship, or the settings. A write that leaves
+  nothing to show, such as most removals, a report, or a photo change,
+  answers 204 without a body. `PATCH /me` answers the `Person` that
+  `GET /me` does and takes its field names. With only `username`, which the
+  apps never send, it saves the username alone, so it can't write back a
+  display name read before the write lock.
+- **Paths:** a path names what changes, so a reply's ID is no entry
+  (`DELETE /entries/{entry}` 404), and a reply goes with its own entry. A
+  reaction or reply to an entry that the apps combine into a card goes to
+  the entry that holds it, as the apps' do, and its answer names that
+  entry.
+- **Friend requests:** `PUT /people/{username}/friendship` sends a request
+  or accepts theirs, and `DELETE` withdraws, declines, or unfriends, as the
+  profile's buttons do. The bell's Accept and Decline also mark the
+  request's notification read, which no list shows once it is answered, so
+  a write has no use for that.
+- **Settings:** `PATCH /me/settings` checks each setting it names, then
+  saves them in one transaction, so a refusal or a 503 changes none.
+- **No surface:** a write saves no Want to watch `surface`, which records
+  where in the apps a member tapped.
+
+`tests/app/member-api-writes.test.ts` runs each write and its app action
+from the same database and compares every table after them, apart from
+sessions, keys, and telemetry, checks that each answer has its declared
+fields and that writes refuse as the actions do, and fails the type check
+when an app action has no row in its map of writes.
 
 ### API documentation
 
@@ -492,18 +649,25 @@ API key card and the app's API key section link to it, and
 exclude `/docs/*`, so it always opens in a browser.
 
 - **Guides:** `src/app/docs/api/page.tsx` covers getting started, keys,
-  pagination, `since` and `until`, request limits, and errors, from this
-  page's rules and the [decisions](member-api.md). The pagination guide
-  names `limit`, `cursor`, and `nextCursor`, as
-  [issue #901](https://github.com/jubishop/screenr/issues/901) plans them,
-  so a list route that names them otherwise changes the guide too.
+  pagination, `since` and `until`, changing data, request limits, and
+  errors, from this page's rules and the [decisions](member-api.md). The
+  pagination guide takes its page sizes from `src/server/api-v1-pages.ts`
+  and links every list that answers whole, the routes with a list but no
+  `cursor`, which `wholeLists` in the reference finds. The errors guide
+  explains every status the description lists, which
+  `tests/app/api-docs.test.ts` checks
+  ([issue #915](https://github.com/jubishop/screenr/issues/915)).
 - **Reference:** `src/app/docs/api/reference.tsx` renders each declared
   route from the OpenAPI document that `/api/v1/openapi.json` serves: its
   parameters, request body, response fields and headers, and errors, with
   the [request limit](#request-limits) it draws on from
-  `src/server/request-limits.ts`. `tests/app/api-docs.test.ts` fails when a
-  route is missing from the page, or the document uses a field, such as a
-  schema keyword, that the reference doesn't show.
+  `src/server/request-limits.ts`. It shows a nullable `oneOf` as its type
+  or null with the object's fields, an `allOf` as the merged fields, a
+  value's format, range, default, pattern, and length beside its type, and
+  an image response, such as a photo's, by its media types.
+  `tests/app/api-docs.test.ts` fails when a route is missing from the page,
+  or the document uses a field, such as a schema keyword, that the reference
+  doesn't show.
 
 ## Native sign-in
 
