@@ -188,7 +188,9 @@ export async function ownComments(viewer: string, page: Page) {
   return pageOf(page, rows, comment);
 }
 
-// The member's reactions to entries and replies they can still read.
+// The member's reactions to entries they can still open and replies they can
+// still read. An entry shows reactions while live, or while withdrawn with
+// replies unless removal erased it, as the apps' counts do.
 export async function ownReactions(viewer: string, page: Page) {
   const at = ms("r.updated_at");
   const key = "coalesce(r.comment_id::text,c.id::text)";
@@ -201,7 +203,8 @@ export async function ownReactions(viewer: string, page: Page) {
     CROSS JOIN LATERAL ${entryFor(`coalesce(${entryOf("r")},${entryOf("cm")})`)} c
     JOIN audience a ON a.owner_id=c.owner_id CROSS JOIN hidden h
     WHERE r.user_id=$1 AND NOT c.id=ANY(h.entries)
-      AND CASE WHEN r.comment_id IS NULL THEN NOT ${erasableEntry("c")} OR c.active
+      AND CASE WHEN r.comment_id IS NULL
+        THEN (NOT ${erasableEntry("c")} OR c.active) AND ${openable}
         ELSE ${readableReply("cm")} END
       AND ${window.where}
     ORDER BY ${window.order} ${window.limit}`,
@@ -211,7 +214,8 @@ export async function ownReactions(viewer: string, page: Page) {
 }
 
 // The live entries and replies the member can read that mention them, each
-// once, by when it first mentioned them.
+// once, by when its text was last saved with the mention: saveMentions
+// stores a member's mentions anew at each save, so a review's edit moves it.
 export async function ownMentions(viewer: string, page: Page) {
   const at = ms("x.mentioned_at");
   const key = "coalesce(x.comment_id::text,c.id::text)";

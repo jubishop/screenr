@@ -307,7 +307,11 @@ const notificationSchema = object({
     type: ["string", "null"],
     description: "The reply it is about, or null.",
   },
-  read: { type: "boolean" },
+  read: {
+    type: "boolean",
+    description:
+      "Whether you read it, as of this read. Reading it isn't an edit, so `since` doesn't select it again.",
+  },
   createdAt,
 });
 
@@ -370,7 +374,7 @@ const ownRoutes: MemberRoute[] = [
     "/me/mentions",
     "listMyMentions",
     "Where you're mentioned",
-    "Each review, comment, post, or reply that mentions you with @ and that you can read, by when it first mentioned you.",
+    "Each review, comment, post, or reply that mentions you with @ and that you can read, by when its text was last saved, so a review's edit moves it.",
     ref("Mention"),
     ownMentions,
   ),
@@ -414,7 +418,11 @@ const ownRoutes: MemberRoute[] = [
         description: "The link to share, which lets someone join Screenr.",
       },
       maxUses: { type: "integer" },
-      uses: { type: "integer" },
+      uses: {
+        type: "integer",
+        description:
+          "How many joined through it, as of this read. A join isn't an edit, so `since` doesn't select it again.",
+      },
       expiresAt: time,
       joined: { type: "array", items: ref("Person") },
       createdAt,

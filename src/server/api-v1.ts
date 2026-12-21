@@ -249,7 +249,7 @@ export function openApiDocument() {
       description: [
         "Read and change your own Screenr data with the personal API key from Settings. Send it as `Authorization: Bearer <key>`. Version 1 only adds things; a breaking change needs a new version.",
         "Each read applies the same rules as the Screenr apps when it runs, so you read only what you can see there, and blocking, unfriending, and removal take effect at once.",
-        "Lists are paginated, newest first: pass a page's `nextCursor` as `cursor` for the next one. `since` and `until` select the items created or last edited in a window, by each item's `updatedAt`, or its `createdAt` when it can't be edited. Lists don't report removals, so a script that needs an exact copy reads the whole list again.",
+        "Lists are paginated, newest first: pass a page's `nextCursor` as `cursor` for the next one. `since` and `until` select the items created or last edited in a window, by each item's `updatedAt`, or its `createdAt` when it can't be edited. Counts and read state, such as an entry's `commentCount`, an invitation's `uses`, or a notification's `read`, are as of the read and aren't edits. Lists don't report removals, so a script that needs an exact copy reads the whole list again.",
         "Titles come from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.",
       ].join("\n\n"),
     },

@@ -411,7 +411,9 @@ export const itemSchemas: Record<string, Schema> = {
       body: { type: "string" },
       mentions,
       spoiler: { type: "boolean" },
-      createdAt: time("When it first mentioned the member."),
+      createdAt: time(
+        "When its text was last saved mentioning the member: a reply's, comment's, or post's creation, or a review's last save.",
+      ),
     },
   },
 };

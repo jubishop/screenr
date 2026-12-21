@@ -130,8 +130,9 @@ export function pageOf<Row extends { at: Date; key: string }, Item>(
   };
 }
 
-// A page of a list read whole, for lists a member keeps short, such as their
-// top 10 and invitations, with the same window, order, and cursor as pageSql.
+// A page of a list read whole, for lists the apps read whole, such as
+// invitations and a title's mentions, with the same window, order, and
+// cursor as pageSql.
 export function pagedItems<Row extends { at: Date; key: string }>(
   page: Page,
   rows: Row[],

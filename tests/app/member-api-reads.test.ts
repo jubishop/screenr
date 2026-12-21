@@ -374,6 +374,38 @@ test("an entry that its author removed stays readable while it has replies", asy
   );
 });
 
+test("a reaction stays in the member's list only while they can open its entry", async () => {
+  await movies(2);
+  const alice = await person("alice");
+  const ben = await person("ben");
+  await friend(alice, ben);
+  const { key } = await makeKey(alice);
+  const quiet = await updateTitleActivity(ben, "movie:1", "recommended", true);
+  const discussed = await updateTitleActivity(
+    ben,
+    "movie:2",
+    "recommended",
+    true,
+  );
+  await setReaction(alice, quiet, null, "like");
+  await setReaction(alice, discussed, null, "love");
+  await addComment(alice, discussed, "Same.", false);
+  for (const title of ["movie:1", "movie:2"])
+    await updateTitleActivity(ben, title, "recommended", false);
+
+  // A withdrawn Recommend without replies opens for no one, as in the apps;
+  // one with a reply stays open with its reactions.
+  await assertRouteError(await v1(`/entries/${quiet}`, withKey(key)), {
+    status: 404,
+    message: "Entry not found.",
+  });
+  assert.equal((await read(key, `/entries/${discussed}`)).active, false);
+  assert.deepEqual(
+    (await readAll(key, "/me/reactions")).map((item) => item.entryId),
+    [discussed],
+  );
+});
+
 test("each kind of the member's own data has its list", async () => {
   await movies(3);
   await show(9);

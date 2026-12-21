@@ -519,9 +519,13 @@ dates, and access, and reads every route.
   is its `updatedAt` when it can be edited, else its `createdAt`, both in
   whole milliseconds; `since` keeps its own time and `until` stops before
   its own. Items at one time follow their key's byte order, so the cursor,
-  the last item's time and key, stays stable as new items arrive. Lists read
-  a page's keys first and build only the items they send. The member's top
-  10 and invitations, which stay short, page in memory the same way.
+  the last item's time and key, stays stable as new items arrive. Counts and
+  read state, such as an entry's `commentCount`, an invitation's `uses`, or
+  a notification's `read`, are as of the read and aren't edits; a mention
+  counts by its text's last save, which each save of a review moves. Lists
+  read a page's keys first and build only the items they send. Invitations
+  and a title's mentions, which the apps read whole, page in memory the same
+  way.
 - **Edit times:** migration `061-edit-times.sql` adds `updated_at` to
   `watch_progress`, `review`, `top_ten`, and `reaction`, which a
   `screenr_touch` trigger moves whenever a status or finished date, a
