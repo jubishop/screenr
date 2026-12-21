@@ -1,10 +1,10 @@
 """Hold the Python code to the production host's Python, which runs the ops scripts and is its minimum (#601, #873).
 
-The host runs the deploy kit, in ops/vps-service/, and Screenr's own scripts, in ops/host/, on its own /usr/bin/python3, the Python of the
-Ubuntu release that ops/provision.sh requires, and bin/check-application requires that Python or later for the
-rest, while the other checks run the newest Python. These tests parse every ops script at the host's version,
-and keep CI's static job running every test, with each ops script's, on that Python. See
-docs/development-workflow.md#host-python.
+The host runs the deploy kit, in ops/vps-service/, and Screenr's own scripts, in ops/host/, on its own
+/usr/bin/python3, the Python of the Ubuntu release that ops/provision.sh requires, and bin/check-application
+requires that Python or later for the rest, while the other checks run the newest Python. These tests parse every
+ops script at the host's version, and keep CI's static job running every test, with each of Screenr's own
+scripts', on that Python. See docs/development-workflow.md#host-python.
 """
 import ast
 from pathlib import Path
