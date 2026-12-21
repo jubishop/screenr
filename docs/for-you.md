@@ -57,7 +57,9 @@ what is missing from its copy and fetches what it lacks.
 **Why:** The owner wants an agent to fetch only what is new. A time alone
 can't report what left the member's view, as after a deletion, an
 unfriending, or a block, or a new friend's older activity, which keeps its
-dates. The list of IDs covers both without a removal record.
+dates. The list of IDs covers both without a removal record. Fetching less
+also keeps agents well within the API's
+[hard limits](member-api.md#hard-limits-for-api-keys--2026-12-21).
 
 **Rejected alternatives:** Telling the agent to rebuild its copy now and
 then, which can keep a friend's deleted review for weeks, and reporting
