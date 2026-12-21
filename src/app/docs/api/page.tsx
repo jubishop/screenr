@@ -174,12 +174,17 @@ export default function ApiDocs() {
           but not including <code>until</code>. An item that can be edited
           counts by its last edit, and any other by when it was made. Each item
           has <code>createdAt</code>, and <code>updatedAt</code> when it can be
-          edited.
+          edited. Counts and read state, such as an entry&rsquo;s{" "}
+          <code>commentCount</code>, an invitation&rsquo;s <code>uses</code>, or
+          a notification&rsquo;s <code>read</code>, are as of the read and
+          aren&rsquo;t edits.
         </p>
         <p>
           The API doesn&rsquo;t report removals. An item that&rsquo;s deleted,
           or that leaves your view, as when someone unfriends or blocks you,
-          just stops appearing in lists. To keep an exact copy of a list, read
+          just stops appearing in lists. An older item that enters your view,
+          such as a new friend&rsquo;s, keeps its time, so a later{" "}
+          <code>since</code> misses it. To keep an exact copy of a list, read
           the whole list again rather than only what changed.
         </p>
 
