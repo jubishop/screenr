@@ -64,23 +64,25 @@ then, which can keep a friend's deleted review for weeks, and reporting
 removals since a time, which needs a
 [removal record](member-api.md#pagination-and-dates) for every kind of data.
 
-### Acting on a recommendation moves it to history
+### Only Dismiss or the agent takes one off the list
 
-**Decision:** Choosing Want to watch, any watch status, including Not
-interested, or Dismiss moves a recommendation out of the main list into a
-collapsed Past recommendations section, where the member can still read its
-reason and write or edit their note. So does a new
-Recommend, rating, or review of the title. Only what the member does after
-the recommendation arrives counts. Writing a note alone doesn't move it.
+**Decision:** A recommendation stays in the main list until the member
+dismisses it or the agent withdraws it. Either moves it to a collapsed Past
+recommendations section, where the member can still read its reason and write
+or edit their note. Choosing Want to watch or a watch status, recommending,
+rating, or reviewing the title, or writing a note leaves it in the list, and
+the card shows the member's current status for its title. Dismiss is on every
+card, whatever that status.
 
-**Why:** The owner accepted the recommendation.
+**Why:** The owner's choice, replacing an earlier answer that moved a
+recommendation once the member gave its title a status.
 
-**Rejected alternatives:** Removing it for good, and keeping it until the
-agent removes it.
+**Tradeoff:** Titles the member has acted on stay in the list, oldest first,
+and count toward the [50 waiting](#20-new-a-day-and-50-waiting) until someone
+clears them. The guide suggests that agents withdraw those.
 
-Dismiss is on every card, so a member can always clear one, including a
-title they had already marked Not interested. The card shows the member's
-current status for its title.
+**Rejected alternatives:** Moving one when the member gives its title a
+status, removing it for good, and keeping it until the agent removes it.
 
 ### The agent decides what to recommend
 
