@@ -89,12 +89,12 @@ class CheckApplicationTests(unittest.TestCase):
                          "if sys.argv[-1] == os.environ.get('FAIL_APPLICATION'):\n"
                          "    print('application check failed: ' + sys.argv[-1], file=sys.stderr)\n"
                          "    sys.exit(17)\n"
-                         # A run that hangs here holds its slot, as a long suite would.
+                         # A run that hangs here holds its slot, as a long suite would, until the test process ends,
+                         # however it ends: that closes the pipe start() gives the run as its input (#932).
                          "if sys.argv[-1] == os.environ.get('HANG_APPLICATION'):\n"
                          "    open(os.environ['CHECK_EVENTS'], 'a').write(json.dumps(['hung']) + '\\n')\n"
-                         "    import time\n"
-                         "    while True:\n"
-                         "        time.sleep(1)\n")
+                         "    sys.stdin.read()\n"
+                         "    sys.exit('the test process ended')\n")
         # The checks run here as on a Mac, even in CI, with slots kept apart from real checks on this Mac.
         self.slots = base / "slots"
         self.slots.mkdir()
@@ -526,17 +526,30 @@ class CheckApplicationTests(unittest.TestCase):
         events = self.events.with_name(f"{name}.jsonl")
         with self.events.with_name(f"{name}.out").open("w") as output:
             process = subprocess.Popen([str(self.repo / "bin/check-application"), *args], cwd=self.repo,
-                                       env=self.env | {"CHECK_EVENTS": str(events)} | extra, stdout=output,
-                                       stderr=subprocess.STDOUT, start_new_session=True)
+                                       env=self.env | {"CHECK_EVENTS": str(events)} | extra, stdin=subprocess.PIPE,
+                                       stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
         process.name = name
 
         def stop():
-            # Once the test has stopped a group, macOS can refuse it with EPERM while its processes finish exiting.
-            with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.killpg(process.pid, signal.SIGKILL)
+            self.kill_group(process.pid)
+            process.stdin.close()
             process.wait(timeout=HANG_SECONDS)
         self.addCleanup(stop)
         return process
+
+    @staticmethod
+    def kill_group(group):
+        # Once the test has stopped a group, macOS can refuse it with EPERM while its processes finish exiting.
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(group, signal.SIGKILL)
+
+    @staticmethod
+    def group_members(group):
+        """List the processes of this group that still run, leaving out any that only wait to be reaped."""
+        listing = subprocess.run(["ps", "-A", "-o", "pgid=,stat=,pid=,command="], text=True, capture_output=True,
+                                 check=True, timeout=HANG_SECONDS)
+        members = [line.split(maxsplit=2) for line in listing.stdout.splitlines()]
+        return [process for member, state, process in members if int(member) == group and not state.startswith("Z")]
 
     def output(self, process):
         return self.events.with_name(f"{process.name}.out").read_text()
@@ -638,6 +651,30 @@ class CheckApplicationTests(unittest.TestCase):
                 for holder in holders:
                     os.killpg(holder.pid, signal.SIGKILL)
                     holder.wait(timeout=HANG_SECONDS)
+
+    def test_a_hung_run_ends_when_its_test_process_is_killed(self):
+        # A killed test process runs no cleanup, and the run's own session keeps the kill from reaching it (#932).
+        killed = textwrap.dedent("""
+            import os, signal
+            from test_check_application import CheckApplicationTests
+            case = CheckApplicationTests()
+            case.setUp()
+            run = case.start("hung", "--part", "app", HANG_APPLICATION="test")
+            case.wait_for_hang(run)
+            print(run.pid, flush=True)
+            os.kill(os.getpid(), signal.SIGKILL)
+            """)
+        # It can't remove its temporary folder either, so that goes in this test's.
+        result = subprocess.run([sys.executable, "-B", "-c", killed], cwd=SOURCE / "tests",
+                                env=os.environ | {"TMPDIR": str(self.tools.parent)}, text=True, capture_output=True,
+                                timeout=HANG_SECONDS)
+        self.assertEqual(result.returncode, -signal.SIGKILL, result.stderr)
+        group = int(result.stdout)
+        self.addCleanup(self.kill_group, group)
+        deadline = time.monotonic() + HANG_SECONDS
+        while running := self.group_members(group):
+            self.assertLess(time.monotonic(), deadline, f"these processes still run: {running}")
+            time.sleep(0.05)
 
     def test_a_waiting_run_names_each_new_holder(self):
         count = self.with_slots(3)
