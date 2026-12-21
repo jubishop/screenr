@@ -115,14 +115,12 @@ version updates. The npm `increase` strategy moves each exact `package.json`
 version to the new release. The workflows and the shared action reference
 Actions by major tag, such as `actions/checkout@v7`, which already runs that
 major's newest release, so Dependabot changes one only for a new major
-release. Only the deploy job's `tailscale/github-action` is pinned to a
-commit, because that job holds deployment credentials; Dependabot moves the
-pin to each new release's commit. It rewrites the version comment after a pin
-only when that comment ends with the old commit's version, so the comment is a
-bare `# vX.Y.Z` and the pin's explanation sits on the line above. The
-`github-actions` entry lists
-`.github/actions/*` beside the root, which finds only workflows, so the shared
-actions' references update too. One group per ecosystem collects minor and
+release. The `github-actions` entry lists `.github/actions/node-lts` beside
+the root, which finds only workflows, so that action's references update too.
+It leaves out `.github/actions/vps-ssh`, which Project Starter's
+[`vps-service` bundle](vps-service/README.md) manages, with its pin of
+`tailscale/github-action` to a commit, because the deploy job holds deployment
+credentials: the pin moves in Project Starter and arrives with a sync. One group per ecosystem collects minor and
 patch updates; every major update opens its own pull request. Update pull
 requests use only existing labels: `improvement`, plus `area: tooling` for
 Actions. Without configured labels, including with an empty list, Dependabot

@@ -1,10 +1,11 @@
 """Saved state for Screenr's own deploy kit scripts.
 
 check-memory.py, check-crashes.py, and update-postgresql.py import this file,
-and any other kit module they use, from their own directory, the installed kit's /usr/local/lib/screenr-deploy, which
-python3 -I leaves off the path. Each first sets sys.dont_write_bytecode: a run
-as root, such as a dry run by hand, would otherwise write __pycache__ into the
-kit, and the kit's receiver refuses to deploy while it holds anything else.
+and any other kit module they use, from their own directory, the installed
+kit's /usr/local/lib/screenr-deploy, which python3 -I leaves off the path.
+Each first sets sys.dont_write_bytecode: a run as root, such as a dry run by
+hand, would otherwise write __pycache__ into the kit, and the kit's receiver
+refuses to deploy while it holds anything else.
 """
 import json
 import os

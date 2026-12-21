@@ -21,8 +21,9 @@ updates:
     labels: [improvement]
 
   - package-ecosystem: github-actions
-    # The root finds only workflows; list the shared actions too.
-    directories: [/, /.github/actions/*]
+    # The root finds only workflows; list Screenr's shared action too. Project
+    # Starter updates vps-ssh, whose sync would refuse a change made here.
+    directories: [/, /.github/actions/node-lts]
     schedule:
       interval: weekly
     groups:
