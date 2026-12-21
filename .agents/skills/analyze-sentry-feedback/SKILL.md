@@ -1,13 +1,11 @@
 ---
 name: analyze-sentry-feedback
 description: >-
-  Diagnose one feedback item that a member sent from Screenr's iPhone app to
-  Sentry's screenr-ios project, and record sanitized findings in its GitHub
-  tracking issue through closeout. Use when the user gives a Sentry feedback
-  URL, a slug such as screenr-ios:<id>, or a numeric feedback ID, or asks to
-  investigate Screenr feedback; with no reference, it lists the unresolved
-  feedback to pick from. Also use when fix-issue meets this skill's
-  prerequisite marker.
+  Diagnose one Sentry feedback item from Screenr's iPhone app and record
+  sanitized findings in its GitHub tracking issue through closeout. Use for a
+  Sentry feedback URL, a screenr-ios:<id> slug, or a feedback ID; to
+  investigate Screenr feedback, listing unresolved items when given none; or
+  when fix-issue meets its prerequisite marker.
 disable-model-invocation: false
 argument-hint: "[feedback-url|screenr-ios:<id>|id] [notes]"
 ---
@@ -44,9 +42,9 @@ the completion signal.
 
 ## Helpers
 
-Run the helpers in `.agents/scripts/sentry-cli/` from the repository root;
-their [response contracts](../../scripts/sentry-cli/README.md) describe each
-output.
+Run the helpers in `.agents/scripts/sentry-cli/` from the repository root.
+Read their [response contracts](../../scripts/sentry-cli/README.md) only when
+a helper's output or failure needs explaining.
 
 ## Step 0: No reference given? List unresolved feedback
 
@@ -140,10 +138,9 @@ Decide what the feedback is: a defect, a request for something new, or
 confusion about how Screenr is meant to work. Trace the screen and action that
 the message, screenshots, and log tails point to through the current codebase:
 the SwiftUI screen, its ScreenrKit model, the API route, and the server code
-behind it. Compare the iPhone app with the web client when they should behave
-alike
-([interface parity](../../../docs/ios-app.md#system-look-with-screenr-colors-and-logo--2026-10-13)),
-and check the product docs before calling intended behavior a defect.
+behind it. Compare the iPhone app with the web client where they should
+behave alike, and check the product docs before calling intended behavior a
+defect.
 
 A test report sent on purpose, such as those that verified
 [#567](https://github.com/jubishop/screenr/issues/567), names an environment
@@ -186,9 +183,9 @@ Beyond the shared labels:
   diagnostics to add, or `feature`.
 - **Product choices:** a request for something new, or a report of behavior
   that works as designed, waits on the owner's product choice. Put that
-  choice under the body's `## Open questions` heading, which labels the issue
-  `decision-needed`, write any proposal as an option, never as a decision, and
-  close the issue only on the owner's disposition.
+  choice under the body's `## Open questions` heading, write any proposal as
+  an option, never as a decision, and close the issue only on the owner's
+  disposition.
 
 A new issue uses this body shape; an intake issue keeps its own lines in
 place of the first two.
