@@ -15,9 +15,10 @@ description, are built
 [member API](data-and-access.md#member-api) describe how they work, and so
 does the public reference at `/docs/api`
 ([issue #904](https://github.com/jubishop/screenr/issues/904)). The
-[reads](data-and-access.md#member-api-reads) are built
-([issue #901](https://github.com/jubishop/screenr/issues/901)); the write
-endpoints aren't yet.
+[reads](data-and-access.md#member-api-reads)
+([issue #901](https://github.com/jubishop/screenr/issues/901)) and
+[writes](data-and-access.md#member-api-writes)
+([issue #902](https://github.com/jubishop/screenr/issues/902)) are built.
 
 ## Accepted decisions — 2026-12-16
 

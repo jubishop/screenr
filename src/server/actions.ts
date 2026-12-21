@@ -692,8 +692,9 @@ const actions = {
   reaction: write({
     fields: ["item", "reply?", "kind"],
     input: ({ item, reply, kind }) => ({ item: id(item), reply, kind }),
-    run: ({ item, reply, kind }, { userId }) =>
-      setReaction(userId, item, reply, kind),
+    run: async ({ item, reply, kind }, { userId }) => {
+      await setReaction(userId, item, reply, kind);
+    },
   }),
   // Reports an entry (`item`), one of its replies (`item` and `reply`), or a
   // profile (`person`, a user ID) for the owner's review, with a `reason` and

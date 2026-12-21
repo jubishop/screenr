@@ -804,7 +804,8 @@ test("every route answers a key's request with what it declares", async (t: Test
     VALUES($1,'\\xffd8ff'::bytea,'image/png','0123456789abcdef','upload')`,
     [ben],
   );
-  for (const route of v1Routes) {
+  // tests/app/member-api-writes.test.ts sends each write.
+  for (const route of v1Routes.filter((route) => route.method === "GET")) {
     refillRequestLimits();
     const example = (examples[route.path] ?? route.path)
       .replace("{username}", "ben")

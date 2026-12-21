@@ -7,6 +7,7 @@ import {
   friends,
   invitations,
   listOwner,
+  memberSettings,
   notInterested,
   oneEntry,
   ownComments,
@@ -17,26 +18,20 @@ import {
   profile,
   titleId,
   titleMentions,
-  titleState,
+  titleWithViewer,
   topTen,
 } from "./api-v1-data";
 import { person, title } from "./api-v1-items";
 import { pageParameters, pageSchema, readPage } from "./api-v1-pages";
 import {
-  getTitle,
   newTitle,
   searchTitles,
   seasonEpisodes,
   titleSeasons,
 } from "./catalog";
-import { db, settleAll } from "./db";
 import { friendsRecommend } from "./friends-recommend";
-import { activityEmail } from "./notifications";
-import { pushSettings } from "./push";
 import { people } from "./relationships";
 import { limitNewTitle } from "./request-limits";
-import { serviceSettings, streamingServices } from "./streaming-services";
-import { watchStatus } from "./title-actions";
 import { titleSuggestions } from "./title-suggestions";
 import { sharedWantToWatch } from "./watch-together";
 import { watchStatuses } from "../shared";
@@ -107,6 +102,21 @@ const datedForFriends = (properties: Record<string, Schema>) => {
     ),
   };
 };
+// A place in a member's top 10.
+export const topTenPlaceSchema = object({
+  title: ref("Title"),
+  rank: { type: "integer", minimum: 1, maximum: 10 },
+  createdAt: {
+    ...time,
+    description:
+      "When the title joined the top 10. Only its owner and their friends get it.",
+  },
+  updatedAt: {
+    ...time,
+    description:
+      "When its rank last changed, or when it joined. Only its owner and their friends get it.",
+  },
+});
 const wholeForOthers = (order: string) =>
   `Anyone else who can see the profile gets it whole, ${order}, as the apps show it: without \`createdAt\` or \`updatedAt\`, with \`nextCursor\` null, and refusing \`cursor\`, \`since\`, and \`until\` with 400.`;
 const personLists: PersonList[] = [
@@ -163,22 +173,7 @@ const personLists: PersonList[] = [
     description:
       "Each title in the top 10 with its rank. A place counts by its last change of rank, including when a title above it leaves or moves.",
     forOthers: `Any member who can see the profile can read it; its owner and their friends get it paged and dated. ${wholeForOthers("in rank order")}`,
-    response: list(
-      datedForFriends({
-        title: ref("Title"),
-        rank: { type: "integer", minimum: 1, maximum: 10 },
-        createdAt: {
-          ...time,
-          description:
-            "When the title joined the top 10. Only its owner and their friends get it.",
-        },
-        updatedAt: {
-          ...time,
-          description:
-            "When its rank last changed, or when it joined. Only its owner and their friends get it.",
-        },
-      }),
-    ),
+    response: list(datedForFriends(topTenPlaceSchema.properties)),
     read: (_, owner, query, friend) => topTen(owner, readPage(query), friend),
   },
   {
@@ -266,7 +261,7 @@ function ownList(
   };
 }
 
-const settingsSchema = object({
+export const settingsSchema = object({
   email: {
     type: "string",
     description: "Where Screenr sends sign-in codes and email.",
@@ -298,7 +293,7 @@ const settingsSchema = object({
   },
 });
 
-const notificationSchema = object({
+export const notificationSchema = object({
   id: { type: "string" },
   kind: {
     enum: [
@@ -334,6 +329,24 @@ const notificationSchema = object({
   createdAt,
 });
 
+export const invitationSchema = object({
+  id: { type: "string" },
+  url: {
+    type: "string",
+    description: "The link to share, which lets someone join Screenr.",
+  },
+  maxUses: { type: "integer" },
+  uses: {
+    type: "integer",
+    description:
+      "How many joined through it, as of this read. A join isn't an edit, so `since` doesn't select it again.",
+  },
+  expiresAt: time,
+  joined: { type: "array", items: ref("Person") },
+  createdAt,
+});
+export const blockSchema = object({ person: ref("Person"), createdAt });
+
 const ownRoutes: MemberRoute[] = [
   {
     method: "GET",
@@ -345,25 +358,7 @@ const ownRoutes: MemberRoute[] = [
     key: true,
     limit: "key-reads",
     response: settingsSchema,
-    run: async ({ userId }) => {
-      const [email, activity, push, services] = await settleAll([
-        db.query<{ email: string }>('SELECT email FROM "user" WHERE id=$1', [
-          userId,
-        ]),
-        activityEmail(userId),
-        pushSettings(userId),
-        serviceSettings(userId),
-      ]);
-      return {
-        email: email.rows[0].email,
-        activityEmail: activity,
-        pushNotifications: push,
-        streamingServices: streamingServices.filter((service) =>
-          services.serviceIds.includes(service.id),
-        ),
-        countFreeServices: services.countFreeServices,
-      };
-    },
+    run: ({ userId }) => memberSettings(userId),
   },
   ownList(
     "/me/not-interested",
@@ -422,7 +417,7 @@ const ownRoutes: MemberRoute[] = [
     "listMyBlocks",
     "People you blocked",
     "Each person you blocked, by when you blocked them.",
-    object({ person: ref("Person"), createdAt }),
+    blockSchema,
     blocks,
   ),
   ownList(
@@ -430,22 +425,7 @@ const ownRoutes: MemberRoute[] = [
     "listMyInvitations",
     "Your invitations",
     "Each invitation link of yours that someone can still use, with who joined through it.",
-    object({
-      id: { type: "string" },
-      url: {
-        type: "string",
-        description: "The link to share, which lets someone join Screenr.",
-      },
-      maxUses: { type: "integer" },
-      uses: {
-        type: "integer",
-        description:
-          "How many joined through it, as of this read. A join isn't an edit, so `since` doesn't select it again.",
-      },
-      expiresAt: time,
-      joined: { type: "array", items: ref("Person") },
-      createdAt,
-    }),
+    invitationSchema,
     invitations,
   ),
 ];
@@ -458,6 +438,46 @@ const numbered = object({
   number: { type: "integer" },
   name: { type: "string" },
 });
+
+// A member's profile as the member sees it.
+export const profileSchema = object({
+  userId: { type: "string" },
+  username: { type: "string" },
+  displayName: { type: "string" },
+  friendship: {
+    enum: ["self", "friends", "request_sent", "request_received", "none"],
+  },
+  canRead: {
+    type: "boolean",
+    description:
+      "Whether you can read their entries, as you and your friends can.",
+  },
+  activityNotifications: {
+    type: "boolean",
+    description: "Whether you get notifications about this friend's activity.",
+  },
+});
+// A title with the member's own state for it.
+export const titleStateSchema = {
+  allOf: [
+    ref("Title"),
+    object({
+      viewer: object(
+        {
+          status: {
+            enum: [...watchStatuses, null],
+            description:
+              "Your status: Want to watch, a watch status, Not interested, or none.",
+          },
+          finishedOn: { type: ["string", "null"], format: "date" },
+          recommended: { type: "boolean" },
+          topTenRank: { type: ["integer", "null"] },
+        },
+        "Your own state for the title.",
+      ),
+    }),
+  ],
+};
 
 const sharedRoutes: MemberRoute[] = [
   {
@@ -484,35 +504,7 @@ const sharedRoutes: MemberRoute[] = [
     key: true,
     limit: "key-reads",
     errors: { "404": personMissing },
-    response: {
-      type: "object",
-      required: [
-        "userId",
-        "username",
-        "displayName",
-        "friendship",
-        "canRead",
-        "activityNotifications",
-      ],
-      properties: {
-        userId: { type: "string" },
-        username: { type: "string" },
-        displayName: { type: "string" },
-        friendship: {
-          enum: ["self", "friends", "request_sent", "request_received", "none"],
-        },
-        canRead: {
-          type: "boolean",
-          description:
-            "Whether you can read their entries, as you and your friends can.",
-        },
-        activityNotifications: {
-          type: "boolean",
-          description:
-            "Whether you get notifications about this friend's activity.",
-        },
-      },
-    },
+    response: profileSchema,
     run: ({ userId, path }) => profile(userId, path.username),
   },
   {
@@ -567,43 +559,11 @@ const sharedRoutes: MemberRoute[] = [
     key: true,
     limit: "key-reads",
     errors: { "404": titleMissing },
-    response: {
-      allOf: [
-        ref("Title"),
-        object({
-          viewer: object(
-            {
-              status: {
-                enum: [...watchStatuses, null],
-                description:
-                  "Your status: Want to watch, a watch status, Not interested, or none.",
-              },
-              finishedOn: { type: ["string", "null"], format: "date" },
-              recommended: { type: "boolean" },
-              topTenRank: { type: ["integer", "null"] },
-            },
-            "Your own state for the title.",
-          ),
-        }),
-      ],
-    },
+    response: titleStateSchema,
     run: async ({ userId, path }) => {
       const id = titleId(path.title);
       if (await newTitle(id)) limitNewTitle(userId);
-      const [stored, status, state] = await settleAll([
-        getTitle(id),
-        watchStatus(userId, id),
-        titleState(userId, id),
-      ]);
-      return {
-        ...title(stored),
-        viewer: {
-          status: status.status,
-          finishedOn: status.finished_on,
-          recommended: state.recommended,
-          topTenRank: state.rank,
-        },
-      };
+      return titleWithViewer(userId, id);
     },
   },
   {

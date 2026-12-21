@@ -1,9 +1,10 @@
 import { keyHolder } from "../../../../server/api-keys";
 import { apiRoute } from "../../../../server/api-route";
 import { findV1Route } from "../../../../server/api-v1";
-import { AppError } from "../../../../server/db";
+import { AppError, holdsNul } from "../../../../server/db";
 import { clientClosed, logFailure } from "../../../../server/log";
 import { member } from "../../../../server/profiles";
+import { jsonBody, readBody } from "../../../../server/request-body";
 import {
   RequestLimited,
   limitRequest,
@@ -18,7 +19,9 @@ import {
 // 2. carries a valid key, unless the route needs none (401);
 // 3. draws on the member's request limits (429);
 // 4. needs the current terms agreement (403, `TERMS_NOT_AGREED`) and a
-//    completed profile (403), as the apps' actions do.
+//    completed profile (403), as the apps' actions do;
+// 5. holds no U+0000 in its query (400), and for a write, a body the route
+//    can read (400 or 413).
 //
 // A key's requests record no active days for usage telemetry.
 
@@ -32,7 +35,11 @@ async function handle(
   { params }: { params: Promise<{ path?: string[] }> },
 ) {
   const { path: segments = [] } = await params;
-  const found = findV1Route(segments, request.method);
+  // HEAD reads a GET route. No path holds U+0000, which PostgreSQL text
+  // can't, so a segment that does names nothing.
+  const found = holdsNul(segments)
+    ? { allowed: [] }
+    : findV1Route(segments, request.method === "HEAD" ? "GET" : request.method);
   const route = "route" in found ? found.route : undefined;
   try {
     if (!route) {
@@ -50,11 +57,17 @@ async function handle(
       });
     limitRequest(userId, route.limit);
     const user = await member(userId);
+    const query = new URL(request.url).searchParams;
+    if (holdsNul([...query])) throw new AppError("Invalid request.");
     const result = await route.run({
       userId,
       user,
       path: "path" in found ? found.path : {},
-      query: new URL(request.url).searchParams,
+      query,
+      body: route.body ? await jsonBody(request, { optional: true }) : {},
+      ...(route.upload && {
+        upload: await readBody(request, route.upload, { optional: true }),
+      }),
     });
     // An image route answers with the image itself.
     if (result instanceof Response) {
@@ -62,7 +75,9 @@ async function handle(
         result.headers.set(name, value);
       return result;
     }
-    return json(result);
+    if (route.status === 204)
+      return new Response(null, { status: 204, headers });
+    return json(result, route.status);
   } catch (error) {
     if (error instanceof AppError)
       return json(
@@ -86,5 +101,28 @@ async function handle(
     return json({ error: "Something went wrong. Please try again." }, 500);
   }
 }
-export const GET = apiRoute(handle, { appClients: false });
-export const POST = apiRoute(handle, { appClients: false });
+
+// HEAD answers as GET does, without the body.
+async function answer(
+  request: Request,
+  context: { params: Promise<{ path?: string[] }> },
+) {
+  const response = await handle(request, context);
+  if (request.method !== "HEAD") return response;
+  await response.body?.cancel();
+  return new Response(null, {
+    status: response.status,
+    headers: response.headers,
+  });
+}
+
+// Every method goes through the same rules: Next.js would answer one the
+// route doesn't export itself, without them (issue #917).
+const handler = apiRoute(answer, { appClients: false });
+export const GET = handler;
+export const HEAD = handler;
+export const POST = handler;
+export const PUT = handler;
+export const PATCH = handler;
+export const DELETE = handler;
+export const OPTIONS = handler;

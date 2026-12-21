@@ -411,28 +411,42 @@ export async function activityEmail(viewer: string) {
   ).rows[0].activity_email;
 }
 
-export async function saveActivityEmail(viewer: string, enabled: unknown) {
+// The activity email setting a request names, which a change checks before
+// it saves anything.
+export function activityEmailChoice(enabled: unknown) {
   if (typeof enabled !== "boolean")
     throw new AppError("Choose whether to receive activity emails.");
-  await transaction(async (client) => {
+  return enabled;
+}
+
+export async function saveActivityEmail(viewer: string, enabled: unknown) {
+  const choice = activityEmailChoice(enabled);
+  await transaction((client) => writeActivityEmail(client, viewer, choice));
+  return { activityEmail: choice };
+}
+
+// Saves the activity email setting in the caller's transaction.
+export async function writeActivityEmail(
+  client: PoolClient,
+  viewer: string,
+  enabled: boolean,
+) {
+  await client.query("UPDATE profile SET activity_email=$2 WHERE user_id=$1", [
+    viewer,
+    enabled,
+  ]);
+  if (!enabled) {
     await client.query(
-      "UPDATE profile SET activity_email=$2 WHERE user_id=$1",
-      [viewer, enabled],
+      "UPDATE notification SET email_pending=false,email_job_id=NULL WHERE recipient_id=$1",
+      [viewer],
     );
-    if (!enabled) {
-      await client.query(
-        "UPDATE notification SET email_pending=false,email_job_id=NULL WHERE recipient_id=$1",
-        [viewer],
-      );
-      // An email being sent now becomes stale: if its send fails, it is never
-      // retried (docs/notifications.md#activity-email-sends-without-the-write-lock--2026-11-01).
-      await client.query(
-        "UPDATE email_job SET sent_at=now(),payload='',generation=generation+1 WHERE notification_recipient=$1 AND sent_at IS NULL",
-        [viewer],
-      );
-    }
-  });
-  return { activityEmail: enabled };
+    // An email being sent now becomes stale: if its send fails, it is never
+    // retried (docs/notifications.md#activity-email-sends-without-the-write-lock--2026-11-01).
+    await client.query(
+      "UPDATE email_job SET sent_at=now(),payload='',generation=generation+1 WHERE notification_recipient=$1 AND sent_at IS NULL",
+      [viewer],
+    );
+  }
 }
 
 // The worker's periodic cleanup deletes a notification more than a year old

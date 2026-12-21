@@ -39,13 +39,22 @@ export async function makeKey(userId: string, token?: string) {
 }
 
 // A request to the member API at `path` after /api/v1, which may carry a
-// query, with its segments as Next.js decodes them.
+// query, with its segments as Next.js decodes them, through the route's
+// handler for `method`. A `body` other than bytes goes as JSON.
 export function v1(
   path: string,
   headers: Record<string, string> = {},
   method = "GET",
+  body?: unknown,
 ) {
-  const request = new Request(`${origin}/api/v1${path}`, { method, headers });
+  const json = body !== undefined && !(body instanceof Uint8Array);
+  const request = new Request(`${origin}/api/v1${path}`, {
+    method,
+    headers: json
+      ? { "Content-Type": "application/json", ...headers }
+      : headers,
+    body: json ? JSON.stringify(body) : (body as BodyInit | undefined),
+  });
   const pathname = new URL(request.url).pathname.slice("/api/v1".length);
   const context = {
     params: Promise.resolve({
@@ -55,12 +64,35 @@ export function v1(
           : pathname.slice(1).split("/").map(decodeURIComponent),
     }),
   };
-  return method === "POST"
-    ? v1Route.POST(request, context)
-    : v1Route.GET(request, context);
+  const handler = (
+    v1Route as Record<
+      string,
+      ((...args: [Request, typeof context]) => Promise<Response>) | undefined
+    >
+  )[method];
+  assert.ok(handler, `/api/v1 answers ${method}`);
+  return handler(request, context);
 }
 
 export const withKey = (key: string) => ({ Authorization: `Bearer ${key}` });
+
+// The JSON body of a successful member API write: `method` to `path` with
+// `key`, sending `body`, answering `status`.
+export async function send<Body = any>(
+  key: string,
+  method: string,
+  path: string,
+  body?: unknown,
+  status = 200,
+) {
+  const response = await v1(path, withKey(key), method, body);
+  assert.equal(
+    response.status,
+    status,
+    `${method} ${path}: ${await response.clone().text()}`,
+  );
+  return (status === 204 ? null : await response.json()) as Body;
+}
 
 // The JSON body of a successful member API read of `path` with `key`.
 export async function read<Body = any>(key: string, path: string) {

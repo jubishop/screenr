@@ -189,7 +189,7 @@ a token bucket for the person, across all their sessions and clients:
 
 | Requests | Burst | Refill |
 | --- | --- | --- |
-| Every POST action | 30 | 1 a second |
+| Every POST action and [member API write](#member-api-writes), together | 30 | 1 a second |
 | `search` | 20 | 1 a second |
 | `resolve-title` | 3 | 1 every 6 seconds |
 | `seasons` and `episodes`, together | 10 | 1 every 2 seconds |
@@ -450,8 +450,11 @@ that needs no key, and `tests/app/api-keys.test.ts` fails when a route is
 missing from it or another route file appears under `/api/v1`. The route
 applies these rules in order:
 
-1. An undeclared path gets 404, and a declared path with another method 405
-   with `Allow`, each with a JSON `error`.
+1. An undeclared path, or one with U+0000 in a segment, gets 404, and a
+   declared path with another method 405 with `Allow`, each with a JSON
+   `error`, for every method, `OPTIONS` included. `HEAD` answers a `GET`
+   route as `GET` does, without the body
+   ([issue #917](https://github.com/jubishop/screenr/issues/917)).
 2. Every route but the description needs `Authorization: Bearer <key>`. A
    missing, malformed, revoked, or rotated-out key gets 401 with
    `WWW-Authenticate: Bearer` and `{"error":"A valid API key is required."}`.
@@ -462,6 +465,11 @@ applies these rules in order:
 4. The member must have agreed to the current [terms](#terms-agreement)
    (403 with code `TERMS_NOT_AGREED`) and have a completed profile (403), as
    for the apps' actions.
+5. No query key or value may hold U+0000 (400). A
+   [write](#member-api-writes) that takes details reads a JSON object of at
+   most 16,000 bytes, with no U+0000 in any key or string (400 or 413), and
+   a request without a body as `{}`; a photo upload reads the image itself,
+   at most 200 KB.
 
 A key's requests record no [active days](usage-telemetry.md#active-days),
 so a scheduled script doesn't count as a visit. Responses are JSON with
@@ -570,6 +578,66 @@ dates, and access, and reads every route.
   which come before a profile; and the push extension's single
   notification, which `/me/notifications` lists.
 
+### Member API writes
+
+`src/server/api-v1-writes.ts` declares a write for each change a member
+makes in the apps, apart from
+[account control](member-api.md#account-control-stays-in-the-apps)
+([issue #902](https://github.com/jubishop/screenr/issues/902)). Each calls
+the services its action calls, with the same checks and refusals, so it
+sends the same notifications, emails, and pushes and takes the same
+[write lock](#write-lock-and-refresh-behavior), whose timeout answers 503
+after changing nothing. Every write draws on the actions' POST
+[request limit](#request-limits).
+
+| App action | Member API write |
+| --- | --- |
+| `watch-status`, `finished-date` | `PUT`, `PATCH`, and `DELETE /titles/{title}/status` |
+| `activity` | `PUT` and `DELETE /titles/{title}/recommend` and `/titles/{title}/want-to-watch` |
+| `review`, `remove-review` | `PUT` and `DELETE /titles/{title}/review` |
+| `top-ten` | `PUT`, `PATCH` (`rank`, for up, down, and move), and `DELETE /me/top-ten/{title}` |
+| `title-comment`, `discussion-post` | `POST /me/discussions`, with or without `title` |
+| `comment`, `remove-comment` | `POST /entries/{entry}/comments`, `DELETE /entries/{entry}`, `DELETE /entries/{entry}/comments/{comment}` |
+| `reaction` | `PUT` and `DELETE /entries/{entry}/reaction` and `/entries/{entry}/comments/{comment}/reaction` |
+| `report` | `POST /reports` |
+| `relationship`, `respond-friend-request` | `PUT` and `DELETE /people/{username}/friendship`, `POST /me/blocks`, `DELETE /me/blocks/{username}` |
+| `activity-notifications` | `PATCH /people/{username}` |
+| `read-notification`, `read-notifications` | `PATCH /me/notifications/{notification}`, `PATCH /me/notifications` |
+| `invite`, `revoke-invite` | `POST /me/invitations`, `DELETE /me/invitations/{invitation}` |
+| `activity-email`, `push-settings`, `streaming-services` | `PATCH /me/settings` |
+| `display-name`, `profile` | `PATCH /me` |
+| `photo`, `remove-photo`, `google-photo` | `PUT` and `DELETE /me/photo`, `POST /me/photo/google` |
+| `agree-terms`, `setup`, `delete-account`, `api-key`, `revoke-api-key`, `push-device` | None: account control |
+
+- **Answers:** a write answers what it changed in its read's shape: 201
+  with what it made, such as a reply, and 200 with what it changed, such as
+  a title's state, a friendship, or the settings. A write that leaves
+  nothing to show, such as most removals, a report, or a photo change,
+  answers 204 without a body. `PATCH /me` answers the `Person` that
+  `GET /me` does and takes its field names. With only `username`, which the
+  apps never send, it saves the username alone, so it can't write back a
+  display name read before the write lock.
+- **Paths:** a path names what changes, so a reply's ID is no entry
+  (`DELETE /entries/{entry}` 404), and a reply goes with its own entry. A
+  reaction or reply to an entry that the apps combine into a card goes to
+  the entry that holds it, as the apps' do, and its answer names that
+  entry.
+- **Friend requests:** `PUT /people/{username}/friendship` sends a request
+  or accepts theirs, and `DELETE` withdraws, declines, or unfriends, as the
+  profile's buttons do. The bell's Accept and Decline also mark the
+  request's notification read, which no list shows once it is answered, so
+  a write has no use for that.
+- **Settings:** `PATCH /me/settings` checks each setting it names, then
+  saves them in one transaction, so a refusal or a 503 changes none.
+- **No surface:** a write saves no Want to watch `surface`, which records
+  where in the apps a member tapped.
+
+`tests/app/member-api-writes.test.ts` runs each write and its app action
+from the same database and compares every table after them, apart from
+sessions, keys, and telemetry, checks that each answer has its declared
+fields and that writes refuse as the actions do, and fails the type check
+when an app action has no row in its map of writes.
+
 ### API documentation
 
 `/docs/api` is the API's public documentation, served signed out like
@@ -581,12 +649,13 @@ API key card and the app's API key section link to it, and
 exclude `/docs/*`, so it always opens in a browser.
 
 - **Guides:** `src/app/docs/api/page.tsx` covers getting started, keys,
-  pagination, `since` and `until`, request limits, and errors, from this
-  page's rules and the [decisions](member-api.md). The pagination guide
-  takes its page sizes from `src/server/api-v1-pages.ts` and links every
-  list that answers whole, the routes with a list but no `cursor`, which
-  `wholeLists` in the reference finds; the errors guide names the reads'
-  400, 403, and 404 refusals
+  pagination, `since` and `until`, changing data, request limits, and
+  errors, from this page's rules and the [decisions](member-api.md). The
+  pagination guide takes its page sizes from `src/server/api-v1-pages.ts`
+  and links every list that answers whole, the routes with a list but no
+  `cursor`, which `wholeLists` in the reference finds. The errors guide
+  explains every status the description lists, which
+  `tests/app/api-docs.test.ts` checks
   ([issue #915](https://github.com/jubishop/screenr/issues/915)).
 - **Reference:** `src/app/docs/api/reference.tsx` renders each declared
   route from the OpenAPI document that `/api/v1/openapi.json` serves: its

@@ -119,9 +119,9 @@ export async function pushSettings(userId: string) {
   ).rows[0];
 }
 
-// Saves the kinds the request names; the others keep their values.
-export async function savePushSettings(
-  userId: string,
+// The push settings a request names, which a change checks before it saves
+// anything.
+export function pushSettingChanges(
   fields: Partial<Record<SettingKey, unknown>>,
 ) {
   const changes = Object.values(settings).filter(
@@ -134,7 +134,18 @@ export async function savePushSettings(
     throw new AppError(
       "Choose whether to receive each kind of push notification.",
     );
-  const saved = await db.query<PushSettings>(
+  return changes;
+}
+
+// Saves the kinds the request names; the others keep their values. A caller
+// may pass its transaction's `client`.
+export async function savePushSettings(
+  userId: string,
+  fields: Partial<Record<SettingKey, unknown>>,
+  client: Pick<PoolClient, "query"> = db,
+) {
+  const changes = pushSettingChanges(fields);
+  const saved = await client.query<PushSettings>(
     `UPDATE profile SET ${changes
       .map(([, column], index) => `${column}=$${index + 2}`)
       .join(",")} WHERE user_id=$1 RETURNING ${selectSettings}`,

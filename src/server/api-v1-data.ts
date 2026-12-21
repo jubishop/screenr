@@ -1,6 +1,7 @@
-import { AppError, db, isUuid } from "./db";
+import { AppError, db, isBigintId, isUuid, settleAll } from "./db";
 import {
   access,
+  belongsTo,
   entryOf,
   erasableEntry,
   feedEntries,
@@ -9,6 +10,7 @@ import {
 } from "./feed";
 import { mentionRefs } from "./mention-text";
 import {
+  activityEmail,
   notificationColumns,
   presentAll,
   type NotificationRow,
@@ -30,11 +32,17 @@ import {
   type ReactionRow,
   type TitleRow,
 } from "./api-v1-items";
+import { getTitle } from "./catalog";
 import { invitationList } from "./invitations";
 import { mentionCards } from "./mention-cards";
 import { viewablePhoto } from "./photos";
+import { pushSettings } from "./push";
+import { serviceSettings, streamingServices } from "./streaming-services";
+import { watchStatus } from "./title-actions";
 
-// The member API's reads of members' data (docs/data-and-access.md#member-api-reads).
+// The member API's reads of members' data (docs/data-and-access.md#member-api-reads),
+// and of what a write changed, in the same shapes
+// (docs/data-and-access.md#member-api-writes).
 // Each applies the apps' access rules for the key's member, $1, when it runs,
 // through the feed's `access` (src/server/feed.ts): an entry shows while its
 // author is the member or their friend and the member hasn't reported it; a
@@ -188,6 +196,36 @@ export async function ownComments(viewer: string, page: Page) {
   return pageOf(page, rows, comment);
 }
 
+// One reply the member can read, on an entry they can still read.
+export async function oneComment(viewer: string, id: string) {
+  const { rows } = await db.query<Paged<CommentRow>>(
+    `WITH ${access}, page AS MATERIALIZED (
+      SELECT cm.*,c.id AS entry_id,c.owner_id AS entry_owner,${commentTime} AS at
+      FROM comment cm CROSS JOIN LATERAL ${entryFor(entryOf("cm"))} c
+      JOIN audience a ON a.owner_id=c.owner_id CROSS JOIN hidden h
+      WHERE cm.id=$2::bigint AND NOT c.id=ANY(h.entries) AND ${readableReply("cm")}
+    )
+    ${commentItems}`,
+    [viewer, id],
+  );
+  if (!rows[0]) throw new AppError("Comment not found.", 404);
+  return comment(rows[0]);
+}
+
+// Whether `comment` names a reply to entry `entry`.
+export async function isReplyTo(entry: string, comment: string) {
+  return (
+    isUuid(entry) &&
+    isBigintId(comment) &&
+    !!(
+      await db.query(
+        `SELECT 1 FROM comment cm WHERE cm.id=$2::bigint AND ${entryOf("cm")}=$1::uuid`,
+        [entry, comment],
+      )
+    ).rowCount
+  );
+}
+
 // The member's reactions to entries they can still open and replies they can
 // still read. An entry shows reactions while live, or while withdrawn with
 // replies unless removal erased it, as the apps' counts do.
@@ -211,6 +249,26 @@ export async function ownReactions(viewer: string, page: Page) {
     [viewer, ...window.params],
   );
   return pageOf(page, rows, reaction);
+}
+
+// The member's reaction to entry `entry`, or with `reply`, to that reply.
+export async function oneReaction(
+  viewer: string,
+  entry: string,
+  reply: string | null,
+) {
+  const row = (
+    await db.query<ReactionRow>(
+      `SELECT coalesce(${entryOf("r")},${entryOf("cm")})::text AS entry_id,
+        r.comment_id::text AS comment_id,r.kind,
+        ${ms("r.created_at")} AS created_at,${ms("r.updated_at")} AS updated_at
+      FROM reaction r LEFT JOIN comment cm ON cm.id=r.comment_id
+      WHERE r.user_id=$1 AND ${reply ? "r.comment_id=$2::bigint" : `r.comment_id IS NULL AND ${belongsTo("r", "$2::uuid")}`}`,
+      [viewer, reply ?? entry],
+    )
+  ).rows[0];
+  if (!row) throw new AppError("Reaction not found.", 404);
+  return reaction(row);
 }
 
 // The live entries and replies the member can read that mention them, each
@@ -257,9 +315,7 @@ export async function ownMentions(viewer: string, page: Page) {
 export async function ownNotifications(viewer: string, page: Page) {
   const at = ms("n.created_at");
   const window = pageSql(page, at, "n.id::text", 2);
-  const { rows } = await db.query<
-    Paged<NotificationRow & { title: TitleRow | null }>
-  >(
+  const { rows } = await db.query<Paged<NotificationItem>>(
     `SELECT n.at,n.id::text AS key,v.*,${titleJson("t")} AS title FROM (
       SELECT n.id,${at} AS at FROM notification n
       WHERE n.recipient_id=$1 AND ${window.where}
@@ -273,24 +329,42 @@ export async function ownNotifications(viewer: string, page: Page) {
   );
   const shown = rows.slice(0, page.limit);
   const presented = await presentAll(shown);
-  return pageOf(page, rows, (row) => {
-    const { message } = presented[shown.indexOf(row)];
-    return {
-      id: row.id,
-      kind: row.kind,
-      actor: person({
-        user_id: row.actor_id,
-        username: row.username,
-        display_name: row.display_name,
-      }),
-      message,
-      title: row.title && title(row.title),
-      entryId: row.item_id,
-      commentId: row.comment_id,
-      read: row.read_at !== null,
-      createdAt: row.at.toISOString(),
-    };
-  });
+  return pageOf(page, rows, (row) =>
+    notificationItem(row, presented[shown.indexOf(row)].message),
+  );
+}
+
+type NotificationItem = NotificationRow & { title: TitleRow | null; at: Date };
+const notificationItem = (row: NotificationItem, message: string) => ({
+  id: row.id,
+  kind: row.kind,
+  actor: person({
+    user_id: row.actor_id,
+    username: row.username,
+    display_name: row.display_name,
+  }),
+  message,
+  title: row.title && title(row.title),
+  entryId: row.item_id,
+  commentId: row.comment_id,
+  read: row.read_at !== null,
+  createdAt: row.at.toISOString(),
+});
+
+// One notification the member can still see.
+export async function oneNotification(viewer: string, id: string) {
+  const row = (
+    await db.query<NotificationItem>(
+      `SELECT v.*,${ms("v.created_at")} AS at,${titleJson("t")} AS title FROM (
+        SELECT ${notificationColumns} FROM visible_notification
+        WHERE recipient_id=$1 AND id=$2::bigint
+      ) v LEFT JOIN title t ON t.id=v.title_id`,
+      [viewer, id],
+    )
+  ).rows[0];
+  if (!row) throw new AppError("Notification is no longer available.", 404);
+  const [{ message }] = await presentAll([row]);
+  return notificationItem(row, message);
 }
 
 // A member the key's member can see: anyone but the people hidden from
@@ -320,6 +394,35 @@ export async function listOwner(
   if (friendsOnly && !owner.can_read)
     throw new AppError("Only their friends can see this.", 403);
   return { userId: owner.user_id, canRead: owner.can_read };
+}
+
+// The user ID of a member the key's member can see.
+export async function personId(viewer: string, username: string) {
+  return (await visiblePerson(viewer, username)).user_id;
+}
+
+// The user ID of a member the key's member blocked, as /me/blocks lists
+// them, leaving out suspended members; with `orVisible`, also of anyone
+// they can see, whom they can block.
+export async function blockTarget(
+  viewer: string,
+  username: unknown,
+  orVisible: boolean,
+) {
+  const row =
+    typeof username === "string"
+      ? (
+          await db.query<{ user_id: string }>(
+            `SELECT p.user_id FROM profile p WHERE p.username=$2
+            AND (EXISTS (SELECT 1 FROM block b WHERE b.blocker_id=$1 AND b.blocked_id=p.user_id)
+                AND NOT EXISTS (SELECT 1 FROM member_suspension s WHERE s.user_id=p.user_id)
+              OR $3 AND NOT screenr_blocked($1,p.user_id))`,
+            [viewer, username.toLowerCase(), orVisible],
+          )
+        ).rows[0]
+      : undefined;
+  if (!row) throw new AppError("Person not found.", 404);
+  return row.user_id;
 }
 
 // A list that someone who isn't the owner's friend reads whole, without
@@ -471,6 +574,20 @@ export async function blocks(viewer: string, page: Page) {
   return pageOf(page, rows, personItem);
 }
 
+// The member's block of `blocked`.
+export async function oneBlock(viewer: string, blocked: string) {
+  const row = (
+    await db.query<PersonItem & { at: Date }>(
+      `SELECT ${ms("b.created_at")} AS at,${personJson("p")} AS person
+      FROM block b JOIN profile p ON p.user_id=b.blocked_id
+      WHERE b.blocker_id=$1 AND b.blocked_id=$2`,
+      [viewer, blocked],
+    )
+  ).rows[0];
+  if (!row) throw new AppError("Person not found.", 404);
+  return personItem(row);
+}
+
 // The titles the member marked Not interested, which only they can read.
 export async function notInterested(viewer: string, page: Page) {
   const at = ms("n.created_at");
@@ -507,9 +624,7 @@ export async function topTen(owner: string, page: Page, dated: boolean) {
   }
   const at = ms("e.updated_at");
   const window = pageSql(page, at, "e.title_id", 2);
-  const { rows } = await db.query<
-    Paged<{ title: TitleRow; rank: number; created_at: Date }>
-  >(
+  const { rows } = await db.query<Paged<PlaceRow>>(
     `SELECT ${at} AS at,e.title_id AS key,${titleJson("t")} AS title,e.rank,
       ${ms("e.created_at")} AS created_at
     FROM top_ten e JOIN title t ON t.id=e.title_id
@@ -517,39 +632,68 @@ export async function topTen(owner: string, page: Page, dated: boolean) {
     ORDER BY ${window.order} ${window.limit}`,
     [owner, ...window.params],
   );
-  return pageOf(page, rows, (row) => ({
-    title: title(row.title),
-    rank: row.rank,
-    createdAt: row.created_at.toISOString(),
-    updatedAt: row.at.toISOString(),
-  }));
+  return pageOf(page, rows, place);
+}
+
+type PlaceRow = { title: TitleRow; rank: number; created_at: Date; at: Date };
+const place = (row: PlaceRow) => ({
+  title: title(row.title),
+  rank: row.rank,
+  createdAt: row.created_at.toISOString(),
+  updatedAt: row.at.toISOString(),
+});
+
+// The member's place for a title in their own top 10.
+export async function topTenPlace(owner: string, id: string) {
+  const row = (
+    await db.query<PlaceRow>(
+      `SELECT ${titleJson("t")} AS title,e.rank,${ms("e.created_at")} AS created_at,
+        ${ms("e.updated_at")} AS at
+      FROM top_ten e JOIN title t ON t.id=e.title_id
+      WHERE e.owner_id=$1 AND e.title_id=$2`,
+      [owner, id],
+    )
+  ).rows[0];
+  if (!row) throw new AppError("That title is not in your top 10.", 404);
+  return place(row);
 }
 
 // The member's usable invitations, with their links.
+type Invitation = {
+  id: string;
+  max_uses: number;
+  uses: number;
+  expires_at: Date;
+  created_at: Date;
+  joined: PersonRow[];
+  url: string;
+};
 export async function invitations(viewer: string, page: Page) {
-  const listed: {
-    id: string;
-    max_uses: number;
-    uses: number;
-    expires_at: Date;
-    created_at: Date;
-    joined: PersonRow[];
-    url: string;
-  }[] = await invitationList(viewer);
+  const listed: Invitation[] = await invitationList(viewer);
   const rows = listed.map((invitation) => ({
     ...invitation,
     at: invitation.created_at,
     key: invitation.id,
   }));
-  return pageOf(page, pagedItems(page, rows), (row) => ({
-    id: row.id,
-    url: row.url,
-    maxUses: row.max_uses,
-    uses: row.uses,
-    expiresAt: row.expires_at.toISOString(),
-    joined: row.joined.map(person),
-    createdAt: row.at.toISOString(),
-  }));
+  return pageOf(page, pagedItems(page, rows), invitationItem);
+}
+
+const invitationItem = (row: Invitation & { at: Date }) => ({
+  id: row.id,
+  url: row.url,
+  maxUses: row.max_uses,
+  uses: row.uses,
+  expiresAt: row.expires_at.toISOString(),
+  joined: row.joined.map(person),
+  createdAt: row.at.toISOString(),
+});
+
+// One usable invitation of the member's.
+export async function oneInvitation(viewer: string, id: string) {
+  const listed: Invitation[] = await invitationList(viewer);
+  const found = listed.find((invitation) => invitation.id === id);
+  if (!found) throw new AppError("Invitation not found.", 404);
+  return invitationItem({ ...found, at: found.created_at });
 }
 
 const titleFormat = /^(movie|tv):[1-9][0-9]*$/;
@@ -561,7 +705,7 @@ export function titleId(id: string) {
 
 // The member's own Recommend and top 10 place for a title, beside their
 // status, as its page shows them.
-export async function titleState(viewer: string, id: string) {
+async function titleState(viewer: string, id: string) {
   return (
     await db.query<{ recommended: boolean; rank: number | null }>(
       `SELECT EXISTS (SELECT 1 FROM feed_item WHERE owner_id=$1 AND title_id=$2
@@ -570,6 +714,46 @@ export async function titleState(viewer: string, id: string) {
       [viewer, id],
     )
   ).rows[0];
+}
+
+// A title with the member's own status, Recommend, and top 10 place.
+export async function titleWithViewer(viewer: string, id: string) {
+  const [stored, status, state] = await settleAll([
+    getTitle(id),
+    watchStatus(viewer, id),
+    titleState(viewer, id),
+  ]);
+  return {
+    ...title(stored),
+    viewer: {
+      status: status.status,
+      finishedOn: status.finished_on,
+      recommended: state.recommended,
+      topTenRank: state.rank,
+    },
+  };
+}
+
+// The member's email address and notification and streaming service
+// settings, as Account shows them.
+export async function memberSettings(viewer: string) {
+  const [email, activity, push, services] = await settleAll([
+    db.query<{ email: string }>('SELECT email FROM "user" WHERE id=$1', [
+      viewer,
+    ]),
+    activityEmail(viewer),
+    pushSettings(viewer),
+    serviceSettings(viewer),
+  ]);
+  return {
+    email: email.rows[0].email,
+    activityEmail: activity,
+    pushNotifications: push,
+    streamingServices: streamingServices.filter((service) =>
+      services.serviceIds.includes(service.id),
+    ),
+    countFreeServices: services.countFreeServices,
+  };
 }
 
 // Stored titles by ID.
