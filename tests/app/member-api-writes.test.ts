@@ -121,14 +121,16 @@ async function world(prepare?: (world: World) => Promise<unknown>) {
 }
 
 // Tables that differ between two runs of the same steps by design: sign-in
-// state, the key's last use, and usage telemetry, which a key's requests
-// don't record; and the database-wide change mark, which no reset restarts.
+// state, the key's last use, and usage telemetry, since a key's requests
+// record no active days or saves, as tests below check; and the
+// database-wide change mark, which no reset restarts.
 const unlike = [
   "session",
   "verification",
   "login_code_request",
   "api_key",
   "member_active_day",
+  "want_to_watch_save",
   "screen_change",
 ];
 // Every other table's rows, as text with what differs between two runs of
@@ -1220,6 +1222,37 @@ test("writes draw on the limit the apps' changes share, and record no active day
     ).rowCount,
     0,
   );
+});
+
+// docs/usage-telemetry.md#save-attribution: a script's saves would swamp
+// the measure, so they record none, though a status still marks saves made
+// in the apps followed through.
+test("a Want to watch save records no save, and a status follows the apps' saves through", async () => {
+  const { key, token, users } = await world();
+  // Ben recommends both, so a recorded save would count as inferred.
+  for (const id of ["movie:1", "movie:2"])
+    await updateTitleActivity(users.ben, id, "recommended", true);
+  await send(key, "PUT", "/titles/movie:1/want-to-watch");
+  await send(key, "PUT", "/titles/movie:2/status", { status: "want_to_watch" });
+  const saves = async () =>
+    (
+      await db.query(
+        `SELECT title_id,followed_through FROM want_to_watch_save
+        WHERE user_id=$1 ORDER BY title_id`,
+        [users.alice],
+      )
+    ).rows;
+  assert.deepEqual(await saves(), []);
+  const saved = await app(token, "activity", {
+    title: "movie:3",
+    field: "want_to_watch",
+    value: true,
+  });
+  assert.equal(saved.status, 200, await saved.clone().text());
+  await send(key, "PUT", "/titles/movie:3/status", { status: "watching" });
+  assert.deepEqual(await saves(), [
+    { title_id: "movie:3", followed_through: true },
+  ]);
 });
 
 test("a write waits on the shared write lock and then changes nothing, as the apps' do", async () => {

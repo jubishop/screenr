@@ -82,6 +82,17 @@ recommendation influence.
 recommendation and then saved from the title page. Inferred saves alone
 cannot separate influence from coincidence.
 
+**Updated — 2026-12-20:** A save made with a member's
+[API key](data-and-access.md#member-api-writes) records nothing, as the
+key's other requests record no active day
+([issue #923](https://github.com/jubishop/screenr/issues/923)). With few
+members, one script that imports a watchlist could swamp a week's saves and
+add inferred saves for titles that friends happen to recommend. A status set
+with a key still marks the member's earlier saves followed through, since it
+reports real viewing of a title saved in the apps. Rejected: counting a
+key's saves with no surface, and recording them under a surface of their own
+counted apart.
+
 ### Conversation measures from existing comments — 2026-10-12
 
 **Decision:** Compute this measure from the existing feed and comment data,
@@ -169,7 +180,9 @@ counts as a visit, records the day before the limit refuses it. A request with a
 iPhone app day; any other records a website day.
 
 [Member API](data-and-access.md#member-api) requests with a member's API
-key record nothing, so a scheduled script doesn't count as a visit.
+key record no active day and no [save](#save-attribution), so a scheduled
+script doesn't count as a visit or swamp the save measures. A status set
+with a key still marks [follow-through](#save-follow-through).
 
 Screen and notification reads, which clients repeat in the background while
 a page, an app screen, or the notification panel stays open, record nothing,
@@ -191,10 +204,11 @@ the person has a profile, so a photo added during setup records nothing.
 
 `updateTitleActivity` in `src/server/title-actions.ts` adds a `want_to_watch_save` row
 in the same transaction when Want to watch turns on. It adds nothing when the
-title was already saved, when Want to watch turns off, or for Recommend. The
-row holds the member, title, Pacific date, surface, and
-`friend_recommending`: whether any current direct friend had an active
-Recommend for the title at that moment. The member's own Recommend does not
+title was already saved, when Want to watch turns off, for Recommend, or for
+a [member API write](data-and-access.md#member-api-writes), which passes
+`unrecordedSave` for its surface. The row holds the member, title, Pacific
+date, surface, and `friend_recommending`: whether any current direct friend
+had an active Recommend for the title at that moment. The member's own Recommend does not
 count, and the row never identifies the friend.
 
 The client sends one of these surfaces with the Want to watch action:
@@ -229,9 +243,9 @@ is rejected.
 ### Save follow-through
 
 Each save row also holds `followed_through`, false when saved. When a member
-chooses Watching, Caught up, or Finished for a title, `updateWatchStatus`
-sets it, in the same transaction, on every earlier save of that title by the
-same member. A status chosen before a save never counts for it, because the
+chooses Watching, Caught up, or Finished for a title, in the apps or with an
+API key, `updateWatchStatus` sets it, in the same transaction, on every
+earlier save of that title by the same member. A status chosen before a save never counts for it, because the
 save comes later. Stopped watching and Not interested alone set nothing, but
 a save followed by Watching and then Stopped watching stays followed. Not
 interested records nothing new. Clearing a status later
@@ -315,6 +329,9 @@ a week that ends after daylight saving time ends and the client split,
 back-and-forth among posts made at the same instant, an authorless comment
 with and without demo members, the printed command output without member
 identities, and 12-month cleanup.
+`tests/app/member-api-writes.test.ts` checks that a key's requests record no
+active day or save, and that a key's status marks an app save followed
+through.
 `tests/browser/usage-telemetry.spec.ts` checks that page loads record a
 website day, that client navigation records a day while background refreshes
 do not, and the feed and title page surfaces.
