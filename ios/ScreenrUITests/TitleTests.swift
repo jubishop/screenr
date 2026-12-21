@@ -75,6 +75,45 @@ final class TitleTests: XCTestCase {
 
   // The status button shows Not interested as the current status, whose
   // choices offer no Last finished date, and Clear status ends it.
+  // A switch that the status sheet asks about, still open when the sheet
+  // closes, asks again beside the status button.
+  @MainActor
+  func testAsksAboutASwitchLeftOpenBesideTheStatusButton() throws {
+    let log = RequestLog.temporary()
+    let app = launch(at: "titles/movie/102", requestLog: log)
+    let status = app.buttons["watch-status"]
+    XCTAssertTrue(status.waitForExistence(timeout: 10))
+    let asked = status.frame
+    status.tap()
+    app.buttons["status-want_to_watch"].tap()
+    let question = app.staticTexts[
+      "Switch to Want to watch? This removes your recommendation, and Paper Lanterns leaves your top 10 at #2."
+    ]
+    XCTAssertTrue(question.waitForExistence(timeout: 5))
+    let sheet = app.navigationBars["Watch status"]
+    sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+      .press(
+        forDuration: 0.05,
+        thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)),
+        withVelocity: .fast,
+        thenHoldForDuration: 0
+      )
+    XCTAssertTrue(sheet.waitForNonExistence(timeout: 10))
+
+    XCTAssertTrue(question.waitForExistence(timeout: 5))
+    app.expectDialog(beside: asked)
+    app.confirmationButton("Switch to Want to watch").tap()
+    wait(
+      for: [
+        log.wrote(
+          "watch-status",
+          #"{"status":"want_to_watch","surface":"title","title":"movie:102"}"#
+        )
+      ],
+      timeout: 10
+    )
+  }
+
   @MainActor
   func testShowsAndClearsNotInterested() throws {
     let log = RequestLog.temporary()
@@ -278,7 +317,7 @@ final class TitleTests: XCTestCase {
     field.tap()
     field.typeText("Tense and gorgeous.")
 
-    // The first failed read has replaced the page beneath with the error by
+    // The first failed read has hidden the page beneath behind the error by
     // the time the app polls again.
     outage.begin()
     let reads = try log.screenPaths().count
@@ -319,13 +358,16 @@ final class TitleTests: XCTestCase {
       )
     )
     XCTAssertTrue(app.buttons["watch-status"].waitForExistence(timeout: 10))
-    app.buttons["Recommended"].tap()
+    let recommended = app.buttons["Recommended"]
+    let asked = recommended.frame
+    recommended.tap()
     let question = app.staticTexts[
       "Remove your recommendation? Night Crossing also leaves your top 10 at #1."
     ]
     XCTAssertTrue(question.waitForExistence(timeout: 5))
+    app.expectDialog(beside: asked)
 
-    // The first failed read has replaced the page beneath with the error by
+    // The first failed read has hidden the page beneath behind the error by
     // the time the app polls again.
     outage.begin()
     let reads = try log.screenPaths().count
@@ -333,10 +375,12 @@ final class TitleTests: XCTestCase {
     let failure = app.staticTexts["Screenr didn't load"]
     XCTAssertTrue(failure.exists)
     XCTAssertTrue(question.exists)
+    app.expectDialog(beside: asked)
 
     outage.end()
     XCTAssertTrue(failure.waitForNonExistence(timeout: 10))
     XCTAssertTrue(question.exists)
+    app.expectDialog(beside: asked)
     app.buttons["Remove recommendation"].tap()
     wait(
       for: [

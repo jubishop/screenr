@@ -153,11 +153,13 @@ final class SettingsTests: XCTestCase {
     app.buttons["Invite friends"].tap()
     let revokeInvitation = app.buttons["Revoke invitation"].firstMatch
     XCTAssertTrue(revokeInvitation.waitForExistence(timeout: 10))
+    let asked = revokeInvitation.frame
     revokeInvitation.tap()
     let question = app.staticTexts["Revoke this invitation? Its link will stop working."]
     XCTAssertTrue(question.waitForExistence(timeout: 5))
+    app.expectDialog(beside: asked)
 
-    // The first failed read has replaced the invitations beneath with the
+    // The first failed read has hidden the invitations beneath behind the
     // error by the time the app reads them again.
     outage.begin()
     let reads = try log.screenPaths().count
@@ -168,10 +170,12 @@ final class SettingsTests: XCTestCase {
     let failure = app.staticTexts["Screenr didn't load"]
     XCTAssertTrue(failure.exists)
     XCTAssertTrue(question.exists)
+    app.expectDialog(beside: asked)
 
     outage.end()
     XCTAssertTrue(failure.waitForNonExistence(timeout: 10))
     XCTAssertTrue(question.exists)
+    app.expectDialog(beside: asked)
     app.buttons["Revoke"].tap()
     wait(
       for: [
@@ -370,7 +374,7 @@ final class SettingsTests: XCTestCase {
     XCTAssertTrue(alert.waitForExistence(timeout: 10))
     XCTAssertTrue(alert.staticTexts["Could not sign out. Try again."].exists)
 
-    // The first failed read has replaced the sections beneath with the error
+    // The first failed read has hidden the sections beneath behind the error
     // by the time the app reads them again.
     outage.begin()
     let reads = try log.screenPaths().count
@@ -567,15 +571,15 @@ final class SettingsTests: XCTestCase {
   }
 
   // Fails Settings' reads, as when the phone goes offline, until the error
-  // has replaced the sections, then ends the outage and waits for them to
-  // return, with the list scrolled to its top.
+  // has hidden the sections, then ends the outage, waits for them to return
+  // where they were scrolled, and scrolls them to the top.
   @MainActor
   private func failReads(
     beneath app: XCUIApplication,
     log: RequestLog,
     outage: FixtureOutage
   ) throws {
-    // The first failed read has replaced the sections with the error by the
+    // The first failed read has hidden the sections behind the error by the
     // time the app reads them again.
     outage.begin()
     let reads = try log.screenPaths().count
@@ -586,9 +590,19 @@ final class SettingsTests: XCTestCase {
     let failure = app.staticTexts["Screenr didn't load"]
     XCTAssertTrue(failure.exists)
 
+    let sections = app.collectionViews.firstMatch
+    XCTAssertFalse(sections.isEnabled)
+
     outage.end()
     XCTAssertTrue(failure.waitForNonExistence(timeout: 10))
-    XCTAssertTrue(app.buttons["Edit profile"].waitForExistence(timeout: 10))
+    XCTAssertTrue(sections.isEnabled)
+    let top = app.buttons["Edit profile"]
+    var swipes = 0
+    while !top.exists && swipes < 10 {
+      sections.swipeDown()
+      swipes += 1
+    }
+    XCTAssertTrue(top.exists)
   }
 
   // Puts the cursor at the end of the field's text, deletes it, and types.

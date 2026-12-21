@@ -193,7 +193,6 @@ private struct PersonActionsRow<Note: View>: View {
       .buttonStyle(.accent)
       .disabled(friends.isSending)
     case .decline:
-      // Asks first, in `declineConfirmation(_:)`.
       Button {
         friends.askToDecline(person)
       } label: {
@@ -201,6 +200,7 @@ private struct PersonActionsRow<Note: View>: View {
       }
       .buttonStyle(.bordered)
       .disabled(friends.isSending)
+      .declineConfirmation(friends, for: person)
     case .cancel, .unblock:
       Button {
         Task { await friends.run(action, for: person) }
@@ -214,40 +214,25 @@ private struct PersonActionsRow<Note: View>: View {
 }
 
 extension View {
-  // Decline's confirmation, which closes once the request is no longer
-  // pending. The Friends page presents it outside its content, so a failed
-  // read beneath leaves it open.
-  func declineConfirmation(_ friends: FriendsModel) -> some View {
-    modifier(DeclineConfirmationDialog(friends: friends))
-  }
-}
-
-private struct DeclineConfirmationDialog: ViewModifier {
-  let friends: FriendsModel
-
-  func body(content: Content) -> some View {
-    content
-      .confirmationDialog(
-        title,
-        isPresented: Binding(
-          get: { friends.declining != nil },
-          set: { if !$0 { friends.cancelDecline() } }
-        ),
-        titleVisibility: .visible,
-        presenting: friends.declining
-      ) { person in
-        Button("Decline", role: .destructive) {
-          Task { await friends.run(.decline, for: person) }
-        }
-        Button("Cancel", role: .cancel) { friends.cancelDecline() }
-      } message: { _ in
-        Text("The request will be removed.")
+  // Decline's confirmation at the person's Decline, which closes once the
+  // request is no longer pending. A failed read keeps the page's list beneath
+  // the error, so it stays open.
+  fileprivate func declineConfirmation(_ friends: FriendsModel, for person: Person) -> some View {
+    confirmationDialog(
+      "Decline \(person.displayName)’s friend request?",
+      isPresented: Binding(
+        get: { friends.declining?.id == person.id },
+        set: { if !$0, friends.declining?.id == person.id { friends.cancelDecline() } }
+      ),
+      titleVisibility: .visible
+    ) {
+      Button("Decline", role: .destructive) {
+        Task { await friends.run(.decline, for: person) }
       }
-  }
-
-  private var title: String {
-    guard let person = friends.declining else { return "" }
-    return "Decline \(person.displayName)’s friend request?"
+      Button("Cancel", role: .cancel) { friends.cancelDecline() }
+    } message: {
+      Text("The request will be removed.")
+    }
   }
 }
 

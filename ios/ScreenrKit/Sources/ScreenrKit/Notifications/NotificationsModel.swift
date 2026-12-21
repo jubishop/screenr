@@ -76,9 +76,10 @@ public final class NotificationsModel {
   }
 
   // The shown page's notifications, with requests answered in this view,
-  // newest first.
+  // newest first. A failed read keeps the last loaded page's, which the
+  // sheet keeps beneath the error.
   public var rows: [Row] {
-    guard let value = live.value else { return [] }
+    guard let value = live.lastLoaded else { return [] }
     let listed = Set(value.items.map(\.id))
     let rows =
       value.items.map { item in Row(item: item, answer: answered[item.id]?.answer) }

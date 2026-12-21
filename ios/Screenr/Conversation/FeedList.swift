@@ -8,10 +8,10 @@ import SwiftUI
 // which shows it without moving the entry at the top of the screen; a
 // permalink's entry or reply scrolls into view highlighted; a reply that a
 // notification's Reply did not post opens in its composer; destructive
-// actions ask first, and title actions open their sheets, in
-// `feedPrompts(_:)`; and a composer with focus shows whole above the
-// keyboard. The screen keeps `feed` and presents its prompts across reads,
-// since a failed read replaces this view.
+// actions ask first, at the control that asked, in `feedConfirmation(_:at:)`;
+// title actions open their sheets, in `feedPrompts(_:)`; and a composer with
+// focus shows whole above the keyboard. The screen keeps `feed` and presents
+// its sheets across reads.
 struct FeedList<Header: View>: View {
   let feed: FeedModel
   let snapshot: [FeedItem]
@@ -298,35 +298,31 @@ extension FeedList where Header == EmptyView {
 }
 
 extension View {
-  // The feed's prompts: the confirmation of a destructive action, and a full
-  // entry's title sheets and top 10 confirmation. A screen presents them
-  // outside its content, so a failed read beneath leaves them open.
+  // A full entry's title sheets. A screen presents them outside its content.
   func feedPrompts(_ feed: FeedModel) -> some View {
-    modifier(FeedConfirmationDialog(feed: feed))
-      .titleSheets(feed.titleActions)
-      .leavingConfirmation(feed.titleActions)
+    titleSheets(feed.titleActions)
   }
-}
 
-private struct FeedConfirmationDialog: ViewModifier {
-  let feed: FeedModel
-
-  func body(content: Content) -> some View {
-    content
-      .confirmationDialog(
-        feed.confirmation?.message ?? "",
-        isPresented: Binding(
-          get: { feed.confirmation != nil },
-          set: { presented in if !presented { feed.confirmation = nil } }
-        ),
-        titleVisibility: .visible,
-        presenting: feed.confirmation
-      ) { confirmation in
-        Button(confirmation.action, role: .destructive) {
-          Task { await feed.confirm(confirmation) }
+  // The confirmation of a destructive action, at the control that asked,
+  // `place`. A failed read keeps the feed beneath the error, so it stays
+  // open.
+  func feedConfirmation(_ feed: FeedModel, at place: FeedPlace) -> some View {
+    confirmationDialog(
+      feed.confirmation(at: place)?.message ?? "",
+      isPresented: Binding(
+        get: { feed.confirmation(at: place) != nil },
+        set: { presented in
+          if !presented, feed.confirmation(at: place) != nil { feed.confirmation = nil }
         }
-        Button("Cancel", role: .cancel) {}
+      ),
+      titleVisibility: .visible,
+      presenting: feed.confirmation(at: place)
+    ) { confirmation in
+      Button(confirmation.action, role: .destructive) {
+        Task { await feed.confirm(confirmation) }
       }
+      Button("Cancel", role: .cancel) {}
+    }
   }
 }
 

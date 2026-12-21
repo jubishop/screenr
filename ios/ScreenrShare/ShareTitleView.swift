@@ -68,27 +68,14 @@ private struct ShareTitlePage: View {
     .onChange(of: model.header) { _, header in
       if let header { actions.reconcile(with: header) }
     }
-    .confirmationDialog(
-      actions.leaving?.message ?? "",
-      isPresented: Binding(
-        get: { actions.leaving != nil },
-        set: { presented in if !presented { actions.leaving = nil } }
-      ),
-      titleVisibility: .visible,
-      presenting: actions.leaving
-    ) { leaving in
-      Button(leaving.action, role: .destructive) {
-        guard let header = model.header else { return }
-        Task { await actions.confirm(leaving, for: header) }
-      }
-      Button("Cancel", role: .cancel) {}
-    }
   }
 }
 
 // Recommend and Want to watch. One write runs at a time, and a failure shows
 // beneath the buttons. Taking a top 10 title's Recommend away, or switching
-// it to Want to watch, asks first.
+// it to Want to watch, asks first, at the button that asked. A write's read
+// finishes before the buttons work again, so no failed read lands beneath a
+// question.
 private struct ShareTitleActions: View {
   let model: ShareTitleModel
   let header: TitleHeader
@@ -101,6 +88,7 @@ private struct ShareTitleActions: View {
       Label(header.recommendLabel, systemImage: header.recommended ? "checkmark" : "plus")
     }
     .disabled(actions.write == .saving)
+    .leavingConfirmation(model, switchesStatus: false)
     Button {
       Task { await model.toggleWantToWatch(header) }
     } label: {
@@ -110,6 +98,7 @@ private struct ShareTitleActions: View {
       )
     }
     .disabled(actions.write == .saving)
+    .leavingConfirmation(model, switchesStatus: true)
     if let status = header.status, status != .wantToWatch {
       Text("Your status: \(status.label)")
         .font(.subheadline)
@@ -118,5 +107,48 @@ private struct ShareTitleActions: View {
       Label(failure, systemImage: "exclamationmark.triangle")
         .font(.subheadline)
     }
+  }
+}
+
+extension View {
+  // The confirmation before a top 10 title's Recommend is withdrawn, or, with
+  // `switchesStatus`, switched to Want to watch.
+  fileprivate func leavingConfirmation(
+    _ model: ShareTitleModel,
+    switchesStatus: Bool
+  ) -> some View {
+    modifier(LeavingConfirmation(model: model, switchesStatus: switchesStatus))
+  }
+}
+
+private struct LeavingConfirmation: ViewModifier {
+  let model: ShareTitleModel
+  let switchesStatus: Bool
+
+  func body(content: Content) -> some View {
+    content
+      .confirmationDialog(
+        leaving?.message ?? "",
+        isPresented: Binding(
+          get: { leaving != nil },
+          set: { presented in if !presented, leaving != nil { model.actions.leaving = nil } }
+        ),
+        titleVisibility: .visible,
+        presenting: leaving
+      ) { leaving in
+        Button(leaving.action, role: .destructive) {
+          guard let header = model.header else { return }
+          Task { await model.actions.confirm(leaving, for: header) }
+        }
+        Button("Cancel", role: .cancel) {}
+      }
+  }
+
+  // What this button asks about.
+  private var leaving: TopTenLeaving? {
+    guard let leaving = model.actions.leaving, leaving.switchesStatus == switchesStatus else {
+      return nil
+    }
+    return leaving
   }
 }

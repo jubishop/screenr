@@ -17,8 +17,7 @@ struct NotificationsView: View {
   }
 }
 
-// The model, the failure alert, and Decline's confirmation live here,
-// outside the read's content, so a failed read leaves an open confirmation.
+// The model and the failure alert live here, outside the read's content.
 private struct NotificationsList: View {
   @State private var model: NotificationsModel
 
@@ -45,31 +44,10 @@ private struct NotificationsList: View {
     } message: { failure in
       Text(failure.error.explanation)
     }
-    .confirmationDialog(
-      declineTitle,
-      isPresented: Binding(
-        get: { model.declining != nil },
-        set: { if !$0 { model.cancelDecline() } }
-      ),
-      titleVisibility: .visible,
-      presenting: model.declining
-    ) { item in
-      Button("Decline", role: .destructive) {
-        Task { await model.respond(to: item, .decline) }
-      }
-      Button("Cancel", role: .cancel) { model.cancelDecline() }
-    } message: { _ in
-      Text("The request will be removed.")
-    }
   }
 
   // Read while rendering, so a new failure renders the alert.
   private var failure: NotificationsModel.Failure? { model.failure }
-
-  private var declineTitle: String {
-    guard let item = model.declining else { return "" }
-    return "Decline \(item.actor)’s friend request?"
-  }
 
   private var failureTitle: String {
     switch failure?.action {
@@ -111,44 +89,56 @@ private struct NotificationControls: View {
   }
 }
 
-// The sheet's read: a spinner, the failure with Try again, or the list.
+// The sheet's read: a spinner, the failure with Try again, or the list. A
+// failed read keeps the last loaded list beneath the error, as a screen
+// does, so Decline's confirmation stays open at the Decline that asked.
 private struct NotificationsContent: View {
   let model: NotificationsModel
 
   var body: some View {
-    switch model.live.phase {
-    case .loading:
-      ProgressView("Loading notifications")
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    case .failed(let error):
-      ReadFailureView(error: error) {
-        await model.live.refresh()
+    ZStack {
+      if model.live.lastLoaded != nil {
+        list
+          .keptBeneathFailure(hidden: model.live.value == nil)
       }
-    case .loaded:
-      List {
-        if model.rows.isEmpty {
-          EmptyNotifications(filter: model.filter, page: model.page)
-            .listRowSeparator(.hidden)
-        } else {
-          ForEach(model.rows) { row in
-            NotificationRow(row: row, model: model)
-          }
+      switch model.live.phase {
+      case .loading:
+        ProgressView("Loading notifications")
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+      case .failed(let error):
+        ReadFailureView(error: error) {
+          await model.live.refresh()
         }
-        if model.page != .latest || model.hasEarlier {
-          Section {
-            if model.page != .latest {
-              Button("Latest notifications") { model.showLatest() }
-            }
-            if model.hasEarlier {
-              Button("Earlier notifications") { model.showEarlier() }
-            }
-          }
-          .disabled(model.activity == .sending)
-        }
+      case .loaded:
+        EmptyView()
       }
-      .listStyle(.plain)
-      .onChange(of: model.rows, initial: true) { model.reconcile() }
     }
+  }
+
+  private var list: some View {
+    List {
+      if model.rows.isEmpty {
+        EmptyNotifications(filter: model.filter, page: model.page)
+          .listRowSeparator(.hidden)
+      } else {
+        ForEach(model.rows) { row in
+          NotificationRow(row: row, model: model)
+        }
+      }
+      if model.page != .latest || model.hasEarlier {
+        Section {
+          if model.page != .latest {
+            Button("Latest notifications") { model.showLatest() }
+          }
+          if model.hasEarlier {
+            Button("Earlier notifications") { model.showEarlier() }
+          }
+        }
+        .disabled(model.activity == .sending)
+      }
+    }
+    .listStyle(.plain)
+    .onChange(of: model.rows, initial: true) { model.reconcile() }
   }
 }
 
@@ -206,7 +196,7 @@ private struct NotificationRow: View {
     .contentShape(.rect)
   }
 
-  // Decline asks first, in the list's confirmation.
+  // Decline asks first.
   private var responses: some View {
     HStack(spacing: 12) {
       Button("Accept") {
@@ -215,6 +205,21 @@ private struct NotificationRow: View {
       .buttonStyle(.accent)
       Button("Decline") { model.askToDecline(row.item) }
         .buttonStyle(.bordered)
+        .confirmationDialog(
+          "Decline \(row.item.actor)’s friend request?",
+          isPresented: Binding(
+            get: { model.declining?.id == row.item.id },
+            set: { if !$0, model.declining?.id == row.item.id { model.cancelDecline() } }
+          ),
+          titleVisibility: .visible
+        ) {
+          Button("Decline", role: .destructive) {
+            Task { await model.respond(to: row.item, .decline) }
+          }
+          Button("Cancel", role: .cancel) { model.cancelDecline() }
+        } message: {
+          Text("The request will be removed.")
+        }
     }
   }
 }

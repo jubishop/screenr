@@ -42,24 +42,23 @@ private struct InvitationsScreen: View {
           ForEach(Array(page.invitations.enumerated()), id: \.element.id) { index, invitation in
             InvitationSection(
               invitation: invitation,
-              header: index == 0 ? "Active invitations" : nil
+              header: index == 0 ? "Active invitations" : nil,
+              revoking: Binding(
+                get: { revoking?.id == invitation.id },
+                set: { asking in
+                  if asking {
+                    revoking = invitation
+                  } else if revoking?.id == invitation.id {
+                    revoking = nil
+                  }
+                }
+              )
             ) {
-              revoking = invitation
+              Task { await invitations.revoke(invitation) }
             }
           }
         }
       }
-    }
-    .confirmationDialog(
-      "Revoke this invitation? Its link will stop working.",
-      isPresented: Binding(get: { revoking != nil }, set: { if !$0 { revoking = nil } }),
-      titleVisibility: .visible,
-      presenting: revoking
-    ) { invitation in
-      Button("Revoke", role: .destructive) {
-        Task { await invitations.revoke(invitation) }
-      }
-      Button("Cancel", role: .cancel) {}
     }
   }
 
@@ -97,10 +96,11 @@ private struct InvitationsScreen: View {
 }
 
 // One active link: its signups and expiry, who joined through it, Share, and
-// Revoke.
+// Revoke, which asks first.
 private struct InvitationSection: View {
   let invitation: Invitation
   let header: String?
+  @Binding var revoking: Bool
   let revoke: () -> Void
 
   var body: some View {
@@ -126,8 +126,18 @@ private struct InvitationSection: View {
           Label("Share invitation link", systemImage: "square.and.arrow.up")
         }
       }
-      Button(role: .destructive, action: revoke) {
+      Button(role: .destructive) {
+        revoking = true
+      } label: {
         DestructiveLabel(title: "Revoke invitation", systemImage: "xmark.circle")
+      }
+      .confirmationDialog(
+        "Revoke this invitation? Its link will stop working.",
+        isPresented: $revoking,
+        titleVisibility: .visible
+      ) {
+        Button("Revoke", role: .destructive, action: revoke)
+        Button("Cancel", role: .cancel) {}
       }
     } header: {
       if let header { SectionHeading(header) }

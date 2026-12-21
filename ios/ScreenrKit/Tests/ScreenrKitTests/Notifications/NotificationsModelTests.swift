@@ -174,7 +174,9 @@ struct NotificationsModelTests {
 
   // Decline's confirmation stays open while the shown page offers an answer
   // to its request, or fails to read, and closes once a read no longer
-  // offers one, such as after an answer elsewhere.
+  // offers one, such as after an answer elsewhere. A failed read keeps the
+  // rows, which the sheet keeps beneath the error with the Decline that
+  // asked.
   @Test func declineClosesOnceTheRequestIsGone() async throws {
     let api = try NotificationsAPI()
     let (model, _) = sheet(api)
@@ -188,6 +190,7 @@ struct NotificationsModelTests {
     await model.live.refresh()
     model.reconcile()
     #expect(model.declining == request.item)
+    #expect(model.rows.contains { $0.id == "14" && $0.offersAnswer })
 
     api.failures = [:]
     api.pages = [try NotificationsAPI.page(ids: ["23", "20", "18", "5", "3", "1"], through: "23")]

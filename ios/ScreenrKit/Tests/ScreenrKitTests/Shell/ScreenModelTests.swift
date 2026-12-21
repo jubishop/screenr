@@ -168,10 +168,13 @@ struct ScreenModelTests {
     #expect(loaded.isEmpty)
   }
 
+  // A failed read's phase drops the old content; `lastLoaded` keeps it for
+  // the view to keep beneath the error.
   @Test func keepsPollingThroughPassingFailuresWithoutTheOldContent() async throws {
-    let api = ScriptedAPI([.screen(feed), .failure(.offline), .screen(feed)])
+    let api = ScriptedAPI([.screen(feed), .failure(.offline), .screen(emptyFeed)])
     let clock = TestClock()
     let model = ScreenModel(path: "/", api: api, clock: clock)
+    #expect(model.lastLoaded == nil)
     model.appeared(appActive: true)
     try await clock.waitForSleep(until: .seconds(3))
 
@@ -182,10 +185,13 @@ struct ScreenModelTests {
       return
     }
     #expect(error.kind == .offline)
+    #expect(model.screen == nil)
+    #expect(model.lastLoaded == feed)
 
     clock.advance(by: .seconds(3))
     try await clock.waitForSleep(until: .seconds(9))
-    #expect(model.phase == .loaded(feed))
+    #expect(model.phase == .loaded(emptyFeed))
+    #expect(model.lastLoaded == emptyFeed)
   }
 
   @Test func stopsPollingAfterAPermanentErrorUntilARefreshSucceeds() async throws {

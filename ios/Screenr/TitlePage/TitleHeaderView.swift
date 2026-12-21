@@ -61,7 +61,7 @@ private struct DetailsLine: View {
 
 // Recommend, the top 10, the watch status, and the review. One write runs at
 // a time; a failure shows beneath the buttons. Withdrawing a top 10 title's
-// Recommend asks first, in `leavingConfirmation(_:)`.
+// Recommend asks first, in `leavingConfirmation(_:at:asking:)`.
 private struct TitleActions: View {
   let header: TitleHeader
   let model: TitlePageModel
@@ -75,6 +75,7 @@ private struct TitleActions: View {
           Label(header.recommendLabel, systemImage: header.recommended ? "checkmark" : "plus")
         }
         .buttonStyle(.feedAction(chosen: header.recommended))
+        .leavingConfirmation(model, at: .recommend)
         // Adding also recommends the title; the listed state removes it from
         // the top 10 and keeps the Recommend.
         Button {
@@ -94,6 +95,7 @@ private struct TitleActions: View {
         }
         .buttonStyle(.feedAction(chosen: header.status != nil))
         .accessibilityIdentifier("watch-status")
+        .leavingConfirmation(model, at: .status)
         Button {
           model.openReview(header)
         } label: {
@@ -108,11 +110,17 @@ private struct TitleActions: View {
 }
 
 extension View {
-  // The confirmation before a top 10 title's Recommend is withdrawn, for the
-  // model's latest header. A screen presents it outside its content, so a
-  // failed read beneath leaves it open. The status sheet asks for itself.
-  func leavingConfirmation(_ model: TitlePageModel) -> some View {
-    modifier(LeavingConfirmationDialog(model: model))
+  // The confirmation before a top 10 title's Recommend is withdrawn, or
+  // switched away with its status, for the model's latest header, at the
+  // control that asked. `asking` is false at another entry's controls, as
+  // in a feed. The status sheet asks for itself while it shows. A failed
+  // read keeps the page beneath the error, so the confirmation stays open.
+  func leavingConfirmation(
+    _ model: TitlePageModel,
+    at control: LeavingControl,
+    asking: Bool = true
+  ) -> some View {
+    modifier(LeavingConfirmationDialog(model: model, control: control, asking: asking))
   }
 
   // The status choices, the review form, or the full top 10's replacement,
@@ -141,19 +149,33 @@ private struct TitleSheets: ViewModifier {
   }
 }
 
+// The control a top 10 confirmation shows at: Recommend for a withdrawal,
+// and the status button for a switch, as when the status sheet closes while
+// it asks.
+enum LeavingControl {
+  case recommend
+  case status
+
+  func asks(_ leaving: TopTenLeaving) -> Bool {
+    leaving.switchesStatus == (self == .status)
+  }
+}
+
 private struct LeavingConfirmationDialog: ViewModifier {
   let model: TitlePageModel
+  let control: LeavingControl
+  let asking: Bool
 
   func body(content: Content) -> some View {
     content
       .confirmationDialog(
-        model.leaving?.message ?? "",
+        leaving?.message ?? "",
         isPresented: Binding(
-          get: { model.leaving != nil && model.sheet == nil },
-          set: { presented in if !presented { model.leaving = nil } }
+          get: { leaving != nil },
+          set: { presented in if !presented, leaving != nil { model.leaving = nil } }
         ),
         titleVisibility: .visible,
-        presenting: model.leaving
+        presenting: leaving
       ) { leaving in
         Button(leaving.action, role: .destructive) {
           guard let header = model.header else { return }
@@ -161,6 +183,14 @@ private struct LeavingConfirmationDialog: ViewModifier {
         }
         Button("Cancel", role: .cancel) {}
       }
+  }
+
+  // What this control asks about, while no sheet shows.
+  private var leaving: TopTenLeaving? {
+    guard asking, model.sheet == nil, let leaving = model.leaving, control.asks(leaving) else {
+      return nil
+    }
+    return leaving
   }
 }
 

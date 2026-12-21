@@ -300,6 +300,10 @@ struct FeedModelTests {
     feed.askToRemove(own, in: entry.item, viewer: alice)
     #expect(feed.confirmation?.message == "Delete this comment? Its text will be erased.")
     #expect(feed.confirmation?.action == "Delete")
+    // The comment's Delete presents it, and no other control.
+    #expect(feed.confirmation(at: .comment("4")) == feed.confirmation)
+    #expect(feed.confirmation(at: .comment("3")) == nil)
+    #expect(feed.confirmation(at: .entry(entry.item.id)) == nil)
     #expect(api.requests.isEmpty)
     await feed.confirm(try #require(feed.confirmation))
 
@@ -330,6 +334,8 @@ struct FeedModelTests {
     #expect(!feed.canDelete(try entry(benRecommend).item, viewer: alice))
     feed.askToDelete(post)
     #expect(feed.confirmation?.message == "Delete this post? Its text will be erased.")
+    #expect(feed.confirmation(at: .entry(alicePost)) == feed.confirmation)
+    #expect(feed.confirmation(at: .comment(alicePost)) == nil)
     await feed.confirm(try #require(feed.confirmation))
 
     #expect(api.requests.map(\.body) == [["id": .string(alicePost)]])
@@ -534,7 +540,8 @@ struct FeedModelTests {
   }
 
   // A failure shows beneath the entry the actions last acted for, until
-  // they act for another.
+  // they act for another, whose controls then present the top 10
+  // confirmation.
   @Test func showsWhyATitleActionFailedBeneathItsEntry() async throws {
     let api = RecordingAPI(["watch-status": .failure(.server(status: 503))])
     let feed = model(api, RefreshCounter())
@@ -547,10 +554,14 @@ struct FeedModelTests {
 
     #expect(feed.titleFailure(for: winterGarden) == "The watch-status failed.")
     #expect(feed.titleFailure(for: longWinter) == nil)
+    #expect(feed.actsForTitle(of: winterGarden))
+    #expect(!feed.actsForTitle(of: longWinter))
     #expect(feed.titleActions.write == .idle)
     feed.openStatus(longWinter, viewer: alice)
     #expect(feed.titleFailure(for: winterGarden) == nil)
     #expect(feed.titleFailure(for: longWinter) == nil)
+    #expect(!feed.actsForTitle(of: winterGarden))
+    #expect(feed.actsForTitle(of: longWinter))
   }
 
   // An open sheet follows the reader's place for its title in each new

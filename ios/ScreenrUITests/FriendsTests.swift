@@ -80,11 +80,14 @@ final class FriendsTests: XCTestCase {
     )
     let fay = app.person("fay")
     XCTAssertTrue(fay.waitForExistence(timeout: 10))
-    fay.buttons["Decline"].tap()
+    let decline = fay.buttons["Decline"]
+    let asked = decline.frame
+    decline.tap()
     let question = app.staticTexts["Decline Fay Chen’s friend request?"]
     XCTAssertTrue(question.waitForExistence(timeout: 10))
+    app.expectDialog(beside: asked)
 
-    // The first failed read has replaced the list beneath with the error by
+    // The first failed read has hidden the list beneath behind the error by
     // the time the app polls again.
     outage.begin()
     let reads = try log.screenPaths().count
@@ -92,10 +95,12 @@ final class FriendsTests: XCTestCase {
     let failure = app.staticTexts["Screenr didn't load"]
     XCTAssertTrue(failure.exists)
     XCTAssertTrue(question.exists)
+    app.expectDialog(beside: asked)
 
     outage.end()
     XCTAssertTrue(failure.waitForNonExistence(timeout: 10))
     XCTAssertTrue(question.exists)
+    app.expectDialog(beside: asked)
     app.confirmationButton("Decline").tap()
     wait(for: [log.wrote("relationship", #"{"action":"remove","target":"user-fay"}"#)], timeout: 10)
   }

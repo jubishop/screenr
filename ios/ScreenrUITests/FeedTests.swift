@@ -574,13 +574,16 @@ final class FeedTests: XCTestCase {
     let field = app.textFields["review-text"]
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     XCTAssertEqual(field.value as? String, "Lovely score, slow middle.")
-    app.buttons["Remove review"].tap()
+    let removeReview = app.buttons["Remove review"]
+    let asked = removeReview.frame
+    removeReview.tap()
     // The feed beneath has Remove buttons of its own, for others' comments on
     // Alice's entries.
     XCTAssertTrue(
       app.staticTexts["Remove your review? Its rating and text will be erased."]
         .waitForExistence(timeout: 5)
     )
+    app.expectDialog(beside: asked)
     app.confirmationButton("Remove").tap()
     wait(for: [log.wrote("remove-review", #"{"title":"movie:102"}"#)], timeout: 10)
   }
@@ -602,17 +605,71 @@ final class FeedTests: XCTestCase {
     // Alice hosts the discussion, so she can also remove Ben's comment.
     XCTAssertTrue(app.comment("3").buttons["Remove"].exists)
 
-    own.buttons["Delete"].tap()
+    let delete = own.buttons["Delete"]
+    app.scrollTo(delete)
+    let asked = delete.frame
+    delete.tap()
     XCTAssertTrue(
       app.staticTexts["Delete this comment? Its text will be erased."].waitForExistence(timeout: 5)
     )
-    let confirm = app.buttons.matching(
-      NSPredicate(format: "label == 'Delete' AND NOT (identifier BEGINSWITH 'comment-')")
-    )
-    app.sheets.buttons["Delete"].exists
-      ? app.sheets.buttons["Delete"].tap() : confirm.element(boundBy: confirm.count - 1).tap()
+    app.expectDialog(beside: asked)
+    app.confirmationButton("Delete").tap()
 
     wait(for: [log.wrote("remove-comment", #"{"id":"4"}"#)], timeout: 10)
+  }
+
+  // Delete on the reader's own post asks first, beside Delete.
+  @MainActor
+  func testDeletesOnesOwnPostOnceConfirmed() throws {
+    let log = RequestLog.temporary()
+    let app = XCUIApplication()
+    app.launch(with: FixtureLaunch(requestLog: log.file))
+    let post = app.entry(FeedFixture.alicePost)
+    app.scrollTo(post)
+    let delete = post.buttons["Delete"].firstMatch
+    app.scrollTo(delete)
+    let asked = delete.frame
+    delete.tap()
+    XCTAssertTrue(
+      app.staticTexts["Delete this post? Its text will be erased."].waitForExistence(timeout: 5)
+    )
+    app.expectDialog(beside: asked)
+    app.confirmationButton("Delete").tap()
+
+    wait(for: [log.wrote("remove-comment", #"{"id":"\#(FeedFixture.alicePost)"}"#)], timeout: 10)
+  }
+
+  // A failed read hides the feed, which stays beneath the error: its
+  // composer gives up the keyboard and keeps its draft, and Start a
+  // conversation waits until reads succeed again.
+  @MainActor
+  func testHidesTheFeedAndItsComposerBeneathAFailedRead() throws {
+    let log = RequestLog.temporary()
+    let outage = FixtureOutage()
+    let app = XCUIApplication()
+    app.launch(with: FixtureLaunch(requestLog: log.file, outage: outage))
+    let start = app.buttons["Start a conversation"]
+    XCTAssertTrue(start.waitForExistence(timeout: 10))
+    start.tap()
+    let field = app.composerField("Your post")
+    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    field.typeText("Movie night?")
+    XCTAssertTrue(app.keyboards.firstMatch.exists)
+
+    outage.begin()
+    let reads = try log.screenPaths().count
+    wait(for: [log.screenReads(atLeast: reads + 2)], timeout: 15)
+    let failure = app.staticTexts["Screenr didn't load"]
+    XCTAssertTrue(failure.exists)
+    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+    XCTAssertFalse(field.exists)
+    XCTAssertFalse(start.isEnabled)
+
+    outage.end()
+    XCTAssertTrue(failure.waitForNonExistence(timeout: 10))
+    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    XCTAssertEqual(field.value as? String, "Movie night?")
+    XCTAssertTrue(start.isEnabled)
   }
 
   // A failed read beneath a confirmation, as during a deploy, leaves it open
@@ -626,13 +683,16 @@ final class FeedTests: XCTestCase {
     let entry = app.entry(FeedFixture.benRecommend)
     XCTAssertTrue(entry.waitForExistence(timeout: 10))
     // Night Crossing is #1 in Alice's top 10, so withdrawing asks first.
-    entry.buttons["Recommend"].tap()
+    let recommend = entry.buttons["Recommend"]
+    let asked = recommend.frame
+    recommend.tap()
     let question = app.staticTexts[
       "Remove your recommendation? Night Crossing also leaves your top 10 at #1."
     ]
     XCTAssertTrue(question.waitForExistence(timeout: 5))
+    app.expectDialog(beside: asked)
 
-    // The first failed read has replaced the feed beneath with the error by
+    // The first failed read has hidden the feed beneath behind the error by
     // the time the app polls again.
     outage.begin()
     let reads = try log.screenPaths().count
@@ -640,10 +700,12 @@ final class FeedTests: XCTestCase {
     let failure = app.staticTexts["Screenr didn't load"]
     XCTAssertTrue(failure.exists)
     XCTAssertTrue(question.exists)
+    app.expectDialog(beside: asked)
 
     outage.end()
     XCTAssertTrue(failure.waitForNonExistence(timeout: 10))
     XCTAssertTrue(question.exists)
+    app.expectDialog(beside: asked)
     app.buttons["Remove recommendation"].tap()
     wait(
       for: [
