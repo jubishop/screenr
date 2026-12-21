@@ -1261,6 +1261,29 @@ test("a write waits on the shared write lock and then changes nothing, as the ap
   assert.deepEqual(await send(key, "GET", "/me/settings"), settings);
 });
 
+// PATCH /me reads the member before it waits on the write lock, so a
+// username change that wrote back the display name it read then would undo
+// a name change saved while it waited. A trigger that refuses any write to
+// the column stands in for that change, which the lock's 2-second timeout
+// would make a timing test of.
+test("a username change leaves the display name alone", async () => {
+  const { key, users } = await world();
+  await db.query(`CREATE FUNCTION test_refuse_name() RETURNS trigger
+    LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'display_name written'; END $$`);
+  await db.query(`CREATE TRIGGER test_refuse_name BEFORE UPDATE OF display_name
+    ON profile FOR EACH ROW EXECUTE FUNCTION test_refuse_name()`);
+  try {
+    assert.deepEqual(await send(key, "PATCH", "/me", { username: "Alicia" }), {
+      userId: users.alice,
+      username: "alicia",
+      displayName: "alice",
+    });
+  } finally {
+    await db.query("DROP TRIGGER test_refuse_name ON profile");
+    await db.query("DROP FUNCTION test_refuse_name()");
+  }
+});
+
 test("a write's failure logs only its declared route", async (t: TestContext) => {
   const { key } = await world();
   const printed: string[] = [];

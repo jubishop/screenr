@@ -47,7 +47,7 @@ import {
   removePhoto,
   uploadPhoto,
 } from "./photos";
-import { updateDisplayName, updateProfile } from "./profiles";
+import { updateDisplayName, updateProfile, updateUsername } from "./profiles";
 import { pushSettingChanges, savePushSettings } from "./push";
 import { setReaction } from "./reactions";
 import { changeRelationship } from "./relationships";
@@ -913,14 +913,16 @@ const ownRoutes: MemberRoute[] = [
     },
     // The Person that GET /me answers.
     response: { $ref: "#/components/schemas/Person" },
-    run: async ({ userId, user, body }) => {
+    run: async ({ userId, body }) => {
       const { displayName: name, username } = body;
       if (name === undefined && username === undefined)
         throw new AppError("Choose a display name or username to change.");
       return person(
         username === undefined
           ? await updateDisplayName(userId, name)
-          : await updateProfile(userId, name ?? user.display_name, username),
+          : name === undefined
+            ? await updateUsername(userId, username)
+            : await updateProfile(userId, name, username),
       );
     },
   }),

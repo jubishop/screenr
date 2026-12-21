@@ -52,12 +52,25 @@ export async function updateProfile(
   username: unknown,
 ): Promise<Person> {
   const displayName = displayNameText(name);
-  const handle = usernameText(username);
+  return saveUsername(userId, usernameText(username), displayName);
+}
+// Changes the username alone, for a member API change that names no display
+// name: writing back a name read before the write lock would undo a change
+// saved while it waited.
+export async function updateUsername(
+  userId: string,
+  username: unknown,
+): Promise<Person> {
+  return saveUsername(userId, usernameText(username));
+}
+// Saves a checked username, with the display name unless it's left out.
+function saveUsername(userId: string, handle: string, displayName?: string) {
   return transaction(async (client) => {
     try {
       const { rows } = await client.query<Person>(
-        `UPDATE profile SET display_name=$2,username=$3 WHERE user_id=$1 RETURNING ${personColumns()}`,
-        [userId, displayName, handle],
+        `UPDATE profile SET username=$2${displayName === undefined ? "" : ",display_name=$3"}
+        WHERE user_id=$1 RETURNING ${personColumns()}`,
+        [userId, handle, ...(displayName === undefined ? [] : [displayName])],
       );
       if (!rows[0]) throw new AppError("Complete your profile first.", 403);
       return rows[0];

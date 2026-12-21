@@ -614,7 +614,9 @@ after changing nothing. Every write draws on the actions' POST
   a title's state, a friendship, or the settings. A write that leaves
   nothing to show, such as most removals, a report, or a photo change,
   answers 204 without a body. `PATCH /me` answers the `Person` that
-  `GET /me` does and takes its field names.
+  `GET /me` does and takes its field names. With only `username`, which the
+  apps never send, it saves the username alone, so it can't write back a
+  display name read before the write lock.
 - **Paths:** a path names what changes, so a reply's ID is no entry
   (`DELETE /entries/{entry}` 404), and a reply goes with its own entry. A
   reaction or reply to an entry that the apps combine into a card goes to
