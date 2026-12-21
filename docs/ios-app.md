@@ -1370,9 +1370,12 @@ feedback issues, and since
 [issue #569](https://github.com/jubishop/screenr/issues/569) the error issues
 of the [Sentry triage decision](#sentry-triage-as-in-podhaven--2026-11-09)
 too; [daily Sentry intake](development-workflow.md#daily-sentry-intake)
-describes it. As in PodHaven, it skips feedback that is resolved or that
-Sentry marked as spam; Sentry flagged the #249 test feedback as spam until it
-was marked not spam. Each feedback issue has a hidden
+describes it. As in PodHaven, it reads only unresolved feedback, so it skips
+feedback that is resolved or archived. Sentry's AI spam detection archives
+feedback it judges spam on arrival, as it did the #249 test feedback, so it
+has been off for `screenr-ios` and `screenr-server` since 2026-12-21
+([jubishop/project-starter#151](https://github.com/jubishop/project-starter/issues/151)).
+Each feedback issue has a hidden
 `sentry-feedback:screenr-ios:<id>` marker, and the intake skips any feedback
 whose marker or link already appears in an open or closed issue that the
 workflow's `github-actions` bot or the repository owner opened. Anyone can
