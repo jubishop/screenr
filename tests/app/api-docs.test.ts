@@ -57,7 +57,7 @@ test("the API reference shows every v1 route with its key, limit, fields, and er
       responses: Record<string, unknown>;
     };
     for (const status of Object.keys(operation.responses))
-      if (status !== "200")
+      if (!status.startsWith("2"))
         assert.ok(
           section.includes(`<code>${status}</code>`),
           `${name} ${status}`,
@@ -160,7 +160,7 @@ test("the reference shows every part of the OpenAPI document that routes use", (
       for (const [status, response] of Object.entries(operation.responses)) {
         checkBody(response, `${where} ${status}`);
         // Errors share one shape, which the Errors guide describes.
-        if (status !== "200")
+        if (!status.startsWith("2"))
           assert.deepEqual(
             response.content?.["application/json"].schema,
             { $ref: "#/components/schemas/Error" },
@@ -170,8 +170,8 @@ test("the reference shows every part of the OpenAPI document that routes use", (
     }
 });
 
-// Parameters, request bodies, nested fields, and response headers, which
-// list and write routes will use.
+// Parameters, request bodies, nested fields, response headers, and a
+// success other than 200, which list and write routes will use.
 test("the reference shows parameters, bodies, nested fields, and headers", () => {
   const route: V1Route = {
     method: "GET",
@@ -185,7 +185,11 @@ test("the reference shows parameters, bodies, nested fields, and headers", () =>
     run: async () => ({}),
   };
   const document = {
-    components: { schemas: {} },
+    components: {
+      schemas: {
+        Error: { type: "object", properties: { error: { type: "string" } } },
+      },
+    },
     paths: {
       "/things/{id}": {
         get: {
@@ -217,7 +221,15 @@ test("the reference shows parameters, bodies, nested fields, and headers", () =>
             },
           },
           responses: {
-            "200": {
+            "400": {
+              description: "The `note` is too long.",
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/Error" },
+                },
+              },
+            },
+            "201": {
               description: "A thing",
               headers: {
                 "Screenr-Count": {
@@ -269,7 +281,13 @@ test("the reference shows parameters, bodies, nested fields, and headers", () =>
     "Who has it.",
     '<code>name</code> <span class="muted">string, optional</span>',
     '<code>tags</code> <span class="muted">array of string, optional</span>',
+    "Status <code>201</code>.",
+    "<h4>Errors</h4>",
+    "<dt><code>400</code></dt><dd>The <code>note</code> is too long.</dd>",
   ])
     assert.ok(section.includes(text), text);
-  assert.ok(!section.includes("Errors"));
+  assert.ok(
+    section.indexOf("<h4>Response</h4>") < section.indexOf("<h4>Errors</h4>"),
+  );
+  assert.ok(!section.includes("<code>201</code></dt>"));
 });

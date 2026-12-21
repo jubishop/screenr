@@ -97,6 +97,7 @@ function typeText(schemas: Schemas, schema?: Schema): string {
 // An object's fields, or an array's items' fields, with nested objects'
 // fields beneath theirs; any other value as its type.
 function Fields({ schemas, schema }: { schemas: Schemas; schema?: Schema }) {
+  if (!schema) return <p>No body.</p>;
   const resolved = resolve(schemas, schema);
   const object =
     resolved.type === "array" ? resolve(schemas, resolved.items) : resolved;
@@ -162,7 +163,12 @@ export function ApiReference({
     const operation = document.paths[route.path][
       route.method.toLowerCase()
     ] as Operation;
-    const { "200": answer, ...errors } = operation.responses;
+    // A success, such as 200 or 201, shows its body; the rest are errors.
+    const [[status, answer], ...errors] = Object.entries(
+      operation.responses,
+    ).sort(
+      ([a], [b]) => Number(!a.startsWith("2")) - Number(!b.startsWith("2")),
+    );
     return (
       <section
         key={route.operationId}
@@ -225,6 +231,11 @@ export function ApiReference({
           </>
         )}
         <h4>Response</h4>
+        {status !== "200" && (
+          <p>
+            Status <code>{status}</code>.
+          </p>
+        )}
         {answer.headers && (
           <p>
             Headers:
@@ -232,17 +243,17 @@ export function ApiReference({
           </p>
         )}
         <Fields schemas={schemas} schema={json(answer)} />
-        {!!Object.keys(errors).length && (
+        {!!errors.length && (
           <>
             <h4>Errors</h4>
             <p>
               Each has the <a href="#errors">error shape</a>.
             </p>
             <dl className="api-fields">
-              {Object.entries(errors).map(([status, error]) => (
-                <div key={status}>
+              {errors.map(([code, error]) => (
+                <div key={code}>
                   <dt>
-                    <code>{status}</code>
+                    <code>{code}</code>
                   </dt>
                   <dd>
                     <Inline text={error.description} />
