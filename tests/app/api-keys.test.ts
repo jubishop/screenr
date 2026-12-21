@@ -14,6 +14,7 @@ import {
   assertNotLogged,
 } from "./social-fixture";
 import { acceptReports, logged } from "./failure-fixture";
+import { action, makeKey, v1, withKey } from "./member-api-fixture";
 import { signInAgainCode, termsCode } from "../../src/shared";
 
 // Personal API keys and the member API's authentication
@@ -22,7 +23,6 @@ import { signInAgainCode, termsCode } from "../../src/shared";
 // accepts.
 
 const actionRoute = await import("../../src/app/api/screenr/[action]/route");
-const v1Route = await import("../../src/app/api/v1/[[...path]]/route");
 const { v1Routes } = await import("../../src/server/api-v1");
 const { createInvitation } = await import("../../src/server/invitations");
 const { refillRequestLimits } = await import("../../src/server/request-limits");
@@ -38,51 +38,6 @@ afterEach(() => {
   delete process.env.SENTRY_DSN;
 });
 
-const origin = "http://localhost:3000";
-const keyFormat = /^screenr_[A-Za-z0-9_-]{43}$/;
-
-// An app action, as the iPhone app sends it with its session token.
-function action(name: string, token: string) {
-  return actionRoute.POST(
-    new Request(`${origin}/api/screenr/${name}`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: "{}",
-    }),
-    { params: Promise.resolve({ action: name }) },
-  );
-}
-// Makes the member's key from a session that just signed in.
-async function makeKey(userId: string, token?: string) {
-  const response = await action("api-key", token ?? (await bearerFor(userId)));
-  assert.equal(response.status, 200, await response.clone().text());
-  const body = await response.json();
-  assert.match(body.key, keyFormat);
-  return body as {
-    key: string;
-    apiKey: { start: string; createdAt: string; lastUsedAt: string | null };
-  };
-}
-// A request to the member API at `path`, after /api/v1.
-function v1(
-  path: string,
-  headers: Record<string, string> = {},
-  method = "GET",
-) {
-  const request = new Request(`${origin}/api/v1${path}`, { method, headers });
-  const context = {
-    params: Promise.resolve({
-      path: path === "" ? undefined : path.slice(1).split("/"),
-    }),
-  };
-  return method === "POST"
-    ? v1Route.POST(request, context)
-    : v1Route.GET(request, context);
-}
-const withKey = (key: string) => ({ Authorization: `Bearer ${key}` });
 const missingKey = { status: 401, message: "A valid API key is required." };
 // Ages the session that `token` names past the ten minutes since sign-in.
 const age = (token: string) =>
@@ -242,7 +197,7 @@ test("only a valid key signs in: never a cookie, an app session token, or anothe
   // A key is no app session either.
   await assertRouteError(
     await actionRoute.GET(
-      new Request(`${origin}/api/screenr/screen?path=%2F`, {
+      new Request("http://localhost:3000/api/screenr/screen?path=%2F", {
         headers: withKey(key),
       }),
       { params: Promise.resolve({ action: "screen" }) },
@@ -404,8 +359,12 @@ test("the OpenAPI description needs no key and describes every v1 route", async 
 // needs a session or lives in Better Auth, and v1 routes get neither; the
 // rest are kept out of the modules that serve v1.
 test("no v1 route reaches account control", async () => {
+  const modules = (
+    await readdir(new URL("../../src/server", import.meta.url))
+  ).filter((name) => /^api-v1[\w-]*\.ts$/.test(name));
+  assert.ok(modules.includes("api-v1.ts"));
   const sources = [
-    "src/server/api-v1.ts",
+    ...modules.map((name) => `src/server/${name}`),
     "src/app/api/v1/[[...path]]/route.ts",
   ];
   for (const source of sources) {

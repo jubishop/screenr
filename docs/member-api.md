@@ -13,7 +13,9 @@ description, are built
 ([issue #900](https://github.com/jubishop/screenr/issues/900));
 [API keys](data-and-access.md#api-keys) and the
 [member API](data-and-access.md#member-api) describe how they work. The
-read and write endpoints and the reference page aren't built yet.
+[reads](data-and-access.md#member-api-reads) are built
+([issue #901](https://github.com/jubishop/screenr/issues/901)); the write
+endpoints and the reference page aren't yet.
 
 ## Accepted decisions — 2026-12-16
 
