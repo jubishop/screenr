@@ -653,7 +653,7 @@ test("production's review details come over SSH from the release's one-off scrip
         "-o",
         "BatchMode=yes",
         "root@host",
-        "sh /usr/local/lib/screenr-deploy/run-release-script.sh /opt/screenr/current scripts/review-details.ts",
+        "python3 -I /usr/local/lib/screenr-deploy/run-release-script /opt/screenr/current --import tsx scripts/review-details.ts",
       ],
     ],
   ]);

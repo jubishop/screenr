@@ -127,7 +127,7 @@ in Cloudflare R2. The iPhone app is Swift and SwiftUI for iOS 27. See the
 | `db/` | Numbered SQL migrations |
 | `scripts/` | Migration, bootstrap invitation, email, push, and report alert worker, usage report, release packaging, TestFlight and App Store listing, icon generation, and browser-test harness commands |
 | `tests/` | Application and PostgreSQL tests in `app/`, Playwright suites in `browser/`, and Python tests for operations and check scripts |
-| `ops/` | VPS provisioning, release activation, systemd units, Caddy and PostgreSQL configuration, backups, restore checks, failure alerts, and CI's Caddy image pin in `ci-caddy/` |
+| `ops/` | Database provisioning, the Caddy configuration, the shared deploy kit in `vps-service/`, Screenr's own units and scripts for the host in `host/`, and CI's Caddy image pin in `ci-caddy/` |
 | `bin/` | Repository setup, checks, knowledge search, deployment and iPhone release helpers, Sentry triage, and Git hooks |
 | `.github/` | GitHub Actions workflows and their shared actions, and Dependabot settings |
 | `docs/`, `memory/` | Design documents, decisions, and durable guidance |

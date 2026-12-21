@@ -31,7 +31,7 @@ if (refusal) {
 
 // Plans match production's only under its memory and parallelism settings.
 const settings = await readFile(
-  new URL("../ops/postgresql.conf", import.meta.url),
+  new URL("../ops/host/postgresql.conf", import.meta.url),
   "utf8",
 );
 const production = ["work_mem", "max_parallel_workers_per_gather"].map(
@@ -39,7 +39,7 @@ const production = ["work_mem", "max_parallel_workers_per_gather"].map(
     const value = settings.match(
       new RegExp(`^${setting}\\s*=\\s*'?([^'\\s]+)'?\\s*$`, "m"),
     )?.[1];
-    if (!value) throw new Error(`ops/postgresql.conf sets no ${setting}.`);
+    if (!value) throw new Error(`ops/host/postgresql.conf sets no ${setting}.`);
     return [setting, value] as const;
   },
 );

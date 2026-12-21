@@ -6,8 +6,8 @@ UTC, such as 2026-11-08T20:14:48Z. Every line in the window goes to FILE,
 which must not exist yet; keep it outside the repository, since failure lines
 can carry member IDs. For each unit, it prints the time of the oldest line the
 journal still keeps, saying when the window starts before it and so has lost
-that unit's earlier lines: the web's own journal namespace keeps more days than
-the main journal, where the worker logs. It also counts the window's lines, its
+that unit's earlier lines: Screenr's own journal namespace keeps more days than
+the main journal, which has a unit's lines from before it moved there. It also counts the window's lines, its
 failure lines by event, and those whose requestId is --request-id.
 It never prints a journal line. docs/deployment.md#failure-logs describes the
 lines.
@@ -23,7 +23,7 @@ import subprocess
 import sys
 
 UNITS = ("screenr-web", "screenr-worker")
-# The web logs to its own journal namespace; "+" adds the main journal, where the worker logs.
+# Both log to Screenr's journal namespace; "+" adds the main journal, with their lines from before it.
 JOURNAL = "journalctl --namespace=+screenr-web --no-pager -q -o short-iso-precise"
 # Each precedes that unit's oldest kept line in the host's reply.
 MARKERS = {f"--- {unit} ---": unit for unit in UNITS}

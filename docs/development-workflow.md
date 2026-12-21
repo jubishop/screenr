@@ -226,7 +226,7 @@ script in `bin/` and `bin/hooks/` whose shebang names `sh`, `bash`, `dash`,
 or `ksh`.
 `bin/check-application`, which `bin/check --full` runs after the foundation
 checks, verifies the Python and Node runtimes and the installed packages,
-lints the POSIX shell scripts in `ops/` and the
+lints the POSIX shell script in `ops/` and the
 [Sentry helpers](#sentry-triage)' Bash scripts, checks the syntax of each fish
 script in `bin/`, such as the
 [Sentry triage commands](#sentry-triage-commands), with
@@ -1194,7 +1194,7 @@ the tests do theirs, so removing the checkout frees it
 Each build truncates every member, so the command refuses a name that doesn't
 end in `_test`, and the application tests' own database. It sets the
 database's `work_mem` and `max_parallel_workers_per_gather` from
-`ops/postgresql.conf`, so new sessions plan as production's do, and prints
+`ops/host/postgresql.conf`, so new sessions plan as production's do, and prints
 the counts it built. The build skips triggers and foreign key checks, so it
 writes no notifications, change marks, or other rows that triggers add; a
 measurement that needs them adds them. Ten circles took about 5 seconds on an
@@ -1300,7 +1300,7 @@ together they run everything `bin/check --full` runs on Linux:
 | `browser (I/N)` | `bin/check-application --part browser --shard I/N`: one Playwright shard against a production build. |
 | `release` | Runs [`bin/deployment-decision`](#main-branch-delivery), then builds the release and runs the [packaging check](deployment.md#build-and-activate-a-release) on every run, pull requests included. It uploads the release only when the run deploys. |
 | `check` | Passes only when every job above passed. Merging a pull request [requires it](#required-check-on-main--2026-11-01), and so does `bin/deploy-ci`. |
-| `deploy` | Waits for `check` and deploys the package from `release`. |
+| `deploy` | Waits for `check` and deploys the package from `release`, through the [`vps-service` bundle](vps-service/README.md#deployment)'s workflow. |
 
 `bin/check-application --shard I/N` passes Playwright's `--shard` to the
 browser command, and sets `SCREENR_TEST_SHARD` so `npm test` passes Node's
@@ -1317,13 +1317,13 @@ The workflow runs every check job for every pull request, push to `main`,
 and manual run, whatever the change. Its triggers filter no paths, unlike the
 [engineering policy's](foundation/engineering-policy.md#hosted-ci) Markdown
 filter, because a change to Markdown alone can fail a check.
-`tests/test_app_sandbox.py` scans the pages in `docs/`, `memory/`, and the
+`tests/test_deploy_settings.py` scans the pages in `docs/`, `memory/`, and the
 root for runbooks that would run release code outside the sandbox
 ([#371](https://github.com/jubishop/screenr/issues/371)), and the `static`
 job's `bin/check` checks the links and heading anchors of every tracked
 Markdown file ([#439](https://github.com/jubishop/screenr/issues/439)). A
 change that skipped the checks could fail first in an unrelated pull
-request. `tests/test_app_sandbox.py` checks that the triggers filter no
+request. `tests/test_deploy_settings.py` checks that the triggers filter no
 paths.
 
 Until [#470](https://github.com/jubishop/screenr/issues/470), CI skipped
@@ -1547,8 +1547,8 @@ python3 -B tests/test_ci_apt.py -v
 
 ### Host Python
 
-The host runs `ops/receive-release` and the monitoring units on its own
-`/usr/bin/python3`: Python 3.12, on the Ubuntu 24.04 release that
+The host runs the [deploy kit](deployment.md#deploy-kit), in
+`ops/vps-service/` and `ops/host/`, on its own `/usr/bin/python3`: Python 3.12, on the Ubuntu 24.04 release that
 `ops/provision.sh` requires. It is also the application's minimum, which
 `bin/check-application` requires for the rest of the Python code in `bin/`,
 `.agents/scripts/`, and `tests/`, as [checks](#checks) describes, except
@@ -1559,9 +1559,10 @@ Python 3.9. `tests/test_check_ios_second_mac.py` runs it on the local
 it at 3.9 too. The other checks run newer Pythons, on the runner image and the Mac, so an API or
 syntax newer than 3.12, such as 3.13's `copy.replace`, would pass them and fail
 only in production or for someone on the minimum. In the receiver, deployments
-would stop; in `ops/failure-alert.py`, alerts would. So since
+would stop; in the backup and check jobs, alerts would. So since
 [#601](https://github.com/jubishop/screenr/issues/601), CI also runs tests on
-the host's Python, and a test parses each script in `ops/` at that version.
+the host's Python, and a test parses each script in both folders at that
+version.
 Until [#873](https://github.com/jubishop/screenr/issues/873), CI ran only the
 ops scripts' tests there; it now runs every Python test.
 
@@ -1575,7 +1576,7 @@ on it too. `tests/test_host_python.py` parses every ops script with
 don't reach too. It also checks that the job installs the `python3` of the
 Ubuntu release that `ops/provision.sh` requires, that this is `PYTHON_MINIMUM`
 in `bin/check-application`, that the job runs every test on it, and that a
-test names each ops script. When the host moves to another release, add its
+test names each script in `ops/host/`. When the host moves to another release, add its
 `python3` to that test's `UBUNTU_PYTHON`, and set the job and
 `PYTHON_MINIMUM` to it.
 
@@ -1629,7 +1630,7 @@ a Caddy update for `.github/caddy/` failed to open its pull request with
 ([#842](https://github.com/jubishop/screenr/issues/842),
 [dependabot-core#15721](https://github.com/dependabot/dependabot-core/issues/15721)).
 No permission or `dependabot.yml` option lifts the check. The deploy kit takes
-only named files directly in `ops/`, so the subfolder never reaches the server.
+nothing from this folder, so it never reaches the server.
 `tests/test_ci_caddy.py` checks that the `docker` entry watches this folder.
 
 Before [#122](https://github.com/jubishop/screenr/issues/122), CI installed
@@ -1742,7 +1743,7 @@ On 2026-12-10 its feed reads also planned at costs of 460 to 1,000, far below
 `jit_above_cost`'s 100,000, and ran in under 15 milliseconds
 ([#771](https://github.com/jubishop/screenr/issues/771)). Install a new
 major's server package the same way, or first set `jit = off` in
-`ops/postgresql.conf`.
+`ops/host/postgresql.conf`.
 
 ## Main branch delivery
 

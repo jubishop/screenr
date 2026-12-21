@@ -83,8 +83,10 @@ last successful release, and keep CI running. The iPhone release commands may
 push their own version-file bump to `main` directly, under the
 [shared release behavior decision](docs/ios-app.md#release-commands-shared-with-podhaven--2026-11-09).
 
-When a pull request changes a [deploy kit](docs/deployment.md#deploy-kit)
-file, which `bin/_deploy_kit.py` lists, its first `Do After Merging` step is
+When a pull request changes the [deploy kit](docs/deployment.md#deploy-kit),
+which is `ops/vps-service/`, `ops/host/`, `ops/Caddyfile`, and the
+`vps-service` settings in `.project-starter.json`, its first
+`Do After Merging` step is
 `bin/install-deploy-kit root@HOST <merge revision>`, before confirming the
 deploy, since the deploy job refuses a revision whose kit the host hasn't
 installed.

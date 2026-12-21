@@ -1,0 +1,30 @@
+[Unit]
+Description=Screenr daily memory check
+OnFailure=screenr-alert@%n.service
+
+[Service]
+Type=oneshot
+# A dynamic user cannot reach systemd's D-Bus API on the host, which
+# systemctl uses to read each service's MemoryMax.
+User=screenr-db
+Group=screenr-db
+# Reading other units' journal entries and the kernel's needs the journal group.
+SupplementaryGroups=systemd-journal
+ExecStart=/usr/bin/python3 /usr/local/lib/screenr-deploy/check-memory.py screenr-web.service screenr-worker.service screenr-db.service
+StateDirectory=screenr-memory-check
+StateDirectoryMode=0700
+MemoryMax=128M
+CPUQuota=25%
+Nice=10
+# vps-service: sandbox
+
+# Its failure alert's words, which systemd ignores.
+[X-Alert]
+Subject=service near its memory limit or OOM-killed
+Summary=The daily memory check found a run of the Screenr web application, email worker, or database that peaked above
+Summary=75% of its MemoryMax, or above its MemoryHigh where that is higher; a web or database run holding more than 75%
+Summary=of its MemoryMax that the kernel cannot reclaim, as a slow leak would; a process of one killed by the OOM
+Summary=killer; or it could not read the journal or a service's memory.stat. Its journal names the service and when. For
+Summary=the worker, follow https://github.com/jubishop/screenr/blob/main/docs/deployment.md#worker-memory-headroom and
+Summary=for the web application or database,
+Summary=https://github.com/jubishop/screenr/blob/main/docs/deployment.md#daily-memory-check

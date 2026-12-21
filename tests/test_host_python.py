@@ -1,6 +1,6 @@
 """Hold the Python code to the production host's Python, which runs the ops scripts and is its minimum (#601, #873).
 
-The host runs ops/receive-release and the monitoring units on its own /usr/bin/python3, the Python of the
+The host runs the deploy kit, in ops/vps-service/, and Screenr's own scripts, in ops/host/, on its own /usr/bin/python3, the Python of the
 Ubuntu release that ops/provision.sh requires, and bin/check-application requires that Python or later for the
 rest, while the other checks run the newest Python. These tests parse every ops script at the host's version,
 and keep CI's static job running every test, with each ops script's, on that Python. See
@@ -21,8 +21,9 @@ PYTHON_MINIMUM = next(ast.literal_eval(node.value)
 
 
 def ops_python_scripts():
-    """Each file in ops/ that the host runs with Python: a .py file, or one whose shebang names Python."""
-    return [path for path in sorted((ROOT / 'ops').iterdir()) if path.is_file()
+    """Each file that the host runs with Python: a .py file, or one whose shebang names Python."""
+    return [path for folder in ('ops/host', 'ops/vps-service') for path in sorted((ROOT / folder).iterdir())
+            if path.is_file()
             and (path.suffix == '.py' or re.match(rb'#![^\n]*python', path.read_bytes()))]
 
 
@@ -37,7 +38,7 @@ class HostPythonTests(unittest.TestCase):
         # Syntax newer than the host's, such as 3.14's unparenthesized `except A, B:`, would stop the script there.
         version = self.host_python()
         scripts = ops_python_scripts()
-        self.assertIn(ROOT / 'ops/receive-release', scripts)
+        self.assertIn(ROOT / 'ops/vps-service/receive-release', scripts)
         for script in scripts:
             with self.subTest(script=script.name):
                 ast.parse(script.read_bytes(), str(script), feature_version=version)
@@ -66,12 +67,13 @@ class HostPythonTests(unittest.TestCase):
         command = run.split('        run: >-\n', 1)[1].split()
         self.assertEqual(command, ['"$MINIMUM_PYTHON"', '-B', 'bin/_python_tests.py'])
 
-    def test_a_test_names_each_ops_python_script(self):
+    def test_a_test_names_each_of_screenrs_python_scripts(self):
         # So CI runs each script's tests on the host's Python, as it runs every test there.
         tests = [path.read_text() for path in (ROOT / 'tests').glob('test_*.py') if path.name != Path(__file__).name]
-        for script in ops_python_scripts():
+        # Project Starter runs the deploy kit's own tests on the host's Python.
+        for script in (path for path in ops_python_scripts() if path.parent.name == 'host'):
             with self.subTest(script=script.name):
-                self.assertTrue(any(script.name in test for test in tests), f'Test ops/{script.name} in tests/.')
+                self.assertTrue(any(script.name in test for test in tests), f'Test ops/host/{script.name} in tests/.')
 
 
 if __name__ == '__main__':

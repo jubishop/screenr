@@ -253,7 +253,7 @@ FINDINGS = ("<!-- analyze-sentry-issue-findings:start -->\n## Findings\n"
 FIX = "0123456789abcdef0123456789abcdef01234567"
 RESOLVE_IN_FIX = ["issue", "resolve", "artisanal-software/123", "--in", f"@commit:jubishop/screenr@{FIX}"]
 RELEASE = "com.artisanalsoftware.Screenr@1.0.1+11"
-# The web's namespace keeps more days than the main journal, where the worker logs.
+# Screenr's namespace keeps more days than the main journal, with the worker's lines from before it moved there.
 JOURNAL = (
     "--- screenr-web ---\n"
     "2026-10-20T19:59:59.000001+00:00 host node[1]: Ready in 120ms\n"
@@ -835,7 +835,7 @@ class ServerJournalTests(SentryHelperTests):
         [call] = self.calls("ssh")
         self.assertEqual(call[:5], ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "root@example.invalid"])
         [remote] = call[5:]
-        # The web logs to its own namespace; "+" adds the main journal, where the worker logs. Each
+        # Both log to Screenr's namespace; "+" adds the main journal, with their lines from before it. Each
         # unit's oldest line matches only its own lines, not systemd's messages about it.
         journal = "journalctl --namespace=+screenr-web --no-pager -q -o short-iso-precise"
         self.assertEqual(remote, f"echo '--- screenr-web ---'; {journal} _SYSTEMD_UNIT=screenr-web.service | head -n 1; "

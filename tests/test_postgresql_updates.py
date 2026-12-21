@@ -13,10 +13,10 @@ import unittest
 from unittest.mock import patch
 from urllib.error import URLError
 
-from test_failure_alert import daily_utc_seconds, unit_file
+from _host_units import daily_utc_seconds, unit_file
 
 ROOT = Path(__file__).resolve().parents[1]
-UPDATER = ROOT / 'ops/update-postgresql.py'
+UPDATER = ROOT / 'ops/host/update-postgresql.py'
 # A daily run around 10:05 UTC on the day a PostgreSQL minor release appears.
 RELEASE_DAY = datetime.datetime(2026, 11, 12, 10, 5, tzinfo=datetime.timezone.utc).timestamp()
 DAY = 86400
@@ -385,8 +385,6 @@ class UpdaterUnitTests(unittest.TestCase):
         for key in ('User', 'DynamicUser', 'ProtectSystem', 'NoNewPrivileges', 'CapabilityBoundingSet'):
             self.assertNotIn(key, service)
         self.assertEqual(service['StateDirectory'], ['screenr-postgresql-updates'])
-        self.assertIn('/var/lib/screenr-postgresql-updates/status.json',
-                      (ROOT / 'ops/receive-release').read_text())
 
     def test_timer_runs_daily_before_the_backup(self):
         timer = unit_file('screenr-postgresql-updates.timer')

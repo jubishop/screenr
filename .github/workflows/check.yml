@@ -4,7 +4,7 @@ name: Repository checks
 # changes, so the check that merging requires always reports. Tests read the
 # Markdown in docs/, memory/, and the root, and the document checks in
 # bin/check read every tracked Markdown file, so a change to Markdown alone
-# can fail them (#470). tests/test_app_sandbox.py checks that these triggers
+# can fail them (#470). tests/test_deploy_settings.py checks that these triggers
 # filter no paths. A newer push's run can replace one still waiting in the
 # concurrency group below, and it decides deployment for that run's commits
 # too: bin/deployment-decision covers every commit since the last deployment.
@@ -235,7 +235,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: steps.decision.outputs.deploy == 'true' && github.repository == 'jubishop/screenr'
         with:
-          name: screenr-linux-x64-${{ github.sha }}
+          name: screenr-release-${{ github.sha }}
           path: .cache/screenr-*.tar.gz
           overwrite: true # Re-run all jobs can rebuild this run's release.
           include-hidden-files: true
@@ -262,34 +262,13 @@ jobs:
   deploy:
     needs: [check, release]
     if: needs.release.outputs.deploy == 'true' && github.repository == 'jubishop/screenr'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    environment:
-      name: production
+    # The vps-service bundle's workflow joins the tailnet, reads the production
+    # environment's secrets, and runs bin/deploy-ci. See docs/vps-service/README.md.
+    uses: ./.github/workflows/vps-deploy.yml
+    with:
       url: https://screenr.club
     permissions:
       contents: read
       actions: write # Download and remove this run's temporary release artifact.
       id-token: write # Join the tailnet through Tailscale workload identity federation.
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Reach the production server
-        uses: ./.github/actions/production-ssh
-        with:
-          deploy-host: ${{ secrets.SCREENR_DEPLOY_HOST }}
-          deploy-key: ${{ secrets.SCREENR_DEPLOY_KEY }}
-          known-hosts: ${{ secrets.SCREENR_DEPLOY_KNOWN_HOSTS }}
-          tailscale-oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          tailscale-audience: ${{ secrets.TS_AUDIENCE }}
-      - name: Deploy checked release and verify health
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SCREENR_DEPLOY_HOST: ${{ secrets.SCREENR_DEPLOY_HOST }}
-          SCREENR_DEPLOY_KEY_FILE: ${{ runner.temp }}/screenr-ssh/key
-          SCREENR_DEPLOY_KNOWN_HOSTS_FILE: ${{ runner.temp }}/screenr-ssh/known_hosts
-        run: bin/deploy-ci
-      - name: Remove deployment SSH files
-        if: always()
-        run: rm -rf "$RUNNER_TEMP/screenr-ssh"
+    secrets: inherit

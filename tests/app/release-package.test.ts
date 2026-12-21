@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import {
+  cp,
   mkdir,
   mkdtemp,
   readdir,
@@ -164,25 +165,33 @@ test("the release takes only the maintenance scripts from scripts/", () => {
 
 // The release holds no other script, so one missing from the list would be
 // missing on the host.
-test("the maintenance script list includes every script the ops files run and every one-off script run from the release", async () => {
+test("the maintenance script list includes every script the deploy settings run and every one-off script run from the release", async () => {
   const run = new Set<string>();
-  const scan = async (directory: string, pattern: RegExp) => {
+  // The commands that activation and the units run.
+  const { activation, units } = JSON.parse(
+    await readFile(".project-starter.json", "utf8"),
+  ).bundles["vps-service"] as {
+    activation: string[][];
+    units: Record<string, { command: string[] }>;
+  };
+  for (const word of [
+    ...activation,
+    ...Object.values(units).map(({ command }) => command),
+  ].flat())
+    if (word.startsWith("scripts/")) run.add(word);
+  // The runbooks, and tools such as bin/app-store-listing, run one-off
+  // scripts through the deploy kit's run-release-script.
+  for (const directory of ["docs", "scripts", "bin"])
     for (const item of await readdir(directory, { withFileTypes: true }))
       if (item.isFile())
         for (const [, path] of (
           await readFile(join(directory, item.name), "utf8")
-        ).matchAll(pattern))
+        ).matchAll(
+          /run-release-script +\S+ +--import +tsx +(scripts\/[\w.-]+\.[cm]?tsx?)\b/g,
+        ))
           run.add(path);
-  };
-  await scan("ops", /\b(scripts\/[\w.-]+\.[cm]?tsx?)\b/g);
-  // The runbooks, and tools such as bin/app-store-listing, run one-off
-  // scripts through the deploy kit's run-release-script.sh.
-  for (const directory of ["docs", "scripts", "bin"])
-    await scan(
-      directory,
-      /run-release-script\.sh +\S+ +(scripts\/[\w.-]+\.[cm]?tsx?)\b/g,
-    );
   for (const path of [
+    "scripts/migrate.ts",
     "scripts/worker.ts",
     "scripts/report-usage.ts",
     "scripts/review-details.ts",
@@ -274,7 +283,9 @@ type Entry = "server" | "migration";
 // migration that does nothing.
 // Each entry point in `loading` first loads the package `screenr-runtime`.
 // Like a development checkout after `npm ci`, the checkout's node_modules has
-// that package; the release has it only when `released` is set.
+// that package; the release has it only when `released` is set. The deploy
+// settings, whose pages the smoke test checks, and the bundle's packager are
+// this checkout's.
 async function packagingCheckout(
   t: TestContext,
   loading: readonly Entry[],
@@ -341,6 +352,8 @@ require("node:http")
     await mkdir(dirname(join(root, path)), { recursive: true });
     await writeFile(join(root, path), content);
   }
+  for (const path of [".project-starter.json", "bin", "ops/vps-service"])
+    await cp(path, join(root, path), { recursive: true });
   // scripts/package.ts names the archive after the checkout's revision.
   const git = (...args: string[]) => execute("git", args, { cwd: root });
   await git("init", "--quiet");
@@ -412,8 +425,8 @@ test(
   "the release smoke test fails when the packaged privacy page lacks its plain mailto link",
   packaging,
   async (t) => {
-    // Deployment's public checks require the link after activation (#655),
-    // so a page without it would fail every deployment (#810).
+    // A deployment requires the link (#655), so a page without it would fail
+    // every deployment (#810).
     const root = await packagingCheckout(
       t,
       ["server", "migration"],
@@ -422,7 +435,7 @@ test(
     );
     const { failed, stderr, staged, archives } = await packageRelease(t, root);
     assert.ok(failed, stderr);
-    assert.match(stderr, /Packaged privacy page failed/);
+    assert.match(stderr, /Packaged \/privacy failed the healthChecks setting/);
     assert.deepEqual(staged, []);
     assert.deepEqual(archives, []);
   },
@@ -470,7 +483,7 @@ test(
     assert.ok(
       listing.stdout
         .split("\n")
-        .includes("./node_modules/screenr-runtime/index.js"),
+        .includes("node_modules/screenr-runtime/index.js"),
       listing.stdout,
     );
     assert.deepEqual(staged, []);

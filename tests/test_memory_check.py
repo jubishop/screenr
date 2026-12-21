@@ -10,11 +10,11 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
-from test_failure_alert import unit_file
+from _host_units import SERVICES as SERVICE_UNITS, unit_file
 
 OPEN = open
 ROOT = Path(__file__).resolve().parents[1]
-CHECK = ROOT / 'ops/check-memory.py'
+CHECK = ROOT / 'ops/host/check-memory.py'
 SERVICES = ('screenr-web.service', 'screenr-worker.service', 'screenr-db.service')
 MIB = 1 << 20
 LIMITS = {'screenr-web.service': 384 * MIB, 'screenr-worker.service': 128 * MIB,
@@ -543,8 +543,8 @@ class MemoryCheckTests(unittest.TestCase):
 
 
 def long_running_services():
-    return sorted(path.name for path in (ROOT / 'ops').glob('screenr-*.service')
-                  if unit_file(path.name).get('Install', {}).get('WantedBy') == ['multi-user.target'])
+    return [name for name in SERVICE_UNITS
+            if unit_file(name).get('Install', {}).get('WantedBy') == ['multi-user.target']]
 
 
 class MemoryCheckUnitTests(unittest.TestCase):

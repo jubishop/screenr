@@ -16,3 +16,11 @@ StateDirectory=screenr-postgresql-updates
 # before the script does.
 TimeoutStartSec=3h
 Nice=10
+
+# Its failure alert's words, which systemd ignores.
+[X-Alert]
+Subject=PostgreSQL update left Screenr unhealthy
+Summary=The daily PostgreSQL update upgraded the PostgreSQL packages, and then Screenr's database, web application, or
+Summary=email worker was not running or failed its health check, or the updater itself crashed. Screenr may be down. Its
+Summary=journal names the step that failed; see
+Summary=https://github.com/jubishop/screenr/blob/main/docs/restore-and-patching.md#postgresql

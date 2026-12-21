@@ -1,6 +1,6 @@
 name: PostgreSQL updates
 
-# ops/update-postgresql.py installs PostgreSQL repository updates on the
+# ops/host/update-postgresql.py installs PostgreSQL repository updates on the
 # production server daily around 10:00 UTC and records each run. This reads
 # that status through the deploy key and opens one issue when the updater is
 # blocked or stalled. When an update leaves Screenr unhealthy, the server
@@ -42,23 +42,23 @@ jobs:
       - name: Reach the production server
         id: reach
         continue-on-error: true
-        uses: ./.github/actions/production-ssh
+        uses: ./.github/actions/vps-ssh
         with:
-          deploy-host: ${{ secrets.SCREENR_DEPLOY_HOST }}
-          deploy-key: ${{ secrets.SCREENR_DEPLOY_KEY }}
-          known-hosts: ${{ secrets.SCREENR_DEPLOY_KNOWN_HOSTS }}
+          deploy-host: ${{ secrets.VPS_DEPLOY_HOST }}
+          deploy-key: ${{ secrets.VPS_DEPLOY_KEY }}
+          known-hosts: ${{ secrets.VPS_DEPLOY_KNOWN_HOSTS }}
           tailscale-oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
           tailscale-audience: ${{ secrets.TS_AUDIENCE }}
       - name: Read the updater's status
         if: steps.reach.outcome == 'success'
         env:
-          SCREENR_DEPLOY_HOST: ${{ secrets.SCREENR_DEPLOY_HOST }}
+          VPS_DEPLOY_HOST: ${{ secrets.VPS_DEPLOY_HOST }}
         run: |
           status="$RUNNER_TEMP/postgresql-status.json"
           for attempt in 1 2 3; do
-            if ssh -i "$RUNNER_TEMP/screenr-ssh/key" -o "UserKnownHostsFile=$RUNNER_TEMP/screenr-ssh/known_hosts" \
+            if ssh -i "$RUNNER_TEMP/vps-ssh/key" -o "UserKnownHostsFile=$RUNNER_TEMP/vps-ssh/known_hosts" \
                 -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10 \
-                "$SCREENR_DEPLOY_HOST" postgresql-status > "$status"; then
+                "$VPS_DEPLOY_HOST" postgresql-status > "$status"; then
               exit 0
             fi
             [ "$attempt" = 3 ] || sleep 30
@@ -71,4 +71,4 @@ jobs:
         run: bin/postgresql-update-report "$RUNNER_TEMP/postgresql-status.json"
       - name: Remove deployment SSH files
         if: always()
-        run: rm -rf "$RUNNER_TEMP/screenr-ssh"
+        run: rm -rf "$RUNNER_TEMP/vps-ssh"

@@ -3,7 +3,7 @@
 
 It runs the tests that `python3 -m unittest discover -s tests -p 'test_*.py'`
 finds, or only the tests it names as unittest would from tests/, such as
-test_deploy. Each worker process runs one test at a time and takes the next
+test_deploy_settings. Each worker process runs one test at a time and takes the next
 when it finishes, so the tests that wait on the processes they start overlap.
 The tests, and the scripts they start through python3, run on the Python that
 runs this script. See docs/development-workflow.md#ci-jobs.

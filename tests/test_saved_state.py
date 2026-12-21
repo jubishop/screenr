@@ -1,4 +1,4 @@
-"""Check how the deploy kit's Python scripts load ops/_state.py and save their state through it."""
+"""Check how Screenr's own deploy kit scripts load ops/host/_state.py and save their state through it."""
 import json
 import os
 from pathlib import Path
@@ -14,15 +14,13 @@ from unittest.mock import patch
 from _process_waits import HANG_SECONDS
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'bin'))
-from _deploy_kit import SCRIPTS  # noqa: E402
-
-STATE = runpy.run_path(str(ROOT / 'ops/_state.py'))
+HOST_FILES = ROOT / 'ops/host'
+SCRIPTS = sorted(path.name for path in HOST_FILES.glob('*.py'))
+STATE = runpy.run_path(str(HOST_FILES / '_state.py'))
 # Each kit script's save, called with a state it can write.
 SAVES = {
     'check-memory.py': lambda save, path: save(path, 1_793_900_000_000_000, {'run'}),
     'check-crashes.py': lambda save, path: save(path, 1_793_900_000_000_000, {}),
-    'check-backup-size.py': lambda save, path: save(path, {'bytes': 1}),
     'update-postgresql.py': lambda save, path: save(path, {'result': 'current'}),
 }
 
@@ -50,7 +48,7 @@ class SavedStateTests(unittest.TestCase):
         # back the previous state, and a check would report a problem again.
         for name, save in SAVES.items():
             with self.subTest(script=name):
-                checker = runpy.run_path(str(ROOT / 'ops' / name))
+                checker = runpy.run_path(str(HOST_FILES / name))
                 path = self.directory / name / 'state.json'
                 self.assertEqual(self.synced(lambda: save(checker['save'], path)), ['file', 'directory'])
                 self.assertIsInstance(json.loads(path.read_text()), dict)
@@ -73,21 +71,21 @@ class SavedStateTests(unittest.TestCase):
 
     def test_loading_the_kit_modules_writes_no_bytecode_into_the_kit(self):
         # Run by hand as root, a script would otherwise write __pycache__ into
-        # the installed kit, and ops/receive-release would refuse every deploy.
+        # the installed kit, and its receiver would refuse every deploy.
         # -I keeps a developer's PYTHONDONTWRITEBYTECODE from hiding the
         # bytecode and, as the updater's unit does, leaves the script's
         # directory off the path.
-        for name in sorted(name for name in SCRIPTS if name.endswith('.py')):
+        for name in SCRIPTS:
             with self.subTest(script=name):
                 kit = self.directory / name / 'screenr-deploy'
                 kit.mkdir(parents=True)
                 for kit_file in SCRIPTS:
-                    shutil.copy2(ROOT / 'ops' / kit_file, kit / kit_file)
+                    shutil.copy2(HOST_FILES / kit_file, kit / kit_file)
                 # Runs the module's top level, which loads every kit module it uses, but not its main().
                 result = subprocess.run([sys.executable, '-I', '-c', 'import runpy, sys; runpy.run_path(sys.argv[1])',
                                          str(kit / name)], capture_output=True, text=True, timeout=HANG_SECONDS)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(sorted(path.name for path in kit.iterdir()), sorted(SCRIPTS))
+                self.assertEqual(sorted(path.name for path in kit.iterdir()), SCRIPTS)
 
     def test_load_parses_the_saved_state_or_names_the_file_it_cannot_read(self):
         path = self.directory / 'state.json'
