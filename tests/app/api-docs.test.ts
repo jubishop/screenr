@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { V1Route } from "../../src/server/api-v1";
+import type { Schema, V1Route } from "../../src/server/api-v1";
 import type { Document } from "../../src/app/docs/api/reference";
 
 // The member API's public documentation at /docs/api
@@ -38,7 +38,8 @@ test("the API reference shows every v1 route with its key, limit, fields, and er
     [...sections.keys()],
     v1Routes.map((route) => route.operationId),
   );
-  const { paths } = openApiDocument();
+  const { paths, components } = openApiDocument();
+  const schemas: Record<string, Schema | undefined> = components.schemas;
   for (const route of v1Routes) {
     const section = sections.get(route.operationId)!;
     const name = `${route.method} /api/v1${route.path}`;
@@ -53,8 +54,14 @@ test("the API reference shows every v1 route with its key, limit, fields, and er
         section.includes(`${limits[route.limit].burst} requests at once`),
         name,
       );
+    // A response that names a component shows the component's fields.
+    const { $ref } = route.response as { $ref?: string };
+    const response = $ref
+      ? schemas[$ref.replace("#/components/schemas/", "")]
+      : route.response;
+    assert.ok(response, `${name} declares a known component`);
     for (const field of Object.keys(
-      (route.response.properties as object | undefined) ?? {},
+      (response.properties as object | undefined) ?? {},
     ))
       assert.ok(section.includes(`<code>${field}</code>`), `${name} ${field}`);
     const operation = paths[route.path][route.method.toLowerCase()] as {
