@@ -2,10 +2,11 @@ import Foundation
 import XCTest
 
 // The API key in Settings: generating a key, which shows once with Copy
-// key, signing in again first when the server asks, and rotating and
-// revoking a key. The fixture API answers api-key with the new key, or with
-// the override that asks for a new sign-in, and the account screen without a
-// key, or with the override that has one.
+// key, signing in again first when the server asks, rotating and revoking a
+// key, and the link to the API documentation beside either. The fixture API
+// answers api-key with the new key, or with the override that asks for a new
+// sign-in, and the account screen without a key, or with the override that
+// has one.
 final class APIKeyTests: XCTestCase {
   private static let keyRequest = "POST /api/screenr/api-key {}"
   private static let key = "screenr_ZzsUGyZKe6ltnpUGC_U8L1JzyGj3hxopL_jbbJStMHw"
@@ -20,6 +21,7 @@ final class APIKeyTests: XCTestCase {
     let app = openSettings(log: log)
     let generate = app.buttons["Generate API key"]
     app.scrollTo(generate)
+    XCTAssertTrue(app.links["API documentation"].exists)
     try app.performSettingsAudit()
     generate.tap()
 
@@ -95,6 +97,7 @@ final class APIKeyTests: XCTestCase {
     )
     XCTAssertTrue(app.descendants(matching: .any).matching(start).firstMatch.exists)
     XCTAssertFalse(app.buttons["Generate API key"].exists)
+    XCTAssertTrue(app.links["API documentation"].exists)
     try app.performSettingsAudit()
 
     app.buttons["Rotate key"].tap()

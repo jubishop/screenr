@@ -112,6 +112,19 @@ for (const colorScheme of schemes)
       await page.screenshot({
         path: `.cache/contrast-credits-${colorScheme}-${width}.png`,
       });
+      // The API documentation's code and field lists fit the narrow width.
+      await page.goto("/docs/api");
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Screenr API" }),
+      ).toBeVisible();
+      await expectThemedPage(page, `API documentation ${colorScheme}`);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(width);
+      await page.screenshot({
+        path: `.cache/contrast-api-docs-${colorScheme}-${width}.png`,
+        fullPage: true,
+      });
     });
   }
 

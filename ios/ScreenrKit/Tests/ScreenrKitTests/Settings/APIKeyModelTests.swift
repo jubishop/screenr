@@ -38,6 +38,10 @@ struct APIKeyModelTests {
     )
   }
 
+  @Test func linksToTheAPIDocumentationOnTheSite() {
+    #expect(APIKeyModel.documentation.absoluteString == "https://screenr.club/docs/api")
+  }
+
   @Test func readsTheKeyFromTheAccountScreen() throws {
     let withKey = try account("screen/account/api-key")
     let key = try #require(withKey.apiKey)

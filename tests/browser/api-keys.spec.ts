@@ -10,8 +10,8 @@ import { nextAccountRefresh, renderRefreshes } from "./refresh-helpers";
 
 // The API key on Account (docs/data-and-access.md#api-keys): generating a
 // key after a new sign-in, by an emailed code or Google, copying it while it
-// shows once, rotating, and revoking. tests/app/api-keys.test.ts covers the
-// server's rules.
+// shows once, rotating, revoking, and the link to the API documentation.
+// tests/app/api-keys.test.ts covers the server's rules.
 
 // Where the file transport delivers an address's sign-in code.
 const codeFile = (email: string) =>
@@ -122,6 +122,15 @@ test("a member signs in again to generate a key, copies it once, then rotates an
     (await db.query("SELECT 1 FROM email_job WHERE notice_recipient=$1", [id]))
       .rowCount,
   ).toBe(2);
+
+  // The card links to the API's documentation.
+  await card
+    .getByRole("link", { name: "API documentation", exact: true })
+    .click();
+  await expect(page).toHaveURL("/docs/api");
+  await expect(
+    page.getByRole("heading", { level: 3, name: "GET /api/v1/me" }),
+  ).toBeVisible();
 });
 
 test("a member with Google connected signs in again with Google, and the key follows on return", async ({

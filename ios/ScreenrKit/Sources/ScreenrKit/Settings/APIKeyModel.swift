@@ -7,6 +7,10 @@ import Observation
 @MainActor
 @Observable
 public final class APIKeyModel {
+  // The API's public documentation, which opens in Safari, since the app
+  // doesn't claim its path.
+  public static let documentation = Destination.site.appending(path: "docs/api")
+
   public private(set) var revoking = false
   // Why the last revocation did not happen.
   public private(set) var failure: String?

@@ -5,7 +5,8 @@ import UIKit
 // The member's personal API key, as the web's Account page shows it.
 // Without a key, Generate API key opens a sheet that makes one. With a key,
 // the section shows its start and dates, Rotate key, which asks first and
-// opens the same sheet, and Revoke key, which asks first.
+// opens the same sheet, and Revoke key, which asks first. API documentation
+// opens the API's public documentation in Safari.
 struct APIKeySection: View {
   static let about =
     "Use a personal API key to read and change your Screenr data from your own scripts and tools. It can do anything you can in Screenr except manage your account. Keep it secret, like a password."
@@ -67,6 +68,9 @@ struct APIKeySection: View {
         } label: {
           Label("Generate API key", systemImage: "key")
         }
+      }
+      Link(destination: APIKeyModel.documentation) {
+        Label("API documentation", systemImage: "book")
       }
     } header: {
       SectionHeading("API key")
