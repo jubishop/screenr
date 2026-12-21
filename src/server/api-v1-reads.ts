@@ -80,20 +80,35 @@ type PersonList = {
   // What it lists, after "Your" or "A member's".
   summary: string;
   description: string;
-  friendsOnly: boolean;
+  // What another member's list does for someone who isn't their friend,
+  // when anyone who can see the profile reads it; else only friends can.
+  forOthers?: string;
   response: Schema;
+  // Reads `owner`'s list; `friend` when the member can read their entries.
   read: (
     viewer: string,
     owner: string,
     query: URLSearchParams,
+    friend: boolean,
   ) => Promise<unknown>;
 };
 const entryList = (types?: string[]) => ({
-  friendsOnly: true,
   response: list(ref("Entry")),
   read: (viewer: string, owner: string, query: URLSearchParams) =>
     entries(viewer, { owner, types }, readPage(query)),
 });
+// A paged item whose times only the owner and their friends get.
+const datedForFriends = (properties: Record<string, Schema>) => {
+  const item = object(properties);
+  return {
+    ...item,
+    required: item.required.filter(
+      (name) => name !== "createdAt" && name !== "updatedAt",
+    ),
+  };
+};
+const wholeForOthers = (order: string) =>
+  `Anyone else who can see the profile gets it whole, ${order}, as the apps show it: without \`createdAt\` or \`updatedAt\`, with \`nextCursor\` null, and refusing \`cursor\`, \`since\`, and \`until\` with 400.`;
 const personLists: PersonList[] = [
   {
     path: "entries",
@@ -146,41 +161,45 @@ const personLists: PersonList[] = [
     name: "TopTen",
     summary: "top 10",
     description:
-      "Each title in the top 10 with its rank. Any member who can see the profile can read it. A place counts by its last change of rank, including when a title above it leaves or moves.",
-    friendsOnly: false,
+      "Each title in the top 10 with its rank. A place counts by its last change of rank, including when a title above it leaves or moves.",
+    forOthers: `Any member who can see the profile can read it; its owner and their friends get it paged and dated. ${wholeForOthers("in rank order")}`,
     response: list(
-      object({
+      datedForFriends({
         title: ref("Title"),
         rank: { type: "integer", minimum: 1, maximum: 10 },
         createdAt: {
           ...time,
-          description: "When the title joined the top 10.",
+          description:
+            "When the title joined the top 10. Only its owner and their friends get it.",
         },
         updatedAt: {
           ...time,
-          description: "When its rank last changed, or when it joined.",
+          description:
+            "When its rank last changed, or when it joined. Only its owner and their friends get it.",
         },
       }),
     ),
-    read: (_, owner, query) => topTen(owner, readPage(query)),
+    read: (_, owner, query, friend) => topTen(owner, readPage(query), friend),
   },
   {
     path: "friends",
     name: "Friends",
     summary: "friends",
     description:
-      "Each friend, by when the friendship began, leaving out anyone the member can't see. Any member who can see the profile can read it.",
-    friendsOnly: false,
+      "Each friend, by when the friendship began, leaving out anyone you can't see.",
+    forOthers: `Any member who can see the profile can read it; its owner and their friends get it paged and dated. ${wholeForOthers("by username")}`,
     response: list(
-      object({
+      datedForFriends({
         person: ref("Person"),
         createdAt: {
           ...time,
-          description: "When the friendship began.",
+          description:
+            "When the friendship began. Only the list's owner and their friends get it.",
         },
       }),
     ),
-    read: (viewer, owner, query) => friends(viewer, owner, readPage(query)),
+    read: (viewer, owner, query, friend) =>
+      friends(viewer, owner, readPage(query), friend),
   },
 ];
 // Each list, as the member's own at /me/... and another member's at
@@ -197,29 +216,29 @@ const personRoutes = personLists.flatMap((entry): MemberRoute[] => [
     query: pageParameters as QueryParameter[],
     errors: { "400": invalidPage },
     response: entry.response,
-    run: ({ userId, query }) => entry.read(userId, userId, query),
+    run: ({ userId, query }) => entry.read(userId, userId, query, true),
   },
   {
     method: "GET",
     path: `/people/{username}/${entry.path}`,
     operationId: `listPerson${entry.name}`,
     summary: `A member's ${entry.summary}`,
-    description: `${entry.description}${entry.friendsOnly ? " Only the member's friends, and the member, can read it." : ""}`,
+    description: `${entry.description} ${entry.forOthers ?? "Only the member's friends, and the member, can read it."}`,
     key: true,
     limit: "key-reads",
     query: pageParameters as QueryParameter[],
     errors: {
-      "400": invalidPage,
+      "400": entry.forOthers
+        ? `${invalidPage} Or, from someone who isn't the owner's friend, a \`cursor\`, \`since\`, or \`until\`.`
+        : invalidPage,
       "404": personMissing,
-      ...(entry.friendsOnly && { "403": friendsOnly }),
+      ...(!entry.forOthers && { "403": friendsOnly }),
     },
     response: entry.response,
-    run: async ({ userId, path, query }) =>
-      entry.read(
-        userId,
-        await listOwner(userId, path.username, entry.friendsOnly),
-        query,
-      ),
+    run: async ({ userId, path, query }) => {
+      const owner = await listOwner(userId, path.username, !entry.forOthers);
+      return entry.read(userId, owner.userId, query, owner.canRead);
+    },
   },
 ]);
 

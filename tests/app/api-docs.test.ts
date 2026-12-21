@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { V1Route } from "../../src/server/api-v1";
+import type { Document } from "../../src/app/docs/api/reference";
 
 // The member API's public documentation at /docs/api
 // (docs/data-and-access.md#member-api): its guides, and a reference that
@@ -10,7 +11,10 @@ import type { V1Route } from "../../src/server/api-v1";
 // /api/v1/openapi.json.
 
 const { default: ApiDocs } = await import("../../src/app/docs/api/page");
-const { ApiReference } = await import("../../src/app/docs/api/reference");
+const { defaultLimit, maximumLimit } =
+  await import("../../src/server/api-v1-pages");
+const { ApiReference, wholeLists } =
+  await import("../../src/app/docs/api/reference");
 const { openApiDocument, v1Routes } = await import("../../src/server/api-v1");
 const { limits } = await import("../../src/server/request-limits");
 
@@ -82,6 +86,37 @@ test("the API documentation's guides cover keys, pages, dates, limits, and error
   assert.ok(page.includes('href="/api/v1/openapi.json"'));
   const { burst } = limits["key-reads"];
   assert.ok(page.includes(`share one: ${burst} requests at once`));
+  // Pagination names the pages' limits and every list that answers whole.
+  const pagination = page.slice(
+    page.indexOf('<h2 id="pagination">'),
+    page.indexOf('<h2 id="dates">'),
+  );
+  assert.ok(
+    pagination.includes(`${defaultLimit} unless you say otherwise`) &&
+      pagination.includes(`at most ${maximumLimit}`),
+  );
+  assert.deepEqual(
+    wholeLists.map((route) => route.operationId),
+    [
+      "listFriendsRecommend",
+      "listTitleSuggestions",
+      "listPeopleSuggestions",
+      "listWatchTogether",
+      "listSeasons",
+      "listEpisodes",
+      "searchTitles",
+    ].sort((a, b) =>
+      v1Routes.findIndex((route) => route.operationId === a) <
+      v1Routes.findIndex((route) => route.operationId === b)
+        ? -1
+        : 1,
+    ),
+  );
+  for (const route of wholeLists)
+    assert.ok(
+      pagination.includes(`href="#${route.operationId}"`),
+      route.operationId,
+    );
 });
 
 // The reference shows what the document describes, so a route that adds a
@@ -108,6 +143,14 @@ test("the reference shows every part of the OpenAPI document that routes use", (
       "properties",
       "required",
       "items",
+      "oneOf",
+      "allOf",
+      "format",
+      "minimum",
+      "maximum",
+      "default",
+      "pattern",
+      "maxLength",
     ],
   };
   const check = (kind: keyof typeof shown, value: object, where: string) => {
@@ -122,19 +165,26 @@ test("the reference shows every part of the OpenAPI document that routes use", (
       checkSchema(field, `${where}.${name}`);
     if (schema.items)
       checkSchema(schema.items as Record<string, unknown>, `${where}[]`);
+    for (const keyword of ["oneOf", "allOf"])
+      for (const [index, part] of (
+        (schema[keyword] as Record<string, unknown>[]) ?? []
+      ).entries())
+        checkSchema(part, `${where} ${keyword}[${index}]`);
   };
   type Body = {
     content?: Record<string, { schema: Record<string, unknown> }>;
     headers?: Record<string, { schema?: Record<string, unknown> }>;
   };
+  // A body is JSON, or an image the reference names by its types.
   const checkBody = (body: Body, where: string) => {
     check("body", body, where);
-    assert.deepEqual(
-      Object.keys(body.content ?? {}).sort(),
-      body.content ? ["application/json"] : [],
+    const types = Object.keys(body.content ?? {});
+    assert.ok(
+      types.every((type) => type.startsWith("image/")) ||
+        (types.length === 1 && types[0] === "application/json"),
+      `${where} has types ${types}`,
     );
-    if (body.content)
-      checkSchema(body.content["application/json"].schema, where);
+    for (const type of types) checkSchema(body.content![type].schema, where);
     for (const [name, header] of Object.entries(body.headers ?? {})) {
       check("header", header, `${where} ${name}`);
       if (header.schema) checkSchema(header.schema, `${where} ${name}`);
@@ -170,24 +220,38 @@ test("the reference shows every part of the OpenAPI document that routes use", (
     }
 });
 
-// Parameters, request bodies, nested fields, response headers, and a
-// success other than 200, which list and write routes will use.
+// Parameters with their constraints, request bodies, nested and nullable
+// fields, merged objects, response headers, images, and a success other
+// than 200, which list and write routes use.
 test("the reference shows parameters, bodies, nested fields, and headers", () => {
-  const route: V1Route = {
+  const declared = (path: string, operationId: string): V1Route => ({
     method: "GET",
-    path: "/things/{id}",
-    operationId: "getThing",
+    path,
+    operationId,
     summary: "A thing",
     description: "One `thing`.",
     key: true,
     limit: "search",
     response: {},
     run: async () => ({}),
-  };
-  const document = {
+  });
+  const route = declared("/things/{id}", "getThing");
+  const photo = declared("/things/{id}/photo", "getThingPhoto");
+  const merged = declared("/things/{id}/merged", "getMergedThing");
+  const json = (schema: object) => ({
+    description: "A thing",
+    content: { "application/json": { schema } },
+  });
+  const document: Document = {
     components: {
       schemas: {
         Error: { type: "object", properties: { error: { type: "string" } } },
+        Maker: {
+          type: "object",
+          required: ["name"],
+          description: "Who made it.",
+          properties: { name: { type: "string" } },
+        },
       },
     },
     paths: {
@@ -206,6 +270,31 @@ test("the reference shows parameters, bodies, nested fields, and headers", () =>
               in: "query",
               description: "Which comes first.",
               schema: { enum: ["newest", "oldest"] },
+            },
+            {
+              name: "limit",
+              in: "query",
+              schema: {
+                type: "integer",
+                minimum: 1,
+                maximum: 200,
+                default: 50,
+              },
+            },
+            {
+              name: "code",
+              in: "query",
+              schema: { type: "string", pattern: "^[a-z]+$", maxLength: 12 },
+            },
+            {
+              name: "since",
+              in: "query",
+              schema: { type: "string", format: "date-time" },
+            },
+            {
+              name: "page",
+              in: "query",
+              schema: { type: "integer", minimum: 1 },
             },
           ],
           requestBody: {
@@ -251,6 +340,13 @@ test("the reference shows parameters, bodies, nested fields, and headers", () =>
                           properties: { name: { type: "string" } },
                         },
                         tags: { type: "array", items: { type: "string" } },
+                        maker: {
+                          oneOf: [
+                            { $ref: "#/components/schemas/Maker" },
+                            { type: "null" },
+                          ],
+                        },
+                        stars: { type: "integer", maximum: 5 },
                       },
                     },
                   },
@@ -262,10 +358,47 @@ test("the reference shows parameters, bodies, nested fields, and headers", () =>
       },
     },
   };
+  document.paths["/things/{id}/photo"] = {
+    get: {
+      description: "Its photo.",
+      responses: {
+        "200": {
+          description: "A thing",
+          content: Object.fromEntries(
+            ["image/jpeg", "image/png"].map((type) => [
+              type,
+              { schema: { type: "string", format: "binary" } },
+            ]),
+          ),
+        },
+      },
+    },
+  };
+  document.paths["/things/{id}/merged"] = {
+    get: {
+      description: "It and its count.",
+      responses: {
+        "200": json({
+          allOf: [
+            { $ref: "#/components/schemas/Maker" },
+            {
+              type: "object",
+              required: ["count"],
+              properties: { count: { type: "integer" } },
+            },
+          ],
+        }),
+      },
+    },
+  };
   const html = renderToStaticMarkup(
-    createElement(ApiReference, { routes: [route], document }),
+    createElement(ApiReference, {
+      routes: [route, photo, merged],
+      document,
+    }),
   );
-  const section = routeSections(html).get("getThing")!;
+  const sections = routeSections(html);
+  const section = sections.get("getThing")!;
   for (const text of [
     "<code>GET /api/v1/things/{id}</code>",
     "One <code>thing</code>.",
@@ -284,8 +417,28 @@ test("the reference shows parameters, bodies, nested fields, and headers", () =>
     "Status <code>201</code>.",
     "<h4>Errors</h4>",
     "<dt><code>400</code></dt><dd>The <code>note</code> is too long.</dd>",
+    '<code>limit</code> <span class="muted">query, integer, from 1 to 200, default 50, optional</span>',
+    '<code>code</code> <span class="muted">query, string, matching ^[a-z]+$, at most 12 characters, optional</span>',
+    '<code>since</code> <span class="muted">query, string (date-time), optional</span>',
+    '<code>page</code> <span class="muted">query, integer, at least 1, optional</span>',
+    '<code>maker</code> <span class="muted">object or null, optional</span>',
+    "Who made it.",
+    '<code>name</code> <span class="muted">string</span>',
+    '<code>stars</code> <span class="muted">integer, at most 5, optional</span>',
   ])
     assert.ok(section.includes(text), text);
+  assert.ok(
+    sections
+      .get("getThingPhoto")!
+      .includes(
+        "An image, as <code>image/jpeg</code> or <code>image/png</code>.",
+      ),
+  );
+  for (const text of [
+    '<code>name</code> <span class="muted">string</span>',
+    '<code>count</code> <span class="muted">integer</span>',
+  ])
+    assert.ok(sections.get("getMergedThing")!.includes(text), text);
   assert.ok(
     section.indexOf("<h4>Response</h4>") < section.indexOf("<h4>Errors</h4>"),
   );

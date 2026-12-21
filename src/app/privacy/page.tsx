@@ -147,7 +147,10 @@ export default function Privacy() {
             lets their own scripts and tools read what that member can see in
             the apps, under the same rules. So your friends&rsquo; scripts can
             read what your friends can see of yours, such as your activity and
-            comments, until you unfriend or block them.
+            comments, until you unfriend or block them. Other members&rsquo;
+            scripts can read your friends list and top 10 as the apps show them,
+            without when you made each friend or added or moved each title,
+            which only your friends see.
           </li>
         </ul>
 

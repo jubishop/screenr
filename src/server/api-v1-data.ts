@@ -306,19 +306,31 @@ async function visiblePerson(viewer: string, username: string) {
   if (!row) throw new AppError("Person not found.", 404);
   return row;
 }
-// The member whose list a person-scoped read names: the key's member, or
-// another the member can see, whose entries need a friendship when
-// `friendsOnly`.
+// The member whose list a person-scoped read names, and whether the key's
+// member can read their entries, as they and their friends can: the key's
+// member, or another the member can see, whose entries need a friendship
+// when `friendsOnly`.
 export async function listOwner(
   viewer: string,
   username: string | undefined,
   friendsOnly: boolean,
 ) {
-  if (username === undefined) return viewer;
+  if (username === undefined) return { userId: viewer, canRead: true };
   const owner = await visiblePerson(viewer, username);
   if (friendsOnly && !owner.can_read)
     throw new AppError("Only their friends can see this.", 403);
-  return owner.user_id;
+  return { userId: owner.user_id, canRead: owner.can_read };
+}
+
+// A list that someone who isn't the owner's friend reads whole, without
+// times, as the apps show it: it takes a valid `limit` but neither a cursor
+// nor `since` or `until`.
+function wholeList(page: Page) {
+  if (page.after || page.since || page.until)
+    throw new AppError(
+      "Only the person's friends can page this list or read it by time.",
+      400,
+    );
 }
 
 // A member's profile photo, which every member who can see them can read.
@@ -382,9 +394,30 @@ const personItem = (row: PersonItem & { at: Date }) => ({
   createdAt: row.at.toISOString(),
 });
 
-// A member's friends whom the key's member can see, by when each
-// friendship began.
-export async function friends(viewer: string, owner: string, page: Page) {
+// A member's friends whom the key's member can see: by when each friendship
+// began for the member and their friends, and to anyone else whole, by
+// username, as profiles list them, since the apps show no one else when two
+// members became friends.
+export async function friends(
+  viewer: string,
+  owner: string,
+  page: Page,
+  dated: boolean,
+) {
+  if (!dated) {
+    wholeList(page);
+    const { rows } = await db.query<PersonItem>(
+      `SELECT ${personJson("p")} AS person
+      FROM screenr_friends($2) accepted JOIN profile p ON p.user_id=accepted.user_id
+      WHERE p.user_id=$1 OR NOT screenr_blocked($1,p.user_id)
+      ORDER BY p.username`,
+      [viewer, owner],
+    );
+    return {
+      items: rows.map((row) => ({ person: person(row.person) })),
+      nextCursor: null,
+    };
+  }
   const at = ms("f.accepted_at");
   const window = pageSql(page, at, "p.user_id", 3);
   const { rows } = await db.query<Paged<PersonItem>>(
@@ -455,8 +488,23 @@ export async function notInterested(viewer: string, page: Page) {
   }));
 }
 
-// A member's top 10, which every member who can see their profile can read.
-export async function topTen(owner: string, page: Page) {
+// A member's top 10, which every member who can see their profile can
+// read: by each place's last change for the member and their friends, and
+// to anyone else whole, in rank order, as profiles show it, since only
+// friends see top 10 activity.
+export async function topTen(owner: string, page: Page, dated: boolean) {
+  if (!dated) {
+    wholeList(page);
+    const { rows } = await db.query<{ title: TitleRow; rank: number }>(
+      `SELECT ${titleJson("t")} AS title,e.rank FROM top_ten e
+      JOIN title t ON t.id=e.title_id WHERE e.owner_id=$1 ORDER BY e.rank`,
+      [owner],
+    );
+    return {
+      items: rows.map((row) => ({ title: title(row.title), rank: row.rank })),
+      nextCursor: null,
+    };
+  }
   const at = ms("e.updated_at");
   const window = pageSql(page, at, "e.title_id", 2);
   const { rows } = await db.query<

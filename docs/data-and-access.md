@@ -511,7 +511,13 @@ dates, and access, and reads every route.
   member hasn't reported it, and a reply while it isn't removed, its author
   takes part, and the member hasn't reported it. Another member's entry
   lists need a friendship (403); their profile, top 10, and friends need
-  only that neither blocked the other (404). Reporting an entry hides only
+  only that neither blocked the other (404). To someone who isn't the
+  owner's friend, the top 10 and friends come whole, in rank order and by
+  username, as profiles show them, without `createdAt` or `updatedAt`,
+  with `nextCursor` null, and with 400 for a `cursor`, `since`, or `until`,
+  since the apps show only friends when a title joined or moved or a
+  friendship began
+  ([issue #916](https://github.com/jubishop/screenr/issues/916)). Reporting an entry hides only
   that entry, not the rest of a card it is in.
 - **Pages:** `src/server/api-v1-pages.ts` reads `limit` (1 to 200, 50 by
   default), `cursor`, `since`, and `until`, and answers
@@ -577,16 +583,22 @@ exclude `/docs/*`, so it always opens in a browser.
 - **Guides:** `src/app/docs/api/page.tsx` covers getting started, keys,
   pagination, `since` and `until`, request limits, and errors, from this
   page's rules and the [decisions](member-api.md). The pagination guide
-  names `limit`, `cursor`, and `nextCursor`, as
-  [issue #901](https://github.com/jubishop/screenr/issues/901) plans them,
-  so a list route that names them otherwise changes the guide too.
+  takes its page sizes from `src/server/api-v1-pages.ts` and links every
+  list that answers whole, the routes with a list but no `cursor`, which
+  `wholeLists` in the reference finds; the errors guide names the reads'
+  400, 403, and 404 refusals
+  ([issue #915](https://github.com/jubishop/screenr/issues/915)).
 - **Reference:** `src/app/docs/api/reference.tsx` renders each declared
   route from the OpenAPI document that `/api/v1/openapi.json` serves: its
   parameters, request body, response fields and headers, and errors, with
   the [request limit](#request-limits) it draws on from
-  `src/server/request-limits.ts`. `tests/app/api-docs.test.ts` fails when a
-  route is missing from the page, or the document uses a field, such as a
-  schema keyword, that the reference doesn't show.
+  `src/server/request-limits.ts`. It shows a nullable `oneOf` as its type
+  or null with the object's fields, an `allOf` as the merged fields, a
+  value's format, range, default, pattern, and length beside its type, and
+  an image response, such as a photo's, by its media types.
+  `tests/app/api-docs.test.ts` fails when a route is missing from the page,
+  or the document uses a field, such as a schema keyword, that the reference
+  doesn't show.
 
 ## Native sign-in
 

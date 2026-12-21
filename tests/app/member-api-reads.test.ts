@@ -353,6 +353,92 @@ test("reads follow the apps' access rules as they run: blocks, unfriending, remo
   });
 });
 
+test("another member's top 10 and friends carry times only to their friends", async () => {
+  await movies(3);
+  const alice = await person("alice");
+  const ben = await person("ben");
+  const cam = await person("cam");
+  const eve = await person("eve");
+  await friend(alice, ben);
+  await friend(alice, eve);
+  await db.query(
+    "UPDATE friendship SET accepted_at=$2 WHERE $1 IN (low_id,high_id) AND $3 IN (low_id,high_id)",
+    [alice, hoursAgo(5), ben],
+  );
+  for (const n of [1, 2, 3]) await updateTopTen(alice, `movie:${n}`, "add");
+  // Movie 3 moved last, so the dated list starts with it.
+  await db.query(
+    "UPDATE top_ten SET updated_at=updated_at+interval '1 minute' WHERE title_id='movie:3'",
+  );
+  const bens = (await makeKey(ben)).key;
+  const cams = (await makeKey(cam)).key;
+
+  // A friend reads the paged, dated lists, newest first.
+  const dated = await read(bens, "/people/alice/top-ten?limit=1");
+  assert.equal(dated.items[0].title.id, "movie:3");
+  assert.ok(dated.items[0].createdAt && dated.items[0].updatedAt);
+  assert.equal(typeof dated.nextCursor, "string");
+  const friendsSince = await read(bens, "/people/alice/friends");
+  assert.deepEqual(
+    friendsSince.items.map((item: { person: { username: string } }) => [
+      item.person.username,
+      typeof (item as { createdAt?: string }).createdAt,
+    ]),
+    [
+      ["eve", "string"],
+      ["ben", "string"],
+    ],
+  );
+  assert.deepEqual(
+    (
+      await read(
+        bens,
+        `/people/alice/friends?since=${hoursAgo(1).toISOString()}`,
+      )
+    ).items.map(
+      (item: { person: { username: string } }) => item.person.username,
+    ),
+    ["eve"],
+  );
+
+  // Anyone else reads them whole, in the apps' order, without times.
+  const movie = (n: number) => ({
+    id: `movie:${n}`,
+    name: `Movie ${n}`,
+    year: 2000 + n,
+    kind: "movie",
+    tmdbId: n,
+  });
+  assert.deepEqual(await read(cams, "/people/alice/top-ten?limit=1"), {
+    items: [1, 2, 3].map((n) => ({ title: movie(n), rank: n })),
+    nextCursor: null,
+  });
+  assert.deepEqual(await read(cams, "/people/alice/friends"), {
+    items: [
+      { person: { userId: ben, username: "ben", displayName: "ben" } },
+      { person: { userId: eve, username: "eve", displayName: "eve" } },
+    ],
+    nextCursor: null,
+  });
+  for (const list of ["top-ten", "friends"]) {
+    for (const query of [
+      `since=${hoursAgo(1).toISOString()}`,
+      "until=2030-01-01",
+      `cursor=${dated.nextCursor}`,
+    ])
+      await assertRouteError(
+        await v1(`/people/alice/${list}?${query}`, withKey(cams)),
+        invalid(
+          "Only the person's friends can page this list or read it by time.",
+        ),
+      );
+    await assertRouteError(
+      await v1(`/people/alice/${list}?limit=0`, withKey(cams)),
+      invalid("Give limit as a whole number from 1 to 200."),
+    );
+  }
+});
+
 test("an entry that its author removed stays readable while it has replies", async () => {
   await movies(1);
   const alice = await person("alice");
