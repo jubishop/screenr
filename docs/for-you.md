@@ -69,9 +69,9 @@ removals since a time, which needs a
 **Decision:** Choosing Want to watch, any watch status, including Not
 interested, or Dismiss moves a recommendation out of the main list into a
 collapsed Past recommendations section, where the member can still read its
-reason and write or edit their note. So does anything else that shows they
-[watched it](#no-titles-the-member-has-watched-or-is-watching), anywhere in
-Screenr. Writing a note alone doesn't move it.
+reason and write or edit their note. So does a new
+Recommend, rating, or review of the title. Only what the member does after
+the recommendation arrives counts. Writing a note alone doesn't move it.
 
 **Why:** The owner accepted the recommendation.
 
@@ -82,25 +82,20 @@ Dismiss is on every card, so a member can always clear one, including a
 title they had already marked Not interested. The card shows the member's
 current status for its title.
 
-### No titles the member has watched or is watching
+### The agent decides what to recommend
 
-**Decision:** The API refuses a title the member has clearly watched or is
-watching: one with the status Watching, Caught up, Finished, or Stopped
-watching, an active Recommend, or their rating or review. The API reference
-and the guide both state the limit, and the refusal says why.
+**Decision:** The API accepts any movie or show, whatever the member's status
+for it or their earlier answer. When the agent adds one, the response gives
+the member's current status for the title and any earlier recommendation of
+it, so the agent can notice a mistake and withdraw it.
 
-The agent decides everything else with the member's prompting, so it may
-recommend a title on Want to watch, marked Not interested, or dismissed
-before. When it adds one, the response gives the member's current status for
-the title and any earlier recommendation of it, so the agent can notice a
-mistake and withdraw it.
+**Why:** The owner's view is that the agent is smart and decides with the
+member's prompting what to show. A show the member already watched can be
+worth recommending again, as when a new season comes out.
 
-**Why:** The owner first wanted no limits, since the agent is smart, then
-chose to rule out titles the member has already watched or is watching. A
-Recommend, rating, or review shows that as clearly as a status does.
-
-**Rejected alternatives:** No limits, and also refusing Want to watch, Not
-interested, or dismissed titles.
+**Rejected alternatives:** Refusing titles the member has watched or is
+watching, which the owner briefly chose and then dropped for the new-season
+case, and refusing Want to watch, Not interested, or dismissed titles.
 
 ### The guide advises rather than polices
 
