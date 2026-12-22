@@ -1,6 +1,5 @@
 import {
   test,
-  before,
   after,
   beforeEach,
   afterEach,
@@ -182,6 +181,11 @@ let closeCatalog: () => void;
 // Each case that changes the world restores it, so no reset runs between them.
 useDatabase({
   reset: false,
+  setUp: async () => {
+    closeCatalog = await startCatalog();
+    world = await buildWorld();
+    saved = await saveDatabase();
+  },
   cleanUp: async () => {
     await saved?.remove();
     // Later suites start without this world's members and titles.
@@ -189,11 +193,6 @@ useDatabase({
       'TRUNCATE "user", verification, title RESTART IDENTITY CASCADE',
     );
   },
-});
-before(async () => {
-  closeCatalog = await startCatalog();
-  world = await buildWorld();
-  saved = await saveDatabase();
 });
 // Each case runs the catalog's deadlines on a clock that only it moves, so
 // load that holds a fake reply never times out a request or ends a list's

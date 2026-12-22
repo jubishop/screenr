@@ -131,10 +131,13 @@ const closed = new Promise<void>((resolve) =>
   }),
 );
 try {
+  // A deployment refuses a redirect from any page it checks, even to one that
+  // would pass, so these requests don't follow one (#963).
   let healthy = false;
   for (let attempt = 0; attempt < 60 && !finished; attempt++) {
     try {
       const response = await fetch("http://127.0.0.1:3057/api/health", {
+        redirect: "manual",
         signal: AbortSignal.timeout(1000),
       });
       if (response.ok && (await response.json()).ok) {
@@ -153,7 +156,9 @@ try {
   // renders without the auth handler. A signed-out session request proves the
   // sign-in route and its traced dependencies load.
   for (const { path, equals, contains, excludes } of healthChecks) {
-    const response = await fetch(`http://127.0.0.1:3057${path}`);
+    const response = await fetch(`http://127.0.0.1:3057${path}`, {
+      redirect: "manual",
+    });
     const body = await response.text();
     if (
       !response.ok ||

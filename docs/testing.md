@@ -312,9 +312,14 @@ imports a server module or sends an API write without the retry.
   passes its own statement as `reset`, or `false` when its tests restore
   their own rows, and passes any database work it does before the pool ends
   as `cleanUp`, which the shutdown skips after such a timeout. Each suite
-  calls `useDatabase()` before adding its own hooks, so node:test runs them
-  after the migration and reset, and `tests/app/exit-guard.test.ts` checks
-  that every suite that imports `db` calls it. Node isolates files in
+  calls `useDatabase()` before adding its own hooks, so node:test runs its
+  `beforeEach` after the reset, and `tests/app/exit-guard.test.ts` checks
+  that every suite that imports `db` calls it. A suite passes work to do once
+  before its tests, such as starting a fake catalog, as `setUp`, which runs
+  after the migration. It adds no top-level `before` hook, which node:test
+  would start beside the migration
+  ([#964](https://github.com/jubishop/screenr/issues/964));
+  `tests/app/social-fixture.test.ts` checks both. Node isolates files in
   separate processes; keep `--test-concurrency=1` when running them together
   against one database.
 - The same helper contains pending and completed members (`pending` and
@@ -1034,7 +1039,9 @@ pass once the release has it, and refuse to stage the release below a
 directory with `node_modules`
 ([#370](https://github.com/jubishop/screenr/issues/370)). It must also fail
 when the packaged `/privacy` lacks its plain `mailto:` link
-([#810](https://github.com/jubishop/screenr/issues/810)), or when the
+([#810](https://github.com/jubishop/screenr/issues/810)), when
+`/api/health` or `/privacy` redirects, even to a page that would pass
+([#963](https://github.com/jubishop/screenr/issues/963)), or when the
 packaged server warns that `metadataBase` is not set
 ([#819](https://github.com/jubishop/screenr/issues/819)).
 An authentication test confirms that a Better Auth schema mismatch fails that

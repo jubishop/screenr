@@ -1,11 +1,4 @@
-import {
-  test,
-  before,
-  beforeEach,
-  after,
-  mock,
-  type TestContext,
-} from "node:test";
+import { test, beforeEach, after, mock, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -25,7 +18,6 @@ const { changeRelationship } = await import("../../src/server/relationships");
 const { updateTitleActivity } = await import("../../src/server/title-actions");
 const { saveServices } = await import("../../src/server/streaming-services");
 const { releaseCalendar } = await import("../../src/server/title-release");
-useDatabase();
 
 // In theaters on Want to watch pages and Watch together
 // (docs/want-to-watch.md#in-theaters, docs/watch-together.md): movies whose
@@ -64,10 +56,14 @@ const catalog = createServer((request, response) => {
   if (failing || !body) response.writeHead(503).end("{}");
   else response.end(JSON.stringify(body));
 });
-before(async () => {
-  await new Promise<void>((resolve) => catalog.listen(0, "127.0.0.1", resolve));
-  process.env.SCREENR_TEST_TMDB_URL = `http://127.0.0.1:${(catalog.address() as AddressInfo).port}`;
-  process.env.TMDB_READ_TOKEN = "in-theaters-test-token";
+useDatabase({
+  setUp: async () => {
+    await new Promise<void>((resolve) =>
+      catalog.listen(0, "127.0.0.1", resolve),
+    );
+    process.env.SCREENR_TEST_TMDB_URL = `http://127.0.0.1:${(catalog.address() as AddressInfo).port}`;
+    process.env.TMDB_READ_TOKEN = "in-theaters-test-token";
+  },
 });
 // Each test runs the catalog's deadlines on a clock that only it moves, so
 // load that holds a fake reply never times out a details request or ends a

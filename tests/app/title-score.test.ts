@@ -1,11 +1,4 @@
-import {
-  test,
-  before,
-  beforeEach,
-  after,
-  mock,
-  type TestContext,
-} from "node:test";
+import { test, beforeEach, after, mock, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -23,7 +16,6 @@ const { refillRequestLimits } = await import("../../src/server/request-limits");
 const { findTitles } = await import("../../src/server/title-viewing");
 const { updateTitleActivity } = await import("../../src/server/title-actions");
 const { releaseCalendar } = await import("../../src/server/title-release");
-useDatabase();
 
 // TMDB's user score (docs/title-catalog.md#tmdb-user-score-implementation):
 // the average rating TMDB members give a title, as a whole percentage, once
@@ -108,10 +100,14 @@ const server = createServer((request, response) => {
   if (failing || !body) response.writeHead(failing ? 503 : 404).end("{}");
   else response.end(JSON.stringify(body));
 });
-before(async () => {
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  process.env.SCREENR_TEST_TMDB_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  process.env.TMDB_READ_TOKEN = "score-test-token";
+useDatabase({
+  setUp: async () => {
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
+    process.env.SCREENR_TEST_TMDB_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    process.env.TMDB_READ_TOKEN = "score-test-token";
+  },
 });
 // Each test runs the catalog's deadlines on a clock that only it moves, so
 // load that holds a fake reply never fails a refresh it expects to store
