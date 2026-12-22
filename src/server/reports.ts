@@ -7,6 +7,7 @@ import { trackMentionBadges, withoutNames } from "./mentions";
 import { eraseEntry, eraseReply } from "./comments";
 import { trackBadges } from "./push";
 import { queueOwnerAlerts } from "./owner-alerts";
+import { RequestLimited } from "./request-limits";
 import { lift, suspend } from "./suspensions";
 import {
   reportNoteLimit,
@@ -218,17 +219,20 @@ export async function reportContent(
         : await reportedContent(client, reporter, fields.item, fields.reply);
     if (reported.author === reporter)
       throw new AppError("You can’t report your own content.");
-    const { recent } = (
-      await client.query<{ recent: number }>(
-        `SELECT count(*)::int AS recent FROM content_report
+    // The next report can pass once the oldest of these is a day old.
+    const { recent, wait } = (
+      await client.query<{ recent: number; wait: number }>(
+        `SELECT count(*)::int AS recent,
+          ceil(extract(epoch FROM min(created_at)+interval '1 day'-now()))::int AS wait
+        FROM content_report
         WHERE reporter_id=$1 AND created_at>now()-interval '1 day'`,
         [reporter],
       )
     ).rows[0];
     if (recent >= dailyReportLimit)
-      throw new AppError(
+      throw new RequestLimited(
+        wait,
         "You’ve sent a lot of reports today. Please try again tomorrow.",
-        429,
       );
     // Notifications about a reported reply, or about replies on a reported
     // entry, leave the reporter's bell and badge.

@@ -16,9 +16,11 @@ description, are built
 does the public reference at `/docs/api`
 ([issue #904](https://github.com/jubishop/screenr/issues/904)). The
 [reads](data-and-access.md#member-api-reads)
-([issue #901](https://github.com/jubishop/screenr/issues/901)) and
+([issue #901](https://github.com/jubishop/screenr/issues/901)),
 [writes](data-and-access.md#member-api-writes)
-([issue #902](https://github.com/jubishop/screenr/issues/902)) are built.
+([issue #902](https://github.com/jubishop/screenr/issues/902)), and
+[hard limits](data-and-access.md#api-key-limits)
+([issue #941](https://github.com/jubishop/screenr/issues/941)) are built.
 
 ## Accepted decisions — 2026-12-16
 

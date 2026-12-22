@@ -2,6 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { v1Routes, type V1Route } from "../../../server/api-v1";
 import { defaultLimit, maximumLimit } from "../../../server/api-v1-pages";
+import {
+  dailyRequestLimit,
+  keyConnectionLimit,
+  keyQueryLimit,
+} from "../../../server/key-limits";
 import { photoLimit } from "../../../server/photos";
 import { jsonLimit } from "../../../server/request-body";
 import { ApiReference, limitText, wholeLists } from "./reference";
@@ -9,6 +14,7 @@ import { ApiReference, limitText, wholeLists } from "./reference";
 export const metadata: Metadata = { title: "API documentation · Screenr" };
 
 const base = "https://screenr.club/api/v1";
+const requestsADay = dailyRequestLimit.toLocaleString("en-US");
 
 const routeLink = (route: V1Route) => (
   <a key={route.operationId} href={`#${route.operationId}`}>
@@ -240,9 +246,39 @@ export default function ApiDocs() {
           apps&rsquo; limit for changes: {limitText("writes")}.
         </p>
         <p>
-          A request past its limit gets 429 with a <code>Retry-After</code>{" "}
-          header, the whole seconds until it can pass. Wait that long before you
-          try again.
+          Your key also has hard limits, which requests from the apps never
+          count toward:
+        </p>
+        <ul>
+          <li>
+            <strong>{requestsADay} requests a day:</strong> reads and changes
+            together, and a new key continues your day. The day starts at
+            midnight UTC. Your key&rsquo;s answers say where it stands:{" "}
+            <code>Screenr-Daily-Limit</code> is the day&rsquo;s limit, and{" "}
+            <code>Screenr-Daily-Remaining</code> is what&rsquo;s left of it. A
+            request past the limit gets 429 with code{" "}
+            <code>DAILY_LIMIT_REACHED</code>.
+          </li>
+          <li>
+            <strong>One request at a time:</strong> a request sent while your
+            last one still runs gets 429 with code{" "}
+            <code>REQUEST_IN_PROGRESS</code>. Wait for each answer before you
+            send the next request.
+          </li>
+          <li>
+            <strong>A share of the database:</strong> all keys together use at
+            most {keyConnectionLimit} of its connections, so the apps stay fast.
+            When other keys keep both busy, your request gets 503. A query that
+            runs past {keyQueryLimit / 1000} seconds stops, and its request gets
+            500.
+          </li>
+        </ul>
+        <p>
+          Each 429 and 503 has a <code>Retry-After</code> header, the whole
+          seconds to wait before you try again, and doesn&rsquo;t count toward
+          your day. To keep a copy of your data fresh, ask for only what changed
+          with <a href="#dates">since</a> and a large <code>limit</code> rather
+          than reading whole lists often.
         </p>
 
         <h2 id="errors">Errors</h2>
@@ -330,7 +366,9 @@ export default function ApiDocs() {
               <code>429</code>
             </dt>
             <dd>
-              A <a href="#request-limits">request limit</a> ran out.{" "}
+              A <a href="#request-limits">request limit</a> ran out, such as
+              your day&rsquo;s (<code>DAILY_LIMIT_REACHED</code>), or your last
+              request still runs (<code>REQUEST_IN_PROGRESS</code>).{" "}
               <code>Retry-After</code> gives the seconds to wait.
             </dd>
           </div>
@@ -338,7 +376,11 @@ export default function ApiDocs() {
             <dt>
               <code>500</code>
             </dt>
-            <dd>Something went wrong in Screenr. Try again.</dd>
+            <dd>
+              Something went wrong in Screenr, or a query ran past{" "}
+              {keyQueryLimit / 1000} seconds. Try again, with a smaller{" "}
+              <code>limit</code> for a list.
+            </dd>
           </div>
           <div>
             <dt>
@@ -351,8 +393,9 @@ export default function ApiDocs() {
               <code>503</code>
             </dt>
             <dd>
-              Screenr was too busy with other changes to make yours, and changed
-              nothing. Try again.
+              Screenr was too busy with other keys&rsquo; requests or other
+              changes to take yours, and changed nothing.{" "}
+              <code>Retry-After</code> gives the seconds to wait.
             </dd>
           </div>
         </dl>

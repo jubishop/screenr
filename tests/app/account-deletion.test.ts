@@ -503,6 +503,7 @@ test("deleting an account erases every row that refers to the member, keeping re
     "friend_activity_follow.friend_id",
     "mention.member_id",
     "api_key.user_id",
+    "api_key_usage.user_id",
     "email_job.notice_recipient",
   ])
     assert.ok(columns.includes(column), column);

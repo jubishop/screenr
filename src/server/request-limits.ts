@@ -14,8 +14,9 @@ import { AppError } from "./db";
 // 25-character title typed at 2 characters a second (issue #825).
 // A member API request with their key draws on the same buckets as their
 // sessions, and a read that no bucket covers draws on `key-reads`, so a
-// script that loops can't flood the database (issue #900). The API
-// reference at /docs/api shows each route's limit from this table.
+// script that loops can't flood the database (issue #900). key-limits.ts
+// adds hard limits for keys alone. The API reference at /docs/api shows each
+// route's limit from this table.
 type Limit = { burst: number; every: number };
 export const limits = {
   writes: { burst: 30, every: 1000 },
@@ -68,11 +69,16 @@ function take(userId: string, name: LimitName) {
   if (!allowed) return Math.ceil(((1 - tokens) * limit.every) / 1000);
 }
 
-// A request its bucket refused, which the route answers with 429 and
-// Retry-After: `wait`, the whole seconds until the bucket has a token.
+// A request its bucket, an API key's limit (key-limits.ts), or the day's
+// reports (reports.ts) refused, which the route answers with 429 and
+// Retry-After: `wait`, the whole seconds until a request can pass.
 export class RequestLimited extends AppError {
-  constructor(readonly wait: number) {
-    super("Too many tries. Wait a moment, then try again.", 429);
+  constructor(
+    readonly wait: number,
+    message = "Too many tries. Wait a moment, then try again.",
+    code?: string,
+  ) {
+    super(message, 429, code);
   }
 }
 

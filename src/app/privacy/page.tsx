@@ -15,7 +15,7 @@ export default function Privacy() {
       <article className="auth-card policy">
         <h1>Privacy policy</h1>
         <p className="muted">
-          Effective <time dateTime="2026-12-20">December 20, 2026</time>
+          Effective <time dateTime="2026-12-21">December 21, 2026</time>
         </p>
         <p>
           Screenr is a private, invite-only social app for TV and movies. Justin
@@ -36,8 +36,10 @@ export default function Privacy() {
           <li>
             <strong>API key:</strong> if you make a personal API key for your
             own scripts and tools, a one-way hash of the key, its first
-            characters, and when you made it and last used it. Screenr emails
-            you each time you make one.
+            characters, when you made it and last used it, and how many requests
+            you made with it on the latest day you used it. A new key continues
+            that count, so revoking your key doesn&rsquo;t clear it. Screenr
+            emails you each time you make one.
           </li>
           <li>
             <strong>Terms agreement:</strong> when you agreed to the Terms of

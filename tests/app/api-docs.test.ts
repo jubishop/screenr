@@ -101,6 +101,21 @@ test("the API documentation's guides cover keys, pages, dates, changes, limits, 
       page.includes(`${text}: ${limits[limit].burst} requests at once`),
       limit,
     );
+  // A key's hard limits, with the codes and headers a script reads.
+  const requestLimits = page.slice(
+    page.indexOf('<h2 id="request-limits">'),
+    page.indexOf('<h2 id="errors">'),
+  );
+  for (const text of [
+    "1,000 requests a day",
+    "at most 2 of its connections",
+    "<code>DAILY_LIMIT_REACHED</code>",
+    "<code>REQUEST_IN_PROGRESS</code>",
+    "<code>Screenr-Daily-Limit</code>",
+    "<code>Screenr-Daily-Remaining</code>",
+    "<code>Retry-After</code>",
+  ])
+    assert.ok(requestLimits.includes(text), text);
   // The Errors guide explains every status an endpoint answers with.
   const errors = page.slice(
     page.indexOf('<h2 id="errors">'),

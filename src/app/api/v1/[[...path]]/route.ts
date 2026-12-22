@@ -1,7 +1,13 @@
-import { keyHolder } from "../../../../server/api-keys";
+import { keyHolder, requestKeyHash } from "../../../../server/api-keys";
 import { apiRoute } from "../../../../server/api-route";
-import { findV1Route } from "../../../../server/api-v1";
-import { AppError, holdsNul } from "../../../../server/db";
+import { findV1Route, type MemberRoute } from "../../../../server/api-v1";
+import { AppError, holdsNul, withConnections } from "../../../../server/db";
+import {
+  busyWait,
+  keyConnections,
+  keyDay,
+  startKeyRequest,
+} from "../../../../server/key-limits";
 import { clientClosed, logFailure } from "../../../../server/log";
 import { member } from "../../../../server/profiles";
 import { jsonBody, readBody } from "../../../../server/request-body";
@@ -16,8 +22,11 @@ import {
 // applies. In order, a request:
 //
 // 1. names a declared route (404) with its method (405);
-// 2. carries a valid key, unless the route needs none (401);
-// 3. draws on the member's request limits (429);
+// 2. carries a valid key, unless the route needs none (401), and before the
+//    key is looked up, runs alone for it (429, `REQUEST_IN_PROGRESS`) and
+//    gets a turn on the keys' database connections (503);
+// 3. draws on the member's requests for the day (429,
+//    `DAILY_LIMIT_REACHED`) and their request limits (429);
 // 4. needs the current terms agreement (403, `TERMS_NOT_AGREED`) and a
 //    completed profile (403), as the apps' actions do;
 // 5. holds no U+0000 in its query (400), and for a write, a body the route
@@ -30,6 +39,11 @@ const headers = { "Cache-Control": "private, no-store", Vary: "Authorization" };
 const json = (data: unknown, status = 200, extra?: HeadersInit) =>
   Response.json(data, { status, headers: { ...headers, ...extra } });
 
+const invalidKey = () =>
+  json({ error: "A valid API key is required." }, 401, {
+    "WWW-Authenticate": "Bearer",
+  });
+
 async function handle(
   request: Request,
   { params }: { params: Promise<{ path?: string[] }> },
@@ -40,66 +54,94 @@ async function handle(
   const found = holdsNul(segments)
     ? { allowed: [] }
     : findV1Route(segments, request.method === "HEAD" ? "GET" : request.method);
-  const route = "route" in found ? found.route : undefined;
+  if (!("route" in found))
+    return found.allowed.length
+      ? json({ error: "Method not allowed." }, 405, {
+          Allow: found.allowed.join(", "),
+        })
+      : json({ error: "Not found." }, 404);
+  const { route, path } = found;
+  const failed = (error: unknown) => failure(request, route.path, error);
   try {
-    if (!route) {
-      const allowed = "allowed" in found ? found.allowed : [];
-      if (!allowed.length) throw new AppError("Not found.", 404);
-      return json({ error: "Method not allowed." }, 405, {
-        Allow: allowed.join(", "),
-      });
-    }
     if (!route.key) return json(await route.run());
-    const userId = await keyHolder(request.headers);
-    if (!userId)
-      return json({ error: "A valid API key is required." }, 401, {
-        "WWW-Authenticate": "Bearer",
+    const hash = requestKeyHash(request.headers);
+    if (!hash) return invalidKey();
+    const end = startKeyRequest(hash, request);
+    try {
+      return await withConnections(keyConnections(), async () => {
+        const holder = await keyHolder(hash);
+        if (!holder) return invalidKey();
+        const day = keyDay(holder);
+        const answer = async () => {
+          day.count();
+          limitRequest(holder.userId, route.limit);
+          return memberAnswer(request, route, path, holder.userId);
+        };
+        const response = await answer().catch(failed);
+        await day.finish(response);
+        return response;
       });
-    limitRequest(userId, route.limit);
-    const user = await member(userId);
-    const query = new URL(request.url).searchParams;
-    if (holdsNul([...query])) throw new AppError("Invalid request.");
-    const result = await route.run({
-      userId,
-      user,
-      path: "path" in found ? found.path : {},
-      query,
-      body: route.body ? await jsonBody(request, { optional: true }) : {},
-      ...(route.upload && {
-        upload: await readBody(request, route.upload, { optional: true }),
-      }),
-    });
-    // An image route answers with the image itself.
-    if (result instanceof Response) {
-      for (const [name, value] of Object.entries(headers))
-        result.headers.set(name, value);
-      return result;
+    } finally {
+      end();
     }
-    if (route.status === 204)
-      return new Response(null, { status: 204, headers });
-    return json(result, route.status);
   } catch (error) {
-    if (error instanceof AppError)
-      return json(
-        { error: error.message, ...(error.code && { code: error.code }) },
-        error.status,
-        error instanceof RequestLimited
-          ? { "Retry-After": String(error.wait) }
-          : undefined,
-      );
-    // Only a declared route is named, never the requested path.
-    if (!clientClosed(request, error))
-      logFailure(
-        "request failed",
-        {
-          route: route?.path,
-          method: request.method,
-          status: 500,
-        },
-        error,
-      );
-    return json({ error: "Something went wrong. Please try again." }, 500);
+    return failed(error);
   }
+}
+
+// What a member's route answers their key's request.
+async function memberAnswer(
+  request: Request,
+  route: MemberRoute,
+  path: Record<string, string>,
+  userId: string,
+) {
+  const user = await member(userId);
+  const query = new URL(request.url).searchParams;
+  if (holdsNul([...query])) throw new AppError("Invalid request.");
+  const result = await route.run({
+    userId,
+    user,
+    path,
+    query,
+    body: route.body ? await jsonBody(request, { optional: true }) : {},
+    ...(route.upload && {
+      upload: await readBody(request, route.upload, { optional: true }),
+    }),
+  });
+  // An image route answers with the image itself.
+  if (result instanceof Response) {
+    for (const [name, value] of Object.entries(headers))
+      result.headers.set(name, value);
+    return result;
+  }
+  if (route.status === 204) return new Response(null, { status: 204, headers });
+  return json(result, route.status);
+}
+
+// The answer to a request that `error` ended. Only the declared route is
+// logged, never the requested path.
+function failure(request: Request, route: string, error: unknown) {
+  if (error instanceof AppError) {
+    const wait =
+      error instanceof RequestLimited
+        ? error.wait
+        : error.status === 503
+          ? busyWait
+          : undefined;
+    return json(
+      { error: error.message, ...(error.code && { code: error.code }) },
+      error.status,
+      wait === undefined ? undefined : { "Retry-After": String(wait) },
+    );
+  }
+  if (!clientClosed(request, error))
+    logFailure(
+      "request failed",
+      { route, method: request.method, status: 500 },
+      error,
+    );
+  return json({ error: "Something went wrong. Please try again." }, 500);
 }
 
 // HEAD answers as GET does, without the body.

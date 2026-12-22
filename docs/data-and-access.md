@@ -219,7 +219,8 @@ apps' reads leave unlimited, draw on a bucket of their own, so a script
 that loops can't flood the database
 ([issue #900](https://github.com/jubishop/screenr/issues/900)). It holds a
 minute of steady reading at one request a second, which pages through a
-member's lists in seconds.
+member's lists in seconds. [API key limits](#api-key-limits) apply beside
+these.
 
 A request that finds its bucket empty gets 429 with `Retry-After`, the whole
 seconds until the bucket has a token, and
@@ -230,6 +231,59 @@ returns. Other reads have no limit. The buckets live in the web
 process's memory, so a restart, such as a deploy, refills them. A test that
 sends one member's requests past a burst to check something else calls
 `refillRequestLimits()` between them.
+
+### API key limits
+
+`src/server/key-limits.ts` adds hard limits to every
+[member API](#member-api) request made with an [API key](#api-keys), so
+scripts that call it constantly can't slow the apps down
+([decision](member-api.md#hard-limits-for-api-keys--2026-12-21),
+[issue #941](https://github.com/jubishop/screenr/issues/941)). The apps' own
+requests, and `GET /api/v1/openapi.json`, which needs no key, never count.
+
+| Limit | Refusal |
+| --- | --- |
+| 1,000 requests a UTC day for a member's key, reads and changes together | 429 with code `DAILY_LIMIT_REACHED`, and `Retry-After` until midnight UTC |
+| One request at a time for a key | 429 with code `REQUEST_IN_PROGRESS`, and `Retry-After: 1` |
+| 2 of the web process's 8 [database connections](deployment.md#database-connections) for all keys together | 503 with `Retry-After: 5`, after waiting a second for one |
+| 3 seconds for each query | 500, as for any other failure, with a `request failed` line whose `code` is `57014` |
+
+- **Daily count:** it is the member's, in `api_key_usage` (migration
+  `062-api-key-usage.sql`), so a rotated or remade key continues it. The web
+  process counts in memory and saves the count with the key's
+  [last use](#api-keys), at most once a minute, and at once when the key
+  reaches the limit. A restart, such as a deploy, therefore forgets at most a
+  minute's requests. A request counts whatever it answers, except one refused
+  with 429 or 503.
+- **Headers:** `Screenr-Daily-Limit` holds the day's limit and
+  `Screenr-Daily-Remaining` what is left of it, on every answer to a valid
+  key except the two refusals that come before the server looks the key up:
+  `REQUEST_IN_PROGRESS`, and 503 for the connections.
+- **One at a time:** the key's hash holds its place until its request
+  answers or fails, or its client disconnects. The server still finishes a
+  request whose client left, as it does the apps', so that work can overlap
+  the key's next request, within the two connections.
+- **Connections:** every query and transaction of a key's request takes one
+  of the two in turn, however deep in a service it runs, through
+  `withConnections` in `src/server/db.ts`. Only a request's first wait, for
+  the key's own lookup, can be refused. Later ones go ahead of requests that
+  are starting and are never refused, so a 503 can't follow a change that was
+  made. A transaction in a key's request must not wait for a second
+  connection, such as with `db.query`, since two such requests would each
+  hold what the other needs.
+- **Query time:** on 2026-12-21, on a Mac with one
+  [synthetic one-year circle](development-workflow.md#synthetic-circles), the
+  slowest query of any read, at 200 items a page, usually took 13 to 33 ms,
+  and 1.5 seconds while the Mac was heavily overloaded. The limit also stays
+  above the [write lock](#write-lock-and-refresh-behavior)'s 2-second
+  timeout, so a change that waits that long still answers 503, here with
+  `Retry-After: 5` too.
+- **Owner's view:** a key that reaches its daily limit prints
+  `{"event":"api key daily limit reached","userId":"..."}` to the
+  `screenr-web` journal, once a day, and never the key. It isn't a failure,
+  so Sentry gets no report.
+
+`tests/app/api-key-limits.test.ts` covers them.
 
 ### Client headers
 
@@ -431,8 +485,9 @@ Account on the web and in You → Settings in the iPhone app, for the
   page that Google returns to takes the note and makes the key. Only the
   tab's own press leaves a note, so no link can make or rotate a key. The
   new key shows once, with Copy key, until Done.
-- **Last used:** a request with the key records when it was last used, at
-  most once a minute, so a script's requests don't each write.
+- **Last used:** a request with the key records when it was last used and
+  the member's [requests that day](#api-key-limits), at most once a minute,
+  so a script's requests don't each write.
 - **Ending:** [suspension](#member-suspension) deletes the key, as it ends
   sessions, and [account deletion](#account-deletion) erases it with its
   pending email. Keys never expire.
@@ -459,9 +514,12 @@ applies these rules in order:
    missing, malformed, revoked, or rotated-out key gets 401 with
    `WWW-Authenticate: Bearer` and `{"error":"A valid API key is required."}`.
    Cookies and the apps' session tokens never sign in here, so no `Origin`
-   check applies, and an API key never signs in to the apps' actions.
-3. The request draws on the member's [request limits](#request-limits)
-   (429 with `Retry-After`).
+   check applies, and an API key never signs in to the apps' actions. Before
+   the server looks a well-formed key up, it must have no other request
+   running (429) and get a turn on the keys' database connections (503)
+   ([API key limits](#api-key-limits)).
+3. The request draws on the member's [daily limit](#api-key-limits) and
+   [request limits](#request-limits) (429 with `Retry-After`).
 4. The member must have agreed to the current [terms](#terms-agreement)
    (403 with code `TERMS_NOT_AGREED`) and have a completed profile (403), as
    for the apps' actions.
@@ -1402,7 +1460,8 @@ report covers the display name and photo.
   review in a [combined card](title-feed.md#combined-title-actions) is
   reported by its own ID. A second open report of the same item changes
   nothing and sends no alert. Each member can send 10 reports a day; the
-  next answers 429.
+  next answers 429 with `Retry-After`, the seconds until the oldest of them
+  is a day old.
 - **What a report keeps:** the reporter, the author, the reason, the note,
   and what the reporter saw: an entry's or reply's text, with each mention's
   name as the reporter saw it, a review's rating, the title it is about, or

@@ -15,6 +15,7 @@ import {
   setup,
 } from "./social-fixture";
 import type { FeedItem } from "../../src/shared";
+import { makeKey, v1, withKey } from "./member-api-fixture";
 import { hang } from "./process-waits";
 
 const { POST: action } =
@@ -394,13 +395,23 @@ test("a second open report of the same item changes nothing, and a member's repo
     others.push(await person(`spammer${index}`));
   for (const other of others.slice(0, dailyReportLimit - 3))
     await reportContent(alice, { person: other, reason: "spam" });
-  await assert.rejects(
-    reportContent(alice, { person: others.at(-1), reason: "spam" }),
-    {
-      status: 429,
-      message: "You’ve sent a lot of reports today. Please try again tomorrow.",
-    },
+  // Each 429 of the member API says when to try again: here in an hour, when
+  // the oldest report is a day old.
+  await db.query(
+    "UPDATE content_report SET created_at=now()-interval '23 hours' WHERE id=$1",
+    [first.id],
   );
+  const { key } = await makeKey(alice);
+  const refused = await v1("/reports", withKey(key), "POST", {
+    username: `spammer${dailyReportLimit - 1}`,
+    reason: "spam",
+  });
+  await assertRouteError(refused, {
+    status: 429,
+    message: "You’ve sent a lot of reports today. Please try again tomorrow.",
+  });
+  const wait = Number(refused.headers.get("Retry-After"));
+  assert.ok(wait > 3300 && wait <= 3600, `waits ${wait} seconds`);
 });
 
 test("reporting a reply hides its notification from the reporter and updates their badge, and its removal updates only the badges it still lowers", async (t) => {
