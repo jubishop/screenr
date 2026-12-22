@@ -99,9 +99,7 @@ final class AccountDeletionTests: XCTestCase {
   private func openDeletion(log: RequestLog, overrides: [String] = []) -> XCUIApplication {
     let app = XCUIApplication()
     app.launch(with: FixtureLaunch(overrides: overrides, requestLog: log.file))
-    XCTAssertTrue(app.tab("You").waitForExistence(timeout: 10))
-    app.tab("You").tap()
-    app.buttons["Settings"].tap()
+    app.openSettings()
     XCTAssertTrue(app.buttons["Edit profile"].waitForExistence(timeout: 10))
     let delete = app.buttons["Delete account"]
     app.scrollTo(delete)

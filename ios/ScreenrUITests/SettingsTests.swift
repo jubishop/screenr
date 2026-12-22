@@ -539,9 +539,7 @@ final class SettingsTests: XCTestCase {
         holds: holds
       )
     )
-    XCTAssertTrue(app.tab("You").waitForExistence(timeout: 10))
-    app.tab("You").tap()
-    app.buttons["Settings"].tap()
+    app.openSettings()
     XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
     XCTAssertTrue(app.buttons["Edit profile"].waitForExistence(timeout: 10))
     return app
