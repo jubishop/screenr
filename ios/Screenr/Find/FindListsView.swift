@@ -1,21 +1,18 @@
 import ScreenrKit
 import SwiftUI
 
-// Suggestions and Friends recommend, while no search shows: a picker between
-// them, and the chosen list from the screen's read, or its loading or failure.
+// Suggestions, Friends recommend, and For you, while no search shows: a choice
+// between them, and the chosen list from the screen's read, or its loading or
+// failure.
 struct FindListsView: View {
   @Bindable var find: FindModel
+  let forYou: ForYouModel
   let screen: ScreenModel
   let page: SearchScreen?
 
   var body: some View {
     Section {
-      Picker("Find a title lists", selection: $find.list) {
-        Text("Suggestions").tag(FindList.suggestions)
-        Text("Friends recommend").tag(FindList.friendsRecommend)
-      }
-      .pickerStyle(.segmented)
-      .labelsHidden()
+      FindListTabs(list: $find.list, newCount: page?.forYou.newCount ?? 0)
     }
     switch screen.phase {
     case .loading:
@@ -35,6 +32,7 @@ struct FindListsView: View {
         switch find.list {
         case .suggestions: SuggestionsView(find: find, page: page)
         case .friendsRecommend: FriendsRecommendView(find: find, page: page, screen: screen)
+        case .forYou: ForYouView(find: find, model: forYou, list: page.forYou)
         }
       } else {
         Section {
@@ -42,6 +40,60 @@ struct FindListsView: View {
         }
       }
     }
+  }
+}
+
+// The lists by name, with how many recommendations are new. A segmented
+// control cuts these names short on a phone, so they are buttons that fit one
+// line at the default text size, even on the narrowest iPhone, and wrap as it
+// grows.
+private struct FindListTabs: View {
+  @Binding var list: FindList
+  let newCount: Int
+
+  var body: some View {
+    FlowLayout(spacing: 4) {
+      ForEach(FindList.allCases, id: \.self) { tab in
+        // Tapping the chosen one again keeps it chosen.
+        Toggle(isOn: Binding(get: { list == tab }, set: { if $0 { list = tab } })) {
+          Text(name(tab))
+        }
+        .toggleStyle(.button)
+        .buttonStyle(FindListTabStyle(chosen: list == tab))
+      }
+    }
+    .listRowInsets(EdgeInsets())
+    .listRowBackground(Color.clear)
+  }
+
+  private func name(_ tab: FindList) -> String {
+    switch tab {
+    case .suggestions: "Suggestions"
+    case .friendsRecommend: "Friends recommend"
+    case .forYou: newCount > 0 ? "For you (\(newCount))" : "For you"
+    }
+  }
+}
+
+// Filled with the accent color while its list is chosen, with a hit area at
+// least 44 points tall. One line makes a capsule, and the corners stay clear
+// of a name that large text wraps, which a capsule's would cut into.
+private struct FindListTabStyle: ButtonStyle {
+  let chosen: Bool
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .font(.footnote.weight(.semibold))
+      .foregroundStyle(chosen ? Color.onAccent : Color.primary)
+      .padding(.horizontal, 8)
+      .padding(.vertical, 6)
+      .background {
+        RoundedRectangle(cornerRadius: 26)
+          .fill(chosen ? Color.accentColor : Color(uiColor: .secondarySystemFill))
+      }
+      .frame(minHeight: 44)
+      .contentShape(Rectangle())
+      .opacity(configuration.isPressed ? 0.6 : 1)
   }
 }
 

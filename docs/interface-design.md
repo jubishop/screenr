@@ -260,6 +260,10 @@ A failed read hides the tab but keeps its forms, so a note being written
 survives. Want to watch saves report the
 [`for_you` surface](usage-telemetry.md#save-attribution).
 
+The iPhone app's [For you tab](../ios/README.md#for-you) holds the same
+content, order, and rules, with native controls: the note and Dismiss forms
+are sheets, and a swipe across a card opens the Dismiss form too.
+
 ### Plain page titles — 2026-10-12
 
 **Decision:** Title each member page with its name in a smaller heading.

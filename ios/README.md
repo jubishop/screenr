@@ -1075,7 +1075,7 @@ marks the visit for `ShellTests`.
    bands 1.3 points wide and 17.7 points apart and finished in under a
    second at the other places in the 43 points swept. A swipe stops
    wherever its fling runs out, so audit a scrolled screen where every run
-   stops the same way: at a list's end, as `FindTests` does and
+   stops the same way: at a list's end, as `app.performFindAudit()` does and
    `app.swipeToEnd(showing:)` does for any feed or list, or with
    `app.place(_:atY:)`, which drags from where a screen opens without a
    fling. An audit between such drags changes the layout the same way in
@@ -1109,8 +1109,8 @@ marks the visit for `ShellTests`.
    misreport that `fixedSize` doesn't clear: on an iPad Simulator at @2x,
    the check flags Find's "On Netflix" line with a saved service's inline
    checkmark at each text size tried, up to the largest, though the line
-   shows whole, and passes it without the checkmark. `FindTests` passes over
-   that one flag ([#875](https://github.com/jubishop/screenr/issues/875)).
+   shows whole, and passes it without the checkmark. `performFindAudit()`
+   passes over that one flag ([#875](https://github.com/jubishop/screenr/issues/875)).
    `ShellTests`
    check the shell through navigation titles and `FixtureLaunch(requestLog:)`,
    so they hold when a placeholder changes; keep `DestinationView`'s
@@ -1503,7 +1503,7 @@ Profile photo to Sign out. Its behavior lives in ScreenrKit's `Settings/`,
 | Activity emails | `ActivityEmailModel` | The switch shows the choice being saved and ignores changes until the save finishes. |
 | Streaming services | `StreamingServicesModel`, `CountFreeServicesModel` | A sheet with search, the selection, and Clear selections, then the Count free services switch, which saves on its own through `streaming-services` and shows the choice being saved until its save finishes. |
 | Sign-in methods | `AccountLinkModel` | Connect Google runs the sign-in flow's PKCE code flow, and Sign in with Apple uses the system button; each posts the credential to `link-social`. Against the fixture API, both use the sign-in stubs. |
-| API key | `APIKeyModel`, `NewAPIKeyModel` | The [API key](../docs/data-and-access.md#api-keys)'s start and dates. Generate API key, or Rotate key after a confirmation, opens a sheet that makes the key, first confirming it's the member with a new sign-in when the server asks, as [account deletion](#account-deletion) does, then shows the key once with Copy key until Done. Revoke key, after a confirmation, ends it. API documentation opens the public [API documentation](../docs/data-and-access.md#api-documentation) in Safari. `APIKeyTests` cover the journeys. |
+| API key | `APIKeyModel`, `NewAPIKeyModel` | The [API key](../docs/data-and-access.md#api-keys)'s start and dates. Generate API key, or Rotate key after a confirmation, opens a sheet that makes the key, first confirming it's the member with a new sign-in when the server asks, as [account deletion](#account-deletion) does, then shows the key once with Copy key until Done. Revoke key, after a confirmation, ends it. API documentation and Recommendations guide open the public [API documentation](../docs/data-and-access.md#api-documentation) and the [guide for AI agents](../docs/data-and-access.md#recommendations-guide) in Safari. `APIKeyTests` cover the journeys. |
 | Feedback | `FeedbackModel` | Send feedback opens a sheet for a message and up to three screenshots, sent to Sentry with recent log tails; see [Feedback](#feedback). |
 | About | — | `AboutSection` links to Screenr's public Privacy policy, Terms of Use, Support, and Catalog credits pages (`PublicPage`), matching the sign-in screen. |
 | Sign out | `SignOutModel` | `SignOutButton`, with the screen's `signOutFailure(_:)` alert when the server does not confirm it. |
@@ -1871,7 +1871,8 @@ Find a title, `Screenr/Screens/FindView.swift` with its parts in
 ([decision](../docs/ios-app.md#bell-in-every-tab-and-find-as-the-search-tab--2026-10-13)).
 Selecting the tab at its root activates the search field, which hides the
 bar's bell until the search closes. Below the field are My services, then
-search results, or Suggestions and Friends recommend, as on the
+search results, or Suggestions, Friends recommend, and [For you](#for-you),
+as on the
 [web](../docs/interface-design.md#friends-recommend-as-a-find-a-title-tab--2026-10-12).
 
 ScreenrKit's `FindModel` holds what the member changes, so it outlives a
@@ -1883,20 +1884,24 @@ failed screen read and the search keeps working:
   late response never replaces newer results. A search gives up after ten
   seconds, as on the web. The Search key with one character asks for two;
   typing one character shows the lists again without a request.
-- **Lists:** `FindList.suggestions` or `.friendsRecommend`. Each open of a
-  `/search` link, or Open Friends recommend, sets the search and list once,
-  through `apply(_:)` and `router.findSearch`, whose request ID tells a new
-  open of the same link from the screen showing again.
+- **Lists:** `FindList.suggestions`, `.friendsRecommend`, or `.forYou`. Each
+  open of a `/search` link, or Open Friends recommend, sets the search and
+  list once, through `apply(_:)` and `router.findSearch`, whose request ID
+  tells a new open of the same link from the screen showing again. Three
+  names and a count don't fit a segmented control, which cut "Friends
+  recommend" short on an iPhone 18 Pro, so the lists are button toggles that
+  fit one line at the default text size, even on the narrowest iPhone, 375
+  points wide, and wrap as it grows.
 - **Filters:** My services keeps titles on the viewer's saved services, or
   free while their Count free services setting is on, across results and
-  both lists, and counts the titles with unknown viewing options it leaves
+  every list, and counts the titles with unknown viewing options it leaves
   out. Each title's `access` and `matchingServiceIds` come from the server's
   [viewing access](../docs/title-availability.md#viewing-access), which the
   app never decides; `receive(_:)` searches again when a screen read brings
   other saved services or the other setting, whose `countsFreeServices`
-  words My services' notes. Friends recommend adds Movies/TV
-  and Show finished; finished titles start hidden. Edit services opens
-  Settings over the tab.
+  words My services' notes. Friends recommend and For you share Movies/TV,
+  and Friends recommend adds Show finished; finished titles start hidden.
+  Edit services opens Settings over the tab.
 - **Screen read:** the filters go in the read's path, as on the
   [web](../docs/title-suggestions.md#implementation): `services=mine`,
   `type=movie` or `type=tv`, and `finished=hidden`, so the server applies
@@ -1937,10 +1942,52 @@ grow with Dynamic Type. `ListHeader` and `SymbolText` in `Screenr/Shared/`,
 which Friends and Watch together use too, and `EmptyListMessage` in
 `Screenr/Find/` stand in for them.
 
-Suggestions and Friends recommend open title pages at `suggestion.destination`
-and `recommendation.destination`, so the title page's Want to watch reports
-the web's `suggestion`, `suggestion_recommendation`, or `friends_recommend`
-surface. Search results open `Destination.title(id:)`, which reports `title`.
+Every list opens title pages at its items' `destination`, so the title page's
+Want to watch reports the web's `suggestion`, `suggestion_recommendation`,
+`friends_recommend`, or `for_you` surface. Search results open
+`Destination.title(id:)`, which reports `title`.
+
+### For you
+
+What the member's own AI agent
+[recommends to them](../docs/for-you.md), as on the
+[web](../docs/interface-design.md#the-for-you-tab): waiting ones, oldest
+first, then the past ones, or before the first, how to set an agent up.
+`ForYouView` shows it, `FindModel` filters it and pages the past ones through
+the read's `past`, and ScreenrKit's `ForYouModel` keeps the rest, which
+outlives a failed read:
+
+- **Visits:** a visit lasts while the tab shows on screen, so a title page,
+  another list, a search, or another app tab ends it, and a sheet doesn't.
+  `FindView` reports each part through `screenShows(_:)` and `tabShows(_:)`,
+  and each read's list through `receive(_:)`. What a visit begins with as new
+  or gets while it lasts stays marked New until it ends. The model remembers
+  what earlier visits showed, since coming back from a title page first shows
+  the read from before it opened, which still calls those new.
+- **Count:** the tab counts what the read calls new. A visit sends
+  `open-recommendations`, then reads again, whenever the IDs of what is new
+  change, so an arrival while the count clears is cleared too. A failure
+  says nothing and leaves the count for the next visit or arrival.
+- **Cards:** `TitleRow` with the New mark, the agent's reason, the day it was
+  added, and the member's note. Its status button opens the title page's
+  status choices through a `TitlePageModel` that reports the `for_you`
+  surface, so a top 10 title asks first.
+- **Notes and Dismiss:** `RecommendationFormSheet` edits the note, or
+  confirms a dismissal with one, since a dismissal can't be undone. The
+  Dismiss button and a swipe across the card both open it. A changed note is
+  saved before its dismissal, once, even when only the dismissal is tried
+  again. A failure keeps the form and its text.
+- **Setup:** Copy prompt copies the read's `setupPrompt`, Open Settings leads
+  to the API key, and Read the guide opens
+  [the guide](../docs/data-and-access.md#recommendations-guide) in Safari.
+
+`ForYouModelTests` cover the visits, count, status, and forms with their
+failed writes, and `FindListsTests` the filters and pages. `ForYouTests`
+answer a recommendation with a note, dismiss one, open the past ones, set up
+an agent, and check that every tab fits at the default and largest text
+sizes. `screen/search/for-you` has four waiting and two past ones,
+`for-you-past` brings the past ones too, and `for-you-answered` is the read
+after the member answers.
 
 ### Title lists
 
@@ -1982,10 +2029,11 @@ ScreenrKit's `TitlePage/`:
 - **Surface:** `Destination.title(id:item:reply:from:)` carries the list that
   opened a title, as the web's `?from=` does; `destination.saveSurface` is
   `from`, or `title`. `TitleSuggestion.destination`,
-  `FriendsRecommendation.destination`, and `SharedTitle.destination` open a
-  title with the surface the web's links use: `.suggestion` or
-  `.suggestionRecommendation`, `.friendsRecommend`, and `.watchTogether`. The
-  screen read and the shared link leave it out.
+  `FriendsRecommendation.destination`, both recommendations' `destination` in
+  [For you](#for-you), and `SharedTitle.destination` open a title with the
+  surface the web's links use: `.suggestion` or `.suggestionRecommendation`,
+  `.friendsRecommend`, `.forYou`, and `.watchTogether`. The screen read and
+  the shared link leave it out.
 - **Top 10:** Add to top 10 on a full list opens `TopTenReplaceSheet`, which
   lists the 10 and sends `top-ten` with `replace`. Profiles show and edit the
   top 10 themselves; `TitleHeader.topTenLimit` is the list's size.
@@ -2435,9 +2483,9 @@ both still apply. `feed-layout.json` lays out feeds after New activity
 patterns, which the web's `src/member-routes.ts`, `Destination`, and
 `RoutePattern` must agree on: `tests/app/member-routes.test.ts`,
 `DestinationTests`, and `RoutePatternTests` run every case. The web's routes
-also hold Find a title's filters and a paged history's window, which the app
-adds to its screen reads through `FindModel` and `HistoryWindow`, so those
-cases stay in the web's test.
+also hold Find a title's filters, how many past recommendations it asks for,
+and a paged history's window, which the app adds to its screen reads through
+`FindModel` and `HistoryWindow`, so those cases stay in the web's test.
 Edit the cases by hand, and run both suites after a change.
 
 ## Logging

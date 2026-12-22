@@ -155,12 +155,15 @@ public enum SaveSurface: String, Hashable, Sendable {
   case watchTogether = "watch_together"
   // Add to Want to watch in Siri or the Shortcuts app.
   case shortcut
+  // The For you tab, or a title page opened from it.
+  case forYou = "for_you"
 
   // The surfaces that open title pages with `?from=`, or nil for any other
   // value, which a title page ignores.
   init?(titleOrigin: String?) {
     guard let titleOrigin, let surface = SaveSurface(rawValue: titleOrigin),
-      [.friendsRecommend, .suggestionRecommendation, .suggestion, .watchTogether].contains(surface)
+      [.friendsRecommend, .suggestionRecommendation, .suggestion, .watchTogether, .forYou]
+        .contains(surface)
     else { return nil }
     self = surface
   }

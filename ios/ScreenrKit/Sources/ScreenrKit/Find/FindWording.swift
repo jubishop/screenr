@@ -40,6 +40,32 @@ public enum FindWording {
     return "No \(noun)s yet."
   }
 
+  // Such as "Your filters hide 2 of 5 recommendations. Choose All to see
+  // them."
+  static func hiddenRecommendations(
+    _ hidden: Int,
+    of total: Int,
+    kind: FindModel.KindFilter,
+    services: ServiceFilter
+  ) -> String? {
+    guard hidden > 0 else { return nil }
+    let what =
+      if hidden < total {
+        "\(hidden) of \(total) recommendations"
+      } else if total == 1 {
+        "your only recommendation"
+      } else {
+        "all \(total) recommendations"
+      }
+    let how =
+      switch (services, kind) {
+      case (.allServices, _): "Choose All"
+      case (.myServices, .all): "Turn off My services"
+      case (.myServices, _): "Turn off My services and choose All"
+      }
+    return "Your filters hide \(what). \(how) to see \(hidden == 1 ? "it" : "them")."
+  }
+
   static func unknownViewing(_ count: Int) -> String? {
     guard count > 0 else { return nil }
     let titles = count == 1 ? "title has" : "titles have"
@@ -161,5 +187,16 @@ extension FriendsRecommendation {
     guard index > 0 else { return "" }
     if count == 2 { return " and " }
     return index == count - 1 ? ", and " : ", "
+  }
+}
+
+extension PastRecommendation.Ending {
+  // How it left the list, before the day it did.
+  public var label: String {
+    switch self {
+    case .dismissed: "Dismissed"
+    case .withdrawn: "Withdrawn by your agent"
+    case .unknown: "Ended"
+    }
   }
 }

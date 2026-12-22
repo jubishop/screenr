@@ -219,10 +219,9 @@ test("member routes read the paths the iPhone app shares as the app does", () =>
 });
 
 // Requested paths and their canonical member paths: the shared cases, and
-// Find a title's filters and a paged history's window, which only the web's
-// routes hold. The app adds them to its screen reads itself. The For you
-// cases join the shared ones once the app has the tab
-// (https://github.com/jubishop/screenr/issues/939).
+// Find a title's filters, how many past recommendations it asks for, and a
+// paged history's window, which only the web's routes hold. The app adds them
+// to its screen reads itself.
 const canonicalPaths = [
   ...shared.cases.map(({ path, canonical }) => [path, canonical]),
   [
@@ -234,7 +233,6 @@ const canonicalPaths = [
   ["/search?past=0", "/search"],
   ["/search?past=-1", "/search"],
   ["/search?past=2.5", "/search"],
-  ["/titles/tv/42?from=for_you", "/titles/tv/42?from=for_you"],
   ["/people/alice?since=x&before=now", "/people/alice?since=x&before=now"],
   ["/?before=now&reply=a&item=b", "/?item=b&reply=a&before=now"],
 ];

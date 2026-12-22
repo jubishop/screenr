@@ -1,0 +1,384 @@
+import Foundation
+import Testing
+
+@testable import ScreenrKit
+
+// For you's visits, with their New marks and count, its watch status, and its
+// notes and dismissals, including the writes that fail.
+@MainActor
+struct ForYouModelTests {
+  private let refreshes = RefreshCounter()
+
+  private func model(_ api: any ScreenrAPI) -> ForYouModel {
+    ForYouModel(api: api, refresh: refreshes.refresh)
+  }
+
+  // An API whose writes all succeed.
+  private func api() -> RecordingAPI {
+    RecordingAPI([
+      "open-recommendations": Self.done, "recommendation-note": Self.done,
+      "dismiss-recommendation": Self.done, "watch-status": Self.done,
+    ])
+  }
+
+  private static let done = RecordingAPI.Reply.success(["ok": true])
+
+  private func list(_ waiting: JSONValue..., pastCount: Int = 0) throws -> ForYou {
+    try FindData.decode(FindData.forYou(waiting: waiting, pastCount: pastCount))
+  }
+
+  private func marked(_ model: ForYouModel, in list: ForYou) -> [String] {
+    list.waiting.filter(model.isMarkedNew).map(\.id)
+  }
+
+  private func opens(_ api: RecordingAPI) -> Int {
+    api.requests.count { $0.action == "open-recommendations" }
+  }
+
+  // Shows the tab, as choosing it on the screen does.
+  private func visit(_ model: ForYouModel) {
+    model.screenShows(true)
+    model.tabShows(true)
+  }
+
+  // Waits for the visit's report, if it sent one.
+  private func reported(_ model: ForYouModel) async {
+    if let task = model.reportTask { await finish(task) }
+  }
+
+  // MARK: - Visits
+
+  @Test func countsWhatIsNew() throws {
+    let fixture = try FindData.page("screen/search/for-you")
+    let answered = try FindData.page("screen/search/for-you-answered")
+    #expect(fixture.forYou.newCount == 3)
+    #expect(answered.forYou.newCount == 0)
+    #expect(try FindData.page("screen/search/default").forYou.newCount == 0)
+  }
+
+  // The read brings the tab with every list, so only showing it counts as a
+  // visit.
+  @Test func clearsTheCountOnceTheTabShows() async throws {
+    let api = api()
+    let model = model(api)
+    let list = try list(FindData.waiting("1"), FindData.waiting("2", isNew: true))
+
+    model.receive(list)
+    model.screenShows(true)
+    #expect(model.reportTask == nil)
+
+    model.tabShows(true)
+    await reported(model)
+    #expect(opens(api) == 1)
+    #expect(refreshes.count == 1)
+  }
+
+  @Test func tellsTheServerNothingWithoutAnythingNew() throws {
+    let api = api()
+    let model = model(api)
+    visit(model)
+    model.receive(try list(FindData.waiting("1")))
+    model.receive(try list())
+    #expect(model.reportTask == nil)
+  }
+
+  // The read after the visit began calls none of them new, and its marks
+  // last until the member leaves the tab.
+  @Test func keepsTheNewMarksThroughTheVisit() async throws {
+    let model = model(api())
+    let before = try list(FindData.waiting("1"), FindData.waiting("2", isNew: true))
+    let after = try list(FindData.waiting("1"), FindData.waiting("2"))
+    visit(model)
+    model.receive(before)
+    await reported(model)
+    model.receive(after)
+    #expect(marked(model, in: after) == ["2"])
+
+    // A failed read hides the tab for a moment and ends nothing.
+    model.receive(nil)
+    model.receive(after)
+    #expect(marked(model, in: after) == ["2"])
+
+    model.tabShows(false)
+    model.tabShows(true)
+    #expect(marked(model, in: after) == [])
+  }
+
+  // Coming back from a title page, the list shows the read from before it
+  // opened until the next one answers.
+  @Test func marksNothingNewAgainFromAnOldRead() async throws {
+    let model = model(api())
+    let stale = try list(FindData.waiting("1", isNew: true))
+    visit(model)
+    model.receive(stale)
+    await reported(model)
+    #expect(marked(model, in: stale) == ["1"])
+
+    model.screenShows(false)
+    #expect(marked(model, in: stale) == [])
+    model.screenShows(true)
+    #expect(marked(model, in: stale) == [])
+
+    let arrived = try list(FindData.waiting("1"), FindData.waiting("2", isNew: true))
+    model.receive(arrived)
+    #expect(marked(model, in: arrived) == ["2"])
+  }
+
+  // The count is still 1 after the read, but of another recommendation.
+  @Test func clearsTheCountAgainForAnArrivalAsItClears() async throws {
+    let api = api()
+    let model = model(api)
+    visit(model)
+    model.receive(try list(FindData.waiting("1", isNew: true)))
+    await reported(model)
+    let arrived = try list(FindData.waiting("1"), FindData.waiting("2", isNew: true))
+    model.receive(arrived)
+    await reported(model)
+    #expect(opens(api) == 2)
+    #expect(marked(model, in: arrived) == ["1", "2"])
+
+    // Polls that repeat what the server was told send nothing more.
+    model.receive(arrived)
+    await reported(model)
+    #expect(opens(api) == 2)
+  }
+
+  // A failure keeps the count for the next visit, or the next read after a
+  // failed one, to clear, and says nothing.
+  @Test func triesTheCountAgainAfterAFailure() async throws {
+    let api = RecordingAPI(["open-recommendations": .failure(.server(status: 500))])
+    let model = model(api)
+    let list = try list(FindData.waiting("1", isNew: true))
+    visit(model)
+    model.receive(list)
+    await reported(model)
+    model.receive(list)
+    await reported(model)
+    #expect(opens(api) == 1)
+    #expect(refreshes.count == 0)
+
+    model.receive(nil)
+    model.receive(list)
+    await reported(model)
+    #expect(opens(api) == 2)
+
+    model.tabShows(false)
+    model.tabShows(true)
+    await reported(model)
+    #expect(opens(api) == 3)
+  }
+
+  // MARK: - Watch status
+
+  @Test func savesWantToWatchFromTheTab() async throws {
+    let api = api()
+    let model = model(api)
+    let list = try list(FindData.waiting("1"), FindData.waiting("2"))
+    model.receive(list)
+
+    model.openStatus(list.waiting[0])
+    #expect(model.titleActions.sheet == .status)
+    let header = try #require(model.titleActions.header)
+    await model.titleActions.choose(.wantToWatch, for: header, today: "2026-10-13")
+
+    #expect(
+      api.requests.map(\.body) == [
+        ["title": "movie:1", "status": "want_to_watch", "surface": "for_you"]
+      ]
+    )
+    #expect(refreshes.count == 1)
+  }
+
+  // A title leaves the top 10 with its Recommend, so the card asks first, and
+  // stops asking once a read shows the title has left it.
+  @Test func asksBeforeATopTenTitleLeaves() async throws {
+    let api = api()
+    let model = model(api)
+    let ranked = try list(FindData.waiting("1", recommended: true, rank: 3))
+    model.receive(ranked)
+    model.openStatus(ranked.waiting[0])
+    let header = try #require(model.titleActions.header)
+    await model.titleActions.choose(.notInterested, for: header, today: "2026-10-13")
+    #expect(model.titleActions.leaving != nil)
+    #expect(api.requests.isEmpty)
+
+    model.receive(try list(FindData.waiting("1")))
+    #expect(model.titleActions.leaving == nil)
+
+    // A rank without the Recommend that keeps it counts for nothing.
+    let unranked = try list(FindData.waiting("1", rank: 3))
+    #expect(TitleHeader(unranked.waiting[0]).rank == nil)
+  }
+
+  @Test func reportsAFailedStatusBeneathItsCard() async throws {
+    let model = model(RecordingAPI(["watch-status": .failure(.server(status: 500))]))
+    let list = try list(FindData.waiting("1"), FindData.waiting("2"))
+    model.receive(list)
+    model.openStatus(list.waiting[0])
+    let header = try #require(model.titleActions.header)
+    await model.titleActions.choose(.watching, for: header, today: "2026-10-13")
+
+    #expect(model.titleFailure(for: list.waiting[0]) == "The watch-status failed.")
+    #expect(model.titleFailure(for: list.waiting[1]) == nil)
+    model.openStatus(list.waiting[1])
+    #expect(model.titleFailure(for: list.waiting[1]) == nil)
+    #expect(model.actsForTitle(of: list.waiting[1]))
+    #expect(!model.actsForTitle(of: list.waiting[0]))
+  }
+
+  // MARK: - Notes and dismissals
+
+  @Test func savesAChangedNote() async throws {
+    let api = api()
+    let model = model(api)
+    model.openNote(try list(FindData.waiting("1", note: "Later.")).waiting[0])
+    let form = try #require(model.form)
+    #expect(form.name == "Title 1")
+    #expect(form.text == "Later.")
+    #expect(!form.canSend)
+    form.setText(" Later. ")
+    #expect(!form.canSend)
+
+    form.setText("  This weekend. ")
+    await model.send(form)
+    #expect(model.form == nil)
+    #expect(api.requests.map(\.action) == ["recommendation-note"])
+    #expect(api.requests.map(\.body) == [["id": "1", "note": "This weekend."]])
+    #expect(refreshes.count == 1)
+  }
+
+  // Blank text removes the note, as Remove note does after its confirmation.
+  @Test func removesANote() async throws {
+    let api = api()
+    let model = model(api)
+    let item = try list(FindData.waiting("1", note: "Later.")).waiting[0]
+    model.openNote(item)
+    let blank = try #require(model.form)
+    blank.setText(" ")
+    await model.send(blank)
+    #expect(model.form == nil)
+
+    model.openNote(item)
+    let form = try #require(model.form)
+    #expect(form.canRemoveNote)
+    form.isConfirmingRemoval = true
+    await model.removeNote(form)
+    #expect(model.form == nil)
+    #expect(!form.isConfirmingRemoval)
+    #expect(
+      api.requests.map(\.body) == Array(repeating: ["id": "1", "note": .null], count: 2)
+    )
+
+    model.openNote(try list(FindData.waiting("1")).waiting[0])
+    #expect(model.form?.canRemoveNote == false)
+    model.openDismissal(item)
+    #expect(model.form?.canRemoveNote == false)
+  }
+
+  @Test func changesAPastRecommendationsNote() async throws {
+    let api = api()
+    let model = model(api)
+    let past: PastRecommendation = try FindData.decode(FindData.past("4", note: "Not for me."))
+    model.openNote(past)
+    let form = try #require(model.form)
+    #expect(form.text == "Not for me.")
+    form.setText("Maybe one day.")
+    await model.send(form)
+    #expect(api.requests.map(\.body) == [["id": "4", "note": "Maybe one day."]])
+  }
+
+  // A failure keeps the form open with its text and the server's words, and a
+  // read that brings the list again leaves both.
+  @Test func keepsTheTextAfterAFailedNote() async throws {
+    let api = RecordingAPI(sequences: [
+      "recommendation-note": [.failure(.server(status: 500)), Self.done]
+    ])
+    let model = model(api)
+    let list = try list(FindData.waiting("1"))
+    model.receive(list)
+    model.openNote(list.waiting[0])
+    let form = try #require(model.form)
+    form.setText("This weekend.")
+    await model.send(form)
+    #expect(model.form === form)
+    #expect(form.state == .failed("The recommendation-note failed."))
+
+    model.receive(nil)
+    model.receive(list)
+    #expect(model.form === form)
+    #expect(form.text == "This weekend.")
+    #expect(refreshes.count == 0)
+
+    await model.send(form)
+    #expect(model.form == nil)
+    #expect(refreshes.count == 1)
+  }
+
+  @Test func dismissesWithOrWithoutANote() async throws {
+    let api = api()
+    let model = model(api)
+    let waiting = try list(FindData.waiting("1"), FindData.waiting("2", note: "Later.")).waiting
+    model.openDismissal(waiting[0])
+    let plain = try #require(model.form)
+    #expect(plain.canSend)
+    await model.send(plain)
+    #expect(api.requests.map(\.action) == ["dismiss-recommendation"])
+    #expect(model.form == nil)
+
+    // It starts from the saved note, which it saves only when it changes.
+    model.openDismissal(waiting[1])
+    let noted = try #require(model.form)
+    #expect(noted.text == "Later.")
+    noted.setText("Too long.")
+    await model.send(noted)
+    #expect(
+      api.requests.dropFirst().map(\.action) == ["recommendation-note", "dismiss-recommendation"]
+    )
+    #expect(
+      api.requests.dropFirst().map(\.body) == [["id": "2", "note": "Too long."], ["id": "2"]]
+    )
+  }
+
+  @Test func savesTheNoteOnceWhenOnlyTheDismissalFailed() async throws {
+    let api = RecordingAPI(sequences: [
+      "recommendation-note": [Self.done],
+      "dismiss-recommendation": [.failure(.server(status: 500)), Self.done],
+    ])
+    let model = model(api)
+    model.openDismissal(try list(FindData.waiting("1")).waiting[0])
+    let form = try #require(model.form)
+    form.setText("Too long.")
+    await model.send(form)
+    #expect(model.form === form)
+    #expect(form.state == .failed("The dismiss-recommendation failed."))
+
+    await model.send(form)
+    #expect(model.form == nil)
+    #expect(
+      api.requests.map(\.action)
+        == ["recommendation-note", "dismiss-recommendation", "dismiss-recommendation"]
+    )
+  }
+
+  // The server counts a note in UTF-16 code units, as the form does, and a
+  // form sends one write at a time.
+  @Test func limitsTheNoteAndItsWrites() async throws {
+    let api = GatedAPI(api())
+    let model = model(api)
+    model.openDismissal(try list(FindData.waiting("1")).waiting[0])
+    let form = try #require(model.form)
+    form.setText(String(repeating: "🍿", count: 251))
+    #expect(form.text == String(repeating: "🍿", count: 250))
+    form.setText("")
+
+    let sending = Task { await model.send(form) }
+    try await api.waitForRequests(1)
+    #expect(form.state == .saving)
+    #expect(!form.canSend)
+    await model.send(form)
+    api.open()
+    await finish(sending)
+    #expect(api.requests.map(\.action) == ["dismiss-recommendation"])
+    #expect(model.form == nil)
+  }
+}

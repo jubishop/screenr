@@ -238,9 +238,9 @@ title links add `?from=friends_recommend` and `?from=for_you`. The title page
 sends that surface with its Want to
 watch action. The title route holds the parameter, as the iPhone app's
 `Destination.title` does, and keeps only these five surfaces, so a page opened
-with any other `from` reports `title`. The app keeps the first four until it
-has [its own For you tab](https://github.com/jubishop/screenr/issues/939).
-The screen read leaves it out, so it
+with any other `from` reports `title`. The app does the same; builds before
+its [For you tab](../ios/README.md#for-you) keep only the first four. The
+screen read leaves it out, so it
 does not change which screen loads; a copied address keeps it. A save without
 a surface, from the reader's own feed entry or a page loaded before this
 release, stores no surface and can count only as inferred. An unknown surface
