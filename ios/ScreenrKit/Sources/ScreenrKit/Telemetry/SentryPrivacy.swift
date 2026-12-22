@@ -1,11 +1,12 @@
 import Foundation
 import Sentry
 
-// Sentry's last look at everything it sends, as its beforeSend, beforeBreadcrumb,
-// beforeSendSpan, and beforeSendLog callbacks. Sentry is configured to collect no personal data,
-// so these remove anything that slips through anyway: the user keeps only the opaque Screenr user
-// ID, every URL becomes its route pattern, breadcrumbs keep only data that names no content, and
-// exceptions keep their type and code but not their message.
+// What Screenr removes from everything it sends to Sentry, through AppTelemetry's processEvent and
+// processBreadcrumb hooks. AppTelemetry's own scrub runs after these: it keeps only the user's ID,
+// drops the device and server names, a request's headers and cookies, and a log line's user, and
+// strips URLs of their query and fragment. These rules remove what names a member or content in
+// Screenr: every URL becomes its route pattern, breadcrumbs keep only data that names no content,
+// and exceptions keep their type and code but not their message.
 enum SentryPrivacy {
   // Breadcrumb data that names no member or content: Sentry's lifecycle, device, and network
   // fields, and Telemetry's request fields. Titles, view descriptions, and accessibility
@@ -15,40 +16,24 @@ enum SentryPrivacy {
     "orientation", "parentViewController", "reason", "request_body_size", "request_id",
     "response_body_size", "screen", "state", "status_code",
   ]
-  private static let urlKeys: Set<String> = ["url", "to", "from"]
-  private static let spanDataDropped: Set<String> = ["http.query", "http.fragment"]
-  private static let logAttributesDropped: Set<String> = [
-    "user.name", "user.email", "user.username", "user.ip_address",
-  ]
+  private static let urlKeys: Set<String> = ["url", "to", "from", "route"]
 
-  static func scrub(_ event: Event) -> Event {
-    var user: User?
-    if let id = event.user?.userId {
-      user = User(userId: id)
-    }
-    event.user = user
+  static func scrub(_ event: Event) -> Event? {
     if let request = event.request {
-      let scrubbed = SentryRequest()
-      if let url = request.url { scrubbed.url = reduce(url) }
-      scrubbed.method = request.method
-      scrubbed.bodySize = request.bodySize
-      event.request = scrubbed
+      request.url = request.url.map(reduce)
     }
-    event.serverName = nil
     event.message = nil
-    if var context = event.context {
-      // A captured error's user info can hold URLs and messages.
-      context["user info"] = nil
-      if var device = context["device"] {
-        device["name"] = nil
-        context["device"] = device
-      }
-      event.context = context
-    }
+    // A captured error's user info can hold URLs and messages.
+    event.context?["user info"] = nil
     for exception in event.exceptions ?? [] {
       scrub(exception)
     }
+    // The scope's own breadcrumbs skip processBreadcrumb.
     event.breadcrumbs = event.breadcrumbs?.compactMap(scrub)
+    // AppTelemetry has no hook for spans, but a transaction brings its spans here.
+    for span in (event as? Transaction)?.spans ?? [] {
+      scrub(span)
+    }
     return event
   }
 
@@ -57,9 +42,7 @@ enum SentryPrivacy {
   // Crash and hang reasons come from the system and stay, with their URLs reduced.
   private static func scrub(_ exception: Exception) {
     guard let mechanism = exception.mechanism, mechanism.type == "NSError" else {
-      if let value = exception.value {
-        exception.value = RoutePattern.reducingURLs(in: value)
-      }
+      exception.value = exception.value.map(RoutePattern.reducingURLs)
       return
     }
     exception.value = "Code: \(mechanism.meta?.error?.code ?? 0)"
@@ -68,9 +51,7 @@ enum SentryPrivacy {
   }
 
   static func scrub(_ breadcrumb: Breadcrumb) -> Breadcrumb? {
-    if let message = breadcrumb.message {
-      breadcrumb.message = RoutePattern.reducingURLs(in: message)
-    }
+    breadcrumb.message = breadcrumb.message.map(RoutePattern.reducingURLs)
     for (key, value) in breadcrumb.data ?? [:] {
       if urlKeys.contains(key), let url = value as? String {
         breadcrumb.setData(value: reduce(url), key: key)
@@ -81,25 +62,11 @@ enum SentryPrivacy {
     return breadcrumb
   }
 
-  static func scrub(_ span: any Span) -> (any Span)? {
-    if let description = span.spanDescription {
-      span.spanDescription = RoutePattern.reducingURLs(in: description)
+  private static func scrub(_ span: any Span) {
+    span.spanDescription = span.spanDescription.map(RoutePattern.reducingURLs)
+    if let url = span.data["url"] as? String {
+      span.setData(value: reduce(url), key: "url")
     }
-    for (key, value) in span.data {
-      if spanDataDropped.contains(key) {
-        span.removeData(key: key)
-      } else if key == "url", let url = value as? String {
-        span.setData(value: reduce(url), key: key)
-      }
-    }
-    return span
-  }
-
-  static func scrub(_ log: SentryLog) -> SentryLog? {
-    for key in logAttributesDropped {
-      log.setAttribute(nil, forKey: key)
-    }
-    return log
   }
 
   private static func reduce(_ url: String) -> String {

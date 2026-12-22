@@ -117,9 +117,9 @@ limit stopped to end within 30 or 40 seconds, until
 [#663](https://github.com/jubishop/screenr/issues/663). On
 2026-12-13, at load averages from 60 to 129, two second-Mac tests failed at
 the 30-second wait. Holding each simulated Xcode tool's start for 5 seconds
-failed 20 of the 74 tests in `tests/test_check_ios.py` and
-`tests/test_check_ios_second_mac.py`, each at such a bound. With the same
-hold, all 74 pass the checks below.
+failed 20 of the 74 tests of Screenr's own iOS checks, each at such a bound.
+With the same hold, all 74 passed the checks below. Those tests went with the
+checks in [#897](https://github.com/jubishop/screenr/issues/897).
 
 **How to apply:**
 
@@ -164,13 +164,12 @@ hold, all 74 pass the checks below.
 - In the Python tests, pass `HANG_SECONDS` from `tests/_process_waits.py` as
   the `timeout` of every process wait, such as `subprocess.run` or
   `communicate`, and as every poll's deadline, a fake's too, which gets the
-  name in a line before its text, as the fakes in `tests/test_check_ios.py`
-  do. Fail a poll at once when the process it waits on exits first, as
-  `wait_until()` there does. To show a limit stopped a run, check the run's own
-  line, such as "did not finish within 0.5 seconds, so bin/check-ios stopped
-  it", and that its processes ended, not how long it took.
-  `tests/test_process_waits.py` refuses any other timeout, any elapsed time,
-  and any other deadline unless its `DELIBERATE` set lists it.
+  name in a line before its text. Fail a poll at once when the process it
+  waits on exits first, as `wait_until()` in `tests/test_check_application.py`
+  does. To show a limit stopped a run, check the run's own line, such as "did
+  not finish within 0.5 seconds, so bin/simulator-relay stopped it", and that
+  its processes ended, not how long it took. `tests/test_process_waits.py`
+  refuses any other timeout or deadline, and any elapsed time.
 - In the application tests, pass `hang` from `tests/app/process-waits.ts`,
   the same 180 seconds in milliseconds, as the `timeout` of every process
   call, such as `execFile` or `spawnSync`, and bound every other wait on a
@@ -238,13 +237,11 @@ hold, all 74 pass the checks below.
   other call that runs under it.
   On 2026-11-27, during `bin/check --full`, a 3-second `bin/check-ios` limit
   that counted a fake's start stopped it before it printed
-  ([#694](https://github.com/jubishop/screenr/issues/694)). The hung step,
-  tool call, and push tests in `tests/test_check_ios.py` now hold the check's
-  limits until the hung fake writes its process IDs, and a tool call's until
-  the file names that call's process
-  ([#704](https://github.com/jubishop/screenr/issues/704)). They hold each
-  hung fake past the limit before it starts, so a clock that counts the start
-  fails them every time.
+  ([#694](https://github.com/jubishop/screenr/issues/694)). The fix held the
+  check's limits until the hung fake wrote its process IDs
+  ([#704](https://github.com/jubishop/screenr/issues/704)), and held each hung
+  fake past the limit before it started, so a clock that counts the start
+  fails every time.
 - Don't require a timestamp to be recent. Read `databaseTime()` from
   `tests/app/social-fixture.ts` before the work, and check that the work's
   timestamp is no earlier, as `tests/app/availability.test.ts` and

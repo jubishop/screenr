@@ -1,7 +1,7 @@
 #!/bin/sh
 # Bring the App Store listing in App Store Connect in line with
 # app-store/listing.json and app-store/screenshots, or copy the screenshots
-# that the last bin/check-ios run took into the listing. scripts/app-store-listing.ts
+# that the newest bin/check-ios run took into the listing. scripts/app-store-listing.ts
 # does the work; see docs/running-screenr.md#app-store-listing. Run with
 # --help for options.
 set -eu

@@ -47,7 +47,9 @@ edit, and the Sentry intake and
 user's approval.
 
 The native iPhone app lives in `ios/`. For work there, also follow
-[`ios/AGENTS.md`](ios/AGENTS.md).
+[`ios/AGENTS.md`](ios/AGENTS.md). Its checks, release commands, Sentry
+triage, and Sentry start-up come from Project Starter's
+[`ios-app` bundle](docs/ios-app/README.md), so improve them there.
 
 Keep the web and iPhone interfaces at parity: carry an interface change on
 either one to the other unless a native iOS interaction works better. See
@@ -66,9 +68,9 @@ same checks, except iOS, in parallel jobs. Require successful full CI before
 merge and deployment, and follow the
 [validation policy](docs/development-workflow.md#local-and-ci-validation).
 
-Run `bin/check-ios` before every push that changes the
+Commit, then run `bin/check-ios`, before every push that changes the
 [iOS files](docs/development-workflow.md#ios-checks-before-a-push), `ios/` and
-`bin/format-swift`; a pre-push hook enforces it, so never use `--no-verify`.
+`bin/simulator-relay`; a pre-push hook enforces it, so never use `--no-verify`.
 
 Keep remote CI under 10 minutes of wall-clock time, both for pull request
 checks and for checks plus deployment on `main`. A change that pushes a run

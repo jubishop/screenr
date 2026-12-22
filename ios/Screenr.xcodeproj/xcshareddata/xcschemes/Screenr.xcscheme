@@ -28,38 +28,30 @@
       selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB"
       selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
       shouldUseLaunchSchemeArgsEnv = "YES">
-      <Testables>
-         <TestableReference
-            skipped = "NO">
-            <BuildableReference
-               BuildableIdentifier = "primary"
-               BlueprintIdentifier = "ScreenrKitTests"
-               BuildableName = "ScreenrKitTests"
-               BlueprintName = "ScreenrKitTests"
-               ReferencedContainer = "container:ScreenrKit">
-            </BuildableReference>
-         </TestableReference>
-         <TestableReference
-            skipped = "NO">
-            <BuildableReference
-               BuildableIdentifier = "primary"
-               BlueprintIdentifier = "5C0000000000000000368007"
-               BuildableName = "ScreenrAppTests.xctest"
-               BlueprintName = "ScreenrAppTests"
-               ReferencedContainer = "container:Screenr.xcodeproj">
-            </BuildableReference>
-         </TestableReference>
-         <TestableReference
-            skipped = "NO">
-            <BuildableReference
-               BuildableIdentifier = "primary"
-               BlueprintIdentifier = "5C000000000000000000000B"
-               BuildableName = "ScreenrUITests.xctest"
-               BlueprintName = "ScreenrUITests"
-               ReferencedContainer = "container:Screenr.xcodeproj">
-            </BuildableReference>
-         </TestableReference>
-      </Testables>
+      <PreActions>
+         <ExecutionAction
+            ActionType = "Xcode.IDEStandardExecutionActionsCore.ExecutionActionType.ShellScriptAction">
+            <ActionContent
+               title = "Start the Simulator relay"
+               scriptText = "# Carries out the pushes and text sizes that UI tests ask for; see bin/simulator-relay.&#10;exec &quot;${SRCROOT}/../bin/simulator-relay&quot; start&#10;">
+               <EnvironmentBuildable>
+                  <BuildableReference
+                     BuildableIdentifier = "primary"
+                     BlueprintIdentifier = "5C000000000000000000000A"
+                     BuildableName = "Screenr.app"
+                     BlueprintName = "Screenr"
+                     ReferencedContainer = "container:Screenr.xcodeproj">
+                  </BuildableReference>
+               </EnvironmentBuildable>
+            </ActionContent>
+         </ExecutionAction>
+      </PreActions>
+      <TestPlans>
+         <TestPlanReference
+            reference = "container:Screenr.xctestplan"
+            default = "YES">
+         </TestPlanReference>
+      </TestPlans>
    </TestAction>
    <LaunchAction
       buildConfiguration = "Debug"

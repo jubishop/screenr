@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""Usage: bin/simulator-relay start
+
+Carry out what the iPhone app's UI tests ask of their Simulators and can't do themselves: deliver a push with
+xcrun simctl push, and set the text size with xcrun simctl ui content_size.
+
+The Screenr scheme's test action runs start before its tests, so bin/check-ios, a hand-run xcodebuild test, and Xcode
+all have the relay. start leaves it running in the background until the xcodebuild or Xcode that started it exits, or
+the next test action in this checkout starts another.
+
+A test, through ios/ScreenrUITests/SimulatorRelay.swift, writes a request in .build/xcode/simulator-relay/, in a folder
+named for the UDID of the Simulator it runs on: <id>.json holds a push's payload, and <id>.textsize a text size's name.
+Each request is renamed into place whole. The relay removes it, then answers with <id>.sent, <id>.set, which holds the
+size it replaced, or <id>.failed, which says why. It logs each request in .build/xcode/simulator-relay.log.
+
+Xcode's scripts may find macOS's own Python 3.9, so this runs on it.
+"""
+
+import os
+from pathlib import Path
+import select
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+
+ROOT = Path(__file__).resolve().parents[1]
+FOLDER = ROOT / ".build/xcode/simulator-relay"
+LOG = FOLDER.with_suffix(".log")
+# Names the relay that serves the folder, so an earlier one stops once the next starts.
+OWNER = FOLDER / "owner"
+PUSH_TOPIC = "com.artisanalsoftware.Screenr.dev"
+RUNNERS = ("xcodebuild", "Xcode")
+POLL_SECONDS = 0.5
+# Simulator tools can hang under heavy load, so each simctl call gets this long. A text size takes three calls after a
+# listing of each device set, and together they stay shorter than the 120 seconds that SimulatorRelay.swift waits, so
+# the waiting test reports this reason. Tests shorten it.
+CALL_SECONDS = float(os.environ.get("SCREENR_SIMULATOR_RELAY_CALL_SECONDS", 20))
+# xcodebuild runs parallel tests on clones that it keeps in Xcode's device set for testing.
+DEVICE_SETS = ((), ("--set", "testing"))
+KINDS = {".json": ".sent", ".textsize": ".set"}
+
+
+class RelayFailure(Exception):
+    """Why a request failed: what simctl said, or that it was stopped."""
+
+
+def simctl(*arguments):
+    """Run a simctl command and return the finished process, or raise RelayFailure."""
+    try:
+        result = subprocess.run(["xcrun", "simctl", *arguments], stdin=subprocess.DEVNULL, capture_output=True,
+                                text=True, timeout=CALL_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise RelayFailure(f"it did not finish within {CALL_SECONDS:g} seconds, so bin/simulator-relay stopped "
+                           "it\n") from None
+    if result.returncode:
+        raise RelayFailure(result.stdout + result.stderr)
+    return result
+
+
+def device_set(udid):
+    """Return simctl's options for the device set that holds the Simulator with this UDID."""
+    for options in DEVICE_SETS:
+        try:
+            if udid in simctl(*options, "list", "devices").stdout:
+                return options
+        except RelayFailure:
+            # The testing set's folder doesn't exist until xcodebuild makes a clone.
+            continue
+    raise RelayFailure(f"no Simulator has the UDID {udid}\n")
+
+
+def push(request):
+    udid = request.parent.name
+    result = simctl(*device_set(udid), "push", udid, PUSH_TOPIC, str(request))
+    return result.stdout + result.stderr
+
+
+def resize(request):
+    """Set the text size a request names, and return the size it replaced, once simctl reports the new one.
+
+    simctl succeeded on 2026-12-16 without changing the size when given one it doesn't know, which left a clone at the
+    largest size for every later test class there.
+    """
+    udid, size = request.parent.name, request.read_text().strip()
+    command = [*device_set(udid), "ui", udid, "content_size"]
+    replaced = simctl(*command).stdout.strip()
+    simctl(*command, size)
+    now = simctl(*command).stdout.strip()
+    if now != size:
+        raise RelayFailure(f"the text size stayed {now}, not {size}\n")
+    return replaced
+
+
+def answer(request):
+    """Carry a request out, then remove it and answer it.
+
+    A waiting test reads the answer as soon as it exists, so the request goes first and the answer is renamed into
+    place once it is written.
+    """
+    try:
+        outcome, output = KINDS[request.suffix], (push if request.suffix == ".json" else resize)(request)
+    except RelayFailure as failure:
+        outcome, output = ".failed", str(failure)
+    print(f"{time.strftime('%H:%M:%S')} {request.relative_to(FOLDER)}: {outcome[1:]} {output.strip()}", flush=True)
+    request.unlink()
+    draft = request.with_suffix(outcome + ".part")
+    draft.write_text(output)
+    draft.replace(request.with_suffix(outcome))
+
+
+def owner():
+    try:
+        return OWNER.read_text()
+    except FileNotFoundError:
+        return None
+
+
+def serve(runner, name):
+    """Answer requests until the process that runs the tests exits or another relay serves the folder."""
+    exits = select.kqueue()
+    try:
+        exits.control([select.kevent(runner, select.KQ_FILTER_PROC, select.KQ_EV_ADD, select.KQ_NOTE_EXIT)], 0)
+    except ProcessLookupError:
+        return
+    while owner() == name and not exits.control(None, 1, POLL_SECONDS):
+        for request in sorted(path for path in FOLDER.glob("*/*") if path.suffix in KINDS):
+            answer(request)
+
+
+def test_runner():
+    """Return the process ID of the xcodebuild or Xcode above this process, or None."""
+    listing = subprocess.run(["/bin/ps", "-axo", "pid=,ppid=,comm="], check=True, capture_output=True, text=True).stdout
+    parents = {}
+    for line in listing.splitlines():
+        pid, parent, command = line.split(None, 2)
+        parents[int(pid)] = (int(parent), os.path.basename(command))
+    pid = os.getppid()
+    while pid in parents:
+        parent, command = parents[pid]
+        if command in RUNNERS:
+            return pid
+        pid = parent
+    return None
+
+
+def start():
+    runner = test_runner()
+    if runner is None:
+        sys.exit("bin/simulator-relay: no xcodebuild or Xcode started this, so there is nothing to serve.")
+    # An earlier relay stops once this one's name replaces its own. Its requests go with its folder.
+    FOLDER.parent.mkdir(parents=True, exist_ok=True)
+    if FOLDER.exists():
+        FOLDER.rename(tempfile.mkdtemp(prefix="simulator-relay-", dir=FOLDER.parent))
+    for old in FOLDER.parent.glob("simulator-relay-*"):
+        shutil.rmtree(old, ignore_errors=True)
+    FOLDER.mkdir(parents=True)
+    name = uuid.uuid4().hex
+    OWNER.write_text(name)
+    # In a session of its own and with its output in a file, so nothing waits for it: Xcode for this script, or
+    # bin/check-ios for its test step's output.
+    with LOG.open("w") as log:
+        subprocess.Popen([sys.executable, "-B", str(Path(__file__).resolve()), "serve", str(runner), name], cwd=ROOT,
+                         stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+
+
+def main():
+    if sys.argv[1:] == ["start"]:
+        start()
+    elif len(sys.argv) == 4 and sys.argv[1] == "serve":
+        serve(int(sys.argv[2]), sys.argv[3])
+    else:
+        sys.exit("usage: bin/simulator-relay start")
+
+
+if __name__ == "__main__":
+    main()

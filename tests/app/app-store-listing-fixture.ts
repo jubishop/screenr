@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { json, refusal, type Recorded } from "./app-store-connect-fixture";
 
 // An in-memory App Store Connect for the listing tests, with one app, app-1,
 // an App Store version being prepared, and Apple's asset upload host. It
@@ -8,6 +7,19 @@ import { json, refusal, type Recorded } from "./app-store-connect-fixture";
 
 const api = "https://api.appstoreconnect.apple.com";
 export const uploadHost = "https://uploads.example.com";
+
+export type Recorded = {
+  method: string;
+  path: string;
+  search: URLSearchParams;
+  body: any;
+  authorization: string;
+};
+
+const json = (status: number, body?: unknown) =>
+  new Response(body === undefined ? null : JSON.stringify(body), { status });
+const refusal = (status: number, title: string, detail: string) =>
+  json(status, { errors: [{ status: String(status), title, detail }] });
 
 type Attributes = Record<string, unknown>;
 type Row = { id: string; attributes: Attributes };
@@ -27,6 +39,9 @@ export type ListingOptions = {
   infos?: { id: string; state: string }[];
   // The version's localizations, which a new version starts with.
   localizations?: Attributes[];
+  // Whether App Store Connect has yet to copy the live version's listing to a
+  // version just made.
+  copiesLate?: boolean;
   availability?: {
     availableInNewTerritories: boolean;
     available: string[];
@@ -201,17 +216,64 @@ export function fakeListing(options: ListingOptions = {}) {
     const route = `${method} ${path}`;
     let match: RegExpExecArray | null;
 
+    if (route === "GET /v1/apps")
+      return json(200, {
+        data:
+          url.searchParams.get("filter[bundleId]") ===
+          "com.artisanalsoftware.Screenr"
+            ? [
+                {
+                  type: "apps",
+                  id: "app-1",
+                  attributes: { primaryLocale: "en-US" },
+                },
+              ]
+            : [],
+      });
+    if (route === "POST /v1/appStoreVersions") {
+      const { attributes, relationships } = body.data;
+      assert.equal(relationships.app.data.id, "app-1");
+      // A new version starts with a copy of the live one's listing, and brings
+      // app information to edit.
+      const live = versions.find(
+        (row) => row.attributes.appVersionState === "READY_FOR_DISTRIBUTION",
+      )!;
+      const version: Row = {
+        id: id("version"),
+        attributes: {
+          ...live.attributes,
+          ...attributes,
+          appVersionState: "PREPARE_FOR_SUBMISSION",
+        },
+      };
+      versions.push(version);
+      if (!options.copiesLate)
+        for (const row of localizations.filter(
+          (item) => item.version === live.id,
+        ))
+          localizations.push({
+            id: id("localization"),
+            version: version.id,
+            attributes: { ...row.attributes },
+          });
+      const info = structuredClone(infos[0]!);
+      info.id = id("info");
+      info.attributes.state = "PREPARE_FOR_SUBMISSION";
+      info.localization.id = `${info.id}-en-US`;
+      infos.push(info);
+      return one("appStoreVersions", version);
+    }
     if (route === "GET /v1/apps/app-1/appStoreVersions")
       return json(200, {
         data: versions.map((row) => ({ type: "appStoreVersions", ...row })),
       });
     if (
       (match = /^\/v1\/appStoreVersions\/([^/]+)$/.exec(path)) &&
-      method === "PATCH"
+      ["GET", "PATCH"].includes(method)
     ) {
       const version = versions.find((row) => row.id === match![1]);
       if (!version) return notFound();
-      store(version.attributes, body.data.attributes);
+      if (method === "PATCH") store(version.attributes, body.data.attributes);
       return one("appStoreVersions", version);
     }
     if (
@@ -424,10 +486,8 @@ export function fakeListing(options: ListingOptions = {}) {
               : null,
           });
     if (route === "POST /v1/appStoreReviewDetails") {
-      assert.equal(
-        body.data.relationships.appStoreVersion.data.id,
-        "version-1",
-      );
+      const version = body.data.relationships.appStoreVersion.data.id;
+      assert.ok(versions.some((row) => row.id === version));
       reviewDetail = {
         id: "review-1",
         attributes: { ...body.data.attributes },

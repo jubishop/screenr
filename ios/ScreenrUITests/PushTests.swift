@@ -1,7 +1,7 @@
 import Foundation
 import XCTest
 
-// Pushes and what the member does with them. bin/check-ios delivers the
+// Pushes and what the member does with them. bin/simulator-relay delivers the
 // pushes the server's tests recorded, through `SimulatorRelay`, so they reach the
 // app delegate as real pushes do; a tap that launches the app goes through
 // `FixtureLaunch(pushTap:)` instead.

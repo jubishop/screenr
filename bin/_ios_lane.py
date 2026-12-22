@@ -1,24 +1,28 @@
-"""bin/check-ios's lane on the second Mac that the Git config value screenr.testHost names.
+"""bin/check-ios's lanes on the second Mac that the Git config key in the testHostConfig setting names.
 
-The value is an SSH destination, set outside the repository, which is public. bin/check-ios probes the host, pushes
-the exact commit to the host's mirror, and runs _ios_lane_host.py there under home-infra's lane lock helper. That
-holds Screenr's lane, one check at a time beside one PodHaven run, and the host's scheduled-jobs lock, shared, both
-without waiting, so another Screenr check there, or a host job holding or waiting for that lock, means a busy lane.
-The check's output streams back as it happens, and its logs and result bundles come back as a tar archive once it
-ends. While the check lasts, a heartbeat on the SSH session's input tells the host the connection is alive."""
+The value is an SSH destination, set outside the repository, which may be public. bin/check-ios probes the host,
+pushes the exact commit to the adopter's mirror there, and runs _ios_lane_host.py there under home-infra's lane lock
+helper. That holds one of the host's lanes, which every app shares, and the host's scheduled-jobs lock, shared, both
+without waiting, so checks in every lane, or a host job holding or waiting for that lock, mean a busy host. The helper
+knows the adopter by its testLane setting, and lets it hold several lanes, since each has a folder of its own. The
+check's output streams back as it happens, and its evidence comes back as a tar archive once it ends. While the check
+lasts, a heartbeat on the SSH session's input tells the host the connection is alive.
+"""
 
 import contextlib
 import json
+import os
+import re
 import shlex
 import subprocess
 import sys
 import tarfile
 import threading
+import time
 from pathlib import Path
 
 import _ios_lane_host as host_side
 
-CONFIG = "screenr.testHost"
 # ServerAlive ends the client when the host stops answering, and the host ends the check when the heartbeat stops.
 SSH_OPTIONS = ("-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15",
                "-o", "ServerAliveCountMax=4")
@@ -27,18 +31,22 @@ PUSH_TIMEOUT_SECONDS = 900
 HEARTBEAT_SECONDS = 15
 # How long ssh gets to exit after SIGTERM when this check stops.
 STOP_SECONDS = 5
-# Screenr's lane in the host's helper, and the helper's exit status, after a "busy: " line naming the holder, when
-# the lane is busy.
-SLOT = "screenr"
+# Tells the helper that each lane has a folder of its own, so it lets the adopter's checks run at once.
+FOLDER_PER_LANE = "--folder-per-lane"
+# The helper's exit status, after a "busy: " line naming the holders, when no lane is free, and ssh's for a failed
+# connection.
 BUSY = 75
 UNREACHABLE = 255
+# The helper's exit status for arguments it doesn't take, as one from before FOLDER_PER_LANE.
+USAGE = 64
+EVIDENCE_PREFIX = "Check evidence: "
 # The host's run tags each line it writes to stderr: 1 and 2 for the check's stdout and stderr, h for its own.
 TAGS = {"1 ": sys.stdout, "2 ": sys.stderr, "h ": sys.stderr}
 
 
-def configured_host(root, environment):
+def configured_host(root, environment, key):
     try:
-        result = subprocess.run(["git", "config", "--get", CONFIG], cwd=root, env=environment, capture_output=True,
+        result = subprocess.run(["git", "config", "--get", key], cwd=root, env=environment, capture_output=True,
                                 text=True)
     except OSError:
         return None
@@ -51,14 +59,16 @@ def last_line(text):
 
 
 class SecondMac:
-    def __init__(self, host, root, environment):
+    def __init__(self, host, app, root, environment):
         self.host = host
+        self.app = app
         self.root = root
         self.environment = environment
         self.code = Path(host_side.__file__).read_text()
+        self.ref = f"{host_side.REFS}{int(time.time())}-{os.getpid()}"
         self.holder = None
-        # The lane's checkout on the host, whose paths in the check's output become this checkout's.
-        self.lane = None
+        # Matches a lane's checkout on the host, whose paths in the check's output become this checkout's.
+        self.checkout = None
 
     def ssh(self, command):
         return ["ssh", *SSH_OPTIONS, self.host, command]
@@ -66,11 +76,12 @@ class SecondMac:
     def host_command(self, *args):
         return shlex.join(["/usr/bin/python3", "-c", self.code, *args])
 
-    def refusal(self, xcode):
-        """Return why this check can't use the host, or None when the host can run it with this Xcode."""
+    def refusal(self, xcode, macos=None):
+        """Return why this check can't use the host, or None when the host can run it with this Xcode, and this macOS
+        when given."""
         try:
-            result = subprocess.run(self.ssh(self.host_command("probe")), cwd=self.root, env=self.environment,
-                                    stdin=subprocess.DEVNULL, capture_output=True, text=True,
+            result = subprocess.run(self.ssh(self.host_command("probe", self.app)), cwd=self.root,
+                                    env=self.environment, stdin=subprocess.DEVNULL, capture_output=True, text=True,
                                     timeout=PROBE_TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired:
             return f"it did not answer within {PROBE_TIMEOUT_SECONDS} seconds"
@@ -85,19 +96,22 @@ class SecondMac:
                     + (", and FileVault is on, so it may still be locked" if facts.get("filevault") else ""))
         if facts.get("desktop"):
             return f"its desktop session refused a command: {last_line(facts['desktop'])}"
-        if facts.get("xcode") != xcode:
-            return f"its Xcode is {facts.get('xcode')!r}, not this Mac's {xcode!r}"
         if not facts.get("lane_lock"):
             return "it lacks home-infra's lane lock helper, which home-infra's bin/deploy-mac-mini installs"
-        self.lane = facts.get("lane")
+        if facts.get("xcode") != xcode:
+            return f"its Xcode is {facts.get('xcode')!r}, not this Mac's {xcode!r}"
+        if macos and facts.get("macos") != macos:
+            return f"its macOS is {facts.get('macos')!r}, not this Mac's {macos!r}"
+        self.checkout = re.compile(re.escape(facts["folder"]) + r"/lane-\d+")
         return None
 
     def push(self, commit):
-        """Send the commit to the host's mirror, returning why that failed, or None."""
+        """Send the commit to the adopter's mirror, returning why that failed, or None."""
         environment = {**self.environment, "GIT_SSH_COMMAND": shlex.join(["ssh", *SSH_OPTIONS])}
         try:
-            result = subprocess.run(["git", "push", "--quiet", "--no-verify", f"{self.host}:{host_side.MIRROR}",
-                                     f"+{commit}:{host_side.REFS}{commit}"],
+            result = subprocess.run(["git", "push", "--quiet", "--no-verify",
+                                     "--receive-pack=" + self.host_command("receive", self.app),
+                                     f"{self.host}:{host_side.mirror(self.app)}", f"+{commit}:{self.ref}"],
                                     cwd=self.root, env=environment, stdin=subprocess.DEVNULL, capture_output=True,
                                     text=True, timeout=PUSH_TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired:
@@ -109,13 +123,14 @@ class SecondMac:
         return f"sending the commit to it failed: {lines[0].strip() if lines else 'no output'}"
 
     def attempt(self, revision, xcode, holder, arguments, evidence, started=lambda: None):
-        """Run bin/check-ios in the host's lane unless another run holds the lane, which leaves self.holder naming it.
+        """Run bin/check-ios in a lane on the host, unless none is free, which leaves self.holder naming who holds them.
 
-        Call started once the run there holds the lane. Return None for a held lane, else the SSH session's exit
-        status, with the check's logs and result bundles, if it sent them, in the folder evidence."""
+        Call started once the run there holds a lane. Return None when it got none, else the SSH session's exit
+        status, with the check's evidence, if it sent any, in the folder evidence, whose path replaces the host's in
+        the check's output."""
         helper = '"$HOME"/' + shlex.quote(host_side.LANE_LOCK)
-        command = (f"/usr/bin/python3 {helper} {SLOT} {shlex.quote(holder)} "
-                   f"{self.host_command('run', revision, xcode, *arguments)}")
+        command = (f"/usr/bin/python3 {helper} {FOLDER_PER_LANE} {shlex.quote(self.app)} {shlex.quote(holder)} "
+                   f"{self.host_command('run', self.app, revision, xcode, *arguments)}")
         process = subprocess.Popen(self.ssh(command), cwd=self.root, env=self.environment, stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         ended = threading.Event()
@@ -143,7 +158,7 @@ class SecondMac:
         threads = [threading.Thread(target=heartbeat, daemon=True), threading.Thread(target=extract, daemon=True)]
         for thread in threads:
             thread.start()
-        running = False
+        running, remote = False, None
         self.holder = None
         try:
             for raw in process.stderr:
@@ -155,11 +170,15 @@ class SecondMac:
                 if tag not in TAGS:
                     tag, text = "2 ", line
                 elif not running:
-                    # Only the run there tags its lines, and it starts once it holds the lane.
+                    # Only the run there tags its lines, and it starts once it holds a lane.
                     running = True
                     started()
-                if tag != "h " and self.lane:
-                    text = text.replace(self.lane, str(self.root))
+                if tag == "1 " and text.startswith(EVIDENCE_PREFIX):
+                    remote = text.removeprefix(EVIDENCE_PREFIX)
+                if remote:
+                    text = text.replace(remote, str(evidence))
+                if tag != "h " and self.checkout:
+                    text = self.checkout.sub(lambda _: str(self.root), text)
                 print(text, file=TAGS[tag], flush=True)
             status = process.wait()
         except BaseException:

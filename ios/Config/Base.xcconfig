@@ -2,7 +2,7 @@
 // Release.xcconfig include this file; target files in this folder add to it.
 #include "Version.xcconfig"
 
-// Local builds are build 1. The release script passes the next build number.
+// Local builds are build 1. The release commands pass the next build number.
 CURRENT_PROJECT_VERSION = 1
 
 // The Google OAuth client "Screenr iOS", which both variants sign in with. An

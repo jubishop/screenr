@@ -1,97 +1,113 @@
-# Sentry helper response contracts
+# Sentry intake and triage
 
-The `analyze-sentry-issue` and `analyze-sentry-feedback` skills share these
-helpers, adapted from PodHaven's. They read Sentry organization
-`artisanal-software` through the installed, authenticated `sentry` CLI,
-verified with version 0.45.0, and accept only Screenr's projects,
-`screenr-ios` and `screenr-server`.
+Project Starter's `ios-app` bundle manages these files; improve them there.
+The bundle's [page](../../../docs/ios-app/README.md) gives the rest of its
+setup. These files track every unresolved Sentry error issue and feedback
+item of the app's Sentry projects in one GitHub issue, and triage each with
+an analysis skill:
+
+- `.github/workflows/sentry-intake.yml` runs `bin/sentry-intake` each morning.
+  It files a tracking issue for each untracked item, labeled `sentry-issue` or
+  `sentry-feedback`, the project's `sentryLabels`, and
+  `sentryIntakePriority`, with a comment that makes the item's analysis a
+  `fix-issue` prerequisite, and files a recurrence issue for an error whose
+  tracking issues all closed.
+- `bin/snissue` and `bin/snfeedback` list the unresolved items with their
+  tracking issues' states and start Claude Code on the one picked, with the
+  `analyze-sentry-issue` or `analyze-sentry-feedback` skill.
+- The skills follow the home `track-sentry-findings` skill and use the
+  helpers here.
+
+Each command's and helper's `--help` gives its contract.
+
+## Setup
+
+1. Record the settings `bin/sync` names under `bundles.ios-app` in
+   `.project-starter.json`, as `bin/_sentry.py` describes them, such as:
+
+   ```json
+   "sentryOrg": "example-org",
+   "sentryProjects": ["app-ios", "app-server"],
+   "sentryLabels": {"app-ios": ["area: ios"], "app-server": ["area: server"]},
+   "sentryIntakePriority": "p2"
+   ```
+
+   Until the app has a Sentry project, `"sentryProjects": []` is the only
+   Sentry setting it needs: the intake has nothing to do, the triage commands
+   have nothing to list, and the helpers that read a Sentry item stop, naming
+   the setting. `summarize_metrickit_diagnostic.py` also reads `appBinary`,
+   the app's executable name, which the release commands share.
+2. Create the labels `sentry-issue`, `sentry-feedback`, the priority, and
+   every label in `sentryLabels`, since `gh issue create` refuses a missing
+   label.
+3. Give the repository a GitHub environment named `sentry` that accepts only
+   the default branch, holding a `SENTRY_AUTH_TOKEN` secret that can read and
+   update the projects' issues, list the organization's projects, and read
+   each project's settings: the scopes `event:read`, `event:write`,
+   `org:read`, and `project:read`.
+4. Link `.claude/skills` to `../.agents/skills` so Claude Code finds the
+   skills, and install and authenticate the `sentry` CLI
+   (<https://cli.sentry.dev>) where people triage.
+5. Turn off Sentry's AI feedback spam detection, on by default, in each
+   listed project, with a login that can change the project's settings:
+
+   ```sh
+   sentry api projects/ORG/PROJECT/ -X PUT --silent \
+     -d '{"options": {"sentry:feedback_ai_spam_detection": false}}'
+   ```
+
+   It archives feedback it judges spam on arrival, and the intake and
+   `bin/snfeedback` read only unresolved feedback, so a report it misjudged
+   would go untracked. The intake still tracks what it finds, then fails,
+   naming each project that has detection on. Real spam gets a tracking
+   issue, which triage closes.
+6. Optionally write `docs/sentry-triage.md`, which the skills read for the
+   project's own triage knowledge: how a release maps to a commit, what its
+   attachments and logs hold and how to read them, other evidence such as a
+   server's journal, tags worth distributing, known test reports and
+   reporting checks that are no defect, and privacy rules beyond the shared
+   ones.
+
+## Helpers
 
 | Helper | Reads |
 | --- | --- |
-| `fetch_issue_bundle.sh` | An error issue, representative events, and tag distributions |
-| `fetch_feedback_bundle.sh` | A `screenr-ios` feedback item, its event, activity, notes, and attachments |
-| `download_event_attachments.sh` | An event's attachment list, and the attachments named |
-| `search_related_errors.sh` | Error events in both projects that match a query in a time window, or a feedback bundle's member and its log tails' failed calls near the submission |
-| `fetch_server_journal.py` | The `screenr-web` and `screenr-worker` journal for a time window, over SSH |
-| `summarize_log_tails.py` | The log tails that feedback attaches, around the time it was sent |
-| `summarize_metrickit_diagnostic.py` | The raw MetricKit diagnostic that a MetricKit event attaches; Screenr's dSYM for it, which `bin/upload-ios-symbols` uploads ([symbols](../../../ios/README.md#symbols)); and, for frames that MetricKit gives only by binary UUID, whether Sentry's debug files name that binary Screenr |
-| `find_tracking_issues.py` | The GitHub issues that track one Sentry issue or feedback item |
+| `find_tracking_issues.py` | The GitHub issues that track Sentry items, which the intake and commands match the same way |
+| `fetch_issue_bundle.py` | An error issue, representative field events, counts, and tag distributions |
+| `fetch_feedback_bundle.py` | A feedback item, its event, activity, notes, and every attachment |
+| `download_event_attachments.py` | An event's attachment list, and the attachments named |
+| `search_related_errors.py` | Error events across the projects in a window, or near a feedback submission |
+| `summarize_metrickit_diagnostic.py` | The raw MetricKit diagnostic a MetricKit event attaches, and the app's dSYM for it in the app's project, which the release commands upload |
+| `close_sentry_issue.py` | The closeout, the one helper that changes Sentry: it resolves or archives an item and reads it back |
 
-Each helper's `--help` gives its usage, and each Python helper's gives its
-whole contract.
+Each helper that saves evidence writes it to a fresh path the caller names.
+Keep those paths outside the repository: they hold Sentry data, which can
+identify people.
 
-`close_sentry_issue.sh`, the closeout, is the one helper that changes Sentry:
-it resolves an issue or feedback item, resolves a `screenr-ios` issue in its
-fixing commit on `main` with `--commit`, or archives it with `--archive`,
-then reads it back and fails unless Sentry recorded the closure.
+## Response contracts
 
-Each helper that saves evidence writes it to a fresh path that the caller
-names. Keep those paths outside the repository: they hold Sentry data and
-journal lines, which can identify members.
+`sentry api <endpoint> --json` returns an envelope with an integer `status`, a
+`statusText`, and a `body`. The helpers accept only a 2xx status and a body
+of the expected shape, and name the endpoint, never the response, when either
+is wrong. Attachment downloads bypass JSON and keep Sentry's bytes exactly.
+`sentry issue view`, `issue events`, `issue list`, and `explore` print their
+own JSON, which the helpers check before use.
 
-## Sentry API envelope
+Events tagged `diagnostic-run` come from controlled probes, never the field:
+the intake doesn't track them, the triage commands don't list them, and
+`fetch_issue_bundle.py` leaves them out of its events, counts, and tag
+distributions unless asked. An error that only probes regressed gets its
+resolution back from the intake instead of an issue.
 
-`sentry api <endpoint> --json` returns an HTTP response envelope with an integer
-`status`, a `statusText`, and a `body`. `sentry_api_json` in `lib.sh` requires a
-successful CLI exit, a 2xx HTTP status, and the expected endpoint payload type.
-It writes only the validated `body` to the destination. Bare API arrays,
-malformed JSON, missing fields, and unexpected types are errors. Diagnostics
-name the endpoint without printing the response body. A tag value may be
-null: Sentry counts the events without the tag, such as a signed-out app's
-events without a user, under a null value, which the bundle summary shows as
-`(not set)`.
-
-## Bundle files
-
-| File | Shape |
-| --- | --- |
-| `issue.json` | Native `issue view --json` object, unchanged |
-| `events.json` | Native `issue events --json` object with a `data` list; feedback API fallback wraps the validated event list in `data` |
-| `event_<id>.json` | Full event object, including nested `entries[].data` |
-| `events_raw.json` | Validated API event list, present only for feedback fallback |
-| `tags_<key>.json` | List of tag values and counts |
-| `attachments.json` | List of attachment metadata |
-| `activities.json` | Object with an `activity` list |
-| `notes.json` | List of notes |
-| `attachments/` | A feedback event's attachments, which `download_event_attachments.sh` names safely |
-
-An error bundle reads the `environment`, `release`, `device`, `os`, and `user`
-tags of a `screenr-ios` issue, and the `environment`, `release`, `event`, and
-`request_id` tags of a `screenr-server` issue, whose release is the server
-release's Git revision.
-
-A feedback bundle's summary gives the submission time, release, and
-environment; whether the member was signed in, from whether the event has a
-`user.id`, which it leaves out; the event ID; the attachments; the activity
-and note counts; and the member's message, quoted line by line. The message is
-the issue's `metadata.message`, or else the event's
-`contexts.feedback.message`, or else `unavailable`, never Sentry's title,
-summary, or `ai_categorization` tags, which only paraphrase it.
-
-Tag distributions, activities, and notes are optional evidence. A failed
-request prints its error and an unavailable warning, omits that payload file,
-and labels the evidence unavailable in the summary. Missing files do not mean
-zero results. Successful empty lists are saved and reported as empty. Failures
-of required attachment metadata, an attachment's download, or the feedback
-fallback stop the helper. Feedback with no events stops with an explicit
-diagnostic.
-
-Native issue and explore commands have separate contracts. They do not use
-the API envelope parser. Attachment download endpoints return raw bytes;
-downloads bypass JSON parsing and preserve those bytes exactly. The CLI reads
-a period's times without a zone as local time, so give them in UTC with `Z`,
-such as `2026-11-08T20:00:00Z..2026-11-08T20:30:00Z`.
-
-## Tracking issues
-
-`find_tracking_issues.py --help` says which issues it trusts as tracking an
-item, what it shows of each, and the states its `--states` mode gives the
-pickers.
+Optional evidence, such as counts, tag distributions, activities, and notes,
+prints a warning when Sentry can't give it, and its file is left out: a
+missing file never means zero. An empty list Sentry did give is saved and
+shown as empty.
 
 ## Tests
 
-`tests/test_sentry_cli_helpers.py` runs every helper against fake `sentry`,
-`gh`, `ssh`, and `atos` commands, synthetic log tails, and synthetic MetricKit
-diagnostics, and `bin/check --full` runs it. Never copy real issue fields,
-feedback, journal lines, log tails, or attachment bytes, such as a member's
-MetricKit diagnostic, into test fixtures.
+Project Starter's `bundles/ios-app/tests` runs the intake, commands, and
+helpers in a fixture adopter against fake `sentry`, `gh`, `claude`, and
+`atos` commands, a fake Sentry API, and synthetic MetricKit diagnostics.
+Never copy real Sentry fields, feedback, or attachment bytes, such as a
+person's MetricKit diagnostic, into fixtures.

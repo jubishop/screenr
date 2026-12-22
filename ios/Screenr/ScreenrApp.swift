@@ -15,16 +15,18 @@ struct ScreenrApp: App {
 
   init() {
     let configuration: AppConfiguration
+    let gitCommit: String
     let pushTarget: PushTarget
     do {
       let info = Bundle.main.infoDictionary ?? [:]
       configuration = try AppConfiguration(infoDictionary: info)
+      gitCommit = try AppConfiguration.gitCommit(infoDictionary: info)
       pushTarget = try AppConfiguration.pushTarget(infoDictionary: info)
     } catch {
       fatalError("The build's Screenr settings are invalid: \(error)")
     }
     // Sentry starts first, so it can catch a crash in the rest of launch.
-    let telemetry = Telemetry(configuration: configuration)
+    let telemetry = Telemetry(configuration: configuration, gitCommit: gitCommit)
     self.telemetry = telemetry
     let launch: InstallLaunch
     if let directory = LogFile.directory(appGroup: configuration.appGroup) {

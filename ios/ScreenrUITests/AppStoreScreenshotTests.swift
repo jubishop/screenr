@@ -7,9 +7,9 @@ import XCTest
 // The App Store listing's screenshots, taken from the demo circle for Apple's
 // review, never a real member's data: the reviewer's feed, Ted Lasso's title
 // page, Maya's profile, and Find a title. Each screen is audited after its
-// screenshot. bin/check-ios names a directory in SCREENR_SCREENSHOTS, where
-// each one is written as a PNG without an alpha channel, as App Store Connect
-// requires; bin/app-store-listing --screenshots copies them into the listing.
+// screenshot. The result bundle keeps each one as a PNG without an alpha
+// channel, as App Store Connect requires, and bin/app-store-listing
+// --screenshots copies them from the newest check's into the listing.
 final class AppStoreScreenshotTests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
@@ -58,14 +58,10 @@ final class AppStoreScreenshotTests: XCTestCase {
     return app
   }
 
-  // Writes the screen to SCREENR_SCREENSHOTS, when it is set, at the
-  // screen's full resolution, redrawn opaque in sRGB, so ImageIO leaves the
-  // alpha channel out of the PNG.
+  // Attaches the screen to the result bundle at its full resolution, redrawn
+  // opaque in sRGB, so ImageIO leaves the alpha channel out of the PNG.
   @MainActor
   private func capture(_ name: String) throws {
-    guard let directory = ProcessInfo.processInfo.environment["SCREENR_SCREENSHOTS"] else {
-      return
-    }
     let image = XCUIScreen.main.screenshot().image
     let format = UIGraphicsImageRendererFormat()
     format.scale = image.scale
@@ -88,9 +84,10 @@ final class AppStoreScreenshotTests: XCTestCase {
     guard CGImageDestinationFinalize(destination) else {
       throw ScreenshotError("Could not encode the \(name) screenshot")
     }
-    let folder = URL(filePath: directory, directoryHint: .isDirectory)
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    try (png as Data).write(to: folder.appending(path: "\(name).png"))
+    let attachment = XCTAttachment(data: png as Data, uniformTypeIdentifier: UTType.png.identifier)
+    attachment.name = name
+    attachment.lifetime = .keepAlways
+    add(attachment)
   }
 }
 

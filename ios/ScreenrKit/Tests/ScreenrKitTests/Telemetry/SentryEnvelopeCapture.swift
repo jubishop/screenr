@@ -5,9 +5,9 @@ import Testing
 
 @testable import ScreenrKit
 
-// Starts Sentry clients whose URLSession answers every request locally, so a test reads the
-// envelopes Sentry would have sent. Each client receives the options Telemetry builds, so its
-// callbacks and privacy settings are the ones Release builds use.
+// Points the Sentry SDK that Telemetry starts at a URLSession that answers every request locally,
+// so a test reads the envelopes Sentry would have sent. The SDK keeps the rest of the options
+// Telemetry gives it, so its callbacks and privacy settings are the ones Release builds use.
 final class SentryEnvelopeCapture: Sendable {
   struct Item: Sendable {
     let type: String
@@ -27,9 +27,14 @@ final class SentryEnvelopeCapture: Sendable {
 
   struct Timeout: Error {}
 
+  // Nothing changes the options once the SDK has started.
+  private struct Started: @unchecked Sendable {
+    let options: Options
+  }
+
   private let host = "\(UUID().uuidString.lowercased()).invalid"
   private let cache = TemporaryDirectory()
-  private let reporters = Mutex<[HubReporter]>([])
+  private let started = Mutex<[Started]>([])
   private let arrivals: AsyncStream<Void>
 
   init() {
@@ -38,11 +43,11 @@ final class SentryEnvelopeCapture: Sendable {
     CapturingURLProtocol.listen(for: host, continuation)
   }
 
-  // How many times Telemetry started Sentry.
-  var starts: Int { reporters.withLock { $0.count } }
+  // The options of each start of Sentry, which hold their final values once it has started.
+  var starts: [Options] { started.withLock { $0 }.map(\.options) }
 
-  // Starts a test client in place of the global SDK.
-  func start(_ options: sending Options) -> any SentryReporter {
+  // Telemetry's configure hook: sends to this capture and keeps the SDK's files apart.
+  func configure(_ options: Options) {
     let session = URLSessionConfiguration.ephemeral
     session.protocolClasses = [CapturingURLProtocol.self]
     options.dsn = "https://public@\(host)/1"
@@ -50,44 +55,15 @@ final class SentryEnvelopeCapture: Sendable {
     options.cacheDirectoryPath = cache.url.path()
     options.sendClientReports = false
     options.enableAutoSessionTracking = false
-    let reporter = HubReporter(options: options)
-    reporters.withLock { $0.append(reporter) }
-    return reporter
+    options.enableCrashHandler = false
+    // A busy Mac can stall the main thread past the tracker's threshold, so the tests send the
+    // tracker's events themselves.
+    options.enableAppHangTracking = false
+    let start = Started(options: options)
+    started.withLock { $0.append(start) }
   }
 
-  // Changes the scope a started client applies to events, for tests that plant data on it.
-  func configureScope(_ configure: @escaping (Scope) -> Void) {
-    for reporter in reporters.withLock({ $0 }) {
-      reporter.configureScope(configure)
-    }
-  }
-
-  // Adds a breadcrumb the way Sentry's own trackers do, through the hub and its callback.
-  func addBreadcrumb(category: String, data: [String: String]) {
-    for reporter in reporters.withLock({ $0 }) {
-      reporter.add(makeBreadcrumb(category, data))
-    }
-  }
-
-  // Sends an event as Sentry's own integrations, such as its hang tracker, capture one: through
-  // the hub with a scope of its own, so the client runs beforeSend on it.
-  func capture(event: Event) {
-    for reporter in reporters.withLock({ $0 }) {
-      reporter.capture(event: event)
-    }
-  }
-
-  // Starts and finishes a transaction directly on each started client.
-  func recordTransaction(name: String, configure: (any Span) -> Void) {
-    for reporter in reporters.withLock({ $0 }) {
-      reporter.recordTransaction(
-        TransactionContext(name: name, operation: "test"),
-        configure: configure
-      )
-    }
-  }
-
-  // Sends everything the clients have queued and returns the items of every envelope. Use it to
+  // Sends everything the SDK has queued and returns the items of every envelope. Use it to
   // show that nothing was sent; to find what was, wait with items(until:).
   func items() throws -> [Item] {
     flush(timeout: 10)
@@ -127,9 +103,7 @@ final class SentryEnvelopeCapture: Sendable {
   }
 
   private func flush(timeout: TimeInterval) {
-    for reporter in reporters.withLock({ $0 }) {
-      reporter.flush(timeout: timeout)
-    }
+    SentrySDK.flush(timeout: timeout)
   }
 
   private func received() throws -> [Item] {
@@ -137,11 +111,9 @@ final class SentryEnvelopeCapture: Sendable {
   }
 
   func close() {
-    for reporter in reporters.withLock({ $0 }) {
-      reporter.close()
-    }
+    SentrySDK.close()
     CapturingURLProtocol.forget(host)
-    // A closed client can still be writing its installation file from a background queue, which
+    // The closed SDK can still be writing its installation file from a background queue, which
     // can make the removal fail. The directory is in the temporary directory, so the system
     // removes whatever is left.
     do {
@@ -195,68 +167,6 @@ func makeBreadcrumb(_ category: String, _ data: [String: Any]) -> Breadcrumb {
     breadcrumb.setData(value: value, key: key)
   }
   return breadcrumb
-}
-
-// The Sentry operations Telemetry uses, sent to a test hub instead of the global SDK. Sentry's
-// hub and client lock their own state, as the global SDK relies on, so the reporter can share
-// them across threads.
-private final class HubReporter: SentryReporter, @unchecked Sendable {
-  private let hub: SentryHub
-
-  init(options: Options) {
-    // The global SDK starts with the options' initial scope; so does this hub.
-    hub = SentryHub(client: SentryClient(options: options), andScope: options.initialScope(Scope()))
-  }
-
-  func setUser(_ user: sending User?) {
-    hub.setUser(user)
-  }
-
-  func add(_ breadcrumb: sending Breadcrumb) {
-    hub.add(breadcrumb)
-  }
-
-  func capture(error: any Error, tags: [String: String]) {
-    let scope = Scope(scope: hub.scope)
-    scope.setTags(tags)
-    hub.capture(error: error, scope: scope)
-  }
-
-  func capture(feedback: sending SentryFeedback) {
-    hub.capture(feedback: feedback)
-  }
-
-  func capture(event: Event) {
-    hub.capture(event: event, scope: Scope())
-  }
-
-  func log(_ level: SentryLog.Level, _ body: String, attributes: sending [String: Any]) {
-    switch level {
-    case .trace: hub.logger.trace(body, attributes: attributes)
-    case .debug: hub.logger.debug(body, attributes: attributes)
-    case .info: hub.logger.info(body, attributes: attributes)
-    case .warn: hub.logger.warn(body, attributes: attributes)
-    case .error: hub.logger.error(body, attributes: attributes)
-    case .fatal: hub.logger.fatal(body, attributes: attributes)
-    @unknown default: hub.logger.error(body, attributes: attributes)
-    }
-  }
-
-  func recordTransaction(_ context: sending TransactionContext, configure: (any Span) -> Void) {
-    configure(hub.startTransaction(transactionContext: context))
-  }
-
-  func configureScope(_ configure: @escaping (Scope) -> Void) {
-    hub.configureScope(configure)
-  }
-
-  func flush(timeout: TimeInterval) {
-    hub.getClient()?.flush(timeout: timeout)
-  }
-
-  func close() {
-    hub.close()
-  }
 }
 
 // Answers every request with an empty success and keeps its body, by host.

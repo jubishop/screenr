@@ -19,12 +19,17 @@ let package = Package(
     .library(name: "ScreenrKit", targets: ["ScreenrKit"])
   ],
   dependencies: [
-    .package(url: "https://github.com/getsentry/sentry-cocoa.git", exact: "9.37.0")
+    .package(path: "../../Packages/AppTelemetry"),
+    // The SDK AppTelemetry starts, whose exact pin there picks the version.
+    .package(url: "https://github.com/getsentry/sentry-cocoa.git", from: "9.37.0"),
   ],
   targets: [
     .target(
       name: "ScreenrKit",
-      dependencies: [.product(name: "Sentry", package: "sentry-cocoa")],
+      dependencies: [
+        .product(name: "AppTelemetry", package: "AppTelemetry"),
+        .product(name: "Sentry", package: "sentry-cocoa"),
+      ],
       swiftSettings: swiftSettings
     ),
     .testTarget(

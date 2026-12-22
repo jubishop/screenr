@@ -24,8 +24,9 @@ layout, commands, and toolchain notes, and the
   The app target holds SwiftUI views and the app lifecycle, the
   `ScreenrShare` extension target its own views, and the
   `ScreenrNotificationService` extension target only its entry point.
-- **Dependencies:** `sentry-cocoa` is the only third-party package. Use the
-  platform or small in-house code for everything else.
+- **Dependencies:** `sentry-cocoa` is the only third-party package, started
+  by Project Starter's `Packages/AppTelemetry`. Use the platform or small
+  in-house code for everything else.
 - **Fixtures:** `ScreenrKit/Fixtures/` holds JSON that server tests write.
   Regenerate it with the server's fixture tooling; never edit it by hand.
 
@@ -100,12 +101,12 @@ layout, commands, and toolchain notes, and the
 - **UI journeys:** XCUITest in `ScreenrUITests`, against in-process fakes
   rather than a server. Mark test methods that drive the app `@MainActor`.
   A push or a text size change comes from `SimulatorRelay`, which
-  bin/check-ios carries out.
+  `bin/simulator-relay` carries out.
 - **Simulators:** never use a shared booted Simulator. `bin/check-ios`
   creates its own; for direct `xcodebuild` runs, create and delete one as the
   [guide](README.md#run-the-dev-app) shows.
-- **Before pushing:** run `bin/check-ios` locally before every push that
-  changes `ios/` or `bin/format-swift`, including regenerated fixtures and
+- **Before pushing:** commit, then run `bin/check-ios`, before every push that
+  changes `ios/` or `bin/simulator-relay`, including regenerated fixtures and
   Markdown in `ios/`'s folders; only Markdown directly in `ios/`, such as this
   file, is exempt.
   A pre-push hook enforces it; never bypass it with `--no-verify`.

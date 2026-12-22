@@ -45,6 +45,24 @@ struct AppConfigurationTests {
     )
   }
 
+  @Test func readsTheCommitTheAppWasBuiltFrom() throws {
+    let commit = "72073287a1b2c3d4e5f60718293a4b5c6d7e8f90"
+    var info = dev
+    #expect(throws: AppConfiguration.Failure.missingValue(key: "GitCommit")) {
+      try AppConfiguration.gitCommit(infoDictionary: info)
+    }
+    for (value, valid) in [(commit, true), ("$(GIT_COMMIT)", false), ("7207328", false)] {
+      info["GitCommit"] = value
+      if valid {
+        #expect(try AppConfiguration.gitCommit(infoDictionary: info) == value)
+      } else {
+        #expect(throws: AppConfiguration.Failure.invalidValue(key: "GitCommit")) {
+          try AppConfiguration.gitCommit(infoDictionary: info)
+        }
+      }
+    }
+  }
+
   // Extensions, such as the share extension, receive no pushes and carry no
   // APNs environment.
   @Test func readsAnExtensionsSettingsWithoutThePushTarget() throws {

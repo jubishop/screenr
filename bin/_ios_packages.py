@@ -5,8 +5,11 @@ frameworks, about 3.5 GB for each release, into a directory of the cache named
 for ios/ScreenrKit/Package.resolved. Checkouts with the same Package.resolved
 share it, and one on another version never changes the sources that another
 builds against. xcodebuild and SwiftPM also download into the cache. Each
-checkout keeps only its build output. bin/check-ios and bin/ios-packages, which
-the TestFlight archive and hand-run commands use, call use() first.
+checkout keeps only its build output. bin/ios-packages, which hand-run commands
+use, calls use() first.
+
+The ios-app bundle's bin/check-ios and bin/testflight don't use the cache: they
+keep their own copy of the packages in the checkout's .build/xcode/.
 
 Resolution runs under the cache's exclusive lock, so two commands never write
 the same directory at once. Each command then holds the cache in use, under a
@@ -14,10 +17,9 @@ shared lock, until it exits. When the cache has grown past LIMIT_GB, the next
 command deletes it and resolves again, unless another command holds it in use;
 then a later command does.
 
-SwiftPM still extracts its own copy of the frameworks into each scratch path
-it builds in, such as swift test's and SourceKit-LSP's index build.
-share_artifacts() makes those copies APFS clones of the cache's identical
-files. See ios/README.md#package-cache.
+SwiftPM extracts its own copy of the frameworks into each directory it builds
+in, such as bin/check-ios's and SourceKit-LSP's index build. share_artifacts()
+makes those copies APFS clones of the cache's identical files. See ios/README.md#package-cache.
 """
 
 import ctypes
@@ -41,13 +43,13 @@ LIMIT_GB = 12
 LOCK = "resolve.lock"
 USERS = "users.lock"
 POLL_SECONDS = 2
-# The SwiftPM scratch paths in a checkout, each with its own copy of the
-# packages' binary artifacts: swift test's in bin/check-ios, SourceKit-LSP's
+# The directories in a checkout that hold their own copy of the packages' binary
+# artifacts: swift test's and xcodebuild's in bin/check-ios, SourceKit-LSP's
 # index build, and a swift command's default. With Swift Build, SourceKit-LSP
 # builds its index under the directory it started in, such as the checkout's
 # root.
-SCRATCH_PATHS = ("ios/build/ScreenrKit", "ios/ScreenrKit/.build/index-build", ".build/index-build",
-                 "ios/ScreenrKit/.build")
+SCRATCH_PATHS = (".build/xcode/packages/ios-ScreenrKit", ".build/xcode/DerivedData/SourcePackages",
+                 "ios/ScreenrKit/.build/index-build", ".build/index-build", "ios/ScreenrKit/.build")
 # A first resolution downloaded about 1 GB in under 30 seconds on 2026-11-04.
 RESOLVE_TIMEOUT_MINUTES = 15
 GB = 1024 ** 3
@@ -200,9 +202,9 @@ def _remote_artifacts(directory):
 
 
 def share_artifacts(root):
-    """Make the artifacts SwiftPM extracted into the checkout's scratch paths APFS clones of the cache's files.
+    """Make the artifacts SwiftPM extracted into the checkout's SCRATCH_PATHS APFS clones of the cache's files.
 
-    Each of SCRATCH_PATHS holds its own copy of sentry-cocoa's frameworks,
+    Each holds its own copy of sentry-cocoa's frameworks,
     about 3.3 GB, the same files as the cache's. A clone shares its data with
     the cache's file, taking no space until either changes, and stays a file of
     its own: SwiftPM replacing it, or bound() deleting the cache, leaves the

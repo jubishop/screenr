@@ -59,8 +59,8 @@ class CheckApplicationTests(unittest.TestCase):
         base = Path(temporary.name)
         self.repo = base / "checkout"
         (self.repo / "bin").mkdir(parents=True)
-        for name in ("bin/check-application", "bin/_ios_check_records.py", "bin/_npm_packages.py",
-                     "bin/_python_tests.py"):
+        for name in ("bin/check-application", "bin/_checks.py", "bin/_ios_app.py", "bin/_ios_reruns.py",
+                     "bin/_knowledge.py", "bin/_npm_packages.py", "bin/_python_tests.py", ".project-starter.json"):
             shutil.copy2(SOURCE / name, self.repo / name)
         shutil.copy2(SOURCE / "package.json", self.repo / "package.json")
         (self.repo / "package-lock.json").write_text(json.dumps(self.lockfile(LOCKED, root=True)))
@@ -111,6 +111,11 @@ class CheckApplicationTests(unittest.TestCase):
                              "open(os.environ['CHECK_EVENTS'], 'a').write(json.dumps(['check-ios', *sys.argv[1:]]) + '\\n')\n"
                              "sys.exit(19 if 'FAIL_IOS' in os.environ else 0)\n")
         check_ios.chmod(0o755)
+        (self.repo / "bin/ios-packages").write_text(
+            "#!" + sys.executable + "\nimport json, os, sys\n"
+            "open(os.environ['CHECK_EVENTS'], 'a').write(json.dumps(['ios-packages', *sys.argv[1:]]) + '\\n')\n"
+            "sys.exit(1)\n")
+        (self.repo / "bin/ios-packages").chmod(0o755)
 
     @staticmethod
     def lockfile(packages, root=False):
@@ -148,6 +153,7 @@ class CheckApplicationTests(unittest.TestCase):
         self.tool("xcodebuild", "import sys\nsys.exit(1)\n")
         (self.repo / "ios/Screenr").mkdir(parents=True)
         (self.repo / "ios/Screenr/ScreenrApp.swift").write_text("struct ScreenrApp {}\n")
+        (self.repo / "bin/format-swift").write_text("#!/bin/sh\n")
         self.git("init", "--quiet", "--initial-branch=main")
         self.git("add", "--all")
         self.git("commit", "--quiet", "--message", "Main")
@@ -159,7 +165,8 @@ class CheckApplicationTests(unittest.TestCase):
     def assert_ios_checks_run_last(self):
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.recorded()[-2:], [["npm", "run", SCRIPTS[-1]], IOS_CHECK])
+        # Sharing the packages' files only saves disk space, so its failure fails nothing.
+        self.assertEqual(self.recorded()[-3:], [["npm", "run", SCRIPTS[-1]], IOS_CHECK, ["ios-packages", "share"]])
         self.assertIn("Running iOS checks: the iOS files differ from origin/main", result.stdout)
 
     def check(self, *args, **extra):
@@ -188,40 +195,6 @@ class CheckApplicationTests(unittest.TestCase):
         self.assertEqual(self.recorded(), [["shellcheck", "--shell=sh", "deploy.sh"], ["first"], ["second"],
                                            *[["npm", "run", script] for script in SCRIPTS]])
         self.assertIn("Application checks passed", result.stdout)
-
-    def test_lints_agent_helper_scripts_as_bash_that_follows_sources(self):
-        helpers = self.repo / ".agents/scripts/sentry-cli"
-        helpers.mkdir(parents=True)
-        for name in ("lib.sh", "fetch.sh", "README.md", "find.py"):
-            (helpers / name).write_text("#!/bin/bash\n")
-        result = self.check("--part", "static")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.recorded()[:3], [
-            ["shellcheck", "--shell=sh", "deploy.sh"],
-            ["shellcheck", "--shell=bash", "--external-sources", "--source-path=SCRIPTDIR", "fetch.sh", "lib.sh"],
-            ["first"]])
-
-    def test_checks_the_syntax_of_each_fish_script_in_bin(self):
-        for name, shebang in (("snissue", "#!/usr/bin/env fish"), ("snfeedback", "#!/opt/homebrew/bin/fish -l"),
-                              ("fishy", "#!/usr/bin/env python3"), ("shellfish", "#!/bin/sh")):
-            (self.repo / "bin" / name).write_text(shebang + "\n")
-        self.tool("fish", "import json, os, sys\n"
-                          "open(os.environ['CHECK_EVENTS'], 'a').write(json.dumps(['fish', *[os.path.basename(a) for a in sys.argv[1:]]]) + '\\n')\n"
-                          "sys.exit(127 if sys.argv[-1].endswith(os.environ.get('FAIL_FISH', '-')) else 0)\n")
-        result = self.check("--part", "static")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        # fish checks only the first script it is given, so each gets its own run.
-        self.assertEqual(self.recorded()[:4], [
-            ["shellcheck", "--shell=sh", "deploy.sh"],
-            ["fish", "--no-config", "--no-execute", "snfeedback"],
-            ["fish", "--no-config", "--no-execute", "snissue"],
-            ["first"]])
-
-        self.events.unlink()
-        result = self.check("--part", "static", FAIL_FISH="snfeedback")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(self.recorded(), [["shellcheck", "--shell=sh", "deploy.sh"],
-                                           ["fish", "--no-config", "--no-execute", "snfeedback"]])
 
     def test_newer_node_majors_run_the_checks(self):
         for version in ("v25.8.0", "v26.8.1", "v28.0.0"):
@@ -499,9 +472,21 @@ class CheckApplicationTests(unittest.TestCase):
         (self.repo / "ios/Screenr/Notes.md").write_text("Draft notes.\n")
         self.assert_ios_checks_run_last()
 
-    def test_runs_ios_checks_on_a_mac_for_a_check_script_change(self):
+    def test_runs_ios_checks_on_a_mac_for_a_change_to_what_or_how_they_check(self):
         self.on_mac_with_main()
-        (self.repo / "bin/format-swift").write_text("#!/bin/sh\n# Stricter.\n")
+        for name in ("bin/format-swift", "bin/simulator-relay", "Packages/AppTelemetry/Sources/Telemetry.swift"):
+            with self.subTest(file=name):
+                self.events.unlink(missing_ok=True)
+                path = self.repo / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("# Changed.\n")
+                self.assert_ios_checks_run_last()
+                self.git("clean", "--quiet", "--force", "-d", "--", name)
+                self.git("checkout", "--quiet", "--", ".")
+        settings = self.repo / ".project-starter.json"
+        settings.write_text(settings.read_text().replace('"iPhone"', '"iPhone", "iPad"'))
+        self.git("commit", "--quiet", "--all", "--message", "Check the iPad too")
+        self.events.unlink()
         self.assert_ios_checks_run_last()
 
     def test_runs_ios_checks_on_a_mac_without_origin_main(self):
@@ -509,7 +494,7 @@ class CheckApplicationTests(unittest.TestCase):
         self.git("update-ref", "-d", "refs/remotes/origin/main")
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.recorded()[-1], IOS_CHECK)
+        self.assertIn(IOS_CHECK, self.recorded())
         self.assertIn("Running iOS checks: there is no origin/main to compare the iOS files with.", result.stdout)
 
     def test_ios_check_failures_fail_the_application_checks(self):
@@ -519,6 +504,81 @@ class CheckApplicationTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.recorded()[-1], IOS_CHECK)
         self.assertNotIn("Application checks passed", result.stdout)
+
+    def ios_checks_that_fail_once(self, summary):
+        """Have bin/check-ios fail on its first run, leaving evidence whose test results have this summary."""
+        self.on_mac_with_main()
+        self.edit_app()
+        self.tool("xcrun", "import os, sys\nfrom pathlib import Path\n"
+                           "assert sys.argv[1:5] == ['xcresulttool', 'get', 'test-results', 'summary']\n"
+                           "print((Path(sys.argv[-1]) / 'summary.json').read_text())\n")
+        (self.repo / "bin/check-ios").write_text(
+            "#!" + sys.executable + "\nimport json, os, sys\nfrom pathlib import Path\n"
+            "open(os.environ['CHECK_EVENTS'], 'a').write(json.dumps(['check-ios', *sys.argv[1:]]) + '\\n')\n"
+            "runs = Path('.build/xcode/check')\n"
+            "first = not (runs / '20261222-090000-b').exists()\n"
+            "bundle = runs / '20261222-090000-b/Tests-iPhone.xcresult'\n"
+            "if first:\n"
+            "    bundle.mkdir(parents=True)\n"
+            f"    (bundle / 'summary.json').write_text({json.dumps(json.dumps(summary))})\n"
+            "sys.exit(1 if first else 0)\n")
+        # An earlier run's evidence is no part of this one's.
+        earlier = self.repo / ".build/xcode/check/20261221-090000-a/Tests-iPhone.xcresult"
+        earlier.mkdir(parents=True)
+        (earlier / "summary.json").write_text("{}")
+
+    def test_ios_checks_run_once_more_when_every_failure_came_from_outside_the_tests(self):
+        tests = "test://com.apple.xcode/Screenr/ScreenrUITests/"
+        self.ios_checks_that_fail_once({"failedTests": 3, "testFailures": [
+            {"testIdentifierURL": tests + "ReportTests/testReports",
+             "failureText": "Test crashed with signal term."},
+            {"testIdentifierURL": tests + "FeedTests/testFeed", "failureText": "Test crashed with signal kill."},
+            {"targetName": "ScreenrAppTests",
+             "failureText": "Failed to install or launch the test runner\nUnderlying error"}]})
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.recorded()[-3:], [IOS_CHECK, IOS_CHECK, ["ios-packages", "share"]])
+        self.assertIn("so they run once more:\n  testReports: Test crashed with signal term.\n  testFeed: Test "
+                      "crashed with signal kill.\n  ScreenrAppTests: Failed to install or launch the test runner\n",
+                      result.stdout)
+
+    def test_ios_checks_with_any_other_failure_do_not_run_again(self):
+        stopped = {"testIdentifierURL": "test://com.apple.xcode/Screenr/ScreenrUITests/FeedTests/testFeed",
+                   "failureText": "Test crashed with signal term."}
+        self.ios_checks_that_fail_once({})
+        for summary in (
+                {"failedTests": 2, "testFailures": [stopped, stopped | {"failureText": "XCTAssertTrue failed"}]},
+                {"failedTests": 1, "testFailures": [stopped | {"failureText": "Test crashed with signal abrt."}]},
+                # A failure that the summary counts but doesn't list, or none, as after a warning.
+                {"failedTests": 2, "testFailures": [stopped]}, {"failedTests": 0}):
+            with self.subTest(summary=summary):
+                shutil.rmtree(self.repo / ".build", ignore_errors=True)
+                self.events.unlink(missing_ok=True)
+                script = self.repo / "bin/check-ios"
+                script.write_text(re.sub(r"write_text\(.*\)", lambda _: f"write_text({json.dumps(json.dumps(summary))})",
+                                         script.read_text()))
+                result = self.check()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual([event for event in self.recorded() if event[0] == "check-ios"], [IOS_CHECK])
+
+    def test_a_stopped_run_stops_the_ios_checks_and_waits_for_their_cleanup(self):
+        self.on_mac_with_main()
+        self.edit_app()
+        cleaned = self.repo / "cleaned"
+        (self.repo / "bin/check-ios").write_text(
+            "#!" + sys.executable + "\nimport signal, sys, time\nfrom pathlib import Path\n"
+            "def stop(*_):\n    time.sleep(0.5)\n    Path('cleaned').touch()\n    sys.exit(130)\n"
+            "signal.signal(signal.SIGTERM, stop)\nprint('checking', flush=True)\n"
+            f"time.sleep({HANG_SECONDS})\n")
+        process = subprocess.Popen([str(self.repo / "bin/check-application")], cwd=self.repo, env=self.env, text=True,
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.addCleanup(lambda: (process.poll() is None and process.kill(), process.stdout.close()))
+        for line in process.stdout:
+            if line == "checking\n":
+                break
+        process.terminate()
+        self.assertEqual(process.wait(timeout=HANG_SECONDS), 128 + signal.SIGTERM)
+        self.assertTrue(cleaned.exists())
 
     def start(self, name, *args, **extra):
         """Start a run in the background, with its own events and output files named for it, and stop it and what
@@ -828,20 +888,6 @@ class WorkflowTests(unittest.TestCase):
         for name in databases:
             with self.subTest(job=name):
                 self.assertIn("        command: postgres -c jit=off\n", self.jobs[name])
-
-    def test_static_job_installs_the_newest_fish_from_github_before_its_checks(self):
-        # The runner image has no fish, which the fish syntax checks and the Sentry picker tests need.
-        static = self.jobs["static"]
-        steps = re.split(r"^      - ", static, flags=re.M)[1:]
-        install = next(step for step in steps if step.startswith("name: Install fish\n"))
-        self.assertLess(static.index(install), static.index("run: bin/check-application --part static\n"))
-        self.assertNotRegex(install, r"(?m)^        if:")
-        for text in ("gh api repos/fish-shell/fish-shell/releases/latest",
-                     'gh release download "$tag" --repo fish-shell/fish-shell',
-                     "sha256sum --check --strict", "fish --version\n"):
-            with self.subTest(text=text):
-                self.assertIn(text, install)
-        self.assertNotIn("apt", install)
 
 
 if __name__ == "__main__":

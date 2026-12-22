@@ -1,34 +1,37 @@
 import Foundation
 import XCTest
 
-// What bin/check-ios does to this Simulator for a UI test, which cannot run
-// `xcrun simctl` itself: it delivers pushes with `xcrun simctl push` and sets
-// the text size with `xcrun simctl ui content_size`. The check names the
-// folder in `SCREENR_SIMULATOR_RELAY`; a run without it skips the test. iOS
-// shows a push that `simctl` sends without running the notification
-// extension, so its alert stays generic, and it reaches the app delegate as a
-// real push does. A text size changes the Simulator's preferred text size,
-// which an open app follows, as it follows a change in Settings.
+// What bin/simulator-relay does to this Simulator for a UI test, which cannot
+// run `xcrun simctl` itself: it delivers pushes with `xcrun simctl push` and
+// sets the text size with `xcrun simctl ui content_size`. The scheme's test
+// action starts it before the tests, in every run of them. iOS shows a push
+// that `simctl` sends without running the notification extension, so its
+// alert stays generic, and it reaches the app delegate as a real push does. A
+// text size changes the Simulator's preferred text size, which an open app
+// follows, as it follows a change in Settings.
 struct SimulatorRelay {
+  // Where the checkout's relay looks for requests.
+  private static let directory = URL(filePath: #filePath)
+    .deletingLastPathComponent()  // ScreenrUITests
+    .deletingLastPathComponent()  // ios
+    .deletingLastPathComponent()  // The checkout
+    .appending(path: ".build/xcode/simulator-relay", directoryHint: .isDirectory)
+
   private let folder: URL
 
   init() throws {
-    guard let path = ProcessInfo.processInfo.environment["SCREENR_SIMULATOR_RELAY"] else {
-      throw XCTSkip("Only bin/check-ios runs xcrun simctl for the Simulator's UI tests.")
-    }
     // Each test asks in the folder named for the Simulator it runs on, which
-    // is one of the check's clones of its Simulator when tests run in parallel.
+    // is a clone of the destination's when tests run in parallel.
     let device = try XCTUnwrap(
       ProcessInfo.processInfo.environment["SIMULATOR_UDID"],
       "The test runner names no Simulator in SIMULATOR_UDID."
     )
-    folder = URL(filePath: path, directoryHint: .isDirectory)
-      .appending(path: device, directoryHint: .isDirectory)
+    folder = Self.directory.appending(path: device, directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
   }
 
   // Sends the push the server's tests recorded as `push/<name>`, such as
-  // `friend-request`, and returns once the check has delivered it.
+  // `friend-request`, and returns once the relay has delivered it.
   func push(_ name: String) throws {
     let recorded = FixtureLaunch.directory.appending(path: "push/\(name).json")
     let fixture = try JSONSerialization.jsonObject(with: try Data(contentsOf: recorded))
@@ -43,17 +46,17 @@ struct SimulatorRelay {
 
   // Sets the Simulator's text size to one `xcrun simctl ui content_size`
   // names, such as "accessibility-extra-extra-extra-large" or "large", and
-  // returns the size it replaced once the check has set it and simctl
+  // returns the size it replaced once the relay has set it and simctl
   // reports the new size.
   @discardableResult
   func setTextSize(_ size: String) throws -> String {
     try ask(Data(size.utf8), as: "textsize", answered: "set", by: "xcrun simctl ui content_size")
   }
 
-  // Writes a request with the `kind` extension and returns the check's
+  // Writes a request with the `kind` extension and returns the relay's
   // answer, the file with the `answered` extension, or throws why `command`
-  // failed, from the file with `failed`. The check gives each `simctl` call
-  // 20 seconds, and a text size takes three.
+  // failed, from the file with `failed`. The relay gives each `simctl`
+  // call 20 seconds, and a text size takes at most five.
   @discardableResult
   private func ask(
     _ body: Data,
@@ -64,7 +67,7 @@ struct SimulatorRelay {
     let request = UUID().uuidString
     let draft = folder.appending(path: "\(request).\(kind).part")
     try body.write(to: draft)
-    // The check reads only whole requests, which end in the kind's extension.
+    // The relay reads only whole requests, which end in the kind's extension.
     try FileManager.default.moveItem(at: draft, to: folder.appending(path: "\(request).\(kind)"))
     let done = folder.appending(path: "\(request).\(answered)")
     let failed = folder.appending(path: "\(request).failed")
@@ -76,7 +79,11 @@ struct SimulatorRelay {
       object: nil
     )
     guard XCTWaiter().wait(for: [answer], timeout: 120) == .completed else {
-      throw Failure(description: "bin/check-ios ran no \(command) within 120 seconds")
+      throw Failure(
+        description:
+          "bin/simulator-relay, which the scheme's test action starts, ran no \(command) "
+          + "within 120 seconds; see .build/xcode/simulator-relay.log"
+      )
     }
     if FileManager.default.fileExists(atPath: failed.path()) {
       let output = try String(contentsOf: failed, encoding: .utf8)

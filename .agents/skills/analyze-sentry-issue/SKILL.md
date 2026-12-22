@@ -1,11 +1,11 @@
 ---
 name: analyze-sentry-issue
 description: >-
-  Diagnose one Screenr Sentry error issue and record sanitized findings in its
-  GitHub tracking issue through closeout. Use for a Sentry issue URL, a short
-  ID such as SCREENR-IOS-2, or a numeric ID; to find what caused a Screenr
-  Sentry error, listing unresolved issues when given none; or when fix-issue
-  meets its prerequisite marker.
+  Diagnose one of this app's Sentry error issues and record sanitized findings
+  in its GitHub tracking issue through closeout. Use for a Sentry issue URL, a
+  short ID, or a numeric ID; to find what caused a Sentry error, listing
+  unresolved issues when given none; or when fix-issue meets its prerequisite
+  marker.
 disable-model-invocation: false
 argument-hint: "[issue-url|short-id|id] [notes]"
 ---
@@ -13,18 +13,19 @@ argument-hint: "[issue-url|short-id|id] [notes]"
 # Analyze Sentry Issue
 
 Diagnose what failed, who it affects, its most likely cause, and the best fix
-or mitigation, and track the result in one GitHub issue. Screenr reports to
-Sentry organization `artisanal-software` in two projects: `screenr-ios`, the
-iPhone app, and `screenr-server`, the web and worker services. Use
+or mitigation, and track the result in one GitHub issue. The app reports to
+the Sentry organization and projects that `sentryOrg` and `sentryProjects`
+name under `bundles.ios-app` in `.project-starter.json`. Use
 `analyze-sentry-feedback` for Sentry feedback.
 
 Read the `track-sentry-findings` skill first and follow it throughout: it
 holds the rules this skill shares with the other Sentry analysis skills, the
 tracking review Step 2 runs, and the GitHub tracking Step 6 hands off to.
-Beyond those rules:
+Also read `docs/sentry-triage.md` when it exists: the project's own triage
+knowledge, which governs wherever it says more. Beyond those:
 
 - Treat user notes as scope, constraints, or hypotheses to test, not evidence.
-- Read the production host only, never change it.
+- Read production hosts only, never change them.
 
 ## `fix-issue` prerequisite contract
 
@@ -43,8 +44,8 @@ completion signal.
 ## Helpers
 
 Run the helpers in `.agents/scripts/sentry-cli/` from the repository root.
-Read their [response contracts](../../scripts/sentry-cli/README.md) only when
-a helper's output or failure needs explaining.
+Read their [contracts](../../scripts/sentry-cli/README.md) only when a
+helper's output or failure needs explaining.
 
 ## Step 0: No reference given? List unresolved issues
 
@@ -57,61 +58,85 @@ the pick as triage notes. If nothing is unresolved, say so and stop.
 
 Resolve the URL or ID to the numeric ID, short ID, project, permalink, status,
 and substatus with
-`sentry issue view <reference> --fresh --json --fields id,shortId,project,issueCategory,permalink,status,substatus`.
-Stop unless the project is `screenr-ios` or `screenr-server`. Tell the user
-the short ID and numeric ID in one line before fetching evidence, and echo any
-notes.
+`sentry issue view <org>/<reference> --fresh --json --fields id,shortId,project,issueCategory,permalink,status,substatus`.
+Stop unless the project is one of `sentryProjects`. Tell the user the short ID
+and numeric ID in one line before fetching evidence, and echo any notes.
 
 If Sentry cannot find the issue, look for an `issue.delete` entry naming its
 numeric ID with
-`sentry api 'organizations/artisanal-software/audit-logs/?event=issue.delete&per_page=100'`.
+`sentry api 'organizations/<org>/audit-logs/?event=issue.delete&per_page=100'`.
 Report whether it was deleted or most likely aged out of retention, then
 continue from the GitHub history alone.
 
 ## Step 2: Find the tracking issue and history
 
 Review the tracking history as `track-sentry-findings` describes, listing the
-tracking issues with `find_tracking_issues.py --issue <numeric-id>`, and
-search for the same failure by the server's `event` and its fields too.
+tracking issues with `find_tracking_issues.py --issue <numeric-id>`. The
+intake titles its placeholder `Triage Sentry issue <shortId>` or
+`Triage recurrence of Sentry issue <shortId>`. Search for the same failure
+under other IDs with
+`gh issue list --state all --search 'label:sentry-issue,sentry-feedback <terms>'`.
 
 ## Step 3: Fetch the evidence
 
 Fetch the issue into the triage's working directory, `<dir>`, with
-`fetch_issue_bundle.sh <reference> --out <dir>/issue`.
-Apply an `--event-query` only when the user scoped the investigation, and
-never treat an empty filtered result as a representative sample.
+`fetch_issue_bundle.py <reference> --out <dir>/issue`. Apply an
+`--event-query` only when the user scoped the investigation, and never treat
+an empty filtered result as a representative sample.
 
-Inspect enough actual events to explain meaningful variation across time,
-build, device, OS, or other dominant clusters. Record relevant exception
-details, tags, request IDs, release and dist, trace context, and a server
-event's failure context. Use tag distributions and event samples to judge
-impact and whether the issue is isolated, recurring, or regressing. When a
-linked trace could change the diagnosis, fetch its span context with the
-bundle's `--spans` option and analyze only the relevant path; otherwise don't
-imply that the full trace was analyzed.
+Events tagged `diagnostic-run` come from controlled probes, so they are never
+evidence of field failures or impact. Judge impact from the helper's field
+events, counts, and distributions, not from Sentry's own totals and pages,
+which include probes, and distribute any other tag the diagnosis depends on
+with `--tag`.
 
-Follow the failure across the app and the server, which share request IDs, and
-into the production journal for a server issue. Read
-[Screenr correlation](references/screenr-correlation.md) and follow the
-sections that apply, and for a MetricKit event,
-[MetricKit diagnostics](references/metrickit-diagnostics.md).
+Inspect enough events to explain meaningful variation across time, build,
+device, OS, or other dominant clusters. Prefer in-app stack frames, then the
+breadcrumbs just before the error. Record the relevant exception details,
+tags, release and dist, trace context, and attachment metadata, and judge
+from the distributions and events whether the issue is isolated, recurring,
+or regressing. When a linked trace could change the diagnosis, fetch its span
+context with `--spans` and analyze only the relevant path; otherwise don't
+imply that the full trace was analyzed. List an event's attachments with
+`download_event_attachments.py` before downloading any, and download only
+those that can affect the diagnosis.
+
+A MetricKit event, with the mechanism `mx_hang_diagnostic`,
+`mx_cpu_exception`, `mx_disk_write_exception`, `MXCrashDiagnostic`, or
+`mx_memory_exception`, attaches iOS's raw diagnostic, such as
+`DiagnosticReport.json` or `MXDiagnosticPayload.json`, which keeps the whole
+call tree that Sentry cuts to 250 frames. Download it and summarize it with
+`summarize_metrickit_diagnostic.py`, which symbolicates the app's frames from
+its dSYM in Sentry. For a hang, read the main thread first, the one whose
+heaviest path starts in `dyld`, whichever thread MetricKit attributes; for a
+crash or memory exception, read the attributed thread first, whose heaviest
+path ends at the frame that was running. When the summary shows offsets
+alone, record the reason it gives, and never guess a function from an offset;
+when the event has no raw diagnostic, record that.
+
+Follow the failure into the project's other evidence, such as its logs,
+attachments, or a server's journal, as `docs/sentry-triage.md` describes.
 
 ## Step 4: Trace the failure
 
-Trace the failure through the current codebase, its recent history, and its
+Trace the failure through the current codebase: the implicated data flow,
+assumptions, nearby callers, recent history, similar patterns, and existing
 tests. If an event does not match the current tree, explain the drift from
 stable symbol names and history.
 
-For a recurrence, or a failure that resembles a known fix, test each event's
-build against the earlier fix as
-[builds](references/screenr-correlation.md#builds-and-known-fixes) describes,
-and state each result: an event from a build that contains the fix means the
-fix is incomplete.
+For a recurrence, or a failure that resembles a known fix, find each event's
+build commit, from its commit tag or as `docs/sentry-triage.md` maps a
+release to one, and test it against the earlier fix with
+`git merge-base --is-ancestor <fix-commit> <build-commit>`, stating each
+result: an event from a build that contains the fix means the fix is
+incomplete.
 
 ## Step 5: Synthesize
 
 Lead with what failed and who it affects, then the direct observations from
-representative events, the journal, and the code. Include:
+representative events, other evidence, and the code, the prior analysis from
+Step 2, and for a recurrence, the stale-build or incomplete-fix verdict.
+Include:
 
 - The inferred root cause, confidence, and what would raise confidence.
 - Material alternatives and why the evidence favors or rejects them.
@@ -123,19 +148,12 @@ If evidence sources disagree or correlation fails, say so directly.
 
 ## Step 6: Track the findings in GitHub
 
-Track the findings as `track-sentry-findings` describes, in `jubishop/screenr`
-with the `sentry-issue` label. Proposed diagnostics stay within the privacy
-rules in `ios/README.md#sentry` for the app and
-`docs/deployment.md#failure-logs` for the server, whose diagnostics may
-deliver their evidence to the journal as well as to Sentry.
-
-Beyond the shared labels, add `area: ios` for a `screenr-ios` issue and
-`area: server` for a `screenr-server` one, or another area the findings
-implicate, and `investigation` while the outcome is a finding or decision.
-When the findings define work, relabel it `bug` for a defect to fix, or
-`improvement` for diagnostics to add.
-
-Use this body shape:
+Track the findings as `track-sentry-findings` describes, in this repository
+with the `sentry-issue` label. Beyond the shared labels, keep the labels that
+`sentryLabels` gives the issue's project, and those `docs/sentry-triage.md`
+asks for. Keep the exact marker `<!-- sentry-issue:<numeric-id> -->`, by
+which the intake, `bin/snissue`, and later runs find the issue, and use this
+body shape:
 
 ```markdown
 <!-- sentry-issue:<numeric-id> -->
@@ -145,32 +163,30 @@ This issue tracks [Sentry issue `<shortId>`](<permalink>) (numeric issue ID `<nu
 ## Findings
 
 - **Observed vs. expected:** <sanitized behavior>
-- **Affected scope:** <builds, environments, member and device counts, frequency>
+- **Affected scope:** <builds, environments, user and device counts, frequency>
 <the shared findings fields>
 
 ## Sentry record
 
 - **Title:** <sanitized Sentry issue title>
-- **Exception:** <type and mechanism, or the server line's event and error class and code>
+- **Exception:** <type and mechanism>
 - **Top in-app frames:** <symbolicated function names>
-- **Seen:** <first and last seen in PT; event and user counts>
-- **Builds:** <app releases and their build tags, or the server revisions; environments>
-- **OS:** <affected versions, or "Not applicable" for the server>
+- **Seen:** <first and last seen in PT; field event and user counts>
+- **Builds:** <releases and their commits; environments>
+- **OS:** <affected versions, or "Not applicable" for a server>
 
 <the shared resolution sections>
 
 ## Sentry closeout
 
-- When this issue's work is done, or it closes without a fix, such as a
-  stale-build recurrence, close [Sentry issue `<shortId>`](<permalink>)
-  (numeric issue ID `<numeric-id>`) with
-  `bash .agents/scripts/sentry-cli/close_sentry_issue.sh <numeric-id>`, which
-  resolves it and reads it back, adding `--archive` when the error is
-  accepted as expected behavior.
-- <for a `screenr-ios` issue> When the fix ships in the iPhone app, add
-  `--commit` with the full SHA of the commit that lands it on `main`, such as
-  its pull request's merge commit, so builds without the fix stop reopening
-  the issue.
+- When this issue's work is done, or it closes without a fix, close
+  [Sentry issue `<shortId>`](<permalink>) (numeric issue ID `<numeric-id>`)
+  with `.agents/scripts/sentry-cli/close_sentry_issue.py <numeric-id>` and the
+  mode that fits, which fails unless Sentry recorded the closure:
+  - `--commit <merge-commit-sha>` when a merged commit fixes it.
+  - `--next` when it closes without a fix commit, such as a stale-build
+    recurrence.
+  - `--archive` when the error is accepted as expected behavior.
 <the shared closeout handoff>
 <!-- analyze-sentry-issue-findings:end -->
 ```
@@ -178,15 +194,14 @@ This issue tracks [Sentry issue `<shortId>`](<permalink>) (numeric issue ID `<nu
 ### Privacy
 
 Beyond what `track-sentry-findings` keeps out of GitHub and committed files,
-keep out anything that could identify a member or show what they did:
+keep out anything that could identify a person or show what they did:
 
-- Usernames.
-- Titles, people, or pages they acted on, and route values such as a
-  username or title ID.
+- Usernames, and the titles, people, or pages they acted on, including route
+  values such as a username or ID.
 - Error messages and breadcrumbs as recorded, which can quote failing values.
-- Device models and anything else that singles out one of a few members'
+- Device models and anything else that singles out one of a few people's
   devices, such as an unusual model or OS build.
-- The production host's address; write `root@YOUR_SSH_HOST`.
+- Host addresses.
 
 Describe the failure also by route patterns such as `/people/:username`,
-error codes, and the server's `event` names and field names.
+error codes, and event and field names.
