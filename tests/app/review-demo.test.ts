@@ -1,11 +1,4 @@
-import {
-  after,
-  before,
-  beforeEach,
-  mock,
-  test,
-  type TestContext,
-} from "node:test";
+import { after, beforeEach, mock, test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createServer } from "node:http";
@@ -40,8 +33,6 @@ const { addComment } = await import("../../src/server/comments");
 const { recordActiveDay, usageReport } = await import("../../src/server/usage");
 const { agreeToTerms, hasAgreed } = await import("../../src/server/terms");
 
-useDatabase();
-
 const execute = promisify(execFile);
 const root = resolve(import.meta.dirname, "../..");
 const reviewer = "review@screenr.club";
@@ -70,10 +61,12 @@ const catalog = createServer((request, response) => {
     }),
   );
 });
-before(async () => {
-  await new Promise<void>((done) => catalog.listen(0, "127.0.0.1", done));
-  process.env.SCREENR_TEST_TMDB_URL = `http://127.0.0.1:${(catalog.address() as AddressInfo).port}`;
-  process.env.TMDB_READ_TOKEN = "demo-catalog-token";
+useDatabase({
+  setUp: async () => {
+    await new Promise<void>((done) => catalog.listen(0, "127.0.0.1", done));
+    process.env.SCREENR_TEST_TMDB_URL = `http://127.0.0.1:${(catalog.address() as AddressInfo).port}`;
+    process.env.TMDB_READ_TOKEN = "demo-catalog-token";
+  },
 });
 // Each test runs the catalog's request timeouts on a clock that only it
 // moves, so load that holds a fake reply never times out a title the seed

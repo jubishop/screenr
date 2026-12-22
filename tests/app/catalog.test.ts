@@ -1,4 +1,4 @@
-import { test, before, beforeEach, after, type TestContext } from "node:test";
+import { test, beforeEach, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -85,11 +85,14 @@ const catalog = createServer((request, response) => {
   reply(status, videos);
 });
 
-useDatabase();
-before(async () => {
-  await new Promise<void>((resolve) => catalog.listen(0, "127.0.0.1", resolve));
-  process.env.SCREENR_TEST_TMDB_URL = `http://127.0.0.1:${(catalog.address() as AddressInfo).port}`;
-  process.env.TMDB_READ_TOKEN = "catalog-test-token";
+useDatabase({
+  setUp: async () => {
+    await new Promise<void>((resolve) =>
+      catalog.listen(0, "127.0.0.1", resolve),
+    );
+    process.env.SCREENR_TEST_TMDB_URL = `http://127.0.0.1:${(catalog.address() as AddressInfo).port}`;
+    process.env.TMDB_READ_TOKEN = "catalog-test-token";
+  },
 });
 // The fields of the failure lines a test captured with captureFailures(t),
 // without their stacks. Any other captured line, such as Better Auth's own,

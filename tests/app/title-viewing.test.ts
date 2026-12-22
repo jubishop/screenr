@@ -1,4 +1,4 @@
-import { test, before, beforeEach, after, type TestContext } from "node:test";
+import { test, beforeEach, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -18,7 +18,6 @@ const { getTitle, getTitleAvailability } =
 const { loadScreen } = await import("../../src/server/screens");
 const { updateTitleActivity } = await import("../../src/server/title-actions");
 const { saveServices } = await import("../../src/server/streaming-services");
-useDatabase();
 
 let items: { id: number; title: string; name: string; media_type: string }[];
 let failure = false,
@@ -85,10 +84,14 @@ const catalog = createServer((request, response) => {
     );
   }
 });
-before(async () => {
-  await new Promise<void>((resolve) => catalog.listen(0, "127.0.0.1", resolve));
-  process.env.SCREENR_TEST_TMDB_URL = `http://127.0.0.1:${(catalog.address() as AddressInfo).port}`;
-  process.env.TMDB_READ_TOKEN = "streaming-test-token";
+useDatabase({
+  setUp: async () => {
+    await new Promise<void>((resolve) =>
+      catalog.listen(0, "127.0.0.1", resolve),
+    );
+    process.env.SCREENR_TEST_TMDB_URL = `http://127.0.0.1:${(catalog.address() as AddressInfo).port}`;
+    process.env.TMDB_READ_TOKEN = "streaming-test-token";
+  },
 });
 // Each test runs the catalog's deadlines on a clock that only it moves, so
 // load that holds a fake reply never times out a request or ends a list's

@@ -1,11 +1,4 @@
-import {
-  test,
-  before,
-  beforeEach,
-  after,
-  mock,
-  type TestContext,
-} from "node:test";
+import { test, beforeEach, after, mock, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -28,8 +21,6 @@ const { createTitleComment, removeComment } =
 const { titleSeasons, seasonEpisodes } =
   await import("../../src/server/catalog");
 const { GET, POST } = await import("../../src/app/api/screenr/[action]/route");
-
-useDatabase();
 
 // TMDB's season list and season details. Show 8 lists Specials and two
 // seasons; show 9 fails; show 10 returns a malformed season list and
@@ -68,10 +59,14 @@ const catalog = createServer((request, response) => {
   reply(404, {});
 });
 
-before(async () => {
-  await new Promise<void>((resolve) => catalog.listen(0, "127.0.0.1", resolve));
-  process.env.SCREENR_TEST_TMDB_URL = `http://127.0.0.1:${(catalog.address() as AddressInfo).port}`;
-  process.env.TMDB_READ_TOKEN = "labels-test-token";
+useDatabase({
+  setUp: async () => {
+    await new Promise<void>((resolve) =>
+      catalog.listen(0, "127.0.0.1", resolve),
+    );
+    process.env.SCREENR_TEST_TMDB_URL = `http://127.0.0.1:${(catalog.address() as AddressInfo).port}`;
+    process.env.TMDB_READ_TOKEN = "labels-test-token";
+  },
 });
 // Each test runs the catalog's request timeouts on a clock that only it
 // moves, so load that holds a fake reply never times out a request whose
