@@ -24,6 +24,8 @@ type Schema = {
   items?: Schema;
   // One of several shapes, such as an object or null.
   oneOf?: Schema[];
+  // One of several objects, whose fields its description says where to find.
+  anyOf?: Schema[];
   // An object with the fields of each part.
   allOf?: Schema[];
   format?: string;
@@ -143,10 +145,11 @@ function limitsText(schema: Schema) {
 
 function typeText(schemas: Schemas, schema?: Schema): string {
   const resolved = resolve(schemas, schema);
-  if (resolved.oneOf)
-    return resolved.oneOf
-      .map((choice) => typeText(schemas, choice))
-      .join(" or ");
+  const choices = resolved.oneOf ?? resolved.anyOf;
+  if (choices)
+    return [
+      ...new Set(choices.map((choice) => typeText(schemas, choice))),
+    ].join(" or ");
   if (resolved.enum)
     return `one of ${resolved.enum.map((value) => JSON.stringify(value)).join(", ")}`;
   const types = [resolved.type ?? []].flat();

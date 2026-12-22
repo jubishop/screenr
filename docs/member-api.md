@@ -100,8 +100,8 @@ couldn't see. It can be added later.
 **Rejected alternatives:** Reporting removals as well, which is much larger,
 and filtering by creation time alone, which misses edits to older items.
 
-**Updated — 2026-12-21:** For agents that keep a copy, the API will also
-[list the IDs of everything the member can see now](for-you.md#the-agent-keeps-its-own-copy-and-updates-it),
+**Updated — 2026-12-21:** For agents that keep a copy, the API also
+[lists the IDs of everything the member can see now](for-you.md#the-agent-keeps-its-own-copy-and-updates-it),
 which shows what is gone without a removal record.
 
 ### Hard limits for API keys — 2026-12-21

@@ -7,8 +7,9 @@ status: current
 A member's own AI agent recommends titles to them through the
 [member API](member-api.md), and the member sees them in Screenr. The
 decisions below were accepted in the owner's interview on 2026-12-21. The
-[API and stored data](data-and-access.md#recommendations) are built; the tab,
-the guide, notifications, and the activity reads are not yet, and
+[API and stored data](data-and-access.md#recommendations) and the
+[activity reads](data-and-access.md#activity-reads) are built; the tab, the
+guide, and notifications are not yet, and
 [issue #933](https://github.com/jubishop/screenr/issues/933) tracks them.
 
 ## Accepted decisions — 2026-12-21

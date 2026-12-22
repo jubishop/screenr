@@ -13,6 +13,8 @@ import type { Document } from "../../src/app/docs/api/reference";
 const { default: ApiDocs } = await import("../../src/app/docs/api/page");
 const { defaultLimit, maximumLimit } =
   await import("../../src/server/api-v1-pages");
+const { activityIdLimit, activityOverlap } =
+  await import("../../src/server/api-v1-activity");
 const { ApiReference, wholeLists } =
   await import("../../src/app/docs/api/reference");
 const { openApiDocument, v1Routes } = await import("../../src/server/api-v1");
@@ -83,6 +85,7 @@ test("the API documentation's guides cover keys, pages, dates, changes, limits, 
     "keys",
     "pagination",
     "dates",
+    "copy",
     "changes",
     "request-limits",
     "errors",
@@ -135,8 +138,23 @@ test("the API documentation's guides cover keys, pages, dates, changes, limits, 
   );
   assert.ok(
     pagination.includes(`${defaultLimit} unless you say otherwise`) &&
-      pagination.includes(`at most ${maximumLimit}`),
+      pagination.includes(`at most ${maximumLimit}`) &&
+      pagination.includes(
+        `up to ${activityIdLimit.toLocaleString("en-US")} a page`,
+      ),
   );
+  // Keeping a copy names its two reads and how far the next time reaches back.
+  const copy = page.slice(
+    page.indexOf('<h2 id="copy">'),
+    page.indexOf('<h2 id="changes">'),
+  );
+  for (const text of [
+    'href="#listActivity"',
+    'href="#listActivityIds"',
+    "<code>nextSince</code>",
+    `${activityOverlap / 60_000} minutes before the read began`,
+  ])
+    assert.ok(copy.includes(text), text);
   assert.deepEqual(
     wholeLists.map((route) => route.operationId),
     [
@@ -186,6 +204,7 @@ test("the reference shows every part of the OpenAPI document that routes use", (
       "required",
       "items",
       "oneOf",
+      "anyOf",
       "allOf",
       "format",
       "minimum",
@@ -207,7 +226,13 @@ test("the reference shows every part of the OpenAPI document that routes use", (
       checkSchema(field, `${where}.${name}`);
     if (schema.items)
       checkSchema(schema.items as Record<string, unknown>, `${where}[]`);
-    for (const keyword of ["oneOf", "allOf"])
+    // A oneOf refuses a value that fits two of its choices, and an object can
+    // have fields its shape doesn't name, so several objects need an anyOf.
+    const objects = ((schema.oneOf as Record<string, unknown>[]) ?? []).filter(
+      (choice) => choice.$ref || choice.type === "object",
+    );
+    assert.ok(objects.length <= 1, `${where} has a oneOf of several objects`);
+    for (const keyword of ["oneOf", "anyOf", "allOf"])
       for (const [index, part] of (
         (schema[keyword] as Record<string, unknown>[]) ?? []
       ).entries())
@@ -389,6 +414,17 @@ test("the reference shows parameters, bodies, nested fields, and headers", () =>
                           ],
                         },
                         stars: { type: "integer", maximum: 5 },
+                        // One of several objects names no one's fields.
+                        part: {
+                          description: "A maker or a place.",
+                          anyOf: [
+                            { $ref: "#/components/schemas/Maker" },
+                            {
+                              type: "object",
+                              properties: { town: { type: "string" } },
+                            },
+                          ],
+                        },
                       },
                     },
                   },
@@ -467,6 +503,7 @@ test("the reference shows parameters, bodies, nested fields, and headers", () =>
     "Who made it.",
     '<code>name</code> <span class="muted">string</span>',
     '<code>stars</code> <span class="muted">integer, at most 5, optional</span>',
+    '<code>part</code> <span class="muted">object, optional</span></dt><dd>A maker or a place.</dd>',
   ])
     assert.ok(section.includes(text), text);
   assert.ok(

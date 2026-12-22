@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { v1Routes, type V1Route } from "../../../server/api-v1";
+import {
+  activityIdLimit,
+  activityOverlap,
+} from "../../../server/api-v1-activity";
 import { defaultLimit, maximumLimit } from "../../../server/api-v1-pages";
 import { recommendationsLimit } from "../../../server/api-v1-recommendations";
 import {
@@ -28,6 +32,8 @@ const routeLink = (route: V1Route) => (
     </code>
   </a>
 );
+const linkTo = (operationId: string) =>
+  routeLink(v1Routes.find((route) => route.operationId === operationId)!);
 
 // The member API's guides and reference, a public page like the privacy
 // policy: docs/member-api.md#documentation-at-screenrclubdocsapi
@@ -62,6 +68,9 @@ export default function ApiDocs() {
               <a href="#dates">
                 <code>since</code> and <code>until</code>
               </a>
+            </li>
+            <li>
+              <a href="#copy">Keeping a copy</a>
             </li>
             <li>
               <a href="#changes">Changing data</a>
@@ -168,7 +177,9 @@ export default function ApiDocs() {
           <code>nextCursor</code> back as <code>cursor</code>, with the same{" "}
           <code>since</code> and <code>until</code>, for the next page, until{" "}
           <code>nextCursor</code> is <code>null</code> on the last page. Treat a
-          cursor as opaque. Paging stays stable while new items arrive.
+          cursor as opaque. Paging stays stable while new items arrive. Only{" "}
+          {linkTo("listActivityIds")} goes by kind and ID instead of time, with
+          up to {activityIdLimit.toLocaleString("en-US")} a page.
         </p>
         <p>
           Rankings and catalog lists answer whole, as{" "}
@@ -190,10 +201,11 @@ export default function ApiDocs() {
           <code>since</code> and <code>until</code>
         </h2>
         <p>
-          Every paged list takes <code>since</code> and <code>until</code>, as
-          ISO 8601 times such as <code>2026-12-01T00:00:00Z</code>, and returns
-          only the items created or last edited from <code>since</code> up to
-          but not including <code>until</code>. An item that can be edited
+          Every paged list takes <code>since</code> and <code>until</code>,
+          except the two for <a href="#copy">keeping a copy</a>. They are ISO
+          8601 times such as <code>2026-12-01T00:00:00Z</code>, and a list
+          returns only the items created or last edited from <code>since</code>{" "}
+          up to but not including <code>until</code>. An item that can be edited
           counts by its last edit, and any other by when it was made. Each item
           has <code>createdAt</code>, and <code>updatedAt</code> when it can be
           edited. Counts and read state, such as an entry&rsquo;s{" "}
@@ -208,7 +220,59 @@ export default function ApiDocs() {
           just stops appearing in lists. An older item that enters your view,
           such as a new friend&rsquo;s, keeps its time, so a later{" "}
           <code>since</code> misses it. To keep an exact copy of a list, read
-          the whole list again rather than only what changed.
+          the whole list again rather than only what changed, or{" "}
+          <a href="#copy">keep a copy</a> of everything at once.
+        </p>
+
+        <h2 id="copy">Keeping a copy</h2>
+        <p>
+          A script or an AI agent can keep its own copy of what you can see and
+          read only what&rsquo;s new each time. Two endpoints do this together:{" "}
+          {linkTo("listActivity")} and {linkTo("listActivityIds")}. Both cover
+          entries, replies, your reactions, your friendships, your Not
+          interested titles, and your agent&rsquo;s recommendations. For each
+          update:
+        </p>
+        <ol>
+          <li>
+            <strong>Read what&rsquo;s new.</strong> Read every page of the
+            activity with the last update&rsquo;s <code>nextSince</code> as{" "}
+            <code>since</code>. The first time, leave <code>since</code> out to
+            read everything. Save each item under its <code>kind</code> and{" "}
+            <code>id</code>, in place of any you have, and save the new{" "}
+            <code>nextSince</code>. It reaches back {activityOverlap / 60_000}{" "}
+            minutes before the read began, so that a change still being saved
+            then isn&rsquo;t missed, and some items therefore repeat.
+          </li>
+          <li>
+            <strong>Delete what&rsquo;s gone.</strong> Read every page of the
+            IDs, and delete from your copy whatever they lack. It was deleted,
+            or you can&rsquo;t see it any more, as after an unfriending or a
+            block.
+          </li>
+          <li>
+            <strong>Read what&rsquo;s missing.</strong> The IDs may name items
+            your copy lacks, or has with another <code>updatedAt</code>, such as
+            a new friend&rsquo;s older reviews. If so, read the activity again
+            with the oldest <code>updatedAt</code> among them as{" "}
+            <code>since</code>, and save its items. Keep the first step&rsquo;s{" "}
+            <code>nextSince</code> for the next update.
+          </li>
+        </ol>
+        <p>
+          What an item says about other things is as of its read, and a change
+          to it isn&rsquo;t an edit: its <code>commentCount</code>,{" "}
+          <code>reactions</code>, <code>mentions</code>,{" "}
+          <code>addressedTo</code>, and <code>viewer</code>, and the names of
+          people and titles. The copy itself has the current facts for some:
+          count an entry&rsquo;s replies in it, and find your own answers to a
+          recommended title among your entries and Not interested titles. A
+          reply may name an entry that its author has withdrawn or removed,
+          which the copy lacks and {linkTo("getEntry")} still reads.
+        </p>
+        <p>
+          With the largest <code>limit</code>, a busy year among 15 friends
+          takes about 100 requests to copy, and an update about 5.
         </p>
 
         <h2 id="changes">Changing data</h2>
@@ -302,9 +366,10 @@ export default function ApiDocs() {
         <p>
           Each 429 and 503 has a <code>Retry-After</code> header, the whole
           seconds to wait before you try again, and doesn&rsquo;t count toward
-          your day. To keep a copy of your data fresh, ask for only what changed
-          with <a href="#dates">since</a> and a large <code>limit</code> rather
-          than reading whole lists often.
+          your day. To keep up with what changes,{" "}
+          <a href="#copy">keep a copy</a> or ask for only what changed with{" "}
+          <a href="#dates">since</a> and a large <code>limit</code>, rather than
+          reading whole lists often.
         </p>
 
         <h2 id="errors">Errors</h2>
