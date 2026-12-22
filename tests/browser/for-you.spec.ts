@@ -94,7 +94,7 @@ test("a member meets the tab, then answers, notes, and dismisses their agent's r
     count.textContent = "50";
   });
   for (const font of ["", "Arial"])
-    for (const width of [390, 360]) {
+    for (const width of [390, 384, 375, 360]) {
       await page.setViewportSize({ width, height: 844 });
       await page.evaluate((font) => {
         document.body.style.fontFamily = font;
