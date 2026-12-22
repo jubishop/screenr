@@ -135,6 +135,30 @@ after(() => console.log("cleanup ran"));
   assert.doesNotMatch(output, /was still running/);
 });
 
+test("a file with thousands of results still queued when its last test fails reports them all before it ends", async (t) => {
+  // node:test queues results faster than it writes them, so ending the file
+  // too soon lost most of these and the failure's name (#966). The interval
+  // leaves the guard to end the file, and the error it keeps throwing must not
+  // cut the report off either.
+  const { code, output } = await runGuarded(
+    t,
+    `import { test } from "node:test";
+for (let i = 1; i <= 3000; i++) test(\`case \${i}\`, () => {});
+test("the last case", () => {
+  setInterval(() => { throw new Error("left running"); }, 1);
+  throw new Error("sample failure");
+});
+`,
+  );
+  const summary = output.slice(-2_000);
+  assert.equal(code, 1, summary);
+  assert.match(output, /^# tests 3001$/m, summary);
+  assert.equal(output.match(/^ok \d+ - case \d+$/gm)?.length, 3000, summary);
+  assert.match(output, /^not ok 3001 - the last case$/m, summary);
+  assert.match(output, /sample failure/, summary);
+  assert.doesNotMatch(output, /was still running/, summary);
+});
+
 test("a file whose test failed only in its own cleanup ends once its after hooks finish, without waiting out the bound", async (t) => {
   // node:test skips a test's later after hooks once one throws, as the failure
   // guard's check does for a line nothing captured, and a cleanup that fails
@@ -180,6 +204,50 @@ test("runs after it", () => {});
   assert.match(output, /^not ok 1 - never settles$/m);
   assert.match(output, /test timed out after 1000ms/);
   assert.match(output, /^ok 2 - runs after it$/m);
+  assert.doesNotMatch(output, /was still running/);
+});
+
+test("a file whose hung test left nothing running still reports every result and ends promptly when a later test leaves something running", async (t) => {
+  // With nothing to keep the process open, Node fires beforeExit while the
+  // first test waits, so node:test ends its report, and stops handling errors,
+  // once the last test ends. The slow after hook lets the report finish before
+  // the guard would ask for it.
+  const { code, output } = await runGuarded(
+    t,
+    `import { after, test } from "node:test";
+test("never settles", { timeout: 1_000 }, () => new Promise(() => {}));
+for (let i = 1; i <= 3000; i++) test(\`case \${i}\`, () => {});
+test("leaves an interval", () => {
+  setInterval(() => { throw new Error("left running"); }, 1);
+});
+after(() => new Promise((resolve) => setTimeout(resolve, 1_000)));
+`,
+  );
+  const summary = output.slice(-2_000);
+  assert.equal(code, 1, summary);
+  assert.match(output, /^not ok 1 - never settles$/m, summary);
+  assert.match(output, /test timed out after 1000ms/, summary);
+  assert.equal(output.match(/^ok \d+ - case \d+$/gm)?.length, 3000, summary);
+  assert.match(output, /^ok 3002 - leaves an interval$/m, summary);
+  assert.doesNotMatch(output, /was still running/, summary);
+});
+
+test("a file whose stdout breaks before its report ends still ends promptly after a failure", async (t) => {
+  // Killing the runner breaks stdout, as output faster than the pipe takes can.
+  // The report then unpipes before the guard would listen for it.
+  const { code, output } = await runGuarded(
+    t,
+    `import { once } from "node:events";
+import { test } from "node:test";
+test("breaks stdout and leaves an interval", async () => {
+  setInterval(() => {}, 1000);
+  process.stdout.destroy();
+  await once(process.stdout, "close");
+  throw new Error("sample failure");
+});
+`,
+  );
+  assert.equal(code, 1, output);
   assert.doesNotMatch(output, /was still running/);
 });
 

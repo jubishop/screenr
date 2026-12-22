@@ -1271,8 +1271,13 @@ guard ends a process that still runs:
   held it open, as `process.getActiveResourcesInfo()` names it, such as
   `Timeout` or `TCPSocketWrap`.
 - If a test failed, it ends the file as soon as the file's after hooks
-  finish, as `--test-force-exit` would. A test that times out never runs the
-  rest of its body, its `finally` included, so what it started still runs.
+  finish and every result has reached the runner, as `--test-force-exit`
+  would. A test that times out never runs the rest of its body, its `finally`
+  included, so what it started still runs. node:test queues results faster
+  than it writes them, so until
+  [#966](https://github.com/jubishop/screenr/issues/966) the guard could end
+  a large file before they were out, and the run's totals and list of
+  failures fell short.
 
 The `hang` bound counts from the end of the file's last test, so it also
 ends a file whose root `after` hooks hang. When one of those hooks fails,
