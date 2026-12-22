@@ -69,7 +69,7 @@ reads. Xcode preprocesses these files, so Dev-only keys sit in an
 2. ScreenrKit's tests on the Mac with `swift test`.
 3. A Release build for the Simulator.
 4. The Screenr scheme's test plan, `Screenr.xctestplan`, in an iPhone
-   Simulator that it creates and deletes: ScreenrKit's tests again, on iOS,
+   Simulator that it clones and deletes: ScreenrKit's tests again, on iOS,
    the [hosted tests](#hosted-tests), and the UI tests, each target on
    [clones of the Simulator](../docs/development-workflow.md#parallel-simulator-tests)
    at once. `AppStoreScreenshotTests` attaches the

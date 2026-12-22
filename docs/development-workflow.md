@@ -533,7 +533,10 @@ changed, update the new version's listing first:
    a rerun changes only what still differs. `--dry-run` shows the changes
    first.
 3. Run `bin/appstore`, which finds that version still being prepared, and
-   adds the build, the What's New text, and the submission to it.
+   adds the build, the What's New text, and the submission to it. Without a
+   terminal it submits the text it drafts, so an agent writes the text and
+   passes it with `--notes`. Once it has submitted, a run with other notes
+   releases another version in place of the pending one.
 
 Before step 2, reseed the
 [demo circle](running-screenr.md#demo-circle-for-apple-review) that Apple's
