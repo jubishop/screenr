@@ -1264,14 +1264,15 @@ live behavior and service health after deployment, as
 Production credentials remain restricted to `main`.
 
 Documentation, agent instructions, local task setup, comments, and other
-nonfunctional changes do not require a deployment. Decide from the complete
-difference between current `main` and the last successful production release,
-including earlier commits in the push. Do not skip if any undeployed change
-affects runtime behavior, dependencies, assets, migrations, configuration, or
-operations. When uncertain, deploy. This is an assessment of behavior, not a
-file-extension rule, with one exception: a commit that changes only Markdown
-outside the [deploy kit](deployment.md#deploy-kit) needs no deployment and no
-trailers, as [skipping a deployment](vps-service/README.md#skipping-a-deployment)
+nonfunctional changes do not require a deployment. Decide from everything your
+commit or pull request changes. Do not skip if any of it affects runtime
+behavior, dependencies, assets, migrations, configuration, or operations. When
+uncertain, deploy. Commits already on `main` need no check, since a skip never
+holds back one that still needs a deployment, as below. This is an assessment
+of behavior, not a file-extension rule, with one exception: a commit that
+changes only Markdown outside the [deploy kit](deployment.md#deploy-kit) needs
+no deployment and no trailers, as
+[skipping a deployment](vps-service/README.md#skipping-a-deployment)
 describes, because the release holds none of the repository's Markdown.
 
 To skip only the release upload and deployment for any other commit, put these
@@ -1279,15 +1280,20 @@ trailers at the end of the main commit message, after a blank line:
 
 ```text
 Screenr-Deploy: skip
-Screenr-Deploy-Reason: Instructions only; production contains all material changes through <deployed SHA>.
+Screenr-Deploy-Reason: Browser tests and docs only; nothing it changes runs in production.
 ```
 
-Replace the example reason with the actual assessment and deployed revision.
+Replace the example reason with the actual assessment.
 Every line of that final paragraph must be a `Key: value` trailer, such as
 `Co-Authored-By:`, so put a reference such as `Refs #12` in an earlier
 paragraph. Any other line there can stop Git from reading the paragraph's
 trailers, and the run then deploys; `git interpret-trailers --parse` shows
 what it reads.
+
+For a pull request, put the trailers on its last commit, whose trailers the
+squash commit takes, and only when nothing in the whole pull request needs a
+deployment.
+
 The workflow reads the trailers on the push's final commit, then finds the
 newest successful `production` deployment in GitHub. It skips only when every
 commit after that deployment, including the final one, changes only Markdown or
@@ -1299,6 +1305,11 @@ deployment, a deployed revision outside the pushed history, or an incomplete
 checkout. Full CI still runs. Never use `[skip ci]` for this purpose. A manual
 **Run workflow** on `main` runs checks, packages, and deploys current main even
 if its commit has a skip trailer.
+
+Until 2026-12-22, agents also compared `main` with the last release by hand
+before skipping and named the deployed revision in the reason. The workflow
+has made that comparison itself since
+[#116](https://github.com/jubishop/screenr/issues/116).
 
 [`bin/deployment-decision`](../bin/deployment-decision) makes this choice in
 the `release` job, which runs alongside the [check jobs](#ci-jobs). That job
