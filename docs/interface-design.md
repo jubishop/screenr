@@ -190,6 +190,9 @@ services filter because the control sits above both tabs.
 **Rejected alternatives:** A link from the friends feed, a fifth navigation
 item, and leaving the entry point open in #102.
 
+**Updated — 2026-12-21:** A third tab, For you, will show
+[recommendations from the member's AI agent](for-you.md#a-for-you-tab-in-find-a-title).
+
 **Implementation note:** Friends recommend is `/search?tab=friends-recommend`;
 Suggestions, the default, adds no parameter. `src/member-routes.ts` keeps the
 tab beside a submitted query, so clearing a search returns to the same tab.

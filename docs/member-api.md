@@ -16,9 +16,11 @@ description, are built
 does the public reference at `/docs/api`
 ([issue #904](https://github.com/jubishop/screenr/issues/904)). The
 [reads](data-and-access.md#member-api-reads)
-([issue #901](https://github.com/jubishop/screenr/issues/901)) and
+([issue #901](https://github.com/jubishop/screenr/issues/901)),
 [writes](data-and-access.md#member-api-writes)
-([issue #902](https://github.com/jubishop/screenr/issues/902)) are built.
+([issue #902](https://github.com/jubishop/screenr/issues/902)), and
+[hard limits](data-and-access.md#api-key-limits)
+([issue #941](https://github.com/jubishop/screenr/issues/941)) are built.
 
 ## Accepted decisions — 2026-12-16
 
@@ -92,6 +94,32 @@ couldn't see. It can be added later.
 
 **Rejected alternatives:** Reporting removals as well, which is much larger,
 and filtering by creation time alone, which misses edits to older items.
+
+**Updated — 2026-12-21:** For agents that keep a copy, the API will also
+[list the IDs of everything the member can see now](for-you.md#the-agent-keeps-its-own-copy-and-updates-it),
+which shows what is gone without a removal record.
+
+### Hard limits for API keys — 2026-12-21
+
+**Decision:** Beside the per-second
+[request limits](data-and-access.md#request-limits), each member's key gets at
+most 1,000 requests a day, reads and writes together, and runs one request at
+a time. All keys together use at most 2 of the server's 8 database
+connections. The daily count survives a restart. The apps' own requests never
+count.
+
+**Why:** The owner doesn't want scripts that scrape constantly to slow the
+server down. One read a second, the only limit on most reads until now,
+allows about 86,000 a day, and nothing limits how many run at once. An
+estimated 100 to 150 requests make a full copy of a busy 15-person circle's
+year, so 1,000 leaves room for that and for hourly updates.
+
+**Rejected alternatives:** 300 a day, which could lock out a member who is
+setting up an agent, and 5,000, which lets a faulty script run for over an
+hour a day.
+
+Implementation is tracked in
+[issue #941](https://github.com/jubishop/screenr/issues/941).
 
 ### Documentation at screenr.club/docs/api
 

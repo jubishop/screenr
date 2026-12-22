@@ -1730,6 +1730,18 @@ decisions.
 
 **Why:** It is the owner's request.
 
+### For you recommendations — 2026-12-21
+
+**Decision:** A member's own AI agent can recommend titles to them through the
+[member API](member-api.md), shown in a For you tab in Find a title. The agent
+may recommend any title, including ones nobody in the member's circle has
+marked, and only the member sees them.
+[For you recommendations](for-you.md) holds the decisions.
+
+**Why:** It is the owner's request. It publishes nothing and surfaces no
+people, so [global discovery](#product-social-scope--2026-09-04) stays out of
+scope.
+
 ### Non-commercial scope — 2026-09-05
 
 **Decision:** Treat Screenr as a non-commercial experiment for now, focused

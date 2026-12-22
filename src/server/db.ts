@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { Pool, types, type PoolClient } from "pg";
 import { logFailure } from "./log";
 import { hasBlockedWord } from "./word-filter";
@@ -18,6 +19,7 @@ import {
 const shared = globalThis as unknown as {
   screenrPool?: Pool;
   screenrBrokenConnections?: WeakSet<PoolClient>;
+  screenrConnectionOpeners?: AsyncLocalStorage<OpenConnection>;
 };
 
 // pg emits an `error` event when PostgreSQL ends a connection outside a query,
@@ -48,8 +50,45 @@ export function watchConnections(pool: Pool) {
   return pool;
 }
 
+// Takes a connection from the pool with the pool's own `connect`, perhaps
+// after a wait, and may change it until its release.
+export type OpenConnection = (
+  connect: () => Promise<PoolClient>,
+) => Promise<PoolClient>;
+const openers = (shared.screenrConnectionOpeners ??=
+  new AsyncLocalStorage<OpenConnection>());
+
+// Runs `work` with `open` taking each pool connection it uses, for a query
+// or a transaction, however deep in a service. The member API holds its keys
+// to their share of the pool this way (key-limits.ts), so a transaction in a
+// key's request must run every query on its own client: one that took another
+// connection could wait forever on a second such request.
+export function withConnections<T>(
+  open: OpenConnection,
+  work: () => Promise<T>,
+) {
+  return openers.run(open, work);
+}
+
+// Pool.query takes its connection through `connect` too, with a callback.
+type ConnectCallback = Parameters<Pool["connect"]>[0];
+class SharedPool extends Pool {
+  connect(): Promise<PoolClient>;
+  connect(callback: ConnectCallback): void;
+  connect(callback?: ConnectCallback) {
+    const open = openers.getStore();
+    if (!open) return callback ? super.connect(callback) : super.connect();
+    const opened = open(() => super.connect());
+    if (!callback) return opened;
+    opened.then(
+      (client) => callback(undefined, client, client.release),
+      (error) => callback(error, undefined, () => {}),
+    );
+  }
+}
+
 export const db = (shared.screenrPool ??= watchConnections(
-  new Pool({
+  new SharedPool({
     connectionString: process.env.DATABASE_URL,
     max: 8,
     idleTimeoutMillis: 30_000,
