@@ -1352,7 +1352,8 @@ kept: Playwright's headless shell and FFmpeg download in about 4 seconds, so a
 browser cache would save little and add a dependency. The jobs take nothing
 from the Ubuntu mirror, as [CI dependency sources](#ci-dependency-sources)
 explains. Every check job has an 8-minute
-timeout, so a stuck job fails before the run passes 10 minutes.
+timeout, so a stuck job fails before the run passes 10 minutes, and
+`acceptance` has a 2-minute one.
 
 Measured on 2026-10-14, the single job took about 11 minutes: a minute of
 setup, then 55 seconds of Python tests, 7 seconds of formatting and types,

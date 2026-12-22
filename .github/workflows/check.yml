@@ -275,7 +275,8 @@ jobs:
 
   acceptance:
     # Cloudflare can refuse a member's script while it lets through curl, which
-    # bin/deploy-ci checks the site with. See docs/deployment.md#provisioning.
+    # bin/deploy-ci checks the site with. The timeout covers the check's retries
+    # of brief errors. See docs/deployment.md#provisioning.
     needs: deploy
     runs-on: ubuntu-latest
     timeout-minutes: 2

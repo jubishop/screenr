@@ -413,7 +413,9 @@ name, and the API needs a key and has its own
 [request limits](data-and-access.md#api-key-limits). After each deployment,
 CI's `acceptance` job runs `bin/check-public-clients`, which fails unless
 Python's standard client gets the agent guide, the API's description, and,
-without a key, the API's own `401`.
+without a key, the API's own `401`. It asks again for 45 seconds before it
+fails, to ride out a brief network or Cloudflare error, and a failure leaves
+the new release in place.
 
 **Rejected alternatives:** a Configuration Rule that turns the check off only
 for `/api/v1` and `/docs`, which needs a token that can edit the zone's rules
