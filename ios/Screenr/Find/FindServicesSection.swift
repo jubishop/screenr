@@ -1,7 +1,7 @@
 import ScreenrKit
 import SwiftUI
 
-// My services in search results and both lists.
+// My services in search results and every list.
 struct FindServicesSection: View {
   @Bindable var find: FindModel
   let page: SearchScreen?

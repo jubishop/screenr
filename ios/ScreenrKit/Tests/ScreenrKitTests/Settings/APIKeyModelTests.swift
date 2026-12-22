@@ -40,6 +40,10 @@ struct APIKeyModelTests {
 
   @Test func linksToTheAPIDocumentationOnTheSite() {
     #expect(APIKeyModel.documentation.absoluteString == "https://screenr.club/docs/api")
+    #expect(
+      APIKeyModel.recommendationsGuide.absoluteString
+        == "https://screenr.club/docs/recommendations"
+    )
   }
 
   @Test func readsTheKeyFromTheAccountScreen() throws {

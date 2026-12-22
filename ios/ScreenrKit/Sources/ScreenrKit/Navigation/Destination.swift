@@ -44,6 +44,13 @@ public enum Destination: Hashable, Sendable {
 
   public enum SearchTab: String, Hashable, Sendable {
     case friendsRecommend = "friends-recommend"
+    case forYou = "for-you"
+
+    // Any other value names Suggestions, the default.
+    init?(parameter: String?) {
+      guard let parameter else { return nil }
+      self.init(rawValue: parameter)
+    }
   }
 
   // Want to watch pages' and Watch together's lists. At home is the default,
@@ -105,7 +112,7 @@ extension Destination {
       let text = query.first("q")?.trimmingCharacters(in: .whitespacesAndNewlines)
       self = .search(
         query: text?.isEmpty == false ? text : nil,
-        tab: query.first("tab") == SearchTab.friendsRecommend.rawValue ? .friendsRecommend : nil
+        tab: SearchTab(parameter: query.first("tab"))
       )
     case ("watch-together"?, 1):
       self = .watchTogether(with: query.all("with"), mode: mode)
@@ -349,6 +356,14 @@ extension FriendsRecommendation {
 
 extension SharedTitle {
   public var destination: Destination { .title(id: id, from: .watchTogether) }
+}
+
+extension WaitingRecommendation {
+  public var destination: Destination { .title(id: title.id, from: .forYou) }
+}
+
+extension PastRecommendation {
+  public var destination: Destination { .title(id: title.id, from: .forYou) }
 }
 
 // The web's URL encodings: `encodeURIComponent` for path segments, and

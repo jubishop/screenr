@@ -250,6 +250,24 @@ struct FixtureDecodingTests {
     #expect(invites.invitations.last?.joined.first?.username == "hana")
   }
 
+  @Test func readsForYou() throws {
+    guard case .search(let search) = try Self.screen("screen/search/for-you-past").content else {
+      Issue.record("Expected Find a title")
+      return
+    }
+    let list = search.forYou
+    #expect(list.waiting.map(\.title.id) == ["tv:202", "movie:101", "movie:105", "tv:204"])
+    #expect(list.waiting.map(\.isNew) == [false, true, true, true])
+    #expect(list.waiting.first?.note == "Two episodes in. So far, so good.")
+    #expect(list.waiting.first?.viewerStatus == .watching)
+    #expect(list.waiting.last?.reason == nil)
+    #expect(list.waiting[1].viewerRecommended)
+    #expect(list.waiting[1].viewerTopTenRank == 1)
+    #expect(list.pastCount == 2)
+    #expect(list.past.map(\.state) == [.withdrawn, .dismissed])
+    #expect(list.past.last?.note == "Not in the mood for spooky.")
+  }
+
   @Test func readsFindATitleAccountAndWatchTogether() throws {
     guard case .search(let search) = try Self.screen("screen/search/default").content else {
       Issue.record("Expected Find a title")
@@ -273,6 +291,8 @@ struct FixtureDecodingTests {
     #expect(shown.recommendations.map(\.viewerStatus) == [.finished, .finished])
     #expect(shown.recommendationCount == 2)
     #expect(shown.finishedRecommendations == nil)
+    #expect(search.forYou.waiting.isEmpty)
+    #expect(search.forYou.setupPrompt.contains("Screenr"))
 
     guard case .account(let account) = try Self.screen("screen/account/default").content else {
       Issue.record("Expected Account")

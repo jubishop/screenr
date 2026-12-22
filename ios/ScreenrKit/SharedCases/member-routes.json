@@ -1,5 +1,5 @@
 {
-  "description": "Member paths as both clients read them. `canonical` is the path that names the same screen with only the parameters it uses, which reads back as the same route, and `route` is the path's route pattern, as the app's RoutePattern reduces it, or null when the path names no member screen. The web's src/member-routes.ts, the app's Destination, and its RoutePattern run every case, in tests/app/member-routes.test.ts, DestinationTests, and RoutePatternTests. Find a title's filters and a paged history's window, which only the web's routes hold, have their own cases there.",
+  "description": "Member paths as both clients read them. `canonical` is the path that names the same screen with only the parameters it uses, which reads back as the same route, and `route` is the path's route pattern, as the app's RoutePattern reduces it, or null when the path names no member screen. The web's src/member-routes.ts, the app's Destination, and its RoutePattern run every case, in tests/app/member-routes.test.ts, DestinationTests, and RoutePatternTests. Find a title's filters, how many past recommendations it asks for, and a paged history's window, which only the web's routes hold, have their own cases there.",
   "cases": [
     { "path": "/", "canonical": "/", "route": "/" },
     { "path": "/?item=post&reply=answer&utm=x", "canonical": "/?item=post&reply=answer", "route": "/" },
@@ -20,6 +20,9 @@
     { "path": "/search?q=caf%C3%A9%20%26%20tea", "canonical": "/search?q=caf%C3%A9+%26+tea", "route": "/search" },
     { "path": "/search?tab=friends-recommend", "canonical": "/search?tab=friends-recommend", "route": "/search" },
     { "path": "/search?q=Lost&tab=friends-recommend", "canonical": "/search?tab=friends-recommend&q=Lost", "route": "/search" },
+    { "path": "/search?tab=for-you", "canonical": "/search?tab=for-you", "route": "/search" },
+    { "path": "/search?q=Lost&tab=for-you", "canonical": "/search?tab=for-you&q=Lost", "route": "/search" },
+    { "path": "/search?tab=For-You", "canonical": "/search", "route": "/search" },
     { "path": "/search?tab=other&q=Lost", "canonical": "/search?q=Lost", "route": "/search" },
     { "path": "/search?tab=suggestions", "canonical": "/search", "route": "/search" },
     { "path": "/search?tab=Friends-Recommend", "canonical": "/search", "route": "/search" },
@@ -48,6 +51,7 @@
     { "path": "/titles/tv/7?from=suggestion_recommendation", "canonical": "/titles/tv/7?from=suggestion_recommendation", "route": "/titles/:kind/:id" },
     { "path": "/titles/tv/7?from=friends_recommend&reply=answer&item=post", "canonical": "/titles/tv/7?item=post&reply=answer&from=friends_recommend", "route": "/titles/:kind/:id" },
     { "path": "/titles/movie/42?from=watch_together", "canonical": "/titles/movie/42?from=watch_together", "route": "/titles/:kind/:id" },
+    { "path": "/titles/tv/42?from=for_you", "canonical": "/titles/tv/42?from=for_you", "route": "/titles/:kind/:id" },
     { "path": "/titles/movie/42?from=title", "canonical": "/titles/movie/42", "route": "/titles/:kind/:id" },
     { "path": "/titles/movie/42?from=friend_entry", "canonical": "/titles/movie/42", "route": "/titles/:kind/:id" },
     { "path": "/titles/movie/42?from=shortcut", "canonical": "/titles/movie/42", "route": "/titles/:kind/:id" },

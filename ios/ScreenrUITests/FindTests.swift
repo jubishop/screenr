@@ -35,7 +35,7 @@ final class FindTests: XCTestCase {
     let signal = row(app, "Signal Fire").label
     XCTAssertTrue(signal.contains("Season 2 premieres Nov 4, 81%,"), signal)
     XCTAssertFalse(row(app, "Winter Garden").label.contains("%"))
-    try audit(app)
+    try app.performFindAudit()
 
     // Typing searches once it pauses, and the results replace the lists.
     field.tap()
@@ -48,8 +48,8 @@ final class FindTests: XCTestCase {
     XCTAssertTrue(harbor.contains("TV show · 2018, 66%,"), harbor)
     // Too few TMDB members rated it for a score.
     XCTAssertFalse(row(app, "Night Crossing").label.contains("%"))
-    XCTAssertFalse(app.buttons["Friends recommend"].exists)
-    try audit(app)
+    XCTAssertFalse(app.findList("Friends recommend").exists)
+    try app.performFindAudit()
 
     // A result opens its title, and going back keeps the search.
     row(app, "Night Crossing").tap()
@@ -67,8 +67,8 @@ final class FindTests: XCTestCase {
 
     // Friends recommend. Alice recommends two of its titles herself, which
     // Want to watch would replace.
-    app.buttons["Friends recommend"].tap()
-    XCTAssertTrue(app.buttons["Friends recommend"].isSelected)
+    app.findList("Friends recommend").tap()
+    XCTAssertTrue(app.findList("Friends recommend").isOn)
     XCTAssertTrue(app.staticTexts["Recommended by Ben Ortiz (#1)"].waitForExistence(timeout: 10))
     XCTAssertTrue(app.buttons["Recommended, Night Crossing"].exists)
     XCTAssertFalse(row(app, "Signal Fire").exists)
@@ -84,7 +84,7 @@ final class FindTests: XCTestCase {
     XCTAssertTrue(scroll(app, to: save))
     save.tap()
     wait(for: [log.sent("POST /api/screenr/activity")], timeout: 10)
-    try audit(app)
+    try app.performFindAudit()
   }
 
   // The Find fixtures the journey above leaves out: Nora without friends
@@ -95,9 +95,9 @@ final class FindTests: XCTestCase {
   func testRendersEveryFindFixture() throws {
     var app = try openFind(FixtureLaunch(viewer: "nora"))
     XCTAssertTrue(app.staticTexts["No suggestions yet."].waitForExistence(timeout: 10))
-    app.buttons["Friends recommend"].tap()
+    app.findList("Friends recommend").tap()
     XCTAssertTrue(app.staticTexts["No recommendations yet."].waitForExistence(timeout: 10))
-    try audit(app)
+    try app.performFindAudit()
 
     app = try openFind(FixtureLaunch(viewer: "cam", overrides: ["actions/search/short-query"]))
     XCTAssertTrue(row(app, "Copper Coast").waitForExistence(timeout: 10))
@@ -109,13 +109,13 @@ final class FindTests: XCTestCase {
     )
     XCTAssertTrue(row(app, "Paper Lanterns").label.contains("Free on Pluto TV, Tubi TV"))
     XCTAssertFalse(row(app, "Copper Coast").exists)
-    app.buttons["Friends recommend"].tap()
+    app.findList("Friends recommend").tap()
     XCTAssertTrue(app.buttons["Want to watch, Paper Lanterns"].waitForExistence(timeout: 10))
     myServices.tap()
     let saved = app.buttons["Want to watch, Night Crossing"]
     XCTAssertTrue(saved.waitForExistence(timeout: 10))
     XCTAssertTrue(scroll(app, to: app.buttons["Caught up, Harbor Lights"]))
-    try audit(app)
+    try app.performFindAudit()
 
     let field = app.searchFields.firstMatch
     field.tap()
@@ -135,7 +135,7 @@ final class FindTests: XCTestCase {
     let log = RequestLog.temporary()
     let app = try openFind(FixtureLaunch(requestLog: log.file))
     wait(for: [log.read("/search?finished=hidden")], timeout: 10)
-    app.buttons["Friends recommend"].tap()
+    app.findList("Friends recommend").tap()
     XCTAssertTrue(app.staticTexts["Recommended by Ben Ortiz (#1)"].waitForExistence(timeout: 10))
 
     let myServices = app.switches["My services"].switches.firstMatch
@@ -153,14 +153,14 @@ final class FindTests: XCTestCase {
     wait(for: [log.read("/search?type=movie&finished=hidden")], timeout: 10)
     // Find's first read already had the filters.
     XCTAssertFalse(try log.screenPaths().contains("/search"))
-    try audit(app)
+    try app.performFindAudit()
 
     app.switches["Show finished"].switches.firstMatch.tap()
     XCTAssertTrue(app.buttons["Finished, Night Crossing"].waitForExistence(timeout: 10))
     XCTAssertFalse(finished.exists)
     wait(for: [log.read("/search?type=movie")], timeout: 10)
     XCTAssertTrue(scroll(app, to: app.buttons["Finished, Winter Garden"]))
-    try audit(app)
+    try app.performFindAudit()
   }
 
   // A title's initial shows only until its poster loads, so it never sits
@@ -198,7 +198,7 @@ final class FindTests: XCTestCase {
     // Each failing check reports, rather than the first ending the test.
     continueAfterFailure = true
     try XCTExpectFailure("The probe's text is faint and cut off", options: options) {
-      try audit(app)
+      try app.performFindAudit()
     }
     XCTAssertEqual(found.withLock { $0 }, expected)
   }
@@ -212,48 +212,6 @@ final class FindTests: XCTestCase {
     app.tab("Find a title").tap()
     XCTAssertTrue(app.navigationBars["Find a title"].waitForExistence(timeout: 10))
     return app
-  }
-
-  // Audits the list scrolled to its end. Scrolling puts the keyboard away,
-  // since the audit cannot read the list through it, and at the end, rows
-  // that grow with Dynamic Type stay on screen for the audit to measure. It
-  // swipes until the list's last row stops moving, since one swipe leaves a
-  // long list somewhere in its middle, at a place that varies from run to
-  // run, and at some of those places the iOS 27 Simulator's contrast check
-  // never finishes. At the end, every run audits the same layout.
-  @MainActor
-  private func audit(
-    _ app: XCUIApplication,
-    file: StaticString = #fileID,
-    line: UInt = #line
-  ) throws {
-    let list = app.collectionViews.firstMatch
-    var end: (String, CGRect)?
-    for _ in 0..<10 {
-      app.swipeUp()
-      guard let row = list.buttons.allElementsBoundByIndex.last else { break }
-      let place = (row.label, row.frame)
-      if let end, end == place { break }
-      end = place
-    }
-    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10))
-    try app.performShellAudit(file: file, line: line) { issue in
-      // On an iPad Simulator at @2x, the clipped-text check flags Night
-      // Crossing's "On Netflix" line, whose checkmark marks a saved service,
-      // as text that "may be clipped at larger Dynamic Type sizes". It is a
-      // misreport the checkmark sets off. On 2026-12-15 the check flagged the
-      // line at the default size, XXXL, AccessibilityM, and
-      // AccessibilityXXXL, the largest, though at each the text and
-      // checkmark showed whole inside the line's frame. Without the checkmark
-      // it passed the line at every size. A vertical `fixedSize` on the line
-      // changed no frame and cleared no flag: without this exemption,
-      // `FindTests` failed on the line in three runs with it and three
-      // without.
-      XCUIApplication.isIPadSimulator
-        && issue.auditType == .textClipped
-        && issue.element?.elementType == .staticText
-        && issue.element?.label.contains("On Netflix") == true
-    }
   }
 
   // A title's row, whose label starts with its name.
@@ -271,25 +229,5 @@ final class FindTests: XCTestCase {
       app.swipeUp()
     }
     return element.exists && element.isHittable
-  }
-}
-
-extension RequestLog {
-  // Fulfilled once the app has sent a request, such as
-  // `GET /api/screenr/search?q=night` or `POST /api/screenr/activity`, with
-  // or without marks after it.
-  func sent(_ request: String) -> XCTestExpectation {
-    XCTNSPredicateExpectation(
-      predicate: NSPredicate { _, _ in
-        do {
-          return try String(contentsOf: file, encoding: .utf8)
-            .split(separator: "\n")
-            .contains { $0 == request || $0.hasPrefix(request + " ") }
-        } catch {
-          return false
-        }
-      },
-      object: nil
-    )
   }
 }

@@ -813,7 +813,8 @@ it.
 - **Addresses:** the prompt and examples on both pages use
   `BETTER_AUTH_URL`, so an agent given a development server's guide calls that
   server.
-- **Links:** `/docs/api`, the website's API key card, and the
+- **Links:** `/docs/api`, the API key section on the website and in the
+  iPhone app, and both clients'
   [For you tab](interface-design.md#the-for-you-tab) until its first
   recommendation, which shows the same prompt, `setupPrompt` in
   `src/server/recommendations.ts`.
@@ -1396,8 +1397,8 @@ Every read of the `/search` screen brings `forYou`, which
 `src/server/for-you.ts` reads for the
 [For you tab](interface-design.md#the-for-you-tab)
 ([issue #938](https://github.com/jubishop/screenr/issues/938)).
-`tests/app/for-you.test.ts` covers it. iPhone builds without the tab ignore
-the field.
+`tests/app/for-you.test.ts` covers it. iPhone builds before the
+[app's tab](../ios/README.md#for-you) ignore the field.
 
 | Field | Holds |
 | --- | --- |
@@ -1409,10 +1410,10 @@ the field.
 - **Filters:** none narrows `waiting`, which holds at most 50. Clients apply
   My services and Movies/TV themselves, so they can say how many those hide.
 - **New:** `isNew` marks those added since `open-recommendations` last ran,
-  and the tab's count is how many `waiting` have it. The web runs it when the
+  and the tab's count is how many `waiting` have it. Clients run it when the
   tab shows any new one.
-- **Pages:** the web reads with `past=20` once Past recommendations opens, and
-  asks for 20 more with each Show more. Each read brings the whole list so
+- **Pages:** clients read with `past=20` once Past recommendations opens, and
+  ask for 20 more with each Show more. Each read brings the whole list so
   far, so a new status, a note, or another dismissal shows at the next
   refresh. Like the filters, `past` stays out of the web's address.
 

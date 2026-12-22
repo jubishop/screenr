@@ -16,6 +16,10 @@ struct FindListsTests {
     titles.map(\.id)
   }
 
+  private func titles(_ waiting: [WaitingRecommendation]) -> [String] {
+    waiting.map(\.title.id)
+  }
+
   // The IDs a list shows, or none when it shows its empty state.
   private func names<Item: Identifiable<String>>(_ list: FindListContent<Item>) -> [String] {
     guard case .listed(let titles, _) = list else { return [] }
@@ -275,6 +279,110 @@ struct FindListsTests {
       emptyMessage(model.friendsRecommend(empty))
         == "No recommendations on your services or free. Turn off My services to see all recommendations."
     )
+  }
+
+  // MARK: - For you
+
+  // The read brings every waiting one, so the filters apply only here, and
+  // the list says how many they hide. Show finished keeps out of it.
+  @Test func filtersForYouAndCountsWhatTheFiltersHide() throws {
+    let page = try FindData.page("screen/search/for-you")
+    let model = model()
+    model.list = .forYou
+    let finished = try FindData.page(
+      forYou: FindData.forYou(waiting: [FindData.waiting("1", status: "finished")])
+    )
+    #expect(names(model.waiting(finished.forYou)) == ["1"])
+    #expect(model.hiddenNote(finished.forYou) == nil)
+
+    #expect(titles(model.waiting(page.forYou)) == ["tv:202", "movie:101", "movie:105", "tv:204"])
+    #expect(model.hiddenNote(page.forYou) == nil)
+
+    model.serviceFilter = .myServices
+    #expect(titles(model.waiting(page.forYou)) == ["movie:101", "movie:105", "tv:204"])
+    #expect(
+      model.hiddenNote(page.forYou)
+        == "Your filters hide 1 of 4 recommendations. Turn off My services to see it."
+    )
+    model.kindFilter = .movies
+    #expect(titles(model.waiting(page.forYou)) == ["movie:101", "movie:105"])
+    #expect(
+      model.hiddenNote(page.forYou)
+        == "Your filters hide 2 of 4 recommendations. Turn off My services and choose All to see "
+        + "them."
+    )
+    model.serviceFilter = .allServices
+    #expect(
+      model.hiddenNote(page.forYou)
+        == "Your filters hide 2 of 4 recommendations. Choose All to see them."
+    )
+  }
+
+  @Test func explainsWhenTheFiltersHideAllOfForYou() throws {
+    let one = try FindData.page(forYou: FindData.forYou(waiting: [FindData.waiting("1")]))
+    let two = try FindData.page(
+      forYou: FindData.forYou(waiting: [FindData.waiting("1"), FindData.waiting("2")])
+    )
+    let model = model()
+    model.kindFilter = .tv
+    #expect(model.waiting(one.forYou).isEmpty)
+    #expect(
+      model.hiddenNote(one.forYou)
+        == "Your filters hide your only recommendation. Choose All to see it."
+    )
+    #expect(
+      model.hiddenNote(two.forYou)
+        == "Your filters hide all 2 recommendations. Choose All to see them."
+    )
+  }
+
+  @Test func countsForYouTitlesWithUnknownViewingOptions() throws {
+    let page = try FindData.page(
+      forYou: FindData.forYou(waiting: [
+        FindData.waiting("1", access: "unknown"), FindData.waiting("2"),
+        FindData.waiting("3", kind: "tv", access: "unknown"),
+      ])
+    )
+    let model = model()
+    model.list = .forYou
+    model.serviceFilter = .myServices
+    #expect(
+      model.unknownViewingNotice(page)
+        == "2 titles have unknown viewing options. Turn off My services to see them."
+    )
+    model.kindFilter = .movies
+    #expect(
+      model.unknownViewingNotice(page)
+        == "1 title has unknown viewing options. Turn off My services to see it."
+    )
+  }
+
+  // Past recommendations arrive only once they are open, 20 at a time.
+  @Test func readsPastRecommendationsAPageAtATime() throws {
+    func list(_ shown: Int, of count: Int) throws -> ForYou {
+      try FindData.decode(
+        FindData.forYou(pastCount: count, past: (0..<shown).map { FindData.past("\($0)") })
+      )
+    }
+    let model = model()
+    #expect(model.past(try list(0, of: 45)) == .closed)
+
+    model.togglePast()
+    #expect(model.screenPath == "/search?finished=hidden&past=20")
+    #expect(model.past(try list(0, of: 45)) == .loading)
+    let first = try list(20, of: 45)
+    #expect(model.past(first) == .listed(first.past, more: .available))
+
+    model.showMorePast()
+    #expect(model.screenPath == "/search?finished=hidden&past=40")
+    #expect(model.past(first) == .listed(first.past, more: .loading))
+    model.showMorePast()
+    let all = try list(45, of: 45)
+    #expect(model.past(all) == .listed(all.past, more: .none))
+
+    model.togglePast()
+    #expect(model.screenPath == "/search?finished=hidden")
+    #expect(model.past(all) == .closed)
   }
 
   @Test func explainsEmptyResults() throws {

@@ -81,6 +81,20 @@ public struct TitleHeader: Hashable, Sendable {
     }
   }
 
+  // The viewer's place from a recommendation of their own AI agent's, which
+  // carries their Recommend, rank, status, and last-finished date for its
+  // title, and neither their review nor their top 10. A rank counts only with
+  // the Recommend that keeps it.
+  public init(_ item: WaitingRecommendation) {
+    title = item.title.title
+    recommended = item.viewerRecommended
+    rank = item.viewerRecommended ? item.viewerTopTenRank : nil
+    topTen = []
+    status = item.viewerStatus
+    finishedOn = item.viewerFinishedOn
+    review = nil
+  }
+
   // Adding another title asks which listed title to remove.
   public var isTopTenFull: Bool { topTen.count >= Self.topTenLimit }
 
