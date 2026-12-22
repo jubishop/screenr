@@ -108,7 +108,7 @@ notifications through APNs, and the owner's report alerts through Pushover,
 from PostgreSQL job queues. TMDB supplies catalog
 data, trailers, season and episode lists, and JustWatch-backed US
 availability; Wikidata supplies Rotten Tomatoes page IDs. Production runs
-as systemd services behind Caddy on a shared Hetzner VPS, with encrypted backups
+as systemd services behind Caddy on a shared Synteq VPS, with encrypted backups
 in Cloudflare R2. The iPhone app is Swift and SwiftUI for iOS 27. See the
 [application stack](docs/application-stack.md) and
 [deployment guide](docs/deployment.md).

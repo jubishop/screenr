@@ -4,8 +4,10 @@ status: current
 
 # Shared VPS deployment
 
-Screenr runs on the existing Hetzner VPS at `https://screenr.club`, under the
+Screenr runs on a shared Synteq VPS at `https://screenr.club`, under the
 [accepted hosting decision](application-stack.md#initial-hosting-layout--2026-09-05).
+It moved there from a Hetzner VPS on December 21, 2026, so dated measurements
+on this page from before then describe that server.
 Project Starter's [`vps-service` bundle](vps-service/README.md) supplies the
 deploy kit, workflow, sandbox, backups, and alerts, as
 [decided below](#shared-deploy-kit--2026-12-21), and its page describes them;
