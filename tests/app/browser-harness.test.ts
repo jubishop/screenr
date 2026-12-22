@@ -232,6 +232,51 @@ test("an occupied fixture port fails before contacting PostgreSQL", async (t) =>
   }
 });
 
+test("an occupied fixture port's refusal says nothing of its holder when lsof can't look", async (t) => {
+  const occupied = createServer();
+  const port = await listenAtBlockStart(occupied);
+  t.after(() => new Promise<void>((done) => occupied.close(() => done())));
+  const path = await mkdtemp(join(tmpdir(), "screenr-browser-lsof-"));
+  t.after(() => rm(path, { recursive: true, force: true }));
+  const refusal = (holder: string) => (error: Error) => {
+    assert.ok(
+      error.message.includes(
+        `Browser fixture port ${port} is in use (EADDRINUSE)${holder}. Stop its owner`,
+      ),
+      error.message,
+    );
+    return true;
+  };
+  const start = () =>
+    execute(
+      process.execPath,
+      ["--import", "tsx", "scripts/browser-server.ts"],
+      {
+        env: {
+          ...process.env,
+          PATH: path,
+          TEST_DATABASE_URL: "postgresql://127.0.0.1:1/unreachable_test",
+          SCREENR_BROWSER_PORT: String(port),
+        },
+        timeout: hang,
+      },
+    );
+  await assert.rejects(start(), refusal(""), "without lsof");
+  // lsof exits 1 both when it finds no socket and when it can't look, as in
+  // a sandbox that hides processes, but prints an error only for the second.
+  const lsof = join(path, "lsof");
+  await writeFile(lsof, "#!/bin/sh\necho 'lsof: denied' >&2\nexit 1\n", {
+    mode: 0o755,
+  });
+  await assert.rejects(start(), refusal(""), "with an lsof that fails");
+  await writeFile(lsof, "#!/bin/sh\nexit 1\n");
+  await assert.rejects(
+    start(),
+    refusal(", though lsof shows no process that holds it"),
+    "with an lsof that finds no socket",
+  );
+});
+
 test("a fixture port that fails for another reason names its error", async () => {
   // No port fails this way on demand, so the harness starts with a listen
   // that reports what a sandbox that forbids listening does.

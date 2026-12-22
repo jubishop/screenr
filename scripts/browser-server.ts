@@ -8,7 +8,7 @@ import { cp, mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
-import { stripVTControlCharacters } from "node:util";
+import { promisify, stripVTControlCharacters } from "node:util";
 import { createServer, type Server as HTTPServer } from "node:http";
 import { createBrowserProxy } from "./browser-proxy";
 import { releaseTitles } from "../tests/browser/release-titles";
@@ -16,6 +16,7 @@ import { createServer as reservePort, type Server } from "node:net";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { failureRecord } from "./failure-lines";
 
+const execute = promisify(execFile);
 const reservations = new Map<number, Server>();
 const adminURL = new URL(browserConfig.databaseURL);
 adminURL.pathname = "/postgres";
@@ -62,20 +63,18 @@ async function releasePort(port: number) {
 }
 // Names each process that holds the port, for the message that refuses it.
 // lsof shows no process for a closed connection's port or, without root, for
-// another user's. Without lsof, or when it fails, this adds nothing. The run
+// another user's. When lsof is missing or fails, this adds nothing. The run
 // has failed by now, so the timeout only bounds a hang.
 async function describeHolders(port: number) {
-  const { error, stdout } = await new Promise<{
-    error: { code?: unknown } | null;
-    stdout: string;
-  }>((settle) =>
-    execFile(
-      "lsof",
-      ["-nP", `-iTCP:${port}`, "-Fpcn"],
-      { timeout: 60_000 },
-      (error, stdout) => settle({ error, stdout }),
-    ),
-  );
+  let result: { code?: unknown; stdout?: string; stderr?: string };
+  try {
+    result = await execute("lsof", ["-nP", `-iTCP:${port}`, "-Fpcn"], {
+      timeout: 60_000,
+    });
+  } catch (error) {
+    result = error as typeof result;
+  }
+  const { code = 0, stdout = "", stderr = "" } = result;
   // Each line is a field, led by its letter: a process's ID and command, then
   // the name of each of its sockets, as "local" or "local->remote".
   const holders = new Set<string>();
@@ -89,8 +88,9 @@ async function describeHolders(port: number) {
       holders.add(`${command} (PID ${pid})`);
   }
   if (holders.size) return `, held by ${[...holders].join(" and ")}`;
-  // lsof exits 1 when it finds no socket.
-  return !error || error.code === 1
+  // lsof exits 1 when it finds no socket, and also, with an error, when it
+  // can't look for one.
+  return (code === 0 || code === 1) && !stderr
     ? ", though lsof shows no process that holds it"
     : "";
 }
