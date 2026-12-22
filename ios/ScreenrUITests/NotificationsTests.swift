@@ -245,7 +245,7 @@ final class NotificationsTests: XCTestCase {
   func testKeepsAnUnsentCommentBeneathTheSheet() throws {
     let log = RequestLog.temporary()
     let app = XCUIApplication()
-    app.launch(with: FixtureLaunch(requestLog: log.file))
+    app.launch(with: FixtureLaunch(requestLog: log.file, animations: .on))
     let entry = app.entry(FeedFixture.benRecommend)
     XCTAssertTrue(entry.waitForExistence(timeout: 10))
     entry.buttons["Comment"].tap()
