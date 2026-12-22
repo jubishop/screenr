@@ -184,9 +184,9 @@ extension XCUIApplication {
   // bars or the keyboard or past the screen's edges, and Dynamic Type for
   // scrolling text that larger text moves past the screen's ends, though not
   // for scrolling text of a fixed size. Text that grows only up to a limit
-  // passes too, so launch with `FixtureLaunch(textSize:)` to audit a screen at
-  // the largest text size. `types` narrows the checks, as for a screen where
-  // one hangs.
+  // fails only at the largest text size, so launch with
+  // `FixtureLaunch(textSize:)` to audit a screen there too. `types` narrows the
+  // checks, as for a screen where one hangs.
   func performShellAudit(
     for types: XCUIAccessibilityAuditType = .screenr,
     file: StaticString = #fileID,
@@ -233,6 +233,16 @@ extension XCUIApplication {
       {
         unplacedSearchClips = 1
       }
+      // At the largest text size, nothing grows to move text off the screen, so
+      // the sizes the check calls partially unsupported there have a limit.
+      let isLargest = launchArguments.contains("UICTContentSizeCategoryAccessibilityXXXL")
+      // On Friends, the Dynamic Type check also reports two fixed sizes it ties
+      // to no element, though all the text there grows. The audit passes over
+      // those two on Friends alone. A third, one with an element, or one on
+      // another screen still fails, since the check sometimes ties a real
+      // fixed size to no element too.
+      let friends = navigationBars["Friends"]
+      var unplacedFixedSizes = friends.exists && friends.isHittable ? 2 : 0
       // An avatar's initial is one letter in a square frame that the avatar
       // clips to a circle. The contrast check samples the whole square, and
       // the page's color in its corners can outweigh a thin letter: on
@@ -255,11 +265,11 @@ extension XCUIApplication {
           if issue.element?.label == "screenr" { return true }
           guard scrolls else { return false }
           // The check calls the sizes of text that larger text moved off the
-          // screen partially unsupported, and a fixed size unsupported. It
-          // also calls text unsupported that a cover cuts off, such as a list
-          // row beneath the tab bar, though it grows, and gives no element.
-          return issue.compactDescription.contains("partially unsupported")
-            || (issue.element == nil && covered)
+          // screen partially unsupported, and a fixed size unsupported.
+          if issue.compactDescription.contains("partially unsupported") { return !isLargest }
+          guard issue.element == nil, covered, unplacedFixedSizes > 0 else { return false }
+          unplacedFixedSizes -= 1
+          return true
         case .textClipped:
           if issue.element?.elementType == .searchField || covered { return true }
           guard issue.element == nil, unplacedSearchClips > 0 else { return false }

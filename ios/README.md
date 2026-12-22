@@ -1092,15 +1092,19 @@ marks the visit for `ShellTests`.
    larger text moves off the screen, but fails text of a fixed size, such as
    `.font(.system(size: 13))`. In the iOS 27 Simulator, the issue's
    `compactDescription` calls the first "partially unsupported" and a fixed
-   size "unsupported". It also calls text that a bar cuts off "unsupported",
-   without an element, though the text grows, as in the Friends row beneath
-   the tab bar, so while a row or control is covered, those pass too. Text
-   that grows only up to a limit, as with
-   `.dynamicTypeSize(...DynamicTypeSize.xLarge)`, is "partially unsupported",
-   so audit at the largest text size to catch it. The check can miss a fixed
-   size: on 2026-12-21 it reported fixed headers on Friends and fixed titles
-   and comments on the friends feed, but not a fixed name or username in the
-   people's rows at the top of Friends.
+   size "unsupported". Text that grows only up to a limit, as with
+   `.dynamicTypeSize(...DynamicTypeSize.xLarge)`, is "partially unsupported"
+   too, so it fails only in an audit at the largest text size, where nothing
+   grows to move other text off the screen. On Friends, the check also
+   reports two fixed sizes without an element, though all the text there
+   grows, and the audit passes over those two. On any other screen, one
+   without an element fails, since the check sometimes reports a real fixed
+   size that way.
+   The check misses some fixed sizes. On 2026-12-21, it reported fixed text
+   in scroll views, such as the friends feed, and in a `List` row where no
+   other text grew, such as a header on Friends, but not in a row where other
+   text did, such as a person's name on Friends, a title in Want to watch, or
+   a notification's message.
    While Find's search field holds text, and only then, the clipped-text
    check also reports one issue without an element at every text size,
    though nothing in the app's content clips: the field's text. The shell
