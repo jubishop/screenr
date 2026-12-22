@@ -338,7 +338,7 @@ extension TelemetryTests {
       #expect(context["source"] as? String == "custom")
       // The Sentry intake names the build by these.
       #expect(event["release"] as? String == "com.artisanalsoftware.Screenr@1.0+7")
-      #expect(event["dist"] as? String == "7")
+      #expect(event["dist"] as? String == TelemetryTests.dist)
       for leak in ["\"email\"", "contact_email", "\"username\"", "ip_address"] {
         #expect(!feedback.text.contains(leak), "The feedback contains \(leak).")
       }

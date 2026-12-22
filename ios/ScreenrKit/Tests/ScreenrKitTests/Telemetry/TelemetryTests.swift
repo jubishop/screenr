@@ -13,6 +13,11 @@ struct TelemetryTests {
     case fixtureChanged
   }
 
+  // The dist of a release build numbered 7. Sentry prefers the build number of the running
+  // bundle, which in the app is the one Telemetry gives it. Simulator tests run in Xcode's own
+  // test app, which has another, and macOS tests in a tool that has none.
+  static let dist = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "7"
+
   private let capture = SentryEnvelopeCapture()
   private let router = LogRouter()
 
@@ -453,7 +458,7 @@ struct TelemetryTests {
 
     let json = try #require(try await capture.items(ofType: "event", count: 1).only).json
     #expect(json["release"] as? String == "com.artisanalsoftware.Screenr@1.0+7")
-    #expect(json["dist"] as? String == "7")
+    #expect(json["dist"] as? String == Self.dist)
     #expect(json["environment"] as? String == "production")
     #expect((json["tags"] as? [String: String])?["git-commit-hash"] == "0123abc")
   }
