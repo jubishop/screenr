@@ -45,6 +45,9 @@ struct ScreenrApp: App {
       .bool("first_since_install", launch == .first)
     )
     let arguments = ProcessInfo.processInfo.arguments
+    if !LaunchAnimations.areEnabled(in: arguments, variant: configuration.variant) {
+      UIView.setAnimationsEnabled(false)
+    }
     // Screenr Dev's share extension answers from the same fixtures.
     FixtureHandoff(configuration: configuration)?.keep(arguments)
     do {

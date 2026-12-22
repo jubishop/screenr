@@ -19,6 +19,13 @@ struct FixtureLaunch {
     case dark
   }
 
+  enum Animations: String {
+    case on
+    case off
+
+    var arguments: [String] { ["-ScreenrAnimations", rawValue] }
+  }
+
   enum Profile: String {
     case complete
     // The viewer has no profile until a setup request succeeds.
@@ -100,6 +107,11 @@ struct FixtureLaunch {
   // The color scheme in place of the Simulator's, which changes for its apps
   // only after it restarts.
   var appearance: Appearance?
+  // UIKit's animations. XCTest waits for each to end before and after every
+  // step, and can miss one's end as the keyboard rises, after which each step
+  // of that launch takes a minute. Turn them on only for a test of what
+  // happens while something moves.
+  var animations = Animations.off
   // A notification the app opens at launch, as if the member had tapped its
   // push, such as "19".
   var pushTap: String?
@@ -137,6 +149,7 @@ struct FixtureLaunch {
     if let link { arguments += ["-ScreenrOpenURL", link] }
     if let textSize { arguments += ["-UIPreferredContentSizeCategoryName", textSize] }
     if let appearance { arguments += ["-ScreenrAppearance", appearance.rawValue] }
+    arguments += animations.arguments
     if let pushTap { arguments += ["-ScreenrPushTap", pushTap] }
     if let push { arguments += ["-ScreenrFixturePush", push.rawValue] }
     arguments += ["-ScreenrFixturePosters", posters.rawValue]

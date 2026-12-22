@@ -16,7 +16,7 @@ final class TopTenEditorTests: XCTestCase {
   @MainActor
   func testReordersByDraggingAHandle() throws {
     let log = RequestLog.temporary()
-    let app = openEditor(log: log)
+    let app = openEditor(log: log, animations: .on)
     try app.performSettingsAudit()
 
     app.drag("#3 Harbor Lights", onto: "#1 Night Crossing")
@@ -34,7 +34,11 @@ final class TopTenEditorTests: XCTestCase {
   @MainActor
   func testRollsBackAFailedMove() throws {
     let log = RequestLog.temporary()
-    let app = openEditor(log: log, overrides: ["actions/top-ten/move-unlisted"])
+    let app = openEditor(
+      log: log,
+      overrides: ["actions/top-ten/move-unlisted"],
+      animations: .on
+    )
 
     app.drag("#3 Harbor Lights", onto: "#1 Night Crossing")
 
@@ -85,14 +89,24 @@ final class TopTenEditorTests: XCTestCase {
   }
 
   // Opens Alice's top 10 editor from Edit on her profile, the You tab's root.
+  // A test that drags a row asks for animations, since the list moves its
+  // other rows out of the way as the drag passes them.
   @MainActor
   private func openEditor(
     log: RequestLog,
     overrides: [String] = [],
-    textSize: String? = nil
+    textSize: String? = nil,
+    animations: FixtureLaunch.Animations = .off
   ) -> XCUIApplication {
     let app = XCUIApplication()
-    app.launch(with: FixtureLaunch(overrides: overrides, requestLog: log.file, textSize: textSize))
+    app.launch(
+      with: FixtureLaunch(
+        overrides: overrides,
+        requestLog: log.file,
+        textSize: textSize,
+        animations: animations
+      )
+    )
     XCTAssertTrue(app.tab("You").waitForExistence(timeout: 10))
     app.tab("You").tap()
     let edit = app.buttons["Edit"]
