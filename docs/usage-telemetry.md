@@ -153,7 +153,8 @@ Migration `db/015-usage-telemetry.sql` adds the two tables below,
 [follow-through](#save-follow-through) flag to saves,
 `db/031-active-day-clients.sql` adds the [clients](#active-days) to active
 days, and `db/064-for-you-save-surface.sql` holds the current list of
-[surfaces](#save-attribution). The previous release ignores them, so activation and rollback stay
+[surfaces](#save-attribution). The previous release ignores them, so
+activation and rollback stay
 compatible. `src/server/usage.ts` records active days, prunes old rows, and
 builds the report.
 
@@ -233,11 +234,13 @@ surface.
 Suggestion tiles and Watch together have no inline title actions, so their
 links add `?from=<surface>` to the title page address. Friends recommend and
 For you send their surfaces with their own Want to watch actions, and their
-title links add `?from=friends_recommend` and `?from=for_you`. The title page sends that surface with its Want to
+title links add `?from=friends_recommend` and `?from=for_you`. The title page
+sends that surface with its Want to
 watch action. The title route holds the parameter, as the iPhone app's
 `Destination.title` does, and keeps only these five surfaces, so a page opened
 with any other `from` reports `title`. The app keeps the first four until it
-has [its own For you tab](https://github.com/jubishop/screenr/issues/939). The screen read leaves it out, so it
+has [its own For you tab](https://github.com/jubishop/screenr/issues/939).
+The screen read leaves it out, so it
 does not change which screen loads; a copied address keeps it. A save without
 a surface, from the reader's own feed entry or a page loaded before this
 release, stores no surface and can count only as inferred. An unknown surface
