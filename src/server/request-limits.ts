@@ -69,9 +69,9 @@ function take(userId: string, name: LimitName) {
   if (!allowed) return Math.ceil(((1 - tokens) * limit.every) / 1000);
 }
 
-// A request its bucket or an API key's limit (key-limits.ts) refused, which
-// the route answers with 429 and Retry-After: `wait`, the whole seconds until
-// a request can pass.
+// A request its bucket, an API key's limit (key-limits.ts), or the day's
+// reports (reports.ts) refused, which the route answers with 429 and
+// Retry-After: `wait`, the whole seconds until a request can pass.
 export class RequestLimited extends AppError {
   constructor(
     readonly wait: number,

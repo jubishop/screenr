@@ -1460,7 +1460,8 @@ report covers the display name and photo.
   review in a [combined card](title-feed.md#combined-title-actions) is
   reported by its own ID. A second open report of the same item changes
   nothing and sends no alert. Each member can send 10 reports a day; the
-  next answers 429.
+  next answers 429 with `Retry-After`, the seconds until the oldest of them
+  is a day old.
 - **What a report keeps:** the reporter, the author, the reason, the note,
   and what the reporter saw: an entry's or reply's text, with each mention's
   name as the reporter saw it, a review's rating, the title it is about, or
