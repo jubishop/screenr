@@ -209,9 +209,14 @@ def main():
     for check in settings.get('healthChecks', []):
         url = settings['publicUrl'] + check['path']
         try:
-            body = run('curl', '--fail', '--silent', '--show-error', '--max-time', '20', url, capture=True, text=False)
+            answer = run('curl', '--fail', '--silent', '--show-error', '--max-time', '20', '--write-out', '%{http_code}',
+                         url, capture=True, text=False)
         except subprocess.CalledProcessError as error:
             raise ValueError(f'Public health check failed: {url}') from error
+        # --fail accepts a redirect, whose empty body would pass a check that only excludes text.
+        body, status = answer[:-3], answer[-3:].decode()
+        if not status.startswith('2'):
+            raise ValueError(f'Public health check failed: {url} answered {status}.')
         if problem := body_problem(check, body.decode(errors='replace')):
             raise ValueError(f'Public health check failed: {settings["publicUrl"]}{problem}.')
     run('ssh', host, f'finalize {revision}')

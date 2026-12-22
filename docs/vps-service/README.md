@@ -132,7 +132,10 @@ A unit in `units` also takes:
   such as `[143]` for Next.js, which reports SIGTERM that way.
 - `restartBackoff`, such as `{"steps": 6, "maxDelay": "5min"}`, which grows
   the 5-second restart delay to `maxDelay` over `steps` restarts. A
-  deployment resets it.
+  deployment resets it. At the example's pace, a crash loop never reaches
+  systemd's limit of five starts in 60 seconds, so the unit keeps restarting
+  and never sends its [failure alert](#backups). Have a scheduled check in
+  [`ops/host/`](#host-files) watch for one.
 - `logMemoryPeak`, `true` to have systemd log each run's real memory peak
   when it ends, for a job that reads those peaks.
 - `writable`, a list of directories in the release that the unit writes, such
