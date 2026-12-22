@@ -22,7 +22,7 @@ export function titleDetails(title: Pick<Title, "kind" | "release_date">) {
 // Watching page. Children, such as Friends recommend's recommenders and
 // action, follow the link beneath its text, outside the link so they can hold
 // controls. Titles in an In theaters list carry no viewing options, so their
-// cards show none.
+// cards show none, and past recommendations carry no release status either.
 export function TitleCard({
   title,
   heading: Heading,
@@ -31,7 +31,7 @@ export function TitleCard({
   mark,
   children,
 }: {
-  title: AccessTitle | ReleaseTitle;
+  title: AccessTitle | ReleaseTitle | Title;
   heading: "h2" | "h3";
   shared?: boolean;
   from?: TitleOrigin;
@@ -49,7 +49,9 @@ export function TitleCard({
         <Heading>{title.name}</Heading>
         <p className="muted">{titleDetails(title)}</p>
         {mark && <p className="title-mark">{mark}</p>}
-        <TitleStatus release={title.release} score={title.tmdb_score} />
+        {"release" in title && (
+          <TitleStatus release={title.release} score={title.tmdb_score} />
+        )}
         {title.overview && <p className="small overview">{title.overview}</p>}
         {"viewing" in title && (
           <TitleServices

@@ -518,6 +518,7 @@ export function Screen({
             hiddenFinished={
               (data?.kind === "search" && data.finishedRecommendations) || 0
             }
+            forYou={data?.kind === "search" ? (data.forYou ?? null) : null}
             filters={findFilters}
             setFilters={setFindFilters}
             serviceIds={data?.kind === "search" ? data.serviceIds : null}
@@ -525,6 +526,10 @@ export function Screen({
               data?.kind === "search" ? data.countFreeServices : null
             }
             activity={activity}
+            watchStatus={watchStatus}
+            finishedDate={finishedDate}
+            mutate={mutate}
+            refresh={refresh}
             busy={busy}
           />
         )}

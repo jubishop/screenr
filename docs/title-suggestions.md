@@ -362,21 +362,22 @@ not returned. `src/server/screens.ts` includes these suggestions for `/search`
 with the [Friends recommend](interface-design.md#friends-recommend-as-a-find-a-title-tab--2026-10-12)
 list, and adds viewing options and the viewer's saved service identities.
 
-`src/components/title-search.tsx` owns the search input, results, the
-Suggestions and Friends recommend tabs, and tiled suggestions. Results use
-the title card in `src/components/title-card.tsx`, shared with Friends
-recommend and Watch together; a title without a release date shows only its
-kind. `src/components/screen.tsx` keeps search mounted when suggestion
-reads fail, clearing social data through the existing screen refresh logic
-while preserving search text and submitted results. Search requests have a
-timeout and an abort controller. Clearing, submitting a newer query, or
-leaving the page cancels the old request; only the current request can
-publish results or errors. The existing Poster component accepts responsive
-image sizes for the grid. The optional **My services** filter includes the
-titles that the viewer's saved services and
-[Count free services](title-availability.md#viewing-access) setting make
-available, as the server's filter below describes. It starts off and
-preserves the existing social order.
+`src/components/title-search.tsx` owns the search input, results, the tabs, and
+tiled suggestions. The read also brings the [For you
+tab](data-and-access.md#recommendations-in-find-a-title), whose titles share
+its viewing-option read and which clients filter themselves. Results use the
+title card in `src/components/title-card.tsx`, shared with Friends recommend
+and Watch together; a title without a release date shows only its kind.
+`src/components/screen.tsx` keeps search mounted when suggestion reads fail,
+clearing social data through the existing screen refresh logic while preserving
+search text and submitted results. Search requests have a timeout and an abort
+controller. Clearing, submitting a newer query, or leaving the page cancels the
+old request; only the current request can publish results or errors. The
+existing Poster component accepts responsive image sizes for the grid. The
+optional **My services** filter includes the titles that the viewer's saved
+services and [Count free services](title-availability.md#viewing-access)
+setting make available, as the server's filter below describes. It starts off
+and preserves the existing social order.
 
 Find a title lists the 50 highest-ranked titles of each list
 ([superseded decision](#show-all-eligible-titles--2026-09-07),

@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"cD2jW-_TtCXytJomlJqyTx4O1Q_QMuWqnvw5__Z0Ee0\"",
+    "etag": "W/\"ADtwKpIF0jTeCvut2G8jdWxb5mmJWmiORh41wfivz6M\"",
     "body": {
       "kind": "search",
       "suggestions": [
@@ -167,6 +167,12 @@
       ],
       "countFreeServices": true,
       "recommendationCount": 2,
+      "forYou": {
+        "waiting": [],
+        "pastCount": 0,
+        "past": [],
+        "setupPrompt": "Read http://localhost:3000/docs/recommendations and set up Screenr recommendations for me."
+      },
       "unreadNotifications": 9,
       "user": {
         "user_id": "user-alice",

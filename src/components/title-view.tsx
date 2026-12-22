@@ -22,8 +22,8 @@ import {
   type LeavingTopTen,
 } from "./top-ten";
 
-// Suggestion tiles, Friends recommend, and Watch together open title pages
-// with the route's `from`, so a Want to watch status chosen here reports
+// Suggestion tiles, Friends recommend, For you, and Watch together open title
+// pages with the route's `from`, so a Want to watch status chosen here reports
 // where the member found the title.
 export function TitleView({
   data,

@@ -18,6 +18,11 @@ export const dailyRecommendationLimit = 20;
 export const waitingRecommendationLimit = 50;
 export const recommendationsPerRequest = 20;
 
+// What a member gives their AI agent to set recommendations up, with
+// Screenr's own address, `site`. The guide and the For you tab show it.
+export const setupPrompt = (site: string) =>
+  `Read ${site}/docs/recommendations and set up Screenr recommendations for me.`;
+
 // What came of one title in a request to add several: whether it's now
 // waiting, already was, or was refused and why.
 type Refusal = { code: string; error: string };

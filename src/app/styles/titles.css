@@ -311,10 +311,12 @@
 .viewing-attribution a {
   text-decoration: underline;
 }
-/* Find a title's Suggestions and Friends recommend tabs. */
+/* Find a title's Suggestions, Friends recommend, and For you tabs, which wrap
+   when large text or a narrow phone leaves no room for one line. */
 .view-tabs {
   display: flex;
-  gap: 24px;
+  flex-wrap: wrap;
+  gap: 0 24px;
   margin-bottom: 24px;
   border-bottom: 1px solid var(--line);
 }
@@ -328,6 +330,28 @@
 .view-tabs a[aria-current] {
   color: var(--ink);
   border-bottom-color: var(--ink);
+}
+/* Find a title's three labels and the count fit one line down to 360px, in
+   the wider fonts of phones without Avenir Next too. */
+@media (max-width: 560px) {
+  .view-tabs {
+    column-gap: 14px;
+  }
+}
+@media (max-width: 389px) {
+  .view-tabs {
+    column-gap: 10px;
+    font-size: 14px;
+  }
+}
+/* How many recommendations are new in For you. */
+.tab-count {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 12px;
 }
 /* The All, Movies, and TV group, and Friends recommend's row of it and its
    Show finished switch. */
@@ -367,6 +391,86 @@
 .recommenders strong {
   color: var(--ink);
   font-weight: 600;
+}
+/* For you: the agent's reason and the member's note, as plain text that keeps
+   its line breaks, then the card's actions and the note form they open. */
+.agent-reason,
+.agent-note {
+  margin-bottom: 6px;
+  white-space: pre-wrap;
+}
+.for-you-actions,
+.for-you-answers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+}
+.for-you-actions .status-button {
+  padding: 7px 14px;
+  font-size: 14px;
+}
+.note-form {
+  max-width: 520px;
+  margin-top: 12px;
+}
+.note-form label {
+  margin-bottom: 0;
+}
+.note-form textarea {
+  min-height: 0;
+}
+.note-form p {
+  margin: 8px 0 12px;
+}
+.note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.past-recommendations {
+  margin-top: 28px;
+}
+.past-recommendations > h2 button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0;
+}
+.past-recommendations > h2 button[aria-expanded="true"] .icon {
+  transform: rotate(180deg);
+}
+.past-more {
+  margin-top: 16px;
+}
+.for-you-setup p {
+  max-width: 520px;
+  margin-inline: auto;
+}
+.for-you-setup a {
+  color: var(--ink);
+  text-decoration: underline;
+}
+/* The words a member gives their AI agent, all in view on a phone. */
+.for-you-setup pre {
+  max-width: 520px;
+  margin: 0 auto 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.for-you-setup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 20px;
 }
 /* A title's US release status, such as "In theaters · Digital Dec 9", and
    its TMDB user score, side by side on title cards, suggestion tiles, and
