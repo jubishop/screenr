@@ -106,10 +106,24 @@ test("a member meets the tab, then answers, notes, and dismisses their agent's r
       );
       expect(boxes).toHaveLength(3);
       for (const box of boxes) {
+        expect(box!.y, `${font} at ${width}px`).toBe(boxes[0]!.y);
         expect(box!.height, `${font} at ${width}px`).toBeLessThan(50);
         expect(box!.x + box!.width).toBeLessThanOrEqual(width - 18);
       }
     }
+  // Text twice the size wraps the tabs, so none passes the page's edge.
+  await tabs(page).evaluate((nav) => {
+    nav.style.fontSize = "32px";
+  });
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const link of await tabs(page).getByRole("link").all()) {
+      const box = await link.boundingBox();
+      expect(box!.x + box!.width, `at ${width}px`).toBeLessThanOrEqual(
+        width - 18,
+      );
+    }
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/search");
   await expect(tab).toHaveAccessibleName("For you, 3 new");
@@ -250,6 +264,12 @@ test("a member meets the tab, then answers, notes, and dismisses their agent's r
       )
     ).rows,
   ).toEqual([{ surface: "for_you" }]);
+  // Back restores a copy of the page from before the tab first opened, whose
+  // marks stay cleared.
+  await page.goBack();
+  await expect(list.getByRole("heading")).toHaveCount(2);
+  await expect(tab).toHaveText("For you");
+  await expect(list.getByText("New", { exact: true })).toHaveCount(0);
 });
 
 test("the tab asks before a top 10 title leaves the list, keeps a note through a failed read, and pages past recommendations", async ({

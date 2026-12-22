@@ -311,10 +311,12 @@
 .viewing-attribution a {
   text-decoration: underline;
 }
-/* Find a title's Suggestions, Friends recommend, and For you tabs. */
+/* Find a title's Suggestions, Friends recommend, and For you tabs, which wrap
+   when large text or a narrow phone leaves no room for one line. */
 .view-tabs {
   display: flex;
-  gap: 24px;
+  flex-wrap: wrap;
+  gap: 0 24px;
   margin-bottom: 24px;
   border-bottom: 1px solid var(--line);
 }
@@ -333,12 +335,12 @@
    the wider fonts of phones without Avenir Next too. */
 @media (max-width: 560px) {
   .view-tabs {
-    gap: 14px;
+    column-gap: 14px;
   }
 }
 @media (max-width: 374px) {
   .view-tabs {
-    gap: 10px;
+    column-gap: 10px;
     font-size: 14px;
   }
 }
