@@ -13,7 +13,7 @@ import { createServer, type Server as HTTPServer } from "node:http";
 import { createBrowserProxy } from "./browser-proxy";
 import { releaseTitles } from "../tests/browser/release-titles";
 import { createServer as reservePort, type Server } from "node:net";
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { failureRecord } from "./failure-lines";
 
 const reservations = new Map<number, Server>();
@@ -59,6 +59,40 @@ async function releasePort(port: number) {
       .close((error) => (error ? reject(error) : resolve())),
   );
   reservations.delete(port);
+}
+// Names each process that holds the port, for the message that refuses it.
+// lsof shows no process for a closed connection's port or, without root, for
+// another user's. Without lsof, or when it fails, this adds nothing. The run
+// has failed by now, so the timeout only bounds a hang.
+async function describeHolders(port: number) {
+  const { error, stdout } = await new Promise<{
+    error: { code?: unknown } | null;
+    stdout: string;
+  }>((settle) =>
+    execFile(
+      "lsof",
+      ["-nP", `-iTCP:${port}`, "-Fpcn"],
+      { timeout: 60_000 },
+      (error, stdout) => settle({ error, stdout }),
+    ),
+  );
+  // Each line is a field, led by its letter: a process's ID and command, then
+  // the name of each of its sockets, as "local" or "local->remote".
+  const holders = new Set<string>();
+  let pid = "";
+  let command = "";
+  for (const line of stdout.split("\n")) {
+    const value = line.slice(1);
+    if (line.startsWith("p")) pid = value;
+    else if (line.startsWith("c")) command = value;
+    else if (line.startsWith("n") && value.split("->")[0].endsWith(`:${port}`))
+      holders.add(`${command} (PID ${pid})`);
+  }
+  if (holders.size) return `, held by ${[...holders].join(" and ")}`;
+  // lsof exits 1 when it finds no socket.
+  return !error || error.code === 1
+    ? ", though lsof shows no process that holds it"
+    : "";
 }
 // Every warning the production build prints fails the browser check, so a new
 // one can't hide among warnings that print on every build (#815): a `⚠` line
@@ -111,9 +145,14 @@ try {
     server.listen(port, "127.0.0.1");
     try {
       await once(server, "listening");
-    } catch {
+    } catch (error) {
+      const { code, message } = error as NodeJS.ErrnoException;
+      if (code !== "EADDRINUSE")
+        throw new Error(
+          `Browser fixture port ${port} could not be reserved: ${message}`,
+        );
       throw new Error(
-        `Browser fixture port ${port} is in use. Stop its owner or set SCREENR_BROWSER_PORT to a free four-port range.`,
+        `Browser fixture port ${port} is in use (EADDRINUSE)${await describeHolders(port)}. Stop its owner or set SCREENR_BROWSER_PORT to a free four-port range.`,
       );
     }
   }
