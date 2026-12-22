@@ -283,9 +283,10 @@ that limits HTTP(S) to Cloudflare. A deployment also refuses until the host's
    before continuing.
 2. On the new Ubuntu 24.04 x64 host, clone the public repository to a
    temporary directory, run the [provisioning](deployment.md#provisioning)
-   script, which starts the empty database, and remove the clone. Do not create a new role, settings, or
-   restic repository by hand: the settings come from the Mac, step 3 creates
-   the role with its existing password, and the repository already exists.
+   script, which starts the empty database, and remove the clone. Do not
+   create a new role, settings, or restic repository by hand: the settings
+   come from the Mac, step 3 creates the role with its existing password, and
+   the repository already exists.
 
    ```sh
    bootstrap=$(mktemp -d)
