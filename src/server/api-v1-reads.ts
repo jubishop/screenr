@@ -278,6 +278,7 @@ export const settingsSchema = object({
       comment: { type: "boolean" },
       reply: { type: "boolean" },
       friendActivity: { type: "boolean" },
+      recommendation: { type: "boolean" },
       mention: { type: "boolean" },
     },
     "Which kinds of notification the iPhone app pushes.",
@@ -304,9 +305,14 @@ export const notificationSchema = object({
       "reply",
       "friend_activity",
       "mention",
+      "recommendation",
     ],
   },
-  actor: ref("Person"),
+  actor: {
+    allOf: [ref("Person")],
+    description:
+      "Who it is from. A `recommendation` tells you what your own agent added, so it names you.",
+  },
   message: {
     type: "string",
     description:
@@ -316,7 +322,7 @@ export const notificationSchema = object({
   entryId: {
     type: ["string", "null"],
     description:
-      "The entry it is about, or null for a friend request or friendship.",
+      "The entry it is about, or null for a friend request, a friendship, or your agent's recommendations.",
   },
   commentId: {
     type: ["string", "null"],

@@ -55,3 +55,10 @@ export function Avatar({
     </span>
   );
 }
+
+// In place of an avatar for the member's own AI agent, which is no member.
+export const AgentAvatar = () => (
+  <span className="avatar avatar-placeholder" aria-hidden="true">
+    <Icon name="agent" />
+  </span>
+);

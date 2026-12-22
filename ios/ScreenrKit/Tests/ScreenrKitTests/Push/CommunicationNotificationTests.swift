@@ -13,7 +13,7 @@ struct CommunicationNotificationTests {
   @Test func theMessageComesFromTheSender() throws {
     let content = PushContent(try pushNotification("comment"))
 
-    let intent = content.messageIntent(avatar: Data("jpeg".utf8))
+    let intent = try #require(content.messageIntent(avatar: Data("jpeg".utf8)))
 
     let sender = try #require(intent.sender)
     #expect(sender.displayName == "Ben Ortiz")
@@ -29,7 +29,7 @@ struct CommunicationNotificationTests {
   @Test func aSenderWithoutAPhotoHasNoAvatar() throws {
     let content = PushContent(try pushNotification("friend-request"))
 
-    let intent = content.messageIntent(avatar: nil)
+    let intent = try #require(content.messageIntent(avatar: nil))
 
     #expect(intent.sender?.image == nil)
     #expect(intent.content == "Sent you a friend request.")
@@ -41,7 +41,7 @@ struct CommunicationNotificationTests {
     let content = PushContent(try pushNotification("spoiler"))
 
     #expect(
-      content.messageIntent(avatar: nil).content
+      content.messageIntent(avatar: nil)?.content
         == "Replied to your comment about Harbor Lights. Contains spoilers."
     )
   }
@@ -63,6 +63,22 @@ struct CommunicationNotificationTests {
     #expect(alert.categoryIdentifier == "COMMENT")
     #expect(alert.threadIdentifier == "e22cb5a7-a2dd-4582-8f62-db3e31f2761b")
     #expect(PushTap(userInfo: alert.userInfo).notificationID == "18")
+  }
+
+  // The member's own agent is no one to have a message from, so new
+  // recommendations show as Screenr's alert, with nothing donated to Siri.
+  @Test func newRecommendationsAreAnOrdinaryAlert() throws {
+    let content = PushContent(try pushNotification("recommendation"))
+    let original = UNMutableNotificationContent()
+    original.body = "New activity on Screenr"
+    original.userInfo = ["notificationId": "28"]
+
+    let alert = content.notificationContent(updating: original, avatar: nil)
+
+    #expect(content.messageIntent(avatar: nil) == nil)
+    #expect(alert.title.isEmpty)
+    #expect(alert.body == "Your agent recommended 4 titles.")
+    #expect(PushTap(userInfo: alert.userInfo).notificationID == "28")
   }
 }
 #endif

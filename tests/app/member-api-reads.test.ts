@@ -683,7 +683,10 @@ test("title reads name each title by its TMDB details and draw on the catalog's 
     invalid("Invalid season."),
   );
   // Each title page of a title never stored asks TMDB, and draws on the
-  // member's limit for them; a stored title's doesn't.
+  // member's limit for them; a stored title's doesn't. The clock stands still,
+  // so the limit regains nothing.
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now);
   for (let request = 1; request <= 10; request++)
     await assertRouteError(await v1("/titles/movie:404", withKey(key)), {
       status: 404,

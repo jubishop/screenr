@@ -133,7 +133,7 @@ test("worker cleanup keeps old unread notifications a suspension hides, so lifti
   await db.query("DELETE FROM member_suspension WHERE user_id=$1", [ben]);
   const { rows } = await db.query(
     `SELECT n.actor_id,v.id IS NOT NULL AS shown FROM notification n
-    LEFT JOIN visible_notification v ON v.id=n.id
+    LEFT JOIN bell_notification v ON v.id=n.id
     WHERE n.recipient_id=$1 AND n.kind='comment' AND n.read_at IS NULL`,
     [alice],
   );
@@ -160,7 +160,7 @@ test("worker cleanup keeps old unread replies on a suspended member's post, so l
   await db.query("DELETE FROM member_suspension WHERE user_id=$1", [alice]);
   const { rows } = await db.query(
     `SELECT n.actor_id,v.id IS NOT NULL AS shown FROM notification n
-    LEFT JOIN visible_notification v ON v.id=n.id
+    LEFT JOIN bell_notification v ON v.id=n.id
     WHERE n.recipient_id=$1 AND n.kind='reply' AND n.read_at IS NULL`,
     [ben],
   );
@@ -178,7 +178,7 @@ test("worker cleanup with no notification to prune leaves remembered screens cur
   // Ben's request from Alice, which his acceptance hid, while it is new.
   await db.query(
     `UPDATE notification SET created_at=now()-interval '2 years',read_at=NULL
-    WHERE id IN (SELECT id FROM visible_notification)`,
+    WHERE id IN (SELECT id FROM bell_notification)`,
   );
   const state = async () =>
     (

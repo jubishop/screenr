@@ -18,7 +18,7 @@ import {
   useInteractive,
 } from "./client";
 import { ActivityTime } from "./activity-time";
-import { Avatar } from "./avatar";
+import { AgentAvatar, Avatar } from "./avatar";
 import { Confirmation } from "./confirmation";
 import { ActionButton } from "./action-button";
 import { useActionError } from "./action-error";
@@ -414,13 +414,17 @@ export function Notifications({
                         unavailable={busy}
                         onClick={() => void select(item)}
                       >
-                        <Avatar
-                          person={{
-                            user_id: item.actorId,
-                            display_name: item.actor,
-                            photo: item.actorPhoto,
-                          }}
-                        />
+                        {item.kind === "recommendation" ? (
+                          <AgentAvatar />
+                        ) : (
+                          <Avatar
+                            person={{
+                              user_id: item.actorId,
+                              display_name: item.actor,
+                              photo: item.actorPhoto,
+                            }}
+                          />
+                        )}
                         <span className="notification-copy">
                           <span>{item.message}</span>
                           <ActivityTime
@@ -453,7 +457,7 @@ export function Notifications({
                   <p>
                     {unreadOnly
                       ? "New notifications will appear here."
-                      : "Friend requests, new friendships, comments, replies, mentions, and activity from friends you choose will appear here."}
+                      : "Friend requests, new friendships, comments, replies, mentions, activity from friends you choose, and recommendations from your agent will appear here."}
                   </p>
                 </div>
               )}

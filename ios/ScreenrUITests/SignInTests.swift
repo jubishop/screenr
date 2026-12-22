@@ -117,9 +117,7 @@ final class SignInTests: XCTestCase {
   func testSignsOutToAnEmptySignInScreen() throws {
     let app = XCUIApplication()
     app.launch(with: FixtureLaunch())
-    XCTAssertTrue(app.tab("You").waitForExistence(timeout: 10))
-    app.tab("You").tap()
-    app.buttons["Settings"].tap()
+    app.openSettings()
     XCTAssertTrue(app.buttons["Edit profile"].waitForExistence(timeout: 10))
     let signOut = app.buttons["Sign out"]
     app.scrollTo(signOut)

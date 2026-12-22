@@ -18,6 +18,7 @@
         "comment": true,
         "reply": true,
         "friendActivity": true,
+        "recommendation": true,
         "mention": false
       }
     }

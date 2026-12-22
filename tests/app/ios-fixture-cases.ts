@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { db } from "./social-fixture";
 import { mention, type Viewer, type World } from "./ios-fixture-world";
 
@@ -8,6 +9,7 @@ import { mention, type Viewer, type World } from "./ios-fixture-world";
 
 const { GET, POST } = await import("../../src/app/api/screenr/[action]/route");
 const { addComment } = await import("../../src/server/comments");
+const { addRecommendations } = await import("../../src/server/recommendations");
 
 type Query = Record<string, string | string[]>;
 export type Body = Record<string, unknown>;
@@ -169,6 +171,23 @@ export async function benMentionsAlice(world: World) {
     "SELECT max(id)::text AS id FROM notification WHERE recipient_id=$1 AND kind='mention'",
     [world.users.alice],
   );
+  return rows[0].id;
+}
+
+// Alice's own AI agent recommends four titles to her in one request. Their
+// one notification, the newest, is hers alone, as `benMentionsAlice`'s is.
+export async function agentNotifiesAlice(world: World) {
+  await addRecommendations(world.users.alice, [
+    { title: "movie:105", reason: "Quiet and strange, like Night Crossing." },
+    { title: "movie:104" },
+    { title: "tv:204" },
+    { title: "movie:102" },
+  ]);
+  const { rows } = await db.query<{ id: string }>(
+    "SELECT id::text FROM notification WHERE recipient_id=$1 AND kind='recommendation'",
+    [world.users.alice],
+  );
+  assert.equal(rows.length, 1);
   return rows[0].id;
 }
 

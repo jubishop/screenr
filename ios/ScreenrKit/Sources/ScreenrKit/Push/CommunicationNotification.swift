@@ -9,8 +9,9 @@ extension PushContent {
   // The payload's content, which keeps its notification ID, category, and
   // thread, with this alert's text, as an incoming message from the sender
   // with their photo as its avatar. The message is donated to Siri, which
-  // learns whose messages matter to the member. If iOS cannot make it a
-  // Communication Notification, the alert still shows its text.
+  // learns whose messages matter to the member. Without a sender, or if iOS
+  // cannot make it a Communication Notification, the alert still shows its
+  // text.
   public func notificationContent(
     updating original: UNNotificationContent,
     avatar: Data?
@@ -18,9 +19,9 @@ extension PushContent {
     guard let content = original.mutableCopy() as? UNMutableNotificationContent else {
       return original
     }
-    content.title = sender.name
+    if let sender { content.title = sender.name }
     content.body = body
-    let intent = messageIntent(avatar: avatar)
+    guard let intent = messageIntent(avatar: avatar) else { return content }
     let interaction = INInteraction(intent: intent, response: nil)
     interaction.direction = .incoming
     interaction.donate { error in
@@ -36,8 +37,9 @@ extension PushContent {
   }
 
   // One sender's message to the member alone, in the conversation that
-  // groups its alerts.
-  func messageIntent(avatar: Data?) -> INSendMessageIntent {
+  // groups its alerts, or nil without a sender.
+  func messageIntent(avatar: Data?) -> INSendMessageIntent? {
+    guard let sender else { return nil }
     var image: INImage?
     if let avatar { image = INImage(imageData: avatar) }
     let person = INPerson(

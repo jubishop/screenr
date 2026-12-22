@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { test } from "node:test";
 import { Client } from "pg";
+import type { browserConfig } from "../../scripts/browser-config";
 import { hang } from "./process-waits";
 
 const execute = promisify(execFile);
@@ -26,18 +28,33 @@ test("the browser command builds current checkout sources before serving and sto
     SCREENR_BROWSER_PORT: undefined,
     SCREENR_BROWSER_DATABASE: undefined,
   };
-  const { stdout } = await execute(
-    process.execPath,
-    [
-      "--import",
-      loader,
-      "--input-type=module",
-      "-e",
-      `import {browserConfig} from ${JSON.stringify(resolve("scripts/browser-config.ts"))}; console.log(JSON.stringify(browserConfig));`,
-    ],
-    { cwd: root, env },
-  );
-  const config = JSON.parse(stdout);
+  // The first port of the harness's block, or undefined for the block that
+  // the folder's path derives, and the harness's configuration on that block.
+  let block: string | undefined;
+  async function configure() {
+    const { stdout } = await execute(
+      process.execPath,
+      [
+        "--import",
+        loader,
+        "--input-type=module",
+        "-e",
+        `import {browserConfig} from ${JSON.stringify(resolve("scripts/browser-config.ts"))}; console.log(JSON.stringify(browserConfig));`,
+      ],
+      { cwd: root, env: { ...env, SCREENR_BROWSER_PORT: block } },
+    );
+    return JSON.parse(stdout) as typeof browserConfig;
+  }
+  let config = await configure();
+  // Hold the last port the harness reserves in the derived block, so every
+  // run of this test starts on a busy block (#968).
+  const holder = createServer();
+  t.after(() => holder.close());
+  holder.listen(config.appPort, "127.0.0.1");
+  await once(holder, "listening").catch((error) => {
+    // Another process holds the port already, which serves as well.
+    if (error.code !== "EADDRINUSE") throw error;
+  });
   t.after(async () => {
     const url = new URL(config.databaseURL);
     url.pathname = "/postgres";
@@ -105,7 +122,44 @@ if (mode === 'build') {
 } else { throw new Error('Standalone output requires its generated server'); }
 `,
   );
+  // The mode of each fake Next call so far.
+  const calls: string[] = [];
+  // Runs the harness, and again on another block when a port of its block is
+  // busy: no one chose this folder's block, and any process on the machine
+  // can hold one of its ports. The harness itself refuses a busy block.
   async function run(source: string, mode?: string) {
+    let result = await runOnBlock(source, mode);
+    for (let busy = 1; result === undefined; busy += 1) {
+      assert.ok(busy < 10, `${busy} port blocks in a row were busy`);
+      // The next block down stays below the ephemeral port ranges.
+      block = String(config.port - 4);
+      config = await configure();
+      result = await runOnBlock(source, mode);
+    }
+    const lines = (await readFile(join(root, "calls.jsonl"), "utf8"))
+      .trim()
+      .split("\n");
+    for (const line of lines.slice(calls.length)) {
+      const call = JSON.parse(line);
+      calls.push(call.mode);
+      assert.equal(call.cwd, config.root);
+      assert.equal(
+        call.nodeEnv,
+        call.mode === "dev" ? "development" : "production",
+      );
+      assert.equal(call.database, `/${config.databaseName}`);
+      assert.equal(call.origin, config.baseURL);
+      assert.equal(call.catalog, config.catalogURL);
+      assert.equal(call.test, "1");
+      assert.equal(call.token, "");
+      assert.equal(call.sentry, "");
+      assert.equal(call.email, "file");
+    }
+    return result;
+  }
+  // Returns what the harness served, or its logs when the build should stop
+  // it, or undefined when it refused a busy port.
+  async function runOnBlock(source: string, mode?: string) {
     await writeFile(join(root, "source.txt"), source);
     await writeFile(join(root, "public/source"), source);
     const child = spawn(process.execPath, ["--import", loader, harness], {
@@ -113,6 +167,7 @@ if (mode === 'build') {
       env: {
         ...env,
         SCREENR_BROWSER_MODE: mode,
+        SCREENR_BROWSER_PORT: block,
         TMDB_READ_TOKEN: "inherited-private-sentinel",
         SENTRY_DSN: "https://inherited-key@sentry.example.test/1",
       },
@@ -151,17 +206,26 @@ if (mode === 'build') {
       });
     // The harness announces its fixture once its proxy listens.
     const announced = /^Browser fixture: /m;
+    // A build that fails or warns stops the harness.
+    const stops = ["fail", "warning", "turbopack"].includes(source);
     try {
-      // A build that fails or warns stops the harness; this returns its logs.
-      if (["fail", "warning", "turbopack"].includes(source)) {
-        if (await signaled(announced))
-          throw new Error(`Failed build kept serving: ${logs}`);
+      // With the proxy and the fake Next both listening, /login answers.
+      const ready = await signaled(
+        announced,
+        ...(stops ? [] : [/^Fake Next ready$/m]),
+      );
+      if (
+        !ready &&
+        /Browser fixture port \d+ is in use \(EADDRINUSE\)/.test(logs)
+      )
+        return;
+      if (stops) {
+        if (ready) throw new Error(`Failed build kept serving: ${logs}`);
         const [code] = await closed;
         assert.equal(code, 1, logs);
         return logs;
       }
-      // With the proxy and the fake Next both listening, /login answers.
-      if (!(await signaled(announced, /^Fake Next ready$/m)))
+      if (!ready)
         throw new Error(`Browser fixture stopped before it was ready: ${logs}`);
       const response = await fetch(config.baseURL + "/login", {
         signal: AbortSignal.timeout(hang),
@@ -176,6 +240,8 @@ if (mode === 'build') {
   }
   await writeFile(join(root, ".next/BUILD_ID"), "stale");
   assert.equal(await run("first"), "first");
+  // The harness refused the folder's own block rather than leave it itself.
+  if (holder.listening) assert.notEqual(block, undefined);
   assert.equal(await run("edited"), "edited");
   assert.equal(await run("diagnostic", "development"), "edited");
   assert.match(await run("fail"), /production build failed/i);
@@ -192,26 +258,14 @@ if (mode === 'build') {
     await run("turbopack"),
     /production build printed warnings.*:\nTurbopack build encountered 1 warning:\n\.\/src\/server\/log\.ts:2:1 Warning: A Node\.js module is loaded \('node:crypto' at line 2\)/i,
   );
-  const calls = (await readFile(join(root, "calls.jsonl"), "utf8"))
-    .trim()
-    .split("\n")
-    .map((line) => JSON.parse(line));
-  assert.deepEqual(
-    calls.map((call) => call.mode),
-    ["build", "start", "build", "start", "dev", "build", "build", "build"],
-  );
-  for (const call of calls) {
-    assert.equal(call.cwd, config.root);
-    assert.equal(
-      call.nodeEnv,
-      call.mode === "dev" ? "development" : "production",
-    );
-    assert.equal(call.database, `/${config.databaseName}`);
-    assert.equal(call.origin, config.baseURL);
-    assert.equal(call.catalog, config.catalogURL);
-    assert.equal(call.test, "1");
-    assert.equal(call.token, "");
-    assert.equal(call.sentry, "");
-    assert.equal(call.email, "file");
-  }
+  assert.deepEqual(calls, [
+    "build",
+    "start",
+    "build",
+    "start",
+    "dev",
+    "build",
+    "build",
+    "build",
+  ]);
 });

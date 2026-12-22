@@ -449,6 +449,7 @@ const actions = {
       "comment?",
       "reply?",
       "friendActivity?",
+      "recommendation?",
       "mention?",
     ],
     input: ({
@@ -457,6 +458,7 @@ const actions = {
       comment,
       reply,
       friendActivity,
+      recommendation,
       mention,
     }) => ({
       friendRequest,
@@ -464,6 +466,7 @@ const actions = {
       comment,
       reply,
       friendActivity,
+      recommendation,
       mention,
     }),
     run: (fields, { userId }) => savePushSettings(userId, fields),

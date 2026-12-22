@@ -264,7 +264,7 @@ test("reviews follow the audience and blocking rules in every feed; comments not
   const alerts = async (recipient: string) =>
     (
       await db.query(
-        "SELECT kind,item_id::text FROM visible_notification WHERE recipient_id=$1 AND comment_id IS NOT NULL ORDER BY id",
+        "SELECT kind,item_id::text FROM bell_notification WHERE recipient_id=$1 AND comment_id IS NOT NULL ORDER BY id",
         [recipient],
       )
     ).rows;

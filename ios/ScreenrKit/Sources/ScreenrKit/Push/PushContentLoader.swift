@@ -4,7 +4,7 @@ import Synchronization
 // The alert the notification extension shows for a push.
 public enum PushAlert: Hashable, Sendable {
   // A Communication Notification from the notification's sender, with their
-  // photo when it loaded in time.
+  // photo when it loaded in time, or an ordinary alert without a sender.
   case rich(PushContent, avatar: Data?)
   // The payload's own "New activity on Screenr", and why it stays.
   case generic(PushFallback)
@@ -138,8 +138,8 @@ public struct PushAvatars: Sendable {
   }
 
   // The sender's photo, or nil without one or when it fails to load.
-  func photo(of sender: PushSender) async -> Data? {
-    guard let version = sender.photo else { return nil }
+  func photo(of sender: PushSender?) async -> Data? {
+    guard let sender, let version = sender.photo else { return nil }
     do {
       return try await load(sender.id, version)
     } catch {

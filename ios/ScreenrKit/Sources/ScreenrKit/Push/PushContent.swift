@@ -7,8 +7,11 @@ import Foundation
 // a title and subtitle and their photo as its avatar. So the body leads with
 // the action, such as "Replied to your comment about Harbor Lights: …", or
 // with what a friend did, such as "Reviewed and recommends Harbor Lights".
+// The member's own agent is no one to have a message from, so its alert is an
+// ordinary one from Screenr with the bell's sentence.
 public struct PushContent: Hashable, Sendable {
-  public let sender: PushSender
+  // Nil for what the member's own agent did.
+  public let sender: PushSender?
   public let body: String
   // Groups one conversation's alerts: a comment's or a friend's entry, the
   // APNs thread, or for a friendship, its sender.
@@ -16,7 +19,9 @@ public struct PushContent: Hashable, Sendable {
 
   public init(_ notification: PushNotification) {
     let item = notification.item
-    sender = PushSender(id: item.actorId, name: item.actor, photo: item.actorPhoto)
+    sender =
+      item.kind == .recommendation
+      ? nil : PushSender(id: item.actorId, name: item.actor, photo: item.actorPhoto)
     conversation = notification.thread ?? item.actorId
     var about = ""
     if let title = notification.title { about = " about \(title)" }
@@ -40,7 +45,7 @@ public struct PushContent: Hashable, Sendable {
       }
       action = first.uppercased() + activity.dropFirst()
     // A kind this build does not know shows the bell's sentence for it.
-    case .unknown:
+    case .recommendation, .unknown:
       body = item.message
       return
     }

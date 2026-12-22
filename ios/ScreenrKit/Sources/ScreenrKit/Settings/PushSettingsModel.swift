@@ -8,12 +8,13 @@ public enum PushKind: String, Hashable, Sendable, CaseIterable {
   case comment
   case reply
   case friendActivity
+  case recommendation
   case mention
 }
 
 extension PushSettings {
-  // The kinds the server reports, in Settings' order. A server without
-  // Friend activity or Mentions leaves it out.
+  // The kinds the server reports, in Settings' order. A server without one of
+  // the later kinds leaves it out.
   public var kinds: [PushKind] {
     PushKind.allCases.filter { isOn($0) != nil }
   }
@@ -26,6 +27,7 @@ extension PushSettings {
     case .comment: comment
     case .reply: reply
     case .friendActivity: friendActivity
+    case .recommendation: recommendation
     case .mention: mention
     }
   }
@@ -70,6 +72,7 @@ public final class PushSettingsModel {
       case .comment: .pushSettings(comment: enabled)
       case .reply: .pushSettings(reply: enabled)
       case .friendActivity: .pushSettings(friendActivity: enabled)
+      case .recommendation: .pushSettings(recommendation: enabled)
       case .mention: .pushSettings(mention: enabled)
       }
     do {

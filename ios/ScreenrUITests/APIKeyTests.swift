@@ -143,9 +143,7 @@ final class APIKeyTests: XCTestCase {
   private func openSettings(log: RequestLog, overrides: [String] = []) -> XCUIApplication {
     let app = XCUIApplication()
     app.launch(with: FixtureLaunch(overrides: overrides, requestLog: log.file))
-    XCTAssertTrue(app.tab("You").waitForExistence(timeout: 10))
-    app.tab("You").tap()
-    app.buttons["Settings"].tap()
+    app.openSettings()
     XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
     XCTAssertTrue(app.buttons["Edit profile"].waitForExistence(timeout: 10))
     return app

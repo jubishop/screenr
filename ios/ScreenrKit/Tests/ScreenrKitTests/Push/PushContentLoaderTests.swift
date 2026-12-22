@@ -40,6 +40,19 @@ struct PushContentLoaderTests {
     #expect(photos.requested.isEmpty)
   }
 
+  @Test func newRecommendationsLoadNoPhoto() async throws {
+    let api = RecordingAPI(["notification": try .fixture("actions/notification/recommendation")])
+    let photos = PhotoRequests(answer: .success(photo))
+    let deliveries = Deliveries()
+
+    await PushContentLoader(deliver: deliveries.record)
+      .load(PushTap(notificationID: "28"), api: api, avatars: photos.avatars)
+
+    let content = PushContent(try pushNotification("recommendation"))
+    #expect(deliveries.alerts == [.rich(content, avatar: nil)])
+    #expect(photos.requested.isEmpty)
+  }
+
   @Test func aPhotoThatFailsLeavesTheAlertWithoutAnAvatar() async throws {
     let api = RecordingAPI(["notification": try .fixture("actions/notification/spoiler")])
     let photos = PhotoRequests(answer: .failure(URLError(.badServerResponse)))

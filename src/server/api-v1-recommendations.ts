@@ -78,7 +78,7 @@ export const recommendationWrites: MemberRoute[] = [
     path: "/me/recommendations",
     operationId: "addRecommendations",
     summary: "Add recommendations",
-    description: `Adds up to ${recommendationsPerRequest} titles to your recommendations, for an AI agent that recommends movies and shows to you. It takes any title, whatever your status for it or earlier answer. A title already waiting keeps its one recommendation and takes the new \`reason\`, and one you dismissed or the agent withdrew gets a new one beside the old. Screenr takes at most ${dailyRecommendationLimit} new recommendations in any 24 hours, and at most ${waitingRecommendationLimit} can wait at once. The answer is 200 with a result for each title, in the order you sent them, even when some or all are refused, so check each \`result\`. Each title that Screenr hasn't stored yet also draws on the limit for changes.`,
+    description: `Adds up to ${recommendationsPerRequest} titles to your recommendations, for an AI agent that recommends movies and shows to you. It takes any title, whatever your status for it or earlier answer. A title already waiting keeps its one recommendation and takes the new \`reason\`, and one you dismissed or the agent withdrew gets a new one beside the old. One notification tells you about every title added since you last read one. Screenr takes at most ${dailyRecommendationLimit} new recommendations in any 24 hours, and at most ${waitingRecommendationLimit} can wait at once. The answer is 200 with a result for each title, in the order you sent them, even when some or all are refused, so check each \`result\`. Each title that Screenr hasn't stored yet also draws on the limit for changes.`,
     body: fields(
       {
         recommendations: {

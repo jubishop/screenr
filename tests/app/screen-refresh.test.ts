@@ -205,7 +205,7 @@ test("an unchanged feed or profile poll answers without building the screen", as
     for (const text of queries)
       assert.doesNotMatch(
         text,
-        /\b(feed_item|comment|visible_notification|top_ten)\b/,
+        /\b(feed_item|comment|bell_notification|top_ten)\b/,
         path,
       );
   }

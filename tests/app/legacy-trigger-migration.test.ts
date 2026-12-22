@@ -19,12 +19,12 @@ const legacyFunctions = `SELECT proname FROM pg_proc
 
 // Migrations 017, 023, 026, 055, 056, and 057 dropped the compatibility
 // triggers whose functions legacyFunctions names. Migration 029 queues a push
-// for each new notification, 040, 042, 043, 045, 046, 047, and 049 advance the
-// screen change mark on writes to the tables that feeds and profiles read, 043
-// refuses a suspended member's new sessions, 045 ends a friendship's activity
-// notification settings with it, 049 drops the mentions of a body that
-// changes, and 061 moves the edit time of a status, review, top 10 place, or
-// reaction that changes, as 063 does an agent's recommendation's.
+// for each new notification, 040, 042, 043, 045, 046, 047, 049, and 065
+// advance the screen change mark on writes to the tables that feeds and
+// profiles read, 043 refuses a suspended member's new sessions, 045 ends a
+// friendship's activity notification settings with it, 049 drops the mentions
+// of a body that changes, and 061 moves the edit time of a status, review, top
+// 10 place, or reaction that changes, as 063 does an agent's recommendation's.
 const change = (table: string) => ({ table, name: `${table}_screen_change` });
 const mentions = (table: string) => ({
   table,
@@ -55,6 +55,7 @@ test("migrated databases keep only the notification, screen change, session, fri
     change("profile_photo"),
     change("reaction"),
     touch("reaction"),
+    change("recommendation"),
     touch("recommendation"),
     mentions("review"),
     change("review"),

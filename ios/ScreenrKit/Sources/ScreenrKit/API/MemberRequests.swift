@@ -377,6 +377,7 @@ extension APIRequest where Response == SavedPushSettings {
     comment: Bool? = nil,
     reply: Bool? = nil,
     friendActivity: Bool? = nil,
+    recommendation: Bool? = nil,
     mention: Bool? = nil
   ) -> Self {
     .write(
@@ -384,7 +385,8 @@ extension APIRequest where Response == SavedPushSettings {
       [
         "friendRequest": .optional(friendRequest), "friendAccepted": .optional(friendAccepted),
         "comment": .optional(comment), "reply": .optional(reply),
-        "friendActivity": .optional(friendActivity), "mention": .optional(mention),
+        "friendActivity": .optional(friendActivity),
+        "recommendation": .optional(recommendation), "mention": .optional(mention),
       ]
     )
   }

@@ -163,6 +163,15 @@ struct PushContentTests {
     #expect(spoiler.body == "Mentioned you in a reply about Night Crossing. Contains spoilers.")
   }
 
+  // New recommendations come from no member, so the alert has no sender and
+  // shows the bell's sentence.
+  @Test func newRecommendationsShowTheBellsMessageWithoutASender() throws {
+    let content = PushContent(try pushNotification("recommendation"))
+
+    #expect(content.sender == nil)
+    #expect(content.body == "Your agent recommended 4 titles.")
+  }
+
   // A kind this build does not know shows the bell's sentence for it.
   @Test func anUnknownKindShowsTheBellsMessage() throws {
     let content = PushContent(

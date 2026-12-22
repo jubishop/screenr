@@ -224,8 +224,13 @@ letters, digits, and underscores, and be at most 63 characters. It must differ
 from the database in `TEST_DATABASE_URL`. All browser URLs, callbacks, assertions,
 and direct database access use these settings.
 
-Server reuse is disabled. An occupied port fails before fixture reset. Database
-locks also reject concurrent runs with the same browser database or checkout.
+Server reuse is disabled. A port that the harness can't reserve stops it before
+fixture reset, naming the error and, for an occupied port, the process that
+`lsof` shows holding it. A checkout's own block never moves by itself, but
+`tests/app/browser-build.test.ts`, which runs the harness from a temporary
+folder whose block no one chose, tries another when one is busy
+([#968](https://github.com/jubishop/screenr/issues/968)). Database locks also
+reject concurrent runs with the same browser database or checkout.
 A port hash collision produces a conflict error; it cannot reuse another server.
 Run only one browser suite per checkout at a time. Do not run a separate build
 or development server in that checkout while validation owns `.next/`.
