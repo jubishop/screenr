@@ -104,7 +104,9 @@ async function memberAnswer(
     user,
     path,
     query,
-    body: route.body ? await jsonBody(request, { optional: true }) : {},
+    body: route.body
+      ? await jsonBody(request, { optional: true, limit: route.bodyLimit })
+      : {},
     ...(route.upload && {
       upload: await readBody(request, route.upload, { optional: true }),
     }),

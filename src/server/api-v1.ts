@@ -8,6 +8,7 @@ import type { LimitName } from "./request-limits";
 import { jsonLimit } from "./request-body";
 import { itemSchemas, person } from "./api-v1-items";
 import { readRoutes } from "./api-v1-reads";
+import { recommendationWrites } from "./api-v1-recommendations";
 import { writeRoutes } from "./api-v1-writes";
 
 // The member API's routes at /api/v1 (docs/member-api.md,
@@ -44,6 +45,8 @@ type Documented = {
   // A write's JSON request body, an object whose fields `run` reads as
   // `body`. A request may leave the body out when no field is required.
   body?: Schema;
+  // The most bytes `body` may hold, when it isn't jsonLimit.
+  bodyLimit?: number;
   // A write whose request body is a JPEG image of at most this many bytes,
   // which `run` reads as `upload`.
   upload?: number;
@@ -123,6 +126,7 @@ export const v1Routes: V1Route[] = [
   },
   ...readRoutes,
   ...writeRoutes,
+  ...recommendationWrites,
 ];
 
 // Each path parameter's description, by name.
@@ -148,6 +152,10 @@ const pathParameters: Record<string, { description: string; schema: Schema }> =
     },
     invitation: {
       description: "An invitation's ID.",
+      schema: { type: "string" },
+    },
+    recommendation: {
+      description: "A recommendation's ID.",
       schema: { type: "string" },
     },
   };
@@ -219,7 +227,7 @@ const dailyHeaders = {
 const sharedErrors = (route: V1Route): Record<string, string> => ({
   ...(route.body && {
     "400": "The body isn't a JSON object.",
-    "413": `The body is over ${jsonLimit.toLocaleString("en-US")} bytes.`,
+    "413": `The body is over ${(route.bodyLimit ?? jsonLimit).toLocaleString("en-US")} bytes.`,
   }),
   ...(route.upload && {
     "413": `The image is over ${route.upload / 1024} KB.`,
@@ -320,6 +328,7 @@ export function openApiDocument() {
         "Read and change your own Screenr data with the personal API key from Settings. Send it as `Authorization: Bearer <key>`. Version 1 only adds things; a breaking change needs a new version.",
         "Each read applies the same rules as the Screenr apps when it runs, so you read only what you can see there, and blocking, unfriending, and removal take effect at once.",
         "Each change runs as the same change in the apps does, with the same checks, notifications, emails, and pushes. A change that takes details reads them from a JSON object in its body, and a photo upload reads the JPEG image itself. A change answers 201 with something new it made, such as a reply, 200 with what it changed, or 204 without a body when it leaves nothing to show, as most removals and a report do.",
+        "An AI agent with your key can recommend titles to you, which only you see. No app makes that change, and you answer in the apps alone: a key reads whether you dismissed a recommendation and your note on it, but can't dismiss one or write the note. Adding them answers 200 with a result for each title, even one it refuses.",
         "Lists are paginated, newest first: pass a page's `nextCursor` as `cursor` for the next one. `since` and `until` select the items created or last edited in a window, by each item's `updatedAt`, or its `createdAt` when it can't be edited. Counts and read state, such as an entry's `commentCount`, an invitation's `uses`, or a notification's `read`, are as of the read and aren't edits. Lists don't report removals, and an older item that becomes readable, such as a new friend's, falls outside a later window, so a script that needs an exact copy reads the whole list again.",
         `So that scripts can't slow Screenr down, a key makes at most ${requestsADay} requests a day, reads and changes together, and runs one at a time, beside each route's own limit. The day starts at midnight UTC, and \`Screenr-Daily-Remaining\` says how many are left. All keys together share ${keyConnectionLimit} of Screenr's database connections, and a query stops after ${keyQueryLimit / 1000} seconds. A request refused with 429 or 503 doesn't count toward the day; wait as its \`Retry-After\` says.`,
         "Titles come from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.",

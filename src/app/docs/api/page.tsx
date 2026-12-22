@@ -2,12 +2,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { v1Routes, type V1Route } from "../../../server/api-v1";
 import { defaultLimit, maximumLimit } from "../../../server/api-v1-pages";
+import { recommendationsLimit } from "../../../server/api-v1-recommendations";
 import {
   dailyRequestLimit,
   keyConnectionLimit,
   keyQueryLimit,
 } from "../../../server/key-limits";
 import { photoLimit } from "../../../server/photos";
+import {
+  dailyRecommendationLimit,
+  waitingRecommendationLimit,
+} from "../../../server/recommendations";
 import { jsonLimit } from "../../../server/request-body";
 import { ApiReference, limitText, wholeLists } from "./reference";
 
@@ -145,6 +150,12 @@ export default function ApiDocs() {
             requests get 403 with code <code>TERMS_NOT_AGREED</code> until you
             agree in a Screenr app.
           </li>
+          <li>
+            <strong>Your answers to your agent stay in the apps:</strong> a key
+            can <a href="#addRecommendations">recommend titles to you</a> and
+            read what you did with each, but only you dismiss one or write a
+            note on it.
+          </li>
         </ul>
 
         <h2 id="pagination">Pagination</h2>
@@ -188,7 +199,8 @@ export default function ApiDocs() {
           edited. Counts and read state, such as an entry&rsquo;s{" "}
           <code>commentCount</code>, an invitation&rsquo;s <code>uses</code>, or
           a notification&rsquo;s <code>read</code>, are as of the read and
-          aren&rsquo;t edits.
+          aren&rsquo;t edits, and so is a recommendation&rsquo;s{" "}
+          <code>viewer</code>, your own answers to its title.
         </p>
         <p>
           The API doesn&rsquo;t report removals. An item that&rsquo;s deleted,
@@ -204,16 +216,19 @@ export default function ApiDocs() {
           The <code>POST</code>, <code>PUT</code>, <code>PATCH</code>, and{" "}
           <code>DELETE</code> endpoints change your data. Each makes the change
           its action in the apps makes, with the same checks, and sends the same
-          notifications, emails, and pushes.
+          notifications, emails, and pushes. Only{" "}
+          <a href="#addRecommendations">recommendations</a> have no such action:
+          an AI agent makes them for you, and only you see them.
         </p>
         <ul>
           <li>
             <strong>Bodies:</strong> an endpoint that takes details reads them
             from a JSON object in the request body, at most{" "}
-            {jsonLimit.toLocaleString("en-US")} bytes, and ignores fields its
-            reference doesn&rsquo;t list. A request without a body sends no
-            fields. A photo upload sends the JPEG image itself, at most{" "}
-            {photoLimit / 1024} KB.
+            {jsonLimit.toLocaleString("en-US")} bytes, or{" "}
+            {recommendationsLimit.toLocaleString("en-US")} to add
+            recommendations, and ignores fields its reference doesn&rsquo;t
+            list. A request without a body sends no fields. A photo upload sends
+            the JPEG image itself, at most {photoLimit / 1024} KB.
           </li>
           <li>
             <strong>Answers:</strong> a change answers with what it made or
@@ -221,6 +236,17 @@ export default function ApiDocs() {
             something new, such as a reply, and <code>200</code> for a change. A
             change that leaves nothing to show, such as most removals or a
             report, answers <code>204</code> without a body.
+          </li>
+          <li>
+            <strong>Several titles at once:</strong> adding recommendations
+            answers <code>200</code> with a result for each title, even when it
+            refuses some or all, so check each one&rsquo;s <code>result</code>.
+            A refused title has a <code>code</code>. Screenr takes at most{" "}
+            {dailyRecommendationLimit} new recommendations in any 24 hours (
+            <code>DAILY_RECOMMENDATION_LIMIT_REACHED</code>), and at most{" "}
+            {waitingRecommendationLimit} can wait at once (
+            <code>WAITING_RECOMMENDATION_LIMIT_REACHED</code>). Changing a
+            reason counts toward neither.
           </li>
           <li>
             <strong>Entries the apps show together:</strong> a reaction or reply
@@ -333,8 +359,8 @@ export default function ApiDocs() {
             </dt>
             <dd>
               No endpoint has that path, or the member, entry, reply, title,
-              notification, or invitation it names doesn&rsquo;t exist or
-              isn&rsquo;t one you can see, as after a block.
+              notification, invitation, or recommendation it names doesn&rsquo;t
+              exist or isn&rsquo;t one you can see, as after a block.
             </dd>
           </div>
           <div>
@@ -351,8 +377,9 @@ export default function ApiDocs() {
               <code>413</code>
             </dt>
             <dd>
-              The body is over {jsonLimit.toLocaleString("en-US")} bytes, or a
-              photo over {photoLimit / 1024} KB.
+              The body is over {jsonLimit.toLocaleString("en-US")} bytes, or{" "}
+              {recommendationsLimit.toLocaleString("en-US")} to add
+              recommendations, or a photo over {photoLimit / 1024} KB.
             </dd>
           </div>
           <div>
