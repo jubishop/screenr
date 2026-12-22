@@ -173,7 +173,7 @@ export default function Privacy() {
         <h2>Services that help run Screenr</h2>
         <ul>
           <li>
-            <strong>Hetzner</strong> provides the server that runs Screenr and
+            <strong>Synteq</strong> provides the server that runs Screenr and
             holds its database.
           </li>
           <li>

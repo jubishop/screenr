@@ -266,6 +266,11 @@ the namespace's `/var/log/journal/MACHINE_ID.screenr-web` directory, pipe its
 lines from `since` onward to the same command as soon as the first
 deployment there finishes.
 
+The move of December 21, 2026 needed no copy: the old server's journal, which
+went back to December 8, named no deleted account. So for a snapshot from
+between those dates, a first line in step 2 from the move itself hides no
+deletion.
+
 ## Rebuild on a replacement host
 
 Use this when the VPS is lost. Screenr shares the host with other
@@ -277,6 +282,14 @@ including the
 and the [firewall](https://github.com/jubishop/vps-infra/blob/main/memory/vps.md#firewall-ufw)
 that limits HTTP(S) to Cloudflare. A deployment also refuses until the host's
 [hosted-apps list](vps-service/README.md#isolation) names Screenr.
+
+To move while the old host still works, take steps 1 to 3 with a dump of its
+live database, made once `screenr-web` and `screenr-worker` are stopped there,
+instead of a snapshot, so no change is lost. Screenr's last move did, and
+vps-infra's
+[moving one app](https://github.com/jubishop/vps-infra/blob/main/docs/server-split.md#moving-one-app)
+gives the order, such as keeping the new host's worker and backup jobs quiet
+until the old ones stop.
 
 1. On the Mac, use the existing copies of the two settings files. If they are
    gone, restore them from the home repository or with
