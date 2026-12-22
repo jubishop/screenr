@@ -484,9 +484,10 @@ Releases reuse the team's existing "Agents" key, which PodHaven also uses.
 Its `.p8` file stays on the owner's Mac at the path in `ASC_KEY_PATH`, and
 the owner's shell exports `ASC_KEY_ID` and `ASC_ISSUER_ID`.
 [TestFlight releases](development-workflow.md#testflight-releases) add each
-build to "Public testers". `bin/testflight --add-tester EMAIL`, `--remove-tester EMAIL`,
-and `--testers` add, remove, and list the group's testers by email through
-the same key ([testers by email](development-workflow.md#testers-by-email)).
+build to "Public testers". `bin/testflight --add-tester EMAIL`,
+`--remove-tester EMAIL`, and `--testers` add, remove, and list the group's
+testers by email through the same key
+([testers by email](development-workflow.md#testers-by-email)).
 
 **Public link:** "Public testers" has had its public link on since
 2026-11-04, after build 1.0 (2) passed Beta App Review

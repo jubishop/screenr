@@ -292,8 +292,8 @@ one slot and with three, a killed holder's slot, CI, and the iOS step.
 beside three `bin/check-ios` runs, at which the reactions journey in
 `tests/browser/reactions.spec.ts` stays within about twice its idle time.
 Each round, under `~/bin/cpu-load`, started three of Screenr's own iOS checks
-of that time on one Simulator each and that many `npm run test:browser` runs at once, in fresh worktrees
-with cold builds:
+of that time on one Simulator each and that many `npm run test:browser` runs
+at once, in fresh worktrees with cold builds:
 
 | Browser runs | Reactions journey | Each run's tests | Sum of test times |
 | --- | --- | --- | --- |

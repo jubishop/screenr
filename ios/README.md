@@ -259,11 +259,11 @@ check's package tests in `.build/xcode/packages/ios-ScreenrKit`, its app
 builds' packages in `.build/xcode/DerivedData/SourcePackages`, the index
 build, in either `ios/ScreenrKit/.build/index-build` or the checkout's
 `.build/index-build`, and `ios/ScreenrKit/.build`, where a `swift` command run
-without `--scratch-path` builds, and says how much it shared. A clone shares its data with the cache's
-file, so it takes no space until either changes, yet stays a file of its own:
-SwiftPM replacing it, or the size bound deleting the cache, leaves the other
-intact, which a symbolic link into the cache would not. Once the cache is
-resolved again, the next command clones the new files.
+without `--scratch-path` builds, and says how much it shared. A clone shares
+its data with the cache's file, so it takes no space until either changes, yet
+stays a file of its own: SwiftPM replacing it, or the size bound deleting the
+cache, leaves the other intact, which a symbolic link into the cache would
+not. Once the cache is resolved again, the next command clones the new files.
 
 - **Saving:** in two runs on 2026-11-05, a pass freed 3,329 MiB of the volume's
   free space, as `df` reports it, for one copy's frameworks, which take
