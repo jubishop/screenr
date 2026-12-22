@@ -118,8 +118,9 @@ final class ShellTests: XCTestCase {
         app.tab(tab).tap()
         XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10))
         let bell = app.buttons["bell"]
-        // The system's badge is the button's value, and a drawn one is in its
-        // label.
+        // VoiceOver reads the name and the count at both sizes: the system's
+        // badge is the button's value, and a drawn one is in its label.
+        XCTAssertTrue(bell.label.hasPrefix("Notifications"), bell.label)
         XCTAssertTrue(bell.label.contains("99+") || bell.value as? String == "99+")
         let screenshot = app.screenshot()
         guard let expected = bells[tab] else {

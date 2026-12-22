@@ -14,7 +14,7 @@ repository root.
 | Path | Contents |
 | --- | --- |
 | `Screenr.xcodeproj` | The Screenr app, the ScreenrShare and ScreenrNotificationService extensions, the ScreenrAppTests and ScreenrUITests targets, and the shared Screenr scheme. |
-| `Config/` | The `.xcconfig` build settings, the app's and extensions' entitlements, and the release export options. |
+| `Config/` | The `.xcconfig` build settings, and the app's and extensions' entitlements. |
 | `Screenr/` | The app target: the [app shell](#app-shell) in `Shell/`, feature screens in `Screens/` with their parts in a folder named for the feature, such as `Find/` and the [title page](#title-pages)'s `TitlePage/`, components several features share in `Shared/`, such as the [title list views](#title-lists), the [conversations](#conversations) that the feed, title pages, and profiles share in `Conversation/`, the iOS side of [push notifications](#push-notifications) in `Push/`, the app lifecycle, assets, and `Info.plist`. |
 | `ScreenrShare/` | The [share extension](#share-extension), which the app embeds: its view controller, views, and `Info.plist`. |
 | `ScreenrNotificationService/` | The Notification Service Extension that builds [push content](#push-content), which the app embeds: its entry point and `Info.plist`. |
@@ -2468,11 +2468,10 @@ xcrun simctl spawn "$udid" log stream \
 
 ## Sentry
 
-`sentry-cocoa` is the only third-party package, pinned in
-`ScreenrKit/Package.resolved`. Project Starter's
-[AppTelemetry](../Packages/AppTelemetry/README.md) package starts it and holds
-the setup that Screenr shares with PodHaven and Groceries, and ScreenrKit's
-`Telemetry` adds Screenr's own. Both build for macOS, so `swift test` covers
+`sentry-cocoa` is the only third-party package. Project Starter's
+[AppTelemetry](../Packages/AppTelemetry/README.md) package pins it exactly,
+starts it, and holds the setup that Screenr shares with PodHaven and
+Groceries, and ScreenrKit's `Telemetry` adds Screenr's own. Both build for macOS, so `swift test` covers
 them. Release builds report to the `screenr-ios` project in
 Sentry organization `artisanal-software`, under these
 [privacy rules](../docs/ios-app.md#pseudonymous-sentry-data-without-content--2026-10-13):
