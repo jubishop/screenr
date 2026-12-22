@@ -116,6 +116,9 @@ year, so 1,000 leaves room for that and for hourly updates.
 setting up an agent, and 5,000, which lets a faulty script run for over an
 hour a day.
 
+Implementation is tracked in
+[issue #941](https://github.com/jubishop/screenr/issues/941).
+
 ### Documentation at screenr.club/docs/api
 
 **Decision:** The API reference is a public page at `/docs/api` on

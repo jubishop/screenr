@@ -7,7 +7,8 @@ status: current
 A member's own AI agent recommends titles to them through the
 [member API](member-api.md), and the member sees them in Screenr. The
 decisions below were accepted in the owner's interview on 2026-12-21. None is
-built yet.
+built yet; [issue #933](https://github.com/jubishop/screenr/issues/933) tracks
+the work.
 
 ## Accepted decisions — 2026-12-21
 
