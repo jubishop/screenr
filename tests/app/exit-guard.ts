@@ -42,6 +42,9 @@ function failed() {
 // with the file's last test, and can be out before endOnceReported runs, so
 // this listens from the first beforeExit, whichever it is.
 const reported = new Promise<void>((settle) => {
+  // Once stdout breaks, as when the runner is killed, the report has unpiped,
+  // perhaps before any beforeExit, and no result can reach the runner.
+  process.stdout.once("close", () => settle());
   process.once("beforeExit", () => {
     process.stdout.once("unpipe", () => settle());
     // node:test removes its error listener once it ends the report, and then

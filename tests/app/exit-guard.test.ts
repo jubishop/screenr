@@ -232,6 +232,25 @@ after(() => new Promise((resolve) => setTimeout(resolve, 1_000)));
   assert.doesNotMatch(output, /was still running/, summary);
 });
 
+test("a file whose stdout breaks before its report ends still ends promptly after a failure", async (t) => {
+  // Killing the runner breaks stdout, as output faster than the pipe takes can.
+  // The report then unpipes before the guard would listen for it.
+  const { code, output } = await runGuarded(
+    t,
+    `import { once } from "node:events";
+import { test } from "node:test";
+test("breaks stdout and leaves an interval", async () => {
+  setInterval(() => {}, 1000);
+  process.stdout.destroy();
+  await once(process.stdout, "close");
+  throw new Error("sample failure");
+});
+`,
+  );
+  assert.equal(code, 1, output);
+  assert.doesNotMatch(output, /was still running/);
+});
+
 test("a database test that times out holding a client costs its file only that timeout", async (t) => {
   // The sample's test never returns the client it checks out, nor ends the
   // transaction that locks the table its suite resets, and a 1-second timeout
