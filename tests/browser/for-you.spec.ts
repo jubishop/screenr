@@ -4,6 +4,7 @@ import { test } from "./monitored-test";
 import { chooseStatus } from "./watch-status";
 import { apiWrite, retryBusyRequest, retryBusyWrites } from "./busy-writes";
 import { agentRecommends } from "./agent-recommendations";
+import { openWithoutPolling } from "./refresh-helpers";
 
 const { updateTopTen } = retryBusyWrites(
   await import("../../src/server/title-actions"),
@@ -367,23 +368,29 @@ test("the tab asks before a top 10 title leaves the list, keeps a note through a
   await expect(past.getByRole("link").nth(20)).toBeFocused();
 });
 
+// The member's agent, which sends each batch with the member's key and so
+// notifies the member, as agentRecommends doesn't.
+async function agent(page: Page) {
+  const { key } = await apiWrite(page, "api-key", {});
+  return async (...batch: string[]) => {
+    const added = await retryBusyRequest(() =>
+      page.request.post("/api/v1/me/recommendations", {
+        headers: { Authorization: `Bearer ${key}` },
+        data: { recommendations: batch.map((title) => ({ title })) },
+      }),
+    );
+    expect(added.status(), await added.text()).toBe(200);
+  };
+}
+
 test("a batch from the member's agent adds one bell entry, which opens the tab", async ({
   page,
   signIn,
 }) => {
   await signIn(page, "foryoubell");
   await storeTitles();
-  const { key } = await apiWrite(page, "api-key", {});
-  // As the agent sends them, with the member's key.
-  const added = await retryBusyRequest(() =>
-    page.request.post("/api/v1/me/recommendations", {
-      headers: { Authorization: `Bearer ${key}` },
-      data: {
-        recommendations: titles.slice(0, 2).map(([title]) => ({ title })),
-      },
-    }),
-  );
-  expect(added.status(), await added.text()).toBe(200);
+  const send = await agent(page);
+  await send("movie:987654", "tv:998001");
 
   await page.goto("/");
   const bell = page.getByRole("button", { name: /^Notifications/ });
@@ -399,4 +406,118 @@ test("a batch from the member's agent adds one bell entry, which opens the tab",
   await expect(card(page, "The Lantern Room")).toBeVisible();
   await expect(card(page, "The Harbor Signal")).toBeVisible();
   await expect(bell.locator(".notification-badge")).toHaveCount(0);
+});
+
+test("opening the tab reads its bell entry at once, and so does a batch that arrives under the open bell", async ({
+  page,
+  signIn,
+}) => {
+  await signIn(page, "foryouread");
+  await storeTitles();
+  const send = await agent(page);
+  await send("movie:987654", "tv:998001");
+  // Without polls, only what the visit itself reads can change the page.
+  await openWithoutPolling(page, "/search");
+  const bell = page.getByRole("button", { name: "Notifications" });
+  const badge = bell.locator(".notification-badge");
+  await expect(badge).toHaveText("1");
+  await tabs(page).getByRole("link", { name: "For you" }).click();
+  await expect(card(page, "The Lantern Room")).toBeVisible();
+  await expect(badge).toHaveCount(0);
+
+  await bell.click();
+  const panel = page.getByRole("dialog");
+  const items = panel.locator(".notification-item");
+  await expect(items).toHaveCount(1);
+  await expect(items).toContainText("Your agent recommended 2 titles.");
+  await expect(panel.locator(".notification-item.unread")).toHaveCount(0);
+
+  // The panel and the tab beneath it read together, before the tab shows the
+  // new title and so before its entry is read.
+  await send("movie:987671");
+  await refresh(page);
+  await expect(items).toHaveCount(2);
+  await expect(items.first()).toContainText(
+    "Your agent recommended The Quiet Pier.",
+  );
+  await expect(panel.locator(".notification-item.unread")).toHaveCount(0);
+  await expect(badge).toHaveCount(0);
+});
+
+// Hides the page, as another tab over it or a locked phone does, or shows it.
+const setHidden = (page: Page, hidden: boolean) =>
+  page.evaluate((hidden) => {
+    const state = hidden ? "hidden" : "visible";
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => state,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
+
+test("only a visible tab counts as opened, and only for the titles it showed", async ({
+  page,
+  signIn,
+}) => {
+  await signIn(page, "foryouhidden");
+  await storeTitles();
+  const send = await agent(page);
+  await send("movie:987654");
+  const reports: unknown[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/screenr/open-recommendations"))
+      reports.push(request.postDataJSON());
+  });
+
+  // Opened in a background tab, it reports nothing until the member sees it.
+  await page.addInitScript(() => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => "hidden",
+    });
+  });
+  await page.goto("/search?tab=for-you");
+  await expect(card(page, "The Lantern Room")).toBeVisible();
+  const badge = page
+    .getByRole("button", { name: "Notifications" })
+    .locator(".notification-badge");
+  await expect(badge).toHaveText("1");
+  // The bell is disabled until the page is interactive.
+  await expect(
+    page.getByRole("button", { name: "Notifications" }),
+  ).toBeEnabled();
+  expect(reports).toEqual([]);
+
+  // A batch that arrived meanwhile isn't on the page as it shows, so the
+  // first report leaves it out, and the next follows the read that brings it.
+  await send("tv:998001");
+  const { rows } = await db.query<{ id: string }>(
+    `SELECT r.id::text FROM recommendation r JOIN profile p USING (user_id)
+    WHERE p.username='foryouhidden' ORDER BY r.id`,
+  );
+  await setHidden(page, false);
+  await expect(card(page, "The Harbor Signal")).toBeVisible();
+  await expect(badge).toHaveCount(0);
+  expect(reports).toEqual(rows.map(({ id }) => ({ through: id })));
+
+  // An arrival waits too when the page hid during the read that brings it.
+  const sent = Promise.withResolvers<void>();
+  await page.route(
+    "**/api/screenr/screen?**",
+    async (route) => {
+      await sent.promise;
+      await setHidden(page, true);
+      await route.fallback();
+    },
+    { times: 1 },
+  );
+  await page.waitForRequest("**/api/screenr/screen?**");
+  await send("movie:987671");
+  sent.resolve();
+  await expect(card(page, "The Quiet Pier")).toBeVisible();
+  await expect(badge).toHaveText("1");
+  expect(reports).toHaveLength(2);
+  await setHidden(page, false);
+  await expect(badge).toHaveCount(0);
+  expect(reports).toHaveLength(3);
 });

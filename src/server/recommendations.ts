@@ -1,7 +1,7 @@
 import type { PoolClient } from "pg";
 import { ensureTitle } from "./catalog";
 import { AppError, db, isBigintId, settleAll, transaction } from "./db";
-import { trackBadges } from "./push";
+import { queueBadgePush, trackBadges } from "./push";
 import { limitRequest } from "./request-limits";
 import { recommendationNoteLimit, recommendationReasonLimit } from "../shared";
 
@@ -195,20 +195,24 @@ export async function addRecommendations(
   });
 }
 
+// The unread notification, n, of the recommendations that the member ($1) has
+// waiting. There is at most one, since new ones join it, and one whose
+// recommendations are all past no longer shows.
+const unreadNotification = `n.recipient_id=$1 AND n.kind='recommendation' AND n.read_at IS NULL
+  AND EXISTS (SELECT 1 FROM recommendation r WHERE r.notification_id=n.id AND r.state='waiting')`;
+
 // Notifies the member about the recommendations `added` now
 // (docs/notifications.md#new-recommendations). They join the member's unread
 // notification of earlier ones, moving it to now, so a pending push or email
-// covers them all and one already sent isn't repeated. An unread one whose
-// recommendations are all past no longer shows, so they start another.
+// covers them all and one already sent isn't repeated. Without one, they start
+// another.
 async function notifyRecommendations(
   client: PoolClient,
   member: string,
   added: string[],
 ) {
   const joined = await client.query<{ id: string }>(
-    `UPDATE notification n SET created_at=now()
-    WHERE n.recipient_id=$1 AND n.kind='recommendation' AND n.read_at IS NULL
-      AND EXISTS (SELECT 1 FROM recommendation r WHERE r.notification_id=n.id AND r.state='waiting')
+    `UPDATE notification n SET created_at=now() WHERE ${unreadNotification}
     RETURNING n.id::text`,
     [member],
   );
@@ -344,14 +348,44 @@ export async function saveRecommendationNote(
   });
 }
 
-// Records that the member opened the For you tab, so only recommendations
-// added later are new.
-export async function openRecommendations(member: string) {
+// Records that the member opened the For you tab and saw every waiting
+// recommendation up to `through`, the last one it showed, so only those added
+// later are new. The unread notification is read once it tells of any seen,
+// and its new ones get another, as though they had come just after the report
+// (docs/notifications.md#notification-read-state--2026-09-11). A report that
+// arrives late, such as another device's, makes none new again. iPhone builds
+// from before `through` leave it out, and saw what there is by now.
+export async function openRecommendations(member: string, through?: unknown) {
+  const seen =
+    "r.created_at<=(SELECT opened_at FROM recommendations_opened WHERE user_id=$1)";
   await transaction(async (client) => {
+    if (through !== undefined) await isWaiting(client, member, through);
     await client.query(
-      `INSERT INTO recommendations_opened(user_id,opened_at) VALUES($1,now())
-      ON CONFLICT (user_id) DO UPDATE SET opened_at=excluded.opened_at`,
+      `INSERT INTO recommendations_opened AS o(user_id,opened_at) VALUES($1,
+        coalesce((SELECT created_at FROM recommendation WHERE id=$2::bigint),now()))
+      ON CONFLICT (user_id) DO UPDATE SET opened_at=greatest(o.opened_at,excluded.opened_at)`,
+      [member, through],
+    );
+    const read = await client.query<{ id: string }>(
+      `UPDATE notification n SET read_at=now(),email_pending=false
+      WHERE ${unreadNotification}
+        AND EXISTS (SELECT 1 FROM recommendation r WHERE r.notification_id=n.id AND ${seen})
+      RETURNING n.id::text`,
       [member],
     );
+    if (!read.rows.length) return;
+    const unseen = await client.query<{ id: string }>(
+      `SELECT r.id::text FROM recommendation r
+      WHERE r.notification_id=$2::bigint AND r.state='waiting' AND NOT ${seen}`,
+      [member, read.rows[0].id],
+    );
+    // Another unread one in its place leaves the count as it was.
+    if (unseen.rows.length)
+      await notifyRecommendations(
+        client,
+        member,
+        unseen.rows.map(({ id }) => id),
+      );
+    else await queueBadgePush(member, client);
   });
 }

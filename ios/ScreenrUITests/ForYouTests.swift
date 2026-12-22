@@ -30,7 +30,7 @@ final class ForYouTests: XCTestCase {
     XCTAssertTrue(app.findList("For you (3)").waitForExistence(timeout: 10))
     XCTAssertTrue(app.findList("For you (3)").isOn)
     XCTAssertFalse(app.findList("Suggestions").isOn)
-    wait(for: [log.logged("POST /api/screenr/open-recommendations {}")], timeout: 10)
+    wait(for: [log.wrote("open-recommendations", #"{"through":"6"}"#)], timeout: 10)
 
     // A card reads its title, New, the reason, when it was added, and the
     // member's note, and names its status and actions.

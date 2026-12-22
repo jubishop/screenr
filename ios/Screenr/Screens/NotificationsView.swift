@@ -20,6 +20,7 @@ struct NotificationsView: View {
 // The model and the failure alert live here, outside the read's content.
 private struct NotificationsList: View {
   @State private var model: NotificationsModel
+  @Environment(ShellModel.self) private var shell
 
   init(shell: ShellModel) {
     _model = State(initialValue: NotificationsModel(shell: shell))
@@ -34,6 +35,9 @@ private struct NotificationsList: View {
         .livePolling(model.live)
         // Each view of the list has its own read, which polls while it shows.
         .id(ObjectIdentifier(model.live))
+    }
+    .onChange(of: shell.unreadNotifications) { _, count in
+      model.unreadCountChanged(to: count)
     }
     .alert(
       failureTitle,

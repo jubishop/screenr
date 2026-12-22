@@ -292,9 +292,11 @@ extension APIRequest where Response == Acknowledgement {
     .write("recommendation-note", ["id": .string(id), "note": .nullable(note)])
   }
 
-  // Records that the member opened the For you tab, so only recommendations
-  // added later are new.
-  public static var openRecommendations: Self { .write("open-recommendations", [:]) }
+  // Records that the member opened the For you tab, which showed its waiting
+  // recommendations up to `through`, so only those added later are new.
+  public static func openRecommendations(through: String) -> Self {
+    .write("open-recommendations", ["through": .string(through)])
+  }
 }
 
 extension APIRequest where Response == Acknowledgement {

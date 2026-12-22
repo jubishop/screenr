@@ -898,8 +898,8 @@ export const actions: Record<
     default: write(
       "open-recommendations",
       "alice",
-      {},
-      "Recording that the member opened the For you tab, so only later recommendations are new.",
+      async (world) => ({ through: await agentRecommends(world) }),
+      "Recording that the member opened the For you tab, which showed its recommendations up to `through`, so only later ones are new and the notification of the others is read.",
     ),
   },
   "delete-account": {

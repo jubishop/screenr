@@ -1168,7 +1168,8 @@ over the page. Its behavior is ScreenrKit's `NotificationsModel`
   longer offers the request an answer.
 - **Counts:** after each action, `shell.refreshLiveReads()` makes the screen
   beneath read again, so every screen's unread count, and the bell's, catch
-  up.
+  up. The screen can also change the count itself, as For you does by marking
+  its notification read. `unreadCountChanged(to:)` then reads the page again.
 
 One action runs at a time. A failed one shows an alert with the server's
 message, and the page reads again. Closing the sheet leaves the screen
@@ -1994,9 +1995,15 @@ outlives a failed read:
   what earlier visits showed, since coming back from a title page first shows
   the read from before it opened, which still calls those new.
 - **Count:** the tab counts what the read calls new. A visit sends
-  `open-recommendations`, then reads again, whenever the IDs of what is new
-  change, so an arrival while the count clears is cleared too. A failure
-  says nothing and leaves the count for the next visit or arrival.
+  `open-recommendations` with the newest of those, then reads again, whenever
+  the newest changes, so an arrival while the count clears is cleared too. The
+  server also
+  [marks the bell's notification read](../docs/notifications.md#new-recommendations),
+  so that read brings the bell and the app icon their new count. `FindView`
+  reports the app's activity through `appActivityChanged(_:)`, and a visit
+  sends nothing while the app is inactive, such as when the phone locks. A
+  failure says nothing and leaves both counts for the next visit, arrival, or
+  return to the app.
 - **Cards:** `TitleRow` with the New mark, the agent's reason, the day it was
   added, and the member's note. Its status button opens the title page's
   status choices through a `TitlePageModel` that reports the `for_you`
@@ -2016,7 +2023,8 @@ answer a recommendation with a note, dismiss one, open the past ones, set up
 an agent, and check that every tab fits at the default and largest text
 sizes. `screen/search/for-you` has four waiting and two past ones,
 `for-you-past` brings the past ones too, and `for-you-answered` is the read
-after the member answers.
+after the member opens the tab and answers, with one fewer unread
+notification.
 
 ### Title lists
 

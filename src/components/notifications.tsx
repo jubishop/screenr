@@ -126,6 +126,15 @@ export function Notifications({
     };
   }, [open, refresh]);
 
+  // The page beneath can change the count while the panel is open, as when For
+  // you marks its notification read, so the panel then reads its own page
+  // again without waiting for a poll. Its own actions read both.
+  const outdated =
+    open && !busy && page !== null && count !== null && page.unread !== count;
+  useEffect(() => {
+    if (outdated) void refresh();
+  }, [outdated, refresh]);
+
   useEffect(() => {
     if (!open) return;
     const element = dialog.current!;
