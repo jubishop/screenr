@@ -576,7 +576,9 @@ whose fixtures answer once the test calls `update.send()`; and
 `outage: FixtureOutage()` passes the outage signal, which `outage.begin()`
 creates and `outage.end()` removes; and `holds: FixtureHolds()` passes the
 holds directory, where `holds.hold("/api/screenr/photo")` holds a path's
-requests and `holds.release(_:)` lets them answer. The fixture API keeps the
+requests and `holds.release(_:)` lets them answer.
+`fixtures: FixtureLaunch.directory(unread: 120)` reads a copy of the fixtures
+with that many unread notifications on every screen. The fixture API keeps the
 session in memory.
 A request gets the fixture with the same action and
 query or body, then falls back to the screen's path or to a successful
@@ -2603,6 +2605,15 @@ accent.
 - **`Info.plist`:** Xcode runs the C preprocessor in traditional mode over
   `Screenr/Info.plist`. Use `#if` only for variant differences that build
   settings cannot express.
+- **Bar badges:** a bar gives its items at most the xxLarge text size, but
+  iOS 27 draws a bar button's `.badge` at the screen's own size, so at the
+  largest it covers the button and cuts "99+" to "9…". On 2026-12-22 neither
+  `.dynamicTypeSize` on the button or the whole app, nor a font on the badge's
+  text, nor UIKit's `maximumContentSizeCategory` on the bar or window changed
+  that. So past xxLarge `BellButton` draws a badge that matches the system's
+  at xxLarge. Its label is an `Image`, since the bar turns a `Label` into a
+  plain image and drops what is laid over it. While pressed, the button's
+  glass cuts off the part of a drawn badge outside it.
 - **Keyboard deadlock:** iOS 26 and 27 can deadlock an app whose keyboard
   lays out for a text field inside a SwiftUI `ScrollView` while SwiftUI's
   `AsyncRenderer` thread animates. The main thread, holding Core Animation's
