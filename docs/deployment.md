@@ -401,6 +401,25 @@ its plain `mailto:` link or contains Cloudflare's placeholder, and the
 [packaging check](#build-and-activate-a-release) fails first when the
 packaged page lacks the link.
 
+Keep the zone's **Browser Integrity Check** off as well, as it has been since
+2026-12-21 ([#958](https://github.com/jubishop/screenr/issues/958)). When on,
+its default, Cloudflare refuses requests that carry the default `User-Agent`
+of some HTTP libraries, such as Python's `urllib` and Perl's `libwww-perl`,
+before they reach Screenr, with `403` and the plain text `error code: 1010`.
+A member's script or agent then fails on its first
+[member API](member-api.md) request, with a status that the API documents for
+other reasons. The check protected little, since any script can send another
+name, and the API needs a key and has its own
+[request limits](data-and-access.md#api-key-limits). After each deployment,
+CI's `acceptance` job runs `bin/check-public-clients`, which fails unless
+Python's standard client gets the agent guide, the API's description, and,
+without a key, the API's own `401`.
+
+**Rejected alternatives:** a Configuration Rule that turns the check off only
+for `/api/v1` and `/docs`, which needs a token that can edit the zone's rules
+to keep a check of little value on the other pages, and telling agents to set
+a `User-Agent`, which leaves every other script failing.
+
 The permissions policy lets trailers use
 autoplay, encrypted media, fullscreen, and picture-in-picture from
 `https://www.youtube.com`, and denies camera, microphone, location, payment,

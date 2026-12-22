@@ -272,3 +272,15 @@ jobs:
       actions: write # Download and remove this run's temporary release artifact.
       id-token: write # Join the tailnet through Tailscale workload identity federation.
     secrets: inherit
+
+  acceptance:
+    # Cloudflare can refuse a member's script while it lets through curl, which
+    # bin/deploy-ci checks the site with. See docs/deployment.md#provisioning.
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: bin/check-public-clients https://screenr.club
