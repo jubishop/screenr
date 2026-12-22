@@ -1020,7 +1020,9 @@ marks the visit for `ShellTests`.
    `destination`. Render through `ScreenContent(model: model) { screen in … }`
    and match `screen.content`, such as `.title(let page)`. `DestinationView`
    already sets the navigation title, polling, pull-to-refresh (for a `List`
-   or `ScrollView`), and redirects.
+   or `ScrollView`), and redirects. A trailing toolbar item on a tab's root,
+   such as Share on You, goes outside `ScreenContent`, disabled until its
+   content loads, so it never moves the root toolbar's buttons.
 2. **Behavior:** put it in an `@Observable` view model in ScreenrKit that takes
    `any ScreenrAPI` (from `@Environment(\.screenrAPI)`). After a write, call
    `await model.refresh()`. Keep drafts in the view model or in state

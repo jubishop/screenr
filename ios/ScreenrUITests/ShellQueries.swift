@@ -59,14 +59,10 @@ extension XCUIApplication {
     tabBars.buttons[name]
   }
 
-  // Opens Settings from You's bar. Once the profile loads, the bar gains
-  // Share, which moves Settings and the bell over, so a tap aimed at Settings
-  // before then could land on the bell and open Notifications.
+  // Opens Settings from You's bar.
   func openSettings(file: StaticString = #filePath, line: UInt = #line) {
     XCTAssertTrue(tab("You").waitForExistence(timeout: 10), file: file, line: line)
     tab("You").tap()
-    let share = navigationBars.buttons["Share"]
-    XCTAssertTrue(share.waitForExistence(timeout: 10), file: file, line: line)
     buttons["Settings"].tap()
   }
 
