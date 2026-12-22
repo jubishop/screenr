@@ -813,7 +813,10 @@ it.
 - **Addresses:** the prompt and examples on both pages use
   `BETTER_AUTH_URL`, so an agent given a development server's guide calls that
   server.
-- **Links:** only `/docs/api` links to it until the For you tab ships.
+- **Links:** `/docs/api`, the website's API key card, and the
+  [For you tab](interface-design.md#the-for-you-tab) until its first
+  recommendation, which shows the same prompt, `setupPrompt` in
+  `src/server/recommendations.ts`.
 
 ## Native sign-in
 
@@ -1386,6 +1389,32 @@ A member's own AI agent recommends titles to them through the
 
 [Account deletion](#account-deletion) deletes both tables' rows, and a
 recommended title [keeps its catalog rows](title-catalog.md#catalog-retention).
+
+### Recommendations in Find a title
+
+Every read of the `/search` screen brings `forYou`, which
+`src/server/for-you.ts` reads for the
+[For you tab](interface-design.md#the-for-you-tab)
+([issue #938](https://github.com/jubishop/screenr/issues/938)).
+`tests/app/for-you.test.ts` covers it. iPhone builds without the tab ignore
+the field.
+
+| Field | Holds |
+| --- | --- |
+| `waiting` | Every waiting recommendation, oldest first: its title with viewing options and the member's `access`, `reason`, `note`, `createdAt`, `isNew`, and what the status menu needs, the member's status, last-finished date, Recommend, and top 10 rank |
+| `pastCount` | How many are dismissed or withdrawn |
+| `past` | The newest of those by when they ended, as many as the read's `past` parameter asks for, or none without it |
+| `setupPrompt` | The prompt that sets an agent up |
+
+- **Filters:** none narrows `waiting`, which holds at most 50. Clients apply
+  My services and Movies/TV themselves, so they can say how many those hide.
+- **New:** `isNew` marks those added since `open-recommendations` last ran,
+  and the tab's count is how many `waiting` have it. The web runs it when the
+  tab shows any new one.
+- **Pages:** the web reads with `past=20` once Past recommendations opens, and
+  asks for 20 more with each Show more. Each read brings the whole list so
+  far, so a new status, a note, or another dismissal shows at the next
+  refresh. Like the filters, `past` stays out of the web's address.
 
 ## Not interested
 

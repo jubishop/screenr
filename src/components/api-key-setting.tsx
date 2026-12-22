@@ -18,14 +18,15 @@ const shownDate: Intl.DateTimeFormatOptions = {
 };
 
 // The member's personal API key for the member API
-// (docs/data-and-access.md#api-keys), with a link to the API documentation
-// at /docs/api. Generate and Rotate make a new key, which shows once, with a
-// copy control. The server makes one only from a sign-in in the last ten
-// minutes, so an older session first signs in again, with Google when the
-// account has it connected or an emailed code, and then makes the key.
-// Google's sign-in returns to a new Account page, which makes the key there
-// and calls `onResume`. Revoke ends the key. A failed read keeps the step;
-// its actions, but not Cancel, wait until the account is `available` again.
+// (docs/data-and-access.md#api-keys), with links to the API documentation at
+// /docs/api and the guide for AI agents that recommend titles. Generate and
+// Rotate make a new key, which shows once, with a copy control. The server
+// makes one only from a sign-in in the last ten minutes, so an older session
+// first signs in again, with Google when the account has it connected or an
+// emailed code, and then makes the key. Google's sign-in returns to a new
+// Account page, which makes the key there and calls `onResume`. Revoke ends
+// the key. A failed read keeps the step; its actions, but not Cancel, wait
+// until the account is `available` again.
 export function ApiKeySetting({
   apiKey,
   userId,
@@ -99,6 +100,8 @@ export function ApiKeySetting({
       </p>
       <p>
         <Link href="/docs/api">API documentation</Link>
+        {" · "}
+        <Link href="/docs/recommendations">Recommendations guide</Link>
       </p>
       {apiKey && step !== "created" && (
         <dl className="api-key-details">

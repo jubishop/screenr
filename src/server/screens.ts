@@ -22,6 +22,7 @@ import { watchTogether } from "./watch-together";
 import { recommends, wantToWatch, watching } from "./profile-lists";
 import { titleSuggestions } from "./title-suggestions";
 import { friendsRecommend } from "./friends-recommend";
+import { forYou } from "./for-you";
 import { serviceSettings, streamingServices } from "./streaming-services";
 import { withAccess, withViewingOptions } from "./title-viewing";
 import { activityEmail, unreadNotifications } from "./notifications";
@@ -58,7 +59,8 @@ export function screenResponse(screen: ScreenData, user: Person) {
 // The screen for a client that doesn't show the private Not interested
 // status (showsNotInterested in api-route.ts), which reads it as no status.
 // Only the reader's own status can hold it: a title page's `watch` and each
-// entry's `viewer_status`. Friends recommend never lists such a title.
+// entry's `viewer_status`. Friends recommend never lists such a title, and
+// those clients don't read For you.
 export function withoutNotInterested(screen: ScreenData): ScreenData {
   const status = <T extends WatchStatus | null>(value: T) =>
     value === "not_interested" ? null : value;
@@ -151,32 +153,42 @@ async function loadContent(userId: string, route: MemberRoute) {
     };
   }
   if (route.kind === "search") {
-    // Both Find a title tabs load together, so switching tabs needs no new
-    // read, and one availability and release read covers titles on either
-    // list. Each list is capped, with the read's filters applied first
-    // (docs/title-suggestions.md#implementation), and only listed titles
-    // read or refresh viewing options.
+    // Every Find a title tab loads together, so switching tabs needs no new
+    // read, and one availability and release read covers titles on any list.
+    // Suggestions and Friends recommend are capped, with the read's filters
+    // applied first (docs/title-suggestions.md#implementation), and only
+    // listed titles read or refresh viewing options.
     const settings = await serviceSettings(userId);
     const services = route.services === "mine" ? settings : null;
     const hideFinished = route.finished === "hidden";
-    const [suggestions, { titles: recommendations, total, finished }] =
-      await settleAll([
-        titleSuggestions(userId, services),
-        friendsRecommend(userId, { type: route.type, services, hideFinished }),
-      ]);
+    const [
+      suggestions,
+      { titles: recommendations, total, finished },
+      { waiting, ...past },
+    ] = await settleAll([
+      titleSuggestions(userId, services),
+      friendsRecommend(userId, { type: route.type, services, hideFinished }),
+      forYou(userId, route.past),
+    ]);
+    const waitingTitles = waiting.map((item) => item.title);
     const listed = new Map(
-      (await withViewingOptions([...suggestions, ...recommendations])).map(
-        ({ id, viewing, release, tmdb_score, comingServices }) => [
-          id,
-          { viewing, release, tmdb_score, comingServices },
-        ],
-      ),
+      (
+        await withViewingOptions([
+          ...suggestions,
+          ...recommendations,
+          ...waitingTitles,
+        ])
+      ).map(({ id, viewing, release, tmdb_score, comingServices }) => [
+        id,
+        { viewing, release, tmdb_score, comingServices },
+      ]),
     );
     const withViewing = <T extends Title>(titles: T[]) =>
       withAccess(
         titles.map((title) => ({ ...title, ...listed.get(title.id)! })),
         settings,
       );
+    const waitingAccess = withViewing(waitingTitles);
     return {
       kind: "search" as const,
       suggestions: withViewing(suggestions),
@@ -191,6 +203,15 @@ async function loadContent(userId: string, route: MemberRoute) {
       // viewer finished them. Only a read that hides them has it; installed
       // iPhone builds read without hiding them and hide them themselves.
       ...(hideFinished && { finishedRecommendations: finished }),
+      // For you, the titles that the viewer's own AI agent recommends to
+      // them, which no filter leaves out.
+      forYou: {
+        waiting: waiting.map((item, index) => ({
+          ...item,
+          title: waitingAccess[index],
+        })),
+        ...past,
+      },
     };
   }
   if (route.kind === "people")

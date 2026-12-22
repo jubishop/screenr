@@ -748,6 +748,18 @@ recipients. A full run checks:
   status, the response fields, which titles the Finished filter hides, with
   its empty messages, and the 50-title cap with each filter applied before
   it.
+- For you explains itself and copies its prompt until the first
+  recommendation. At phone width, a new one then takes a status, a note, and a
+  dismissal with a changed note, and appears in Past recommendations, where
+  the note can still change. New marks clear once the member leaves the tab,
+  and stay cleared after Back from a title page, for recommendations that
+  arrived while the tab was open too. Those leave no count on the tab either.
+  The three tab labels and a two-digit count fit on one line down to 360px, in
+  Arial too, and wrap inside the page with double-size text. Saves report the `for_you` surface. A top 10
+  title asks before it leaves the list, a note survives a failed read, and
+  Show more pages the past ones. `tests/app/for-you.test.ts` covers the order,
+  the statuses that leave a card in place, which are new, the filters and what
+  they say they hide, and paging.
 - Invitations can be created and revoked.
 - In both the light and dark color schemes, every visible text meets 4.5:1
   and only theme colors are painted. This covers sign-in, setup, credits,

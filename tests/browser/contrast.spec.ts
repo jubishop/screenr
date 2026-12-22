@@ -5,6 +5,7 @@ import { friend, person } from "./member-fixture";
 import { db } from "./database-fixture";
 import { chooseStatus, statusButton } from "./watch-status";
 import { apiWrite, retryBusyWrites } from "./busy-writes";
+import { agentRecommends } from "./agent-recommendations";
 
 const { changeRelationship } = retryBusyWrites(
   await import("../../src/server/relationships"),
@@ -251,6 +252,22 @@ for (const width of [390, 1366])
     await page.goto("/search?tab=friends-recommend");
     await expect(page.getByText("Recommended by Maya Chen")).toBeVisible();
     await expectBothThemes(page, `friends-recommend-${width}`);
+    await page.goto("/search?tab=for-you");
+    await expect(page.locator(".for-you-setup")).toBeVisible();
+    await expectBothThemes(page, `for-you-setup-${width}`);
+    // A recommendation from the viewer's agent, counted on the tab until the
+    // viewer opens it, with its note form.
+    await agentRecommends(viewer, {
+      title: "movie:987654",
+      reason: "Like Night Crossing.",
+    });
+    await page.goto("/search");
+    await expect(page.locator(".tab-count")).toBeVisible();
+    await expectBothThemes(page, `suggestions-${width}`);
+    await page.goto("/search?tab=for-you");
+    await page.getByRole("button", { name: "Add a note" }).click();
+    await page.getByLabel("Your note", { exact: true }).fill("For October.");
+    await expectBothThemes(page, `for-you-${width}`);
     await page.goto("/people");
     await expect(page.getByText("Bea Blocked")).toBeVisible();
     await expectBothThemes(page, `friends-${width}`);

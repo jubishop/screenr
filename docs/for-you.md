@@ -8,9 +8,10 @@ A member's own AI agent recommends titles to them through the
 [member API](member-api.md), and the member sees them in Screenr. The
 decisions below were accepted in the owner's interview on 2026-12-21. The
 [API and stored data](data-and-access.md#recommendations), the
-[activity reads](data-and-access.md#activity-reads), and the
-[guide](data-and-access.md#recommendations-guide) are built; the tab and
-notifications are not yet, and
+[activity reads](data-and-access.md#activity-reads), the
+[guide](data-and-access.md#recommendations-guide), and the
+[website's tab](interface-design.md#the-for-you-tab) are built; the iPhone
+app's tab and notifications are not yet, and
 [issue #933](https://github.com/jubishop/screenr/issues/933) tracks them.
 
 ## Accepted decisions — 2026-12-21
