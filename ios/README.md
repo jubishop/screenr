@@ -1095,16 +1095,22 @@ marks the visit for `ShellTests`.
    size "unsupported". Text that grows only up to a limit, as with
    `.dynamicTypeSize(...DynamicTypeSize.xLarge)`, is "partially unsupported"
    too, so it fails only in an audit at the largest text size, where nothing
-   grows to move other text off the screen. On Friends, the check also
-   reports two fixed sizes without an element, though all the text there
-   grows, and the audit passes over those two. On any other screen, one
-   without an element fails, since the check sometimes reports a real fixed
-   size that way.
-   The check misses some fixed sizes. On 2026-12-21, it reported fixed text
-   in scroll views, such as the friends feed, and in a `List` row where no
-   other text grew, such as a header on Friends, but not in a row where other
-   text did, such as a person's name on Friends, a title in Want to watch, or
-   a notification's message.
+   grows to move other text off the screen. At the top of Friends, the check
+   also reports two fixed sizes without an element, though all the text there
+   grows, and the audit passes over those two while the username search
+   shows. Further down, or on any other screen, one without an element fails,
+   since the check sometimes reports a real fixed size that way.
+   The check misses some fixed sizes in a `List`. On 2026-12-21 and 22, it
+   reported fixed text in scroll views, such as the friends feed, and in some
+   `List` rows, such as a header on Friends, but not a title in Want to watch,
+   a notification's message, or a person's name at the top of Friends, though
+   it reported the same fixed name further down.
+   It can also call text that grows a fixed size. On 2026-12-22, a build that
+   only added modifiers without effect to Friends, such as `.font(nil)` on a
+   header, made it report all four texts of the last section at the list's
+   end in every run, with every row where it was before. So before changing
+   text that the audit fails, launch at a larger text size and see whether it
+   grows.
    While Find's search field holds text, and only then, the clipped-text
    check also reports one issue without an element at every text size,
    though nothing in the app's content clips: the field's text. The shell

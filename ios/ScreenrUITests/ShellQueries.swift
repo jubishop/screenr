@@ -236,13 +236,15 @@ extension XCUIApplication {
       // At the largest text size, nothing grows to move text off the screen, so
       // the sizes the check calls partially unsupported there have a limit.
       let isLargest = launchArguments.contains("UICTContentSizeCategoryAccessibilityXXXL")
-      // On Friends, the Dynamic Type check also reports two fixed sizes it ties
-      // to no element, though all the text there grows. The audit passes over
-      // those two on Friends alone. A third, one with an element, or one on
+      // At the top of Friends, the Dynamic Type check also reports two fixed
+      // sizes it ties to no element, though all the text there grows. The audit
+      // passes over those two only while the list's first row, the username
+      // search, shows. A third, one with an element, or one further down or on
       // another screen still fails, since the check sometimes ties a real
       // fixed size to no element too.
-      let friends = navigationBars["Friends"]
-      var unplacedFixedSizes = friends.exists && friends.isHittable ? 2 : 0
+      let atFriendsTop = [navigationBars["Friends"], textFields["Username"]]
+        .allSatisfy { $0.exists && $0.isHittable }
+      var unplacedFixedSizes = atFriendsTop ? 2 : 0
       // An avatar's initial is one letter in a square frame that the avatar
       // clips to a circle. The contrast check samples the whole square, and
       // the page's color in its corners can outweigh a thin letter: on
