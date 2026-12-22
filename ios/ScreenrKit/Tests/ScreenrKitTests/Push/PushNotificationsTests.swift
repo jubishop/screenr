@@ -458,6 +458,20 @@ struct PushNotificationsTests {
     #expect(shell.liveRefreshes == refreshes + 1)
   }
 
+  @Test func openingNewRecommendationsOpensForYou() async throws {
+    let api = RecordingAPI([
+      "notification": try .fixture("actions/notification/recommendation"),
+      "read-notification": try .fixture("actions/read-notification/recommendation"),
+    ])
+    let (push, shell) = push(RecordingPushSystem(.allowed), api: api)
+
+    await push.open(PushTap(notificationID: "28"))
+
+    #expect(shell.router.selectedTab == .find)
+    #expect(shell.router.findSearch.destination == .search(tab: .forYou))
+    #expect(api.requests.last?.body == ["id": "28"])
+  }
+
   @Test func openingAFriendRequestShowsTheirProfileOverTheBell() async throws {
     let api = RecordingAPI([
       "notification": try .fixture("actions/notification/friend-request"),

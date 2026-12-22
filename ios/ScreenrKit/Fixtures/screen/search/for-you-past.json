@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"TT2mmmVn4LDX64mwAaKJh1BwLyhz-I3jS6oKxlOyNUY\"",
+    "etag": "W/\"EJ2dPGR4whQFdFn_R4_q-7smuMzDuj7Uh1_Isc-mTBs\"",
     "body": {
       "kind": "search",
       "suggestions": [
@@ -489,7 +489,7 @@
         ],
         "setupPrompt": "Read http://localhost:3000/docs/recommendations and set up Screenr recommendations for me."
       },
-      "unreadNotifications": 9,
+      "unreadNotifications": 10,
       "user": {
         "user_id": "user-alice",
         "username": "alice",

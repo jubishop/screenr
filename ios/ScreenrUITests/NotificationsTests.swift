@@ -81,6 +81,33 @@ final class NotificationsTests: XCTestCase {
     )
   }
 
+  // New recommendations from the member's agent open Find a title on For you.
+  @MainActor
+  func testSelectingNewRecommendationsOpensForYou() throws {
+    let log = RequestLog.temporary()
+    let app = XCUIApplication()
+    app.launch(
+      with: FixtureLaunch(
+        overrides: [
+          "actions/notifications/recommendation", "actions/read-notification/recommendation",
+          "screen/search/for-you",
+        ],
+        requestLog: log.file
+      )
+    )
+    XCTAssertTrue(app.navigationBars["Your circle"].waitForExistence(timeout: 10))
+
+    app.buttons["bell"].tap()
+    let row = app.notification("Your agent recommended 4 titles.")
+    XCTAssertTrue(row.waitForExistence(timeout: 10))
+    row.tap()
+
+    XCTAssertTrue(app.findList("For you (3)").waitForExistence(timeout: 10))
+    XCTAssertTrue(app.findList("For you (3)").isOn)
+    XCTAssertTrue(app.tab("Find a title").isSelected)
+    wait(for: [log.wrote("read-notification", #"{"id":"28"}"#)], timeout: 10)
+  }
+
   // Mark all as read sends the newest shown notification as its boundary and
   // reads the page again, with the sheet still open.
   @MainActor

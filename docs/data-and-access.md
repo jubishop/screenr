@@ -118,7 +118,7 @@ The iPhone Notification Service Extension reads one notification to build
 its alert ([decision](ios-app.md#the-extension-fetches-push-content--2026-10-13),
 [issue #242](https://github.com/jubishop/screenr/issues/242)):
 `GET /api/screenr/notification?id=<notification ID>` with the app's bearer
-token. It applies the bell's rules from the `visible_notification` view when
+token. It applies the bell's rules from the `bell_notification` view when
 it is read, so blocking, unfriending, and removed comments take effect at
 once. It records no usage and marks nothing read.
 
@@ -127,19 +127,21 @@ A visible notification answers
 fields (`id`, `kind`, `actor`, `actorId`, `actorPhoto`, `message`, `href`,
 `createdAt`, and `read`) and these:
 
-- `title`: the movie or show's name, or `null`.
+- `title`: the movie or show's name, or `null`, as for more than one new
+  recommendation.
 - `excerpt`: the comment's text, a friend's title comment or post, or the
   text that mentions the viewer, on one line, at most 160 characters, ending
   at a word with "…" when cut, with [mentions](title-feed.md#mentions) shown
   as the viewer's feeds show them. It is `null` for friendships, spoilers,
-  and a friend's other activity.
+  a friend's other activity, and new recommendations.
 - `spoiler`: whether the comment or its entry is marked as a spoiler. A flag
   on a post or review covers its whole thread, and a review's flag covers the
   [combined card](title-feed.md#combined-title-actions) it is in. The server
   omits a spoiler's text, so it never reaches the device before the reader
   reveals it.
-- `thread`: the entry's ID, or `null` for friendships. It groups an entry's
-  notifications and is the `conversation` of a reply.
+- `thread`: the entry's ID, or `null` for friendships and new
+  recommendations. It groups an entry's notifications and is the
+  `conversation` of a reply.
 - `comment`: the comment's ID, or `null`; a reply's `replyTo`.
 - `activity`: for a friend's activity, what they did, from their
   [combined card](title-feed.md#combined-title-actions)'s current entries,
@@ -151,10 +153,12 @@ fields (`id`, `kind`, `actor`, `actorId`, `actorPhoto`, `message`, `href`,
 `kind` is `friend_request`, `friend_accepted`, `comment` (on the
 recipient's entry), `reply` (addressed to the recipient), `friend_activity`
 (a new entry of a friend whose
-[activity](notifications.md#friend-activity) the recipient follows), or
+[activity](notifications.md#friend-activity) the recipient follows),
 `mention` (a reply or entry that [mentions](notifications.md#mentions) the
-recipient). `actorPhoto` is
-the photo version for `/api/photos/<actorId>/<version>`, or `null`.
+recipient), or `recommendation` (titles the recipient's own AI agent
+[recommended](notifications.md#new-recommendations), whose `actor` is "Your
+agent" and `actorId` the recipient's own). `actorPhoto` is the photo version
+for `/api/photos/<actorId>/<version>`, or `null`.
 
 Every notification the viewer cannot see answers `200` with
 `{ "visible": false }`, whether it belongs to someone else, does not exist,
@@ -1053,10 +1057,11 @@ reads and writes.
   device whose session expired but remains stored receives nothing.
 - **Settings:** the `profile` columns `push_friend_request`,
   `push_friend_accepted`, `push_comment`, `push_reply`,
-  `push_friend_activity`, and `push_mention` hold the per-kind settings, all
-  on by default. The account screen reports them as `pushSettings`, an
-  object with the `friendRequest`, `friendAccepted`, `comment`, `reply`,
-  `friendActivity`, and `mention` booleans.
+  `push_friend_activity`, `push_recommendation`, and `push_mention` hold the
+  per-kind settings, all on by default. The account screen reports them as
+  `pushSettings`, an object with the `friendRequest`, `friendAccepted`,
+  `comment`, `reply`, `friendActivity`, `recommendation`, and `mention`
+  booleans.
 
 Both actions are member writes, so they need an agreement to the current
 [terms](#terms-agreement) and a completed profile, and accept the bearer
@@ -1074,10 +1079,10 @@ body.
   when the member turns Screenr's notifications off in iOS Settings; signing
   out needs no request, since deleting the session deletes its devices.
 - **Save settings:** `push-settings` with one or more of `friendRequest`,
-  `friendAccepted`, `comment`, `reply`, `friendActivity`, and `mention`,
-  each a boolean, responds `{"pushSettings": {...}}` with all six. Kinds the
-  body leaves out keep their values, so builds that don't know
-  `friendActivity` or `mention` leave them as they are.
+  `friendAccepted`, `comment`, `reply`, `friendActivity`, `recommendation`,
+  and `mention`, each a boolean, responds `{"pushSettings": {...}}` with all
+  seven. Kinds the body leaves out keep their values, so builds that don't
+  know one of the later kinds leave it as it is.
 
 Two helpers read and clean up the records. `removePushDevice(token,
 client?)` deletes a token that APNs rejects, and `pushSettings(userId)` reads
@@ -1381,6 +1386,9 @@ A member's own AI agent recommends titles to them through the
   request for 20 costs TMDB no more than 20 writes would. Once TMDB fails or
   the tokens run out, the rest are `TITLE_UNAVAILABLE` without being asked
   about.
+- **Notification:** the titles a request adds
+  [notify the member](notifications.md#new-recommendations) once, joining the
+  earlier ones of an unread notification. `notification_id` names it.
 - **Edits:** a change to the reason, note, or state moves `updated_at`, so
   `since` finds it. `viewer` is as of the read and is no edit.
 - **Source:** `source` records what made each one, only `agent` so far.

@@ -1,0 +1,14 @@
+{
+  "description": "New recommendations from Alice's own agent, which have no category, no actions, and no thread.",
+  "payload": {
+    "aps": {
+      "alert": {
+        "body": "New activity on Screenr"
+      },
+      "badge": 10,
+      "sound": "default",
+      "mutable-content": 1
+    },
+    "notificationId": "28"
+  }
+}

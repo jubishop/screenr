@@ -134,6 +134,7 @@ struct RequestTests {
       .mentionSuggestions(conversation: "0601645c-005d-450f-8b22-ae05a508119d", query: "")
     ),
     Shape("actions/notification/mention", .notification(id: "28")),
+    Shape("actions/notification/recommendation", .notification(id: "28")),
     Shape("actions/notification/comment", .notification(id: "19")),
     Shape("actions/notifications/default", .notifications()),
     Shape("actions/notifications/unread", .notifications(filter: .unread)),
@@ -159,12 +160,14 @@ struct RequestTests {
     ),
     Shape("actions/push-settings/default", .pushSettings(comment: false)),
     Shape("actions/push-settings/mention", .pushSettings(mention: false)),
+    Shape("actions/push-settings/recommendation", .pushSettings(recommendation: false)),
     Shape("actions/push-settings/failed", .pushSettings(comment: false)),
     Shape(
       "actions/reaction/default",
       .reaction(item: "872a205a-bab2-48f8-8c27-b737397eb469", reply: "8", kind: .care)
     ),
     Shape("actions/read-notification/default", .readNotification(id: "19")),
+    Shape("actions/read-notification/recommendation", .readNotification(id: "28")),
     Shape("actions/read-notifications/default", .readNotifications(through: "27")),
     Shape("actions/dismiss-recommendation/default", .dismissRecommendation(id: "1")),
     Shape("actions/open-recommendations/default", .openRecommendations),

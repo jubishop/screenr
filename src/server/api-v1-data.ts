@@ -339,8 +339,8 @@ export async function ownNotifications(viewer: string, page: Page) {
       WHERE n.recipient_id=$1 AND ${window.where}
       ORDER BY ${window.order} OFFSET 0
     ) n CROSS JOIN LATERAL (
-      SELECT ${notificationColumns} FROM visible_notification
-      WHERE visible_notification.id=n.id LIMIT 1
+      SELECT ${notificationColumns} FROM bell_notification
+      WHERE bell_notification.id=n.id LIMIT 1
     ) v LEFT JOIN title t ON t.id=v.title_id
     ORDER BY n.at DESC,n.id::text COLLATE "C" DESC ${window.limit}`,
     [viewer, ...window.params],
@@ -356,6 +356,8 @@ type NotificationItem = NotificationRow & { title: TitleRow | null; at: Date };
 const notificationItem = (row: NotificationItem, message: string) => ({
   id: row.id,
   kind: row.kind,
+  // Always a member, which version 1 promises: for new recommendations, the
+  // one whose agent made them.
   actor: person({
     user_id: row.actor_id,
     username: row.username,
@@ -374,7 +376,7 @@ export async function oneNotification(viewer: string, id: string) {
   const row = (
     await db.query<NotificationItem>(
       `SELECT v.*,${ms("v.created_at")} AS at,${titleJson("t")} AS title FROM (
-        SELECT ${notificationColumns} FROM visible_notification
+        SELECT ${notificationColumns} FROM bell_notification
         WHERE recipient_id=$1 AND id=$2::bigint
       ) v LEFT JOIN title t ON t.id=v.title_id`,
       [viewer, id],

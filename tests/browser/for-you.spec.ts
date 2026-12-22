@@ -2,7 +2,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { db } from "./database-fixture";
 import { test } from "./monitored-test";
 import { chooseStatus } from "./watch-status";
-import { retryBusyWrites } from "./busy-writes";
+import { apiWrite, retryBusyRequest, retryBusyWrites } from "./busy-writes";
 import { agentRecommends } from "./agent-recommendations";
 
 const { updateTopTen } = retryBusyWrites(
@@ -365,4 +365,38 @@ test("the tab asks before a top 10 title leaves the list, keeps a note through a
   await expect(past.getByRole("button", { name: "Show more" })).toHaveCount(0);
   // Focus moves to the first card that Show more added.
   await expect(past.getByRole("link").nth(20)).toBeFocused();
+});
+
+test("a batch from the member's agent adds one bell entry, which opens the tab", async ({
+  page,
+  signIn,
+}) => {
+  await signIn(page, "foryoubell");
+  await storeTitles();
+  const { key } = await apiWrite(page, "api-key", {});
+  // As the agent sends them, with the member's key.
+  const added = await retryBusyRequest(() =>
+    page.request.post("/api/v1/me/recommendations", {
+      headers: { Authorization: `Bearer ${key}` },
+      data: {
+        recommendations: titles.slice(0, 2).map(([title]) => ({ title })),
+      },
+    }),
+  );
+  expect(added.status(), await added.text()).toBe(200);
+
+  await page.goto("/");
+  const bell = page.getByRole("button", { name: /^Notifications/ });
+  await expect(bell.locator(".notification-badge")).toHaveText("1");
+  await bell.click();
+  const panel = page.getByRole("dialog");
+  await expect(panel.locator(".notification-item")).toHaveCount(1);
+  await page.screenshot({ path: ".cache/for-you-bell.png" });
+  await panel
+    .getByRole("button", { name: /Your agent recommended 2 titles\./ })
+    .click();
+  await expect(page).toHaveURL(/\/search\?tab=for-you$/);
+  await expect(card(page, "The Lantern Room")).toBeVisible();
+  await expect(card(page, "The Harbor Signal")).toBeVisible();
+  await expect(bell.locator(".notification-badge")).toHaveCount(0);
 });

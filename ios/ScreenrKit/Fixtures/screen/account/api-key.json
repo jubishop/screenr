@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"T_107R9i1v-X4R9vLlM1cma9BidHF1OgsAAfbcAoY7U\"",
+    "etag": "W/\"_kY14Ds7-yq2OOPUpYeOIcsxY6j0NjrfqhCPSb-H99A\"",
     "body": {
       "kind": "account",
       "email": "alice@example.test",
@@ -22,6 +22,7 @@
         "comment": true,
         "reply": true,
         "friendActivity": true,
+        "recommendation": true,
         "mention": true
       },
       "services": [

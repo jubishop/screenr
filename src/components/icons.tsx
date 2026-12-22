@@ -74,6 +74,10 @@ const icons = {
       <path d="M9 20a3 3 0 0 0 6 0" />
     </>
   ),
+  // The member's own AI agent, a sparkle.
+  agent: (
+    <path d="M12 4c.9 4.9 3.1 7.1 8 8-4.9.9-7.1 3.1-8 8-.9-4.9-3.1-7.1-8-8 4.9-.9 7.1-3.1 8-8Z" />
+  ),
   // Placeholder avatar for a person who is not available.
   person: (
     <>

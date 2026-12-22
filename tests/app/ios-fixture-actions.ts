@@ -5,6 +5,7 @@ import { db } from "./social-fixture";
 import { labelToken } from "./ios-fixtures";
 import { jpeg, mention, topTenTitles, type World } from "./ios-fixture-world";
 import {
+  agentNotifiesAlice,
   aliceHasKey,
   benMentionsAlice,
   changed,
@@ -285,6 +286,15 @@ export const actions: Record<
       ),
       manyNotifications,
     ),
+    recommendation: changed(
+      read(
+        "notifications",
+        "alice",
+        {},
+        'New recommendations from Alice\'s own agent, which has no member to name, so the actor is "Your agent" under her own ID. Builds without the kind read the same fields and show the message.',
+      ),
+      agentNotifiesAlice,
+    ),
     "next-page": {
       ...read(
         "notifications",
@@ -354,6 +364,19 @@ export const actions: Record<
         query: { id: await benMentionsAlice(world) },
       }),
     },
+    recommendation: {
+      ...read(
+        "notification",
+        "alice",
+        {},
+        "New recommendations from Alice's own agent say how many wait, and open the For you tab. They have no title, excerpt, thread, or comment.",
+      ),
+      changesWorld: true,
+      request: async (world) => ({
+        action: "notification",
+        query: { id: await agentNotifiesAlice(world) },
+      }),
+    },
     hidden: read(
       "notification",
       "alice",
@@ -367,6 +390,12 @@ export const actions: Record<
       "alice",
       (world) => ({ id: world.ids.commentNotification }),
       "Selecting a notification returns where it leads.",
+    ),
+    recommendation: write(
+      "read-notification",
+      "alice",
+      async (world) => ({ id: await agentNotifiesAlice(world) }),
+      "Selecting new recommendations from Alice's own agent leads to the For you tab.",
     ),
   },
   "read-notifications": {
@@ -449,6 +478,12 @@ export const actions: Record<
       "alice",
       { mention: false },
       "Turning mention pushes off returns every push setting.",
+    ),
+    recommendation: write(
+      "push-settings",
+      "alice",
+      { recommendation: false },
+      "Turning pushes of the agent's recommendations off returns every push setting.",
     ),
     failed: {
       ...write(

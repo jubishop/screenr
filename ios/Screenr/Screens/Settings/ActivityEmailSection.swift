@@ -24,7 +24,7 @@ struct ActivityEmailSection: View {
     } footer: {
       SettingsFooter(
         text:
-          "Get an email about friend requests, new friendships, comments, replies, mentions, and activity from friends you choose. We wait 10 minutes and group notifications you have not read yet.",
+          "Get an email about friend requests, new friendships, comments, replies, mentions, activity from friends you choose, and recommendations from your agent. We wait 10 minutes and group notifications you have not read yet.",
         failure: model.failure
       )
     }

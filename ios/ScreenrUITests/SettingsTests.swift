@@ -199,7 +199,7 @@ final class SettingsTests: XCTestCase {
     app.scrollTo(turnOn)
     for kind in [
       "Friend requests", "Accepted friend requests", "Replies to your comments",
-      "Friend activity", "Mentions", "Comments on your posts",
+      "Friend activity", "Recommendations from your agent", "Mentions", "Comments on your posts",
     ] {
       app.scrollTo(app.switches[kind])
       XCTAssertEqual(app.switches[kind].value as? String, "1")
@@ -212,6 +212,10 @@ final class SettingsTests: XCTestCase {
     app.scrollTo(friendActivity)
     friendActivity.switches.firstMatch.tap()
     wait(for: [log.wrote("push-settings", #"{"friendActivity":false}"#)], timeout: 10)
+    let recommendations = app.switches["Recommendations from your agent"]
+    app.scrollTo(recommendations)
+    recommendations.switches.firstMatch.tap()
+    wait(for: [log.wrote("push-settings", #"{"recommendation":false}"#)], timeout: 10)
     let mentions = app.switches["Mentions"]
     app.scrollTo(mentions)
     mentions.switches.firstMatch.tap()
@@ -223,7 +227,7 @@ final class SettingsTests: XCTestCase {
     // Activity emails' note names every kind it emails, as the push kinds do.
     // A subscript refuses a label longer than 128 characters.
     let note =
-      "Get an email about friend requests, new friendships, comments, replies, mentions, and activity from friends you choose. We wait 10 minutes and group notifications you have not read yet."
+      "Get an email about friend requests, new friendships, comments, replies, mentions, activity from friends you choose, and recommendations from your agent. We wait 10 minutes and group notifications you have not read yet."
     app.scrollTo(app.staticTexts.matching(NSPredicate(format: "label == %@", note)).firstMatch)
   }
 
@@ -547,8 +551,9 @@ final class SettingsTests: XCTestCase {
   // which shows once the link answers, and for a link that succeeds once the
   // screen's next read answers too. That can take longer than `scrollTo`'s
   // swipes, so Send feedback, the next control, first brings the footer on
-  // screen with the button, and the test waits for the report without
-  // scrolling.
+  // screen, and the test waits for the report without scrolling. The swipes
+  // that reach it can carry the button above the screen, where the list
+  // unloads it, so short ones bring it back.
   @MainActor
   @discardableResult
   private func connectApple(
@@ -558,6 +563,7 @@ final class SettingsTests: XCTestCase {
   ) -> XCUIElement {
     app.scrollTo(app.buttons["Send feedback"])
     let connect = app.buttons["Connect Apple"]
+    for _ in 0..<5 where !connect.exists { app.swipeDown(velocity: .slow) }
     app.scrollTo(connect)
     connect.tap()
 

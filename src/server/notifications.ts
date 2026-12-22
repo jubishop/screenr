@@ -22,7 +22,10 @@ export type NotificationRow = {
     | "comment"
     | "reply"
     | "friend_activity"
-    | "mention";
+    | "mention"
+    | "recommendation";
+  // Who it is from. New recommendations come from the member's own agent, so
+  // theirs is the member.
   actor_id: string;
   display_name: string;
   username: string;
@@ -33,14 +36,16 @@ export type NotificationRow = {
   comment_id: string | null;
   // The kind of entry a mention without a comment is in.
   entry_type: string | null;
+  // How many of its recommendations still wait, for new recommendations.
+  recommended: number;
   created_at: string;
   read_at: string | null;
 };
 
-// The bell's columns of visible_notification, which present reads.
+// The bell's columns of bell_notification, which present reads.
 export const notificationColumns = `id::text,kind,actor_id,display_name,username,
   screenr_photo(actor_id) AS photo,title_id,title_name,
-  item_id::text,comment_id::text,entry_type,created_at,read_at`;
+  item_id::text,comment_id::text,entry_type,recommended,created_at,read_at`;
 
 // Where a friend mentioned the recipient, such as "mentioned you in a reply
 // about Harbor Lights" or "mentioned you in a post"
@@ -87,27 +92,35 @@ function present(row: NotificationRow, card: CardEntry[] = []) {
         : row.kind === "reply"
           ? "replied to your comment"
           : "commented on your post";
+  // New recommendations name the member's agent in place of the member it
+  // acts for. iPhone builds need the name and ID of every notification's
+  // sender, and one without the kind shows its message
+  // (docs/notifications.md#new-recommendations).
+  const agent = row.kind === "recommendation";
   return {
     id: row.id,
     kind: row.kind,
-    actor: row.display_name,
+    actor: agent ? "Your agent" : row.display_name,
     actorId: row.actor_id,
-    actorPhoto: row.photo,
-    message:
-      row.kind === "friend_activity"
+    actorPhoto: agent ? null : row.photo,
+    message: agent
+      ? `Your agent recommended ${row.recommended === 1 ? row.title_name : `${row.recommended} titles`}.`
+      : row.kind === "friend_activity"
         ? `${row.display_name} ${activity(card, row.title_name)}.`
         : row.kind === "mention"
           ? `${row.display_name} ${mentionPlace(row)}.`
           : `${row.display_name} ${action}${row.title_name ? ` about ${row.title_name}` : ""}.`,
     // Comments and mentions open their reply or entry in the entry's feed,
-    // and friend activity its entry or card; friendships open the person's
-    // profile.
-    href: row.item_id
-      ? entryPath(
-          { id: row.item_id, title_id: row.title_id },
-          row.comment_id ?? undefined,
-        )
-      : memberPath({ kind: "profile", username: row.username }),
+    // and friend activity its entry or card; new recommendations open the
+    // For you tab, and friendships the person's profile.
+    href: agent
+      ? memberPath({ kind: "search", tab: "for-you" })
+      : row.item_id
+        ? entryPath(
+            { id: row.item_id, title_id: row.title_id },
+            row.comment_id ?? undefined,
+          )
+        : memberPath({ kind: "profile", username: row.username }),
     createdAt: row.created_at,
     read: row.read_at !== null,
   };
@@ -136,7 +149,7 @@ function identifier(value: unknown): string {
 }
 
 // The visible notifications among the viewer's ($1), each row selecting
-// `select` from visible_notification as v, after `filter` narrows the
+// `select` from bell_notification as v, after `filter` narrows the
 // viewer's notifications, n, by their own columns. Each notification's
 // visibility is checked on its own: the subquery's LIMIT keeps PostgreSQL
 // from flattening the check into joins over the viewer's whole history, so
@@ -146,8 +159,8 @@ function identifier(value: unknown): string {
 // `unreadCount`, checks unread notifications the same way.
 const visible = (select: string, filter = "") =>
   `notification n CROSS JOIN LATERAL (
-    SELECT ${select} FROM visible_notification
-    WHERE visible_notification.id=n.id LIMIT 1) v
+    SELECT ${select} FROM bell_notification
+    WHERE bell_notification.id=n.id LIMIT 1) v
   WHERE n.recipient_id=$1 ${filter}`;
 
 export async function unreadNotifications(viewer: string) {
@@ -205,7 +218,7 @@ export async function readNotification(viewer: string, id: unknown) {
   return transaction(async (client) => {
     const row = (
       await client.query<NotificationRow>(
-        `SELECT ${notificationColumns} FROM visible_notification WHERE recipient_id=$1 AND id=$2`,
+        `SELECT ${notificationColumns} FROM bell_notification WHERE recipient_id=$1 AND id=$2`,
         [viewer, notificationId],
       )
     ).rows[0];
@@ -267,7 +280,7 @@ export async function notification(viewer: string, id: unknown) {
            CASE WHEN cm.id IS NOT NULL THEN ${mentionRefs("mn.comment_id=cm.id", "screenr_blocked($1,mn.member_id)")}
              WHEN me.body IS NOT NULL THEN ${mentionRefs("mn.entry_id=n.item_id::uuid", "screenr_blocked($1,mn.member_id)")}
              ELSE '[]' END AS mentions
-         FROM (SELECT ${notificationColumns} FROM visible_notification
+         FROM (SELECT ${notificationColumns} FROM bell_notification
            WHERE recipient_id=$1 AND id=$2) n
          LEFT JOIN comment cm ON cm.id=n.comment_id::bigint
          -- The reply's entry.
@@ -359,7 +372,7 @@ export async function respondToFriendRequest(
   await transaction(async (client) => {
     const row = (
       await client.query<NotificationRow>(
-        `SELECT ${notificationColumns} FROM visible_notification
+        `SELECT ${notificationColumns} FROM bell_notification
          WHERE recipient_id=$1 AND id=$2 AND kind='friend_request'`,
         [viewer, notificationId],
       )
@@ -395,7 +408,7 @@ export async function readAllNotifications(viewer: string, through: unknown) {
     const { rowCount } = await client.query(
       `UPDATE notification SET read_at=now(),email_pending=false
        WHERE recipient_id=$1 AND id<=$2 AND read_at IS NULL
-       AND id IN (SELECT id FROM visible_notification WHERE recipient_id=$1)`,
+       AND id IN (SELECT id FROM bell_notification WHERE recipient_id=$1)`,
       [viewer, boundary],
     );
     if (rowCount) await queueBadgePush(viewer, client);
@@ -467,8 +480,8 @@ export async function pruneNotifications() {
   const old = "created_at < now()-interval '1 year'";
   const read = `read_at IS NOT NULL AND ${old}`;
   const hidden = `SELECT n.id FROM notification n LEFT JOIN LATERAL (
-      SELECT 1 AS shown FROM visible_notification
-      WHERE visible_notification.id=n.id LIMIT 1) v ON true
+      SELECT 1 AS shown FROM bell_notification
+      WHERE bell_notification.id=n.id LIMIT 1) v ON true
     WHERE n.read_at IS NULL AND n.${old} AND v.shown IS NULL
       AND NOT EXISTS (SELECT 1 FROM member_suspension s
         WHERE s.user_id IN (n.recipient_id,n.actor_id) OR EXISTS (
@@ -525,8 +538,8 @@ export async function notificationEmail(
   if (!user) return null;
   const rows = (
     await client.query<NotificationRow>(
-      `SELECT ${notificationColumns} FROM visible_notification
-       WHERE recipient_id=$1 AND email_job_id=$2 AND read_at IS NULL ORDER BY visible_notification.id DESC`,
+      `SELECT ${notificationColumns} FROM bell_notification
+       WHERE recipient_id=$1 AND email_job_id=$2 AND read_at IS NULL ORDER BY bell_notification.id DESC`,
       [viewer, id],
     )
   ).rows;

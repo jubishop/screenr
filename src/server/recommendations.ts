@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import { ensureTitle } from "./catalog";
 import { AppError, db, isBigintId, settleAll, transaction } from "./db";
+import { trackBadges } from "./push";
 import { limitRequest } from "./request-limits";
 import { recommendationNoteLimit, recommendationReasonLimit } from "../shared";
 
@@ -162,7 +163,7 @@ async function storeTitles(member: string, ids: string[]) {
 // is accepted, whatever the member's status for it or earlier answer. A
 // title already waiting takes the new reason, if the request has one, and
 // counts toward no limit; one from the past gets a new recommendation beside
-// the old one.
+// the old one. The added ones notify the member.
 export async function addRecommendations(
   member: string,
   sent: unknown,
@@ -179,26 +180,62 @@ export async function addRecommendations(
   return transaction(async (client) => {
     const room = await roomFor(client, member);
     const outcomes: Outcome[] = [];
+    const added: string[] = [];
     for (const item of asked) {
       const refusal = item.refusal ?? missing.get(item.titleId);
       outcomes.push({
         titleId: item.titleId,
         ...(refusal
           ? { result: "refused", refusal }
-          : await add(client, member, item, room)),
+          : await add(client, member, item, room, added)),
       });
     }
+    if (added.length) await notifyRecommendations(client, member, added);
     return outcomes;
   });
 }
 
-// Adds one title, counting it in `room`, or gives a waiting one its new
-// reason.
+// Notifies the member about the recommendations `added` now
+// (docs/notifications.md#new-recommendations). They join the member's unread
+// notification of earlier ones, moving it to now, so a pending push or email
+// covers them all and one already sent isn't repeated. An unread one whose
+// recommendations are all past no longer shows, so they start another.
+async function notifyRecommendations(
+  client: PoolClient,
+  member: string,
+  added: string[],
+) {
+  const joined = await client.query<{ id: string }>(
+    `UPDATE notification n SET created_at=now()
+    WHERE n.recipient_id=$1 AND n.kind='recommendation' AND n.read_at IS NULL
+      AND EXISTS (SELECT 1 FROM recommendation r WHERE r.notification_id=n.id AND r.state='waiting')
+    RETURNING n.id::text`,
+    [member],
+  );
+  const { id } =
+    joined.rows[0] ??
+    (
+      await client.query<{ id: string }>(
+        `INSERT INTO notification(recipient_id,kind,email_pending)
+        SELECT user_id,'recommendation',activity_email FROM profile WHERE user_id=$1
+        RETURNING id::text`,
+        [member],
+      )
+    ).rows[0];
+  await client.query(
+    "UPDATE recommendation SET notification_id=$1::bigint WHERE id=ANY($2::bigint[])",
+    [id, added],
+  );
+}
+
+// Adds one title, counting it in `room` and its ID in `added`, or gives a
+// waiting one its new reason.
 async function add(
   client: PoolClient,
   member: string,
   { titleId, reason }: Asked,
   room: Room,
+  added: string[],
 ): Promise<Omit<Outcome, "titleId">> {
   const waiting = await client.query(
     `UPDATE recommendation SET reason=CASE WHEN $3 THEN $4 ELSE reason END
@@ -208,13 +245,13 @@ async function add(
   if (waiting.rowCount) return { result: "already_waiting" };
   const refusal = full(room);
   if (refusal) return { result: "refused", refusal };
-  const added = await client.query(
+  const { rows } = await client.query<{ id: string }>(
     `INSERT INTO recommendation(user_id,title_id,source,reason)
-    SELECT $1,id,'agent',$3 FROM title WHERE id=$2`,
+    SELECT $1,id,'agent',$3 FROM title WHERE id=$2 RETURNING id::text`,
     [member, titleId, reason ?? null],
   );
   // The list took no more until just now, so TMDB wasn't asked.
-  if (!added.rowCount)
+  if (!rows.length)
     return {
       result: "refused",
       refusal: {
@@ -222,6 +259,7 @@ async function add(
         error: "Screenr hasn’t stored this title yet. Send it again.",
       },
     };
+  added.push(rows[0].id);
   room.waiting++;
   room.recent++;
   return { result: "added" };
@@ -266,18 +304,22 @@ export async function changeReason(
 
 // Takes a recommendation out of the waiting list, keeping it as a past one:
 // the member dismisses it, or the agent withdraws it. One already past
-// stays as it is.
+// stays as it is. The last of a notification's to go hides it, which can
+// change the member's unread count
+// (docs/notifications.md#badge-only-updates).
 async function end(
   member: string,
   id: unknown,
   state: "dismissed" | "withdrawn",
 ) {
   await transaction(async (client) => {
-    if (await isWaiting(client, member, id))
-      await client.query(
-        "UPDATE recommendation SET state=$3,ended_at=now() WHERE user_id=$1 AND id=$2::bigint",
-        [member, id, state],
-      );
+    if (!(await isWaiting(client, member, id))) return;
+    const queueBadges = await trackBadges(client, [member]);
+    await client.query(
+      "UPDATE recommendation SET state=$3,ended_at=now() WHERE user_id=$1 AND id=$2::bigint",
+      [member, id, state],
+    );
+    await queueBadges();
   });
 }
 export const dismissRecommendation = (member: string, id: unknown) =>

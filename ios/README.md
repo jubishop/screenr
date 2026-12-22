@@ -1277,6 +1277,9 @@ notification's actor before iOS shows it
    Maya, you'd love this."; without an `activity`, it shows the bell's
    `message`, as an unknown kind does. A spoiler's body ends "Contains
    spoilers." even if an excerpt arrives with it.
+   [New recommendations](../docs/notifications.md#new-recommendations) come
+   from the member's own agent, so they have no sender and show the bell's
+   `message`.
 3. **Avatar:** `PushAvatars.network(images:session:)` loads the actor's
    `/api/photos/<actorId>/<actorPhoto>` with the bearer token, as
    `ImageSource` requests every photo. Without a photo, iOS shows the app
@@ -1286,7 +1289,8 @@ notification's actor before iOS shows it
    `INSendMessageIntent` from the actor, and returns the content that
    `updating(from:)` makes of it. The category, thread, and notification ID
    stay, so taps, actions, and grouping work as before. If iOS refuses the
-   intent, the alert still shows the text.
+   intent, the alert still shows the text. Without a sender, it is an
+   ordinary alert with only the body, and nothing is donated.
 5. **Falling back:** the loader delivers once. A payload without an ID, a
    hidden notification, a failed read, or services that cannot start, such
    as with the Keychain locked after a restart, keep the generic alert. When
@@ -1499,7 +1503,7 @@ Profile photo to Sign out. Its behavior lives in ScreenrKit's `Settings/`,
 | Your profile | `ProfileEditorModel` | Edit profile opens a sheet that saves the display name and username together, with signup's rules and the server's messages. |
 | Profile photo | `ProfilePhotoModel` | The [photo editor](#profile-photos) that setup shares. |
 | Invitations | `InvitationsModel` | Invite friends pushes `/invites`: a link for 1 to 12 signups, `ShareLink` for each active link, and Revoke with a confirmation. |
-| Push notifications | `PushSettingsModel`, `PushNotifications` | A switch for each kind (friend requests, acceptances, comments, replies, and friend activity and mentions, which each show only when the server reports them) through `push-settings`; each shows the choice being saved and ignores changes until its save finishes. Turn on notifications shows iOS's prompt while the member has not decided, and Open iOS Settings goes to Screenr's notification settings once they turned them off. See [push notifications](#push-notifications). |
+| Push notifications | `PushSettingsModel`, `PushNotifications` | A switch for each kind (friend requests, acceptances, comments, replies, and friend activity, recommendations from the member's agent, and mentions, which each show only when the server reports them) through `push-settings`; each shows the choice being saved and ignores changes until its save finishes. Turn on notifications shows iOS's prompt while the member has not decided, and Open iOS Settings goes to Screenr's notification settings once they turned them off. See [push notifications](#push-notifications). |
 | Activity emails | `ActivityEmailModel` | The switch shows the choice being saved and ignores changes until the save finishes. |
 | Streaming services | `StreamingServicesModel`, `CountFreeServicesModel` | A sheet with search, the selection, and Clear selections, then the Count free services switch, which saves on its own through `streaming-services` and shows the choice being saved until its save finishes. |
 | Sign-in methods | `AccountLinkModel` | Connect Google runs the sign-in flow's PKCE code flow, and Sign in with Apple uses the system button; each posts the credential to `link-social`. Against the fixture API, both use the sign-in stubs. |
