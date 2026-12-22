@@ -11,8 +11,7 @@ import UIKit
 // list at a chosen moment, so these tests do both themselves.
 @MainActor
 struct TopTenEditorListTests {
-  // The time limit is for a drag that saves nothing, whose write never comes.
-  @Test(.timeLimit(.minutes(5))) func aDragOutlastsItsHandle() async throws {
+  @Test func aDragOutlastsItsHandle() async throws {
     let editor = try HostedEditor()
     let row = try editor.row(2)
     let handle = try editor.handle(of: row)
@@ -33,6 +32,8 @@ struct TopTenEditorListTests {
     drag.phase = .ended
     editor.coordinator.follow(drag)
 
+    // The write of a drag that saves nothing would never come.
+    try #require(editor.model.write == .saving)
     var bodies = editor.api.bodies.makeAsyncIterator()
     #expect(
       await bodies.next()
