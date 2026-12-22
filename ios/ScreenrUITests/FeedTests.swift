@@ -722,7 +722,7 @@ final class FeedTests: XCTestCase {
   @MainActor
   func testKeepsAnUnsentCommentAcrossScreens() throws {
     let app = XCUIApplication()
-    app.launch(with: FixtureLaunch())
+    app.launch(with: FixtureLaunch(animations: .on))
     let entry = app.entry(FeedFixture.benRecommend)
     XCTAssertTrue(entry.waitForExistence(timeout: 10))
     entry.buttons["Comment"].tap()

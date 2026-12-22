@@ -760,6 +760,17 @@ struct APISourceTests {
     )
   }
 
+  @Test func turnsAnimationsOffAtLaunchInDev() {
+    let off = ["Screenr", "-ScreenrAnimations", "off"]
+    #expect(!LaunchAnimations.areEnabled(in: off, variant: .dev))
+    #expect(LaunchAnimations.areEnabled(in: off, variant: .release))
+    #expect(LaunchAnimations.areEnabled(in: ["Screenr"], variant: .dev))
+    #expect(LaunchAnimations.areEnabled(in: ["Screenr", "-ScreenrAnimations"], variant: .dev))
+    #expect(
+      LaunchAnimations.areEnabled(in: ["Screenr", "-ScreenrAnimations", "on"], variant: .dev)
+    )
+  }
+
   @Test func showsTheAuditProbeAtLaunchInDev() {
     let arguments = ["Screenr", "-ScreenrAuditProbe", "faintClippedText"]
     #expect(AuditProbe.launch(in: arguments, variant: .dev) == .faintClippedText)

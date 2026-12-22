@@ -690,16 +690,17 @@ uses it when launched with these arguments; Release builds ignore them:
 | `-ScreenrFixturePush` | The notification permission the app finds: `undecided` (default), `allowed`, or `denied`; or `system` for iOS's own permission and APNs registration. See [push notifications](#push-notifications). |
 | `-ScreenrOpenURL` | A link the app opens at launch, as if the system delivered it, such as `screenr-dev://titles/tv/201`. |
 | `-ScreenrAppearance` | `dark` or `light`, in place of the system's appearance, which a Simulator changes for its apps only after it restarts. |
+| `-ScreenrAnimations` | `off` turns UIKit's animations off, as UI tests do unless they need them; see [lost animation stops](#toolchain-notes). |
 | `-ScreenrPushTap` | A notification ID the app opens at launch, as if the member had tapped its push, such as `19`. |
 | `-ScreenrFixturePosters` | `placeholders` (default), so every poster shows its title's initial, or `solid` for a solid gray poster, from a data URL, for every poster path. |
 | `-ScreenrAuditProbe` | `faintClippedText` shows one line of faint, cut-off text over every screen, which the accessibility audit must fail. |
 
 In UI tests, `app.launch(with: FixtureLaunch(viewer: "nora"))` passes them,
 with the directory found from the test's source path; `requestLog`, `link`,
-`appearance`, `pushTap`, `push`, `posters`, and `auditProbe` pass
-`-ScreenrFixtureLog`, `-ScreenrOpenURL`, `-ScreenrAppearance`,
-`-ScreenrPushTap`, `-ScreenrFixturePush`, `-ScreenrFixturePosters`, and
-`-ScreenrAuditProbe`; and
+`appearance`, `animations`, `pushTap`, `push`, `posters`, and `auditProbe`
+pass `-ScreenrFixtureLog`, `-ScreenrOpenURL`, `-ScreenrAppearance`,
+`-ScreenrAnimations`, `-ScreenrPushTap`, `-ScreenrFixturePush`,
+`-ScreenrFixturePosters`, and `-ScreenrAuditProbe`; and
 `update: FixtureUpdate("screen/feed/incoming")` passes the update arguments,
 whose fixtures answer once the test calls `update.send()`; and
 `outage: FixtureOutage()` passes the outage signal, which `outage.begin()`
@@ -2694,3 +2695,23 @@ accent.
   test that logs "App event loop idle notification not received" may be
   such a hang: run `sample` on the app's process in its Simulator while the
   test waits, and read the main thread.
+- **Lost animation stops:** before and after each step, XCTest waits up to 60
+  seconds for UIKit's animations to end, by counting the starts and stops
+  Core Animation reports. As the keyboard rises, Core Animation can report
+  one animation's start twice and its stop once. The count then never returns
+  to zero, so for the rest of that launch each wait takes the full minute and
+  logs "App animations complete notification not received". XCTest never
+  counts a text field's blinking caret. In Groceries' UI tests, it once took
+  a test from about 25 seconds to 808, and on 2026-12-21, in the iOS 27.0
+  Simulator, it struck 1 of 66 launches
+  ([groceries#50](https://github.com/jubishop/groceries/pull/50)). So
+  `FixtureLaunch` turns UIKit's animations off, which leaves Core Animation
+  nothing to report: it reported none in 98 launches of Screenr's UI tests
+  that day. Four tests of what happens while something moves launch with
+  `FixtureLaunch(animations: .on)`:
+  - `NotificationsTests.testKeepsAnUnsentCommentBeneathTheSheet` and
+    `FeedTests.testKeepsAnUnsentCommentAcrossScreens` cover the keyboard
+    deadlock above, which strikes while a transition animates.
+  - `TopTenEditorTests.testReordersByDraggingAHandle` and
+    `TopTenEditorTests.testRollsBackAFailedMove` drag a row past others that
+    move out of its way, with no keyboard up.
