@@ -27,7 +27,7 @@ struct TopTenEditorList: UIViewRepresentable {
     context.coordinator.show(self)
   }
 
-  final class Coordinator: NSObject, UICollectionViewDelegate {
+  final class Coordinator: NSObject, UICollectionViewDelegate, UIGestureRecognizerDelegate {
     nonisolated enum Section: Hashable, Sendable {
       case failure
       case entries
@@ -43,8 +43,12 @@ struct TopTenEditorList: UIViewRepresentable {
 
     private var shown: TopTenEditorList?
     private var dataSource: UICollectionViewDiffableDataSource<Section, Row>?
+    private weak var collection: UICollectionView?
     // The entry the latest drag picked up.
     private var dragged: String?
+    // The way from the finger to the center of the row it drags, and nil when
+    // no row is being dragged.
+    private var grip: CGVector?
 
     func makeList() -> UICollectionView {
       let layout = UICollectionViewCompositionalLayout { [weak self] index, environment in
@@ -58,6 +62,7 @@ struct TopTenEditorList: UIViewRepresentable {
       }
       let list = UICollectionView(frame: .zero, collectionViewLayout: layout)
       list.delegate = self
+      list.addGestureRecognizer(makeDrag())
       let entryCell = UICollectionView.CellRegistration<UICollectionViewListCell, String> {
         [weak self] cell, _, id in
         guard let shown = self?.shown, let entry = shown.entries.first(where: { $0.id == id })
@@ -100,6 +105,7 @@ struct TopTenEditorList: UIViewRepresentable {
         self?.dropped(transaction)
       }
       self.dataSource = dataSource
+      collection = list
       return list
     }
 
@@ -124,7 +130,76 @@ struct TopTenEditorList: UIViewRepresentable {
         previous?.contains { $0.id == entry.id } ?? false
       }
       snapshot.reconfigureItems(kept.map { .entry($0.id) })
+      // When rows come, go, or trade places beneath a drag, such as after a
+      // change on the web, UIKit can crash or drop another row.
+      if snapshot.itemIdentifiers != dataSource.snapshot().itemIdentifiers { cancelDrag() }
       dataSource.apply(snapshot, animatingDifferences: previous != nil)
+    }
+
+    // The gesture that drags a row by its handle. It belongs to the list,
+    // since UIKit can rebuild every handle at any moment, such as when it
+    // finishes loading accessibility support, which UI tests also use. That
+    // ends the gesture of the handle being dragged, and its row would drop
+    // back where it was.
+    private func makeDrag() -> UILongPressGestureRecognizer {
+      let drag = UILongPressGestureRecognizer(target: self, action: #selector(follow))
+      drag.minimumPressDuration = 0
+      drag.delegate = self
+      return drag
+    }
+
+    @objc func follow(_ drag: UILongPressGestureRecognizer) {
+      guard let list = drag.view as? UICollectionView else { return }
+      let finger = drag.location(in: list)
+      switch drag.state {
+      case .began:
+        guard let indexPath = list.indexPathForItem(at: finger),
+          let row = list.cellForItem(at: indexPath),
+          list.beginInteractiveMovementForItem(at: indexPath)
+        else { return }
+        grip = CGVector(dx: row.center.x - finger.x, dy: row.center.y - finger.y)
+      case .changed:
+        guard let grip else { return }
+        list.updateInteractiveMovementTargetPosition(
+          CGPoint(x: finger.x + grip.dx, y: finger.y + grip.dy)
+        )
+      case .ended:
+        guard grip != nil else { return }
+        grip = nil
+        list.endInteractiveMovement()
+      case .cancelled: cancelDrag()
+      default: break
+      }
+    }
+
+    // Returns the row being dragged to its place. The rest of its touch does
+    // nothing.
+    private func cancelDrag() {
+      guard grip != nil else { return }
+      grip = nil
+      collection?.cancelInteractiveMovement()
+    }
+
+    // Only a touch on a handle drags, one row at a time. Elsewhere the list
+    // scrolls and swipes.
+    func gestureRecognizer(
+      _ gestureRecognizer: UIGestureRecognizer,
+      shouldReceive touch: UITouch
+    ) -> Bool {
+      grip == nil && Self.isHandle(touch.view)
+    }
+
+    // The handle's own gesture gives way to the list's.
+    func gestureRecognizer(
+      _ gestureRecognizer: UIGestureRecognizer,
+      shouldBeRequiredToFailBy other: UIGestureRecognizer
+    ) -> Bool {
+      Self.isHandle(other.view)
+    }
+
+    // The handle is the only control UIKit puts directly in a row.
+    private static func isHandle(_ view: UIView?) -> Bool {
+      view is UIControl && view?.superview is UICollectionViewListCell
     }
 
     // Saves the dropped order. When nothing saves, such as for a drop in
