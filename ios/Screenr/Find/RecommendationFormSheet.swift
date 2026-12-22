@@ -61,7 +61,8 @@ struct RecommendationFormSheet: View {
           )
         }
       }
-      .navigationTitle(form.purpose == .note ? "Your note" : "Dismiss recommendation")
+      // A longer title for a dismissal is cut short beside its button.
+      .navigationTitle(form.purpose == .note ? "Your note" : "Dismiss")
       .toolbarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {

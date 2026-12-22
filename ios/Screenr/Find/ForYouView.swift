@@ -99,13 +99,14 @@ private struct WaitingCard: View {
     }
     .swipeActions(edge: .trailing) {
       // Without the destructive role, which would take the row away before
-      // the member confirms.
+      // the member confirms, but in its red, which its white symbol needs in
+      // dark mode too.
       Button {
         model.openDismissal(item)
       } label: {
         Label("Dismiss", systemImage: "xmark")
       }
-      .tint(.danger)
+      .tint(.red)
     }
   }
 }

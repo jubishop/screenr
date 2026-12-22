@@ -108,7 +108,7 @@ final class ForYouTests: XCTestCase {
     let swiped = app.buttons["Dismiss"]
     XCTAssertTrue(swiped.waitForExistence(timeout: 10))
     swiped.tap()
-    let form = app.navigationBars["Dismiss recommendation"]
+    let form = app.navigationBars["Dismiss"]
     XCTAssertTrue(form.waitForExistence(timeout: 10))
     XCTAssertTrue(
       app.staticTexts["Dismissing moves it to Past recommendations."].waitForExistence(timeout: 10)
@@ -184,8 +184,9 @@ final class ForYouTests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
   }
 
-  // Every tab stays on screen and whole at the largest text size, and on one
-  // line at the default size.
+  // Every tab stays on screen and whole at the largest text size. At the
+  // default size they fit one line, even in a list on the narrowest iPhone,
+  // whose rows are 343 points wide.
   @MainActor
   func testShowsEveryTabAtEveryTextSize() throws {
     for size in [nil, "UICTContentSizeCategoryAccessibilityXXXL"] {
@@ -200,7 +201,10 @@ final class ForYouTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(tab.frame.minX, screen.minX)
         XCTAssertLessThanOrEqual(tab.frame.maxX, screen.maxX)
       }
-      if size == nil { XCTAssertEqual(Set(tabs.map(\.frame.minY)).count, 1) }
+      if size == nil {
+        XCTAssertEqual(Set(tabs.map(\.frame.minY)).count, 1)
+        XCTAssertLessThanOrEqual(tabs[2].frame.maxX - tabs[0].frame.minX, 343)
+      }
       tabs[1].tap()
       XCTAssertTrue(tabs[1].isOn)
       XCTAssertFalse(tabs[2].isOn)

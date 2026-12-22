@@ -1890,7 +1890,8 @@ failed screen read and the search keeps working:
   tells a new open of the same link from the screen showing again. Three
   names and a count don't fit a segmented control, which cut "Friends
   recommend" short on an iPhone 18 Pro, so the lists are button toggles that
-  fit one line at the default text size and wrap as it grows.
+  fit one line at the default text size, even on the narrowest iPhone, 375
+  points wide, and wrap as it grows.
 - **Filters:** My services keeps titles on the viewer's saved services, or
   free while their Count free services setting is on, across results and
   every list, and counts the titles with unknown viewing options it leaves

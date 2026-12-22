@@ -45,13 +45,14 @@ struct FindListsView: View {
 
 // The lists by name, with how many recommendations are new. A segmented
 // control cuts these names short on a phone, so they are buttons that fit one
-// line at the default text size and wrap as it grows.
+// line at the default text size, even on the narrowest iPhone, and wrap as it
+// grows.
 private struct FindListTabs: View {
   @Binding var list: FindList
   let newCount: Int
 
   var body: some View {
-    FlowLayout(spacing: 6) {
+    FlowLayout(spacing: 4) {
       ForEach(FindList.allCases, id: \.self) { tab in
         // Tapping the chosen one again keeps it chosen.
         Toggle(isOn: Binding(get: { list == tab }, set: { if $0 { list = tab } })) {
@@ -74,8 +75,9 @@ private struct FindListTabs: View {
   }
 }
 
-// A capsule, filled with the accent color while its list is chosen, with a hit
-// area at least 44 points tall.
+// Filled with the accent color while its list is chosen, with a hit area at
+// least 44 points tall. One line makes a capsule, and the corners stay clear
+// of a name that large text wraps, which a capsule's would cut into.
 private struct FindListTabStyle: ButtonStyle {
   let chosen: Bool
 
@@ -83,10 +85,11 @@ private struct FindListTabStyle: ButtonStyle {
     configuration.label
       .font(.footnote.weight(.semibold))
       .foregroundStyle(chosen ? Color.onAccent : Color.primary)
-      .padding(.horizontal, 12)
+      .padding(.horizontal, 8)
       .padding(.vertical, 6)
       .background {
-        Capsule().fill(chosen ? Color.accentColor : Color(uiColor: .secondarySystemFill))
+        RoundedRectangle(cornerRadius: 26)
+          .fill(chosen ? Color.accentColor : Color(uiColor: .secondarySystemFill))
       }
       .frame(minHeight: 44)
       .contentShape(Rectangle())
