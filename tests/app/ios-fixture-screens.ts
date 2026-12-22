@@ -355,7 +355,7 @@ export const screens: Record<MemberRoute["kind"], Record<string, Case>> = {
       screen(
         "alice",
         "/search?tab=for-you&past=20",
-        "The same read after Alice opens For you, writes a note on Winter Garden, and dismisses Signal Fire: nothing is new, and three are past.",
+        "The same read after Alice opens For you, writes a note on Winter Garden, and dismisses Signal Fire: nothing is new, the bell counts one fewer, and three are past.",
       ),
       aliceAnswersHerAgent,
     ),

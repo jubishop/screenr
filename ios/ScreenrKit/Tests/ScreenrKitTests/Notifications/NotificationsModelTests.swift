@@ -246,6 +246,29 @@ struct NotificationsModelTests {
     await selecting.value
   }
 
+  // The screen beneath can lower the count without the sheet, as For you does
+  // when it marks its notification read.
+  @Test func readsAgainAtOnceWhenTheScreenBeneathCountsDifferently() async throws {
+    let api = try NotificationsAPI()
+    let clock = TestClock()
+    let model = NotificationsModel(shell: ShellModel(api: api, clock: clock), clock: clock)
+    api.pages = [
+      try NotificationsAPI.page(ids: ["28"], through: "28", unread: 1),
+      try NotificationsAPI.page(ids: ["28"], through: "28", unread: 0),
+    ]
+    model.live.appeared(appActive: true)
+    defer { model.live.disappeared() }
+    try await clock.waitForSleep(until: .seconds(3))
+    clock.advance(by: .seconds(1))
+
+    // The shown page's own count asks for nothing.
+    model.unreadCountChanged(to: 1)
+    model.unreadCountChanged(to: 0)
+    try await clock.waitForSleep(until: .seconds(4))
+    #expect(api.sent == [.get("notifications"), .get("notifications")])
+    #expect(model.live.value?.unread == 0)
+  }
+
   @Test func waitForRequestsThrowsWhenCancelled() async throws {
     let api = try NotificationsAPI()
     let waiting = Task { try await api.waitForRequests(1) }

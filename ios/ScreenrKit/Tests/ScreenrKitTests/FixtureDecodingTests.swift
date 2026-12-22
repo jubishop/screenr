@@ -48,7 +48,7 @@ struct FixtureDecodingTests {
       model(.report(.profile(""), reason: .other)),
       model(.dismissRecommendation(id: "")),
       model(.recommendationNote(id: "", note: nil)),
-      model(.openRecommendations),
+      model(.openRecommendations(through: "")),
       model(.agreeTerms),
       model(.setup(name: "", username: "")),
       model(.setupDetails()),

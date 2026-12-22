@@ -1,11 +1,13 @@
 {
-  "description": "Recording that the member opened the For you tab, so only later recommendations are new.",
+  "description": "Recording that the member opened the For you tab, which showed its recommendations up to `through`, so only later ones are new and the notification of the others is read.",
   "viewer": "alice",
   "request": {
     "method": "POST",
     "action": "open-recommendations",
     "path": "/api/screenr/open-recommendations",
-    "body": {}
+    "body": {
+      "through": "1"
+    }
   },
   "response": {
     "status": 200,

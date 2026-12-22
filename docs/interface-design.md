@@ -233,9 +233,11 @@ holds it, and [data and access](data-and-access.md#recommendations-in-find-a-tit
 describes its read.
 
 - **Count and New marks:** the tab's label counts the recommendations added
-  since the member last opened it. Opening it clears the count, while the
-  cards keep their New marks until the member leaves the tab. One that
-  arrives while it's open is marked too.
+  since the member last opened it. Opening it clears the count and marks
+  the bell's [notification](notifications.md#new-recommendations) of them
+  read, while the cards keep their New marks until the member leaves the tab.
+  One that arrives while it's open is marked too, and counts as seen only
+  once the member can see the page.
 - **Cards:** the shared title card, oldest first, with the agent's reason as
   plain text and the date it was added. The actions are the title page's
   watch status menu, a note, and Dismiss. The menu's button shows the

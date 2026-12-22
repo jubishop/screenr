@@ -159,6 +159,15 @@ public final class NotificationsModel {
     self.declining = nil
   }
 
+  // Takes each change in the bell's count. The screen beneath can change it
+  // without the sheet, as when For you marks its notification read, so the
+  // shown page then reads again without waiting for a poll. An action here
+  // reads both itself.
+  public func unreadCountChanged(to count: Int) {
+    guard activity == .idle, let page = live.value, page.unread != count else { return }
+    live.refreshIfLive()
+  }
+
   // Marks every notification read through the newest in the shown page, or
   // the boundary an earlier page keeps.
   public func markAllRead() async {

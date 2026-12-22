@@ -7,8 +7,9 @@ import Observation
 //
 // - Visits: showing the tab begins a visit, and leaving it, as for a title
 //   page or another list, ends it. What is new as a visit begins, or arrives
-//   during it, stays marked New until the visit ends. Each visit tells the
-//   server it saw what is new, which clears the tab's count.
+//   during it, stays marked New until the visit ends. While the app is
+//   active, each visit tells the server the newest one it showed, which
+//   clears the tab's count and reads the bell's notification of them.
 // - Watch status: each card's status menu follows the title page's rules, and
 //   a Want to watch save reports the `for_you` surface.
 // - Notes and dismissals: one form at a time, which writes the member's note
@@ -33,8 +34,9 @@ public final class ForYouModel {
   // Whether the screen, and the tab on it, show. Both make a visit.
   @ObservationIgnored private var screenShows = false
   @ObservationIgnored private var tabShows = false
-  // The new IDs that the visit last told the server it saw.
-  @ObservationIgnored private var reported: Set<String> = []
+  @ObservationIgnored private var appActive = false
+  // The newest new ID that the visit last told the server it showed.
+  @ObservationIgnored private var reported: String?
   @ObservationIgnored private(set) var reportTask: Task<Void, Never>?
   @ObservationIgnored private let api: any ScreenrAPI
   @ObservationIgnored private let refresh: @MainActor () async -> Void
@@ -58,11 +60,23 @@ public final class ForYouModel {
     changeVisit { tabShows = shows }
   }
 
+  // The app became active, or left the foreground or became inactive, as when
+  // the phone locks. A visit lasts through it, but tells the server of what a
+  // read brings meanwhile, or of a report cut off as it left, on the return.
+  public func appActivityChanged(_ isActive: Bool) {
+    appActive = isActive
+    if !isActive {
+      reported = nil
+    } else if isVisiting, let list {
+      see(list)
+    }
+  }
+
   // Takes each read's list, or nil after a failed read. Once a read succeeds
   // after a failed one, the visit tells the server again what is new.
   public func receive(_ list: ForYou?) {
     guard let list else {
-      reported = []
+      reported = nil
       return
     }
     self.list = list
@@ -89,7 +103,7 @@ public final class ForYouModel {
     } else {
       visited.formUnion(list?.waiting.map(\.id) ?? [])
       seen = nil
-      reported = []
+      reported = nil
     }
   }
 
@@ -97,14 +111,15 @@ public final class ForYouModel {
     if seen == nil {
       seen = visited.union(list.waiting.filter { !$0.isNew }.map(\.id))
     }
-    let new = Set(list.waiting.filter(\.isNew).map(\.id))
-    defer { reported = new }
-    guard !new.isEmpty, new != reported else { return }
+    guard appActive else { return }
+    let newest = list.waiting.last(where: \.isNew)?.id
+    defer { reported = newest }
+    guard let newest, newest != reported else { return }
     // A failure leaves the count for the next visit, or the next arrival, to
     // clear.
     reportTask = Task {
       do throws(APIError) {
-        _ = try await api.send(.openRecommendations)
+        _ = try await api.send(.openRecommendations(through: newest))
       } catch {
         return
       }

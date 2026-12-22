@@ -261,6 +261,20 @@ export function useInteractive() {
   );
 }
 
+// Whether the reader can see the page, false in a background tab and on a
+// locked phone.
+const onVisibilityChange = (changed: () => void) => {
+  document.addEventListener("visibilitychange", changed);
+  return () => document.removeEventListener("visibilitychange", changed);
+};
+export function useVisible() {
+  return useSyncExternalStore(
+    onVisibilityChange,
+    () => document.visibilityState === "visible",
+    () => false,
+  );
+}
+
 export function dateLabel(
   value: string,
   interactive: boolean,

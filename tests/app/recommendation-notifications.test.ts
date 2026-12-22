@@ -19,6 +19,7 @@ const {
   addRecommendations,
   changeReason,
   dismissRecommendation,
+  openRecommendations,
   withdrawRecommendation,
 } = await import("../../src/server/recommendations");
 const {
@@ -28,6 +29,7 @@ const {
   readNotification,
   saveActivityEmail,
 } = await import("../../src/server/notifications");
+const { forYou: forYouRead } = await import("../../src/server/for-you");
 const { addComment } = await import("../../src/server/comments");
 const { deliverPushes } = await import("../../src/server/push");
 const { deliverOne } = await import("../../src/server/email");
@@ -249,6 +251,146 @@ test("a batch pushes one alert two minutes after its first title, and joining on
   assert.deepEqual(alerts(await pushed()), []);
 });
 
+test("opening the tab reads the batch and updates the badge, and the next batch pushes again", async () => {
+  const { alice, ben } = await setup();
+  // A new friendship notifies Alice too, which the tab leaves unread.
+  await friend(alice, ben);
+  await device(alice);
+  await pushed();
+  await recommend(alice, 11, 12);
+  assert.equal(alerts(await pushed()).length, 1);
+  assert.equal(await unread(alice), 2);
+
+  // Another member's opening changes nothing.
+  await openRecommendations(ben);
+  assert.equal(await unread(alice), 2);
+  await openRecommendations(alice);
+  assert.deepEqual(await bell(alice), [
+    { message: "Your agent recommended 2 titles.", read: true },
+  ]);
+  assert.equal(await unread(alice), 1);
+  assert.deepEqual(await pushed(), [{ aps: { badge: 1 } }]);
+  // With nothing unread, another visit updates no badge.
+  await openRecommendations(alice);
+  assert.deepEqual(await pushed(), []);
+
+  await recommend(alice, 13);
+  assert.deepEqual(await bell(alice), [
+    { message: "Your agent recommended Movie 13.", read: false },
+    { message: "Your agent recommended 2 titles.", read: true },
+  ]);
+  const [{ id }] = (await notifications(alice)).items;
+  assert.deepEqual(
+    (await pushed()).map(({ aps, notificationId }) => [
+      aps.badge,
+      notificationId,
+    ]),
+    [[2, id]],
+  );
+
+  // A batch seen within its two minutes sends no alert.
+  await openRecommendations(alice);
+  await pushed();
+  await recommend(alice, 14);
+  await openRecommendations(alice);
+  assert.deepEqual(await pushed(), [{ aps: { badge: 1 } }]);
+});
+
+// The tab reports the last title it showed, so one that arrives after its read
+// and before its report stays new and unread.
+test("a batch the tab didn't show stays new and unread, and its alert still goes", async () => {
+  const { alice, ben } = await setup();
+  await device(alice);
+  const token = await bearerFor(alice);
+  const open = async (through?: string) =>
+    (await action("open-recommendations", token, { through })).status;
+  const isNew = async () =>
+    (await forYouRead(alice)).waiting.map((item) => item.isNew);
+  await recommend(alice, 11);
+  const shown = await waiting(alice, 11);
+  await recommend(alice, 12);
+  assert.equal(await open(shown), 200);
+  assert.deepEqual(await isNew(), [false, true]);
+  assert.equal(await unread(alice), 1);
+  assert.equal(alerts(await pushed()).length, 1);
+
+  // The next read shows it, and its report reads the notification.
+  const next = await waiting(alice, 12);
+  assert.equal(await open(next), 200);
+  assert.deepEqual(await isNew(), [false, false]);
+  assert.equal(await unread(alice), 0);
+  assert.deepEqual(await pushed(), [{ aps: { badge: 0 } }]);
+
+  // A report from a device that showed less, arriving late, makes nothing
+  // new again.
+  assert.equal(await open(shown), 200);
+  assert.deepEqual(await isNew(), [false, false]);
+
+  // Once the titles it didn't show are gone, its report reads the rest.
+  await recommend(alice, 13);
+  const kept = await waiting(alice, 13);
+  await recommend(alice, 14);
+  await withdrawRecommendation(alice, await waiting(alice, 14));
+  assert.equal(await open(kept), 200);
+  assert.equal(await unread(alice), 0);
+
+  // Only the member's own recommendation can be named.
+  await recommend(ben, 15);
+  await recommend(alice, 15);
+  for (const through of [await waiting(ben, 15), "0", "nonsense"])
+    assert.equal(await open(through), 404);
+  assert.equal(await unread(alice), 1);
+
+  // iPhone builds from before the report named one send none, and see
+  // everything there.
+  assert.equal(await open(), 200);
+  assert.equal(await unread(alice), 0);
+});
+
+// Such a batch joined a notification whose alert had gone. The report reads
+// that one, and the batch gets its own, so an unread one never tells of a title
+// the member has seen.
+test("a batch that arrives as the tab opens gets its own notification, whose alert goes unless the tab shows it", async () => {
+  const { alice } = await setup();
+  await device(alice);
+  await recommend(alice, 11);
+  assert.equal(alerts(await pushed()).length, 1);
+  await recommend(alice, 12, 13);
+  assert.deepEqual(await pushed(), []);
+  await openRecommendations(alice, await waiting(alice, 11));
+  assert.deepEqual(await bell(alice), [
+    { message: "Your agent recommended 2 titles.", read: false },
+    { message: "Your agent recommended Movie 11.", read: true },
+  ]);
+  const [{ id }] = (await notifications(alice)).items;
+  assert.deepEqual(
+    (await pushed()).map(({ aps, notificationId }) => [
+      aps.badge,
+      notificationId,
+    ]),
+    [[1, id]],
+  );
+
+  // The same report again, as from another device, leaves it.
+  await openRecommendations(alice, await waiting(alice, 11));
+  assert.deepEqual(await pushed(), []);
+
+  // Once the agent withdraws what the tab never showed, nothing is unread, and
+  // the next batch pushes.
+  await withdrawRecommendation(alice, await waiting(alice, 12));
+  await withdrawRecommendation(alice, await waiting(alice, 13));
+  assert.equal(await unread(alice), 0);
+  assert.deepEqual(await pushed(), [{ aps: { badge: 0 } }]);
+  await recommend(alice, 14);
+  assert.equal(alerts(await pushed()).length, 1);
+
+  // The tab's next read shows the arrival within its two minutes.
+  await recommend(alice, 15);
+  await openRecommendations(alice, await waiting(alice, 14));
+  await openRecommendations(alice, await waiting(alice, 15));
+  assert.deepEqual(await pushed(), [{ aps: { badge: 0 } }]);
+});
+
 test("turning the setting off stops the alert and keeps the bell entry and badge", async () => {
   const { alice } = await setup();
   await device(alice);
@@ -306,6 +448,13 @@ test("a batch reaches activity email once, with a link to For you, for members w
   // One withdrawn before the email goes isn't in it.
   await recommend(alice, 15);
   await withdrawRecommendation(alice, await waiting(alice, 15));
+  await due();
+  await deliverOne();
+  assert.equal(emails.length, 1);
+
+  // Nor is one the member saw in the tab.
+  await recommend(alice, 17);
+  await openRecommendations(alice);
   await due();
   await deliverOne();
   assert.equal(emails.length, 1);
