@@ -135,6 +135,30 @@ after(() => console.log("cleanup ran"));
   assert.doesNotMatch(output, /was still running/);
 });
 
+test("a file with thousands of results still queued when its last test fails reports them all before it ends", async (t) => {
+  // node:test queues results faster than it writes them, so ending the file
+  // too soon lost most of these and the failure's name (#966). The interval
+  // leaves the guard to end the file, and the error it keeps throwing must not
+  // cut the report off either.
+  const { code, output } = await runGuarded(
+    t,
+    `import { test } from "node:test";
+for (let i = 1; i <= 3000; i++) test(\`case \${i}\`, () => {});
+test("the last case", () => {
+  setInterval(() => { throw new Error("left running"); }, 1);
+  throw new Error("sample failure");
+});
+`,
+  );
+  const summary = output.slice(-2_000);
+  assert.equal(code, 1, summary);
+  assert.match(output, /^# tests 3001$/m, summary);
+  assert.equal(output.match(/^ok \d+ - case \d+$/gm)?.length, 3000, summary);
+  assert.match(output, /^not ok 3001 - the last case$/m, summary);
+  assert.match(output, /sample failure/, summary);
+  assert.doesNotMatch(output, /was still running/, summary);
+});
+
 test("a file whose test failed only in its own cleanup ends once its after hooks finish, without waiting out the bound", async (t) => {
   // node:test skips a test's later after hooks once one throws, as the failure
   // guard's check does for a line nothing captured, and a cleanup that fails
