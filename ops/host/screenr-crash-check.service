@@ -1,0 +1,31 @@
+[Unit]
+Description=Screenr crash check
+OnFailure=screenr-alert@%n.service
+
+[Service]
+Type=oneshot
+# A dynamic user cannot reach systemd's D-Bus API on the host, which
+# systemctl uses to read each service's state and restart count.
+User=screenr-db
+Group=screenr-db
+# Reading other units' journal entries needs the journal group.
+SupplementaryGroups=systemd-journal
+# check-crashes.py reads the journal with check-memory.py beside it in the kit.
+ExecStart=/usr/bin/python3 /usr/local/lib/screenr-deploy/check-crashes.py screenr-web.service screenr-worker.service screenr-db.service
+StateDirectory=screenr-crash-check
+StateDirectoryMode=0700
+MemoryMax=128M
+CPUQuota=25%
+Nice=10
+# vps-service: sandbox
+
+# Its failure alert's words, which systemd ignores.
+[X-Alert]
+Subject=service crashed
+Summary=The crash check found a run of the Screenr web application, email worker, or database that ended unexpectedly,
+Summary=such as a crash, and systemd restarted it, or it could not read the journal. Its journal names the service, how
+Summary=its runs ended, and when. A crash loop sends one email: the check reports a service again only after an hour
+Summary=without a crash. A crashing worker delays sign-in codes, activity emails, and pushes, and its wait before each
+Summary=restart grows to 5 minutes. After fixing a worker loop outside a deploy, run: systemctl reset-failed
+Summary=screenr-worker && systemctl restart screenr-worker, as a deploy does; a restart alone during a wait keeps the
+Summary=grown wait for its next crash.

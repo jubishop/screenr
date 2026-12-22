@@ -976,23 +976,20 @@ on the changed friends' entries. Changes that leave every count unchanged,
 and failed ones, queue none. An update a read finds waiting goes out with the
 count after the read commits, whether a worker pass comes before or after the
 read queues it, and a read that finds the update held queues another.
-Operational tests check activation rollback after a stalled health request, a
-failed signed-out session request, or a web or worker service that crashes on
-startup. They also check a production-down report when the restored release
-also fails its checks, and rejection of incorrectly named SQL migrations before
-schema changes begin. A failed configuration check or migration stops
-activation before the release link switches. The restore check fails, and drops
-any temporary database, when restic cannot check or read the backup,
-`pg_restore` fails, the restore has no profiles, or its access query fails.
-The backup, restore check, and stale-backup check run a failed restic step
-once more after a minute, and fail only when that retry fails too.
-Those cases fake PostgreSQL, so `tests/app/backup-restore.test.ts` also runs
+Operational tests check rejection of incorrectly named SQL migrations before
+schema changes begin. Project Starter's own tests cover the
+[deploy kit](deployment.md#deploy-kit): its receiver, activation, rollback,
+units, sandbox, and backup jobs with their retries and alerts. Screenr's
+`tests/test_deploy_settings.py` renders the units from its settings and
+`ops/host/` with the kit's code, and checks what Screenr decided about them,
+such as which pages a deployment requires, how long the journal lasts, and
+that no unit takes PostgreSQL's files. `tests/app/backup-restore.test.ts` runs
 a real round trip on the test server
-([#384](https://github.com/jubishop/screenr/issues/384)): `ops/backup.sh`
-dumps the test database, and `ops/restore-check.sh` restores the dump into a
-scratch database and runs its checks, each with its own PostgreSQL commands
-and flags. Only restic, the backup age check, and the host's paths and
-connection are faked. A flag or schema change that leaves backups
+([#384](https://github.com/jubishop/screenr/issues/384)): the kit's
+`host-job` dumps the test database, then restores the dump into a scratch
+database and runs the `verifyQuery` setting there, with its own PostgreSQL
+commands and flags. Only restic and the host's paths and connection are
+faked. A flag or schema change that leaves backups
 unrestorable fails it, but production restores as a non-superuser role and
 the test as a superuser, so a restore that needs more privilege still shows
 only in the weekly check. The test uses the PostgreSQL client commands of the
@@ -1014,9 +1011,10 @@ extensionless and index paths. It skips `import type`,
 `export type`, comments, and strings. It fails when a reached local module is
 outside the paths in `scripts/release-paths.ts`, which `scripts/package.ts`
 copies. It also fails on an unresolved import, a computed `import()`, a
-package outside the production dependencies, a script that `ops/` runs, or
-that a runbook or tool runs through `run-release-script.sh`, but the list
-leaves out, or a release path that copies any other file from `scripts/`.
+package outside the production dependencies, a script that the deploy
+settings run, or that a runbook or tool runs through `run-release-script`, but
+the list leaves out, or a release path that copies any other file from
+`scripts/`.
 On Linux x64, the same file runs `scripts/package.ts` in a stand-in checkout
 whose `node_modules` has a package that its release lacks. The packaging
 check must fail when the packaged server or migration loads that package,

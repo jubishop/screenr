@@ -1,75 +1,47 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
+import {
+  chmod,
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { useDatabase, setup, db, testDatabaseURL } from "./social-fixture";
 import { hang } from "./process-waits";
 useDatabase();
 
 // A real backup and restore check against the test server
-// (docs/deployment.md#encrypted-backups-and-restore-check). ops/backup.sh
-// dumps the test database and ops/restore-check.sh restores it into a scratch
-// database with their own PostgreSQL commands and flags, so a schema or flag
-// change that breaks restoring fails here before the weekly production check.
-// tests/test_restore_check.py covers their storage retries, failures, and
-// stops with fake commands. Here restic, the backup age check, and the host's
+// (docs/deployment.md#encrypted-backups-and-restore-check). The deploy kit's
+// host-job dumps the test database and restores it into a scratch database
+// with its own PostgreSQL commands and flags, and runs the backup setting's
+// verifyQuery there, so a schema, query, or flag change that breaks restoring
+// fails here before the weekly production check. Project Starter tests the
+// job's storage retries, failures, and alerts. Here restic and the host's
 // paths and connection are the boundary. Production restores as the
 // non-superuser screenr role, which is the test server's superuser, so this
 // cannot catch a restore that needs more privilege than that role has.
 
 const execute = promisify(execFile);
+const kit = "ops/vps-service";
+const settings = JSON.parse(await readFile(".project-starter.json", "utf8"))
+  .bundles["vps-service"];
 
-const wrapper = `
-fixture() {
-    case $1 in
-    /var/lib/screenr-backup/*) printf '%s\\n' "$FIXTURE/\${1#/var/lib/screenr-backup/}" ;;
-    *) printf '%s\\n' "$1" ;;
-    esac
-}
-on_test_server() {
-    tool=$1
-    shift
-    PGHOST=$TEST_PGHOST PGPORT=$TEST_PGPORT PGUSER=$TEST_PGUSER PGPASSWORD=$TEST_PGPASSWORD \\
-        "$PG_BIN/$tool" "$@"
-}
-# The backup dumps production's screenr database.
-pg_dump() {
-    for arg; do
-        shift
-        case $arg in
-        --file=*) arg=--file=$(fixture "\${arg#--file=}") ;;
-        screenr) arg=$SOURCE_DATABASE ;;
-        esac
-        set -- "$@" "$arg"
-    done
-    on_test_server pg_dump "$@"
-}
-pg_restore() { on_test_server pg_restore "$@"; }
-psql() { on_test_server psql "$@"; }
-createdb() { on_test_server createdb "$@"; }
-dropdb() { on_test_server dropdb "$@"; }
-mktemp() {
-    for arg; do shift; set -- "$@" "$(fixture "$arg")"; done
-    command mktemp "$@"
-}
-rm() {
-    for arg; do shift; set -- "$@" "$(fixture "$arg")"; done
-    command rm "$@"
-}
-# The repository keeps the one snapshot that the backup uploads.
-restic() {
-    for last; do :; done
-    case $1 in
-    backup) cp "$(fixture "$last")" "$FIXTURE/snapshot" ;;
-    dump) cat "$FIXTURE/snapshot" ;;
-    esac
-}
-python3() { [ "$1" = /usr/local/lib/screenr-deploy/check-backup-age.py ]; }
-sleep() { echo "sleep $*" >&2; }
-. "$SCRIPT"
+// The repository keeps the one snapshot that the backup uploads.
+const restic = `#!/bin/sh
+case $1 in
+backup) for last; do :; done; cp "$FIXTURE$last" "$FIXTURE/snapshot" ;;
+snapshots) printf '[{"short_id":"fixture","time":"%s"}]' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" ;;
+dump) cat "$FIXTURE/snapshot" ;;
+esac
 `;
 
 const directories: string[] = [];
@@ -104,6 +76,8 @@ async function clientCommands(major: string) {
   );
 }
 
+const quoted = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
+
 test("a backup restores through the weekly restore check", async () => {
   await setup();
   const profiles = (
@@ -118,26 +92,57 @@ test("a backup restores through the weekly restore check", async () => {
       ) / 10000,
     ),
   );
+  assert.equal(settings.backup.postgresql.version, Number(major));
   const binaries = await clientCommands(major);
-  const fixture = await mkdtemp(join(tmpdir(), "screenr-backup-"));
-  directories.push(fixture);
-  const run = (script: string) => {
-    const result = execute("sh", ["-c", wrapper], {
-      env: {
-        ...process.env,
-        SCRIPT: resolve(script),
-        FIXTURE: fixture,
-        PG_BIN: binaries,
-        TEST_PGHOST: server.hostname,
-        TEST_PGPORT: server.port || "5432",
-        TEST_PGUSER: decodeURIComponent(server.username),
-        TEST_PGPASSWORD: decodeURIComponent(server.password),
-        SOURCE_DATABASE: server.pathname.slice(1),
+  // A directory that stands in for the host's root: the kit finds it from its
+  // own installed path.
+  const host = await mkdtemp(join(tmpdir(), "screenr-backup-"));
+  directories.push(host);
+  const installed = join(host, "usr/local/lib/screenr-deploy");
+  const workspace = join(host, "var/lib/screenr-backup");
+  await mkdir(installed, { recursive: true });
+  await mkdir(workspace, { recursive: true });
+  for (const name of await readdir(kit))
+    if (name !== "__pycache__")
+      await copyFile(join(kit, name), join(installed, name));
+  await writeFile(join(installed, "settings.json"), JSON.stringify(settings));
+  const program = async (path: string, content: string) => {
+    await mkdir(dirname(join(host, path)), { recursive: true });
+    await writeFile(join(host, path), content);
+    await chmod(join(host, path), 0o700);
+  };
+  await program("usr/local/bin/restic", restic);
+  // Each PostgreSQL command reaches the test server and the stand-in host's
+  // files, and dumps the test database for production's.
+  for (const command of ["pg_dump", "pg_restore", "psql", "createdb", "dropdb"])
+    await program(
+      `usr/lib/postgresql/${major}/bin/${command}`,
+      `#!/bin/sh
+for arg; do
+    shift
+    case $arg in
+    --file=/var/*) arg=--file=${quoted(host)}\${arg#--file=} ;;
+    /var/*) arg=${quoted(host)}$arg ;;
+    screenr) arg=${quoted(server.pathname.slice(1))} ;;
+    esac
+    set -- "$@" "$arg"
+done
+PGHOST=${quoted(server.hostname)} PGPORT=${quoted(server.port || "5432")} \\
+    PGUSER=${quoted(decodeURIComponent(server.username))} PGPASSWORD=${quoted(decodeURIComponent(server.password))} \\
+    exec ${quoted(binaries)}/${command} "$@"
+`,
+    );
+  const run = (job: string) => {
+    const result = execute(
+      "python3",
+      ["-I", join(installed, "host-job"), job],
+      {
+        env: { ...process.env, FIXTURE: host },
+        // Dropping a database waits for a checkpoint, which can take many
+        // seconds on a busy machine. Only a hang reaches this bound.
+        timeout: hang,
       },
-      // Dropping a database waits for a checkpoint, which can take many
-      // seconds on a busy machine. Only a hang reaches this bound.
-      timeout: hang,
-    });
+    );
     return { result, pid: result.child.pid };
   };
   const databases = async (name: string) =>
@@ -148,21 +153,25 @@ test("a backup restores through the weekly restore check", async () => {
       )
     ).rows[0].count;
 
-  const backup = run("ops/backup.sh");
-  await backup.result;
-  assert.ok((await stat(join(fixture, "snapshot"))).size > 0);
+  await run("backup").result;
+  assert.ok((await stat(join(host, "snapshot"))).size > 0);
 
-  const restore = run("ops/restore-check.sh");
-  // The restore check names its scratch database after its shell's process.
+  const restore = run("restore-check");
+  // The restore check names its scratch database after its own process.
   const scratch = `screenr_restore_check_${restore.pid}`;
   try {
     const { stdout } = await restore.result;
-    assert.match(stdout, new RegExp(`^Restored profiles: ${profiles}$`, "m"));
-    assert.match(stdout, /restored_comments/);
-    assert.match(stdout, /screenr_can_read/);
-    assert.match(stdout, /Encrypted backup read and PostgreSQL restore passed/);
-    // Both scripts remove their dumps, and the check drops its database.
-    assert.deepEqual(await readdir(fixture), ["snapshot"]);
+    // verifyQuery reads core tables and an access function, and counts only
+    // the restored profiles.
+    for (const read of ["comment", "screenr_can_read", "profile"])
+      assert.match(settings.backup.verifyQuery, new RegExp(`\\b${read}\\b`));
+    assert.match(
+      stdout,
+      new RegExp(`^backup\\.verifyQuery returned ${profiles}\\.$`, "m"),
+    );
+    assert.match(stdout, /^Restore check passed: /m);
+    // Both jobs remove their dumps, and the check drops its database.
+    assert.deepEqual(await readdir(workspace), []);
     assert.equal(await databases(scratch), 0);
   } finally {
     if (await databases(scratch))

@@ -1,4 +1,4 @@
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import {
   cp,
   mkdir,
@@ -7,7 +7,6 @@ import {
   readlink,
   realpath,
   rm,
-  writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, dirname, isAbsolute, relative, resolve } from "node:path";
@@ -15,6 +14,16 @@ import { execFileSync, spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { testDatabaseURL } from "./checkout";
 import { releasePaths } from "./release-paths";
+
+// The pages a deployment checks, whose text must be right.
+const healthChecks: {
+  path: string;
+  equals?: string;
+  contains?: string;
+  excludes?: string;
+}[] = JSON.parse(readFileSync(".project-starter.json", "utf8")).bundles[
+  "vps-service"
+].healthChecks;
 
 if (process.platform !== "linux" || process.arch !== "x64")
   throw new Error("Build the VPS release on Linux x64, outside the VPS.");
@@ -139,27 +148,23 @@ try {
   }
   if (!healthy || finished)
     throw new Error(`Packaged server health check failed.\n${logs}`);
-  const login = await fetch("http://127.0.0.1:3057/login");
-  if (!login.ok || !(await login.text()).includes("Send sign-in code"))
-    throw new Error(`Packaged login page failed.\n${logs}`);
-  // The login page renders without the auth handler. A signed-out session
-  // request proves the sign-in route and its traced dependencies load.
-  const session = await fetch("http://127.0.0.1:3057/api/auth/get-session");
-  const sessionBody = await session.text();
-  if (session.status !== 200 || sessionBody.trim() !== "null")
-    throw new Error(
-      `Packaged sign-in route failed: HTTP ${session.status} ${sessionBody.slice(0, 200)}\n${logs}`,
-    );
-  // Deployment's public checks require this plain link after activation
-  // (#655), so a page without it would fail every deployment.
-  const privacy = await fetch("http://127.0.0.1:3057/privacy");
-  if (
-    !privacy.ok ||
-    !(await privacy.text()).includes('href="mailto:screenr@jubishop.com"')
-  )
-    throw new Error(
-      `Packaged privacy page failed: /privacy answered HTTP ${privacy.status} without the plain href="mailto:screenr@jubishop.com" link that bin/deploy-ci requires.\n${logs}`,
-    );
+  // Activation requires these pages too, and rolls back without them, so a
+  // change that breaks one would fail every deployment (#810). The login page
+  // renders without the auth handler. A signed-out session request proves the
+  // sign-in route and its traced dependencies load.
+  for (const { path, equals, contains, excludes } of healthChecks) {
+    const response = await fetch(`http://127.0.0.1:3057${path}`);
+    const body = await response.text();
+    if (
+      !response.ok ||
+      (equals !== undefined && body.trim() !== equals) ||
+      (contains !== undefined && !body.includes(contains)) ||
+      (excludes !== undefined && body.includes(excludes))
+    )
+      throw new Error(
+        `Packaged ${path} failed the healthChecks setting in .project-starter.json: HTTP ${response.status} ${body.slice(0, 200)}\n${logs}`,
+      );
+  }
 } finally {
   server.kill("SIGTERM");
   await Promise.race([closed, delay(5000, undefined, { ref: false })]);
@@ -175,17 +180,16 @@ if (metadataBaseWarned)
     `Packaged server warned that metadataBase is not set, so its social image URLs would use localhost. Set metadataBase in src/app/layout.tsx.\n${logs}`,
   );
 console.log(
-  "Packaged production server, sign-in, privacy page, and database passed.",
+  "Packaged production server, its deployment health checks, and database passed.",
 );
 const revision = execFileSync("git", ["rev-parse", "HEAD"], {
   encoding: "utf8",
 }).trim();
-await writeFile(join(output, "REVISION"), revision + "\n");
 // CI uploads the archive from the checkout's .cache. Keep only this one, so
 // repeated packaging cannot fill the disk.
 await mkdir(".cache", { recursive: true });
 for (const name of await readdir(".cache"))
   if (/^screenr-[0-9a-f]+\.tar\.gz$/.test(name)) await rm(join(".cache", name));
-const archive = `.cache/screenr-${revision}.tar.gz`;
-execFileSync("tar", ["-czf", archive, "-C", output, "."], { stdio: "inherit" });
-console.log(`Release: ${archive}`);
+// The bundle's packager writes .cache/screenr-REVISION.tar.gz with the owners,
+// modes, and REVISION file that the server's receiver requires.
+execFileSync("bin/package-release", [output, revision], { stdio: "inherit" });

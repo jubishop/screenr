@@ -107,19 +107,24 @@ as_backup() {
 ```
 
 List the snapshots, oldest first. Each deployment that replaces an active
-release adds one before activation, beside the daily backups.
+release adds one before activation, beside the daily backups. Choose them by
+tag alone: each names the server that took it, so `--host` would hide those
+from before or after a move.
 
 ```sh
-as_backup restic snapshots --no-lock --host bishop --tag screenr --compact
+as_backup restic snapshots --no-lock --tag screenr --compact
 ```
 
-To restore a snapshot, set `snapshot` to its ID, or to `latest`, and
-`database` to a database name that does not exist yet. These commands
+To restore a snapshot, set `snapshot` to its ID, or to `latest`,
+`database` to a database name that does not exist yet, and `dump` to
+`database.dump`, or to `screenr.dump` for a snapshot taken before the
+[shared deploy kit](deployment.md#shared-deploy-kit--2026-12-21) deployed;
+`as_backup restic ls "$snapshot"` shows which it holds. These commands
 download the dump, restore it, delete the dump, and check the result the way
 the weekly restore check does:
 
 ```sh
-as_backup sh -c 'restic dump --host bishop --tag screenr "$1" /var/lib/screenr-backup/screenr.dump >/var/lib/screenr-backup/manual-restore.dump' sh "$snapshot"
+as_backup sh -c 'restic dump --tag screenr "$1" "/var/lib/screenr-backup/$2" >/var/lib/screenr-backup/manual-restore.dump' sh "$snapshot" "$dump"
 as_backup createdb --owner=screenr "$database"
 as_backup pg_restore --exit-on-error --no-owner --no-acl --role=screenr \
   --dbname="$database" /var/lib/screenr-backup/manual-restore.dump
@@ -171,7 +176,7 @@ and `screenr-worker` first.
    as_backup psql --no-psqlrc --set=ON_ERROR_STOP=1 --dbname=postgres \
      --command='ALTER DATABASE screenr RENAME TO screenr_before_restore' \
      --command='ALTER DATABASE screenr_restore RENAME TO screenr'
-   sh /usr/local/lib/screenr-deploy/run-release-script.sh /opt/screenr/current scripts/migrate.ts
+   python3 -I /usr/local/lib/screenr-deploy/run-release-script /opt/screenr/current --import tsx scripts/migrate.ts
    ```
 
    Before starting the services,
@@ -222,16 +227,16 @@ it does not run again. Accounts that are not in the database are counted and
 skipped, so running it twice or over a longer period changes nothing more.
 
 The host's main journal keeps only 14 days, which would lose the deletion
-lines of a restore from an older snapshot. So `screenr-web` logs to its own
-journal namespace, kept 40 days, longer than the oldest snapshot, under the
-[2026-12-13 decision](deployment.md#account-deletion-and-backups) of
+lines of a restore from an older snapshot. So both services log to Screenr's
+own journal namespace, kept 40 days, longer than the oldest snapshot, under
+the [2026-12-13 decision](deployment.md#account-deletion-and-backups) of
 [#586](https://github.com/jubishop/screenr/issues/586). Read it with
-`--namespace=+screenr-web`, whose `+` adds the main journal and the web's
-lines from before the namespace.
+`--namespace=+screenr-web`, whose `+` adds the main journal and their lines
+from before the namespace, which the worker joined with the
+[shared deploy kit](deployment.md#shared-deploy-kit--2026-12-21).
 
-The worker logs to the main journal, so its lines last only 14 days. An
-unfinished signup that a restore from an older snapshot brings back needs no
-line: it still qualifies, so the worker's cleanup erases it again once any
+An unfinished signup that a restore brings back without its worker line needs
+none: it still qualifies, so the worker's cleanup erases it again once any
 session restored with it has expired.
 
 1. Set `since` to a few minutes before the restored snapshot's time, as
@@ -252,7 +257,7 @@ session restored with it has expired.
 
    ```sh
    journalctl --namespace=+screenr-web -u screenr-web -u screenr-worker --since "$since" -o cat --no-pager |
-     sh /usr/local/lib/screenr-deploy/run-release-script.sh /opt/screenr/current scripts/delete-accounts.ts
+     python3 -I /usr/local/lib/screenr-deploy/run-release-script /opt/screenr/current --import tsx scripts/delete-accounts.ts
    ```
 
 On a [replacement host](#rebuild-on-a-replacement-host), the old host's
@@ -270,8 +275,8 @@ including the
 [shared Node runtime](https://github.com/jubishop/vps-infra/blob/main/docs/node-runtime.md#install-or-reinstall),
 [Caddy](https://github.com/jubishop/vps-infra/blob/main/docs/caddy.md#install-or-reinstall),
 and the [firewall](https://github.com/jubishop/vps-infra/blob/main/memory/vps.md#firewall-ufw)
-that limits HTTP(S) to Cloudflare. The deploy job also requires Caddy and the
-other applications that it checks to be running.
+that limits HTTP(S) to Cloudflare. A deployment also refuses until the host's
+[hosted-apps list](vps-service/README.md#isolation) names Screenr.
 
 1. On the Mac, use the existing copies of the two settings files. If they are
    gone, restore them from the home repository or with
@@ -280,9 +285,10 @@ other applications that it checks to be running.
    before continuing.
 2. On the new Ubuntu 24.04 x64 host, clone the public repository to a
    temporary directory, run the [provisioning](deployment.md#provisioning)
-   script, and remove the clone. Do not create a new role, settings, or
-   restic repository by hand: the settings come from the Mac, step 3 creates
-   the role with its existing password, and the repository already exists.
+   script, which starts the empty database, and remove the clone. Do not
+   create a new role, settings, or restic repository by hand: the settings
+   come from the Mac, step 3 creates the role with its existing password, and
+   the repository already exists.
 
    ```sh
    bootstrap=$(mktemp -d)
@@ -291,9 +297,12 @@ other applications that it checks to be running.
    rm -rf "$bootstrap"
    ```
 
-   Then install the settings from the Mac:
+   Then, from a trusted checkout on the Mac, install the
+   [deploy kit](deployment.md#deploy-kit) of the revision to deploy, which
+   creates Screenr's user and directories, and the settings:
 
    ```sh
+   bin/install-deploy-kit root@NEW_HOST REVISION
    ssh root@NEW_HOST 'umask 077 && cat > /etc/screenr/app.env' < ~/.config/screenr/production.env
    ssh root@NEW_HOST 'umask 077 && cat > /etc/screenr/backup.env' < ~/.config/screenr/backup.env
    ```
@@ -322,10 +331,10 @@ other applications that it checks to be running.
      certificate keys were only on the lost host. Keep the certificate paths
      in `ops/Caddyfile`: deployment
      [stops](deployment.md#host-configuration-drift) while the blocks differ.
-   - Install the [deploy kit](deployment.md#deploy-kit) of the revision to
-     deploy with `bin/install-deploy-kit`. Then install the deploy key with
-     its forced command and update the host secrets of the `production`
-     environment, as in
+   - Check that vps-infra's hosted-apps list names Screenr and is installed,
+     as [isolation](vps-service/README.md#isolation) describes.
+   - Install the deploy key with its forced command and update the host
+     secrets of the `production` environment, as in
      [production environment setup](deployment.md#production-environment-setup).
      Generate a new key pair if the old public key is lost.
    - Leave `/opt/screenr/current` absent and `/opt/screenr/releases` empty.
@@ -334,15 +343,12 @@ other applications that it checks to be running.
      production revision comparison and the backup before activation, since
      the database was just restored.
 
-5. Use **Run workflow** on `main` to deploy. After it passes, enable the
-   services and timers, and run the restore check:
+5. Use **Run workflow** on `main` to deploy, which installs and enables the
+   services and timers. After it passes, list the timers and run the restore
+   check:
 
    ```sh
-   systemctl enable screenr-web screenr-worker
-   systemctl enable --now screenr-backup.timer screenr-restore-check.timer \
-     screenr-backup-age.timer screenr-backup-size.timer \
-     screenr-postgresql-updates.timer screenr-memory-check.timer \
-     screenr-crash-check.timer
+   systemctl list-timers 'screenr-*'
    systemctl start screenr-restore-check.service
    ```
 
@@ -369,11 +375,10 @@ These facts were verified on the host on 2026-10-12:
   stays on 0.16.4 for noble. Since 2026-10-14, vps-infra's
   [restic updater](https://github.com/jubishop/vps-infra/blob/main/docs/restic.md)
   keeps the latest stable release, after a seven-day soak, at
-  `/usr/local/bin/restic`. Screenr's backup scripts put `/usr/local/bin`
-  ahead of `/usr/bin`, and restic runs only during backup jobs, so the next
-  job uses the new version. Ubuntu's package, which
-  [provisioning](deployment.md#provisioning) installs, remains only as a
-  fallback.
+  `/usr/local/bin/restic`. Screenr's backup jobs run that one, and only
+  during a job, so the next job uses the new version. Ubuntu's package, which
+  [provisioning](deployment.md#provisioning) installs, runs only by hand on a
+  host without it.
 - Screenr's ops scripts run Ubuntu's `/usr/bin/python3`, which these upgrades
   cover.
 - Host updaters keep the shared Node runtime and Caddy on current releases,
@@ -415,7 +420,7 @@ every install to the owner.
 #### The daily updater
 
 `screenr-postgresql-updates.timer` runs
-[`ops/update-postgresql.py`](../ops/update-postgresql.py) as root daily
+[`ops/host/update-postgresql.py`](../ops/host/update-postgresql.py) as root daily
 around 10:00 UTC, 02:00 PST / 03:00 PDT. It reads `apt list --upgradable` from
 the package lists that Ubuntu's `apt-daily.timer` refreshes, keeps only the
 `-pgdg` suite, and remembers the date it first saw each pending version. An

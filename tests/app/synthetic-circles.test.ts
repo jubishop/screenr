@@ -101,7 +101,7 @@ test("the synthetic circles command builds a one-year circle in a migrated test 
       replies: 12_750,
     });
     // A new session in the database takes production's settings.
-    const conf = await readFile("ops/postgresql.conf", "utf8");
+    const conf = await readFile("ops/host/postgresql.conf", "utf8");
     for (const setting of ["work_mem", "max_parallel_workers_per_gather"]) {
       const { rows } = await client.query<{ value: string }>(
         "SELECT current_setting($1) AS value",
@@ -110,7 +110,7 @@ test("the synthetic circles command builds a one-year circle in a migrated test 
       assert.match(
         conf,
         new RegExp(`^${setting} = '?${rows[0].value}'?$`, "m"),
-        `${setting} is ${rows[0].value}, unlike ops/postgresql.conf.`,
+        `${setting} is ${rows[0].value}, unlike ops/host/postgresql.conf.`,
       );
     }
   } finally {

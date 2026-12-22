@@ -269,7 +269,7 @@ environment, through the
 [release-script runner](deployment.md#release-scripts-and-jobs):
 
 ```sh
-sh /usr/local/lib/screenr-deploy/run-release-script.sh /opt/screenr/current scripts/report-usage.ts --weeks 12
+python3 -I /usr/local/lib/screenr-deploy/run-release-script /opt/screenr/current --import tsx scripts/report-usage.ts --weeks 12
 ```
 
 The report only reads data. Every figure leaves out the

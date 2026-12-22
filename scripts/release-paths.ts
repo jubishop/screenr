@@ -1,8 +1,9 @@
 // The scripts production runs from the unpacked release with
-// `node --import tsx`: ops/activate.sh, ops/screenr-worker.service, and the
-// one-off scripts that the runbooks in docs/ and bin/app-store-listing run
-// through run-release-script.sh. tests/app/release-package.test.ts checks
-// that this lists each one.
+// `node --import tsx`: the activation commands and the worker unit that the
+// vps-service settings in .project-starter.json name, and the one-off scripts
+// that the runbooks in docs/ and bin/app-store-listing run through the deploy
+// kit's run-release-script. tests/app/release-package.test.ts checks that this
+// lists each one.
 export const maintenanceScripts: readonly string[] = [
   "scripts/validate-config.ts",
   "scripts/migrate.ts",

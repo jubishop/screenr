@@ -13,10 +13,7 @@ import { hang, testTimeout } from "./process-waits";
 
 // Bounds that a test checks on purpose, as "file: name". Each file says beside
 // its bound why it must stay tight.
-const deliberate = new Set([
-  "email.test.ts: stopBound",
-  "operations.test.ts: activationBound",
-]);
+const deliberate = new Set(["email.test.ts: stopBound"]);
 
 // node:child_process functions that start a process and take a timeout.
 const starts = new Set([

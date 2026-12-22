@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 from _process_waits import HANG_SECONDS
-from test_failure_alert import daily_utc_seconds
+from _host_units import daily_utc_seconds
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORT = ROOT / 'bin/postgresql-update-report'
@@ -165,7 +165,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertGreater(hour * 3600 + minute * 60, daily_utc_seconds('screenr-postgresql-updates.timer') + 3600)
         self.assertIn('    environment:\n      name: production\n      deployment: false\n', workflow)
         self.assertIn('      issues: write\n', workflow)
-        self.assertIn('"$SCREENR_DEPLOY_HOST" postgresql-status > "$status"', workflow)
+        self.assertIn('"$VPS_DEPLOY_HOST" postgresql-status > "$status"', workflow)
         self.assertIn('run: bin/postgresql-update-report "$RUNNER_TEMP/postgresql-status.json"', workflow)
         self.assertIn("if: github.repository == 'jubishop/screenr'", workflow)
 

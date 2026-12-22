@@ -6,7 +6,11 @@ status: current
 
 Screenr runs on the existing Hetzner VPS at `https://screenr.club`, under the
 [accepted hosting decision](application-stack.md#initial-hosting-layout--2026-09-05).
-The files in `ops/` define the deployment. The initial deployment at
+Project Starter's [`vps-service` bundle](vps-service/README.md) supplies the
+deploy kit, workflow, sandbox, backups, and alerts, as
+[decided below](#shared-deploy-kit--2026-12-21), and its page describes them;
+this page covers Screenr's settings, its own host files, and the decisions
+behind them. The initial deployment at
 `screenr.jubishop.com` is recorded in [issue #1](https://github.com/jubishop/screenr/issues/1),
 and the move to `screenr.club` in [issue #9](https://github.com/jubishop/screenr/issues/9).
 The old hostname now only [redirects](#old-hostname-redirect) to the new one.
@@ -17,7 +21,7 @@ The old hostname now only [redirects](#old-hostname-redirect) to the new one.
 | --- | --- |
 | Releases | `/opt/screenr/releases/<Git revision>` |
 | Active release | `/opt/screenr/current` symlink |
-| Node runtime | `/opt/screenr/node/bin/node`, through a link to the host's shared `/opt/node/current` |
+| Node runtime | The host's shared `/opt/node/current/bin/node` |
 | Web process | `screenr-web.service`, loopback port 3060, 384 MB memory limit |
 | Optimized poster cache | `/var/cache/screenr/images`, shared by every release, 512 MiB limit |
 | Email and push worker | `screenr-worker.service`, 128 MB memory limit |
@@ -27,11 +31,63 @@ The old hostname now only [redirects](#old-hostname-redirect) to the new one.
 | Private backup settings | `/etc/screenr/backup.env`, root-owned mode 0600 |
 | Backup workspace | `/var/lib/screenr-backup`, mode 0700 |
 
+The settings are in [`.project-starter.json`](../.project-starter.json) under
+`bundles.vps-service`, and Screenr's own [host files](#host-files) are in
+`ops/host/`.
+
 Do not change the existing applications' Node version, services, ports or data.
 Recheck host memory, disk space and service health before installation. The
 documented limits protect a small shared host; they are not measured capacity
 guarantees. Inspect memory peaks, restart counts, CPU and disk use before
 deciding whether more capacity is needed.
+
+### Shared deploy kit — 2026-12-21
+
+**Decision:** Screenr deploys, backs up, and alerts through Project Starter's
+`vps-service` bundle, which Groceries already uses, instead of a kit of its
+own. The bundle gained the settings Screenr needed first. The owner decided in
+[#898](https://github.com/jubishop/screenr/issues/898).
+
+**Why:** Both apps ran nearly the same receiver, activation, backup, and alert
+code, so each fix had to be made twice, and one app's could miss it.
+
+**What stays Screenr's:** its settings, its Caddy sites, and its
+[host files](#host-files): the PostgreSQL server and updater, the memory
+check, and the crash check. The earlier decisions on this page still hold;
+where one names a file that the bundle replaced, the bundle does that work.
+
+**Tradeoffs:**
+
+- A change to the shared parts is made in Project Starter, released, and
+  synced here before it applies.
+- The bundle gives an app one journal namespace, so the worker's and the
+  backup jobs' lines moved from the host's main journal to
+  [`screenr-web`](#account-deletion-and-backups), and stay 40 days instead
+  of 14.
+
+### Host files
+
+[`ops/host/`](../ops/host) holds the units and scripts that only Screenr
+has, which the [deploy kit](#deploy-kit) installs with the bundle's, as
+[host files](vps-service/README.md#host-files) describes:
+
+- `screenr-db.service` and `postgresql.conf`, the PostgreSQL server;
+- `screenr-postgresql-updates` and `update-postgresql.py`, its
+  [daily updater](restore-and-patching.md#the-daily-updater);
+- `screenr-memory-check` and `check-memory.py`, the
+  [daily memory check](#daily-memory-check);
+- `screenr-crash-check` and `check-crashes.py`, the
+  [crash check](#crash-check);
+- `_state.py`, through which those three scripts save their state.
+
+A deployment installs a changed `screenr-db.service` but never restarts the
+server: apply it with `systemctl restart screenr-db`, except a new
+`ExecStopPost=`, which systemd runs when the current run stops.
+
+PostgreSQL's data directory is in `/var/lib/screenr`, so the settings set
+`stateDirectory` to `false`. **Never remove that setting:** systemd would give
+the whole tree to `screenr` at the next deployment, and PostgreSQL, which runs
+as `screenr-db`, could no longer read its data.
 
 ### Worker memory headroom
 
@@ -74,7 +130,7 @@ Peaks logged before that change reached production remain lower bounds. The
 so it sees a run's peak before the run ends.
 
 **Decision — 2026-11-01:** change nothing. Keep `MemoryMax=128M` and the
-`tsx` start in `ops/screenr-worker.service`. Answered from evidence by an
+`tsx` start in the worker's settings. Answered from evidence by an
 agent in [#382](https://github.com/jubishop/screenr/issues/382) and
 confirmed by the 2026-11-04 re-read.
 
@@ -95,7 +151,7 @@ peaks, from the journal:
 systemctl show screenr-worker -p MemoryPeak -p MemoryMax -p NRestarts -p ActiveEnterTimestamp
 journalctl -u screenr-memory-check --no-pager
 journalctl -u screenr-worker --no-pager | grep 'memory peak'
-journalctl -u screenr-worker --no-pager | grep -iE 'oom|code=killed|Main process exited'
+journalctl --namespace=+screenr-web -u screenr-worker --no-pager | grep -iE 'oom|code=killed|Main process exited'
 journalctl _TRANSPORT=kernel --no-pager | grep -i 'out of memory'
 ```
 
@@ -111,42 +167,23 @@ runtime when a check fails. Releases and activation do not change the runtime.
 
 ## Service sandbox
 
-`screenr-web.service` and `screenr-worker.service` share one systemd sandbox
-([issue #118](https://github.com/jubishop/screenr/issues/118)). Remote code
-execution in the public web server then cannot list the shared host's other
-processes or read other applications' files. Both services run as `screenr`
-with no capabilities and have:
-
-- a read-only operating system, no home directories, private `/tmp` and
-  `/var/tmp`, and only pseudo-devices such as `/dev/null` and `/dev/urandom`;
-- only their own processes in `/proc`, and none of its system files;
-- IPv4, IPv6, and local sockets, but no netlink or other socket families;
-- the `@system-service` system calls for the native architecture only. Any
-  other call fails with `EPERM` instead of killing the service;
-- no access to other applications' directories under `/opt` or to Caddy's
-  configuration and logs. Add a new application's directories to
-  `InaccessiblePaths` in every [copy of the sandbox](#release-scripts-and-jobs);
-  the `-` prefix ignores a missing path;
-- no access to kernel tunables, modules, or logs. They cannot set the clock
-  or hostname, create namespaces, use realtime scheduling, create SUID or
-  SGID files, or change their execution domain.
+The web and worker run in the bundle's sandbox
+([isolation](vps-service/README.md#isolation)), which started as Screenr's
+([issue #118](https://github.com/jubishop/screenr/issues/118)): remote code
+execution in the public web server can't list the shared host's other
+processes or read other applications' files. Both run as `screenr` with no
+capabilities, on a read-only system, with IPv4, IPv6, and local sockets only.
+The other applications' paths they can't read come from the host's
+hosted-apps list, which vps-infra installs, rather than from each unit
+([#930](https://github.com/jubishop/screenr/pull/930) was the last hand edit).
 
 Only the web writes files, and only Next's caches. Next always keeps
 optimized TMDB posters in `.next/cache/images` and has no setting to move
-them, so the web unit mounts one directory there that every release shares
-([issue #423](https://github.com/jubishop/screenr/issues/423)):
-
-- `CacheDirectory=screenr/images` has systemd create
-  `/var/cache/screenr/images` before each start, owned by `screenr` with
-  mode 0700 and writable in the sandbox.
-- `BindPaths=` mounts it at the active release's `.next/cache/images`. The
-  mount exists only in the web's own mount namespace, so release cleanup
-  removes just the empty mount point.
-- Activation creates `.next/cache` and that mount point in each new release.
-  For a release without one, such as a rollback to a release activated
-  before this change, systemd creates the mount point itself.
-- The rest of `.next/cache` belongs to one build and stays in the release,
-  writable through `ReadWritePaths=`.
+them, so the web's `cache` setting mounts one directory there that every
+release shares, `/var/cache/screenr/images`
+([issue #423](https://github.com/jubishop/screenr/issues/423)). The rest of
+`.next/cache` belongs to one build and stays in the release, writable through
+the `writable` setting.
 
 A deploy or rollback therefore keeps the posters already optimized. Image
 cache keys hold only the URL, width, quality, and format, so releases can
@@ -159,124 +196,81 @@ disk.
 `MemoryDenyWriteExecute` stays off because V8's JIT writes executable
 memory. In the sandbox, `os.cpus()` returns an empty list and
 `os.networkInterfaces()` fails. Next calls the latter at startup when
-`HOSTNAME` is unset, so the web unit needs `HOSTNAME=127.0.0.1`.
-`tests/test_app_sandbox.py` checks these settings.
+`HOSTNAME` is unset, so the web's `environment` sets `HOSTNAME=127.0.0.1`.
+`tests/test_deploy_settings.py` checks these settings.
 
 `systemd-analyze security` rated both units 8.3 (exposed) before the sandbox
 and 1.5 (OK) after, on the host's systemd 255. Network access, visibility of
 other users, and the system call groups that Node uses account for the rest.
 
-On 2026-10-12, before rollout, transient units with these settings ran beside
-the live services. Three releases served health, login, and the signed-out
-session on a spare loopback port, wrote an optimized TMDB poster to
-`.next/cache`, and stayed up without restarting. The worker ran for 25
-seconds with its database connection and stopped cleanly. Probes reached
-PostgreSQL, Resend, and TMDB, and could not read other applications' files. A
-repeat in which a filtered call kills the process found no such call.
-
-On 2026-11-04, transient units tested the shared poster cache the same way,
-with a trial cache directory and a trial link in place of
-`/opt/screenr/current`. systemd created the directory owned by `screenr`
-with mode 0700, and the mount point in a release that had none. The web from
-a retained release optimized a poster into the shared directory; after the
-link moved to the active release, the web served that poster from the cache
-(`X-Nextjs-Cache: HIT`). The release directory and the rest of `/var/cache`
-stayed read-only, each run stayed up without restarting, and
-`systemd-analyze security` still rated the unit 1.5.
-
-Test a sandbox change the same way before deploying it. Pass each `[Service]`
-setting except `ExecStart` and the restart settings to `systemd-run` with
-`-p`, and set `Environment=PORT=` to a free loopback port for the web. Leave
-out `[Unit]`, so a failure starts no alert, and stop the transient units
-afterwards. Test the jobs below the same way, with their own `ExecStart`.
+Before rollout on 2026-10-12, transient units with these settings ran beside
+the live services: three releases served pages, sign-in's signed-out session,
+and an optimized poster, the worker reached PostgreSQL, Resend, and TMDB, and
+probes could not read other applications' files. The shared poster cache passed
+the same kind of trial on 2026-11-04. Test a sandbox change that way before
+releasing it in Project Starter: pass each `[Service]` setting except
+`ExecStart` and the restart settings to `systemd-run` with `-p`, and set
+`Environment=PORT=` to a free loopback port for the web. Leave out `[Unit]`,
+so a failure starts no alert, and stop the transient units afterwards.
 
 ### Release scripts and jobs
 
 Release code also runs outside the two units, and the same sandbox covers it
 ([issue #306](https://github.com/jubishop/screenr/issues/306)):
 
-- `ops/run-release-script.sh`, from the [deploy kit](#deploy-kit), runs Node
-  with a release's maintenance script as `screenr`, with
-  `/etc/screenr/app.env`, in a transient unit with the worker's sandbox.
-  Activation runs the configuration check and migrations through it. Run
-  every other release script on the host through it too, as the runbooks do:
+- The [deploy kit](#deploy-kit)'s `run-release-script` runs Node in a release
+  as `screenr`, with `/etc/screenr/app.env`, in a transient unit with the
+  worker's sandbox. Activation runs the configuration check and migrations
+  through it. Run every other release script on the host through it too, as
+  the runbooks do:
 
   ```sh
-  sh /usr/local/lib/screenr-deploy/run-release-script.sh /opt/screenr/current scripts/bootstrap.ts
+  python3 -I /usr/local/lib/screenr-deploy/run-release-script /opt/screenr/current --import tsx scripts/bootstrap.ts
   ```
 
 - The backup, restore check, stale-backup check, backup storage check,
-  memory check, crash check, and failure alert units
-  run kit scripts and system programs as `screenr-db` or a dynamic user,
-  never release code. They have the worker's sandbox too, which leaves them
-  restic and its cache, the database socket, systemd's D-Bus API, the
-  journal, and HTTPS to R2 and Resend. Only the memory and crash checks join
-  the `systemd-journal` group, without which `screenr-db` opens no journal
-  files. Only
-  `screenr-db.service`, the PostgreSQL server itself, keeps its own settings,
-  and `screenr-postgresql-updates.service` has no sandbox: its apt and dpkg
-  run as root and write system directories, so it runs only its kit script
-  and system programs.
+  memory check, crash check, and failure alert units run kit scripts and
+  system programs as `screenr-db`, never release code. They have the sandbox
+  too, which leaves them restic and its cache, the database socket, systemd's
+  D-Bus API, the journal, and HTTPS to R2 and Resend. Only the memory and
+  crash checks join the `systemd-journal` group, without which `screenr-db`
+  opens no journal files. Only `screenr-db.service`, the PostgreSQL server
+  itself, keeps its own settings, and `screenr-postgresql-updates.service` has
+  no sandbox: its apt and dpkg run as root and write system directories, so it
+  runs only its kit script and system programs.
 
-systemd units cannot include shared settings, so each of these units and the
-runner carries a copy of the sandbox. `tests/test_app_sandbox.py` requires
-every copy to match `screenr-worker.service`, so a sandbox change, such as a
-new application's directory in `InaccessiblePaths`, goes into every copy. A
-changed job unit applies at the job's next start. After deploying one, start
-the jobs by hand and read their journals, as under
-[failure alerts](#failure-alerts).
-
-### Restore the previous units
-
-Rollback restores the previous release but not its units. When a unit change
-stops the services, install the last working units by hand from a trusted
-checkout, never from a release directory, with `REVISION` set to the commit
-before the change:
-
-```sh
-git archive --format=tar REVISION ops/screenr-web.service ops/screenr-worker.service |
-    ssh root@YOUR_SSH_HOST 'set -e; d=$(mktemp -d); tar -x -C "$d"
-        install -m 0644 "$d"/ops/screenr-web.service "$d"/ops/screenr-worker.service /etc/systemd/system/
-        rm -rf "$d"; systemctl daemon-reload
-        systemctl reset-failed screenr-web screenr-worker
-        systemctl restart screenr-web screenr-worker'
-```
-
-Then check `http://127.0.0.1:3060/api/health` on the host and the public
-health endpoint. Each deployment installs the units of its revision's
-[deploy kit](#deploy-kit), so fix the units in `main` and install that
-revision's kit before the next deployment.
-
-A [job unit](#release-scripts-and-jobs) that fails after a change is restored
-the same way: install its previous file and run `systemctl daemon-reload`,
-without restarting the services. A failing `screenr-backup.service` also
-fails every deployment, which backs up under the installed units before it
-installs new ones.
+Screenr's own job units ask for the sandbox with the line
+`# vps-service: sandbox`, so no unit carries a copy. A changed job unit
+applies at the job's next start. After deploying one, start the jobs by hand
+and read their journals, as under [failure alerts](#failure-alerts).
 
 ## Provisioning
 
-Install PostgreSQL 18 binaries from the official PostgreSQL Ubuntu repository
-and `restic`. Avoid creating an unused automatically started PostgreSQL cluster.
-[Patching](restore-and-patching.md#patching) covers their updates, including
-the newer restic that vps-infra installs in `/usr/local/bin`.
-Screenr uses the host's shared Node runtime at `/opt/node/current`, which must
-exist before provisioning; `ops/provision.sh` links `/opt/screenr/node` to it
-instead of installing a separate copy.
-Create separate system users `screenr` and `screenr-db`, with no login shells.
-`ops/provision.sh` performs this one-time installation and creates the isolated
-cluster. It refuses existing Screenr targets; inspect a partial installation
-before resuming it. It does not configure provider credentials or start the web
-application.
+Provision a new host in the order the bundle's
+[provisioning](vps-service/README.md#provisioning) gives, with the database
+first. The [rebuild runbook](restore-and-patching.md#rebuild-on-a-replacement-host)
+has the commands. The host needs vps-infra's shared Node runtime at
+`/opt/node/current`.
 
-Initialize only the new Screenr directory with PostgreSQL's `initdb`, as
-`screenr-db`, using local peer authentication and host SCRAM authentication.
-Append `ops/postgresql.conf` to that cluster's configuration. Create the
-non-superuser login `screenr` with a random password, and database `screenr`
-owned by that login. Application connections use that role and loopback port
-5439. Keep the administrative role for local database administration only.
+`ops/provision.sh`, copied to the host with `ops/host/`, provisions the
+database once: it installs PostgreSQL 18 from the official PostgreSQL Ubuntu
+repository and `restic`, without an unused automatically started cluster,
+creates the system user `screenr-db`, with no login shell, and starts the
+isolated cluster. [Patching](restore-and-patching.md#patching) covers their
+updates, including the newer restic that vps-infra installs in
+`/usr/local/bin`. It refuses an existing cluster; inspect a partial
+installation before resuming it. `bin/install-deploy-kit` then creates the
+`screenr` user and its directories, and the first deployment installs and
+starts every other unit.
 
-Install the `ops/screenr-*.service` and `.timer` files under
-`/etc/systemd/system`, then reload systemd. Enable the database first.
+The script initializes only the new Screenr directory with PostgreSQL's
+`initdb`, as `screenr-db`, using local peer authentication and host SCRAM
+authentication, and appends `ops/host/postgresql.conf` to that cluster's
+configuration. Then create the non-superuser login `screenr` with a random
+password, and database `screenr` owned by that login. Application connections
+use that role and loopback port 5439. Keep the administrative role for local
+database administration only.
+
 `screenr-db.service` uses `Type=notify`: PostgreSQL tells systemd when it
 accepts connections, so starting or restarting it returns only then, and the
 units that require it start afterwards. It has no start timeout, because crash
@@ -286,9 +280,7 @@ to the postmaster (`KillMode=mixed`), which stops its child processes in order
 and writes a shutdown checkpoint. systemd kills any process that remains after
 two minutes. Units ordered after `network-online.target` also pull it
 in with `Wants=`, so systemd starts that target and waits for the network.
-Later deployments install changed units; see
-[host configuration drift](#host-configuration-drift). Build the app outside
-the VPS; do not run Next's production build on this host.
+Build the app outside the VPS; do not run Next's production build on this host.
 
 Populate `app.env` using `.env.example`. Set production HTTPS and Resend values,
 Google credentials, and the TMDB read token. The activation command checks all
@@ -335,7 +327,7 @@ To confirm delivery is on after a deployment, check that the worker printed
 no `push delivery` event since it started:
 
 ```sh
-journalctl -u screenr-worker --since '10 minutes ago' --no-pager | grep '"event":"push delivery'
+journalctl --namespace=+screenr-web -u screenr-worker --since '10 minutes ago' --no-pager | grep '"event":"push delivery'
 ```
 
 Pending pushes wait in `push_job`. A growing count, or rows with
@@ -351,7 +343,7 @@ key, set `APNS_KEY_ID` and `APNS_PRIVATE_KEY`, update every copy, and restart
 the worker.
 
 Add only the Screenr blocks from `ops/Caddyfile` to the existing Caddyfile;
-each deployment checks that they still match. The template uses a per-host
+each deployment [checks that they still match](#host-configuration-drift). The template uses a per-host
 origin certificate, following this server's existing Cloudflare setup. Verify
 the zone's origin TLS mode and certificate compatibility; do not weaken a
 zone-wide setting. Keep the origin key private.
@@ -402,8 +394,8 @@ that shows an address, including any member-written one. The setting hid
 nothing: the React Server Components payload, which Cloudflare leaves alone,
 already shows each address in plain text. Changing the app to hide addresses
 from Cloudflare was rejected, because it covers only the addresses Screenr
-writes. Deployment's public checks fail when `/privacy` lacks its plain
-`mailto:` link or contains Cloudflare's placeholder or script, and the
+writes. The settings' `healthChecks` fail a deployment when `/privacy` lacks
+its plain `mailto:` link or contains Cloudflare's placeholder, and the
 [packaging check](#build-and-activate-a-release) fails first when the
 packaged page lacks the link.
 
@@ -438,7 +430,7 @@ because no app response passes through it.
 
 ### Database connections
 
-`ops/postgresql.conf` allows 25 connections, and PostgreSQL reserves 3 of
+`ops/host/postgresql.conf` allows 25 connections, and PostgreSQL reserves 3 of
 them for superusers, so the non-superuser `screenr` role can open 22. The web
 process and the worker each keep one pool of at most 8 (`src/server/db.ts`),
 16 in all, which leaves 6 for the rest, such as activation's migrations,
@@ -465,17 +457,13 @@ unread count still ran, and a test's table reset deadlocked with that query
 ### Host configuration drift
 
 **Decision — 2026-10-12:** During deployment, under the deploy lock and
-before activation, compare the release's `ops/` copies with the host:
+before activation, compare the kit's copies with the host:
 
 - **Screenr's systemd units and timers** (`screenr-*`): install changed
   copies automatically and reload systemd.
-- **The shared Caddyfile and `ops/postgresql.conf`:** never apply them
+- **The shared Caddyfile and `postgresql.conf`:** never apply them
   automatically. Fail the deploy with a clear message naming the file and
   how to apply it by hand.
-
-[Issue #117](https://github.com/jubishop/screenr/issues/117) tracks the
-work, and [#118](https://github.com/jubishop/screenr/issues/118) relies on it
-to roll out unit hardening.
 
 **Why:** The user chose automatic installation for units that only Screenr
 uses. A bad Caddy reload would also take down the other sites on the shared
@@ -484,61 +472,15 @@ host.
 **Rejected alternatives:** Failing on any drift, and applying every
 configuration automatically.
 
-`ops/host-config.py` performs the step. It runs from the installed
-[deploy kit](#deploy-kit) and reads the units, `ops/Caddyfile`, and
-`ops/postgresql.conf` from the kit, which must match the deployed revision.
-The release archive, the SSH connection, and the checkout's working files
-never supply what root installs or compares. `ops/deploy-release.sh` runs the
-step after the pre-activation backup, so the backup still runs under the
-active release's units. A repeat deployment of the active revision runs it
-too.
-
-The step first compares the shared files, and changes nothing when either
-differs:
-
-- **Caddy:** each site in `ops/Caddyfile` needs a site with the same address
-  in `/etc/caddy/Caddyfile` and the same lines, ignoring comments, blank
-  lines, and indentation. Other sites are not compared, and a comment change
-  in `ops/Caddyfile` needs no host edit.
-- **PostgreSQL:** each setting in `ops/postgresql.conf` needs the same value
-  in `/var/lib/screenr/postgres/postgresql.conf`. As in PostgreSQL, the last
-  assignment of a setting applies, and quoting does not change a value.
-  Settings that `ops/postgresql.conf` no longer lists are not compared.
-
-The failure starts with `HOST CONFIGURATION DRIFT:`, names the file and the
-differing sites or settings, and says how to apply them. For Caddy, copy the
-sites, run `caddy validate --config /etc/caddy/Caddyfile`, and reload Caddy.
-For PostgreSQL, edit the Screenr settings at the end of the file and restart
-`screenr-db`. Then retry the deployment with **Re-run all jobs**. Output
+The bundle's [deployment](vps-service/README.md#deployment) does both, and
+restores the previous units, too, when it rolls a release back. The failure
+starts with `HOST CONFIGURATION DRIFT`; its
+[recovery](vps-service/README.md#recovery) says how to apply each file. For
+Caddy, run `caddy validate --config /etc/caddy/Caddyfile` before reloading.
+For PostgreSQL, edit the Screenr settings at the end of
+`/var/lib/screenr/postgres/postgresql.conf` and restart `screenr-db`. Output
 never includes host values, because anyone can read the Actions logs of this
 public repository.
-
-Then each `ops/screenr-*.service` and `.timer` that is missing from
-`/etc/systemd/system` or differs from the host copy is written there
-atomically with mode 0644, and systemd reloads. A new timer is also enabled
-and started; existing timers keep their enabled state. Units that are links
-on the host, such as masked units, stay unchanged. Host units that the
-release no longer defines are listed in the log but not removed.
-
-The web's [journal settings](#account-deletion-and-backups),
-`ops/journald@screenr-web.conf`, are installed the same way as
-`/etc/systemd/journald@screenr-web.conf`, and a change restarts that
-namespace's journald, `systemd-journald@screenr-web.service`, if it runs. It
-reads its settings only when it starts, and it keeps the web's log streams
-open across the restart. Before the web first restarts into the namespace,
-nothing runs it, and it starts with the installed settings.
-
-systemd applies timer changes when it reloads, but a running service keeps
-its old settings until it restarts. Activation restarts `screenr-web` and
-`screenr-worker`, and services that timers start use their new unit at the
-next run. A changed `screenr-db.service` applies after a manual
-`systemctl restart screenr-db`, except a new `ExecStopPost=`, which systemd
-runs when the current run stops. A new long-running service needs enabling
-by hand. Rollback after a failed activation restores the previous release but
-not its units, so keep unit changes compatible with the previous release, as
-with migrations. A unit change that stops the services also stops the
-restored release, until a fix deploys or the
-[previous units are restored](#restore-the-previous-units).
 
 ### Failure alerts
 
@@ -567,33 +509,23 @@ UptimeRobot's free plan has no heartbeat monitors.
 **Rejected alternative:** A separate third-party heartbeat service for
 backups.
 
-The backup, restore check, stale-backup check, backup storage check,
-PostgreSQL updater, memory check, crash check, web, worker, and database
-units each set `OnFailure=screenr-alert@%n.service`.
-That template runs `ops/failure-alert.py` with the failed unit's name. It
-sends through the Resend settings in `/etc/screenr/backup.env` described
-under [backup storage warning](#backup-storage-warning). It runs as the backup
-user `screenr-db`, so root never runs the release's copy of the script. A
-dynamic user cannot query systemd over D-Bus on this host.
-systemd also starts `OnFailure=` units before each automatic restart. The
-script emails only when the unit is still `failed`: a failed job, or a
-service that reached its restart limit of five starts in 60 seconds. The
-email names the unit, its result, and the commands to inspect and restart it.
-The inspect command also reads the unit's journal namespace when systemd
-reports one, as for the web. A job that systemd stopped at its [time limit](#run-time-limits) reports the
-result `timeout`, and the email says that it ran past its time limit.
-For a service it also reports the automatic restart count. At the restart
-limit, systemd 255 reports the last crash's result, such as `exit-code`,
-rather than `start-limit-hit`.
-It includes no journal lines. Delivery makes up to three attempts with one
-idempotency key, and has no saved state. Every failure sends a new email, so
-each deployment blocked by a failing backup sends one.
+Every Screenr unit but the alert itself sets
+`OnFailure=screenr-alert@%n.service`, the bundle's
+[alert](vps-service/README.md#backups), which runs as the backup user
+`screenr-db` and sends through the Resend settings in
+`/etc/screenr/backup.env` described under
+[backup storage warning](#backup-storage-warning). systemd also starts
+`OnFailure=` units before each automatic restart, and the alert emails only
+when the unit is still `failed`: a failed job, or a service that reached its
+restart limit of five starts in 60 seconds. The email names the unit, its
+result, and the commands to inspect and restart it, never journal lines. Each
+of Screenr's own job units gives the email its subject and meaning in its
+`[X-Alert]` section. Every failure sends a new email, so each deployment
+blocked by a failing backup sends one.
 
 **Decision — 2026-10-14:** Retry each R2 step of the backup, restore check,
 and stale-backup check once, a minute after it fails, before the job fails
-and alerts. `ops/backup.sh` and `ops/restore-check.sh` run each restic command
-through `retry`, and `ops/check-backup-age.py` lists snapshots a second time.
-A step that fails twice still fails its job, which alerts and, for a
+and alerts. The bundle's jobs do so. A step that fails twice still fails its job, which alerts and, for a
 deployment backup, fails the deploy.
 
 **Why:** On 2026-10-13 at 21:09 PDT, R2 answered a deployment backup with
@@ -602,9 +534,8 @@ few minutes later, but the failure had already emailed the owner, who asked
 for a retry after a short wait before any email.
 
 `screenr-backup-age.timer` runs the stale-backup check daily around
-12:00 PDT / 11:00 PST, seven hours after backups. `screenr-backup-age.service`
-runs `ops/check-backup-age.py`; its failure starts the alert. A single missed
-backup is over 30 hours old at the next check.
+12:00 PDT / 11:00 PST, seven hours after backups; its failure starts the
+alert. A single missed backup is over 30 hours old at the next check.
 
 `screenr-backup-size.timer` runs the
 [backup storage check](#backup-storage-warning) every six hours, and its
@@ -621,9 +552,6 @@ around 10:00 PDT / 09:00 PST, and its failure starts the alert.
 
 `screenr-crash-check.timer` runs the [crash check](#crash-check) every five
 minutes, and its failure starts the alert.
-
-Deployment installs changed and new units, and enables new timers, as
-described under [host configuration drift](#host-configuration-drift).
 
 Verify the alert path without sending email:
 
@@ -642,20 +570,11 @@ Verify the alert path without sending email:
   logged peaks.
 - `systemctl start screenr-crash-check.service` passes while no service has
   ended unexpectedly since its last run, and its journal says so.
-- For a deliberately failed transient unit, `failure-alert.py --dry-run`
-  prints the email instead of sending it:
-
-  ```sh
-  systemd-run --unit=screenr-alert-probe --wait /bin/false
-  systemd-run --quiet --wait --pipe --collect -p User=screenr-db \
-      -p EnvironmentFile=/etc/screenr/backup.env /usr/bin/python3 \
-      /usr/local/lib/screenr-deploy/failure-alert.py --dry-run screenr-alert-probe.service
-  systemctl reset-failed screenr-alert-probe.service
-  ```
 
 After installing the alert unit, verify delivery once with a transient unit
 that reaches its restart limit. Expect exactly one email, and two
-`no alert` entries in `journalctl -u screenr-alert@screenr-alert-probe.service.service`:
+`no alert` entries in
+`journalctl --namespace=+screenr-web -u screenr-alert@screenr-alert-probe.service.service`:
 
 ```sh
 systemd-run --unit=screenr-alert-probe -p Restart=on-failure -p RestartSec=3 \
@@ -685,7 +604,7 @@ limit, and `MemoryPeak` resets at every restart. The owner chose the daily
 check because it covers both triggers with at most one email a day, as one
 more source for the 2026-10-12 alert.
 
-**Rejected alternative:** Having `failure-alert.py` also email when a
+**Rejected alternative:** Having the failure alert also email when a
 service's result is `oom-kill`, even while it restarts. It misses a rising
 peak.
 
@@ -737,7 +656,7 @@ unreported until its peak passes `MemoryHigh`. A run is reported once, so a
 reported run that later passes `MemoryHigh` sends no second email; an OOM
 kill still does.
 
-`screenr-memory-check.service` runs `ops/check-memory.py` with the three
+`screenr-memory-check.service` runs `ops/host/check-memory.py` with the three
 services' names. A run's limit is 75% of its unit's `MemoryMax`, or its
 `MemoryHigh` plus 4 MiB where `MemoryHigh` is above that. The check fails
 when it finds any of these:
@@ -777,10 +696,8 @@ CPU time. Every web and worker run in the journal on 2026-11-05 did, the
 least 1.16 seconds. systemd 256 and later cache a run's peak before they
 remove its cgroup, so they log the real peak without the read.
 
-Deployment installs the units with the read, and activation restarts the web
-and worker under them. systemd applies a new `ExecStopPost=` to a running
-service at the reload, so the database needs no restart: its current run
-logs its real peak when it next stops.
+The web and worker get the read from their `logMemoryPeak` setting, and the
+database from its own unit.
 
 The check needs no secrets. It runs as `screenr-db`, because `systemctl`
 needs systemd's D-Bus API, and joins the `systemd-journal` group, without
@@ -884,7 +801,7 @@ an alert within minutes.
 `screenr-crash-check.timer` starts `screenr-crash-check.service` every five
 minutes, and on boot when a run was missed. With systemd's default timer
 accuracy of a minute, a crash alerts within about six minutes. The service
-runs `ops/check-crashes.py` with the three services' names, as `screenr-db` in
+runs `ops/host/check-crashes.py` with the three services' names, as `screenr-db` in
 the `systemd-journal` group, like the memory check, whose journal reading it
 loads from the deploy kit. It reads systemd's message for each run that ended
 with a result other than success, such as `exit-code`, `signal`, `timeout`, or
@@ -991,8 +908,9 @@ crash reports.
 grows as a crash loop goes on, from 5 seconds to 5 minutes, which bounds the
 loop's Sentry reports
 ([issue #632](https://github.com/jubishop/screenr/issues/632)).
-`ops/screenr-worker.service` keeps `Restart=on-failure` and `RestartSec=5`,
-and adds `RestartSteps=6` and `RestartMaxDelaySec=5min`. systemd 255
+The worker keeps `Restart=on-failure` and `RestartSec=5`, and its
+`restartBackoff` setting adds `RestartSteps=6` and
+`RestartMaxDelaySec=5min`. systemd 255
 multiplies the wait by the same factor at each automatic restart: about 5,
 10, 20, 39, 77, and 152 seconds, then 5 minutes. A restart of the running
 worker resets the count, and so does `systemctl reset-failed screenr-worker`,
@@ -1039,333 +957,79 @@ Every run of the check workflow, pull requests included, packages and
 verifies a Linux x64 release in the `release` job alongside the other
 [check jobs](development-workflow.md#ci-jobs), so a change that breaks
 packaging fails before it merges. Pushes to `main` also upload that release by
-default, and a separate `deploy` job starts only after every check job passes.
+default, and the `deploy` job starts only after every check job passes.
 Nonfunctional changes can skip the upload and deployment with the documented
 commit trailers; checks, including packaging, still run. Pull request runs
 never upload or deploy their release. **Run workflow** on `main` forces a
 checked deployment when needed. There is no local deployment command.
 
-The deployment job first requires its run's `check` job to have passed. GitHub's
-jobs API can lag behind a finished job, so while it lists `check` without a
-conclusion, or not at all, the job waits up to 2 minutes for one and fails at
-once on any conclusion other than success
-([#669](https://github.com/jubishop/screenr/issues/669)).
-It downloads the archive from its own run, checks its revision
-and paths, and verifies the transfer checksum. It takes a backup unless the
-host has [no active release](#first-release-on-a-new-host), applies
-[host configuration](#host-configuration-drift), activates the release, and
-checks Screenr services, the public health endpoint, the login
-page, the sign-in route, where a signed-out `/api/auth/get-session` must return
-`null`, and that `/privacy` shows its contact address unrewritten by
-[Cloudflare's email obfuscation](#provisioning). It also checks that Caddy,
-Health, KidsBank, and Trading retain their running service state.
-[`bin/deploy-ci`](../bin/deploy-ci) is the internal Actions helper.
-On the host, [`ops/receive-release`](../ops/receive-release), the deploy
-key's forced command, checks the archive, and
-[`ops/deploy-release.sh`](../ops/deploy-release.sh) from the
-[deploy kit](#deploy-kit) runs the remote steps.
+The bundle's [deployment](vps-service/README.md#deployment) describes each
+step, its [recovery](vps-service/README.md#recovery) what to do when one
+fails, and its [releases](vps-service/README.md#releases) which releases the
+host keeps. A complete Screenr release takes about 418 MB, so three take about
+1.25 GB.
+
+For Screenr, activation checks the settings with `scripts/validate-config.ts`
+and applies migrations, which reject files that are out of order, share a
+number, or changed after they ran, before changing the database
+([migration rules](data-and-access.md#schema-migrations)). Its
+[Google client check](#google-client-check) stays in the worker. Activation
+and the public checks after it also require three pages, from the
+`healthChecks` setting:
+
+- **`/api/auth/get-session`**, signed out, must return `null`. Better Auth
+  1.7.3 and later check the database schema before each request. When the
+  schema cannot hold what Better Auth writes, every auth request fails, while
+  the health endpoint's `SELECT 1` still passes
+  ([issue #186](https://github.com/jubishop/screenr/issues/186)).
+- **`/login`** must offer the sign-in code.
+- **`/privacy`** must show its contact address unrewritten by
+  [Cloudflare's email obfuscation](#provisioning).
+
+When activation fails and no healthy release is running, the job ends with
+`DEPLOY FAILED: Activation failed and no healthy release is running, so
+production is down.` Recover at once: read the service journals, then push a
+fix or, after a transient failure, use **Re-run all jobs**. Database
+migrations are never reversed, so keep them compatible with the previous
+release. If one damaged data, restore the backup taken before activation with
+the [restore runbook](restore-and-patching.md#restore-on-the-existing-host).
+
+A deployment's output, and that of the commands it runs, carries a
+`VPS_DEPLOYMENT` journal field unique to the attempt, and streams to the job's
+log while the SSH session lasts
+([#585](https://github.com/jubishop/screenr/issues/585)). When the log stops
+early, as when the job reaches its 20-minute limit, activation and any
+rollback still run to the end. Run the command that the log's first line names
+on the host to read the attempt's full log.
 
 **Decision — 2026-10-12:** No script that root runs comes from the release
 archive. [Issue #110](https://github.com/jubishop/screenr/issues/110) tracked
 the work.
 
-**Why:** The release job packages `ops/` after `npm ci` runs third-party code. A
-compromised dependency could change the archive's copies and gain root on the
-shared host, even though build jobs hold no production secrets.
+**Why:** The release job packages the application after `npm ci` runs
+third-party code. A compromised dependency could change the archive's copies
+and gain root on the shared host, even though build jobs hold no production
+secrets.
 
 **Rejected alternative:** Comparing the archive's `ops/` hashes with Git
 before uploading.
 
 **Decision — 2026-10-14:** The deploy key can run only a forced-command
 receiver, and root runs and installs only a deploy kit that an operator
-installs from Git. This supersedes sending the root scripts and unit files
-from Git over the deploy key with each deployment.
+installs from Git.
 [Issue #304](https://github.com/jubishop/screenr/issues/304) tracks the work.
 
 **Why:** The user asked to confine the key after finding that it could run any
 command as root on the shared host, which also holds other applications'
-credentials. Sending scripts for root to run meant the key, and anyone who
-obtained it, had full root access.
+credentials.
 
 **Tradeoff:** A change to a kit file needs a manual
 [kit installation](#deploy-kit) before its deployment can pass.
 
-The same rule covers the scripts that Screenr's units run as `screenr-db`
-or with the backup secrets, and the script and files for
-[host configuration drift](#host-configuration-drift), and applies to anything
-else deployment runs or installs as root.
+### Package a release
 
-A new push does not cancel a running main workflow or interrupt activation.
-The workflow's concurrency group runs one main workflow at a time and keeps
-the latest pending run when pushes arrive quickly. Before uploading and again
-before activation, the helper reads the active revision with the receiver's
-`status` command, which reads `/opt/screenr/current/REVISION`. It then
-uses GitHub's compare API to require that `main` contains the checked revision
-and that the revision contains the active one. A run superseded by newer pushes
-therefore still deploys its validated release; the next run deploys the newer
-revision. Production never moves backwards: the helper refuses a revision that
-`main` does not contain, or one that is older than or diverged from
-production. If a comparison or the production read fails, it refuses before
-activation, except on a [new host](#first-release-on-a-new-host). A skip
-trailer on a later push cannot strand a refused or failed release: skipping
-requires every commit since the last successful production deployment to
-skip. The host also locks deployment so two activations cannot run together.
-A deployment that finds `/opt/screenr/deploy.lock` held fails at once with a
-message naming it; after the other deployment, release cleanup, or restore
-finishes, use **Re-run all jobs**. The steps that run under the lock have
-[time limits](#run-time-limits), so a hung backup or migration fails with an
-error and releases the lock, even after GitHub cancels the job.
-
-The remote steps run as their own transient unit,
-`screenr-deploy-REVISION.service`, whose output goes to the journal. Its
-lines, and those of the configuration check and migrations it runs through
-`run-release-script.sh`, carry a `SCREENR_DEPLOYMENT` field unique to the
-attempt, and the receiver streams them to the job's log while the SSH session
-lasts ([#585](https://github.com/jubishop/screenr/issues/585)). Losing the
-session, as when the job reaches its 20-minute limit or is cancelled, or
-Tailscale drops, ends only the stream: activation, and rollback after failed
-health checks, still run to the end, though the job reports no success. When
-the log stops early, run the command that the log's first line names on the
-host to read the attempt's full log:
-
-```sh
-journalctl --no-pager SCREENR_DEPLOYMENT=ID
-```
-
-`journalctl -u screenr-deploy-REVISION` shows every attempt at a revision, but
-not the configuration check's and migrations' output, which journald files
-under their own units.
-
-A retry while that unit still runs fails with the deploy lock message above.
-Once it finishes, **Re-run all jobs** runs the public checks and release
-cleanup that the lost job skipped, after verifying or redeploying the
-revision.
-
-The workflow stores release artifacts with one-day retention. After downloading
-and verifying an archive, the deployment job deletes its GitHub artifact. Build
-jobs have no production secrets. To retry a failed deploy job, use
-**Re-run all jobs** in GitHub Actions, so checks and packaging produce a fresh
-artifact; rerunning only the deploy job fails to download the deleted one.
-Every message from `bin/deploy-ci` and the deploy kit that says to retry the
-deployment says **Re-run all jobs** for that reason. The retry is refused once
-production runs a newer revision, which already contains the change. A repeat
-deployment of the active revision verifies health without extracting or
-restarting it. A failed extraction or startup removes only a new candidate
-after a verified rollback. Failures in later verification require inspection
-and, when necessary, manual recovery. Database migrations are not reversed.
-
-When activation fails and no healthy release is running, the job ends with
-`DEPLOY FAILED: Activation failed and no healthy release is running, so
-production is down.` Deployment keeps the candidate, whose migrations
-already ran, with its `.deployment-pending` marker. `current` points at the
-restored release that failed its checks. Recover at once: read the service
-journals, then push a fix or, after a transient failure, use
-**Re-run all jobs**. A retry of the same revision replaces the kept
-candidate. If a migration damaged data, restore the backup taken before
-activation with the
-[restore runbook](restore-and-patching.md#restore-on-the-existing-host).
-Cleanup after the next successful deployment removes the kept candidate.
-
-After the public health, login, sign-in, and privacy page checks pass, the
-receiver's `finalize` command runs the kit's `ops/prune-releases.py` with the
-verified release path. Cleanup takes the same
-host lock as activation and confirms that this release is still active. It
-keeps the active release and the two most recent successful releases, then
-removes other recognized, inactive release directories. Each complete bundle
-currently takes about 418 MB, so three copies use about 1.25 GB.
-
-New candidates have a `.deployment-pending` marker until public verification
-finishes. Cleanup replaces it with `.deployment-success`; that marker's
-timestamp determines rollback order. A failed candidate cannot displace a
-successful rollback copy. The first cleanup also handles existing releases:
-complete bundles without either marker use their directory modification times
-as the legacy deployment order. Symlinks and directories without a matching
-`REVISION` and `server.js` are preserved for inspection. Before deletion, expired
-releases are atomically moved under `/opt/screenr/retired-releases/`.
-This directory is reserved for cleanup: retries remove its real, revision-named
-directories even when an interrupted deletion already removed their identity
-files. Other entries and symlinks are preserved for inspection. Cleanup failures
-fail the deploy job without stopping the active application; retrying
-verification and cleanup is safe. Database files and backups are outside the
-release tree.
-
-### First release on a new host
-
-A provisioned replacement host has no active release, so it has no
-`/opt/screenr/current/REVISION`, and its database is empty or was just
-restored from a backup
-([issue #184](https://github.com/jubishop/screenr/issues/184)). When
-`/opt/screenr/current/REVISION` cannot be read, the receiver's `status`
-reports no active release only if `/opt/screenr/current` does not exist, not
-even as a broken link, and `/opt/screenr/releases` exists and is empty.
-Otherwise it fails. Only with no active release does the helper skip the
-production comparison; `main` must still contain the revision. Under the deploy lock, `deploy-release.sh`
-checks the host the same way and skips the backup before activation, since
-there is nothing new to back up. Every deployment that replaces an active
-release still compares revisions and backs up first.
-
-Any other host without a readable active revision fails closed. A host whose
-`current` link is missing while releases remain is not new. Point the link back
-at the release that was active before deploying, so the comparison and the
-backup run again. The
-[rebuild runbook](restore-and-patching.md#rebuild-on-a-replacement-host)
-leaves both paths untouched until the first deployment.
-
-### Deploy kit
-
-The deploy key's `authorized_keys` entry forces
-[`ops/receive-release`](../ops/receive-release), installed at
-`/usr/local/sbin/screenr-receive-release`. It reads the requested command from
-`SSH_ORIGINAL_COMMAND`, accepts only these, and refuses anything else,
-including shells, `scp`, and SFTP:
-
-| Command | Effect |
-| --- | --- |
-| `status` | Prints the active revision, or `null` on a [new host](#first-release-on-a-new-host), and the installed kit's digest as JSON |
-| `upload REVISION SHA256` | Reads the release archive from stdin, up to 512 MiB in 15 minutes, and keeps it in `/var/lib/screenr-deploy` only if it passes every check |
-| `deploy REVISION SHA256 KIT` | Runs the kit's `deploy-release.sh` for the kept archive as the unit `screenr-deploy-REVISION.service` when `KIT` matches the installed kit, and streams the deployment's journal lines |
-| `discard` | Removes the kept archive |
-| `finalize REVISION` | Runs the kit's `prune-releases.py` for that release |
-| `postgresql-status` | Prints the [PostgreSQL updater's](restore-and-patching.md#the-daily-updater) last status as JSON, for its scheduled report |
-
-The upload check accepts only directories, regular files, and relative links
-that resolve inside the release without passing through another link. It
-rejects setuid, setgid, sticky, and world-writable modes, deployment markers,
-and links at `.next`, `.next/cache`, or the poster cache's mount point,
-`.next/cache/images`. It requires a `server.js` file and a `REVISION` file
-that names the revision, and it refuses sparse files and long-name or pax
-headers over 64 KiB before reading them. Upload and
-extraction limit their own address space to 512 MiB, so a crafted archive
-fails with a refusal instead of exhausting the shared host's memory.
-
-One upload runs at a time, under `/opt/screenr/upload.lock`. The transfer
-itself never holds the deploy lock, so a slow or stalled client cannot block
-deployments, cleanup, or restores, and it ends after 15 minutes. The check of
-the received archive and the move into place take the deploy lock, as does
-`discard`, so a kept archive never changes while a deployment extracts it.
-`deploy-release.sh` extracts the kept archive by running the receiver with
-arguments, which the forced command never passes. The receiver repeats the
-checks and extracts with the same parser and Python's `data` extraction
-filter, so no difference between tar implementations can let an entry past
-the checks.
-
-The deploy kit is what root runs and installs during deployment: the
-receiver, `ops/deploy-release.sh`, `ops/activate.sh`,
-`ops/run-release-script.sh`, `ops/host-config.py`, `ops/prune-releases.py`,
-every `ops/screenr-*.service` and `.timer`, `ops/journald@screenr-web.conf`,
-and the `ops/Caddyfile` and `ops/postgresql.conf` copies that deployment
-compares. It also holds the scripts that the units run as root, as
-`screenr-db`, or with `/etc/screenr/backup.env`: `ops/backup.sh`,
-`ops/restore-check.sh`, `ops/failure-alert.py`, `ops/check-backup-age.py`,
-`ops/check-backup-size.py`, `ops/update-postgresql.py`, `ops/check-memory.py`,
-and `ops/check-crashes.py`, with `ops/_state.py`, through which the backup
-size, memory, and crash checks and the PostgreSQL updater save their state.
-Those units run them from `/usr/local/lib/screenr-deploy`, and the release
-archive leaves out `ops/`.
-[`bin/_deploy_kit.py`](../bin/_deploy_kit.py) lists the kit. The receiver
-goes to `/usr/local/sbin`, and the rest to `/usr/local/lib/screenr-deploy`,
-all root-owned. Nothing that arrives over the deploy key is run or installed
-as root or as `screenr-db`, or runs with the backup secrets. The key can still
-deploy any release, whose code runs as `screenr` with the application
-settings in the [service sandbox](#service-sandbox), but it cannot read the backup credentials, prune snapshots, or
-silence failure alerts. R2 credentials without delete permission would
-further limit what a compromised `screenr-db` could do to the backups.
-
-`bin/deploy-ci` computes the kit's digest from Git at the deployed revision.
-Before downloading the release, it requires the host's `status` to report
-the same digest. The receiver checks it again before `deploy`, and
-`deploy-release.sh` checks it once more after taking the deploy lock, which
-kit installation also takes. When a commit
-changes a kit file, the deploy job fails with a message naming
-`bin/install-deploy-kit` until the kit is installed. From a trusted checkout,
-with the owner's SSH access rather than the deploy key, run:
-
-```sh
-bin/install-deploy-kit root@YOUR_SSH_HOST REVISION
-```
-
-An agent working on the owner's Mac has that SSH access, so an unattended
-issue run installs the kit itself as an after-merge step instead of leaving it
-for the owner. `YOUR_SSH_HOST` is a placeholder, because this repository is
-public; the owner's home instructions say where to find the host.
-
-The script sends the kit files from `git archive` at that revision, never the
-working tree. Under the deploy lock, the host replaces the kit, removes
-anything else in the kit's directory, such as a file that the revision no
-longer has or a stray `__pycache__`, and reports its digest, which must
-match. Then retry the deployment with **Re-run all jobs**. Installing a kit
-changes the scripts that the backup and alert units run at their next start,
-and no running service: the deployment installs the kit's changed units under
-the lock, before activation. A later deployment of an older revision fails
-until its kit is installed again.
-
-### Production environment setup
-
-Create a GitHub Actions environment named `production` in `jubishop/screenr`.
-Allow only the **branch** `main` through its deployment branch policy. Do not
-add required deployment reviewers or a branch rule that requires pull requests:
-text and checked development code still go directly to `main`.
-The `check` job, which passes only when every check job passed, gates
-production deployment.
-
-The shared VPS answers SSH only on its tailnet address, so the deploy job
-and the [PostgreSQL update report](restore-and-patching.md#the-daily-updater)
-first join the tailnet as an ephemeral `tag:ci` node through
-`.github/actions/production-ssh`, which runs `tailscale/github-action` and
-pings the server. The report uses the environment with `deployment: false`,
-so it records no deployment. A step before the join takes the
-address from `SCREENR_DEPLOY_HOST` and masks it, since the log masks only the
-whole secret, so neither this public repository nor its Actions logs name the
-server ([#493](https://github.com/jubishop/screenr/issues/493)).
-`tests/test_deploy_tailnet.py` runs that step and fails if any tracked file
-names a tailnet address. The join authenticates through a Tailscale federated
-identity limited to the subject
-`repo:jubishop@13165/screenr@1357742977:environment:production`, GitHub's
-immutable form with the owner and repository IDs, which needs the job's
-`id-token: write` permission; no Tailscale secret is stored in GitHub. The
-tailnet policy and setup live in vps-infra `docs/tailscale.md`.
-
-Add these environment secrets:
-
-| Secret | Value |
-| --- | --- |
-| `SCREENR_DEPLOY_HOST` | `root@` and the VPS's tailnet address, which the deploy job also pings |
-| `SCREENR_DEPLOY_KEY` | A dedicated Ed25519 private key for this repository's deployments |
-| `SCREENR_DEPLOY_KNOWN_HOSTS` | The verified SSH host-key entry for that exact host |
-| `TS_OAUTH_CLIENT_ID` | The federated identity's client ID |
-| `TS_AUDIENCE` | The federated identity's audience |
-
-Install the [deploy kit](#deploy-kit) with `bin/install-deploy-kit`, then
-install the matching public key in the VPS root account's `authorized_keys`
-with the forced command:
-
-```text
-restrict,command="/usr/local/sbin/screenr-receive-release" ssh-ed25519 PUBLIC_KEY screenr-github-actions-production
-```
-
-`restrict` disables forwarding, PTY allocation, and user startup files, and
-`command=` limits the key to the receiver's commands. The receiver runs as
-root for backups, release ownership, and service activation. This grants
-trusted `main` workflows deployment access to the shared VPS, but not a root
-shell. Use a new deployment key; do not upload an existing personal SSH key.
-Obtain the host key through the existing trusted SSH connection and verify it
-before saving the known-hosts entry. The workflow requires strict host-key
-checking and deletes its temporary SSH files when the job finishes.
-
-Application and backup credentials stay in `/etc/screenr/` on the host.
-For GitHub's environment and concurrency behavior, see
-[deployment controls](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/control-deployments).
-Complete the independent acceptance below after the deployment job passes.
-
-To produce the same archive on another Linux x64 build machine:
-
-```sh
-npm ci
-npm run build
-npm run release:package
-```
-
-Packaging copies the repository paths in `scripts/release-paths.ts`: the
+`npm run release:package` packages the build that `npm run build` left, on
+Linux x64. It copies the repository paths in `scripts/release-paths.ts`: the
 maintenance scripts that production runs, which it lists, and the modules
 they load, never the development scripts beside them. An
 [application test](testing.md#coverage) checks that those paths cover every
@@ -1378,80 +1042,115 @@ package missing from its own install from the checkout's development
 `node_modules`, and the check below would pass a release that fails on the
 server ([#370](https://github.com/jubishop/screenr/issues/370)). Packaging
 therefore stops when any directory above the staging directory has a
-`node_modules`; set `TMPDIR` to a directory outside any checkout. It then
-verifies the package against a disposable database, which it creates if
-needed: the checkout's own
+`node_modules`; set `TMPDIR` to a directory outside any checkout.
+
+It then verifies the package against a disposable database, which it creates
+if needed: the checkout's own
 [application test database](testing.md#checkout-test-databases), or
 `TEST_DATABASE_URL`, whose name must end in `_test`. Like activation,
-packaging first applies migrations with the packaged migration command. It then starts the packaged
-server on loopback port 3057 and checks database health, the login page, the
-sign-in route, and the privacy page. A signed-out `GET /api/auth/get-session`
-must return HTTP 200 with `null`. The login page renders without the auth
-handler, and browser tests send auth requests to a separate fixture, so only
-this request runs the built sign-in route. This check also verifies that Next's
-generated dependency aliases are present. `/privacy` must contain the plain
-`href="mailto:screenr@jubishop.com"` link that deployment's public checks
-require, so a change that drops it fails CI before it merges instead of failing
-every deployment after activation
-([#810](https://github.com/jubishop/screenr/issues/810)). Packaging also
-fails if the server printed Next's warning that `metadataBase` is not set: a
-social image URL then falls back to localhost, and the warning adds noise to
-the journal that [independent acceptance](#independent-acceptance) reads
+packaging first applies migrations with the packaged migration command. It
+then starts the packaged server on loopback port 3057 and checks database
+health and the settings' `healthChecks` pages, so a change that breaks one
+fails CI before it merges instead of failing every deployment
+([#810](https://github.com/jubishop/screenr/issues/810)). The login page
+renders without the auth handler, and browser tests send auth requests to a
+separate fixture, so only the session request runs the built sign-in route.
+It also verifies that Next's generated dependency aliases are present.
+Packaging also fails if the server printed Next's warning that `metadataBase`
+is not set: a social image URL then falls back to localhost, and the warning
+adds noise to the journal that [independent
+acceptance](#independent-acceptance) reads
 ([#819](https://github.com/jubishop/screenr/issues/819)). The root layout
-sets it from `BETTER_AUTH_URL`. Packaging then
-writes the archive to `.cache/screenr-REVISION.tar.gz` in the checkout, where
-CI uploads it, and removes earlier archives there.
-Inspect the archive manifest before transferring it. Extract into a new revision directory as root and
-keep application source and runtime packages read-only to the service users.
-Install the [deploy kit](#deploy-kit) of the same revision, so the activation
-script comes from Git, not from the archive. Then run on the VPS:
+sets it from `BETTER_AUTH_URL`. The bundle's `bin/package-release` then writes
+the archive to `.cache/screenr-REVISION.tar.gz` in the checkout, where CI
+uploads it, and packaging removes earlier archives there.
+
+### First release on a new host
+
+A provisioned replacement host has no active release, and its database is
+empty or was just restored from a backup
+([issue #184](https://github.com/jubishop/screenr/issues/184)). Its first
+deployment skips the comparison with production and the backup before
+activation, since there is nothing to compare with or back up. Only a host
+whose `/opt/screenr/current` does not exist, not even as a broken link, and
+whose `/opt/screenr/releases` is empty counts as new, so the
+[rebuild runbook](restore-and-patching.md#rebuild-on-a-replacement-host)
+leaves both paths untouched until then. Any other host without a readable
+active revision fails closed; [recovery](vps-service/README.md#recovery) says
+how to point the link back.
+
+### Deploy kit
+
+The bundle's [deploy kit](vps-service/README.md#deploy-kit) is everything root
+runs, installs, or compares during deployment: `ops/vps-service/`, Screenr's
+[host files](#host-files), `ops/Caddyfile`, and the settings. Nothing that
+arrives over the deploy key is run or installed as root or as `screenr-db`, or
+runs with the backup secrets. The key can still deploy any release, whose code
+runs as `screenr` with the application settings in the
+[service sandbox](#service-sandbox), but it cannot read the backup
+credentials, prune snapshots, or silence failure alerts. R2 credentials
+without delete permission would further limit what a compromised `screenr-db`
+could do to the backups.
+
+When a commit changes a kit file, the deploy job fails with a message naming
+`bin/install-deploy-kit` until the kit is installed. From a trusted checkout,
+with the owner's SSH access rather than the deploy key, run:
 
 ```sh
-sh /usr/local/lib/screenr-deploy/activate.sh /opt/screenr/releases/REVISION
-systemctl enable screenr-web screenr-worker
+bin/install-deploy-kit root@YOUR_SSH_HOST REVISION
 ```
 
-Activation validates settings, applies migrations, switches the symlink and
-restarts the two application services. It first resets the worker's restart
-count, which a restart during the worker's
-[crash-loop wait](#crash-check) would keep. It replaces a `current.new` or
-`current.rollback` link that an interrupted run left behind, rather than
-moving that stale link into place. The migration command rejects
-migrations that are out of order, share a number, or changed after they ran,
-before it changes the database
-([migration rules](data-and-access.md#schema-migrations)). Activation
-then stops without switching releases. After the restart, its health checks
-require the health endpoint to respond, a signed-out `GET /api/auth/get-session`
-on loopback port 3060 to return HTTP 200 with `null`, and both services to be
-active. Better Auth 1.7.3 and later check the database schema before each
-request. When the schema cannot hold what Better Auth writes, every auth
-request fails, while the health endpoint's `SELECT 1` still passes. The session
-request therefore makes such a release fail activation
-([issue #186](https://github.com/jubishop/screenr/issues/186)). After the
-health checks pass, activation waits 15 seconds, longer than one startup plus
-the 5-second restart delay. It then repeats the health checks and requires
-unchanged `NRestarts` and `ActiveEnterTimestampMonotonic`. A service that
-crashes on startup looks active between restarts, so this catches what a
-single check can miss
-([issue #115](https://github.com/jubishop/screenr/issues/115)). A failed health
-or stability check returns to the previous release when one exists. Rollback
-first clears any start limit the crash loop reached, so systemd accepts the
-restart. Database changes are not reversed, so the restored release can fail
-too. Rollback therefore repeats the same health and stability checks
-([issue #120](https://github.com/jubishop/screenr/issues/120)). When they
-pass, activation prints `Activation failed. Rolled back to` the previous
-release and exits with status 1. When they fail, it prints
-`ROLLBACK FAILED: production is down.` and exits with status 69. Without a
-previous release, a failed check prints
-`ACTIVATION FAILED: production is down.` and also exits with status 69.
-Preserve compatible migrations and take a backup before upgrades. Keep the
-previous release until the new one has passed independent acceptance.
+An agent working on the owner's Mac has that SSH access, so an unattended
+issue run installs the kit itself as an after-merge step instead of leaving it
+for the owner. `YOUR_SSH_HOST` is a placeholder, because this repository is
+public; the owner's home instructions say where to find the host.
+
+Installing a kit changes the scripts that the backup, check, and alert units
+run at their next start, and no running service: the deployment installs the
+kit's changed units under the lock, before activation.
+
+The key also reads the [PostgreSQL
+updater's](restore-and-patching.md#the-daily-updater) last status, for its
+scheduled report, through the `postgresql-status` command that the
+`statusFiles` setting defines.
+
+### Production environment setup
+
+Create the GitHub Actions environment `production` in `jubishop/screenr`, its
+secrets, and the deploy key as the bundle's
+[provisioning](vps-service/README.md#provisioning) lists. Do not add required
+deployment reviewers or a branch rule that requires pull requests: text and
+checked development code still go directly to `main`. The `check` job, which
+passes only when every check job passed, gates production deployment.
+
+The shared VPS answers SSH only on its tailnet address, so the deploy job
+and the [PostgreSQL update report](restore-and-patching.md#the-daily-updater)
+first join the tailnet as an ephemeral `tag:ci` node through
+`.github/actions/vps-ssh`. The report uses the environment with
+`deployment: false`, so it records no deployment. The action takes the
+address from the `VPS_DEPLOY_HOST` secret and masks it, since the log masks
+only the whole secret, so neither this public repository nor its Actions logs
+name the server ([#493](https://github.com/jubishop/screenr/issues/493)).
+`tests/test_deploy_tailnet.py` runs that step and fails if any tracked file
+names a tailnet address. The join authenticates through a Tailscale federated
+identity limited to the subject
+`repo:jubishop@13165/screenr@1357742977:environment:production`, GitHub's
+immutable form with the owner and repository IDs, which needs the job's
+`id-token: write` permission; no Tailscale secret is stored in GitHub. The
+tailnet policy and setup live in vps-infra `docs/tailscale.md`.
+
+Application and backup credentials stay in `/etc/screenr/` on the host.
+For GitHub's environment and concurrency behavior, see
+[deployment controls](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/control-deployments).
+Complete the independent acceptance below after the deployment job passes.
+
+### One-off scripts
 
 Create the first private invitation using a one-off process with the same
 private environment, rather than opening a public bootstrap endpoint:
 
 ```sh
-sh /usr/local/lib/screenr-deploy/run-release-script.sh /opt/screenr/current scripts/bootstrap.ts
+python3 -I /usr/local/lib/screenr-deploy/run-release-script /opt/screenr/current --import tsx scripts/bootstrap.ts
 ```
 
 Do not paste the resulting invitation into a public issue or PR. The
@@ -1460,7 +1159,7 @@ does the command that seeds or resets the
 [demo circle for Apple review](running-screenr.md#demo-circle-for-apple-review):
 
 ```sh
-sh /usr/local/lib/screenr-deploy/run-release-script.sh /opt/screenr/current scripts/seed-review.ts
+python3 -I /usr/local/lib/screenr-deploy/run-release-script /opt/screenr/current --import tsx scripts/seed-review.ts
 ```
 
 `bin/app-store-listing` runs `scripts/review-details.ts` the same way over
@@ -1509,7 +1208,7 @@ JSON line per path, `{"path", "screen"}`, or `{"path", "status", "error"}`
 for a refused path, which also fails the run. Run it on the host:
 
 ```sh
-sh /usr/local/lib/screenr-deploy/run-release-script.sh /opt/screenr/current scripts/read-screen.ts /titles/movie/603 /titles/tv/95396
+python3 -I /usr/local/lib/screenr-deploy/run-release-script /opt/screenr/current --import tsx scripts/read-screen.ts /titles/movie/603 /titles/tv/95396
 ```
 
 It reads as the [demo circle](running-screenr.md#demo-circle-for-apple-review)'s
@@ -1524,15 +1223,15 @@ real member's content.
 
 The web and worker services print each unexpected failure as one JSON line
 on standard error, which the journal keeps
-([issue #126](https://github.com/jubishop/screenr/issues/126)). The web logs
-to its own [journal namespace](#account-deletion-and-backups), so read its
-lines with `--namespace=+screenr-web`, whose `+` adds the main journal, where
-the worker logs. Without it, `journalctl -u screenr-web` shows only systemd's
-messages about the unit. The host has no `jq`; filter with `grep`:
+([issue #126](https://github.com/jubishop/screenr/issues/126)). Both log to
+Screenr's [journal namespace](#account-deletion-and-backups), so read their
+lines with `--namespace=+screenr-web`, whose `+` adds the main journal.
+Without it, `journalctl -u screenr-web` shows only systemd's messages about
+the unit. The host has no `jq`; filter with `grep`:
 
 ```sh
 journalctl --namespace=+screenr-web -u screenr-web -u screenr-worker --since '1 day ago' --no-pager | grep '"event":'
-journalctl -u screenr-worker --since '1 day ago' --no-pager | grep '"event":"email delivery failed"'
+journalctl --namespace=+screenr-web -u screenr-worker --since '1 day ago' --no-pager | grep '"event":"email delivery failed"'
 ```
 
 | `event` | Service | Fields |
@@ -1582,8 +1281,8 @@ journalctl --namespace=+screenr-web -u screenr-web --since '1 day ago' --no-page
 Every failure prints its line, even when its
 [Sentry report is folded](#failure-reports-in-sentry) into a count, so the
 journal has a line for each request ID that a member reports. During an
-outage the journal gets one line per failed request, within the web
-namespace's 128 MB and the main journal's 512 MB, while Sentry gets each kind
+outage the journal gets one line per failed request, within the
+namespace's 128 MB, while Sentry gets each kind
 of failure, such as `request failed` for one action, error class, and code, at
 most once an hour.
 
@@ -1782,14 +1481,14 @@ journalctl --namespace=+screenr-web -u screenr-web -u screenr-worker --since '1 
 ```
 
 **Decision — 2026-11-01:** check from the worker's periodic cleanup, at most
-once an hour, and not from `ops/activate.sh`. Settled by the coordinator of
+once an hour, and not from activation. Settled by the coordinator of
 an agent issue run as routine in
 [#458](https://github.com/jubishop/screenr/issues/458); the user may
 override it.
 
 **Why:** the worker already runs periodic cleanup and restarts with each
 deploy, so it checks a newly deployed configuration at once and also catches
-a secret rotated or deleted in Google Cloud between deploys. `ops/activate.sh`
+a secret rotated or deleted in Google Cloud between deploys. Activation
 belongs to the deploy kit, and changing it blocks deploys until the kit is
 installed over SSH.
 
@@ -1811,7 +1510,7 @@ get. When a pass succeeds again, the loop prints how many failed, on
 standard output, and returns to its one-second pause:
 
 ```sh
-journalctl -u screenr-worker --since '1 day ago' --no-pager | grep '"event":"worker'
+journalctl --namespace=+screenr-web -u screenr-worker --since '1 day ago' --no-pager | grep '"event":"worker'
 ```
 
 ```json
@@ -1938,8 +1637,8 @@ fields for a network failure.
 To confirm reporting, send a test failure from the active release:
 
 ```sh
-sh /usr/local/lib/screenr-deploy/run-release-script.sh /opt/screenr/current --input-type=module \
-  -e 'const { logFailure } = await import("./src/server/log.ts"); logFailure("sentry check", { requestId: "sentry-check" }, new Error("check"));'
+echo 'const { logFailure } = await import("./src/server/log.ts"); logFailure("sentry check", { requestId: "sentry-check" }, new Error("check"));' |
+  python3 -I /usr/local/lib/screenr-deploy/run-release-script /opt/screenr/current --import tsx --input-type=module -
 ```
 
 It prints the failure line, and a `sentry report failed` line if the send
@@ -1967,10 +1666,12 @@ The one-time move finished when issue #9 closed on 2026-09-07. Its
 
 ## Encrypted backups and restore check
 
-Use a private R2 Standard bucket and an object credential restricted to that
-bucket. The existing DNS/Access Cloudflare token cannot provision R2 and must
-not be copied to this server. Configure the values in `ops/backup.env.example`.
-Store a recoverable copy of the random `RESTIC_PASSWORD` outside the VPS
+The bundle's [backups](vps-service/README.md#backups) dump the database each
+day and before each deployment, keep it encrypted in a private R2 bucket, and
+check it. Its [backup provisioning](vps-service/README.md#backup-provisioning)
+sets them up, with the values in `ops/backup.env.example`. The existing
+DNS/Access Cloudflare token cannot provision R2 and must not be copied to this
+server. Store a recoverable copy of the random `RESTIC_PASSWORD` outside the VPS
 before initializing the repository. Losing this password loses the backups.
 
 **Decision — 2026-10-12, changed 2026-11-08:** Keep copies of the
@@ -2018,34 +1719,32 @@ server and every copy together. The owner decided in
 app keeps its own env files, each holding a copy of `~/.env`'s shared alert
 keys, and that a rotation in `~/.env` reaches every copy with no manual step.
 
-Initialize the Restic repository once, using the backup service's user and
-environment. Start `screenr-backup.service`, then `screenr-restore-check.service`,
-`screenr-backup-age.service`, and `screenr-backup-size.service`, and inspect
-their journals before enabling their timers. A restore check first
+Before trusting new backups, start `screenr-backup.service`, then
+`screenr-restore-check.service`, `screenr-backup-age.service`, and
+`screenr-backup-size.service`, and read their journals. A restore check first
 fails when the newest snapshot is more than 30 hours old, so stopped backups
 cannot pass by restoring an older snapshot. It then reads the encrypted
-repository, restores a consistent dump into a uniquely named temporary
-database, and fails if the restore has no profiles. It queries core tables and
-an access function, and drops only that temporary database. Profile photos
-live in PostgreSQL, so each dump and restore includes them
+repository and restores the newest dump into a uniquely named temporary
+database, which it drops. The `verifyQuery` setting must return a positive
+number there: it counts the restored profiles, so a restore with none fails,
+and also reads `comment` and calls the access function `screenr_can_read`, so
+a restore without either fails too. Profile photos live in PostgreSQL, so each
+dump and restore includes them
 ([profile photos](data-and-access.md#profile-photos)). To restore
 production itself, follow the
 [restore runbook](restore-and-patching.md#restore-on-the-existing-host).
 
-`ops/check-backup-age.py` performs the age check. It lists snapshot metadata
-without locking the repository and exits non-zero when the newest snapshot is
-stale or cannot be read. The restore check and the daily
-[stale-backup check](#failure-alerts) both run it.
+Snapshots hold the dump as `/var/lib/screenr-backup/database.dump`, or as
+`screenr.dump` when taken before the
+[shared deploy kit](#shared-deploy-kit--2026-12-21) deployed.
 
-Backups run daily around 05:00 PDT / 04:00 PST. After each successful backup,
-`ops/backup.sh` forgets snapshots outside the
+Backups run daily around 05:00 PDT / 04:00 PST, the restore check weekly on
+Saturdays around 07:00 PDT / 06:00 PST, the stale-backup check daily around
+12:00 PDT / 11:00 PST, and the [storage check](#backup-storage-warning) every
+six hours. Timers catch up after downtime. After each successful backup, the
+job forgets snapshots outside the
 [accepted retention](#backup-storage-warning) and prunes their data. The
-restore check runs weekly on Saturdays around 07:00 PDT / 06:00 PST, the
-stale-backup check daily around 12:00 PDT / 11:00 PST, and the
-[storage check](#backup-storage-warning) every six hours. Timers catch up
-after downtime. Dumps are private temporary files and are removed
-after each run; encrypted remote objects remain. The schedules were chosen
-during implementation under the
+schedules were chosen during implementation under the
 [initial backup scope](application-stack.md#initial-backup-scope--2026-09-05);
 formal recovery targets remain deferred.
 
@@ -2093,63 +1792,49 @@ logs.
 **Rejected alternatives:** Documenting the 14-day limit and accepting it, and
 raising the whole host's journal retention in vps-infra.
 
-`LogNamespace=screenr-web` in `ops/screenr-web.service` sends the web's
-output to the namespace, and
-[`ops/journald@screenr-web.conf`](../ops/journald@screenr-web.conf), which
-[host configuration](#host-configuration-drift) installs as
-`/etc/systemd/journald@screenr-web.conf`, sets its limits:
+**Updated — 2026-12-21:** The [shared deploy kit](#shared-deploy-kit--2026-12-21)
+puts all of Screenr's own output in this namespace, the worker's and the
+backup and alert jobs' too. The host files' jobs still log to the main
+journal, as systemd's messages about every unit do.
 
-- `MaxRetentionSec=40day`: the oldest weekly snapshot is up to about 35 days
-  old, plus a margin.
-- `MaxFileSec=1day`: journald deletes a whole archived file once its first
-  line is older than `MaxRetentionSec`, and never the file it writes. With
+The `journal` setting names the namespace and its limits, which the bundle
+writes to `/etc/systemd/journald@screenr-web.conf`, restarting the
+namespace's journald after a change:
+
+- `retention` 40 days: the oldest weekly snapshot is up to about 35 days old,
+  plus a margin.
+- One file a day: journald deletes a whole archived file once its first
+  line is older than the retention, and never the file it writes. With
   the default month-long files, the namespace would hold as little as 10 days
   for part of each month; on the host, trading's namespace, set to 14 days,
   still held 22 days in its one file on 2026-12-13. Daily files keep at least
   39 days.
-- `SystemMaxUse=128M`: the web logs about 1.4 MB a month, and each day's
+- `maxUse` 128 MiB: the web logs about 1.4 MB a month, and each day's
   file takes under 1 MB of disk, so the cap leaves ample room for an
   outage's flood. The runbook's check still catches lines a flood rotated
   out.
-- `ForwardToSyslog=no`, so `/var/log/syslog` keeps no copy without these
+- No forwarding to syslog, so `/var/log/syslog` keeps no copy without these
   limits.
 
-The namespace also keeps the web's failure lines, which hold request IDs but
-no member content, 40 days instead of 14. Read it with
+The namespace also keeps the web's and worker's failure lines, which hold
+request IDs but no member content, 40 days instead of 14. Read it with
 `journalctl --namespace=+screenr-web -u screenr-web`: the `+` adds the main
-journal, which keeps systemd's own messages about the unit and the web's
-lines from before the switch, for the 14 days it keeps anything.
+journal, which keeps systemd's own messages about the unit and a unit's
+lines from before it moved, for the 14 days it keeps anything.
 
 ### Run time limits
 
 [Issue #119](https://github.com/jubishop/screenr/issues/119) bounds the
 backup jobs and migrations, so a stalled R2 connection or a stuck lock cannot
-hold the deploy lock indefinitely:
-
-- `screenr-backup.service` sets `TimeoutStartSec=15min`. Deployment waits
-  for this backup under the deploy lock, so the limit stays well inside the
-  deploy job's 20-minute limit, after the upload. A timed-out backup fails
-  the deploy with systemd's timeout error. Backups currently take seconds.
-  A stopped backup exits at once and removes its dump, without uploading or
-  pruning.
-- `screenr-restore-check.service` sets `TimeoutStartSec=30min`. When it is
-  stopped, the restore check drops its temporary database with
-  `dropdb --force`, because the restore's server connection can briefly
-  outlive `pg_restore`.
-- Each restic command that locks the repository waits for another run's
-  lock, up to two minutes in the backup with `--retry-lock 2m` and three in
-  the restore check with `--retry-lock 3m`. A deployment during the weekly
-  restore check therefore waits for that check's exclusive lock instead of
-  failing. A failed restic step
-  [runs once more after a minute](#failure-alerts), and the waits of both
-  attempts in each script fit inside its unit's limit.
-- [Migrations](data-and-access.md#schema-migrations) bound their lock waits
-  and statements.
-
-systemd stops a job that passes its limit and marks it failed with the result
-`timeout`, which starts the [failure alert](#failure-alerts).
-`tests/test_deploy.py` checks that these limits stay consistent with the
-deploy job.
+hold the deploy lock indefinitely. The bundle's backup, which a deployment
+waits for, and each activation command stop after 15 minutes, inside the
+deploy job's 20-minute limit, after the upload. Backups currently take
+seconds. A job that passes its limit fails with the result `timeout`, which
+starts the [failure alert](#failure-alerts), and a timed-out backup fails the
+deployment before anything changes. A deployment during the weekly restore
+check waits for that check's repository lock instead of failing.
+[Migrations](data-and-access.md#schema-migrations) bound their lock waits and
+statements.
 
 ### Backup storage warning
 
@@ -2174,59 +1859,23 @@ would fail until then although the backups themselves succeeded.
 
 **Rejected alternative:** Retrying pending warnings from the backup unit.
 
-`screenr-backup-size.timer` starts `screenr-backup-size.service` at 00:30,
-06:30, 12:30, and 18:30 UTC, each up to 10 minutes late. The 12:30 UTC run,
-05:30 PDT / 04:30 PST, measures after the daily backup. A run that starts
-during a backup, including one a deployment started, waits for the backup to
-finish. The service runs the [deploy kit](#deploy-kit)'s `ops/check-backup-size.py` as
-`screenr-db`, with `backup.env`. Six hours keeps automatic retries well within
-the retry window below, and limits a persistent failure to four alerts a day.
+The [bundle's size check](vps-service/README.md#backup-storage) does both,
+with the `warnAbove` setting at 1 GB. `screenr-backup-size.timer` starts it at
+00:30, 06:30, 12:30, and 18:30 UTC, each up to 10 minutes late. The 12:30 UTC
+run, 05:30 PDT / 04:30 PST, measures after the daily backup. Six hours keeps
+automatic retries well within the 23 hours after which an uncertain delivery
+stops retrying, since Resend retains its idempotency keys for
+[24 hours](https://resend.com/docs/dashboard/emails/idempotency-keys)
+(verified September 25, 2026), and limits a persistent failure to four alerts
+a day. The measurement is a warning, not a billing limit: R2's allowance and
+billing apply to the whole account.
 
-`ops/check-backup-size.py` runs on the
-[host's Python](development-workflow.md#host-python), 3.12, and uses only
-its standard library.
-It lists every page of R2 objects, including Restic data and metadata, even
-when the repository URL specifies a prefix. It does not download backups.
-The measurement excludes incomplete multipart uploads, other buckets, and
-temporary upload peaks. It is a warning, not a billing limit. R2's allowance
-and billing apply to the whole account.
-
-The monitor reads `EMAIL_FROM`, `RESEND_API_KEY`, and `BACKUP_ALERT_TO` from
-the root-owned, mode-0600 `/etc/screenr/backup.env`; the size check does not
-need the rest of `app.env`. Set `EMAIL_FROM` to the verified Screenr sender.
-The other two are copies of the Mac's `~/.env`, which vps-infra's
+The check, like every alert, reads `EMAIL_FROM`, `RESEND_API_KEY`, and
+`BACKUP_ALERT_TO` from the root-owned, mode-0600 `/etc/screenr/backup.env`.
+Set `EMAIL_FROM` to the verified Screenr sender. The other two are copies of
+the Mac's `~/.env`, which vps-infra's
 [alert settings sync](https://github.com/jubishop/vps-infra/blob/main/docs/alert-env-sync.md)
 keeps: `RESEND_API_KEY`, its shared sending-only key, and `BACKUP_ALERT_TO`,
 its `EMAIL_TO`. Change them only in `~/.env`, as the
 [secrets decision](#encrypted-backups-and-restore-check) notes. Keep the
 owner's recipient private.
-
-Latest bytes, object count, check time, and warning state are saved atomically
-in `/var/lib/screenr-backup/size.json`, mode 0600, outside release directories.
-The check logs each successful measurement. A failed listing preserves the
-last measurement and does not clear a warning. Email failure preserves the new
-measurement and pending notification. Either failure fails the size check's
-unit and sends a failure alert; backups and deployments continue. The next
-run measures again and retries a pending warning.
-
-Email attempts share a persisted key and unchanged payload. The monitor makes
-up to three attempts per invocation through `failure-alert.py`'s Resend
-delivery, which keeps the request, receipt check, and retries in one place;
-the monitor keeps its own saved retry state. Resend retains keys for
-[24 hours](https://resend.com/docs/dashboard/emails/idempotency-keys)
-(verified September 25, 2026). An uncertain delivery stops automatic retries
-after 23 hours, with margin for request duration and clock differences. Runs
-are about six hours apart, so three later runs retry within that window.
-A definite initial rejection, such as an invalid key, can retry after the
-configuration is fixed. An acceptance receipt means Resend accepted the email;
-it does not prove inbox delivery.
-
-Inspect `journalctl -u screenr-backup-size.service` and the private state
-file when the check fails. Correct configuration errors, then rerun it with
-`systemctl start screenr-backup-size.service`; the next run retries network
-errors automatically.
-For expired uncertain delivery, first reconcile the saved key and message in
-Resend. If accepted, record its receipt ID and acceptance time as `email_id`
-and `sent_at` in the saved warning. If confirmed unsent, clear `attempted_at`
-to `null` before retrying. Preserve the message, key, owner, and file mode.
-Do not delete warning state to bypass an uncertain send; it could send twice.

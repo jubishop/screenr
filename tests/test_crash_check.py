@@ -10,11 +10,11 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
-from test_failure_alert import unit_file
+from _host_units import unit_file
 from test_memory_check import NOW, FakeHost, entry, long_running_services, systemd
 
 ROOT = Path(__file__).resolve().parents[1]
-CHECK = ROOT / 'ops/check-crashes.py'
+CHECK = ROOT / 'ops/host/check-crashes.py'
 SERVICES = ('screenr-web.service', 'screenr-worker.service', 'screenr-db.service')
 MINUTE = 60
 HOUR = 3600

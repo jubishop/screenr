@@ -1,10 +1,10 @@
 """Keep the production server's tailnet address out of this public repository.
 
 The deploy job and the PostgreSQL update report join the tailnet and ping the
-server through .github/actions/production-ssh before using SSH. Anyone can read
-this repository and its Actions logs, so the action takes the address from the
-SCREENR_DEPLOY_HOST secret and masks it, and no tracked file names a tailnet
-address (#493). Failures name only the file and line.
+server through the vps-service bundle's .github/actions/vps-ssh before using
+SSH. Anyone can read this repository and its Actions logs, so the action takes
+the address from the VPS_DEPLOY_HOST secret and masks it, and no tracked file
+names a tailnet address (#493). Failures name only the file and line.
 """
 import ipaddress
 import os
@@ -19,11 +19,11 @@ from _process_waits import HANG_SECONDS
 
 
 ROOT = Path(__file__).resolve().parents[1]
-ACTION = ROOT / ".github/actions/production-ssh/action.yml"
+ACTION = ROOT / ".github/actions/vps-ssh/action.yml"
 # The jobs that reach the server, and the secrets each passes to the action.
-CALLERS = {".github/workflows/check.yml": "deploy", ".github/workflows/postgresql-updates.yml": "report"}
-SECRETS = {"deploy-host": "SCREENR_DEPLOY_HOST", "deploy-key": "SCREENR_DEPLOY_KEY",
-           "known-hosts": "SCREENR_DEPLOY_KNOWN_HOSTS", "tailscale-oauth-client-id": "TS_OAUTH_CLIENT_ID",
+CALLERS = {".github/workflows/vps-deploy.yml": "deploy", ".github/workflows/postgresql-updates.yml": "report"}
+SECRETS = {"deploy-host": "VPS_DEPLOY_HOST", "deploy-key": "VPS_DEPLOY_KEY",
+           "known-hosts": "VPS_DEPLOY_KNOWN_HOSTS", "tailscale-oauth-client-id": "TS_OAUTH_CLIENT_ID",
            "tailscale-audience": "TS_AUDIENCE"}
 FIND_STEP = "name: Find the server's tailnet address"
 JOIN_STEP = "name: Join the tailnet"
@@ -99,14 +99,13 @@ class CallerTests(unittest.TestCase):
         for workflow, job in CALLERS.items():
             with self.subTest(workflow=workflow):
                 steps = job_steps(workflow, job)
-                step = steps["name: Reach the production server"]
-                self.assertIn("uses: ./.github/actions/production-ssh\n", step)
+                step = next(step for step in steps.values() if "uses: ./.github/actions/vps-ssh\n" in step)
                 for name, secret in SECRETS.items():
                     self.assertIn(f"          {name}: ${{{{ secrets.{secret} }}}}\n", step)
                 # Callers remove the key the action wrote, whatever happened.
                 cleanup = steps["name: Remove deployment SSH files"]
                 self.assertIn("if: always()", cleanup)
-                self.assertIn('rm -rf "$RUNNER_TEMP/screenr-ssh"', cleanup)
+                self.assertIn('rm -rf "$RUNNER_TEMP/vps-ssh"', cleanup)
 
 
 class FindAddressStepTests(unittest.TestCase):
@@ -124,7 +123,7 @@ class FindAddressStepTests(unittest.TestCase):
             output = Path(directory) / "output"
             output.touch()
             environment = {"PATH": os.environ["PATH"], "GITHUB_OUTPUT": str(output),
-                           "SCREENR_DEPLOY_HOST": host}
+                           "VPS_DEPLOY_HOST": host}
             # GitHub runs a step with shell: bash this way.
             result = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", self.script],
                                     cwd=ROOT, env=environment,
@@ -133,7 +132,7 @@ class FindAddressStepTests(unittest.TestCase):
 
     def test_join_pings_the_address_in_the_deploy_host_secret(self):
         step = re.search(r"^      id: (\S+)$", self.find, re.M)[1]
-        self.assertIn("        SCREENR_DEPLOY_HOST: ${{ inputs.deploy-host }}\n", self.find)
+        self.assertIn("        VPS_DEPLOY_HOST: ${{ inputs.deploy-host }}\n", self.find)
         self.assertEqual(re.findall(r"^        ping: (.*)$", self.join, re.M),
                          [f"${{{{ steps.{step}.outputs.address }}}}"])
         for host in HOSTS:
@@ -152,7 +151,7 @@ class FindAddressStepTests(unittest.TestCase):
                 result, output = self.find_address(host)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(output, "")
-                self.assertIn("Set SCREENR_DEPLOY_HOST to root@", result.stdout)
+                self.assertIn("Set VPS_DEPLOY_HOST to root@", result.stdout)
                 self.assertNotRegex(result.stdout + result.stderr, r"192\.0\.2\.|-x")
 
 

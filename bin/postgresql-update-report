@@ -2,7 +2,7 @@
 """Open or update one GitHub issue when the server's PostgreSQL updater needs a person.
 
 .github/workflows/postgresql-updates.yml runs this daily with the status that
-ops/update-postgresql.py recorded, read through the deploy key's postgresql-status
+ops/host/update-postgresql.py recorded, read through the deploy key's postgresql-status
 command; a missing or empty file means the workflow could not read it. A blocked updater,
 a stalled one, or an unreadable status opens an issue, or comments on the open one when the
 problem is new to it. The owner already gets an email from the server when an update leaves

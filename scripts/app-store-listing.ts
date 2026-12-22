@@ -29,7 +29,7 @@ export const listingFolder = "app-store";
 const checkScreenshots = "ios/build/check/screenshots";
 // How production runs a release's one-off scripts (docs/deployment.md).
 const reviewDetailsCommand =
-  "sh /usr/local/lib/screenr-deploy/run-release-script.sh /opt/screenr/current scripts/review-details.ts";
+  "python3 -I /usr/local/lib/screenr-deploy/run-release-script /opt/screenr/current --import tsx scripts/review-details.ts";
 // A review can take days and a rejection more, so the demo invitation in the
 // notes must outlast them. Reseeding the demo circle renews it.
 const invitationDaysNeeded = 30;
