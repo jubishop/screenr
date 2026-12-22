@@ -28,9 +28,10 @@ def main():
         host = kit.Host.from_kit(HERE)
         settings = host.settings()
         text = kit.isolation_dropin(kit.hidden_paths(kit.hosted_apps(host), host.service))
-        # A rollback restores units from an earlier kit, which this kit may lack or have without the assertion, so read
-        # both. A unit without it, such as a timer or an app's own unit that runs without the sandbox, gets no drop-in.
-        for unit in sorted({*kit.isolated_units(kit.generated_units(host)), *kit.isolated_units(host.units(settings))}):
+        # A rollback restores units from an earlier kit, which can differ from this kit's in what they assert, so an
+        # installed unit's text decides. One without the assertion, such as a timer or an app's own unit that runs
+        # without the sandbox, gets no drop-in.
+        for unit in kit.isolated_units({**host.units(settings), **kit.generated_units(host)}):
             directory = Path(sys.argv[1]) / (unit + '.d')
             directory.mkdir(parents=True, exist_ok=True)
             (directory / kit.ISOLATION).write_text(text)

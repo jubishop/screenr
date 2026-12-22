@@ -95,7 +95,8 @@ are. `.project-starter.json` takes them beside the settings above:
 - `requires` lists services on the host that the app's units need, such as
   the app's own database server, `["app-db.service"]`. Each unit gets
   `Requires=` and `After=` for them, and a deployment stops before changing
-  anything while one isn't active.
+  anything while one isn't active. So install and start one by hand before the
+  first deployment that requires it, even when its unit is in `ops/host/`.
 - `stateDirectory` is `false` when something other than the app's user owns
   files in `/var/lib/SERVICE`, such as a database server's data directory.
   **Set it before the first deployment then:** otherwise the units'
@@ -108,7 +109,9 @@ are. `.project-starter.json` takes them beside the settings above:
   `{"path": "/login", "contains": "Sign in"}`. Each must answer 2xx with that
   text wherever `healthPath` is checked: on the loopback port during
   activation, where a wrong page rolls the release back, and through
-  `publicUrl` afterwards.
+  `publicUrl` afterwards. The list comes with the new release, so a rollback
+  requires of the previous one only the pages that it had right before the
+  deployment, and the log names the rest.
 - `postgresqlConf` is the path on the host of the `postgresql.conf` of a
   PostgreSQL server the app runs. A deployment stops with
   `HOST CONFIGURATION DRIFT` when a setting in
@@ -153,13 +156,17 @@ no subfolders, is installed beside the kit's scripts in
   installs a changed one, enables a new one that has an `[Install]` section,
   starting a new timer at once, stops and removes one that `ops/host/` no
   longer has, and restores them all when it rolls back, starting again a
-  removed service that was running. It never restarts them, so a changed
-  service applies when it next starts.
+  running service that the release removed or moved to the settings. It never
+  restarts them, so a changed service applies when it next starts.
 - Every other file is one those units use, such as
-  `ExecStart=/usr/bin/python3 -I /usr/local/lib/SERVICE-deploy/check.py`. A
-  Python script that imports another beside it must set
-  `sys.dont_write_bytecode` first: a `__pycache__` in the kit makes
-  deployments refuse it.
+  `ExecStart=/usr/bin/python3 -I /usr/local/lib/SERVICE-deploy/check.py`,
+  which names the interpreter because none of these files is executable.
+  Installing the kit replaces these files before the deployment replaces the
+  units, and a rollback restores only the units. So when a unit stops using a
+  file, keep the file until the next release: the installed unit may still
+  run it, as a `SERVICE-backup.service` does before the deployment. A Python
+  script that imports another beside it must set `sys.dont_write_bytecode`
+  first: a `__pycache__` in the kit makes deployments refuse it.
 
 These units run with only the settings they hold. A comment line in
 `[Service]` that reads `# vps-service: sandbox` gives a unit the backup jobs'
@@ -361,8 +368,8 @@ lock:
 1. Rechecks the kit and archive, refuses when the hosted-apps list doesn't
    name the app, `/etc/SERVICE/backup.env` lacks a value that enabled
    backups read, or a service in `requires` isn't active, and runs
-   `SERVICE-backup.service` first when the app has one and a release is
-   active, stopping when it fails.
+   `SERVICE-backup.service` first when the app has one, the kit doesn't drop
+   it, and a release is active, stopping when it fails.
 2. Checks that `/etc/caddy/Caddyfile` has `ops/Caddyfile`'s sites, and any
    `postgresqlConf` the settings in `ops/host/postgresql.conf`, stopping with
    `HOST CONFIGURATION DRIFT` before changing anything when one doesn't.

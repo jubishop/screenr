@@ -47,6 +47,8 @@ class Deployment:
         self.units, self.requires = kit.unit_names(settings), settings.get('requires', [])
         # Every unit that the installed kit has deployment install.
         self.rendered = host.units(settings)
+        # The pages that a healthy release answers, the health path first, which needs no particular text.
+        self.checks = [{'path': settings['healthPath']}, *settings.get('healthChecks', [])]
         self.http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
     def systemctl(self, *args, check=True):
@@ -294,17 +296,18 @@ class Deployment:
         self.systemctl('reset-failed', *self.units, check=False)
         self.systemctl('restart', *self.units, check=False)
 
+    def answers(self, check):
+        """Report whether the app answers a page with 2xx and the text that the check requires."""
+        try:
+            with self.http.open(f'http://127.0.0.1:{self.settings["port"]}{check["path"]}', timeout=2) as response:
+                if not 200 <= response.status < 300:
+                    return False
+                return len(check) == 1 or not kit.body_problem(check, response.read(PAGE_LIMIT).decode(errors='replace'))
+        except (OSError, urllib.error.URLError, ValueError, http.client.HTTPException):
+            return False
+
     def healthy(self):
-        for check in ({'path': self.settings['healthPath']}, *self.settings.get('healthChecks', [])):
-            try:
-                with self.http.open(f'http://127.0.0.1:{self.settings["port"]}{check["path"]}', timeout=2) as response:
-                    if not 200 <= response.status < 300:
-                        return False
-                    if len(check) > 1 and kit.body_problem(check, response.read(PAGE_LIMIT).decode(errors='replace')):
-                        return False
-            except (OSError, urllib.error.URLError, ValueError, http.client.HTTPException):
-                return False
-        return self.all_active([*self.units, *self.requires])
+        return all(map(self.answers, self.checks)) and self.all_active([*self.units, *self.requires])
 
     def stays_healthy(self):
         """Wait for health, then require every unit to stay up without restarting."""
@@ -342,6 +345,9 @@ class Deployment:
         Return 0, 1 after a verified rollback, or 69 when no healthy release is running.
         """
         release = f'{self.host.releases}/{revision}'
+        # healthChecks come with this release, so a rollback requires of the previous one only those that it passes now,
+        # before the activation commands can change what it serves.
+        failed = [check for check in self.checks[1:] if not self.answers(check)] if previous else []
         self.create_directories(release)
         for words in self.settings['activation']:
             self.run_release(release, words)
@@ -360,13 +366,22 @@ class Deployment:
                   f'journal with journalctl --namespace={self.settings["journal"]["namespace"]}.', file=sys.stderr)
             return kit.PRODUCTION_DOWN
         self.switch(previous)
+        self.checks = [check for check in self.checks if check not in failed]
+        # restore() removes a unit new to the failed release, and starts one that was the app's own service before the
+        # settings took its name, which would otherwise go on running that release.
+        taken = [name for name in self.units if name not in snapshot.units]
         try:
+            if taken:
+                self.systemctl('stop', *taken, check=False)
             self.restore(snapshot)
         except Exception as error:  # noqa: BLE001 - check whatever the previous release can still run.
             print(f'Could not restore the previous release\'s units: {error}', file=sys.stderr, flush=True)
         print(f'Checking the restored release {previous}.', file=sys.stderr, flush=True)
+        if failed:
+            print('Not required of it, since it failed them before the deployment: '
+                  f'{", ".join(check["path"] for check in failed)}.', file=sys.stderr, flush=True)
         if self.started_healthy():
-            print(f'Activation failed. Rolled back to {previous}, which passed the same health checks. Inspect the '
+            print(f'Activation failed. Rolled back to {previous}, which passed its health checks. Inspect the '
                   'app\'s journal; activation commands such as migrations were not reversed.', file=sys.stderr)
             return 1
         print(f'ROLLBACK FAILED: production is down. {previous} did not pass the health checks after rollback, and '
@@ -418,11 +433,13 @@ class Deployment:
             print(f'Revision {revision} is already active; verifying health.', flush=True)
         elif current.exists() or current.is_symlink():
             backup = f'{host.service}-backup.service'
-            # A backup unit generated from the settings runs the kit's host-job, which backs up only what they name;
-            # when they turn backups off, this deployment removes the unit instead. The app's own unit, from its host
-            # files or installed by hand, still runs.
-            generated = not kit.generated_units(host).get(backup, kit.OWN_UNIT).startswith(kit.OWN_UNIT)
-            if self.loaded(backup) and (self.settings['backup'] or not generated):
+            # A backup unit that this kit no longer has can't run: its host-job backs up only what the settings name,
+            # and the script of the app's own unit left with it. This deployment removes the unit instead. One
+            # installed by hand still runs.
+            installed, kept = kit.generated_units(host).get(backup), True
+            if installed is not None:
+                kept = backup in self.rendered if installed.startswith(kit.OWN_UNIT) else self.settings['backup']
+            if self.loaded(backup) and kept:
                 # Back up before replacing a release, under the units the active release runs with.
                 if self.systemctl('start', backup, check=False).returncode:
                     raise ValueError(
