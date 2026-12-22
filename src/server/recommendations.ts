@@ -350,11 +350,14 @@ export async function saveRecommendationNote(
 
 // Records that the member opened the For you tab and saw every waiting
 // recommendation up to `through`, the last one it showed, so only those added
-// later are new. The unread notification is read once it tells of none of
-// those (docs/notifications.md#notification-read-state--2026-09-11). A report
-// that arrives late, such as another device's, makes none new again. iPhone
-// builds from before `through` leave it out, and saw what there is by now.
+// later are new. The unread notification is read once it tells of any seen,
+// and its new ones get another, as though they had come just after the report
+// (docs/notifications.md#notification-read-state--2026-09-11). A report that
+// arrives late, such as another device's, makes none new again. iPhone builds
+// from before `through` leave it out, and saw what there is by now.
 export async function openRecommendations(member: string, through?: unknown) {
+  const seen =
+    "r.created_at<=(SELECT opened_at FROM recommendations_opened WHERE user_id=$1)";
   await transaction(async (client) => {
     if (through !== undefined) await isWaiting(client, member, through);
     await client.query(
@@ -363,13 +366,26 @@ export async function openRecommendations(member: string, through?: unknown) {
       ON CONFLICT (user_id) DO UPDATE SET opened_at=greatest(o.opened_at,excluded.opened_at)`,
       [member, through],
     );
-    const { rowCount } = await client.query(
+    const read = await client.query<{ id: string }>(
       `UPDATE notification n SET read_at=now(),email_pending=false
-      WHERE ${unreadNotification} AND NOT EXISTS (
-        SELECT 1 FROM recommendation r JOIN recommendations_opened o ON o.user_id=r.user_id
-        WHERE r.notification_id=n.id AND r.state='waiting' AND r.created_at>o.opened_at)`,
+      WHERE ${unreadNotification}
+        AND EXISTS (SELECT 1 FROM recommendation r WHERE r.notification_id=n.id AND ${seen})
+      RETURNING n.id::text`,
       [member],
     );
-    if (rowCount) await queueBadgePush(member, client);
+    if (!read.rows.length) return;
+    const unseen = await client.query<{ id: string }>(
+      `SELECT r.id::text FROM recommendation r
+      WHERE r.notification_id=$2::bigint AND r.state='waiting' AND NOT ${seen}`,
+      [member, read.rows[0].id],
+    );
+    // Another unread one in its place leaves the count as it was.
+    if (unseen.rows.length)
+      await notifyRecommendations(
+        client,
+        member,
+        unseen.rows.map(({ id }) => id),
+      );
+    else await queueBadgePush(member, client);
   });
 }

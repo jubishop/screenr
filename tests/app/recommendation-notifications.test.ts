@@ -326,7 +326,7 @@ test("a batch the tab didn't show stays new and unread, and its alert still goes
   assert.equal(await open(shown), 200);
   assert.deepEqual(await isNew(), [false, false]);
 
-  // Once the titles it didn't show are gone, nothing is left to read.
+  // Once the titles it didn't show are gone, its report reads the rest.
   await recommend(alice, 13);
   const kept = await waiting(alice, 13);
   await recommend(alice, 14);
@@ -345,6 +345,50 @@ test("a batch the tab didn't show stays new and unread, and its alert still goes
   // everything there.
   assert.equal(await open(), 200);
   assert.equal(await unread(alice), 0);
+});
+
+// Such a batch joined a notification whose alert had gone. The report reads
+// that one, and the batch gets its own, so an unread one never tells of a title
+// the member has seen.
+test("a batch that arrives as the tab opens gets its own notification, whose alert goes unless the tab shows it", async () => {
+  const { alice } = await setup();
+  await device(alice);
+  await recommend(alice, 11);
+  assert.equal(alerts(await pushed()).length, 1);
+  await recommend(alice, 12, 13);
+  assert.deepEqual(await pushed(), []);
+  await openRecommendations(alice, await waiting(alice, 11));
+  assert.deepEqual(await bell(alice), [
+    { message: "Your agent recommended 2 titles.", read: false },
+    { message: "Your agent recommended Movie 11.", read: true },
+  ]);
+  const [{ id }] = (await notifications(alice)).items;
+  assert.deepEqual(
+    (await pushed()).map(({ aps, notificationId }) => [
+      aps.badge,
+      notificationId,
+    ]),
+    [[1, id]],
+  );
+
+  // The same report again, as from another device, leaves it.
+  await openRecommendations(alice, await waiting(alice, 11));
+  assert.deepEqual(await pushed(), []);
+
+  // Once the agent withdraws what the tab never showed, nothing is unread, and
+  // the next batch pushes.
+  await withdrawRecommendation(alice, await waiting(alice, 12));
+  await withdrawRecommendation(alice, await waiting(alice, 13));
+  assert.equal(await unread(alice), 0);
+  assert.deepEqual(await pushed(), [{ aps: { badge: 0 } }]);
+  await recommend(alice, 14);
+  assert.equal(alerts(await pushed()).length, 1);
+
+  // The tab's next read shows the arrival within its two minutes.
+  await recommend(alice, 15);
+  await openRecommendations(alice, await waiting(alice, 14));
+  await openRecommendations(alice, await waiting(alice, 15));
+  assert.deepEqual(await pushed(), [{ aps: { badge: 0 } }]);
 });
 
 test("turning the setting off stops the alert and keeps the bell entry and badge", async () => {

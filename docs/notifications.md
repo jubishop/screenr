@@ -461,12 +461,14 @@ notification in the write's transaction.
   while the tab is open and visible. Clients run it only while the member can
   see the page, so a background tab, a locked phone, or an app in the
   background reads nothing until the member returns. Its `through` names the
-  last title shown, so one that arrived since the page's read stays new, and
-  the notification stays unread while it tells of any new title. iPhone
-  builds from before 2026-12-22 send no `through`, which marks everything
-  added before the action read. The client then reads the
-  screen again, whose count the bell takes, and an open bell panel or sheet
-  whose page has another count reads again too, all before the next poll.
+  last title shown, so one that arrived since the page's read stays new. If it
+  had joined the notification, it gets another, with an alert of its own
+  unless the tab shows it within two minutes, so an unread notification never
+  tells of a title the member has seen. iPhone builds from before 2026-12-22
+  send no `through`, which marks everything added before the action read. The
+  client then reads the screen again, whose count the bell takes, and an open
+  bell panel or sheet whose page has another count reads again too, all before
+  the next poll.
 - **Push:** the `recommendation` push setting, on by default and called
   Recommendations from your agent in the app, decides between an alert and a
   badge-only update. The push waits two minutes, so titles added in that time
@@ -758,7 +760,8 @@ alike:
   reply again sends nothing.
 - `review` and `remove-review` queue an update for each member whose unread
   mention notification an edit or the withdrawal hides.
-- `open-recommendations` queues one only when it marks a notification read.
+- `open-recommendations` queues one only when it marks a notification read
+  and starts no other for titles the tab didn't show.
 - `dismiss-recommendation`, and the member API's withdrawal of a
   recommendation, queue one when it was the last waiting one of an unread
   notification.
