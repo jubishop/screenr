@@ -751,8 +751,8 @@ recipients. A full run checks:
 - For you explains itself and copies its prompt until the first
   recommendation. At phone width, a new one then takes a status, a note, and a
   dismissal with a changed note, and appears in Past recommendations, where
-  the note can still change. The three tab labels and the count fit on one
-  line, and saves report the `for_you` surface. A top 10 title asks before it
+  the note can still change. The three tab labels and a two-digit count fit on
+  one line down to 360px, in Arial too, and saves report the `for_you` surface. A top 10 title asks before it
   leaves the list, a note survives a failed read, and Show more pages the
   past ones. `tests/app/for-you.test.ts` covers the order, the statuses that
   leave a card in place, which are new, the filters and what they say they

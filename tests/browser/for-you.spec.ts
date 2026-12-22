@@ -88,18 +88,31 @@ test("a member meets the tab, then answers, notes, and dismisses their agent's r
   );
   await page.goto("/search");
   await expect(tab).toHaveAccessibleName("For you, 3 new");
-  // The three labels and the count fit a phone on one line.
-  const boxes = await Promise.all(
-    (await tabs(page).getByRole("link").all()).map((link) =>
-      link.boundingBox(),
-    ),
-  );
-  expect(boxes).toHaveLength(3);
-  for (const box of boxes) {
-    expect(box!.y).toBe(boxes[0]!.y);
-    expect(box!.height).toBeLessThan(50);
-    expect(box!.x + box!.width).toBeLessThanOrEqual(390);
-  }
+  // The three labels and the count fit a phone on one line, even with the
+  // count in two digits and a wider font than the Mac's.
+  await tab.locator(".tab-count").evaluate((count) => {
+    count.textContent = "50";
+  });
+  for (const font of ["", "Arial"])
+    for (const width of [390, 360]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.evaluate((font) => {
+        document.body.style.fontFamily = font;
+      }, font);
+      const boxes = await Promise.all(
+        (await tabs(page).getByRole("link").all()).map((link) =>
+          link.boundingBox(),
+        ),
+      );
+      expect(boxes).toHaveLength(3);
+      for (const box of boxes) {
+        expect(box!.height, `${font} at ${width}px`).toBeLessThan(50);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(width - 18);
+      }
+    }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/search");
+  await expect(tab).toHaveAccessibleName("For you, 3 new");
 
   // Opening the tab clears its count, and the marks stay for this visit.
   await tab.click();

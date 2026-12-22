@@ -329,6 +329,19 @@
   color: var(--ink);
   border-bottom-color: var(--ink);
 }
+/* Find a title's three labels and the count fit one line down to 360px, in
+   the wider fonts of phones without Avenir Next too. */
+@media (max-width: 560px) {
+  .view-tabs {
+    gap: 14px;
+  }
+}
+@media (max-width: 374px) {
+  .view-tabs {
+    gap: 10px;
+    font-size: 14px;
+  }
+}
 /* How many recommendations are new in For you. */
 .tab-count {
   margin-left: 6px;
