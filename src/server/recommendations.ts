@@ -1,7 +1,7 @@
 import type { PoolClient } from "pg";
 import { ensureTitle } from "./catalog";
 import { AppError, db, isBigintId, settleAll, transaction } from "./db";
-import { trackBadges } from "./push";
+import { queueBadgePush, trackBadges } from "./push";
 import { limitRequest } from "./request-limits";
 import { recommendationNoteLimit, recommendationReasonLimit } from "../shared";
 
@@ -195,20 +195,24 @@ export async function addRecommendations(
   });
 }
 
+// The unread notification, n, of the recommendations that the member ($1) has
+// waiting. There is at most one, since new ones join it, and one whose
+// recommendations are all past no longer shows.
+const unreadNotification = `n.recipient_id=$1 AND n.kind='recommendation' AND n.read_at IS NULL
+  AND EXISTS (SELECT 1 FROM recommendation r WHERE r.notification_id=n.id AND r.state='waiting')`;
+
 // Notifies the member about the recommendations `added` now
 // (docs/notifications.md#new-recommendations). They join the member's unread
 // notification of earlier ones, moving it to now, so a pending push or email
-// covers them all and one already sent isn't repeated. An unread one whose
-// recommendations are all past no longer shows, so they start another.
+// covers them all and one already sent isn't repeated. Without one, they start
+// another.
 async function notifyRecommendations(
   client: PoolClient,
   member: string,
   added: string[],
 ) {
   const joined = await client.query<{ id: string }>(
-    `UPDATE notification n SET created_at=now()
-    WHERE n.recipient_id=$1 AND n.kind='recommendation' AND n.read_at IS NULL
-      AND EXISTS (SELECT 1 FROM recommendation r WHERE r.notification_id=n.id AND r.state='waiting')
+    `UPDATE notification n SET created_at=now() WHERE ${unreadNotification}
     RETURNING n.id::text`,
     [member],
   );
@@ -345,7 +349,9 @@ export async function saveRecommendationNote(
 }
 
 // Records that the member opened the For you tab, so only recommendations
-// added later are new.
+// added later are new, and marks the notification of the rest read
+// (docs/notifications.md#notification-read-state--2026-09-11). Both go by when
+// this transaction began, so one added since stays new and unread.
 export async function openRecommendations(member: string) {
   await transaction(async (client) => {
     await client.query(
@@ -353,5 +359,11 @@ export async function openRecommendations(member: string) {
       ON CONFLICT (user_id) DO UPDATE SET opened_at=excluded.opened_at`,
       [member],
     );
+    const { rowCount } = await client.query(
+      `UPDATE notification n SET read_at=now(),email_pending=false
+      WHERE ${unreadNotification} AND n.created_at<=now()`,
+      [member],
+    );
+    if (rowCount) await queueBadgePush(member, client);
   });
 }

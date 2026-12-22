@@ -899,7 +899,7 @@ export const actions: Record<
       "open-recommendations",
       "alice",
       {},
-      "Recording that the member opened the For you tab, so only later recommendations are new.",
+      "Recording that the member opened the For you tab, so only later recommendations are new and the notification of the others is read.",
     ),
   },
   "delete-account": {

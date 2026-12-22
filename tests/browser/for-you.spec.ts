@@ -4,6 +4,7 @@ import { test } from "./monitored-test";
 import { chooseStatus } from "./watch-status";
 import { apiWrite, retryBusyRequest, retryBusyWrites } from "./busy-writes";
 import { agentRecommends } from "./agent-recommendations";
+import { openWithoutPolling } from "./refresh-helpers";
 
 const { updateTopTen } = retryBusyWrites(
   await import("../../src/server/title-actions"),
@@ -367,23 +368,29 @@ test("the tab asks before a top 10 title leaves the list, keeps a note through a
   await expect(past.getByRole("link").nth(20)).toBeFocused();
 });
 
+// The member's agent, which sends each batch with the member's key and so
+// notifies the member, as agentRecommends doesn't.
+async function agent(page: Page) {
+  const { key } = await apiWrite(page, "api-key", {});
+  return async (...batch: string[]) => {
+    const added = await retryBusyRequest(() =>
+      page.request.post("/api/v1/me/recommendations", {
+        headers: { Authorization: `Bearer ${key}` },
+        data: { recommendations: batch.map((title) => ({ title })) },
+      }),
+    );
+    expect(added.status(), await added.text()).toBe(200);
+  };
+}
+
 test("a batch from the member's agent adds one bell entry, which opens the tab", async ({
   page,
   signIn,
 }) => {
   await signIn(page, "foryoubell");
   await storeTitles();
-  const { key } = await apiWrite(page, "api-key", {});
-  // As the agent sends them, with the member's key.
-  const added = await retryBusyRequest(() =>
-    page.request.post("/api/v1/me/recommendations", {
-      headers: { Authorization: `Bearer ${key}` },
-      data: {
-        recommendations: titles.slice(0, 2).map(([title]) => ({ title })),
-      },
-    }),
-  );
-  expect(added.status(), await added.text()).toBe(200);
+  const send = await agent(page);
+  await send("movie:987654", "tv:998001");
 
   await page.goto("/");
   const bell = page.getByRole("button", { name: /^Notifications/ });
@@ -399,4 +406,40 @@ test("a batch from the member's agent adds one bell entry, which opens the tab",
   await expect(card(page, "The Lantern Room")).toBeVisible();
   await expect(card(page, "The Harbor Signal")).toBeVisible();
   await expect(bell.locator(".notification-badge")).toHaveCount(0);
+});
+
+test("opening the tab reads its bell entry at once, and so does a batch that arrives under the open bell", async ({
+  page,
+  signIn,
+}) => {
+  await signIn(page, "foryouread");
+  await storeTitles();
+  const send = await agent(page);
+  await send("movie:987654", "tv:998001");
+  // Without polls, only what the visit itself reads can change the page.
+  await openWithoutPolling(page, "/search");
+  const bell = page.getByRole("button", { name: "Notifications" });
+  const badge = bell.locator(".notification-badge");
+  await expect(badge).toHaveText("1");
+  await tabs(page).getByRole("link", { name: "For you" }).click();
+  await expect(card(page, "The Lantern Room")).toBeVisible();
+  await expect(badge).toHaveCount(0);
+
+  await bell.click();
+  const panel = page.getByRole("dialog");
+  const items = panel.locator(".notification-item");
+  await expect(items).toHaveCount(1);
+  await expect(items).toContainText("Your agent recommended 2 titles.");
+  await expect(panel.locator(".notification-item.unread")).toHaveCount(0);
+
+  // The panel and the tab beneath it read together, before the tab shows the
+  // new title and so before its entry is read.
+  await send("movie:987671");
+  await refresh(page);
+  await expect(items).toHaveCount(2);
+  await expect(items.first()).toContainText(
+    "Your agent recommended The Quiet Pier.",
+  );
+  await expect(panel.locator(".notification-item.unread")).toHaveCount(0);
+  await expect(badge).toHaveCount(0);
 });

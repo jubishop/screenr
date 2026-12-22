@@ -1396,7 +1396,9 @@ A member's own AI agent recommends titles to them through the
 - **Source:** `source` records what made each one, only `agent` so far.
 - **Opening the tab:** `recommendations_opened` keeps when the member last
   did, apart from `profile`, whose every change makes the feed and profile
-  [screens](#write-lock-and-refresh-behavior) build again.
+  [screens](#write-lock-and-refresh-behavior) build again. The action also
+  marks the unread notification
+  [read](notifications.md#new-recommendations).
 
 [Account deletion](#account-deletion) deletes both tables' rows, and a
 recommended title [keeps its catalog rows](title-catalog.md#catalog-retention).

@@ -1,5 +1,5 @@
 {
-  "description": "Recording that the member opened the For you tab, so only later recommendations are new.",
+  "description": "Recording that the member opened the For you tab, so only later recommendations are new and the notification of the others is read.",
   "viewer": "alice",
   "request": {
     "method": "POST",

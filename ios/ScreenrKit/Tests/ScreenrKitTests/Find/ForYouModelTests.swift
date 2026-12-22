@@ -82,6 +82,32 @@ struct ForYouModelTests {
     #expect(model.reportTask == nil)
   }
 
+  // The visit also reads the bell's notification of what is new, so the read
+  // that follows brings the lower count, with no poll between.
+  @Test func updatesTheBellsCountWithTheVisit() async throws {
+    let reads = try ["for-you", "for-you-answered"]
+      .map { name in
+        let body = try TestFixtures.body("screen/search/\(name)")
+        return RecordingAPI.Reply.success(try JSONDecoder().decode(JSONValue.self, from: body))
+      }
+    let api = RecordingAPI(sequences: ["screen": reads, "open-recommendations": [Self.done]])
+    let shell = ShellModel(api: api, clock: TestClock())
+    let screen = try #require(shell.screenModel(for: .search()))
+    let model = ForYouModel(api: api) { await screen.refresh() }
+    await screen.refresh()
+    guard case .search(let page)? = screen.screen?.content else {
+      Issue.record("Find a title did not load")
+      return
+    }
+    #expect(shell.unreadNotifications == 10)
+
+    visit(model)
+    model.receive(page.forYou)
+    await reported(model)
+    #expect(api.requests.map(\.action) == ["screen", "open-recommendations", "screen"])
+    #expect(shell.unreadNotifications == 9)
+  }
+
   // The read after the visit began calls none of them new, and its marks
   // last until the member leaves the tab.
   @Test func keepsTheNewMarksThroughTheVisit() async throws {

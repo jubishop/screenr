@@ -155,6 +155,19 @@ not clear notifications they have not selected.
 **Tradeoff:** Members must select notifications or use the bulk action to
 clear the unread count, even if they have skimmed the list.
 
+**Updated — 2026-12-22:** Opening the For you tab also marks its unread
+notification read, however the member got there, and the next batch then
+notifies again. The owner decided this in
+[issue #972](https://github.com/jubishop/screenr/issues/972): a member who
+read the tab but ignored the bell would keep a badge for titles they had seen,
+and get one push and then no more, since later batches join an unread
+notification without one. Everything else still waits for the bell, a tapped
+push, or **Mark all as read**. See [new recommendations](#new-recommendations).
+
+**Rejected:** reading it only from the bell, and starting a new notification
+after 24 hours as friend activity does, which would add up to an entry a day
+for a member who never opens them.
+
 ## Notification retention — 2026-11-01
 
 **Decision:** Delete a notification more than a year old, counted from its
@@ -439,10 +452,16 @@ notification in the write's transaction.
 - **Wording:** one waiting title is named, as in "Your agent recommended
   Harbor Lights.", and more are counted, as in "Your agent recommended 4
   titles.". Only those still waiting count. The bell, push, and email all open
-  the For you tab, `/search?tab=for-you`. Opening the tab another way doesn't
-  mark the notification read;
-  [issue #972](https://github.com/jubishop/screenr/issues/972) asks whether
-  it should.
+  the For you tab, `/search?tab=for-you`.
+- **Read by the tab:** the `open-recommendations` action, which clients run
+  when the tab shows a new title, marks the unread notification read in its
+  transaction, with a [badge-only update](#badge-only-updates)
+  ([decision](#notification-read-state--2026-09-11)). A batch opened within
+  its two minutes therefore sends no alert, and neither does one that arrives
+  while the tab is open and visible. One added after the action's transaction
+  began stays unread, as its titles stay new. The client then reads the
+  screen again, whose count the bell takes, and an open bell panel or sheet
+  whose page has another count reads again too, all before the next poll.
 - **Push:** the `recommendation` push setting, on by default and called
   Recommendations from your agent in the app, decides between an alert and a
   badge-only update. The push waits two minutes, so titles added in that time
@@ -460,10 +479,11 @@ notification in the write's transaction.
   after a rollback. It joins each notification to its actor's profile, so
   that release leaves this kind out of its list, counts, pushes, and email.
 
-`tests/app/recommendation-notifications.test.ts` covers joining, the push and
-its setting, dismissal and withdrawal, email, the member API, the fields older
-builds require, and the previous release's view.
-`tests/browser/for-you.spec.ts` covers the web bell.
+`tests/app/recommendation-notifications.test.ts` covers joining, opening the
+tab, the push and its setting, dismissal and withdrawal, email, the member
+API, the fields older builds require, and the previous release's view.
+`tests/browser/for-you.spec.ts` covers the web bell, and `ForYouModelTests`
+and `NotificationsModelTests` the app's.
 
 ### Bounded reads
 
@@ -733,6 +753,7 @@ alike:
   reply again sends nothing.
 - `review` and `remove-review` queue an update for each member whose unread
   mention notification an edit or the withdrawal hides.
+- `open-recommendations` queues one only when it marks a notification read.
 - `dismiss-recommendation`, and the member API's withdrawal of a
   recommendation, queue one when it was the last waiting one of an unread
   notification.

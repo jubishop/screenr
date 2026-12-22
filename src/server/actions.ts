@@ -735,7 +735,8 @@ const actions = {
     input: ({ id, note }) => ({ id, note }),
     run: ({ id, note }, { userId }) => saveRecommendationNote(userId, id, note),
   }),
-  // Records that the member opened the For you tab.
+  // Records that the member opened the For you tab, which marks its
+  // notification read.
   "open-recommendations": write({
     fields: [],
     input: () => undefined,
