@@ -31,6 +31,8 @@ struct ProfileView: View {
         }
       ),
       actions: actions,
+      username: username,
+      isYouRoot: destination == shell.router.root(of: .you),
       editTopTen: editTopTen
     )
   }
@@ -45,6 +47,10 @@ struct ProfileView: View {
 // activity and the reader's place survive a failed read.
 private struct ProfilePage: View {
   let model: ScreenModel
+  let username: String
+  // Whether this is the You tab's profile, whose bar also holds Settings and
+  // the bell.
+  let isYouRoot: Bool
   let editTopTen: (() -> Void)?
   @State private var feed: FeedModel
   @State private var actions: ProfileModel
@@ -53,9 +59,13 @@ private struct ProfilePage: View {
     model: ScreenModel,
     feed: FeedModel,
     actions: ProfileModel,
+    username: String,
+    isYouRoot: Bool,
     editTopTen: (() -> Void)?
   ) {
     self.model = model
+    self.username = username
+    self.isYouRoot = isYouRoot
     self.editTopTen = editTopTen
     _feed = State(initialValue: feed)
     _actions = State(initialValue: actions)
@@ -97,12 +107,6 @@ private struct ProfilePage: View {
           actions.reconcile(with: relationship)
         }
         .toolbar {
-          ToolbarItem(placement: .topBarTrailing) {
-            ShareButton(
-              destination: .profile(username: profile.person.username),
-              subject: profile.person.displayName
-            )
-          }
           if !relationship.menu.isEmpty {
             ToolbarItem(placement: .topBarTrailing) {
               ProfileMenu(
@@ -116,10 +120,30 @@ private struct ProfilePage: View {
         }
       }
     }
+    // On You, Share is in the bar from the first frame, disabled without a
+    // profile to share. Joining once the profile loads, it would move Settings
+    // and the bell from under a tap.
+    .toolbar {
+      if isYouRoot || person != nil {
+        ToolbarItem(placement: .topBarTrailing) {
+          ShareButton(
+            destination: .profile(username: person?.username ?? username),
+            subject: person?.displayName ?? username
+          )
+          .disabled(person == nil || model.value == nil)
+        }
+      }
+    }
     .feedPrompts(feed)
     .reporting(feed.reports)
     // The header names the person, so the bar keeps the name small, from
     // the first read on.
     .toolbarTitleDisplayMode(.inline)
+  }
+
+  // Who the last loaded profile is, which a failed read keeps.
+  private var person: Person? {
+    guard case .profile(let page) = model.lastLoaded?.content else { return nil }
+    return page.profile.person
   }
 }
