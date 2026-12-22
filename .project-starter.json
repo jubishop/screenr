@@ -1,7 +1,7 @@
 {
-  "version": "4.26.2",
+  "version": "4.27.0",
   "source": "https://github.com/jubishop/project-starter",
-  "ref": "v4.26.2",
+  "ref": "v4.27.0",
   "managed": {
     ".github/actions/vps-ssh/action.yml": "02fdcfedaad27d30bfcede2146c901a2c410f2c11441c944f1fec9bb409d03a4",
     ".github/workflows/vps-deploy.yml": "f13e4a04b1a9fdb730fec9e0cb939e6756d8575df3312919e67d9faee1e251f6",
