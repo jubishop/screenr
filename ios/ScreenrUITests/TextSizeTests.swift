@@ -30,37 +30,19 @@ final class TextSizeTests: XCTestCase {
 
     let size = try relay.setTextSize("accessibility-extra-extra-extra-large")
     addTeardownBlock { try relay.setTextSize(size) }
-    wait(for: [frames(of: field, cam) { field, _ in field.height > height + 20 }], timeout: 10)
+    XCTAssertTrue(waitUntil { field.exists && field.frame.height > height + 20 })
 
     try relay.setTextSize(size)
-    let restored = frames(of: field, cam) { field, cam in
-      abs(field.height - height) < 1 && abs(cam.minY - row.minY) < 1
+    let restored = waitUntil {
+      field.exists && cam.exists && abs(field.frame.height - height) < 1
+        && abs(cam.frame.minY - row.minY) < 1
     }
-    let result = XCTWaiter.wait(for: [restored], timeout: 10)
-    XCTAssertEqual(
-      result,
-      .completed,
+    XCTAssertTrue(
+      restored,
       "The field is \(field.frame.height) points tall, not \(height), and Cam's row is at "
         + "\(cam.frame.minY), not \(row.minY)"
     )
     // The field keeps its focus, and the keyboard stays up.
     XCTAssertTrue(app.keyboards.firstMatch.exists)
-  }
-
-  // Fulfilled once the frames of `field` and `row` meet `condition`.
-  @MainActor
-  private func frames(
-    of field: XCUIElement,
-    _ row: XCUIElement,
-    _ condition: @escaping @MainActor (CGRect, CGRect) -> Bool
-  ) -> XCTestExpectation {
-    XCTNSPredicateExpectation(
-      predicate: NSPredicate { _, _ in
-        MainActor.assumeIsolated {
-          field.exists && row.exists && condition(field.frame, row.frame)
-        }
-      },
-      object: nil
-    )
   }
 }

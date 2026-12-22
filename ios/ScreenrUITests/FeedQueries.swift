@@ -191,26 +191,31 @@ extension XCUIApplication {
     let keyboard = otherElements["inputView"]
     XCTAssertTrue(keyboard.waitForExistence(timeout: 10), file: file, line: line)
     let bar = navigationBars.firstMatch.frame.maxY
-    let shown = XCTNSPredicateExpectation(
-      predicate: NSPredicate { _, _ in
-        MainActor.assumeIsolated {
-          elements.allSatisfy {
-            $0.exists && $0.frame.minY >= bar && $0.frame.maxY <= keyboard.frame.minY
-          }
-        }
-      },
-      object: nil
-    )
-    let result = XCTWaiter.wait(for: [shown], timeout: 10)
-    XCTAssertEqual(
-      result,
-      .completed,
+    let shown = waitUntil {
+      elements.allSatisfy {
+        $0.exists && $0.frame.minY >= bar && $0.frame.maxY <= keyboard.frame.minY
+      }
+    }
+    XCTAssertTrue(
+      shown,
       "Not between the bar's bottom, \(bar), and the keyboard's top, "
         + "\(keyboard.frame.minY): \(elements.map(\.frame))",
       file: file,
       line: line
     )
   }
+}
+
+// Whether `condition` holds within 10 seconds. A read of several elements'
+// frames can outlast that on a busy Mac, and the wait then ends before it has
+// read them once, so a last read, with no limit, decides.
+@MainActor
+func waitUntil(_ condition: @escaping @MainActor () -> Bool) -> Bool {
+  let met = XCTNSPredicateExpectation(
+    predicate: NSPredicate { _, _ in MainActor.assumeIsolated { condition() } },
+    object: nil
+  )
+  return XCTWaiter.wait(for: [met], timeout: 10) == .completed || condition()
 }
 
 extension XCUIElement {
