@@ -278,9 +278,10 @@ const packaging =
 type Entry = "server" | "migration";
 
 // Writes a checkout for scripts/package.ts with a stand-in build: a server
-// that answers the smoke test's requests, serving `privacy` as /privacy and
-// printing `loginWarning` to its error output as it serves /login, and a
-// migration that does nothing.
+// that answers the smoke test's requests, serving `privacy` as /privacy,
+// printing `loginWarning` to its error output as it serves /login, and
+// redirecting `moved` to a page with the same text, and a migration that does
+// nothing.
 // Each entry point in `loading` first loads the package `screenr-runtime`.
 // Like a development checkout after `npm ci`, the checkout's node_modules has
 // that package; the release has it only when `released` is set. The deploy
@@ -292,6 +293,7 @@ async function packagingCheckout(
   released: boolean,
   privacy = '<a href="mailto:screenr@jubishop.com">screenr@jubishop.com</a>',
   loginWarning = "",
+  moved = "",
 ) {
   const root = await realpath(
     await mkdtemp(join(tmpdir(), "screenr-package-checkout-")),
@@ -315,9 +317,19 @@ async function packagingCheckout(
   "/privacy": ${JSON.stringify(privacy)},
 };
 const loginWarning = ${JSON.stringify(loginWarning)};
+const moved = ${JSON.stringify(moved)};
+if (moved) pages["/moved"] = pages[moved];
+let redirected = false;
 require("node:http")
   .createServer((request, response) => {
     if (request.url === "/login" && loginWarning) console.warn(loginWarning);
+    if (moved && request.url === moved) {
+      // Only the health check asks again, for 15 seconds or until the server
+      // exits. Exiting saves the wait.
+      if (redirected) process.exit();
+      redirected = true;
+      return response.writeHead(308, { location: "/moved" }).end();
+    }
     response.statusCode = request.url in pages ? 200 : 404;
     response.end(pages[request.url]);
   })
@@ -440,6 +452,38 @@ test(
     assert.deepEqual(archives, []);
   },
 );
+
+for (const [path, error] of [
+  ["/api/health", /Packaged server health check failed/],
+  [
+    "/privacy",
+    /Packaged \/privacy failed the healthChecks setting .*: HTTP 308/,
+  ],
+] as const)
+  test(
+    `the release smoke test fails when the packaged ${path} redirects to a page that would pass`,
+    packaging,
+    async (t) => {
+      // A deployment refuses the redirect, so every deployment would roll back
+      // (#963).
+      const root = await packagingCheckout(
+        t,
+        ["server", "migration"],
+        true,
+        undefined,
+        undefined,
+        path,
+      );
+      const { failed, stderr, staged, archives } = await packageRelease(
+        t,
+        root,
+      );
+      assert.ok(failed, stderr);
+      assert.match(stderr, error);
+      assert.deepEqual(staged, []);
+      assert.deepEqual(archives, []);
+    },
+  );
 
 test(
   "the release smoke test fails when the packaged server warns that metadataBase is not set",
