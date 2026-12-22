@@ -107,10 +107,12 @@ as_backup() {
 ```
 
 List the snapshots, oldest first. Each deployment that replaces an active
-release adds one before activation, beside the daily backups.
+release adds one before activation, beside the daily backups. Choose them by
+tag alone: each names the server that took it, so `--host` would hide those
+from before or after a move.
 
 ```sh
-as_backup restic snapshots --no-lock --host bishop --tag screenr --compact
+as_backup restic snapshots --no-lock --tag screenr --compact
 ```
 
 To restore a snapshot, set `snapshot` to its ID, or to `latest`,
@@ -122,7 +124,7 @@ download the dump, restore it, delete the dump, and check the result the way
 the weekly restore check does:
 
 ```sh
-as_backup sh -c 'restic dump --host bishop --tag screenr "$1" "/var/lib/screenr-backup/$2" >/var/lib/screenr-backup/manual-restore.dump' sh "$snapshot" "$dump"
+as_backup sh -c 'restic dump --tag screenr "$1" "/var/lib/screenr-backup/$2" >/var/lib/screenr-backup/manual-restore.dump' sh "$snapshot" "$dump"
 as_backup createdb --owner=screenr "$database"
 as_backup pg_restore --exit-on-error --no-owner --no-acl --role=screenr \
   --dbname="$database" /var/lib/screenr-backup/manual-restore.dump
