@@ -88,9 +88,9 @@ test("the guide's limits are the ones Screenr enforces, with every refusal", () 
     `holds at most ${waitingRecommendationLimit}`,
     `${recommendationReasonLimit} characters`,
     `${dailyRequestLimit.toLocaleString("en-US")} requests a day`,
-    `${limits["key-reads"].burst} requests at once`,
-    `${limits.writes.burst} requests at once`,
-    `${limits.search.burst} requests at once`,
+    `${limits["key-reads"].burst} requests in a row`,
+    `${limits.writes.burst} requests in a row`,
+    `${limits.search.burst} requests in a row`,
   ])
     assert.ok(api.includes(limit), limit);
   const add = v1Routes.find(

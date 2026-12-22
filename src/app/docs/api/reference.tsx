@@ -103,12 +103,12 @@ const sharedBy: Record<LimitName, string> = {
   "key-reads": "this API’s reads that have no other limit",
 };
 
-// A limit as a member reads it, such as "60 requests at once, then 1 more
+// A limit as a member reads it, such as "60 requests in a row, then 1 more
 // each second".
 export function limitText(name: LimitName) {
   const { burst, every } = limits[name];
   const seconds = every / 1000;
-  return `${burst} requests at once, then 1 more ${
+  return `${burst} requests in a row, then 1 more ${
     seconds === 1 ? "each second" : `every ${seconds} seconds`
   }`;
 }

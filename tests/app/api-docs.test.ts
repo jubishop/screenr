@@ -53,7 +53,7 @@ test("the API reference shows every v1 route with its key, limit, fields, and er
     assert.ok(section.includes(route.key ? "Your API key" : "None"), name);
     if (route.key)
       assert.ok(
-        section.includes(`${limits[route.limit].burst} requests at once`),
+        section.includes(`${limits[route.limit].burst} requests in a row`),
         name,
       );
     // A response that names a component shows the component's fields.
@@ -101,7 +101,7 @@ test("the API documentation's guides cover keys, pages, dates, changes, limits, 
     ["limit for changes", "writes"],
   ] as const)
     assert.ok(
-      page.includes(`${text}: ${limits[limit].burst} requests at once`),
+      page.includes(`${text}: ${limits[limit].burst} requests in a row`),
       limit,
     );
   // A key's hard limits, with the codes and headers a script reads.
@@ -480,7 +480,7 @@ test("the reference shows parameters, bodies, nested fields, and headers", () =>
   for (const text of [
     "<code>GET /api/v1/things/{id}</code>",
     "One <code>thing</code>.",
-    "20 requests at once, then 1 more each second, shared by every search",
+    "20 requests in a row, then 1 more each second, shared by every search",
     '<code>id</code> <span class="muted">path, string</span>',
     '<code>order</code> <span class="muted">query, one of &quot;newest&quot;, &quot;oldest&quot;, optional</span>',
     "Which comes first.",
