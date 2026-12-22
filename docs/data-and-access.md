@@ -787,7 +787,7 @@ exclude `/docs/*`, so it always opens in a browser.
   parameters, request body, response fields and headers, and errors, with
   the [request limit](#request-limits) it draws on from
   `src/server/request-limits.ts`. It shows a nullable `oneOf` as its type
-  or null with the object's fields, one of several objects by its
+  or null with the object's fields, an `anyOf` of several objects by its
   description alone, an `allOf` as the merged fields, a
   value's format, range, default, pattern, and length beside its type, and
   an image response, such as a photo's, by its media types.

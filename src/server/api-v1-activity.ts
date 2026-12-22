@@ -98,6 +98,9 @@ const object = (properties: Record<string, Schema>) => ({
   properties,
 });
 
+// An entry and a recommendation also have every field of a Not interested
+// title's shape, so that comes after both: a client may take the first shape
+// that an item fits.
 const kinds: Record<string, Kind> = {
   entry: kind<EntryRow>({
     id: "c.id::text",
@@ -154,6 +157,17 @@ const kinds: Record<string, Kind> = {
     }),
     list: "/me/friends",
   }),
+  recommendation: kind<RecommendationRow>({
+    id: "r.id::text",
+    idText: "the recommendation's ID",
+    at: ms("r.updated_at"),
+    rows: "recommendation r WHERE r.user_id=$1",
+    item: `SELECT ${recommendationItem} FROM recommendation r JOIN title t ON t.id=r.title_id
+      WHERE r.id=g.id::bigint`,
+    build: recommendation,
+    schema: ref("Recommendation"),
+    list: "/me/recommendations",
+  }),
   not_interested: kind<{ title: TitleRow }>({
     id: "n.title_id",
     idText: "the title's ID",
@@ -166,17 +180,6 @@ const kinds: Record<string, Kind> = {
       createdAt: time("When you marked it."),
     }),
     list: "/me/not-interested",
-  }),
-  recommendation: kind<RecommendationRow>({
-    id: "r.id::text",
-    idText: "the recommendation's ID",
-    at: ms("r.updated_at"),
-    rows: "recommendation r WHERE r.user_id=$1",
-    item: `SELECT ${recommendationItem} FROM recommendation r JOIN title t ON t.id=r.title_id
-      WHERE r.id=g.id::bigint`,
-    build: recommendation,
-    schema: ref("Recommendation"),
-    list: "/me/recommendations",
   }),
 };
 
@@ -282,7 +285,7 @@ const activityPage = pageSchema(
   object({
     ...namedFields,
     item: {
-      oneOf: Object.values(kinds).map(({ schema }) => schema),
+      anyOf: Object.values(kinds).map(({ schema }) => schema),
       description: `The item, as its own list gives it. ${names
         .map((name) => `For \`${name}\`: \`GET ${kinds[name].list}\``)
         .join(". ")}.`,

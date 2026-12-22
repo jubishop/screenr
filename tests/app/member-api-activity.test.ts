@@ -24,6 +24,7 @@ import {
 
 const { activityIdLimit, activityOverlap } =
   await import("../../src/server/api-v1-activity");
+const { openApiDocument } = await import("../../src/server/api-v1");
 const { refillRequestLimits } = await import("../../src/server/request-limits");
 const { updateTitleActivity, updateWatchStatus, updateTopTen } =
   await import("../../src/server/title-actions");
@@ -250,6 +251,30 @@ test("activity holds every kind the member can see, as its own list gives it", a
       .sort((a, b) => (`${a.kind}:${a.id}` < `${b.kind}:${b.id}` ? -1 : 1)),
   );
   assert.deepEqual((await read(key, "/activity/ids")).items, visible);
+});
+
+// A generated client can take the first shape an item fits, and an entry or a
+// recommendation has every field that a Not interested title needs too.
+test("each item's own shape is the first it fits in the API description", async () => {
+  const { key } = await circle();
+  const document = openApiDocument() as any;
+  const page =
+    document.paths["/activity"].get.responses["200"].content["application/json"]
+      .schema;
+  const { kind, item } = page.properties.items.items.properties;
+  const shapes = item.anyOf.map((shape: any) =>
+    shape.$ref
+      ? document.components.schemas[shape.$ref.split("/").at(-1)]
+      : shape,
+  );
+  const { items } = await readActivity(key);
+  assert.deepEqual(new Set(items.map((read) => read.kind)), new Set(kind.enum));
+  for (const read of items) {
+    const fits = shapes.findIndex((shape: any) =>
+      shape.required.every((field: string) => field in read.item),
+    );
+    assert.equal(kind.enum[fits], read.kind);
+  }
 });
 
 test("a copy kept with the two reads matches a full read after each change", async () => {

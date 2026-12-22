@@ -204,6 +204,7 @@ test("the reference shows every part of the OpenAPI document that routes use", (
       "required",
       "items",
       "oneOf",
+      "anyOf",
       "allOf",
       "format",
       "minimum",
@@ -225,7 +226,13 @@ test("the reference shows every part of the OpenAPI document that routes use", (
       checkSchema(field, `${where}.${name}`);
     if (schema.items)
       checkSchema(schema.items as Record<string, unknown>, `${where}[]`);
-    for (const keyword of ["oneOf", "allOf"])
+    // A oneOf refuses a value that fits two of its choices, and an object can
+    // have fields its shape doesn't name, so several objects need an anyOf.
+    const objects = ((schema.oneOf as Record<string, unknown>[]) ?? []).filter(
+      (choice) => choice.$ref || choice.type === "object",
+    );
+    assert.ok(objects.length <= 1, `${where} has a oneOf of several objects`);
+    for (const keyword of ["oneOf", "anyOf", "allOf"])
       for (const [index, part] of (
         (schema[keyword] as Record<string, unknown>[]) ?? []
       ).entries())
@@ -410,7 +417,7 @@ test("the reference shows parameters, bodies, nested fields, and headers", () =>
                         // One of several objects names no one's fields.
                         part: {
                           description: "A maker or a place.",
-                          oneOf: [
+                          anyOf: [
                             { $ref: "#/components/schemas/Maker" },
                             {
                               type: "object",
