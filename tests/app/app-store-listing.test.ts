@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import {
   appStoreConnect,
   credentialsFrom,
@@ -811,9 +811,11 @@ test("the screenshots the newest iOS check took replace the listing's", async ()
     // Exports as xcresulttool does: files named by ID, and a manifest.
     const bundles: string[] = [];
     let taken: Record<string, Buffer> = {};
+    // What a rerun's bundle holds, by its name.
+    const retaken: Record<string, Record<string, Buffer>> = {};
     const take = async (bundle: string, folder: string) => {
       bundles.push(bundle);
-      const files = Object.entries(taken);
+      const files = Object.entries(retaken[basename(bundle)] ?? taken);
       for (const [name, bytes] of files)
         await writeFile(join(folder, `id-of-${name}.png`), bytes);
       await writeFile(
@@ -858,6 +860,24 @@ test("the screenshots the newest iOS check took replace the listing's", async ()
     await assert.rejects(readFile(join(target, "old.png")));
     const { screenshots } = await readListing(directory);
     assert.equal(screenshots.APP_IPHONE_61!.length, 2);
+
+    // The check reran the test that takes them, whose first runner something
+    // stopped after one screenshot, then a bundle without them.
+    taken = { "1-feed": png(1206, 2622, "stopped") };
+    retaken["Rerun-iPhone.xcresult"] = {
+      "1-feed": png(1206, 2622, "again"),
+      "2-title": png(1206, 2622, "title again"),
+    };
+    retaken["Last-rerun-iPhone.xcresult"] = {};
+    for (const bundle of Object.keys(retaken))
+      await mkdir(join(directory, dirname(run), bundle));
+    await takeScreenshots(directory, take);
+    assert.deepEqual(
+      (await readListing(directory)).screenshots.APP_IPHONE_61!.map(
+        ({ bytes }) => Buffer.from(bytes),
+      ),
+      Object.values(retaken["Rerun-iPhone.xcresult"]),
+    );
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

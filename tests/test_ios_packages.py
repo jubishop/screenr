@@ -124,12 +124,12 @@ class IOSPackagesTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory(prefix="screenr ios packages ")
         self.addCleanup(temporary.cleanup)
         self.base = Path(temporary.name).resolve()
-        self.repo = self.checkout("checkout", "9.32.0")
         self.cache = self.base / "Caches/screenr-ios-packages"
         self.events = self.base / "events.jsonl"
         tools = self.base / "tools"
         tools.mkdir()
         (tools / "python3").symlink_to(sys.executable)
+        (tools / "git").symlink_to(shutil.which("git"))
         for name in ("xcodebuild", "swift"):
             (tools / name).write_text("#!" + sys.executable + "\n" + TOOL)
             (tools / name).chmod(0o755)
@@ -137,6 +137,7 @@ class IOSPackagesTests(unittest.TestCase):
                     if not key.startswith("FAKE_") and not key.startswith("GIT_")}
         self.env.update(PATH=str(tools), CHECK_EVENTS=str(self.events), PYTHONDONTWRITEBYTECODE="1",
                         SCREENR_IOS_PACKAGE_CACHE=str(self.cache))
+        self.repo = self.checkout("checkout", "9.32.0")
 
     def checkout(self, name, version):
         """A checkout with the package scripts and a Package.resolved that pins this sentry-cocoa version."""
@@ -147,6 +148,11 @@ class IOSPackagesTests(unittest.TestCase):
             shutil.copy2(SOURCE / script, repo / script)
         (repo / "ios/ScreenrKit").mkdir(parents=True)
         (repo / "ios/ScreenrKit/Package.resolved").write_text(PINS % version)
+        settings = {"project": "ios/Screenr.xcodeproj", "packageTests": ["ios/ScreenrKit"]}
+        (repo / ".project-starter.json").write_text(json.dumps({"bundles": {"ios-app": settings}}))
+        # The versions a build uses are those of the tracked Package.resolved files.
+        for command in (["init", "--quiet"], ["add", "--all"]):
+            subprocess.run(["git", *command], cwd=repo, env=self.env, check=True)
         return repo
 
     def run_in(self, repo, *args, **extra):
@@ -221,6 +227,31 @@ class IOSPackagesTests(unittest.TestCase):
                          "ios/ScreenrKit", "--scratch-path", ".build/xcode/packages/ios-ScreenrKit", "--filter",
                          "AppConfigurationTests"],
              "resolving": False, "in use": True}])
+
+    def test_a_swift_build_in_the_checks_folder_records_its_package_versions_first(self):
+        # bin/check-ios deletes a folder it builds in unless the last build there recorded the same package versions.
+        folder = self.repo / ".build/xcode/packages/ios-ScreenrKit"
+        record = folder.with_name("ios-ScreenrKit.packages")
+        for form in (["--scratch-path", ".build/xcode/packages/ios-ScreenrKit"], [f"--scratch-path={folder}"]):
+            with self.subTest(form=form[0]):
+                shutil.rmtree(folder.parent, ignore_errors=True)
+                command = ["swift", "test", "--package-path", "ios/ScreenrKit", *form]
+                self.assertEqual(self.run_in(self.repo, *command).returncode, 0)
+                versions = record.read_text()
+                folder.mkdir(exist_ok=True)
+                (folder / "built").touch()
+                # A build with the same versions keeps the folder, and one with others starts it over.
+                self.assertEqual(self.run_in(self.repo, *command).returncode, 0)
+                self.assertTrue((folder / "built").exists())
+                record.write_text("other versions")
+                result = self.run_in(self.repo, *command)
+                self.assertIn("Building .build/xcode/packages/ios-ScreenrKit from scratch", result.stdout)
+                self.assertFalse((folder / "built").exists())
+                self.assertEqual(record.read_text(), versions)
+        # A build elsewhere leaves the check's folder alone.
+        record.unlink()
+        self.assertEqual(self.run_in(self.repo, "swift", "build", "--package-path", "ios/ScreenrKit").returncode, 0)
+        self.assertFalse(record.exists())
 
     def test_a_failed_resolution_stops_before_the_command(self):
         result = self.run_in(self.repo, "xcodebuild", "build", FAKE_STATUS_RESOLVE="74")

@@ -59,8 +59,8 @@ class CheckApplicationTests(unittest.TestCase):
         base = Path(temporary.name)
         self.repo = base / "checkout"
         (self.repo / "bin").mkdir(parents=True)
-        for name in ("bin/check-application", "bin/_checks.py", "bin/_ios_app.py", "bin/_ios_reruns.py",
-                     "bin/_knowledge.py", "bin/_npm_packages.py", "bin/_python_tests.py", ".project-starter.json"):
+        for name in ("bin/check-application", "bin/_checks.py", "bin/_ios_app.py", "bin/_knowledge.py",
+                     "bin/_npm_packages.py", "bin/_python_tests.py", ".project-starter.json"):
             shutil.copy2(SOURCE / name, self.repo / name)
         shutil.copy2(SOURCE / "package.json", self.repo / "package.json")
         (self.repo / "package-lock.json").write_text(json.dumps(self.lockfile(LOCKED, root=True)))
@@ -504,62 +504,6 @@ class CheckApplicationTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.recorded()[-1], IOS_CHECK)
         self.assertNotIn("Application checks passed", result.stdout)
-
-    def ios_checks_that_fail_once(self, summary):
-        """Have bin/check-ios fail on its first run, leaving evidence whose test results have this summary."""
-        self.on_mac_with_main()
-        self.edit_app()
-        self.tool("xcrun", "import os, sys\nfrom pathlib import Path\n"
-                           "assert sys.argv[1:5] == ['xcresulttool', 'get', 'test-results', 'summary']\n"
-                           "print((Path(sys.argv[-1]) / 'summary.json').read_text())\n")
-        (self.repo / "bin/check-ios").write_text(
-            "#!" + sys.executable + "\nimport json, os, sys\nfrom pathlib import Path\n"
-            "open(os.environ['CHECK_EVENTS'], 'a').write(json.dumps(['check-ios', *sys.argv[1:]]) + '\\n')\n"
-            "runs = Path('.build/xcode/check')\n"
-            "first = not (runs / '20261222-090000-b').exists()\n"
-            "bundle = runs / '20261222-090000-b/Tests-iPhone.xcresult'\n"
-            "if first:\n"
-            "    bundle.mkdir(parents=True)\n"
-            f"    (bundle / 'summary.json').write_text({json.dumps(json.dumps(summary))})\n"
-            "sys.exit(1 if first else 0)\n")
-        # An earlier run's evidence is no part of this one's.
-        earlier = self.repo / ".build/xcode/check/20261221-090000-a/Tests-iPhone.xcresult"
-        earlier.mkdir(parents=True)
-        (earlier / "summary.json").write_text("{}")
-
-    def test_ios_checks_run_once_more_when_every_failure_came_from_outside_the_tests(self):
-        tests = "test://com.apple.xcode/Screenr/ScreenrUITests/"
-        self.ios_checks_that_fail_once({"failedTests": 3, "testFailures": [
-            {"testIdentifierURL": tests + "ReportTests/testReports",
-             "failureText": "Test crashed with signal term."},
-            {"testIdentifierURL": tests + "FeedTests/testFeed", "failureText": "Test crashed with signal kill."},
-            {"targetName": "ScreenrAppTests",
-             "failureText": "Failed to install or launch the test runner\nUnderlying error"}]})
-        result = self.check()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.recorded()[-3:], [IOS_CHECK, IOS_CHECK, ["ios-packages", "share"]])
-        self.assertIn("so they run once more:\n  testReports: Test crashed with signal term.\n  testFeed: Test "
-                      "crashed with signal kill.\n  ScreenrAppTests: Failed to install or launch the test runner\n",
-                      result.stdout)
-
-    def test_ios_checks_with_any_other_failure_do_not_run_again(self):
-        stopped = {"testIdentifierURL": "test://com.apple.xcode/Screenr/ScreenrUITests/FeedTests/testFeed",
-                   "failureText": "Test crashed with signal term."}
-        self.ios_checks_that_fail_once({})
-        for summary in (
-                {"failedTests": 2, "testFailures": [stopped, stopped | {"failureText": "XCTAssertTrue failed"}]},
-                {"failedTests": 1, "testFailures": [stopped | {"failureText": "Test crashed with signal abrt."}]},
-                # A failure that the summary counts but doesn't list, or none, as after a warning.
-                {"failedTests": 2, "testFailures": [stopped]}, {"failedTests": 0}):
-            with self.subTest(summary=summary):
-                shutil.rmtree(self.repo / ".build", ignore_errors=True)
-                self.events.unlink(missing_ok=True)
-                script = self.repo / "bin/check-ios"
-                script.write_text(re.sub(r"write_text\(.*\)", lambda _: f"write_text({json.dumps(json.dumps(summary))})",
-                                         script.read_text()))
-                result = self.check()
-                self.assertNotEqual(result.returncode, 0)
-                self.assertEqual([event for event in self.recorded() if event[0] == "check-ios"], [IOS_CHECK])
 
     def test_a_stopped_run_stops_the_ios_checks_and_waits_for_their_cleanup(self):
         self.on_mac_with_main()

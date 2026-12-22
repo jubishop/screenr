@@ -105,8 +105,9 @@ merge `origin/main` into it instead of following either.
 - **Process kills:** never use broad kills such as `pkill -f xcodebuild` or
   `killall Simulator`. One did, and it killed other agents' test runs. Stop
   `bin/check-ios` itself, by its PID, rather than `xcodebuild`.
-- **Simulators:** each check creates its own Simulator and deletes it, so
-  never delete another run's by hand.
+- **Simulators:** each check clones its own Simulator from a shared
+  `ios-app-template` one and deletes the clone, so never delete either by
+  hand.
 - **Package cache:** every checkout's `bin/ios-packages` shares the resolved
   Swift packages in `~/Library/Caches/screenr-ios-packages`, under locks
   ([package cache](../ios/README.md#package-cache),

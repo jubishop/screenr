@@ -34,7 +34,6 @@ if sys.version_info < PYTHON_MINIMUM:
 
 sys.dont_write_bytecode = True
 import _ios_app as ios  # noqa: E402
-import _ios_reruns as reruns  # noqa: E402
 import _npm_packages as packages  # noqa: E402
 from _checks import run_with_cleanup  # noqa: E402
 
@@ -167,21 +166,9 @@ def ios_checks_needed():
 
 
 def check_ios():
-    """Run bin/check-ios, once more when every failure came from outside the tests.
-
-    A recent pass for these exact iOS files counts, and this run's pass satisfies the pre-push hook.
-    """
-    command = str(ROOT / "bin/check-ios"), "--reuse"
-    earlier = reruns.runs(ROOT)
-    try:
-        run(*command)
-    except subprocess.CalledProcessError:
-        failures = reruns.outside_failures(ROOT, earlier)
-        if not failures:
-            raise
-        print("Every failure of the iOS checks came from outside the tests, so they run once more:\n  "
-              + "\n  ".join(failures), flush=True)
-        run(*command)
+    """Run bin/check-ios. A recent pass for these exact iOS files counts, and this run's pass satisfies the pre-push
+    hook."""
+    run(str(ROOT / "bin/check-ios"), "--reuse")
     # The check built with its own copy of the packages. Sharing their files only saves disk space.
     subprocess.run([str(ROOT / "bin/ios-packages"), "share"], cwd=ROOT)
 

@@ -38,10 +38,12 @@ import {
 
 const bundleId = "com.artisanalsoftware.Screenr";
 export const listingFolder = "app-store";
-// Where bin/check-ios keeps each run's result bundle, in a folder named for the
-// time it started.
+// Where bin/check-ios keeps each run's result bundles, in a folder named for the
+// time it started. Tests that something outside them stopped run again into a
+// bundle of their own, so the newest comes first.
 const checks = ".build/xcode/check";
 const checkResults = "Tests-iPhone.xcresult";
+const rerunResults = ["Last-rerun-iPhone.xcresult", "Rerun-iPhone.xcresult"];
 // How production runs a release's one-off scripts (docs/deployment.md).
 const reviewDetailsCommand =
   "python3 -I /usr/local/lib/screenr-deploy/run-release-script /opt/screenr/current --import tsx scripts/review-details.ts";
@@ -308,8 +310,15 @@ export async function takeScreenshots(root: string, take = exportAttachments) {
   const files = (folder: string) =>
     readdir(join(root, folder)).catch((): string[] => []);
   let newest: string | undefined;
-  for (const run of (await files(checks)).sort())
-    if ((await files(join(checks, run))).includes(checkResults)) newest = run;
+  let results: string[] = [];
+  for (const run of (await files(checks)).sort()) {
+    const kept = await files(join(checks, run));
+    if (!kept.includes(checkResults)) continue;
+    newest = run;
+    results = [...rerunResults, checkResults].filter((name) =>
+      kept.includes(name),
+    );
+  }
   if (!newest)
     throw new Error(
       `${checks} has no run with UI test results. Run bin/check-ios, whose UI tests take the screenshots, then run this again.`,
@@ -317,29 +326,35 @@ export async function takeScreenshots(root: string, take = exportAttachments) {
   const bundle = join(checks, newest, checkResults);
   const exported = await mkdtemp(join(tmpdir(), "screenr-screenshots-"));
   try {
-    await take(join(root, bundle), exported);
-    const manifest = JSON.parse(
-      await readFile(join(exported, "manifest.json"), "utf8"),
-    ) as AttachmentManifest;
-    const attachments = manifest.flatMap(({ attachments }) => attachments);
+    const attachments: { name: string; path: string }[] = [];
+    for (const result of results) {
+      const folder = join(exported, result);
+      await mkdir(folder);
+      await take(join(root, checks, newest, result), folder);
+      const manifest = JSON.parse(
+        await readFile(join(folder, "manifest.json"), "utf8"),
+      ) as AttachmentManifest;
+      for (const { attachments: found } of manifest)
+        for (const { exportedFileName, suggestedHumanReadableName } of found)
+          attachments.push({
+            name: suggestedHumanReadableName,
+            path: join(folder, exportedFileName),
+          });
+    }
     const written: string[] = [];
     for (const [type, files] of Object.entries(listing.screenshots)) {
       const taken: [string, Uint8Array][] = [];
       const missing: string[] = [];
       for (const file of files) {
         // 1-feed.png is the attachment 1-feed, which exports as 1-feed_0_<UUID>.png.
-        const attachment = attachments.find(({ suggestedHumanReadableName }) =>
-          suggestedHumanReadableName.startsWith(
-            `${file.replace(/\.png$/, "")}_`,
-          ),
+        const attachment = attachments.find(({ name }) =>
+          name.startsWith(`${file.replace(/\.png$/, "")}_`),
         );
         if (!attachment) {
           missing.push(file);
           continue;
         }
-        const bytes = await readFile(
-          join(exported, attachment.exportedFileName),
-        );
+        const bytes = await readFile(attachment.path);
         checkScreenshot(type, `${bundle}'s ${file}`, bytes);
         taken.push([file, bytes]);
       }

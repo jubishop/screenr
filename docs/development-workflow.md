@@ -127,28 +127,20 @@ Actions. Without configured labels, including with an empty list, Dependabot
 creates and applies its own default labels. A third, `docker` entry updates
 the Caddy image that CI copies; see [CI Caddy](#ci-caddy).
 
-A fourth, `swift` entry, added on 2026-11-01
-([#380](https://github.com/jubishop/screenr/issues/380)), updates the iPhone
-app's Swift packages in `ios/ScreenrKit`. Its `Package.swift` pins each one
-exactly; the only one is `sentry-cocoa`. Like the others, it groups minor and
-patch updates, and labels them `improvement` and `area: ios`. A Swift update
-changes `ios/`, which no hosted CI checks, so run `bin/check-ios` on its
-branch before merging it ([iOS checks](#ios-checks-before-a-push)).
-Dependabot reads the manifest with `swift package show-dependencies` from its
-own toolchain, and SwiftPM refuses a manifest that needs newer tools. So its
-Swift jobs failed on `Package.swift`'s 6.4 until its `swift/Dockerfile` moved
-to Swift 6.4.1 on 2026-11-05, and have worked since, as
-[#672](https://github.com/jubishop/screenr/pull/672) and
-[#748](https://github.com/jubishop/screenr/pull/748) show. A tools version
-newer than Dependabot's Swift would stop them again until it catches up.
+No entry updates the iPhone app's one Swift package, `sentry-cocoa`, since
+2026-12-22: Project Starter's managed
+[AppTelemetry](../Packages/AppTelemetry/README.md) pins it exactly, so a new
+version arrives with a sync, like `vps-ssh`'s pin. Such a sync changes the
+iOS files, so run `bin/check-ios` before pushing it
+([iOS checks](#ios-checks-before-a-push)).
 
 Every entry waits seven days after a release before proposing it,
 `cooldown: default-days: 7`: the `docker` entry from the start, and the
-`npm`, `github-actions`, and `swift` entries since 2026-12-13
+`npm` and `github-actions` entries since 2026-12-13
 ([#603](https://github.com/jubishop/screenr/issues/603)). A merge to `main`
 deploys, so without the wait a briefly compromised npm or Actions release
 whose runtime code passes the tests could reach production, where the app's
-secrets are in the environment, and a Swift one the iPhone app's builds.
+secrets are in the environment.
 `strict-allow-scripts` blocks only
 [install scripts](#dependency-install-scripts). Security updates ignore the
 cooldown, so the 2026-10-12 decision's security fixes still arrive at once.
@@ -317,12 +309,11 @@ minutes, whether they start together or take turns, so `SLOTS` stays at one
 ([#843](https://github.com/jubishop/screenr/issues/843),
 [#853](https://github.com/jubishop/screenr/issues/853)). A new Simulator
 keeps setting itself up for 30 to 40 seconds after `simctl bootstatus`
-reports it booted. Screenr's own check cloned a settled template instead,
-and didn't boot a Simulator that it only cloned
-([#885](https://github.com/jubishop/screenr/issues/885)), which cut that
-work about in half; the bundle's check does neither, which
-[jubishop/project-starter#177](https://github.com/jubishop/project-starter/issues/177)
-tracks with the measurements.
+reports it booted. So the check clones a settled template, and doesn't boot a
+Simulator that it only clones, which cut that work about in half
+([#885](https://github.com/jubishop/screenr/issues/885)). The bundle's check
+has done both since Project Starter 4.28.0
+([jubishop/project-starter#177](https://github.com/jubishop/project-starter/issues/177)).
 
 ### iOS checks before a push
 
@@ -360,18 +351,6 @@ the gate since 2026-12-22
   `bin/ios-packages share` replace the check's copies of the packages with
   clones of the [shared cache's](../ios/README.md#package-cache) identical
   files.
-- **Reruns:** `bin/check --full` runs the iOS checks once more when every
-  failure came from outside the tests, since such a failure says nothing
-  about the change: a test that ended with "Test crashed with signal term."
-  or "signal kill." and nothing else
-  ([#714](https://github.com/jubishop/screenr/issues/714)), or a bundle whose
-  failure begins "Failed to install or launch the test runner"
-  ([#769](https://github.com/jubishop/screenr/issues/769),
-  [#872](https://github.com/jubishop/screenr/issues/872)). It names them. A
-  cause in the code fails the second run too. `bin/_ios_reruns.py` reads them
-  from the result bundle, and
-  [jubishop/project-starter#178](https://github.com/jubishop/project-starter/issues/178)
-  would have the bundle rerun only what failed.
 - **Hook location:** Git runs the hooks in `core.hooksPath`. When it is
   unset, `bin/setup` sets it to the relative `bin/hooks`, so each checkout
   runs its own copy. On the user's Mac it is the primary checkout's absolute
