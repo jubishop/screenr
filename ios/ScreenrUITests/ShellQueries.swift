@@ -182,9 +182,11 @@ extension XCUIApplication {
   // clipping at large text sizes. It also passes over what it cannot measure
   // in a scrolling screen: the contrast and clipping of text beneath the glass
   // bars or the keyboard or past the screen's edges, and Dynamic Type for
-  // scrolling content, which larger text moves past the screen's ends. Launch
-  // with `FixtureLaunch(textSize:)` to audit a screen at the largest text size
-  // instead. `types` narrows the checks, as for a screen where one hangs.
+  // scrolling text that larger text moves past the screen's ends, though not
+  // for scrolling text of a fixed size. Text that grows only up to a limit
+  // passes too, so launch with `FixtureLaunch(textSize:)` to audit a screen at
+  // the largest text size. `types` narrows the checks, as for a screen where
+  // one hangs.
   func performShellAudit(
     for types: XCUIAccessibilityAuditType = .screenr,
     file: StaticString = #fileID,
@@ -250,7 +252,14 @@ extension XCUIApplication {
         }
         switch issue.auditType {
         case .dynamicType:
-          return issue.element?.label == "screenr" || scrolls
+          if issue.element?.label == "screenr" { return true }
+          guard scrolls else { return false }
+          // The check calls the sizes of text that larger text moved off the
+          // screen partially unsupported, and a fixed size unsupported. It
+          // also calls text unsupported that a cover cuts off, such as a list
+          // row beneath the tab bar, though it grows, and gives no element.
+          return issue.compactDescription.contains("partially unsupported")
+            || (issue.element == nil && covered)
         case .textClipped:
           if issue.element?.elementType == .searchField || covered { return true }
           guard issue.element == nil, unplacedSearchClips > 0 else { return false }

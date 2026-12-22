@@ -1087,8 +1087,20 @@ marks the visit for `ShellTests`.
    reaches beneath a bar or the keyboard or past the screen's edge, it also
    passes over contrast and clipping issues without an element, which are in
    parts of a row without an element of their own or in text cut off at that
-   edge, such as the next poster in a row that scrolls sideways. In a screen
-   that scrolls, it passes over Dynamic Type issues without an element too.
+   edge, such as the next poster in a row that scrolls sideways.
+   In a screen that scrolls, it passes over Dynamic Type issues for text that
+   larger text moves off the screen, but fails text of a fixed size, such as
+   `.font(.system(size: 13))`. In the iOS 27 Simulator, the issue's
+   `compactDescription` calls the first "partially unsupported" and a fixed
+   size "unsupported". It also calls text that a bar cuts off "unsupported",
+   without an element, though the text grows, as in the Friends row beneath
+   the tab bar, so while a row or control is covered, those pass too. Text
+   that grows only up to a limit, as with
+   `.dynamicTypeSize(...DynamicTypeSize.xLarge)`, is "partially unsupported",
+   so audit at the largest text size to catch it. The check can miss a fixed
+   size: on 2026-12-21 it reported fixed headers on Friends and fixed titles
+   and comments on the friends feed, but not a fixed name or username in the
+   people's rows at the top of Friends.
    While Find's search field holds text, and only then, the clipped-text
    check also reports one issue without an element at every text size,
    though nothing in the app's content clips: the field's text. The shell
@@ -1817,8 +1829,9 @@ ScreenContent(model: model) { screen in
   passes over what the audit cannot measure in a scrolling screen: text
   beneath the glass bars, the floating New activity control, or the
   keyboard's view, its suggestion bar included, or past the screen's edges,
-  and Dynamic Type for scrolling content, which larger text moves past the
-  screen's ends. To check large text, launch with
+  and Dynamic Type for scrolling text that larger text moves past the
+  screen's ends, but not for scrolling text of a fixed size. To check large
+  text, launch with
   `FixtureLaunch(textSize: "UICTContentSizeCategoryAccessibilityXXXL")` and
   audit there, as `FeedTests` does. Audit a composer after typing, once the
   keyboard has settled. ScreenrKit's `Support/FeedSupport.swift` has
