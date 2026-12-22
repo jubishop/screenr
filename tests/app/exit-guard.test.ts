@@ -207,6 +207,31 @@ test("runs after it", () => {});
   assert.doesNotMatch(output, /was still running/);
 });
 
+test("a file whose hung test left nothing running still reports every result and ends promptly when a later test leaves something running", async (t) => {
+  // With nothing to keep the process open, Node fires beforeExit while the
+  // first test waits, so node:test ends its report, and stops handling errors,
+  // once the last test ends. The slow after hook lets the report finish before
+  // the guard would ask for it.
+  const { code, output } = await runGuarded(
+    t,
+    `import { after, test } from "node:test";
+test("never settles", { timeout: 1_000 }, () => new Promise(() => {}));
+for (let i = 1; i <= 3000; i++) test(\`case \${i}\`, () => {});
+test("leaves an interval", () => {
+  setInterval(() => { throw new Error("left running"); }, 1);
+});
+after(() => new Promise((resolve) => setTimeout(resolve, 1_000)));
+`,
+  );
+  const summary = output.slice(-2_000);
+  assert.equal(code, 1, summary);
+  assert.match(output, /^not ok 1 - never settles$/m, summary);
+  assert.match(output, /test timed out after 1000ms/, summary);
+  assert.equal(output.match(/^ok \d+ - case \d+$/gm)?.length, 3000, summary);
+  assert.match(output, /^ok 3002 - leaves an interval$/m, summary);
+  assert.doesNotMatch(output, /was still running/, summary);
+});
+
 test("a database test that times out holding a client costs its file only that timeout", async (t) => {
   // The sample's test never returns the client it checks out, nor ends the
   // transaction that locks the table its suite resets, and a 1-second timeout
