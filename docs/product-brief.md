@@ -13,7 +13,7 @@ applies to every feature.
 
 - The first release is a mobile-friendly web app for phone and computer browsers.
 - Use the [selected application stack](application-stack.md).
-- Host Screenr on a Hetzner VPS and operate its core services ourselves.
+- Host Screenr on a VPS and operate its core services ourselves.
   Use Resend to deliver login codes and enabled email alerts.
 - Launch is invite-only, starting with the user and a small group of friends.
   Each member can invite people they know.
@@ -264,6 +264,8 @@ on 2026-10-13. A change to what Screenr collects, who can see it, which
 services receive it, or how long it is kept must update the policy and its
 effective date in the same change. `src/app/privacy/page.tsx` holds the text.
 
+- **Effective date:** the day the change deploys, in Pacific time (added
+  2026-12-21).
 - **Operator:** the policy names Justin Bishop as the person who runs
   Screenr, with `screenr@jubishop.com` as the contact.
 - **Account deletion:** until members could
@@ -1763,6 +1765,10 @@ authentication services the default.
 
 **Why:** The user prefers to provide the software ourselves and use Hetzner
 for the underlying VPS. This replaces the proposed managed-services approach.
+
+**Updated — 2026-12-21:** The VPS is now Synteq's, as the
+[hosting layout](application-stack.md#initial-hosting-layout--2026-09-05)
+records. Screenr still operates everything on it itself.
 
 The existing TMDB catalog and Google sign-in choices remain in place.
 The [application stack](application-stack.md) and

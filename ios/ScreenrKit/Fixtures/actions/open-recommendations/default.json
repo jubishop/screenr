@@ -1,0 +1,16 @@
+{
+  "description": "Recording that the member opened the For you tab, so only later recommendations are new.",
+  "viewer": "alice",
+  "request": {
+    "method": "POST",
+    "action": "open-recommendations",
+    "path": "/api/screenr/open-recommendations",
+    "body": {}
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "ok": true
+    }
+  }
+}

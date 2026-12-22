@@ -24,7 +24,7 @@ const legacyFunctions = `SELECT proname FROM pg_proc
 // refuses a suspended member's new sessions, 045 ends a friendship's activity
 // notification settings with it, 049 drops the mentions of a body that
 // changes, and 061 moves the edit time of a status, review, top 10 place, or
-// reaction that changes.
+// reaction that changes, as 063 does an agent's recommendation's.
 const change = (table: string) => ({ table, name: `${table}_screen_change` });
 const mentions = (table: string) => ({
   table,
@@ -55,6 +55,7 @@ test("migrated databases keep only the notification, screen change, session, fri
     change("profile_photo"),
     change("reaction"),
     touch("reaction"),
+    touch("recommendation"),
     mentions("review"),
     change("review"),
     touch("review"),

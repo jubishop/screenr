@@ -108,7 +108,8 @@ call that has not finished within RELAY_TIMEOUT_SECONDS is stopped, and the
 test that asked fails with that reason.
 
 A pass on a checkout whose iOS files match HEAD is recorded for those exact
-files and this Xcode. With --reuse, the check skips itself when such a pass
+files and this Xcode. A check whose pass can't be recorded says so before it
+waits for a slot. With --reuse, the check skips itself when such a pass
 is recent. The pre-push hook refuses a push of iOS files without one, and
 bin/testflight relies on the same records.
 """
@@ -840,6 +841,17 @@ def second_mac_result(lane, status):
     return f"the second Mac, {lane.host}, ended its run with exit status {status} and no result"
 
 
+def warn_unrecorded(args, key):
+    """Say before the check's first step when its pass can't be recorded, and how to avoid a second run."""
+    if args.ipad:
+        print("This check's pass won't be recorded, since --ipad runs only the UI tests, so the pre-push hook won't "
+              "accept a push on it.", flush=True)
+    elif not key:
+        print("This check's pass won't be recorded, since ios/ or bin/format-swift differs from HEAD or is not in "
+              "Git, so the pre-push hook won't accept a push of these files. Committing them before starting the "
+              "check avoids a second run.", flush=True)
+
+
 def take_lane(args, key, xcode):
     """Run the check on the second Mac when it can, and return its host once it passed there, or else take a slot here.
 
@@ -1213,6 +1225,7 @@ def main():
               flush=True)
         return
     require_first_launch()
+    warn_unrecorded(args, key)
     host = take_lane(args, key, xcode)
     if not host:
         check_here(args, xcode)
@@ -1228,8 +1241,8 @@ def main():
         print(f"Recorded {whose} for these iOS files, so the pre-push hook accepts pushes of them, "
               "and bin/check-ios --reuse will not run the check again.", flush=True)
     else:
-        print("This pass is not recorded for reuse, since ios/ or bin/format-swift differs from HEAD "
-              "or is not in Git.", flush=True)
+        print("This pass is not recorded for reuse, since ios/ or bin/format-swift differed from HEAD or was not "
+              "in Git when the check started, or changed while it ran.", flush=True)
 
 
 def check_here(args, xcode):

@@ -16,6 +16,7 @@ import {
   ownReactions,
   photo,
   profile,
+  recommendations,
   titleId,
   titleMentions,
   titleWithViewer,
@@ -367,6 +368,14 @@ const ownRoutes: MemberRoute[] = [
     "Each title you marked Not interested, which only you can see.",
     object({ title: ref("Title"), createdAt }),
     notInterested,
+  ),
+  ownList(
+    "/me/recommendations",
+    "listMyRecommendations",
+    "Your agent's recommendations",
+    "Each title your own AI agent recommends to you, waiting or past, with its reason, your note on it, and whether you dismissed it or the agent withdrew it. Only you can see them.",
+    ref("Recommendation"),
+    recommendations,
   ),
   ownList(
     "/me/comments",

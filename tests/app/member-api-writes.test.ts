@@ -18,7 +18,9 @@ import type { WriteAction } from "../../src/server/actions";
 // #902): each one changes the database exactly as the app action it stands
 // for does, answers with what it changed in the reads' shapes, refuses as
 // the apps do, and shares the apps' write limit and write lock. The apps'
-// account control has no write.
+// account control has no write. An agent's recommendations, which no app
+// makes, and the member's answers to them, which no key makes, are in
+// recommendations.test.ts.
 
 const actionRoute = await import("../../src/app/api/screenr/[action]/route");
 const { findV1Route, v1Routes } = await import("../../src/server/api-v1");
@@ -793,10 +795,23 @@ for (const [name, change] of Object.entries(changes))
     await sameChange(change);
   });
 
-test("every write has a case above", () => {
+// The writes that stand for no change in the apps: an agent's own
+// (docs/data-and-access.md#recommendations).
+const agentWrites = [
+  "addRecommendations",
+  "updateRecommendation",
+  "withdrawRecommendation",
+];
+
+test("every write has a case above, apart from an agent's own", () => {
   assert.deepEqual(
     v1Routes
-      .filter((route) => route.method !== "GET" && !sent.has(route.operationId))
+      .filter(
+        (route) =>
+          route.method !== "GET" &&
+          !sent.has(route.operationId) &&
+          !agentWrites.includes(route.operationId),
+      )
       .map((route) => `${route.method} ${route.path}`),
     [],
   );
@@ -804,8 +819,10 @@ test("every write has a case above", () => {
 
 // Each change a member makes in the apps, by its action, with the writes
 // that make it with a key. Account control has none
-// (docs/member-api.md#account-control-stays-in-the-apps); a new app action
-// fails the type check until it's listed here.
+// (docs/member-api.md#account-control-stays-in-the-apps), and neither do the
+// member's answers to their agent's recommendations, which the agent reads
+// as the member's own (docs/data-and-access.md#recommendations); a new app
+// action fails the type check until it's listed here.
 const writesFor: Record<WriteAction, string[]> = {
   "agree-terms": [],
   setup: [],
@@ -850,9 +867,12 @@ const writesFor: Record<WriteAction, string[]> = {
     "removeCommentReaction",
   ],
   report: ["report"],
+  "dismiss-recommendation": [],
+  "recommendation-note": [],
+  "open-recommendations": [],
 };
 
-test("each change a member makes in the apps has a write, apart from account control", () => {
+test("each change a member makes in the apps has a write, apart from account control and answers to their agent", () => {
   const writes = new Map(
     v1Routes
       .filter((route) => route.method !== "GET")
@@ -867,7 +887,10 @@ test("each change a member makes in the apps has a write, apart from account con
       "agree-terms",
       "api-key",
       "delete-account",
+      "dismiss-recommendation",
+      "open-recommendations",
       "push-device",
+      "recommendation-note",
       "revoke-api-key",
       "setup",
     ],
@@ -875,8 +898,8 @@ test("each change a member makes in the apps has a write, apart from account con
   for (const [action, operations] of Object.entries(writesFor))
     for (const operation of operations)
       assert.ok(writes.has(operation), `${action}: ${operation}`);
-  // And every write stands for some change in the apps.
-  const listed = new Set(Object.values(writesFor).flat());
+  // And every other write is an agent's own.
+  const listed = new Set([...Object.values(writesFor).flat(), ...agentWrites]);
   assert.deepEqual(
     [...writes.keys()].filter((operation) => !listed.has(operation)),
     [],

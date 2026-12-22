@@ -34,6 +34,11 @@ import { updateDisplayName, updateProfile } from "./profiles";
 import { saveActivityNotifications } from "./friend-activity";
 import { changePushDevice, savePushSettings } from "./push";
 import { setReaction } from "./reactions";
+import {
+  dismissRecommendation,
+  openRecommendations,
+  saveRecommendationNote,
+} from "./recommendations";
 import { changeRelationship } from "./relationships";
 import { reportContent } from "./reports";
 import { removeReview, saveReview } from "./reviews";
@@ -709,6 +714,29 @@ const actions = {
       note,
     }),
     run: (fields, { userId }) => reportContent(userId, fields),
+  }),
+  // The member's answers to the titles their own AI agent recommends, which
+  // the member API has no writes for
+  // (docs/data-and-access.md#recommendations). Dismissing takes one out of
+  // the waiting list; one already past stays as it is.
+  "dismiss-recommendation": write({
+    fields: ["id"],
+    input: (body) => body.id,
+    run: (recommendation, { userId }) =>
+      dismissRecommendation(userId, recommendation),
+  }),
+  // Saves the member's note on a recommendation, waiting or past, or removes
+  // it with a null `note`.
+  "recommendation-note": write({
+    fields: ["id", "note"],
+    input: ({ id, note }) => ({ id, note }),
+    run: ({ id, note }, { userId }) => saveRecommendationNote(userId, id, note),
+  }),
+  // Records that the member opened the For you tab.
+  "open-recommendations": write({
+    fields: [],
+    input: () => undefined,
+    run: (_, { userId }) => openRecommendations(userId),
   }),
 } satisfies Record<string, Action>;
 

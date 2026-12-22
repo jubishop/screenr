@@ -12,7 +12,7 @@ const origin = "http://localhost:3000";
 export const keyFormat = /^screenr_[A-Za-z0-9_-]{43}$/;
 
 // An app action, as the iPhone app sends it with its session token.
-export function action(name: string, token: string) {
+export function action(name: string, token: string, body: object = {}) {
   return actionRoute.POST(
     new Request(`${origin}/api/screenr/${name}`, {
       method: "POST",
@@ -20,7 +20,7 @@ export function action(name: string, token: string) {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
       },
-      body: "{}",
+      body: JSON.stringify(body),
     }),
     { params: Promise.resolve({ action: name }) },
   );

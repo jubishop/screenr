@@ -275,6 +275,25 @@ extension APIRequest where Response == Acknowledgement {
   }
 }
 
+// The member's answers to the titles that their own AI agent recommends.
+extension APIRequest where Response == Acknowledgement {
+  // Takes a recommendation out of the waiting list. One already past stays as
+  // it is.
+  public static func dismissRecommendation(id: String) -> Self {
+    .write("dismiss-recommendation", ["id": .string(id)])
+  }
+
+  // Saves the member's note of up to 500 characters on a recommendation,
+  // waiting or past, or removes it with nil.
+  public static func recommendationNote(id: String, note: String?) -> Self {
+    .write("recommendation-note", ["id": .string(id), "note": .nullable(note)])
+  }
+
+  // Records that the member opened the For you tab, so only recommendations
+  // added later are new.
+  public static var openRecommendations: Self { .write("open-recommendations", [:]) }
+}
+
 extension APIRequest where Response == Acknowledgement {
   // Permanently deletes the signed-in account, then removes the token. The
   // session must come from a sign-in in the last ten minutes; an older one

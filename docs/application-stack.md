@@ -13,8 +13,8 @@ choice and its tradeoffs. Product behavior remains defined in the
 **Decision:** Use TypeScript for browser and server code, Next.js for the
 web interface and request handling, and PostgreSQL for persistent data.
 Keep the interface and application backend in one application, hosted under
-the Hetzner decision in the product brief. Initially use the existing shared
-VPS under the hosting decision below.
+the self-hosting decision in the product brief, on the shared VPS that the
+hosting decision below names.
 
 **Why:** The user confirmed this choice after an assessment of alternatives
 based solely on Screenr's requirements. The assessment retained it for the
@@ -163,6 +163,13 @@ found in the retained kernel journal for the last 30 days. This supports
 an initial trial; it does not measure Screenr's resource use or guarantee
 capacity for future traffic. Recheck before deployment.
 
+**Updated — 2026-12-21:** Screenr runs on a different shared VPS, at Synteq,
+with 2 dedicated cores, 4 GB of RAM, and 80 GB of disk. The owner split the
+apps that shared the Hetzner VPS between two servers for isolation, not because
+Screenr had outgrown it. Screenr still shares its server, so the tradeoff above
+holds. The owner's private vps-infra repository records the decision and its
+reasons in `docs/server-split.md`.
+
 ### Initial backup scope — 2026-09-05
 
 **Decision:** Use Cloudflare R2 Standard for basic automated backups outside
@@ -214,7 +221,7 @@ boundaries and current refresh behavior.
   request handlers. This limits coupling to Next.js and makes access tests
   independent of page rendering. A future framework change would still
   require work; it would not be a free migration.
-- Run normal Node.js processes on Hetzner. Use a durable worker for email
+- Run normal Node.js processes on the VPS. Use a durable worker for email
   and other retryable jobs. A web request handler alone does not provide
   reliable background execution.
 - Test the access matrix against PostgreSQL: owner, accepted friend,

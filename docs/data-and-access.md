@@ -525,9 +525,9 @@ applies these rules in order:
    for the apps' actions.
 5. No query key or value may hold U+0000 (400). A
    [write](#member-api-writes) that takes details reads a JSON object of at
-   most 16,000 bytes, with no U+0000 in any key or string (400 or 413), and
-   a request without a body as `{}`; a photo upload reads the image itself,
-   at most 200 KB.
+   most 16,000 bytes, or the `bodyLimit` its route declares, with no U+0000
+   in any key or string (400 or 413), and a request without a body as `{}`;
+   a photo upload reads the image itself, at most 200 KB.
 
 A key's requests record no [active days](usage-telemetry.md#active-days)
 or [Want to watch saves](usage-telemetry.md#save-attribution), so a
@@ -538,7 +538,8 @@ Responses are JSON with `Cache-Control: private, no-store`, and carry
 declared route, never the requested path, the key, or its header.
 
 A key can do what a member can in the apps apart from
-[account control](member-api.md#account-control-stays-in-the-apps). Routes
+[account control](member-api.md#account-control-stays-in-the-apps) and
+answering their agent's [recommendations](#recommendations). Routes
 receive only the member, never a session, so nothing that needs one, such as
 deleting the account, a new key, or a push device, can run there, and sign-in
 lives in Better Auth's routes alone. The test also fails when the v1 modules
@@ -560,7 +561,7 @@ dates, and access, and reads every route.
 
 | Data | Reads |
 | --- | --- |
-| The member's own | `/me/settings`, `/me/not-interested`, `/me/comments` (their replies), `/me/reactions`, `/me/mentions` (where others mention them), `/me/notifications`, `/me/friend-requests`, `/me/blocks`, `/me/invitations` |
+| The member's own | `/me/settings`, `/me/not-interested`, `/me/comments` (their replies), `/me/reactions`, `/me/mentions` (where others mention them), `/me/notifications`, `/me/friend-requests`, `/me/blocks`, `/me/invitations`, `/me/recommendations` ([their agent's](#recommendations)) |
 | A member's lists | `/me/{list}` and `/people/{username}/{list}` for `entries`, `watch-statuses`, `want-to-watch`, `recommends`, `reviews`, `discussions` (title comments and posts), `top-ten`, and `friends` |
 | Rankings | `/me/friends-recommend`, `/me/title-suggestions`, `/me/people-suggestions`, `/people/{username}/watch-together` |
 | Others | `/feed`, `/people/{username}`, `/people/{username}/photo`, `/entries/{entry}`, `/entries/{entry}/comments` |
@@ -641,7 +642,9 @@ dates, and access, and reads every route.
 
 `src/server/api-v1-writes.ts` declares a write for each change a member
 makes in the apps, apart from
-[account control](member-api.md#account-control-stays-in-the-apps)
+[account control](member-api.md#account-control-stays-in-the-apps) and their
+answers to their agent's [recommendations](#recommendations), whose own
+writes have no app action
 ([issue #902](https://github.com/jubishop/screenr/issues/902)). Each calls
 the services its action calls, with the same checks and refusals, so it
 sends the same notifications, emails, and pushes and takes the same
@@ -666,6 +669,7 @@ after changing nothing. Every write draws on the actions' POST
 | `activity-email`, `push-settings`, `streaming-services` | `PATCH /me/settings` |
 | `display-name`, `profile` | `PATCH /me` |
 | `photo`, `remove-photo`, `google-photo` | `PUT` and `DELETE /me/photo`, `POST /me/photo/google` |
+| `dismiss-recommendation`, `recommendation-note`, `open-recommendations` | None: the member's own [answers](#recommendations) |
 | `agree-terms`, `setup`, `delete-account`, `api-key`, `revoke-api-key`, `push-device` | None: account control |
 
 - **Answers:** a write answers what it changed in its read's shape: 201
@@ -1235,6 +1239,74 @@ titles pass its filters, including those past the cap, so "What do my
 friends recommend?" can say exactly how many titles remain after the ones
 it names ([#489](https://github.com/jubishop/screenr/issues/489)).
 
+## Recommendations
+
+A member's own AI agent recommends titles to them through the
+[member API](#member-api) ([decisions](for-you.md),
+[issue #935](https://github.com/jubishop/screenr/issues/935)).
+`src/server/recommendations.ts` holds the rules,
+`src/server/api-v1-recommendations.ts` declares the agent's writes, and
+`tests/app/recommendations.test.ts` covers them.
+
+| Who | Change | Through |
+| --- | --- | --- |
+| Agent | Add 1 to 20 titles | `POST /me/recommendations` |
+| Agent | Change or remove a waiting one's reason | `PATCH /me/recommendations/{recommendation}` |
+| Agent | Withdraw one | `DELETE /me/recommendations/{recommendation}` |
+| Member | Dismiss one | the `dismiss-recommendation` action |
+| Member | Save or remove their note, on a past one too | the `recommendation-note` action |
+| Member | Open the tab | the `open-recommendations` action |
+
+- **Access:** only the member reads them, through their key's
+  `GET /me/recommendations`; every query names the member, so another
+  member's ID answers 404.
+- **No key answers for the member:** the three actions have no member API
+  write, so a dismissal or note that an agent reads is always the member's
+  own. An agent that should clear one withdraws it.
+- **State:** each row of `recommendation` is `waiting`, `dismissed`, or
+  `withdrawn`, with `ended_at` once it is past. Nothing the member does with
+  the title moves it. Dismissing or withdrawing a past one changes nothing,
+  and changing its reason gets 400 with code `RECOMMENDATION_NOT_WAITING`.
+- **One waiting per title:** a unique index keeps it. Adding a title already
+  waiting saves the reason the request sends, or keeps the old one when it
+  sends none; adding a past one makes a new row.
+- **Text:** a reason holds at most 280 characters and a note 500, trimmed,
+  with blank text saved as none. Neither goes through the
+  [blocked words](#blocked-words), since only the member reads them.
+- **Limits:** at most 20 new in any 24 hours, withdrawn and dismissed ones
+  included, and at most 50 waiting, counted under the
+  [write lock](#write-lock-and-refresh-behavior). The request's body may hold
+  40,000 bytes, which fits 20 full reasons however they are encoded.
+- **Results:** adding answers 200 with a result for each title in order:
+  `added`, `already_waiting`, or `refused` with an `error` and one of the
+  codes below, plus the title's waiting recommendation, up to 10 past ones,
+  and the member's status, Recommend, and rating for it (`viewer`). Only a
+  body that isn't a list of 1 to 20 titles is refused whole.
+
+  | Code | Refused because |
+  | --- | --- |
+  | `WAITING_RECOMMENDATION_LIMIT_REACHED` | 50 are waiting |
+  | `DAILY_RECOMMENDATION_LIMIT_REACHED` | 20 are new in 24 hours; the error says when the next fits |
+  | `TITLE_NOT_FOUND` | the ID names no movie or show |
+  | `TITLE_UNAVAILABLE` | the title was never stored and TMDB couldn't be asked; send it again later |
+  | `INVALID_REASON` | the reason is too long or isn't text |
+
+- **Titles never stored:** the request fetches them from TMDB before it takes
+  the write lock, four at a time, and only while the list has room. Each
+  draws one more token from the POST [request limit](#request-limits), so a
+  request for 20 costs TMDB no more than 20 writes would. Once TMDB fails or
+  the tokens run out, the rest are `TITLE_UNAVAILABLE` without being asked
+  about.
+- **Edits:** a change to the reason, note, or state moves `updated_at`, so
+  `since` finds it. `viewer` is as of the read and is no edit.
+- **Source:** `source` records what made each one, only `agent` so far.
+- **Opening the tab:** `recommendations_opened` keeps when the member last
+  did, apart from `profile`, whose every change makes the feed and profile
+  [screens](#write-lock-and-refresh-behavior) build again.
+
+[Account deletion](#account-deletion) deletes both tables' rows, and a
+recommended title [keeps its catalog rows](title-catalog.md#catalog-retention).
+
 ## Not interested
 
 The private [Not interested](product-brief.md#not-interested--2026-12-07)
@@ -1727,7 +1799,8 @@ then erases the person with `eraseAccounts`:
 - **The account:** deleting the `user` row cascades to the profile with its
   settings, push settings, and demo flag, and to the photo, sessions, push
   devices, sign-in accounts, saved services, notifications, reactions, usage
-  rows, activity emails, [API key](#api-keys) and its pending emails,
+  rows, activity emails, their agent's [recommendations](#recommendations)
+  with their notes, [API key](#api-keys) and its pending emails,
   [terms agreement](#terms-agreement), and
   [reports](#content-reports) they made or that
   name them as the author, with any pending Pushover alerts. Other members whose unread count drops get a

@@ -7,6 +7,7 @@ import {
   feedEntries,
   reactionSummary,
   takesPart,
+  viewerStatus,
 } from "./feed";
 import { mentionRefs } from "./mention-text";
 import {
@@ -23,6 +24,7 @@ import {
   person,
   personJson,
   reaction,
+  recommendation,
   title,
   titleJson,
   type CommentRow,
@@ -30,6 +32,8 @@ import {
   type MentionRow,
   type PersonRow,
   type ReactionRow,
+  type RecommendationRow,
+  type TitleAnswer,
   type TitleRow,
 } from "./api-v1-items";
 import { getTitle } from "./catalog";
@@ -37,6 +41,7 @@ import { invitationList } from "./invitations";
 import { mentionCards } from "./mention-cards";
 import { viewablePhoto } from "./photos";
 import { pushSettings } from "./push";
+import type { Outcome } from "./recommendations";
 import { serviceSettings, streamingServices } from "./streaming-services";
 import { watchStatus } from "./title-actions";
 
@@ -603,6 +608,83 @@ export async function notInterested(viewer: string, page: Page) {
     title: title(row.title),
     createdAt: row.at.toISOString(),
   }));
+}
+
+// The member's own status, Recommend, and rating for the title `id`.
+const titleAnswerJson = (id: string) =>
+  `jsonb_build_object('status',${viewerStatus(id)},
+    'recommended',EXISTS (SELECT 1 FROM feed_item own WHERE own.owner_id=$1 AND own.title_id=${id}
+      AND own.item_type='recommended' AND own.active),
+    'rating',(SELECT own.rating FROM review own WHERE own.owner_id=$1 AND own.title_id=${id} AND own.active))`;
+// The item of recommendation r with its title t. Only the member's own ever
+// reach it.
+const recommendationItem = `r.id::text AS id,${titleJson("t")} AS title,r.source,r.reason,r.state,r.note,
+  ${titleAnswerJson("r.title_id")} AS viewer,${ms("r.created_at")} AS created_at,
+  ${ms("r.updated_at")} AS updated_at,${ms("r.ended_at")} AS ended_at`;
+
+// The member's recommendations, waiting and past.
+export async function recommendations(viewer: string, page: Page) {
+  const at = ms("r.updated_at");
+  const window = pageSql(page, at, "r.id::text", 2);
+  const { rows } = await db.query<Paged<RecommendationRow>>(
+    `WITH page AS MATERIALIZED (
+      SELECT r.* FROM recommendation r WHERE r.user_id=$1 AND ${window.where}
+      ORDER BY ${window.order} ${window.limit}
+    )
+    SELECT ${at} AS at,r.id::text AS key,${recommendationItem}
+    FROM page r JOIN title t ON t.id=r.title_id ORDER BY ${window.order}`,
+    [viewer, ...window.params],
+  );
+  return pageOf(page, rows, recommendation);
+}
+
+// One of the member's recommendations.
+export async function oneRecommendation(viewer: string, id: string) {
+  const { rows } = await db.query<RecommendationRow>(
+    `SELECT ${recommendationItem} FROM recommendation r JOIN title t ON t.id=r.title_id
+    WHERE r.user_id=$1 AND r.id=$2::bigint`,
+    [viewer, id],
+  );
+  if (!rows[0]) throw new AppError("Recommendation not found.", 404);
+  return recommendation(rows[0]);
+}
+
+// The most past recommendations of a title that adding it answers with.
+export const earlierLimit = 10;
+// What came of each title a request asked to add, with its waiting
+// recommendation, the member's own status for it, and its past ones.
+export async function recommendationResults(
+  viewer: string,
+  outcomes: Outcome[],
+) {
+  const ids = outcomes.map((outcome) => outcome.titleId);
+  const [answers, listed] = await settleAll([
+    db.query<{ id: string; viewer: TitleAnswer }>(
+      `SELECT asked.id,${titleAnswerJson("asked.id")} AS viewer
+      FROM unnest($2::text[]) asked(id)`,
+      [viewer, ids],
+    ),
+    db.query<RecommendationRow>(
+      `SELECT ${recommendationItem} FROM (
+        SELECT *,row_number() OVER (PARTITION BY title_id,state='waiting' ORDER BY id DESC) AS place
+        FROM recommendation WHERE user_id=$1 AND title_id=ANY($2::text[])
+      ) r JOIN title t ON t.id=r.title_id WHERE r.place<=$3 ORDER BY r.id DESC`,
+      [viewer, ids, earlierLimit],
+    ),
+  ]);
+  const viewers = new Map(answers.rows.map((row) => [row.id, row.viewer]));
+  return outcomes.map(({ titleId, result, refusal }) => {
+    const all = listed.rows.filter((row) => row.title.id === titleId);
+    const waiting = all.find((row) => row.state === "waiting");
+    return {
+      titleId,
+      result,
+      ...refusal,
+      recommendation: waiting ? recommendation(waiting) : null,
+      viewer: viewers.get(titleId),
+      earlier: all.filter((row) => row !== waiting).map(recommendation),
+    };
+  });
 }
 
 // A member's top 10, which every member who can see their profile can

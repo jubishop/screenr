@@ -116,6 +116,8 @@
 }
 .api-fields dt {
   font-weight: 600;
+  /* A code among a field's values can be longer than a phone is wide. */
+  overflow-wrap: anywhere;
 }
 .api-fields dt .muted {
   font-weight: 400;

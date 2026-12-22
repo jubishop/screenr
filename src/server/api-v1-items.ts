@@ -1,5 +1,5 @@
 import { renderMentions, type MentionRef } from "./mention-text";
-import { reactionOptions } from "../shared";
+import { reactionOptions, watchStatuses } from "../shared";
 
 // The shapes of the member API's items (docs/data-and-access.md#member-api-reads):
 // each one's JSON Schema, which the OpenAPI description shares as a
@@ -191,6 +191,39 @@ export const mention = (row: MentionRow) => ({
   createdAt: iso(row.created_at),
 });
 
+// The member's own status, Recommend, and rating for a title, which an
+// agent's recommendation carries as of the read.
+export type TitleAnswer = {
+  status: string | null;
+  recommended: boolean;
+  rating: number | null;
+};
+// A title the member's agent recommends to them (docs/for-you.md).
+export type RecommendationRow = {
+  id: string;
+  title: TitleRow;
+  source: string;
+  reason: string | null;
+  state: string;
+  note: string | null;
+  viewer: TitleAnswer;
+  created_at: Date;
+  updated_at: Date;
+  ended_at: Date | null;
+};
+export const recommendation = (row: RecommendationRow) => ({
+  id: row.id,
+  title: title(row.title),
+  source: row.source,
+  reason: row.reason,
+  state: row.state,
+  note: row.note,
+  viewer: row.viewer,
+  createdAt: iso(row.created_at),
+  updatedAt: iso(row.updated_at),
+  endedAt: row.ended_at && iso(row.ended_at),
+});
+
 // Every component schema, by name.
 const person_ = {
   type: "object",
@@ -235,6 +268,26 @@ const reactions = {
       kind: { enum: reactionOptions.map((option) => option.kind) },
       count: { type: "integer" },
       reacted: { type: "boolean" },
+    },
+  },
+};
+export const titleAnswer = {
+  type: "object",
+  required: ["status", "recommended", "rating"],
+  description:
+    "Your own status, Recommend, and rating for the title, as of this read. Changing one isn't an edit, so `since` doesn't select the recommendation again.",
+  properties: {
+    status: {
+      enum: [...watchStatuses, null],
+      description:
+        "Your status: Want to watch, a watch status, Not interested, or none.",
+    },
+    recommended: { type: "boolean" },
+    rating: {
+      type: ["integer", "null"],
+      minimum: 1,
+      maximum: 5,
+      description: "The stars of your review.",
     },
   },
 };
@@ -417,6 +470,57 @@ export const itemSchemas: Record<string, Schema> = {
       createdAt: time(
         "When its text was last saved mentioning the member: a reply's, comment's, or post's creation, or a review's last save.",
       ),
+    },
+  },
+  Recommendation: {
+    type: "object",
+    required: [
+      "id",
+      "title",
+      "source",
+      "reason",
+      "state",
+      "note",
+      "viewer",
+      "createdAt",
+      "updatedAt",
+      "endedAt",
+    ],
+    description:
+      "A title that your own AI agent recommends to you, which only you and your key can read.",
+    properties: {
+      id: id("The recommendation's ID."),
+      title: ref("Title"),
+      source: {
+        enum: ["agent"],
+        description: "What made it: an agent, through this API.",
+      },
+      reason: {
+        type: ["string", "null"],
+        description: "The agent's reason, as plain text, or null for none.",
+      },
+      state: {
+        enum: ["waiting", "dismissed", "withdrawn"],
+        description:
+          "`waiting` while it's in your list, until you dismiss it in an app or the agent withdraws it. Nothing else takes it out, such as a status, Recommend, rating, or review of its title.",
+      },
+      note: {
+        type: ["string", "null"],
+        description:
+          "What you wrote about it in an app, or null for nothing. You can write, change, or remove it at any time, once it's past too.",
+      },
+      viewer: titleAnswer,
+      createdAt,
+      updatedAt: {
+        ...updatedAt,
+        description: `${updatedAt.description} A change to its reason, note, or state is an edit.`,
+      },
+      endedAt: {
+        type: ["string", "null"],
+        format: "date-time",
+        description:
+          "When it was dismissed or withdrawn, in whole milliseconds, or null while it waits.",
+      },
     },
   },
 };
