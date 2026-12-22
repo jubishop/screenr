@@ -444,6 +444,9 @@ across development reloads
 pages and the route handlers each opened their own pool: under a burst of
 requests a local production server held 16 connections, and with the worker
 the pools could ask for 24, more than the role can open. It now holds 8.
+Members' API keys together use at most 2 of those
+([API key limits](data-and-access.md#api-key-limits)), which leaves the apps
+at least 6.
 
 A request's queries end before it answers. Server code runs independent
 queries side by side with `settleAll` from `src/server/db.ts`, which waits
@@ -1265,6 +1268,7 @@ journalctl --namespace=+screenr-web -u screenr-worker --since '1 day ago' --no-p
 | `pushover delivery off` | worker | `missing`, the one Pushover setting that is not set, so no report alert goes to Pushover |
 | `review action failed` | web | `status` 500, for an unexpected error in an owner's [review action](data-and-access.md#content-reports) |
 | `google photo copy failed` | web | `user` ID, `trigger` (`account` or `choice`), `reason`, and `status` for an HTTP reply |
+| `api key use not saved` | web | Error fields only: a member API request was answered, but the [key's last use and daily count](data-and-access.md#api-key-limits) weren't saved, so the next request saves them |
 | `database connection failed` | web, worker | Error fields only, once per connection that PostgreSQL ended, such as in a restart |
 | `database rollback failed` | web, worker | Error fields only; the failure that ended the transaction is still reported |
 | `sentry report failed` | web, worker | `status` for a Sentry reply, `reason` `invalid DSN`, or error fields; see [failure reports](#failure-reports-in-sentry) |

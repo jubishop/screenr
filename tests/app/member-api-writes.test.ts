@@ -121,7 +121,7 @@ async function world(prepare?: (world: World) => Promise<unknown>) {
 }
 
 // Tables that differ between two runs of the same steps by design: sign-in
-// state, the key's last use, and usage telemetry, since a key's requests
+// state, the key's use, and usage telemetry, since a key's requests
 // record no active days or saves, as tests below check; and the
 // database-wide change mark, which no reset restarts.
 const unlike = [
@@ -129,6 +129,7 @@ const unlike = [
   "verification",
   "login_code_request",
   "api_key",
+  "api_key_usage",
   "member_active_day",
   "want_to_watch_save",
   "screen_change",
@@ -1257,16 +1258,18 @@ test("a Want to watch save records no save, and a status follows the apps' saves
 
 test("a write waits on the shared write lock and then changes nothing, as the apps' do", async () => {
   const { key, users } = await world();
-  const settings = await send(key, "GET", "/me/settings");
+  const bens = await keyFor(users.ben);
+  const settings = await send(bens, "GET", "/me/settings");
   const holder = await db.connect();
   await holder.query("BEGIN");
   await holder.query("SELECT pg_advisory_xact_lock($1)", [domainLock]);
   const limit = new AbortController();
   try {
-    // Settings save together, so one that needs no lock alone waits too.
+    // Settings save together, so one that needs no lock alone waits too. A
+    // key runs one request at a time, so Ben's sends the second.
     const writes = Promise.all([
       v1("/titles/movie:1/recommend", withKey(key), "PUT"),
-      v1("/me/settings", withKey(key), "PATCH", {
+      v1("/me/settings", withKey(bens), "PATCH", {
         pushNotifications: { comment: !settings.pushNotifications.comment },
         countFreeServices: !settings.countFreeServices,
       }),
@@ -1281,6 +1284,10 @@ test("a write waits on the shared write lock and then changes nothing, as the ap
         status: 503,
         message: "Screenr is busy. Please try again.",
       });
+    assert.deepEqual(
+      outcome.map((response) => response.headers.get("Retry-After")),
+      ["5", "5"],
+    );
   } finally {
     limit.abort();
     await holder.query("ROLLBACK");
@@ -1291,7 +1298,7 @@ test("a write waits on the shared write lock and then changes nothing, as the ap
       .rowCount,
     0,
   );
-  assert.deepEqual(await send(key, "GET", "/me/settings"), settings);
+  assert.deepEqual(await send(bens, "GET", "/me/settings"), settings);
 });
 
 // PATCH /me reads the member before it waits on the write lock, so a

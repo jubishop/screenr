@@ -15,8 +15,8 @@ const prefix = "screenr_";
 const keyFormat = /^screenr_[A-Za-z0-9_-]{43}$/;
 // The prefix and six characters of the random part.
 const startLength = prefix.length + 6;
-// Writing when the key was last used at most this often spares a write on
-// every request.
+// Recording a key's use, when it was last used and its member's requests that
+// day, at most this often spares a write on every request.
 const lastUsedStep = "1 minute";
 // Each new key emails the member, so a member makes at most this many keys
 // a day, which keeps them from using up the shared Resend allowance that
@@ -106,33 +106,57 @@ export async function revokeApiKey(userId: string) {
   await db.query("DELETE FROM api_key WHERE user_id=$1", [userId]);
 }
 
-// The member whose key an /api/v1 request's `Authorization: Bearer <key>`
-// carries, or null for a missing, malformed, revoked, or rotated-out key.
-// Cookies and the apps' session tokens never sign in here. Using the key
-// records when it was last used, at most once a minute.
-export async function keyHolder(headers: Headers) {
+// The hash of the key that an /api/v1 request's `Authorization: Bearer <key>`
+// carries, or null for a missing or malformed one. Cookies and the apps'
+// session tokens never sign in here.
+export function requestKeyHash(headers: Headers) {
   const [scheme, key, ...rest] = (headers.get("authorization") ?? "").split(
     " ",
   );
-  if (
-    scheme?.toLowerCase() !== "bearer" ||
-    rest.length ||
-    !keyFormat.test(key ?? "")
-  )
-    return null;
-  const digest = hash(key);
-  const { rows } = await db.query<{ user_id: string; stale: boolean }>(
-    `SELECT user_id,last_used_at IS NULL
-      OR last_used_at<=now()-interval '${lastUsedStep}' AS stale
-    FROM api_key WHERE hash=$1`,
-    [digest],
+  return scheme?.toLowerCase() === "bearer" &&
+    !rest.length &&
+    keyFormat.test(key ?? "")
+    ? hash(key)
+    : null;
+}
+
+// The member whose key has this hash, or null for a revoked, rotated-out, or
+// unknown key: with the requests saved for their latest day (key-limits.ts),
+// and whether the key's use is due to be recorded.
+export type KeyHolder = {
+  hash: string;
+  userId: string;
+  saved: { day: string; requests: number } | null;
+  due: boolean;
+};
+export async function keyHolder(hash: string): Promise<KeyHolder | null> {
+  const { rows } = await db.query<Omit<KeyHolder, "hash">>(
+    `SELECT k.user_id AS "userId",
+      CASE WHEN u.user_id IS NOT NULL THEN
+        json_build_object('day',u.day,'requests',u.requests) END AS saved,
+      k.last_used_at IS NULL
+        OR k.last_used_at<=now()-interval '${lastUsedStep}' AS due
+    FROM api_key k LEFT JOIN api_key_usage u ON u.user_id=k.user_id
+    WHERE k.hash=$1`,
+    [hash],
   );
-  if (!rows[0]) return null;
-  if (rows[0].stale)
-    await db.query(
-      `UPDATE api_key SET last_used_at=now() WHERE hash=$1
-      AND (last_used_at IS NULL OR last_used_at<=now()-interval '${lastUsedStep}')`,
-      [digest],
-    );
-  return rows[0].user_id;
+  return rows[0] ? { hash, ...rows[0] } : null;
+}
+
+// Records that the key was just used, with its member's requests so far on
+// `day`, a UTC date. The count is the member's, so it outlives the key.
+export async function recordKeyUse(
+  hash: string,
+  day: string,
+  requests: number,
+) {
+  await db.query(
+    `WITH used AS (
+      UPDATE api_key SET last_used_at=now() WHERE hash=$1 RETURNING user_id
+    )
+    INSERT INTO api_key_usage(user_id,day,requests)
+    SELECT user_id,$2::date,$3::int FROM used
+    ON CONFLICT (user_id) DO UPDATE SET day=excluded.day,requests=excluded.requests`,
+    [hash, day, requests],
+  );
 }
