@@ -44,7 +44,13 @@ test(
 test("production proxy serves screenr.club and preserves old shared links", async (t) => {
   await execute("caddy", ["version"]);
   const directory = await mkdtemp(join(tmpdir(), "screenr-proxy-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  // After hooks run in the order they were added, and Caddy writes in its
+  // folder until it exits, so one hook stops it before removing the folder.
+  let stopCaddy = async () => {};
+  t.after(async () => {
+    await stopCaddy();
+    await rm(directory, { recursive: true, force: true });
+  });
   // Only the external application and TLS certificate are fixtures. Run the
   // actual Caddy routes, security headers, and forwarded-address configuration.
   // The fixture sends the app's own security headers: next.config.ts and the
@@ -131,10 +137,10 @@ ${configuration}`,
   caddy.stderr.on("data", (chunk) => {
     logs += chunk;
   });
-  t.after(async () => {
+  stopCaddy = async () => {
     caddy.kill("SIGTERM");
     await closed;
-  });
+  };
   const ca = await readFile(certificate);
   async function get(host: string, path: string) {
     return new Promise<{
