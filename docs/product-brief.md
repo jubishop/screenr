@@ -264,6 +264,8 @@ on 2026-10-13. A change to what Screenr collects, who can see it, which
 services receive it, or how long it is kept must update the policy and its
 effective date in the same change. `src/app/privacy/page.tsx` holds the text.
 
+- **Effective date:** the day the change deploys, in Pacific time (added
+  2026-12-21).
 - **Operator:** the policy names Justin Bishop as the person who runs
   Screenr, with `screenr@jubishop.com` as the contact.
 - **Account deletion:** until members could
