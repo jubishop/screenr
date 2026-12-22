@@ -447,6 +447,12 @@ if Path(sys.argv[0]).name == 'check-ios':
         return communicate(self, input, timeout)
     subprocess.Popen.communicate = held_communicate
 """
+# What a check says first when its pass can't be recorded.
+UNCOMMITTED = ("This check's pass won't be recorded, since ios/ or bin/format-swift differs from HEAD or is not in Git, "
+               "so the pre-push hook won't accept a push of these files. Committing them before starting the check "
+               "avoids a second run.")
+IPAD_ONLY = ("This check's pass won't be recorded, since --ipad runs only the UI tests, so the pre-push hook won't "
+             "accept a push on it.")
 # What a check prints when another run in its checkout holds it, and once it is free.
 WAITING_FOR_CHECKOUT = ("Waiting for the other bin/check-ios run in this checkout to finish, since both would "
                         "use ios/build.\n")
@@ -821,6 +827,7 @@ class CheckIOSTests(CheckIOSFixture):
         self.assertIn("platform=iOS Simulator,id=MY-UDID", self.recorded()[-1])
 
     def test_runs_its_simulator_tests_on_one_clone_per_check_slot_it_can_take_without_waiting(self):
+        self.committed_checkout()
         for held, workers, line in (
                 ((3,), "2", "Took 1 more iOS check slot(s), so the Simulator tests run on 2 clones of its Simulator "
                             "at once."),
@@ -1666,11 +1673,14 @@ class CheckIOSTests(CheckIOSFixture):
         # and holds it through its hung test run.
         with self.holding_slots(1, 3):
             first = self.start(FAKE_HANG_TEST=str(pids))
+            # Outside Git, no pass can be recorded, and a check says so before it waits for a slot.
+            self.assertEqual(first.stdout.readline(), UNCOMMITTED + "\n")
             self.assertEqual(first.stdout.readline(), "Took iOS check slot 2 of 3.\n")
             self.wait_for(pids, "the first check's test run", first)
             # A check in another checkout, since one in this checkout would wait for the first.
             second = self.start(checkout=self.new_checkout(self.repo.parent / "other"),
                                 CHECK_EVENTS=str(self.events.parent / "second.jsonl"))
+            self.assertEqual(second.stdout.readline(), UNCOMMITTED + "\n")
             self.assertEqual(second.stdout.readline(), "Waiting for an iOS check slot: all 3 are in use "
                                                        "by other bin/check-ios runs on this Mac.\n")
             first.send_signal(signal.SIGTERM)
@@ -1943,6 +1953,8 @@ class CheckIOSTests(CheckIOSFixture):
         self.committed_checkout()
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines()[:2], ["Took iOS check slot 1 of 3.", "==> Package resolution"])
+        self.assertNotIn("won't be recorded", result.stdout)
         self.assertIn("Recorded this pass for these iOS files", result.stdout)
         [record] = (self.repo / ".git/screenr-ios-checks").glob("*.json")
         self.assertEqual(json.loads(record.read_text())["xcode"], "Xcode 27.0 Build version 27A266a")
@@ -1992,6 +2004,7 @@ class CheckIOSTests(CheckIOSFixture):
                 result = self.check("--reuse")
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(self.steps()[:2], ["xcodebuild", "swift"])
+                self.assertEqual(result.stdout.splitlines()[:2], [UNCOMMITTED, "Took iOS check slot 1 of 3."])
                 self.assertIn("This pass is not recorded for reuse", result.stdout)
                 if original is None:
                     (self.repo / name).unlink()
@@ -1999,10 +2012,28 @@ class CheckIOSTests(CheckIOSFixture):
                     (self.repo / name).write_text(original)
         self.assertEqual(len(list((self.repo / ".git/screenr-ios-checks").glob("*.json"))), 1)
 
+    def test_a_pass_on_files_committed_after_the_check_started_is_not_recorded(self):
+        self.committed_checkout()
+        (self.repo / "ios/App.swift").write_text("// draft\n")
+        release = self.events.parent / "release-tests"
+        check = self.start(FAKE_HOLD_TEST=str(release))
+        self.wait_for(release.with_name("release-tests.started"), "the check's test run", check)
+        subprocess.run(["git", "-c", "user.name=Check", "-c", "user.email=check@example.invalid", "commit", "--quiet",
+                        "--all", "--message", "Draft"], cwd=self.repo, env=self.env, check=True, capture_output=True)
+        release.write_text("done")
+        output, error = check.communicate(timeout=HANG_SECONDS)
+        self.assertEqual(check.returncode, 0, error)
+        lines = output.splitlines()
+        self.assertEqual(lines[0], UNCOMMITTED)
+        self.assertEqual(lines[-1], "This pass is not recorded for reuse, since ios/ or bin/format-swift differed from "
+                                    "HEAD or was not in Git when the check started, or changed while it ran.")
+        self.assertFalse((self.repo / ".git/screenr-ios-checks").exists())
+
     def test_ipad_runs_only_ui_tests_on_an_ipad_simulator_without_screenshots_or_a_record(self):
         self.committed_checkout()
         result = self.check("--ipad", FAKE_SCREENSHOT="feed")
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines()[:2], [IPAD_ONLY, "Took iOS check slot 1 of 3."])
         self.assertIn("iPad UI tests passed with no warnings", result.stdout)
         self.assertNotIn("Recorded ", result.stdout)
         # No pre-push pass record and no iPad screenshots.

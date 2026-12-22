@@ -451,8 +451,11 @@ changes, so the push finds that pass. Never bypass the hook with
   Mac's own configuration, outside the repository.
 - **Checkout:** `bin/check-ios` tests the checkout's files and records a
   pass only when they match `HEAD`, so run it with the pushed commit checked
-  out and no uncommitted changes to the iOS files. When they differ from a
-  pushed commit without a pass, the hook's refusal says so.
+  out and no uncommitted changes to the iOS files. A check whose pass can't
+  be recorded says so before its first step
+  ([#949](https://github.com/jubishop/screenr/issues/949)). When the
+  checkout's files differ from a pushed commit without a pass, the hook's
+  refusal says so.
 - **Git environment:** Git exports the repository variables that
   `git rev-parse --local-env-vars` lists to hooks and to `git rebase --exec`;
   in a linked worktree they include `GIT_DIR`. The hook reads the records

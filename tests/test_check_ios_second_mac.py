@@ -19,7 +19,7 @@ import time
 import unittest
 
 from _process_waits import HANG_SECONDS
-from test_check_ios import RUNTIMES, SOURCE, CheckIOSFixture, with_templates
+from test_check_ios import RUNTIMES, SOURCE, UNCOMMITTED, CheckIOSFixture, with_templates
 
 # How the lane's command starts: home-infra's lane lock helper, in the host's home.
 LANE_COMMAND = '/usr/bin/python3 "$HOME"/'
@@ -405,7 +405,8 @@ class SecondMacTests(CheckIOSFixture):
                 self.assertEqual(self.remote_steps(), [])
         differ = ("Running on this Mac: the iOS files or the check's own scripts differ from HEAD, and the second "
                   "Mac checks only a commit.")
-        for name in ("ios/Draft.swift", "bin/_ios_packages.py"):
+        # A pass can still be recorded when only the check's own scripts differ.
+        for name, first_lines in (("ios/Draft.swift", [UNCOMMITTED, differ]), ("bin/_ios_packages.py", [differ])):
             with self.subTest(case=f"uncommitted {name}"):
                 self.events.unlink(missing_ok=True)
                 self.ssh_events.unlink(missing_ok=True)
@@ -413,10 +414,18 @@ class SecondMacTests(CheckIOSFixture):
                 original = path.read_bytes() if path.exists() else None
                 path.write_text((path.read_text() if original else "") + "\n# draft\n")
                 try:
-                    self.assert_ran_here(self.check(), differ, "Took iOS check slot 1 of 3.")
+                    self.assert_ran_here(self.check(), *first_lines, "Took iOS check slot 1 of 3.")
                 finally:
                     path.unlink() if original is None else path.write_bytes(original)
                 self.assertEqual(self.ssh_commands(), [])
+        # Whatever else keeps the check here, it says that its pass can't be recorded.
+        draft = self.repo / "ios/Draft.swift"
+        draft.write_text("// draft\n")
+        result = self.check("--simulator", "MY-UDID")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.splitlines()[:2],
+                         [UNCOMMITTED, "Running on this Mac: --simulator names a Simulator on this Mac."])
+        draft.unlink()
         # The root user owns /, as it does the console while no one is logged in.
         self.set_host_constants(CONSOLE=repr("/"))
         self.commit("Log out of the second Mac's desktop")
