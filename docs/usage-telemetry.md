@@ -150,9 +150,11 @@ for 90 days.
 
 Migration `db/015-usage-telemetry.sql` adds the two tables below,
 `db/021-save-follow-through.sql` adds the
-[follow-through](#save-follow-through) flag to saves, and
+[follow-through](#save-follow-through) flag to saves,
 `db/031-active-day-clients.sql` adds the [clients](#active-days) to active
-days. The previous release ignores them, so activation and rollback stay
+days, and `db/064-for-you-save-surface.sql` holds the current list of
+[surfaces](#save-attribution). The previous release ignores them, so
+activation and rollback stay
 compatible. `src/server/usage.ts` records active days, prunes old rows, and
 builds the report.
 
@@ -223,18 +225,22 @@ The client sends one of these surfaces with the Want to watch action:
 | `title` | A title page reached another way, such as search or a feed link | No |
 | `friends_recommend` | The Friends recommend tab on Find a title, or a title page opened from it | Yes |
 | `shortcut` | The iPhone app's Add to Want to watch action in Siri or the Shortcuts app | No |
+| `for_you` | The [For you tab](interface-design.md#the-for-you-tab) on Find a title, or a title page opened from it. The member's own AI agent led to it, not a friend's recommendation | No |
 
 A full feed entry sends `friend_recommendation` or `friend_entry` with Want
 to watch chosen from its status menu; the reader's own entry sends no
 surface.
 
 Suggestion tiles and Watch together have no inline title actions, so their
-links add `?from=<surface>` to the title page address. Friends recommend
-sends its surface with its own Want to watch action, and its title links add
-`?from=friends_recommend`. The title page sends that surface with its Want to
+links add `?from=<surface>` to the title page address. Friends recommend and
+For you send their surfaces with their own Want to watch actions, and their
+title links add `?from=friends_recommend` and `?from=for_you`. The title page
+sends that surface with its Want to
 watch action. The title route holds the parameter, as the iPhone app's
-`Destination.title` does, and keeps only these four surfaces, so a page opened
-with any other `from` reports `title`. The screen read leaves it out, so it
+`Destination.title` does, and keeps only these five surfaces, so a page opened
+with any other `from` reports `title`. The app does the same; builds before
+its [For you tab](../ios/README.md#for-you) keep only the first four. The
+screen read leaves it out, so it
 does not change which screen loads; a copied address keeps it. A save without
 a surface, from the reader's own feed entry or a page loaded before this
 release, stores no surface and can count only as inferred. An unknown surface

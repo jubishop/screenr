@@ -7,9 +7,11 @@ import Observation
 @MainActor
 @Observable
 public final class APIKeyModel {
-  // The API's public documentation, which opens in Safari, since the app
-  // doesn't claim its path.
+  // The API's public documentation, and the guide to recommendations from an
+  // AI agent, which open in Safari, since the app doesn't claim their paths.
   public static let documentation = Destination.site.appending(path: "docs/api")
+  public static let recommendationsGuide = Destination.site
+    .appending(path: "docs/recommendations")
 
   public private(set) var revoking = false
   // Why the last revocation did not happen.

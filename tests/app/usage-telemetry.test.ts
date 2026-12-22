@@ -289,6 +289,8 @@ test("Want to watch saves record the surface and whether a direct friend recomme
   );
   // The iPhone app's Add to Want to watch shortcut reports its own surface.
   assert.equal((await save(outsider, "movie:2", true, "shortcut")).status, 200);
+  // So does the For you tab, where the member's own AI agent recommends.
+  assert.equal((await save(cam, "movie:3", true, "for_you")).status, 200);
   assert.equal((await save(ben, "movie:2", true, "not-a-surface")).status, 400);
   assert.equal(
     (
@@ -314,6 +316,7 @@ test("Want to watch saves record the surface and whether a direct friend recomme
     row(dana, "movie:2", "friend_entry", false),
     row(dana, "movie:3", "suggestion_recommendation", false),
     row(outsider, "movie:2", "shortcut", false),
+    row(cam, "movie:3", "for_you", false),
   ]);
   const feed = await db.query(
     "SELECT 1 FROM feed_item WHERE owner_id=$1 AND title_id='movie:2' AND active",
@@ -441,6 +444,8 @@ test("saves report observed and inferred lines and their follow-through once per
     [frank, "movie:1", "2025-10-29", null, true, false],
     [ben, "movie:2", "2025-11-03", "friends_recommend", true, true],
     [cam, "movie:2", "2025-11-04", "watch_together", false, false],
+    // No friend's recommendation led to a For you save, so it isn't observed.
+    [frank, "movie:2", "2025-11-05", "for_you", false, false],
     [dana, "movie:1", "2025-11-09", "suggestion", false, true],
     [erin, "movie:1", "2025-11-10", "friend_recommendation", true, true],
   ] as const)
@@ -455,7 +460,7 @@ test("saves report observed and inferred lines and their follow-through once per
     [
       ["2025-10-20", 0, 0, 0],
       ["2025-10-27", 5, 2, 3],
-      ["2025-11-03", 3, 1, 1],
+      ["2025-11-03", 4, 1, 1],
     ],
   );
   // A Sunday save stays in its week, and a member and title saved twice in

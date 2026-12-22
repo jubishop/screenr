@@ -1,11 +1,4 @@
-import {
-  test,
-  before,
-  beforeEach,
-  after,
-  mock,
-  type TestContext,
-} from "node:test";
+import { test, beforeEach, after, mock, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -27,7 +20,6 @@ const { addComment } = await import("../../src/server/comments");
 const { saveServices } = await import("../../src/server/streaming-services");
 const { comingWindowDays, releaseCalendar, theatricalWindowDays } =
   await import("../../src/server/title-release");
-useDatabase();
 
 // Each test fixes the US date, so the window's edges never depend on when
 // the suite runs.
@@ -158,10 +150,14 @@ const server = createServer((request, response) => {
   if (failing || !body) response.writeHead(failing ? 503 : 404).end("{}");
   else response.end(JSON.stringify(body));
 });
-before(async () => {
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  process.env.SCREENR_TEST_TMDB_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  process.env.TMDB_READ_TOKEN = "release-test-token";
+useDatabase({
+  setUp: async () => {
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
+    process.env.SCREENR_TEST_TMDB_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    process.env.TMDB_READ_TOKEN = "release-test-token";
+  },
 });
 // Each test runs the catalog's deadlines on a clock that only it moves, so
 // load that holds a fake reply never fails a refresh it expects to store

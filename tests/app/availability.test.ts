@@ -1,4 +1,4 @@
-import { test, before, beforeEach, after, type TestContext } from "node:test";
+import { test, beforeEach, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -79,11 +79,15 @@ async function cachedProviders(id = "movie:42") {
   }>("SELECT availability FROM title_availability WHERE title_id=$1", [id]);
   return rows[0].availability.providers;
 }
-useDatabase({ reset: 'TRUNCATE "user", title RESTART IDENTITY CASCADE' });
-before(async () => {
-  await new Promise<void>((resolve) => catalog.listen(0, "127.0.0.1", resolve));
-  process.env.SCREENR_TEST_TMDB_URL = `http://127.0.0.1:${(catalog.address() as AddressInfo).port}`;
-  process.env.TMDB_READ_TOKEN = "availability-test-token";
+useDatabase({
+  reset: 'TRUNCATE "user", title RESTART IDENTITY CASCADE',
+  setUp: async () => {
+    await new Promise<void>((resolve) =>
+      catalog.listen(0, "127.0.0.1", resolve),
+    );
+    process.env.SCREENR_TEST_TMDB_URL = `http://127.0.0.1:${(catalog.address() as AddressInfo).port}`;
+    process.env.TMDB_READ_TOKEN = "availability-test-token";
+  },
 });
 // The fields of the failure lines a test captured with captureFailures(t),
 // without their stacks.

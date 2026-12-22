@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"RMED8B1A1ZKyaWEB532mCnRBfYdhgSeUjaRy-nwGnqU\"",
+    "etag": "W/\"wT7GxyLacGtEcreZ_OcUsZ2cM8l1UCU0-wxQudSWAoM\"",
     "body": {
       "kind": "search",
       "suggestions": [
@@ -996,6 +996,12 @@
       "serviceIds": [],
       "countFreeServices": true,
       "recommendationCount": 13,
+      "forYou": {
+        "waiting": [],
+        "pastCount": 0,
+        "past": [],
+        "setupPrompt": "Read http://localhost:3000/docs/recommendations and set up Screenr recommendations for me."
+      },
       "unreadNotifications": 3,
       "user": {
         "user_id": "user-cam",

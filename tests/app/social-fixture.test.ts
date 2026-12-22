@@ -1,5 +1,6 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 // Values a developer shell might export. They are set before the shared setup
@@ -19,8 +20,45 @@ const inherited = {
   SENTRY_DSN: "https://inherited-key@sentry.example.test/1",
 };
 Object.assign(process.env, inherited);
-const { assertNotLogged } = await import("./social-fixture");
+const { assertNotLogged, db, useDatabase } = await import("./social-fixture");
 const { searchTitles } = await import("../../src/server/catalog");
+const { migrate } = await import("../../scripts/migrate");
+
+// An earlier suite may have migrated the database already, so this clears the
+// checksums that each migration run records where they are missing. A setup
+// that ran beside the suite's own migration would still find them missing.
+await migrate();
+await db.query("UPDATE screenr_migration SET checksum=NULL");
+let missing: number | null;
+useDatabase({
+  reset: false,
+  setUp: async () => {
+    missing = (
+      await db.query("SELECT FROM screenr_migration WHERE checksum IS NULL")
+    ).rowCount;
+  },
+});
+
+test("a suite's own setup starts only once its database is migrated", () => {
+  assert.equal(missing, 0);
+});
+
+test("no suite that uses the database has a top-level before hook of its own", async () => {
+  // node:test starts a file's top-level before hooks together, so such a hook
+  // could reach the database before useDatabase migrates it (#964).
+  const suites: string[] = [];
+  const separate: string[] = [];
+  const directory = new URL("./", import.meta.url);
+  for (const file of (await readdir(directory)).sort()) {
+    if (!file.endsWith(".test.ts")) continue;
+    const source = await readFile(new URL(file, directory), "utf8");
+    if (!/^useDatabase\(/m.test(source)) continue;
+    suites.push(file);
+    if (/^before\(/m.test(source)) separate.push(file);
+  }
+  assert.ok(suites.length > 0);
+  assert.deepEqual(separate, [], "Pass each one to useDatabase as setUp.");
+});
 
 test("the shared setup clears provider credentials inherited from the shell", async () => {
   for (const name of Object.keys(inherited))

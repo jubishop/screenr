@@ -21,12 +21,7 @@ struct FriendsRecommendView: View {
       }
     case .listed(let titles, let emptyMessage):
       Section {
-        Picker("Title type", selection: $find.kindFilter) {
-          ForEach(FindModel.KindFilter.allCases, id: \.self) { kind in
-            Text(kind.label).tag(kind)
-          }
-        }
-        .pickerStyle(.segmented)
+        KindFilterPicker(filter: $find.kindFilter)
       }
       Section {
         Toggle("Show finished", isOn: showFinished)

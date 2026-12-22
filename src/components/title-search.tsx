@@ -2,6 +2,7 @@
 import { Link } from "./pending-navigation";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import type { ScreenData } from "../server/screens";
 import type {
   AccessTitle,
   FriendsRecommendation,
@@ -25,6 +26,11 @@ import { anySignal, read, useInteractive } from "./client";
 import { Poster } from "./poster";
 import { TitleCard } from "./title-card";
 import { TitleStatus } from "./title-status";
+import type {
+  ChangeFinishedDate,
+  ChangeWatchStatus,
+} from "./entry-title-actions";
+import { ForYou, type Mutate } from "./for-you";
 import { FriendsRecommend, withFinished } from "./friends-recommend";
 import { ofKind, type TitleKindFilter } from "./title-kind-filter";
 
@@ -80,25 +86,30 @@ const tooShort = "Enter at least two characters to search.";
 const tabs: { tab?: SearchTab; label: string }[] = [
   { label: "Suggestions" },
   { tab: "friends-recommend", label: "Friends recommend" },
+  { tab: "for-you", label: "For you" },
 ];
 
 // Find a title's tabs change the URL in place, like a submitted search, so
-// both keep their state. Before the page is interactive, and when opened in a
-// new tab or window, each is an ordinary link.
+// all keep their state. Before the page is interactive, and when opened in a
+// new tab or window, each is an ordinary link. `added` counts what the tab
+// has that is new to the viewer.
 function TabLink({
   tab,
   current,
   label,
+  added,
 }: {
   tab?: SearchTab;
   current: boolean;
   label: string;
+  added: number;
 }) {
   const href = memberPath({ kind: "search", tab });
   return (
     <a
       href={href}
       aria-current={current ? "page" : undefined}
+      aria-label={added ? `${label}, ${added} new` : undefined}
       onClick={(event) => {
         if (
           event.button !== 0 ||
@@ -113,6 +124,7 @@ function TabLink({
       }}
     >
       {label}
+      {added > 0 && <span className="tab-count">{added}</span>}
     </a>
   );
 }
@@ -121,17 +133,23 @@ export function TitleSearch({
   suggestions,
   recommendations,
   hiddenFinished,
+  forYou,
   filters,
   setFilters,
   serviceIds,
   countFreeServices,
   activity,
+  watchStatus,
+  finishedDate,
+  mutate,
+  refresh,
   busy,
 }: {
   suggestions: AccessTitle<TitleSuggestion>[] | null;
   recommendations: AccessTitle<FriendsRecommendation>[] | null;
   // Friends recommend titles the server left out as finished.
   hiddenFinished: number;
+  forYou: Extract<ScreenData, { kind: "search" }>["forYou"] | null;
   // The screen's filters, which its reads send to the server.
   filters: FindFilters;
   setFilters: (change: (filters: FindFilters) => FindFilters) => void;
@@ -145,6 +163,10 @@ export function TitleSearch({
     value: boolean,
     surface?: SaveSurface,
   ) => Promise<unknown>;
+  watchStatus: ChangeWatchStatus;
+  finishedDate: ChangeFinishedDate;
+  mutate: Mutate;
+  refresh: () => Promise<void>;
   busy: boolean;
 }) {
   const interactive = useInteractive();
@@ -297,9 +319,11 @@ export function TitleSearch({
   const visibleSuggestions = suggestions?.filter(included);
   const listed: AccessTitle[] =
     results ??
-    (tab
+    (tab === "friends-recommend"
       ? recommendations?.filter(ofKind(kind)).filter(withFinished(showFinished))
-      : suggestions) ??
+      : tab === "for-you"
+        ? forYou?.waiting.map((item) => item.title).filter(ofKind(kind))
+        : suggestions) ??
     [];
   const unknownCount = listed.filter(
     (title) => title.access === "unknown",
@@ -369,11 +393,34 @@ export function TitleSearch({
               tab={option.tab}
               current={option.tab === tab}
               label={option.label}
+              added={
+                option.tab === "for-you"
+                  ? (forYou?.waiting.filter((item) => item.isNew).length ?? 0)
+                  : 0
+              }
             />
           ))}
         </nav>
       )}
-      {results === null && tab && recommendations !== null && (
+      {/* It stays mounted while a failed read clears its data, so an open
+          note survives. */}
+      {results === null && tab === "for-you" && (
+        <ForYou
+          data={forYou}
+          kind={kind}
+          setKind={setKind}
+          included={included}
+          myServices={myServices}
+          past={filters.past}
+          setPast={(past) => setFilters((filters) => ({ ...filters, past }))}
+          watchStatus={watchStatus}
+          finishedDate={finishedDate}
+          mutate={mutate}
+          refresh={refresh}
+          busy={busy}
+        />
+      )}
+      {results === null && tab === "friends-recommend" && recommendations && (
         <FriendsRecommend
           recommendations={recommendations}
           hiddenFinished={hiddenFinished}

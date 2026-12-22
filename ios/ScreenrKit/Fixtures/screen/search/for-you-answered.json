@@ -1,0 +1,463 @@
+{
+  "description": "The same read after Alice opens For you, writes a note on Winter Garden, and dismisses Signal Fire: nothing is new, and three are past.",
+  "viewer": "alice",
+  "request": {
+    "method": "GET",
+    "action": "screen",
+    "path": "/api/screenr/screen?path=%2Fsearch%3Ftab%3Dfor-you%26past%3D20",
+    "query": {
+      "path": "/search?tab=for-you&past=20"
+    }
+  },
+  "response": {
+    "status": 200,
+    "etag": "W/\"EI73dd6R4NS4u4l3nVovg5qpj8YMl4SaGzPMPLuEkR4\"",
+    "body": {
+      "kind": "search",
+      "suggestions": [
+        {
+          "id": "movie:105",
+          "kind": "movie",
+          "name": "Winter Garden",
+          "overview": "A botanist tends a greenhouse through the polar night.",
+          "wanted_by": [
+            {
+              "username": "ben",
+              "display_name": "Ben Ortiz"
+            }
+          ],
+          "poster_path": "/winter-garden.jpg",
+          "watching_by": [],
+          "release_date": "2019-12-06",
+          "recommended_by": [
+            {
+              "rank": null,
+              "username": "cam",
+              "display_name": "Cam Rivera"
+            }
+          ],
+          "second_degree_wanted": 0,
+          "second_degree_watching": 0,
+          "second_degree_recommended": 0,
+          "viewing": {
+            "status": "ok",
+            "checked_at": "2026-10-13T12:00:00.000Z",
+            "sections": [
+              {
+                "key": "subs",
+                "label": "Subs",
+                "services": [
+                  {
+                    "id": "service:netflix",
+                    "name": "Netflix",
+                    "logo_path": "/rK1KljqmbvO9HQa1PBFLILWah72.png"
+                  }
+                ]
+              }
+            ]
+          },
+          "release": {
+            "status": "ok",
+            "in_theaters": false,
+            "upcoming": []
+          },
+          "tmdb_score": null,
+          "comingServices": [],
+          "access": "available",
+          "matchingServiceIds": [
+            "service:netflix"
+          ]
+        },
+        {
+          "id": "tv:204",
+          "kind": "tv",
+          "name": "Signal Fire",
+          "overview": "Radio operators on a remote island hear a distress call.",
+          "wanted_by": [],
+          "poster_path": "/signal-fire.jpg",
+          "watching_by": [
+            {
+              "username": "cam",
+              "display_name": "Cam Rivera"
+            }
+          ],
+          "release_date": "2025-02-14",
+          "recommended_by": [],
+          "second_degree_wanted": 0,
+          "second_degree_watching": 0,
+          "second_degree_recommended": 0,
+          "viewing": {
+            "status": "ok",
+            "checked_at": "2026-10-13T12:00:00.000Z",
+            "sections": [
+              {
+                "key": "subs",
+                "label": "Subs",
+                "services": [
+                  {
+                    "id": "service:hulu",
+                    "name": "Hulu",
+                    "logo_path": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png"
+                  }
+                ]
+              }
+            ]
+          },
+          "release": {
+            "status": "ok",
+            "in_theaters": false,
+            "upcoming": [
+              {
+                "kind": "season_premiere",
+                "date": "2026-11-04",
+                "label": "Season 2 premieres Nov 4"
+              }
+            ]
+          },
+          "tmdb_score": 81,
+          "comingServices": [],
+          "access": "available",
+          "matchingServiceIds": [
+            "service:hulu"
+          ]
+        }
+      ],
+      "recommendations": [
+        {
+          "id": "movie:101",
+          "kind": "movie",
+          "name": "Night Crossing",
+          "overview": "Two strangers share the last ferry across a frozen strait.",
+          "poster_path": "/night-crossing.jpg",
+          "release_date": "2024-03-08",
+          "viewer_status": null,
+          "recommended_by": [
+            {
+              "rank": 1,
+              "username": "ben",
+              "display_name": "Ben Ortiz"
+            }
+          ],
+          "viewer_recommended": true,
+          "viewing": {
+            "status": "ok",
+            "checked_at": "2026-10-13T12:00:00.000Z",
+            "sections": [
+              {
+                "key": "subs",
+                "label": "Subs",
+                "services": [
+                  {
+                    "id": "service:netflix",
+                    "name": "Netflix",
+                    "logo_path": "/rK1KljqmbvO9HQa1PBFLILWah72.png"
+                  }
+                ]
+              }
+            ]
+          },
+          "release": {
+            "status": "ok",
+            "in_theaters": false,
+            "upcoming": []
+          },
+          "tmdb_score": null,
+          "comingServices": [],
+          "access": "available",
+          "matchingServiceIds": [
+            "service:netflix"
+          ]
+        },
+        {
+          "id": "tv:201",
+          "kind": "tv",
+          "name": "Harbor Lights",
+          "overview": "A lighthouse town keeps its secrets through the fog.",
+          "poster_path": "/harbor-lights.jpg",
+          "release_date": "2021-09-30",
+          "viewer_status": null,
+          "recommended_by": [
+            {
+              "rank": 2,
+              "username": "ben",
+              "display_name": "Ben Ortiz"
+            }
+          ],
+          "viewer_recommended": true,
+          "viewing": {
+            "status": "ok",
+            "checked_at": "2026-10-13T12:00:00.000Z",
+            "sections": [
+              {
+                "key": "subs",
+                "label": "Subs",
+                "services": [
+                  {
+                    "id": "service:acorn-tv",
+                    "name": "Acorn TV",
+                    "logo_path": "/3aWmgZsNAqdOt8ClxIFT4pnmHrM.png"
+                  },
+                  {
+                    "id": "service:hbo-max",
+                    "name": "HBO Max",
+                    "logo_path": "/skypuy7SXuugIQeYg0IglmzoKaS.png"
+                  }
+                ]
+              }
+            ]
+          },
+          "release": {
+            "status": "ok",
+            "in_theaters": false,
+            "upcoming": []
+          },
+          "tmdb_score": null,
+          "comingServices": [],
+          "access": "unmatched",
+          "matchingServiceIds": []
+        },
+        {
+          "id": "movie:105",
+          "kind": "movie",
+          "name": "Winter Garden",
+          "overview": "A botanist tends a greenhouse through the polar night.",
+          "poster_path": "/winter-garden.jpg",
+          "release_date": "2019-12-06",
+          "viewer_status": null,
+          "recommended_by": [
+            {
+              "rank": null,
+              "username": "cam",
+              "display_name": "Cam Rivera"
+            }
+          ],
+          "viewer_recommended": false,
+          "viewing": {
+            "status": "ok",
+            "checked_at": "2026-10-13T12:00:00.000Z",
+            "sections": [
+              {
+                "key": "subs",
+                "label": "Subs",
+                "services": [
+                  {
+                    "id": "service:netflix",
+                    "name": "Netflix",
+                    "logo_path": "/rK1KljqmbvO9HQa1PBFLILWah72.png"
+                  }
+                ]
+              }
+            ]
+          },
+          "release": {
+            "status": "ok",
+            "in_theaters": false,
+            "upcoming": []
+          },
+          "tmdb_score": null,
+          "comingServices": [],
+          "access": "available",
+          "matchingServiceIds": [
+            "service:netflix"
+          ]
+        }
+      ],
+      "serviceIds": [
+        "service:hulu",
+        "service:netflix"
+      ],
+      "countFreeServices": true,
+      "recommendationCount": 3,
+      "forYou": {
+        "waiting": [
+          {
+            "id": "3",
+            "note": "Two episodes in. So far, so good.",
+            "isNew": false,
+            "title": {
+              "id": "tv:202",
+              "kind": "tv",
+              "name": "The Long Winter",
+              "overview": "A mountain village waits out a winter that will not end.",
+              "poster_path": "/long-winter.jpg",
+              "release_date": "2020-01-10",
+              "viewing": {
+                "status": "ok",
+                "checked_at": "2026-10-13T12:00:00.000Z",
+                "sections": []
+              },
+              "release": {
+                "status": "ok",
+                "in_theaters": false,
+                "upcoming": []
+              },
+              "tmdb_score": null,
+              "comingServices": [],
+              "access": "unmatched",
+              "matchingServiceIds": []
+            },
+            "reason": "You finish slow, snowy mysteries like this one.",
+            "createdAt": "2026-10-13T12:00:00.000000+00:00",
+            "viewerStatus": "watching",
+            "viewerFinishedOn": null,
+            "viewerTopTenRank": null,
+            "viewerRecommended": false
+          },
+          {
+            "id": "4",
+            "note": null,
+            "isNew": false,
+            "title": {
+              "id": "movie:101",
+              "kind": "movie",
+              "name": "Night Crossing",
+              "overview": "Two strangers share the last ferry across a frozen strait.",
+              "poster_path": "/night-crossing.jpg",
+              "release_date": "2024-03-08",
+              "viewing": {
+                "status": "ok",
+                "checked_at": "2026-10-13T12:00:00.000Z",
+                "sections": [
+                  {
+                    "key": "subs",
+                    "label": "Subs",
+                    "services": [
+                      {
+                        "id": "service:netflix",
+                        "name": "Netflix",
+                        "logo_path": "/rK1KljqmbvO9HQa1PBFLILWah72.png"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "release": {
+                "status": "ok",
+                "in_theaters": false,
+                "upcoming": []
+              },
+              "tmdb_score": null,
+              "comingServices": [],
+              "access": "available",
+              "matchingServiceIds": [
+                "service:netflix"
+              ]
+            },
+            "reason": "Ben ranks it first, and so do you. Time to rewatch.",
+            "createdAt": "2026-10-13T12:00:00.000000+00:00",
+            "viewerStatus": null,
+            "viewerFinishedOn": null,
+            "viewerTopTenRank": 1,
+            "viewerRecommended": true
+          },
+          {
+            "id": "5",
+            "note": "Saving this for the holidays.",
+            "isNew": false,
+            "title": {
+              "id": "movie:105",
+              "kind": "movie",
+              "name": "Winter Garden",
+              "overview": "A botanist tends a greenhouse through the polar night.",
+              "poster_path": "/winter-garden.jpg",
+              "release_date": "2019-12-06",
+              "viewing": {
+                "status": "ok",
+                "checked_at": "2026-10-13T12:00:00.000Z",
+                "sections": [
+                  {
+                    "key": "subs",
+                    "label": "Subs",
+                    "services": [
+                      {
+                        "id": "service:netflix",
+                        "name": "Netflix",
+                        "logo_path": "/rK1KljqmbvO9HQa1PBFLILWah72.png"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "release": {
+                "status": "ok",
+                "in_theaters": false,
+                "upcoming": []
+              },
+              "tmdb_score": null,
+              "comingServices": [],
+              "access": "available",
+              "matchingServiceIds": [
+                "service:netflix"
+              ]
+            },
+            "reason": "Quiet and strange, like Night Crossing.",
+            "createdAt": "2026-10-13T12:00:00.000000+00:00",
+            "viewerStatus": null,
+            "viewerFinishedOn": null,
+            "viewerTopTenRank": null,
+            "viewerRecommended": false
+          }
+        ],
+        "pastCount": 3,
+        "past": [
+          {
+            "id": "6",
+            "note": null,
+            "state": "dismissed",
+            "title": {
+              "id": "tv:204",
+              "kind": "tv",
+              "name": "Signal Fire",
+              "overview": "Radio operators on a remote island hear a distress call.",
+              "poster_path": "/signal-fire.jpg",
+              "release_date": "2025-02-14"
+            },
+            "reason": null,
+            "endedAt": "2026-10-13T12:00:00.000000+00:00",
+            "viewerStatus": null
+          },
+          {
+            "id": "2",
+            "note": null,
+            "state": "withdrawn",
+            "title": {
+              "id": "movie:104",
+              "kind": "movie",
+              "name": "Glass Meridian",
+              "overview": "",
+              "poster_path": null,
+              "release_date": "2022-08-19"
+            },
+            "reason": null,
+            "endedAt": "2026-10-13T12:00:00.000000+00:00",
+            "viewerStatus": "want_to_watch"
+          },
+          {
+            "id": "1",
+            "note": "Not in the mood for spooky.",
+            "state": "dismissed",
+            "title": {
+              "id": "movie:103",
+              "kind": "movie",
+              "name": "The Quiet Orchard",
+              "overview": "An orchard keeper hears the trees whispering.",
+              "poster_path": "/quiet-orchard.jpg",
+              "release_date": "2025-05-02"
+            },
+            "reason": "An eerie one for October.",
+            "endedAt": "2026-10-13T12:00:00.000000+00:00",
+            "viewerStatus": "want_to_watch"
+          }
+        ],
+        "setupPrompt": "Read http://localhost:3000/docs/recommendations and set up Screenr recommendations for me."
+      },
+      "unreadNotifications": 9,
+      "user": {
+        "user_id": "user-alice",
+        "username": "alice",
+        "display_name": "Alice Park",
+        "photo": "486e0212c15728ee"
+      }
+    }
+  }
+}

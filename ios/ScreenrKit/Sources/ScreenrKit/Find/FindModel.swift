@@ -7,24 +7,31 @@ public enum FindList: Hashable, Sendable, CaseIterable {
   case suggestions
   // Titles that direct friends recommend.
   case friendsRecommend
+  // Titles that the viewer's own AI agent recommends to them.
+  case forYou
 }
 
 // Find a title, the search-role tab at `/search`. The screen read supplies
-// suggestions and Friends recommend, and it and each search give every title
+// every list below the search field, and it and each search give every title
 // the viewer's access to it, which the server decides. This model keeps
-// everything the member changes, which outlives a failed read:
+// everything the member changes, which outlives a failed read, except in For
+// you, whose visits, notes, and actions `ForYouModel` keeps:
 //
 // - Search: typing searches TMDB through the `search` action once the member
 //   pauses, and the keyboard's Search key searches at once. A newer search or
 //   clearing the field cancels the one in flight, so a late response never
 //   replaces newer results. Clearing the field shows the lists again.
-// - Lists: Suggestions or Friends recommend, as a link's `tab` chooses.
-// - Filters: My services applies to search results and both lists, as on the
-//   web; Friends recommend adds its Movies/TV and Show finished filters.
-//   Finished titles start hidden. The screen read sends them in its path, so
-//   the server applies them before capping each list, and changing one reads
-//   the screen again. Until that read answers, the lists shown are filtered
-//   here.
+// - Lists: Suggestions, Friends recommend, or For you, as a link's `tab`
+//   chooses.
+// - Filters: My services applies to search results and every list, as on the
+//   web; Friends recommend and For you share a Movies/TV filter, and Friends
+//   recommend adds Show finished. Finished titles start hidden. The screen
+//   read sends them in its path, so the server applies them before capping
+//   each list, and changing one reads the screen again. Until that read
+//   answers, the lists shown are filtered here. For you arrives unfiltered,
+//   so its filters apply only here.
+// - Past recommendations: For you's dismissed and withdrawn ones, which the
+//   screen read brings a page at a time once the member opens them.
 // - Want to watch: Friends recommend's one-tap save, which reports the
 //   `friends_recommend` surface.
 @MainActor
@@ -67,6 +74,9 @@ public final class FindModel {
   public var kindFilter = KindFilter.all
   public var finishedFilter = FinishedFilter.hidden
   public private(set) var saving = Saving.idle
+  // How many past recommendations each read asks for, or none while they are
+  // closed.
+  public private(set) var pastLimit = 0
 
   // Whether the viewer's free services count, as the last screen read with
   // them said, which My services' wording follows. They count until then.
@@ -75,20 +85,27 @@ public final class FindModel {
   // The screen read's path: `/search` with the filters, such as
   // `/search?services=mine&type=movie&finished=hidden`, in the web's order.
   public var screenPath: String {
-    Self.screenPath(services: serviceFilter, kind: kindFilter, finished: finishedFilter)
+    Self.screenPath(
+      services: serviceFilter,
+      kind: kindFilter,
+      finished: finishedFilter,
+      past: pastLimit
+    )
   }
 
   // Find a title's first read, with the filters each visit starts with.
   nonisolated public static let initialScreenPath = screenPath(
     services: .allServices,
     kind: .all,
-    finished: .hidden
+    finished: .hidden,
+    past: 0
   )
 
   nonisolated private static func screenPath(
     services: ServiceFilter,
     kind: KindFilter,
-    finished: FinishedFilter
+    finished: FinishedFilter,
+    past: Int
   ) -> String {
     var parameters: [String] = []
     if services == .myServices { parameters.append("services=mine") }
@@ -98,6 +115,7 @@ public final class FindModel {
     case .tv: parameters.append("type=tv")
     }
     if finished == .hidden { parameters.append("finished=hidden") }
+    if past > 0 { parameters.append("past=\(past)") }
     return parameters.isEmpty ? "/search" : "/search?" + parameters.joined(separator: "&")
   }
 
@@ -162,7 +180,12 @@ public final class FindModel {
   // chooses the search and the list.
   public func open(_ destination: Destination) {
     guard case .search(let text, let tab) = destination else { return }
-    list = tab == .friendsRecommend ? .friendsRecommend : .suggestions
+    list =
+      switch tab {
+      case nil: .suggestions
+      case .friendsRecommend: .friendsRecommend
+      case .forYou: .forYou
+      }
     pauseTask?.cancel()
     query = text ?? ""
     run(Self.trimmed(query), reportingShort: true)
@@ -245,7 +268,38 @@ public final class FindModel {
     if case .failed = saving { saving = .idle }
   }
 
+  // MARK: - Past recommendations
+
+  // Opens or closes them.
+  public func togglePast() {
+    pastLimit = pastLimit == 0 ? Self.pastPage : 0
+  }
+
+  public func showMorePast() {
+    pastLimit += Self.pastPage
+  }
+
+  private static let pastPage = 20
+
+  // What opening the past recommendations shows after this read.
+  public func past(_ list: ForYou) -> PastList {
+    guard pastLimit > 0 else { return .closed }
+    if list.past.isEmpty { return .loading }
+    if list.past.count >= list.pastCount { return .listed(list.past, more: .none) }
+    let loading = list.past.count < min(pastLimit, list.pastCount)
+    return .listed(list.past, more: loading ? .loading : .available)
+  }
+
   // MARK: - What shows
+
+  // Whether For you shows: its list is chosen, and no search covers it.
+  public var showsForYou: Bool {
+    guard list == .forYou else { return false }
+    switch search {
+    case .none, .tooShort: return true
+    case .searching, .found, .failed: return false
+    }
+  }
 
   // Whether My services keeps a title with this access, which the server
   // decided.
@@ -294,6 +348,23 @@ public final class FindModel {
     )
   }
 
+  // For you's waiting recommendations after its filters. Finished titles
+  // stay, since the member's agent may recommend a rewatch.
+  public func waiting(_ list: ForYou) -> [WaitingRecommendation] {
+    list.waiting.filter { kindFilter.includes($0.title.title) && includes($0.title.access) }
+  }
+
+  // How many waiting recommendations the filters hide, and what shows them,
+  // or nil when every one shows.
+  public func hiddenNote(_ list: ForYou) -> String? {
+    FindWording.hiddenRecommendations(
+      list.waiting.count - waiting(list).count,
+      of: list.waiting.count,
+      kind: kindFilter,
+      services: serviceFilter
+    )
+  }
+
   // With My services on, how many listed titles have unknown viewing
   // options, which the filter leaves out.
   public func unknownViewingNotice(_ page: SearchScreen?) -> String? {
@@ -309,6 +380,9 @@ public final class FindModel {
       case .friendsRecommend:
         listed = page.recommendations
           .filter { kindFilter.includes($0.title) && finishedFilter.includes($0) }
+          .map(\.access)
+      case .forYou:
+        listed = page.forYou.waiting.map(\.title).filter { kindFilter.includes($0.title) }
           .map(\.access)
       }
     }
@@ -330,6 +404,23 @@ public enum FindListContent<Item: Hashable & Sendable>: Hashable, Sendable {
   case nothingYet
   // The titles the filters keep, and why they keep none when they keep none.
   case listed([Item], emptyMessage: String?)
+}
+
+// For you's past recommendations, newest first.
+public enum PastList: Hashable, Sendable {
+  public enum More: Hashable, Sendable {
+    // Every one shows.
+    case none
+    // More remain to ask for.
+    case available
+    // More were asked for and have not arrived.
+    case loading
+  }
+
+  case closed
+  // Opened, and none have arrived.
+  case loading
+  case listed([PastRecommendation], more: More)
 }
 
 extension FindModel.KindFilter {

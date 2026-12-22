@@ -1,11 +1,4 @@
-import {
-  test,
-  before,
-  beforeEach,
-  after,
-  mock,
-  type TestContext,
-} from "node:test";
+import { test, beforeEach, after, mock, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -125,12 +118,13 @@ const listen = async (server: typeof catalog) => {
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 };
 
-useDatabase();
-before(async () => {
-  process.env.SCREENR_TEST_TMDB_URL = await listen(catalog);
-  process.env.SCREENR_TEST_PAGES_URL = await listen(sitePages);
-  offSiteURL = await listen(offSite);
-  process.env.TMDB_READ_TOKEN = "shared-links-test-token";
+useDatabase({
+  setUp: async () => {
+    process.env.SCREENR_TEST_TMDB_URL = await listen(catalog);
+    process.env.SCREENR_TEST_PAGES_URL = await listen(sitePages);
+    offSiteURL = await listen(offSite);
+    process.env.TMDB_READ_TOKEN = "shared-links-test-token";
+  },
 });
 // Each test runs the catalog's and the pages' request timeouts on a clock
 // that only it moves, so load that holds a fake reply never times out a

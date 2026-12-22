@@ -29,6 +29,13 @@ const { addComment, createDiscussionPost, createTitleComment } =
 const { saveReview } = await import("../../src/server/reviews");
 const { completeSignup } = await import("../../src/server/invitations");
 const { saveServices } = await import("../../src/server/streaming-services");
+const {
+  addRecommendations,
+  dismissRecommendation,
+  openRecommendations,
+  saveRecommendationNote,
+  withdrawRecommendation,
+} = await import("../../src/server/recommendations");
 // Separates writes in time, so their order doesn't rest on a tie.
 const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 2));
 
@@ -65,6 +72,63 @@ const afterAliceFinishesMovies = (item: Case): Case => ({
     return item.request(world);
   },
 });
+
+// Alice's own AI agent recommends titles to her (docs/for-you.md). Before she
+// last opened For you, she dismissed one with a note, her agent withdrew
+// another, and she wrote a note on The Long Winter, which still waits. Three
+// more have come since: Night Crossing, first in her top 10, Winter Garden,
+// and Signal Fire, which came without a reason. Returns the ID of a title's
+// recommendation.
+async function agentRecommends(world: World) {
+  const { alice } = world.users;
+  const ids = new Map<string, string>();
+  async function add(title: string, reason?: string) {
+    await pause();
+    await addRecommendations(alice, [{ title, reason }]);
+    const { rows } = await db.query<{ id: string }>(
+      "SELECT id::text FROM recommendation WHERE user_id=$1 AND title_id=$2",
+      [alice, title],
+    );
+    ids.set(title, rows[0].id);
+    return rows[0].id;
+  }
+  const orchard = await add("movie:103", "An eerie one for October.");
+  const meridian = await add("movie:104");
+  const winter = await add(
+    "tv:202",
+    "You finish slow, snowy mysteries like this one.",
+  );
+  await saveRecommendationNote(alice, orchard, "Not in the mood for spooky.");
+  await dismissRecommendation(alice, orchard);
+  await pause();
+  await withdrawRecommendation(alice, meridian);
+  await saveRecommendationNote(
+    alice,
+    winter,
+    "Two episodes in. So far, so good.",
+  );
+  await pause();
+  await openRecommendations(alice);
+  await add("movie:101", "Ben ranks it first, and so do you. Time to rewatch.");
+  await add("movie:105", "Quiet and strange, like Night Crossing.");
+  await add("tv:204");
+  return (title: string) => ids.get(title)!;
+}
+
+// The same after Alice opens For you, writes a note on Winter Garden, and
+// dismisses Signal Fire.
+async function aliceAnswersHerAgent(world: World) {
+  const { alice } = world.users;
+  const id = await agentRecommends(world);
+  await pause();
+  await openRecommendations(alice);
+  await saveRecommendationNote(
+    alice,
+    id("movie:105"),
+    "Saving this for the holidays.",
+  );
+  await dismissRecommendation(alice, id("tv:204"));
+}
 
 // A read by the demo circle's reviewer after the circle for Apple's review is
 // seeded, which the App Store screenshots show
@@ -267,6 +331,33 @@ export const screens: Record<MemberRoute["kind"], Record<string, Case>> = {
         "/search?type=movie",
         "The same read with Show finished on: both finished movies.",
       ),
+    ),
+    // For you comes with every read. No path here is one the app sends, so
+    // each answers only where a test asks for it, apart from the read that
+    // asks for past ones.
+    "for-you": changed(
+      screen(
+        "alice",
+        "/search?tab=for-you",
+        "Find a title with waiting recommendations from Alice's own AI agent, three of them new since she last opened For you, and two past ones, which the read counts but leaves out.",
+      ),
+      agentRecommends,
+    ),
+    "for-you-past": changed(
+      screen(
+        "alice",
+        "/search?finished=hidden&past=20",
+        "The same read once Alice opens Past recommendations: one her agent withdrew, and one she dismissed with a note.",
+      ),
+      agentRecommends,
+    ),
+    "for-you-answered": changed(
+      screen(
+        "alice",
+        "/search?tab=for-you&past=20",
+        "The same read after Alice opens For you, writes a note on Winter Garden, and dismisses Signal Fire: nothing is new, and three are past.",
+      ),
+      aliceAnswersHerAgent,
     ),
   },
   people: {

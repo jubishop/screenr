@@ -8,19 +8,25 @@ import type { SaveSurface } from "./shared";
 // paths, and all three run the cases in
 // ios/ScreenrKit/SharedCases/member-routes.json.
 type ItemTarget = { item?: string; reply?: string };
-// Find a title's tabs. Suggestions is the default, so only Friends recommend
-// appears in the URL.
-export type SearchTab = "friends-recommend";
+// Find a title's tabs. Suggestions is the default, so only the others appear
+// in the URL.
+const searchTabs = ["friends-recommend", "for-you"] as const;
+export type SearchTab = (typeof searchTabs)[number];
 // Find a title's list filters, which the server applies before capping each
 // list at 50 titles, so a filtered list still fills
 // (docs/title-suggestions.md#implementation). My services narrows both
 // lists; the title type and hiding finished titles narrow Friends recommend.
 // A read without them lists every title, which installed iPhone builds then
-// filter themselves. The web keeps them out of its address; see screenPath.
+// filter themselves. For you's whole list comes with every read, so clients
+// filter it; `past` asks for that many of its past recommendations, newest
+// first, and a read without it brings none
+// (docs/data-and-access.md#recommendations-in-find-a-title). The web keeps
+// all of these out of its address; see screenPath.
 export type FindFilters = {
   services?: "mine";
   type?: "movie" | "tv";
   finished?: "hidden";
+  past?: number;
 };
 // Want to watch pages' and Watch together's lists. At home is the default, so
 // only In theaters appears in the URL, as `mode=theaters`.
@@ -46,6 +52,7 @@ const titleOrigins = [
   "suggestion_recommendation",
   "suggestion",
   "watch_together",
+  "for_you",
 ] as const satisfies readonly SaveSurface[];
 export type TitleOrigin = (typeof titleOrigins)[number];
 export type MemberRoute =
@@ -79,6 +86,7 @@ export function parseMemberRoute(path: string): MemberRoute {
   const history = () => ({ since: param("since"), before: param("before") });
   const mode = param("mode") === "theaters" ? "theaters" : undefined;
   const type = param("type");
+  const past = param("past");
   const from = titleOrigins.find((surface) => surface === param("from"));
   let parts: string[];
   try {
@@ -99,13 +107,11 @@ export function parseMemberRoute(path: string): MemberRoute {
       return {
         kind: section,
         q: param("q")?.trim() || undefined,
-        tab:
-          param("tab") === "friends-recommend"
-            ? "friends-recommend"
-            : undefined,
+        tab: searchTabs.find((tab) => tab === param("tab")),
         services: param("services") === "mine" ? "mine" : undefined,
         type: type === "movie" || type === "tv" ? type : undefined,
         finished: param("finished") === "hidden" ? "hidden" : undefined,
+        past: past && /^[1-9]\d{0,5}$/.test(past) ? Number(past) : undefined,
       };
     if (section === "watch-together")
       return { kind: section, with: url.searchParams.getAll("with"), mode };
@@ -227,6 +233,7 @@ function withQuery(
     services,
     type,
     finished,
+    past,
     since,
     before,
   }: ItemTarget &
@@ -250,6 +257,7 @@ function withQuery(
   if (services) query.set("services", services);
   if (type) query.set("type", type);
   if (finished) query.set("finished", finished);
+  if (past) query.set("past", String(past));
   if (since) query.set("since", since);
   if (before) query.set("before", before);
   // Safari before 17, a supported browser, has no URLSearchParams size.

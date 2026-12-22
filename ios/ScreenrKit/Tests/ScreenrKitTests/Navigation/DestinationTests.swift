@@ -49,6 +49,7 @@ struct DestinationTests {
       ("/search?q=+The%20Office+", .search(query: "The Office")),
       ("/search?tab=friends-recommend", .search(tab: .friendsRecommend)),
       ("/search?q=Lost&tab=friends-recommend", .search(query: "Lost", tab: .friendsRecommend)),
+      ("/search?tab=for-you", .search(tab: .forYou)),
       ("/people", .people),
       ("/invites", .invites),
       ("/account?error=access_denied", .account),
@@ -138,7 +139,8 @@ struct DestinationTests {
       .people, .invites, .account, .watchTogether(with: ["ben", "cam"]),
       .watchTogether(with: ["ben"], mode: .inTheaters),
       .title(id: "movie:42"), .title(id: "tv:7", item: "post", reply: "answer"),
-      .title(id: "movie:42", from: .friendsRecommend),
+      .search(tab: .forYou), .title(id: "movie:42", from: .friendsRecommend),
+      .title(id: "movie:42", from: .forYou),
       .profile(username: "a b"), .wantToWatch(username: "a b"),
       .wantToWatch(username: "a b", mode: .inTheaters), .watching(username: "a b"),
       .recommends(username: "a b"),
@@ -220,9 +222,10 @@ struct DestinationTests {
 
   // Find's and Watch together's lists open title pages with the web's
   // `?from=`: a suggestion naming a recommending friend, another suggestion,
-  // Friends recommend, and Watch together.
+  // Friends recommend, For you, and Watch together.
   @Test func opensTitlesFromListsWithTheirSurface() throws {
     guard case .search(let find) = try screen("screen/search/default").content,
+      case .search(let past) = try screen("screen/search/for-you-past").content,
       case .watchTogether(let together) = try screen("screen/watch-together/default").content
     else { throw FeedFixtureError(description: "not Find or Watch together") }
     let suggestions = Dictionary(uniqueKeysWithValues: find.suggestions.map { ($0.id, $0) })
@@ -235,6 +238,9 @@ struct DestinationTests {
     #expect(
       find.recommendations.first?.destination == .title(id: "movie:101", from: .friendsRecommend)
     )
+    #expect(past.forYou.waiting.first?.destination == .title(id: "tv:202", from: .forYou))
+    #expect(past.forYou.past.first?.destination == .title(id: "movie:104", from: .forYou))
+    #expect(past.forYou.past.first?.destination.path == "/titles/movie/104?from=for_you")
     #expect(together.titles.first?.destination == .title(id: "movie:104", from: .watchTogether))
     #expect(together.titles.first?.destination.path == "/titles/movie/104?from=watch_together")
   }

@@ -12,10 +12,10 @@ import { hang } from "./process-waits";
 // - After every test passed, once `hang` passes, it fails the file and lists
 //   what held it open. Closing what the tests opened, such as a socket, waits
 //   on the machine, so only a hang reaches the bound.
-// - After a test failed, as soon as the file's after hooks finish, as
-//   --test-force-exit would. The failure is already reported, and what the
-//   test left running, such as a wait it never finished, would otherwise
-//   hold the file for the whole bound.
+// - After a test failed, as soon as the file's after hooks finish and its
+//   report is out, as --test-force-exit would. What the test left running,
+//   such as a wait it never finished, would otherwise hold the file for the
+//   whole bound.
 //
 // --test-force-exit would end every file at once, but it would also hide a
 // passing file's leak. docs/testing.md#hung-tests-and-open-files
@@ -25,10 +25,50 @@ let bound: NodeJS.Timeout | undefined;
 let prompt: NodeJS.Timeout | undefined;
 
 // The process is exiting on its own, so nothing held it open.
-process.on("beforeExit", () => {
+function exiting() {
   clearTimeout(bound);
   clearTimeout(prompt);
+}
+process.on("beforeExit", exiting);
+
+function failed() {
+  return tests.some((test) => !test.passed);
+}
+
+// Settles once node:test's report is out: it unpipes from stdout once its last
+// result is written. node:test ends the report on the first beforeExit.
+// endOnceReported usually emits that one, but Node fires it itself when a test
+// awaits something that nothing left running can settle. The report then ends
+// with the file's last test, and can be out before endOnceReported runs, so
+// this listens from the first beforeExit, whichever it is.
+const reported = new Promise<void>((settle) => {
+  // Once stdout breaks, as when the runner is killed, the report has unpiped,
+  // perhaps before any beforeExit, and no result can reach the runner.
+  process.stdout.once("close", () => settle());
+  process.once("beforeExit", () => {
+    process.stdout.once("unpipe", () => settle());
+    // node:test removes its error listener once it ends the report, and then
+    // an error from what a failed test left running would end the process with
+    // results unsent. Putting it back still lets the reporter's own errors
+    // through.
+    process.on("removeListener", (event, listener) => {
+      if (event === "uncaughtException" && failed())
+        process.on(event, listener);
+    });
+  });
 });
+
+// Ends the process once every result has reached the runner. node:test queues
+// results faster than it writes them, so a flushed stdout doesn't mean they
+// are all out (#966). As --test-force-exit does, this has node:test end its
+// report and waits for it. The bound stays set in case the report never ends.
+function endOnceReported() {
+  process.off("beforeExit", exiting);
+  process.emit("beforeExit", 1);
+  void reported.then(() => {
+    process.stdout.write("", () => process.exit(1));
+  });
+}
 
 // afterEach hooks run only for tests, so the context is a test's. Whether it
 // passed is read only after the file's tests finish: node:test skips a test's
@@ -52,10 +92,6 @@ after((context) => {
   // node:test skips the rest of the root after hooks once one fails, this one
   // included, and then the bound above ends the file.
   (context as TestContext).after(() => {
-    if (tests.some((test) => !test.passed))
-      prompt = setTimeout(() => {
-        // Let the runner's report of the failure reach its parent first.
-        process.stdout.write("", () => process.exit(1));
-      }).unref();
+    if (failed()) prompt = setTimeout(endOnceReported).unref();
   });
 });

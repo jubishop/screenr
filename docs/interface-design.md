@@ -190,8 +190,8 @@ services filter because the control sits above both tabs.
 **Rejected alternatives:** A link from the friends feed, a fifth navigation
 item, and leaving the entry point open in #102.
 
-**Updated — 2026-12-21:** A third tab, For you, will show
-[recommendations from the member's AI agent](for-you.md#a-for-you-tab-in-find-a-title).
+**Updated — 2026-12-21:** A third tab, [For you](#the-for-you-tab), shows
+recommendations from the member's AI agent.
 
 **Implementation note:** Friends recommend is `/search?tab=friends-recommend`;
 Suggestions, the default, adds no parameter. `src/member-routes.ts` keeps the
@@ -223,6 +223,46 @@ link to the title page. The action and the title links report the
 [`friends_recommend` surface](usage-telemetry.md#save-attribution).
 [Data and access](data-and-access.md#friends-recommend) describes the list's
 audience and order.
+
+### The For you tab
+
+For you is `/search?tab=for-you`, the third tab of
+[Find a title](#friends-recommend-as-a-find-a-title-tab--2026-10-12), and
+follows the [For you decisions](for-you.md). `src/components/for-you.tsx`
+holds it, and [data and access](data-and-access.md#recommendations-in-find-a-title)
+describes its read.
+
+- **Count and New marks:** the tab's label counts the recommendations added
+  since the member last opened it. Opening it clears the count, while the
+  cards keep their New marks until the member leaves the tab. One that
+  arrives while it's open is marked too.
+- **Cards:** the shared title card, oldest first, with the agent's reason as
+  plain text and the date it was added. The actions are the title page's
+  watch status menu, a note, and Dismiss. The menu's button shows the
+  member's status, a link says ✓ Recommended when they recommend the title,
+  and a top 10 title asks before it leaves the list, as on its own page.
+- **Dismiss:** it opens a form with the optional note, whose Dismiss button
+  confirms, since nothing brings a dismissed one back to the list. Focus then
+  moves to the nearest card, or to Past recommendations after the last one.
+- **Filters:** My services and Movies/TV apply. A line above the list says
+  how many recommendations they hide and how to see them. Show finished
+  belongs to Friends recommend alone.
+- **Past recommendations:** closed at first, with its count, below the list.
+  It shows 20 at a time, the last dismissed or withdrawn first, each with its
+  reason, the member's status, and their note, which they can still change.
+  The filters leave it alone.
+- **Without any waiting:** before the first recommendation, the tab says what
+  it's for, with the prompt to copy and links to the API key settings and the
+  [guide](data-and-access.md#recommendations-guide). Later it says that every
+  recommendation has been dismissed or withdrawn.
+
+A failed read hides the tab but keeps its forms, so a note being written
+survives. Want to watch saves report the
+[`for_you` surface](usage-telemetry.md#save-attribution).
+
+The iPhone app's [For you tab](../ios/README.md#for-you) holds the same
+content, order, and rules, with native controls: the note and Dismiss forms
+are sheets, and a swipe across a card opens the Dismiss form too.
 
 ### Plain page titles — 2026-10-12
 

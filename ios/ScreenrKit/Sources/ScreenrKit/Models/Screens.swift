@@ -99,7 +99,7 @@ extension FreeServicesSetting {
   public var countsFreeServices: Bool { countFreeServices ?? true }
 }
 
-// Find a title, at `/search`: both of its tabs.
+// Find a title, at `/search`: all of its tabs.
 public struct SearchScreen: Decodable, Hashable, Sendable, FreeServicesSetting {
   public let suggestions: [TitleSuggestion]
   public let recommendations: [FriendsRecommendation]
@@ -113,6 +113,8 @@ public struct SearchScreen: Decodable, Hashable, Sendable, FreeServicesSetting {
   // left out because the viewer finished them, or nil for a read that keeps
   // them.
   public let finishedRecommendations: Int?
+  // What the viewer's own AI agent recommends to them.
+  public let forYou: ForYou
 
   // What decided each title's access, which a search's results follow too.
   public var savedServices: SavedServices {

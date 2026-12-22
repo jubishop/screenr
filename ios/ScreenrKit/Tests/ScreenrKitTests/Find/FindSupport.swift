@@ -194,18 +194,60 @@ enum FindData {
     return .integer(rank)
   }
 
+  // For you as a read brings it, by default before any recommendation.
+  static func forYou(
+    waiting: [JSONValue] = [],
+    pastCount: Int = 0,
+    past: [JSONValue] = []
+  ) -> JSONValue {
+    [
+      "waiting": .array(waiting), "pastCount": .integer(pastCount), "past": .array(past),
+      "setupPrompt": "Recommend me something.",
+    ]
+  }
+
+  // A recommendation of a movie whose number is its own ID.
+  static func waiting(
+    _ id: String,
+    kind: String = "movie",
+    access: String = "available",
+    note: String? = nil,
+    isNew: Bool = false,
+    status: String? = nil,
+    recommended: Bool = false,
+    rank: Int? = nil
+  ) -> JSONValue {
+    [
+      "id": .string(id),
+      "title": title("\(kind):\(id)", "Title \(id)", fields: ["access": .string(access)]),
+      "reason": .null, "note": .nullable(note), "createdAt": "2026-10-13T12:00:00.000Z",
+      "isNew": .bool(isNew), "viewerStatus": .nullable(status), "viewerFinishedOn": .null,
+      "viewerRecommended": .bool(recommended), "viewerTopTenRank": Self.rank(rank),
+    ]
+  }
+
+  static func past(_ id: String, note: String? = nil) -> JSONValue {
+    [
+      "id": .string(id), "title": title("movie:\(id)", "Title \(id)", fields: [:]),
+      "reason": .null, "note": .nullable(note), "state": "dismissed",
+      "endedAt": "2026-10-13T12:00:00.000Z", "viewerStatus": .null,
+    ]
+  }
+
   // A page as a read returns it, with `finishedRecommendations` only when the
   // read hid finished titles.
   static func page(
     suggestions: [JSONValue] = [],
     recommendations: [JSONValue] = [],
     serviceIds: [String] = [],
-    finishedRecommendations: Int? = nil
+    finishedRecommendations: Int? = nil,
+    forYou: JSONValue = forYou()
   ) throws -> SearchScreen {
     var page: [String: JSONValue] = [
       "suggestions": .array(suggestions),
       "recommendations": .array(recommendations),
       "serviceIds": .array(serviceIds.map { .string($0) }),
+      "forYou": forYou,
     ]
     if let finishedRecommendations {
       page["finishedRecommendations"] = .integer(finishedRecommendations)

@@ -61,18 +61,29 @@ const { agreeToTerms } = await import("../../src/server/terms");
 const { updateTitleActivity } = await import("../../src/server/title-actions");
 
 // Call once in each suite that uses the test database, before its own hooks:
-// node:test runs each kind of hook in the order a file adds them, so the
-// database is migrated before the suite's own setup, and reset before each of
-// its tests. `reset` clears the tables its tests start without, or is false
-// for a suite that restores its own rows. `cleanUp` is the suite's last
-// database work, which runs before the pool ends. Node runs test files in
-// separate processes; npm test keeps those files serial because they reset
-// the same test database. Never register hooks only as an import side effect.
+// node:test runs a file's beforeEach, afterEach, and after hooks each in the
+// order the file adds them, so the database is reset before the suite's own
+// beforeEach. It starts a file's top-level before hooks together, though, so
+// a suite passes its setup as `setUp`, which runs once the database is
+// migrated, rather than add a before hook (#964). `reset` clears the tables
+// its tests start without, or is false for a suite that restores its own
+// rows. `cleanUp` is the suite's last database work, which runs before the
+// pool ends. Node runs test files in separate processes; npm test keeps those
+// files serial because they reset the same test database. Never register
+// hooks only as an import side effect.
 export function useDatabase({
   reset = 'TRUNCATE "user", verification, title RESTART IDENTITY CASCADE',
+  setUp,
   cleanUp,
-}: { reset?: string | false; cleanUp?: () => Promise<unknown> } = {}) {
-  before(migrate);
+}: {
+  reset?: string | false;
+  setUp?: () => Promise<unknown>;
+  cleanUp?: () => Promise<unknown>;
+} = {}) {
+  before(async () => {
+    await migrate();
+    await setUp?.();
+  });
 
   beforeEach(async () => {
     await idle();

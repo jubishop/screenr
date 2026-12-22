@@ -312,9 +312,14 @@ imports a server module or sends an API write without the retry.
   passes its own statement as `reset`, or `false` when its tests restore
   their own rows, and passes any database work it does before the pool ends
   as `cleanUp`, which the shutdown skips after such a timeout. Each suite
-  calls `useDatabase()` before adding its own hooks, so node:test runs them
-  after the migration and reset, and `tests/app/exit-guard.test.ts` checks
-  that every suite that imports `db` calls it. Node isolates files in
+  calls `useDatabase()` before adding its own hooks, so node:test runs its
+  `beforeEach` after the reset, and `tests/app/exit-guard.test.ts` checks
+  that every suite that imports `db` calls it. A suite passes work to do once
+  before its tests, such as starting a fake catalog, as `setUp`, which runs
+  after the migration. It adds no top-level `before` hook, which node:test
+  would start beside the migration
+  ([#964](https://github.com/jubishop/screenr/issues/964));
+  `tests/app/social-fixture.test.ts` checks both. Node isolates files in
   separate processes; keep `--test-concurrency=1` when running them together
   against one database.
 - The same helper contains pending and completed members (`pending` and
@@ -748,6 +753,18 @@ recipients. A full run checks:
   status, the response fields, which titles the Finished filter hides, with
   its empty messages, and the 50-title cap with each filter applied before
   it.
+- For you explains itself and copies its prompt until the first
+  recommendation. At phone width, a new one then takes a status, a note, and a
+  dismissal with a changed note, and appears in Past recommendations, where
+  the note can still change. New marks clear once the member leaves the tab,
+  and stay cleared after Back from a title page, for recommendations that
+  arrived while the tab was open too. Those leave no count on the tab either.
+  The three tab labels and a two-digit count fit on one line down to 360px, in
+  Arial too, and wrap inside the page with double-size text. Saves report the `for_you` surface. A top 10
+  title asks before it leaves the list, a note survives a failed read, and
+  Show more pages the past ones. `tests/app/for-you.test.ts` covers the order,
+  the statuses that leave a card in place, which are new, the filters and what
+  they say they hide, and paging.
 - Invitations can be created and revoked.
 - In both the light and dark color schemes, every visible text meets 4.5:1
   and only theme colors are painted. This covers sign-in, setup, credits,
@@ -1022,7 +1039,9 @@ pass once the release has it, and refuse to stage the release below a
 directory with `node_modules`
 ([#370](https://github.com/jubishop/screenr/issues/370)). It must also fail
 when the packaged `/privacy` lacks its plain `mailto:` link
-([#810](https://github.com/jubishop/screenr/issues/810)), or when the
+([#810](https://github.com/jubishop/screenr/issues/810)), when
+`/api/health` or `/privacy` redirects, even to a page that would pass
+([#963](https://github.com/jubishop/screenr/issues/963)), or when the
 packaged server warns that `metadataBase` is not set
 ([#819](https://github.com/jubishop/screenr/issues/819)).
 An authentication test confirms that a Better Auth schema mismatch fails that
@@ -1252,8 +1271,13 @@ guard ends a process that still runs:
   held it open, as `process.getActiveResourcesInfo()` names it, such as
   `Timeout` or `TCPSocketWrap`.
 - If a test failed, it ends the file as soon as the file's after hooks
-  finish, as `--test-force-exit` would. A test that times out never runs the
-  rest of its body, its `finally` included, so what it started still runs.
+  finish and every result has reached the runner, as `--test-force-exit`
+  would. A test that times out never runs the rest of its body, its `finally`
+  included, so what it started still runs. node:test queues results faster
+  than it writes them, so until
+  [#966](https://github.com/jubishop/screenr/issues/966) the guard could end
+  a large file before they were out, and the run's totals and list of
+  failures fell short.
 
 The `hang` bound counts from the end of the file's last test, so it also
 ends a file whose root `after` hooks hang. When one of those hooks fails,

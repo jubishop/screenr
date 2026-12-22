@@ -3,29 +3,35 @@ import SwiftUI
 
 // Find a title, `/search`, at the root of the search-role tab. Selecting the
 // tab activates the search field. Below it are the My services filter, then
-// search results, or Suggestions and Friends recommend. A link's search and
-// tab arrive as the router's `findSearch`. The screen reads with the filters,
-// so changing one reads it again. The search stays usable when the screen's
-// read fails.
+// search results, or Suggestions, Friends recommend, and For you. A link's
+// search and tab arrive as the router's `findSearch`. The screen reads with
+// the filters, so changing one reads it again. The search stays usable when
+// the screen's read fails, and so do For you's sheets.
 struct FindView: View {
   let model: ScreenModel
   let destination: Destination
   @Environment(\.screenrAPI) private var api
 
   var body: some View {
-    FindScreen(screen: model, find: FindModel(api: api))
+    FindScreen(
+      screen: model,
+      find: FindModel(api: api),
+      forYou: ForYouModel(api: api) { await model.refresh() }
+    )
   }
 }
 
 private struct FindScreen: View {
   let screen: ScreenModel
   @State private var find: FindModel
+  @State private var forYou: ForYouModel
   @State private var searchPresented = false
   @Environment(ShellModel.self) private var shell
 
-  init(screen: ScreenModel, find: FindModel) {
+  init(screen: ScreenModel, find: FindModel, forYou: ForYouModel) {
     self.screen = screen
     _find = State(initialValue: find)
+    _forYou = State(initialValue: forYou)
   }
 
   var body: some View {
@@ -55,6 +61,20 @@ private struct FindScreen: View {
     }
     .onChange(of: page?.savedServices, initial: true) { _, services in
       find.receive(services)
+    }
+    // A title page over this screen, or another app tab, ends a visit to For
+    // you, and so does another list or a search.
+    .onAppear { forYou.screenShows(true) }
+    .onDisappear { forYou.screenShows(false) }
+    .onChange(of: find.showsForYou, initial: true) { _, shows in
+      forYou.tabShows(shows)
+    }
+    .onChange(of: page?.forYou, initial: true) { _, list in
+      forYou.receive(list)
+    }
+    .titleSheets(forYou.titleActions)
+    .keyboardSafeSheet(item: $forYou.form) { form in
+      RecommendationFormSheet(form: form, model: forYou)
     }
     .alert(
       "Could not update Want to watch",
@@ -87,7 +107,7 @@ private struct FindScreen: View {
           Label(FindWording.tooShort, systemImage: "exclamationmark.circle")
         }
       }
-      FindListsView(find: find, screen: screen, page: page)
+      FindListsView(find: find, forYou: forYou, screen: screen, page: page)
     case .searching:
       Section {
         ProgressView("Searching…")
