@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { v1Routes, type V1Route } from "../../../server/api-v1";
+import { v1Routes } from "../../../server/api-v1";
 import {
   activityIdLimit,
   activityOverlap,
@@ -18,22 +18,17 @@ import {
   waitingRecommendationLimit,
 } from "../../../server/recommendations";
 import { jsonLimit } from "../../../server/request-body";
-import { ApiReference, limitText, wholeLists } from "./reference";
+import {
+  apiBase,
+  ApiReference,
+  EndpointLink,
+  limitText,
+  wholeLists,
+} from "./reference";
 
 export const metadata: Metadata = { title: "API documentation · Screenr" };
 
-const base = "https://screenr.club/api/v1";
 const requestsADay = dailyRequestLimit.toLocaleString("en-US");
-
-const routeLink = (route: V1Route) => (
-  <a key={route.operationId} href={`#${route.operationId}`}>
-    <code>
-      {route.method} /api/v1{route.path}
-    </code>
-  </a>
-);
-const linkTo = (operationId: string) =>
-  routeLink(v1Routes.find((route) => route.operationId === operationId)!);
 
 // The member API's guides and reference, a public page like the privacy
 // policy: docs/member-api.md#documentation-at-screenrclubdocsapi
@@ -52,6 +47,10 @@ export default function ApiDocs() {
           Read and change your own Screenr data from your scripts and tools with
           a personal API key. Version 1 of the API only adds things; a change
           that could break a script would come as a new version.
+        </p>
+        <p>
+          To have your AI agent recommend movies and shows to you, give it the{" "}
+          <Link href="/docs/recommendations">recommendations guide</Link>.
         </p>
         <nav aria-label="On this page">
           <ul>
@@ -86,12 +85,7 @@ export default function ApiDocs() {
               <ul>
                 {v1Routes.map((route) => (
                   <li key={route.operationId}>
-                    <a href={`#${route.operationId}`}>
-                      <code>
-                        {route.method} /api/v1{route.path}
-                      </code>
-                    </a>
-                    : {route.summary}
+                    <EndpointLink id={route.operationId} />: {route.summary}
                   </li>
                 ))}
               </ul>
@@ -107,13 +101,13 @@ export default function ApiDocs() {
             in the iPhone app. Copy it right away: Screenr shows it only once.
           </li>
           <li>
-            Send each request to <code>{base}</code> with your key in an{" "}
+            Send each request to <code>{apiBase}</code> with your key in an{" "}
             <code>Authorization: Bearer</code> header.
           </li>
         </ol>
         <p>For example, this asks whose key it is:</p>
         <pre>
-          <code>{`curl ${base}/me \\\n  -H "Authorization: Bearer $SCREENR_API_KEY"`}</code>
+          <code>{`curl ${apiBase}/me \\\n  -H "Authorization: Bearer $SCREENR_API_KEY"`}</code>
         </pre>
         <p>
           Responses are JSON. For scripts and tools, such as client generators,
@@ -178,8 +172,8 @@ export default function ApiDocs() {
           <code>since</code> and <code>until</code>, for the next page, until{" "}
           <code>nextCursor</code> is <code>null</code> on the last page. Treat a
           cursor as opaque. Paging stays stable while new items arrive. Only{" "}
-          {linkTo("listActivityIds")} goes by kind and ID instead of time, with
-          up to {activityIdLimit.toLocaleString("en-US")} a page.
+          <EndpointLink id="listActivityIds" /> goes by kind and ID instead of
+          time, with up to {activityIdLimit.toLocaleString("en-US")} a page.
         </p>
         <p>
           Rankings and catalog lists answer whole, as{" "}
@@ -188,7 +182,7 @@ export default function ApiDocs() {
           {wholeLists.map((route, index) => (
             <span key={route.operationId}>
               {index > 0 && (index < wholeLists.length - 1 ? ", " : ", and ")}
-              {routeLink(route)}
+              <EndpointLink id={route.operationId} />
             </span>
           ))}
           . Another member&rsquo;s top 10 and friends come whole too, as the
@@ -228,10 +222,10 @@ export default function ApiDocs() {
         <p>
           A script or an AI agent can keep its own copy of what you can see and
           read only what&rsquo;s new each time. Two endpoints do this together:{" "}
-          {linkTo("listActivity")} and {linkTo("listActivityIds")}. Both cover
-          entries, replies, your reactions, your friendships, your Not
-          interested titles, and your agent&rsquo;s recommendations. For each
-          update:
+          <EndpointLink id="listActivity" /> and{" "}
+          <EndpointLink id="listActivityIds" />. Both cover entries, replies,
+          your reactions, your friendships, your Not interested titles, and your
+          agent&rsquo;s recommendations. For each update:
         </p>
         <ol>
           <li>
@@ -268,7 +262,7 @@ export default function ApiDocs() {
           count an entry&rsquo;s replies in it, and find your own answers to a
           recommended title among your entries and Not interested titles. A
           reply may name an entry that its author has withdrawn or removed,
-          which the copy lacks and {linkTo("getEntry")} still reads.
+          which the copy lacks and <EndpointLink id="getEntry" /> still reads.
         </p>
         <p>
           With the largest <code>limit</code>, a busy year among 15 friends

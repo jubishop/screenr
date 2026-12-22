@@ -125,6 +125,21 @@ for (const colorScheme of schemes)
         path: `.cache/contrast-api-docs-${colorScheme}-${width}.png`,
         fullPage: true,
       });
+      // And the guide it links to.
+      await page
+        .getByRole("link", { name: "recommendations guide", exact: true })
+        .click();
+      await expect(page).toHaveURL("/docs/recommendations");
+      await expect(
+        page.getByRole("heading", {
+          level: 1,
+          name: "Recommendations from your AI agent",
+        }),
+      ).toBeVisible();
+      await expectThemedPage(page, `recommendations guide ${colorScheme}`);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(width);
     });
   }
 

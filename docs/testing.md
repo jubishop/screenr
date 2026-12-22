@@ -1079,10 +1079,11 @@ covers these reports.
 
 `tests/browser/security-headers.spec.ts` checks the exact headers on pages,
 redirects, API responses, and static files. The public pages `/login`,
-`/credits`, `/terms`, `/privacy`, `/support`, and `/docs/api` answer 200 to a signed-out request, with no
-sign-in redirect. Every script a page renders
-carries that response's new nonce, even when the request supplies its own
-policy, and the browser reports unused features as denied.
+`/credits`, `/terms`, `/privacy`, `/support`, `/docs/api`, and
+`/docs/recommendations` answer 200 to a signed-out request, with no sign-in
+redirect. Every script a page renders carries that response's new nonce, even
+when the request supplies its own policy, and the browser reports unused
+features as denied.
 `tests/app/content-security-policy.test.ts` covers the nonce and the
 development-only `'unsafe-eval'`. The trailer test checks that the open
 player keeps its delegated features.

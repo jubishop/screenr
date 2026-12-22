@@ -97,6 +97,7 @@ test("pages, API responses, redirects, and static files carry the security heade
     ["/terms", 200],
     ["/support", 200],
     ["/docs/api", 200],
+    ["/docs/recommendations", 200],
     ["/", 307],
     [`/join/${"a".repeat(43)}`, 307],
     ["/api/health", 200],

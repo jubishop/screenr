@@ -109,6 +109,7 @@ test("every member screen, item permalink, and invitation opens in the app", asy
     "/privacy",
     "/support",
     "/docs/api",
+    "/docs/recommendations",
     "/.well-known/apple-app-site-association",
     "/manifest.webmanifest",
   ])

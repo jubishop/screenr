@@ -13,6 +13,28 @@ import { limits, type LimitName } from "../../../server/request-limits";
 // tests/app/api-docs.test.ts fails when the document uses a field this file
 // doesn't show.
 
+// Screenr's own address here, such as https://screenr.club, for the prompt and
+// the examples that /docs/api and /docs/recommendations show. A checkout's
+// pages name its own server, so an agent testing there calls no other.
+export const site = new URL(
+  process.env.BETTER_AUTH_URL ?? "https://screenr.club",
+).origin;
+export const apiBase = `${site}/api/v1`;
+
+// An endpoint's name, linked to its place in the reference, from another page
+// with the reference's `page`.
+export function EndpointLink({ id, page = "" }: { id: string; page?: string }) {
+  const route = v1Routes.find((route) => route.operationId === id);
+  if (!route) throw new Error(`The member API has no endpoint ${id}.`);
+  return (
+    <a href={`${page}#${id}`}>
+      <code>
+        {route.method} /api/v1{route.path}
+      </code>
+    </a>
+  );
+}
+
 // The parts of OpenAPI 3.1 and JSON Schema that the reference shows.
 type Schema = {
   $ref?: string;
