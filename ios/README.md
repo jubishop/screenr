@@ -2239,13 +2239,17 @@ about 4 seconds after launch, before a UI test drags, but on a busy Mac it
 came late enough to cancel drags
 ([#950](https://github.com/jubishop/screenr/issues/950)).
 
+A read that adds, removes, or reorders rows during a drag ends it: the row
+returns, the list shows the read, and nothing saves. Left alone, UIKit crashes
+when few enough rows stay and can save a move of another title.
+
 `TopTenEditorModelTests` cover the model against `RecordingAPI`, a gated fake
 for saves in flight, and the fixture API's refusal. `TopTenEditorTests` drag
 Harbor Lights to #1, roll back the move that the
 `actions/top-ten/move-unlisted` override refuses, remove Paper Lanterns by
 swiping, check the writes in the request log, and reach every handle at the
-largest text size. The hosted `TopTenEditorListTests` replace a row's handle
-in the middle of its drag.
+largest text size. The hosted `TopTenEditorListTests` replace a row's handle,
+and change the rows, in the middle of a drag.
 
 ## Share extension
 
@@ -2482,7 +2486,8 @@ and its embedded extensions, for what package tests cannot reach:
   that the App Intents that change or reveal member data require an unlock;
   see [Siri, Shortcuts, and Spotlight](#siri-shortcuts-and-spotlight).
 - `TopTenEditorListTests` puts the top 10 editor's list in a window and checks
-  that a drag outlasts its handle; see [Top 10 editor](#top-10-editor).
+  that a drag outlasts its handle and ends when the rows change; see
+  [Top 10 editor](#top-10-editor).
 
 ### Shared cases
 

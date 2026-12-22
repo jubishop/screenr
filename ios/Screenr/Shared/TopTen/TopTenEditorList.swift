@@ -43,6 +43,7 @@ struct TopTenEditorList: UIViewRepresentable {
 
     private var shown: TopTenEditorList?
     private var dataSource: UICollectionViewDiffableDataSource<Section, Row>?
+    private weak var collection: UICollectionView?
     // The entry the latest drag picked up.
     private var dragged: String?
     // The way from the finger to the center of the row it drags, and nil when
@@ -104,6 +105,7 @@ struct TopTenEditorList: UIViewRepresentable {
         self?.dropped(transaction)
       }
       self.dataSource = dataSource
+      collection = list
       return list
     }
 
@@ -128,6 +130,9 @@ struct TopTenEditorList: UIViewRepresentable {
         previous?.contains { $0.id == entry.id } ?? false
       }
       snapshot.reconfigureItems(kept.map { .entry($0.id) })
+      // When rows come, go, or trade places beneath a drag, such as after a
+      // change on the web, UIKit can crash or drop another row.
+      if snapshot.itemIdentifiers != dataSource.snapshot().itemIdentifiers { cancelDrag() }
       dataSource.apply(snapshot, animatingDifferences: previous != nil)
     }
 
@@ -162,12 +167,17 @@ struct TopTenEditorList: UIViewRepresentable {
         guard grip != nil else { return }
         grip = nil
         list.endInteractiveMovement()
-      case .cancelled:
-        guard grip != nil else { return }
-        grip = nil
-        list.cancelInteractiveMovement()
+      case .cancelled: cancelDrag()
       default: break
       }
+    }
+
+    // Returns the row being dragged to its place. The rest of its touch does
+    // nothing.
+    private func cancelDrag() {
+      guard grip != nil else { return }
+      grip = nil
+      collection?.cancelInteractiveMovement()
     }
 
     // Only a touch on a handle drags, one row at a time. Elsewhere the list

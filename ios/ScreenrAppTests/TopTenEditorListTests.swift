@@ -6,11 +6,13 @@ import UIKit
 @testable import Screenr
 
 // A drag in the top 10 editor outlasts its handle, which UIKit can replace at
-// any moment. UI tests drag with real touches, but nothing they can do
-// replaces a handle at a chosen moment, so these tests replace one themselves.
+// any moment, and ends when the list's rows change beneath it. UI tests drag
+// with real touches, but nothing they can do replaces a handle or changes the
+// list at a chosen moment, so these tests do both themselves.
 @MainActor
 struct TopTenEditorListTests {
-  @Test func aDragOutlastsItsHandle() async throws {
+  // The time limit is for a drag that saves nothing, whose write never comes.
+  @Test(.timeLimit(.minutes(5))) func aDragOutlastsItsHandle() async throws {
     let editor = try HostedEditor()
     let row = try editor.row(2)
     let handle = try editor.handle(of: row)
@@ -36,6 +38,31 @@ struct TopTenEditorListTests {
       await bodies.next()
         == .json(["change": "move", "rank": 1, "title": "tv:201"])
     )
+  }
+
+  // A read that changes the rows mid-drag, as after a change on the web,
+  // shows at once, and the drop saves nothing. Beneath a drag, UIKit can move
+  // another row when rows trade places, and crashes when few enough stay.
+  @Test(arguments: [["movie:102", "movie:101", "tv:201"], ["movie:101"]])
+  func aChangeToTheRowsEndsTheDrag(read: [String]) throws {
+    let editor = try HostedEditor()
+    let row = try editor.row(2)
+    let drag = ScriptedDrag(on: editor.list, at: row.center)
+
+    drag.phase = .began
+    editor.coordinator.follow(drag)
+    drag.phase = .changed
+    drag.finger.y = try editor.row(0).center.y
+    editor.coordinator.follow(drag)
+    try editor.show(read)
+    drag.finger.y += 1
+    editor.coordinator.follow(drag)
+    drag.phase = .ended
+    editor.coordinator.follow(drag)
+
+    #expect(editor.model.write == .idle)
+    #expect(editor.model.entries.map(\.id) == read)
+    #expect(editor.list.numberOfItems(inSection: 0) == read.count)
   }
 
   // A touch on a handle starts the list's gesture and not the handle's, which
@@ -65,6 +92,7 @@ struct TopTenEditorListTests {
 @MainActor
 private struct HostedEditor {
   let api = RecordedWrites()
+  let model: TopTenEditorModel
   let list: UICollectionView
   let coordinator: TopTenEditorList.Coordinator
   private let window: UIWindow
@@ -84,18 +112,29 @@ private struct HostedEditor {
           .utf8
         )
       )
-    let editor = TopTenEditorModel(entries: entries, api: api) {}
+    model = TopTenEditorModel(entries: entries, api: api) {}
     let scene = try #require(
       UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
     )
     window = UIWindow(windowScene: scene)
     window.rootViewController = UIHostingController(
-      rootView: TopTenEditorList(editor: editor, entries: entries, failure: nil, write: .idle)
+      rootView: TopTenEditorList(editor: model, entries: entries, failure: nil, write: .idle)
     )
     window.isHidden = false
     window.layoutIfNeeded()
     list = try #require(Self.list(in: window))
     coordinator = try #require(list.delegate as? TopTenEditorList.Coordinator)
+    list.layoutIfNeeded()
+  }
+
+  // Shows the entries with these title IDs, in this order, as a read that
+  // brings them would.
+  func show(_ ids: [String]) throws {
+    let entries = try ids.map { id in try #require(model.entries.first { $0.id == id }) }
+    model.reconcile(with: entries)
+    coordinator.show(
+      TopTenEditorList(editor: model, entries: entries, failure: nil, write: model.write)
+    )
     list.layoutIfNeeded()
   }
 
