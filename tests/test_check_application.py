@@ -755,11 +755,14 @@ class WorkflowTests(unittest.TestCase):
                 self.assertEqual(shards, list(range(1, len(shards) + 1)))
 
     def test_check_reports_every_check_job_and_gates_deployment(self):
-        checks = [name for name in self.jobs if name not in ("check", "deploy")]
+        checks = [name for name in self.jobs if name not in ("check", "deploy", "acceptance")]
         self.assertEqual(sorted(checks), list(CHECK_JOBS))
         self.assertIn(f"    needs: [{', '.join(checks)}]\n", self.jobs["check"])
         self.assertIn("    if: ${{ !cancelled() }}\n", self.jobs["check"])
         self.assertIn("    needs: [check, release]\n", self.jobs["deploy"])
+        # Without an if of its own, this job runs only after a successful deployment.
+        self.assertIn("    needs: deploy\n", self.jobs["acceptance"])
+        self.assertNotRegex(self.jobs["acceptance"], r"(?m)^    if:")
 
     def test_every_check_job_runs_for_every_change(self):
         # A change to Markdown alone can fail a check (#470), so no job waits

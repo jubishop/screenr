@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""Fail when Python's standard HTTP client can't read the live site's agent guide and member API.
+
+The acceptance job in .github/workflows/check.yml runs this after each deployment. Members' scripts often use only
+urllib, whose default User-Agent Cloudflare's Browser Integrity Check refuses before Screenr sees the request (#958), so
+this keeps that User-Agent and requires each answer to be Screenr's own. bin/deploy-ci checks the site with curl, which
+Cloudflare let through all along. See docs/deployment.md#provisioning.
+"""
+import argparse
+import http.client
+import json
+import sys
+import time
+import urllib.error
+import urllib.request
+
+# Without a key, the member API refuses with its own JSON.
+EXPECTED = {'/docs/recommendations': 200, '/api/v1/openapi.json': 200, '/api/v1/me': 401}
+# A brief network or Cloudflare error must not fail the job, so ask again for this long, with doubling pauses. The
+# last requests can run past it, each by its timeout, and the job's 2-minute timeout must cover them too.
+RETRY_SECONDS = 45
+REQUEST_SECONDS = 10
+
+
+def fetch(url):
+    try:
+        response = urllib.request.urlopen(url, timeout=REQUEST_SECONDS)
+    except urllib.error.HTTPError as error:
+        response = error
+    with response:
+        return response.status, response.headers.get('Content-Type', ''), response.read().decode(errors='replace')
+
+
+def screenr_answered(path, status, body):
+    """Report whether an answer has the expected status and, from the API, Screenr's own JSON."""
+    if status != EXPECTED[path]:
+        return False
+    if not path.startswith('/api/'):
+        return True
+    try:
+        answer = json.loads(body)
+    except ValueError:
+        return False
+    return isinstance(answer, dict) and bool(answer.get('error' if status == 401 else 'openapi'))
+
+
+def problem(url, path):
+    """Return how the answer to a request differs from Screenr's own, or None."""
+    try:
+        status, kind, body = fetch(url)
+    except (OSError, http.client.HTTPException) as error:
+        return f'{url} did not answer: {error}'
+    if not screenr_answered(path, status, body):
+        return f'{url} answered {status} {kind}: {body[:200].strip()}'
+    print(f'{url} answered {status}.')
+    return None
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('url', help="the site's public URL, such as https://screenr.club")
+    site = parser.parse_args().url
+    deadline = time.monotonic() + RETRY_SECONDS
+    pause = 1
+    paths = list(EXPECTED)
+    while True:
+        problems = {path: found for path in paths if (found := problem(site + path, path))}
+        if not problems:
+            return 0
+        print(*problems.values(), sep='\n', file=sys.stderr)
+        wait = min(pause, deadline - time.monotonic())
+        if wait <= 0:
+            break
+        print(f'Asking again in {round(wait, 1):g} s.', file=sys.stderr)
+        time.sleep(wait)
+        pause *= 2
+        paths = list(problems)
+    if any('error code: 1010' in found for found in problems.values()):
+        print("Cloudflare's Browser Integrity Check refused the client. Keep it off for the zone, as "
+              'docs/deployment.md#provisioning describes.', file=sys.stderr)
+    return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

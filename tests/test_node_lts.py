@@ -17,6 +17,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
+from _fake_time import FakeTime
 from _process_waits import HANG_SECONDS
 
 
@@ -176,21 +177,6 @@ class NodeLtsTests(unittest.TestCase):
         result = self.run_script("--check")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(version, result.stderr)
-
-
-class FakeTime:
-    """Stands in for the script's time module: a pause only moves this clock forward."""
-
-    def __init__(self):
-        self.now = 0.0
-        self.pauses = []
-
-    def monotonic(self):
-        return self.now
-
-    def sleep(self, seconds):
-        self.pauses.append(seconds)
-        self.now += seconds
 
 
 class IndexRetryTests(unittest.TestCase):
