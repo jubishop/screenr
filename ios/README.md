@@ -1995,11 +1995,15 @@ outlives a failed read:
   what earlier visits showed, since coming back from a title page first shows
   the read from before it opened, which still calls those new.
 - **Count:** the tab counts what the read calls new. A visit sends
-  `open-recommendations`, then reads again, whenever the IDs of what is new
-  change, so an arrival while the count clears is cleared too. The server
-  also [marks the bell's notification read](../docs/notifications.md#new-recommendations),
-  so that read brings the bell and the app icon their new count. A failure
-  says nothing and leaves both counts for the next visit or arrival.
+  `open-recommendations` with the newest of those, then reads again, whenever
+  the newest changes, so an arrival while the count clears is cleared too. The
+  server also
+  [marks the bell's notification read](../docs/notifications.md#new-recommendations),
+  so that read brings the bell and the app icon their new count. `FindView`
+  reports the app's activity through `appActivityChanged(_:)`, and a visit
+  sends nothing while the app is inactive, such as when the phone locks. A
+  failure says nothing and leaves both counts for the next visit, arrival, or
+  return to the app.
 - **Cards:** `TitleRow` with the New mark, the agent's reason, the day it was
   added, and the member's note. Its status button opens the title page's
   status choices through a `TitlePageModel` that reports the `for_you`

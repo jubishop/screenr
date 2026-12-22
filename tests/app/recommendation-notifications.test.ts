@@ -296,20 +296,55 @@ test("opening the tab reads the batch and updates the badge, and the next batch 
   assert.deepEqual(await pushed(), [{ aps: { badge: 1 } }]);
 });
 
-// An opening's time is when its transaction began, so a batch can be added
-// after it and commit first.
-test("a batch added after the opening began stays new and unread", async () => {
-  const { alice } = await setup();
+// The tab reports the last title it showed, so one that arrives after its read
+// and before its report stays new and unread.
+test("a batch the tab didn't show stays new and unread, and its alert still goes", async () => {
+  const { alice, ben } = await setup();
+  await device(alice);
+  const token = await bearerFor(alice);
+  const open = async (through?: string) =>
+    (await action("open-recommendations", token, { through })).status;
+  const isNew = async () =>
+    (await forYouRead(alice)).waiting.map((item) => item.isNew);
   await recommend(alice, 11);
-  await db.query(
-    "UPDATE recommendation SET created_at=now()+interval '1 minute'",
-  );
-  await db.query(
-    "UPDATE notification SET created_at=now()+interval '1 minute'",
-  );
-  await openRecommendations(alice);
-  assert.equal((await forYouRead(alice)).waiting[0].isNew, true);
+  const shown = await waiting(alice, 11);
+  await recommend(alice, 12);
+  assert.equal(await open(shown), 200);
+  assert.deepEqual(await isNew(), [false, true]);
   assert.equal(await unread(alice), 1);
+  assert.equal(alerts(await pushed()).length, 1);
+
+  // The next read shows it, and its report reads the notification.
+  const next = await waiting(alice, 12);
+  assert.equal(await open(next), 200);
+  assert.deepEqual(await isNew(), [false, false]);
+  assert.equal(await unread(alice), 0);
+  assert.deepEqual(await pushed(), [{ aps: { badge: 0 } }]);
+
+  // A report from a device that showed less, arriving late, makes nothing
+  // new again.
+  assert.equal(await open(shown), 200);
+  assert.deepEqual(await isNew(), [false, false]);
+
+  // Once the titles it didn't show are gone, nothing is left to read.
+  await recommend(alice, 13);
+  const kept = await waiting(alice, 13);
+  await recommend(alice, 14);
+  await withdrawRecommendation(alice, await waiting(alice, 14));
+  assert.equal(await open(kept), 200);
+  assert.equal(await unread(alice), 0);
+
+  // Only the member's own recommendation can be named.
+  await recommend(ben, 15);
+  await recommend(alice, 15);
+  for (const through of [await waiting(ben, 15), "0", "nonsense"])
+    assert.equal(await open(through), 404);
+  assert.equal(await unread(alice), 1);
+
+  // iPhone builds from before the report named one send none, and see
+  // everything there.
+  assert.equal(await open(), 200);
+  assert.equal(await unread(alice), 0);
 });
 
 test("turning the setting off stops the alert and keeps the bell entry and badge", async () => {

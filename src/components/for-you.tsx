@@ -13,7 +13,7 @@ import {
 import { memberPath } from "../member-routes";
 import { ActionButton } from "./action-button";
 import { useActionError } from "./action-error";
-import { api, dateLabel, useInteractive } from "./client";
+import { api, dateLabel, useInteractive, useVisible } from "./client";
 import { ConfirmAction } from "./confirmation";
 import type {
   ChangeFinishedDate,
@@ -561,15 +561,16 @@ export function ForYou({
     () => () => last?.waiting.forEach((item) => visited.add(item.id)),
     [last],
   );
-  // Clears the count, again for any that arrive before the read that follows.
-  // A failure leaves it for the next visit to clear.
-  const unseen = data?.waiting
-    .filter((item) => item.isNew)
-    .map((item) => item.id)
-    .join();
+  // Tells the server the newest one shown, once the member can see the page,
+  // which clears the count and marks the bell's notification read. Any that
+  // the read after it brings are reported too. A failure leaves both for the
+  // next visit to clear.
+  const onScreen = useVisible();
+  const newest = data?.waiting.findLast((item) => item.isNew)?.id;
   useEffect(() => {
-    if (unseen) api("open-recommendations", {}).then(refresh, () => {});
-  }, [unseen, refresh]);
+    if (onScreen && newest)
+      api("open-recommendations", { through: newest }).then(refresh, () => {});
+  }, [onScreen, newest, refresh]);
   if (!last) return null;
   const { waiting } = last;
   const visible = waiting.filter(

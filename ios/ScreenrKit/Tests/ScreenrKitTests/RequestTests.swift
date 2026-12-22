@@ -170,7 +170,7 @@ struct RequestTests {
     Shape("actions/read-notification/recommendation", .readNotification(id: "28")),
     Shape("actions/read-notifications/default", .readNotifications(through: "27")),
     Shape("actions/dismiss-recommendation/default", .dismissRecommendation(id: "1")),
-    Shape("actions/open-recommendations/default", .openRecommendations),
+    Shape("actions/open-recommendations/default", .openRecommendations(through: "1")),
     Shape(
       "actions/recommendation-note/default",
       .recommendationNote(id: "1", note: "Saving this for the holidays.")

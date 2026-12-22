@@ -1394,10 +1394,11 @@ A member's own AI agent recommends titles to them through the
 - **Edits:** a change to the reason, note, or state moves `updated_at`, so
   `since` finds it. `viewer` is as of the read and is no edit.
 - **Source:** `source` records what made each one, only `agent` so far.
-- **Opening the tab:** `recommendations_opened` keeps when the member last
-  did, apart from `profile`, whose every change makes the feed and profile
-  [screens](#write-lock-and-refresh-behavior) build again. The action also
-  marks the unread notification
+- **Opening the tab:** `recommendations_opened` keeps when the newest one the
+  member has seen there was added, apart from `profile`, whose every change
+  makes the feed and profile [screens](#write-lock-and-refresh-behavior)
+  build again. It never moves back, so a late report from another device
+  makes none new again. The action also marks the unread notification
   [read](notifications.md#new-recommendations).
 
 [Account deletion](#account-deletion) deletes both tables' rows, and a
@@ -1421,9 +1422,10 @@ Every read of the `/search` screen brings `forYou`, which
 
 - **Filters:** none narrows `waiting`, which holds at most 50. Clients apply
   My services and Movies/TV themselves, so they can say how many those hide.
-- **New:** `isNew` marks those added since `open-recommendations` last ran,
-  and the tab's count is how many `waiting` have it. Clients run it when the
-  tab shows any new one.
+- **New:** `isNew` marks those added after the last one that
+  `open-recommendations` named as shown, in `through`, and the tab's count is
+  how many `waiting` have it. Clients run it when the tab shows any new one
+  and the member can see the page.
 - **Pages:** clients read with `past=20` once Past recommendations opens, and
   ask for 20 more with each Show more. Each read brings the whole list so
   far, so a new status, a note, or another dismissal shows at the next

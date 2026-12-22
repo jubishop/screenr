@@ -766,6 +766,7 @@ recipients. A full run checks:
   arrived while the tab was open too. Those leave no count on the tab either.
   Opening the tab marks its bell entry read and clears the badge before any poll,
   and a batch that arrives while the bell is open over the tab shows as read.
+  A hidden page reads nothing until it shows, and then only the titles on it.
   The three tab labels and a two-digit count fit on one line down to 360px, in
   Arial too, and wrap inside the page with double-size text. Saves report the `for_you` surface. A top 10
   title asks before it leaves the list, a note survives a failed read, and

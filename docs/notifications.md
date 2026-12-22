@@ -458,8 +458,13 @@ notification in the write's transaction.
   transaction, with a [badge-only update](#badge-only-updates)
   ([decision](#notification-read-state--2026-09-11)). A batch opened within
   its two minutes therefore sends no alert, and neither does one that arrives
-  while the tab is open and visible. One added after the action's transaction
-  began stays unread, as its titles stay new. The client then reads the
+  while the tab is open and visible. Clients run it only while the member can
+  see the page, so a background tab, a locked phone, or an app in the
+  background reads nothing until the member returns. Its `through` names the
+  last title shown, so one that arrived since the page's read stays new, and
+  the notification stays unread while it tells of any new title. iPhone
+  builds from before 2026-12-22 send no `through`, which marks everything
+  added before the action read. The client then reads the
   screen again, whose count the bell takes, and an open bell panel or sheet
   whose page has another count reads again too, all before the next poll.
 - **Push:** the `recommendation` push setting, on by default and called

@@ -66,6 +66,9 @@ private struct FindScreen: View {
     // you, and so does another list or a search.
     .onAppear { forYou.screenShows(true) }
     .onDisappear { forYou.screenShows(false) }
+    .onChange(of: shell.isAppActive, initial: true) { _, isActive in
+      forYou.appActivityChanged(isActive)
+    }
     .onChange(of: find.showsForYou, initial: true) { _, shows in
       forYou.tabShows(shows)
     }

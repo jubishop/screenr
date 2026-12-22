@@ -35,8 +35,14 @@ struct ForYouModelTests {
     api.requests.count { $0.action == "open-recommendations" }
   }
 
+  // What each visit told the server it had shown.
+  private func shown(_ api: RecordingAPI) -> [JSONValue?] {
+    api.requests.filter { $0.action == "open-recommendations" }.map(\.body)
+  }
+
   // Shows the tab, as choosing it on the screen does.
   private func visit(_ model: ForYouModel) {
+    model.appActivityChanged(true)
     model.screenShows(true)
     model.tabShows(true)
   }
@@ -63,14 +69,53 @@ struct ForYouModelTests {
     let model = model(api)
     let list = try list(FindData.waiting("1"), FindData.waiting("2", isNew: true))
 
+    model.appActivityChanged(true)
     model.receive(list)
     model.screenShows(true)
     #expect(model.reportTask == nil)
 
     model.tabShows(true)
     await reported(model)
-    #expect(opens(api) == 1)
+    #expect(shown(api) == [["through": "2"]])
     #expect(refreshes.count == 1)
+  }
+
+  // A read that a write or a pull began can answer after the phone locks. The
+  // member sees what it brings only on the return, still marked New.
+  @Test func countsAnArrivalOnlyOnceTheAppIsActive() async throws {
+    let api = api()
+    let model = model(api)
+    let list = try list(FindData.waiting("1"), FindData.waiting("2", isNew: true))
+    visit(model)
+    model.receive(try self.list(FindData.waiting("1")))
+    model.appActivityChanged(false)
+    model.receive(list)
+    #expect(model.reportTask == nil)
+
+    model.appActivityChanged(true)
+    await reported(model)
+    #expect(shown(api) == [["through": "2"]])
+    #expect(marked(model, in: list) == ["2"])
+  }
+
+  // Locking the phone can cut a report off, so a return sends it again while
+  // the list still calls something new.
+  @Test func reportsAgainOnAReturn() async throws {
+    let api = RecordingAPI(["open-recommendations": .failure(.server(status: 500))])
+    let model = model(api)
+    visit(model)
+    model.receive(try list(FindData.waiting("1", isNew: true)))
+    await reported(model)
+    model.appActivityChanged(false)
+    model.appActivityChanged(true)
+    await reported(model)
+    #expect(opens(api) == 2)
+
+    model.receive(try list(FindData.waiting("1")))
+    model.appActivityChanged(false)
+    model.appActivityChanged(true)
+    await reported(model)
+    #expect(opens(api) == 2)
   }
 
   @Test func tellsTheServerNothingWithoutAnythingNew() throws {

@@ -735,12 +735,13 @@ const actions = {
     input: ({ id, note }) => ({ id, note }),
     run: ({ id, note }, { userId }) => saveRecommendationNote(userId, id, note),
   }),
-  // Records that the member opened the For you tab, which marks its
-  // notification read.
+  // Records that the member opened the For you tab, which showed its waiting
+  // recommendations up to `through`, and marks its notification read. iPhone
+  // builds from before 2026-12-22 send no `through`.
   "open-recommendations": write({
-    fields: [],
-    input: () => undefined,
-    run: (_, { userId }) => openRecommendations(userId),
+    fields: ["through?"],
+    input: ({ through }) => through,
+    run: (through, { userId }) => openRecommendations(userId, through),
   }),
 } satisfies Record<string, Action>;
 

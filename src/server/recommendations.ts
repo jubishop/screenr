@@ -348,20 +348,26 @@ export async function saveRecommendationNote(
   });
 }
 
-// Records that the member opened the For you tab, so only recommendations
-// added later are new, and marks the notification of the rest read
-// (docs/notifications.md#notification-read-state--2026-09-11). Both go by when
-// this transaction began, so one added since stays new and unread.
-export async function openRecommendations(member: string) {
+// Records that the member opened the For you tab and saw every waiting
+// recommendation up to `through`, the last one it showed, so only those added
+// later are new. The unread notification is read once it tells of none of
+// those (docs/notifications.md#notification-read-state--2026-09-11). A report
+// that arrives late, such as another device's, makes none new again. iPhone
+// builds from before `through` leave it out, and saw what there is by now.
+export async function openRecommendations(member: string, through?: unknown) {
   await transaction(async (client) => {
+    if (through !== undefined) await isWaiting(client, member, through);
     await client.query(
-      `INSERT INTO recommendations_opened(user_id,opened_at) VALUES($1,now())
-      ON CONFLICT (user_id) DO UPDATE SET opened_at=excluded.opened_at`,
-      [member],
+      `INSERT INTO recommendations_opened AS o(user_id,opened_at) VALUES($1,
+        coalesce((SELECT created_at FROM recommendation WHERE id=$2::bigint),now()))
+      ON CONFLICT (user_id) DO UPDATE SET opened_at=greatest(o.opened_at,excluded.opened_at)`,
+      [member, through],
     );
     const { rowCount } = await client.query(
       `UPDATE notification n SET read_at=now(),email_pending=false
-      WHERE ${unreadNotification} AND n.created_at<=now()`,
+      WHERE ${unreadNotification} AND NOT EXISTS (
+        SELECT 1 FROM recommendation r JOIN recommendations_opened o ON o.user_id=r.user_id
+        WHERE r.notification_id=n.id AND r.state='waiting' AND r.created_at>o.opened_at)`,
       [member],
     );
     if (rowCount) await queueBadgePush(member, client);

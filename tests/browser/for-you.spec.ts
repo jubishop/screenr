@@ -443,3 +443,81 @@ test("opening the tab reads its bell entry at once, and so does a batch that arr
   await expect(panel.locator(".notification-item.unread")).toHaveCount(0);
   await expect(badge).toHaveCount(0);
 });
+
+// Hides the page, as another tab over it or a locked phone does, or shows it.
+const setHidden = (page: Page, hidden: boolean) =>
+  page.evaluate((hidden) => {
+    const state = hidden ? "hidden" : "visible";
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => state,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
+
+test("only a visible tab counts as opened, and only for the titles it showed", async ({
+  page,
+  signIn,
+}) => {
+  await signIn(page, "foryouhidden");
+  await storeTitles();
+  const send = await agent(page);
+  await send("movie:987654");
+  const reports: unknown[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/screenr/open-recommendations"))
+      reports.push(request.postDataJSON());
+  });
+
+  // Opened in a background tab, it reports nothing until the member sees it.
+  await page.addInitScript(() => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => "hidden",
+    });
+  });
+  await page.goto("/search?tab=for-you");
+  await expect(card(page, "The Lantern Room")).toBeVisible();
+  const badge = page
+    .getByRole("button", { name: "Notifications" })
+    .locator(".notification-badge");
+  await expect(badge).toHaveText("1");
+  // The bell is disabled until the page is interactive.
+  await expect(
+    page.getByRole("button", { name: "Notifications" }),
+  ).toBeEnabled();
+  expect(reports).toEqual([]);
+
+  // A batch that arrived meanwhile isn't on the page as it shows, so the
+  // first report leaves it out, and the next follows the read that brings it.
+  await send("tv:998001");
+  const { rows } = await db.query<{ id: string }>(
+    `SELECT r.id::text FROM recommendation r JOIN profile p USING (user_id)
+    WHERE p.username='foryouhidden' ORDER BY r.id`,
+  );
+  await setHidden(page, false);
+  await expect(card(page, "The Harbor Signal")).toBeVisible();
+  await expect(badge).toHaveCount(0);
+  expect(reports).toEqual(rows.map(({ id }) => ({ through: id })));
+
+  // An arrival waits too when the page hid during the read that brings it.
+  const sent = Promise.withResolvers<void>();
+  await page.route(
+    "**/api/screenr/screen?**",
+    async (route) => {
+      await sent.promise;
+      await setHidden(page, true);
+      await route.fallback();
+    },
+    { times: 1 },
+  );
+  await page.waitForRequest("**/api/screenr/screen?**");
+  await send("movie:987671");
+  sent.resolve();
+  await expect(card(page, "The Quiet Pier")).toBeVisible();
+  await expect(badge).toHaveText("1");
+  expect(reports).toHaveLength(2);
+  await setHidden(page, false);
+  await expect(badge).toHaveCount(0);
+  expect(reports).toHaveLength(3);
+});
