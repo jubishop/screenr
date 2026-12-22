@@ -164,6 +164,29 @@ export type FriendsRecommendation = Title & {
   viewer_status: WatchStatus | null;
   viewer_recommended: boolean;
 };
+// A title that the member's own AI agent recommends to them, waiting in the
+// For you tab (docs/data-and-access.md#recommendations-in-find-a-title).
+export type WaitingRecommendation = {
+  id: string;
+  title: AccessTitle;
+  // The agent's reason and the member's note, both plain text.
+  reason: string | null;
+  note: string | null;
+  createdAt: string;
+  // Whether it was added since the member last opened the tab.
+  isNew: boolean;
+  // The member's own current status for the title with its last-finished
+  // date (YYYY-MM-DD), Recommend, and top 10 rank.
+  viewerStatus: WatchStatus | null;
+  viewerFinishedOn: string | null;
+  viewerRecommended: boolean;
+  viewerTopTenRank: number | null;
+};
+// One that the member dismissed or their agent withdrew, at `endedAt`.
+export type PastRecommendation = Pick<
+  WaitingRecommendation,
+  "id" | "reason" | "note" | "viewerStatus"
+> & { title: Title; state: "dismissed" | "withdrawn"; endedAt: string };
 export const reactionOptions = [
   { kind: "like", label: "Like", emoji: "👍" },
   { kind: "love", label: "Love", emoji: "❤️" },
@@ -208,8 +231,7 @@ export const usernameLimit = 24;
 export const usernamePattern = `[a-zA-Z0-9_]{3,${usernameLimit}}`;
 export const usernameFormat = new RegExp(`^${usernamePattern}$`);
 // Where a member saved a title to Want to watch, for usage telemetry.
-// db/015-usage-telemetry.sql and db/032-shortcut-save-surface.sql enforce the
-// same list.
+// db/064-for-you-save-surface.sql enforces the same list.
 export const saveSurfaces = [
   "friend_recommendation", // the action on a friend's active Recommend entry
   "friend_entry", // the action on any other friend's feed entry
@@ -219,6 +241,7 @@ export const saveSurfaces = [
   "title", // a title page reached any other way
   "watch_together", // a title page opened from Watch together
   "shortcut", // Siri or the Shortcuts app, through the iPhone app
+  "for_you", // the For you tab, or a title page opened from it
 ] as const;
 export type SaveSurface = (typeof saveSurfaces)[number];
 // Each person has at most one current status per title. Want to watch is a

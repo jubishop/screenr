@@ -46,6 +46,10 @@ test("member routes name each screen and its parameters", () => {
       { kind: "search", services: "mine", type: "tv", finished: "hidden" },
     ],
     ["/search?type=movie", { kind: "search", type: "movie" }],
+    [
+      "/search?tab=for-you&past=20",
+      { kind: "search", tab: "for-you", past: 20 },
+    ],
     ["/people", { kind: "people" }],
     ["/invites", { kind: "invites" }],
     ["/account?error=access_denied", { kind: "account" }],
@@ -216,7 +220,9 @@ test("member routes read the paths the iPhone app shares as the app does", () =>
 
 // Requested paths and their canonical member paths: the shared cases, and
 // Find a title's filters and a paged history's window, which only the web's
-// routes hold. The app adds them to its screen reads itself.
+// routes hold. The app adds them to its screen reads itself. The For you
+// cases join the shared ones once the app has the tab
+// (https://github.com/jubishop/screenr/issues/939).
 const canonicalPaths = [
   ...shared.cases.map(({ path, canonical }) => [path, canonical]),
   [
@@ -224,6 +230,11 @@ const canonicalPaths = [
     "/search?q=Lost&services=mine&type=movie&finished=hidden",
   ],
   ["/search?type=all&finished=shown", "/search"],
+  ["/search?past=20&q=Lost&tab=for-you", "/search?tab=for-you&q=Lost&past=20"],
+  ["/search?past=0", "/search"],
+  ["/search?past=-1", "/search"],
+  ["/search?past=2.5", "/search"],
+  ["/titles/tv/42?from=for_you", "/titles/tv/42?from=for_you"],
   ["/people/alice?since=x&before=now", "/people/alice?since=x&before=now"],
   ["/?before=now&reply=a&item=b", "/?item=b&reply=a&before=now"],
 ];
@@ -267,6 +278,11 @@ test("Find a title reads with its current filters, and other screens read their 
       "/search?q=Lost&tab=friends-recommend",
       { services: "mine", type: "tv", finished: "hidden" },
       "/search?tab=friends-recommend&q=Lost&services=mine&type=tv&finished=hidden",
+    ],
+    [
+      "/search?tab=for-you",
+      { finished: "hidden", past: 40 },
+      "/search?tab=for-you&finished=hidden&past=40",
     ],
     // The current filters replace any in the address.
     ["/search?type=tv&services=mine", { type: "movie" }, "/search?type=movie"],

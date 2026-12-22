@@ -5,6 +5,7 @@ import { dailyRequestLimit } from "../../../server/key-limits";
 import {
   dailyRecommendationLimit,
   recommendationsPerRequest,
+  setupPrompt,
   waitingRecommendationLimit,
 } from "../../../server/recommendations";
 import { recommendationReasonLimit } from "../../../shared";
@@ -31,7 +32,9 @@ export default function RecommendationsGuide() {
         <p>
           Your own AI agent can recommend movies and shows to you in Screenr. It
           reads what you and your friends share there, asks what you want, and
-          adds titles, each with its reason, to a list that only you see.
+          adds titles, each with its reason, to a list that only you see:{" "}
+          <Link href="/search?tab=for-you">For you</Link> in Find a title on the
+          website.
         </p>
 
         <h2 id="start">Set it up</h2>
@@ -53,7 +56,7 @@ export default function RecommendationsGuide() {
           <li>
             Give your agent this prompt:
             <pre className="prompt">
-              <code>{`Read ${site}/docs/recommendations and set up Screenr recommendations for me.`}</code>
+              <code>{setupPrompt(site)}</code>
             </pre>
           </li>
         </ol>
