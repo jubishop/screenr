@@ -160,13 +160,15 @@ export default function Privacy() {
           </li>
           <li>
             <strong>Through the API:</strong> a member&rsquo;s personal API key
-            lets their own scripts and tools read what that member can see in
-            the apps, under the same rules. So your friends&rsquo; scripts can
-            read what your friends can see of yours, such as your activity and
-            comments, until you unfriend or block them. Other members&rsquo;
-            scripts can read your friends list and top 10 as the apps show them,
-            without when you made each friend or added or moved each title,
-            which only your friends see.
+            lets their own scripts, tools, and AI agents read what that member
+            can see in the apps, under the same rules. So your friends&rsquo;
+            scripts and AI agents may read what your friends can see of yours,
+            such as your activity and comments, until you unfriend or block
+            them, and may keep copies of it. Screenr can&rsquo;t remove those
+            copies, even if you later unfriend or block the friend or delete
+            what they hold. Other members&rsquo; scripts can read your friends
+            list and top 10 as the apps show them, without when you made each
+            friend or added or moved each title, which only your friends see.
           </li>
         </ul>
 

@@ -795,6 +795,26 @@ exclude `/docs/*`, so it always opens in a browser.
   or the document uses a field, such as a schema keyword, that the reference
   doesn't show.
 
+### Recommendations guide
+
+`/docs/recommendations` is the guide a member gives their AI agent, served
+signed out beside `/docs/api`
+([decision](for-you.md#the-guide-is-a-setup-interview-and-an-api-manual),
+[issue #937](https://github.com/jubishop/screenr/issues/937)). It opens with
+the member's steps and the prompt to copy, then has the agent interview its
+member, then explains the API. `src/app/docs/recommendations/page.tsx` holds
+it.
+
+- **No JavaScript:** the server renders the whole page, since most agents
+  read only the HTML.
+- **Limits:** its numbers come from the code that enforces them, and
+  `tests/app/recommendations-guide.test.ts` fails when it names an endpoint
+  that doesn't exist or leaves out a refusal's `code`.
+- **Addresses:** the prompt and examples on both pages use
+  `BETTER_AUTH_URL`, so an agent given a development server's guide calls that
+  server.
+- **Links:** only `/docs/api` links to it until the For you tab ships.
+
 ## Native sign-in
 
 Besides the email code, the iPhone app signs in with Apple or Google
