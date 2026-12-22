@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { once } from "node:events";
 import {
   copyFile,
   mkdir,
@@ -11,6 +12,7 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises";
+import { createServer, type AddressInfo, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -18,6 +20,17 @@ import { hang } from "./process-waits";
 
 const execute = promisify(execFile);
 const root = process.cwd();
+// Starts the server on a free loopback port that leaves room for the three
+// that follow it in a fixture block, and returns the port.
+async function listenAtBlockStart(server: Server) {
+  for (;;) {
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const { port } = server.address() as AddressInfo;
+    if (port <= 65532) return port;
+    await new Promise<void>((done) => server.close(() => done()));
+  }
+}
 // Loads a module's export as a process started in the given checkout
 // directory sees it.
 async function load(cwd: string, module: string, name: string, env = {}) {
@@ -101,21 +114,11 @@ test("browser configuration honors a port override", async () => {
 
 test("the advertised browser URL reaches its IPv4 listener without IPv6 fallback", async (t) => {
   const { createServer, get } = await import("node:http");
-  const { once } = await import("node:events");
   const server = createServer((_request, response) => response.end("ready"));
-  let address;
-  do {
-    server.listen(0, "127.0.0.1");
-    await once(server, "listening");
-    address = server.address();
-    assert.ok(address && typeof address !== "string");
-    // The config reserves room for three following fixture ports.
-    if (address.port > 65532)
-      await new Promise<void>((done) => server.close(() => done()));
-  } while (address.port > 65532);
+  const port = await listenAtBlockStart(server);
   t.after(() => new Promise<void>((done) => server.close(() => done())));
   const config = await playwrightConfig(root, {
-    SCREENR_BROWSER_PORT: String(address.port),
+    SCREENR_BROWSER_PORT: String(port),
   });
   const body = await new Promise<string>((resolve, reject) => {
     const request = get(
@@ -180,14 +183,17 @@ test("browser configuration rejects unsafe database and port settings", async ()
 });
 
 test("an occupied fixture port fails before contacting PostgreSQL", async (t) => {
-  const { createServer } = await import("node:net");
-  const { once } = await import("node:events");
   const occupied = createServer();
-  occupied.listen(0, "127.0.0.1");
-  await once(occupied, "listening");
+  const port = await listenAtBlockStart(occupied);
   t.after(() => new Promise<void>((done) => occupied.close(() => done())));
-  const address = occupied.address();
-  assert.ok(address && typeof address !== "string");
+  // The refusal names this process as the holder when lsof is installed.
+  const lsof = await execute("lsof", ["-v"], { timeout: hang }).then(
+    () => true,
+    (error) => {
+      if (error.code !== "ENOENT") throw error;
+      return false;
+    },
+  );
   // Each of the four ports must be checked before a database can be reset.
   for (const offset of [0, 1, 2, 3]) {
     await assert.rejects(
@@ -198,18 +204,115 @@ test("an occupied fixture port fails before contacting PostgreSQL", async (t) =>
           env: {
             ...process.env,
             TEST_DATABASE_URL: "postgresql://127.0.0.1:1/unreachable_test",
-            SCREENR_BROWSER_PORT: String(address.port - offset),
+            SCREENR_BROWSER_PORT: String(port - offset),
           },
           timeout: hang,
         },
       ),
       (error: Error) => {
-        assert.match(error.message, /Browser fixture port .* is in use/);
+        const refused =
+          /Browser fixture port (\d+) is in use \(EADDRINUSE\)(.*)\. Stop its owner/.exec(
+            error.message,
+          );
+        assert.ok(refused, error.message);
+        // Another process can hold an earlier port of a later offset's block.
+        if (offset === 0) assert.equal(refused[1], String(port));
+        if (refused[1] === String(port)) {
+          if (lsof)
+            assert.match(
+              refused[2],
+              new RegExp(`^, held by .+ \\(PID ${process.pid}\\)$`),
+            );
+          else assert.equal(refused[2], "");
+        }
         assert.doesNotMatch(error.message, /ECONNREFUSED/);
         return true;
       },
     );
   }
+});
+
+test("an occupied fixture port's refusal says nothing of its holder when lsof can't look", async (t) => {
+  const occupied = createServer();
+  const port = await listenAtBlockStart(occupied);
+  t.after(() => new Promise<void>((done) => occupied.close(() => done())));
+  const path = await mkdtemp(join(tmpdir(), "screenr-browser-lsof-"));
+  t.after(() => rm(path, { recursive: true, force: true }));
+  const refusal = (holder: string) => (error: Error) => {
+    assert.ok(
+      error.message.includes(
+        `Browser fixture port ${port} is in use (EADDRINUSE)${holder}. Stop its owner`,
+      ),
+      error.message,
+    );
+    return true;
+  };
+  const start = () =>
+    execute(
+      process.execPath,
+      ["--import", "tsx", "scripts/browser-server.ts"],
+      {
+        env: {
+          ...process.env,
+          PATH: path,
+          TEST_DATABASE_URL: "postgresql://127.0.0.1:1/unreachable_test",
+          SCREENR_BROWSER_PORT: String(port),
+        },
+        timeout: hang,
+      },
+    );
+  await assert.rejects(start(), refusal(""), "without lsof");
+  // lsof exits 1 both when it finds no socket and when it can't look, as in
+  // a sandbox that hides processes, but prints an error only for the second.
+  const lsof = join(path, "lsof");
+  await writeFile(lsof, "#!/bin/sh\necho 'lsof: denied' >&2\nexit 1\n", {
+    mode: 0o755,
+  });
+  await assert.rejects(start(), refusal(""), "with an lsof that fails");
+  await writeFile(lsof, "#!/bin/sh\nexit 1\n");
+  await assert.rejects(
+    start(),
+    refusal(", though lsof shows no process that holds it"),
+    "with an lsof that finds no socket",
+  );
+});
+
+test("a fixture port that fails for another reason names its error", async () => {
+  // No port fails this way on demand, so the harness starts with a listen
+  // that reports what a sandbox that forbids listening does.
+  const denied = `import { Server } from "node:net";
+    Server.prototype.listen = function () {
+      process.nextTick(() => this.emit("error", Object.assign(
+        new Error("listen EPERM: operation not permitted"), { code: "EPERM" })));
+      return this;
+    };`;
+  await assert.rejects(
+    execute(
+      process.execPath,
+      [
+        "--import",
+        "tsx",
+        "--import",
+        `data:text/javascript,${encodeURIComponent(denied)}`,
+        "scripts/browser-server.ts",
+      ],
+      {
+        env: {
+          ...process.env,
+          TEST_DATABASE_URL: "postgresql://127.0.0.1:1/unreachable_test",
+        },
+        timeout: hang,
+      },
+    ),
+    (error: Error) => {
+      assert.match(
+        error.message,
+        /Browser fixture port \d+ could not be reserved: listen EPERM/,
+      );
+      assert.doesNotMatch(error.message, /is in use/);
+      return true;
+    },
+  );
 });
 
 test("standard and diagnostic browser commands select their mode despite inherited settings", async (t) => {

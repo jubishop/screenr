@@ -182,9 +182,11 @@ extension XCUIApplication {
   // clipping at large text sizes. It also passes over what it cannot measure
   // in a scrolling screen: the contrast and clipping of text beneath the glass
   // bars or the keyboard or past the screen's edges, and Dynamic Type for
-  // scrolling content, which larger text moves past the screen's ends. Launch
-  // with `FixtureLaunch(textSize:)` to audit a screen at the largest text size
-  // instead. `types` narrows the checks, as for a screen where one hangs.
+  // scrolling text that larger text moves past the screen's ends, though not
+  // for scrolling text of a fixed size. Text that grows only up to a limit
+  // fails only at the largest text size, so launch with
+  // `FixtureLaunch(textSize:)` to audit a screen there too. `types` narrows the
+  // checks, as for a screen where one hangs.
   func performShellAudit(
     for types: XCUIAccessibilityAuditType = .screenr,
     file: StaticString = #fileID,
@@ -231,6 +233,18 @@ extension XCUIApplication {
       {
         unplacedSearchClips = 1
       }
+      // At the largest text size, nothing grows to move text off the screen, so
+      // the sizes the check calls partially unsupported there have a limit.
+      let isLargest = launchArguments.contains("UICTContentSizeCategoryAccessibilityXXXL")
+      // At the top of Friends, the Dynamic Type check also reports two fixed
+      // sizes it ties to no element, though all the text there grows. The audit
+      // passes over those two only while the list's first row, the username
+      // search, shows. A third, one with an element, or one further down or on
+      // another screen still fails, since the check sometimes ties a real
+      // fixed size to no element too.
+      let atFriendsTop = [navigationBars["Friends"], textFields["Username"]]
+        .allSatisfy { $0.exists && $0.isHittable }
+      var unplacedFixedSizes = atFriendsTop ? 2 : 0
       // An avatar's initial is one letter in a square frame that the avatar
       // clips to a circle. The contrast check samples the whole square, and
       // the page's color in its corners can outweigh a thin letter: on
@@ -250,7 +264,14 @@ extension XCUIApplication {
         }
         switch issue.auditType {
         case .dynamicType:
-          return issue.element?.label == "screenr" || scrolls
+          if issue.element?.label == "screenr" { return true }
+          guard scrolls else { return false }
+          // The check calls the sizes of text that larger text moved off the
+          // screen partially unsupported, and a fixed size unsupported.
+          if issue.compactDescription.contains("partially unsupported") { return !isLargest }
+          guard issue.element == nil, covered, unplacedFixedSizes > 0 else { return false }
+          unplacedFixedSizes -= 1
+          return true
         case .textClipped:
           if issue.element?.elementType == .searchField || covered { return true }
           guard issue.element == nil, unplacedSearchClips > 0 else { return false }

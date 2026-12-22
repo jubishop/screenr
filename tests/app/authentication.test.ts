@@ -158,7 +158,10 @@ async function assertCodeLimited(response: Response) {
   assert.equal((await response.json()).message, codeLimitMessage);
 }
 
-test("email code requests are limited to three per IP each minute", async () => {
+test("email code requests are limited to three per IP each minute", async (t) => {
+  // The clock stands still, so the minute never passes.
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now);
   await db.query('TRUNCATE "rateLimit", login_code_request');
   const request = codeRequests(
     createAuth({

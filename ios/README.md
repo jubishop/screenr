@@ -1087,8 +1087,30 @@ marks the visit for `ShellTests`.
    reaches beneath a bar or the keyboard or past the screen's edge, it also
    passes over contrast and clipping issues without an element, which are in
    parts of a row without an element of their own or in text cut off at that
-   edge, such as the next poster in a row that scrolls sideways. In a screen
-   that scrolls, it passes over Dynamic Type issues without an element too.
+   edge, such as the next poster in a row that scrolls sideways.
+   In a screen that scrolls, it passes over Dynamic Type issues for text that
+   larger text moves off the screen, but fails text of a fixed size, such as
+   `.font(.system(size: 13))`. In the iOS 27 Simulator, the issue's
+   `compactDescription` calls the first "partially unsupported" and a fixed
+   size "unsupported". Text that grows only up to a limit, as with
+   `.dynamicTypeSize(...DynamicTypeSize.xLarge)`, is "partially unsupported"
+   too, so it fails only in an audit at the largest text size, where nothing
+   grows to move other text off the screen. At the top of Friends, the check
+   also reports two fixed sizes without an element, though all the text there
+   grows, and the audit passes over those two while the username search
+   shows. Further down, or on any other screen, one without an element fails,
+   since the check sometimes reports a real fixed size that way.
+   The check misses some fixed sizes in a `List`. On 2026-12-21 and 22, it
+   reported fixed text in scroll views, such as the friends feed, and in some
+   `List` rows, such as a header on Friends, but not a title in Want to watch,
+   a notification's message, or a person's name at the top of Friends, though
+   it reported the same fixed name further down.
+   It can also call text that grows a fixed size. On 2026-12-22, a build that
+   only added modifiers without effect to Friends, such as `.font(nil)` on a
+   header, made it report all four texts of the last section at the list's
+   end in every run, with every row where it was before. So before changing
+   text that the audit fails, launch at a larger text size and see whether it
+   grows.
    While Find's search field holds text, and only then, the clipped-text
    check also reports one issue without an element at every text size,
    though nothing in the app's content clips: the field's text. The shell
@@ -1821,8 +1843,9 @@ ScreenContent(model: model) { screen in
   passes over what the audit cannot measure in a scrolling screen: text
   beneath the glass bars, the floating New activity control, or the
   keyboard's view, its suggestion bar included, or past the screen's edges,
-  and Dynamic Type for scrolling content, which larger text moves past the
-  screen's ends. To check large text, launch with
+  and Dynamic Type for scrolling text that larger text moves past the
+  screen's ends, but not for scrolling text of a fixed size. To check large
+  text, launch with
   `FixtureLaunch(textSize: "UICTContentSizeCategoryAccessibilityXXXL")` and
   audit there, as `FeedTests` does. Audit a composer after typing, once the
   keyboard has settled. ScreenrKit's `Support/FeedSupport.swift` has
