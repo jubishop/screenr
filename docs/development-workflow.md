@@ -1332,14 +1332,13 @@ that held none yet, such as a first `ops/README.md`, and saved almost
 nothing: none of the 371 commits on `main` through 2026-11-01 changed only
 Markdown that they left out. Keeping the skips was rejected.
 
-A push to `main` that changes only Markdown therefore runs the checks and,
-like any push, deploys unless every commit since the last successful
-deployment carries the [skip trailers](#main-branch-delivery). Push runs share
-a concurrency group that never cancels a running one, so a deployment in
-progress finishes. A newer push's run replaces one still waiting in the
-group, and it decides deployment for that run's commits too, because
-`bin/deployment-decision` covers every commit since the last successful
-deployment.
+A push to `main` that changes only Markdown therefore runs the checks, but
+deploys only when an earlier commit still [needs a
+deployment](#main-branch-delivery). Push runs share a concurrency group that
+never cancels a running one, so a deployment in progress finishes. A newer
+push's run replaces one still waiting in the group, and it decides deployment
+for that run's commits too, because `bin/deployment-decision` covers every
+commit since the last successful deployment.
 
 Each browser shard builds its own production artifact, as the
 [browser harness](testing.md#browser-harness) requires, and the `release` job
@@ -1769,10 +1768,13 @@ difference between current `main` and the last successful production release,
 including earlier commits in the push. Do not skip if any undeployed change
 affects runtime behavior, dependencies, assets, migrations, configuration, or
 operations. When uncertain, deploy. This is an assessment of behavior, not a
-file-extension rule.
+file-extension rule, with one exception: a commit that changes only Markdown
+outside the [deploy kit](deployment.md#deploy-kit) needs no deployment and no
+trailers, as [skipping a deployment](vps-service/README.md#skipping-a-deployment)
+describes, because the release holds none of the repository's Markdown.
 
-To skip only the release upload and deployment, put these trailers at the end
-of the main commit message, after a blank line:
+To skip only the release upload and deployment for any other commit, put these
+trailers at the end of the main commit message, after a blank line:
 
 ```text
 Screenr-Deploy: skip
@@ -1787,15 +1789,15 @@ trailers, and the run then deploys; `git interpret-trailers --parse` shows
 what it reads.
 The workflow reads the trailers on the push's final commit, then finds the
 newest successful `production` deployment in GitHub. It skips only when every
-commit after that deployment, including the final one, carries valid skip
-trailers. Otherwise it deploys, so a skipped push still delivers an earlier
-change whose own deployment was refused or failed. Missing, duplicate, or
-conflicting trailers on any of those commits keep deployment enabled. So does
-any doubt: an unreadable deployment history, no successful deployment, a
-deployed revision outside the pushed history, or an incomplete checkout. Full
-CI still runs. Never use `[skip ci]` for this purpose. A manual
-**Run workflow** on `main` runs checks, packages, and deploys current main
-even if its commit has a skip trailer.
+commit after that deployment, including the final one, changes only Markdown or
+carries valid skip trailers. Otherwise it deploys, so a skipped push still
+delivers an earlier change whose own deployment was refused or failed. Missing,
+duplicate, or conflicting trailers on any of those commits keep deployment
+enabled. So does any doubt: an unreadable deployment history, no successful
+deployment, a deployed revision outside the pushed history, or an incomplete
+checkout. Full CI still runs. Never use `[skip ci]` for this purpose. A manual
+**Run workflow** on `main` runs checks, packages, and deploys current main even
+if its commit has a skip trailer.
 
 [`bin/deployment-decision`](../bin/deployment-decision) makes this choice in
 the `release` job, which runs alongside the [check jobs](#ci-jobs). That job

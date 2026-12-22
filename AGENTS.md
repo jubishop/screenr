@@ -76,7 +76,7 @@ over must cut it back in the same change, or file an issue at once. See
 [CI jobs](docs/development-workflow.md#ci-jobs).
 
 Each push to `main` deploys after CI unless every commit since the last
-deployment carries the skip trailers of the
+deployment changes only Markdown or carries the skip trailers of the
 [release workflow](docs/development-workflow.md#main-branch-delivery). Add
 them to a nonfunctional change only after checking every change since the
 last successful release, and keep CI running. The iPhone release commands may
