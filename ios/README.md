@@ -2182,12 +2182,22 @@ the web's [top 10 rules](../docs/profile-top-ten.md#reorder-in-an-edit-mode--202
 in edit mode, where its rows do not swipe. A failed read beneath the sheet
 leaves it open.
 
+The list drags rows with a gesture of its own, not the one in UIKit's handle,
+because UIKit can replace every handle at once, which cancels the gesture of a
+handle being dragged and drops its row back. UIKit's accessibility support
+does so each time it finishes loading a part of itself, as it does in every UI
+test, and should for a member using an assistive feature. That usually ends
+about 4 seconds after launch, before a UI test drags, but on a busy Mac it
+came late enough to cancel drags
+([#950](https://github.com/jubishop/screenr/issues/950)).
+
 `TopTenEditorModelTests` cover the model against `RecordingAPI`, a gated fake
 for saves in flight, and the fixture API's refusal. `TopTenEditorTests` drag
 Harbor Lights to #1, roll back the move that the
 `actions/top-ten/move-unlisted` override refuses, remove Paper Lanterns by
 swiping, check the writes in the request log, and reach every handle at the
-largest text size.
+largest text size. The hosted `TopTenEditorListTests` replace a row's handle
+in the middle of its drag.
 
 ## Share extension
 
@@ -2423,6 +2433,8 @@ and its embedded extensions, for what package tests cannot reach:
 - `IntentAuthenticationTests` imports the app with `@testable` and checks
   that the App Intents that change or reveal member data require an unlock;
   see [Siri, Shortcuts, and Spotlight](#siri-shortcuts-and-spotlight).
+- `TopTenEditorListTests` puts the top 10 editor's list in a window and checks
+  that a drag outlasts its handle; see [Top 10 editor](#top-10-editor).
 
 ### Shared cases
 
