@@ -66,6 +66,41 @@ final class ShellTests: XCTestCase {
     )
   }
 
+  // Settings and the bell hold still on You while the profile's first read is
+  // in flight, after it fails, and once one loads, so a tap aimed at one
+  // never opens the other. Share, beside them, waits for the profile.
+  @MainActor
+  func testKeepsYousToolbarInPlaceWhileTheProfileLoads() throws {
+    let log = RequestLog.temporary()
+    let outage = FixtureOutage()
+    let holds = FixtureHolds()
+    let app = XCUIApplication()
+    app.launch(with: FixtureLaunch(requestLog: log.file, outage: outage, holds: holds))
+    XCTAssertTrue(app.navigationBars["Your circle"].waitForExistence(timeout: 10))
+    let share = app.navigationBars.buttons["Share"]
+    let places = {
+      ["Settings", "bell"].map { app.navigationBars.buttons[$0].frame }
+    }
+
+    holds.hold("/api/screenr/screen")
+    app.tab("You").tap()
+    wait(for: [log.read("/people/alice")], timeout: 10)
+    XCTAssertTrue(app.navigationBars["@alice"].waitForExistence(timeout: 10))
+    let loading = places()
+    XCTAssertFalse(share.exists && share.isEnabled)
+
+    outage.begin()
+    holds.release("/api/screenr/screen")
+    XCTAssertTrue(app.staticTexts["Screenr didn't load"].waitForExistence(timeout: 10))
+    XCTAssertEqual(places(), loading)
+    XCTAssertFalse(share.exists && share.isEnabled)
+
+    outage.end()
+    XCTAssertTrue(app.navigationBars["Alice Park"].waitForExistence(timeout: 10))
+    XCTAssertEqual(places(), loading)
+    XCTAssertTrue(share.isEnabled)
+  }
+
   // Links arrive through onOpenURL while the app runs, as universal links and
   // screenr-dev:// links do.
   @MainActor
