@@ -1034,7 +1034,9 @@ pass once the release has it, and refuse to stage the release below a
 directory with `node_modules`
 ([#370](https://github.com/jubishop/screenr/issues/370)). It must also fail
 when the packaged `/privacy` lacks its plain `mailto:` link
-([#810](https://github.com/jubishop/screenr/issues/810)), or when the
+([#810](https://github.com/jubishop/screenr/issues/810)), when
+`/api/health` or `/privacy` redirects, even to a page that would pass
+([#963](https://github.com/jubishop/screenr/issues/963)), or when the
 packaged server warns that `metadataBase` is not set
 ([#819](https://github.com/jubishop/screenr/issues/819)).
 An authentication test confirms that a Better Auth schema mismatch fails that

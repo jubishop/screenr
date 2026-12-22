@@ -1078,9 +1078,10 @@ packaging first applies migrations with the packaged migration command. It
 then starts the packaged server on loopback port 3057 and checks database
 health and the settings' `healthChecks` pages, so a change that breaks one
 fails CI before it merges instead of failing every deployment
-([#810](https://github.com/jubishop/screenr/issues/810)). The login page
-renders without the auth handler, and browser tests send auth requests to a
-separate fixture, so only the session request runs the built sign-in route.
+([#810](https://github.com/jubishop/screenr/issues/810)). Like a deployment,
+it refuses a redirect from any of them. The login page renders without the
+auth handler, and browser tests send auth requests to a separate fixture, so
+only the session request runs the built sign-in route.
 It also verifies that Next's generated dependency aliases are present.
 Packaging also fails if the server printed Next's warning that `metadataBase`
 is not set: a social image URL then falls back to localhost, and the warning
