@@ -35,7 +35,9 @@ const day = 86_400_000;
 // Holds the server's clock at noon UTC today, so no test's day ends while it
 // runs, and returns that time.
 function noon() {
-  const now = Date.now() - (Date.now() % day) + day / 2;
+  // Two readings of the clock could fall in different milliseconds.
+  const real = Date.now();
+  const now = real - (real % day) + day / 2;
   mock.timers.enable({ apis: ["Date"], now });
   return now;
 }
