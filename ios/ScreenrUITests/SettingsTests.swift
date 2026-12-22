@@ -547,8 +547,9 @@ final class SettingsTests: XCTestCase {
   // which shows once the link answers, and for a link that succeeds once the
   // screen's next read answers too. That can take longer than `scrollTo`'s
   // swipes, so Send feedback, the next control, first brings the footer on
-  // screen with the button, and the test waits for the report without
-  // scrolling.
+  // screen, and the test waits for the report without scrolling. The swipes
+  // that reach it can carry the button above the screen, where the list
+  // unloads it, so short ones bring it back.
   @MainActor
   @discardableResult
   private func connectApple(
@@ -558,6 +559,7 @@ final class SettingsTests: XCTestCase {
   ) -> XCUIElement {
     app.scrollTo(app.buttons["Send feedback"])
     let connect = app.buttons["Connect Apple"]
+    for _ in 0..<5 where !connect.exists { app.swipeDown(velocity: .slow) }
     app.scrollTo(connect)
     connect.tap()
 
