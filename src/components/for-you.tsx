@@ -42,7 +42,7 @@ const pastPage = 20;
 const pastHeading = "past-recommendations";
 // The waiting ones that this document's earlier visits to the tab showed.
 // Back can restore a read from before one of those visits, which still calls
-// them new.
+// them new or lacks them.
 const visited = new Set<string>();
 
 // A day, such as "Dec 21, 2026".
@@ -552,18 +552,21 @@ export function ForYou({
   const [seen, setSeen] = useState<Set<string> | null>(null);
   if (data && !seen)
     setSeen(
-      new Set(
-        data.waiting
-          .filter((item) => !item.isNew || visited.has(item.id))
-          .map((item) => item.id),
-      ),
+      new Set([
+        ...visited,
+        ...data.waiting.filter((item) => !item.isNew).map((item) => item.id),
+      ]),
     );
   useEffect(
     () => () => last?.waiting.forEach((item) => visited.add(item.id)),
     [last],
   );
-  // A failure leaves the count for the next visit to clear.
-  const unseen = !!data?.waiting.some((item) => item.isNew);
+  // Clears the count, again for any that arrive before the read that follows.
+  // A failure leaves it for the next visit to clear.
+  const unseen = data?.waiting
+    .filter((item) => item.isNew)
+    .map((item) => item.id)
+    .join();
   useEffect(() => {
     if (unseen) api("open-recommendations", {}).then(refresh, () => {});
   }, [unseen, refresh]);

@@ -272,6 +272,45 @@ test("a member meets the tab, then answers, notes, and dismisses their agent's r
   await expect(list.getByText("New", { exact: true })).toHaveCount(0);
 });
 
+test("recommendations that arrive while the tab is open leave no count, and no marks after Back", async ({
+  page,
+  signIn,
+}) => {
+  const viewer = await signIn(page, "foryoulive");
+  await storeTitles();
+  await page.goto("/search");
+  const tab = tabs(page).getByRole("link", { name: "For you" });
+  await tab.click();
+  await expect(
+    page.getByRole("heading", { name: "Recommendations from your AI agent" }),
+  ).toBeVisible();
+
+  // The second arrives after the first clears the count, but before the read
+  // that follows.
+  let late = false;
+  await page.route("**/api/screenr/open-recommendations", async (route) => {
+    const response = await route.fetch();
+    if (!late) {
+      late = true;
+      await agentRecommends(viewer, { title: "tv:998001" });
+    }
+    await route.fulfill({ response });
+  });
+  await agentRecommends(viewer, { title: "movie:987654" });
+  await refresh(page);
+  const list = page.getByRole("region", { name: "For you", exact: true });
+  await expect(list.getByRole("heading")).toHaveCount(2);
+  await expect(tab).toHaveText("For you");
+  await expect(list.getByText("New", { exact: true })).toHaveCount(2);
+
+  // Back restores a copy of the page from before either arrived.
+  await list.getByRole("link", { name: /^The Harbor Signal/ }).click();
+  await expect(page).toHaveURL(/\/titles\/tv\/998001\?from=for_you$/);
+  await page.goBack();
+  await expect(list.getByRole("heading")).toHaveCount(2);
+  await expect(list.getByText("New", { exact: true })).toHaveCount(0);
+});
+
 test("the tab asks before a top 10 title leaves the list, keeps a note through a failed read, and pages past recommendations", async ({
   page,
   signIn,

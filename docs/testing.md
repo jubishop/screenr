@@ -752,9 +752,10 @@ recipients. A full run checks:
   recommendation. At phone width, a new one then takes a status, a note, and a
   dismissal with a changed note, and appears in Past recommendations, where
   the note can still change. New marks clear once the member leaves the tab,
-  and stay cleared after Back from a title page. The three tab labels and a
-  two-digit count fit on one line down to 360px, in Arial too, and wrap inside
-  the page with double-size text. Saves report the `for_you` surface. A top 10
+  and stay cleared after Back from a title page, for recommendations that
+  arrived while the tab was open too. Those leave no count on the tab either.
+  The three tab labels and a two-digit count fit on one line down to 360px, in
+  Arial too, and wrap inside the page with double-size text. Saves report the `for_you` surface. A top 10
   title asks before it leaves the list, a note survives a failed read, and
   Show more pages the past ones. `tests/app/for-you.test.ts` covers the order,
   the statuses that leave a card in place, which are new, the filters and what
