@@ -2715,3 +2715,17 @@ accent.
   - `TopTenEditorTests.testReordersByDraggingAHandle` and
     `TopTenEditorTests.testRollsBackAFailedMove` drag a row past others that
     move out of its way, with no keyboard up.
+- **Taps lost in the share sheet:** a system process, `SharingUIService`,
+  draws what the share sheet shows. When it answers late, as it can on a busy
+  Mac at a Simulator's first share since it booted, iOS opens the sheet blank
+  and resizes it once the content arrives. UIKit animates that resize in the
+  app's process, and a tap during it does nothing. XCTest can tap then: its
+  wait for animations to end passes when the content has arrived but the
+  resize hasn't started. That failed `ShareExtensionTests` once, on 2026-12-17
+  ([#947](https://github.com/jubishop/screenr/issues/947)). With the app's
+  UIKit animations off, as `FixtureLaunch` leaves them, the sheet takes its
+  new size at once, though what `SharingUIService` and the share extension
+  draw can still animate. On 2026-12-21, in the iOS 27.0 Simulator with the
+  process held back about 2 seconds, 16 of 30 taps on Screenr Dev did nothing
+  with animations on, and none of 30 with them off. So leave them off in a
+  test that taps in the share sheet.
