@@ -499,7 +499,7 @@ test("progress entries follow the audience and blocking rules in every feed and 
   assert.equal(
     (
       await db.query(
-        "SELECT count(*)::int AS count FROM visible_notification WHERE recipient_id=$1 AND item_id=$2",
+        "SELECT count(*)::int AS count FROM bell_notification WHERE recipient_id=$1 AND item_id=$2",
         [alice, progress],
       )
     ).rows[0].count,

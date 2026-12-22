@@ -367,6 +367,21 @@ struct FixtureDecodingTests {
     #expect(page.next == nil)
   }
 
+  // New recommendations name the member's agent, and open the For you tab.
+  @Test func readsNewRecommendations() throws {
+    let page = try Self.decodeBody(
+      NotificationPage.self,
+      from: try Self.data("actions/notifications/recommendation")
+    )
+    let item = try #require(page.items.first)
+    #expect(item.kind == .recommendation)
+    #expect(item.actor == "Your agent")
+    #expect(item.actorPhoto == nil)
+    #expect(item.message == "Your agent recommended 4 titles.")
+    #expect(Destination(path: item.href) == .search(tab: .forYou))
+    #expect(page.items.dropFirst().allSatisfy { $0.kind != .recommendation })
+  }
+
   // More notifications than a page: the first page names the cursor for the
   // next, which the next page's request sends with the first page's
   // `through`.
@@ -491,6 +506,7 @@ struct FixtureDecodingTests {
     }
     #expect(account.pushSettings?.comment == true)
     #expect(account.pushSettings?.friendActivity == true)
+    #expect(account.pushSettings?.recommendation == true)
     #expect(account.email == "alice@example.test")
     let saved = try Self.decodeBody(
       SavedPushSettings.self,

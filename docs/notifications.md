@@ -5,8 +5,9 @@ status: current
 # Notifications
 
 Screenr notifies members about friend requests, acceptances, comments,
-replies, mentions, and the activity of friends they choose through a bell
-panel, optional activity email, and iPhone push notifications.
+replies, mentions, the activity of friends they choose, and what their own AI
+agent recommends through a bell panel, optional activity email, and iPhone
+push notifications.
 This page holds the accepted notification decisions and describes their
 implementation. The [email worker](running-screenr.md#email-worker) and
 [provider configuration](running-screenr.md#provider-configuration) describe
@@ -34,6 +35,11 @@ no one.
 its own Mentions push setting, under the
 [mentions decision](product-brief.md#mentions--2026-11-12).
 [Issue #666](https://github.com/jubishop/screenr/issues/666) tracks it.
+
+**Updated — 2026-12-21:** What a member's own AI agent recommends to them
+notifies them once per batch, under the
+[For you decision](for-you.md#a-count-and-one-notification-per-batch). See
+[new recommendations](#new-recommendations).
 
 ## Repeated friend requests notify again — 2026-11-09
 
@@ -326,7 +332,7 @@ Migration `045-friend-activity.sql` adds the storage, and
   status days on, notifies again. It keeps its place in the bell, which lists by arrival, so
   an alert already delivered still opens it. `cardEntries` in
   `src/server/feed.ts` reads a card's entries with the feed's own grouping.
-- **Visibility:** `visible_notification` shows one while its entry is
+- **Visibility:** `bell_notification` shows one while its entry is
   active, the recipient can read the friend's entries, neither has blocked
   the other, and the recipient hasn't reported the entry. A withdrawn entry
   hides it, and taking the action again brings it back.
@@ -380,7 +386,7 @@ notifications in the write's transaction.
   A friend who follows the writer's
   [activity](#friend-activity) and is mentioned in their new entry gets only
   the mention notification.
-- **Visibility:** `visible_notification` shows one under its reply's or
+- **Visibility:** `bell_notification` shows one under its reply's or
   entry's own rules, while the item still mentions the recipient and they
   haven't reported it. Removing the item, an edit or withdrawal that drops
   the mention, a block, or lost access hides it, and each queues a
@@ -404,6 +410,60 @@ notifications in the write's transaction.
 visibility, `tests/app/push-delivery.test.ts` and
 `tests/app/notification-email.test.ts` the push and email, and
 `tests/browser/mentions.spec.ts` the bell.
+
+### New recommendations
+
+[Issue #940](https://github.com/jubishop/screenr/issues/940) tells a member
+that their own AI agent [recommended titles](for-you.md) to them. Migration
+`065-recommendation-notifications.sql` adds the `recommendation` kind, the
+`push_recommendation` setting, and the `bell_notification` view, and
+`addRecommendations` in `src/server/recommendations.ts` creates the
+notification in the write's transaction.
+
+- **One per batch:** each `recommendation` row names the notification that
+  told of it in `notification_id`. Those added while the member's last such
+  notification is unread join it and move its `created_at` to now, however
+  long ago it came, so one request or several in a row make one bell entry.
+  It keeps its place in the bell, as friend activity does. One that no longer
+  shows isn't joined; the next titles start another. A title already waiting
+  and a changed reason notify no one.
+- **No sender:** the agent isn't a member, so `notification.actor_id` is null
+  for this kind and no other. The bell names "Your agent", with a sparkle in
+  place of an avatar. Since iPhone builds and the member API promise an actor
+  for every notification, `bell_notification` gives the member's own ID, and
+  the member API's `actor` is the member.
+- **Visibility:** it shows while any of its recommendations is waiting.
+  Dismissing or withdrawing the last one hides it, which queues a
+  [badge-only update](#badge-only-updates) if it was unread and advances the
+  change mark by which remembered screens answer 304.
+- **Wording:** one waiting title is named, as in "Your agent recommended
+  Harbor Lights.", and more are counted, as in "Your agent recommended 4
+  titles.". Only those still waiting count. The bell, push, and email all open
+  the For you tab, `/search?tab=for-you`. Opening the tab another way doesn't
+  mark the notification read;
+  [issue #972](https://github.com/jubishop/screenr/issues/972) asks whether
+  it should.
+- **Push:** the `recommendation` push setting, on by default and called
+  Recommendations from your agent in the app, decides between an alert and a
+  badge-only update. The push waits two minutes, so titles added in that time
+  send one alert, and joining a notification whose alert already went sends
+  nothing. The alert has no category or thread. The app shows it as an
+  ordinary alert with the bell's sentence, since no one sent a message.
+- **Older iPhone builds:** builds that predate the kind decode it as
+  `unknown`. They show its `message` in the bell, and their push shows it as
+  a message from "Your agent". Those that also predate the For you tab, such
+  as the App Store's 1.0 (10), open Find a title on Suggestions, so the
+  minimum build stays as it is. They require `actor` and `actorId` in every
+  notification, and one null would fail their whole list.
+- **The previous release:** `visible_notification` stays for the server
+  release before the migration, which runs while the new one deploys and
+  after a rollback. It joins each notification to its actor's profile, so
+  that release leaves this kind out of its list, counts, pushes, and email.
+
+`tests/app/recommendation-notifications.test.ts` covers joining, the push and
+its setting, dismissal and withdrawal, email, the member API, the fields older
+builds require, and the previous release's view.
+`tests/browser/for-you.spec.ts` covers the web bell.
 
 ### Bounded reads
 
@@ -491,13 +551,14 @@ The current worker and Resend configuration need no new service or credentials.
 
 The server stores each member's iPhone push devices and per-kind push
 settings for friend requests, acceptances, comments, replies, friend
-activity, and mentions. Every kind is on by default, and the settings are separate from activity email. The
-account screen payload includes them, and the `push-settings` action saves
-them; see
+activity, new recommendations, and mentions. Every kind is on by default, and
+the settings are separate from activity email. The account screen payload
+includes them, and the `push-settings` action saves them; see
 [push devices and settings](data-and-access.md#push-devices-and-settings).
 Signing out deletes that session's devices. The worker sends each new
 notification to the member's devices as it is created, or about two minutes
-later for [friend activity](#friend-activity). The iPhone app asks
+later for [friend activity](#friend-activity) and
+[new recommendations](#new-recommendations). The iPhone app asks
 for permission after a new member joins or when a member first opens the
 bell, registers its device on each launch, removes it while notifications are
 off in iOS Settings, and opens a tapped notification's item and marks it
@@ -515,8 +576,9 @@ the jobs and their delivery.
 - **Jobs:** migration `029-push-jobs.sql` adds `push_job`. A trigger on
   `notification` queues one job per device of the recipient when the bell
   receives a notification, in the same transaction, due at once, or two
-  minutes later for [friend activity](#friend-activity). Deleting the device
-  or the notification deletes its jobs.
+  minutes later for [friend activity](#friend-activity) and
+  [new recommendations](#new-recommendations). Deleting the device or the
+  notification deletes its jobs.
 - **When it sends:** a separate loop in `screenr-worker` claims due jobs about
   once a second and sends up to 50 at a time. It sends a notification's push
   only while the notification is visible to the device's current member under
@@ -583,7 +645,7 @@ build the visible alert
   | --- | --- | --- |
   | `friend_request` | `FRIEND_REQUEST` | Accept and Decline |
   | `comment`, `reply` | `COMMENT` | Reply, with a text field |
-  | `friend_accepted`, `friend_activity`, `mention` | none | none |
+  | `friend_accepted`, `friend_activity`, `mention`, `recommendation` | none | none |
 
   The actions run in the background without opening the app, after the
   member unlocks the phone. Accept and Decline send
@@ -598,8 +660,8 @@ build the visible alert
 
 - **Thread:** comments, replies, friend activity, and mentions use their
   entry's ID as the `thread-id`, the `thread` of the single-notification
-  read, so the phone groups them by conversation. Friendship notifications
-  have no `thread-id`.
+  read, so the phone groups them by conversation. Friendship and
+  recommendation notifications have no `thread-id`.
 - **Headers:** `apns-push-type: alert`, `apns-priority: 10`, the device's
   bundle ID as `apns-topic`, and an `apns-expiration` 24 hours after the job
   was queued. The notification ID is also the `apns-collapse-id`, so a
@@ -611,6 +673,8 @@ On the phone, the app's Notification Service Extension
 notification with the app's session before iOS shows the alert, and shows it
 as a Communication Notification from the actor: their photo as the avatar,
 their name, and a body that leads with the action and ends with the excerpt.
+[New recommendations](#new-recommendations) have no actor to show, so theirs
+is an ordinary alert.
 
 | Kind | Body |
 | --- | --- |
@@ -622,6 +686,7 @@ their name, and a body that leads with the action and ends with the excerpt.
 | `friend_activity` | "Finished and reviewed Harbor Lights." |
 | `friend_activity`, a title comment or post | "Commented on Harbor Lights: A gorgeous score." |
 | `mention` | "Mentioned you in a reply about Harbor Lights: Maya, you'd love this." |
+| `recommendation` | "Your agent recommended 4 titles." |
 
 A post without a title drops "about …". The alert keeps the payload's
 generic "New activity on Screenr" when the payload has no notification ID,
@@ -668,6 +733,9 @@ alike:
   reply again sends nothing.
 - `review` and `remove-review` queue an update for each member whose unread
   mention notification an edit or the withdrawal hides.
+- `dismiss-recommendation`, and the member API's withdrawal of a
+  recommendation, queue one when it was the last waiting one of an unread
+  notification.
 - `delete-account` erases the member's notifications to others and the
   replies on their entries with their notifications
   ([account deletion](data-and-access.md#account-deletion)). It queues an

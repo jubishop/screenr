@@ -852,6 +852,7 @@ const ownRoutes: MemberRoute[] = [
             "comment",
             "reply",
             "friendActivity",
+            "recommendation",
             "mention",
           ].map((name) => [name, { type: "boolean" }]),
         ),

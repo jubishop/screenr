@@ -28,6 +28,7 @@ const settings = {
   comment: ["comment", "push_comment"],
   reply: ["reply", "push_reply"],
   friend_activity: ["friendActivity", "push_friend_activity"],
+  recommendation: ["recommendation", "push_recommendation"],
   mention: ["mention", "push_mention"],
 } as const;
 export type PushKind = keyof typeof settings;
@@ -169,7 +170,7 @@ export async function savePushSettings(
 export const unreadCount = (recipient: string, filter = "") =>
   `(SELECT count(*)::int FROM (
     SELECT 1 FROM notification n CROSS JOIN LATERAL (
-      SELECT 1 FROM visible_notification WHERE visible_notification.id=n.id LIMIT 1) v
+      SELECT 1 FROM bell_notification WHERE bell_notification.id=n.id LIMIT 1) v
     WHERE n.recipient_id=${recipient} AND n.read_at IS NULL ${filter}
     LIMIT 100) unread)`;
 
@@ -270,8 +271,8 @@ type PushJob = {
 
 const alert = { body: "New activity on Screenr" };
 // The app registers these categories with the notification actions: Accept
-// and Decline for friend requests, and Reply for comments and replies. A
-// friend's activity and a mention have none.
+// and Decline for friend requests, and Reply for comments and replies. Other
+// kinds have none.
 const categories: Partial<Record<PushKind, string>> = {
   friend_request: "FRIEND_REQUEST",
   comment: "COMMENT",
@@ -378,7 +379,7 @@ export async function deliverPushes(apns: Apns, limit = 50) {
       FROM push_job c JOIN push_device d ON d.token=c.token
       JOIN profile p ON p.user_id=d.user_id
       LEFT ${liveSession}
-      LEFT JOIN visible_notification n
+      LEFT JOIN bell_notification n
         ON n.id=c.notification_id AND n.recipient_id=d.user_id
       WHERE c.id=ANY($1::bigint[])`,
       [claimed],

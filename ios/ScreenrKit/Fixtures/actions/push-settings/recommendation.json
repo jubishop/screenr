@@ -1,0 +1,26 @@
+{
+  "description": "Turning pushes of the agent's recommendations off returns every push setting.",
+  "viewer": "alice",
+  "request": {
+    "method": "POST",
+    "action": "push-settings",
+    "path": "/api/screenr/push-settings",
+    "body": {
+      "recommendation": false
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "pushSettings": {
+        "friendRequest": true,
+        "friendAccepted": true,
+        "comment": true,
+        "reply": true,
+        "friendActivity": true,
+        "recommendation": false,
+        "mention": true
+      }
+    }
+  }
+}

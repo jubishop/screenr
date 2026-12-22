@@ -331,6 +331,12 @@ other kinds are still pushed as they are created
 with its own Mentions setting, pushed as it is created
 ([issue #666](https://github.com/jubishop/screenr/issues/666)).
 
+**Updated — 2026-12-21:** The
+[For you decision](for-you.md#a-count-and-one-notification-per-batch) adds a
+seventh kind, [new recommendations](notifications.md#new-recommendations),
+with its own setting. Its pushes wait about two minutes, as friend activity's
+do ([issue #940](https://github.com/jubishop/screenr/issues/940)).
+
 ### The extension fetches push content — 2026-10-13
 
 **Decision:** A push's APNs payload carries only the notification ID, a

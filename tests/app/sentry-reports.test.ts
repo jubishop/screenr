@@ -382,7 +382,7 @@ test("polls that fail the same way, as in a database outage, each log a line wit
   }
   // The notification sheet's poll and the screen's poll both read it.
   await db.query(
-    "ALTER VIEW visible_notification RENAME TO visible_notification_hidden",
+    "ALTER VIEW bell_notification RENAME TO bell_notification_hidden",
   );
   try {
     const polls = [];
@@ -419,7 +419,7 @@ test("polls that fail the same way, as in a database outage, each log a line wit
     );
   } finally {
     await db.query(
-      "ALTER VIEW visible_notification_hidden RENAME TO visible_notification",
+      "ALTER VIEW bell_notification_hidden RENAME TO bell_notification",
     );
   }
 });

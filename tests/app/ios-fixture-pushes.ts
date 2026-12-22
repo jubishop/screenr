@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { db } from "./social-fixture";
 import { verifyFixture, type PushFixture } from "./ios-fixtures";
 import { mention, type World } from "./ios-fixture-world";
-import { benMentionsAlice, pushDevice, send } from "./ios-fixture-cases";
+import {
+  agentNotifiesAlice,
+  benMentionsAlice,
+  pushDevice,
+  send,
+} from "./ios-fixture-cases";
 import type { Apns, ApnsPush } from "../../src/server/apns";
 
 // The iPhone API fixture cases for the pushes the worker sends
@@ -45,6 +50,11 @@ const pushes: Record<string, PushCase> = {
     description:
       "Ben's mention of Alice in a reply, which has no category and no actions, threaded by its entry.",
     notification: benMentionsAlice,
+  },
+  recommendation: {
+    description:
+      "New recommendations from Alice's own agent, which have no category, no actions, and no thread.",
+    notification: agentNotifiesAlice,
   },
   "friend-accepted": {
     description:

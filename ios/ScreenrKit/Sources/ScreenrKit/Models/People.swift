@@ -107,10 +107,14 @@ public enum NotificationKind: String, ServerEnum {
   case friendActivity = "friend_activity"
   // A friend mentioned the member in a reply, title comment, post, or review.
   case mention
+  // The member's own agent added recommendations.
+  case recommendation
   case unknown
 }
 
-// A notification in the bell. `href` is the member path it opens.
+// A notification in the bell. `href` is the member path it opens. New
+// recommendations have no member for an actor: `actor` is "Your agent", and
+// `actorId` the member's own.
 public struct NotificationItem: Codable, Hashable, Sendable, Identifiable {
   public let id: String
   public let kind: NotificationKind
@@ -190,6 +194,7 @@ public struct PushSettings: Codable, Hashable, Sendable {
   public let reply: Bool
   // Nil from a server without the setting.
   public let friendActivity: Bool?
+  public let recommendation: Bool?
   public let mention: Bool?
 }
 

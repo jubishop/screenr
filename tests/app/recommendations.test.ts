@@ -589,6 +589,15 @@ test("no other member reads, changes, or answers a member's recommendations", as
   const mine = await readAll(key, path);
 
   assert.deepEqual(await readAll(bens, path), []);
+  // Neither her status nor her notification shows him where it came from. His
+  // own agent's titles notify him next.
+  const hidden = async (shared: string) =>
+    assert.doesNotMatch(
+      JSON.stringify(await read(bens, shared)),
+      /secret|agent/,
+      shared,
+    );
+  await hidden("/me/notifications");
   const [added] = await add(bens, movies(1, 1));
   assert.deepEqual([added.result, added.earlier], ["added", []]);
   assert.equal(added.viewer.status, null);
@@ -612,18 +621,12 @@ test("no other member reads, changes, or answers a member's recommendations", as
     );
   }
   assert.deepEqual(await readAll(key, path), mine);
-  // Her status shows him nothing of where it came from.
   for (const shared of [
     "/feed",
     "/people/alice/entries",
     "/titles/movie:1/entries",
-    "/me/notifications",
   ])
-    assert.doesNotMatch(
-      JSON.stringify(await read(bens, shared)),
-      /secret|agent/,
-      shared,
-    );
+    await hidden(shared);
 });
 
 test("opening the tab records when, for the member alone", async () => {

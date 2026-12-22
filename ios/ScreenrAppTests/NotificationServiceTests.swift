@@ -43,6 +43,22 @@ struct NotificationServiceTests {
     #expect(shown.notificationID == "18")
   }
 
+  // New recommendations come from no member, so the alert is Screenr's own.
+  @Test func showsNewRecommendationsAsAnOrdinaryAlert() async throws {
+    let push = try RecordedPush("recommendation")
+
+    let shown = await deliver(
+      push,
+      fixtures: ["-ScreenrFixtureOverride", "actions/notification/recommendation"]
+    )
+
+    #expect(shown.title.isEmpty)
+    #expect(shown.body == "Your agent recommended 4 titles.")
+    #expect(shown.categoryIdentifier.isEmpty)
+    #expect(shown.threadIdentifier.isEmpty)
+    #expect(shown.notificationID == "28")
+  }
+
   @Test func showsAFriendRequestFromItsSender() async throws {
     let push = try RecordedPush("friend-request")
 

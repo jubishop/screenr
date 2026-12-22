@@ -175,7 +175,7 @@ test("the Activity emails setting names every kind of notification it emails", (
   ).replace(/\s+/g, " ");
   assert.match(
     text,
-    /Get an email about friend requests, new friendships, comments, replies, mentions, and activity from friends you choose\./,
+    /Get an email about friend requests, new friendships, comments, replies, mentions, activity from friends you choose, and recommendations from your agent\./,
   );
 });
 
@@ -279,13 +279,13 @@ test("a database error while building an activity email still records the attemp
   const before = await databaseTime();
   // Reading the email's notifications fails, which aborts the transaction.
   await db.query(
-    "ALTER VIEW visible_notification RENAME TO visible_notification_hidden",
+    "ALTER VIEW bell_notification RENAME TO bell_notification_hidden",
   );
   try {
     assert.equal(await deliverOne(), true);
   } finally {
     await db.query(
-      "ALTER VIEW visible_notification_hidden RENAME TO visible_notification",
+      "ALTER VIEW bell_notification_hidden RENAME TO bell_notification",
     );
   }
   // The retry waits 2 seconds after the failure, which came between `before`

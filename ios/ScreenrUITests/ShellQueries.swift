@@ -59,6 +59,17 @@ extension XCUIApplication {
     tabBars.buttons[name]
   }
 
+  // Opens Settings from You's bar. Once the profile loads, the bar gains
+  // Share, which moves Settings and the bell over, so a tap aimed at Settings
+  // before then could land on the bell and open Notifications.
+  func openSettings(file: StaticString = #filePath, line: UInt = #line) {
+    XCTAssertTrue(tab("You").waitForExistence(timeout: 10), file: file, line: line)
+    tab("You").tap()
+    let share = navigationBars.buttons["Share"]
+    XCTAssertTrue(share.waitForExistence(timeout: 10), file: file, line: line)
+    buttons["Settings"].tap()
+  }
+
   // The open confirmation dialog. iOS 27 shows one as a popover without
   // Cancel at the view it's attached to, or, for one attached to a whole
   // screen, sometimes as a sheet with Cancel in the middle of the screen.
