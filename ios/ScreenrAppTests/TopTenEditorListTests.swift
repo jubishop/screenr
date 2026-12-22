@@ -12,7 +12,7 @@ import UIKit
 @MainActor
 struct TopTenEditorListTests {
   @Test func aDragOutlastsItsHandle() async throws {
-    let editor = try HostedEditor()
+    let editor = try await HostedEditor()
     let row = try editor.row(2)
     let handle = try editor.handle(of: row)
     let top = try editor.row(0).center
@@ -45,8 +45,8 @@ struct TopTenEditorListTests {
   // shows at once, and the drop saves nothing. Beneath a drag, UIKit can move
   // another row when rows trade places, and crashes when few enough stay.
   @Test(arguments: [["movie:102", "movie:101", "tv:201"], ["movie:101"]])
-  func aChangeToTheRowsEndsTheDrag(read: [String]) throws {
-    let editor = try HostedEditor()
+  func aChangeToTheRowsEndsTheDrag(read: [String]) async throws {
+    let editor = try await HostedEditor()
     let row = try editor.row(2)
     let drag = ScriptedDrag(on: editor.list, at: row.center)
 
@@ -68,8 +68,8 @@ struct TopTenEditorListTests {
 
   // A touch on a handle starts the list's gesture and not the handle's, which
   // would end with the handle.
-  @Test func theListDragsInPlaceOfTheHandle() throws {
-    let editor = try HostedEditor()
+  @Test func theListDragsInPlaceOfTheHandle() async throws {
+    let editor = try await HostedEditor()
     let handle = try editor.handle(of: editor.row(0))
     let drag = try #require(
       editor.list.gestureRecognizers?.first { $0.delegate === editor.coordinator }
@@ -97,8 +97,9 @@ private struct HostedEditor {
   let list: UICollectionView
   let coordinator: TopTenEditorList.Coordinator
   private let window: UIWindow
+  private let host: Host
 
-  init() throws {
+  init() async throws {
     let entries = try JSONDecoder()
       .decode(
         [TopTenEntry].self,
@@ -117,12 +118,15 @@ private struct HostedEditor {
     let scene = try #require(
       UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
     )
-    window = UIWindow(windowScene: scene)
-    window.rootViewController = UIHostingController(
+    host = Host(
       rootView: TopTenEditorList(editor: model, entries: entries, failure: nil, write: .idle)
     )
+    window = UIWindow(windowScene: scene)
+    window.rootViewController = host
     window.isHidden = false
     window.layoutIfNeeded()
+    // UIKit warns about a window that goes away before its content appears.
+    await host.waitUntilItAppears()
     list = try #require(Self.list(in: window))
     coordinator = try #require(list.delegate as? TopTenEditorList.Coordinator)
     list.layoutIfNeeded()
@@ -133,9 +137,13 @@ private struct HostedEditor {
   func show(_ ids: [String]) throws {
     let entries = try ids.map { id in try #require(model.entries.first { $0.id == id }) }
     model.reconcile(with: entries)
-    coordinator.show(
-      TopTenEditorList(editor: model, entries: entries, failure: nil, write: model.write)
+    host.rootView = TopTenEditorList(
+      editor: model,
+      entries: entries,
+      failure: nil,
+      write: model.write
     )
+    window.layoutIfNeeded()
     list.layoutIfNeeded()
   }
 
@@ -156,6 +164,19 @@ private struct HostedEditor {
   private static func list(in view: UIView) -> UICollectionView? {
     if let list = view as? UICollectionView { return list }
     return view.subviews.lazy.compactMap { list(in: $0) }.first
+  }
+}
+
+private final class Host: UIHostingController<TopTenEditorList> {
+  private let (appearances, appeared) = AsyncStream.makeStream(of: Void.self)
+
+  func waitUntilItAppears() async {
+    for await _ in appearances { return }
+  }
+
+  override func viewDidAppear(_ animated: Bool) {
+    super.viewDidAppear(animated)
+    appeared.yield()
   }
 }
 
