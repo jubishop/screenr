@@ -1213,9 +1213,12 @@ function v1Route(path: string, method: string, body: BodyInit, key: string) {
   return v1(path, withKey(key), method, new TextEncoder().encode(String(body)));
 }
 
-test("writes draw on the limit the apps' changes share, and record no active day", async () => {
+test("writes draw on the limit the apps' changes share, and record no active day", async (t) => {
   const { key, token, users } = await world();
   await db.query("DELETE FROM member_active_day");
+  // The clock stands still, so the limit regains nothing.
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now);
   for (let request = 1; request <= 30; request++)
     await send(
       key,

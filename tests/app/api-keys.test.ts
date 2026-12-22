@@ -246,10 +246,13 @@ test("suspension and account deletion end the key", async () => {
   assert.deepEqual(await notices(ben), []);
 });
 
-test("a key's reads draw on a bucket of 60 that refills one a second, and record no active day", async () => {
+test("a key's reads draw on a bucket of 60 that refills one a second, and record no active day", async (t) => {
   const alice = await person("alice");
   const { key } = await makeKey(alice);
   await db.query("DELETE FROM member_active_day");
+  // The clock stands still, so the limit regains nothing.
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now);
   for (let request = 1; request <= 60; request++)
     assert.equal((await v1("/me", withKey(key))).status, 200, `${request}`);
   const limited = await v1("/me", withKey(key));

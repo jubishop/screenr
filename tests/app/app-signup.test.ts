@@ -459,7 +459,10 @@ test("the app asks whether an invitation link can still be used to join", async 
   assert.equal(await accounts(), 2);
 });
 
-test("invitation checks are limited to ten per client each minute", async () => {
+test("invitation checks are limited to ten per client each minute", async (t) => {
+  // The clock stands still, so the minute never passes.
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now);
   await db.query('TRUNCATE "rateLimit"');
   const auth = createAuth();
   const { token } = await createInvitation(await person("inviter"));

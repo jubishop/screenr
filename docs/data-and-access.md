@@ -230,7 +230,9 @@ title pages keep polling through a 429, so the page loads once a token
 returns. Other reads have no limit. The buckets live in the web
 process's memory, so a restart, such as a deploy, refills them. A test that
 sends one member's requests past a burst to check something else calls
-`refillRequestLimits()` between them.
+`refillRequestLimits()` between them, and a test that expects the refusal
+holds `Date.now` still, since load can stretch a burst past its refill
+([issue #970](https://github.com/jubishop/screenr/issues/970)).
 
 ### API key limits
 
