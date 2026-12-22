@@ -163,12 +163,12 @@ found in the retained kernel journal for the last 30 days. This supports
 an initial trial; it does not measure Screenr's resource use or guarantee
 capacity for future traffic. Recheck before deployment.
 
-**Updated — 2026-12-21:** Screenr runs on a different shared VPS, at Synteq in
-Spokane, with 2 dedicated cores, 4 GB of RAM, and 80 GB of disk. The owner
-moved every app but one there from the Hetzner VPS, to leave that one a server
-of its own, not because Screenr had outgrown it. Screenr still shares its
-server, so the tradeoff above holds. The owner's private vps-infra repository
-records the decision and its reasons in `docs/server-split.md`.
+**Updated — 2026-12-21:** Screenr runs on a different shared VPS, at Synteq,
+with 2 dedicated cores, 4 GB of RAM, and 80 GB of disk. The owner split the
+apps that shared the Hetzner VPS between two servers for isolation, not because
+Screenr had outgrown it. Screenr still shares its server, so the tradeoff above
+holds. The owner's private vps-infra repository records the decision and its
+reasons in `docs/server-split.md`.
 
 ### Initial backup scope — 2026-09-05
 
