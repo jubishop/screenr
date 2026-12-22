@@ -78,7 +78,8 @@ export function keyDay({ hash, userId, saved, due }: KeyHolder) {
   if (!used.has(userId))
     used.set(userId, saved?.day === date ? saved.requests : 0);
   const requests = () => used.get(userId)!;
-  let counted = false;
+  // This request's place in the day, or 0 while it doesn't count.
+  let place = 0;
   return {
     // Counts the request, or refuses it once the day's are used up.
     count() {
@@ -88,18 +89,20 @@ export function keyDay({ hash, userId, saved, due }: KeyHolder) {
           `Your API key has made its ${dailyRequestLimit.toLocaleString("en-US")} requests for today. More start at midnight UTC.`,
           "DAILY_LIMIT_REACHED",
         );
-      used.set(userId, requests() + 1);
-      counted = true;
+      place = requests() + 1;
+      used.set(userId, place);
     },
     // Uncounts a request that its answer refuses, saves the key's use when
     // it is due, and names what is left of the day in the answer's headers.
     // The request's own work is done, so a failed save only logs.
     async finish(response: Response) {
-      if (counted && [429, 503].includes(response.status)) {
+      if (place && [429, 503].includes(response.status)) {
         used.set(userId, requests() - 1);
-        counted = false;
+        place = 0;
       }
-      const reached = counted && requests() === dailyRequestLimit;
+      // An abandoned request can end after the day's last one, so only the
+      // last one's own place says that the key reached the limit.
+      const reached = place === dailyRequestLimit;
       if (reached)
         console.log(
           JSON.stringify({ event: "api key daily limit reached", userId }),

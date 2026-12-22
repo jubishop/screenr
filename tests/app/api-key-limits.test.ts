@@ -75,17 +75,25 @@ const spent = {
 };
 
 // A request with the key that runs until `finish` sends the rest of its body,
-// and holds no connection meanwhile.
+// and holds no connection meanwhile. Once `reading` resolves, it has counted
+// toward the day and waits for that body.
 function unfinished(key: string, signal?: AbortSignal) {
   let finish!: () => void;
-  const body = new ReadableStream<Uint8Array>({
-    start(controller) {
-      finish = () => {
-        controller.enqueue(new TextEncoder().encode('{"activityEmail":true}'));
-        controller.close();
-      };
+  const { promise: reading, resolve: started } = Promise.withResolvers<void>();
+  const body = new ReadableStream<Uint8Array>(
+    {
+      start(controller) {
+        finish = () => {
+          controller.enqueue(
+            new TextEncoder().encode('{"activityEmail":true}'),
+          );
+          controller.close();
+        };
+      },
+      pull: () => started(),
     },
-  });
+    { highWaterMark: 0 },
+  );
   const response = v1Route.PATCH(
     new Request("http://localhost:3000/api/v1/me/settings", {
       method: "PATCH",
@@ -96,7 +104,7 @@ function unfinished(key: string, signal?: AbortSignal) {
     } as RequestInit),
     { params: Promise.resolve({ path: ["me", "settings"] }) },
   );
-  return { response, finish };
+  return { response, finish, reading };
 }
 
 test("a key makes 1,000 requests a day, and its answers count down to midnight UTC", async () => {
@@ -256,6 +264,26 @@ test("a client that disconnects frees its key, and its abandoned request frees n
   next.finish();
   assert.equal((await next.response).status, 200);
   assert.equal((await v1("/me", withKey(key))).status, 200);
+});
+
+test("reaching the daily limit logs once, though an abandoned request ends after the day's last", async () => {
+  const alice = await person("alice");
+  const { key } = await makeKey(alice);
+  await save(alice, noon(), 998);
+  const journal = captureLog();
+  const client = new AbortController();
+  const abandoned = unfinished(key, client.signal);
+  await abandoned.reading;
+  client.abort();
+  const last = unfinished(key);
+  await last.reading;
+  last.finish();
+  assert.equal(remaining(await last.response), "0");
+  abandoned.finish();
+  await abandoned.response;
+  assert.deepEqual(journal, [
+    { event: "api key daily limit reached", userId: alice },
+  ]);
 });
 
 // Takes a connection as a key's request does.
