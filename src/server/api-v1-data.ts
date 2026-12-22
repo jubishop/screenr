@@ -57,14 +57,14 @@ import { watchStatus } from "./title-actions";
 // keys first and build only the items they send.
 
 // Whole milliseconds, which every item's times and the lists' windows use.
-const ms = (column: string) => `date_trunc('milliseconds',${column})`;
+export const ms = (column: string) => `date_trunc('milliseconds',${column})`;
 // The mentions the member ($1) sees in the item whose mention rows meet
 // `where`, with those of people hidden from them marked.
 const shownMentions = (where: string) =>
   mentionRefs(where, "mn.member_id=ANY(h.users)");
 // Whether reply `cm` on entry c, with its author's audience a and the
 // member's hidden people h, is one the member can read.
-const readableReply = (cm: string) =>
+export const readableReply = (cm: string) =>
   `${cm}.removed_at IS NULL AND ${takesPart(`${cm}.author_id`)} AND NOT ${cm}.id=ANY(h.replies)`;
 // Whether entry c is one the member can open: live, or withdrawn or removed
 // with replies they can read, as the apps keep it for its discussion.
@@ -74,18 +74,24 @@ const openable = `(c.active OR EXISTS (SELECT 1 FROM comment cm
 const entryFor = (id: string) =>
   `(SELECT e.* FROM ${feedEntries} e WHERE e.id=${id} LIMIT 1)`;
 
+// The live entries c that the member can read, as a FROM list and the start of
+// its WHERE, with each one's author's audience a and the member's hidden
+// people h.
+export const liveEntries = `${feedEntries} c
+  JOIN audience a ON a.owner_id=c.owner_id CROSS JOIN hidden h
+  WHERE c.active AND NOT c.id=ANY(h.entries)`;
 // An entry's time: its last edit, or its creation when it can't be edited.
-const entryTime = ms("coalesce(c.updated_at,c.created_at)");
+export const entryTime = ms("coalesce(c.updated_at,c.created_at)");
 // The item of entry c, with its author's audience a, the member's hidden
 // people h, its author's profile p, and its title t.
-const entryItem = `${personJson("p")} AS author,${titleJson("t")} AS title,
+export const entryItem = `${personJson("p")} AS author,${titleJson("t")} AS title,
   c.id::text AS id,c.item_type AS type,c.active,c.status,c.finished_on,c.rating,
   CASE WHEN c.active THEN c.body END AS body,c.spoiler,c.season,c.episode,c.top_ten_rank,
   CASE WHEN c.active AND ${erasableEntry("c")} THEN ${shownMentions("mn.entry_id=c.id")} ELSE '[]' END AS mentions,
   (SELECT count(*)::int FROM comment cm WHERE ${entryOf("cm")}=c.id AND ${readableReply("cm")}) AS comment_count,
   ${reactionSummary(false)} AS reactions,
   ${ms("c.created_at")} AS created_at,${ms("c.updated_at")} AS updated_at`;
-const entryJoins = `JOIN audience a ON a.owner_id=c.owner_id CROSS JOIN hidden h
+export const entryJoins = `JOIN audience a ON a.owner_id=c.owner_id CROSS JOIN hidden h
   JOIN profile p ON p.user_id=c.owner_id LEFT JOIN title t ON t.id=c.title_id`;
 
 type Paged<Row> = Row & { at: Date; key: string };
@@ -102,9 +108,7 @@ export async function entries(viewer: string, scope: EntryScope, page: Page) {
   const window = pageSql(page, entryTime, "c.id::text", 5);
   const { rows } = await db.query<Paged<EntryRow>>(
     `WITH ${access}, page AS MATERIALIZED (
-      SELECT c.*,${entryTime} AS at FROM ${feedEntries} c
-      JOIN audience a ON a.owner_id=c.owner_id CROSS JOIN hidden h
-      WHERE c.active AND NOT c.id=ANY(h.entries)
+      SELECT c.*,${entryTime} AS at FROM ${liveEntries}
         AND ($2::text IS NULL OR c.owner_id=$2) AND ($3::text IS NULL OR c.title_id=$3)
         AND ($4::text[] IS NULL OR c.item_type=ANY($4::text[]))
         AND ${window.where}
@@ -139,19 +143,22 @@ export async function oneEntry(viewer: string, id: string) {
   return entry(row);
 }
 
-// The items of the replies in CTE `page`, each a comment's row with its
-// `entry_id`, its entry's author `entry_owner`, and its `at`.
-const commentItems = `SELECT cm.at,cm.id::text AS key,cm.id::text AS id,
+// The items of the replies that `replies`, a CTE or a subquery, holds, each a
+// comment's row with its `entry_id`, its entry's author `entry_owner`, and its
+// `at`.
+export const commentItems = (
+  replies: string,
+) => `SELECT cm.at,cm.id::text AS key,cm.id::text AS id,
     cm.entry_id::text AS entry_id,cm.root_id::text AS root_id,
     ${personJson("author")} AS author,
     CASE WHEN ${takesPart("cm.addressed_id")} THEN ${personJson("addressed")} END AS addressed,
     cm.body,cm.spoiler,${shownMentions("mn.comment_id=cm.id")} AS mentions,
     ${reactionSummary(true)} AS reactions,${ms("cm.created_at")} AS created_at
-  FROM (SELECT page.*,true AS accessible FROM page) cm
+  FROM (SELECT reply.*,true AS accessible FROM ${replies} reply) cm
   JOIN audience a ON a.owner_id=cm.entry_owner CROSS JOIN hidden h
   JOIN profile author ON author.user_id=cm.author_id
   LEFT JOIN profile addressed ON addressed.user_id=cm.addressed_id`;
-const commentTime = ms("cm.created_at");
+export const commentTime = ms("cm.created_at");
 
 // The replies the member can read on an entry they can open.
 export async function entryComments(viewer: string, id: string, page: Page) {
@@ -171,7 +178,7 @@ export async function entryComments(viewer: string, id: string, page: Page) {
       WHERE ${readableReply("cm")} AND ${window.where}
       ORDER BY ${window.order} ${window.limit}
     )
-    SELECT e.id AS found,x.* FROM entry e LEFT JOIN (${commentItems}) x ON true
+    SELECT e.id AS found,x.* FROM entry e LEFT JOIN (${commentItems("page")}) x ON true
     ORDER BY x.at DESC,x.key COLLATE "C" DESC`,
     [viewer, id, ...window.params],
   );
@@ -195,7 +202,7 @@ export async function ownComments(viewer: string, page: Page) {
         AND ${window.where}
       ORDER BY ${window.order} ${window.limit}
     )
-    ${commentItems} ORDER BY cm.at DESC,cm.id::text COLLATE "C" DESC`,
+    ${commentItems("page")} ORDER BY cm.at DESC,cm.id::text COLLATE "C" DESC`,
     [viewer, ...window.params],
   );
   return pageOf(page, rows, comment);
@@ -210,7 +217,7 @@ export async function oneComment(viewer: string, id: string) {
       JOIN audience a ON a.owner_id=c.owner_id CROSS JOIN hidden h
       WHERE cm.id=$2::bigint AND NOT c.id=ANY(h.entries) AND ${readableReply("cm")}
     )
-    ${commentItems}`,
+    ${commentItems("page")}`,
     [viewer, id],
   );
   if (!rows[0]) throw new AppError("Comment not found.", 404);
@@ -231,25 +238,32 @@ export async function isReplyTo(entry: string, comment: string) {
   );
 }
 
-// The member's reactions to entries they can still open and replies they can
-// still read. An entry shows reactions while live, or while withdrawn with
-// replies unless removal erased it, as the apps' counts do.
+// The member's reactions r to entries c they can still open and replies cm
+// they can still read, as a FROM list and the start of its WHERE. An entry
+// shows reactions while live, or while withdrawn with replies unless removal
+// erased it, as the apps' counts do.
+export const ownReactionRows = `reaction r LEFT JOIN comment cm ON cm.id=r.comment_id
+  CROSS JOIN LATERAL ${entryFor(`coalesce(${entryOf("r")},${entryOf("cm")})`)} c
+  JOIN audience a ON a.owner_id=c.owner_id CROSS JOIN hidden h
+  WHERE r.user_id=$1 AND NOT c.id=ANY(h.entries)
+    AND CASE WHEN r.comment_id IS NULL
+      THEN (NOT ${erasableEntry("c")} OR c.active) AND ${openable}
+      ELSE ${readableReply("cm")} END`;
+// What names a member's reaction among theirs: the reply or else the entry it
+// is to, since they have at most one to each.
+export const reactionKey = "coalesce(r.comment_id::text,c.id::text)";
+export const reactionTime = ms("r.updated_at");
+const reactionTimes = `${ms("r.created_at")} AS created_at,${ms("r.updated_at")} AS updated_at`;
+// The item of reaction r to entry c or a reply to it.
+export const reactionItem = `c.id::text AS entry_id,r.comment_id::text AS comment_id,r.kind,${reactionTimes}`;
+
+// The member's own reactions.
 export async function ownReactions(viewer: string, page: Page) {
-  const at = ms("r.updated_at");
-  const key = "coalesce(r.comment_id::text,c.id::text)";
-  const window = pageSql(page, at, key, 2);
+  const window = pageSql(page, reactionTime, reactionKey, 2);
   const { rows } = await db.query<Paged<ReactionRow>>(
     `WITH ${access}
-    SELECT ${at} AS at,${key} AS key,c.id::text AS entry_id,r.comment_id::text AS comment_id,
-      r.kind,${ms("r.created_at")} AS created_at,${ms("r.updated_at")} AS updated_at
-    FROM reaction r LEFT JOIN comment cm ON cm.id=r.comment_id
-    CROSS JOIN LATERAL ${entryFor(`coalesce(${entryOf("r")},${entryOf("cm")})`)} c
-    JOIN audience a ON a.owner_id=c.owner_id CROSS JOIN hidden h
-    WHERE r.user_id=$1 AND NOT c.id=ANY(h.entries)
-      AND CASE WHEN r.comment_id IS NULL
-        THEN (NOT ${erasableEntry("c")} OR c.active) AND ${openable}
-        ELSE ${readableReply("cm")} END
-      AND ${window.where}
+    SELECT ${reactionTime} AS at,${reactionKey} AS key,${reactionItem}
+    FROM ${ownReactionRows} AND ${window.where}
     ORDER BY ${window.order} ${window.limit}`,
     [viewer, ...window.params],
   );
@@ -265,8 +279,7 @@ export async function oneReaction(
   const row = (
     await db.query<ReactionRow>(
       `SELECT coalesce(${entryOf("r")},${entryOf("cm")})::text AS entry_id,
-        r.comment_id::text AS comment_id,r.kind,
-        ${ms("r.created_at")} AS created_at,${ms("r.updated_at")} AS updated_at
+        r.comment_id::text AS comment_id,r.kind,${reactionTimes}
       FROM reaction r LEFT JOIN comment cm ON cm.id=r.comment_id
       WHERE r.user_id=$1 AND ${reply ? "r.comment_id=$2::bigint" : `r.comment_id IS NULL AND ${belongsTo("r", "$2::uuid")}`}`,
       [viewer, reply ?? entry],
@@ -496,11 +509,21 @@ export async function profile(viewer: string, username: string) {
   };
 }
 
-type PersonItem = { person: PersonRow };
-const personItem = (row: PersonItem & { at: Date }) => ({
+export type PersonItem = { person: PersonRow };
+export const personItem = (row: PersonItem & { at: Date }) => ({
   person: person(row.person),
   createdAt: row.at.toISOString(),
 });
+
+// The friends p of the member that the parameter `owner` names whom the key's
+// member can see, with each friendship f, as a FROM list and the start of its
+// WHERE.
+export const friendRows = (owner: string) => `friendship f JOIN profile p
+    ON p.user_id=CASE WHEN f.low_id=${owner} THEN f.high_id ELSE f.low_id END
+  WHERE ${owner} IN (f.low_id,f.high_id) AND f.accepted_at IS NOT NULL
+    AND NOT screenr_blocked(f.low_id,f.high_id)
+    AND (p.user_id=$1 OR NOT screenr_blocked($1,p.user_id))`;
+export const friendTime = ms("f.accepted_at");
 
 // A member's friends whom the key's member can see: by when each friendship
 // began for the member and their friends, and to anyone else whole, by
@@ -526,16 +549,10 @@ export async function friends(
       nextCursor: null,
     };
   }
-  const at = ms("f.accepted_at");
-  const window = pageSql(page, at, "p.user_id", 3);
+  const window = pageSql(page, friendTime, "p.user_id", 3);
   const { rows } = await db.query<Paged<PersonItem>>(
-    `SELECT ${at} AS at,p.user_id AS key,${personJson("p")} AS person
-    FROM friendship f JOIN profile p
-      ON p.user_id=CASE WHEN f.low_id=$2 THEN f.high_id ELSE f.low_id END
-    WHERE $2 IN (f.low_id,f.high_id) AND f.accepted_at IS NOT NULL
-      AND NOT screenr_blocked(f.low_id,f.high_id)
-      AND (p.user_id=$1 OR NOT screenr_blocked($1,p.user_id))
-      AND ${window.where}
+    `SELECT ${friendTime} AS at,p.user_id AS key,${personJson("p")} AS person
+    FROM ${friendRows("$2")} AND ${window.where}
     ORDER BY ${window.order} ${window.limit}`,
     [viewer, owner, ...window.params],
   );
@@ -604,11 +621,12 @@ export async function notInterested(viewer: string, page: Page) {
     ORDER BY ${window.order} ${window.limit}`,
     [viewer, ...window.params],
   );
-  return pageOf(page, rows, (row) => ({
-    title: title(row.title),
-    createdAt: row.at.toISOString(),
-  }));
+  return pageOf(page, rows, notInterestedItem);
 }
+export const notInterestedItem = (row: { title: TitleRow; at: Date }) => ({
+  title: title(row.title),
+  createdAt: row.at.toISOString(),
+});
 
 // The member's own status, Recommend, and rating for the title `id`.
 const titleAnswerJson = (id: string) =>
@@ -618,7 +636,7 @@ const titleAnswerJson = (id: string) =>
     'rating',(SELECT own.rating FROM review own WHERE own.owner_id=$1 AND own.title_id=${id} AND own.active))`;
 // The item of recommendation r with its title t. Only the member's own ever
 // reach it.
-const recommendationItem = `r.id::text AS id,${titleJson("t")} AS title,r.source,r.reason,r.state,r.note,
+export const recommendationItem = `r.id::text AS id,${titleJson("t")} AS title,r.source,r.reason,r.state,r.note,
   ${titleAnswerJson("r.title_id")} AS viewer,${ms("r.created_at")} AS created_at,
   ${ms("r.updated_at")} AS updated_at,${ms("r.ended_at")} AS ended_at`;
 

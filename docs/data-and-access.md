@@ -274,7 +274,8 @@ requests, and `GET /api/v1/openapi.json`, which needs no key, never count.
 - **Query time:** on 2026-12-21, on a Mac with one
   [synthetic one-year circle](development-workflow.md#synthetic-circles), the
   slowest query of any read, at 200 items a page, usually took 13 to 33 ms,
-  and 1.5 seconds while the Mac was heavily overloaded. The limit also stays
+  and 1.5 seconds while the Mac was heavily overloaded. The
+  [activity reads](#activity-reads) take a little longer. The limit also stays
   above the [write lock](#write-lock-and-refresh-behavior)'s 2-second
   timeout, so a change that waits that long still answers 503, here with
   `Retry-After: 5` too.
@@ -564,6 +565,7 @@ dates, and access, and reads every route.
 | The member's own | `/me/settings`, `/me/not-interested`, `/me/comments` (their replies), `/me/reactions`, `/me/mentions` (where others mention them), `/me/notifications`, `/me/friend-requests`, `/me/blocks`, `/me/invitations`, `/me/recommendations` ([their agent's](#recommendations)) |
 | A member's lists | `/me/{list}` and `/people/{username}/{list}` for `entries`, `watch-statuses`, `want-to-watch`, `recommends`, `reviews`, `discussions` (title comments and posts), `top-ten`, and `friends` |
 | Rankings | `/me/friends-recommend`, `/me/title-suggestions`, `/me/people-suggestions`, `/people/{username}/watch-together` |
+| Everything at once | `/activity` and `/activity/ids`, for [keeping a copy](#activity-reads) |
 | Others | `/feed`, `/people/{username}`, `/people/{username}/photo`, `/entries/{entry}`, `/entries/{entry}/comments` |
 | Titles | `/titles/{title}`, `/titles/{title}/entries`, `/titles/{title}/mentions`, `/titles/{title}/seasons`, `/titles/{title}/seasons/{season}/episodes`, `/search?q=` |
 
@@ -602,7 +604,8 @@ dates, and access, and reads every route.
   read. Lists report no removals, as
   [decided](member-api.md#pagination-and-dates), and an older item that
   becomes readable, such as a new friend's, keeps its time and so falls
-  outside a later window; an exact copy reads the whole list. Lists read a
+  outside a later window; an exact copy reads the whole list, or everything
+  through the [activity reads](#activity-reads). Lists read a
   page's keys first and build only the items they send. Invitations and a
   title's mentions, which the apps read whole, page in memory the same way.
 - **Edit times:** migration `061-edit-times.sql` adds `updated_at` to
@@ -637,6 +640,61 @@ dates, and access, and reads every route.
   extension's link lookup, which serve the apps' interfaces; setup details,
   which come before a profile; and the push extension's single
   notification, which `/me/notifications` lists.
+
+### Activity reads
+
+Two reads let a member's script or AI agent keep its own copy of what the
+member can see and fetch only what is new
+([decision](for-you.md#the-agent-keeps-its-own-copy-and-updates-it),
+[issue #936](https://github.com/jubishop/screenr/issues/936)).
+`src/server/api-v1-activity.ts` holds both, and `/docs/api#copy` tells
+scripts how to use them together.
+
+- **`GET /activity`:** everything made or last edited since `since`, or
+  everything without it, newest first, at most 200 a page. Each item is
+  `{"kind", "id", "updatedAt", "item"}`, with `item` in the shape its own
+  list gives it.
+- **`GET /activity/ids`:** the `kind`, `id`, and `updatedAt` of everything
+  the member can see now, up to 5,000 a page, which is also the default.
+  What a copy has and this lacks was deleted or left the member's view, and
+  what this has and the copy lacks, such as a new friend's older activity,
+  comes from `/activity` with the oldest `updatedAt` among it as `since`.
+
+| `kind` | `id` | Shape and access as in |
+| --- | --- | --- |
+| `entry` | The entry's | `/feed`, live entries only |
+| `reply` | The reply's | `/entries/{entry}/comments`, on every entry the member can open |
+| `reaction` | The reply's or else the entry's it is to | `/me/reactions`, the member's own, since the apps show others' only as counts |
+| `friendship` | The friend's user ID | `/me/friends`, the member's own |
+| `not_interested` | The title's | `/me/not-interested` |
+| `recommendation` | The recommendation's | `/me/recommendations`, with the member's note |
+
+- **The next `since`:** every page gives `nextSince`, 5 minutes before the
+  read's first page began, which its cursors carry. A change takes its time
+  when its transaction begins and shows once that commits, so one still being
+  saved has a time from before the read, and an item edited between two pages
+  moves ahead of them. The next read since that time finds both. Some items
+  therefore repeat, and a copy replaces them by kind and ID.
+- **Order of the IDs:** they page by kind and ID, not time, so an edit
+  between two pages can't make an item look deleted.
+- **As of the read:** counts, reactions, mentions, whom a reply addresses,
+  names, and a recommendation's `viewer` aren't edits, as in the other lists,
+  so a copy's can be out of date. Its replies, entries, and Not interested
+  titles still give the reply counts and what `viewer` holds.
+- **One statement:** each read's access, page of keys, and items come from one
+  PostgreSQL snapshot, with the lists' own conditions, which
+  `src/server/api-v1-data.ts` shares.
+- **Cost:** on 2026-12-21, on a Mac, a member of one
+  [synthetic one-year circle](development-workflow.md#synthetic-circles) saw
+  18,700 items: 94 requests for a full copy, 4 for the IDs, and so about 5 for
+  an update, or 120 a day when hourly, of the
+  [1,000 allowed](#api-key-limits). A page of 200 items took 19 to 56 ms and
+  a page of IDs, at most 500 KB, 16 to 36 ms. With ten circles stored, they
+  took up to 73 and 61 ms.
+
+`tests/app/member-api-activity.test.ts` keeps a copy with these two reads
+alone through edits, deletions, a block, an unfriending, and a new friend, and
+covers a change that commits during a read.
 
 ### Member API writes
 
@@ -715,9 +773,10 @@ API key card and the app's API key section link to it, and
 exclude `/docs/*`, so it always opens in a browser.
 
 - **Guides:** `src/app/docs/api/page.tsx` covers getting started, keys,
-  pagination, `since` and `until`, changing data, request limits, and
-  errors, from this page's rules and the [decisions](member-api.md). The
-  pagination guide takes its page sizes from `src/server/api-v1-pages.ts`
+  pagination, `since` and `until`, [keeping a copy](#activity-reads),
+  changing data, request limits, and errors, from this page's rules and the
+  [decisions](member-api.md). The pagination guide takes its page sizes from
+  `src/server/api-v1-pages.ts` and `src/server/api-v1-activity.ts`
   and links every list that answers whole, the routes with a list but no
   `cursor`, which `wholeLists` in the reference finds. The errors guide
   explains every status the description lists, which
@@ -728,7 +787,8 @@ exclude `/docs/*`, so it always opens in a browser.
   parameters, request body, response fields and headers, and errors, with
   the [request limit](#request-limits) it draws on from
   `src/server/request-limits.ts`. It shows a nullable `oneOf` as its type
-  or null with the object's fields, an `allOf` as the merged fields, a
+  or null with the object's fields, one of several objects by its
+  description alone, an `allOf` as the merged fields, a
   value's format, range, default, pattern, and length beside its type, and
   an image response, such as a photo's, by its media types.
   `tests/app/api-docs.test.ts` fails when a route is missing from the page,

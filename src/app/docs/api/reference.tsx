@@ -22,7 +22,8 @@ type Schema = {
   properties?: Record<string, Schema>;
   required?: string[];
   items?: Schema;
-  // One of several shapes, such as an object or null.
+  // One of several shapes, such as an object or null, or one of several
+  // objects, whose fields its description says where to find.
   oneOf?: Schema[];
   // An object with the fields of each part.
   allOf?: Schema[];
@@ -115,15 +116,14 @@ function resolve(schemas: Schemas, schema: Schema = {}): Schema {
   };
 }
 
-// The shape whose fields a value has: the object among a oneOf's choices,
-// such as an object or null, or else the value itself.
+// The shape whose fields a value has: the only object among a oneOf's
+// choices, such as an object or null, or else the value itself.
 function shape(schemas: Schemas, schema?: Schema): Schema {
   const resolved = resolve(schemas, schema);
   if (!resolved.oneOf) return resolved;
   const choices = resolved.oneOf.map((choice) => resolve(schemas, choice));
-  return (
-    choices.find((choice) => choice.properties || choice.items) ?? resolved
-  );
+  const shapes = choices.filter((choice) => choice.properties || choice.items);
+  return shapes.length === 1 ? shapes[0] : resolved;
 }
 
 // A value's limits, as a member reads them beside its type.
@@ -144,9 +144,9 @@ function limitsText(schema: Schema) {
 function typeText(schemas: Schemas, schema?: Schema): string {
   const resolved = resolve(schemas, schema);
   if (resolved.oneOf)
-    return resolved.oneOf
-      .map((choice) => typeText(schemas, choice))
-      .join(" or ");
+    return [
+      ...new Set(resolved.oneOf.map((choice) => typeText(schemas, choice))),
+    ].join(" or ");
   if (resolved.enum)
     return `one of ${resolved.enum.map((value) => JSON.stringify(value)).join(", ")}`;
   const types = [resolved.type ?? []].flat();

@@ -24,7 +24,7 @@ export type Page = {
 // reads the same in every time zone.
 const isoTime =
   /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2}))?$/;
-function time(query: URLSearchParams, name: string) {
+export function readTime(query: URLSearchParams, name: string) {
   const value = query.get(name);
   if (value === null || value === "") return null;
   const at = isoTime.test(value) ? new Date(value) : null;
@@ -44,48 +44,63 @@ function time(query: URLSearchParams, name: string) {
 }
 
 const cursorFormat = /^[A-Za-z0-9_-]{1,400}$/;
-function encodeCursor(at: Date, key: string) {
-  return Buffer.from(JSON.stringify([at.toISOString(), key])).toString(
-    "base64url",
-  );
+const invalidCursor = () =>
+  new AppError("Invalid cursor. Use the nextCursor of a page.", 400);
+// A cursor holds a few strings, such as the time and key of the last item
+// sent, which readCursor gives back.
+export function encodeCursor(...parts: string[]) {
+  return Buffer.from(JSON.stringify(parts)).toString("base64url");
 }
-function decodeCursor(cursor: string) {
-  const invalid = () =>
-    new AppError("Invalid cursor. Use the nextCursor of a page.", 400);
-  if (!cursorFormat.test(cursor)) throw invalid();
-  let value: unknown;
+// The `count` strings of the request's cursor, or null without one.
+export function readCursor(query: URLSearchParams, count: number) {
+  const cursor = query.get("cursor");
+  if (!cursor) return null;
+  if (!cursorFormat.test(cursor)) throw invalidCursor();
+  let parts: unknown;
   try {
-    value = JSON.parse(Buffer.from(cursor, "base64url").toString());
+    parts = JSON.parse(Buffer.from(cursor, "base64url").toString());
   } catch {
-    throw invalid();
+    throw invalidCursor();
   }
   if (
-    !Array.isArray(value) ||
-    value.length !== 2 ||
-    typeof value[0] !== "string" ||
-    typeof value[1] !== "string"
+    !Array.isArray(parts) ||
+    parts.length !== count ||
+    !parts.every((part) => typeof part === "string")
   )
-    throw invalid();
-  const at = new Date(value[0]);
-  if (Number.isNaN(at.getTime())) throw invalid();
-  return { at, key: value[1] };
+    throw invalidCursor();
+  return parts as string[];
+}
+// A time that a cursor holds.
+export function cursorTime(part: string) {
+  const at = new Date(part);
+  if (Number.isNaN(at.getTime())) throw invalidCursor();
+  return at;
+}
+
+// The request's `limit`, from 1 to `maximum`, or `standard` without one.
+export function readLimit(
+  query: URLSearchParams,
+  standard = defaultLimit,
+  maximum = maximumLimit,
+) {
+  const text = query.get("limit");
+  const limit = text === null ? standard : Number(text);
+  if (!/^\d+$/.test(text ?? "1") || limit < 1 || limit > maximum)
+    throw new AppError(
+      `Give limit as a whole number from 1 to ${maximum}.`,
+      400,
+    );
+  return limit;
 }
 
 // The page a list request names in its query.
 export function readPage(query: URLSearchParams): Page {
-  const limitText = query.get("limit");
-  const limit = limitText === null ? defaultLimit : Number(limitText);
-  if (!/^\d+$/.test(limitText ?? "1") || limit < 1 || limit > maximumLimit)
-    throw new AppError(
-      `Give limit as a whole number from 1 to ${maximumLimit}.`,
-      400,
-    );
-  const cursor = query.get("cursor");
+  const after = readCursor(query, 2);
   return {
-    limit,
-    since: time(query, "since"),
-    until: time(query, "until"),
-    after: cursor ? decodeCursor(cursor) : null,
+    limit: readLimit(query),
+    since: readTime(query, "since"),
+    until: readTime(query, "until"),
+    after: after && { at: cursorTime(after[0]), key: after[1] },
   };
 }
 
@@ -115,18 +130,18 @@ export function pageSql(page: Page, at: string, key: string, first: number) {
 }
 
 // The response for `rows`, a page read with pageSql or pagedItems, with each
-// row's `at` and `key`.
+// row's `at` and `key`, which `cursor` puts in the cursor.
 export function pageOf<Row extends { at: Date; key: string }, Item>(
-  page: Page,
+  page: { limit: number },
   rows: Row[],
   item: (row: Row) => Item,
+  cursor = (last: Row) => encodeCursor(last.at.toISOString(), last.key),
 ) {
   const shown = rows.slice(0, page.limit);
   const last = shown.at(-1);
   return {
     items: shown.map(item),
-    nextCursor:
-      rows.length > page.limit && last ? encodeCursor(last.at, last.key) : null,
+    nextCursor: rows.length > page.limit && last ? cursor(last) : null,
   };
 }
 
@@ -187,16 +202,18 @@ export const pageParameters = [
   },
 ];
 
-// A page of `item`s.
-export const pageSchema = (item: Record<string, unknown>) => ({
+// A page of `item`s, whose next page a request asks for with the same `query`.
+export const pageSchema = (
+  item: Record<string, unknown>,
+  query = "with the same `since` and `until`",
+) => ({
   type: "object",
   required: ["items", "nextCursor"],
   properties: {
     items: { type: "array", items: item },
     nextCursor: {
       type: ["string", "null"],
-      description:
-        "Pass it as `cursor` to read the next page, with the same `since` and `until`. It is null on the last page.",
+      description: `Pass it as \`cursor\` to read the next page${query && `, ${query}`}. It is null on the last page.`,
     },
   },
 });
