@@ -80,6 +80,11 @@ an app.
 **Why:** A leaked key that could delete the account or rotate the key could
 destroy the account or lock its owner out.
 
+**Updated — 2026-12-21:** A key also can't answer its own
+[recommendations](data-and-access.md#recommendations): only the member, in the
+apps, dismisses one or writes a note on it, so what their agent reads back is
+always theirs.
+
 ### Pagination and dates
 
 **Decision:** Lists are paginated. Each one accepts `since` and `until` and

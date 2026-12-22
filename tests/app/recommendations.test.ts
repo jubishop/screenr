@@ -26,6 +26,9 @@ import {
 // member dismisses them and writes notes on them in the apps.
 
 const { refillRequestLimits } = await import("../../src/server/request-limits");
+const { settleAll } = await import("../../src/server/db");
+const { addRecommendations, dismissRecommendation } =
+  await import("../../src/server/recommendations");
 const { updateTitleActivity, updateWatchStatus } =
   await import("../../src/server/title-actions");
 const { saveReview, removeReview } = await import("../../src/server/reviews");
@@ -332,6 +335,53 @@ test("at most 50 wait at once, until one is dismissed or withdrawn", async () =>
     "added",
     "WAITING_RECOMMENDATION_LIMIT_REACHED",
   ]);
+});
+
+// A key runs one request at a time, but one that its client abandoned runs on
+// beside the next (docs/data-and-access.md#api-key-limits).
+test("requests that overlap pass neither limit, nor do dismissed titles added again", async () => {
+  const { id } = await alice(40);
+  // How many of 40 titles four requests at once add.
+  const added = async () =>
+    (
+      await settleAll(
+        [1, 11, 21, 31].map((from) =>
+          addRecommendations(id, movies(from, from + 9)),
+        ),
+      )
+    )
+      .flat()
+      .filter((outcome) => outcome.result === "added").length;
+  const waiting = async () =>
+    (
+      await db.query<{ id: string }>(
+        "SELECT id::text FROM recommendation WHERE state='waiting' ORDER BY id DESC",
+      )
+    ).rows;
+  const dismiss = async (count: number) => {
+    for (const recommendation of (await waiting()).slice(0, count))
+      await dismissRecommendation(id, recommendation.id);
+  };
+  assert.equal(await added(), 20);
+  assert.equal((await waiting()).length, 20);
+  // Dismissing them makes room in the list, but none in the day.
+  await dismiss(20);
+  assert.equal(await added(), 0);
+  assert.equal(await stored(), 20);
+
+  // With 45 others waiting, only five more fit, whatever the day allows.
+  await age(25);
+  await db.query(
+    `WITH other AS (
+      INSERT INTO title(id,kind,tmdb_id,name)
+      SELECT 'tv:'||n,'tv',n,'Show '||n FROM generate_series(1,45) n RETURNING id
+    )
+    INSERT INTO recommendation(user_id,title_id,source,created_at)
+    SELECT $1,id,'agent',now()-interval '2 days' FROM other`,
+    [id],
+  );
+  assert.equal(await added(), 5);
+  assert.equal((await waiting()).length, 50);
 });
 
 test("only dismissing or withdrawing one makes it past, and the title can come back", async () => {
