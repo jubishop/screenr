@@ -83,9 +83,11 @@ import {
 // what it changed, in the shape the reads use, or 204 when nothing is left
 // to show.
 
-const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
+export const ref = (name: string) => ({
+  $ref: `#/components/schemas/${name}`,
+});
 // A JSON request body's object, with the fields a request must send.
-const fields = (
+export const fields = (
   properties: Record<string, Schema>,
   required: string[] = [],
 ) => ({
@@ -95,7 +97,9 @@ const fields = (
 });
 // A write a member's key makes, which draws on the limit the apps' changes
 // share.
-const write = (route: Omit<MemberRoute, "key" | "limit">): MemberRoute => ({
+export const write = (
+  route: Omit<MemberRoute, "key" | "limit">,
+): MemberRoute => ({
   key: true,
   limit: "writes",
   ...route,

@@ -1,0 +1,18 @@
+{
+  "description": "Dismissing a title that the member's own AI agent recommended.",
+  "viewer": "alice",
+  "request": {
+    "method": "POST",
+    "action": "dismiss-recommendation",
+    "path": "/api/screenr/dismiss-recommendation",
+    "body": {
+      "id": "1"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "ok": true
+    }
+  }
+}

@@ -15,7 +15,7 @@ export default function Privacy() {
       <article className="auth-card policy">
         <h1>Privacy policy</h1>
         <p className="muted">
-          Effective <time dateTime="2026-12-21">December 21, 2026</time>
+          Effective <time dateTime="2026-12-22">December 22, 2026</time>
         </p>
         <p>
           Screenr is a private, invite-only social app for TV and movies. Justin
@@ -62,6 +62,14 @@ export default function Privacy() {
             services.
           </li>
           <li>
+            <strong>Your AI agent&rsquo;s recommendations:</strong> if an AI
+            agent with your API key recommends titles to you, each title, the
+            agent&rsquo;s reason for it, any note you add, when it was added and
+            last changed, and whether and when you dismissed it or the agent
+            withdrew it; and when you last opened the list. Screenr keeps past
+            recommendations until you delete your account.
+          </li>
+          <li>
             <strong>Notifications:</strong> your notifications and which ones
             you have read, your activity email setting, the friends whose
             activity you chose to be notified about, and in the iPhone app, your
@@ -103,6 +111,12 @@ export default function Privacy() {
             that group can comment on them. A friendship needs a request and an
             acceptance, except that joining through an invitation makes you
             friends with the person who created it.
+          </li>
+          <li>
+            <strong>Only you</strong>, and scripts and tools with your API key,
+            see what your AI agent recommends to you, its reasons, and your
+            notes. Friends see only what you then do with a title, such as Want
+            to watch, with nothing saying it came from an agent.
           </li>
           <li>
             <strong>Others in a conversation</strong> see the comments you write
@@ -305,16 +319,17 @@ export default function Privacy() {
         <p>
           Deleting an account is permanent. It erases your sessions and push
           devices, API key, terms agreement, profile and photo, friendships,
-          invitations, blocks, recommendations, watch statuses, reviews, top 10,
-          reactions, notifications, usage records, the reports you made, and
-          reports about you or what you wrote. Your posts, reviews, and comments
-          about titles are removed along with their conversations, as are the
-          conversations on your recommendations and watch statuses. Your
-          comments in other members&rsquo; conversations are erased; one that
-          has replies becomes &ldquo;Comment removed&rdquo; so the replies
-          remain. Where friends mentioned you, your name is removed from their
-          text. If you used Sign in with Apple, Screenr also revokes its access
-          with Apple.
+          invitations, blocks, recommendations, your AI agent&rsquo;s
+          recommendations with their reasons and your notes, watch statuses,
+          reviews, top 10, reactions, notifications, usage records, the reports
+          you made, and reports about you or what you wrote. Your posts,
+          reviews, and comments about titles are removed along with their
+          conversations, as are the conversations on your recommendations and
+          watch statuses. Your comments in other members&rsquo; conversations
+          are erased; one that has replies becomes &ldquo;Comment removed&rdquo;
+          so the replies remain. Where friends mentioned you, your name is
+          removed from their text. If you used Sign in with Apple, Screenr also
+          revokes its access with Apple.
         </p>
         <p>
           Screenr also deletes an account that never finishes setup. If you sign

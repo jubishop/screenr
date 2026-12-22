@@ -166,6 +166,13 @@ struct RequestTests {
     ),
     Shape("actions/read-notification/default", .readNotification(id: "19")),
     Shape("actions/read-notifications/default", .readNotifications(through: "27")),
+    Shape("actions/dismiss-recommendation/default", .dismissRecommendation(id: "1")),
+    Shape("actions/open-recommendations/default", .openRecommendations),
+    Shape(
+      "actions/recommendation-note/default",
+      .recommendationNote(id: "1", note: "Saving this for the holidays.")
+    ),
+    Shape("actions/recommendation-note/remove", .recommendationNote(id: "1", note: nil)),
     Shape("actions/relationship/request", .relationship(target: "user-erin", .request)),
     Shape("actions/remove-comment/default", .removeComment(id: "4")),
     Shape("actions/remove-photo/default", .removePhoto),

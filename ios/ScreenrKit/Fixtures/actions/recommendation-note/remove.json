@@ -1,0 +1,19 @@
+{
+  "description": "Removing the member's note on a recommendation.",
+  "viewer": "alice",
+  "request": {
+    "method": "POST",
+    "action": "recommendation-note",
+    "path": "/api/screenr/recommendation-note",
+    "body": {
+      "id": "1",
+      "note": null
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "ok": true
+    }
+  }
+}

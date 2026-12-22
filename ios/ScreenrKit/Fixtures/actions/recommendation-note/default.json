@@ -1,0 +1,19 @@
+{
+  "description": "Saving the member's note on a title that their AI agent recommended, which the agent reads.",
+  "viewer": "alice",
+  "request": {
+    "method": "POST",
+    "action": "recommendation-note",
+    "path": "/api/screenr/recommendation-note",
+    "body": {
+      "id": "1",
+      "note": "Saving this for the holidays."
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "ok": true
+    }
+  }
+}

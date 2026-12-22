@@ -36,6 +36,12 @@ const { saveReview } = await import("../../src/server/reviews");
 const { saveActivityNotifications } =
   await import("../../src/server/friend-activity");
 const { setReaction } = await import("../../src/server/reactions");
+const {
+  addRecommendations,
+  dismissRecommendation,
+  openRecommendations,
+  saveRecommendationNote,
+} = await import("../../src/server/recommendations");
 const { reportContent } = await import("../../src/server/reports");
 const { uploadPhoto } = await import("../../src/server/photos");
 const { changePushDevice } = await import("../../src/server/push");
@@ -415,6 +421,22 @@ async function departingMember(t: TestContext) {
     },
   );
   await recordActiveDay(departing, "ios");
+  // Their agent's recommendations, one of them past, with their note.
+  await addRecommendations(departing, [
+    { title: "movie:2", reason: `A ${marker} reason.` },
+    { title: "tv:3" },
+  ]);
+  const { rows: recommended } = await db.query<{ id: string }>(
+    "SELECT id::text FROM recommendation WHERE user_id=$1 ORDER BY id",
+    [departing],
+  );
+  await dismissRecommendation(departing, recommended[0].id);
+  await saveRecommendationNote(
+    departing,
+    recommended[0].id,
+    `A ${marker} answer.`,
+  );
+  await openRecommendations(departing);
   // Their API key, made from the fresh session, queues a notice to them.
   const key = await POST(
     new Request(`${origin}/api/screenr/api-key`, {
@@ -504,6 +526,8 @@ test("deleting an account erases every row that refers to the member, keeping re
     "mention.member_id",
     "api_key.user_id",
     "api_key_usage.user_id",
+    "recommendation.user_id",
+    "recommendations_opened.user_id",
     "email_job.notice_recipient",
   ])
     assert.ok(columns.includes(column), column);

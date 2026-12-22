@@ -26,6 +26,7 @@ import type { ActionName } from "../../src/server/actions";
 const { addComment } = await import("../../src/server/comments");
 const { updateTopTen } = await import("../../src/server/title-actions");
 const { uploadPhoto } = await import("../../src/server/photos");
+const { addRecommendations } = await import("../../src/server/recommendations");
 const { seal } = await import("../../src/server/sealing");
 const { keySource } = await import("../../src/server/api-keys");
 
@@ -55,6 +56,19 @@ async function manyNotifications(world: World) {
       `Another pick: number ${reply}.`,
       false,
     );
+}
+
+// Alice's own AI agent recommends a title to her. Returns the
+// recommendation's ID.
+async function agentRecommends(world: World) {
+  await addRecommendations(world.users.alice, [
+    { title: "movie:105", reason: "Quiet and strange, like Night Crossing." },
+  ]);
+  const { rows } = await db.query<{ id: string }>(
+    "SELECT id::text FROM recommendation WHERE user_id=$1",
+    [world.users.alice],
+  );
+  return rows[0].id;
 }
 
 // The screen action's cases are the screens in ios-fixture-screens.ts.
@@ -818,6 +832,39 @@ export const actions: Record<
       (world) => ({ item: world.ids.benNight, reason: "other" }),
       "Only posts, reviews, comments, and profiles can be reported, not a recommendation or status.",
       400,
+    ),
+  },
+  "dismiss-recommendation": {
+    default: write(
+      "dismiss-recommendation",
+      "alice",
+      async (world) => ({ id: await agentRecommends(world) }),
+      "Dismissing a title that the member's own AI agent recommended.",
+    ),
+  },
+  "recommendation-note": {
+    default: write(
+      "recommendation-note",
+      "alice",
+      async (world) => ({
+        id: await agentRecommends(world),
+        note: "Saving this for the holidays.",
+      }),
+      "Saving the member's note on a title that their AI agent recommended, which the agent reads.",
+    ),
+    remove: write(
+      "recommendation-note",
+      "alice",
+      async (world) => ({ id: await agentRecommends(world), note: null }),
+      "Removing the member's note on a recommendation.",
+    ),
+  },
+  "open-recommendations": {
+    default: write(
+      "open-recommendations",
+      "alice",
+      {},
+      "Recording that the member opened the For you tab, so only later recommendations are new.",
     ),
   },
   "delete-account": {
