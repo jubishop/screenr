@@ -1915,8 +1915,8 @@ outlives a failed read:
 `ForYouModelTests` cover the visits, count, status, dismissals, and notes with
 their failed writes, and `FindListsTests` the filters and pages. `ForYouTests`
 answer a recommendation with a note, dismiss one, open the past ones, set up
-an agent, and check that every tab fits at the default and largest text
-sizes. `screen/search/for-you` has four waiting and two past ones,
+an agent, and check that the tabs share one row at every text size.
+`screen/search/for-you` has four waiting and two past ones,
 `for-you-past` brings the past ones too, and `for-you-answered` is the read
 after the member opens the tab and answers, with one fewer unread
 notification.
