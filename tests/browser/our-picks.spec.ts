@@ -347,27 +347,25 @@ test("saved friends with the same display name add their usernames, and others s
   await page.goto("/titles/movie/997020");
   const button = pickButton(page);
   const names = panel(page).locator(".pick-friend > :last-child");
-  const save = async (name: RegExp) => {
+  const save = async (name: RegExp, label: string) => {
     await button.click();
     const another = panel(page).getByRole("button", {
       name: "Save with another friend",
     });
     if (await another.isVisible()) await another.click();
     await choose(page, name);
-    await expect(panel(page)).toHaveCount(0);
+    await expect(button).toHaveAccessibleName(label);
   };
 
   // Only a friend the title is saved with counts, not one left to pick.
-  await save(/@maxfeather/);
-  await save(/Noor/);
-  await expect(button).toHaveAccessibleName("✓ With 2 friends");
+  await save(/@maxfeather/, `✓ With ${same}`);
+  await save(/Noor/, "✓ With 2 friends");
   await button.click();
   await expect(names).toHaveText(["Noor", same]);
   await expect(saved(page, same)).toBeVisible();
   await page.keyboard.press("Escape");
 
-  await save(/@max_featherstonehaugh_ny/);
-  await expect(button).toHaveAccessibleName("✓ With 3 friends");
+  await save(/@max_featherstonehaugh_ny/, "✓ With 3 friends");
   await button.click();
   await expect(names).toHaveText([
     `${same} @max_featherstonehaugh_ny`,
