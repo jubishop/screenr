@@ -792,8 +792,8 @@ button, the draft, and the composer card that opens beneath it.
 [Issue #1019](https://github.com/jubishop/screenr/issues/1019) removed the
 title page's heading. Screen readers still find the feed as the section named
 "Activity feed".
-[Issue #103](https://github.com/jubishop/screenr/issues/103) reuses it on the
-Your circle heading row for
+[Issue #103](https://github.com/jubishop/screenr/issues/103) reuses the
+component on the Your circle heading row for
 [posts without a title](title-feed.md#discussion-posts-without-a-title), and
 adds Season and Episode pickers to the TV composer.
 
