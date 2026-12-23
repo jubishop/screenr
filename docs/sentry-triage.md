@@ -6,10 +6,7 @@ status: current
 
 Screenr's own knowledge for the ios-app bundle's `analyze-sentry-issue` and
 `analyze-sentry-feedback` skills, which read this page beside their own steps.
-Load only the sections relevant to the item being diagnosed. The
-[intake and helpers](../.agents/scripts/sentry-cli/README.md) are the
-bundle's, except the two Screenr keeps beside them: `summarize_log_tails.py`
-and `fetch_server_journal.py`.
+Load only the sections relevant to the item being diagnosed.
 
 `screenr-ios` is the iPhone app, and `screenr-server` the web and worker
 services. The app writes `screenshot-<n>.jpg` files and log tails to its
@@ -36,14 +33,10 @@ the production host.
 ## Request IDs across the app and the server
 
 The app sends a `Screenr-Request-Id` with every API call, and the server
-answers with the same ID, or its own when the app's is malformed. The ID
-appears as:
-
-- the `request_id` tag of an app error captured with its request, and of the
-  app's `http` breadcrumbs and `http.client` transactions;
-- the `request_id` tag of a `screenr-server` event, and `requestId` in its
-  failure context;
-- `requestId` in the server's journal line for that failure.
+answers with the same ID, or its own when the app's is malformed. It is the
+`request_id` tag of an app error captured with its request, of the app's
+`http` breadcrumbs and `http.client` transactions, and of a `screenr-server`
+event, and `requestId` in that event's failure context and its journal line.
 
 Pass `--tag request_id` to `search_related_errors.py`, and search both
 projects for a request's errors with `--query 'request_id:<id>'` over a
@@ -54,8 +47,8 @@ what each side sends. Distribute `request_id`, and for a server issue
 `event`, with `--tag` when it could tell occurrences apart, and search
 earlier tracking issues by the server's `event` too.
 
-A crash comes with no reason, by design, since the reason could hold member
-content. Work from its type, signal, stacks, and breadcrumbs.
+The app sets AppTelemetry's `crashText: .drop`, so a crash comes with no
+reason, which could hold member content.
 
 App events carry the Sentry user only while a member is signed in, as an
 opaque Screenr user ID; the `user` tag then counts members, and signed-out
@@ -71,7 +64,7 @@ sentry explore artisanal-software/screenr-ios --dataset logs \
 
 Start with 10 minutes on either side of the event and widen to 30 when that
 is too sparse. A result far from the event time means correlation failed.
-Report the correlation key, period, and relevant timeline in Pacific Time.
+Report the correlation key and period.
 
 ## Log tails
 
@@ -86,11 +79,11 @@ python3 -I .agents/scripts/sentry-cli/summarize_log_tails.py \
   <dir>/bundle/attachments/*.ndjson
 ```
 
-The app logs `Sending feedback` as it gathers the tails; when that line is
-missing or far from the submission, or a tail ends long before it, say so and
-weigh the timeline less. Tails keep info and above, up to 256 KB each, so
-successful polls, logged at debug, never appear, and a busy session may have
-lost the problem's start; widen a sparse window with `--before 30`.
+The app logs `Sending feedback` as it gathers the tails, so weigh the
+timeline less when that line is missing or far from the submission. Tails
+keep info and above, up to 256 KB each, so successful polls, logged at debug,
+never appear, and a busy session may have lost the problem's start; widen a
+sparse window with `--before 30`.
 [Logging](../ios/README.md#logging) describes the lines.
 
 ## Server journal
@@ -111,12 +104,11 @@ python3 -I .agents/scripts/sentry-cli/fetch_server_journal.py \
 ```
 
 Use a window of 10 minutes on either side of the event, or the whole hour
-before a folded report. Read the output file for the lines around a failure,
-such as Next's `⨯` line or Better Auth's own line. The
+before a folded report. The output file also holds the lines around a
+failure, such as Next's `⨯` line or Better Auth's own, and the
 [failure logs](deployment.md#failure-logs) describe each event and its
-fields. When the helper says the window has lost a unit's earlier lines,
-report that its journal no longer reaches the event, not that no failures
-happened.
+fields. A window that has lost a unit's earlier lines doesn't show that no
+failures happened.
 
 Add a line to the feedback's Sentry record, `- **Server failures:**`, with
 the journal's `event` names and counts near the report, "None", or why the
