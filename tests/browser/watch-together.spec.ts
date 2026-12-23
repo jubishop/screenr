@@ -103,7 +103,7 @@ test("watch together opens from a friend profile, filters shared titles, and ref
     .filter({ hasText: "The Lantern Room" })
     .click();
   await expect(owner).toHaveURL("/titles/movie/987654?from=watch_together");
-  await expect(statusButton(owner)).toHaveText("✓ Want to watch");
+  await expect(statusButton(owner)).toHaveText("Want to watch");
   await owner.goBack();
   await kind("TV").click();
   await chooseStatus(friend, "Clear status");
