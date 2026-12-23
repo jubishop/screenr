@@ -8,10 +8,17 @@ public enum ServiceFilter: Hashable, Sendable {
   // on any service while their Count free services setting is on.
   case myServices
 
-  // The filter's explanation, by whether the viewer's free services count.
-  public static func note(countingFree: Bool) -> String {
-    countingFree
-      ? "Includes your saved services and free options." : "Includes your saved services."
+  // What the list shows now, by whether the viewer's free services count. It
+  // says "Showing", not "Show", which beside a switch that is off could name
+  // what is off.
+  public func note(countingFree: Bool) -> String {
+    switch self {
+    case .allServices: "Showing all titles."
+    case .myServices:
+      countingFree
+        ? "Showing only titles that are free or on your saved services."
+        : "Showing only titles on your saved services."
+    }
   }
 
   // Where the filter keeps titles, as its messages name the place.

@@ -20,6 +20,8 @@ const { saveServices } = await import("../../src/server/streaming-services");
 const { POST, GET } = await import("../../src/app/api/screenr/[action]/route");
 const { WatchTogether } = await import("../../src/components/watch-together");
 const { Watching } = await import("../../src/components/profile-lists");
+const { MyServicesFilter } =
+  await import("../../src/components/title-services");
 const { StreamingServicesEditor } =
   await import("../../src/components/streaming-services-editor");
 useDatabase();
@@ -294,7 +296,8 @@ test("Watch together counts other free options by the viewer's own Count free se
 });
 
 // The web names free options only while they count: the services note and
-// switch, My services on profile lists, and Watch together.
+// switch, My services once it is on, and Watch together. Off, as profile lists
+// start, My services shows every title either way.
 test("the web's wording names free options only while the viewer's setting counts them", async () => {
   const alice = await person("alice"),
     ben = await person("ben");
@@ -333,6 +336,13 @@ test("the web's wording names free options only while the viewer's setting count
       ),
       text(createElement(Watching, { data: watching, user })),
       text(
+        createElement(MyServicesFilter, {
+          on: true,
+          onChange: () => {},
+          countFreeServices: watching.countFreeServices,
+        }),
+      ),
+      text(
         createElement(StreamingServicesEditor, {
           services: settings.services,
           serviceIds: settings.serviceIds,
@@ -347,7 +357,8 @@ test("the web's wording names free options only while the viewer's setting count
   for (const words of [
     "Your services and free options first, then your other shared picks.",
     "On a service either of you has, or free. Newest shared matches first.",
-    "Includes your saved services and free options.",
+    "Showing all titles. Edit services",
+    "Showing only titles that are free or on your saved services. Edit services",
     "Choose the services you have. ",
     "Count free services",
     "Free services usually show ads. Your saved services always count.",
@@ -360,7 +371,8 @@ test("the web's wording names free options only while the viewer's setting count
   for (const words of [
     "Everything you both want to watch. Your services first, then your other shared picks.",
     "No listed options match your saved services. ",
-    "Includes your saved services. ",
+    "Showing all titles. Edit services",
+    "Showing only titles on your saved services. Edit services",
   ])
     assert.ok(off.includes(words), words);
   for (const words of ["or free", "free options", "offer free viewing"])
