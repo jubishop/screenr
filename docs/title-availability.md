@@ -23,6 +23,8 @@ Free. The
 supersedes the original inclusion of rental and purchase offers. Store
 provider IDs, names, logos, and the supplied TMDB watch-page link. Credit
 JustWatch when displaying this data.
+The [2026-12-23 decision](#data-credits-in-settings--2026-12-23) moves title
+pages' credit to Settings.
 
 **Why:** The user confirmed that identifying services and viewing options
 is sufficient. Screenr can obtain this information through its existing
@@ -200,6 +202,35 @@ changes in that issue. Issue #93 adds the
 [saved-service discovery](product-brief.md#saved-streaming-services-and-discovery--2026-09-10)
 and [Watch together](watch-together.md#streaming-services-from-either-participant--2026-09-10)
 uses.
+
+## Data credits in Settings — 2026-12-23
+
+**Decision:** Title pages, on the web and in the iPhone app, show no data
+credits or outside links under Where to watch. The JustWatch credit and TMDB's
+notice go in an About section in Settings and on the Credits page. The link to
+TMDB's viewing options page goes away. "Last checked" shows only with older
+data kept after a failed refresh, and a show keeps "Availability may vary by
+season."
+
+This supersedes the watch-page link and the JustWatch credit in the
+[title-page display](#title-page-display--2026-09-07) decision. The credit
+beneath lists of titles' viewing options stays.
+
+**Why:** The user finds the four lines clutter on a title page. TMDB's
+[FAQ](https://developer.themoviedb.org/docs/faq) puts its attribution in an
+About or Credits section, and its
+[watch provider reference](https://developer.themoviedb.org/reference/movie-watch-providers)
+offers the link without requiring it (both read on 2026-12-23).
+
+**Tradeoff:** That reference requires crediting JustWatch, without saying
+where, and says TMDB revokes API access for uses that don't. A credit away
+from the data is the riskier reading, which the user chose knowing this. If
+TMDB or JustWatch objects, put the credit back beside the services. Title pages
+also lose their only route to rental and purchase options.
+
+**Rejected alternatives:** A small JustWatch link on the Where to watch heading
+line, which was the recommendation. The same with a short link to TMDB's
+viewing options.
 
 ## Release status on title pages and cards — 2026-10-16
 
