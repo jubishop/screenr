@@ -60,9 +60,10 @@ same checks, except iOS, in parallel jobs. Require successful full CI before
 merge and deployment, and follow the
 [validation policy](docs/development-workflow.md#local-and-ci-validation).
 
-Commit, then run `bin/check-ios`, before every push that changes the
-[iOS files](docs/development-workflow.md#ios-checks-before-a-push), `ios/` and
-`bin/simulator-relay`; a pre-push hook enforces it, so never use `--no-verify`.
+Commit, then run `bin/check-ios --reuse`, before every push that changes the
+[iOS files](docs/development-workflow.md#ios-checks-before-a-push): `ios/`,
+except Markdown directly in it, and `bin/simulator-relay`. A pre-push hook
+enforces it, so never use `--no-verify`.
 
 Keep remote CI under 10 minutes of wall-clock time, both for pull request
 checks and for checks plus deployment on `main`. A change that pushes a run

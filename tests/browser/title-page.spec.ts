@@ -1,13 +1,25 @@
-import { expect, type Locator } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { db } from "./database-fixture";
-import { expectTextContrast } from "./contrast";
+import {
+  expectTileRow,
+  expectTileStack,
+  tilesStacked,
+  useArial,
+} from "./action-tiles";
+import { expectTextContrast, expectThemedPage } from "./contrast";
 import { test } from "./monitored-test";
 import { friend, person } from "./member-fixture";
-import { retryBusyWrites } from "./busy-writes";
+import { apiWrite, retryBusyWrites } from "./busy-writes";
 import { entryMenuButton, expectEntryActions } from "./entry-menu";
+import { failOneRead, openWithoutPolling, readAgain } from "./refresh-helpers";
+import { storeTitle } from "./stored-titles";
+import { doubleText, expectWhole } from "./text-size";
+import { statusButton } from "./watch-status";
 
-const { updateTitleActivity } = retryBusyWrites(
-  await import("../../src/server/title-actions"),
+const { updateTitleActivity, updateTopTen, updateWatchStatus } =
+  retryBusyWrites(await import("../../src/server/title-actions"));
+const { saveReview } = retryBusyWrites(
+  await import("../../src/server/reviews"),
 );
 const { createTitleComment } = retryBusyWrites(
   await import("../../src/server/comments"),
@@ -88,9 +100,9 @@ test("title pages show compact entries, a friend line that moves to each entry, 
   await expect(line).toHaveText(
     "Recommended by Lee Wong, Ana Ruiz, Sam Okafor, and 1 more · Theo Park wants to watch",
   );
-  const header = page.locator(".title-hero .inline-actions");
+  const header = page.locator(".title-hero");
   await expect(
-    header.getByRole("button", { name: "✓ Recommended", exact: true }),
+    header.getByRole("button", { name: "Recommended", exact: true }),
   ).toBeVisible();
   const entries = page.locator("[data-item-id]");
   await expect(entries).toHaveCount(9);
@@ -149,10 +161,10 @@ test("title pages show compact entries, a friend line that moves to each entry, 
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(width);
-    // The friend line follows the header buttons, before availability.
-    const buttons = await box(header);
+    // The friend line follows the synopsis, before availability.
+    const synopsis = await box(header.locator(".overview"));
     const lineBox = await box(line);
-    expect(lineBox.y).toBeGreaterThanOrEqual(buttons.y + buttons.height);
+    expect(lineBox.y).toBeGreaterThanOrEqual(synopsis.y + synopsis.height);
     expect(lineBox.y).toBeLessThan(
       (await box(page.getByRole("heading", { name: "Where to watch" }))).y,
     );
@@ -247,8 +259,246 @@ test("title pages show compact entries, a friend line that moves to each entry, 
   await updateTitleActivity(stranger, "movie:996091", "recommended", true);
   await page.goto("/titles/movie/996091");
   await expect(
-    page.getByRole("button", { name: "✓ Recommended", exact: true }),
+    page.getByRole("button", { name: "Recommended", exact: true }),
   ).toBeVisible();
   await expect(page.locator("[data-item-id]")).toHaveCount(1);
   await expect(line).toHaveCount(0);
+});
+
+// The regrouped header: docs/interface-design.md#title-page-header--2026-12-23
+const longSynopsis =
+  "A sailor pulled from the winter sea remembers nothing but the way to a lighthouse that no chart shows. " +
+  "Hunted along the coast by the people who lost him there, he trades passage with a mapmaker who has reasons of her own to keep moving. " +
+  "Each harbor returns a piece of who he was, and each piece makes him less sure he wants the rest. " +
+  "By the time the light comes into view, he has to decide which of the two of them it was built to guide home.";
+const storeSynopsis = async (id: string, name: string, overview: string) => {
+  await storeTitle(id, name, null, undefined, "PG-13");
+  await db.query("UPDATE title SET overview=$2 WHERE id=$1", [id, overview]);
+};
+const tileRow = (page: Page) => page.locator(".title-hero .action-tiles");
+const tiles = (page: Page) => tileRow(page).getByRole("button");
+const more = (page: Page) =>
+  page.getByRole("button", { name: "More of the synopsis", exact: true });
+
+// A viewer with a friend who recommends the title and whom Our picks offers,
+// on the title's page with nothing chosen. `choose` chooses everything.
+async function headerPage(
+  page: Page,
+  signIn: (page: Page, name: string) => Promise<string>,
+  name: string,
+  first: number,
+) {
+  const viewer = await signIn(page, name);
+  const maya = await person(`${name}maya`, "Maya");
+  await friend(viewer, maya);
+  const id = `movie:${first}`;
+  const others = Array.from({ length: 9 }, (_, i) => `movie:${first + i + 1}`);
+  await storeSynopsis(id, "The Harbor Identity", longSynopsis);
+  for (const other of others) await storeTitle(other, "Other Pick", null);
+  await updateTitleActivity(maya, id, "recommended", true);
+  await apiWrite(page, "pick", {
+    title: others[0],
+    target: maya,
+    change: "save",
+  });
+  await page.goto(`/titles/movie/${first}`);
+  await useArial(tileRow(page));
+  await expect(statusButton(page)).toBeEnabled();
+  return async () => {
+    for (const listed of [...others, id])
+      await updateTopTen(viewer, listed, "add");
+    await updateWatchStatus(viewer, id, "finished", "2025-03-01");
+    await saveReview(viewer, id, 4, "Salt and fog.", false);
+    await expect(tiles(page)).toHaveText([
+      "Recommended",
+      "Edit review",
+      "#10 in top 10",
+    ]);
+    await expect(statusButton(page)).toHaveText("Finished");
+  };
+}
+
+for (const width of [390, 1366])
+  test(`the title header sets the status by the poster, three equal tiles, Our picks, and the synopsis in order at ${width}px`, async ({
+    page,
+    signIn,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const choose = await headerPage(
+      page,
+      signIn,
+      `titleheader${width}`,
+      width === 390 ? 996200 : 996220,
+    );
+    const hero = page.locator(".title-hero");
+    const status = statusButton(page);
+    const picks = page.locator(".pick-button");
+    async function expectLayout(shot: string) {
+      const poster = await box(hero.locator(".poster"));
+      const name = await box(hero.getByRole("heading", { level: 1 }));
+      const statusBox = await box(status);
+      expect(name.x).toBeGreaterThanOrEqual(poster.x + poster.width);
+      expect(name.y).toBeLessThan(poster.y + poster.height);
+      expect(statusBox.x).toBe(name.x);
+      expect(statusBox.y).toBeGreaterThanOrEqual(name.y + name.height);
+      expect(statusBox.y).toBeLessThan(poster.y + poster.height);
+      // A phone gives the tiles the page's width, and desktop the same beside
+      // the poster.
+      await expectWhole(page, tileRow(page), width);
+      const [first, , third] = await expectTileRow(tileRow(page));
+      const start = width === 390 ? poster.x : name.x;
+      expect(first.x).toBe(start);
+      expect(first.y).toBeGreaterThanOrEqual(statusBox.y + statusBox.height);
+      if (width === 390)
+        expect(first.y).toBeGreaterThanOrEqual(poster.y + poster.height);
+      // Our picks has the row beneath, as wide as the tiles.
+      const picksBox = await box(picks);
+      expect(picksBox.x).toBe(start);
+      expect(picksBox.y).toBeGreaterThan(first.y + first.height);
+      expect(
+        Math.abs(picksBox.x + picksBox.width - (third.x + third.width)),
+      ).toBeLessThan(1);
+      expect(picksBox.width).toBeLessThanOrEqual(430);
+      // Then three lines of the synopsis, with More, and the friend line.
+      const synopsis = await box(hero.locator(".overview"));
+      const line = await hero
+        .locator(".overview")
+        .evaluate((element) =>
+          parseFloat(getComputedStyle(element).lineHeight),
+        );
+      expect(synopsis.x).toBe(start);
+      expect(synopsis.y).toBeGreaterThan(picksBox.y + picksBox.height);
+      expect(Math.abs(synopsis.height - 3 * line)).toBeLessThan(1);
+      const moreBox = await box(more(page));
+      expect(moreBox.x).toBeGreaterThan(synopsis.x + synopsis.width);
+      expect(moreBox.y).toBeGreaterThan(synopsis.y + line);
+      expect(moreBox.y).toBeLessThan(synopsis.y + synopsis.height);
+      expect((await box(page.locator(".friend-activity"))).y).toBeGreaterThan(
+        synopsis.y + synopsis.height,
+      );
+      for (const colorScheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme });
+        await expectThemedPage(page, `${shot} ${colorScheme}`);
+        await page.screenshot({
+          path: `.cache/title-header-${shot}-${colorScheme}-${width}.png`,
+        });
+      }
+      await page.emulateMedia({ colorScheme: "light" });
+    }
+
+    await expect(status).toHaveText("Watch");
+    await expect(status).toHaveAccessibleName("Watch status");
+    await expect(tiles(page)).toHaveText([
+      "Recommend",
+      "Rate or review",
+      "Top 10",
+    ]);
+    for (const [index, name] of [
+      "Recommend to friends",
+      "Rate or review",
+      "Add to top 10",
+    ].entries())
+      await expect(tiles(page).nth(index)).toHaveAccessibleName(name);
+    await expect(picks).toHaveText("MWatch with Maya");
+    await expect(hero.locator(".chosen")).toHaveCount(0);
+    await expect(hero.locator(".primary")).toHaveCount(0);
+    await expectLayout("none");
+
+    // Choices sit on the pressed background; a review isn't one.
+    await choose();
+    await expect(status).toHaveAccessibleName("Watch status: Finished");
+    for (const chosen of [status, tiles(page).nth(0), tiles(page).nth(2)])
+      await expect(chosen).toHaveClass(/\bchosen\b/);
+    await expect(hero.locator(".chosen")).toHaveCount(3);
+    await expectLayout("all");
+  });
+
+test("at 200% text size the title header stacks its tiles and moves the poster above, and every label shows whole", async ({
+  page,
+  signIn,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const choose = await headerPage(page, signIn, "titlelarge", 996240);
+  const hero = page.locator(".title-hero");
+  const parts = [
+    hero.locator(".title-heading"),
+    tileRow(page),
+    page.locator(".pick-button"),
+  ];
+  // The smallest phones keep every label whole at the usual size, too.
+  await page.setViewportSize({ width: 320, height: 844 });
+  for (const part of parts) await expectWhole(page, part, 320);
+  for (const state of ["none", "all"]) {
+    if (state === "all") {
+      await page.reload();
+      await useArial(tileRow(page));
+      await choose();
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await doubleText(hero);
+    await expect.poll(() => tilesStacked(tileRow(page))).toBe(true);
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      const poster = await box(hero.locator(".poster"));
+      expect((await box(parts[0])).y).toBeGreaterThanOrEqual(
+        poster.y + poster.height,
+      );
+      for (const part of parts) await expectWhole(page, part, width);
+      await expectTileStack(tileRow(page));
+      await hero.screenshot({
+        path: `.cache/title-header-${state}-200-${width}.png`,
+      });
+    }
+    // More room puts them back on one line at once, not a frame later, so
+    // nothing below them moves after the page resizes.
+    await page.setViewportSize({ width: 1366, height: 844 });
+    expect(await tilesStacked(tileRow(page))).toBe(false);
+    for (const part of parts) await expectWhole(page, part, 1366);
+  }
+});
+
+test("More shows the rest of a cut synopsis in place, by keyboard and mouse, and keeps it open through refreshes", async ({
+  page,
+  signIn,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, "synopsisreader");
+  const middling = longSynopsis.split(". ").slice(0, 2).join(". ") + ".";
+  await storeSynopsis("movie:996260", "Long Synopsis", longSynopsis);
+  await storeSynopsis("movie:996261", "Middling Synopsis", middling);
+  const synopsis = page.locator(".title-hero .overview");
+  const whole = () =>
+    synopsis.evaluate(
+      (element) => element.scrollHeight <= element.clientHeight + 1,
+    );
+
+  // The cut text stays in the page for screen readers.
+  await openWithoutPolling(page, "/titles/movie/996260");
+  await expect(synopsis).toHaveText(longSynopsis);
+  await expect(more(page)).toHaveText("More");
+  expect(await whole()).toBe(false);
+  await more(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(more(page)).toHaveCount(0);
+  expect(await whole()).toBe(true);
+  // Focus stays at the text rather than returning to the top of the page.
+  await expect(synopsis).toBeFocused();
+  await failOneRead(page);
+  await expect(synopsis).toHaveCount(0);
+  await readAgain(page);
+  await expect(synopsis).toHaveText(longSynopsis);
+  expect(await whole()).toBe(true);
+  await expect(more(page)).toHaveCount(0);
+
+  // Text that fits three lines on a wide page has no More until the page is
+  // narrower.
+  await page.setViewportSize({ width: 1366, height: 844 });
+  await page.goto("/titles/movie/996261");
+  await expect(statusButton(page)).toBeEnabled();
+  expect(await whole()).toBe(true);
+  await expect(more(page)).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await more(page).click();
+  await expect(more(page)).toHaveCount(0);
+  expect(await whole()).toBe(true);
 });

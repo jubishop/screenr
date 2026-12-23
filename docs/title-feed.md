@@ -1004,11 +1004,11 @@ whole-star rating from 1 to 5, optional text of 1–2,000 characters after
 trimming outer whitespace, and a spoiler flag. A current review needs a
 rating, text, or both; the database checks this.
 
-The title header's **Rate or review** button, which reads **Edit your
-review** once a review exists, opens a form beneath the header buttons. The
-form has five star radio buttons with **Clear rating**, an optional text field,
-**Contains spoilers**, **Cancel**, and **Save review**. Opening focuses the
-chosen star or the first one. The form starts from the saved review, and
+The title header's **Rate or review** tile, which reads **Edit review** once a
+review exists, opens a form beneath the header's actions. The form has five
+star radio buttons with **Clear rating**, an optional text field, **Contains
+spoilers**, **Cancel**, and **Save review**. Opening focuses the chosen star
+or the first one. The form starts from the saved review, and
 Cancel discards changes. Save stays unavailable without a rating or text, and
 a failed save keeps the form and its draft with the error. While a save is
 pending, the text is read-only and the stars, Clear rating, and Contains

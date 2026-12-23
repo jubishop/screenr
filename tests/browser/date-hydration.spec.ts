@@ -2,7 +2,7 @@ import { expect, type Response } from "@playwright/test";
 import { test } from "./monitored-test";
 import { db } from "./database-fixture";
 import { prepareFriendship, userId } from "./member-fixture";
-import { commits, countCommits } from "./refresh-helpers";
+import { commits } from "../../scripts/browser-interactive";
 import { apiWrite, retryBusyWrites } from "./busy-writes";
 
 const { updateTitleActivity } = retryBusyWrites(
@@ -127,7 +127,7 @@ for (const [index, timezoneId] of ["UTC", "America/Los_Angeles"].entries()) {
           );
           await expect(
             page
-              .getByRole("button", { name: "+ Want to watch", exact: true })
+              .getByRole("button", { name: "Watch status", exact: true })
               .first(),
           ).toBeEnabled();
           await expect(
@@ -257,7 +257,6 @@ test("a minute renders shown times again only when their text changes", async ({
   const [today, older] = entries.map((item) =>
     page.locator(`[data-item-id="${item}"] .activity-by time`),
   );
-  await countCommits(page);
   // Paused timers run only when the test advances the clock. Each advance
   // waits for the screen read it starts, so no read is pending at the next.
   await page.clock.install({ time: start - 1000 });

@@ -8,13 +8,9 @@ import {
 import { test } from "./monitored-test";
 import { prepareFriendship, userId } from "./member-fixture";
 import { browserConfig } from "../../scripts/browser-config";
+import { commits } from "../../scripts/browser-interactive";
 import { apiWrite, retryBusyWrites } from "./busy-writes";
-import {
-  commits,
-  countCommits,
-  nextPoll,
-  openWithoutPolling,
-} from "./refresh-helpers";
+import { nextPoll, openWithoutPolling } from "./refresh-helpers";
 
 const { addComment } = retryBusyWrites(
   await import("../../src/server/comments"),
@@ -45,7 +41,6 @@ test("an open panel reads once on return and skips unchanged polls without rende
   owner.on("request", (request) => {
     if (isNotificationRead(request)) reads.push(request);
   });
-  await countCommits(owner);
   // Paused timers poll only when the test advances the owner's clock.
   await owner.clock.install();
   await owner.clock.pauseAt(Date.now() + 1000);

@@ -54,7 +54,7 @@ test("members choose, date, and clear watch statuses from the title page, and fr
     .filter({ has: viewer.getByRole("link", { name, exact: true }) })
     .locator(".activity-by > .muted")
     .first();
-  await expect(button).toHaveText("+ Want to watch");
+  await expect(button).toHaveText("Watch");
   await expect(button).toHaveAttribute("aria-expanded", "false");
 
   // The menu lists every TV status, marks none, and focuses the first.
@@ -74,7 +74,7 @@ test("members choose, date, and clear watch statuses from the title page, and fr
   await expect(choice("Want to watch")).toBeFocused();
   await expectPanelOnScreen(viewer, "watch-status-menu");
   await choice("Watching").click();
-  await expect(button).toHaveText("✓ Watching");
+  await expect(button).toHaveText("Watching");
   await expect(button).toBeFocused();
   await expect(own).toHaveText("is watching");
 
@@ -106,7 +106,7 @@ test("members choose, date, and clear watch statuses from the title page, and fr
   await viewer.keyboard.press("ArrowDown");
   await viewer.keyboard.press("ArrowDown");
   await viewer.keyboard.press("Enter");
-  await expect(button).toHaveText("✓ Finished");
+  await expect(button).toHaveText("Finished");
   const today = new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Los_Angeles",
   }).format(new Date());
@@ -120,7 +120,7 @@ test("members choose, date, and clear watch statuses from the title page, and fr
   await expect(save).toBeDisabled();
   await date.fill("2024-03-09");
   await save.click();
-  await expect(button).toHaveText("✓ Finished");
+  await expect(button).toHaveText("Finished");
   await button.click();
   await expect(viewer.getByLabel("Last finished")).toHaveValue("2024-03-09");
   await expect(own).toHaveText("finished");
@@ -144,7 +144,7 @@ test("members choose, date, and clear watch statuses from the title page, and fr
   await expect(entry).toHaveCount(1);
   await chooseStatus(friend, "Want to watch", entry);
   await friend.goto("/titles/tv/998201");
-  await expect(statusButton(friend)).toHaveText("✓ Want to watch");
+  await expect(statusButton(friend)).toHaveText("Want to watch");
   await chooseStatus(friend, "Watching");
   // Others' entries show the friend's own status on their status icons.
   await friend.goto("/");
@@ -221,15 +221,15 @@ test("members choose and clear Not interested from the title page, which asks be
   await expectPanelOnScreen(viewer, "watch-status-not-interested");
   await viewer.keyboard.press("Escape");
   await viewer.reload();
-  await expect(button).toHaveText("✓ Not interested");
+  await expect(button).toHaveText("Not interested");
   await chooseStatus(viewer, "Clear status");
 
   // Recommend ends it; choosing it again with a top 10 place asks first.
   await chooseStatus(viewer, "Not interested");
   await header("Add to top 10").click();
-  await expect(header("✓ #1 in your top 10")).toBeVisible();
-  await expect(header("✓ Recommended")).toBeVisible();
-  await expect(button).toHaveText("+ Want to watch");
+  await expect(header("#1 in top 10")).toBeVisible();
+  await expect(header("Recommended")).toBeVisible();
+  await expect(button).toHaveText("Watch");
   await button.click();
   await choice("Not interested").click();
   const switching = viewer.getByRole("group", {
@@ -239,14 +239,14 @@ test("members choose and clear Not interested from the title page, which asks be
   await switching.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(switching).toHaveCount(0);
   await expect(button).toBeFocused();
-  await expect(button).toHaveText("+ Want to watch");
+  await expect(button).toHaveText("Watch");
   await button.click();
   await choice("Not interested").click();
   await switching
     .getByRole("button", { name: "Switch to Not interested", exact: true })
     .click();
   await expect(switching).toHaveCount(0);
-  await expect(button).toHaveText("✓ Not interested");
+  await expect(button).toHaveText("Not interested");
   await expect(button).toBeFocused();
   await expect(header("Recommend to friends")).toBeVisible();
   await expect(header("Add to top 10")).toBeVisible();
@@ -264,16 +264,18 @@ test("the status button shows a menu chevron after its label on phone and deskto
   const viewer = await member(`chevron_${randomUUID().slice(0, 8)}`);
   await viewer.goto("/titles/tv/998203");
   const button = statusButton(viewer);
-  const chevron = button.locator(".icon");
+  const chevron = button.locator(".icon").last();
   async function expectChevron(label: string, screenshot: string) {
     await expect(button).toHaveText(label);
     await expect(button).toHaveAttribute("aria-haspopup", "menu");
     await expect(chevron).toBeVisible();
     const measured = await button.evaluate((element) => {
       const range = document.createRange();
-      range.selectNodeContents(element.firstChild!);
-      const icon = element.querySelector(".icon")!;
+      const words = element.querySelector("span")!;
+      range.selectNodeContents(words);
+      const icon = element.lastElementChild!;
       const style = getComputedStyle(icon);
+      const box = getComputedStyle(element);
       const rect = (box: DOMRect) => ({
         left: box.left,
         right: box.right,
@@ -284,21 +286,26 @@ test("the status button shows a menu chevron after its label on phone and deskto
         button: rect(element.getBoundingClientRect()),
         label: rect(range.getBoundingClientRect()),
         icon: rect(icon.getBoundingClientRect()),
-        neighborHeight: document
-          .querySelector(".title-hero button.secondary:not([aria-haspopup])")!
-          .getBoundingClientRect().height,
-        ink: getComputedStyle(element).color,
+        wordsHeight: [
+          box.paddingTop,
+          box.paddingBottom,
+          box.borderTopWidth,
+          box.borderBottomWidth,
+        ].reduce(
+          (height, edge) => height + parseFloat(edge),
+          words.getBoundingClientRect().height,
+        ),
+        ink: box.color,
         stroke: style.stroke,
         strokeWidth: parseFloat(style.strokeWidth),
       };
     });
     const { icon, label: text, button: bounds } = measured;
     // Larger than the app's other icons, with a heavier stroke in the
-    // label's own color, without making the button taller than its
-    // neighbors.
+    // label's own color, without making the button taller than its words do.
     expect(icon.right - icon.left).toBeGreaterThan(20);
     expect(icon.bottom - icon.top).toBeGreaterThan(20);
-    expect(bounds.bottom - bounds.top).toBe(measured.neighborHeight);
+    expect(bounds.bottom - bounds.top).toBe(measured.wordsHeight);
     expect(measured.strokeWidth).toBeGreaterThan(2);
     expect(measured.stroke).toBe(measured.ink);
     // On the label's line, just after it, inside the button.
@@ -325,7 +332,7 @@ test("the status button shows a menu chevron after its label on phone and deskto
     [1366, 768],
   ]) {
     await viewer.setViewportSize({ width, height });
-    await expectChevron("+ Want to watch", "watch-status-chevron-none");
+    await expectChevron("Watch", "watch-status-chevron-none");
     expect(await flipped()).toBe("none");
     await button.click();
     await expect(button).toHaveAttribute("aria-expanded", "true");
@@ -333,7 +340,7 @@ test("the status button shows a menu chevron after its label on phone and deskto
     await viewer.keyboard.press("Escape");
     await expect(button).toHaveAttribute("aria-expanded", "false");
     await chooseStatus(viewer, "Watching");
-    await expectChevron("✓ Watching", "watch-status-chevron-watching");
+    await expectChevron("Watching", "watch-status-chevron-watching");
     await chooseStatus(viewer, "Clear status");
   }
 });

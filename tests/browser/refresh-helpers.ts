@@ -167,26 +167,6 @@ export async function keepThroughFailedRead(
   return confirm;
 }
 
-// React reports each commit to the DevTools hook, also in production builds,
-// so the count shows whether a refresh rendered the page again.
-export function countCommits(page: Page) {
-  return page.addInitScript(() => {
-    const target = window as unknown as Record<string, unknown> & {
-      commits: number;
-    };
-    target.commits = 0;
-    target.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
-      supportsFiber: true,
-      inject: () => 1,
-      onCommitFiberRoot: () => target.commits++,
-      onCommitFiberUnmount: () => {},
-      checkDCE: () => {},
-    };
-  });
-}
-export const commits = (page: Page) =>
-  page.evaluate(() => (window as unknown as { commits: number }).commits);
-
 // Advances a paused clock one polling interval and returns that poll's read,
 // the first that `matches` and finishes. The page drops a read for a newer
 // one, as the open notifications panel does when the screen's poll brings

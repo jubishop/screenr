@@ -226,7 +226,7 @@ for (const width of [390, 1366])
     await expect(visitor.locator("[data-item-id]")).toHaveCount(0);
     await visitor.goto(`/people/toptenvisit${width}`);
     await expect(
-      visitor.getByText("Choose Add to top 10 on a title page to start.", {
+      visitor.getByText("Choose Top 10 on a title page to start.", {
         exact: false,
       }),
     ).toBeVisible();
@@ -263,25 +263,25 @@ for (const width of [390, 1366])
       "recommended",
       true,
     );
-    const header = page.locator(".title-hero .inline-actions");
+    const header = page.locator(".title-hero");
     const button = (name: string) =>
       header.getByRole("button", { name, exact: true });
 
     // Adding recommends the title, which clears Want to watch.
     await page.goto(path(9));
-    await expect(statusButton(page)).toHaveText("✓ Want to watch");
+    await expect(statusButton(page)).toHaveText("Want to watch");
     await button("Add to top 10").click();
-    await expect(button("✓ #9 in your top 10")).toBeFocused();
-    await expect(button("✓ Recommended")).toBeVisible();
-    await expect(statusButton(page)).toHaveText("+ Want to watch");
+    await expect(button("#9 in top 10")).toBeFocused();
+    await expect(button("Recommended")).toBeVisible();
+    await expect(statusButton(page)).toHaveText("Watch");
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width);
     await page.screenshot({ path: `.cache/top-ten-title-${width}.png` });
     await page.goto(path(10));
     await button("Add to top 10").click();
-    await expect(button("✓ #10 in your top 10")).toBeVisible();
-    await expect(button("✓ Recommended")).toBeVisible();
+    await expect(button("#10 in top 10")).toBeVisible();
+    await expect(button("Recommended")).toBeVisible();
 
     // A full list asks which entry to remove. Cancel changes nothing.
     await page.goto(path(11));
@@ -305,17 +305,17 @@ for (const width of [390, 1366])
     await button("Add to top 10").click();
     await prompt.getByRole("button", { name: "Remove #3 Add Pick 3" }).click();
     await expect(prompt).toHaveCount(0);
-    await expect(button("✓ #10 in your top 10")).toBeFocused();
-    await expect(button("✓ Recommended")).toBeVisible();
+    await expect(button("#10 in top 10")).toBeFocused();
+    await expect(button("Recommended")).toBeVisible();
     await page.goto(path(3));
-    await expect(button("✓ Recommended")).toBeVisible();
+    await expect(button("Recommended")).toBeVisible();
     await expect(button("Add to top 10")).toBeVisible();
     await page.goto(path(4));
-    await expect(button("✓ #3 in your top 10")).toBeVisible();
+    await expect(button("#3 in top 10")).toBeVisible();
 
     // Withdrawing a top 10 Recommend asks first.
     await page.goto(path(11));
-    await button("✓ Recommended").click();
+    await button("Recommended").click();
     const withdraw = page.getByRole("group", {
       name: "Remove your recommendation? Add Pick 11 also leaves your top 10 at #10.",
       exact: true,
@@ -325,9 +325,9 @@ for (const width of [390, 1366])
     ).toBeFocused();
     await withdraw.getByRole("button", { name: "Cancel" }).click();
     await expect(withdraw).toHaveCount(0);
-    await expect(button("✓ Recommended")).toBeFocused();
-    await expect(button("✓ #10 in your top 10")).toBeVisible();
-    await button("✓ Recommended").click();
+    await expect(button("Recommended")).toBeFocused();
+    await expect(button("#10 in top 10")).toBeVisible();
+    await button("Recommended").click();
     await withdraw
       .getByRole("button", { name: "Remove recommendation", exact: true })
       .click();
@@ -336,7 +336,7 @@ for (const width of [390, 1366])
     await expect(button("Add to top 10")).toBeVisible();
     // Recommending again does not restore the place.
     await button("Recommend to friends").click();
-    await expect(button("✓ Recommended")).toBeVisible();
+    await expect(button("Recommended")).toBeVisible();
     await expect(button("Add to top 10")).toBeVisible();
 
     // Switching to Want to watch from the status menu asks first.
@@ -357,16 +357,16 @@ for (const width of [390, 1366])
       .getByRole("button", { name: "Switch to Want to watch", exact: true })
       .click();
     await expect(switching).toHaveCount(0);
-    await expect(statusButton(page)).toHaveText("✓ Want to watch");
+    await expect(statusButton(page)).toHaveText("Want to watch");
     await expect(statusButton(page)).toBeFocused();
     await expect(button("Recommend to friends")).toBeVisible();
     await expect(button("Add to top 10")).toBeVisible();
 
     // The listed state removes the title from the top 10 and keeps Recommend.
     await page.goto(path(2));
-    await button("✓ #1 in your top 10").click();
+    await button("#1 in top 10").click();
     await expect(button("Add to top 10")).toBeFocused();
-    await expect(button("✓ Recommended")).toBeVisible();
+    await expect(button("Recommended")).toBeVisible();
 
     // Full feed entries ask too. Add Pick 4 is now #1.
     await page.goto("/");
@@ -650,20 +650,20 @@ test("a title page top 10 confirmation closes for good once the title leaves the
   const ids = await titles(997701, 2, "Latch Pick");
   for (const id of ids) await updateTopTen(viewer, id, "add");
   await page.goto(`/titles/movie/${ids[0].slice(6)}`);
-  const header = page.locator(".title-hero .inline-actions");
+  const header = page.locator(".title-hero");
   const button = (name: string) =>
     header.getByRole("button", { name, exact: true });
-  await button("✓ Recommended").click();
+  await button("Recommended").click();
   const withdraw = page.getByRole("group", {
     name: /^Remove your recommendation\? Latch Pick 1 also leaves/,
   });
   await expect(withdraw).toBeVisible();
   // Leaving the top 10 closes it, and adding the title back doesn't reopen
   // it.
-  await button("✓ #1 in your top 10").click();
+  await button("#1 in top 10").click();
   await expect(withdraw).toHaveCount(0);
   await button("Add to top 10").click();
-  await expect(button("✓ #2 in your top 10")).toBeVisible();
+  await expect(button("#2 in top 10")).toBeVisible();
   await expect(withdraw).toHaveCount(0);
 });
 
@@ -716,7 +716,7 @@ test("a failed read keeps an open top 10 confirmation open on the title page and
     "recommended",
     true,
   );
-  const header = page.locator(".title-hero .inline-actions");
+  const header = page.locator(".title-hero");
   const button = (name: string) =>
     header.getByRole("button", { name, exact: true });
 
@@ -730,12 +730,12 @@ test("a failed read keeps an open top 10 confirmation open on the title page and
     content: page.getByRole("heading", { name: "Keep Pick 11", level: 1 }),
   });
   await confirm.click();
-  await expect(button("✓ #10 in your top 10")).toBeVisible();
+  await expect(button("#10 in top 10")).toBeVisible();
 
   // Withdrawing a listed title's Recommend.
   await openWithoutPolling(page, `/titles/movie/${ids[0].slice(6)}`);
   confirm = await keepThroughFailedRead(page, {
-    open: button("✓ Recommended"),
+    open: button("Recommended"),
     question:
       "Remove your recommendation? Keep Pick 1 also leaves your top 10 at #1.",
     action: "Remove recommendation",
@@ -777,11 +777,11 @@ test("adding and moving top 10 entries appear in the friends feed, profile, and 
   // both actions on the friends feed, the owner's profile, and the title page.
   await owner.goto(`/titles/movie/${ids[0].slice(6)}`);
   await owner
-    .locator(".title-hero .inline-actions")
+    .locator(".title-hero")
     .getByRole("button", { name: "Add to top 10", exact: true })
     .click();
   await expect(
-    owner.getByRole("button", { name: "✓ #1 in your top 10", exact: true }),
+    owner.getByRole("button", { name: "#1 in top 10", exact: true }),
   ).toBeVisible();
   for (const path of [
     "/",

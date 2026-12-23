@@ -64,7 +64,7 @@ test("page loads and navigation count as active days, background refreshes do no
     await chooseStatus(page, "Want to watch", entry);
   }
   await page.goto("/titles/tv/998001");
-  await expect(statusButton(page)).toHaveText("✓ Want to watch");
+  await expect(statusButton(page)).toHaveText("Want to watch");
   await chooseStatus(page, "Clear status");
   await chooseStatus(page, "Want to watch");
   expect(

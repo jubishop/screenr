@@ -400,6 +400,15 @@ imports a server module or sends an API write without the retry.
   it explicitly, and hold the timed request in a route until the test
   continues it. The slow and timed-out refresh scenario in `feeds.spec.ts`
   follows this pattern.
+- `goto`, `reload`, `goBack`, and `goForward` return once the page answers
+  input, in every browser context
+  ([browser-interactive.ts](../scripts/browser-interactive.ts)). A page's load
+  event can come before React starts, when a click waits for its control to be
+  enabled, but focus and key presses do nothing
+  ([#1015](https://github.com/jubishop/screenr/issues/1015)). To test a page
+  before then, pass a `waitUntil`, such as `"commit"`. A page that a click or
+  the page's own script loads gets no such wait, so expect a control there to
+  be enabled before pressing a key on it.
 - Page loads pass through the offline service worker. A test that intercepts
   page loads needs the context setting described in
   [installation tests](installation.md#tests).
@@ -426,10 +435,10 @@ On the Swift side, ScreenrKit's `FixtureDecodingTests` decode every file as
 the model its action returns, and `RequestTests` check that ScreenrKit
 builds the recorded requests. `swift test` and `bin/check-ios` fail when a
 fixture no longer decodes or names an action without a Swift model. There
-is no iOS CI, so run `bin/check-ios` on a Mac before pushing regenerated
-fixtures; the [pre-push hook](development-workflow.md#ios-checks-before-a-push)
-enforces it. UI tests
-run the app against the same files through the
+is no iOS CI, so run `bin/check-ios --reuse` on a Mac before pushing
+regenerated fixtures; the
+[pre-push hook](development-workflow.md#ios-checks-before-a-push) enforces it.
+UI tests run the app against the same files through the
 [fixture API](../ios/README.md#fixture-api).
 
 Rules that both clients still apply, such as the feed's New activity layout
@@ -731,11 +740,18 @@ recipients. A full run checks:
   ended year, and the next minute renders nothing.
 - Title pages show compact entries with More actions ending the author
   line, and Start a conversation on the "Around this title" heading row at
-  phone and desktop widths. The friend line follows the header buttons, names
-  up to three friends per group, and hides without a friend's action. Each
+  phone and desktop widths. The friend line follows the synopsis, names up to
+  three friends per group, and hides without a friend's action. Each
   name scrolls to and focuses its entry, including one waiting behind New
   activity. `tests/app/title-page.test.ts` covers the line's grouping, order,
   name limit, and friendship and blocking rules.
+- The title header sets the watch status by the poster, then three equal
+  tiles, Our picks, three lines of the synopsis, and the friend line, at phone
+  and desktop widths in both themes, with nothing and everything chosen. At
+  twice the text size on 390px and 320px screens, the tiles stack, the poster
+  goes above, and every label shows whole. More opens a cut synopsis by
+  keyboard and mouse, and a failed read leaves it open
+  (`tests/browser/title-page.spec.ts`).
 - While a held navigation, title, or notification link waits for the next
   screen, the current screen stays in place, and the progress bar fades in
   across the top at phone and desktop widths. Background refreshes show no

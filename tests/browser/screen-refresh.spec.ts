@@ -3,7 +3,8 @@ import { test } from "./monitored-test";
 import { db } from "./database-fixture";
 import { prepareFriendship } from "./member-fixture";
 import { apiWrite } from "./busy-writes";
-import { commits, countCommits, nextPoll } from "./refresh-helpers";
+import { commits } from "../../scripts/browser-interactive";
+import { nextPoll } from "./refresh-helpers";
 import { chooseStatus, entryStatusName, statusButton } from "./watch-status";
 
 const isScreenRead = (read: Request | Response) =>
@@ -27,11 +28,13 @@ test("unchanged refreshes send no body and render nothing, while changes and tim
     new Date(noon).toISOString(),
     entry,
   ]);
+  // Signing in opened a page that polls. Leave it, so the count holds only
+  // reads that the next page sends.
+  await viewer.goto("about:blank");
   const reads: Response[] = [];
   viewer.on("response", (response) => {
     if (isScreenRead(response)) reads.push(response);
   });
-  await countCommits(viewer);
   // Paused timers poll only when the test advances the viewer's clock.
   await viewer.clock.install({ time: noon });
   await viewer.clock.pauseAt(noon + 1000);
@@ -121,5 +124,5 @@ test("Back and Forward read the screen at once instead of showing the copy cache
   await expect(status("Want to watch")).toBeVisible();
   await expect(ownEntry).toBeVisible();
   await viewer.goForward();
-  await expect(statusButton(viewer)).toHaveText("✓ Want to watch");
+  await expect(statusButton(viewer)).toHaveText("Want to watch");
 });

@@ -23,6 +23,7 @@ import {
   entryMenuItem,
   expectEntryActions,
 } from "./entry-menu";
+import { doubleText } from "./text-size";
 
 const { updateTitleActivity, watchStatus } = retryBusyWrites(
   await import("../../src/server/title-actions"),
@@ -98,15 +99,6 @@ async function expectOneLine(page: Page, entry: Locator, names: string[]) {
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(page.viewportSize()!.width);
 }
-// Doubles the entry's text, as a browser's text setting does.
-const doubleText = (entry: Locator) =>
-  entry.evaluate((root) => {
-    const sizes = [root, ...root.querySelectorAll<HTMLElement>("*")].map(
-      (element) => [element, parseFloat(getComputedStyle(element).fontSize)],
-    ) as [HTMLElement, number][];
-    for (const [element, size] of sizes)
-      element.style.fontSize = `${size * 2}px`;
-  });
 
 test("each post's row holds the watch status, React, and Comment on one phone line, and its More actions menu holds the rest", async ({
   member,

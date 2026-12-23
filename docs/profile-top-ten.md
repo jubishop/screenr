@@ -112,6 +112,11 @@ profile, and accepted the remove-then-append behavior for a full list.
 the profile, giving the new title the removed title's rank, and blocking
 additions until the owner makes room.
 
+**Updated — 2026-12-23:** The control becomes a tile that reads "Top 10", or
+"#3 in top 10" once listed, in the regrouped
+[title page header](interface-design.md#title-page-header--2026-12-23). What
+it does is unchanged.
+
 ### Withdrawing a top 10 Recommend — 2026-10-12
 
 **Decision:** Withdrawing the Recommend on a top 10 title, or switching it
@@ -400,8 +405,9 @@ plain links, and Edit mode stays for keyboard and touch. The iPhone app
 edits the list in a sheet with drag handles and swipe to remove instead
 ([decision](ios-app.md#top-10-editing-in-a-list-sheet--2026-10-13)).
 
-The title header adds Add to top 10 beside Recommend. Once listed it
-reads "✓ #3 in your top 10", and choosing it removes the title from the list.
+The title header's [Top 10 tile](interface-design.md#title-page-header--2026-12-23)
+adds the title. Once listed it reads "#3 in top 10", and choosing it removes
+the title from the list.
 `src/components/title-view.tsx` and full feed entries in
 `src/components/feed.tsx` confirm with `ConfirmAction` before a top 10 title
 loses its Recommend. Cancel or a confirmed change returns focus to the
