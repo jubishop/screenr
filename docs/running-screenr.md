@@ -669,15 +669,20 @@ fixtures from the seeded demo circle
 ([iPhone API fixtures](testing.md#iphone-api-fixtures)). Every
 `bin/check-ios` run attaches them to its result bundle in
 `.build/xcode/check/` as PNGs without an alpha channel, at the size of its
-iPhone 18 Pro Simulator. To refresh the listing's screenshots after the app's
-look changes, run `bin/check-ios`, then copy them from the newest run, review
-them, and commit them:
+iPhone 18 Pro Simulator.
+[`bin/app-store-prepare`](development-workflow.md#app-store-updates) commits
+and pushes the ones that changed before each update. To copy them from the
+newest run without the rest of an update:
 
 ```sh
 bin/app-store-listing --screenshots
 ```
 
-It refuses screenshots of a size or format App Store Connect would refuse.
+It replaces only a screenshot that shows something new. Every run's clock
+differs, so it ignores the status bar's clock. It also ignores differences of
+up to 2 of 255 levels, since a run on 2026-12-22 drew up to 7 pixels 1 level
+apart from the listing's screenshots of the same screens. It refuses
+screenshots of a size or format App Store Connect would refuse.
 
 **Upload.** The command needs the App Store Connect API key in
 `ASC_KEY_PATH`, `ASC_KEY_ID`, and `ASC_ISSUER_ID`, and SSH access to
@@ -720,5 +725,33 @@ has no setting for the app's availability on Apple silicon Macs and Apple
 Vision Pro, which the decision turns off, or for App Privacy, so those are
 set on the App Store Connect website
 ([issue #564](https://github.com/jubishop/screenr/issues/564)).
+The [label's record](#app-privacy-label) says what App Privacy declares.
 `tests/app/app-store-listing.test.ts` runs the command against a stand-in
 for App Store Connect. `scripts/app-store-listing-sync.ts` holds the upload.
+
+### App Privacy label
+
+Apple has no API for the App Privacy label, so `app-store/privacy-label.json`
+records it, under the
+[update preparation decision](ios-app.md#app-store-update-preparation--2026-12-22):
+each data type by Apple's name for it, its purposes, whether App Store
+Connect's website has it (`onWebsite`), and the privacy policy's text the
+label was last checked against, as its SHA-256. Every type is linked to the
+member, and none is used for tracking. The
+[App Store page](https://apps.apple.com/us/app/screenr/id6822501070) shows
+the live label.
+
+A change to the policy's text fails `tests/app/privacy-label.test.ts` until
+its author checks the label again, in the same pull request:
+
+1. Compare what the policy says Screenr collects, and what for, with
+   [Apple's data types](https://developer.apple.com/app-store/app-privacy-details/).
+2. Add a type or purpose the record lacks, with that type's `onWebsite` set
+   to `false`. Most changes need none.
+3. Set `policy.sha256` to the value the failed test gives, and
+   `policy.checkedOn` to the day.
+
+`bin/app-store-prepare` stops while any type's `onWebsite` is `false`. An
+agent then enters it on the website in the owner's signed-in Chrome, as the
+[App Store listing decision](ios-app.md#app-store-listing--2026-11-09) says,
+publishes the label, and sets `onWebsite` to `true`.

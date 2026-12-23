@@ -872,6 +872,37 @@ gave no further reason.
 **Rejected alternative:** Keeping the link off and adding each TestFlight
 tester by email, as the 2026-11-09 decision said.
 
+### App Store update preparation — 2026-12-22
+
+**Decision:** One command, `bin/app-store-prepare`, takes the steps before
+`bin/appstore`, so that the owner's `~/bin/ship-all`, which releases all their
+iOS apps, can finish a Screenr update without anyone
+([issue #988](https://github.com/jubishop/screenr/issues/988)). Two of those
+steps had needed a person's judgment:
+
+- **Screenshots:** when the check of the version being released takes
+  screenshots that differ from the listing's in more than the clock, the
+  command commits, pushes, and uploads them, without stopping for anyone to
+  look.
+- **App Privacy label:** the repository
+  [records the label](running-screenr.md#app-privacy-label) and the policy
+  text it was last checked against. CI fails a change to the policy until its
+  author checks the label again and updates the record. The command stops only
+  when the record names a data type that isn't on Apple's website yet.
+
+**Why:** `ship-all` stopped at every Screenr update until someone had done the
+steps and ran it again. The policy page changed 12 times in the month before,
+nearly always without affecting the label, so checking the label in each
+change costs less than stopping releases for it. The owner gave no further
+reason for publishing new screenshots unseen.
+
+**Rejected alternatives:**
+
+- Stopping until someone reviews new screenshots, or releasing with the old
+  ones.
+- Stopping on any policy change since the live version, or only printing a
+  reminder about the label.
+
 ### App identity — 2026-10-13
 
 **Decision:** The app's App Store identity is:
@@ -1234,7 +1265,7 @@ improvement to a bundled command goes to Project Starter.
   TypeScript client for it alone, since the bundle releases versions but
   doesn't hold an app's listing. It creates an update's version when none can
   be edited, so [the listing can be updated](development-workflow.md#app-store-updates)
-  before `bin/appstore` submits that version.
+  before `bin/appstore` submits that version. `bin/app-store-prepare` runs it.
 
 ### Sentry for the app and the server — 2026-10-13
 

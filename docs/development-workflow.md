@@ -511,46 +511,46 @@ internal testers would need App Store Connect team accounts
 ### App Store updates
 
 Screenr 1.0 has been on the App Store since 2026-12-17
-([#564](https://github.com/jubishop/screenr/issues/564)). `bin/appstore`
-releases an update in one run: it sets the next one-dot version, builds and
-uploads it, writes its What's New, and submits it for release once Apple
-approves it. It leaves the rest of the listing as App Store Connect copied it
-from the live version, so when the screenshots or the text in `app-store/`
-changed, update the new version's listing first:
+([#564](https://github.com/jubishop/screenr/issues/564)). Two commands
+release an update, under the
+[update preparation decision](ios-app.md#app-store-update-preparation--2026-12-22):
 
-1. Run `bin/check-ios`, whose UI tests take the screenshots, and then
-   `bin/app-store-listing --screenshots`, which copies them into
-   `app-store/screenshots/`. Look at them, and commit and push what changed.
-2. Create the next version with its listing, naming the version that
-   `bin/appstore` will release, the next one-dot version unless `--release`
-   names another:
-
-   ```sh
-   bin/app-store-listing --version 1.1 --host root@YOUR_SSH_HOST
-   ```
-
-   An update has no version to edit until one exists, so this creates it, and
-   a rerun changes only what still differs. `--dry-run` shows the changes
-   first.
-3. Run `bin/appstore`, which finds that version still being prepared, and
-   adds the build, the What's New text, and the submission to it. Without a
+1. `bin/app-store-prepare` checks the next one-dot version on an iPhone and
+   [on an iPad](../ios/README.md#on-an-ipad), pushes the
+   [listing's screenshots](running-screenr.md#app-store-listing) that
+   changed, reseeds the
+   [demo circle](running-screenr.md#demo-circle-for-apple-review), and
+   creates the version with its listing.
+2. `bin/appstore` sets that version, builds and uploads it, writes its
+   What's New, and submits it for release once Apple approves it. Without a
    terminal it submits the text it drafts, so an agent writes the text and
    passes it with `--notes`. Once it has submitted, a run with other notes
-   releases another version in place of the pending one.
+   releases another version in place of the pending one. `bin/appstore
+   --status` reads where a release stands.
 
-Before step 2, reseed the
-[demo circle](running-screenr.md#demo-circle-for-apple-review) that Apple's
-reviewer signs in to. Before step 3, run the check
-[on an iPad](../ios/README.md#on-an-ipad), where App Review may test the app.
-`bin/appstore --status` reads where a release stands.
+The first command reads production's SSH destination from the Git config
+value `screenr.productionHost`. Set it in the primary checkout, so every
+worktree shares it; the repository is public, so the destination stays out of
+it:
+
+```sh
+git config screenr.productionHost root@YOUR_SSH_HOST
+```
+
+It stops before it changes anything while Apple has a version, or when the
+[App Privacy label](running-screenr.md#app-privacy-label) needs a data type
+entered on the website, and names whatever else needs a person. `--dry-run`
+says what a run would do or stop for. After a stop or a failure, run it
+again: it goes on from what is already done. `bin/app-store-prepare --help`
+gives the details, and `tests/test_app_store_prepare.py` covers it.
+
+It checks `main` with the version already set, in a temporary worktree, so
+the check that `bin/appstore` runs for its version commit reuses that pass.
+Otherwise `main` couldn't move for the 30 minutes that check takes, or the
+version's push would fail.
+
 The next `bin/testflight` then moves `main` to that version's first
 TestFlight version.
-
-The version change makes the release gate run the whole check again, about 30
-minutes in which `main` must not move, or the version's push fails. To do that
-beforehand, commit the next version in `ios/Config/Version.xcconfig` on a
-scratch branch, run `bin/check-ios` there, and let the release reuse the pass.
-Then delete the branch without pushing it.
 
 Every App Store update passes App Review, which can take a day or more, and
 App Store installs get only released builds. So raise

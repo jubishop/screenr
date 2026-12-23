@@ -109,12 +109,13 @@ in a file named
 #### On an iPad
 
 An iPad runs Screenr in iPhone compatibility mode, and App Review may test it
-there ([#560](https://github.com/jubishop/screenr/issues/560)). To check that,
-as before an [App Store update](../docs/development-workflow.md#app-store-updates),
-set `destinations` in `.project-starter.json` to `["iPad"]` on a scratch
-branch, commit it, and run `bin/check-ios`. Then delete the branch without
-pushing it. The pass covers only a check on an iPad, so the pre-push hook
-still needs the iPhone's.
+there ([#560](https://github.com/jubishop/screenr/issues/560)), so
+`bin/app-store-prepare` checks each
+[App Store update](../docs/development-workflow.md#app-store-updates) on one.
+To check that at another time, set `destinations` in `.project-starter.json`
+to `["iPad"]` on a scratch branch, commit it, and run `bin/check-ios`. Then
+delete the branch without pushing it. The pass covers only a check on an
+iPad, so the pre-push hook still needs the iPhone's.
 
 ### Package cache
 
