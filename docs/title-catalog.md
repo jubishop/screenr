@@ -312,6 +312,24 @@ fixtures, Night Crossing links to `m/night_crossing` and Harbor Lights to
 title without one, and a payload without the field, and the UI tests'
 `TitleTests` check the link on every `screen/title` fixture.
 
+## Score and Rotten Tomatoes link above the synopsis — 2026-12-23
+
+**Decision:** On title pages, in the web app and the iPhone app, the TMDB user
+score and the Rotten Tomatoes link leave Where to watch for a line of their own
+in the [title page header](interface-design.md#title-page-header--2026-12-23),
+after the actions and directly above the synopsis. The
+[release status](title-availability.md#release-status-on-title-pages-and-cards--2026-10-16)
+stays at the top of Where to watch, and title cards keep the score beside it.
+
+**Why:** The user didn't see why a score and a review site's link were under
+Where to watch. Neither says where to watch the title: they were there only
+because the release status was, and they joined its line. The user chose the
+spot from mockups of the iPhone app, without giving a reason for it.
+
+**Tradeoff:** The line adds a row above the synopsis. The rejected alternatives
+were under the title beside the poster, which was the recommendation because
+that space is mostly empty, and between the synopsis and friends' activity.
+
 ## Content rating — 2026-12-07
 
 **Decision:** Every movie and TV title page, in the web app and the iPhone
