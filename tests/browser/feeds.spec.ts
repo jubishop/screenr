@@ -483,6 +483,7 @@ test("a failed entry, comment, or title action shows its error beside that contr
     titleWant,
     hero.getByRole("button", { name: "Add to top 10", exact: true }),
     hero.getByRole("button", { name: "Rate or review", exact: true }),
+    hero.getByRole("button", { name: "Watch together", exact: true }),
   ];
   await expect(titleWant).toBeEnabled();
   await failAction(reader, "watch-status", message);
