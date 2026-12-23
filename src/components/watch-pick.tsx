@@ -45,6 +45,16 @@ export type PickTarget = {
   run: (change: () => Promise<unknown>) => void;
 };
 
+// A friend's @username, after a space, when another of `among` has the same
+// display name, so the reader can tell whose pick a control changes. Otherwise
+// empty, which keeps the words short for larger text.
+const usernameIfShared = (friend: Person, among: Person[]) =>
+  among.some(
+    (other) => other !== friend && other.display_name === friend.display_name,
+  )
+    ? ` @${friend.username}`
+    : "";
+
 // What a target's button and panel show, or null without a target or for a
 // reader with no friends, who gets no button.
 export function usePick(target: PickTarget | null) {
@@ -60,17 +70,21 @@ export function usePick(target: PickTarget | null) {
   const offered = saved.length
     ? null
     : (friends.find((friend) => friend.user_id === lastId) ?? null);
+  // The button shows one friend alone, so their name counts as shared with any
+  // of the reader's friends, saved or not.
+  const named = (friend: Person) =>
+    friend.display_name + usernameIfShared(friend, friends);
   return {
     kind: title.kind,
     saved,
     unsaved: friends.filter((friend) => !saved.includes(friend)),
     offered,
     label: offered
-      ? `Watch with ${offered.display_name}`
+      ? `Watch with ${named(offered)}`
       : !saved.length
         ? "Watch together"
         : saved.length === 1
-          ? `✓ With ${saved[0].display_name}`
+          ? `✓ With ${named(saved[0])}`
           : `✓ With ${saved.length} friends`,
     change: (friend: Person, what: PickChange) =>
       run(() => change(title.id, friend.user_id, what)),
@@ -206,16 +220,6 @@ export function PickButton({
     </div>
   );
 }
-
-// A friend's @username, after a space, when another friend the title is saved
-// with has the same display name, so the reader can tell whose pick a row
-// changes. Otherwise empty, which keeps the row short for larger text.
-const usernameIfShared = (friend: Person, saved: Person[]) =>
-  saved.some(
-    (other) => other !== friend && other.display_name === friend.display_name,
-  )
-    ? ` @${friend.username}`
-    : "";
 
 // The panel's contents: the friends the title is saved with, each with
 // their list and what the reader can do with the pick, or a search for the
