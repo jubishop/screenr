@@ -189,10 +189,13 @@ both want to watch, and says who added each.
   photos go and the text wraps.
 - **Notification:** saving a pick notifies the friend in the bell, by iPhone
   push under its own setting, on by default, and in activity email for members
-  who turned that on. Removing a pick or marking it watched notifies no one.
+  who turned that on. Removing a pick or marking it watched sends nothing
+  about the pick.
 - **Watched together:** takes the pick off both people's list and sets the
-  member's own status to Finished, dated today. The friend's status stays as
-  it was.
+  member's own status to Finished, dated today, even when it was already
+  Finished. The friend's status stays as it was. A changed status sends the
+  usual [friend activity](notifications.md#friend-activity-notifications--2026-11-09)
+  alert, which doesn't say who watched.
 
 [Issue #1000](https://github.com/jubishop/screenr/issues/1000) tracks the
 server and the web, and
@@ -206,7 +209,8 @@ the recommended notification and Watched together behavior.
 **Rejected alternatives:** One group plan that everyone picked can see. "Saved
 with 3 friends", and a button that never names anyone. A bell notification
 alone, or none. Watched together as a second way to only remove the pick, or
-as a dated history the pair shares.
+as a dated history the pair shares. Sending no friend activity alert for it,
+or leaving out the friend who watched.
 
 ## Implementation
 
