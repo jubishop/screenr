@@ -28,6 +28,9 @@ test("unchanged refreshes send no body and render nothing, while changes and tim
     new Date(noon).toISOString(),
     entry,
   ]);
+  // Signing in opened a page that polls. Leave it, so the count holds only
+  // reads that the next page sends.
+  await viewer.goto("about:blank");
   const reads: Response[] = [];
   viewer.on("response", (response) => {
     if (isScreenRead(response)) reads.push(response);
