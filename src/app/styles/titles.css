@@ -1,13 +1,94 @@
 /* Title discovery, shared watch lists, title details, trailers, and availability. */
+/* A title's poster beside its name and watch status, then the actions, the
+   synopsis, and friends' choices, at the page's full width. The name keeps
+   10em, or its longest word, beside the poster; where larger text leaves less,
+   the poster goes above. */
 .title-hero {
   display: flex;
-  gap: 28px;
+  flex-wrap: wrap;
+  gap: 16px 18px;
   margin-bottom: 42px;
 }
 .title-hero h1 {
-  font-size: 36px;
+  font-size: 32px;
+  letter-spacing: -1.2px;
 }
-/* Friends' current choices, beneath the header buttons. */
+.title-heading {
+  flex: 1 1 auto;
+  width: min-content;
+  min-width: min(10em, 100%);
+  overflow-wrap: break-word;
+}
+/* Even "Stopped watching" fits one line beside the poster on most phones. */
+.title-heading .status-button {
+  padding-inline: 12px;
+}
+.title-body {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+/* A wide page has room for the actions and the rest beside the poster too.
+   While a failed read hides the title, an open prompt is there alone. */
+@media (min-width: 961px) {
+  .title-hero {
+    display: grid;
+    grid-template: auto 1fr / auto minmax(0, 1fr);
+    column-gap: 28px;
+  }
+  .title-hero h1 {
+    font-size: 36px;
+    letter-spacing: -1.8px;
+  }
+  .title-hero > .poster {
+    grid-row: 1 / 3;
+  }
+  .title-heading {
+    width: auto;
+  }
+  .title-body {
+    grid-column: 2;
+  }
+  .title-body:only-child {
+    grid-area: 1 / 1 / 3 / 3;
+  }
+}
+@media (max-width: 960px) {
+  .title-hero > .poster {
+    width: 110px;
+    height: 165px;
+  }
+}
+/* The synopsis stops after three lines with an ellipsis. More follows the
+   last line, or goes beneath it where larger text leaves the words too little
+   room. */
+.synopsis {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  column-gap: 14px;
+  margin-top: 18px;
+}
+.synopsis .overview {
+  flex: 1 1 12em;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: break-word;
+}
+.synopsis.short .overview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+.synopsis .overview:focus {
+  outline: none;
+}
+/* Lines More up with the words' last line. */
+.synopsis .text-button {
+  margin: 0 0 -4px auto;
+}
+/* Friends' current choices, beneath the synopsis. */
 .friend-activity {
   margin: 14px 0 0;
   font-size: 14px;
@@ -30,7 +111,8 @@
 .title-feed-heading .text-button {
   white-space: nowrap;
 }
-/* The watch status menu button and its panel in the title header. */
+/* The watch status menu button and its panel in the title header and on a For
+   you card. */
 .status-menu {
   position: relative;
 }
@@ -38,18 +120,21 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  text-align: left;
 }
-/* The chevron marks the button as a menu, unlike the one-tap buttons beside
-   it, so it is larger and heavier than other icons. The margins trim the
-   empty space its own box leaves around the glyph. */
 .status-button .icon {
   flex: none;
+}
+/* The chevron marks the button as a menu, unlike one-tap buttons, so it is
+   larger and heavier than other icons. The margins trim the empty space its
+   own box leaves around the glyph. */
+.status-button > .icon:last-child {
   width: 24px;
   height: 24px;
   margin: 0 -7px 0 -3px;
   stroke-width: 2.5;
 }
-.status-button[aria-expanded="true"] .icon {
+.status-button[aria-expanded="true"] > .icon:last-child {
   transform: rotate(180deg);
 }
 /* Opens beneath the button from its start; the menu shifts it left when it
@@ -108,11 +193,13 @@
   gap: 18px;
 }
 /* The button that saves a title to watch with a friend, and the panel it
-   opens (watch-pick.tsx). Its words wrap, as for a long name or larger text.
-   With a friend to offer, an arrow beside it leads to the others. */
+   opens (watch-pick.tsx), on a row of its own as wide as the tiles above it.
+   Its words wrap, as for a long name or larger text. With a friend to offer,
+   an arrow beside it leads to the others. */
 .pick-menu {
   position: relative;
-  max-width: 100%;
+  max-width: 27em;
+  margin-top: 8px;
 }
 .pick-button {
   display: flex;
@@ -120,9 +207,12 @@
 .pick-button button {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   min-width: 0;
-  text-align: left;
+}
+.pick-button > :first-child {
+  flex: 1;
 }
 .pick-button.split > :first-child {
   border-right: 0;
@@ -703,18 +793,7 @@
 .viewing-attribution {
   margin-top: 24px;
 }
-@media (max-width: 800px) {
-  .title-hero {
-    flex-direction: column;
-  }
-}
 @media (max-width: 560px) {
-  .title-hero {
-    gap: 18px;
-  }
-  .title-hero h1 {
-    font-size: 32px;
-  }
   .search-result .overview {
     display: none;
   }

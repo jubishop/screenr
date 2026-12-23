@@ -121,5 +121,5 @@ test("Back and Forward read the screen at once instead of showing the copy cache
   await expect(status("Want to watch")).toBeVisible();
   await expect(ownEntry).toBeVisible();
   await viewer.goForward();
-  await expect(statusButton(viewer)).toHaveText("✓ Want to watch");
+  await expect(statusButton(viewer)).toHaveText("Want to watch");
 });

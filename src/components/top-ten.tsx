@@ -377,8 +377,8 @@ export function TopTenSection({
       </div>
       {own && !listed.length && (
         <p className="top-ten-empty muted">
-          Rank up to 10 titles you recommend. Choose Add to top 10 on a title
-          page to start.
+          Rank up to 10 titles you recommend. Choose Top 10 on a title page to
+          start.
         </p>
       )}
       {editable ? (

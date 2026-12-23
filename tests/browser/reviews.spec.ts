@@ -122,7 +122,7 @@ test("members rate, review, edit, and remove from the title page while friends r
   await author.unroute("**/api/screenr/review");
   await save.click();
   await expect(form).toHaveCount(0);
-  await expect(action("Edit your review")).toBeFocused();
+  await expect(action("Edit review")).toBeFocused();
   await expect(own).toHaveCount(1);
   const id = (await own.getAttribute("data-item-id"))!;
   await expect(byline(own)).toHaveText("reviewed");
@@ -197,7 +197,7 @@ test("members rate, review, edit, and remove from the title page while friends r
 
   // Editing starts from the saved review, updates the same entry in place
   // with an Edited label, and keeps its discussion and reactions.
-  await action("Edit your review").click();
+  await action("Edit review").click();
   await expect(star(4)).toBeChecked();
   await expect(star(4)).toBeFocused();
   await expect(text).toHaveValue("Quiet, warm, and lovely to look at.");
@@ -205,8 +205,8 @@ test("members rate, review, edit, and remove from the title page while friends r
   await star(1).click();
   await form.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(form).toHaveCount(0);
-  await expect(action("Edit your review")).toBeFocused();
-  await action("Edit your review").click();
+  await expect(action("Edit review")).toBeFocused();
+  await action("Edit review").click();
   await expect(star(4)).toBeChecked();
   await star(2).click();
   await text.fill("The ending: they never find the lanterns.");
@@ -238,7 +238,7 @@ test("members rate, review, edit, and remove from the title page while friends r
   ).toBeVisible();
 
   // A rating alone reads "rated".
-  await action("Edit your review").click();
+  await action("Edit review").click();
   await text.fill("");
   await form.getByLabel("Contains spoilers").uncheck();
   await save.click();
@@ -248,7 +248,7 @@ test("members rate, review, edit, and remove from the title page while friends r
 
   // Removal asks first, then erases the rating and text. The entry stays for
   // its reply, without reactions, until the author reviews again.
-  await action("Edit your review").click();
+  await action("Edit review").click();
   const remove = form.getByRole("button", {
     name: "Remove review",
     exact: true,
@@ -344,7 +344,7 @@ test("the review form's rating and spoiler flag keep focus but ignore changes wh
   // The saved review matches what the form showed.
   await expect(form).toHaveCount(0);
   const edit = author.getByRole("button", {
-    name: "Edit your review",
+    name: "Edit review",
     exact: true,
   });
   await expect(edit).toBeFocused();
@@ -364,7 +364,7 @@ test("Remove review's confirmation closes for good once the review is removed el
   await saveReview(id, "movie:998303", 4, "Bright and breezy.", false);
   await author.goto("/titles/movie/998303");
   await author
-    .getByRole("button", { name: "Edit your review", exact: true })
+    .getByRole("button", { name: "Edit review", exact: true })
     .click();
   const form = author.getByRole("form", { name: "Your review" });
   const remove = form.getByRole("button", {
@@ -402,7 +402,7 @@ test("a failed read keeps Remove review's confirmation open, with its action wai
   );
   await openWithoutPolling(author, "/titles/movie/998304");
   await author
-    .getByRole("button", { name: "Edit your review", exact: true })
+    .getByRole("button", { name: "Edit review", exact: true })
     .click();
   const form = author.getByRole("form", { name: "Your review" });
   const confirm = await keepThroughFailedRead(author, {

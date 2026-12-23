@@ -5,6 +5,7 @@ import { apiWrite, retryBusyWrites } from "./busy-writes";
 import { friend, person, userId } from "./member-fixture";
 import { fromToday } from "./release-titles";
 import { storeTitle } from "./stored-titles";
+import { doubleText, expectWhole } from "./text-size";
 import { entryStatusButton, statusButton } from "./watch-status";
 
 const { updateTitleActivity, updateWatchStatus, watchStatus } = retryBusyWrites(
@@ -22,39 +23,6 @@ const saved = (page: Page, name: string) =>
   panel(page).getByRole("group", { name, exact: true });
 const choose = (page: Page, name: RegExp) =>
   panel(page).getByRole("button", { name }).click();
-
-// Doubles the size of all the text in `area`, as a browser's text setting
-// does.
-const doubleText = (area: Locator) =>
-  area.evaluate((root) => {
-    const sizes = [root, ...root.querySelectorAll<HTMLElement>("*")].map(
-      (element) => [element, parseFloat(getComputedStyle(element).fontSize)],
-    ) as [HTMLElement, number][];
-    for (const [element, size] of sizes)
-      element.style.fontSize = `${size * 2}px`;
-  });
-// No text in `area` is cut off, by its own box or by the page's edge. A photo,
-// or the letter in its place, keeps its size at any text size.
-async function expectWhole(page: Page, area: Locator, width: number) {
-  const cut = await area.evaluate((root) =>
-    [root, ...root.querySelectorAll<HTMLElement>("*")]
-      .filter(
-        (element) =>
-          !element.closest(".pick-photos, .avatar, svg") &&
-          (element.scrollWidth > element.clientWidth + 1 ||
-            element.scrollHeight > element.clientHeight + 1) &&
-          getComputedStyle(element).display !== "inline",
-      )
-      .map((element) => element.outerHTML),
-  );
-  expect(cut).toEqual([]);
-  const box = (await area.boundingBox())!;
-  expect(box.x).toBeGreaterThanOrEqual(0);
-  expect(box.x + box.width).toBeLessThanOrEqual(width);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
-    width,
-  );
-}
 
 test("the title page's button saves a title with friends, names them whole at any text size, and marks it watched", async ({
   page,
@@ -80,7 +48,7 @@ test("the title page's button saves a title with friends, names them whole at an
   await updateWatchStatus(viewer, movie, "finished", "2025-03-01");
   await updateWatchStatus(maya, movie, "finished", "2025-03-01");
   await page.reload();
-  await expect(statusButton(page)).toHaveText("✓ Finished");
+  await expect(statusButton(page)).toHaveText("Finished");
   const button = pickButton(page);
   await expect(button).toHaveAccessibleName("Watch together");
 
@@ -137,7 +105,7 @@ test("the title page's button saves a title with friends, names them whole at an
     "✓ With Maximiliana Featherstonehaugh-Cholmondeley",
   );
   // Neither friend's status changed.
-  await expect(statusButton(page)).toHaveText("✓ Finished");
+  await expect(statusButton(page)).toHaveText("Finished");
 
   // Another title offers the last friend picked in one tap, and an arrow to
   // the rest.

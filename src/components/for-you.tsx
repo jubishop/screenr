@@ -235,6 +235,7 @@ function WaitingCard({
       {panel !== "note" && <Note text={item.note} />}
       <div className="for-you-actions" role="group" aria-label={title.name}>
         <WatchStatusMenu
+          look="words"
           kind={title.kind}
           status={item.viewerStatus}
           finishedOn={item.viewerFinishedOn}

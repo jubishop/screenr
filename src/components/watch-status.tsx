@@ -38,7 +38,7 @@ export function localToday() {
     .join("-");
 }
 
-// A feed entry's status button names its action and the reader's current
+// A status button with an icon names its action and the reader's current
 // status, such as "Watch status: Watching", whether or not its label shows.
 export const statusName = (status: WatchStatus | null) =>
   status ? `Watch status: ${statusLabels[status]}` : "Watch status";
@@ -77,22 +77,23 @@ function useLabelFit(
 }
 
 // The status button. On the title page it shows the current status, or
-// "+ Want to watch"; a feed entry's `icon` form shows it as an icon and, where
-// it fits, the status, or "Watch". It opens a menu of statuses with Clear
-// status. Enter, Space, or the arrow keys open it and focus a choice; arrow
-// keys, Home, and End move between choices. Escape returns to the button;
-// moving focus elsewhere or pressing outside closes it. The last-finished date
-// sits beneath the choices while a progress status exists; Want to watch and
-// Not interested have no progress entry to date. A feed entry's menu leads
-// with the title's pick, `pick`, whose friends take the choices' place
-// (watch-pick.tsx).
+// "Watch", after the status's icon; a feed `entry` shows the same without an
+// outline, and its words only where they fit. A For you card, `words`, shows
+// the status alone, or "+ Want to watch". It opens a menu of statuses with
+// Clear status. Enter, Space, or the arrow keys open it and focus a choice;
+// arrow keys, Home, and End move between choices. Escape returns to the
+// button; moving focus elsewhere or pressing outside closes it. The
+// last-finished date sits beneath the choices while a progress status exists;
+// Want to watch and Not interested have no progress entry to date. A feed
+// entry's menu leads with the title's pick, `pick`, whose friends take the
+// choices' place (watch-pick.tsx).
 export function WatchStatusMenu({
   kind,
   status,
   finishedOn,
   disabled,
   unavailable,
-  icon = false,
+  look,
   buttonRef,
   pick: pickTarget = null,
   onStatus,
@@ -105,7 +106,7 @@ export function WatchStatusMenu({
   // when the button keeps focus but does not open.
   disabled: boolean;
   unavailable: boolean;
-  icon?: boolean;
+  look: "title" | "entry" | "words";
   // Lets the page return focus to the button, such as after a confirmation.
   buttonRef?: RefObject<HTMLButtonElement | null>;
   pick?: PickTarget | null;
@@ -167,8 +168,9 @@ export function WatchStatusMenu({
     return () => document.removeEventListener("pointerdown", outside);
   }, [open]);
   usePanelPosition(panel, container, open && (picked ? picking : "statuses"));
-  const iconLabel = status ? statusLabels[status] : "Watch";
-  useLabelFit(container, icon ? iconLabel : null);
+  const entry = look === "entry";
+  const label = status ? statusLabels[status] : "Watch";
+  useLabelFit(container, entry ? label : null);
   if (open && (disabled || unavailable)) setOpen(false);
   function show(from: typeof start.current) {
     start.current = from;
@@ -210,13 +212,11 @@ export function WatchStatusMenu({
         ref={button}
         id={buttonId}
         type="button"
-        className={
-          icon
-            ? `icon-button status-icon${status ? " chosen" : ""}`
-            : "secondary status-button"
-        }
-        aria-label={icon ? statusName(status) : undefined}
-        title={icon ? statusName(status) : undefined}
+        className={`${entry ? "icon-button status-icon" : "secondary status-button"}${
+          look !== "words" && status ? " chosen" : ""
+        }`}
+        aria-label={look === "words" ? undefined : statusName(status)}
+        title={entry ? statusName(status) : undefined}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open && !picked ? menuId : undefined}
@@ -229,16 +229,16 @@ export function WatchStatusMenu({
           if (!unavailable) show(event.key === "ArrowDown" ? "first" : "last");
         }}
       >
-        {icon ? (
+        {look !== "words" ? (
           <>
             <Icon
               name={status ?? "no-status"}
               filled={status === "want_to_watch"}
             />
-            <span className="status-label">{iconLabel}</span>
+            <span className={entry ? "status-label" : undefined}>{label}</span>
           </>
         ) : status ? (
-          `✓ ${statusLabels[status]}`
+          `✓ ${label}`
         ) : (
           "+ Want to watch"
         )}

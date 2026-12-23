@@ -43,7 +43,8 @@ const icons = {
   chevron: <path d="m9 5 7 7-7 7" />,
   // A menu button that opens beneath it, such as the watch status.
   expand: <path d="m7 10 5 5 5-5" />,
-  // Profile top 10 editing: Edit, Move up, Move down, and Remove.
+  // Edit, as for the profile's top 10 or a saved review, then the top 10's
+  // Move up, Move down, and Remove.
   edit: (
     <>
       <path d="M4 20h4L19 9l-4-4L4 16v4Z" />
@@ -71,6 +72,26 @@ const icons = {
       <path d="M5.5 19.5a6.5 6.5 0 0 1 13 0" />
     </>
   ),
+  // A title page's tiles: Recommend, Rate or review, and Top 10, a trophy.
+  recommend: (
+    <>
+      <rect x="3" y="10.5" width="4" height="9.5" rx="1" />
+      <path d="M7 10.5 10.8 3.6a1.9 1.9 0 0 1 3.4 1.5L13.4 9.5H19a2 2 0 0 1 2 2.4l-1.4 6.5a2 2 0 0 1-2 1.6H7" />
+    </>
+  ),
+  review: (
+    <path d="M12 3l2.3 6.3 6.7.3-5.3 4.1 1.9 6.5L12 16.4l-5.6 3.8 1.9-6.5L3 9.6l6.7-.3Z" />
+  ),
+  top_ten: (
+    <>
+      <path d="M7.5 3.5h9V9a4.5 4.5 0 0 1-9 0Z" />
+      <path
+        d="M7.5 5.5h-4V7a4 4 0 0 0 4.4 4M16.5 5.5h4V7a4 4 0 0 1-4.4 4"
+        fill="none"
+      />
+      <path d="M12 13.5v7M8 20.5h8" />
+    </>
+  ),
   // Feed entry and comment actions: React, Comment, and Reply.
   react: (
     <>
@@ -88,7 +109,7 @@ const icons = {
       <path d="M4 10h9a7 7 0 0 1 7 7v2" />
     </>
   ),
-  // A feed entry's watch status: none yet, then each status.
+  // A watch status: none yet, then each status.
   "no-status": (
     <>
       <path d="M7 3.5h10a1 1 0 0 1 1 1v16l-6-4-6 4v-16a1 1 0 0 1 1-1Z" />

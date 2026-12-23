@@ -5,6 +5,7 @@ import { sentMentions } from "../mention-drafts";
 import { api, useInteractive } from "./client";
 import { MentionField } from "./mentions";
 import { ActionButton } from "./action-button";
+import { ActionTile } from "./action-tiles";
 import { ConfirmAction } from "./confirmation";
 import { useRemovalFocus, type FocusTarget } from "./removal-focus";
 
@@ -49,16 +50,17 @@ export function ReviewStars({ rating }: { rating: number }) {
 
 // The review editor of a title page or a full feed entry: its action, named
 // "Rate or review", or "Edit your review" once a review exists, and the form
-// that opens beneath the header or the entry's actions. A title page shows
-// the action as `button`; a feed entry's menu calls `show`, and closing the
-// form returns focus to the menu's button, `opener`. The form starts from the
-// saved review, Cancel discards changes, and the draft survives refresh
-// failures because the view stays mounted. `saved` is the viewer's current
-// review, if any. While the page is not `available`, such as while a failed
-// read hides it, the form shows only an open Remove confirmation, whose action
-// waits for the next read; `holding` says one is open. When removing the
-// review can take the button out of the page, as with the reader's own review
-// entry, `leaving` gives where focus goes instead.
+// that opens beneath the page's or the entry's actions. A title page shows the
+// action as `tile`, whose narrower "Edit review" fits it; a feed entry's menu
+// calls `show`, and closing the form returns focus to the menu's button,
+// `opener`. The form starts from the saved review, Cancel discards changes,
+// and the draft survives refresh failures because the view stays mounted.
+// `saved` is the viewer's current review, if any. While the page is not
+// `available`, such as while a failed read hides it, the form shows only an
+// open Remove confirmation, whose action waits for the next read; `holding`
+// says one is open. When removing the review can take the button out of the
+// page, as with the reader's own review entry, `leaving` gives where focus
+// goes instead.
 export function useReviewEditor({
   titleId,
   saved,
@@ -147,18 +149,17 @@ export function useReviewEditor({
     if (busy) event.preventDefault();
   };
   const name = saved ? "Edit your review" : "Rate or review";
-  const button = (
-    <button
-      type="button"
+  const tile = (
+    <ActionTile
       ref={ownButton}
-      className="secondary"
+      icon={saved ? "edit" : "review"}
+      label={saved ? "Edit review" : name}
       disabled={!interactive}
+      unavailable={false}
       aria-expanded={open}
       aria-controls={ids.form}
       onClick={show}
-    >
-      {name}
-    </button>
+    />
   );
   const confirmingRemove = !!saved && confirming;
   const panel = open && titleId && (available || confirmingRemove) && (
@@ -293,5 +294,5 @@ export function useReviewEditor({
       )}
     </form>
   );
-  return { name, show, button, panel, holding: confirmingRemove };
+  return { name, show, tile, panel, holding: confirmingRemove };
 }

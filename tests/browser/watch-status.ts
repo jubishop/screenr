@@ -35,9 +35,6 @@ export async function chooseStatus(
     await expect(button).toHaveAccessibleName(
       entryStatusName(cleared ? undefined : choice),
     );
-  else
-    await expect(button).toHaveText(
-      cleared ? "+ Want to watch" : `✓ ${choice}`,
-    );
+  else await expect(button).toHaveText(cleared ? "Watch" : choice);
   await expect(button).toBeEnabled();
 }

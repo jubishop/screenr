@@ -172,14 +172,14 @@ test("feed entry and title actions keep keyboard focus while their writes are pe
   await reader.goto("/titles/movie/987655");
   const hero = reader.locator(".title-hero");
   const titleRecommend = hero.getByRole("button", {
-    name: /^(Recommend to friends|✓ Recommended)$/,
+    name: /^Recommend(ed| to friends)$/,
   });
   // The status menu returns focus to its button, which keeps it while the
   // chosen status saves.
-  const titleStatus = hero.getByRole("button", { name: /Want to watch$/ });
+  const titleStatus = hero.getByRole("button", { name: /^Watch status/ });
   for (const [width, control, done, action, choose] of [
-    [390, titleRecommend, "✓ Recommended", "activity", undefined],
-    [1366, titleStatus, "✓ Want to watch", "watch-status", "Want to watch"],
+    [390, titleRecommend, "Recommended", "activity", undefined],
+    [1366, titleStatus, "Want to watch", "watch-status", "Want to watch"],
   ] as const) {
     await reader.setViewportSize({ width, height: 844 });
     pending = await pressWhilePending(reader, control, action, {

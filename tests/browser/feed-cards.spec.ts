@@ -141,10 +141,10 @@ test("the title page header reads the viewer's own Recommend and review inside a
     card.getByText("Glassy and calm.", { exact: true }),
   ).toBeVisible();
   await expect(
-    author.getByRole("button", { name: "✓ Recommended", exact: true }),
+    author.getByRole("button", { name: "Recommended", exact: true }),
   ).toBeVisible();
   await author
-    .getByRole("button", { name: "Edit your review", exact: true })
+    .getByRole("button", { name: "Edit review", exact: true })
     .click();
   const form = author.getByRole("form", { name: "Your review" });
   await expect(form.getByRole("radio", { name: "4 stars" })).toBeChecked();
