@@ -88,10 +88,14 @@ final class WatchingAndRecommendsTests: XCTestCase {
       app.staticTexts["Titles you recommend, newest first."].waitForExistence(timeout: 10)
     )
     XCTAssertTrue(app.staticTexts["3 titles"].exists)
+    XCTAssertTrue(app.staticTexts["Showing all titles."].exists)
 
     app.switches["My services"].switches.firstMatch.tap()
     XCTAssertTrue(
       app.staticTexts["2 titles on your services or free"].waitForExistence(timeout: 5)
+    )
+    XCTAssertTrue(
+      app.staticTexts["Showing only titles that are free or on your saved services."].exists
     )
     let lanterns = app.buttons(starting: "Paper Lanterns")
     app.scrollTo(lanterns)
@@ -112,7 +116,7 @@ final class WatchingAndRecommendsTests: XCTestCase {
   }
 
   // With Count free services off, My services keeps only the titles on the
-  // viewer's saved services, and its wording drops free options.
+  // viewer's saved services, and its wording drops free ones.
   @MainActor
   func testMyServicesWithoutFreeServicesNamesOnlySavedOnes() throws {
     let fixture = try ScreenFixtureFile("screen/recommends/without-free")
@@ -124,17 +128,18 @@ final class WatchingAndRecommendsTests: XCTestCase {
       app.staticTexts["Titles you recommend, newest first."].waitForExistence(timeout: 10)
     )
     XCTAssertTrue(app.staticTexts["3 titles"].exists)
-    XCTAssertTrue(app.staticTexts["Includes your saved services."].exists)
+    XCTAssertTrue(app.staticTexts["Showing all titles."].exists)
 
     app.switches["My services"].switches.firstMatch.tap()
     XCTAssertTrue(app.staticTexts["1 title on your services"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["Showing only titles on your saved services."].exists)
     XCTAssertTrue(app.buttons(starting: "Night Crossing").exists)
     XCTAssertFalse(app.buttons(starting: "Paper Lanterns").exists)
   }
 
   // At the largest accessibility text size, nothing clips or loses contrast,
-  // the Caught up mark included. The audit scrolls the list to reach each
-  // title.
+  // the Caught up mark and My services' longest note included. The audit
+  // scrolls the list to reach each title.
   @MainActor
   func testReadsAtTheLargestTextSize() throws {
     let app = XCUIApplication()
@@ -148,6 +153,17 @@ final class WatchingAndRecommendsTests: XCTestCase {
       app.staticTexts["Titles Cam Rivera is watching or caught up on, newest first."]
         .waitForExistence(timeout: 10)
     )
+    try app.performShellAudit()
+
+    let myServices = app.switches["My services"]
+    app.scrollTo(myServices)
+    myServices.switches.firstMatch.tap()
+    XCTAssertTrue(
+      app.staticTexts["Showing only titles that are free or on your saved services."]
+        .waitForExistence(timeout: 5)
+    )
+    // Edit services follows the note, so nothing covers the note from the audit.
+    app.scrollTo(app.buttons["Edit services"])
     try app.performShellAudit()
   }
 

@@ -71,9 +71,21 @@ struct FindListsTests {
       model.resultsMessage(unmatched)
         == "No matches on your services. Turn off My services to see all results."
     )
-    #expect(ServiceFilter.note(countingFree: false) == "Includes your saved services.")
+  }
+
+  // The note says what the list shows now, so only My services being on
+  // brings in the viewer's services and whether free ones count.
+  @Test func myServicesNoteSaysWhatTheListShows() {
+    for countingFree in [false, true] {
+      #expect(ServiceFilter.allServices.note(countingFree: countingFree) == "Showing all titles.")
+    }
     #expect(
-      ServiceFilter.note(countingFree: true) == "Includes your saved services and free options."
+      ServiceFilter.myServices.note(countingFree: false)
+        == "Showing only titles on your saved services."
+    )
+    #expect(
+      ServiceFilter.myServices.note(countingFree: true)
+        == "Showing only titles that are free or on your saved services."
     )
   }
 
