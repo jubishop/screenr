@@ -766,10 +766,8 @@ implements the section, and
 ### Start a conversation from the section heading — 2026-10-12
 
 **Decision:** Remove the card that holds only the Start a conversation
-button on title pages. Place a compact Start a conversation button on the
-"Around this title" heading row, in place of the "Your circle's
-conversations" note. Activating it opens the existing composer card beneath
-the heading. The text field stays hidden until the reader chooses the
+button on title pages. Activating the button opens the existing composer card
+beneath it. The text field stays hidden until the reader chooses the
 button, as decided in [issue #56](https://github.com/jubishop/screenr/issues/56).
 
 **Why:** The user accepted removing a full-width card that looked empty
@@ -778,10 +776,22 @@ because it contained only one small text button.
 **Rejected alternative:** A button styled like an empty text field would
 keep the card's height.
 
-**Implementation note:** [Issue #169](https://github.com/jubishop/screenr/issues/169)
-moved the heading into the composer component, now
-`src/components/start-conversation.tsx`, which owns the button, the draft, and
-the composer card that opens beneath the heading.
+**Changed — 2026-12-23:** On title pages, on the web and in the iPhone app,
+the button stands alone above the feed, at the left edge, without a heading.
+On the web it has the bordered style of Play trailer, since a small text
+button would look like a stray link on a row of its own. This supersedes
+placing it on an "Around this title" heading row. The friends feed keeps its
+Your circle heading and button.
+
+**Why:** The user found that "Around this title" doesn't make sense as text.
+The button already says what the section is for, and the entries beneath it
+explain themselves.
+
+**Implementation note:** `src/components/start-conversation.tsx` owns the
+button, the draft, and the composer card that opens beneath it.
+[Issue #1019](https://github.com/jubishop/screenr/issues/1019) removed the
+title page's heading. Screen readers still find the feed as the section named
+"Activity feed".
 [Issue #103](https://github.com/jubishop/screenr/issues/103) reuses it on the
 Your circle heading row for
 [posts without a title](title-feed.md#discussion-posts-without-a-title), and

@@ -1946,8 +1946,8 @@ Views that list titles share these pieces:
 A title page, `Screenr/Screens/TitleView.swift` with its parts in
 `Screenr/TitlePage/`, follows the web's
 [title page](../docs/interface-design.md#compact-entries-on-title-pages--2026-10-12):
-the header, Where to watch, the trailer, and "Around this title" with Start a
-conversation, above the [compact feed](#conversations). Its behavior is in
+the header, Where to watch, the trailer, and Start a conversation,
+above the [compact feed](#conversations). Its behavior is in
 ScreenrKit's `TitlePage/`:
 
 | Piece | Where | What it does |

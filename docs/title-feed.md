@@ -876,9 +876,10 @@ in the iPhone app. The stored entries are unchanged, so nothing migrates.
 ### Standalone title comments
 
 Issue #8 adds standalone comments on movie and TV title pages. Issue #56
-places the form behind **Start a conversation**, which issue #169 moves to the
-"Around this title" heading row. The form uses the same three-line
-text field, spoiler checkbox, **Cancel**, and posting controls as replies.
+places the form behind **Start a conversation**, which
+[stands alone above the feed](interface-design.md#start-a-conversation-from-the-section-heading--2026-10-12).
+The form uses the same three-line text field, spoiler checkbox, **Cancel**,
+and posting controls as replies.
 Opening focuses the text field. Cancelling closes the form and preserves
 its draft and spoiler flag for reopening on the same page. A successful post
 clears the submitted draft and closes the form, unless the reader typed more
@@ -1052,7 +1053,7 @@ entry's Rate or review opens the same form, starting from the saved review
 posts with no movie or show, following the
 [accepted decision](product-brief.md#discussions-without-an-attached-title--2026-09-04).
 `src/components/start-conversation.tsx` puts Start a conversation on the Your
-circle heading row and on the title page's "Around this title" row. Both open
+circle heading row and alone above the title page's feed. Both open
 the same composer: the text field, spoiler checkbox, **Cancel**, which keeps
 the draft, and the posting action. On the friends feed the field is labeled
 **Your post** and the button **Post**.

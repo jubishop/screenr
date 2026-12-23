@@ -428,8 +428,8 @@ final class TitleTests: XCTestCase {
   }
 
   // At the largest accessibility text size, nothing on the page clips or
-  // loses contrast, and every choice in the status and replacement sheets
-  // can be reached.
+  // loses contrast, Start a conversation opens its composer beneath it, and
+  // every choice in the status and replacement sheets can be reached.
   @MainActor
   func testReadsAtTheLargestTextSize() throws {
     let app = XCUIApplication()
@@ -441,6 +441,19 @@ final class TitleTests: XCTestCase {
     )
     XCTAssertTrue(app.buttons["watch-status"].waitForExistence(timeout: 10))
     try app.performShellAudit()
+
+    let start = app.buttons["Start a conversation"]
+    app.scrollTo(start)
+    XCTAssertEqual(
+      start.frame.minX,
+      app.staticTexts["Where to watch"].frame.minX,
+      accuracy: 1
+    )
+    XCTAssertLessThanOrEqual(start.frame.maxX, app.windows.firstMatch.frame.maxX)
+    start.tap()
+    let field = app.composerField("Your comment")
+    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    XCTAssertGreaterThanOrEqual(field.frame.minY, start.frame.maxY)
 
     // Alice finished Paper Lanterns on a date.
     XCUIDevice.shared.system.open(try XCTUnwrap(URL(string: "screenr-dev://titles/movie/102")))

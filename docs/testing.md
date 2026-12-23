@@ -730,7 +730,7 @@ recipients. A full run checks:
   from the day that just ended becomes a date and older dates gain the
   ended year, and the next minute renders nothing.
 - Title pages show compact entries with More actions ending the author
-  line, and Start a conversation on the "Around this title" heading row at
+  line, and Start a conversation as a bordered button alone above the feed at
   phone and desktop widths. The friend line follows the synopsis, names up to
   three friends per group, and hides without a friend's action. Each
   name scrolls to and focuses its entry, including one waiting behind New

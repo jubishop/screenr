@@ -17,10 +17,10 @@ const emptyDraft: Draft = {
   episode: null,
 };
 
-// Start a conversation sits on a heading row and opens the composer beneath
-// the heading. On a title page the post is about that title, and a TV post
-// can name a season or episode. On the friends feed (`title` null) the post
-// has no title.
+// Start a conversation opens the composer beneath it. On a title page it
+// stands alone above the feed, the post is about that title, and a TV post can
+// name a season or episode. On the friends feed (`title` null) it sits on the
+// page's heading row, and the post has no title.
 export function StartConversation({
   title,
   available,
@@ -88,7 +88,7 @@ export function StartConversation({
     <button
       type="button"
       id={`${id}-action`}
-      className="text-button"
+      className={title ? "secondary" : "text-button"}
       disabled={!interactive}
       aria-expanded={open}
       aria-controls={`${id}-form`}
@@ -103,10 +103,7 @@ export function StartConversation({
   return (
     <>
       {title ? (
-        <div className="section-heading title-feed-heading">
-          <h2>Around this title</h2>
-          {start}
-        </div>
+        <div className="title-conversation">{start}</div>
       ) : (
         <div className="page-heading heading-row feed-heading">
           <h1 className="page-title">Your circle</h1>
