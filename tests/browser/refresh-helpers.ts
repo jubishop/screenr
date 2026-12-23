@@ -108,7 +108,8 @@ export async function readAgain(page: Page) {
 }
 
 // On a page opened with openWithoutPolling, a failed read hides `content`.
-// The confirmation that `open` opens stays, alone, with Cancel focused. Its
+// The confirmation that `open`, a button or steps such as a menu choice, opens
+// stays, alone, with Cancel focused. Its
 // action waits, sending nothing, and Cancel still closes it, for good. Kept
 // through a failed read, the action works after the next read; the caller
 // presses it.
@@ -119,8 +120,14 @@ export async function keepThroughFailedRead(
     question,
     action,
     content,
-  }: { open: Locator; question: string; action: string; content: Locator },
+  }: {
+    open: Locator | (() => Promise<void>);
+    question: string;
+    action: string;
+    content: Locator;
+  },
 ) {
+  const ask = () => (typeof open === "function" ? open() : open.click());
   const group = page.getByRole("group", { name: question, exact: true });
   const confirm = group.getByRole("button", { name: action, exact: true });
   const cancel = group.getByRole("button", { name: "Cancel", exact: true });
@@ -132,7 +139,7 @@ export async function keepThroughFailedRead(
     )
       writes++;
   };
-  await open.click();
+  await ask();
   await expect(cancel).toBeFocused();
   page.on("request", count);
   await failOneRead(page);
@@ -150,7 +157,7 @@ export async function keepThroughFailedRead(
   page.off("request", count);
   expect(writes).toBe(0);
 
-  await open.click();
+  await ask();
   await failOneRead(page);
   await expect(cancel).toBeFocused();
   await readAgain(page);

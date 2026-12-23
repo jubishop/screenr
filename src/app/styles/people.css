@@ -40,7 +40,7 @@
 .more-actions {
   position: relative;
 }
-.more-actions .more-button {
+.profile-actions .more-button {
   width: 44px;
   height: 44px;
   border: 1px solid var(--border);
@@ -51,14 +51,17 @@
   color: var(--on-accent);
 }
 /* Opens toward the page's inline start from the button's end, which always
-   follows a wider action on the same line. */
+   follows wider content on the same line, and above the button when it would
+   pass the bottom of the screen (panel-position.ts). */
 .action-menu {
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
   z-index: 3;
   display: grid;
+  width: max-content;
   min-width: 180px;
+  max-width: calc(100vw - 32px);
   padding: 6px;
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -66,6 +69,9 @@
   box-shadow: 0 10px 30px var(--shadow);
 }
 .action-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   text-align: left;
   padding: 10px 12px;
   border-radius: 6px;
@@ -76,6 +82,12 @@
 }
 .action-menu button:focus-visible {
   outline-offset: -3px;
+}
+.action-menu .destructive {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 6px 6px;
+  color: var(--red);
 }
 .profile-name {
   display: flex;

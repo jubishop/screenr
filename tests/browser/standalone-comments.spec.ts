@@ -4,6 +4,11 @@ import { prepareFriendship } from "./member-fixture";
 import { apiWrite, sendWrite } from "./busy-writes";
 import { confirmAction } from "./journey-helpers";
 import { openWithoutPolling, refreshOnReturn } from "./refresh-helpers";
+import {
+  chooseEntryAction,
+  deleteEntry,
+  expectEntryActions,
+} from "./entry-menu";
 
 test("standalone title comments persist and share replies across all three mobile feeds", async ({
   member,
@@ -280,21 +285,17 @@ test("standalone deletion preserves discussions across feeds, keeps spoilers hid
     const replyId = await reply(id, `Retained reply ${index}`);
     await owner.goto(path);
     await reader.goto(`/titles/tv/987654?item=${id}`);
-    await expect(
-      heading(reader, id).getByRole("button", { name: "Delete", exact: true }),
-    ).toHaveCount(0);
+    await expectEntryActions(heading(reader, id), [
+      "Copy link to discussion",
+      "Report",
+    ]);
     expect((await sendWrite(reader, "remove-comment", { id })).status()).toBe(
       404,
     );
-    const button = heading(owner, id).getByRole("button", {
-      name: "Delete",
-      exact: true,
-    });
-    await expect(button).toBeVisible();
     const confirmDelete = heading(owner, id)
       .getByRole("group", { name: /^Delete / })
       .getByRole("button", { name: "Delete", exact: true });
-    await button.click();
+    await chooseEntryAction(heading(owner, id), "Delete");
     if (index === 0) {
       await owner.route(
         "**/api/screenr/remove-comment",
@@ -326,7 +327,11 @@ test("standalone deletion preserves discussions across feeds, keeps spoilers hid
       ).toBeVisible();
     }
     await expect(heading(owner, id).locator(".error")).toHaveCount(0);
-    await expect(button).toHaveCount(0);
+    // The title page's compact entry leaves the title actions to its header.
+    await expectEntryActions(heading(owner, id), [
+      ...(index === 0 ? [] : ["Recommend", "Rate or review"]),
+      "Copy link to discussion",
+    ]);
     await owner.reload();
     await expect(
       heading(owner, id).getByText("Comment removed", { exact: true }),
@@ -368,7 +373,7 @@ test("standalone deletion preserves discussions across feeds, keeps spoilers hid
   await reply(spoilerId, "Still protected by the discussion spoiler");
   for (const page of [owner, reader])
     await page.goto(`/titles/tv/987654?item=${spoilerId}`);
-  await confirmAction(heading(owner, spoilerId), "Delete");
+  await deleteEntry(heading(owner, spoilerId));
   await expect(
     heading(reader, spoilerId).getByText("Comment removed", { exact: true }),
   ).toBeVisible();
@@ -401,7 +406,7 @@ test("standalone deletion preserves discussions across feeds, keeps spoilers hid
   const emptyId = await create("Remove this empty entry");
   for (const page of [owner, reader])
     await page.goto(`/titles/tv/987654?item=${emptyId}`);
-  await confirmAction(heading(owner, emptyId), "Delete");
+  await deleteEntry(heading(owner, emptyId));
   for (const page of [owner, reader]) {
     await expect(item(page, emptyId)).toHaveCount(0);
     await expect(

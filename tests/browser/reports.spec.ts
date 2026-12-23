@@ -6,6 +6,11 @@ import { failOneRead, openWithoutPolling, readAgain } from "./refresh-helpers";
 import { signInWithCode } from "./journey-helpers";
 import { suspendedCode, suspendedMessage } from "../../src/shared";
 import { apiWrite } from "./busy-writes";
+import {
+  chooseEntryAction,
+  entryMenuButton,
+  expectEntryActions,
+} from "./entry-menu";
 
 // Members' reports and the owner's review page, with suspension
 // (docs/data-and-access.md#content-reports,
@@ -72,7 +77,7 @@ test("members report posts, comments, and reviews from the feed, which then leav
   // The reader's own entries offer no Report.
   const mine = reporter.locator(`[data-item-heading="${own}"]`);
   await expect(mine).toBeVisible();
-  await expect(mine.getByRole("button", { name: /^Report/ })).toHaveCount(0);
+  await expectEntryActions(mine, ["Copy link to discussion", "Delete"]);
 
   // A comment: the form opens beneath it with the first reason focused.
   const comment = reporter.locator(`[data-comment-id="${reply}"]`);
@@ -106,15 +111,15 @@ test("members report posts, comments, and reviews from the feed, which then leav
     .click();
   await expect(offer(reporter)).toHaveCount(0);
 
-  // A post, from its flag button; Cancel returns focus to it.
+  // A post, from its More actions; Cancel returns focus to the menu's button.
   const rude = reporter.locator(`[data-item-heading="${rudePost}"]`);
-  const flag = rude.getByRole("button", { name: "Report post", exact: true });
-  await flag.click();
+  await expectEntryActions(rude, ["Copy link to discussion", "Report"]);
+  await chooseEntryAction(rude, "Report");
   form = rude.getByRole("form", { name: "Report this post" });
   await form.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(form).toHaveCount(0);
-  await expect(flag).toBeFocused();
-  await flag.click();
+  await expect(entryMenuButton(rude)).toBeFocused();
+  await chooseEntryAction(rude, "Report");
   await form.getByRole("radio", { name: "Hate or discrimination" }).check();
   await form.getByRole("button", { name: "Report", exact: true }).click();
   await expect(offer(reporter)).toBeVisible();
@@ -128,9 +133,7 @@ test("members report posts, comments, and reviews from the feed, which then leav
   // A review on its title page, where Block hides the author everywhere.
   await reporter.goto("/titles/movie/987654");
   const reviewed = reporter.locator(`[data-item-heading="${review}"]`);
-  await reviewed
-    .getByRole("button", { name: "Report review", exact: true })
-    .click();
+  await chooseEntryAction(reviewed, "Report");
   form = reviewed.getByRole("form", { name: "Report this review" });
   await form.getByRole("radio", { name: "Something else" }).check();
   await form.getByRole("button", { name: "Report", exact: true }).click();
@@ -180,19 +183,17 @@ test("an open report form keeps its choices through a failed read and sends afte
     spoiler: false,
   });
   await openWithoutPolling(reporter, "/");
-  for (const [container, open, name] of [
+  const comment = reporter.locator(`[data-comment-id="${reply}"]`);
+  const post = reporter.locator(`[data-item-heading="${entry}"]`);
+  for (const [open, name] of [
     [
-      reporter.locator(`[data-comment-id="${reply}"]`),
-      { name: "Report", exact: true },
+      () =>
+        comment.getByRole("button", { name: "Report", exact: true }).click(),
       "Report this comment",
     ],
-    [
-      reporter.locator(`[data-item-heading="${entry}"]`),
-      { name: "Report post", exact: true },
-      "Report this post",
-    ],
+    [() => chooseEntryAction(post, "Report"), "Report this post"],
   ] as const) {
-    await container.getByRole("button", open).click();
+    await open();
     const form = reporter.getByRole("form", { name });
     await form.getByRole("radio", { name: "Violence or threats" }).check();
     await form.getByLabel("Add details (optional)").fill("Still here.");

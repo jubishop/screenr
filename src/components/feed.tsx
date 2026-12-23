@@ -21,6 +21,7 @@ import { ActivityTime } from "./activity-time";
 import { titleDetails } from "./title-card";
 import { ActionButton } from "./action-button";
 import { ConfirmAction } from "./confirmation";
+import { MoreActions } from "./more-actions";
 import { around, useRemovalFocus, type FocusTarget } from "./removal-focus";
 import { ReviewStars } from "./review";
 import { MentionText } from "./mentions";
@@ -32,12 +33,7 @@ import {
   type ChangeWatchStatus,
   type TitleActivity,
 } from "./entry-title-actions";
-import {
-  ReportFollowUp,
-  ReportForm,
-  reportLabel,
-  type ReportedAuthor,
-} from "./report";
+import { ReportFollowUp, ReportForm, type ReportedAuthor } from "./report";
 import {
   acceptActivity,
   acceptCards,
@@ -347,7 +343,9 @@ function FeedEntry({
   }, [shown, item]);
   const [copying, setCopying] = useState(false);
   const [copyMessage, setCopyMessage] = useState("");
-  const deleteButton = useRef<HTMLButtonElement>(null);
+  // The entry's More actions, which takes focus back from what its choices
+  // open.
+  const menuButton = useRef<HTMLButtonElement>(null);
   const entry = useRef<HTMLElement>(null);
   const removal = useRemovalFocus();
   // Where focus goes when this entry's content leaves with its control: the
@@ -381,6 +379,7 @@ function FeedEntry({
     activity,
     watchStatus,
     finishedDate,
+    menuButton,
     entryFocus,
   });
   if (
@@ -410,22 +409,6 @@ function FeedEntry({
     }
   }
 
-  const copyLink = (
-    <span className="copy-link">
-      <ActionButton
-        type="button"
-        className="icon-button"
-        aria-label="Copy link to discussion"
-        title="Copy link to discussion"
-        disabled={!interactive}
-        unavailable={copying}
-        onClick={() => void copyDiscussion()}
-      >
-        <Icon name="link" />
-      </ActionButton>
-      <span className="copy-status small">{copyMessage}</span>
-    </span>
-  );
   // Deleted standalone comments and posts and removed reviews show no
   // reactions.
   const erased =
@@ -469,24 +452,6 @@ function FeedEntry({
       : null;
   })();
   if (reporting && !reportable) setReporting(false);
-  const reportButton = reportable && held && (
-    <ActionButton
-      type="button"
-      id={`report-action-${held.id}`}
-      className="icon-button"
-      aria-label={reportLabel(reportable.kind)}
-      aria-expanded={reporting}
-      title={reportLabel(reportable.kind)}
-      disabled={!interactive}
-      unavailable={reporting}
-      onClick={() => {
-        setReportingComment(null);
-        setReporting(true);
-      }}
-    >
-      <Icon name="flag" />
-    </ActionButton>
-  );
   // A sent report closes its form and offers to block the author. The reader
   // no longer sees what they reported, so the offer stands alone.
   const reported = (author: ReportedAuthor) => {
@@ -502,23 +467,48 @@ function FeedEntry({
     setFollowUp(null);
     removal.done();
   };
-  // Delete and the title actions lead the entry's action line. Compact title
-  // page entries leave the title actions to the page header.
-  const leading = item && (canDelete || titleActions.buttons) && (
-    <div className="title-actions">
-      {canDelete && (
-        <button
-          type="button"
-          className="text-button muted"
-          ref={deleteButton}
-          disabled={!interactive}
-          onClick={() => setConfirming(true)}
-        >
-          Delete
-        </button>
-      )}
-      {titleActions.buttons}
-    </div>
+  // Everything but the watch status, React, and Comment, at the end of the
+  // author line. Compact title page entries leave the title actions to the
+  // page header.
+  const menu = (
+    <MoreActions
+      label="More actions"
+      buttonRef={menuButton}
+      disabled={!interactive}
+      items={[
+        ...titleActions.items,
+        {
+          id: "copy",
+          label: "Copy link to discussion",
+          unavailable: copying,
+          onSelect: () => void copyDiscussion(),
+        },
+        ...(canDelete
+          ? [
+              {
+                id: "delete",
+                label: "Delete",
+                destructive: true,
+                onSelect: () => setConfirming(true),
+              },
+            ]
+          : []),
+        ...(reportable
+          ? [
+              {
+                id: "report",
+                label: "Report",
+                destructive: true,
+                unavailable: reporting,
+                onSelect: () => {
+                  setReportingComment(null);
+                  setReporting(true);
+                },
+              },
+            ]
+          : []),
+      ]}
+    />
   );
   // Comment opens the composer beneath the discussion, which a spoiler
   // cover hides with it.
@@ -540,15 +530,6 @@ function FeedEntry({
     >
       <Icon name="comment" />
     </button>
-  );
-  // Comment, then the copy link and Report, follow React. Compact entries
-  // move the copy link and Report to the author line.
-  const trailing = (
-    <>
-      {commentButton}
-      {!compact && copyLink}
-      {!compact && reportButton}
-    </>
   );
   const byline = item && (
     <p className="activity-by" id={`by-${item.id}`}>
@@ -648,25 +629,19 @@ function FeedEntry({
                   </Link>
                 )}
                 <div className="activity-content">
-                  {compact ? (
-                    <div className="compact-byline">
-                      {byline}
-                      {copyLink}
-                      {reportButton}
-                    </div>
-                  ) : (
+                  <div className="entry-byline">
+                    {byline}
+                    {menu}
+                    <span className="copy-status small">{copyMessage}</span>
+                  </div>
+                  {!compact && title && (
                     <>
-                      {byline}
-                      {title && (
-                        <>
-                          <h2 id={`title-${item.id}`}>
-                            <Link href={titleURL} prefetch={false}>
-                              {title.name}
-                            </Link>
-                          </h2>
-                          <p className="small muted">{titleDetails(title)}</p>
-                        </>
-                      )}
+                      <h2 id={`title-${item.id}`}>
+                        <Link href={titleURL} prefetch={false}>
+                          {title.name}
+                        </Link>
+                      </h2>
+                      <p className="small muted">{titleDetails(title)}</p>
                     </>
                   )}
                   {/* The label stays outside the spoiler cover. */}
@@ -715,15 +690,15 @@ function FeedEntry({
                   item={item.id}
                   summary={item.reactions}
                   refresh={refresh}
-                  after={trailing}
+                  after={commentButton}
                 >
-                  {leading}
+                  {titleActions.status}
                 </Reactions>
               ) : (
-                (leading || commentButton || !compact) && (
+                (titleActions.status || commentButton) && (
                   <div className="item-actions">
-                    {leading}
-                    {trailing}
+                    {titleActions.status}
+                    {commentButton}
                   </div>
                 )
               )}
@@ -737,7 +712,7 @@ function FeedEntry({
               target={{ item: reportable.id }}
               onCancel={() => {
                 setReporting(false);
-                document.getElementById(`report-action-${held.id}`)?.focus();
+                menuButton.current?.focus();
               }}
               onReported={() =>
                 reported({
@@ -754,11 +729,15 @@ function FeedEntry({
               unavailable={!available}
               run={async () => {
                 // An entry with replies keeps its placeholder; otherwise it
-                // leaves the feed.
-                removal.start(deleteButton.current, [
-                  `removed-${held.id}`,
-                  ...entryFocus(),
-                ]);
+                // leaves the feed. Its menu can stay without Delete, so
+                // focus moves on once this confirmation, the last in the
+                // card, closes.
+                removal.start(
+                  entry.current?.querySelector(
+                    ".activity-card > .confirmation:last-child",
+                  ) ?? null,
+                  [`removed-${held.id}`, ...entryFocus()],
+                );
                 await api("remove-comment", { id: held.id });
                 await refresh();
               }}
@@ -768,7 +747,7 @@ function FeedEntry({
               }}
               onCancel={() => {
                 setConfirming(false);
-                deleteButton.current?.focus();
+                menuButton.current?.focus();
               }}
             />
           )}
