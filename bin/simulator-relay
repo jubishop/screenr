@@ -34,10 +34,12 @@ OWNER = FOLDER / "owner"
 PUSH_TOPIC = "com.artisanalsoftware.Screenr.dev"
 RUNNERS = ("xcodebuild", "Xcode")
 POLL_SECONDS = 0.5
-# Simulator tools can hang under heavy load, so each simctl call gets this long. A text size takes three calls after a
-# listing of each device set, and together they stay shorter than the 120 seconds that SimulatorRelay.swift waits, so
-# the waiting test reports this reason. Tests shorten it.
+# Simulator tools can hang under heavy load, so each simctl call gets CALL_SECONDS, except a push, which can take longer
+# than that on a busy Mac. After a listing of each device set, a request takes one push or a text size's three calls,
+# 100 seconds in all at most. That stays shorter than the 120 seconds that SimulatorRelay.swift waits, so the waiting
+# test reports this reason. Tests shorten both.
 CALL_SECONDS = float(os.environ.get("SCREENR_SIMULATOR_RELAY_CALL_SECONDS", 20))
+PUSH_SECONDS = float(os.environ.get("SCREENR_SIMULATOR_RELAY_PUSH_SECONDS", 60))
 # xcodebuild runs parallel tests on clones that it keeps in Xcode's device set for testing.
 DEVICE_SETS = ((), ("--set", "testing"))
 KINDS = {".json": ".sent", ".textsize": ".set"}
@@ -47,13 +49,13 @@ class RelayFailure(Exception):
     """Why a request failed: what simctl said, or that it was stopped."""
 
 
-def simctl(*arguments):
-    """Run a simctl command and return the finished process, or raise RelayFailure."""
+def simctl(*arguments, seconds=CALL_SECONDS):
+    """Run a simctl command and return the finished process, or raise RelayFailure if it fails or takes too long."""
     try:
         result = subprocess.run(["xcrun", "simctl", *arguments], stdin=subprocess.DEVNULL, capture_output=True,
-                                text=True, timeout=CALL_SECONDS)
+                                text=True, timeout=seconds)
     except subprocess.TimeoutExpired:
-        raise RelayFailure(f"it did not finish within {CALL_SECONDS:g} seconds, so bin/simulator-relay stopped "
+        raise RelayFailure(f"it did not finish within {seconds:g} seconds, so bin/simulator-relay stopped "
                            "it\n") from None
     if result.returncode:
         raise RelayFailure(result.stdout + result.stderr)
@@ -74,7 +76,7 @@ def device_set(udid):
 
 def push(request):
     udid = request.parent.name
-    result = simctl(*device_set(udid), "push", udid, PUSH_TOPIC, str(request))
+    result = simctl(*device_set(udid), "push", udid, PUSH_TOPIC, str(request), seconds=PUSH_SECONDS)
     return result.stdout + result.stderr
 
 

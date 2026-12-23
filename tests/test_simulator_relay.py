@@ -32,6 +32,8 @@ if arguments == ["list", "devices"]:
 elif arguments[0] == "push":
     if "hang" in Path(arguments[3]).read_text():
         time.sleep(600)
+    if "slow" in Path(arguments[3]).read_text():
+        time.sleep(float(os.environ["SCREENR_SIMULATOR_RELAY_CALL_SECONDS"]) + 1)
     if "refuse" in Path(arguments[3]).read_text():
         sys.exit("Push notification refused")
     print("Notification sent to " + arguments[2])
@@ -65,7 +67,8 @@ class SimulatorRelayTests(unittest.TestCase):
         self.xcodebuild.symlink_to("/bin/bash")
         self.env = {**os.environ, "PATH": f"{tools}:{Path(sys.executable).parent}:/usr/bin:/bin",
                     "RELAY_STATE": str(self.state), "RELAY_DEVICE": DEVICE, "RELAY_CLONE": CLONE,
-                    "SCREENR_SIMULATOR_RELAY_CALL_SECONDS": "10"}
+                    "SCREENR_SIMULATOR_RELAY_CALL_SECONDS": "10",
+                    "SCREENR_SIMULATOR_RELAY_PUSH_SECONDS": str(HANG_SECONDS)}
         self.folder = self.repo / ".build/xcode/simulator-relay"
 
     def run_tests(self, **environment):
@@ -122,16 +125,21 @@ class SimulatorRelayTests(unittest.TestCase):
                                  [*options, "push", device, "com.artisanalsoftware.Screenr.dev",
                                   str(self.folder / device / "request.json")])
 
+    def test_delivers_a_push_that_takes_longer_than_other_calls_may(self):
+        self.run_tests(SCREENR_SIMULATOR_RELAY_CALL_SECONDS="5")
+        self.assertEqual(self.ask(DEVICE, ".json", "slow"),
+                         (".sent", "Notification sent to com.artisanalsoftware.Screenr.dev\n"))
+
     def test_sets_a_text_size_and_answers_with_the_one_it_replaced(self):
         self.run_tests()
         self.assertEqual(self.ask(CLONE, ".textsize", "accessibility-large"), (".set", "large"))
         self.assertEqual(self.ask(CLONE, ".textsize", "large"), (".set", "accessibility-large"))
 
     def test_says_why_a_request_failed(self):
-        self.run_tests(SCREENR_SIMULATOR_RELAY_CALL_SECONDS="2")
+        self.run_tests(SCREENR_SIMULATOR_RELAY_PUSH_SECONDS="2")
         self.assertEqual(self.ask(DEVICE, ".json", "refuse"), (".failed", "Push notification refused\n"))
-        self.assertEqual(self.ask(DEVICE, ".json", "hang")[1],
-                         "it did not finish within 2 seconds, so bin/simulator-relay stopped it\n")
+        self.assertEqual(self.ask(DEVICE, ".json", "hang"),
+                         (".failed", "it did not finish within 2 seconds, so bin/simulator-relay stopped it\n"))
         self.assertEqual(self.ask(DEVICE, ".textsize", "gigantic"),
                          (".failed", "the text size stayed large, not gigantic\n"))
         self.assertEqual(self.ask("0A1B2C3D-0000-4000-8000-00000000000C", ".textsize", "large"),
