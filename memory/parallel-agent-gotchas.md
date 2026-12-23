@@ -1,6 +1,6 @@
 ---
 name: parallel-agent-gotchas
-description: Validated pitfalls when several coding agents work on Screenr at once on the owner's Mac, especially concurrent iOS checks, hooks, and shared processes.
+description: Validated pitfalls when several coding agents work on Screenr at once on the owner's Mac, especially concurrent iOS checks, hooks, shared processes, CI, and merging.
 type: reference
 ---
 
@@ -74,14 +74,9 @@ points instead of skipping the check.
 ## Hooks start in the primary checkout
 
 `core.hooksPath` points at the primary checkout's `bin/hooks`, so Git runs
-that checkout's hook files for every worktree. Each hook then runs the
+that checkout's hook files for every worktree, and each hook then runs the
 worktree's own code
-([#380](https://github.com/jubishop/screenr/issues/380)): the knowledge hooks
-call the worktree's `bin/knowledge-hook`, and so does Project Starter's
-managed `pre-push`, which then runs the worktree's own iOS gate,
-`bin/pre-push-application`. A worktree whose branch predates that move runs
-no pre-push checks until it merges `origin/main`. See
-[hook location](../docs/development-workflow.md#ios-checks-before-a-push).
+([hook location](../docs/development-workflow.md#ios-checks-before-a-push)).
 
 Fast-forward the primary checkout to `main` before relying on a new kind of
 hook, which Git looks for only in `core.hooksPath`. To try a hook change,
@@ -90,18 +85,11 @@ push from a scratch repository with its own `core.hooksPath`, as
 worktree: worktrees share the clone's configuration, so it would change the
 hooks of every agent's pushes.
 
-`bin/doctor` and `bin/setup` accept this path in every checkout, and
-`bin/setup` leaves it unchanged
-([#580](https://github.com/jubishop/screenr/issues/580)). If `bin/doctor`
-says the primary checkout's `bin/hooks` differs from the worktree's for an
-event, fast-forward the primary checkout to `main` or merge `origin/main`
-into the worktree, whichever is behind. A worktree whose branch predates
-Project Starter 3.9.4 still reports "Bundled hooks are not active" there, and
-its `bin/setup` advises `knowledge.hooks external`, a clone-wide change:
-merge `origin/main` into it instead of following either.
-
 ## Shared processes and files
 
+- **Project Starter syncs:** before a Starter release or fleet sync, find
+  other sessions with `ListAgents`, message them, and wait for their syncs to
+  finish, so two syncs never touch the same adopters at once.
 - **Process kills:** never use broad kills such as `pkill -f xcodebuild` or
   `killall Simulator`. One did, and it killed other agents' test runs. Stop
   `bin/check-ios` itself, by its PID, rather than `xcodebuild`.
@@ -141,11 +129,11 @@ merge `origin/main` into it instead of following either.
   [#447](https://github.com/jubishop/screenr/issues/447),
   [#462](https://github.com/jubishop/screenr/issues/462)).
 
-## Waiting on CI
+## CI and merging
 
 Agents that left CI waiting to background monitors and ended their turn often
-stopped before merging. Wait in the foreground, as `~/AGENTS.md`'s waiting
-rule says, with `~/.agents/scripts/github/wait-results` or
+stopped before merging. Don't end a turn to wait: follow `~/AGENTS.md`'s
+waiting rule, with `~/.agents/scripts/github/wait-results` or
 `gh pr checks <pr> --watch`. Remote CI is the Linux split workflow in
 `.github/workflows/check.yml`: `static`, `app`, `browser`, and `release`,
 with the `check` job as their one result. A normal run takes a few
@@ -162,6 +150,14 @@ owner's account bypasses the ruleset so that text and checked development
 code can still be pushed directly. Never merge past it with
 `gh pr merge --admin` or the web page's bypass option: wait for `check`, or
 fix what failed.
+
+iOS pull requests merged without updating their branches leave a combined
+tree that no check saw, even when their files don't overlap. After merging
+several that way, run one `bin/check-ios` on `main` in a detached worktree and
+fix any failure at once.
+
+When `@dependabot rebase` stalls, `gh pr update-branch <pr> --rebase`
+restarts the pull request's CI.
 
 ## Registering new extension App IDs
 
