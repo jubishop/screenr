@@ -906,7 +906,7 @@ Native emoji represent the seven named reactions.
 The implementation uses one reaction per person per entry or reply. Choosing
 another reaction replaces it; choosing the selected reaction removes it.
 Counts and React follow the entry's or reply's other actions on one line,
-and an entry's Comment, copy link, and Report follow them
+before an entry's Comment
 ([icon actions](interface-design.md#icon-actions-on-feed-entries--2026-11-09)).
 The React button opens a labeled picker beneath that line that supports
 touch and keyboard input. Count buttons show the reader's selected reaction

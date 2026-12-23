@@ -564,19 +564,19 @@ reader's own `viewer_finished_on` and `viewer_review` for its title, so the
 menu and the form start from the saved date and review.
 
 [Issue #573](https://github.com/jubishop/screenr/issues/573) built the
-iPhone half in `ios/Screenr/Conversation/`. Its icons are SF Symbols, filled
-or tinted for the reader's choice: `hand.thumbsup` for Recommend; `bookmark`,
-since SF Symbols has no bookmark with a plus, `bookmark.fill`, `play.circle`,
+iPhone half in `ios/Screenr/Conversation/`, whose Recommend, Rate or review,
+Share, and Report have since moved
+[into a menu](#three-actions-under-each-post--2026-12-23). Its icons are SF
+Symbols, filled or tinted for the reader's choice: `bookmark`, since SF
+Symbols has no bookmark with a plus, `bookmark.fill`, `play.circle`,
 `forward.end.circle`, `checkmark.circle`, `stop.circle`, or `eye.slash` for
-the status, then `MenuChevron`; `star` for Rate or review; and `face.smiling`,
-`bubble.left`, and `arrowshape.turn.up.left` for React, Comment, and Reply.
-Recommend keeps its name when chosen and shows the choice by its filled icon
-alone, since the app supports no screen reader. Where the web opens a panel
-beneath the action line, the app uses the title page's own native prompts:
-the status icon opens its status sheet, since a SwiftUI `Menu` holds no date
-field for Last finished; Rate or review opens its review sheet; withdrawing a
-top 10 title's Recommend asks in its dialog; and switching one to Want to
-watch or Not interested asks inside the status sheet.
+the status, then `MenuChevron`; and `face.smiling`, `bubble.left`, and
+`arrowshape.turn.up.left` for React, Comment, and Reply. Where the web opens a
+panel beneath the action line, the app uses the title page's own native
+prompts: the status button opens its status sheet, since a SwiftUI `Menu`
+holds no date field for Last finished; Rate or review opens its review sheet;
+withdrawing a top 10 title's Recommend asks in its dialog; and switching one
+to Want to watch or Not interested asks inside the status sheet.
 `FeedModel.titleActions`, the title page's own `TitlePageModel`, runs them
 for the entry last used, beneath whose action line a failure shows.
 
@@ -599,6 +599,26 @@ two taps.
 **Rejected alternatives:** Keeping Recommend in the row as a fourth action,
 which was the recommendation. Moving only the link and Report. Adding the top
 10 to the menu.
+
+**Implementation note:** [Issue #1003](https://github.com/jubishop/screenr/issues/1003)
+built the iPhone half in `ios/Screenr/Conversation/EntryView.swift`:
+
+- **Row:** the watch status button for a full entry, the reaction counts with
+  React, and Comment. The status shows as text beside its icon, such as
+  "Finished", or "Watch" for none. Where that leaves no room on one line for
+  React and Comment, the button shows its icon and chevron alone. Reaction
+  counts don't affect that choice, so they can wrap the row. The three icons
+  need at most about 365 points at the largest accessibility size, so they
+  fit on one line at every size on a 402-point-wide iPhone, and at every size
+  but the largest on a 375-point one.
+- **Menu:** a SwiftUI `Menu` at the end of the author line, or at
+  accessibility sizes beside the author's photo. It lists Recommend, or a
+  checked "Recommended"; "Rate or review", or "Edit your review"; Share; and
+  last, in red, Report with what it reports, such as "Report review", or on
+  the reader's own post or comment, Delete. A compact entry on a title page
+  omits the first two.
+- **Confirmations:** withdrawing a top 10 title's Recommend, and Delete, ask
+  at the menu's button. A failure shows beneath the row.
 
 ### Trailer collapsed until played — 2026-10-12
 

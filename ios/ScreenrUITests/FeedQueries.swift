@@ -52,6 +52,42 @@ extension XCUIApplication {
       .firstMatch
   }
 
+  // Opens an entry's ⋯ menu, scrolling its button into view first if needed.
+  @MainActor
+  func openMenu(
+    of entry: XCUIElement,
+    file: StaticString = #filePath,
+    line: UInt = #line
+  ) {
+    let menu = entry.buttons["More actions"]
+    scrollTo(menu, file: file, line: line)
+    menu.tap()
+    // Every entry's menu has Share.
+    XCTAssertTrue(menuItem("Share").waitForExistence(timeout: 5), file: file, line: line)
+  }
+
+  // An item in the open menu, whose items are cells of a collection view,
+  // unlike the feed's own buttons.
+  func menuItem(_ label: String) -> XCUIElement {
+    collectionViews.cells.buttons[label]
+  }
+
+  // The open menu's items, from the top.
+  func menuLabels() -> [String] {
+    collectionViews.cells.buttons.allElementsBoundByIndex.map(\.label)
+  }
+
+  // Closes the open menu with a tap on the navigation bar, which the menu
+  // takes without passing it on.
+  @MainActor
+  func closeMenu(file: StaticString = #filePath, line: UInt = #line) {
+    let bar = navigationBars.firstMatch.frame
+    coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: bar.midX, dy: bar.midY))
+      .tap()
+    XCTAssertTrue(menuItem("Share").waitForNonExistence(timeout: 5), file: file, line: line)
+  }
+
   // Scrolls the feed until the element is on screen, clear of the navigation
   // bars. Until the lazy list loads the element, it swipes quickly down the
   // feed; then it moves slowly toward the element, up or down, so it settles

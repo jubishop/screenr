@@ -30,9 +30,6 @@ final class FeedTests: XCTestCase {
     XCTAssertTrue(recommend.buttons(starting: "Night Crossing").label.contains("Movie · 2024"))
     XCTAssertTrue(recommend.buttons["Like"].exists)
     XCTAssertTrue(recommend.buttons["Love"].exists)
-    // Alice recommends Night Crossing. An icon's button carries its symbol's
-    // name.
-    XCTAssertEqual(recommend.buttons["Recommend"].identifier, "hand.thumbsup.fill")
     XCTAssertTrue(recommend.staticTexts["1 reply"].exists)
     XCTAssertTrue(recommend.staticTexts["Comment unavailable"].exists)
     XCTAssertFalse(app.comment("2").exists)
@@ -80,6 +77,41 @@ final class FeedTests: XCTestCase {
     let compact = app.entry(FeedFixture.aliceCard).buttons(starting: card)
     app.place(compact, atY: app.frame.midY)
     try app.performShellAudit()
+  }
+
+  // Beneath an entry, the watch status, React, and Comment share one line, at
+  // the largest text size too, where the status leaves out its name if it
+  // doesn't fit beside them. The entry's other actions wait in its menu.
+  @MainActor
+  func testKeepsThreeActionsOnOneLine() throws {
+    for textSize in [nil, "UICTContentSizeCategoryAccessibilityXXXL"] {
+      let app = XCUIApplication()
+      app.launch(with: FixtureLaunch(textSize: textSize))
+      // Alice wants to watch The Quiet Orchard, whose entry has no reactions
+      // to count.
+      let entry = app.entry(FeedFixture.aliceOrchard)
+      let comment = entry.buttons["Comment"]
+      XCTAssertTrue(app.entry(FeedFixture.benRecommend).waitForExistence(timeout: 10))
+      app.place(comment, atY: app.frame.midY)
+      let named = entry.buttons["Want to watch"]
+      // An iPad's wider window can fit the name at every size.
+      if textSize == nil {
+        XCTAssertTrue(named.exists)
+      } else if !XCUIApplication.isIPadSimulator {
+        XCTAssertFalse(named.exists)
+      }
+      let status = named.exists ? named : entry.buttons["Watch status: Want to watch"]
+      XCTAssertTrue(status.images["bookmark.fill"].exists)
+      XCTAssertTrue(status.images["menu-chevron"].exists)
+      for button in [status, entry.buttons["React"]] {
+        XCTAssertEqual(button.frame.midY, comment.frame.midY, accuracy: 1, button.label)
+      }
+      for moved in ["Recommend", "Rate or review", "Share"] {
+        XCTAssertFalse(entry.buttons[moved].exists, moved)
+      }
+      try app.performShellAudit()
+      app.terminate()
+    }
   }
 
   // A paged feed reads its newest page, and Show older reads the page before
@@ -444,9 +476,11 @@ final class FeedTests: XCTestCase {
     )
     XCTAssertTrue(compact.staticTexts["Lovely score, slow middle."].exists)
     // A compact entry leaves the title actions to the page's header.
-    XCTAssertFalse(compact.buttons["Recommend"].exists)
-    XCTAssertFalse(compact.buttons(starting: "Watch status").exists)
+    XCTAssertFalse(compact.buttons["Finished"].exists)
     XCTAssertTrue(compact.buttons["Comment"].exists)
+    app.openMenu(of: compact)
+    XCTAssertEqual(app.menuLabels(), ["Share"])
+    app.closeMenu()
 
     XCUIDevice.shared.system.open(try XCTUnwrap(URL(string: "screenr-dev://people/ben")))
     XCTAssertTrue(app.navigationBars["Ben Ortiz"].waitForExistence(timeout: 10))
@@ -468,11 +502,11 @@ final class FeedTests: XCTestCase {
     try app.performShellAudit()
   }
 
-  // A full entry, the reader's own included, offers its title's Recommend,
-  // watch status, and Rate or review as icons that show the reader's
-  // choices, and no top 10. The status opens the title page's choices, which
-  // ask before a top 10 title switches to Want to watch, and Rate or review
-  // opens the review form from the reader's saved review.
+  // A full entry, the reader's own included, offers its title's watch status
+  // beneath it, and Recommend and Rate or review in its menu, each showing the
+  // reader's choice, and no top 10. The status opens the title page's choices,
+  // which ask before a top 10 title switches to Want to watch, and Rate or
+  // review opens the review form from the reader's saved review.
   @MainActor
   func testChangesAnEntrysTitle() throws {
     let log = RequestLog.temporary()
@@ -481,17 +515,17 @@ final class FeedTests: XCTestCase {
     // Alice recommends Night Crossing at #1, with no status or review.
     let entry = app.entry(FeedFixture.benRecommend)
     XCTAssertTrue(entry.waitForExistence(timeout: 10))
-    // An icon's button carries its symbol's name.
-    XCTAssertEqual(entry.buttons["Recommend"].identifier, "hand.thumbsup.fill")
-    let status = entry.buttons["Watch status"]
+    let status = entry.buttons["Watch"]
     XCTAssertTrue(status.images["bookmark"].exists)
     XCTAssertTrue(status.images["menu-chevron"].exists)
-    let review = entry.buttons["Rate or review"]
-    XCTAssertEqual(review.identifier, "star")
     XCTAssertTrue(entry.buttons["React"].exists)
     XCTAssertTrue(entry.buttons["Comment"].exists)
-    XCTAssertFalse(entry.buttons(starting: "Want to watch").exists)
     try app.performShellAudit()
+    app.openMenu(of: entry)
+    XCTAssertEqual(app.menuLabels(), ["Recommended", "Rate or review", "Share"])
+    XCTAssertTrue(app.menuItem("Recommended").isSelected)
+    try app.performShellAudit()
+    app.closeMenu()
 
     status.tap()
     let watching = app.buttons["status-watching"]
@@ -540,7 +574,8 @@ final class FeedTests: XCTestCase {
       timeout: 10
     )
 
-    review.tap()
+    app.openMenu(of: entry)
+    app.menuItem("Rate or review").tap()
     let four = app.buttons["4 stars"]
     XCTAssertTrue(four.waitForExistence(timeout: 5))
     XCTAssertTrue(app.navigationBars["Rate or review"].exists)
@@ -558,8 +593,7 @@ final class FeedTests: XCTestCase {
     // review.
     let own = app.entry(FeedFixture.aliceCard)
     app.scrollTo(own)
-    XCTAssertEqual(own.buttons["Recommend"].identifier, "hand.thumbsup.fill")
-    let finished = own.buttons["Watch status: Finished"]
+    let finished = own.buttons["Finished"]
     XCTAssertTrue(finished.images["checkmark.circle"].exists)
     finished.tap()
     let clear = app.buttons["Clear date"]
@@ -568,9 +602,9 @@ final class FeedTests: XCTestCase {
     clear.tap()
     wait(for: [log.wrote("finished-date", #"{"date":null,"title":"movie:102"}"#)], timeout: 10)
 
-    let edit = own.buttons["Edit your review"]
-    XCTAssertEqual(edit.identifier, "star.fill")
-    edit.tap()
+    app.openMenu(of: own)
+    XCTAssertEqual(app.menuLabels(), ["Recommended", "Edit your review", "Share"])
+    app.menuItem("Edit your review").tap()
     let field = app.textFields["review-text"]
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     XCTAssertEqual(field.value as? String, "Lovely score, slow middle.")
@@ -618,7 +652,8 @@ final class FeedTests: XCTestCase {
     wait(for: [log.wrote("remove-comment", #"{"id":"4"}"#)], timeout: 10)
   }
 
-  // Delete on the reader's own post asks first, beside Delete.
+  // Delete in the menu of the reader's own post asks first, beside the menu's
+  // button.
   @MainActor
   func testDeletesOnesOwnPostOnceConfirmed() throws {
     let log = RequestLog.temporary()
@@ -626,10 +661,10 @@ final class FeedTests: XCTestCase {
     app.launch(with: FixtureLaunch(requestLog: log.file))
     let post = app.entry(FeedFixture.alicePost)
     app.scrollTo(post)
-    let delete = post.buttons["Delete"].firstMatch
-    app.scrollTo(delete)
-    let asked = delete.frame
-    delete.tap()
+    app.openMenu(of: post)
+    XCTAssertEqual(app.menuLabels(), ["Share", "Delete"])
+    let asked = post.buttons["More actions"].frame
+    app.menuItem("Delete").tap()
     XCTAssertTrue(
       app.staticTexts["Delete this post? Its text will be erased."].waitForExistence(timeout: 5)
     )
@@ -637,6 +672,18 @@ final class FeedTests: XCTestCase {
     app.confirmationButton("Delete").tap()
 
     wait(for: [log.wrote("remove-comment", #"{"id":"\#(FeedFixture.alicePost)"}"#)], timeout: 10)
+  }
+
+  // Share in an entry's menu opens the share sheet.
+  @MainActor
+  func testSharesAnEntry() throws {
+    let app = XCUIApplication()
+    app.launch(with: FixtureLaunch())
+    let entry = app.entry(FeedFixture.benRecommend)
+    XCTAssertTrue(entry.waitForExistence(timeout: 10))
+    app.openMenu(of: entry)
+    app.menuItem("Share").tap()
+    XCTAssertTrue(app.cells["Screenr Dev"].waitForExistence(timeout: 20))
   }
 
   // A failed read hides the feed, which stays beneath the error: its
@@ -683,9 +730,9 @@ final class FeedTests: XCTestCase {
     let entry = app.entry(FeedFixture.benRecommend)
     XCTAssertTrue(entry.waitForExistence(timeout: 10))
     // Night Crossing is #1 in Alice's top 10, so withdrawing asks first.
-    let recommend = entry.buttons["Recommend"]
-    let asked = recommend.frame
-    recommend.tap()
+    let asked = entry.buttons["More actions"].frame
+    app.openMenu(of: entry)
+    app.menuItem("Recommended").tap()
     let question = app.staticTexts[
       "Remove your recommendation? Night Crossing also leaves your top 10 at #1."
     ]

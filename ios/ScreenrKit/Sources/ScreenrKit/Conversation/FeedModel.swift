@@ -162,8 +162,9 @@ public final class FeedModel {
   // A full entry's title actions, the title page's own without the top 10:
   // Recommend, the status choices with the last-finished date, and the
   // review, one write at a time. They act for the entry the reader last used
-  // them on, whose action line shows their failure and presents their top
-  // 10 confirmation. The screen presents their sheets.
+  // them on, which shows their failure beneath its action line and presents
+  // their top 10 confirmation at the control that asked. The screen presents
+  // their sheets.
   public let titleActions: TitlePageModel
   // The entry the title actions last acted for.
   private var titleEntry: String?

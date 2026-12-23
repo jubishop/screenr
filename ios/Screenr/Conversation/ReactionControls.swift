@@ -34,6 +34,7 @@ struct ReactionControls: View {
     .labelStyle(.iconOnly)
     .buttonStyle(.feedAction(chosen: feed.reactionPicker == target))
     .disabled(saving)
+    .sharesFlowLine()
   }
 
   private func react(_ kind: ReactionKind) {
