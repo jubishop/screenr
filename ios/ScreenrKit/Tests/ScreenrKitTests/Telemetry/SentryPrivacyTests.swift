@@ -46,13 +46,13 @@ struct SentryPrivacyTests {
     #expect(scrubbed.message == nil)
   }
 
-  @Test func keepsACrashReasonWithItsURLsReduced() throws {
+  @Test func keepsWhatTheSystemSaysOfAHangWithItsURLsReduced() throws {
     let event = Event(level: .fatal)
     let exception = Exception(
       value: "Could not load https://screenr.club/people/alice?tab=top",
-      type: "NSInternalInconsistencyException"
+      type: "Fatal App Hang Fully Blocked"
     )
-    exception.mechanism = Mechanism(type: "nsexception")
+    exception.mechanism = Mechanism(type: "AppHang")
     event.exceptions = [exception]
 
     let scrubbed = try #require(SentryPrivacy.scrub(event))

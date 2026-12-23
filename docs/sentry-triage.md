@@ -56,6 +56,9 @@ sends. Distribute `request_id`, and for a server issue `event`, with
 `--tag` when it could tell occurrences apart, and search earlier tracking
 issues by the server's `event` too.
 
+A crash comes with no reason, by design, since the reason could hold member
+content. Work from its type, signal, stacks, and breadcrumbs.
+
 App events carry the Sentry user only while a member is signed in, as an
 opaque Screenr user ID; the `user` tag then counts members, and signed-out
 events have none. To see what else one member's app reported near the event,

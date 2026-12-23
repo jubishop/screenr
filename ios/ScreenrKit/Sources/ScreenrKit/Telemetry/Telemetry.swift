@@ -82,7 +82,8 @@ public final class Telemetry: APIRequestObserver {
         version: version,
         build: build,
         gitCommit: gitCommit,
-        environment: environment
+        environment: environment,
+        crashText: .drop
       ),
       hooks: TelemetryHooks(
         processEvent: SentryPrivacy.scrub,
