@@ -43,6 +43,10 @@ struct EntryView: View {
         }
         VStack(alignment: .leading, spacing: 6) {
           authorLine(header)
+          // The menu's failures show here, since a long text can put the row
+          // beneath it off screen.
+          WriteFailure(message: feed.titleFailure(for: item, at: .recommend))
+          WriteFailure(message: feed.failure(for: .entry(item.id)))
           if style == .full, let title = item.title {
             NavigationLink(value: title.destination) {
               VStack(alignment: .leading, spacing: 2) {
@@ -64,8 +68,7 @@ struct EntryView: View {
       }
       if header != nil || !feed.isHidden(item) { actions(header) }
       ReactionPicker(feed: feed, target: ReactionTarget(entry: item.id), summary: item.reactions)
-      WriteFailure(message: feed.titleFailure(for: item))
-      WriteFailure(message: feed.failure(for: .entry(item.id)))
+      WriteFailure(message: feed.titleFailure(for: item, at: .status))
       WriteFailure(message: feed.state(of: ReactionTarget(entry: item.id)).failure)
       if !feed.isHidden(item) {
         ThreadView(feed: feed, entry: entry, viewer: viewer, targetReply: targetReply)
@@ -261,7 +264,7 @@ private struct EntryMenu: View {
         Button(role: .destructive) {
           feed.reports.open(report)
         } label: {
-          Label(report.actionLabel, systemImage: "flag")
+          Label("Report", systemImage: "flag")
         }
       }
       if feed.canDelete(item, viewer: viewer) {

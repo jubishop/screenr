@@ -24,7 +24,7 @@ final class ReportTests: XCTestCase {
     XCTAssertTrue(app.entry(FeedFixture.benRecommend).waitForExistence(timeout: 10))
     let post = app.entry(FeedFixture.alicePost)
     app.openMenu(of: post)
-    XCTAssertFalse(app.menuItem("Report post").exists)
+    XCTAssertFalse(app.menuItem("Report").exists)
     app.closeMenu()
     let reply = app.comment("8")
     app.scrollTo(reply)
@@ -103,12 +103,12 @@ final class ReportTests: XCTestCase {
     // The audit's Dynamic Type check changes the text size, which restacks
     // entries and can scroll the review away.
     app.openMenu(of: review)
-    XCTAssertEqual(app.menuLabels(), ["Share", "Report review"])
+    XCTAssertEqual(app.menuLabels(), ["Share", "Report"])
     // The audit's Dynamic Type check closes the menu.
     try app.performShellAudit()
     app.closeMenu()
     app.openMenu(of: review)
-    app.menuItem("Report review").tap()
+    app.menuItem("Report").tap()
     let form = app.navigationBars["Report this review"]
     XCTAssertTrue(form.waitForExistence(timeout: 10))
     XCTAssertTrue(
@@ -178,7 +178,7 @@ final class ReportTests: XCTestCase {
     XCTAssertTrue(app.entry(FeedFixture.benRecommend).waitForExistence(timeout: 10))
     let review = app.entry(FeedFixture.benCard)
     app.openMenu(of: review)
-    app.menuItem("Report review").tap()
+    app.menuItem("Report").tap()
     let form = app.navigationBars["Report this review"]
     XCTAssertTrue(form.waitForExistence(timeout: 10))
     app.buttons["Spam"].tap()

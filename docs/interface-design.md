@@ -580,7 +580,8 @@ holds no date field for Last finished; Rate or review opens its review sheet;
 withdrawing a top 10 title's Recommend asks in its dialog; and switching one
 to Want to watch or Not interested asks inside the status sheet.
 `FeedModel.titleActions`, the title page's own `TitlePageModel`, runs them
-for the entry last used, beneath whose action line a failure shows.
+for the entry last used, which shows a failure beneath the control that
+failed.
 
 ### Three actions under each post — 2026-12-23
 
@@ -616,11 +617,14 @@ built the iPhone half in `ios/Screenr/Conversation/EntryView.swift`:
 - **Menu:** a SwiftUI `Menu` at the end of the author line, or at
   accessibility sizes beside the author's photo. It lists Recommend, or a
   checked "Recommended"; "Rate or review", or "Edit your review"; Share; and
-  last, in red, Report with what it reports, such as "Report review", or on
-  the reader's own post or comment, Delete. A compact entry on a title page
+  last, in red, Report, or on the reader's own post or comment, Delete. Report
+  reads the same for every kind of post, as on the web and on a reply, since
+  the form it opens names what it reports. A compact entry on a title page
   omits the first two.
 - **Confirmations:** withdrawing a top 10 title's Recommend, and Delete, ask
-  at the menu's button. A failure shows beneath the row.
+  at the menu's button. A failure of either shows beneath the author line, by
+  the menu, since a long post can put the row off screen; the web scrolls to
+  its message instead. A failed status change shows beneath the row.
 
 ### Trailer collapsed until played — 2026-10-12
 

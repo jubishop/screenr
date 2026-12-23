@@ -108,9 +108,6 @@ public struct ReportSubject: Hashable, Sendable, Identifiable {
     }
   }
 
-  // The feed's Report control, such as "Report review".
-  public var actionLabel: String { "Report \(kind.rawValue)" }
-
   // The report form's title.
   public var title: String {
     switch kind {

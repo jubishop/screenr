@@ -3,7 +3,7 @@ import XCTest
 
 // Fixture entries and replies the feed tests use.
 enum FeedFixture {
-  // Ben wants to watch Glass Meridian, the feed's first entry.
+  // Ben wants to watch Glass Meridian, far down the feed.
   static let benWantToWatch = "d96511cd-0569-4f0c-8c20-402a2422ce98"
   // Ben recommends Night Crossing; a blocked member's comment is unavailable,
   // with Ben's reply 2 beneath it.
