@@ -1,12 +1,11 @@
 "use client";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { writingLimit, type Mention, type ViewerReview } from "../shared";
 import { sentMentions } from "../mention-drafts";
 import { api, useInteractive } from "./client";
 import { MentionField } from "./mentions";
 import { ActionButton } from "./action-button";
 import { ConfirmAction } from "./confirmation";
-import { Icon } from "./icons";
 import { useRemovalFocus, type FocusTarget } from "./removal-focus";
 
 export type ReviewDraft = {
@@ -48,37 +47,37 @@ export function ReviewStars({ rating }: { rating: number }) {
   );
 }
 
-// The review editor of a title page or a full feed entry: the button and the
-// form it opens beneath the header or the entry's actions. A feed entry's
-// `icon` button names its action, "Rate or review", or "Edit your review"
-// with a filled star once a review exists. The form starts from the saved
-// review, Cancel discards changes, and the draft survives refresh failures
-// because the view stays mounted. `saved` is the viewer's current review, if
-// any. While the page is not `available`, such as while a failed read hides
-// it, the form shows only an open Remove confirmation, whose action waits for
-// the next read; `holding` says one is open. When removing the review can
-// take the button out of the page, as with the reader's own review entry,
-// `leaving` gives where focus goes instead.
+// The review editor of a title page or a full feed entry: its action, named
+// "Rate or review", or "Edit your review" once a review exists, and the form
+// that opens beneath the header or the entry's actions. A title page shows
+// the action as `button`; a feed entry's menu calls `show`, and closing the
+// form returns focus to the menu's button, `opener`. The form starts from the
+// saved review, Cancel discards changes, and the draft survives refresh
+// failures because the view stays mounted. `saved` is the viewer's current
+// review, if any. While the page is not `available`, such as while a failed
+// read hides it, the form shows only an open Remove confirmation, whose action
+// waits for the next read; `holding` says one is open. When removing the
+// review can take the button out of the page, as with the reader's own review
+// entry, `leaving` gives where focus goes instead.
 export function useReviewEditor({
   titleId,
   saved,
   available,
   refresh,
-  icon = false,
+  opener,
   leaving,
 }: {
   titleId: string | null;
   saved: ReviewDraft | null;
   available: boolean;
   refresh: () => Promise<void>;
-  icon?: boolean;
+  opener?: RefObject<HTMLButtonElement | null>;
   leaving?: () => FocusTarget[];
 }) {
   const interactive = useInteractive();
   const removal = useRemovalFocus();
   const id = useId();
   const ids = {
-    action: `${id}-action`,
     form: `${id}-form`,
     body: `${id}-body`,
   };
@@ -90,6 +89,8 @@ export function useReviewEditor({
   // Remove's confirmation closes for good once the review is gone, such as
   // after a removal in another tab, so a new review doesn't reopen it.
   if (confirming && !saved) setConfirming(false);
+  const ownButton = useRef<HTMLButtonElement>(null);
+  const control = opener ?? ownButton;
   const form = useRef<HTMLFormElement>(null);
   const removeButton = useRef<HTMLButtonElement>(null);
   // Opening focuses the chosen star, or the first one.
@@ -103,11 +104,21 @@ export function useReviewEditor({
     (radios.find((radio) => radio.checked) ?? radios[0])?.focus();
   }, [open]);
   const empty = draft.rating === null && !draft.body.trim();
+  // While the form is open, its action returns to it.
+  function show() {
+    if (open) {
+      form.current?.querySelector<HTMLInputElement>("input")?.focus();
+      return;
+    }
+    setDraft(saved ?? emptyDraft);
+    setError("");
+    setOpen(true);
+  }
   function close() {
     setOpen(false);
     setConfirming(false);
     setError("");
-    document.getElementById(ids.action)?.focus();
+    control.current?.focus();
   }
   async function save(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -139,24 +150,14 @@ export function useReviewEditor({
   const button = (
     <button
       type="button"
-      id={ids.action}
-      className={icon ? `icon-button${saved ? " chosen" : ""}` : "secondary"}
-      aria-label={icon ? name : undefined}
-      title={icon ? name : undefined}
+      ref={ownButton}
+      className="secondary"
       disabled={!interactive}
       aria-expanded={open}
       aria-controls={ids.form}
-      onClick={() => {
-        if (open) {
-          form.current?.querySelector<HTMLInputElement>("input")?.focus();
-          return;
-        }
-        setDraft(saved ?? emptyDraft);
-        setError("");
-        setOpen(true);
-      }}
+      onClick={show}
     >
-      {icon ? <Icon name="review" filled={!!saved} /> : name}
+      {name}
     </button>
   );
   const confirmingRemove = !!saved && confirming;
@@ -276,8 +277,7 @@ export function useReviewEditor({
           busy={busy}
           unavailable={!available}
           run={async () => {
-            if (leaving)
-              removal.start(document.getElementById(ids.action), leaving());
+            if (leaving) removal.start(control.current, leaving());
             await api("remove-review", { title: titleId });
             await refresh();
           }}
@@ -293,5 +293,5 @@ export function useReviewEditor({
       )}
     </form>
   );
-  return { button, panel, holding: confirmingRemove };
+  return { name, show, button, panel, holding: confirmingRemove };
 }

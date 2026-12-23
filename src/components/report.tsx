@@ -18,9 +18,6 @@ const kindNames: Record<Exclude<ReportKind, "profile">, string> = {
   comment: "comment",
   review: "review",
 };
-// The Report action's accessible name on an entry or reply.
-export const reportLabel = (kind: Exclude<ReportKind, "profile">) =>
-  `Report ${kindNames[kind]}`;
 
 // The report form (docs/data-and-access.md#content-reports): one reason, an
 // optional note, Report and Cancel. It opens beneath the action that started

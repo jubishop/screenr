@@ -7,6 +7,12 @@ import { prepareFriendship } from "./member-fixture";
 import { apiWrite } from "./busy-writes";
 import { confirmProfileAction } from "./journey-helpers";
 import { expectErrorBeside, failAction, press } from "./action-errors";
+import {
+  chooseEntryAction,
+  entryMenuButton,
+  entryMenuItem,
+  expectEntryActions,
+} from "./entry-menu";
 
 test("unified feeds show separate entries and support inline replies on title, friends, and profile", async ({
   member,
@@ -186,22 +192,12 @@ test("feed entries lay out icon actions in full-width rows with a reply count", 
       .length;
   const entry = reader.locator(`[data-item-id="${id}"]`);
   const header = reader.locator(`[data-item-heading="${id}"]`);
-  const recommend = header.getByRole("button", {
-    name: "Recommend",
-    exact: true,
-  });
   const status = header.getByRole("button", {
     name: "Watch status",
     exact: true,
   });
-  const review = header.getByRole("button", {
-    name: "Rate or review",
-    exact: true,
-  });
-  const copy = header.getByRole("button", {
-    name: "Copy link to discussion",
-    exact: true,
-  });
+  const more = entryMenuButton(header);
+  const copy = entryMenuItem(header, "Copy link to discussion");
   const like = header.getByRole("button", { name: "Like: 1", exact: true });
   const react = header.getByRole("button", { name: "React", exact: true });
   const comment = header.getByRole("button", { name: "Comment", exact: true });
@@ -225,18 +221,24 @@ test("feed entries lay out icon actions in full-width rows with a reply count", 
       await reader.setViewportSize({ width, height: 844 });
       const poster = await box(header.locator(".poster-link"));
       const actions = await Promise.all(
-        [recommend, status, review, like, react, comment, copy].map(box),
+        [status, like, react, comment].map(box),
       );
       // Actions sit beneath the poster block, in order on one line, and the
       // first icon lines up with the card's edge.
       for (const action of actions)
         expect(action.y).toBeGreaterThanOrEqual(poster.y + poster.height);
-      const glyph = await box(recommend.locator("svg"));
+      const glyph = await box(status.locator("svg").first());
       expect(Math.abs(glyph.x - poster.x)).toBeLessThanOrEqual(1);
       expect(lines(actions)).toBe(1);
       for (const [index, action] of actions.slice(1).entries())
         expect(action.x).toBeGreaterThan(actions[index].x);
-      // No empty status line is reserved beneath the actions.
+      // More actions ends the author line, at the card's edge.
+      const byline = await box(header.locator(".activity-by"));
+      const moreBox = await box(more);
+      expect(center(moreBox)).toBeGreaterThan(byline.y);
+      expect(center(moreBox)).toBeLessThan(byline.y + byline.height);
+      expect(moreBox.x).toBeGreaterThanOrEqual(byline.x + byline.width);
+      // No empty space is reserved beneath the actions.
       const card = await box(header);
       const padding = await header.evaluate((element) =>
         parseFloat(getComputedStyle(element).paddingBottom),
@@ -274,46 +276,52 @@ test("feed entries lay out icon actions in full-width rows with a reply count", 
     }
   }
   await reader.setViewportSize({ width: 390, height: 844 });
-  await expect(copy).toHaveAttribute("title", "Copy link to discussion");
-  await expect(copy).toHaveText("");
-  await expect(copy.locator("svg")).toHaveCount(1);
-  // Keyboard order follows the visual order.
-  await recommend.focus();
-  for (const next of [status, review, like, react, comment, copy]) {
+  // Keyboard order follows the visual order: the title's link sits between
+  // More actions and the action line.
+  await more.focus();
+  await reader.keyboard.press("Tab");
+  for (const next of [status, like, react, comment]) {
     await reader.keyboard.press("Tab");
     await expect(next).toBeFocused();
   }
-  await copy.focus();
+  await more.focus();
   await reader.keyboard.press("Enter");
+  await copy.press("Enter");
   const copied = header.locator(".copy-status");
   await expect(copied).toHaveText("Link copied.");
-  await expect(copy).toBeFocused();
+  await expect(more).toBeFocused();
   await expect(reader).toHaveURL(/\/people\/actionsowner$/);
   await copiedURL();
-  const copiedBox = await box(copied);
-  const copyBox = await box(copy);
-  expect(copiedBox.x).toBeGreaterThanOrEqual(copyBox.x + copyBox.width);
-  expect(lines([copiedBox, copyBox])).toBe(1);
+  // The status sits beneath the author line and More actions.
+  const expectCopiedBeneath = async () => {
+    const status = await box(copied);
+    for (const above of [header.locator(".activity-by"), more.locator("svg")]) {
+      const { y, height } = await box(above);
+      expect(status.y).toBeGreaterThanOrEqual(y + height - 1);
+      expect(status.y - (y + height)).toBeLessThanOrEqual(30);
+    }
+  };
+  await expectCopiedBeneath();
 
-  // On the title page, the copy link ends the compact entry's author line
-  // and the reactions keep one row, with no space reserved beneath it.
+  // On the title page, More actions ends the compact entry's author line and
+  // the reactions keep one row, with no space reserved beneath it.
   await reader.goto("/titles/movie/987654");
   const author = header.getByRole("link", {
     name: "actionsowner",
     exact: true,
   });
-  for (const action of [recommend, status, review])
-    await expect(action).toHaveCount(0);
+  await expect(status).toHaveCount(0);
+  await expectEntryActions(header, ["Copy link to discussion"]);
   await entry
     .getByRole("button", { name: "View 1 reply", exact: true })
     .click();
   for (const width of [390, 1366]) {
     await reader.setViewportSize({ width, height: 844 });
-    const [authorBox, copyBox, likeBox, reactBox, commentBox] =
-      await Promise.all([author, copy, like, react, comment].map(box));
-    expect(center(copyBox)).toBeGreaterThan(authorBox.y);
-    expect(center(copyBox)).toBeLessThan(authorBox.y + authorBox.height);
-    expect(copyBox.x).toBeGreaterThan(authorBox.x + authorBox.width);
+    const [authorBox, moreBox, likeBox, reactBox, commentBox] =
+      await Promise.all([author, more, like, react, comment].map(box));
+    expect(center(moreBox)).toBeGreaterThan(authorBox.y);
+    expect(center(moreBox)).toBeLessThan(authorBox.y + authorBox.height);
+    expect(moreBox.x).toBeGreaterThan(authorBox.x + authorBox.width);
     expect(lines([likeBox, reactBox, commentBox])).toBe(1);
     expect(likeBox.y).toBeGreaterThanOrEqual(authorBox.y + authorBox.height);
     const card = await box(header);
@@ -328,27 +336,19 @@ test("feed entries lay out icon actions in full-width rows with a reply count", 
   }
   await reader.setViewportSize({ width: 390, height: 844 });
   await author.focus();
-  for (const next of [copy, like, react, comment]) {
+  for (const next of [more, like, react, comment]) {
     await reader.keyboard.press("Tab");
     await expect(next).toBeFocused();
   }
   await reader.evaluate(() => navigator.clipboard.writeText(""));
-  await copy.focus();
+  await more.focus();
   await reader.keyboard.press("Enter");
+  await copy.press("Enter");
   await expect(copied).toHaveText("Link copied.");
-  await expect(copy).toBeFocused();
+  await expect(more).toBeFocused();
   await expect(reader).toHaveURL(/\/titles\/movie\/987654$/);
   await copiedURL();
-  // The status shares the author line, just before the icon.
-  const compactStatus = await box(copied);
-  const compactCopy = await box(copy);
-  expect(compactStatus.x + compactStatus.width).toBeLessThanOrEqual(
-    compactCopy.x,
-  );
-  expect(center(compactStatus)).toBeGreaterThan(compactCopy.y);
-  expect(center(compactStatus)).toBeLessThan(
-    compactCopy.y + compactCopy.height,
-  );
+  await expectCopiedBeneath();
   // The reaction picker opens beneath the whole comment line.
   const reply = entry.locator(`[data-comment-id="${nested}"]`);
   const trigger = reply.getByRole("button", { name: "React", exact: true });
@@ -395,10 +395,7 @@ test("a failed entry, comment, or title action shows its error beside that contr
   });
   const header = reader.locator(`[data-item-heading="${id}"]`);
   const otherHeader = reader.locator(`[data-item-heading="${otherId}"]`);
-  const recommend = header.getByRole("button", {
-    name: "Recommend",
-    exact: true,
-  });
+  const more = entryMenuButton(header);
   const status = header.getByRole("button", {
     name: "Watch status",
     exact: true,
@@ -406,30 +403,33 @@ test("a failed entry, comment, or title action shows its error beside that contr
   const react = header.getByRole("button", { name: "React", exact: true });
   const message = "Could not save. Please try again.";
   await reader.goto("/");
-  await expect(recommend).toBeEnabled();
+  await expect(more).toBeEnabled();
   await failAction(reader, "activity", message);
-  await press(recommend);
+  await press(more);
+  await entryMenuItem(header, "Recommend").click();
   for (const width of [390, 1366]) {
     await reader.setViewportSize({ width, height: 844 });
     await expectErrorBeside(reader, {
       container: header,
-      failed: recommend,
-      controls: [recommend, status, react],
+      failed: more,
+      controls: [status, react],
       message,
       screenshot: "action-error-entry",
     });
   }
   await expect(otherHeader.locator(".error")).toHaveCount(0);
-  await expect(
-    otherHeader.getByRole("button", { name: "Recommend", exact: true }),
-  ).toBeEnabled();
+  await expect(entryMenuButton(otherHeader)).toBeEnabled();
   // Refreshes keep the message; the entry's next action replaces it.
   await nextAccountRefreshForPath(reader, "/");
   await expect(header.locator(".error")).toHaveText(message);
   await reader.unroute("**/api/screenr/activity");
-  await press(recommend);
-  await expect(recommend).toHaveAttribute("aria-pressed", "true");
+  await chooseEntryAction(header, "Recommend");
   await expect(header.locator(".error")).toHaveCount(0);
+  await expectEntryActions(header, [
+    "✓Recommended",
+    "Rate or review",
+    "Copy link to discussion",
+  ]);
 
   // A comment's removal error stays in its confirmation, inside the comment.
   const comment = reader.locator(`[data-comment-id="${ownComment}"]`);

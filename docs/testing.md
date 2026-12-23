@@ -729,7 +729,7 @@ recipients. A full run checks:
   whose text changes: at the reader's midnight on New Year's Eve, a time
   from the day that just ended becomes a date and older dates gain the
   ended year, and the next minute renders nothing.
-- Title pages show compact entries with the copy link ending the author
+- Title pages show compact entries with More actions ending the author
   line, and Start a conversation on the "Around this title" heading row at
   phone and desktop widths. The friend line follows the header buttons, names
   up to three friends per group, and hides without a friend's action. Each
@@ -863,14 +863,18 @@ recipients. A full run checks:
 - The title page's status menu sets, dates, and clears statuses by pointer
   and keyboard, lists Caught up only for TV shows, and stays on screen at
   phone and desktop widths. A friend sees one progress entry, saves its title
-  from the entry's status menu, and then sees their own status on its icon.
+  from the entry's status menu, and then sees their own status on its button.
   Clearing keeps an entry with replies, marked as removed. The status button
   shows its menu chevron after the label, with and without a status, at phone
   and desktop widths, and flips it while open.
-- Full feed entries in every feed offer Recommend, the watch status menu,
-  Rate or review, React, and Comment as icons whose names are also their
-  tooltips, with no top 10 action, on one line at 390px with the copy link
-  and Report; compact entries keep React, Comment, and Reply as icons. From
+- Full feed entries in every feed hold the watch status menu, React, and
+  Comment on one line at 390px, and their More actions menu the rest, with no
+  top 10 action: Recommend, Rate or review, the copy link, and Report, or
+  Delete on the reader's own writing. Compact entries leave out the title
+  actions. The menu works by keyboard, closes on Escape, focus loss, or an
+  outside click, and stays on screen with larger text. The watch status shows
+  its words where they fit on the line, and its icon alone beside reaction
+  counts, with larger text, or on narrower screens that leave no room. From
   a feed, the status menu sets and clears every status and the
   last-finished date, saves Want to watch with its surface, and moves focus
   on when the reader's own entry leaves. Its panel stays between a phone's

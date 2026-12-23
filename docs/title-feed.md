@@ -230,6 +230,10 @@ inline and the link is useful for sharing it with other people.
 [link icon button](interface-design.md#copy-link-as-an-icon-button--2026-10-12)
 with the same accessible name and behavior.
 
+**Updated — 2026-12-23:** The control moves into each entry's
+[More actions menu](interface-design.md#three-actions-under-each-post--2026-12-23)
+with the same name and behavior.
+
 **Comment links — 2026-09-07:** Remove the upper-right arrow link from each
 comment. Keep **Copy link to discussion** on the parent feed entry. In
 [issue #41](https://github.com/jubishop/screenr/issues/41), the user said the
@@ -905,9 +909,9 @@ Native emoji represent the seven named reactions.
 
 The implementation uses one reaction per person per entry or reply. Choosing
 another reaction replaces it; choosing the selected reaction removes it.
-Counts and React follow the entry's or reply's other actions on one line,
-and an entry's Comment, copy link, and Report follow them
-([icon actions](interface-design.md#icon-actions-on-feed-entries--2026-11-09)).
+Counts and React follow an entry's watch status, or a reply's other actions,
+on one line, and an entry's Comment follows them
+([three actions](interface-design.md#three-actions-under-each-post--2026-12-23)).
 The React button opens a labeled picker beneath that line that supports
 touch and keyboard input. Count buttons show the reader's selected reaction
 and also permit changing or removing it. A failed save shows an error and
@@ -1040,7 +1044,7 @@ reactions use their
 `review_id` columns. Each entry's `viewer_review` holds the reader's own
 current rating, text, and spoiler flag for its title, or null, so a full
 entry's Rate or review opens the same form, starting from the saved review
-([icon actions](interface-design.md#icon-actions-on-feed-entries--2026-11-09)).
+([More actions menu](interface-design.md#three-actions-under-each-post--2026-12-23)).
 
 ### Discussion posts without a title
 

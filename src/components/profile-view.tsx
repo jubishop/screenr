@@ -1,6 +1,6 @@
 "use client";
 import { Link } from "./pending-navigation";
-import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ScreenData } from "../server/screens";
 import type { Person } from "../shared";
 import { memberPath } from "../member-routes";
@@ -11,6 +11,7 @@ import { Icon } from "./icons";
 import { ConfirmAction } from "./confirmation";
 import { useActionError } from "./action-error";
 import { ActionButton } from "./action-button";
+import { MoreActions } from "./more-actions";
 import { TopTenSection, type ChangeTopTen } from "./top-ten";
 import { ReportFollowUp, ReportForm } from "./report";
 
@@ -288,12 +289,25 @@ function ProfileActions({
             unavailable={busy}
             items={[
               ...(profile.accepted_at
-                ? [{ label: "Unfriend", value: "remove" as const }]
+                ? [
+                    {
+                      id: "remove",
+                      label: "Unfriend",
+                      onSelect: () => setChoice("remove"),
+                    },
+                  ]
                 : []),
-              { label: "Block", value: "block" as const },
-              { label: "Report", value: "report" as const },
+              {
+                id: "block",
+                label: "Block",
+                onSelect: () => setChoice("block"),
+              },
+              {
+                id: "report",
+                label: "Report",
+                onSelect: () => setChoice("report"),
+              },
             ]}
-            onSelect={setChoice}
           />
         </div>
       )}
@@ -345,139 +359,5 @@ function ProfileActions({
         />
       )}
     </>
-  );
-}
-
-// A menu button: Enter, Space, or the arrow keys open it and focus an item.
-// Arrow keys, Home, and End move between items. Escape returns to the button;
-// moving focus elsewhere or pressing outside closes it.
-function MoreActions<T extends string>({
-  label,
-  items,
-  disabled,
-  unavailable,
-  buttonRef,
-  onSelect,
-}: {
-  label: string;
-  items: { label: string; value: T }[];
-  disabled: boolean;
-  unavailable: boolean;
-  buttonRef: RefObject<HTMLButtonElement | null>;
-  onSelect: (value: T) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const start = useRef(0);
-  const container = useRef<HTMLDivElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  const buttonId = useId();
-  const menuId = useId();
-  const entries = () =>
-    Array.from(
-      menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ??
-        [],
-    );
-  useEffect(() => {
-    if (!open) return;
-    const list = entries();
-    list.at(start.current)?.focus();
-    const outside = (event: PointerEvent) => {
-      if (!container.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", outside);
-    return () => document.removeEventListener("pointerdown", outside);
-  }, [open]);
-  if (open && (disabled || unavailable)) setOpen(false);
-  function show(index: number) {
-    start.current = index;
-    setOpen(true);
-  }
-  function close() {
-    setOpen(false);
-    buttonRef.current?.focus();
-  }
-  return (
-    <div
-      className="more-actions"
-      ref={container}
-      onBlur={(event) => {
-        if (
-          event.relatedTarget &&
-          !container.current?.contains(event.relatedTarget)
-        )
-          setOpen(false);
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && open) {
-          event.preventDefault();
-          close();
-        }
-      }}
-    >
-      <ActionButton
-        ref={buttonRef}
-        id={buttonId}
-        type="button"
-        className="icon-button more-button"
-        aria-label={label}
-        title="More actions"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
-        disabled={disabled}
-        unavailable={unavailable}
-        onClick={() => (open ? setOpen(false) : show(0))}
-        onKeyDown={(event) => {
-          if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-          event.preventDefault();
-          if (!unavailable) show(event.key === "ArrowDown" ? 0 : -1);
-        }}
-      >
-        <Icon name="more" />
-      </ActionButton>
-      {open && (
-        <div
-          ref={menu}
-          id={menuId}
-          role="menu"
-          aria-labelledby={buttonId}
-          className="action-menu"
-          onKeyDown={(event) => {
-            const list = entries();
-            const index = list.indexOf(
-              document.activeElement as HTMLButtonElement,
-            );
-            const target =
-              event.key === "ArrowDown"
-                ? (index + 1) % list.length
-                : event.key === "ArrowUp"
-                  ? (index - 1 + list.length) % list.length
-                  : event.key === "Home"
-                    ? 0
-                    : event.key === "End"
-                      ? list.length - 1
-                      : null;
-            if (target === null) return;
-            event.preventDefault();
-            list[target].focus();
-          }}
-        >
-          {items.map((item) => (
-            <button
-              key={item.value}
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => {
-                setOpen(false);
-                onSelect(item.value);
-              }}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
   );
 }

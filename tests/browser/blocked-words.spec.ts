@@ -4,6 +4,7 @@ import { test } from "./monitored-test";
 import { friend, person, userId } from "./member-fixture";
 import { openWithoutPolling } from "./refresh-helpers";
 import { retryBusyWrites } from "./busy-writes";
+import { chooseEntryAction } from "./entry-menu";
 const { updateTitleActivity } = retryBusyWrites(
   await import("../../src/server/title-actions"),
 );
@@ -93,9 +94,7 @@ test("a refused review in a feed entry's review editor shows the server's messag
   );
   await openWithoutPolling(page, "/");
   const entry = page.locator(`[data-item-id="${recommendation}"]`);
-  await entry
-    .getByRole("button", { name: "Rate or review", exact: true })
-    .click();
+  await chooseEntryAction(entry, "Rate or review");
   const form = entry.getByRole("form", { name: "Your review" });
   const text = form.getByRole("textbox", { name: "Your review (optional)" });
   await form.getByRole("radio", { name: "4 stars", exact: true }).check();

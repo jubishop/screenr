@@ -2,6 +2,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./monitored-test";
 import { person, friend, userId } from "./member-fixture";
 import { apiWrite, retryBusyWrites } from "./busy-writes";
+import { entryMenuButton, entryMenuItem } from "./entry-menu";
 
 const { changeRelationship } = retryBusyWrites(
   await import("../../src/server/relationships"),
@@ -10,16 +11,22 @@ const { addComment } = retryBusyWrites(
   await import("../../src/server/comments"),
 );
 
-// Press `control` from the keyboard. A destructive action first opens its
-// in-page confirmation with Cancel focused; Shift+Tab and Enter confirm it.
-// Once the action succeeds, its control is gone and `target` has focus.
+// Press `control` from the keyboard, or open the `menu` that holds it and
+// choose it there. A destructive action first opens its in-page confirmation
+// with Cancel focused; Shift+Tab and Enter confirm it. Once the action
+// succeeds, its control is gone and `target` has focus.
 async function pressAndExpectFocus(
   page: Page,
   control: Locator,
   target: Locator,
   confirmation?: string,
+  menu?: Locator,
 ) {
-  await control.focus();
+  if (menu) {
+    // The menu opens upward onto its last item.
+    await menu.press("ArrowUp");
+    await expect(control).toBeFocused();
+  } else await control.focus();
   await page.keyboard.press("Enter");
   if (confirmation) {
     const group = page.getByRole("group", { name: confirmation });
@@ -52,10 +59,16 @@ for (const width of [390, 1366]) {
     const newest = await comment("movie:996303", "The newest entry");
     const reply = await addComment(bea, replied, "Bea's reply", false);
     const entry = (id: string) => owner.locator(`[data-item-id="${id}"]`);
-    const remove = (id: string) =>
-      owner
-        .locator(`[data-item-heading="${id}"]`)
-        .getByRole("button", { name: "Delete", exact: true });
+    const removeEntry = (id: string, target: Locator) => {
+      const heading = owner.locator(`[data-item-heading="${id}"]`);
+      return pressAndExpectFocus(
+        owner,
+        entryMenuItem(heading, "Delete"),
+        target,
+        removal,
+        entryMenuButton(heading),
+      );
+    };
 
     // The reply moves its entry to the top of Your circle.
     await owner.goto("/");
@@ -64,16 +77,14 @@ for (const width of [390, 1366]) {
       /The newest entry/,
       /The oldest entry/,
     ]);
-    await pressAndExpectFocus(owner, remove(newest), entry(oldest), removal);
+    await removeEntry(newest, entry(oldest));
     await expect(entry(newest)).toBeHidden();
     // The last entry passes focus to the one before it.
-    await pressAndExpectFocus(owner, remove(oldest), entry(replied), removal);
+    await removeEntry(oldest, entry(replied));
     // An entry with replies stays, and its placeholder takes focus.
-    await pressAndExpectFocus(
-      owner,
-      remove(replied),
+    await removeEntry(
+      replied,
       entry(replied).getByText("Comment removed", { exact: true }),
-      removal,
     );
     await expect(entry(replied)).toContainText("Bea's reply");
     // Removing the last reply takes the entry with it, which leaves the feed
@@ -96,8 +107,8 @@ for (const width of [390, 1366]) {
     const first = await comment("movie:996304", "The first title entry");
     const second = await comment("movie:996304", "The second title entry");
     await owner.goto("/titles/movie/996304");
-    await pressAndExpectFocus(owner, remove(second), entry(first), removal);
-    await pressAndExpectFocus(owner, remove(first), feed, removal);
+    await removeEntry(second, entry(first));
+    await removeEntry(first, feed);
     await expect(feed).toContainText(
       "Your entries and friends’ discussions will appear here.",
     );

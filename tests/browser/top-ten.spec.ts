@@ -11,6 +11,11 @@ import {
 import { expectErrorBeside, failAction } from "./action-errors";
 import { keepThroughFailedRead, openWithoutPolling } from "./refresh-helpers";
 import { retryBusyWrites } from "./busy-writes";
+import {
+  chooseEntryAction,
+  entryMenuButton,
+  expectEntryActions,
+} from "./entry-menu";
 
 const { addComment } = retryBusyWrites(
   await import("../../src/server/comments"),
@@ -366,16 +371,13 @@ for (const width of [390, 1366])
     // Full feed entries ask too. Add Pick 4 is now #1.
     await page.goto("/");
     const entry = page.locator(`[data-item-id="${mayaEntry}"]`);
-    const action = (name: string) =>
-      entry.getByRole("button", { name, exact: true });
-    await expect(action("Recommend")).toHaveAttribute("aria-pressed", "true");
-    await action("Recommend").click();
+    await chooseEntryAction(entry, "Recommended");
     const feedWithdraw = entry.getByRole("group", {
       name: "Remove your recommendation? Add Pick 4 also leaves your top 10 at #1.",
       exact: true,
     });
     await feedWithdraw.getByRole("button", { name: "Cancel" }).click();
-    await expect(action("Recommend")).toBeFocused();
+    await expect(entryMenuButton(entry)).toBeFocused();
     await entryStatusButton(entry).click();
     await entry
       .getByRole("menu", { name: "Watch status" })
@@ -403,9 +405,13 @@ for (const width of [390, 1366])
     await expect(entryStatusButton(entry)).toHaveAccessibleName(
       entryStatusName("Want to watch"),
     );
-    await expect(action("Recommend")).toHaveAttribute("aria-pressed", "false");
     // Feed entries offer no top 10 control.
     await expect(entry.getByRole("button", { name: /top 10/ })).toHaveCount(0);
+    await expectEntryActions(entry, [
+      "Recommend",
+      "Rate or review",
+      "Copy link to discussion",
+    ]);
 
     // Ranks appear beside friends' names.
     await page.goto(path(12));
@@ -678,7 +684,7 @@ test("a feed entry's top 10 confirmation closes for good once the title leaves t
   );
   await page.goto("/");
   const entry = page.locator(`[data-item-id="${mayaEntry}"]`);
-  await entry.getByRole("button", { name: "Recommend", exact: true }).click();
+  await chooseEntryAction(entry, "Recommended");
   const withdraw = entry.getByRole("group", {
     name: /^Remove your recommendation\? Feed Latch Pick 1 also leaves/,
   });
@@ -742,16 +748,19 @@ test("a failed read keeps an open top 10 confirmation open on the title page and
   await openWithoutPolling(page, "/");
   const entry = page.locator(`[data-item-id="${mayaEntry}"]`);
   confirm = await keepThroughFailedRead(page, {
-    open: entry.getByRole("button", { name: "Recommend", exact: true }),
+    open: () => chooseEntryAction(entry, "Recommended"),
     question:
       "Remove your recommendation? Keep Pick 2 also leaves your top 10 at #1.",
     action: "Remove recommendation",
     content: entry.getByRole("heading", { name: "Keep Pick 2" }),
   });
   await confirm.click();
-  await expect(
-    entry.getByRole("button", { name: "Recommend", exact: true }),
-  ).toHaveAttribute("aria-pressed", "false");
+  await expect(entryMenuButton(entry)).toBeFocused();
+  await expectEntryActions(entry, [
+    "Recommend",
+    "Rate or review",
+    "Copy link to discussion",
+  ]);
 });
 
 test("adding and moving top 10 entries appear in the friends feed, profile, and title page", async ({

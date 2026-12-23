@@ -2,6 +2,11 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./monitored-test";
 import { prepareFriendship, userId } from "./member-fixture";
 import { apiWrite } from "./busy-writes";
+import {
+  chooseEntryAction,
+  entryMenuButton,
+  entryMenuItem,
+} from "./entry-menu";
 
 function deferred() {
   let resolve!: () => void;
@@ -17,7 +22,9 @@ function deferred() {
 // checks would otherwise pass, and the scenario could end, before the server
 // answers (issue #859). The returned
 // `pressed` locator follows the same element through label changes. A menu
-// button opens with `key`, and `choose` picks the menu item that writes.
+// button opens with `key`, and `choose` picks the menu item that writes. An
+// entry's More actions stays available for its other actions, so there `item`
+// is the item that writes and that ignores presses until it's saved.
 // Chromium leaves focus on a control that becomes disabled, but other
 // browsers can move it to the page, so the pending control stays focusable:
 // never `disabled`, but `aria-disabled`, or read-only for a text field.
@@ -30,7 +37,14 @@ async function pressWhilePending(
     fail,
     screenshot,
     choose,
-  }: { key?: string; fail?: string; screenshot?: string; choose?: string } = {},
+    item,
+  }: {
+    key?: string;
+    fail?: string;
+    screenshot?: string;
+    choose?: string;
+    item?: Locator;
+  } = {},
 ) {
   const started = deferred();
   const gate = deferred();
@@ -58,14 +72,26 @@ async function pressWhilePending(
     await page
       .getByRole("menuitemradio", { name: choose, exact: true })
       .press("Enter");
+  if (item) await item.press("Enter");
   await started.promise;
   await expect(pressed).toBeFocused();
   await expect(pressed).not.toHaveAttribute("disabled");
-  if (await pressed.evaluate((element) => element.matches("input:not([type])")))
+  if (item) {
+    await page.keyboard.press(key);
+    await expect(item).toHaveAttribute("aria-disabled", "true");
+    await item.press("Enter");
+    await item.press(" ");
+    await expect(item).toBeFocused();
+    await page.keyboard.press("Escape");
+  } else if (
+    await pressed.evaluate((element) => element.matches("input:not([type])"))
+  )
     await expect(pressed).not.toBeEditable();
   else await expect(pressed).toHaveAttribute("aria-disabled", "true");
-  await page.keyboard.press("Enter");
-  await page.keyboard.press(" ");
+  if (!item) {
+    await page.keyboard.press("Enter");
+    await page.keyboard.press(" ");
+  }
   await expect(pressed).toBeFocused();
   if (screenshot) {
     const { width } = page.viewportSize()!;
@@ -98,13 +124,9 @@ test("feed entry and title actions keep keyboard focus while their writes are pe
   });
   await reader.goto("/");
   const header = reader.locator(`[data-item-heading="${id}"]`);
-  // The status menu returns focus to its icon, which keeps it while the
-  // chosen status saves.
+  // The status menu returns focus to its button, which keeps it while the
+  // chosen status saves, and so does More actions.
   const status = header.getByRole("button", { name: /^Watch status/ });
-  const recommend = header.getByRole("button", {
-    name: "Recommend",
-    exact: true,
-  });
   await expect(status).toHaveAccessibleName("Watch status");
   let pending = await pressWhilePending(reader, status, "watch-status", {
     screenshot: "pending-entry",
@@ -116,10 +138,15 @@ test("feed entry and title actions keep keyboard focus while their writes are pe
   expect(pending.requests()).toBe(1);
 
   await reader.setViewportSize({ width: 1366, height: 844 });
-  pending = await pressWhilePending(reader, recommend, "activity", {
-    screenshot: "pending-entry",
-  });
-  await expect(recommend).toHaveAttribute("aria-pressed", "true");
+  pending = await pressWhilePending(
+    reader,
+    entryMenuButton(header),
+    "activity",
+    {
+      screenshot: "pending-entry",
+      item: entryMenuItem(header, "Recommend"),
+    },
+  );
   await expect(status).toHaveAccessibleName("Watch status");
   await expect(pending.pressed).toBeFocused();
   expect(pending.requests()).toBe(1);
@@ -127,7 +154,7 @@ test("feed entry and title actions keep keyboard focus while their writes are pe
   // A confirmed Delete keeps focus while pending and after a failure, with
   // its message in the confirmation.
   const mine = reader.locator(`[data-item-heading="${own}"]`);
-  await mine.getByRole("button", { name: "Delete", exact: true }).click();
+  await chooseEntryAction(mine, "Delete");
   const confirmation = mine.getByRole("group", {
     name: /^Delete this comment\?/,
   });

@@ -4,6 +4,7 @@ import { expectTextContrast } from "./contrast";
 import { test } from "./monitored-test";
 import { friend, person } from "./member-fixture";
 import { retryBusyWrites } from "./busy-writes";
+import { entryMenuButton, expectEntryActions } from "./entry-menu";
 
 const { updateTitleActivity } = retryBusyWrites(
   await import("../../src/server/title-actions"),
@@ -98,19 +99,16 @@ test("title pages show compact entries, a friend line that moves to each entry, 
   await expect(entries.locator(".poster")).toHaveCount(0);
   await expect(entries.getByRole("heading")).toHaveCount(0);
   await expect(entries.getByText("Movie", { exact: true })).toHaveCount(0);
-  for (const name of [
-    /^Recommend$/,
-    /^Watch status/,
-    /^Rate or review$/,
-    /^Edit your review$/,
-  ])
-    await expect(entries.getByRole("button", { name })).toHaveCount(0);
+  await expect(
+    entries.getByRole("button", { name: /^Watch status/ }),
+  ).toHaveCount(0);
   const mayaItem = page.locator(`[data-item-id="${mayaComment}"]`);
   await expect(mayaItem.locator(".activity-by")).toContainText(
     "Maya Chen commented",
   );
   await expect(mayaItem).not.toContainText("commented on");
   await expect(mayaItem).toContainText("The ending stayed with me.");
+  await expectEntryActions(mayaItem, ["Copy link to discussion", "Report"]);
   await expect(
     page.getByRole("article", { name: /^Maya Chen commented · / }),
   ).toHaveAttribute("data-item-id", mayaComment);
@@ -121,11 +119,10 @@ test("title pages show compact entries, a friend line that moves to each entry, 
     }),
   ).toBeVisible();
   await expect(spoilerItem).not.toContainText("The visitor was the narrator.");
-  await expect(
-    page
-      .locator(`[data-item-id="${own}"]`)
-      .getByRole("button", { name: "Delete", exact: true }),
-  ).toBeVisible();
+  await expectEntryActions(page.locator(`[data-item-id="${own}"]`), [
+    "Copy link to discussion",
+    "Delete",
+  ]);
   // Every revealed entry keeps its reactions and discussion.
   const revealed = entries.filter({ hasNot: page.locator(".spoiler") });
   await expect(revealed).toHaveCount(8);
@@ -167,17 +164,15 @@ test("title pages show compact entries, a friend line that moves to each entry, 
     expect(startBox.y).toBeLessThan(headingBox.y + headingBox.height);
     expect(startBox.y + startBox.height).toBeGreaterThan(headingBox.y);
     expect(startBox.x).toBeGreaterThan(headingBox.x + headingBox.width);
-    // The copy link ends the author line, at the card's right edge.
+    // More actions ends the author line, at the card's right edge.
     const leeItem = page.locator(`[data-item-id="${ids[lee]}"]`);
     const author = await box(leeItem.locator(".activity-by"));
-    const copy = await box(
-      leeItem.getByRole("button", { name: "Copy link to discussion" }),
-    );
+    const more = await box(entryMenuButton(leeItem));
     const card = await box(leeItem.locator(".activity-card"));
-    expect(copy.y).toBeLessThan(author.y + author.height);
-    expect(copy.y + copy.height).toBeGreaterThan(author.y);
-    expect(copy.x).toBeGreaterThan(author.x);
-    expect(card.x + card.width - (copy.x + copy.width)).toBeLessThan(20);
+    expect(more.y).toBeLessThan(author.y + author.height);
+    expect(more.y + more.height).toBeGreaterThan(author.y);
+    expect(more.x).toBeGreaterThan(author.x);
+    expect(card.x + card.width - (more.x + more.width)).toBeLessThan(20);
     await page.screenshot({
       path: `.cache/title-page-${width}.png`,
       fullPage: true,
