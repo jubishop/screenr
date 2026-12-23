@@ -349,6 +349,36 @@ test("a post's watch status shows its words where they fit on one line with Reac
   await expectOneLine(page, entry, row("Finished"));
 });
 
+test("a Recommend that fails from a long post's menu brings its message into view", async ({
+  member,
+}) => {
+  const page = await member("longpost");
+  const maya = await person("longpostmaya", "Maya Long");
+  await friend(await userId(page), maya);
+  await titles([["movie:998405", "Long Shadows"]]);
+  const id = await saveReview(
+    maya,
+    "movie:998405",
+    5,
+    "Every scene earns its place. ".repeat(60),
+    false,
+  );
+  await page.goto("/");
+  const entry = page.locator(`[data-item-id="${id}"]`);
+  const message = "Screenr is busy. Please try again.";
+  await failAction(page, "activity", message);
+  await expect(entryStatusButton(entry)).not.toBeInViewport();
+  await chooseEntryAction(entry, "Recommend");
+  const alert = entry.locator(".action-error");
+  await expect(alert).toHaveText(message);
+  await expect(alert).toBeInViewport({ ratio: 1 });
+  // Clear of the phone's navigation bar, with a pixel for rounding.
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+  const [shown, bar] = [await alert.boundingBox(), await nav.boundingBox()];
+  expect(shown!.y + shown!.height).toBeLessThanOrEqual(bar!.y + 1);
+  await expect(entryMenuButton(entry)).toBeFocused();
+});
+
 test("a feed entry's status menu sets and clears every status and the last-finished date, saving Want to watch from where it was chosen", async ({
   member,
 }) => {

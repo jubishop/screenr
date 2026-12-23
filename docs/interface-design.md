@@ -617,7 +617,8 @@ reader's own. Compact entries leave out the first two, and so do posts without
 a title. Choosing an item returns focus to the **⋯** button. The review and
 report forms, and the questions that Delete and withdrawing a top 10 title's
 Recommend ask, still open beneath the action line and return focus there when
-they close. "Link copied.", or the copy's error, shows beneath the author line.
+they close. A failed Recommend scrolls to its message beneath that line.
+"Link copied.", or the copy's error, shows beneath the author line.
 While another change saves, the menu still opens, and only its Recommend waits.
 
 The watch status button shows its status beside its icon, or "Watch" without

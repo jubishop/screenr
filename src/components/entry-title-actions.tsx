@@ -69,7 +69,8 @@ export function useEntryTitleActions({
   entryFocus: () => FocusTarget[];
 }) {
   const interactive = useInteractive();
-  const failure = useActionError();
+  // A long post separates its menu from the message beneath its action line.
+  const failure = useActionError({ reveal: true });
   const removal = useRemovalFocus();
   const statusButton = useRef<HTMLButtonElement>(null);
   const offered = shown && title ? title : null;
