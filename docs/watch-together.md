@@ -308,7 +308,8 @@ describes the mode parameter, the shared list, and the payload.
 [Our picks](data-and-access.md#our-picks) describes their storage, access, and
 the `pick` action. `src/components/watch-pick.tsx` holds the controls.
 
-- **Where:** the button is the last of a title page's actions, and the first
+- **Where:** the button has a row of its own beneath a title page's
+  [tiles](interface-design.md#title-page-header--2026-12-23), and is the first
   item of a full feed entry's watch status menu. The title page's own status
   menu and For you don't repeat it. A member with no friends has neither.
 - **Button:** "Watch together" opens the friends to pick from. Once the member

@@ -84,7 +84,7 @@ test("standalone title comments persist and share replies across all three mobil
   await expect(
     owner
       .locator(".title-hero")
-      .getByRole("button", { name: "+ Want to watch", exact: true }),
+      .getByRole("button", { name: "Watch status", exact: true }),
   ).toBeVisible();
   for (const [index, path] of [
     "/titles/movie/987654",

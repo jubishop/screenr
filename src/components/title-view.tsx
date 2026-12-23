@@ -9,9 +9,10 @@ import { Poster } from "./poster";
 import { TitleAvailability } from "./title-availability";
 import { StartConversation } from "./start-conversation";
 import { TitleFriends } from "./title-friends";
+import { TitleSynopsis } from "./title-synopsis";
 import { TitleTrailer } from "./title-trailer";
 import { useActionError } from "./action-error";
-import { ActionButton } from "./action-button";
+import { ActionTile, ActionTiles } from "./action-tiles";
 import { localToday, WatchStatusMenu } from "./watch-status";
 import { PickButton } from "./watch-pick";
 import { reviewDraft, useReviewEditor } from "./review";
@@ -61,7 +62,9 @@ export function TitleView({
 }) {
   const interactive = useInteractive();
   const surface: SaveSurface = from ?? "title";
-  const failure = useActionError();
+  // The status button sits above the tiles, away from the message beneath the
+  // actions.
+  const failure = useActionError({ reveal: true });
   // A failed read clears `data` and hides the title. Its prompts and the
   // review's Remove confirmation keep the last title, so an open one stays,
   // alone, with its action waiting for the next read.
@@ -85,7 +88,9 @@ export function TitleView({
   // The viewer's own top 10 and this title's rank in it.
   const entries = shown?.topTen ?? [];
   const rank = entries.find((entry) => entry.id === shown?.title.id)?.rank;
-  // One in-page prompt at a time beneath the header buttons: confirming that
+  // The title whose cut synopsis the viewer opened, which stays open.
+  const [openSynopsis, setOpenSynopsis] = useState<string>();
+  // One in-page prompt at a time beneath the actions: confirming that
   // withdrawing Recommend, or switching to Want to watch or Not interested,
   // also leaves the top 10, or choosing an entry to remove from a full list.
   // A prompt closes for good once its title no longer needs it, such as
@@ -124,29 +129,65 @@ export function TitleView({
                 large
               />
             )}
-            <div>
+            {data && (
+              <div className="title-heading">
+                <p className="eyebrow">
+                  {data.title.kind === "movie" ? "MOVIE" : "TV SHOW"} ·{" "}
+                  {data.title.release_date.slice(0, 4) || "DATE UNAVAILABLE"}
+                  {data.content_rating && (
+                    <>
+                      {" · "}
+                      <span className="content-rating">
+                        {data.content_rating}
+                      </span>
+                    </>
+                  )}
+                </p>
+                <h1>{data.title.name}</h1>
+                <WatchStatusMenu
+                  look="title"
+                  kind={data.title.kind}
+                  status={data.watch.status}
+                  finishedOn={data.watch.finished_on}
+                  disabled={!interactive}
+                  unavailable={busy}
+                  buttonRef={statusButton}
+                  onStatus={(status) => {
+                    if (
+                      (status === "want_to_watch" ||
+                        status === "not_interested") &&
+                      recommended &&
+                      rank
+                    )
+                      ask(status);
+                    else
+                      void failure.run(() =>
+                        watchStatus(
+                          data.title.id,
+                          status,
+                          status === "finished" ? localToday() : undefined,
+                          status === "want_to_watch" ? surface : undefined,
+                        ),
+                      );
+                  }}
+                  onDate={(date) =>
+                    void failure.run(() => finishedDate(data.title.id, date))
+                  }
+                />
+              </div>
+            )}
+            <div className="title-body">
               {data && (
                 <>
-                  <p className="eyebrow">
-                    {data.title.kind === "movie" ? "MOVIE" : "TV SHOW"} ·{" "}
-                    {data.title.release_date.slice(0, 4) || "DATE UNAVAILABLE"}
-                    {data.content_rating && (
-                      <>
-                        {" · "}
-                        <span className="content-rating">
-                          {data.content_rating}
-                        </span>
-                      </>
-                    )}
-                  </p>
-                  <h1>{data.title.name}</h1>
-                  <p className="overview">
-                    {data.title.overview || "No synopsis available."}
-                  </p>
-                  <div className="inline-actions">
-                    <ActionButton
+                  <ActionTiles>
+                    <ActionTile
                       ref={recommendButton}
-                      className="primary"
+                      icon="recommend"
+                      label={recommended ? "Recommended" : "Recommend"}
+                      aria-label={
+                        recommended ? undefined : "Recommend to friends"
+                      }
+                      chosen={recommended}
                       disabled={!interactive}
                       unavailable={busy}
                       onClick={() => {
@@ -160,14 +201,16 @@ export function TitleView({
                             ),
                           );
                       }}
-                    >
-                      {recommended ? "✓ Recommended" : "Recommend to friends"}
-                    </ActionButton>
+                    />
+                    {review.tile}
                     {/* Adding recommends the title; the listed state removes it
                     from the top 10 and keeps the Recommend. */}
-                    <ActionButton
+                    <ActionTile
                       ref={topTenButton}
-                      className="secondary"
+                      icon="top_ten"
+                      label={rank ? `#${rank} in top 10` : "Top 10"}
+                      aria-label={rank ? undefined : "Add to top 10"}
+                      chosen={!!rank}
                       disabled={!interactive}
                       unavailable={busy}
                       onClick={() => {
@@ -179,51 +222,17 @@ export function TitleView({
                         else
                           void failure.run(() => topTen(data.title.id, "add"));
                       }}
-                    >
-                      {rank ? `✓ #${rank} in your top 10` : "Add to top 10"}
-                    </ActionButton>
-                    <WatchStatusMenu
-                      kind={data.title.kind}
-                      status={data.watch.status}
-                      finishedOn={data.watch.finished_on}
-                      disabled={!interactive}
-                      unavailable={busy}
-                      buttonRef={statusButton}
-                      onStatus={(status) => {
-                        if (
-                          (status === "want_to_watch" ||
-                            status === "not_interested") &&
-                          recommended &&
-                          rank
-                        )
-                          ask(status);
-                        else
-                          void failure.run(() =>
-                            watchStatus(
-                              data.title.id,
-                              status,
-                              status === "finished" ? localToday() : undefined,
-                              status === "want_to_watch" ? surface : undefined,
-                            ),
-                          );
-                      }}
-                      onDate={(date) =>
-                        void failure.run(() =>
-                          finishedDate(data.title.id, date),
-                        )
-                      }
                     />
-                    {review.button}
-                    <PickButton
-                      target={{
-                        title: data.title,
-                        saved: data.picks,
-                        run: (change) => void failure.run(change),
-                      }}
-                      disabled={!interactive}
-                      unavailable={busy}
-                    />
-                  </div>
+                  </ActionTiles>
+                  <PickButton
+                    target={{
+                      title: data.title,
+                      saved: data.picks,
+                      run: (change) => void failure.run(change),
+                    }}
+                    disabled={!interactive}
+                    unavailable={busy}
+                  />
                   {failure.alert}
                 </>
               )}
@@ -264,7 +273,14 @@ export function TitleView({
                 />
               )}
               {data && (
-                <TitleFriends friends={data.friends} showEntry={showEntry} />
+                <>
+                  <TitleSynopsis
+                    text={data.title.overview || "No synopsis available."}
+                    open={openSynopsis === data.title.id}
+                    onOpen={() => setOpenSynopsis(data.title.id)}
+                  />
+                  <TitleFriends friends={data.friends} showEntry={showEntry} />
+                </>
               )}
             </div>
           </div>
