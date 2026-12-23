@@ -88,60 +88,77 @@ final class ForYouTests: XCTestCase {
     XCTAssertTrue(app.findList("For you").isOn)
   }
 
-  // A swipe asks before dismissing, as the button does, and past
-  // recommendations arrive once they are open (screen/search/for-you-past),
-  // with notes that the member can still change.
+  // The swipe and the button each dismiss at once. The first dismissal fails,
+  // which keeps its card with the reason, and the read after the second brings
+  // it among the past ones (screen/search/for-you-answered), with notes that
+  // the member can still change.
   @MainActor
-  func testDismissesAfterAskingAndOpensPastOnes() throws {
+  func testDismissesAtOnceAndOpensPastOnes() throws {
     let log = RequestLog.temporary()
+    let outage = FixtureOutage()
+    let holds = FixtureHolds()
+    let update = FixtureUpdate("screen/search/for-you-answered")
     let app = launch(
       FixtureLaunch(
-        overrides: ["screen/search/for-you", "screen/search/for-you-past"],
+        overrides: ["screen/search/for-you"],
         link: Self.link,
-        requestLog: log.file
+        requestLog: log.file,
+        update: update,
+        outage: outage,
+        holds: holds
       )
     )
+    let dismissal = #"POST /api/screenr/dismiss-recommendation {"id":"6"}"#
     let fire = app.buttons(starting: "Signal Fire,")
+    let dismiss = app.buttons["Dismiss, Signal Fire"]
     XCTAssertTrue(app.findList("For you (3)").waitForExistence(timeout: 10))
     app.scrollTo(fire)
+    holds.hold("/api/screenr/dismiss-recommendation")
     fire.swipeLeft()
     let swiped = app.buttons["Dismiss"]
     XCTAssertTrue(swiped.waitForExistence(timeout: 10))
     swiped.tap()
-    let form = app.navigationBars["Dismiss"]
-    XCTAssertTrue(form.waitForExistence(timeout: 10))
-    XCTAssertTrue(
-      app.staticTexts["Dismissing moves it to Past recommendations."].waitForExistence(timeout: 10)
-    )
-    form.buttons["Cancel"].tap()
-    XCTAssertTrue(form.waitForNonExistence(timeout: 10))
-    XCTAssertTrue(fire.exists)
-    XCTAssertFalse(try log.loggedLines().contains { $0.contains("dismiss-recommendation") })
+    wait(for: [log.logged(dismissal)], timeout: 10)
+    app.scrollTo(dismiss)
+    XCTAssertFalse(dismiss.isEnabled)
 
-    let dismiss = app.buttons["Dismiss, Signal Fire"]
+    // The outage fails the dismissal and hides the list. By the second read
+    // after it, the dismissal has failed too.
+    outage.begin()
+    holds.release("/api/screenr/dismiss-recommendation")
+    let reads = try log.screenPaths().count
+    wait(for: [log.screenReads(atLeast: reads + 2)], timeout: 15)
+    let retry = app.buttons["Try again"]
+    XCTAssertTrue(retry.waitForExistence(timeout: 10))
+    outage.end()
+    XCTAssertTrue(retry.waitForNonExistence(timeout: 10))
+    let failure = app.staticTexts[
+      "Screenr is temporarily unavailable. Please try again in a moment."
+    ]
+    app.scrollTo(failure)
+    XCTAssertTrue(fire.exists)
+
     app.scrollTo(dismiss)
     dismiss.tap()
-    XCTAssertTrue(form.waitForExistence(timeout: 10))
-    try app.performShellAudit()
-    app.textFields["Add a note for your agent (optional)"].tap()
-    app.typeText("Too long.")
-    form.buttons["Dismiss"].tap()
-    wait(
-      for: [
-        log.logged(#"POST /api/screenr/recommendation-note {"id":"6","note":"Too long."}"#),
-        log.wrote("dismiss-recommendation", #"{"id":"6"}"#),
-      ],
-      timeout: 10
-    )
-    XCTAssertTrue(form.waitForNonExistence(timeout: 10))
+    XCTAssertTrue(failure.waitForNonExistence(timeout: 10))
+    update.send()
+    XCTAssertTrue(fire.waitForNonExistence(timeout: 10))
+    XCTAssertEqual(try log.loggedLines().count { $0 == dismissal }, 2)
 
-    let past = app.buttons["Past recommendations (2)"]
+    let past = app.buttons["Past recommendations (3)"]
     app.scrollTo(past)
     past.tap()
     wait(for: [log.read("/search?finished=hidden&past=20")], timeout: 10)
+    app.scrollTo(fire)
+    expect(fire, toRead: ["Dismissed Oct 13, 2026"])
     let orchard = app.buttons(starting: "The Quiet Orchard,")
     app.scrollTo(orchard)
-    expect(orchard, toRead: ["✓ Want to watch", "Dismissed Oct 13, 2026"])
+    expect(
+      orchard,
+      toRead: [
+        "✓ Want to watch", "Dismissed Oct 13, 2026", "Your note: Not in the mood for spooky.",
+      ]
+    )
     expect(
       app.buttons(starting: "Glass Meridian,"),
       toRead: ["Withdrawn by your agent Oct 13, 2026"]
