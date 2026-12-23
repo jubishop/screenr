@@ -634,6 +634,35 @@ web, where typing alone does not search
 typing searches once the member pauses, and the keyboard's Search key
 searches at once. Clearing the field shows the lists again, as on the web.
 
+### Find a title's lists in one scrolling row — 2026-12-22
+
+**Decision:**
+
+- **List tabs:** Suggestions, Friends recommend, and For you stay on one row
+  at every text size, with the same names and button look. When they don't
+  fit, the row scrolls sideways. This replaces the row that wrapped as text
+  grew.
+- **Friends recommend's filters:** All/Movies/TV and Show finished share one
+  card. My services keeps its own card, since search results use it too.
+
+**Why:** Above the default text size, For you wrapped onto a second row by
+itself, which the user finds ugly, and two cards with one control each sat
+above the first title.
+
+**Rejected alternatives:**
+
+- Removing Suggestions, which the user first proposed.
+- A segmented control with shorter names, which stacks two segmented controls
+  and cuts names short at large text sizes.
+- A pull-down menu, which hides the other lists behind a tap.
+
+The website needs no change: its tabs fit one line down to 360px, and its
+filters already share a row.
+
+**Implementation note:** [Issue #990](https://github.com/jubishop/screenr/issues/990)
+built both; [Find a title](../ios/README.md#find-a-title) in the iPhone guide
+describes them.
+
 ### Top 10 editing in a list sheet — 2026-10-13
 
 **Decision:** On the member's own profile, an Edit button opens a sheet. The

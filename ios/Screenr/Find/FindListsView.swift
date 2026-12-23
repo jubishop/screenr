@@ -14,6 +14,8 @@ struct FindListsView: View {
     Section {
       FindListTabs(list: $find.list, newCount: page?.forYou.newCount ?? 0)
     }
+    // The tabs scroll to the screen's edges.
+    .listSectionMargins(.horizontal, 0)
     switch screen.phase {
     case .loading:
       Section {
@@ -44,26 +46,62 @@ struct FindListsView: View {
 }
 
 // The lists by name, with how many recommendations are new. A segmented
-// control cuts these names short on a phone, so they are buttons that fit one
-// line at the default text size, even on the narrowest iPhone, and wrap as it
-// grows.
+// control cuts these names short on a phone, so they are buttons in one row,
+// which fits at the default text size, even on the narrowest iPhone, and
+// scrolls sideways to the screen's edges as text grows. The chosen one stays
+// in view.
 private struct FindListTabs: View {
   @Binding var list: FindList
   let newCount: Int
+  @State private var row = Row(margin: 0, width: .infinity)
+
+  // The list's margin on each side of the row, and the width between them.
+  private nonisolated struct Row: Equatable {
+    let margin: CGFloat
+    let width: CGFloat
+  }
 
   var body: some View {
-    FlowLayout(spacing: 4) {
-      ForEach(FindList.allCases, id: \.self) { tab in
-        // Tapping the chosen one again keeps it chosen.
-        Toggle(isOn: Binding(get: { list == tab }, set: { if $0 { list = tab } })) {
-          Text(name(tab))
+    ScrollViewReader { proxy in
+      ScrollView(.horizontal) {
+        HStack(spacing: 4) {
+          ForEach(FindList.allCases, id: \.self) { tab in
+            WidthLimit(width: row.width) {
+              // Tapping the chosen one again keeps it chosen.
+              Toggle(isOn: Binding(get: { list == tab }, set: { if $0 { list = tab } })) {
+                Text(name(tab))
+              }
+              .toggleStyle(.button)
+              .buttonStyle(FindListTabStyle(chosen: list == tab))
+            }
+            .id(tab)
+            // Runs once the tab is laid out, and again as its count or the
+            // text size changes its width.
+            .onGeometryChange(for: CGFloat.self) {
+              $0.size.width
+            } action: { _ in
+              if list == tab { proxy.scrollTo(tab) }
+            }
+          }
         }
-        .toggleStyle(.button)
-        .buttonStyle(FindListTabStyle(chosen: list == tab))
+      }
+      .scrollIndicators(.hidden)
+      .onChange(of: list) {
+        withAnimation { proxy.scrollTo(list) }
       }
     }
-    .listRowInsets(EdgeInsets())
+    // The row's default insets are as wide as the margins of the list's cards,
+    // so they line the tabs up with the cards, and the row extends past them.
+    .contentMargins(.horizontal, row.margin, for: .scrollContent)
+    .padding(.horizontal, -row.margin)
+    .onGeometryChange(for: Row.self) {
+      Row(margin: $0.frame(in: .scrollView).minX, width: $0.size.width)
+    } action: {
+      row = $0
+    }
+    .listRowInsets(.vertical, 0)
     .listRowBackground(Color.clear)
+    .listRowSeparator(.hidden)
   }
 
   private func name(_ tab: FindList) -> String {
@@ -72,6 +110,29 @@ private struct FindListTabs: View {
     case .friendsRecommend: "Friends recommend"
     case .forYou: newCount > 0 ? "For you (\(newCount))" : "For you"
     }
+  }
+}
+
+// Its view at its ideal size, or wrapped at `width` when that is narrower. A
+// flexible frame would cut the name short instead, since a row that scrolls
+// sideways proposes no width.
+private struct WidthLimit: Layout {
+  let width: CGFloat
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    guard let view = subviews.first else { return .zero }
+    let ideal = view.sizeThatFits(.unspecified)
+    guard ideal.width > width else { return ideal }
+    return view.sizeThatFits(ProposedViewSize(width: width, height: nil))
+  }
+
+  func placeSubviews(
+    in bounds: CGRect,
+    proposal: ProposedViewSize,
+    subviews: Subviews,
+    cache: inout ()
+  ) {
+    subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
   }
 }
 

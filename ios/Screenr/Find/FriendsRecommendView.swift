@@ -22,8 +22,6 @@ struct FriendsRecommendView: View {
     case .listed(let titles, let emptyMessage):
       Section {
         KindFilterPicker(filter: $find.kindFilter)
-      }
-      Section {
         Toggle("Show finished", isOn: showFinished)
         if let emptyMessage {
           Text(emptyMessage)
