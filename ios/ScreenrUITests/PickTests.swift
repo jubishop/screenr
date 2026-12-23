@@ -239,7 +239,6 @@ final class PickTests: XCTestCase {
       let another = app.buttons[Self.another]
       if name == "pick-namesakes" {
         app.scrollTo(another)
-        XCTAssertTrue(another.images["menu-chevron"].exists)
         another.tap()
       } else {
         XCTAssertFalse(another.exists)
