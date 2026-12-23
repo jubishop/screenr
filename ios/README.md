@@ -2599,6 +2599,10 @@ Sentry organization `artisanal-software`, under these
   `SentryPrivacyComparisonTests` sends private values through these rules and
   through a frozen copy of those Screenr had before AppTelemetry, and checks
   that both remove each one.
+- **Unscrubbed fields:** Sentry's own scrubbing skips a log line's `error` and
+  a breadcrumb's `route` and `url`, the project's
+  [safe fields](../docs/running-screenr.md#sentry), so write only fixed names,
+  error domains and codes, and route patterns there.
 
 Report errors and log only through `Telemetry` and `Log`; do not call
 `SentrySDK` elsewhere.

@@ -563,6 +563,38 @@ The `screenr-ios` DSN is public, because the Release app contains it:
 https://7835b8d6ce485bae558bdc65d7f373ee@o4508469263663104.ingest.us.sentry.io/4512251383513088
 ```
 
+**Safe fields:** Sentry's default scrubbing filters any value that holds a word
+such as `auth`, which hid the code of a failed Sign in with Apple, whose domain
+starts with `com.apple.AuthenticationServices`. So since 2026-12-23 the
+`screenr-ios` project's safe fields exempt three values that can't hold a
+secret or member content
+([#1012](https://github.com/jubishop/screenr/issues/1012)):
+
+| Safe field | What the app writes there |
+| --- | --- |
+| `$log.attributes.error` | `LogField`'s error domain and code, or a fixed name |
+| `$breadcrumb.data.route`, `$breadcrumb.data.url` | The route patterns `SentryPrivacy` reduces every URL to |
+
+- **Scope:** each names one place, since a bare name such as `error` would
+  exempt that field everywhere in the project. Sentry's
+  [safe fields](https://docs.sentry.io/security-legal-pii/scrubbing/server-side-scrubbing/)
+  take such selectors, though its documentation doesn't list `$log`. Test
+  data sent that day read back as intended: these three values unfiltered,
+  and the same values elsewhere, and a password beside them, `[Filtered]`.
+- **Adding one:** a safe field skips all of the default scrubbing, IP
+  addresses and card numbers included, so add only a place whose code keeps
+  secrets and content out. A write replaces the whole list, so read it first
+  and send every entry, then allow five minutes for it to take effect:
+
+  ```sh
+  sentry api projects/artisanal-software/screenr-ios/ --json | jq .body.safeFields
+  sentry api projects/artisanal-software/screenr-ios/ -X PUT --silent \
+    -d '{"safeFields": ["$log.attributes.error", "$breadcrumb.data.route", "$breadcrumb.data.url"]}'
+  ```
+
+A log line's `route` needs no safe field, since Sentry's default scrubbing
+leaves that attribute alone. Values stored before the change stay filtered.
+
 ## Demo circle for Apple review
 
 Apple's Beta App Review signs in to a closed demo circle, under the
