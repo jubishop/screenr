@@ -112,6 +112,11 @@ profile, and accepted the remove-then-append behavior for a full list.
 the profile, giving the new title the removed title's rank, and blocking
 additions until the owner makes room.
 
+**Updated — 2026-12-23:** The control becomes a tile that reads "Top 10", or
+"#3 in top 10" once listed, in the regrouped
+[title page header](interface-design.md#title-page-header--2026-12-23). What
+it does is unchanged.
+
 ### Withdrawing a top 10 Recommend — 2026-10-12
 
 **Decision:** Withdrawing the Recommend on a top 10 title, or switching it

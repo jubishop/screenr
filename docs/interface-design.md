@@ -468,6 +468,10 @@ Want to watch prompt.
 offers the private
 [Not interested](product-brief.md#not-interested--2026-12-07) status.
 
+**Updated — 2026-12-23:** The button moves beside the poster and reads "Watch"
+without a status, as the [title page header](#title-page-header--2026-12-23)
+decision describes.
+
 **Implementation note:** `src/components/watch-status.tsx` holds the status
 button ([issue #100](https://github.com/jubishop/screenr/issues/100)). It
 follows the More actions menu pattern: Enter, Space, or the arrow keys open
@@ -652,6 +656,42 @@ built the iPhone half in `ios/Screenr/Conversation/EntryView.swift`:
   at the menu's button. A failure of either shows beneath the author line, by
   the menu, since a long post can put the row off screen; the web scrolls to
   its message instead. A failed status change shows beneath the row.
+
+### Title page header — 2026-12-23
+
+**Decision:** On the web and in the iPhone app, the title page's header groups
+the viewer's actions by use instead of wrapping five text buttons:
+
+- **Watch status** sits beside the poster, under the title, in the feed's
+  form: the status's icon and name, such as "Finished", or "Watch" for none,
+  then the down chevron.
+- **Three equal tiles** follow, each an icon above a short label: Recommend,
+  or "Recommended"; "Rate or review", or "Edit review"; and "Top 10", or
+  "#3 in top 10". Each stays one tap, and a chosen Recommend or top 10 is
+  tinted.
+- **Watch with Maya**, the [Our picks](watch-together.md#our-picks--2026-12-23)
+  button, has a full-width row of its own, no more prominent than the tiles.
+- **The synopsis** comes after the actions, cut to a few lines with "More".
+  Friends' activity follows it.
+- **Large text:** where a label doesn't fit its tile, the tiles stack as
+  full-width rows.
+
+This supersedes "+ Want to watch" as the label for no status in the
+[watch status button](#watch-status-button-on-title-pages--2026-10-12)
+decision, and the placement and labels of Recommend and the top 10 in the
+title header. What each control does is unchanged, and so are the feeds.
+
+**Why:** The user finds the header's buttons crowded and ugly. At their text
+size, the iPhone app's four buttons wrap into three uneven rows, and Our picks
+adds a fifth. Unlike under a feed post, Recommend and Rate or review stay one
+tap here, since this is the page for acting on a title. The Our picks text is
+the longest and changes the most, so its own row keeps it from moving the
+rest, and one tap on it can notify a friend, so it doesn't stand out.
+
+**Rejected alternatives:** The feed's three-action row, with Our picks in the
+status menu. Moving the top 10 into a **⋯** menu. Fewer of the same buttons,
+which would still wrap unevenly at larger text sizes. The full synopsis above
+the actions, where a long one pushes them down.
 
 ### Trailer collapsed until played — 2026-10-12
 
