@@ -406,9 +406,10 @@ imports a server module or sends an API write without the retry.
   event can come before React starts, when a click waits for its control to be
   enabled, but focus and key presses do nothing
   ([#1015](https://github.com/jubishop/screenr/issues/1015)). To test a page
-  before then, pass a `waitUntil`, such as `"commit"`. A page that a click or
-  the page's own script loads gets no such wait, so expect a control there to
-  be enabled before pressing a key on it.
+  before then, pass a `waitUntil`, such as `"commit"`, and hold back its
+  scripts with `holdScripts` from the page load helpers. A page that a click
+  or the page's own script loads gets no such wait, so expect a control there
+  to be enabled before pressing a key on it.
 - Page loads pass through the offline service worker. A test that intercepts
   page loads needs the context setting described in
   [installation tests](installation.md#tests).

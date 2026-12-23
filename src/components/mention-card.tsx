@@ -58,7 +58,11 @@ export function MentionCardView({
           </span>
         </p>
         {card.spoiler && !revealed ? (
-          <button className="spoiler" onClick={() => setRevealed(true)}>
+          <button
+            className="spoiler"
+            disabled={!interactive}
+            onClick={() => setRevealed(true)}
+          >
             Contains spoilers · Reveal excerpt
           </button>
         ) : (

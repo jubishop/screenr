@@ -245,7 +245,9 @@ export function PeopleView({
               pattern={usernamePattern}
               onChange={(e) => setQuery(e.target.value)}
             />
-            <button className="primary">Find</button>
+            <button className="primary" disabled={!interactive}>
+              Find
+            </button>
           </form>
           {!data.connections.length && (
             <p className="empty">
