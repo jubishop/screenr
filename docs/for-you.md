@@ -6,7 +6,8 @@ status: current
 
 A member's own AI agent recommends titles to them through the
 [member API](member-api.md), and the member sees them in Screenr. The
-decisions below were accepted in the owner's interview on 2026-12-21. The
+decisions below were accepted in the owner's interview on 2026-12-21, unless
+a heading gives a later date. The
 [API and stored data](data-and-access.md#recommendations), the
 [activity reads](data-and-access.md#activity-reads), the
 [guide](data-and-access.md#recommendations-guide), the tab on the
@@ -93,6 +94,25 @@ doesn't suggest it, since the owner doesn't want to be that prescriptive.
 **Rejected alternatives:** Moving one when the member gives its title a
 status, removing it for good, and keeping it until the agent removes it.
 
+### Dismiss acts at once — 2026-12-23
+
+**Decision:** One tap on Dismiss, or on the iPhone app's swipe action,
+dismisses a recommendation, with no form, confirmation, or undo. A saved note
+stays with it in Past recommendations, where the member can still add or edit
+one. This replaces a form that offered the note, whose second Dismiss button
+confirmed ([#992](https://github.com/jubishop/screenr/issues/992)).
+
+**Why:** The extra step slowed every dismissal, and its note repeated the
+note button on each card. Dismiss is an exception to
+[confirming destructive actions](interface-design.md#confirm-other-destructive-actions--2026-10-12)
+because it erases nothing: the reason and note stay, so a mistaken tap costs
+little.
+
+**Tradeoff:** Nothing in the apps moves a dismissed one back to the list.
+
+**Rejected alternatives:** A button in Past recommendations that moves one
+back, and a brief Undo message.
+
 ### The agent decides what to recommend
 
 **Decision:** The API accepts any movie or show, whatever the member's status
@@ -148,8 +168,8 @@ whole list every day.
 **Decision:** The agent can give each recommendation a short reason, which the
 card shows. The member can add one note of up to 500 characters saying what
 they think of it, and edit or remove it at any time, in Past recommendations
-too. Dismiss offers the note as well. The agent reads notes, and what the
-member did with each recommendation, through the API.
+too. The agent reads notes, and what the member did with each recommendation,
+through the API.
 
 **Why:** The owner asked for both, as more signal for better recommendations.
 

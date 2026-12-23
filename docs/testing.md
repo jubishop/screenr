@@ -761,8 +761,10 @@ recipients. A full run checks:
   it.
 - For you explains itself and copies its prompt until the first
   recommendation. At phone width, a new one then takes a status, a note, and a
-  dismissal with a changed note, and appears in Past recommendations, where
-  the note can still change. New marks clear once the member leaves the tab,
+  dismissal in one press. A second press while it saves sends nothing, and a
+  failure leaves the card with its error. Focus moves to the next card, and
+  the dismissed one appears in Past recommendations with its note, which can
+  still change. New marks clear once the member leaves the tab,
   and stay cleared after Back from a title page, for recommendations that
   arrived while the tab was open too. Those leave no count on the tab either.
   Opening the tab marks its bell entry read and clears the badge before any poll,
@@ -771,7 +773,8 @@ recipients. A full run checks:
   The three tab labels and a two-digit count fit on one line down to 360px, in
   Arial too, and wrap inside the page with double-size text. Saves report the `for_you` surface. A top 10
   title asks before it leaves the list, a note survives a failed read, and
-  Show more pages the past ones. `tests/app/for-you.test.ts` covers the order,
+  Show more pages the past ones. Dismissing the last one drops an unsaved note
+  and moves focus to Past recommendations. `tests/app/for-you.test.ts` covers the order,
   the statuses that leave a card in place, which are new, the filters and what
   they say they hide, and paging.
 - Invitations can be created and revoked.
