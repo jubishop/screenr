@@ -41,6 +41,11 @@ notifies them once per batch, under the
 [For you decision](for-you.md#a-count-and-one-notification-per-batch). See
 [new recommendations](#new-recommendations).
 
+**Updated — 2026-12-23:** Saving a title to watch with a friend will notify
+that friend, with its own push setting, under the
+[Our picks decision](watch-together.md#our-picks--2026-12-23).
+[Issue #1000](https://github.com/jubishop/screenr/issues/1000) tracks it.
+
 ## Repeated friend requests notify again — 2026-11-09
 
 **Decision:** A member can send a friend request again after cancelling it

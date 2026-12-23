@@ -580,6 +580,26 @@ watch or Not interested asks inside the status sheet.
 `FeedModel.titleActions`, the title page's own `TitlePageModel`, runs them
 for the entry last used, beneath whose action line a failure shows.
 
+### Three actions under each post — 2026-12-23
+
+**Decision:** The row under a feed post keeps the watch status menu, React,
+and Comment. A **⋯** menu beside the author holds the rest: Recommend, Rate or
+review, the discussion's link, and Report. The top 10 stays on the title page.
+This applies on the web and in the iPhone app.
+
+This supersedes the placement of Recommend and Rate or review in
+[icon actions on feed entries](#icon-actions-on-feed-entries--2026-11-09).
+[Issue #1002](https://github.com/jubishop/screenr/issues/1002) tracks the web
+and [#1003](https://github.com/jubishop/screenr/issues/1003) the iPhone app.
+
+**Why:** Up to seven icons compete under each post. The user chose a friend's
+proposed three-action row, knowing that recommending from the feed then takes
+two taps.
+
+**Rejected alternatives:** Keeping Recommend in the row as a fourth action,
+which was the recommendation. Moving only the link and Report. Adding the top
+10 to the menu.
+
 ### Trailer collapsed until played — 2026-10-12
 
 **Decision:** When a title has a supported trailer, show a one-line

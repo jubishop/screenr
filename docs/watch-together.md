@@ -172,6 +172,42 @@ to watch pages.
 **Rejected alternative:** Starting in At home on every reload, as the
 title-type filter resets to All.
 
+### Our picks — 2026-12-23
+
+**Decision:** A member can save a title to watch with one friend, from its
+title page or the watch status menu, even when both have already seen it. The
+pair's Watch together page lists these under **Our picks**, above the titles
+both want to watch, and says who added each.
+
+- **Separate pairs:** each pick belongs to two friends, who alone can see it.
+  Saving a title with several friends makes a separate pick with each, and
+  watching it with one leaves the others open.
+- **Button text:** "Watch with Maya" offers the last friend picked in one tap.
+  Once saved it reads "With Maya", or "With 3 friends" for several, and never
+  lists several names; the sheet it opens does. An arrow, not the word
+  "Change", leads to the other choices. At larger text sizes the friends'
+  photos go and the text wraps.
+- **Notification:** saving a pick notifies the friend in the bell, by iPhone
+  push under its own setting, on by default, and in activity email for members
+  who turned that on. Removing a pick or marking it watched notifies no one.
+- **Watched together:** takes the pick off both people's list and sets the
+  member's own status to Finished, dated today. The friend's status stays as
+  it was.
+
+[Issue #1000](https://github.com/jubishop/screenr/issues/1000) tracks the
+server and the web, and
+[#1001](https://github.com/jubishop/screenr/issues/1001) the iPhone app.
+
+**Why:** Shared Want to watch choices can't hold a movie both people have
+finished and would watch again. The user accepted a friend's proposal for
+this, chose the shorter button text so it fits larger text sizes, and accepted
+the recommended notification and Watched together behavior.
+
+**Rejected alternatives:** One group plan that everyone picked can see. "Saved
+with 3 friends", and a button that never names anyone. A bell notification
+alone, or none. Watched together as a second way to only remove the pick, or
+as a dated history the pair shares.
+
 ## Implementation
 
 The profile link opens `/watch-together?with=<friend-username>`. The signed-in

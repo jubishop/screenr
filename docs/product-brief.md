@@ -1012,6 +1012,9 @@ release, including a way to reflect a rewatch through the current status.
 The [Watch together decisions](watch-together.md) define the profile entry
 point, shared-title inclusion, newest-shared-first order, title-type filter,
 and use of existing title pages for choice changes.
+Since 2026-12-23 they also cover
+[Our picks](watch-together.md#our-picks--2026-12-23), titles saved to watch
+with one friend.
 
 ### Want to watch page — 2026-10-16
 
