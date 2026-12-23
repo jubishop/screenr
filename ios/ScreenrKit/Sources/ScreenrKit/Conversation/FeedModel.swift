@@ -162,8 +162,9 @@ public final class FeedModel {
   // A full entry's title actions, the title page's own without the top 10:
   // Recommend, the status choices with the last-finished date, and the
   // review, one write at a time. They act for the entry the reader last used
-  // them on, whose action line shows their failure and presents their top
-  // 10 confirmation. The screen presents their sheets.
+  // them on, which shows their failure beneath the control that failed and
+  // presents their top 10 confirmation at the control that asked. The screen
+  // presents their sheets.
   public let titleActions: TitlePageModel
   // The entry the title actions last acted for.
   private var titleEntry: String?
@@ -577,10 +578,14 @@ public final class FeedModel {
     titleActions.openReview(header)
   }
 
-  // The title actions' failure, beneath the entry they last acted for.
-  public func titleFailure(for item: FeedItem) -> String? {
+  // The title actions' failure for a control of the entry they last acted
+  // for, which shows it beneath.
+  public func titleFailure(
+    for item: FeedItem,
+    at control: TitlePageModel.Control
+  ) -> String? {
     guard actsForTitle(of: item) else { return nil }
-    return titleActions.failure?.message
+    return titleActions.failure(for: control)
   }
 
   // Whether the title actions last acted for this entry, whose controls

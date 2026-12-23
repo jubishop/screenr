@@ -23,8 +23,9 @@ final class ReportTests: XCTestCase {
     app.launch(with: FixtureLaunch(requestLog: log.file))
     XCTAssertTrue(app.entry(FeedFixture.benRecommend).waitForExistence(timeout: 10))
     let post = app.entry(FeedFixture.alicePost)
-    app.scrollTo(post)
-    XCTAssertFalse(post.buttons["Report post"].exists)
+    app.openMenu(of: post)
+    XCTAssertFalse(app.menuItem("Report").exists)
+    app.closeMenu()
     let reply = app.comment("8")
     app.scrollTo(reply)
     reply.buttons["Report"].tap()
@@ -83,24 +84,31 @@ final class ReportTests: XCTestCase {
     // page.
     let own = app.entry(FeedFixture.aliceComment)
     app.place(own, atY: app.frame.midY)
-    XCTAssertFalse(own.buttons["Report comment"].exists)
+    app.openMenu(of: own)
+    XCTAssertEqual(app.menuLabels(), ["Share", "Delete"])
+    app.closeMenu()
     own.buttons["View 2 replies"].tap()
     let ownReply = app.comment("4")
     app.place(ownReply, atY: app.frame.midY)
     XCTAssertFalse(ownReply.buttons["Report"].exists)
     XCTAssertTrue(app.comment("3").buttons["Report"].exists)
 
-    // The full audit, contrast included, covers an entry's Report and a
-    // reply's Report on one screen.
+    // The full audit, contrast included, covers an entry's menu button and a
+    // reply's Report on one screen, then the open menu.
     let review = app.entry(FeedFixture.benCard)
-    app.place(review.buttons["Report review"], atY: app.frame.midY)
+    app.place(review.buttons["More actions"], atY: app.frame.midY)
     let replyReports = app.buttons.matching(identifier: "Report").allElementsBoundByIndex
     XCTAssertTrue(replyReports.contains(where: \.isHittable))
     try app.performShellAudit()
     // The audit's Dynamic Type check changes the text size, which restacks
     // entries and can scroll the review away.
-    app.scrollTo(review.buttons["Report review"])
-    review.buttons["Report review"].tap()
+    app.openMenu(of: review)
+    XCTAssertEqual(app.menuLabels(), ["Share", "Report"])
+    // The audit's Dynamic Type check closes the menu.
+    try app.performShellAudit()
+    app.closeMenu()
+    app.openMenu(of: review)
+    app.menuItem("Report").tap()
     let form = app.navigationBars["Report this review"]
     XCTAssertTrue(form.waitForExistence(timeout: 10))
     XCTAssertTrue(
@@ -169,8 +177,8 @@ final class ReportTests: XCTestCase {
     )
     XCTAssertTrue(app.entry(FeedFixture.benRecommend).waitForExistence(timeout: 10))
     let review = app.entry(FeedFixture.benCard)
-    app.scrollTo(review)
-    review.buttons["Report review"].tap()
+    app.openMenu(of: review)
+    app.menuItem("Report").tap()
     let form = app.navigationBars["Report this review"]
     XCTAssertTrue(form.waitForExistence(timeout: 10))
     app.buttons["Spam"].tap()

@@ -1,14 +1,14 @@
 import ScreenrKit
 import SwiftUI
 
-// One feed entry: its poster and title, the author's action and time, any
-// season label, rating, and text, then its actions and its discussion. A
-// card of one person's close-together actions names them all in its author
-// line and shows its review's rating and text. A spoiler hides the text,
-// reactions, and discussion until the reader reveals them; the label and
-// rating stay outside the cover. Compact entries, on title pages, leave the
-// title's details and actions to the page header. At accessibility sizes the
-// poster moves above the byline and title, and the author's photo above
+// One feed entry: its poster and title, the author's action and time with the
+// entry's menu, any season label, rating, and text, then its three actions and
+// its discussion. A card of one person's close-together actions names them all
+// in its author line and shows its review's rating and text. A spoiler hides
+// the text, reactions, and discussion until the reader reveals them; the label
+// and rating stay outside the cover. Compact entries, on title pages, leave
+// the title's details and actions to the page header. At accessibility sizes
+// the poster moves above the byline and title, and the author's photo above
 // their name and action, so the text gets the entry's full width rather than
 // a few letters per line.
 struct EntryView: View {
@@ -27,6 +27,8 @@ struct EntryView: View {
   private var item: FeedItem { entry.item }
 
   var body: some View {
+    // The reader's place for a full entry's title, which its actions show.
+    let header = style == .full ? TitleHeader(item) : nil
     VStack(alignment: .leading, spacing: 10) {
       let layout =
         size.isAccessibilitySize
@@ -40,7 +42,11 @@ struct EntryView: View {
           .buttonStyle(.plain)
         }
         VStack(alignment: .leading, spacing: 6) {
-          byline
+          authorLine(header)
+          // The menu's failures show here, since a long text can put the row
+          // beneath it off screen.
+          WriteFailure(message: feed.titleFailure(for: item, at: .recommend))
+          WriteFailure(message: feed.failure(for: .entry(item.id)))
           if style == .full, let title = item.title {
             NavigationLink(value: title.destination) {
               VStack(alignment: .leading, spacing: 2) {
@@ -60,10 +66,9 @@ struct EntryView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
       }
-      actions
+      if header != nil || !feed.isHidden(item) { actions(header) }
       ReactionPicker(feed: feed, target: ReactionTarget(entry: item.id), summary: item.reactions)
-      WriteFailure(message: feed.titleFailure(for: item))
-      WriteFailure(message: feed.failure(for: .entry(item.id)))
+      WriteFailure(message: feed.titleFailure(for: item, at: .status))
       WriteFailure(message: feed.state(of: ReactionTarget(entry: item.id)).failure)
       if !feed.isHidden(item) {
         ThreadView(feed: feed, entry: entry, viewer: viewer, targetReply: targetReply)
@@ -75,6 +80,21 @@ struct EntryView: View {
     }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("entry-\(item.id)")
+  }
+
+  // The byline, then the entry's menu at the line's end. At accessibility
+  // sizes the menu sits beside the author's photo, over the byline's empty
+  // corner, so it takes no width from the text beneath.
+  private func authorLine(_ header: TitleHeader?) -> some View {
+    let layout =
+      size.isAccessibilitySize
+      ? AnyLayout(ZStackLayout(alignment: .topTrailing))
+      : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
+    return layout {
+      byline
+        .frame(maxWidth: .infinity, alignment: .leading)
+      EntryMenu(feed: feed, item: item, viewer: viewer, header: header)
+    }
   }
 
   // The author, linked to their profile, and what they did when.
@@ -137,23 +157,15 @@ struct EntryView: View {
     }
   }
 
-  // Delete for the author's comment or post; Recommend, the watch status, and
-  // Rate or review on a full entry's title; reactions unless the spoiler
-  // cover or a removal hides them; Comment unless the cover hides the
-  // discussion; sharing the entry's link; and Report for another member's
-  // post, comment, or review.
-  private var actions: some View {
+  // The watch status for a full entry's title; reactions unless the spoiler
+  // cover or a removal hides them; and Comment unless the cover hides the
+  // discussion. The entry's menu holds the rest. The three share one line
+  // where their icons fit, and reaction counts can wrap onto more.
+  private func actions(_ header: TitleHeader?) -> some View {
     FlowLayout {
-      if feed.canDelete(item, viewer: viewer) {
-        Button(role: .destructive) {
-          feed.askToDelete(item)
-        } label: {
-          Label("Delete", systemImage: "trash")
-        }
-        .feedConfirmation(feed, at: .entry(item.id))
-      }
-      if style == .full, let header = TitleHeader(item) {
-        TitleActionIcons(feed: feed, item: item, viewer: viewer, header: header)
+      if let header {
+        EntryStatusButton(feed: feed, item: item, viewer: viewer, header: header)
+          .sharesFlowLine()
       }
       if !feed.isHidden(item), !item.isErased {
         ReactionControls(
@@ -170,66 +182,108 @@ struct EntryView: View {
           Label("Comment", systemImage: "bubble.left")
         }
         .labelStyle(.iconOnly)
-      }
-      ShareButton(destination: item.link(), subject: item.title?.name ?? "A post on Screenr")
-        .labelStyle(.iconOnly)
-      if let report = ReportSubject(entry: item, viewer: viewer) {
-        Button {
-          feed.reports.open(report)
-        } label: {
-          Label(report.actionLabel, systemImage: "flag")
-        }
-        .labelStyle(.iconOnly)
+        .sharesFlowLine()
       }
     }
     .buttonStyle(.feedAction)
   }
 }
 
-// A full entry's title actions, the reader's own entries included, as icons
-// that show the reader's choices for its title: Recommend, the watch status,
-// which opens the title page's status choices, and Rate or review, which
-// opens its review form. They follow the title page's rules, such as asking
-// before a top 10 title's Recommend is withdrawn, and one write runs at a
-// time.
-private struct TitleActionIcons: View {
+// The reader's watch status for a full entry's title, their own entries
+// included, which opens the title page's status choices: its icon and name,
+// or its icon alone where the name leaves no room on the line for React and
+// Comment. It follows the title page's rules, such as asking before a top 10
+// title switches to Want to watch, and waits while a title action saves.
+private struct EntryStatusButton: View {
   let feed: FeedModel
   let item: FeedItem
   let viewer: String
   let header: TitleHeader
 
   var body: some View {
-    Group {
-      Button {
-        Task { await feed.toggleRecommend(item, viewer: viewer) }
-      } label: {
-        Label("Recommend", systemImage: header.recommendSymbol)
-      }
-      .buttonStyle(.feedAction(chosen: header.recommended))
-      .leavingConfirmation(feed.titleActions, at: .recommend, asking: actsForTitle)
-      // The chevron marks it as a menu of statuses, unlike its neighbors.
-      Button {
-        feed.openStatus(item, viewer: viewer)
-      } label: {
-        HStack(spacing: 6) {
-          Label(header.statusName, systemImage: header.statusSymbol)
-          MenuChevron()
-        }
-      }
-      .buttonStyle(.feedAction(chosen: header.status != nil))
-      .leavingConfirmation(feed.titleActions, at: .status, asking: actsForTitle)
-      Button {
-        feed.openReview(item, viewer: viewer)
-      } label: {
-        Label(header.reviewLabel, systemImage: header.reviewSymbol)
-      }
-      .buttonStyle(.feedAction(chosen: header.review != nil))
+    ViewThatFits(in: .horizontal) {
+      button(header.statusShortName)
+        .labelStyle(.titleAndIcon)
+      button(header.statusName)
+        .labelStyle(.iconOnly)
     }
-    .labelStyle(.iconOnly)
+    .buttonStyle(.feedAction(chosen: header.status != nil))
     .disabled(feed.titleActions.write == .saving)
+    .leavingConfirmation(feed.titleActions, at: .status, asking: feed.actsForTitle(of: item))
   }
 
-  // Whether the title actions act for this entry, which then asks before
-  // its title leaves the top 10.
-  private var actsForTitle: Bool { feed.actsForTitle(of: item) }
+  // The chevron marks it as a menu of statuses, unlike its neighbors.
+  private func button(_ name: String) -> some View {
+    Button {
+      feed.openStatus(item, viewer: viewer)
+    } label: {
+      HStack(spacing: 6) {
+        Label(name, systemImage: header.statusSymbol)
+        MenuChevron()
+      }
+    }
+  }
+}
+
+// An entry's ⋯ menu: Recommend and Rate or review for a full entry's title,
+// which show the reader's choices and follow the title page's rules, one write
+// at a time; sharing the entry's link; and last, Report for another member's
+// post, comment, or review, or Delete for the author's own. Its button asks
+// before a top 10 title's Recommend is withdrawn, and before Delete.
+private struct EntryMenu: View {
+  let feed: FeedModel
+  let item: FeedItem
+  let viewer: String
+  let header: TitleHeader?
+  // The height of the author's photo, which grows with the text, so ⋯ stays
+  // level with its middle.
+  @ScaledMetric private var photoHeight: CGFloat = 32
+
+  var body: some View {
+    Menu {
+      if let header {
+        Group {
+          Toggle(
+            isOn: Binding(
+              get: { header.recommended },
+              set: { _ in Task { await feed.toggleRecommend(item, viewer: viewer) } }
+            )
+          ) {
+            Label(header.recommendShortName, systemImage: "hand.thumbsup")
+          }
+          Button {
+            feed.openReview(item, viewer: viewer)
+          } label: {
+            Label(header.reviewLabel, systemImage: header.reviewSymbol)
+          }
+        }
+        .disabled(feed.titleActions.write == .saving)
+      }
+      ShareButton(destination: item.link(), subject: item.title?.name ?? "A post on Screenr")
+      if let report = ReportSubject(entry: item, viewer: viewer) {
+        Button(role: .destructive) {
+          feed.reports.open(report)
+        } label: {
+          Label("Report", systemImage: "flag")
+        }
+      }
+      if feed.canDelete(item, viewer: viewer) {
+        Button(role: .destructive) {
+          feed.askToDelete(item)
+        } label: {
+          Label("Delete", systemImage: "trash")
+        }
+      }
+    } label: {
+      Label("More actions", systemImage: "ellipsis")
+        .labelStyle(.iconOnly)
+        .foregroundStyle(.muted)
+        .frame(minWidth: 44, minHeight: max(44, photoHeight), alignment: .trailing)
+        .contentShape(Rectangle())
+    }
+    .menuStyle(.button)
+    .buttonStyle(.plain)
+    .leavingConfirmation(feed.titleActions, at: .recommend, asking: feed.actsForTitle(of: item))
+    .feedConfirmation(feed, at: .entry(item.id))
+  }
 }

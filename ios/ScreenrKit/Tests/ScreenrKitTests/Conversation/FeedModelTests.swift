@@ -539,11 +539,13 @@ struct FeedModelTests {
     #expect(refreshes.count == 3)
   }
 
-  // A failure shows beneath the entry the actions last acted for, until
-  // they act for another, whose controls then present the top 10
+  // A failure shows beneath its control on the entry the actions last acted
+  // for, until they act for another, whose controls then present the top 10
   // confirmation.
-  @Test func showsWhyATitleActionFailedBeneathItsEntry() async throws {
-    let api = RecordingAPI(["watch-status": .failure(.server(status: 503))])
+  @Test func showsWhyATitleActionFailedBeneathItsControl() async throws {
+    let api = RecordingAPI([
+      "watch-status": .failure(.server(status: 503)), "activity": .failure(.server(status: 503)),
+    ])
     let feed = model(api, RefreshCounter())
     let winterGarden = try entry(benWantToWatch).item
     let longWinter = try entry(aliceLongWinter).item
@@ -552,16 +554,21 @@ struct FeedModelTests {
     let header = try #require(feed.titleActions.header)
     await feed.titleActions.choose(.watching, for: header, today: today)
 
-    #expect(feed.titleFailure(for: winterGarden) == "The watch-status failed.")
-    #expect(feed.titleFailure(for: longWinter) == nil)
+    #expect(feed.titleFailure(for: winterGarden, at: .status) == "The watch-status failed.")
+    #expect(feed.titleFailure(for: winterGarden, at: .recommend) == nil)
+    #expect(feed.titleFailure(for: longWinter, at: .status) == nil)
     #expect(feed.actsForTitle(of: winterGarden))
     #expect(!feed.actsForTitle(of: longWinter))
     #expect(feed.titleActions.write == .idle)
     feed.openStatus(longWinter, viewer: alice)
-    #expect(feed.titleFailure(for: winterGarden) == nil)
-    #expect(feed.titleFailure(for: longWinter) == nil)
+    #expect(feed.titleFailure(for: winterGarden, at: .status) == nil)
+    #expect(feed.titleFailure(for: longWinter, at: .status) == nil)
     #expect(!feed.actsForTitle(of: winterGarden))
     #expect(feed.actsForTitle(of: longWinter))
+
+    await feed.toggleRecommend(winterGarden, viewer: alice)
+    #expect(feed.titleFailure(for: winterGarden, at: .recommend) == "The activity failed.")
+    #expect(feed.titleFailure(for: winterGarden, at: .status) == nil)
   }
 
   // An open sheet follows the reader's place for its title in each new

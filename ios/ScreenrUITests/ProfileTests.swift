@@ -275,8 +275,7 @@ final class ProfileTests: XCTestCase {
     if fixture.viewer == profile["username"] as? String {
       XCTAssertTrue(app.staticTexts["Top 10"].exists, label)
       XCTAssertFalse(
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More actions'")).firstMatch
-          .exists,
+        app.buttons(starting: "More actions for ").exists,
         label
       )
     } else {

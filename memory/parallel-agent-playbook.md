@@ -38,8 +38,8 @@ any issue-specific notes. The shared brief covers:
   - Create and delete its own Simulator.
   - Keep scratch files inside the worktree, never in the orchestrator's
     scratch directory.
-- **iOS checks:** commit, then run `bin/check-ios`, before pushing; it waits
-  for a Mac-wide slot on its own. Never use `--no-verify`.
+- **iOS checks:** commit, then run `bin/check-ios --reuse`, before pushing; it
+  waits for a Mac-wide slot on its own. Never use `--no-verify`.
 - **Red-green and docs:** a failing test first, root-cause fixes, and the docs
   the issue names.
 - **Landing:**

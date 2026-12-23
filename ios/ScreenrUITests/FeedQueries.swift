@@ -3,7 +3,7 @@ import XCTest
 
 // Fixture entries and replies the feed tests use.
 enum FeedFixture {
-  // Ben wants to watch Glass Meridian, the feed's first entry.
+  // Ben wants to watch Glass Meridian, far down the feed.
   static let benWantToWatch = "d96511cd-0569-4f0c-8c20-402a2422ce98"
   // Ben recommends Night Crossing; a blocked member's comment is unavailable,
   // with Ben's reply 2 beneath it.
@@ -50,6 +50,42 @@ extension XCUIApplication {
         )
       )
       .firstMatch
+  }
+
+  // Opens an entry's ⋯ menu, scrolling its button into view first if needed.
+  @MainActor
+  func openMenu(
+    of entry: XCUIElement,
+    file: StaticString = #filePath,
+    line: UInt = #line
+  ) {
+    let menu = entry.buttons["More actions"]
+    scrollTo(menu, file: file, line: line)
+    menu.tap()
+    // Every entry's menu has Share.
+    XCTAssertTrue(menuItem("Share").waitForExistence(timeout: 5), file: file, line: line)
+  }
+
+  // An item in the open menu, whose items are cells of a collection view,
+  // unlike the feed's own buttons.
+  func menuItem(_ label: String) -> XCUIElement {
+    collectionViews.cells.buttons[label]
+  }
+
+  // The open menu's items, from the top.
+  func menuLabels() -> [String] {
+    collectionViews.cells.buttons.allElementsBoundByIndex.map(\.label)
+  }
+
+  // Closes the open menu with a tap on the navigation bar, which the menu
+  // takes without passing it on.
+  @MainActor
+  func closeMenu(file: StaticString = #filePath, line: UInt = #line) {
+    let bar = navigationBars.firstMatch.frame
+    coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: bar.midX, dy: bar.midY))
+      .tap()
+    XCTAssertTrue(menuItem("Share").waitForNonExistence(timeout: 5), file: file, line: line)
   }
 
   // Scrolls the feed until the element is on screen, clear of the navigation
