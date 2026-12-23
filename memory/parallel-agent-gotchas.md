@@ -173,9 +173,7 @@ the key flags) registered it, and afterwards the key's archive and export
 signed it. The same worked on 2026-10-25 for the Notification Service
 Extension's `com.artisanalsoftware.Screenr.NotificationService`
 ([#244](https://github.com/jubishop/screenr/issues/244)); expect it for any
-new target. Write the archive inside the worktree and never export it. Its
-Release archive's last build phase still uploads the dSYMs to Sentry, which
-is harmless.
+new target. Write the archive inside the worktree and never export it.
 
 ## Seeing the notification extension in a Simulator
 

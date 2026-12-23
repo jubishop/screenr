@@ -113,7 +113,7 @@ such as Next's `⨯` line or Better Auth's own line. The
 [failure logs](deployment.md#failure-logs) describe each event and its
 fields. When the helper says the window has lost a unit's earlier lines,
 report that its journal no longer reaches the event, not that no failures
-happened. The web's journal reaches further back than the worker's.
+happened.
 
 Add a line to the feedback's Sentry record, `- **Server failures:**`, with
 the journal's `event` names and counts near the report, "None", or why the
