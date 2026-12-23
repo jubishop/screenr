@@ -1,9 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { deflateSync } from "node:zlib";
 import {
   appStoreConnect,
   credentialsFrom,
@@ -25,6 +33,7 @@ import {
   readOnly,
   syncListing,
 } from "../../scripts/app-store-listing-sync";
+import { sameScreen } from "../../scripts/app-store-screenshots";
 import {
   fakeListing,
   uploadHost,
@@ -58,6 +67,52 @@ function png(width: number, height: number, tail: string, colorType = 2) {
   header[24] = 8;
   header[25] = colorType;
   return Buffer.concat([header, Buffer.from(tail)]);
+}
+// A whole PNG as the UI tests write one, with each row under the next of these
+// filters, and each pixel's channels all at the level that paint gives it.
+function screen(
+  width: number,
+  height: number,
+  paint: (x: number, y: number) => number,
+  filters = [0],
+) {
+  const stride = width * 3;
+  const level = (at: number, y: number) =>
+    at < 0 || y < 0 ? 0 : paint(Math.floor(at / 3), y);
+  const rows = Buffer.alloc((stride + 1) * height);
+  for (let y = 0; y < height; y++) {
+    const filter = filters[y % filters.length]!;
+    rows[y * (stride + 1)] = filter;
+    for (let at = 0; at < stride; at++) {
+      const [left, up, corner] = [
+        level(at - 3, y),
+        level(at, y - 1),
+        level(at - 3, y - 1),
+      ];
+      const closest = [left, up, corner].reduce((best, value) =>
+        Math.abs(left + up - corner - value) <
+        Math.abs(left + up - corner - best)
+          ? value
+          : best,
+      );
+      const guess = [0, left, up, (left + up) >> 1, closest][filter]!;
+      rows[y * (stride + 1) + 1 + at] = level(at, y) - guess;
+    }
+  }
+  const chunk = (type: string, data: Buffer) => {
+    const head = Buffer.alloc(8);
+    head.writeUInt32BE(data.length);
+    head.write(type, 4, "latin1");
+    return Buffer.concat([head, data, Buffer.alloc(4)]);
+  };
+  const packed = deflateSync(rows, { level: 1 });
+  return Buffer.concat([
+    png(width, height, ""),
+    // Encoders may split a picture's data.
+    chunk("IDAT", packed.subarray(0, 10)),
+    chunk("IDAT", packed.subarray(10)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
 }
 const screenshot = (fileName: string, tail = fileName): Screenshot => {
   const bytes = png(1206, 2622, tail);
@@ -683,8 +738,11 @@ test("an update's version is created only when it is newer and Apple has finishe
     message:
       "App Store Connect can't edit or create App Store version 1.11 while it has 1.10, WAITING_FOR_REVIEW.",
   });
-  const late = await connected({ ...live, copiesLate: true });
-  await assert.rejects(late.sync({ version: "1.10" }), {
+  const late = await connected({ ...live, copiesAfter: 3 });
+  await late.sync({ version: "1.10" });
+  assert.equal(late.connect.versions.at(-1)?.attributes.versionString, "1.10");
+  const never = await connected({ ...live, copiesAfter: Infinity });
+  await assert.rejects(never.sync({ version: "1.10" }), {
     message:
       "App Store Connect has not copied the live version's listing to version 1.10 yet. Run this again.",
   });
@@ -782,16 +840,56 @@ test("the command needs the production host unless it only reports", () => {
     host: "root@host",
     version: "1.1",
   });
-  assert.deepEqual(parseCommand(["--screenshots"]), { kind: "screenshots" });
+  assert.deepEqual(parseCommand(["--screenshots"]), {
+    kind: "screenshots",
+    run: undefined,
+    out: undefined,
+  });
+  assert.deepEqual(
+    parseCommand(["--screenshots", "--check", "run", "--out", "new"]),
+    { kind: "screenshots", run: "run", out: "new" },
+  );
   assert.deepEqual(parseCommand(["--help"]), { kind: "help" });
   assert.throws(() => parseCommand([]), { message: /Pass --host/ });
   assert.throws(() => parseCommand(["--screenshots", "--dry-run"]), {
-    message: "--screenshots takes no other options.",
+    message: "--screenshots takes only --check and --out.",
+  });
+  assert.throws(() => parseCommand(["--dry-run", "--out", "new"]), {
+    message: "--check and --out go with --screenshots.",
   });
   assert.throws(() => parseCommand(["--dry-run", "--version", "1.0.1"]), {
     message: "1.0.1 is not an App Store version, such as 1.0, with one dot.",
   });
   assert.throws(() => parseCommand(["--dry-run", "extra"]));
+});
+
+test("screenshots that differ only in the clock, or by drawing noise, show the same screen", () => {
+  const [width, height] = [90, 240];
+  const base = (x: number, y: number) => (x * 7 + y * 3) % 200;
+  const changed = (left: number, top: number, by: number) =>
+    screen(width, height, (x, y) =>
+      x === left && y === top ? base(x, y) + by : base(x, y),
+    );
+  const listed = screen(width, height, base);
+  assert.ok(sameScreen(listed, screen(width, height, base, [4, 1, 3, 2, 0])));
+  assert.ok(sameScreen(listed, changed(29, 176, 50)), "the clock");
+  assert.ok(sameScreen(listed, changed(60, 200, 2)), "noise");
+  for (const [x, y] of [
+    [30, 100],
+    [10, 177],
+    [89, 239],
+  ] as const)
+    assert.ok(!sameScreen(listed, changed(x, y, 3)), `${x}, ${y}`);
+  assert.ok(
+    !sameScreen(
+      listed,
+      screen(height, width, () => 0),
+    ),
+  );
+  // Files it can't read match only byte for byte.
+  assert.ok(sameScreen(png(90, 240, "a"), png(90, 240, "a")));
+  assert.ok(!sameScreen(png(90, 240, "a"), png(90, 240, "b")));
+  assert.ok(!sameScreen(listed, png(90, 240, "")));
 });
 
 test("the screenshots the newest iOS check took replace the listing's", async () => {
@@ -834,7 +932,7 @@ test("the screenshots the newest iOS check took replace the listing's", async ()
     const run = ".build/xcode/check/20261222-090000-b/Tests-iPhone.xcresult";
     // The newest run stopped before its UI tests.
     await mkdir(join(checks, "20261222-100000-c"), { recursive: true });
-    await assert.rejects(takeScreenshots(directory, take), {
+    await assert.rejects(takeScreenshots(directory, {}, take), {
       message:
         ".build/xcode/check has no run with UI test results. Run bin/check-ios, whose UI tests take the screenshots, then run this again.",
     });
@@ -843,15 +941,15 @@ test("the screenshots the newest iOS check took replace the listing's", async ()
       recursive: true,
     });
     taken = { "1-feed": png(1206, 2622, "feed") };
-    await assert.rejects(takeScreenshots(directory, take), {
+    await assert.rejects(takeScreenshots(directory, {}, take), {
       message: `${run} has no 2-title.png. Run bin/check-ios, whose UI tests take the screenshots, then run this again.`,
     });
     taken["2-title"] = png(1206, 2622, "title", 6);
-    await assert.rejects(takeScreenshots(directory, take), {
+    await assert.rejects(takeScreenshots(directory, {}, take), {
       message: /has an alpha channel/,
     });
     taken["2-title"] = png(1206, 2622, "title");
-    assert.deepEqual(await takeScreenshots(directory, take), [
+    assert.deepEqual(await takeScreenshots(directory, {}, take), [
       "app-store/screenshots/APP_IPHONE_61/1-feed.png",
       "app-store/screenshots/APP_IPHONE_61/2-title.png",
     ]);
@@ -871,12 +969,47 @@ test("the screenshots the newest iOS check took replace the listing's", async ()
     retaken["Last-rerun-iPhone.xcresult"] = {};
     for (const bundle of Object.keys(retaken))
       await mkdir(join(directory, dirname(run), bundle));
-    await takeScreenshots(directory, take);
+    await takeScreenshots(directory, {}, take);
     assert.deepEqual(
       (await readListing(directory)).screenshots.APP_IPHONE_61!.map(
         ({ bytes }) => Buffer.from(bytes),
       ),
       Object.values(retaken["Rerun-iPhone.xcresult"]),
+    );
+
+    // Another run, by its folder: one screenshot differs only in the clock,
+    // which leaves it alone, and the new one goes to a folder of its own.
+    for (const bundle of Object.keys(retaken)) delete retaken[bundle];
+    const at = (clock: number) =>
+      screen(1206, 2622, (x, y) => (x < 300 && y < 120 ? clock : 200));
+    const feed = at(9);
+    await writeFile(join(target, "1-feed.png"), feed);
+    taken = { "1-feed": at(41), "2-title": png(1206, 2622, "new") };
+    const older = join(checks, "20261221-090000-a");
+    const out = join(directory, "out");
+    bundles.length = 0;
+    assert.deepEqual(
+      await takeScreenshots(directory, { run: older, out }, take),
+      ["app-store/screenshots/APP_IPHONE_61/2-title.png"],
+    );
+    assert.deepEqual(bundles, [join(older, "Tests-iPhone.xcresult")]);
+    assert.deepEqual(
+      await readdir(join(out, "app-store/screenshots/APP_IPHONE_61")),
+      ["2-title.png"],
+    );
+    assert.notDeepEqual(
+      await readFile(join(target, "2-title.png")),
+      taken["2-title"],
+    );
+    await takeScreenshots(directory, { run: older }, take);
+    assert.deepEqual(await readFile(join(target, "1-feed.png")), feed);
+    assert.deepEqual(
+      await readFile(join(target, "2-title.png")),
+      taken["2-title"],
+    );
+    await assert.rejects(
+      takeScreenshots(directory, { run: join(checks, "gone") }, take),
+      { message: /check\/gone has no UI test results\./ },
     );
   } finally {
     await rm(directory, { recursive: true, force: true });

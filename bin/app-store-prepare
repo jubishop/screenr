@@ -1,0 +1,359 @@
+#!/usr/bin/env python3
+"""Prepare the next App Store version of the iOS app for bin/appstore, or stop and name what needs a person.
+
+The version is the next one-dot version, as bin/appstore chooses it. From a clean origin/main, this:
+
+1. stops while Apple has a version, since step 4 signs its reviewer out, and while app-store/privacy-label.json names a
+   data type that isn't on App Store Connect's website, or when anything the later steps need is missing;
+2. runs bin/check-ios on the code that bin/appstore will release, main with the new version set, on an iPhone and then
+   on an iPad, in a temporary worktree, so that bin/appstore's own check has a pass to reuse. A recorded pass that
+   still covers that code counts, but the iPhone's only while its evidence, which holds the screenshots, exists;
+3. pushes to main, in a commit of their own, the iPhone check's screenshots that differ from app-store/screenshots in
+   more than the clock;
+4. reseeds the demo circle in production;
+5. creates the version in App Store Connect, or finds the one being prepared, and brings its listing in line with
+   app-store/ with bin/app-store-listing.
+
+A rerun goes on from what is already done. While bin/appstore has a release unfinished, there is nothing to prepare.
+
+Needs what bin/app-store-listing does, SSH access to production, whose destination the Git config key
+screenr.productionHost holds, and Git access to push to origin. It holds the release commands' lock.
+"""
+
+import argparse
+from contextlib import nullcontext
+from dataclasses import dataclass
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _app_store_connect as asc  # noqa: E402
+import _ios_app as app  # noqa: E402
+import _ios_release as rel  # noqa: E402
+import _ios_stops as stops  # noqa: E402
+
+ROOT, log = rel.ROOT, rel.log
+LABEL = "app-store/privacy-label.json"
+HOST_KEY = "screenr.productionHost"
+SSH = ("ssh", "-n", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20")
+# How production runs a release's one-off scripts (docs/deployment.md). tests/app/release-package.test.ts looks for the
+# script's name on the runner's line.
+SEED = ("python3 -I /usr/local/lib/screenr-deploy/"
+        "run-release-script /opt/screenr/current --import tsx scripts/seed-review.ts")
+# bin/appstore's record of the release it last began.
+RECEIPT = "ios-app-appstore-release.json"
+WORKTREE = ROOT / "worktrees/app-store-prepare"
+NO_HOOKS = ("-c", "core.hooksPath=/dev/null")
+# Where bin/check-ios keeps each run's evidence, how many runs it keeps, and the results that hold the screenshots.
+RUNS, RUNS_KEPT, RESULTS = app.XCODE_OUTPUT / "check", 3, "Tests-iPhone.xcresult"
+PUSH_TRIES = 3
+
+
+def text(error):
+    return (getattr(error, "stderr", None) or "").strip() or str(error)
+
+
+def listing(*options):
+    return [str(ROOT / "bin/app-store-listing"), *options]
+
+
+# What must hold before anything changes
+
+
+def require_label():
+    """Stop for a data type that someone must enter on App Store Connect's website, since Apple has no API for it."""
+    try:
+        missing = [entry["type"] for entry in json.loads((ROOT / LABEL).read_text())["dataTypes"]
+                   if entry["onWebsite"] is not True]
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise asc.Failure(f"Can't read the App Privacy label's record, {LABEL}: {error!r}") from None
+    if missing:
+        raise asc.Failure(f"The App Privacy label on App Store Connect's website lacks {', '.join(missing)}. Enter it "
+                          f"there, set its onWebsite to true in {LABEL}, and push that. See "
+                          "docs/running-screenr.md#app-privacy-label.")
+
+
+def require_main(found):
+    rel.require_clean()
+    if rel.require_main(found):
+        raise asc.Failure(f"The change to {rel.read_version(found)} is still to be pushed; run bin/version "
+                          f"{rel.read_version(found)} first.")
+
+
+def production_host():
+    """Return the production host's SSH destination, once it answers."""
+    host = rel.git("config", "--get", HOST_KEY, check=False).stdout.strip()
+    if not host or host.startswith("-"):
+        raise asc.Failure(f"Name production's SSH destination with: git config {HOST_KEY} root@YOUR_SSH_HOST")
+    answer = subprocess.run([*SSH, host, "true"], capture_output=True, text=True)
+    if answer.returncode:
+        raise asc.Failure(f"Production doesn't answer over SSH: {answer.stderr.strip() or answer.returncode}")
+    return host
+
+
+def listed_version(found, version):
+    """Return the version whose listing to update: this one, or an older one still being prepared, as after a
+    rejection, which bin/appstore renumbers. Fail while Apple has a version, or on what bin/appstore would refuse."""
+    client = asc.Client(asc.credentials())
+    apple_app = asc.find_app(client, found.bundle_id)
+    held = [f"{each.version} is {each.state}" for each in asc.store_versions(client, apple_app)
+            if each.state not in asc.FINISHED + asc.EDITABLE]
+    if held:
+        raise asc.Failure(f"App Store version {', '.join(held)}. Preparing another would sign Apple's reviewer out, "
+                          "so run this again once that version is released or back from Apple.")
+    plan = asc.plan_submission(client, apple_app, version, None)
+    return plan.replacement.version if plan.replacement else version
+
+
+def preview_listing(version):
+    """Return what bin/app-store-listing would change, which also checks the listing and the API key."""
+    result = subprocess.run(listing("--dry-run", "--version", version), capture_output=True, text=True,
+                            stdin=subprocess.DEVNULL)
+    if result.returncode:
+        raise asc.Failure(f"bin/app-store-listing can't update {version}: "
+                          + (result.stderr.strip().removeprefix("error: ") or result.stdout.strip()))
+    return result.stdout.strip()
+
+
+def unfinished_release():
+    """Return the version of a release that bin/appstore began and will resume, or None."""
+    try:
+        receipt = json.loads((rel.common_dir() / RECEIPT).read_text())
+        return None if receipt["status"] == "submitted" else receipt["version"]
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise asc.Failure(f"Can't read bin/appstore's record, {rel.common_dir() / RECEIPT}: {error!r}") from None
+
+
+# The checks
+
+
+def commit_files(base, files, message):
+    """Commit these files' content on top of base, without touching the checkout, and return the commit."""
+    with tempfile.TemporaryDirectory(prefix="app-store-prepare-") as folder:
+        environment = {**app.environment(), "GIT_INDEX_FILE": str(Path(folder) / "index")}
+        app.git("read-tree", base, env=environment)
+        for path, content in files.items():
+            (Path(folder) / "file").write_bytes(content)
+            blob = app.git("hash-object", "-w", "--no-filters", str(Path(folder) / "file")).strip()
+            app.git("update-index", "--add", "--cacheinfo", f"100644,{blob},{path}", env=environment)
+        tree = app.git("write-tree", env=environment).strip()
+    return rel.git("commit-tree", tree, "-p", base, "-m", message)
+
+
+@dataclass(frozen=True)
+class Check:
+    """bin/check-ios on one device, for a commit that never leaves this clone."""
+    device: str
+    commit: str
+    key: str
+    tools: str
+
+    def evidence(self):
+        """Return the pass that covers the commit's code and the folder with its evidence, or None for either. A pass
+        in a worktree that is gone may have left its evidence here."""
+        found = app.passed(self.key, self.tools)
+        folders = [Path(found["evidence"]), RUNS / Path(found["evidence"]).name] if found else []
+        return found, next((folder for folder in folders if folder.is_dir()), None)
+
+    def needed(self):
+        found, folder = self.evidence()
+        return not found or self.device == "iPhone" and not (folder and (folder / RESULTS).is_dir())
+
+
+def checks(found, version):
+    """Return the iPhone's and the iPad's check of HEAD's code with this version set."""
+    settings = app.settings(*app.CHECKS)
+    tools = app.toolchain(settings)
+    if not tools:
+        raise asc.Failure("bin/check-ios needs macOS with Xcode.")
+    versioned = rel.with_version((ROOT / found.version_file).read_text(), version)
+    manifest = json.loads((ROOT / app.MANIFEST).read_text())
+    manifest["bundles"][app.BUNDLE]["destinations"] = ["iPad"]
+    phone = commit_files("HEAD", {found.version_file: versioned.encode()}, f"Check {version} on an iPhone")
+    pad = commit_files(phone, {app.MANIFEST: (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode()},
+                       f"Check {version} on an iPad")
+    return [Check(device, commit, app.files_key(settings, commit), tools)
+            for device, commit in (("iPhone", phone), ("iPad", pad))]
+
+
+def remove_worktree():
+    rel.git("worktree", "remove", "--force", "--force", str(WORKTREE), check=False)
+    shutil.rmtree(WORKTREE, ignore_errors=True)
+    rel.git("worktree", "prune")
+
+
+def keep_evidence(phone):
+    """Move the worktree's runs to this checkout's, which keep as many as bin/check-ios does and the iPhone's pass."""
+    RUNS.mkdir(parents=True, exist_ok=True)
+    for run in (WORKTREE / RUNS.relative_to(ROOT)).glob("*"):
+        shutil.move(run, RUNS / run.name)
+    for run in sorted((path for path in RUNS.iterdir() if path.is_dir()), key=lambda path: path.name)[:-RUNS_KEPT]:
+        if run != phone.evidence()[1]:
+            shutil.rmtree(run, ignore_errors=True)
+
+
+def run_checks(phone, needed, version):
+    remove_worktree()
+    try:
+        for check in needed:
+            if not WORKTREE.exists():
+                rel.git(*NO_HOOKS, "worktree", "add", "--quiet", "--detach", str(WORKTREE), check.commit)
+            rel.git(*NO_HOOKS, "-C", str(WORKTREE), "checkout", "--quiet", "--detach", check.commit)
+            log(f"==> Checking {version} on an {check.device}")
+            try:
+                rel.run_tool([str(WORKTREE / "bin/check-ios")],
+                             f"bin/check-ios failed for {version} on an {check.device}; the evidence it names is in "
+                             f"{RUNS}. Fix what it found on {rel.BRANCH}, then run this again")
+            finally:
+                with stops.held():
+                    keep_evidence(phone)
+            if check.needed():
+                raise asc.Failure(f"bin/check-ios passed for {version} on an {check.device} but recorded no pass with "
+                                  "evidence for its code.")
+    finally:
+        with stops.held():
+            remove_worktree()
+
+
+# The screenshots
+
+
+def new_screenshots(run):
+    """Return the run's screenshots that differ from the listing's in more than the clock, by their paths."""
+    with tempfile.TemporaryDirectory(prefix="app-store-prepare-") as folder:
+        rel.run_tool(listing("--screenshots", "--check", str(run), "--out", folder),
+                     "Could not take the check's screenshots")
+        return {str(path.relative_to(folder)): path.read_bytes() for path in sorted(Path(folder).rglob("*"))
+                if path.is_file()}
+
+
+def follow_main(found, checked):
+    """Bring the checkout to origin/main, unless that has app commits the checks didn't cover, and return whether it
+    moved. Fail when the checkout has gained changes of its own, which a push would take along."""
+    rel.fetch()
+    gained = rel.app_commits(found, f"{checked}..origin/{rel.BRANCH}")
+    if gained:
+        raise asc.Failure(f"{rel.BRANCH} gained {len(gained)} app commit{'s' * (len(gained) != 1)} during the checks, "
+                          "so they don't cover what bin/appstore would release. Give testers a build with "
+                          "bin/testflight, then run this again.")
+    before = rel.git("rev-parse", "HEAD")
+    rel.git("merge", "--quiet", "--ff-only", f"origin/{rel.BRANCH}")
+    require_main(found)
+    return rel.git("rev-parse", "HEAD") != before
+
+
+def publish_screenshots(found, checked, run, version):
+    follow_main(found, checked)
+    for left in reversed(range(PUSH_TRIES)):
+        changed = new_screenshots(run)
+        if not changed:
+            return
+        names = ", ".join(Path(path).name for path in changed)
+        log(f"==> Pushing new screenshots to {rel.BRANCH}: {names}")
+        commit = commit_files("HEAD", changed, "\n\n".join((
+            "🔧 chore(ios): Refresh the App Store screenshots",
+            f"bin/app-store-prepare took {names} from the passing check of {version}.",
+            "Screenr-Deploy: skip\nScreenr-Deploy-Reason: Only the App Store listing's screenshots changed, and "
+            "production does not read them.")))
+        try:
+            rel.run_tool(["git", "push", "--quiet", "origin", f"{commit}:refs/heads/{rel.BRANCH}"],
+                         "Could not push the new screenshots")
+        except asc.Failure:
+            # Another push may have come first.
+            if not left or not follow_main(found, checked):
+                raise
+            continue
+        rel.git("merge", "--quiet", "--ff-only", commit)
+        return
+
+
+def prepare(found, dry_run):
+    rel.fetch()
+    problems = []
+
+    def require(step, *args):
+        """Take a step that must succeed before anything changes, and collect its failure with the others'."""
+        try:
+            return step(*args)
+        except (asc.Failure, OSError, subprocess.CalledProcessError) as error:
+            problems.append(text(error))
+            return None
+
+    require(require_label)
+    unfinished = require(unfinished_release)
+    if unfinished and not problems:
+        log(f"==> bin/appstore has begun to release {unfinished}, so there is nothing to prepare; run it to go on.")
+        return 0
+    require(require_main, found)
+    version = rel.next_minor(rel.read_version(found))
+    host = require(production_host)
+    listed = require(listed_version, found, version)
+    preview = listed and require(preview_listing, listed)
+    both = require(checks, found, version)
+    if problems and not dry_run:
+        raise asc.Failure("\n".join(problems))
+    if dry_run:
+        return describe(version, problems, both, listed, preview)
+    phone = both[0]
+    checked = rel.git("rev-parse", "HEAD")
+    needed = [check for check in both if check.needed()]
+    for check in both:
+        if check not in needed:
+            log(f"==> {version} passed on an {check.device} at {check.evidence()[0]['passedAt']}")
+    if needed:
+        run_checks(phone, needed, version)
+    publish_screenshots(found, checked, phone.evidence()[1], version)
+    # The checks take an hour or more, in which someone may have submitted a version.
+    listed = listed_version(found, version)
+    log("==> Reseeding the demo circle in production")
+    rel.run_tool([*SSH, host, SEED], "Could not reseed the demo circle")
+    log(f"==> Preparing App Store {listed}'s listing")
+    rel.run_tool(listing("--version", listed, "--host", host), f"Could not prepare App Store {listed}; run this again")
+    log(f"==> App Store {version} is ready for bin/appstore.")
+    return 0
+
+
+def describe(version, problems, both, listed, preview):
+    """Say what a run would do, and return 1 when it would stop."""
+    for problem in problems:
+        log(f"Would stop: {problem}")
+    for check in both or []:
+        found, _ = check.evidence()
+        log(f"==> Would run bin/check-ios for {version} on an {check.device}" if check.needed() else
+            f"==> {version} passed on an {check.device} at {found['passedAt']}")
+    if both and not both[0].needed():
+        changed = new_screenshots(both[0].evidence()[1])
+        if changed:
+            log(f"==> Would push these to {rel.BRANCH}: {', '.join(changed)}")
+    else:
+        log("==> Would push that check's screenshots, if they show anything new")
+    log("==> Would reseed the demo circle in production")
+    if listed:
+        log(f"==> Would prepare App Store {listed}'s listing, with the review information from production:")
+        log(preview or "nothing")
+    return 1 if problems else 0
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="app-store-prepare", description=__doc__.strip().split("\n\n")[0],
+                                     epilog="\n\n".join(__doc__.strip().split("\n\n")[1:]),
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--dry-run", action="store_true",
+                        help="say what a run would do or stop for; change nothing but what git fetch does")
+    args = parser.parse_args()
+    os.chdir(ROOT)
+    found = rel.settings(sentry=False)
+    with nullcontext() if args.dry_run else rel.release_lock(f"bin/app-store-prepare in {ROOT}"):
+        return prepare(found, args.dry_run)
+
+
+if __name__ == "__main__":
+    rel.run(main)
