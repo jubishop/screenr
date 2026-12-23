@@ -125,9 +125,14 @@ test("Count free services saves on its own, and with it off My services counts o
   await page.getByRole("button", { name: "Search", exact: true }).click();
   const results = page.getByRole("region", { name: "Search results" });
   await expect(results.getByRole("heading")).toHaveCount(5);
+  // The note says what shows now, and ends with an Edit services link.
+  const all = page.getByText("Showing all titles. ");
+  await expect(all).toBeVisible();
   await page.getByRole("button", { name: "My services", exact: true }).click();
-  // The note ends with an Edit services link.
-  await expect(page.getByText("Includes your saved services. ")).toBeVisible();
+  await expect(
+    page.getByText("Showing only titles on your saved services. "),
+  ).toBeVisible();
+  await expect(all).toHaveCount(0);
   // Tubi's free Night Orchard no longer counts.
   await expect(results.getByRole("heading")).toHaveText(["Night Crossing"]);
   // A change from another tab searches again.
@@ -137,7 +142,9 @@ test("Count free services saves on its own, and with it off My services counts o
     "Night Orchard",
   ]);
   await expect(
-    page.getByText("Includes your saved services and free options. "),
+    page.getByText(
+      "Showing only titles that are free or on your saved services. ",
+    ),
   ).toBeVisible();
   await countFree(page, false);
   await save(page, []);

@@ -1679,6 +1679,14 @@ accepted including free options automatically in the filter.
 **Tradeoff:** Saving services does not automatically hide other titles from
 Find a title. Members choose when to narrow the results.
 
+**Updated — 2026-12-23:** The text under My services says what the list
+shows now: "Showing all titles." while it is off, and while it is on,
+"Showing only titles that are free or on your saved services.", or "Showing
+only titles on your saved services." when free services don't count. The
+user said the earlier text made no sense: it read the same on or off and
+never said that the switch filters anything. They rejected removing the
+text, and also saying that other free services aren't counted.
+
 The [optional free services decision](#optional-free-services--2026-12-04)
 lets a member stop counting free options automatically. The
 [upcoming shows decision](title-availability.md#upcoming-shows-count-on-their-networks-service--2026-12-07)

@@ -92,6 +92,15 @@ export function myServicesPlace(countFreeServices: boolean | null) {
     : " on your services or free";
 }
 
+// What the list shows now, for the note beside My services. It says "Showing",
+// not "Show", which beside a switch that is off could name what is off.
+function myServicesNote(on: boolean, countFreeServices: boolean | null) {
+  if (!on) return "Showing all titles.";
+  return countFreeServices === false
+    ? "Showing only titles on your saved services."
+    : "Showing only titles that are free or on your saved services.";
+}
+
 // The My services filter on Find a title and profile title lists, off until
 // the viewer turns it on. It narrows a list to titles whose `access` is
 // `available`: on the viewer's saved services, or free while
@@ -121,9 +130,7 @@ export function MyServicesFilter({
         My services
       </button>
       <p className="small muted">
-        {countFreeServices === false
-          ? "Includes your saved services."
-          : "Includes your saved services and free options."}{" "}
+        {myServicesNote(on, countFreeServices)}{" "}
         <Link href="/account" prefetch={false}>
           Edit services
         </Link>

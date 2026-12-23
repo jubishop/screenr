@@ -8,7 +8,7 @@ struct MyServicesSection<Notes: View>: View {
   @Binding var filter: ServiceFilter
   let countsFreeServices: Bool
   var disabled = false
-  // Lines beneath the explanation, such as how many titles have unknown
+  // Lines beneath the filter's note, such as how many titles have unknown
   // viewing options.
   @ViewBuilder var notes: () -> Notes
   @Environment(ShellModel.self) private var shell
@@ -18,7 +18,7 @@ struct MyServicesSection<Notes: View>: View {
       Toggle("My services", isOn: myServices)
         .disabled(disabled)
       // In its own row, since a subtitle or footer is too faint at its size.
-      Text(ServiceFilter.note(countingFree: countsFreeServices))
+      Text(filter.note(countingFree: countsFreeServices))
         .font(.footnote)
       notes()
       Button("Edit services") {
