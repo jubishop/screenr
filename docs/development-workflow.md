@@ -540,7 +540,9 @@ changed, update the new version's listing first:
 
 Before step 2, reseed the
 [demo circle](running-screenr.md#demo-circle-for-apple-review) that Apple's
-reviewer signs in to. `bin/appstore --status` reads where a release stands.
+reviewer signs in to. Before step 3, run the check
+[on an iPad](../ios/README.md#on-an-ipad), where App Review may test the app.
+`bin/appstore --status` reads where a release stands.
 The next `bin/testflight` then moves `main` to that version's first
 TestFlight version.
 

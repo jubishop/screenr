@@ -101,6 +101,21 @@ it depends on every earlier test's keyboard. On 2026-11-05 it covered the
 Post button of a push's reply field in `PushTests`; see
 [run one test](#run-one-test) for a Simulator of your own.
 
+When a UI test fails because the app crashed, what the app last wrote, such
+as a Swift fatal error, is in the run's `Tests-iPhone.validation/diagnostics/`,
+in a file named
+`StandardOutputAndStandardError-com.artisanalsoftware.Screenr.dev.txt`.
+
+#### On an iPad
+
+An iPad runs Screenr in iPhone compatibility mode, and App Review may test it
+there ([#560](https://github.com/jubishop/screenr/issues/560)). To check that,
+as before an [App Store update](../docs/development-workflow.md#app-store-updates),
+set `destinations` in `.project-starter.json` to `["iPad"]` on a scratch
+branch, commit it, and run `bin/check-ios`. Then delete the branch without
+pushing it. The pass covers only a check on an iPad, so the pre-push hook
+still needs the iPhone's.
+
 ### Package cache
 
 The app's packages are mostly sentry-cocoa's prebuilt frameworks, about
