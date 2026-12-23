@@ -193,16 +193,33 @@ test("a member meets the tab, then answers, notes, and dismisses their agent's r
   await page.screenshot({ path: ".cache/for-you-1280.png", fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
 
-  // Dismiss offers the note too, and focus moves on to the next card.
-  await lantern.getByRole("button", { name: "Dismiss", exact: true }).click();
-  const form = page.getByRole("form", { name: "Dismiss The Lantern Room" });
-  await expect(form.getByRole("textbox")).toHaveValue("Saving it for October.");
-  await form.getByRole("textbox").fill("Too scary after all.");
+  // Dismiss acts at once. While it saves, another press sends nothing, and a
+  // failure leaves the card, with its error, to try again.
+  const dismiss = lantern.getByRole("button", { name: "Dismiss", exact: true });
+  const dismissals: unknown[] = [];
+  const failed = Promise.withResolvers<void>();
+  await page.route("**/api/screenr/dismiss-recommendation", async (route) => {
+    dismissals.push(route.request().postDataJSON());
+    if (dismissals.length > 1) return route.continue();
+    await failed.promise;
+    await route.fulfill({ status: 503, json: { error: "Screenr is busy." } });
+  });
+  await dismiss.click();
+  await expect(dismiss).toHaveAttribute("aria-disabled", "true");
+  await expect(lantern.getByRole("form")).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  failed.resolve();
+  await expect(lantern.getByText("Screenr is busy.")).toBeVisible();
+  await expect(dismiss).toBeFocused();
+  await expect(list.getByRole("heading")).toHaveCount(3);
+  expect(dismissals).toHaveLength(1);
   await page.screenshot({
     path: ".cache/for-you-dismiss-390.png",
     fullPage: true,
   });
-  await form.getByRole("button", { name: "Dismiss" }).click();
+
+  // Focus moves on to the next card.
+  await dismiss.click();
   await expect(list.getByRole("heading")).toHaveText([
     "The Harbor Signal",
     "The Quiet Pier",
@@ -225,7 +242,9 @@ test("a member meets the tab, then answers, notes, and dismisses their agent's r
   await expect(past).toContainText("like Night Crossing.");
   await expect(past).toContainText("✓ Want to watch");
   await expect(past.getByText(/^Dismissed \w{3} \d+, \d{4}$/)).toBeVisible();
-  await expect(past.getByText("Your note: Too scary after all.")).toBeVisible();
+  await expect(
+    past.getByText("Your note: Saving it for October."),
+  ).toBeVisible();
   await page.screenshot({
     path: ".cache/for-you-past-390.png",
     fullPage: true,
@@ -312,7 +331,7 @@ test("recommendations that arrive while the tab is open leave no count, and no m
   await expect(list.getByText("New", { exact: true })).toHaveCount(0);
 });
 
-test("the tab asks before a top 10 title leaves the list, keeps a note through a failed read, and pages past recommendations", async ({
+test("the tab asks before a top 10 title leaves the list, keeps a note through a failed read, pages past recommendations, and dismisses the last one", async ({
   page,
   signIn,
 }) => {
@@ -366,6 +385,23 @@ test("the tab asks before a top 10 title leaves the list, keeps a note through a
   await expect(past.getByRole("button", { name: "Show more" })).toHaveCount(0);
   // Focus moves to the first card that Show more added.
   await expect(past.getByRole("link").nth(20)).toBeFocused();
+
+  // Dismiss drops a note that wasn't saved, and after the last card, focus
+  // moves to Past recommendations.
+  await expect(note).toHaveValue("Half a thought");
+  await lantern
+    .getByRole("button", { name: "Dismiss", exact: true })
+    .press("Enter");
+  await expect(
+    page.getByRole("heading", { name: "Nothing waiting." }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Past recommendations (26)" }),
+  ).toBeFocused();
+  await expect(past.getByRole("heading", { level: 3 }).first()).toHaveText(
+    "The Lantern Room",
+  );
+  await expect(past.getByText("Your note:")).toHaveCount(0);
 });
 
 // The member's agent, which sends each batch with the member's key and so
