@@ -1722,13 +1722,13 @@ report covers the display name and photo.
   reporter's badge updates. A reported profile stays visible; blocking is how
   a member hides a person.
 - **Clients:** on the web, another member's post, standalone comment, or
-  review, or a card holding a review, shows a flag button, "Report post",
-  "Report comment", or "Report review", at the end of its actions, beside the
-  copy link on compact entries. Another member's reply shows Report after
-  Reply, and a profile's More actions adds Report after Block. Report opens a
-  form beneath the action, with the six reasons, "Add details (optional)",
-  and "Screenr’s owner reviews every report within 24 hours." A failure keeps
-  it open with the server's message. Once sent, it offers to block the
+  review, or a card holding a review, ends its
+  [More actions menu](interface-design.md#three-actions-under-each-post--2026-12-23)
+  with Report. Another member's reply shows Report after Reply, and a
+  profile's More actions adds Report after Block. Report opens a form beneath
+  the actions, with the six reasons, "Add details (optional)", and "Screenr’s
+  owner reviews every report within 24 hours." A failure keeps it open with
+  the server's message. Once sent, it offers to block the
   author, "Thanks for reporting. Screenr’s owner will review it. Block … too?",
   with Block and Not now; the offer stays after the report hides the item.
   Block from a profile opens Friends as [Block](interface-design.md#profile-actions-menu-with-confirmation--2026-10-12)

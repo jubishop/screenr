@@ -3,6 +3,11 @@ import { test } from "./monitored-test";
 import { friend, person, prepareFriendship, userId } from "./member-fixture";
 import { keepThroughFailedRead, openWithoutPolling } from "./refresh-helpers";
 import { apiWrite, retryBusyWrites } from "./busy-writes";
+import {
+  chooseEntryAction,
+  entryMenuButton,
+  entryMenuItem,
+} from "./entry-menu";
 
 const { addComment } = retryBusyWrites(
   await import("../../src/server/comments"),
@@ -141,7 +146,7 @@ test("Delete and Remove on comments ask for an in-page confirmation first", asyn
   await guest.setViewportSize({ width: 1366, height: 844 });
   await guest.goto("/titles/movie/987655");
   const heading = guest.locator(`[data-item-heading="${standalone}"]`);
-  await heading.getByRole("button", { name: "Delete", exact: true }).click();
+  await chooseEntryAction(heading, "Delete");
   group = await expectConfirmation(
     guest,
     heading,
@@ -149,11 +154,12 @@ test("Delete and Remove on comments ask for an in-page confirmation first", asyn
     "confirm-entry-delete",
   );
   await group.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(
-    heading.getByRole("button", { name: "Delete", exact: true }),
-  ).toBeFocused();
+  await expect(entryMenuButton(heading)).toBeFocused();
   await expect(heading).toContainText("A standalone comment to delete");
   expect(guestWatch.writes("remove-comment")).toBe(0);
+  // From the keyboard, the menu's last item is Delete.
+  await guest.keyboard.press("ArrowUp");
+  await expect(entryMenuItem(heading, "Delete")).toBeFocused();
   await guest.keyboard.press("Enter");
   await guest.keyboard.press("Shift+Tab");
   await guest.keyboard.press("Enter");
@@ -271,9 +277,11 @@ test("a failed read keeps an open Revoke, Delete, or Remove confirmation open, w
   // A feed entry's Delete, and Remove on comments in its conversation.
   await openWithoutPolling(viewer, "/");
   confirm = await keepThroughFailedRead(viewer, {
-    open: viewer
-      .locator(`[data-item-heading="${standalone}"]`)
-      .getByRole("button", { name: "Delete", exact: true }),
+    open: () =>
+      chooseEntryAction(
+        viewer.locator(`[data-item-heading="${standalone}"]`),
+        "Delete",
+      ),
     question: "Delete this comment? Its text will be erased.",
     action: "Delete",
     content: viewer.getByText("A standalone comment to delete"),

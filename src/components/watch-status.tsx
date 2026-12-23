@@ -1,5 +1,12 @@
 "use client";
-import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import type { WatchStatus } from "../shared";
 import { Icon } from "./icons";
 import { ActionButton } from "./action-button";
@@ -31,20 +38,53 @@ export function localToday() {
     .join("-");
 }
 
-// A feed entry's status icon names its action and the reader's current
-// status, such as "Watch status: Watching".
+// A feed entry's status button names its action and the reader's current
+// status, such as "Watch status: Watching", whether or not its label shows.
 export const statusName = (status: WatchStatus | null) =>
   status ? `Watch status: ${statusLabels[status]}` : "Watch status";
 
+// Shows a feed entry's status label only where the entry's whole action line,
+// with it, fits on one line: at any width, text size, and number of reaction
+// counts. `data-tight` on the line hides the label (feeds.css). The line
+// itself isn't observed, since hiding the label can change its height; the
+// entry's summary above it is as wide and grows with its text.
+function useLabelFit(
+  container: RefObject<HTMLElement | null>,
+  label: string | null,
+) {
+  useLayoutEffect(() => {
+    const first = container.current;
+    const line = first?.parentElement;
+    if (label === null || !first || !line) return;
+    const fit = () => {
+      delete line.dataset.tight;
+      const last = line.lastElementChild as HTMLElement;
+      if (
+        line.scrollWidth > line.clientWidth ||
+        last.offsetTop >= first.offsetTop + first.offsetHeight
+      )
+        line.dataset.tight = "";
+    };
+    fit();
+    const sizes = new ResizeObserver(fit);
+    for (const element of [
+      line.previousElementSibling,
+      ...[...line.children].slice(1),
+    ])
+      if (element) sizes.observe(element);
+    return () => sizes.disconnect();
+  }, [container, label]);
+}
+
 // The status button. On the title page it shows the current status, or
-// "+ Want to watch"; a feed entry's `icon` shows it as an icon with the
-// status's name. It opens a menu of statuses with Clear status. Enter,
-// Space, or the arrow keys open it and focus a choice; arrow keys, Home, and
-// End move between choices. Escape returns to the button; moving focus
-// elsewhere or pressing outside closes it. The last-finished date sits
-// beneath the choices while a progress status exists; Want to watch and Not
-// interested have no progress entry to date. A feed entry's menu leads with
-// the title's pick, `pick`, whose friends take the choices' place
+// "+ Want to watch"; a feed entry's `icon` form shows it as an icon and, where
+// it fits, the status, or "Watch". It opens a menu of statuses with Clear
+// status. Enter, Space, or the arrow keys open it and focus a choice; arrow
+// keys, Home, and End move between choices. Escape returns to the button;
+// moving focus elsewhere or pressing outside closes it. The last-finished date
+// sits beneath the choices while a progress status exists; Want to watch and
+// Not interested have no progress entry to date. A feed entry's menu leads
+// with the title's pick, `pick`, whose friends take the choices' place
 // (watch-pick.tsx).
 export function WatchStatusMenu({
   kind,
@@ -127,6 +167,8 @@ export function WatchStatusMenu({
     return () => document.removeEventListener("pointerdown", outside);
   }, [open]);
   usePanelPosition(panel, container, open && (picked ? picking : "statuses"));
+  const iconLabel = status ? statusLabels[status] : "Watch";
+  useLabelFit(container, icon ? iconLabel : null);
   if (open && (disabled || unavailable)) setOpen(false);
   function show(from: typeof start.current) {
     start.current = from;
@@ -188,10 +230,13 @@ export function WatchStatusMenu({
         }}
       >
         {icon ? (
-          <Icon
-            name={status ?? "no-status"}
-            filled={status === "want_to_watch"}
-          />
+          <>
+            <Icon
+              name={status ?? "no-status"}
+              filled={status === "want_to_watch"}
+            />
+            <span className="status-label">{iconLabel}</span>
+          </>
         ) : status ? (
           `✓ ${statusLabels[status]}`
         ) : (

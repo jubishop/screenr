@@ -6,6 +6,7 @@ import { db } from "./database-fixture";
 import { chooseStatus, statusButton } from "./watch-status";
 import { apiWrite, retryBusyWrites } from "./busy-writes";
 import { agentRecommends } from "./agent-recommendations";
+import { entryMenuButton, entryMenuItem } from "./entry-menu";
 
 const { changeRelationship } = retryBusyWrites(
   await import("../../src/server/relationships"),
@@ -236,6 +237,10 @@ for (const width of [390, 1366])
     await page.keyboard.press("Enter");
     await expect(discussion.getByLabel("Add your reply")).toBeFocused();
     await expectBothThemes(page, `feed-${width}`);
+    await entryMenuButton(discussion).click();
+    await expect(entryMenuItem(discussion, "Recommended")).toBeVisible();
+    await expectBothThemes(page, `feed-menu-${width}`);
+    await page.keyboard.press("Escape");
     await page.getByRole("button", { name: /^Notifications/ }).click();
     await expect(
       page

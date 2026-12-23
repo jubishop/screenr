@@ -1,10 +1,9 @@
 /* Feed entries, discussions, composers, spoilers, and reactions.
    Keep later entry and nested-reply overrides after the general thread rules. */
 /* One wrapping line of actions under an entry or reply: the caller's actions,
-   then reaction counts and React, then an entry's Comment, copy link, and
-   Report. Groups wrap whole. An entry's line holds icon buttons, whose own
-   padding spaces them, so a 390px phone fits its title actions, React,
-   Comment, and copy link on one line. */
+   then reaction counts and React, then an entry's Comment. Groups wrap whole.
+   The icon buttons' own padding spaces an entry's line. A Friends recommend
+   title's one action sits on a line of its own too. */
 .item-actions,
 .title-actions,
 .reactions {
@@ -12,12 +11,10 @@
   flex-wrap: wrap;
   align-items: center;
 }
-.item-actions,
-.title-actions {
+.item-actions {
   gap: 0 18px;
 }
-.activity-card > .item-actions,
-.title-actions {
+.activity-card > .item-actions {
   gap: 0 2px;
 }
 .reactions {
@@ -55,43 +52,49 @@
     background: var(--tint);
   }
 }
-/* A choice the reader has made, such as Recommended, a watch status, or a
-   review, fills its icon on the pressed background. */
+/* A choice the reader has made, such as a watch status, sits on the pressed
+   background. */
 .icon-button[aria-pressed="true"],
 .icon-button.chosen {
   background: var(--pressed);
 }
-/* A feed entry's watch status icon ends with the menu's chevron. */
+/* A feed entry's watch status: its icon, its label, and the menu's chevron.
+   A line too narrow for the label is marked tight (watch-status.tsx), which
+   leaves the label no width of its own but keeps it measurable. */
 .status-icon {
   display: flex;
   align-items: center;
   width: auto;
+  height: auto;
+  min-height: 40px;
   padding: 0 5px 0 10px;
   border-radius: 20px;
 }
-.status-icon .icon + .icon {
+.status-label {
+  margin: 0 2px 0 6px;
+  overflow: hidden;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.item-actions[data-tight] .status-label {
+  width: 0;
+  margin: 0;
+}
+.status-icon .icon {
+  flex: none;
+}
+.status-icon .status-label + .icon {
   width: 16px;
   height: 16px;
   stroke-width: 2.5;
 }
-.status-icon[aria-expanded="true"] .icon + .icon {
+.status-icon[aria-expanded="true"] .status-label + .icon {
   transform: rotate(180deg);
 }
 .icon {
   display: block;
   width: 20px;
   height: 20px;
-}
-/* The copy status fills the space left beside the icon and wraps there, so
-   showing it does not push the icon onto another line. */
-.copy-link {
-  display: flex;
-  align-items: center;
-  flex: 1 1 0;
-  min-width: 40px;
-}
-.copy-status:not(:empty) {
-  margin-left: 4px;
 }
 .reaction-picker {
   display: flex;
@@ -165,33 +168,34 @@
 .activity-card > .confirmation {
   margin: 12px 0 0;
 }
-/* Compact title page entries: the author line ends with the copy link. The
-   link's status shares that line, and the link wraps beneath it only when
-   the author line would otherwise get less than about half the width. */
-.compact-byline {
+/* An entry's author line ends with its More actions menu, which stays at the
+   card's edge on the line's first row while the author line wraps beside it.
+   The copy status takes its own row beneath the menu's button. */
+.entry-byline {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: 0 8px;
   margin-bottom: 5px;
 }
-.compact-byline .activity-by {
+.entry-byline .activity-by {
   flex: 1 1 0;
-  min-width: 55%;
+  min-width: 0;
   margin: 0;
-}
-.compact-byline .copy-link {
-  flex: 0 1 auto;
-  flex-direction: row-reverse;
-  margin-left: auto;
-}
-.compact-byline .copy-status:not(:empty) {
-  margin: 0 4px 0 0;
+  overflow-wrap: anywhere;
 }
 /* Keep the 40px target without making the line taller, and align the icon
    with the card's edge. */
-.compact-byline .icon-button {
+.entry-byline .more-actions {
+  flex: none;
   margin: -8px -10px -8px 0;
+}
+.copy-status {
+  flex: 1 0 100%;
+  text-align: right;
+}
+.copy-status:empty {
+  display: none;
 }
 .thread {
   background: var(--surface);

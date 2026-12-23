@@ -47,7 +47,9 @@ than 390px can wrap the title actions onto a second line. Since
 [issue #572](https://github.com/jubishop/screenr/issues/572), the actions
 are [icons](#icon-actions-on-feed-entries--2026-11-09), and a full entry's
 title actions, React, Comment, the copy link, and Report fit on one line at
-390px; reaction counts can wrap it onto a second.
+390px; reaction counts can wrap it onto a second. Since
+[issue #1002](https://github.com/jubishop/screenr/issues/1002), the web's line
+holds [three actions](#three-actions-under-each-post--2026-12-23).
 
 ### Copy link as an icon button — 2026-10-12
 
@@ -63,6 +65,9 @@ rows. The full text label would wrap onto a third row at 390px.
 
 **Rejected alternatives:** A shorter "Copy link" text label may still wrap on
 narrower phones. The full label needs its own row on phone.
+
+**Updated — 2026-12-23:** The link moves into each post's
+[More actions menu](#three-actions-under-each-post--2026-12-23).
 
 ### Reply count instead of a Conversation heading — 2026-10-12
 
@@ -382,7 +387,9 @@ title name and actions. Keeping full entries repeats the header in each one.
 
 **Implementation note:** [Issue #169](https://github.com/jubishop/screenr/issues/169)
 renders compact entries with the `compact` mode of `FeedView` in
-`src/components/feed.tsx`. A comment's author keeps Delete beside React. With
+`src/components/feed.tsx`. The copy link and Delete later moved into the
+[More actions menu](#three-actions-under-each-post--2026-12-23) that ends the
+author line. A comment's author keeps Delete beside React. With
 no title heading, each compact entry takes its accessible name from the
 author line.
 
@@ -479,8 +486,8 @@ shifts left to stay on a phone screen. When it would pass the bottom of the
 screen, above a phone's navigation bar, it opens upward if it fits above the
 button, and otherwise scrolls into view, as `usePanelPosition` in
 `src/components/panel-position.ts` places it. Feed entries show the same menu
-from an [icon](#icon-actions-on-feed-entries--2026-11-09), led by the title's
-[Our picks](watch-together.md#our-picks) item.
+from their [watch status button](#three-actions-under-each-post--2026-12-23),
+led by the title's [Our picks](watch-together.md#our-picks) item.
 The button's chevron is the `expand` icon at 24px with a 2.5px stroke in the
 label's color, larger and heavier than the app's other icons, and it flips
 while the menu is open
@@ -533,26 +540,23 @@ rows on phone. A menu that leaves out the Last finished date would give
 feeds and title pages two versions of the control.
 
 **Implementation note:** [Issue #572](https://github.com/jubishop/screenr/issues/572)
-built the web half. `useEntryTitleActions` in
-`src/components/entry-title-actions.tsx` gives each full entry Recommend,
-the title page's `WatchStatusMenu` in its `icon` form, and the review
-editor's icon, with the icons in `src/components/icons.tsx`. Each icon's
-accessible name is also its tooltip:
-
-| Icon | Name | The reader's choice |
-| --- | --- | --- |
-| Thumbs up | Recommend, a toggle button | Pressed and filled; the tooltip reads "Recommended" |
-| A glyph for the status, then a down chevron | "Watch status", or "Watch status: Watching" with the current status | A bookmark with a plus for none, a filled bookmark for Want to watch, a play triangle, skip-to-end, check, or stop square in a circle for Watching, Caught up, Finished, and Stopped watching, and a struck-through eye for Not interested |
-| Star | "Rate or review", or "Edit your review" once a review exists | Filled |
-
-A chosen icon also sits on the pressed background. The action line reads
-Delete, for the reader's own post or comment, then the title actions, the
-reaction counts, React, Comment, the copy link, and Report. React, Comment,
-and a comment's Reply are icons named for their actions: a smiling face, a
-speech bubble, and a curved arrow. Comment opens the composer beneath the
-discussion, as the bottom Comment button did; an entry without comments
-shows no discussion until it opens. The first icon of a line lines its glyph
-up with the text above.
+built the web half. Since
+[issue #1002](https://github.com/jubishop/screenr/issues/1002), Recommend,
+Rate or review, Delete, the copy link, and Report sit in each entry's
+[More actions menu](#three-actions-under-each-post--2026-12-23) instead.
+`useEntryTitleActions` in `src/components/entry-title-actions.tsx` gives each
+full entry the title page's `WatchStatusMenu` in its `icon` form, with the
+icons in `src/components/icons.tsx`. Its accessible name, which is also its
+tooltip, is "Watch status", or "Watch status: Watching" with the current
+status. Its icon is a bookmark with a plus for none, a filled bookmark for
+Want to watch, a play triangle, skip-to-end, check, or stop square in a circle
+for Watching, Caught up, Finished, and Stopped watching, and a struck-through
+eye for Not interested, then a down chevron. A chosen status also sits on the
+pressed background. React, Comment, and a comment's Reply are icons named for
+their actions: a smiling face, a speech bubble, and a curved arrow. Comment
+opens the composer beneath the discussion, as the bottom Comment button did;
+an entry without comments shows no discussion until it opens. The first icon
+of a line lines its glyph up with the text above.
 
 The title actions follow the title page's rules: withdrawing a top 10
 title's Recommend, or switching it to Want to watch, asks first beneath the
@@ -602,6 +606,29 @@ two taps.
 **Rejected alternatives:** Keeping Recommend in the row as a fourth action,
 which was the recommendation. Moving only the link and Report. Adding the top
 10 to the menu.
+
+**Implementation note:** [Issue #1002](https://github.com/jubishop/screenr/issues/1002)
+built the web half, in every feed. `src/components/more-actions.tsx` holds the
+menu, which the [profile's](#profile-actions-menu-with-confirmation--2026-10-12)
+now shares, and `src/components/feed.tsx` ends each author line with it. It
+lists Recommend, a checkbox that reads "Recommended" with a checkmark once
+chosen; Rate or review, or Edit your review; Copy link to discussion; and, in
+red below a line, Report on another member's writing or Delete on the
+reader's own. Compact entries leave out the first two, and so do posts without
+a title. Choosing an item returns focus to the **⋯** button. The review and
+report forms, and the questions that Delete and withdrawing a top 10 title's
+Recommend ask, still open beneath the action line and return focus there when
+they close. A failed Recommend scrolls to its message beneath that line.
+"Link copied.", or the copy's error, shows beneath the author line.
+While another change saves, the menu still opens, and only its Recommend waits.
+
+The watch status button shows its status beside its icon, or "Watch" without
+one, where the whole line fits on one row, and otherwise the icon alone.
+`useLabelFit` in `src/components/watch-status.tsx` measures the line whenever
+its width, text size, status, or reaction counts change, since CSS alone can't
+tell whether the words fit. The button's accessible name stays the same either
+way. At 390px the line fits every status without reaction counts, and at twice
+the text size the shorter ones, such as "Finished".
 
 **Implementation note:** [Issue #1003](https://github.com/jubishop/screenr/issues/1003)
 built the iPhone half in `ios/Screenr/Conversation/EntryView.swift`:
@@ -796,6 +823,8 @@ server change to profile access.
 **Implementation note:** [Issue #170](https://github.com/jubishop/screenr/issues/170)
 follows the menu button pattern: Enter, Space, or the arrow keys open the
 menu and focus an item; arrow keys, Home, and End move between items.
+`src/components/more-actions.tsx` holds the menu, which feed entries
+[share](#three-actions-under-each-post--2026-12-23).
 `src/components/confirmation.tsx` is the shared confirmation. Cancel takes
 focus when it opens, so the reader hears the question and Enter changes
 nothing. The Block message adds "This ends your friendship." or "This

@@ -8,6 +8,7 @@ import {
   confirmProfileAction,
 } from "./journey-helpers";
 import { chooseStatus } from "./watch-status";
+import { chooseEntryAction } from "./entry-menu";
 import { sendWrite } from "./busy-writes";
 
 test("invited friends discover, save, and share inline discussions with live access enforcement", async ({
@@ -33,9 +34,7 @@ test("invited friends discover, save, and share inline discussions with live acc
   ).toBeVisible();
   await alice.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   const titleURL = alice.url();
-  await alice
-    .getByRole("button", { name: "Copy link to discussion", exact: true })
-    .click();
+  await chooseEntryAction(alice.getByRole("main"), "Copy link to discussion");
   await expect(alice.locator(".copy-status")).toHaveText("Link copied.");
   await expect(alice).toHaveURL(titleURL);
   const conversationURL = await alice.evaluate(() =>
