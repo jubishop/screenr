@@ -479,9 +479,10 @@ decision describes.
 **Implementation note:** `src/components/watch-status.tsx` holds the status
 button ([issue #100](https://github.com/jubishop/screenr/issues/100)). Its
 `look` is `title` for the header, `entry` for a feed entry, and `words` for a
-For you card, which keeps "+ Want to watch" and "✓ Watching". It follows the More actions menu pattern: Enter, Space, or the arrow keys open
-it; arrow keys, Home, and End move between choices; Escape returns to the
-button; moving focus elsewhere or pressing outside closes it. Statuses are
+For you card, which keeps "+ Want to watch" and "✓ Watching". It follows the
+More actions menu pattern: Enter, Space, or the arrow keys open it; arrow
+keys, Home, and End move between choices; Escape returns to the button;
+moving focus elsewhere or pressing outside closes it. Statuses are
 menu radio items with a check beside the current one, with Not interested
 after Stopped watching. Clear status appears when a status exists. While a
 progress status exists, a Last finished date field below the choices offers

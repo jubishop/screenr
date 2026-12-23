@@ -731,8 +731,8 @@ recipients. A full run checks:
   ended year, and the next minute renders nothing.
 - Title pages show compact entries with More actions ending the author
   line, and Start a conversation on the "Around this title" heading row at
-  phone and desktop widths. The friend line follows the header buttons, names
-  up to three friends per group, and hides without a friend's action. Each
+  phone and desktop widths. The friend line follows the synopsis, names up to
+  three friends per group, and hides without a friend's action. Each
   name scrolls to and focuses its entry, including one waiting behind New
   activity. `tests/app/title-page.test.ts` covers the line's grouping, order,
   name limit, and friendship and blocking rules.
