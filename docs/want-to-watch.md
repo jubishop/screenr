@@ -109,10 +109,11 @@ the page heading and starts off on each visit. Turned on, it hides the titles
 whose `access` isn't `available` in the browser, with no route parameter,
 since the pages list every title without a cap; the count then reads "3
 titles on your services or free", or "3 titles on your services" while the
-viewer's Count free services is off, as the button's note drops "and free
-options". A note counts the titles it hides because
-their viewing options are unknown, in Find a title's words: "1 title has
-unknown viewing options. Turn off My services to see it." The All, Movies,
+viewer's Count free services is off. The text under the button
+[says what the list shows](product-brief.md#saved-streaming-services-and-discovery--2026-09-10)
+in each state. A note counts the titles it hides because their viewing
+options are unknown, in Find a title's words: "1 title has unknown viewing
+options. Turn off My services to see it." The All, Movies,
 and TV filter in `src/components/title-kind-filter.tsx`, shared with Watch
 together and Friends recommend, follows it. It is a group labeled "Title
 type", and its buttons, like My services, wait for the page to be

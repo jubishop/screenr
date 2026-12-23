@@ -509,10 +509,10 @@ alone. The switch saves on its own when flipped. Account, Find a title,
 profile title lists, and Watch together send `countFreeServices` with
 `serviceIds` or `viewerHasServices`, and clients word their notes by it:
 with it off, "on your services or free" becomes "on your services", My
-services says "Includes your saved services.", and Watch together drops its
-mentions of free options. Installed iPhone builds since #388 filter by the
-server's `access`, so they follow the setting, keeping their free-options
-wording until they update.
+services, while on, says "Showing only titles on your saved services.", and
+Watch together drops its mentions of free options. Installed iPhone builds
+since #388 filter by the server's `access`, so they follow the setting,
+keeping their free-options wording until they update.
 
 Title cards show the coming services on a "Coming to HBO Max" line after any
 listed offers, in place of "No subscription or free options listed" when
