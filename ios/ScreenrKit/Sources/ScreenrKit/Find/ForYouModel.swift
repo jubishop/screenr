@@ -12,8 +12,8 @@ import Observation
 //   clears the tab's count and reads the bell's notification of them.
 // - Watch status: each card's status menu follows the title page's rules, and
 //   a Want to watch save reports the `for_you` surface.
-// - Notes and dismissals: one form at a time, which writes the member's note
-//   or confirms a dismissal.
+// - Notes: one form at a time, which writes the member's note.
+// - Dismissals: one at a time, sent as soon as the member asks.
 @MainActor
 @Observable
 public final class ForYouModel {
@@ -31,6 +31,7 @@ public final class ForYouModel {
   private var visited: Set<String> = []
   // The card the title actions last acted for.
   private var titleEntry: String?
+  private var dismissal = Dismissal.idle
   // Whether the screen, and the tab on it, show. Both make a visit.
   @ObservationIgnored private var screenShows = false
   @ObservationIgnored private var tabShows = false
@@ -40,6 +41,12 @@ public final class ForYouModel {
   @ObservationIgnored private(set) var reportTask: Task<Void, Never>?
   @ObservationIgnored private let api: any ScreenrAPI
   @ObservationIgnored private let refresh: @MainActor () async -> Void
+
+  private enum Dismissal: Hashable {
+    case idle
+    case saving
+    case failed(id: String, message: String)
+  }
 
   // `refresh` reads the screen again, such as `ScreenModel.refresh()`.
   public init(api: any ScreenrAPI, refresh: @escaping @MainActor () async -> Void) {
@@ -127,11 +134,40 @@ public final class ForYouModel {
     }
   }
 
-  // MARK: - Watch status
+  // MARK: - Cards
+
+  // Whether a card's status or a dismissal is saving, which every card's
+  // actions wait for.
+  public var isSaving: Bool { titleActions.write == .saving || dismissal == .saving }
+
+  // The last status change's or dismissal's failure, beneath its card.
+  public func failure(for item: WaitingRecommendation) -> String? {
+    if case .failed(id: item.id, message: let message) = dismissal { return message }
+    guard actsForTitle(of: item) else { return nil }
+    return titleActions.failure?.message
+  }
+
+  // Dismisses a card's recommendation at once, without asking, since it erases
+  // nothing: the read that follows brings it among the past ones, where its
+  // note can still change. A failure leaves the card.
+  public func dismiss(_ item: WaitingRecommendation) async {
+    guard !isSaving else { return }
+    titleActions.failure = nil
+    dismissal = .saving
+    do throws(APIError) {
+      _ = try await api.send(.dismissRecommendation(id: item.id))
+    } catch {
+      dismissal = .failed(id: item.id, message: error.explanation)
+      return
+    }
+    await refresh()
+    dismissal = .idle
+  }
 
   // Opens the status choices, with the last-finished date, for a card's title.
   public func openStatus(_ item: WaitingRecommendation) {
-    guard titleActions.write == .idle else { return }
+    guard !isSaving else { return }
+    dismissal = .idle
     if titleEntry != item.id { titleActions.failure = nil }
     titleEntry = item.id
     titleActions.reconcile(with: TitleHeader(item))
@@ -144,35 +180,23 @@ public final class ForYouModel {
     titleEntry == item.id
   }
 
-  // The title actions' failure, beneath the card they last acted for.
-  public func titleFailure(for item: WaitingRecommendation) -> String? {
-    guard actsForTitle(of: item) else { return nil }
-    return titleActions.failure?.message
-  }
-
-  // MARK: - Notes and dismissals
+  // MARK: - Notes
 
   public func openNote(_ item: WaitingRecommendation) {
-    open(.note, id: item.id, name: item.title.title.name, note: item.note)
+    guard !isSaving else { return }
+    dismissal = .idle
+    openNote(id: item.id, name: item.title.title.name, note: item.note)
   }
 
   public func openNote(_ item: PastRecommendation) {
-    open(.note, id: item.id, name: item.title.name, note: item.note)
+    openNote(id: item.id, name: item.title.name, note: item.note)
   }
 
-  // Asks before dismissing, since a dismissal can't be undone, with the note
-  // that the member can leave for their agent.
-  public func openDismissal(_ item: WaitingRecommendation) {
-    open(.dismissal, id: item.id, name: item.title.title.name, note: item.note)
+  private func openNote(id: String, name: String, note: String?) {
+    form = RecommendationForm(id: id, name: name, note: note, api: api, refresh: refresh)
   }
 
-  private func open(_ purpose: RecommendationForm.Purpose, id: String, name: String, note: String?)
-  {
-    form = RecommendationForm(purpose, id: id, name: name, note: note, api: api, refresh: refresh)
-  }
-
-  // Saves the form's note, or dismisses its recommendation, and closes it. A
-  // failure keeps it with its text.
+  // Saves the form's note and closes it. A failure keeps it with its text.
   public func send(_ form: RecommendationForm) async {
     guard await form.send() else { return }
     close(form)
@@ -196,21 +220,13 @@ extension ForYou {
 }
 
 // The form over For you: the member's note on a recommendation, which their
-// agent reads, or a dismissal with that note. It starts from the saved note
-// and lasts until it closes. A dismissal saves a changed note first, so
-// trying again after only the dismissal failed doesn't save it twice.
+// agent reads. It starts from the saved note and lasts until it closes.
 @MainActor
 @Observable
 public final class RecommendationForm: Identifiable {
-  public enum Purpose: Hashable, Sendable {
-    case note
-    case dismissal
-  }
-
   // In UTF-16 code units, as the server counts it.
   public static let maximumLength = 500
 
-  public let purpose: Purpose
   // The title's name.
   public let name: String
   public private(set) var text: String
@@ -219,19 +235,17 @@ public final class RecommendationForm: Identifiable {
   public var isConfirmingRemoval = false
 
   @ObservationIgnored private let recommendation: String
-  private var savedNote: String?
+  @ObservationIgnored private let savedNote: String?
   @ObservationIgnored private let api: any ScreenrAPI
   @ObservationIgnored private let refresh: @MainActor () async -> Void
 
   init(
-    _ purpose: Purpose,
     id: String,
     name: String,
     note: String?,
     api: any ScreenrAPI,
     refresh: @escaping @MainActor () async -> Void
   ) {
-    self.purpose = purpose
     self.name = name
     self.api = api
     self.refresh = refresh
@@ -244,57 +258,35 @@ public final class RecommendationForm: Identifiable {
     self.text = text.prefix(utf16Limit: Self.maximumLength)
   }
 
-  // A dismissal needs no note, and a note is saved only once it changes.
-  public var canSend: Bool {
-    guard state != .saving else { return false }
-    return purpose == .dismissal || isChanged
-  }
-
-  public var canRemoveNote: Bool { purpose == .note && savedNote != nil }
+  // A note is saved only once it changes.
+  public var canSend: Bool { state != .saving && trimmed != savedNote ?? "" }
+  public var canRemoveNote: Bool { savedNote != nil }
 
   private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
-  private var isChanged: Bool { trimmed != savedNote ?? "" }
 
-  // Saves a changed note, or removes it when the text is blank, then dismisses
-  // for a dismissal. Returns whether everything was saved.
+  // Saves a changed note, or removes it when the text is blank. Returns
+  // whether it saved.
   func send() async -> Bool {
     guard canSend else { return false }
-    if isChanged {
-      guard await saveNote(trimmed.isEmpty ? nil : trimmed) else { return false }
-    }
-    if purpose == .dismissal {
-      guard await write(.dismissRecommendation(id: recommendation)) else { return false }
-    }
-    await finish()
-    return true
+    return await save(trimmed.isEmpty ? nil : trimmed)
   }
 
   func removeNote() async -> Bool {
     isConfirmingRemoval = false
-    guard canRemoveNote, state != .saving, await saveNote(nil) else { return false }
-    await finish()
-    return true
+    guard canRemoveNote, state != .saving else { return false }
+    return await save(nil)
   }
 
-  private func saveNote(_ note: String?) async -> Bool {
-    guard await write(.recommendationNote(id: recommendation, note: note)) else { return false }
-    savedNote = note
-    return true
-  }
-
-  private func write(_ request: APIRequest<Acknowledgement>) async -> Bool {
+  private func save(_ note: String?) async -> Bool {
     state = .saving
     do throws(APIError) {
-      _ = try await api.send(request)
-      return true
+      _ = try await api.send(.recommendationNote(id: recommendation, note: note))
     } catch {
       state = .failed(error.explanation)
       return false
     }
-  }
-
-  private func finish() async {
     await refresh()
     state = .idle
+    return true
   }
 }

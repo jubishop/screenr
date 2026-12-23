@@ -40,7 +40,7 @@ struct ForYouView: View {
 
 // One waiting recommendation, which opens its title: whether it is new, the
 // agent's reason, when it was added, and the member's note, above the
-// member's status and answers. A swipe offers Dismiss too, which asks first
+// member's status and answers. A swipe offers Dismiss too, which acts at once
 // either way.
 private struct WaitingCard: View {
   let model: ForYouModel
@@ -84,29 +84,34 @@ private struct WaitingCard: View {
           }
           .accessibilityLabel("\(header.statusLabel), \(name)")
           NoteButton(name: name, note: item.note) { model.openNote(item) }
-          Button {
-            model.openDismissal(item)
-          } label: {
-            Label("Dismiss", systemImage: "xmark")
-          }
-          .buttonStyle(.feedAction)
-          .accessibilityLabel("Dismiss, \(name)")
+          DismissButton(model: model, item: item)
+            .buttonStyle(.feedAction)
+            .accessibilityLabel("Dismiss, \(name)")
         }
-        WriteFailure(message: model.titleFailure(for: item))
+        WriteFailure(message: model.failure(for: item))
       }
       .labelStyle(CardLabelStyle())
-      .disabled(model.titleActions.write == .saving)
+      .disabled(model.isSaving)
     }
     .swipeActions(edge: .trailing) {
       // Without the destructive role, which would take the row away before
-      // the member confirms, but in its red, which its white symbol needs in
-      // dark mode too.
-      Button {
-        model.openDismissal(item)
-      } label: {
-        Label("Dismiss", systemImage: "xmark")
-      }
-      .tint(.red)
+      // the server answers, though a failure keeps the card, but in its red,
+      // which its white symbol needs in dark mode too.
+      DismissButton(model: model, item: item)
+        .tint(.red)
+    }
+  }
+}
+
+private struct DismissButton: View {
+  let model: ForYouModel
+  let item: WaitingRecommendation
+
+  var body: some View {
+    Button {
+      Task { await model.dismiss(item) }
+    } label: {
+      Label("Dismiss", systemImage: "xmark")
     }
   }
 }

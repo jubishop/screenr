@@ -70,18 +70,13 @@ const Note = ({ text }: { text: string | null }) =>
     </p>
   );
 
-type Removal = { start: (control: Element | null) => void; done: () => void };
-
 // The member's note on a recommendation, which their agent reads. The form
 // starts from the saved note, and saving blank text removes it, as Remove
-// note does once confirmed. With `dismissal`, it dismisses the recommendation
-// instead, saving a changed note first, and tells `dismissal` around the
-// write that takes the card away.
+// note does once confirmed.
 function NoteForm({
   id,
   name,
   note,
-  dismissal,
   busy,
   mutate,
   onClose,
@@ -90,7 +85,6 @@ function NoteForm({
   // The title's name.
   name: string;
   note: string | null;
-  dismissal?: Removal;
   busy: boolean;
   mutate: Mutate;
   onClose: () => void;
@@ -100,30 +94,23 @@ function NoteForm({
   const [text, setText] = useState(note ?? "");
   const [removing, setRemoving] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
-  const submitButton = useRef<HTMLButtonElement>(null);
   const removeButton = useRef<HTMLButtonElement>(null);
   useEffect(() => input.current?.focus(), []);
   const changed = text.trim() !== (note ?? "");
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    dismissal?.start(submitButton.current);
-    const saved = await failure.run(async () => {
-      if (changed) await mutate("recommendation-note", { id, note: text });
-      if (dismissal) await mutate("dismiss-recommendation", { id });
-    });
-    if (!saved) return;
-    if (dismissal) dismissal.done();
-    else onClose();
+    const saved = await failure.run(() =>
+      mutate("recommendation-note", { id, note: text }),
+    );
+    if (saved) onClose();
   }
   return (
     <form
       className="note-form"
-      aria-label={dismissal ? `Dismiss ${name}` : `Your note on ${name}`}
+      aria-label={`Your note on ${name}`}
       onSubmit={(event) => void submit(event)}
     >
-      <label htmlFor={field}>
-        {dismissal ? "Add a note for your agent (optional)" : "Your note"}
-      </label>
+      <label htmlFor={field}>Your note</label>
       <textarea
         ref={input}
         id={field}
@@ -133,18 +120,10 @@ function NoteForm({
         value={text}
         onChange={(event) => setText(event.target.value)}
       />
-      <p className="small muted">
-        {dismissal
-          ? "Dismissing moves it to Past recommendations."
-          : "Only you and your agent see it."}
-      </p>
+      <p className="small muted">Only you and your agent see it.</p>
       <div className="note-actions">
-        <ActionButton
-          ref={submitButton}
-          className="primary"
-          unavailable={busy || !(dismissal || changed)}
-        >
-          {dismissal ? "Dismiss" : "Save note"}
+        <ActionButton className="primary" unavailable={busy || !changed}>
+          Save note
         </ActionButton>
         <ActionButton
           type="button"
@@ -154,7 +133,7 @@ function NoteForm({
         >
           Cancel
         </ActionButton>
-        {note && !dismissal && (
+        {note && (
           <ActionButton
             ref={removeButton}
             type="button"
@@ -186,8 +165,9 @@ function NoteForm({
 
 // One waiting recommendation. Its status menu follows the title page's rules,
 // so switching a top 10 title to Want to watch or Not interested asks first.
-// One form or question is open at a time, and closing it returns focus to the
-// button that opened it.
+// The note form or that question is open at a time, and closing it returns
+// focus to the button that opened it. Dismiss acts at once, and tells
+// `dismissal` around the write that takes the card away.
 function WaitingCard({
   item,
   isNew,
@@ -203,7 +183,7 @@ function WaitingCard({
   watchStatus: ChangeWatchStatus;
   finishedDate: ChangeFinishedDate;
   mutate: Mutate;
-  dismissal: Removal;
+  dismissal: { start: (control: Element | null) => void; done: () => void };
 }) {
   const interactive = useInteractive();
   const failure = useActionError();
@@ -211,14 +191,13 @@ function WaitingCard({
   const noteButton = useRef<HTMLButtonElement>(null);
   const dismissButton = useRef<HTMLButtonElement>(null);
   const [panel, setPanel] = useState<
-    "note" | "dismiss" | Exclude<LeavingTopTen, "withdraw"> | null
+    "note" | Exclude<LeavingTopTen, "withdraw"> | null
   >(null);
   const { title } = item;
   // Only a Recommend keeps a title in the top 10. The question closes for
   // good once the title leaves it elsewhere, so it never reopens unasked.
   const rank = item.viewerRecommended ? item.viewerTopTenRank : null;
-  const form = panel === "note" || panel === "dismiss" ? panel : null;
-  const leaving = panel === "note" || panel === "dismiss" ? null : panel;
+  const leaving = panel === "note" ? null : panel;
   if (leaving && !rank) setPanel(null);
   const setStatus = (status: WatchStatus | null) =>
     watchStatus(
@@ -235,6 +214,13 @@ function WaitingCard({
     setPanel(null);
     control.current?.focus();
   }
+  async function dismiss() {
+    dismissal.start(dismissButton.current);
+    const dismissed = await failure.run(() =>
+      mutate("dismiss-recommendation", { id: item.id }),
+    );
+    if (dismissed) dismissal.done();
+  }
   return (
     <TitleCard
       title={title}
@@ -246,7 +232,7 @@ function WaitingCard({
       <p className="small muted">
         Added <Day value={item.createdAt} />
       </p>
-      {!form && <Note text={item.note} />}
+      {panel !== "note" && <Note text={item.note} />}
       <div className="for-you-actions" role="group" aria-label={title.name}>
         <WatchStatusMenu
           kind={title.kind}
@@ -288,29 +274,27 @@ function WaitingCard({
           >
             {item.note ? "Edit note" : "Add a note"}
           </button>
-          <button
+          <ActionButton
             ref={dismissButton}
             type="button"
             className="text-button"
-            aria-expanded={panel === "dismiss"}
             disabled={!interactive}
-            onClick={() => open(panel === "dismiss" ? null : "dismiss")}
+            unavailable={busy}
+            onClick={() => void dismiss()}
           >
             Dismiss
-          </button>
+          </ActionButton>
         </div>
       </div>
       {failure.alert}
-      {form && (
+      {panel === "note" && (
         <NoteForm
-          key={form}
           id={item.id}
           name={title.name}
           note={item.note}
-          dismissal={form === "dismiss" ? dismissal : undefined}
           busy={busy}
           mutate={mutate}
-          onClose={() => close(form === "note" ? noteButton : dismissButton)}
+          onClose={() => close(noteButton)}
         />
       )}
       {leaving && rank && (
@@ -579,8 +563,8 @@ export function ForYou({
   const hidden = waiting.length - visible.length;
   // Dismissing moves focus to the nearest card left, then to Past
   // recommendations, which has the dismissed one.
-  const dismissal: Removal = {
-    start(control) {
+  const dismissal = {
+    start(control: Element | null) {
       const card = control?.closest(".title-card");
       removal.start(control, [
         ...around(card, card?.parentElement, ".title-card").map((other) =>
