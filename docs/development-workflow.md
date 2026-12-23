@@ -546,6 +546,12 @@ reviewer signs in to. Before step 3, run the check
 The next `bin/testflight` then moves `main` to that version's first
 TestFlight version.
 
+The version change makes the release gate run the whole check again, about 30
+minutes in which `main` must not move, or the version's push fails. To do that
+beforehand, commit the next version in `ios/Config/Version.xcconfig` on a
+scratch branch, run `bin/check-ios` there, and let the release reuse the pass.
+Then delete the branch without pushing it.
+
 Every App Store update passes App Review, which can take a day or more, and
 App Store installs get only released builds. So raise
 [`SCREENR_IOS_MINIMUM_BUILD`](data-and-access.md#changes-that-app-builds-depend-on)
