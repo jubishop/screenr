@@ -226,9 +226,14 @@ final class ForYouTests: XCTestCase {
         XCTAssertLessThanOrEqual(tabs[2].frame.maxX - tabs[0].frame.minX, 343)
       }
       if size == "UICTContentSizeCategoryAccessibilityXXXL" {
-        // Friends recommend is wider than the row, so it wraps. The audit
+        // Friends recommend is wider than an iPhone's row, so it wraps there,
+        // and fits an iPad's wider one on one line. At this size the audit
         // passes a name that is cut short instead.
-        XCTAssertGreaterThan(tabs[1].frame.height, tabs[0].frame.height * 1.5)
+        if XCUIApplication.isIPadSimulator {
+          XCTAssertEqual(tabs[1].frame.height, tabs[0].frame.height, accuracy: 1)
+        } else {
+          XCTAssertGreaterThan(tabs[1].frame.height, tabs[0].frame.height * 1.5)
+        }
       }
 
       // The search field's keyboard covers the row at the largest size.
