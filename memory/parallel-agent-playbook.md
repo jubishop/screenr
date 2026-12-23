@@ -61,8 +61,8 @@ any issue-specific notes. The shared brief covers:
 - **Squash messages:**
   - Write them with `~/.jeeves_prompt`, ending with the `Co-Authored-By`
     trailer.
-  - Add `Screenr-Deploy: skip` trailers only when nothing runs in production.
-    Name the deployed revision from `gh api repos/jubishop/screenr/deployments`.
+  - Add `Screenr-Deploy: skip` trailers only when nothing the pull request
+    changes runs in production.
 - **iOS batches:** pull requests whose iOS files don't overlap can merge
   without rebasing, since each passed `bin/check-ios` on its own tree. Then run
   one `bin/check-ios` on `main` in a detached worktree to verify the combined

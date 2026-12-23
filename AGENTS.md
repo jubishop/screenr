@@ -40,11 +40,7 @@ descriptions define them:
 - `security`, `privacy`, `accessibility`, or `performance` when that concern
   is central.
 
-`decision-needed` follows the body's `## Open questions` heading, never a hand
-edit, and the Sentry intake and
-[analysis skills](docs/development-workflow.md#sentry-triage) add
-`sentry-feedback` and `sentry-issue`. Change the label set only with the
-user's approval.
+Change the label set only with the user's approval.
 
 The native iPhone app lives in `ios/`. For work there, also follow
 [`ios/AGENTS.md`](ios/AGENTS.md). Its checks, release commands, Sentry
@@ -54,10 +50,6 @@ triage, and Sentry start-up come from Project Starter's
 Keep the web and iPhone interfaces at parity: carry an interface change on
 either one to the other unless a native iOS interaction works better. See
 [interface parity](docs/ios-app.md#system-look-with-screenr-colors-and-logo--2026-10-13).
-
-Use the latest Node.js LTS release, with a minimum of Node 24, for
-application commands, CI, and production. See the
-[runtime decision](docs/development-workflow.md#node-runtime).
 
 ## Checks and Deployment
 
@@ -80,9 +72,10 @@ over must cut it back in the same change, or file an issue at once. See
 Each push to `main` deploys after CI unless every commit since the last
 deployment changes only Markdown or carries the skip trailers of the
 [release workflow](docs/development-workflow.md#main-branch-delivery). Add
-them to a nonfunctional change only after checking every change since the
-last successful release, and keep CI running. The iPhone release commands may
-push their own version-file bump to `main` directly, under the
+them to any other change that touches nothing production runs; on a pull
+request's last commit, they speak for the whole pull request. The iPhone
+release commands may push their own version-file bump to `main` directly,
+under the
 [shared release behavior decision](docs/ios-app.md#release-commands-shared-with-podhaven--2026-11-09).
 
 When a pull request changes the [deploy kit](docs/deployment.md#deploy-kit),

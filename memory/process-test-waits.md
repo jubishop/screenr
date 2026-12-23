@@ -179,9 +179,8 @@ checks in [#897](https://github.com/jubishop/screenr/issues/897).
   test in `tests/app/email.test.ts` does: a pending timer of that length held
   the file open for three minutes after its tests passed. Keep a bound tight
   only when the test checks it on purpose, and say why beside it. List such a
-  bound in that check's `deliberate` set, as the 1-second bound on the
-  stalled health check in `tests/app/operations.test.ts` and the 2-second
-  bound on a stopping worker in `tests/app/email.test.ts` are.
+  bound in that check's `deliberate` set, as the 2-second bound on a stopping
+  worker in `tests/app/email.test.ts` is.
 - Bound the application tests' waits on the database and their own work
   with `hang` too: a poll of the pool or of printed lines, as `idle()` in
   `tests/app/social-fixture.ts` and `until()` in
