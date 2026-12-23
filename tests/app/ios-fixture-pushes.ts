@@ -5,6 +5,7 @@ import { mention, type World } from "./ios-fixture-world";
 import {
   agentNotifiesAlice,
   benMentionsAlice,
+  benPicksWithAlice,
   pushDevice,
   send,
 } from "./ios-fixture-cases";
@@ -50,6 +51,11 @@ const pushes: Record<string, PushCase> = {
     description:
       "Ben's mention of Alice in a reply, which has no category and no actions, threaded by its entry.",
     notification: benMentionsAlice,
+  },
+  pick: {
+    description:
+      "A title Ben saved to watch with Alice, which has no category, no actions, and no thread.",
+    notification: benPicksWithAlice,
   },
   recommendation: {
     description:

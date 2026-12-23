@@ -34,6 +34,8 @@ struct FeedList<Header: View>: View {
   var history: HistoryPage?
   // A title page's mentioned-in cards, or nil elsewhere.
   var mentionedIn: MentionedIn?
+  // The friends a full entry's title can be saved to watch with.
+  var pickFriends: PickFriends?
   @ViewBuilder var header: () -> Header
 
   @Environment(ShellModel.self) private var shell
@@ -172,8 +174,12 @@ struct FeedList<Header: View>: View {
         feed.showIncoming(snapshot, cards: mentionedIn?.cards, viewer: viewer.userId)
       }
       .onChange(of: snapshot, initial: true) { _, snapshot in
-        feed.receive(snapshot, viewer: viewer.userId)
+        feed.receive(snapshot, pickFriends: pickFriends, viewer: viewer.userId)
         feed.restoreReplies(from: shell, in: snapshot, viewer: viewer.userId)
+      }
+      // They can change alone, such as with a new friend.
+      .onChange(of: pickFriends) { _, friends in
+        feed.receive(snapshot, pickFriends: friends, viewer: viewer.userId)
       }
       .onChange(of: mentionedIn?.cards, initial: true) { _, cards in
         if let cards { feed.receive(cards: cards) }

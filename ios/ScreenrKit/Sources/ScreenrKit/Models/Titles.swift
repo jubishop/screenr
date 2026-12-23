@@ -368,6 +368,27 @@ public struct SharedTitle: Decodable, Hashable, Sendable, Identifiable {
   }
 }
 
+// A title two friends saved to watch together, with who saved it: a
+// `SharedTitle` At home, or a `ReleaseTitle` In theaters.
+public struct PickedTitle<Listed>: Decodable, Hashable, Sendable, Identifiable
+where Listed: Decodable & Hashable & Sendable & Identifiable<String> {
+  public let listed: Listed
+  // The user ID of the friend who saved it.
+  public let addedBy: String
+
+  public var id: String { listed.id }
+
+  private enum CodingKeys: CodingKey {
+    case addedBy
+  }
+
+  public init(from decoder: any Decoder) throws {
+    listed = try Listed(from: decoder)
+    addedBy = try decoder.container(keyedBy: CodingKeys.self)
+      .decode(String.self, forKey: .addedBy)
+  }
+}
+
 // A title on a profile's Want to watch, Watching, or Recommends page, with
 // the viewer's access to it, as on Watch together, and on a Watching page,
 // the owner's status: Watching, or Caught up for a show.

@@ -2,7 +2,7 @@ import Foundation
 
 // The viewer's own place in a title page's header, read from the page: their
 // Recommend, the title's rank in their top 10, their status and last-finished
-// date, and their review.
+// date, their review, and the friends they saved the title to watch with.
 public struct TitleHeader: Hashable, Sendable {
   // The most titles a member's top 10 holds.
   public static let topTenLimit = 10
@@ -18,9 +18,12 @@ public struct TitleHeader: Hashable, Sendable {
   public let finishedOn: String?
   // The viewer's current review, which the editor starts from.
   public let review: ReviewDraft?
+  // Nil without friends to pick from.
+  public let picks: TitlePicks?
 
   public init(_ page: TitleScreen, viewer: String) {
     title = page.title
+    picks = TitlePicks(page.picks, among: page.pickFriends)
     let own = page.conversations.filter { $0.ownerId == viewer }
     // An entry's `recommended` covers the card it holds.
     recommended = own.contains { $0.recommended }
@@ -54,8 +57,10 @@ public struct TitleHeader: Hashable, Sendable {
   // rank, status, last-finished date, and review for its title, or nil for a
   // post without a title. An entry has no synopsis or top 10, which only a
   // title page shows; a rank counts only with the Recommend that keeps it.
-  public init?(_ item: FeedItem) {
+  // `pickFriends` comes with the entry's screen.
+  public init?(_ item: FeedItem, pickFriends: PickFriends? = nil) {
     guard let entryTitle = item.title else { return nil }
+    picks = TitlePicks(item.viewerPicks, among: pickFriends)
     title = Title(
       id: entryTitle.id,
       kind: entryTitle.kind,
@@ -83,9 +88,10 @@ public struct TitleHeader: Hashable, Sendable {
 
   // The viewer's place from a recommendation of their own AI agent's, which
   // carries their Recommend, rank, status, and last-finished date for its
-  // title, and neither their review nor their top 10. A rank counts only with
-  // the Recommend that keeps it.
+  // title, and neither their review, their top 10, nor their picks. A rank
+  // counts only with the Recommend that keeps it.
   public init(_ item: WaitingRecommendation) {
+    picks = nil
     title = item.title.title
     recommended = item.viewerRecommended
     rank = item.viewerRecommended ? item.viewerTopTenRank : nil

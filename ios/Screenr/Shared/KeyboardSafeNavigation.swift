@@ -1,4 +1,3 @@
-import ScreenrKit
 import SwiftUI
 
 extension View {
@@ -12,7 +11,7 @@ extension View {
   // A pop, which shows a screen that was already there, keeps editing as it
   // is. The draft stays, and the keyboard returns when the reader taps the
   // field.
-  func keyboardSafeNavigation(_ path: [Destination]) -> some View {
+  func keyboardSafeNavigation(_ path: [some Equatable]) -> some View {
     onChange(of: path) { old, new in
       if new.count < old.count, old.starts(with: new) { return }
       UIApplication.shared.sendAction(

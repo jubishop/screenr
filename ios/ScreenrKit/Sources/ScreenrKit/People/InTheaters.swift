@@ -10,12 +10,9 @@ public struct InTheatersSection: Hashable, Sendable, Identifiable {
 
   public let status: Status
   public let titles: [ReleaseTitle]
+  public let heading: String
 
   public var id: Status { status }
-
-  public var heading: String {
-    status == .showing ? "In theaters now" : "Availability unknown"
-  }
 
   public var description: String {
     status == .showing
@@ -33,9 +30,12 @@ public struct InTheatersEmpty: Hashable, Sendable {
 }
 
 // An In theaters list on a Want to watch page or Watch together, in the web's
-// words and order: the count, then In theaters now or why no movie is in
-// theaters, then Availability unknown, which follows either.
+// words and order: Watch together's Our picks, the count, then the movies in
+// theaters or why there are none, then Availability unknown, which follows
+// either.
 public struct InTheatersSections: Hashable, Sendable {
+  // Nil on a Want to watch page, or without a pick in theaters.
+  public let ourPicks: OurPicksSection<ReleaseTitle>?
   // Such as "2 movies in theaters".
   public let count: String
   // Nil without a movie in theaters.
@@ -44,15 +44,44 @@ public struct InTheatersSections: Hashable, Sendable {
   public let empty: InTheatersEmpty?
   // Nil without a movie whose release data could not be loaded.
   public let unknown: InTheatersSection?
+  // Who saved each pick under Availability unknown, such as "Added by you",
+  // by the title's ID.
+  private let marks: [String: String]
 
-  // `noun` is what the count names, such as "movie" or "shared movie".
-  init(_ titles: [ReleaseTitle], noun: String, empty: InTheatersEmpty) {
-    let showing = titles.filter(\.release.inTheaters)
-    let unknown = titles.filter { $0.release.status == .unavailable }
+  // `heading` names the movies in theaters, and `noun` what the count names,
+  // such as "movie" or "shared movie". A movie among `picks` shows in Our
+  // picks alone, or, when its release data could not be loaded, first under
+  // Availability unknown.
+  init(
+    _ titles: [ReleaseTitle],
+    picks: [PickedTitle<ReleaseTitle>] = [],
+    people: PickParticipants = PickParticipants(people: []),
+    heading: String = "In theaters now",
+    noun: String,
+    empty: InTheatersEmpty
+  ) {
+    let picked = Set(picks.map(\.id))
+    let unplaced = picks.filter { !$0.listed.release.inTheaters }
+    let listed = unplaced.map(\.listed) + titles.filter { !picked.contains($0.id) }
+    let showing = listed.filter(\.release.inTheaters)
+    let unknown = listed.filter { $0.release.status == .unavailable }
+    ourPicks = OurPicksSection(picks.filter(\.listed.release.inTheaters), people: people)
     count = "\(showing.count) \(noun)\(showing.count == 1 ? "" : "s") in theaters"
-    self.showing = showing.isEmpty ? nil : InTheatersSection(status: .showing, titles: showing)
+    self.showing =
+      showing.isEmpty
+      ? nil : InTheatersSection(status: .showing, titles: showing, heading: heading)
     self.empty = showing.isEmpty ? empty : nil
-    self.unknown = unknown.isEmpty ? nil : InTheatersSection(status: .unknown, titles: unknown)
+    self.unknown =
+      unknown.isEmpty
+      ? nil
+      : InTheatersSection(status: .unknown, titles: unknown, heading: "Availability unknown")
+    var marks: [String: String] = [:]
+    for pick in unplaced { marks[pick.id] = people.mark(addedBy: pick.addedBy) }
+    self.marks = marks
+  }
+
+  public func mark(_ title: ReleaseTitle) -> String? {
+    marks[title.id]
   }
 }
 
@@ -96,18 +125,25 @@ extension WantToWatchInTheatersScreen {
 // Watch together In theaters, in the web's words.
 extension WatchTogetherInTheatersScreen {
   public static let introduction =
-    "Movies you both want to watch that are in US theaters now, newest shared first."
+    "Movies in US theaters now that you saved for the two of you or both want to watch, newest "
+    + "first."
 
   public var sections: InTheatersSections {
-    InTheatersSections(
+    let allPicked = WatchTogetherEmpty.allPicked
+    return InTheatersSections(
       titles,
+      picks: picks ?? [],
+      people: PickParticipants(people: participants),
+      heading: WatchTogetherScreen.sharedHeading,
       noun: "shared movie",
-      empty: InTheatersEmpty(
-        title: "No shared movies in theaters.",
-        message:
-          "When you both want to watch a movie that is in US theaters now, it will appear here.",
-        offersFind: false
-      )
+      empty: titles.contains(where: \.release.inTheaters)
+        ? InTheatersEmpty(title: allPicked.title, message: allPicked.message, offersFind: false)
+        : InTheatersEmpty(
+          title: "No shared movies in theaters.",
+          message:
+            "When you both want to watch a movie that is in US theaters now, it will appear here.",
+          offersFind: false
+        )
     )
   }
 

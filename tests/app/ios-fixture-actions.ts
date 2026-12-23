@@ -8,6 +8,7 @@ import {
   agentNotifiesAlice,
   aliceHasKey,
   benMentionsAlice,
+  benPicksWithAlice,
   changed,
   pushDevice,
   read,
@@ -296,6 +297,15 @@ export const actions: Record<
       ),
       agentNotifiesAlice,
     ),
+    pick: changed(
+      read(
+        "notifications",
+        "alice",
+        {},
+        "A title Ben saved to watch with Alice, which leads to the title. Builds without the kind read the same fields and show the message.",
+      ),
+      benPicksWithAlice,
+    ),
     "next-page": {
       ...read(
         "notifications",
@@ -378,6 +388,19 @@ export const actions: Record<
         query: { id: await agentNotifiesAlice(world) },
       }),
     },
+    pick: {
+      ...read(
+        "notification",
+        "alice",
+        {},
+        "A title a friend saved to watch with Alice names it as what they did. It has no excerpt, thread, or comment.",
+      ),
+      changesWorld: true,
+      request: async (world) => ({
+        action: "notification",
+        query: { id: await benPicksWithAlice(world) },
+      }),
+    },
     hidden: read(
       "notification",
       "alice",
@@ -397,6 +420,12 @@ export const actions: Record<
       "alice",
       async (world) => ({ id: await agentNotifiesAlice(world) }),
       "Selecting new recommendations from Alice's own agent leads to the For you tab.",
+    ),
+    pick: write(
+      "read-notification",
+      "alice",
+      async (world) => ({ id: await benPicksWithAlice(world) }),
+      "Selecting a title a friend saved to watch with Alice leads to the title.",
     ),
   },
   "read-notifications": {
@@ -485,6 +514,12 @@ export const actions: Record<
       "alice",
       { recommendation: false },
       "Turning pushes of the agent's recommendations off returns every push setting.",
+    ),
+    pick: write(
+      "push-settings",
+      "alice",
+      { pick: false },
+      "Turning pushes of titles friends save to watch together off returns every push setting.",
     ),
     failed: {
       ...write(

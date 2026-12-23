@@ -146,12 +146,53 @@ struct InTheatersTests {
     #expect(page.participants.map(\.username) == ["alice", "ben"])
     #expect(
       WatchTogetherInTheatersScreen.introduction
-        == "Movies you both want to watch that are in US theaters now, newest shared first."
+        == "Movies in US theaters now that you saved for the two of you or both want to watch, "
+        + "newest first."
     )
+    #expect(page.sections.ourPicks == nil)
     #expect(page.sections.count == "1 shared movie in theaters")
+    #expect(page.sections.showing?.heading == "Both want to watch")
     #expect(page.sections.showing?.titles.map(\.title.name) == ["The Quiet Orchard"])
     #expect(page.sections.unknown?.titles.map(\.title.name) == ["Glass Meridian"])
     #expect(page.sections.empty == nil)
+  }
+
+  // A pick in theaters shows only in Our picks, and one whose release data
+  // could not be loaded under Availability unknown, each saying who added it.
+  @Test func listsOurPicksInTheaters() throws {
+    let list = try together("screen/watch-together/theaters-picks").sections
+
+    let ours = try #require(list.ourPicks)
+    #expect(ours.heading == "Our picks")
+    #expect(ours.picks.map(\.listed.title.name) == ["The Quiet Orchard"])
+    #expect(ours.picks.map(ours.mark) == ["Added by Ben Ortiz"])
+    #expect(list.count == "1 shared movie in theaters")
+    let showing = try #require(list.showing)
+    #expect(showing.titles.map(\.title.name) == ["Copper Coast"])
+    #expect(showing.titles.map(list.mark) == [nil])
+    let unknown = try #require(list.unknown)
+    #expect(unknown.titles.map(\.title.name) == ["Glass Meridian"])
+    #expect(unknown.titles.map(list.mark) == ["Added by you"])
+    #expect(list.empty == nil)
+  }
+
+  @Test func saysWhenEverySharedMovieInTheatersIsAPick() throws {
+    let list = try together("screen/watch-together/theaters-all-picked").sections
+
+    #expect(list.ourPicks?.picks.map(\.id) == ["movie:103"])
+    #expect(list.count == "0 shared movies in theaters")
+    #expect(list.showing == nil)
+    #expect(
+      list.empty
+        == InTheatersEmpty(
+          title: "All in Our picks.",
+          message:
+            "Every title here that you both want to watch is one you saved for the two of you.",
+          offersFind: false
+        )
+    )
+    #expect(list.unknown?.titles.map(\.title.name) == ["Glass Meridian"])
+    #expect(list.unknown?.titles.map(list.mark) == [nil])
   }
 
   @Test func saysWhenNoSharedMoviesAreInTheaters() throws {

@@ -16,7 +16,8 @@ struct PushSettingsModelTests {
     reply: true,
     friendActivity: true,
     recommendation: true,
-    mention: true
+    mention: true,
+    pick: true
   )
 
   @Test func readsTheAccountScreensSettings() throws {
@@ -26,7 +27,7 @@ struct PushSettingsModelTests {
     }
     let settings = try #require(page.pushSettings)
     #expect(settings.kinds == PushKind.allCases)
-    #expect(settings.kinds.map { settings.isOn($0) } == Array(repeating: true, count: 7))
+    #expect(settings.kinds.map { settings.isOn($0) } == Array(repeating: true, count: 8))
   }
 
   // A server from before a later kind reports no such setting, so it shows
@@ -39,7 +40,8 @@ struct PushSettingsModelTests {
       reply: true,
       friendActivity: nil,
       recommendation: nil,
-      mention: nil
+      mention: nil,
+      pick: nil
     )
     let model = PushSettingsModel(api: RecordingAPI()) {}
 
@@ -47,6 +49,7 @@ struct PushSettingsModelTests {
     #expect(model.isOn(.friendActivity, saved: older) == nil)
     #expect(model.isOn(.recommendation, saved: older) == nil)
     #expect(model.isOn(.mention, saved: older) == nil)
+    #expect(model.isOn(.pick, saved: older) == nil)
     #expect(model.isOn(.friendAccepted, saved: older) == false)
   }
 
@@ -76,7 +79,7 @@ struct PushSettingsModelTests {
   @Test(arguments: [
     (PushKind.friendRequest, "friendRequest"), (.friendAccepted, "friendAccepted"),
     (.comment, "comment"), (.reply, "reply"), (.friendActivity, "friendActivity"),
-    (.recommendation, "recommendation"), (.mention, "mention"),
+    (.recommendation, "recommendation"), (.mention, "mention"), (.pick, "pick"),
   ])
   func namesEachKind(kind: PushKind, key: String) async throws {
     let api = RecordingAPI(["push-settings": try .fixture("actions/push-settings/default")])

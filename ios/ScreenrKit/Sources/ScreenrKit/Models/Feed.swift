@@ -136,6 +136,9 @@ public struct FeedItem: Codable, Hashable, Sendable, Identifiable {
   // start from. A server without them sends neither.
   public let viewerFinishedOn: String?
   public let viewerReview: ViewerReview?
+  // The user IDs of the friends the viewer's picks save the title with, newest
+  // pick first. Nil from a server without picks.
+  public let viewerPicks: [String]?
   public let username: String
   public let displayName: String
   public let photo: String?

@@ -48,7 +48,8 @@ private struct FeedScreen: View {
           targetUnavailable: page.targetUnavailable,
           emptyMessage: "Your entries and friends’ discussions will appear here.",
           headerRequests: composing,
-          history: screen.historyPage
+          history: screen.historyPage,
+          pickFriends: page.pickFriends
         ) {
           if starter.visibility == .open {
             StartConversationComposer(starter: starter)

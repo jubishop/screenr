@@ -63,7 +63,7 @@ struct PushPayloadTests {
   // A push names the notification that the extension and a tap read, and
   // threads it by the notification's entry.
   @Test(arguments: [
-    "comment", "friend-activity", "friend-request", "recommendation", "spoiler",
+    "comment", "friend-activity", "friend-request", "pick", "recommendation", "spoiler",
   ])
   func namesTheNotificationItsLookupReads(_ name: String) throws {
     let push = try Push(name)
@@ -96,8 +96,9 @@ struct PushPayloadTests {
     #expect(aps?["badge"] as? Int == 9)
   }
 
-  // A friend's activity and new recommendations offer no lock-screen actions.
-  @Test(arguments: ["friend-activity", "recommendation"])
+  // A friend's activity, a title they saved to watch together, and new
+  // recommendations offer no lock-screen actions.
+  @Test(arguments: ["friend-activity", "pick", "recommendation"])
   func hasNoCategory(_ name: String) throws {
     let push = try Push(name)
 

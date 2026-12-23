@@ -163,6 +163,18 @@ struct PushContentTests {
     #expect(spoiler.body == "Mentioned you in a reply about Night Crossing. Contains spoilers.")
   }
 
+  // A title a friend saved to watch together says so, as a message from them.
+  @Test func aPickShowsTheTitleSaved() throws {
+    let content = PushContent(try pushNotification("pick"))
+
+    #expect(
+      content.sender == PushSender(id: "user-ben", name: "Ben Ortiz", photo: "8fc275dfeaca5cf8")
+    )
+    #expect(content.body == "Saved Harbor Lights to watch with you.")
+    // It belongs to no entry.
+    #expect(content.conversation == "user-ben")
+  }
+
   // New recommendations come from no member, so the alert has no sender and
   // shows the bell's sentence.
   @Test func newRecommendationsShowTheBellsMessageWithoutASender() throws {

@@ -83,7 +83,8 @@ private struct ProfilePage: View {
           emptyMessage: profile.canRead
             ? "Your entries and friends’ discussions will appear here." : nil,
           headerRequests: 0,
-          history: screen.historyPage
+          history: screen.historyPage,
+          pickFriends: page.pickFriends
         ) {
           VStack(alignment: .leading, spacing: 20) {
             ProfileHeader(profile: profile, relationship: relationship, actions: actions)

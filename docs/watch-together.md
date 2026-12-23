@@ -208,8 +208,8 @@ both want to watch, and says who added each.
 
 [Issue #1000](https://github.com/jubishop/screenr/issues/1000) built the
 server and the web, as [Our picks](#our-picks) describes, and
-[#1001](https://github.com/jubishop/screenr/issues/1001) tracks the iPhone
-app.
+[#1001](https://github.com/jubishop/screenr/issues/1001) the
+[iPhone app](../ios/README.md#our-picks).
 
 **Why:** Shared Want to watch choices can't hold a movie both people have
 finished and would watch again. The user accepted a friend's proposal for
@@ -337,6 +337,9 @@ the `pick` action. `src/components/watch-pick.tsx` holds the controls.
   included, so builds that don't know `picks` lose nothing; newer clients show
   such a title in Our picks alone. When every shared title that a mode and the
   filter would show is a pick, the page says "All in Our picks."
+
+The iPhone app has the same button, lists, and sections, in a sheet where the
+web has a panel. [Its guide](../ios/README.md#our-picks) describes them.
 
 `tests/app/picks.test.ts` covers who can read and change a pick, its end with
 the friendship or an account, the last friend picked, Watched together, and

@@ -17,16 +17,26 @@ struct PersonLabel: View {
   var body: some View {
     HStack(spacing: 12) {
       Avatar(person, size: 40)
-      VStack(alignment: .leading, spacing: 2) {
-        Text(person.displayName)
-          .font(.body.weight(.semibold))
-        if detail == .username {
-          Text("@" + person.username)
-            .font(.subheadline)
-            .foregroundStyle(.muted)
-        }
-      }
-      .multilineTextAlignment(.leading)
+      PersonName(person: person, detail: detail)
     }
+  }
+}
+
+// The words of a `PersonLabel`.
+struct PersonName: View {
+  let person: Person
+  var detail = PersonLabel.Detail.username
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text(person.displayName)
+        .font(.body.weight(.semibold))
+      if detail == .username {
+        Text("@" + person.username)
+          .font(.subheadline)
+          .foregroundStyle(.muted)
+      }
+    }
+    .multilineTextAlignment(.leading)
   }
 }

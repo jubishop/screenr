@@ -9,6 +9,7 @@ import { mention, type Viewer, type World } from "./ios-fixture-world";
 
 const { GET, POST } = await import("../../src/app/api/screenr/[action]/route");
 const { addComment } = await import("../../src/server/comments");
+const { changePick } = await import("../../src/server/picks");
 const { addRecommendations } = await import("../../src/server/recommendations");
 
 type Query = Record<string, string | string[]>;
@@ -185,6 +186,18 @@ export async function agentNotifiesAlice(world: World) {
   ]);
   const { rows } = await db.query<{ id: string }>(
     "SELECT id::text FROM notification WHERE recipient_id=$1 AND kind='recommendation'",
+    [world.users.alice],
+  );
+  assert.equal(rows.length, 1);
+  return rows[0].id;
+}
+
+// Ben saves Harbor Lights to watch with Alice. Its notification, the newest,
+// is hers alone, as `benMentionsAlice`'s is.
+export async function benPicksWithAlice(world: World) {
+  await changePick(world.users.ben, "tv:201", world.users.alice, "save");
+  const { rows } = await db.query<{ id: string }>(
+    "SELECT id::text FROM notification WHERE recipient_id=$1 AND kind='pick'",
     [world.users.alice],
   );
   assert.equal(rows.length, 1);

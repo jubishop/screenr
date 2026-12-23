@@ -2,9 +2,10 @@ import ScreenrKit
 import SwiftUI
 
 // Watch together's At home list: the two people, the At home and In theaters
-// switch, the All, Movies, and TV filter with its count, a prompt to save
-// streaming services, then Ready to watch, Not on your services, and
-// Availability unknown, or why nothing shows.
+// switch, the All, Movies, and TV filter, a prompt to save streaming services,
+// and Our picks; then the other titles both want to watch, with their count,
+// under Ready to watch, Not on your services, and Availability unknown, or why
+// none shows.
 struct WatchTogetherList: View {
   let page: WatchTogetherScreen
   // The screen the list is on, which the switch replaces.
@@ -13,41 +14,41 @@ struct WatchTogetherList: View {
   @Environment(ShellModel.self) private var shell
 
   var body: some View {
+    let ourPicks = page.ourPicks(filter)
+    let sections = page.sections(filter)
     List {
       Section {
         Participants(people: page.participants)
         Text(page.introduction)
         ListModePicker(destination: destination)
         TitleKindPicker(filter: $filter)
-        Text(page.count(filter))
-          .foregroundStyle(.muted)
+        if ourPicks == nil, sections.isEmpty { count }
         if !page.viewerHasServices {
           Button(WatchTogetherScreen.servicesPrompt) {
             shell.router.sheet = .settings
           }
         }
       }
-      ForEach(page.sections(filter)) { section in
+      if let ourPicks {
+        Section {
+          ListSectionIntroduction(heading: ourPicks.heading, description: ourPicks.description)
+          ForEach(ourPicks.picks) { pick in
+            row(pick.listed, mark: ourPicks.mark(pick))
+          }
+        }
+      }
+      if ourPicks != nil || !sections.isEmpty {
         Section {
           VStack(alignment: .leading, spacing: 4) {
-            ListHeader(section.heading)
-            Text(section.description)
-              .font(.subheadline)
-              .foregroundStyle(.muted)
+            if !sections.isEmpty { ListHeader(WatchTogetherScreen.sharedHeading) }
+            count
           }
-          ForEach(section.titles) { title in
-            NavigationLink(value: title.destination) {
-              TitleRow(
-                title: title.title,
-                viewing: title.viewing,
-                release: title.release,
-                score: title.tmdbScore,
-                matchingServiceIds: title.matchingServiceIds,
-                comingServices: title.comingServices,
-                savedBy: .eitherPerson
-              )
-            }
-          }
+        }
+      }
+      ForEach(sections) { section in
+        Section {
+          ListSectionIntroduction(heading: section.heading, description: section.description)
+          ForEach(section.titles) { row($0) }
         }
       }
       if let empty = page.empty(filter) {
@@ -57,9 +58,28 @@ struct WatchTogetherList: View {
           action: empty.action,
           destination: destination
         )
-      } else {
-        ViewingAttribution()
       }
+      if ourPicks != nil || !sections.isEmpty { ViewingAttribution() }
+    }
+  }
+
+  private var count: some View {
+    Text(page.count(filter))
+      .foregroundStyle(.muted)
+  }
+
+  private func row(_ title: SharedTitle, mark: String? = nil) -> some View {
+    NavigationLink(value: title.destination) {
+      TitleRow(
+        title: title.title,
+        viewing: title.viewing,
+        release: title.release,
+        score: title.tmdbScore,
+        matchingServiceIds: title.matchingServiceIds,
+        comingServices: title.comingServices,
+        savedBy: .eitherPerson,
+        mark: mark
+      )
     }
   }
 }

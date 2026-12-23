@@ -508,8 +508,9 @@ final class TitleTests: XCTestCase {
       names,
       [
         "demo", "earlier", "finished-review", "full-top-ten", "in-theaters", "linked-reply",
-        "mentioned", "movie",
-        "not-found", "not-interested", "premiere", "stale-availability", "stopped",
+        "mentioned", "movie", "not-found", "not-interested", "pick-namesakes",
+        "pick-namesakes-both", "pick-namesakes-saved", "pick-offered", "pick-saved",
+        "pick-several", "premiere", "stale-availability", "stopped",
         "theatrical-release", "tv", "unknown-availability",
       ]
     )

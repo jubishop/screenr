@@ -10,6 +10,7 @@ public enum PushKind: String, Hashable, Sendable, CaseIterable {
   case friendActivity
   case recommendation
   case mention
+  case pick
 }
 
 extension PushSettings {
@@ -29,6 +30,7 @@ extension PushSettings {
     case .friendActivity: friendActivity
     case .recommendation: recommendation
     case .mention: mention
+    case .pick: pick
     }
   }
 }
@@ -74,6 +76,7 @@ public final class PushSettingsModel {
       case .friendActivity: .pushSettings(friendActivity: enabled)
       case .recommendation: .pushSettings(recommendation: enabled)
       case .mention: .pushSettings(mention: enabled)
+      case .pick: .pushSettings(pick: enabled)
       }
     do {
       _ = try await api.send(request)

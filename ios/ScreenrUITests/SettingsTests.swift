@@ -199,7 +199,8 @@ final class SettingsTests: XCTestCase {
     app.scrollTo(turnOn)
     for kind in [
       "Friend requests", "Accepted friend requests", "Replies to your comments",
-      "Friend activity", "Recommendations from your agent", "Mentions", "Comments on your posts",
+      "Friend activity", "Recommendations from your agent", "Mentions",
+      "Titles friends save to watch with you", "Comments on your posts",
     ] {
       app.scrollTo(app.switches[kind])
       XCTAssertEqual(app.switches[kind].value as? String, "1")
@@ -220,6 +221,10 @@ final class SettingsTests: XCTestCase {
     app.scrollTo(mentions)
     mentions.switches.firstMatch.tap()
     wait(for: [log.wrote("push-settings", #"{"mention":false}"#)], timeout: 10)
+    let picks = app.switches["Titles friends save to watch with you"]
+    app.scrollTo(picks)
+    picks.switches.firstMatch.tap()
+    wait(for: [log.wrote("push-settings", #"{"pick":false}"#)], timeout: 10)
     app.scrollTo(turnOn)
     turnOn.tap()
     XCTAssertTrue(turnOn.waitForNonExistence(timeout: 10))
@@ -227,7 +232,7 @@ final class SettingsTests: XCTestCase {
     // Activity emails' note names every kind it emails, as the push kinds do.
     // A subscript refuses a label longer than 128 characters.
     let note =
-      "Get an email about friend requests, new friendships, comments, replies, mentions, activity from friends you choose, and recommendations from your agent. We wait 10 minutes and group notifications you have not read yet."
+      "Get an email about friend requests, new friendships, comments, replies, mentions, titles friends save to watch with you, activity from friends you choose, and recommendations from your agent. We wait 10 minutes and group notifications you have not read yet."
     app.scrollTo(app.staticTexts.matching(NSPredicate(format: "label == %@", note)).firstMatch)
   }
 
