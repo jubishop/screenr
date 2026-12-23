@@ -2,8 +2,13 @@ import { expect, type Page } from "@playwright/test";
 import { browserConfig } from "../../scripts/browser-config";
 import { test } from "./monitored-test";
 import { prepareFriendship } from "./member-fixture";
-import { confirmAction } from "./journey-helpers";
 import { sendWrite } from "./busy-writes";
+import { entryStatusButton } from "./watch-status";
+import {
+  chooseEntryAction,
+  deleteEntry,
+  expectEntryActions,
+} from "./entry-menu";
 
 async function noOverflow(page: Page, width: number) {
   await page.setViewportSize({ width, height: 844 });
@@ -76,10 +81,8 @@ test("members start conversations without a title from Your circle, and friends 
   await expect(entry.locator(".activity-by")).toContainText("postowner posted");
   await expect(entry.getByRole("heading")).toHaveCount(0);
   await expect(entry.locator(".poster-link")).toHaveCount(0);
-  await expect(
-    entry.getByRole("button", { name: /Want to watch/ }),
-  ).toHaveCount(0);
-  await expect(entry.getByRole("button", { name: /Recommend/ })).toHaveCount(0);
+  await expect(entryStatusButton(entry)).toHaveCount(0);
+  await expectEntryActions(entry, ["Copy link to discussion", "Delete"]);
   await owner.goto("/people/postowner");
   await expect(owner.locator(`[data-item-id="${id}"]`)).toBeVisible();
 
@@ -115,9 +118,7 @@ test("members start conversations without a title from Your circle, and friends 
   await reader
     .context()
     .grantPermissions(["clipboard-read", "clipboard-write"]);
-  await post
-    .getByRole("button", { name: "Copy link to discussion", exact: true })
-    .click();
+  await chooseEntryAction(post, "Copy link to discussion");
   await expect(post.locator(".copy-status")).toHaveText("Link copied.");
   expect(await reader.evaluate(() => navigator.clipboard.readText())).toBe(
     `${browserConfig.baseURL}/?item=${id}`,
@@ -156,7 +157,7 @@ test("members start conversations without a title from Your circle, and friends 
 
   // Deleting the post erases its text and keeps the reply.
   const own = owner.locator(`[data-item-id="${id}"]`);
-  await confirmAction(own, "Delete");
+  await deleteEntry(own);
   await expect(own.getByText("Post removed", { exact: true })).toBeVisible();
   await expect(own).not.toContainText("Any good comedies for tonight?");
   await reader.goto("/");

@@ -5,6 +5,7 @@ import { prepareFriendship } from "./member-fixture";
 import { openWithoutPolling, refreshOnReturn } from "./refresh-helpers";
 import { chooseStatus } from "./watch-status";
 import { apiWrite } from "./busy-writes";
+import { entryMenuButton, entryMenuItem } from "./entry-menu";
 
 test("discussion links copy from every feed without navigating or losing drafts and recover from clipboard failures", async ({
   member,
@@ -99,12 +100,10 @@ test("discussion links copy from every feed without navigating or losing drafts 
       await entry.getByRole("button", { name: "Comment", exact: true }).click();
       const draft = entry.getByLabel("Add your reply");
       await draft.fill("Keep this reply draft.");
-      const copy = entry.getByRole("button", {
-        name: "Copy link to discussion",
-        exact: true,
-      });
-      await expect(copy).toBeVisible();
+      const more = entryMenuButton(entry);
+      const copy = entryMenuItem(entry, "Copy link to discussion");
       await expect(entry.locator(".copy-status")).toBeEmpty();
+      await more.tap();
       await copy.tap();
       await expect(entry.locator(".copy-status")).toHaveText("Link copied.");
       expect(await reader.evaluate(() => navigator.clipboard.readText())).toBe(
@@ -115,9 +114,10 @@ test("discussion links copy from every feed without navigating or losing drafts 
       await reader.evaluate(() =>
         navigator.clipboard.writeText("Before keyboard copy"),
       );
-      await copy.focus();
+      await more.focus();
       await reader.keyboard.press("Enter");
-      await expect(copy).toBeFocused();
+      await copy.press("Enter");
+      await expect(more).toBeFocused();
       await expect(reader).toHaveURL(`${browserConfig.baseURL}${path}`);
       await expect
         .poll(() => reader.evaluate(() => navigator.clipboard.readText()))
@@ -126,10 +126,10 @@ test("discussion links copy from every feed without navigating or losing drafts 
   }
 
   const entry = reader.locator("[data-item-id]").first();
-  const copy = entry.getByRole("button", {
-    name: "Copy link to discussion",
-    exact: true,
-  });
+  const copy = async () => {
+    await entryMenuButton(entry).tap();
+    await entryMenuItem(entry, "Copy link to discussion").tap();
+  };
   for (const unavailable of [false, true]) {
     await reader.evaluate((unavailable) => {
       Object.defineProperty(navigator, "clipboard", {
@@ -143,7 +143,7 @@ test("discussion links copy from every feed without navigating or losing drafts 
             },
       });
     }, unavailable);
-    await copy.tap();
+    await copy();
     await expect(entry.locator(".copy-status")).toHaveText(
       "Could not copy the link. Please try again.",
     );
@@ -155,7 +155,7 @@ test("discussion links copy from every feed without navigating or losing drafts 
   await reader.evaluate(() => {
     Reflect.deleteProperty(navigator, "clipboard");
   });
-  await copy.tap();
+  await copy();
   await expect(entry.locator(".copy-status")).toHaveText("Link copied.");
   const sharedURL = await reader.evaluate(() => navigator.clipboard.readText());
   await owner.goto(sharedURL);

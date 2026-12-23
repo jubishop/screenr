@@ -8,6 +8,12 @@ import {
   entryStatusName,
 } from "./watch-status";
 import { retryBusyWrites } from "./busy-writes";
+import {
+  chooseEntryAction,
+  entryMenuButton,
+  entryMenuItem,
+  expectEntryActions,
+} from "./entry-menu";
 
 const { updateTitleActivity } = retryBusyWrites(
   await import("../../src/server/title-actions"),
@@ -62,19 +68,20 @@ test("title and feed actions switch exclusively and restore each original discus
 
   const button = (scope: Locator, name: string) =>
     scope.getByRole("button", { name, exact: true });
-  // A full feed entry's Recommend and status icons.
+  // A full feed entry's Recommend, in its menu, and its status button.
   async function entryStates(
     entry: Locator,
     recommended: boolean,
     want: boolean,
   ) {
-    await expect(button(entry, "Recommend")).toHaveAttribute(
-      "aria-pressed",
-      String(recommended),
-    );
     await expect(entryStatusButton(entry)).toHaveAccessibleName(
       entryStatusName(want ? "Want to watch" : undefined),
     );
+    await entryMenuButton(entry).click();
+    await expect(
+      entryMenuItem(entry, recommended ? "Recommended" : "Recommend"),
+    ).toHaveAttribute("aria-checked", String(recommended));
+    await page.keyboard.press("Escape");
   }
   // The title page header's buttons.
   async function states(scope: Locator, recommended: boolean, want: boolean) {
@@ -100,21 +107,20 @@ test("title and feed actions switch exclusively and restore each original discus
     await entryStates(entry, false, true);
     await page.reload();
     await entryStates(entry, false, true);
-    await button(entry, "Recommend").click();
+    await chooseEntryAction(entry, "Recommend");
     await entryStates(entry, true, false);
-    await button(entry, "Recommend").click();
+    await chooseEntryAction(entry, "Recommended");
     await entryStates(entry, false, false);
-    await button(entry, "Recommend").click();
+    await chooseEntryAction(entry, "Recommend");
     await entryStates(entry, true, false);
     await page.reload();
     await entryStates(entry, true, false);
   }
 
   await page.goto("/titles/movie/987654");
-  for (const name of ["Recommend", entryStatusName()])
-    await expect(
-      button(page.locator(`[data-item-id="${friendItem}"]`), name),
-    ).toHaveCount(0);
+  const compact = page.locator(`[data-item-id="${friendItem}"]`);
+  await expectEntryActions(compact, ["Copy link to discussion"]);
+  await expect(entryStatusButton(compact)).toHaveCount(0);
   // The title header's status menu chooses Want to watch.
   const header = page.locator(".title-hero .inline-actions");
   await states(header, true, false);

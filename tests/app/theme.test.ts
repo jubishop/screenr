@@ -129,6 +129,8 @@ test("theme colors meet the text and control contrast requirements in both theme
     ["--surface", "--red"],
     ["--surface", "--danger-hover"],
     ["--red", "--error-bg"],
+    ["--red", "--surface"],
+    ["--red", "--paper"],
     ["--on-accent", "--accent"],
     ...Array.from({ length: 8 }, (_, tone) => ["--ink", `--avatar-${tone}`]),
   ];

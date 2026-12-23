@@ -3,13 +3,6 @@ import type { ReactNode } from "react";
 // Screenr's own inline SVG icon set. Add icons here instead of adding an icon
 // dependency.
 const icons = {
-  link: (
-    <g transform="rotate(-45 12 12)">
-      <path d="M10 8H7a4 4 0 0 0 0 8h3" />
-      <path d="M14 8h3a4 4 0 0 1 0 8h-3" />
-      <path d="M8.5 12h7" />
-    </g>
-  ),
   // Navigation: Your circle, Find a title, Friends, and Account.
   circle: (
     <>
@@ -60,13 +53,6 @@ const icons = {
   up: <path d="M12 19V5m-6 6 6-6 6 6" />,
   down: <path d="M12 5v14m-6-6 6 6 6-6" />,
   remove: <path d="M6 6l12 12M18 6 6 18" />,
-  // Report a post, comment, or review.
-  flag: (
-    <>
-      <path d="M5 21V4" />
-      <path d="M5 4h11l-2 4.5 2 4.5H5" />
-    </>
-  ),
   // A friend's activity notifications on their profile, filled while on.
   bell: (
     <>
@@ -85,16 +71,7 @@ const icons = {
       <path d="M5.5 19.5a6.5 6.5 0 0 1 13 0" />
     </>
   ),
-  // Feed entry actions: Recommend, Rate or review, React, Comment, and Reply.
-  recommend: (
-    <>
-      <rect x="3" y="10.5" width="4" height="9.5" rx="1" />
-      <path d="M7 10.5 10.8 3.6a1.9 1.9 0 0 1 3.4 1.5L13.4 9.5H19a2 2 0 0 1 2 2.4l-1.4 6.5a2 2 0 0 1-2 1.6H7" />
-    </>
-  ),
-  review: (
-    <path d="M12 3l2.3 6.3 6.7.3-5.3 4.1 1.9 6.5L12 16.4l-5.6 3.8 1.9-6.5L3 9.6l6.7-.3Z" />
-  ),
+  // Feed entry and comment actions: React, Comment, and Reply.
   react: (
     <>
       <circle cx="12" cy="12" r="9" />
