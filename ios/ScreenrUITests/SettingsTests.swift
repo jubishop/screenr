@@ -342,11 +342,11 @@ final class SettingsTests: XCTestCase {
       app.scrollTo(row)
       XCTAssertTrue(row.exists, link)
     }
+    // A subscript takes at most 128 characters.
+    let credits =
+      "Streaming availability comes from JustWatch, and movie and TV details and images from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB."
     XCTAssertTrue(
-      app.staticTexts[
-        "Streaming availability comes from JustWatch, and movie and TV details and images from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB."
-      ]
-      .exists
+      app.staticTexts.element(matching: NSPredicate(format: "label == %@", credits)).exists
     )
     // About shows at the list's end, where every run audits the same layout.
     app.swipeToEnd(showing: app.links["Catalog credits"])
