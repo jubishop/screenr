@@ -181,22 +181,22 @@ export const commits = (page: Page) =>
   page.evaluate(() => (window as unknown as { commits: number }).commits);
 
 // Advances a paused clock one polling interval and returns that poll's read,
-// the first response that `matches`. A poll that comes due while the last
-// read is still finishing is skipped, so the clock advances again.
+// the first that `matches` and finishes. The page drops a read for a newer
+// one, as the open notifications panel does when the screen's poll brings
+// another unread count, and `finished()` never settles for a dropped read's
+// response. A poll that comes due while the last read is still finishing is
+// skipped, so the clock advances again.
 export async function nextPoll(
   page: Page,
-  matches: (response: Response) => boolean,
+  matches: (read: Request) => boolean,
 ) {
   for (let attempt = 0; attempt < 3; attempt++) {
-    const read = page
-      .waitForResponse(matches, { timeout: 5000 })
+    const finished = page
+      .waitForEvent("requestfinished", { predicate: matches, timeout: 5000 })
       .catch(() => null);
     await page.clock.runFor(3000);
-    const response = await read;
-    if (response) {
-      await response.finished();
-      return response;
-    }
+    const response = await (await finished)?.response();
+    if (response) return response;
   }
   throw new Error("No read after three polling intervals");
 }

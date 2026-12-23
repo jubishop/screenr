@@ -1,4 +1,4 @@
-import { expect, type Response } from "@playwright/test";
+import { expect, type Request, type Response } from "@playwright/test";
 import { test } from "./monitored-test";
 import { db } from "./database-fixture";
 import { prepareFriendship } from "./member-fixture";
@@ -6,8 +6,8 @@ import { apiWrite } from "./busy-writes";
 import { commits, countCommits, nextPoll } from "./refresh-helpers";
 import { chooseStatus, entryStatusName, statusButton } from "./watch-status";
 
-const isScreenRead = (response: Response) =>
-  new URL(response.url()).pathname === "/api/screenr/screen";
+const isScreenRead = (read: Request | Response) =>
+  new URL(read.url()).pathname === "/api/screenr/screen";
 
 test("unchanged refreshes send no body and render nothing, while changes and times still update", async ({
   member,
