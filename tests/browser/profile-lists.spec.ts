@@ -1,8 +1,21 @@
 import { expect, type Page } from "@playwright/test";
+import {
+  expectTileRow,
+  expectTileStack,
+  tilesStacked,
+  useArial,
+} from "./action-tiles";
+import { expectThemedPage } from "./contrast";
 import { test } from "./monitored-test";
-import { prepareFriendship, userId } from "./member-fixture";
+import { friend, person, prepareFriendship, userId } from "./member-fixture";
 import { db } from "./database-fixture";
-import { apiWrite } from "./busy-writes";
+import { apiWrite, retryBusyWrites } from "./busy-writes";
+import { storeTitle } from "./stored-titles";
+import { doubleText, expectWhole } from "./text-size";
+
+const { updateTopTen } = retryBusyWrites(
+  await import("../../src/server/title-actions"),
+);
 
 // Sets the owner's entries' times, the first newest.
 async function newestFirst(owner: Page, titles: string[]) {
@@ -16,6 +29,9 @@ async function newestFirst(owner: Page, titles: string[]) {
     );
 }
 
+// A profile's links to its owner's title lists.
+const listTiles = (page: Page) =>
+  page.getByRole("main").locator(".action-tiles");
 const filter = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 
@@ -41,7 +57,7 @@ test("Want to watch opens from own and friends' profiles, lists every title with
   await signIn(page, "wantviewer", { displayName: "Vera Viewer" });
   const owner = await member("wantowner", { displayName: "Wren Owner" });
   const path = "/people/wantowner/want-to-watch";
-  const links = page.locator(".profile-link");
+  const links = listTiles(page).getByRole("link");
   const link = page.getByRole("link", { name: "Want to watch", exact: true });
   const heading = page.getByRole("heading", {
     level: 1,
@@ -114,30 +130,10 @@ test("Want to watch opens from own and friends' profiles, lists every title with
     });
   await newestFirst(owner, wanted);
 
-  // A friend's profile stacks the links as full-width rows, and the first
-  // opens from the keyboard.
+  // A friend's profile has the same links, which open from the keyboard.
   await page.setViewportSize({ width: 320, height: 900 });
   await page.goto("/people/wantowner");
   await expect(links).toHaveText(["Want to watch", "Watching", "Recommends"]);
-  const rows = await links.evaluateAll((elements) =>
-    elements.map((element) => {
-      const { left, top, width } = element.getBoundingClientRect();
-      return { left, top, width };
-    }),
-  );
-  // As wide as the Friends list beneath them.
-  const full = await page
-    .locator(".profile-friends")
-    .evaluate((element) => element.getBoundingClientRect().width);
-  for (const [index, row] of rows.entries()) {
-    expect(row.left).toBe(rows[0].left);
-    expect(row.width).toBe(full);
-    if (index) expect(row.top).toBeGreaterThan(rows[index - 1].top);
-  }
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
-    320,
-  );
-  await page.screenshot({ path: ".cache/profile-lists-profile-320.png" });
   await link.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(path);
@@ -316,6 +312,73 @@ test("Want to watch opens from own and friends' profiles, lists every title with
     page.getByRole("button", { name: "Send friend request" }),
   ).toBeVisible();
   await expect(links).toHaveCount(0);
+});
+
+test("own and friends' profiles show their title lists as one row of tiles, which stack where a name doesn't fit", async ({
+  page,
+  signIn,
+}) => {
+  const viewer = await signIn(page, "tileviewer", {
+    displayName: "Tia Viewer",
+  });
+  const owner = await person("tileowner", "Theo Owner");
+  await friend(viewer, owner);
+  await storeTitle("movie:996300", "Tile Pick", null);
+  for (const id of [viewer, owner])
+    await updateTopTen(id, "movie:996300", "add");
+  const row = listTiles(page);
+  const links = row.getByRole("link");
+  const names = ["Want to watch", "Watching", "Recommends"];
+
+  for (const username of ["tileviewer", "tileowner"]) {
+    for (const width of [390, 1366]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`/people/${username}`);
+      await expect(links).toHaveText(names);
+      for (const [index, name] of names.entries())
+        await expect(links.nth(index)).toHaveAccessibleName(name);
+      await useArial(row);
+      await expect.poll(() => tilesStacked(row)).toBe(false);
+      // Below the top 10 and above Friends, across a phone's page and no
+      // wider than a large phone's on desktop.
+      await expectTileRow(row);
+      await expectWhole(page, row, width);
+      const [topTen, tiles, friends] = await Promise.all(
+        [
+          page.getByRole("region", { name: "Top 10", exact: true }),
+          row,
+          page.locator(".profile-friends"),
+        ].map(async (part) => (await part.boundingBox())!),
+      );
+      expect(tiles.y).toBeGreaterThanOrEqual(topTen.y + topTen.height);
+      expect(friends.y).toBeGreaterThanOrEqual(tiles.y + tiles.height);
+      expect(tiles.x).toBe(friends.x);
+      if (width === 390) expect(tiles.width).toBe(friends.width);
+      else expect(tiles.width).toBeLessThanOrEqual(430);
+      for (const colorScheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme });
+        await expectThemedPage(page, `${username} ${colorScheme}`);
+        await page.screenshot({
+          path: `.cache/profile-lists-${username}-${colorScheme}-${width}.png`,
+        });
+      }
+      await page.emulateMedia({ colorScheme: "light" });
+    }
+
+    // At 200% text size, every name still shows in full.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await doubleText(page.getByRole("main"));
+    await expect.poll(() => tilesStacked(row)).toBe(true);
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expectTileStack(row);
+      await expectWhole(page, row, width);
+      await page.screenshot({
+        path: `.cache/profile-lists-${username}-200-${width}.png`,
+        fullPage: true,
+      });
+    }
+  }
 });
 
 test("Watching and Recommends list a friend's titles with the My services filter, marking Caught up shows", async ({
