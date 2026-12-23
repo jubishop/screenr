@@ -354,6 +354,7 @@ export function ThreadView({
             ) : comment.spoiler && !revealed.has(comment.id) ? (
               <button
                 className="spoiler"
+                disabled={!interactive}
                 onClick={() =>
                   setRevealed((ids) => new Set([...ids, comment.id]))
                 }
@@ -447,6 +448,7 @@ export function ThreadView({
           {available && start > 0 && (
             <button
               className="text-button"
+              disabled={!interactive}
               onClick={() => preservePosition(() => setExpanded(true))}
             >
               Show earlier comments
@@ -473,6 +475,7 @@ export function ThreadView({
                       {available && (
                         <button
                           className="text-button reply-expansion"
+                          disabled={!interactive}
                           aria-expanded={open}
                           aria-controls={`replies-${parent.id}`}
                           onClick={() =>

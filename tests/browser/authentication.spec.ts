@@ -11,6 +11,7 @@ import { friend, person } from "./member-fixture";
 import {
   countRequests,
   expectPendingWhileLeaving,
+  holdScripts,
   stayOnPage,
 } from "./page-loads";
 import { apiWrite, retryBusyWrites } from "./busy-writes";
@@ -36,14 +37,7 @@ async function stall(page: Page, path: string) {
 test("server-rendered signup controls wait for their event handlers", async ({
   page,
 }) => {
-  let releaseScripts!: () => void;
-  const scriptsReady = new Promise<void>((resolve) => {
-    releaseScripts = resolve;
-  });
-  await page.route("**/_next/static/**/*.js", async (route) => {
-    await scriptsReady;
-    await route.continue();
-  });
+  const releaseScripts = await holdScripts(page);
   try {
     await page.goto("/login", { waitUntil: "commit" });
     await expect(page.getByLabel("Email address")).toBeDisabled();

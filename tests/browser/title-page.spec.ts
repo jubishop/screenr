@@ -1,5 +1,11 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { db } from "./database-fixture";
+import {
+  expectTileRow,
+  expectTileStack,
+  tilesStacked,
+  useArial,
+} from "./action-tiles";
 import { expectTextContrast, expectThemedPage } from "./contrast";
 import { test } from "./monitored-test";
 import { friend, person } from "./member-fixture";
@@ -272,20 +278,8 @@ const storeSynopsis = async (id: string, name: string, overview: string) => {
 };
 const tileRow = (page: Page) => page.locator(".title-hero .action-tiles");
 const tiles = (page: Page) => tileRow(page).getByRole("button");
-const stacked = (page: Page) =>
-  tileRow(page).evaluate((row) => {
-    const [first, second] = [...row.children].map((tile) =>
-      tile.getBoundingClientRect(),
-    );
-    return second.top >= first.bottom;
-  });
 const more = (page: Page) =>
   page.getByRole("button", { name: "More of the synopsis", exact: true });
-// The label font of phones without Avenir Next, which is wider.
-const useArial = (page: Page) =>
-  page.evaluate(() => {
-    document.body.style.fontFamily = 'Arial, "Liberation Sans"';
-  });
 
 // A viewer with a friend who recommends the title and whom Our picks offers,
 // on the title's page with nothing chosen. `choose` chooses everything.
@@ -309,7 +303,7 @@ async function headerPage(
     change: "save",
   });
   await page.goto(`/titles/movie/${first}`);
-  await useArial(page);
+  await useArial(tileRow(page));
   await expect(statusButton(page)).toBeEnabled();
   return async () => {
     for (const listed of [...others, id])
@@ -349,29 +343,15 @@ for (const width of [390, 1366])
       expect(statusBox.x).toBe(name.x);
       expect(statusBox.y).toBeGreaterThanOrEqual(name.y + name.height);
       expect(statusBox.y).toBeLessThan(poster.y + poster.height);
-      // Equal tiles on one line, each with its icon above its label. A phone
-      // gives them the page's width, and desktop the same beside the poster.
+      // A phone gives the tiles the page's width, and desktop the same beside
+      // the poster.
       await expectWhole(page, tileRow(page), width);
-      const [first, second, third] = await Promise.all(
-        [0, 1, 2].map((index) => box(tiles(page).nth(index))),
-      );
+      const [first, , third] = await expectTileRow(tileRow(page));
       const start = width === 390 ? poster.x : name.x;
       expect(first.x).toBe(start);
       expect(first.y).toBeGreaterThanOrEqual(statusBox.y + statusBox.height);
       if (width === 390)
         expect(first.y).toBeGreaterThanOrEqual(poster.y + poster.height);
-      for (const tile of [second, third]) {
-        expect(tile.y).toBe(first.y);
-        expect(tile.height).toBe(first.height);
-        expect(Math.abs(tile.width - first.width)).toBeLessThan(1);
-      }
-      expect(second.x).toBeGreaterThan(first.x + first.width);
-      expect(third.x).toBeGreaterThan(second.x + second.width);
-      for (const tile of await tiles(page).all()) {
-        const icon = await box(tile.locator("svg"));
-        const label = await box(tile.locator(".tile-label"));
-        expect(label.y).toBeGreaterThanOrEqual(icon.y + icon.height);
-      }
       // Our picks has the row beneath, as wide as the tiles.
       const picksBox = await box(picks);
       expect(picksBox.x).toBe(start);
@@ -452,32 +432,20 @@ test("at 200% text size the title header stacks its tiles and moves the poster a
   for (const state of ["none", "all"]) {
     if (state === "all") {
       await page.reload();
-      await useArial(page);
+      await useArial(tileRow(page));
       await choose();
     }
     await page.setViewportSize({ width: 390, height: 844 });
     await doubleText(hero);
-    await expect.poll(() => stacked(page)).toBe(true);
+    await expect.poll(() => tilesStacked(tileRow(page))).toBe(true);
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 844 });
-      expect(await stacked(page)).toBe(true);
       const poster = await box(hero.locator(".poster"));
       expect((await box(parts[0])).y).toBeGreaterThanOrEqual(
         poster.y + poster.height,
       );
       for (const part of parts) await expectWhole(page, part, width);
-      const row = await box(tileRow(page));
-      let bottom = row.y;
-      for (const tile of await tiles(page).all()) {
-        const bounds = await box(tile);
-        expect(bounds.width).toBe(row.width);
-        expect(bounds.y).toBeGreaterThanOrEqual(bottom);
-        bottom = bounds.y + bounds.height;
-        const icon = await box(tile.locator("svg"));
-        const label = await box(tile.locator(".tile-label"));
-        expect(label.x).toBeGreaterThanOrEqual(icon.x + icon.width);
-        expect(label.y).toBeLessThan(icon.y + icon.height);
-      }
+      await expectTileStack(tileRow(page));
       await hero.screenshot({
         path: `.cache/title-header-${state}-200-${width}.png`,
       });
@@ -485,7 +453,7 @@ test("at 200% text size the title header stacks its tiles and moves the poster a
     // More room puts them back on one line at once, not a frame later, so
     // nothing below them moves after the page resizes.
     await page.setViewportSize({ width: 1366, height: 844 });
-    expect(await stacked(page)).toBe(false);
+    expect(await tilesStacked(tileRow(page))).toBe(false);
     for (const part of parts) await expectWhole(page, part, 1366);
   }
 });
