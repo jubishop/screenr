@@ -86,16 +86,16 @@ test("title and feed actions switch exclusively and restore each original discus
   // The title page header's buttons.
   async function states(scope: Locator, recommended: boolean, want: boolean) {
     await expect(
-      button(scope, recommended ? "✓ Recommended" : "Recommend to friends"),
+      button(scope, recommended ? "Recommended" : "Recommend to friends"),
     ).toBeVisible();
     await expect(
-      button(scope, want ? "✓ Want to watch" : "+ Want to watch"),
+      button(scope, entryStatusName(want ? "Want to watch" : undefined)),
     ).toBeVisible();
     await expect(
-      button(scope, recommended ? "Recommend to friends" : "✓ Recommended"),
+      button(scope, recommended ? "Recommend to friends" : "Recommended"),
     ).toHaveCount(0);
     await expect(
-      button(scope, want ? "+ Want to watch" : "✓ Want to watch"),
+      button(scope, entryStatusName(want ? undefined : "Want to watch")),
     ).toHaveCount(0);
   }
   // Title page entries are compact; their header owns the title actions.
@@ -122,7 +122,7 @@ test("title and feed actions switch exclusively and restore each original discus
   await expectEntryActions(compact, ["Copy link to discussion"]);
   await expect(entryStatusButton(compact)).toHaveCount(0);
   // The title header's status menu chooses Want to watch.
-  const header = page.locator(".title-hero .inline-actions");
+  const header = page.locator(".title-hero");
   await states(header, true, false);
   await chooseStatus(page, "Want to watch");
   await states(header, false, true);

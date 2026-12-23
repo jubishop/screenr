@@ -85,8 +85,8 @@ of `.build/xcode/check/`, which keeps the newest three. Stop a check by
 signaling `bin/check-ios` itself, never by killing `xcodebuild`, so that it
 deletes its Simulator.
 
-There is no iOS CI. Commit, then run `bin/check-ios` before every push that
-changes the iOS files, `ios/`, except Markdown directly in it, and
+There is no iOS CI. Commit, then run `bin/check-ios --reuse` before every push
+that changes the iOS files, `ios/`, except Markdown directly in it, and
 `bin/simulator-relay`. The `pre-push` hook refuses such a push at once unless
 a recorded pass covers the pushed files; never bypass it with `--no-verify`.
 See [iOS checks before a push](../docs/development-workflow.md#ios-checks-before-a-push).
@@ -2549,9 +2549,10 @@ Sentry organization `artisanal-software`, under these
 - **Identity:** `telemetry.signIn(userID:)` makes the opaque Screenr user ID
   the Sentry user, and `telemetry.signOut()` clears it whenever the session
   ends, from `SessionStore.onEnd`. Events carry no other user data, and
-  Sentry's installation ID never stands in for a signed-out user. Sentry's
-  session counts still use that random ID. Sentry drops the city, region, and
-  country it derives from an event's connection.
+  Sentry's installation ID never stands in for a signed-out user. AppTelemetry
+  sends no sessions, which would hold that ID, and no hash of the device's.
+  Sentry drops the city, region, and country it derives from an event's
+  connection.
 - **Request IDs:** the app passes `Telemetry` to `AppServices` as the API
   client's `APIRequestObserver`. For each finished call, Telemetry logs the
   method, route pattern, `Screenr-Request-Id`, status, and duration. In

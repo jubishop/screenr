@@ -9,7 +9,7 @@ type: reference
 This is how one orchestrating session worked through many Screenr issues with
 parallel agents on 2026-10-14 and again on 2026-10-25. It replaces the agent
 briefs once pinned as td notes, which were retired with td. The pitfalls that
-shaped it are in [parallel agent gotchas](parallel-agent-gotchas.md).
+shaped it are in [parallel agent gotchas](../parallel-agent-gotchas.md).
 
 ## Before launching agents
 
@@ -38,8 +38,8 @@ any issue-specific notes. The shared brief covers:
   - Create and delete its own Simulator.
   - Keep scratch files inside the worktree, never in the orchestrator's
     scratch directory.
-- **iOS checks:** commit, then run `bin/check-ios`, before pushing; it waits
-  for a Mac-wide slot on its own. Never use `--no-verify`.
+- **iOS checks:** commit, then run `bin/check-ios --reuse`, before pushing; it
+  waits for a Mac-wide slot on its own. Never use `--no-verify`.
 - **Red-green and docs:** a failing test first, root-cause fixes, and the docs
   the issue names.
 - **Landing:**
@@ -73,7 +73,7 @@ any issue-specific notes. The shared brief covers:
 - **Device checks:** never ask the owner to test by hand. Close work once
   the automated and production checks pass, and note what no real device has
   shown yet; see
-  [no manual testing by the owner](../docs/development-workflow.md#no-manual-testing-by-the-owner).
+  [no manual testing by the owner](../../docs/development-workflow.md#no-manual-testing-by-the-owner).
 - **Dependabot:** when `@dependabot rebase` stalls, `gh pr update-branch
   <pr> --rebase` restarts its CI.
 

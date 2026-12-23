@@ -143,7 +143,7 @@ export function useEntryTitleActions({
     : [];
   const status = offered && held && (
     <WatchStatusMenu
-      icon
+      look="entry"
       kind={offered.kind}
       status={held.viewer_status}
       finishedOn={held.viewer_finished_on}

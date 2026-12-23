@@ -1128,6 +1128,17 @@ order Want to watch, Watching, Recommends, each styled like today's Want to
 watch link. The user chose this over one compact row of three links, which
 would add no height.
 
+**Link tiles — 2026-12-23:** The three links become one row of equal tiles,
+each an icon above its name, in the same place and order, on the web and in
+the iPhone app. They take the form of the
+[title page header's tiles](interface-design.md#title-page-header--2026-12-23),
+with the icons the app already uses for Want to watch, Watching, and
+Recommend. Where a name doesn't fit its tile, they stack as full-width rows.
+This supersedes the stacked rows above. The user found the stack crowded; with
+Friends below, it reads as four similar rows and pushes activity down, and the
+tiles take about half its height. The user accepted that they look like the
+title page's action tiles, though these open lists.
+
 [Watching and Recommends](want-to-watch.md#watching-and-recommends)
 describes the web implementation from
 [issue #742](https://github.com/jubishop/screenr/issues/742).

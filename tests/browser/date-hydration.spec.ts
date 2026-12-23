@@ -130,7 +130,7 @@ for (const [index, timezoneId] of ["UTC", "America/Los_Angeles"].entries()) {
           );
           await expect(
             page
-              .getByRole("button", { name: "+ Want to watch", exact: true })
+              .getByRole("button", { name: "Watch status", exact: true })
               .first(),
           ).toBeEnabled();
           await expect(
