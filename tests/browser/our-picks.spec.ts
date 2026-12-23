@@ -357,8 +357,9 @@ test("saved friends with the same display name add their usernames, and others s
     await expect(button).toHaveAccessibleName(label);
   };
 
-  // Only a friend the title is saved with counts, not one left to pick.
-  await save(/@maxfeather/, `✓ With ${same}`);
+  // In the panel, only a friend the title is saved with counts, not one left
+  // to pick.
+  await save(/@maxfeather/, `✓ With ${same} @maxfeather`);
   await save(/Noor/, "✓ With 2 friends");
   await button.click();
   await expect(names).toHaveText(["Noor", same]);
@@ -401,4 +402,93 @@ test("saved friends with the same display name add their usernames, and others s
   await expect(
     saved(page, same).getByRole("link", { name: "See our list" }),
   ).toHaveAttribute("href", "/watch-together?with=maxfeather");
+});
+
+test("the button adds the username of a friend who shares a display name with another, on a title page and in a feed entry's status menu", async ({
+  page,
+  signIn,
+}) => {
+  await storeTitle("movie:997030", "Harbor Lights", null);
+  await storeTitle("movie:997031", "Opening Weekend", null);
+  await storeTitle("tv:997032", "The Long Tide", null);
+  const viewer = await signIn(page, "buttonpicker", { displayName: "Ann" });
+  const same = "Maximiliana Featherstonehaugh";
+  const [first, second, noor] = await Promise.all([
+    person("max_featherstonehaugh_la", same),
+    person("maxbutton", same),
+    person("buttonnoor", "Noor"),
+  ]);
+  for (const id of [first, second, noor]) await friend(viewer, id);
+  await updateTitleActivity(noor, "tv:997032", "recommended", true);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const button = pickButton(page);
+  const named = `${same} @max_featherstonehaugh_la`;
+  // The words show the username whole at 200% text size, too.
+  const expectWords = async (area: Locator, words: string, shot: string) => {
+    await expect(area.locator(".pick-words")).toHaveText(words);
+    await area.screenshot({ path: `.cache/our-picks-${shot}-390.png` });
+    await doubleText(area);
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expectWhole(page, area, width);
+      await area.screenshot({
+        path: `.cache/our-picks-${shot}-${width}-200.png`,
+      });
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+  };
+
+  // A friend whose name no other friend has keeps the short words.
+  await page.goto("/titles/movie/997030");
+  await button.click();
+  await choose(page, /Noor/);
+  await expect(button).toHaveAccessibleName("✓ With Noor");
+  await page.goto("/titles/movie/997031");
+  await expect(button).toHaveAccessibleName("Watch with Noor");
+
+  // The other friend counts though the title isn't saved with them.
+  await page
+    .getByRole("button", { name: "Pick another friend to watch with" })
+    .click();
+  await choose(page, /@max_featherstonehaugh_la/);
+  await expect(button).toHaveAccessibleName(`✓ With ${named}`);
+  await expectWords(
+    page.locator(".pick-button"),
+    `✓ With ${named}`,
+    "named-saved",
+  );
+
+  // The feed entry's menu offers the same friend, then says who has it.
+  await page.goto("/");
+  const entry = page.getByRole("article").filter({ hasText: "The Long Tide" });
+  const area = entry.locator(".status-pick");
+  await entryStatusButton(entry).click();
+  const offer = entry.getByRole("menuitem", {
+    name: `Watch with ${named}`,
+    exact: true,
+  });
+  await expect(offer).toBeVisible();
+  await expectWords(area, `Watch with ${named}`, "named-menu-offer");
+  await offer.click();
+  await expect(area).toHaveCount(0);
+  await entryStatusButton(entry).click();
+  await expect(
+    entry.getByRole("menuitem", { name: `✓ With ${named}`, exact: true }),
+  ).toBeVisible();
+  await expectWords(area, `✓ With ${named}`, "named-menu-saved");
+
+  // So does another title's page, before and after it saves the title.
+  await page.goto("/titles/movie/997030");
+  await button.click();
+  await saved(page, "Noor")
+    .getByRole("button", { name: "Remove from our list" })
+    .click();
+  await expect(button).toHaveAccessibleName(`Watch with ${named}`);
+  await expectWords(
+    page.locator(".pick-button"),
+    `Watch with ${named}`,
+    "named-offer",
+  );
+  await button.click();
+  await expect(button).toHaveAccessibleName(`✓ With ${named}`);
 });

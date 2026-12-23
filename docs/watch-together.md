@@ -198,9 +198,13 @@ both want to watch, and says who added each.
   alert, which doesn't say who watched.
 - **Matching names:** when friends a title is saved with share a display name,
   the panel adds each one's @username beside the name and in the screen reader
-  label of their actions. Every other friend shows the name alone.
-  [#1005](https://github.com/jubishop/screenr/issues/1005) added this on the
-  web.
+  label of their actions. The button adds it for the friend it names when any
+  other of the member's friends has exactly the same display name, whether or
+  not the title is saved with them: "Watch with Maya @mayalee", then "With
+  Maya @mayalee". Every other friend shows the name alone.
+  [#1005](https://github.com/jubishop/screenr/issues/1005) added this to the
+  panel on the web, and
+  [#1007](https://github.com/jubishop/screenr/issues/1007) to the button.
 
 [Issue #1000](https://github.com/jubishop/screenr/issues/1000) built the
 server and the web, as [Our picks](#our-picks) describes, and
@@ -212,15 +216,17 @@ finished and would watch again. The user accepted a friend's proposal for
 this, chose the shorter button text so it fits larger text sizes, and accepted
 the recommended notification and Watched together behavior. Without a username,
 two friends of the same name look and sound alike in the panel, where a member
-removes a pick or marks it watched; adding it only for them keeps the other
-rows short at larger text sizes.
+removes a pick or marks it watched, and on the button, where one tap could
+alert the wrong friend unnoticed; adding it only for them keeps the other rows
+and buttons short at larger text sizes.
 
 **Rejected alternatives:** One group plan that everyone picked can see. "Saved
 with 3 friends", and a button that never names anyone. A bell notification
 alone, or none. Watched together as a second way to only remove the pick, or
 as a dated history the pair shares. Sending no friend activity alert for it,
 or leaving out the friend who watched. Usernames on every saved friend, as in
-the list to pick from, or on none.
+the list to pick from, or on none. The button's username only in its screen
+reader label, or not at all.
 
 ## Implementation
 
@@ -308,7 +314,8 @@ the `pick` action. `src/components/watch-pick.tsx` holds the controls.
 - **Button:** "Watch together" opens the friends to pick from. Once the member
   has picked someone, an unsaved title reads "Watch with Maya", which saves it
   in one tap, beside an arrow to the friends. A saved title reads "✓ With
-  Maya" or "✓ With 3 friends" and opens those friends.
+  Maya" or "✓ With 3 friends" and opens those friends. The one friend it names
+  gets a username where [names match](#our-picks--2026-12-23).
 - **Panel:** it says who can see a pick, then lists the friends by the last one
   picked and then by name, with a search over names and usernames. For a saved
   title it lists each friend, with the username only where
