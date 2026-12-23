@@ -1,10 +1,22 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFile, mkdir, readFile, readdir, rm } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, promisify } from "node:util";
-import { appStoreConnect, credentialsFrom, findApp } from "./app-store-connect";
+import {
+  appStoreConnect,
+  credentialsFrom,
+  findApp,
+} from "./app-store-listing-client";
 import {
   descriptionText,
   keywordsText,
@@ -26,7 +38,12 @@ import {
 
 const bundleId = "com.artisanalsoftware.Screenr";
 export const listingFolder = "app-store";
-const checkScreenshots = "ios/build/check/screenshots";
+// Where bin/check-ios keeps each run's result bundles, in a folder named for the
+// time it started. Tests that something outside them stopped run again into a
+// bundle of their own, so the newest comes first.
+const checks = ".build/xcode/check";
+const checkResults = "Tests-iPhone.xcresult";
+const rerunResults = ["Last-rerun-iPhone.xcresult", "Rerun-iPhone.xcresult"];
 // How production runs a release's one-off scripts (docs/deployment.md).
 const reviewDetailsCommand =
   "python3 -I /usr/local/lib/screenr-deploy/run-release-script /opt/screenr/current --import tsx scripts/review-details.ts";
@@ -260,37 +277,103 @@ export async function readListing(root: string) {
   return { listing, screenshots };
 }
 
-// Replaces the listing's screenshots with the ones the last bin/check-ios run
-// took (ios/ScreenrUITests/AppStoreScreenshotTests.swift), after checking
-// them, and returns the files it copied.
-export async function takeScreenshots(root: string) {
+// Exports the attachments of a result bundle's tests to a folder, with a
+// manifest.json that names them.
+async function exportAttachments(bundle: string, folder: string) {
+  await promisify(execFile)("xcrun", [
+    "xcresulttool",
+    "export",
+    "attachments",
+    "--path",
+    bundle,
+    "--output-path",
+    folder,
+  ]);
+}
+
+type AttachmentManifest = {
+  attachments: {
+    exportedFileName: string;
+    // The attachment's name, with a suffix that xcresulttool adds.
+    suggestedHumanReadableName: string;
+  }[];
+}[];
+
+// Replaces the listing's screenshots with the ones the newest bin/check-ios
+// run's UI tests attached to its result bundle
+// (ios/ScreenrUITests/AppStoreScreenshotTests.swift), after checking them, and
+// returns the files it wrote.
+export async function takeScreenshots(root: string, take = exportAttachments) {
   const listing = parseListing(
     await readFile(join(root, listingFolder, "listing.json"), "utf8"),
   );
-  const source = join(root, checkScreenshots);
-  const taken = new Set(await readdir(source).catch(() => []));
-  const copied: string[] = [];
-  for (const [type, files] of Object.entries(listing.screenshots)) {
-    const missing = files.filter((file) => !taken.has(file));
-    if (missing.length)
-      throw new Error(
-        `${checkScreenshots} has no ${missing.join(", ")}. Run bin/check-ios, whose UI tests take the screenshots, then run this again.`,
-      );
-    for (const file of files)
-      checkScreenshot(
-        type,
-        join(checkScreenshots, file),
-        await readFile(join(source, file)),
-      );
-    const target = join(root, listingFolder, "screenshots", type);
-    await rm(target, { recursive: true, force: true });
-    await mkdir(target, { recursive: true });
-    for (const file of files) {
-      await copyFile(join(source, file), join(target, file));
-      copied.push(join(listingFolder, "screenshots", type, file));
-    }
+  const files = (folder: string) =>
+    readdir(join(root, folder)).catch((): string[] => []);
+  let newest: string | undefined;
+  let results: string[] = [];
+  for (const run of (await files(checks)).sort()) {
+    const kept = await files(join(checks, run));
+    if (!kept.includes(checkResults)) continue;
+    newest = run;
+    results = [...rerunResults, checkResults].filter((name) =>
+      kept.includes(name),
+    );
   }
-  return copied;
+  if (!newest)
+    throw new Error(
+      `${checks} has no run with UI test results. Run bin/check-ios, whose UI tests take the screenshots, then run this again.`,
+    );
+  const bundle = join(checks, newest, checkResults);
+  const exported = await mkdtemp(join(tmpdir(), "screenr-screenshots-"));
+  try {
+    const attachments: { name: string; path: string }[] = [];
+    for (const result of results) {
+      const folder = join(exported, result);
+      await mkdir(folder);
+      await take(join(root, checks, newest, result), folder);
+      const manifest = JSON.parse(
+        await readFile(join(folder, "manifest.json"), "utf8"),
+      ) as AttachmentManifest;
+      for (const { attachments: found } of manifest)
+        for (const { exportedFileName, suggestedHumanReadableName } of found)
+          attachments.push({
+            name: suggestedHumanReadableName,
+            path: join(folder, exportedFileName),
+          });
+    }
+    const written: string[] = [];
+    for (const [type, files] of Object.entries(listing.screenshots)) {
+      const taken: [string, Uint8Array][] = [];
+      const missing: string[] = [];
+      for (const file of files) {
+        // 1-feed.png is the attachment 1-feed, which exports as 1-feed_0_<UUID>.png.
+        const attachment = attachments.find(({ name }) =>
+          name.startsWith(`${file.replace(/\.png$/, "")}_`),
+        );
+        if (!attachment) {
+          missing.push(file);
+          continue;
+        }
+        const bytes = await readFile(attachment.path);
+        checkScreenshot(type, `${bundle}'s ${file}`, bytes);
+        taken.push([file, bytes]);
+      }
+      if (missing.length)
+        throw new Error(
+          `${bundle} has no ${missing.join(", ")}. Run bin/check-ios, whose UI tests take the screenshots, then run this again.`,
+        );
+      const target = join(root, listingFolder, "screenshots", type);
+      await rm(target, { recursive: true, force: true });
+      await mkdir(target, { recursive: true });
+      for (const [file, bytes] of taken) {
+        await writeFile(join(target, file), bytes);
+        written.push(join(listingFolder, "screenshots", type, file));
+      }
+    }
+    return written;
+  } finally {
+    await rm(exported, { recursive: true, force: true });
+  }
 }
 
 // What the review information needs from production: the line
@@ -394,11 +477,13 @@ information. A rerun changes nothing that already matches.
   --host HOST     The production host, such as root@YOUR_SSH_HOST, whose
                   REVIEW_SIGN_IN_CODE and demo invitation go in the review
                   information, read over SSH. Required unless --dry-run.
-  --version X     The App Store version to update. By default, the one
-                  version App Store Connect lets you edit.
+  --version X     The App Store version to update, which it creates when App
+                  Store Connect has only finished versions, as before an
+                  update. By default, the one version App Store Connect lets
+                  you edit.
   --dry-run       Report what would change, and change nothing. Without
                   --host, it leaves out the review information.
-  --screenshots   Copy the screenshots that the last bin/check-ios run took
+  --screenshots   Copy the screenshots that the newest bin/check-ios run took
                   into app-store/screenshots, and change nothing else.
 
 The App Store Connect API key comes from ASC_KEY_PATH, ASC_KEY_ID, and

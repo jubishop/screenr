@@ -6,76 +6,20 @@ import UniformTypeIdentifiers
 
 @testable import ScreenrKit
 
-// The Send feedback form: what it attaches, what it sends, and the Sentry user feedback envelope
-// that Release builds send, read from a local transport.
+// The Send feedback form: what it attaches and what it sends.
 @MainActor
 struct FeedbackTests {
   private let directory = TemporaryDirectory()
-
-  @Test func sendsSentryUserFeedbackWithScreenshotsLogTailsAndOnlyTheUserID() async throws {
-    let capture = SentryEnvelopeCapture()
-    defer {
-      capture.close()
-      directory.remove()
-    }
-    let router = LogRouter()
-    let telemetry = Telemetry(
-      variant: .release,
-      version: "1.0",
-      build: "7",
-      router: router,
-      sessionRoll: 0.99,
-      start: capture.start
-    )
-    telemetry.signIn(userID: "user-7f3a")
-    let logFile = LogFile(directory: directory.url, name: "app")
-    router.add(logFile)
-    Log(.api, router: router).info("Request finished", .int("status", 200))
-    let sender: any FeedbackSender = try #require(telemetry.feedback)
-    let model = FeedbackModel(service: FeedbackService(sender: sender, logFile: logFile))
-    model.message = "  The poster on the title page is cut off.\n"
-    await model.attach([{ try Self.screenshot(width: 1206, height: 2622) }])
-    let screenshot = try #require(model.screenshots.only).jpeg
-
-    await model.send()
-
-    #expect(model.phase == .sent)
-    let items = try await capture.items { items in
-      items.contains { $0.type == "feedback" } && items.count { $0.type == "attachment" } >= 2
-    }
-    let feedback = try #require(items.filter { $0.type == "feedback" }.only)
-    let event = try feedback.json
-    #expect(event["user"] as? [String: String] == ["id": "user-7f3a"])
-    let contexts = try #require(event["contexts"] as? [String: Any])
-    let context = try #require(contexts["feedback"] as? [String: Any])
-    #expect(Set(context.keys) == ["message", "source"])
-    #expect(context["message"] as? String == "The poster on the title page is cut off.")
-    #expect(context["source"] as? String == "custom")
-    // The feedback issue workflow names the build by these.
-    #expect(event["release"] as? String == "com.artisanalsoftware.Screenr@1.0+7")
-    #expect(event["dist"] as? String == "7")
-    for leak in ["\"email\"", "contact_email", "\"username\"", "ip_address"] {
-      #expect(!feedback.text.contains(leak), "The feedback contains \(leak).")
-    }
-
-    let attachments = items.filter { $0.type == "attachment" }
-    #expect(attachments.map(\.filename) == ["screenshot-1.jpg", "app.ndjson"])
-    #expect(attachments.map(\.contentType) == ["image/jpeg", "application/x-ndjson"])
-    #expect(attachments.first?.payload == screenshot)
-    let tail = try #require(attachments.last).text
-    #expect(tail.hasSuffix("\n"))
-    #expect(tail.contains(#""message":"Request finished""#))
-    #expect(tail.contains(#""status":200"#))
-  }
 
   @Test func devBuildsHaveNoFeedbackSender() {
     let telemetry = Telemetry(
       variant: .dev,
       version: "1.0",
       build: "7",
+      gitCommit: "0123abc",
       router: LogRouter(),
       sessionRoll: 0,
-      start: { _ in preconditionFailure("Dev builds never start Sentry") }
+      configure: { _ in preconditionFailure("Dev builds never start Sentry") }
     )
     let model = FeedbackModel(service: FeedbackService(sender: telemetry.feedback, logFile: nil))
     model.message = "Hello"
@@ -312,7 +256,7 @@ struct FeedbackTests {
   }
 
   // A screenshot-like PNG.
-  private nonisolated static func screenshot(width: Int, height: Int) throws -> Data {
+  fileprivate nonisolated static func screenshot(width: Int, height: Int) throws -> Data {
     try FixturePhoto.encode(
       FixturePhoto.image(width: width, height: height, noise: 0),
       quality: 1,
@@ -344,5 +288,69 @@ final class RecordingFeedbackSender: FeedbackSender {
   func send(_ feedback: Feedback) throws {
     if failing { throw Failure() }
     reports.withLock { $0.append(feedback) }
+  }
+}
+
+// The Sentry user feedback envelope that Release builds send, read from a local transport.
+extension TelemetryTests {
+  @MainActor struct FeedbackEnvelopeTests {
+    private let directory = TemporaryDirectory()
+
+    @Test func sendsSentryUserFeedbackWithScreenshotsLogTailsAndOnlyTheUserID() async throws {
+      let capture = SentryEnvelopeCapture()
+      defer {
+        capture.close()
+        directory.remove()
+      }
+      let router = LogRouter()
+      let telemetry = Telemetry(
+        variant: .release,
+        version: "1.0",
+        build: "7",
+        gitCommit: "0123abc",
+        router: router,
+        sessionRoll: 0.99,
+        configure: capture.configure
+      )
+      telemetry.signIn(userID: "user-7f3a")
+      let logFile = LogFile(directory: directory.url, name: "app")
+      router.add(logFile)
+      Log(.api, router: router).info("Request finished", .int("status", 200))
+      let sender: any FeedbackSender = try #require(telemetry.feedback)
+      let model = FeedbackModel(service: FeedbackService(sender: sender, logFile: logFile))
+      model.message = "  The poster on the title page is cut off.\n"
+      await model.attach([{ try FeedbackTests.screenshot(width: 1206, height: 2622) }])
+      let screenshot = try #require(model.screenshots.only).jpeg
+
+      await model.send()
+
+      #expect(model.phase == .sent)
+      let items = try await capture.items { items in
+        items.contains { $0.type == "feedback" } && items.count { $0.type == "attachment" } >= 2
+      }
+      let feedback = try #require(items.filter { $0.type == "feedback" }.only)
+      let event = try feedback.json
+      #expect(event["user"] as? [String: String] == ["id": "user-7f3a"])
+      let contexts = try #require(event["contexts"] as? [String: Any])
+      let context = try #require(contexts["feedback"] as? [String: Any])
+      #expect(Set(context.keys) == ["message", "source"])
+      #expect(context["message"] as? String == "The poster on the title page is cut off.")
+      #expect(context["source"] as? String == "custom")
+      // The Sentry intake names the build by these.
+      #expect(event["release"] as? String == "com.artisanalsoftware.Screenr@1.0+7")
+      #expect(event["dist"] as? String == TelemetryTests.dist)
+      for leak in ["\"email\"", "contact_email", "\"username\"", "ip_address"] {
+        #expect(!feedback.text.contains(leak), "The feedback contains \(leak).")
+      }
+
+      let attachments = items.filter { $0.type == "attachment" }
+      #expect(attachments.map(\.filename) == ["screenshot-1.jpg", "app.ndjson"])
+      #expect(attachments.map(\.contentType) == ["image/jpeg", "application/x-ndjson"])
+      #expect(attachments.first?.payload == screenshot)
+      let tail = try #require(attachments.last).text
+      #expect(tail.hasSuffix("\n"))
+      #expect(tail.contains(#""message":"Request finished""#))
+      #expect(tail.contains(#""status":200"#))
+    }
   }
 }

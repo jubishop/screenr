@@ -14,12 +14,10 @@ today and links the features that are not built yet. Related guides cover
 
 ## Local setup
 
-Use the latest Node.js LTS release, npm, Python 3.12 or later, ShellCheck, fish,
+Use the latest Node.js LTS release, npm, Python 3.12 or later, ShellCheck,
 Caddy, OpenSSL, and PostgreSQL 18. Caddy and OpenSSL are used by the local proxy
-test; do not start a system Caddy service. fish runs the
-[Sentry triage commands](development-workflow.md#sentry-triage-commands) and
-their tests. On macOS, install them with
-`brew install caddy fish openssl postgresql@18`.
+test; do not start a system Caddy service. On macOS, install them with
+`brew install caddy openssl postgresql@18`.
 CI tests with production's Caddy release instead; see
 [CI Caddy](development-workflow.md#ci-caddy).
 To run several checkouts at once, give each its own database and development
@@ -480,16 +478,16 @@ in base64.
 | App "Screenr", Apple ID `6822501070`, SKU `screenr-ios` | The app record for TestFlight and the App Store, where 1.0 was released on 2026-12-17 ([#564](https://github.com/jubishop/screenr/issues/564)) | App Store Connect |
 | TestFlight internal group "Screenr team" | Internal testing; the owner is a member, and it has access to every build | App Store Connect |
 | TestFlight external group "Public testers" | External testing through a public link ([#250](https://github.com/jubishop/screenr/issues/250)) and by email ([#562](https://github.com/jubishop/screenr/issues/562)) | App Store Connect |
-| API key "Agents", key ID `A9CMX47R79`, Admin role | Signing, upload, and TestFlight distribution in the release script ([#246](https://github.com/jubishop/screenr/issues/246)), and the [App Store listing](#app-store-listing) upload | The owner's Mac |
+| API key "Agents", key ID `A9CMX47R79`, Admin role | Signing, upload, distribution, and App Store submission by the release commands ([#246](https://github.com/jubishop/screenr/issues/246)), and the [App Store listing](#app-store-listing) upload | The owner's Mac |
 
 Releases reuse the team's existing "Agents" key, which PodHaven also uses.
 Its `.p8` file stays on the owner's Mac at the path in `ASC_KEY_PATH`, and
 the owner's shell exports `ASC_KEY_ID` and `ASC_ISSUER_ID`.
 [TestFlight releases](development-workflow.md#testflight-releases) add each
-build to "Public testers" and create the group, without a public link, if it
-is missing. `bin/testflight --add-tester EMAIL`, `--remove-tester EMAIL`,
-and `--testers` add, remove, and list the group's testers by email through
-the same key ([testers by email](development-workflow.md#testers-by-email)).
+build to "Public testers". `bin/testflight --add-tester EMAIL`,
+`--remove-tester EMAIL`, and `--testers` add, remove, and list the group's
+testers by email through the same key
+([testers by email](development-workflow.md#testers-by-email)).
 
 **Public link:** "Public testers" has had its public link on since
 2026-11-04, after build 1.0 (2) passed Beta App Review
@@ -556,7 +554,7 @@ address scrubbing and data scrubbing enabled.
 | --- | --- | --- |
 | Project `screenr-ios` (Apple iOS) | App crashes, errors, performance, and feedback ([#222](https://github.com/jubishop/screenr/issues/222)) | DSN compiled into Release builds |
 | Project `screenr-server` (Node) | Server [failure reports](deployment.md#failure-reports-in-sentry) ([#223](https://github.com/jubishop/screenr/issues/223)) | DSN in production `SENTRY_DSN` |
-| The owner's Sentry user token | Uploads dSYMs from archive builds ([#222](https://github.com/jubishop/screenr/issues/222)) | `SENTRY_AUTH_TOKEN` in the owner's shell, or `~/.sentryclirc`, on the Mac. See [symbols](../ios/README.md#symbols) |
+| The owner's Sentry user token | Uploads debug files and names commits in the [release commands](development-workflow.md#testflight-releases) ([#222](https://github.com/jubishop/screenr/issues/222)), and reads and closes issues in [triage](development-workflow.md#sentry-triage) | The `sentry` CLI's sign-in on the owner's Mac |
 | Read-only personal token `screenr GitHub Sentry intake (read-only)`, with `event:read`, `project:read`, and `org:read` | The [daily Sentry intake](development-workflow.md#daily-sentry-intake) of feedback and errors ([#249](https://github.com/jubishop/screenr/issues/249), [#569](https://github.com/jubishop/screenr/issues/569), [#603](https://github.com/jubishop/screenr/issues/603)) | Secret `SENTRY_AUTH_TOKEN` in the GitHub `sentry` environment, which accepts only `main` |
 
 The `screenr-ios` DSN is public, because the Release app contains it:
@@ -669,11 +667,11 @@ the demo circle's fixtures, never a real member's data: the reviewer's feed,
 a title page, Maya's profile, and Find a title. Server tests record those
 fixtures from the seeded demo circle
 ([iPhone API fixtures](testing.md#iphone-api-fixtures)). Every
-`bin/check-ios` run writes them to `ios/build/check/screenshots/` as PNGs
-without an alpha channel, at the size of its iPhone 18 Pro Simulator, and
-removes them at its next run. To refresh the listing's screenshots after the
-app's look changes, run `bin/check-ios`, then copy them in, review them, and
-commit them:
+`bin/check-ios` run attaches them to its result bundle in
+`.build/xcode/check/` as PNGs without an alpha channel, at the size of its
+iPhone 18 Pro Simulator. To refresh the listing's screenshots after the app's
+look changes, run `bin/check-ios`, then copy them from the newest run, review
+them, and commit them:
 
 ```sh
 bin/app-store-listing --screenshots
@@ -692,7 +690,10 @@ bin/app-store-listing --host root@YOUR_SSH_HOST
 
 It goes to the one App Store version that App Store Connect lets you edit,
 or the one `--version` names, and changes each part only where it differs,
-so a rerun changes nothing and resumes an interrupted one:
+so a rerun changes nothing and resumes an interrupted one. While every
+version is finished, as before an [update](development-workflow.md#app-store-updates),
+it creates the one `--version` names, which starts with a copy of the live
+version's listing and is released once Apple approves it:
 
 - **The version:** its copyright, its description, keywords, promotional
   text, support URL, and marketing URL, and the screenshots. It keeps a
@@ -720,6 +721,4 @@ Vision Pro, which the decision turns off, or for App Privacy, so those are
 set on the App Store Connect website
 ([issue #564](https://github.com/jubishop/screenr/issues/564)).
 `tests/app/app-store-listing.test.ts` runs the command against a stand-in
-for App Store Connect. `scripts/app-store-listing-sync.ts` holds the
-upload, which `bin/appstore`
-([issue #548](https://github.com/jubishop/screenr/issues/548)) reuses.
+for App Store Connect. `scripts/app-store-listing-sync.ts` holds the upload.

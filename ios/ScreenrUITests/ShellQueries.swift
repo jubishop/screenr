@@ -375,6 +375,17 @@ extension XCUIApplication {
   }
 }
 
+extension XCUIElement {
+  // The frame of a list row's label, its icon included, which the row's
+  // confirmation dialog is attached to. An iPad's row is so much wider than a
+  // short label that a dialog right after the label starts before the row's
+  // middle, so give this to `expectDialog(beside:)` rather than the row's
+  // frame.
+  var labelFrame: CGRect {
+    staticTexts.firstMatch.frame
+  }
+}
+
 // A member path without the window that a paged friends feed's or profile's
 // read names, such as `/` for `/?before=now`.
 func withoutWindow(_ path: String) -> String {

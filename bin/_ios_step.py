@@ -1,21 +1,15 @@
 #!/usr/bin/env python3
 """Run a bin/check-ios step under a supervisor that stops it however the check ends.
 
-bin/check-ios starts each step, such as a build or the Simulator tests, as a
-Step. This file then runs as the step's supervisor, in a session of its own,
-and starts the step in another. The supervisor stops the step's processes when
-the check asks, as on a time limit or an interrupt, and once the check is gone,
-however it ended. Stopping from within the check failed whenever the check
-ended mid-stop: on a second signal, on a signal while a time limit's thread
-stopped the step, or on SIGKILL, such as the one subprocess.run sends its child
-after Control-C. The step kept running with the check's Mac build slot (#756).
+bin/check-ios starts each step, such as a build or a test run, as a Step. This file then runs as the step's
+supervisor, in a session of its own, and starts the step in another. The supervisor stops the step's processes when
+the check asks, as on a time limit or an interrupt, and once the check is gone, however it ended, even by SIGKILL,
+which stopping from within the check can't handle.
 
-The check holds the only write end of a pipe whose read end the supervisor
-holds: a byte on it asks for a stop, and its end, once the check exits, starts
-one too. The supervisor passes the step the descriptors the check names, such
-as the build slot's, and closes its own copies. It exits once the step's own
-process ends, with the step's exit status, or 128 plus the signal that ended
-it, but after a stop, only once every process the step started has ended.
+The check holds the only write end of a pipe whose read end the supervisor holds: a byte on it asks for a stop, and
+its end, once the check exits, starts one too. The supervisor passes the step the descriptors the check names, such
+as a held lock's, and closes its own copies. It exits once the step's own process ends, with the step's exit status,
+or 128 plus the signal that ended it, but after a stop, only once every process the step started has ended.
 """
 
 import os
@@ -137,7 +131,7 @@ def stop(process):
 
     The processes are listed before any is signaled. A tool can start a child in a group of its own, as SwiftPM
     does swiftpm-testing-helper, and once the child's parent ends, nothing ties it to the step: one that outlived
-    its step kept the check's build slot (#722). The list is read again before SIGKILL, for any process started
+    its step kept the check's locks. The list is read again before SIGKILL, for any process started
     meanwhile.
     """
     pids, groups, pgid_of = collect_processes({process.pid}, {process.pid})

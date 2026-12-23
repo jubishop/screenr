@@ -1,10 +1,10 @@
 name: Sentry intake
 
-# Tracks each unresolved Sentry feedback item from the iPhone app and each
-# unresolved Sentry error issue in screenr-ios and screenr-server in a GitHub
-# issue, with a comment that has agents analyze it first. Issues hold only
-# Sentry IDs and links, and a feedback item's date and build; see
-# docs/development-workflow.md#daily-sentry-intake.
+# Managed by Project Starter's ios-app bundle. Tracks each unresolved Sentry
+# feedback item and error issue of the projects that .project-starter.json
+# lists in a GitHub issue, with a comment that has agents analyze it first.
+# Issues hold only Sentry IDs and links, and a feedback item's date and build;
+# see .agents/scripts/sentry-cli/README.md.
 
 on:
   schedule:
@@ -23,8 +23,7 @@ concurrency:
 jobs:
   intake:
     name: Track unresolved feedback and errors
-    if: github.repository == 'jubishop/screenr'
-    # Its secret lives in this environment, which accepts only main.
+    # Its secret lives in this environment, which accepts only the default branch.
     environment: sentry
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -101,6 +101,40 @@ final class ShellTests: XCTestCase {
     XCTAssertTrue(share.isEnabled)
   }
 
+  // The bar's symbols stop growing at the XXL text size, where the bell shows
+  // beside a whole "99+". At the largest size, both look the same.
+  @MainActor
+  func testKeepsTheBellBesideItsWholeCountAtTheLargestTextSize() throws {
+    let fixtures = try FixtureLaunch.directory(unread: 120)
+    addTeardownBlock { try FileManager.default.removeItem(at: fixtures) }
+    var bells: [String: (area: CGRect, image: UIImage)] = [:]
+    for size in ["XXL", "AccessibilityXXXL"] {
+      let app = XCUIApplication()
+      app.launch(
+        with: FixtureLaunch(fixtures: fixtures, textSize: "UICTContentSizeCategory" + size)
+      )
+      for (tab, title) in [("Circle", "Your circle"), ("You", "Alice Park")] {
+        XCTAssertTrue(app.tab(tab).waitForExistence(timeout: 10))
+        app.tab(tab).tap()
+        XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10))
+        let bell = app.buttons["bell"]
+        // VoiceOver reads the name and the count at both sizes: the system's
+        // badge is the button's value, and a drawn one is in its label.
+        XCTAssertTrue(bell.label.hasPrefix("Notifications"), bell.label)
+        XCTAssertTrue(bell.label.contains("99+") || bell.value as? String == "99+")
+        let screenshot = app.screenshot()
+        guard let expected = bells[tab] else {
+          // The badge reaches past the button's corner.
+          let area = bell.frame.insetBy(dx: -8, dy: -8)
+          bells[tab] = (area, screenshot.image)
+          continue
+        }
+        let difference = try screenshot.image.difference(from: expected.image, in: expected.area)
+        XCTAssertLessThan(difference, 0.05, "The bell and its badge look different on \(tab)")
+      }
+    }
+  }
+
   // Links arrive through onOpenURL while the app runs, as universal links and
   // screenr-dev:// links do.
   @MainActor

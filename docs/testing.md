@@ -367,7 +367,8 @@ imports a server module or sends an API write without the retry.
   page with polling paused, then returns to the page until it reads once. A
   refresh aborts any read still in flight, and Playwright never finishes a
   response whose request then fails, so waiting for a poll's response could
-  hang ([#197](https://github.com/jubishop/screenr/issues/197)). Unchanged
+  hang ([#197](https://github.com/jubishop/screenr/issues/197)). `nextPoll`
+  therefore waits for a read that finishes, skipping an aborted one. Unchanged
   screen reads answer 304 and render nothing, so scenarios that check what a
   refresh keeps, such as drafts and focus, use `renderRefreshes` to read and
   render the whole screen, as a return to the page in these helpers does.

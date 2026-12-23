@@ -153,7 +153,7 @@ final class SettingsTests: XCTestCase {
     app.buttons["Invite friends"].tap()
     let revokeInvitation = app.buttons["Revoke invitation"].firstMatch
     XCTAssertTrue(revokeInvitation.waitForExistence(timeout: 10))
-    let asked = revokeInvitation.frame
+    let asked = revokeInvitation.labelFrame
     revokeInvitation.tap()
     let question = app.staticTexts["Revoke this invitation? Its link will stop working."]
     XCTAssertTrue(question.waitForExistence(timeout: 5))

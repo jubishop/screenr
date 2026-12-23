@@ -49,7 +49,7 @@ final class ShareExtensionTests: XCTestCase {
 
     // Taking the Recommend away asks first too, beside Recommended.
     let recommended = app.collectionViews.buttons["Recommended"]
-    let recommendAsked = recommended.frame
+    let recommendAsked = recommended.labelFrame
     let title = sheet.frame
     recommended.tap()
     let withdrawal = app.staticTexts[
@@ -67,7 +67,7 @@ final class ShareExtensionTests: XCTestCase {
     XCTAssertTrue(withdrawal.waitForNonExistence(timeout: 10))
 
     let wantToWatch = app.collectionViews.buttons["Want to watch"]
-    let asked = wantToWatch.frame
+    let asked = wantToWatch.labelFrame
     wantToWatch.tap()
     let confirm = app.buttons["Switch to Want to watch"]
     XCTAssertTrue(confirm.waitForExistence(timeout: 10))

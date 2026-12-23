@@ -101,7 +101,7 @@ class IOSTestWaitTests(unittest.TestCase):
         self.assertGreaterEqual(int(wait[1]), HANG_SECONDS)
         self.assertGreater(int(limit[1]) * 60, int(wait[1]))
         self.assertLess(int(limit[1]), minutes("QUIET_MINUTES"))
-        self.assertLess(int(limit[1]), minutes("BUILD_TIMEOUT_MINUTES"))
+        self.assertLess(int(limit[1]), minutes("BUILD_MINUTES"))
 
 
 if __name__ == "__main__":

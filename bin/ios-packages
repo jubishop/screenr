@@ -2,17 +2,21 @@
 """Run xcodebuild or swift against the iPhone app's shared package cache.
 
 usage: bin/ios-packages xcodebuild|swift <arguments>
+       bin/ios-packages share
 
 For xcodebuild, it first resolves this checkout's packages into the Mac's
 shared cache, then runs xcodebuild with the options that build against them.
-For swift, it runs the command with SwiftPM's downloads in the cache. Either
-way, it holds the cache in use while the command runs, so nothing deletes it
-meanwhile, and exits with the command's status. Afterward, it makes the
-package artifacts that SwiftPM extracted into this checkout APFS clones of the
-cache's identical files. bin/check-ios and the TestFlight archive use the same
-cache; see ios/README.md#package-cache.
+For swift, it runs the command with SwiftPM's downloads in the cache. One that
+builds in the folder of bin/check-ios's package tests first prepares it as the
+check does, so the next check builds on it. Either way, it holds the cache in
+use while the command runs, so nothing deletes it meanwhile, and exits with
+the command's status. Afterward, it makes the package artifacts that SwiftPM
+extracted into this checkout, bin/check-ios's among them, APFS clones of the
+cache's identical files. share does only that, as bin/check-application does
+after an iOS check; see ios/README.md#package-cache.
 """
 
+import argparse
 import os
 from pathlib import Path
 import signal
@@ -20,20 +24,17 @@ import subprocess
 import sys
 
 sys.dont_write_bytecode = True
-import _ios_check_records as records  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _ios_app as app  # noqa: E402
 import _ios_packages as packages  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-USAGE = "usage: bin/ios-packages xcodebuild|swift <arguments>"
-# Resolution runs without a macOS SDKROOT and without Git's repository
-# variables, as in bin/check-ios, so SwiftPM's package checkouts use their own
-# repositories.
-ENVIRONMENT = {key: value for key, value in records.outside_git().items() if key != "SDKROOT"}
+USAGE = "usage: bin/ios-packages xcodebuild|swift <arguments>, or bin/ios-packages share"
 
 
 def resolve(command):
     try:
-        status = subprocess.run(command, cwd=ROOT, env=ENVIRONMENT,
+        status = subprocess.run(command, cwd=ROOT, env=app.environment(),
                                 timeout=packages.RESOLVE_TIMEOUT_MINUTES * 60).returncode
     except subprocess.TimeoutExpired:
         raise SystemExit(f"Package resolution stopped after {packages.RESOLVE_TIMEOUT_MINUTES} minutes "
@@ -42,8 +43,26 @@ def resolve(command):
         raise SystemExit(f"Package resolution failed with status {status}.")
 
 
+def prepare_check_builds(arguments):
+    """Prepare the folder of bin/check-ios's package tests for a swift command that builds there, as the check does
+    before its own build. Otherwise the next check deletes what the command built."""
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    parser.add_argument("--scratch-path", type=Path)
+    scratch = parser.parse_known_args(arguments)[0].scratch_path
+    builds = ROOT / packages.SCRATCH_PATHS[0]
+    if scratch and scratch.resolve() == builds:
+        app.prepare_builds(builds, app.settings("project", "packageTests"))
+
+
 def main():
     arguments = sys.argv[1:]
+    if arguments == ["share"]:
+        # Nothing to share after a check that ran on another Mac, so don't download the packages for it.
+        if not any((ROOT / name).is_dir() for name in packages.SCRATCH_PATHS):
+            return 0
+        packages.use(ROOT, resolve)
+        packages.share_artifacts(ROOT)
+        return 0
     if not arguments or arguments[0] not in ("xcodebuild", "swift") or len(arguments) < 2:
         print(USAGE, file=sys.stderr)
         return 2
@@ -52,6 +71,7 @@ def main():
         packages.use(ROOT, resolve)
         command = [tool, *packages.xcodebuild_options(ROOT), *rest]
     else:
+        prepare_check_builds(rest)
         packages.use(ROOT)
         command = [tool, rest[0], *packages.swift_options(), *rest[1:]]
     process = subprocess.Popen(command)

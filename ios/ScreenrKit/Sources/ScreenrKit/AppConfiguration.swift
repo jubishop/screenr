@@ -77,6 +77,14 @@ public struct AppConfiguration: Equatable, Sendable {
     )
   }
 
+  // The commit the app was built from, which its Record Git Commit build phase
+  // writes. Only the app reports it to Sentry; its extensions have none.
+  public static func gitCommit(infoDictionary: [String: Any]) throws(Failure) -> String {
+    try value(for: "GitCommit", in: infoDictionary) { text in
+      text.count == 40 && matches(text, allowed: digits + "abcdef") ? text : nil
+    }
+  }
+
   // The server reads a positive build of at most 15 digits.
   private static func buildNumber(in infoDictionary: [String: Any]) throws(Failure) -> Int {
     try value(for: "CFBundleVersion", in: infoDictionary) { text in

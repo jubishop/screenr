@@ -2,8 +2,8 @@ import Foundation
 import XCTest
 
 // Changes of the Simulator's preferred text size while Screenr is open, as a
-// member changes it in Settings, which bin/check-ios makes through
-// `SimulatorRelay`. Run outside the check, these tests skip.
+// member changes it in Settings, which bin/simulator-relay makes for
+// `SimulatorRelay`.
 final class TextSizeTests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false

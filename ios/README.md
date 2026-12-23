@@ -14,14 +14,14 @@ repository root.
 | Path | Contents |
 | --- | --- |
 | `Screenr.xcodeproj` | The Screenr app, the ScreenrShare and ScreenrNotificationService extensions, the ScreenrAppTests and ScreenrUITests targets, and the shared Screenr scheme. |
-| `Config/` | The `.xcconfig` build settings, the app's and extensions' entitlements, and the release export options. |
+| `Config/` | The `.xcconfig` build settings, and the app's and extensions' entitlements. |
 | `Screenr/` | The app target: the [app shell](#app-shell) in `Shell/`, feature screens in `Screens/` with their parts in a folder named for the feature, such as `Find/` and the [title page](#title-pages)'s `TitlePage/`, components several features share in `Shared/`, such as the [title list views](#title-lists), the [conversations](#conversations) that the feed, title pages, and profiles share in `Conversation/`, the iOS side of [push notifications](#push-notifications) in `Push/`, the app lifecycle, assets, and `Info.plist`. |
 | `ScreenrShare/` | The [share extension](#share-extension), which the app embeds: its view controller, views, and `Info.plist`. |
 | `ScreenrNotificationService/` | The Notification Service Extension that builds [push content](#push-content), which the app embeds: its entry point and `Info.plist`. |
 | `ScreenrAppTests/` | [Hosted tests](#hosted-tests) that run inside Screenr Dev. |
 | `ScreenrUITests/` | XCUITest UI tests. |
 | `ScreenrKit/` | A local Swift package: `Sources/ScreenrKit`, `Tests/ScreenrKitTests`, and `Fixtures/`. |
-| `build/` | Build output, check logs, and result bundles. Git ignores it. |
+| `Screenr.xctestplan` | The Screenr scheme's test plan, which runs every test target on parallel clones. |
 
 `Screenr/`, `ScreenrShare/`, `ScreenrNotificationService/`, `ScreenrAppTests/`, and `ScreenrUITests/` are synchronized folders:
 a file added on disk joins its target with no `project.pbxproj` change.
@@ -62,186 +62,71 @@ reads. Xcode preprocesses these files, so Dev-only keys sit in an
 
 ## Checks
 
-```sh
-bin/check-ios
-bin/check-ios --ipad
-bin/check-ios --simulator <UDID>
-bin/check-ios --reuse
-bin/check-ios --test-timeout <minutes>
-bin/check-ios --workers <count>
-```
+`bin/check-ios` runs, on this Mac or on the
+[second one](../docs/development-workflow.md#ios-checks-on-a-second-mac):
 
-`bin/check-ios` fails on any failed or skipped test and on any warning, from
-the compiler, linker, or tools, with one exception. When every failure came
-from outside the tests, the check runs the affected tests once more, and
-passes, saying so, if they pass: each test whose test runner ended from
-`SIGTERM` or `SIGKILL`, as when something shuts down its Simulator, and each
-whole test bundle whose test host app or UI test runner a Simulator failed
-to install or launch, and once more if it fails to launch on that rerun
-too; see
-[stopped and unlaunched test runners](../docs/development-workflow.md#ios-checks-before-a-push).
-It resolves the app's packages into the
-[shared package cache](#package-cache), then runs:
+1. The Swift format check.
+2. ScreenrKit's tests on the Mac with `swift test`.
+3. A Release build for the Simulator.
+4. The Screenr scheme's test plan, `Screenr.xctestplan`, in an iPhone
+   Simulator that it clones and deletes: ScreenrKit's tests again, on iOS,
+   the [hosted tests](#hosted-tests), and the UI tests, each target on
+   [clones of the Simulator](../docs/development-workflow.md#parallel-simulator-tests)
+   at once. `AppStoreScreenshotTests` attaches the
+   [App Store listing's screenshots](../docs/running-screenr.md#app-store-listing).
 
-1. ScreenrKit's tests on the Mac with `swift test`.
-2. A Release build for the Simulator.
-3. The Screenr scheme's tests in an iPhone Simulator: ScreenrKit's tests
-   again, on iOS, the [hosted tests](#hosted-tests), and the UI tests, on up
-   to three clones of the Simulator at once, one per free check slot, or one
-   at a time on the Simulator itself with no other slot free; see
-   [parallel Simulator tests](../docs/development-workflow.md#parallel-simulator-tests).
-   `--workers <count>` lowers that most. One at a time, it first boots the
-   Simulator and waits with `xcrun simctl bootstatus` until the boot
-   finishes, since a new Simulator's first boot can otherwise outlast a UI
-   test's launch timeout on a slow Mac. Then it marks the keyboard's
-   slide-to-type introduction as shown (`DidShowContinuousPathIntroduction`
-   in `com.apple.keyboard.preferences`). On clones it does neither:
-   xcodebuild makes them from the Simulator shut down, and the Simulator's
-   template, below, already marks the introduction as shown; see
-   [parallel starts](../docs/development-workflow.md#application-check-slots).
-   A Simulator shows the introduction once, over the keyboard, at an early
-   keyboard appearance, and the test that meets it depends on every earlier
-   test's keyboard. On 2026-11-05 it covered the Post button of a push's
-   reply field in `PushTests`; see [run one test](#run-one-test) for a
-   Simulator of your own. Meanwhile
-   it delivers the pushes and sets the text sizes the UI tests ask for; see
-   [push tests](#push-tests), and text size changes in
-   [conversations](#conversations). `AppStoreScreenshotTests` writes the
-   [App Store listing's screenshots](../docs/running-screenr.md#app-store-listing)
-   to `ios/build/check/screenshots/`, which `SCREENR_SCREENSHOTS` names.
+It fails on any failed or skipped test, on any warning from the compiler,
+linker, or tools, and on any runtime diagnostic, such as a main thread
+hang or a publishing-changes warning in a test's log. Project Starter's
+[`ios-app` bundle](../docs/ios-app/README.md) provides it, and
+`bin/check-ios --help` and the comment at its top give its options, slots,
+time limits, and reports. Each run's logs and result bundles go in a folder
+of `.build/xcode/check/`, which keeps the newest three. Stop a check by
+signaling `bin/check-ios` itself, never by killing `xcodebuild`, so that it
+deletes its Simulator.
 
-Without `--simulator`, it creates a Simulator on the newest iOS runtime and
-deletes it afterward, so several checkouts can check at once. With
-`--simulator`, it uses that Simulator and leaves it in place. With `--ipad`,
-it skips the Mac package tests and Release build, creates an iPad Simulator,
-and runs only `ScreenrUITests` in iPhone compatibility mode, without writing
-App Store listing screenshots or recording a pre-push pass (`--ipad` cannot be
-combined with `--simulator` or `--reuse`). Logs and result
-bundles from the last run are in `ios/build/check/`.
+There is no iOS CI. Commit, then run `bin/check-ios` before every push that
+changes the iOS files, `ios/`, except Markdown directly in it, and
+`bin/simulator-relay`. The `pre-push` hook refuses such a push at once unless
+a recorded pass covers the pushed files; never bypass it with `--no-verify`.
+See [iOS checks before a push](../docs/development-workflow.md#ios-checks-before-a-push).
+On a Mac, `bin/check --full` runs `bin/check-ios --reuse` when those files, or
+the check itself, differ from where the branch left `origin/main`.
 
-Each run builds on the last run's output: ScreenrKit's in
-`ios/build/ScreenrKit` and the app's in `ios/build/DerivedData`. A package
-update, such as a sentry-cocoa bump, replaces framework headers that modules
-there were built against, and those modules then fail to load ("has been
-modified since the module file was built"). So the check records, in
-`ios/build/packages.stamp`, the hash of `ios/ScreenrKit/Package.resolved`
-and the [package sources](#package-cache) directory the builds used. When
-either differs from the recorded one, or nothing is recorded, the check
-removes both directories before it builds. Each checkout keeps one copy of
-each. The commands below that reuse those directories don't check; after a
-package update, run `bin/check-ios` first or remove them.
+The check marks the keyboard's slide-to-type introduction as shown on its
+Simulator (`DidShowContinuousPathIntroduction` in
+`com.apple.keyboard.preferences`). A Simulator shows the introduction once,
+over the keyboard, at an early keyboard appearance, and the test that meets
+it depends on every earlier test's keyboard. On 2026-11-05 it covered the
+Post button of a push's reply field in `PushTests`; see
+[run one test](#run-one-test) for a Simulator of your own.
 
-One check at a time runs in a checkout, since each replaces
-`ios/build/check/` and builds in `ios/build/`. A second check in the same
-checkout waits for the first, printing that it is waiting, and with `--reuse`
-then skips itself when the first recorded a pass for the same files; see
-[one run per checkout](../docs/development-workflow.md#ios-checks-before-a-push).
+When a UI test fails because the app crashed, what the app last wrote, such
+as a Swift fatal error, is in the run's `Tests-iPhone.validation/diagnostics/`,
+in a file named
+`StandardOutputAndStandardError-com.artisanalsoftware.Screenr.dev.txt`.
 
-At most three Simulators run checks' tests at once on the Mac, since more
-load it enough to make accessibility audits time out. Before its first step,
-a check waits for a free machine-wide slot, printing that it is waiting, and
-holds it until it exits, with any it takes for clones; see
-[slots](../docs/development-workflow.md#ios-checks-before-a-push). Where the
-Git config value `screenr.testHost` names a second Mac, a check of committed
-files runs there instead whenever that Mac's lane is free, and its pass is
-recorded here; see
-[iOS checks on a second Mac](../docs/development-workflow.md#ios-checks-on-a-second-mac).
+#### On an iPad
 
-The check fails fast and never hangs:
-
-- **Diagnostics:** the test run passes `-collect-test-diagnostics never`.
-  Collecting a sysdiagnose after a failed UI test took about 10 minutes and
-  sometimes never finished. A failed test run prints what each app that
-  crashed in it last wrote, such as a Swift fatal error's message; see
-  [app crashes](../docs/development-workflow.md#ios-checks-before-a-push).
-- **Timeouts:** the Simulator tests stop and fail once they print nothing
-  for 10 minutes, as a stuck run does, or after 120 minutes in all, or
-  `--test-timeout <minutes>`. The ScreenrKit tests and the Release build
-  stop after 30 minutes each, the Simulator boot after 10, and the package
-  resolution after 15. The failure names the step and shows the end of its
-  log. A passing check says how near its Simulator tests came to both
-  limits, and warns past two-thirds of either; see
-  [time limits](../docs/development-workflow.md#ios-checks-before-a-push).
-  Simulator tools can hang under heavy load, so each tool call, such as
-  `xcrun simctl create` or `xcrun xcresulttool get`, stops after 5 minutes,
-  with every process it started, and fails the check with its command. A
-  push that `xcrun simctl push` has not sent within 20 seconds fails the test
-  that asked for it.
-- **First launch:** before it takes a slot, a check fails at once while
-  `xcodebuild -checkFirstLaunchStatus` reports Xcode's first-launch install
-  pending, and says to run `sudo xcodebuild -runFirstLaunch`. Xcode 27.3's
-  `simctl` is a Bash script that otherwise runs that install itself, which
-  waits for an administrator's password: on 2026-12-15, after an Xcode
-  update, a check's first `simctl` call hung for its 5 minutes, and the
-  install outlived the stopped `simctl`
-  ([#847](https://github.com/jubishop/screenr/issues/847)).
-- **Cleanup:** shutting down and deleting the check's Simulator have the same
-  5-minute limit but never change the check's result. A Simulator the check
-  could not delete is reported with its UDID and the command that deletes
-  it. A check stopped with `SIGKILL` never deletes its Simulator, which held
-  about 3 GB on 2026-11-05. So before a check creates its Simulator, it
-  deletes any that earlier checks left behind, and their clones, the same
-  way, and names them. xcodebuild deletes the clones it makes when the tests
-  end; a check that stops its tests deletes those xcodebuild left.
-  Each check names its Simulator `screenr-check-<checkout>-<pid>` after its
-  process ID. One whose process has ended is deleted. One whose process ID is
-  in use may be another checkout's running check and is left alone, so a
-  reused ID only delays a deletion. Simulators named otherwise are never
-  touched, except the templates below.
-- **Template:** a check's Simulator is a clone of a Simulator named
-  `screenr-template <device>, <runtime> (<build>), <Xcode>, v<n>`, which
-  booted once and settled, so the clone boots in seconds and skips most of a
-  new Simulator's first-boot work. When no such template is shut down, a
-  check makes it, under a Mac-wide lock that other checks wait for: it first
-  deletes the templates of other runtimes and Xcodes and of older versions,
-  keeping newer versions', which checks on newer commits clone, then boots a
-  new Simulator, marks the keyboard's slide-to-type introduction as shown,
-  lets it settle for 90 seconds, and shuts it down. A template
-  never runs tests. The next check makes it again when it is deleted or
-  isn't shut down; one booted and shut down again is cloned as it is. See
-  [template Simulators](../docs/development-workflow.md#application-check-slots).
-- **Stopping:** each step and tool call runs in its own process group, under a
-  supervisor, `bin/_ios_step.py`, in a session of its own. On a timeout,
-  Control-C, or `SIGTERM`, the supervisor stops that group and every other
-  process the step or call started: `SIGTERM` first, then `SIGKILL` for
-  whatever is left after 5 seconds. It finds those processes before it signals
-  any, since a tool can start a child in a group of its own, as SwiftPM does
-  `swiftpm-testing-helper`, and once the child's parent ends, nothing ties it
-  to the step. Such a helper once outlived its step and kept the check's build
-  slot ([#722](https://github.com/jubishop/screenr/issues/722)). The
-  supervisor also stops the step once the check is gone, however it ended.
-  Before, a second signal during a stop, or the `SIGKILL` that
-  `subprocess.run` sends a quarter second after Control-C reaches
-  `bin/check --full`, ended the check mid-stop and left the step holding the
-  build slot ([#756](https://github.com/jubishop/screenr/issues/756)). The
-  check then deletes its Simulator, unless it was killed. Stop a check by
-  signaling `bin/check-ios` itself, never by killing `xcodebuild`.
-
-The check's inputs, the iOS files, are `ios/`, except Markdown directly in
-it, and `bin/format-swift`. A pass on a checkout whose
-iOS files match `HEAD` is recorded for those exact files and the Xcode
-version. With `--reuse`, the check skips itself when those files passed with
-the same Xcode in the last 7 days.
-
-There is no iOS CI. Run `bin/check-ios` before every push that changes the
-iOS files. The `pre-push` hook refuses such a push at once unless a recorded
-pass covers the pushed files, and never runs the check itself; never bypass
-it with `--no-verify`. See
-[iOS checks before a push](../docs/development-workflow.md#ios-checks-before-a-push).
-On a Mac, `bin/check --full` runs `bin/check-ios --reuse` when the iOS files
-differ from where the branch left `origin/main`, including uncommitted and
-untracked files. On Linux it skips the iOS checks.
+An iPad runs Screenr in iPhone compatibility mode, and App Review may test it
+there ([#560](https://github.com/jubishop/screenr/issues/560)). To check that,
+as before an [App Store update](../docs/development-workflow.md#app-store-updates),
+set `destinations` in `.project-starter.json` to `["iPad"]` on a scratch
+branch, commit it, and run `bin/check-ios`. Then delete the branch without
+pushing it. The pass covers only a check on an iPad, so the pre-push hook
+still needs the iPhone's.
 
 ### Package cache
 
 The app's packages are mostly sentry-cocoa's prebuilt frameworks, about
-3.5 GB for each release once resolved. Before
-[#381](https://github.com/jubishop/screenr/issues/381), every checkout that
-ran the check resolved its own copy into `ios/build/DerivedData`. Now
-`bin/check-ios`, the
-[TestFlight archive](../docs/development-workflow.md#testflight-releases),
-and `bin/ios-packages` share one cache on the Mac, outside every checkout:
-`~/Library/Caches/screenr-ios-packages`. `bin/_ios_packages.py` manages it.
+3.5 GB for each release once resolved. `bin/ios-packages` keeps one copy on
+the Mac, outside every checkout, in
+`~/Library/Caches/screenr-ios-packages`, for the `xcodebuild` and `swift`
+commands below and for editors
+([#381](https://github.com/jubishop/screenr/issues/381)).
+`bin/_ios_packages.py` manages it. The bundle's `bin/check-ios` and release
+commands resolve their own copies in `.build/xcode/`, which
+[the clones below](#package-clones) keep from taking more space.
 
 - **Sources:** xcodebuild resolves the packages into `sources/<hash>/`, named
   for the hash of `ios/ScreenrKit/Package.resolved`, through
@@ -256,14 +141,12 @@ and `bin/ios-packages` share one cache on the Mac, outside every checkout:
   once, and not into SwiftPM's default `~/Library/Caches/org.swift.swiftpm`.
   SwiftPM keeps the packages it resolves in its scratch path, beside its
   build, and has no option to put them elsewhere. So `swift test` still
-  extracts its own copy into `ios/build/ScreenrKit` from those downloads, and
-  the check clears it with the rest of that directory.
+  extracts its own copy into its scratch path from those downloads.
 - **Locks:** a command resolves packages into the cache, or deletes it, only
   while it holds `resolve.lock` exclusively, so two never write it at once;
   another command waits, saying so. Before letting go, it takes `users.lock`
   shared, and holds it until it exits, so nothing deletes the cache while it
-  builds. A check takes its [slot](#checks) before the cache's locks, and
-  nothing that holds those waits for a slot, so they cannot deadlock.
+  builds.
 - **Size:** when the cache holds more than 12 GB, more than two releases'
   packages, the next command deletes everything in it but its locks, then
   resolves again. A fresh resolution downloads about 1 GB, and took under 30
@@ -276,17 +159,15 @@ adds the options that build against them, and
 `bin/ios-packages swift <subcommand> <arguments>` adds `--cache-path`. Both
 hold the cache in use while the command runs and exit with its status. A
 plain `xcodebuild` resolves another 3.5 GB copy into its derived data
-instead, and its build then differs from the check's.
-`tests/test_ios_packages.py` covers the cache, and `tests/test_check_ios.py`
-the check's use of it.
+instead. `tests/test_ios_packages.py` covers the cache.
 
 `swift test` keeps its own copy. On 2026-11-04,
 [#494](https://github.com/jubishop/screenr/issues/494) compared it with
 running ScreenrKit's tests on the Mac through xcodebuild against the shared
-sources. After a run, `ios/build/ScreenrKit` held 3.7 GB: 3.3 GB of all
+sources. After a run, `swift test`'s scratch path held 3.7 GB: 3.3 GB of all
 seven sentry-cocoa frameworks, 0.2 GB of sentry-cocoa's Git repository and
 checkout, and 0.3 GB of build. xcodebuild's run added only 0.3 GB of build
-to `ios/build/DerivedData`, but it doesn't check what `swift test` checks:
+to its derived data, but it doesn't check what `swift test` checks:
 
 - **Unhandled files:** SwiftPM warns about a file in a target's folder that
   the target doesn't handle, such as Markdown in
@@ -381,19 +262,23 @@ background indexing off would save only about 0.7 GB: SourceKit-LSP still
 resolved the packages into `ios/ScreenrKit/.build`, and a test file then
 reported "No such module 'ScreenrKit'".
 
-Both copies' frameworks are the cache's files, byte for byte, with the same
-modification times, which SwiftPM takes from the archives. So `bin/check-ios`,
-after its package tests, and `bin/ios-packages`, after its command, make them
-APFS clones of the cache's files: `share_artifacts()` in
-`bin/_ios_packages.py` ([#505](https://github.com/jubishop/screenr/issues/505)).
-It covers `ios/build/ScreenrKit`, the index build, in either
-`ios/ScreenrKit/.build/index-build` or the checkout's `.build/index-build`, and
-`ios/ScreenrKit/.build`, where a `swift` command run without `--scratch-path`
-builds, and says how much it shared. A clone shares its data with the cache's
-file, so it takes no space until either changes, yet stays a file of its own:
-SwiftPM replacing it, or the size bound deleting the cache, leaves the other
-intact, which a symbolic link into the cache would not. Once the cache is
-resolved again, the next command clones the new files.
+#### Package clones
+
+Each copy's frameworks are the cache's files, byte for byte, with the same
+modification times, which SwiftPM takes from the archives. So
+`bin/ios-packages`, after its command, and `bin/ios-packages share`, which
+`bin/check-application` runs after an iOS check, make them APFS clones of the
+cache's files: `share_artifacts()` in `bin/_ios_packages.py`
+([#505](https://github.com/jubishop/screenr/issues/505)). It covers the
+check's package tests in `.build/xcode/packages/ios-ScreenrKit`, its app
+builds' packages in `.build/xcode/DerivedData/SourcePackages`, the index
+build, in either `ios/ScreenrKit/.build/index-build` or the checkout's
+`.build/index-build`, and `ios/ScreenrKit/.build`, where a `swift` command run
+without `--scratch-path` builds, and says how much it shared. A clone shares
+its data with the cache's file, so it takes no space until either changes, yet
+stays a file of its own: SwiftPM replacing it, or the size bound deleting the
+cache, leaves the other intact, which a symbolic link into the cache would
+not. Once the cache is resolved again, the next command clones the new files.
 
 - **Saving:** in two runs on 2026-11-05, a pass freed 3,329 MiB of the volume's
   free space, as `df` reports it, for one copy's frameworks, which take
@@ -437,8 +322,8 @@ resolved again, the next command clones the new files.
 - **Otherwise:** the clones carry the cache files' `com.apple.provenance`
   attribute, as do the files the check's xcodebuild builds use, and
   `swift test` passed with it. On a system other than macOS the pass does
-  nothing, so CI's Linux runners skip its tests in `tests/test_ios_packages.py`
-  and `tests/test_check_ios.py`.
+  nothing, so CI's Linux runners skip its tests in
+  `tests/test_ios_packages.py`.
 - **Choice:** about 6.5 GB for each checkout with both copies, 26 GB across
   the four on the Mac on 2026-11-05, is worth a pass of about 100 lines that
   runs within commands checkouts already run, needs no new job or dependency,
@@ -502,7 +387,7 @@ ScreenrKit on the Mac, by suite or by test:
 
 ```sh
 bin/ios-packages swift test --package-path ios/ScreenrKit \
-  --scratch-path ios/build/ScreenrKit --filter AppConfigurationTests
+  --scratch-path .build/xcode/packages/ios-ScreenrKit --filter AppConfigurationTests
 ```
 
 In the Simulator, name the target and suite with `-only-testing`, such as
@@ -513,9 +398,12 @@ In the Simulator, name the target and suite with `-only-testing`, such as
 bin/ios-packages xcodebuild test -project ios/Screenr.xcodeproj \
   -scheme Screenr -configuration Debug \
   -destination "platform=iOS Simulator,id=$udid" \
-  -derivedDataPath ios/build/DerivedData \
+  -derivedDataPath .build/xcode/dev \
   -only-testing:ScreenrUITests/LaunchTests
 ```
+
+These builds keep their own output in `.build/xcode/dev`, since they use the
+[package cache](#package-cache) and the check doesn't.
 
 On a new Simulator, first mark the keyboard's slide-to-type introduction as
 shown, as `bin/check-ios` does, so it never covers what a UI test taps:
@@ -537,9 +425,9 @@ open -a Simulator
 bin/ios-packages xcodebuild build -project ios/Screenr.xcodeproj \
   -scheme Screenr -configuration Debug \
   -destination "platform=iOS Simulator,id=$udid" \
-  -derivedDataPath ios/build/DerivedData
+  -derivedDataPath .build/xcode/dev
 xcrun simctl install "$udid" \
-  ios/build/DerivedData/Build/Products/Debug-iphonesimulator/Screenr.app
+  .build/xcode/dev/Build/Products/Debug-iphonesimulator/Screenr.app
 xcrun simctl launch "$udid" com.artisanalsoftware.Screenr.dev
 ```
 
@@ -549,18 +437,15 @@ local server that `npm run dev` starts on port 3000.
 
 ## Releases
 
-`bin/testflight`, or its alias `bin/shipit`, archives the Release app from
-a clean `main`, uploads it to App Store Connect, tags the commit
-`ios-v<version>b<build>`, adds the build to the TestFlight groups with What
-to Test notes, and submits it for Beta App Review. When
-`ios/Config/Version.xcconfig` holds an App Store version, such as 1.0, it
-first pushes the first TestFlight version, 1.0.1, to `main`. See
-[TestFlight releases](../docs/development-workflow.md#testflight-releases).
+`bin/testflight` releases a TestFlight build, and `bin/appstore` an App Store
+version. See
+[TestFlight releases](../docs/development-workflow.md#testflight-releases) and
+[App Store updates](../docs/development-workflow.md#app-store-updates).
 
 ## Formatting
 
 `bin/format-swift` formats every Swift file under `ios/` with the
-`swift-format` in Xcode and the rules in `ios/.swift-format`.
+`swift-format` in Xcode and the rules in `.swift-format`.
 `bin/format-swift --check` changes no files. It reports differences, and
 rule violations that formatting can't fix, such as a call that passes a
 closure argument and a trailing closure, so run it after formatting. The app
@@ -706,7 +591,9 @@ whose fixtures answer once the test calls `update.send()`; and
 `outage: FixtureOutage()` passes the outage signal, which `outage.begin()`
 creates and `outage.end()` removes; and `holds: FixtureHolds()` passes the
 holds directory, where `holds.hold("/api/screenr/photo")` holds a path's
-requests and `holds.release(_:)` lets them answer. The fixture API keeps the
+requests and `holds.release(_:)` lets them answer.
+`fixtures: FixtureLaunch.directory(unread: 120)` reads a copy of the fixtures
+with that many unread notifications on every screen. The fixture API keeps the
 session in memory.
 A request gets the fixture with the same action and
 query or body, then falls back to the screen's path or to a successful
@@ -1361,11 +1248,13 @@ names the notification its `actions/notification/` fixture reads, and that
 the alerts use the categories the app registers.
 
 `PushTests` deliver those pushes to the app delegate through
-`SimulatorRelay`: the test writes the payload to the folder bin/check-ios
-names in `SCREENR_SIMULATOR_RELAY`, under its Simulator's `SIMULATOR_UDID`,
-and the check sends it to that Simulator, the check's own or a clone, with
-`xcrun simctl push` while the test waits; run outside the check, these tests
-skip. The app launches with `FixtureLaunch(push: .system)` and allows
+`SimulatorRelay`: the test writes the payload in
+`.build/xcode/simulator-relay/`, under its Simulator's `SIMULATOR_UDID`, and
+`bin/simulator-relay` sends it to that Simulator with `xcrun simctl push`
+while the test waits. The scheme's test action starts the relay before the
+tests, however they run, and the relay ends with the `xcodebuild` or Xcode
+that ran them. It logs each request in `.build/xcode/simulator-relay.log`.
+The app launches with `FixtureLaunch(push: .system)` and allows
 notifications at iOS's prompt when the bell first opens. On a new Simulator under load the prompt can
 take over half a minute to come up, so the run's first test keeps the bell's
 sheet open until Springboard shows it, for up to two minutes. Tapping the
@@ -1798,12 +1687,12 @@ ScreenContent(model: model) { screen in
   identity instead also measured it again, but dropped its focus and the
   keyboard. The notes of Report and Send feedback, in grouped forms, returned
   to their height without it. `TextSizeTests` raises and lowers the text size
-  with a composer open, through `SimulatorRelay`, which bin/check-ios carries
-  out with `xcrun simctl ui content_size` on the test's Simulator, and checks
-  that the field and the mention list return to where they were and the
-  keyboard stays up; its teardown restores the size it found, and it skips
-  outside the check. `FeedTests.testMentionsFriends` checks the audit leaves
-  the list in place before tapping a mention.
+  with a composer open, through `SimulatorRelay`, which `bin/simulator-relay`
+  carries out with `xcrun simctl ui content_size` on the test's Simulator, and
+  checks that the field and the mention list return to where they were and the
+  keyboard stays up; its teardown restores the size it found.
+  `FeedTests.testMentionsFriends` checks the audit leaves the list in place
+  before tapping a mention.
 - **Paged histories:** the friends feed and profiles read a page of their
   history at a time, as on the web
   ([paged histories](../docs/title-feed.md#paged-histories)).
@@ -2594,10 +2483,11 @@ xcrun simctl spawn "$udid" log stream \
 
 ## Sentry
 
-`sentry-cocoa`, the only third-party package, is a ScreenrKit dependency
-pinned to one release in `ScreenrKit/Package.swift` and
-`ScreenrKit/Package.resolved`. It also builds for macOS, so `swift test`
-covers `Telemetry`. Release builds report to the `screenr-ios` project in
+`sentry-cocoa` is the only third-party package. Project Starter's
+[AppTelemetry](../Packages/AppTelemetry/README.md) package pins it exactly,
+starts it, and holds the setup that Screenr shares with PodHaven and
+Groceries, and ScreenrKit's `Telemetry` adds Screenr's own. Both build for macOS, so `swift test` covers
+them. Release builds report to the `screenr-ios` project in
 Sentry organization `artisanal-software`, under these
 [privacy rules](../docs/ios-app.md#pseudonymous-sentry-data-without-content--2026-10-13):
 
@@ -2610,8 +2500,8 @@ Sentry organization `artisanal-software`, under these
   above, and user feedback from the [feedback form](#feedback). Traces cover
   app launch and API calls, for one launch in five.
 - **Hangs:** hangs come from MetricKit's hang diagnostics, which iOS itself
-  records. `enableAppHangTracking` stays on, but `Telemetry`'s `beforeSend`
-  drops the hang tracker's non-fatal events, `App Hang Fully Blocked`,
+  records. `enableAppHangTracking` stays on, but AppTelemetry drops the hang
+  tracker's non-fatal events, `App Hang Fully Blocked`,
   `App Hang Non Fully Blocked`, and `App Hanging`, which reported launch
   stalls that held no Screenr code
   ([#612](https://github.com/jubishop/screenr/issues/612)). The tracker's
@@ -2640,7 +2530,9 @@ Sentry organization `artisanal-software`, under these
   content.
 - **Build:** every report names its build with the release
   `com.artisanalsoftware.Screenr@<version>+<build>`, Sentry's default form,
-  set from `AppConfiguration`, and with the build as its dist.
+  set from `AppConfiguration`, with the build as its dist, and with the
+  commit in its `git-commit-hash` tag, which the target's last build phase
+  records in the app's `Info.plist` as `GitCommit`.
 - **Off:** `sendDefaultPii`, screenshots, the view hierarchy, session replay,
   accessibility identifiers, and Sentry's URLSession, file, Core Data, view
   controller, and user interaction instrumentation.
@@ -2654,7 +2546,7 @@ Sentry organization `artisanal-software`, under these
   method, route pattern, `Screenr-Request-Id`, status, and duration. In
   Release builds it also adds an `http` breadcrumb and, in traced launches,
   records an `http.client` transaction named by its route, such as
-  `GET /api/screenr/screen?path=/people/:username`. Both carry a `request_id`
+  `GET /api/screenr/screen`. Both carry a `request_id`
   tag, the tag the server's failure reports use, as does an error captured
   with its request ID.
 - **Failed calls:** a failed call's line adds `outcome=failed` and its
@@ -2682,37 +2574,29 @@ Sentry organization `artisanal-software`, under these
   `GoogleSignInError` case, with the token endpoint's status when it refuses
   the code, and Apple's names the error's domain and code. Neither holds
   Google's OAuth error, an authorization code, or a token.
-- **Scrubbing:** `SentryPrivacy` runs as Sentry's `beforeSend`,
-  `beforeBreadcrumb`, `beforeSendSpan`, and `beforeSendLog`. It keeps only the
-  user ID, and reduces every URL to its `RoutePattern`, such as
-  `/titles/:kind/:id` or `/people/:username`, without a query or fragment.
-  Breadcrumbs keep only data that names no content, so titles, view
-  descriptions, and accessibility identifiers are dropped. A captured error
-  keeps its domain and code, but not its description or user info.
+- **Scrubbing:** `SentryPrivacy` runs as AppTelemetry's `processEvent` and
+  `processBreadcrumb` hooks, before AppTelemetry's own scrub, which keeps
+  only the user ID and strips each URL's query and fragment. `SentryPrivacy`
+  reduces every URL to its `RoutePattern`, such as `/titles/:kind/:id` or
+  `/people/:username`. Breadcrumbs keep only data that names no content, so
+  titles, view descriptions, and accessibility identifiers are dropped. An
+  `http` breadcrumb's `route` keeps the pattern of the screen that a call
+  loads, such as `/api/screenr/screen?path=/people/:username`. A captured
+  error keeps its domain and code, but not its description or user info.
+  `SentryPrivacyComparisonTests` sends private values through these rules and
+  through a frozen copy of those Screenr had before AppTelemetry, and checks
+  that both remove each one.
 
 Report errors and log only through `Telemetry` and `Log`; do not call
 `SentrySDK` elsewhere.
 
 ### Symbols
 
-The Screenr target's last build phase runs only when archiving. It calls
-`bin/upload-ios-symbols`, which uploads a Release device archive's dSYMs to
-`screenr-ios` with `sentry-cli` and waits for Sentry to process them, so
-that `bin/testflight` can then confirm that Sentry lists each binary's DWARF
-before it uploads the build. sentry-cli reads its auth token from
-`SENTRY_AUTH_TOKEN` or `~/.sentryclirc`. Without sentry-cli or a token, the
-script prints a warning and skips the upload, except in `bin/testflight`'s
-archives, which set `SCREENR_REQUIRE_SENTRY_SYMBOLS=YES` so that the archive
-fails instead. A failed upload always fails the archive. To confirm that
-Sentry has an archive's symbols:
-
-```sh
-sentry-cli debug-files upload --org artisanal-software --project screenr-ios \
-  path/to/Screenr.xcarchive/dSYMs
-```
-
-It reports "Nothing to upload, all files are on the server" when they are
-there.
+`bin/testflight` and `bin/appstore` upload each archive's dSYMs to
+`screenr-ios` with the `sentry` CLI, and stop unless Sentry then lists DWARF
+files for the app's binary and every extension's: without them, crash frames
+lack files, lines, and local function names. An archive made by hand uploads
+none.
 
 ## Signing
 
@@ -2726,7 +2610,7 @@ there.
 - **New extensions:** the App Store Connect key cannot register a new
   extension's App ID. One archive signed through the Mac's Xcode account,
   `bin/ios-packages xcodebuild archive … -allowProvisioningUpdates` without
-  the key flags, registers it, and the release script's key signs it from
+  the key flags, registers it, and the release commands' key signs it from
   then on. Neither archive needs uploading. The same goes for a capability
   the key's API can't enable, such as Declared Age Range; see
   [Apple Developer](../docs/running-screenr.md#apple-developer).
@@ -2760,6 +2644,15 @@ accent.
 - **`Info.plist`:** Xcode runs the C preprocessor in traditional mode over
   `Screenr/Info.plist`. Use `#if` only for variant differences that build
   settings cannot express.
+- **Bar badges:** a bar gives its items at most the xxLarge text size, but
+  iOS 27 draws a bar button's `.badge` at the screen's own size, so at the
+  largest it covers the button and cuts "99+" to "9…". On 2026-12-22 neither
+  `.dynamicTypeSize` on the button or the whole app, nor a font on the badge's
+  text, nor UIKit's `maximumContentSizeCategory` on the bar or window changed
+  that. So past xxLarge `BellButton` draws a badge that matches the system's
+  at xxLarge. Its label is an `Image`, since the bar turns a `Label` into a
+  plain image and drops what is laid over it. While pressed, the button's
+  glass cuts off the part of a drawn badge outside it.
 - **Keyboard deadlock:** iOS 26 and 27 can deadlock an app whose keyboard
   lays out for a text field inside a SwiftUI `ScrollView` while SwiftUI's
   `AsyncRenderer` thread animates. The main thread, holding Core Animation's

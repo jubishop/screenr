@@ -12,30 +12,22 @@ to 12 agents worked in separate worktrees on the owner's Mac.
 
 ## Limit concurrent iOS checks
 
-`bin/check-ios` took about 16 minutes then; see its
-[current duration](../docs/development-workflow.md#ios-checks-before-a-push).
-With five or more running at once, the load average passed 200 and Xcode's
-accessibility audits failed with "Audit failed to complete in time" or with
-false contrast failures. Three at a time kept the load below 30 with clean
-results.
+With five or more `bin/check-ios` runs at once, the load average passed 200
+and Xcode's accessibility audits failed with "Audit failed to complete in
+time" or with false contrast failures. Three at a time kept the load below 30
+with clean results.
 
-`bin/check-ios` enforces that limit itself: once it holds its checkout, each
-run waits for one of three machine-wide slots, or runs on the shared second
-Mac when its lane is free, and says that it is waiting
-([check slots](../docs/development-workflow.md#ios-checks-before-a-push)).
-Each slot is one Simulator: a run that finds other slots free takes them for
-its [parallel tests](../docs/development-workflow.md#parallel-simulator-tests),
-so a lone run uses three Simulators and three runs use one each.
-Run it directly. The `lockf` wrapper that agents used before
-[#308](https://github.com/jubishop/screenr/issues/308) would now hold a
-second slot for the same run. If audits still time out with three runs at
-once, lower `SLOTS` in `bin/check-ios`.
+`bin/check-ios` limits itself: each run waits for one of the Mac-wide
+validation slots that Screenr shares with the other iOS apps, or runs on the
+second Mac when one of its lanes is free, and says that it is waiting. Run it
+directly. If audits time out again, set `IOS_APP_SIMULATORS_ALONE=2` and
+report it in Project Starter
+([iOS checks](../docs/development-workflow.md#ios-checks-before-a-push)).
 
 Where `xcodebuild` is a build-slot wrapper, a check also takes one Mac build
-slot after resolving its packages and holds it to the end. In an unattended
-run, the wrapper's "waiting for one of ... build slots" lines mean the check
-is queued, not hung; no step's time limit counts that wait
-([build slots](../docs/development-workflow.md#ios-checks-before-a-push)).
+slot after its format check and holds it to the end. In an unattended run,
+the wrapper's "waiting for one of ... build slots" lines mean the check is
+queued, not hung; no step's time limit counts that wait.
 
 Load is not the only cause of audit timeouts. On 2026-11-01 an audit of all
 four checks on the Find screen timed out on both settled attempts in 3 of 30
@@ -114,13 +106,10 @@ merge `origin/main` into it instead of following either.
   `killall Simulator`. One did, and it killed other agents' test runs. Stop
   `bin/check-ios` itself, by its PID, rather than `xcodebuild`.
 - **Simulators:** each check clones its own Simulator from a shared
-  template and deletes it, so never delete another run's Simulator or a
-  `screenr-template` one by hand
-  ([#853](https://github.com/jubishop/screenr/issues/853),
-  [template Simulators](../docs/development-workflow.md#application-check-slots)).
-- **Package cache:** every checkout's iOS checks, the TestFlight archive,
-  and `bin/ios-packages` share the resolved Swift packages in
-  `~/Library/Caches/screenr-ios-packages`, under locks
+  `ios-app-template` one and deletes the clone, so never delete either by
+  hand.
+- **Package cache:** every checkout's `bin/ios-packages` shares the resolved
+  Swift packages in `~/Library/Caches/screenr-ios-packages`, under locks
   ([package cache](../ios/README.md#package-cache),
   [#381](https://github.com/jubishop/screenr/issues/381)). Never delete it
   by hand: a command over its size bound deletes it once nothing uses it.

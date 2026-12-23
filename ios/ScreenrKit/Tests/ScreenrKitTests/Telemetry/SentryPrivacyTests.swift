@@ -4,71 +4,22 @@ import Testing
 
 @testable import ScreenrKit
 
+// Screenr's own rules. SentryPrivacyComparisonTests sends data through these and AppTelemetry's.
 struct SentryPrivacyTests {
-  @Test func keepsOnlyTheIDOfTheUser() {
-    let event = Event(level: .error)
-    let user = User(userId: "user-7f3a")
-    user.email = "alice@example.com"
-    user.username = "alice"
-    user.name = "Alice Smith"
-    user.ipAddress = "203.0.113.7"
-    user.geo = Geo()
-    user.data = ["nickname": "Al"]
-    event.user = user
-
-    let scrubbed = SentryPrivacy.scrub(event)
-
-    #expect(scrubbed.user?.userId == "user-7f3a")
-    #expect(scrubbed.user?.email == nil)
-    #expect(scrubbed.user?.username == nil)
-    #expect(scrubbed.user?.name == nil)
-    #expect(scrubbed.user?.ipAddress == nil)
-    #expect(scrubbed.user?.geo == nil)
-    #expect(scrubbed.user?.data == nil)
-  }
-
-  @Test func dropsAUserWithoutAnID() {
-    let event = Event(level: .error)
-    let user = User()
-    user.email = "alice@example.com"
-    event.user = user
-
-    #expect(SentryPrivacy.scrub(event).user == nil)
-  }
-
   @Test func reducesTheRequestToItsRoute() {
     let event = Event(level: .error)
     let request = SentryRequest()
     request.url = "https://screenr.club/people/alice?tab=top"
-    request.queryString = "tab=top"
-    request.fragment = "replies"
-    request.cookies = "session=secret"
-    request.headers = ["Authorization": "Bearer secret"]
     request.method = "GET"
     event.request = request
 
-    let scrubbed = SentryPrivacy.scrub(event).request
+    let scrubbed = SentryPrivacy.scrub(event)?.request
 
     #expect(scrubbed?.url == "https://screenr.club/people/:username")
     #expect(scrubbed?.method == "GET")
-    #expect(scrubbed?.queryString == nil)
-    #expect(scrubbed?.fragment == nil)
-    #expect(scrubbed?.cookies == nil)
-    #expect(scrubbed?.headers == nil)
   }
 
-  @Test func removesTheDeviceNameAndServerName() {
-    let event = Event(level: .error)
-    event.serverName = "alices-mac"
-    event.context = ["device": ["name": "Alice's iPhone", "model": "iPhone18,1"]]
-
-    let scrubbed = SentryPrivacy.scrub(event)
-
-    #expect(scrubbed.serverName == nil)
-    #expect(scrubbed.context?["device"] as? [String: String] == ["model": "iPhone18,1"])
-  }
-
-  @Test func describesACapturedErrorByItsTypeAndCodeAlone() {
+  @Test func describesACapturedErrorByItsTypeAndCodeAlone() throws {
     let event = Event(level: .error)
     let exception = Exception(value: "noResults(query: \"dune\") (Code: 2)", type: "Search.Failure")
     let mechanism = Mechanism(type: "NSError")
@@ -83,7 +34,7 @@ struct SentryPrivacyTests {
     ]
     event.message = SentryMessage(formatted: "Search for dune failed")
 
-    let scrubbed = SentryPrivacy.scrub(event)
+    let scrubbed = try #require(SentryPrivacy.scrub(event))
 
     let scrubbedException = scrubbed.exceptions?.first
     #expect(scrubbedException?.type == "Search.Failure")
@@ -95,7 +46,7 @@ struct SentryPrivacyTests {
     #expect(scrubbed.message == nil)
   }
 
-  @Test func keepsACrashReasonWithItsURLsReduced() {
+  @Test func keepsACrashReasonWithItsURLsReduced() throws {
     let event = Event(level: .fatal)
     let exception = Exception(
       value: "Could not load https://screenr.club/people/alice?tab=top",
@@ -104,7 +55,7 @@ struct SentryPrivacyTests {
     exception.mechanism = Mechanism(type: "nsexception")
     event.exceptions = [exception]
 
-    let scrubbed = SentryPrivacy.scrub(event)
+    let scrubbed = try #require(SentryPrivacy.scrub(event))
 
     #expect(
       scrubbed.exceptions?.first?.value == "Could not load https://screenr.club/people/:username"
@@ -159,57 +110,5 @@ struct SentryPrivacyTests {
     #expect(data["request_id"] as? String == "3f2a9c")
     #expect(data["http.query"] == nil)
     #expect(data["http.fragment"] == nil)
-  }
-
-  @Test func removesUserNamesFromLogs() {
-    let log = SentryLog(
-      level: .warn,
-      body: "Request failed",
-      attributes: [
-        "user.id": SentryLog.Attribute(string: "user-7f3a"),
-        "user.name": SentryLog.Attribute(string: "alice"),
-        "user.email": SentryLog.Attribute(string: "alice@example.com"),
-        "status": SentryLog.Attribute(integer: 503),
-      ]
-    )
-
-    let scrubbed = SentryPrivacy.scrub(log)
-
-    #expect(Set(scrubbed?.attributes.keys.map { $0 } ?? []) == ["user.id", "status"])
-  }
-
-  @Test func reducesSpanURLsToRoutes() async throws {
-    let capture = SentryEnvelopeCapture()
-    defer { capture.close() }
-    _ = Telemetry(
-      variant: .release,
-      version: "1.0",
-      build: "7",
-      router: LogRouter(),
-      sessionRoll: 0,
-      start: capture.start
-    )
-
-    capture.recordTransaction(name: "Load") { transaction in
-      let child = transaction.startChild(
-        operation: "http.client",
-        description: "GET https://screenr.club/people/alice?tab=top"
-      )
-      child.setData(value: "https://screenr.club/people/alice?tab=top", key: "url")
-      child.setData(value: "tab=top", key: "http.query")
-      child.setData(value: "replies", key: "http.fragment")
-      child.finish()
-      transaction.finish()
-    }
-
-    let transaction = try #require(try await capture.items(ofType: "transaction", count: 1).only)
-    let spans = try #require(try transaction.json["spans"] as? [[String: Any]])
-    let span = try #require(spans.only)
-    #expect(span["description"] as? String == "GET https://screenr.club/people/:username")
-    let data = span["data"] as? [String: Any] ?? [:]
-    #expect(data["url"] as? String == "https://screenr.club/people/:username")
-    #expect(data["http.query"] == nil)
-    #expect(data["http.fragment"] == nil)
-    #expect(!transaction.text.contains("alice"))
   }
 }

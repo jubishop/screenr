@@ -1,11 +1,12 @@
+import AppTelemetry
 import Foundation
 import Sentry
 import Synchronization
 
-// Crash, error, hang, and performance reporting through Sentry, which runs only in Release
-// builds. Dev builds never start Sentry, so they send nothing. What Release builds send is
+// Crash, error, hang, and performance reporting through Sentry, which AppTelemetry starts only in
+// Release builds. Dev builds never start Sentry, so they send nothing. What Release builds send is
 // pseudonymous and holds no member content: the user is the opaque Screenr user ID, URLs become
-// route patterns, and SentryPrivacy checks every event, breadcrumb, span, and log line.
+// route patterns, and SentryPrivacy, then AppTelemetry's own scrub, check everything sent.
 public final class Telemetry: APIRequestObserver {
   public enum State: String, Sendable, Equatable, CaseIterable {
     case off
@@ -21,77 +22,101 @@ public final class Telemetry: APIRequestObserver {
   // bundle ID.
   static let bundleID = "com.artisanalsoftware.Screenr"
 
-  public let state: State
-  private let reporter: (any SentryReporter)?
+  public var state: State { sentry.isReporting ? .reporting : .off }
+  private let sentry: AppTelemetry.Telemetry
   private let api: Log
   // The route patterns whose unreadable responses this launch has reported.
   private let reportedRoutes = Mutex<Set<String>>([])
 
-  public convenience init(configuration: AppConfiguration, router: LogRouter = .shared) {
+  // Starts Sentry in a Release build. Call it once, early in launch.
+  public convenience init(
+    configuration: AppConfiguration,
+    gitCommit: String,
+    router: LogRouter = .shared
+  ) {
     self.init(
       variant: configuration.variant,
       version: configuration.version,
       build: configuration.build,
+      gitCommit: gitCommit,
       router: router,
-      sessionRoll: Double.random(in: 0..<1),
-      start: SentrySDKReporter.start
+      sessionRoll: Double.random(in: 0..<1)
     )
   }
 
   // Logs finished API calls, as every build does, but never starts Sentry: the share extension's
   // telemetry. Its log file is what the app's feedback form attaches from it.
   public static func localOnly(router: LogRouter = .shared) -> Telemetry {
-    Telemetry(variant: .dev, version: "", build: "", router: router, sessionRoll: 1) { _ in
-      preconditionFailure("Local-only telemetry never starts Sentry")
-    }
+    Telemetry(
+      variant: .dev,
+      version: "",
+      build: "",
+      gitCommit: "",
+      router: router,
+      sessionRoll: 1
+    )
   }
 
-  // sessionRoll, from 0 up to 1, decides whether this session is traced.
+  // sessionRoll, from 0 up to 1, decides whether this session is traced. Tests set more options,
+  // such as where Sentry sends, with configure.
   init(
     variant: AppConfiguration.Variant,
     version: String,
     build: String,
+    gitCommit: String,
     router: LogRouter,
     sessionRoll: Double,
-    start: (sending Options) -> any SentryReporter
+    configure: @escaping @Sendable (Options) -> Void = { _ in }
   ) {
     api = Log(.api, router: router)
-    switch variant {
-    case .dev:
-      reporter = nil
-      state = .off
-    case .release:
-      let reporter = start(
-        Self.options(traced: sessionRoll < Self.tracedShare, version: version, build: build)
+    let environment: TelemetryEnvironment =
+      switch variant {
+      case .dev: .development
+      case .release: .release("production")
+      }
+    let traced = sessionRoll < Self.tracedShare
+    sentry = AppTelemetry.Telemetry.start(
+      TelemetryConfiguration(
+        dsn: Self.releaseDSN,
+        bundleID: Self.bundleID,
+        version: version,
+        build: build,
+        gitCommit: gitCommit,
+        environment: environment
+      ),
+      hooks: TelemetryHooks(
+        processEvent: SentryPrivacy.scrub,
+        processBreadcrumb: SentryPrivacy.scrub,
+        configureOptions: { options in
+          Self.setOptions(options, traced: traced)
+          configure(options)
+        }
       )
-      router.add(SentryLogSink(reporter: reporter))
-      self.reporter = reporter
-      state = .reporting
-    }
+    )
+    if sentry.isReporting { router.add(SentryLogSink()) }
   }
 
   // Sets the signed-in member's opaque Screenr user ID as the Sentry user, with nothing else.
   public func signIn(userID: String) {
-    reporter?.setUser(User(userId: userID))
+    sentry.setUser(id: userID)
   }
 
-  // Clears the Sentry user. An empty user, rather than none, keeps Sentry from filling in its
-  // installation ID; SentryPrivacy then sends the event with no user at all.
+  // Clears the Sentry user.
   public func signOut() {
-    reporter?.setUser(User())
+    sentry.setUser(id: nil)
   }
 
   // Reports an error as a Sentry issue, tagged with the request ID of the API call behind it.
   public func capture(_ error: any Error, requestID: String? = nil) {
-    var tags: [String: String] = [:]
-    if let requestID { tags["request_id"] = requestID }
-    reporter?.capture(error: error, tags: tags)
+    guard sentry.isReporting else { return }
+    SentrySDK.capture(error: error) { scope in
+      if let requestID { scope.setTag(value: requestID, key: "request_id") }
+    }
   }
 
   // Sends the Send feedback form's reports to Sentry, or nil in Dev builds, which send nothing.
   public var feedback: (any FeedbackSender)? {
-    guard let reporter else { return nil }
-    return SentryFeedbackSender(reporter: reporter)
+    sentry.isReporting ? SentryFeedbackSender(sentry: sentry) : nil
   }
 
   // Logs a finished API call and adds it to Sentry as a breadcrumb and, in traced sessions, a
@@ -124,15 +149,17 @@ public final class Telemetry: APIRequestObserver {
     }
     api.write(level, "Request finished", fields)
 
-    guard let reporter else { return }
+    guard sentry.isReporting else { return }
     let breadcrumb = Breadcrumb(level: breadcrumbLevel, category: "http")
     breadcrumb.type = "http"
     breadcrumb.setData(value: record.method, key: "method")
     breadcrumb.setData(value: route.value, key: "url")
+    // AppTelemetry drops a URL's query, which holds the pattern of the screen that a call loads.
+    breadcrumb.setData(value: route.value, key: "route")
     breadcrumb.setData(value: record.requestID, key: "request_id")
     breadcrumb.setData(value: record.duration.milliseconds, key: "duration_ms")
     breadcrumb.setData(value: record.status, key: "status_code")
-    reporter.add(breadcrumb)
+    SentrySDK.addBreadcrumb(breadcrumb)
 
     let end = Date.now
     let start = end.addingTimeInterval(-record.duration.milliseconds / 1_000)
@@ -140,12 +167,11 @@ public final class Telemetry: APIRequestObserver {
       name: "\(record.method) \(route.path)",
       operation: "http.client"
     )
-    reporter.recordTransaction(context) { transaction in
-      transaction.startTimestamp = start
-      transaction.setTag(value: record.requestID, key: "request_id")
-      transaction.setData(value: record.status, key: "http.response.status_code")
-      transaction.finish(status: spanStatus)
-    }
+    let transaction = SentrySDK.startTransaction(transactionContext: context)
+    transaction.startTimestamp = start
+    transaction.setTag(value: record.requestID, key: "request_id")
+    transaction.setData(value: record.status, key: "http.response.status_code")
+    transaction.finish(status: spanStatus)
 
     // A response the app cannot read, such as a body that no longer decodes, is a defect in the app
     // or the server. An open screen polls its route every few seconds, so each route reports once
@@ -187,33 +213,15 @@ public final class Telemetry: APIRequestObserver {
     }
   }
 
-  static func options(traced: Bool, version: String, build: String) -> Options {
-    let options = Options()
-    options.dsn = releaseDSN
-    options.environment = "production"
-    // The release and dist name the build, in Sentry's default form but from the build's
-    // settings. The feedback issue workflow reads them.
-    options.releaseName = "\(bundleID)@\(version)+\(build)"
-    options.dist = build
-    options.sendDefaultPii = false
+  // Screenr's Sentry options beyond the ones AppTelemetry sets, which turn off personal data,
+  // screenshots, and replays, and turn on hangs, MetricKit, and logs.
+  static func setOptions(_ options: Options, traced: Bool) {
     // Sentry's URLSession instrumentation would record full URLs and queries. Telemetry records
     // API calls itself, with route patterns.
     options.enableNetworkTracking = false
     options.enableNetworkBreadcrumbs = false
-    options.enableCaptureFailedRequests = false
     options.enableGraphQLOperationTracking = false
     options.tracePropagationTargets = []
-    // The hang tracker stays on for its fatal report, sent on the next launch when iOS or the
-    // member ended the app during a hang: sentry-cocoa 9's watchdog termination report leaves that
-    // case to it. beforeSend drops the tracker's other events. sentry-cocoa 10 removes this setting,
-    // so its update removes the setting and that filter together.
-    options.enableAppHangTracking = true
-    options.enableMetricKit = true
-    // Sentry keeps 250 frames of a stack trace, and the one that sentry-cocoa flattens from a
-    // MetricKit hang's call tree can run to thousands. So each MetricKit event also carries iOS's
-    // raw diagnostic, with the whole tree: stack addresses and device metadata, but no content.
-    options.enableMetricKitRawPayload = true
-    options.enableLogs = true
     // Traces cover app launch and API calls, in one session of five.
     options.enableAutoPerformanceTracing = true
     options.enableFileIOTracing = false
@@ -224,43 +232,12 @@ public final class Telemetry: APIRequestObserver {
     options.enableMetrics = false
     options.tracesSampler = { _ in NSNumber(value: traced ? 1 : 0) }
     #if canImport(UIKit)
-    options.attachScreenshot = false
-    options.attachViewHierarchy = false
     options.reportAccessibilityIdentifier = false
-    options.sessionReplay.sessionSampleRate = 0
-    options.sessionReplay.onErrorSampleRate = 0
     options.enableStandaloneAppStartTracing = true
     options.enableUIViewControllerTracing = false
     options.enableUserInteractionTracing = false
     #endif
-    // Until sign-in, events have no user, as after sign-out.
-    options.initialScope = { scope in
-      scope.setUser(User())
-      return scope
-    }
-    options.beforeSend = Self.beforeSend
-    options.beforeBreadcrumb = SentryPrivacy.scrub
-    options.beforeSendSpan = SentryPrivacy.scrub
-    options.beforeSendLog = SentryPrivacy.scrub
-    return options
   }
-
-  // Drops the hang tracker's non-fatal events, then scrubs the rest. The tracker sends one when a
-  // hang of 2 seconds or more ends, and it reported launch stalls that held no Screenr code, so
-  // hangs come from MetricKit's hang diagnostics, which iOS itself records. Its fatal report of a
-  // hang, whose type starts with "Fatal App Hang", goes out.
-  private static func beforeSend(_ event: Event) -> Event? {
-    if let exception = event.exceptions?.first, exception.mechanism?.type == "AppHang",
-      let type = exception.type, nonFatalAppHangTypes.contains(type)
-    {
-      return nil
-    }
-    return SentryPrivacy.scrub(event)
-  }
-
-  private static let nonFatalAppHangTypes: Set<String> = [
-    "App Hang Fully Blocked", "App Hang Non Fully Blocked", "App Hanging",
-  ]
 
   private static func spanStatus(forHTTPStatus status: Int) -> SentrySpanStatus {
     switch status {
@@ -281,16 +258,7 @@ public final class Telemetry: APIRequestObserver {
 
 // Sends warnings and above to Sentry logs, with the category and fields as attributes.
 struct SentryLogSink: LogSink {
-  let reporter: any SentryReporter
-
   func record(_ entry: LogEntry) {
-    let level: SentryLog.Level
-    switch entry.level {
-    case .debug, .info, .notice: return
-    case .warning: level = .warn
-    case .error: level = .error
-    case .fault: level = .fatal
-    }
     var attributes: [String: Any] = ["category": entry.category.name]
     for field in entry.fields {
       switch field.value {
@@ -300,37 +268,31 @@ struct SentryLogSink: LogSink {
       case .string(let value): attributes[field.name] = value
       }
     }
-    reporter.log(level, entry.message, attributes: attributes)
+    let logger = SentrySDK.logger
+    switch entry.level {
+    case .debug, .info, .notice: return
+    case .warning: logger.warn(entry.message, attributes: attributes)
+    case .error: logger.error(entry.message, attributes: attributes)
+    case .fault: logger.fatal(entry.message, attributes: attributes)
+    }
   }
 }
 
 // Sends feedback as Sentry user feedback, with the screenshots and log tails as attachments. It
 // names no one: the feedback has no name or email, and its user is the opaque Screenr user ID
 // that Telemetry set. Sentry skips beforeSend for feedback, so this relies on the scope's user
-// holding only that ID.
+// holding only that ID and on SentryPrivacy checking each breadcrumb as it is added.
 struct SentryFeedbackSender: FeedbackSender {
-  let reporter: any SentryReporter
+  let sentry: AppTelemetry.Telemetry
 
   func send(_ feedback: Feedback) {
-    var attachments: [Attachment] = []
-    for (index, jpeg) in feedback.screenshots.enumerated() {
-      attachments.append(
+    let screenshots = feedback.screenshots.enumerated()
+      .map { index, jpeg in
         Attachment(data: jpeg, filename: "screenshot-\(index + 1).jpg", contentType: "image/jpeg")
-      )
+      }
+    let logs = feedback.logs.map { log in
+      Attachment(data: log.data, filename: log.filename, contentType: "application/x-ndjson")
     }
-    for log in feedback.logs {
-      attachments.append(
-        Attachment(data: log.data, filename: log.filename, contentType: "application/x-ndjson")
-      )
-    }
-    reporter.capture(
-      feedback: SentryFeedback(
-        message: feedback.message,
-        name: nil,
-        email: nil,
-        source: .custom,
-        attachments: attachments
-      )
-    )
+    sentry.sendFeedback(feedback.message, attachments: screenshots + logs)
   }
 }

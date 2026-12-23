@@ -124,12 +124,12 @@ class IOSPackagesTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory(prefix="screenr ios packages ")
         self.addCleanup(temporary.cleanup)
         self.base = Path(temporary.name).resolve()
-        self.repo = self.checkout("checkout", "9.32.0")
         self.cache = self.base / "Caches/screenr-ios-packages"
         self.events = self.base / "events.jsonl"
         tools = self.base / "tools"
         tools.mkdir()
         (tools / "python3").symlink_to(sys.executable)
+        (tools / "git").symlink_to(shutil.which("git"))
         for name in ("xcodebuild", "swift"):
             (tools / name).write_text("#!" + sys.executable + "\n" + TOOL)
             (tools / name).chmod(0o755)
@@ -137,15 +137,22 @@ class IOSPackagesTests(unittest.TestCase):
                     if not key.startswith("FAKE_") and not key.startswith("GIT_")}
         self.env.update(PATH=str(tools), CHECK_EVENTS=str(self.events), PYTHONDONTWRITEBYTECODE="1",
                         SCREENR_IOS_PACKAGE_CACHE=str(self.cache))
+        self.repo = self.checkout("checkout", "9.32.0")
 
     def checkout(self, name, version):
         """A checkout with the package scripts and a Package.resolved that pins this sentry-cocoa version."""
         repo = self.base / name
         (repo / "bin").mkdir(parents=True)
-        for script in ("bin/ios-packages", "bin/_ios_packages.py", "bin/_ios_check_records.py"):
+        for script in ("bin/ios-packages", "bin/_ios_packages.py", "bin/_ios_app.py", "bin/_checks.py",
+                       "bin/_knowledge.py"):
             shutil.copy2(SOURCE / script, repo / script)
         (repo / "ios/ScreenrKit").mkdir(parents=True)
         (repo / "ios/ScreenrKit/Package.resolved").write_text(PINS % version)
+        settings = {"project": "ios/Screenr.xcodeproj", "packageTests": ["ios/ScreenrKit"]}
+        (repo / ".project-starter.json").write_text(json.dumps({"bundles": {"ios-app": settings}}))
+        # The versions a build uses are those of the tracked Package.resolved files.
+        for command in (["init", "--quiet"], ["add", "--all"]):
+            subprocess.run(["git", *command], cwd=repo, env=self.env, check=True)
         return repo
 
     def run_in(self, repo, *args, **extra):
@@ -213,13 +220,38 @@ class IOSPackagesTests(unittest.TestCase):
 
     def test_swift_uses_the_shared_download_cache_without_resolving_xcodes_copy(self):
         result = self.run_in(self.repo, "swift", "test", "--package-path", "ios/ScreenrKit", "--scratch-path",
-                             "ios/build/ScreenrKit", "--filter", "AppConfigurationTests")
+                             ".build/xcode/packages/ios-ScreenrKit", "--filter", "AppConfigurationTests")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.recorded(), [
             {"command": ["swift", "test", "--cache-path", str(self.cache / "swiftpm"), "--package-path",
-                         "ios/ScreenrKit", "--scratch-path", "ios/build/ScreenrKit", "--filter",
+                         "ios/ScreenrKit", "--scratch-path", ".build/xcode/packages/ios-ScreenrKit", "--filter",
                          "AppConfigurationTests"],
              "resolving": False, "in use": True}])
+
+    def test_a_swift_build_in_the_checks_folder_records_its_package_versions_first(self):
+        # bin/check-ios deletes a folder it builds in unless the last build there recorded the same package versions.
+        folder = self.repo / ".build/xcode/packages/ios-ScreenrKit"
+        record = folder.with_name("ios-ScreenrKit.packages")
+        for form in (["--scratch-path", ".build/xcode/packages/ios-ScreenrKit"], [f"--scratch-path={folder}"]):
+            with self.subTest(form=form[0]):
+                shutil.rmtree(folder.parent, ignore_errors=True)
+                command = ["swift", "test", "--package-path", "ios/ScreenrKit", *form]
+                self.assertEqual(self.run_in(self.repo, *command).returncode, 0)
+                versions = record.read_text()
+                folder.mkdir(exist_ok=True)
+                (folder / "built").touch()
+                # A build with the same versions keeps the folder, and one with others starts it over.
+                self.assertEqual(self.run_in(self.repo, *command).returncode, 0)
+                self.assertTrue((folder / "built").exists())
+                record.write_text("other versions")
+                result = self.run_in(self.repo, *command)
+                self.assertIn("Building .build/xcode/packages/ios-ScreenrKit from scratch", result.stdout)
+                self.assertFalse((folder / "built").exists())
+                self.assertEqual(record.read_text(), versions)
+        # A build elsewhere leaves the check's folder alone.
+        record.unlink()
+        self.assertEqual(self.run_in(self.repo, "swift", "build", "--package-path", "ios/ScreenrKit").returncode, 0)
+        self.assertFalse(record.exists())
 
     def test_a_failed_resolution_stops_before_the_command(self):
         result = self.run_in(self.repo, "xcodebuild", "build", FAKE_STATUS_RESOLVE="74")
@@ -290,11 +322,11 @@ class IOSPackagesTests(unittest.TestCase):
         (index / "workspace-state.json").write_text(json.dumps(state))
         os.utime(index / HEADER, ns=(ARCHIVED_NS, ARCHIVED_NS + 1))
         result = self.run_in(self.repo, "swift", "test", "--package-path", "ios/ScreenrKit", "--scratch-path",
-                             "ios/build/ScreenrKit")
+                             ".build/xcode/packages/ios-ScreenrKit")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("GB of SwiftPM's package artifacts in this checkout now share the identical files of the "
                       f"shared iOS package cache in {self.cache}.", result.stdout)
-        tests_copy = self.repo / "ios/build/ScreenrKit"
+        tests_copy = self.repo / ".build/xcode/packages/ios-ScreenrKit"
         for copy in (tests_copy, index):
             for original in sorted(path for path in template.rglob("*") if path.is_file() and not path.is_symlink()
                                    and path.name != "workspace-state.json"):
@@ -314,7 +346,7 @@ class IOSPackagesTests(unittest.TestCase):
         # Files that already share the cache's stay as they are, so builds that
         # track them see no change.
         before = {path: path.stat().st_ino for path in tests_copy.rglob("*")}
-        result = self.run_in(self.repo, "swift", "build", "--scratch-path", "ios/build/ScreenrKit")
+        result = self.run_in(self.repo, "swift", "build", "--scratch-path", ".build/xcode/packages/ios-ScreenrKit")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("now share", result.stdout)
         self.assertEqual({path: path.stat().st_ino for path in tests_copy.rglob("*")}, before)
@@ -329,7 +361,7 @@ class IOSPackagesTests(unittest.TestCase):
         # under the directory it started in, which can be the checkout's root.
         index = self.repo / ".build/index-build"
         subprocess.run([self.base / "tools/swift", "build", "--scratch-path", index], env=self.env, check=True)
-        result = self.run_in(self.repo, "swift", "build", "--scratch-path", "ios/build/ScreenrKit")
+        result = self.run_in(self.repo, "swift", "build", "--scratch-path", ".build/xcode/packages/ios-ScreenrKit")
         self.assertEqual(result.returncode, 0, result.stderr)
         for original in sorted(path for path in template.rglob("*") if path.is_file() and not path.is_symlink()
                                and path.name != "workspace-state.json"):
@@ -339,8 +371,29 @@ class IOSPackagesTests(unittest.TestCase):
                 self.assertEqual((index / name).stat().st_mtime_ns, ARCHIVED_NS)
                 self.assertEqual(data_id(index / name), data_id(sources / name))
 
-    def test_accepts_only_xcodebuild_and_swift(self):
-        for args in ((), ("make", "build"), ("swift",)):
+    @unittest.skipUnless(sys.platform == "darwin", "APFS clones need macOS")
+    def test_share_makes_the_checks_own_package_copies_clones_of_the_caches_files(self):
+        template = package_artifacts(self.base / "download")
+        self.env["FAKE_ARTIFACTS"] = str(template)
+        # bin/check-ios builds in these without the cache.
+        self.cache.mkdir(parents=True)
+        copies = [self.repo / ".build/xcode" / name for name in ("packages/ios-ScreenrKit",
+                                                                 "DerivedData/SourcePackages")]
+        for copy in copies:
+            subprocess.run([self.base / "tools/swift", "build", "--scratch-path", copy], env=self.env, check=True)
+        self.recorded()
+        result = self.run_in(self.repo, "share")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("now share the identical files", result.stdout)
+        # It resolves the packages into the cache first, so a new checkout has files to share.
+        [resolve] = self.recorded()
+        sources = self.sources([resolve])
+        for copy in copies:
+            with self.subTest(copy=copy.name):
+                self.assertEqual(data_id(copy / HEADER), data_id(sources / HEADER))
+
+    def test_accepts_only_xcodebuild_swift_and_share(self):
+        for args in ((), ("make", "build"), ("swift",), ("share", "now")):
             with self.subTest(args=args):
                 result = self.run_in(self.repo, *args)
                 self.assertEqual(result.returncode, 2)

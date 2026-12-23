@@ -94,6 +94,11 @@ both memory and design documents.
 - [Native iPhone app](ios-app.md): accepted decisions for the Swift and
   SwiftUI iPhone app, its server support, push notifications, Sentry, CI, and
   TestFlight releases.
+- [iOS app tooling](ios-app/README.md): Project Starter's `ios-app` bundle,
+  which checks and releases the iPhone app and triages Sentry's issues, with
+  its settings.
+- [Sentry triage](sentry-triage.md): what Screenr's events, log tails, and
+  server journal hold, for the bundle's Sentry analysis skills.
 - [Application stack](application-stack.md): selected core stack, alternatives,
   tradeoffs, and implementation conventions.
 - [Development workflow](development-workflow.md): repository setup, the

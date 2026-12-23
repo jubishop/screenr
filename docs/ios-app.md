@@ -768,8 +768,7 @@ and the [terms decision](product-brief.md#terms-of-use-and-adults-only--2026-11-
   owner approves it in its pull request. UI tests generate the screenshots
   from demo data. A script uploads the listing, screenshots, age rating,
   availability, and content-rights declaration through the App Store Connect
-  API, and `bin/appstore` reuses it
-  ([issue #548](https://github.com/jubishop/screenr/issues/548)). An agent
+  API. An agent
   enters the App Privacy label, which has no API, on the website in the
   owner's signed-in Chrome. The first version is released manually after
   approval, together with the switch of the install link and the TestFlight
@@ -1088,8 +1087,9 @@ passing check.
 The `iOS checks` workflow was disabled the same day, and
 [issue #291](https://github.com/jubishop/screenr/issues/291) removed it.
 [iOS checks before a push](development-workflow.md#ios-checks-before-a-push)
-describes the hook, and the [iOS release gate](development-workflow.md#ios-release-gate)
-the release check.
+describes the hook, and
+[TestFlight releases](development-workflow.md#testflight-releases) the
+release check.
 
 ### In-house release tooling without fastlane — 2026-10-13
 
@@ -1114,7 +1114,9 @@ fastlane to a Node repository.
 
 **Updated — 2026-11-09:** The in-house client stands. The
 [shared release behavior decision](#release-commands-shared-with-podhaven--2026-11-09)
-changes what the commands do and adds the `llm` CLI for drafting notes.
+changes what the commands do and adds the `llm` CLI for drafting notes. Since
+2026-12-22 the client is the one that Project Starter's `ios-app` bundle
+shares.
 
 ### Release commands shared with PodHaven — 2026-11-09
 
@@ -1166,49 +1168,44 @@ approves 1.0.
 - Sending each version bump through a pull request.
 
 **Implemented for TestFlight — 2026-11-09:** `bin/testflight` and its alias
-`bin/shipit` behave this way
-([issue #561](https://github.com/jubishop/screenr/issues/561));
-[TestFlight releases](development-workflow.md#testflight-releases) describes
-them. On 2026-11-24,
-[PodHaven's matching issue](https://github.com/jubishop/podhaven/issues/980)
-gave PodHaven `--distribute-only`, keeping `--reuse` as an alias, the tester
-flags `--add-tester`, `--remove-tester`, and `--testers`
-([issue #562](https://github.com/jubishop/screenr/issues/562)), notes reused
-from the tag message on retry, and a lock covering every checkout of the
-clone. Where they still differ from PodHaven's command:
-
-- **Flags:** Screenr has no `--reuse` alias, no `--force` for other branches,
-  and no API-key flags, since it reads the key from the environment only.
-- **Notes:** Screenr's notes also read server API commits, and they drop
-  emoji, which App Store Connect rejects.
-- **Version changes:** Screenr's commit follows its own subject style and
-  carries `Screenr-Deploy` trailers. A rerun recognizes an unpushed one from
-  the commit itself, where PodHaven's `bin/version` keeps a marker file.
-  Screenr has no `bin/version` for setting a version by hand.
-- **Local gate:** Screenr's is `bin/check-ios --reuse` and a recheck of
-  `HEAD` and the clean tree before the upload, where PodHaven runs and
-  verifies `bin/test-all`.
-- **Symbols:** Screenr's archive build phase uploads the symbols with
-  `sentry-cli` and fails a release archive without them, where PodHaven's
-  command uploads them itself with `sentry`.
-- **Retries:** Screenr's `--distribute-only` also pushes a tag that `origin`
-  lacks and creates a missing GitHub release, but lists no commits in
-  Sentry; PodHaven's only distributes.
-- **Timeout variable:** both wait two hours for processing, overridden by
-  `SCREENR_TESTFLIGHT_TIMEOUT_SECONDS` and
-  `PODHAVEN_TESTFLIGHT_TIMEOUT_SECONDS`.
+`bin/shipit` behaved this way
+([issue #561](https://github.com/jubishop/screenr/issues/561)), and gained the
+tester flags `--add-tester`, `--remove-tester`, and `--testers`
+([issue #562](https://github.com/jubishop/screenr/issues/562)).
 
 **Updated — 2026-12-13:** The user chose to adopt PodHaven's three remaining
-Sentry and GitHub release steps in `bin/testflight`, run with the newer
-`sentry` CLI that PodHaven's command and Screenr's Sentry triage scripts use
+Sentry and GitHub release steps
 ([issue #619](https://github.com/jubishop/screenr/issues/619)). Before the
-upload, it confirms that Sentry holds DWARF debug files for the app's binary
-and every extension's. After the upload, it lists each release's commits on
-its Sentry release, so an issue resolved in a commit regresses only in builds
-that contain it, and after pushing each tag, it creates the tag's GitHub
-release. The archive build phase keeps uploading the symbols with
-`sentry-cli`. Rejected: adopting only the two Sentry steps, adopting none, and
-moving the build-time upload to `sentry`.
+upload, the release confirms that Sentry holds DWARF debug files for the
+app's binary and every extension's. After the upload, it lists each release's
+commits on its Sentry release, so an issue resolved in a commit regresses only
+in builds that contain it, and after pushing each tag, it creates the tag's
+GitHub release.
+
+**Changed — 2026-12-22:** Screenr, PodHaven, and Groceries now share one
+implementation instead of matching two. Project Starter's opt-in `ios-app`
+bundle provides `bin/testflight`, `bin/shipit`, `bin/appstore`, and
+`bin/version`, with its own App Store Connect client in Python, and replaced
+Screenr's TypeScript client
+([issue #897](https://github.com/jubishop/screenr/issues/897), which also
+supersedes [issue #548](https://github.com/jubishop/screenr/issues/548)). The
+same bundle provides the [Swift checks](#local-ios-checks-instead-of-ios-ci--2026-10-14),
+the [Sentry triage](#sentry-triage-as-in-podhaven--2026-11-09), and the
+app's Sentry start-up. The user's goal, set on 2026-12-16, is parity between
+the three apps, with each improvement carried to all of them, so an
+improvement to a bundled command goes to Project Starter.
+
+- **Settings:** what is Screenr's own, such as the tag prefix, tester group,
+  and version commit trailers, is in `.project-starter.json`, as
+  [TestFlight releases](development-workflow.md#testflight-releases)
+  describes.
+- **Symbols:** the release command uploads the debug files itself, with
+  `sentry`, so the archive no longer runs `sentry-cli` in a build phase.
+- **Listing:** `bin/app-store-listing` stays Screenr's own, with a small
+  TypeScript client for it alone, since the bundle releases versions but
+  doesn't hold an app's listing. It creates an update's version when none can
+  be edited, so [the listing can be updated](development-workflow.md#app-store-updates)
+  before `bin/appstore` submits that version.
 
 ### Sentry for the app and the server — 2026-10-13
 

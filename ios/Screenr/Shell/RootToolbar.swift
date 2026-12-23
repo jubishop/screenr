@@ -12,6 +12,8 @@ extension View {
 private struct RootToolbar: ViewModifier {
   let tab: AppTab
   @Environment(ShellModel.self) private var shell
+  // The screen's own text size: a bar gives its items at most xxLarge.
+  @Environment(\.dynamicTypeSize) private var textSize
 
   func body(content: Content) -> some View {
     content
@@ -35,7 +37,7 @@ private struct RootToolbar: ViewModifier {
           }
         }
         ToolbarItem(placement: .topBarTrailing) {
-          BellButton(badge: shell.unreadBadge) {
+          BellButton(badge: shell.unreadBadge, textSize: textSize) {
             shell.router.sheet = .notifications
           }
         }
@@ -46,13 +48,60 @@ private struct RootToolbar: ViewModifier {
 // Opens Notifications, with a badge counting the unread ones.
 struct BellButton: View {
   let badge: String?
+  // The text size of the screen under the bar.
+  let textSize: DynamicTypeSize
   let action: () -> Void
 
   var body: some View {
     Button(action: action) {
+      if let drawnBadge {
+        Image(systemName: "bell")
+          .accessibilityLabel("Notifications")
+          .overlay { BarBadge(count: drawnBadge) }
+      } else {
+        Label("Notifications", systemImage: "bell")
+      }
+    }
+    .badge(drawnBadge == nil ? badge : nil)
+    // The viewer would name a drawn badge's count in place of the button.
+    .accessibilityShowsLargeContentViewer {
       Label("Notifications", systemImage: "bell")
     }
-    .badge(badge)
     .accessibilityIdentifier("bell")
+  }
+
+  // A bar's symbols stop growing at xxLarge, but the system's badge grows with
+  // the screen's text, whatever limit the button sets, until it covers the
+  // bell and cuts off its count. So past xxLarge the bell draws its own.
+  private var drawnBadge: String? {
+    textSize > .xxLarge ? badge : nil
+  }
+}
+
+// A badge that looks and sits as the system's does on a bar's symbol at
+// xxLarge, the most a bar gives its items.
+private struct BarBadge: View {
+  let count: String
+
+  var body: some View {
+    // From the symbol's middle, the system's badge ends a fixed distance
+    // toward the trailing edge, however wide the count, and sits a fixed
+    // distance up.
+    Color.clear
+      .frame(width: 52, height: 0)
+      .overlay(alignment: .trailing) {
+        Text(count)
+          .font(.caption.weight(.medium))
+          .foregroundStyle(.white)
+          .padding(.horizontal, 4)
+          .padding(.vertical, 2)
+          .frame(minWidth: 23)
+          .background(.red, in: .capsule)
+          .fixedSize()
+      }
+      .offset(y: -15.5)
+      // Without this, the bell shows through the badge, since the bar's glass
+      // blends its items' colors.
+      .environment(\.backgroundMaterial, nil)
   }
 }

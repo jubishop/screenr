@@ -16,7 +16,7 @@ bin/check --full
 ```
 
 Setup needs Git, Python 3, QMD, and the latest Node.js LTS release, plus
-direnv for the project's `.envrc`; checks also need ShellCheck and fish. See
+direnv for the project's `.envrc`; checks also need ShellCheck. See
 [required tools](foundation/knowledge-search.md#required-tools).
 Complete [app setup](running-screenr.md#local-setup) before running
 `bin/check --full`. Review `.envrc` before running `direnv allow`, and add
@@ -127,28 +127,20 @@ Actions. Without configured labels, including with an empty list, Dependabot
 creates and applies its own default labels. A third, `docker` entry updates
 the Caddy image that CI copies; see [CI Caddy](#ci-caddy).
 
-A fourth, `swift` entry, added on 2026-11-01
-([#380](https://github.com/jubishop/screenr/issues/380)), updates the iPhone
-app's Swift packages in `ios/ScreenrKit`. Its `Package.swift` pins each one
-exactly; the only one is `sentry-cocoa`. Like the others, it groups minor and
-patch updates, and labels them `improvement` and `area: ios`. A Swift update
-changes `ios/`, which no hosted CI checks, so run `bin/check-ios` on its
-branch before merging it ([iOS checks](#ios-checks-before-a-push)).
-Dependabot reads the manifest with `swift package show-dependencies` from its
-own toolchain, and SwiftPM refuses a manifest that needs newer tools. So its
-Swift jobs failed on `Package.swift`'s 6.4 until its `swift/Dockerfile` moved
-to Swift 6.4.1 on 2026-11-05, and have worked since, as
-[#672](https://github.com/jubishop/screenr/pull/672) and
-[#748](https://github.com/jubishop/screenr/pull/748) show. A tools version
-newer than Dependabot's Swift would stop them again until it catches up.
+No entry updates the iPhone app's one Swift package, `sentry-cocoa`, since
+2026-12-22: Project Starter's managed
+[AppTelemetry](../Packages/AppTelemetry/README.md) pins it exactly, so a new
+version arrives with a sync, like `vps-ssh`'s pin. Such a sync changes the
+iOS files, so run `bin/check-ios` before pushing it
+([iOS checks](#ios-checks-before-a-push)).
 
 Every entry waits seven days after a release before proposing it,
 `cooldown: default-days: 7`: the `docker` entry from the start, and the
-`npm`, `github-actions`, and `swift` entries since 2026-12-13
+`npm` and `github-actions` entries since 2026-12-13
 ([#603](https://github.com/jubishop/screenr/issues/603)). A merge to `main`
 deploys, so without the wait a briefly compromised npm or Actions release
 whose runtime code passes the tests could reach production, where the app's
-secrets are in the environment, and a Swift one the iPhone app's builds.
+secrets are in the environment.
 `strict-allow-scripts` blocks only
 [install scripts](#dependency-install-scripts). Security updates ignore the
 cooldown, so the 2026-10-12 decision's security fixes still arrive at once.
@@ -224,22 +216,17 @@ script in `bin/` and `bin/hooks/` whose shebang names `sh`, `bash`, `dash`,
 or `ksh`.
 `bin/check-application`, which `bin/check --full` runs after the foundation
 checks, verifies the Python and Node runtimes and the installed packages,
-lints the POSIX shell script in `ops/` and the
-[Sentry helpers](#sentry-triage)' Bash scripts, checks the syntax of each fish
-script in `bin/`, such as the
-[Sentry triage commands](#sentry-triage-commands), with
-`fish --no-execute`, runs the Python tests in parallel processes with
-`bin/_python_tests.py`, and then runs formatting, typechecking, application
-and PostgreSQL tests, and browser tests against the production build. Since
-the Python tests run at the same time, each keeps its files, ports, and locks
-to itself, such as in a temporary folder of its own.
+lints the POSIX shell script in `ops/`, runs the Python tests in parallel
+processes with `bin/_python_tests.py`, and then runs formatting,
+typechecking, application and PostgreSQL tests, and browser tests against the
+production build. Since the Python tests run at the same time, each keeps its
+files, ports, and locks to itself, such as in a temporary folder of its own.
 `tests/test_check_application.py` covers its order and failure handling.
 On a Mac with Xcode, it then runs `bin/check-ios --reuse` when the
-[iOS files](#ios-checks-before-a-push) differ from where the branch left
-`origin/main`, including uncommitted and untracked files; on Linux it skips
-the iOS checks. The
-[iPhone app guide](../ios/README.md#checks) describes `bin/check-ios`, and
-`tests/test_check_ios.py` covers it with simulated Xcode tools.
+[iOS files](#ios-checks-before-a-push), the check's settings, or its scripts
+differ from where the branch left `origin/main`, including uncommitted and
+untracked files; on Linux it skips the iOS checks. The
+[iPhone app guide](../ios/README.md#checks) describes `bin/check-ios`.
 
 Before anything else, `bin/check-application` stops under a Python older than
 3.12, naming the version found and how to select a newer one
@@ -287,7 +274,7 @@ run holds it, a run prints that it is waiting, names the holder and then each
 new holder, and checks again every 2 seconds. A `--part` run takes it too.
 GitHub Actions jobs take none, since each has a runner to itself, and the iOS
 step holds none, since `bin/check-ios` has
-[check slots](#ios-checks-before-a-push) of its own. npm scripts run
+[validation slots](ios-app/README.md#swift-checks) of its own. npm scripts run
 directly, such as `npm run test:browser`, take no slot, so run a whole suite
 through `bin/check-application --part`. `SLOTS` in `bin/check-application`
 sets the count, and `tests/test_check_application.py` covers the wait with
@@ -296,9 +283,9 @@ one slot and with three, a killed holder's slot, CI, and the iOS step.
 **Count — 2026-12-13:** The count is the most full browser runs at once,
 beside three `bin/check-ios` runs, at which the reactions journey in
 `tests/browser/reactions.spec.ts` stays within about twice its idle time.
-Each round, under `~/bin/cpu-load`, started three `bin/check-ios --workers 1`
-runs and that many `npm run test:browser` runs at once, in fresh worktrees
-with cold builds:
+Each round, under `~/bin/cpu-load`, started three of Screenr's own iOS checks
+of that time on one Simulator each and that many `npm run test:browser` runs
+at once, in fresh worktrees with cold builds:
 
 | Browser runs | Reactions journey | Each run's tests | Sum of test times |
 | --- | --- | --- | --- |
@@ -316,297 +303,54 @@ other long journeys, which ran at other moments, took at most 1.5 times their
 idle times. One browser run beside the iOS checks, at 2.3 times, is the only
 count near twice. Measure again this way before raising `SLOTS`.
 
-**Staggered iOS starts — 2026-12-15:** `bin/check-ios` runs don't take turns
-starting their Simulator tests, since one start alone saturates the CPU
-([#843](https://github.com/jubishop/screenr/issues/843)). A new Simulator
+**Cost of an iOS start — 2026-12-16:** one start of the Simulator tests
+saturates the CPU for 26 to 40 seconds alone, and three at once for about two
+minutes, whether they start together or take turns, so `SLOTS` stays at one
+([#843](https://github.com/jubishop/screenr/issues/843),
+[#853](https://github.com/jubishop/screenr/issues/853)). A new Simulator
 keeps setting itself up for 30 to 40 seconds after `simctl bootstatus`
-reports it booted, its system services and Lock Screen poster and widget
-extensions using 11 to 16 of the Mac's 18 cores, while the tests' cold Debug
-build compiles beside it. Under `~/bin/cpu-load`, with
-`bin/check-ios --workers 1` runs on the user's Mac, each starting from an empty
-`ios/build`, and no browser runs, the CPU stayed at or below 5% idle for these
-stretches as the checks started:
-
-| iOS checks | Saturated stretches | Load average peaks |
-| --- | --- | --- |
-| 1 | 40 s | 111 |
-| 3 at once | 132 s | 986 |
-| 3, one start at a time | 38, 41, and 79 s | 170, 194, and 331 |
-
-The staggered round held a Mac-wide lock from each check's Simulator boot
-until its UI tests started. It cut the load average peaks, but saturated the
-CPU for 158 seconds in all, longest for the last start, beside two
-Simulators running UI tests, and started the last check's UI tests 130
-seconds later than three starts at once. Template Simulators, below, make
-each start cheaper instead.
-
-**Template Simulators — 2026-12-16:** each `bin/check-ios` Simulator is a
-clone of a template that booted once and settled, as the
-[iPhone app guide](../ios/README.md#checks) describes
-([#853](https://github.com/jubishop/screenr/issues/853)). With no build
-beside it, a new Simulator used about 630 core-seconds above the idle Mac's
-in its first 2.5 minutes and saturated the CPU for 20 seconds; a clone of a
-settled one booted in 1.5 seconds rather than 14, used about 340, and
-saturated it for 7. Measured as above, from the Simulator's creation until 30
-seconds after the last check's UI tests started:
-
-| Simulator | iOS checks | Saturated | Load average peak | UI tests start |
-| --- | --- | --- | --- | --- |
-| New | 1 | 40 s | 94 | 84 s |
-| Template clone | 1 | 26 s | 51 | 62 s |
-| Already booted and settled | 1 | 3 s | 10 | 51 s |
-| New | 3 at once | 130 s | 909 | 162 s |
-| Template clone | 3 at once | 114 s | 721 | 124 s |
-
-The last column is the seconds from the Simulator's creation, or for the
-third row its boot step, until the UI tests started. The Lock Screen poster
-extensions, which render again at each boot, took about 30% of a clone's
-Simulator CPU. The third row, a `--simulator` check on a Simulator that had
-booted and settled, is the least a start can cost; but a Simulator kept booted between
-checks would carry one check's apps, Keychain, and permissions into the next,
-and xcodebuild shuts it down to make the clones for parallel tests. Nothing
-turns the posters off for a clone: `simctl boot
---disabledJob=com.apple.PosterBoard` left them running, since PosterBoard is
-a launch angel in the user's domain, and the host keeps a Simulator's
-`launchctl disable` in
-`/private/var/tmp/com.apple.CoreSimulator.SimDevice.<UDID>/disabled.plist`,
-which a clone doesn't copy. Making the template added about 110 seconds to
-the first check after an Xcode or runtime change. A check that makes one
-first deletes the templates of other runtimes and Xcodes and of older
-`TEMPLATE_VERSION`s, but keeps newer versions', so worktrees on commits from
-either side of a version change don't take turns deleting and making theirs
-([#891](https://github.com/jubishop/screenr/issues/891)).
-
-Three starts at once still saturate the CPU for about two minutes, so
-`SLOTS` stays at one. Measured as the count above, two browser runs beside three
-template-clone checks took 28.9 and 8.4 seconds for the reactions journey,
-4.7 and 1.4 times its idle time, both started about 105 seconds into the
-checks' 129 saturated seconds. Each run's tests took 383 and 378 seconds, and
-the sums of test times were 727 and 716.
-
-**Parallel starts without the check's own boot — 2026-12-16:** a check whose
-Simulator tests run on clones leaves its Simulator shut down
-([#885](https://github.com/jubishop/screenr/issues/885)). xcodebuild makes
-the clones from it shut down without booting it, and shuts down one the
-check booted, so that boot served only the keyboard's slide-to-type mark,
-which the template now carries. The check still boots it for tests one at a
-time, as with `--simulator` and the reruns of stopped tests or of bundles
-that failed to launch twice. Measured as above, but with lone checks that
-each took all three slots, from the Simulator's creation until 30 seconds
-after the first UI test class started:
-
-| Check's own boot | Clones made | UI tests start | Saturated | Core-seconds above idle | Load average peak |
-| --- | --- | --- | --- | --- | --- |
-| Yes, 3 runs | 41 to 52 s | 78 to 91 s | 58 to 84 s | 1,017 to 1,411 | 214 to 302 |
-| No, 3 runs | 25 to 26 s | 55 to 65 s | 47 to 48 s | 740 to 812 | 223 to 256 |
-
-The second and third columns are seconds from the Simulator's creation, and
-idle is the busy cores in the 10 seconds before each run, 4.1 to 6.4 of the
-18, mostly other sessions'. The check's own boot ran beside the tests' cold
-Debug build for 37 to 48 seconds before xcodebuild shut it down to clone it,
-and xcodebuild didn't boot it again before the runs stopped, a minute after
-the UI tests started. Over the first two minutes, the CPU still saturated
-for 62 to 65 seconds without the boot, against 59 to 86 with it, since the
-clones boot and the tests start in that time.
+reports it booted. So the check clones a settled template, and doesn't boot a
+Simulator that it only clones, which cut that work about in half
+([#885](https://github.com/jubishop/screenr/issues/885)). The bundle's check
+has done both since Project Starter 4.28.0
+([jubishop/project-starter#177](https://github.com/jubishop/project-starter/issues/177)).
 
 ### iOS checks before a push
 
 GitHub Actions runs no iOS checks
 ([decision](ios-app.md#local-ios-checks-instead-of-ios-ci--2026-10-14)).
-Instead, [`bin/pre-push-application`](../bin/pre-push-application) refuses
-a push from the Mac that changes the iOS files unless a recorded
-`bin/check-ios` pass covers them. Run `bin/check-ios` before pushing iOS
-changes, so the push finds that pass. Never bypass the hook with
+Instead, a push from the Mac that changes the iOS files needs a recorded
+pass of `bin/check-ios`, which the pre-push hook looks for through
+[`bin/pre-push-application`](../bin/pre-push-application). Commit, then run
+`bin/check-ios`, so the pass covers what you push. Never bypass the hook with
 `git push --no-verify`.
 
-- **iOS files:** `ios/` and `bin/format-swift`, which the app's build runs.
-  The server's payload fixtures live in `ios/ScreenrKit/Fixtures/`, so a
-  server change that regenerates them counts. The one exemption is Markdown
-  directly in `ios/`, such as `ios/README.md` and `ios/AGENTS.md`: no iOS
-  build or check reads it, so changes only to it skip the check. Markdown in any
-  folder under `ios/` counts, because SwiftPM targets and Xcode's
-  synchronized folders, such as `ios/ScreenrKit/Sources/ScreenrKit/` and
-  `ios/Screenr/`, build every file in them, and SwiftPM warns about Markdown
-  it does not handle. `bin/check-ios` itself does not count either;
-  `tests/test_check_ios.py` covers it.
-- **Trigger:** a pushed branch whose iOS files differ from the remote
-  branch's commit or, for a new branch, from where it left `origin/main`.
-  Pushes that leave them alone, tag pushes, and branch deletions skip the
-  check, as does any host without `xcodebuild`, such as Linux and CI. A
-  local side named by a commit message, such as
-  `git push origin ':/Fix the layout:refs/heads/x'`, counts like a branch
-  name, and push input the hook cannot read refuses the push.
-- **Without a pass:** the hook refuses the push at once, before Git sends
-  anything, and says to run `bin/check-ios`, which records a pass, and then
-  push again. It never runs the check itself. Git connects to the remote
-  before it runs a `pre-push` hook and sends the push over that connection
-  afterward, and GitHub closes an idle SSH connection long before a check
-  finishes. When the hook ran the check, a push on 2026-11-08 failed after
-  the check passed, with "Connection to github.com closed by remote host."
-  and no branch on GitHub
-  ([#549](https://github.com/jubishop/screenr/issues/549)). GitHub
-  documents no idle limit; an idle `git-upload-pack` connection from the
-  user's Mac closed after 6 minutes on 2026-11-09. SSH's
-  `ServerAliveInterval` would keep the connection open, but that is each
-  Mac's own configuration, outside the repository.
-- **Checkout:** `bin/check-ios` tests the checkout's files and records a
-  pass only when they match `HEAD`, so run it with the pushed commit checked
-  out and no uncommitted changes to the iOS files. A check whose pass can't
-  be recorded says so before its first step
-  ([#949](https://github.com/jubishop/screenr/issues/949)). When the
-  checkout's files differ from a pushed commit without a pass, the hook's
-  refusal says so.
-- **Git environment:** Git exports the repository variables that
-  `git rev-parse --local-env-vars` lists to hooks and to `git rebase --exec`;
-  in a linked worktree they include `GIT_DIR`. The hook reads the records
-  without them, and `bin/check-ios`, such as under `git rebase --exec`, runs
-  its tools and its records without them too. Every Git command inside the
-  check, such as SwiftPM's package
-  checkouts, then finds its repository from its directory, as when the check
-  runs from a shell.
-- **Recorded passes:** `bin/check-ios` records each pass on a checkout whose
-  iOS files match `HEAD`. The record holds those files' Git object IDs and
-  the Xcode version, in `.git/screenr-ios-checks/`, which all worktrees of
-  the clone share. The hook accepts a push when the pushed iOS files passed
-  with the same Xcode in the last 7 days. So a re-push, a rebase that leaves
-  the iOS files alone, or a push right after `bin/check-ios` or
-  `bin/check --full` goes ahead. `bin/check-ios --reuse` skips itself the
-  same way. Delete the directory to forget every pass. `bin/check-ios --ipad`
-  runs only the UI tests on an iPad Simulator in iPhone compatibility mode
-  and records no pass, keeping iPad checks out of the pre-push gate.
-- **Duration:** most of a full `bin/check-ios` is the Simulator tests. One at
-  a time, the UI tests take about 25 seconds each: on 2026-12-03 they took
-  51 minutes for 122 UI tests on the second Mac, and 49 and 56 for 124 on
-  the user's Mac, up from 30 minutes for 87 on 2026-11-01
-  ([#715](https://github.com/jubishop/screenr/issues/715)). On
-  [three clones at once](#parallel-simulator-tests), they took 17.3 minutes
-  on the user's Mac and 20.1 on the second Mac, and 22.2 and 23.9 there
-  beside a PodHaven run on 2026-12-10. A reused pass takes under a second.
-- **Time limits:** a failed UI test reports at once. A stuck test run goes
-  quiet, so the Simulator tests stop after 10 minutes without output. One at a
-  time, a UI test prints each step it takes, and in a passing run on
-  2026-12-03 the longest silence was 0.1 minutes. On clones, xcodebuild prints
-  a line only as each test ends, and passing runs went at most 0.5 to 1.4
-  minutes without output; the slowest UI test took 88 seconds. They also stop
-  after 120 minutes, a backstop with room for the suite to grow. A passing
-  check prints how near its Simulator tests came to both limits, and past
-  two-thirds of either warns to cut the run time or raise the limit from
-  measured runs; see the [iPhone app guide](../ios/README.md#checks).
-- **Stopped test runners:** a test whose only failure is "Test crashed with
-  signal term." or "signal kill." ended because its test runner got `SIGTERM`
-  or `SIGKILL`, which come from outside the test. When every failed test is
-  such a test, the check runs them once more, one at a time on its own
-  Simulator once it finishes booting, names them, and passes if they pass; a
-  failure in that rerun fails it. On 2026-12-03, two checks failed this way
-  within a second of each other. Quitting Device Hub, Xcode's Simulator app,
-  from the Dock, with its "Stop simulators on quit" setting on, as by
-  default, shut down every booted Simulator, both checks' included, and
-  launchd stopped their processes with `SIGTERM`. xcodebuild noticed about
-  2.4 minutes later, at a load average near 78, booted each Simulator again,
-  and ran the remaining tests, which passed. Load caused neither failure;
-  shutting down a check's Simulator during a UI test reproduced it
-  ([#714](https://github.com/jubishop/screenr/issues/714)).
-- **Unlaunched test runners:** a test bundle whose failure begins "Failed to
-  install or launch the test runner" ran no tests where a Simulator couldn't
-  install or start its test host app or UI test runner. When every failure
-  is such a bundle or a stopped runner's test, the check also runs each such
-  bundle once more, whole, on as many clones as before, since the UI tests
-  take about 50 minutes one at a time. It names them, and passes if they
-  pass. A failure that the code causes, such as an app that won't install,
-  fails the rerun too. On 2026-12-10, at 18:22 and 18:45 PST, in checks of
-  two commits, the first at a load average near 38, a check's first clone
-  failed to launch the hosted tests' host app, "No such process", and the
-  UI test runner, SpringBoard's "Unknown application display identifier",
-  within 25 seconds of its boot, while over 1,390 tests that need no app
-  passed on it. Each clone's install log, which outlives it in
-  `~/Library/Logs/CoreSimulator/<clone>/`, shows each app installed and
-  registered with Launch Services before its launch failed, by up to 11
-  seconds, so the apps weren't missing; the clone's own system log went
-  with it, so whether its SpringBoard was still starting or stalled is
-  unknown. Checks on clones at load averages near 600 had passed, so gating
-  clones on load wouldn't prevent it, and xcodebuild installs the apps
-  itself once it makes the clones. The first commit's Simulator tests
-  passed on the next run
-  ([#769](https://github.com/jubishop/screenr/issues/769)).
-  A bundle that fails to launch on the rerun too runs a second and last time,
-  the rerun's tests in it, one at a time on the check's own Simulator once
-  `simctl bootstatus` says it has finished booting, as before a test run one
-  at a time. xcodebuild takes a clone as booted within a second of starting it
-  and launches its apps seconds later, and the check can't wait for clones
-  that xcodebuild makes. On 2026-12-15 at 16:00 PST, after three other checks
-  had held every slot, a first clone's launches failed 7 and 20 seconds after
-  its boot. The rerun's new clones booted half a minute later, and while its
-  UI tests passed, Screenr Dev failed to launch again 12 seconds after its
-  clone's boot and 3 seconds after its registration, so the check failed after
-  35 minutes ([#872](https://github.com/jubishop/screenr/issues/872)).
-- **App crashes:** a UI test whose app crashed fails with only "<app>
-  crashed", and the crash log XCTest attaches leaves out what the app wrote
-  as it crashed, such as a Swift fatal error's message. So a failed test run
-  prints each crash's test and its process's last output, which the result
-  bundle's diagnostics keep: from its last Swift fatal error on, or else its
-  last five lines. On 2026-12-13, Screenr Dev crashed at launch in a UI test
-  on the second Mac with the fatal error that says why it could not start
-  its API client, and the checkout's next run replaced the result bundle,
-  the only copy of that message, before anyone read it
-  ([#800](https://github.com/jubishop/screenr/issues/800)).
-- **One run per checkout:** a second `bin/check-ios` run in the same
-  checkout waits for the first, since it would replace the first's
-  `ios/build/check/` and build output. On 2026-11-10, `bin/check --full`
-  started its iOS step while a direct run was in its Simulator tests, and
-  the direct run's 40 minutes were lost
-  ([#657](https://github.com/jubishop/screenr/issues/657)). Before its check
-  slot, each run takes `screenr-check-ios.lock` in the checkout's own Git
-  directory, such as `.git/worktrees/<name>/` for a linked worktree, or in
-  `ios/build/` outside Git, and holds it until it exits. While another run
-  holds it, a run prints that it is waiting and checks again every 2
-  seconds, holding no check or build slot. With `--reuse`, a run that waited
-  then looks for a recorded pass again, so `bin/check --full` started during
-  a direct run skips its iOS step when that run records a pass for the same
-  files. Runs in other worktrees don't wait.
-  `tests/test_check_ios.py` covers the wait and the reuse.
-- **Slots:** at most three Simulators run `bin/check-ios` tests at once on a
-  Mac, one per check slot. With five or more checks at once on 2026-10-14, the
-  load average passed 200, and the UI tests' accessibility audits timed out
-  ("Audit failed to complete in time") or measured contrast wrongly; three
-  kept it below 30 ([#308](https://github.com/jubishop/screenr/issues/308)).
-  Before its first step, each run takes one of three lock files,
-  `/tmp/screenr-check-ios-slot-<n>.lock`, and holds it until it exits, even
-  when stopped, since the system releases the lock with the process. While all
-  three are taken, it prints that it is waiting and checks again every 2
-  seconds, so parallel agents queue instead of failing. The slot covers the
-  build as well as the Simulator tests, since building loads the Mac too. Just
-  before its Simulator tests, a run also takes whatever other slots are free,
-  without waiting, one per [clone](#parallel-simulator-tests). A reused pass
-  skips the check without a slot, and a check on the [second
-  Mac](#ios-checks-on-a-second-mac) holds none here. If audits still time out
-  with three Simulators at once, lower `SLOTS` in `bin/check-ios`.
-  `tests/test_check_ios.py` covers the wait and the extra slots. Load was not
-  the only cause: on 2026-11-01, with another Simulator running UI tests at a
-  load average of 7 to 15, an audit of all four checks on the Find screen
-  timed out on both attempts in 3 of 30 runs, and in none of 10 runs alone.
-  Auditing one check at a time passed 80 of 80, 20 of them with three
-  Simulators at once ([iPhone app
-  guide](../ios/README.md#add-a-feature-screen)).
-- **Build slots:** some Macs limit heavy Xcode and Swift jobs Mac-wide with
-  build-slot wrappers: `xcodebuild` and `swift` on `PATH` link to a script
-  named `build-slots`, and a heavy call takes a slot first. In an unattended
-  agent run it waits for one, naming the holders, and gives up after the
-  wrapper's configured wait, `BUILD_SLOTS_WAIT_SECONDS`. There,
-  `bin/check-ios` takes one build slot through the wrapper after resolving
-  its packages, which needs none, and holds it until it exits
-  ([#625](https://github.com/jubishop/screenr/issues/625)). A wait the
-  wrapper gives up on fails the check before it builds. It waits holding its
-  check slot and the package cache's shared lock. Nothing waits for that
-  lock, and nothing that holds a build slot waits for a check slot, so they
-  cannot deadlock. Its builds, Simulator boot, and tests run under that
-  slot, so none waits for one within its time limit. Before, each of the
-  three heavy steps took its own slot, so a check could wait three times,
-  and fail as if a step hung, with its Simulator booted while its tests
-  waited. `bin/_build_slot.py` hands the slot from the wrapper to the check.
-  Where `xcodebuild` is the real tool, as in CI, the check takes no build
-  slot. The check slots stay, since an interactive run never waits for a
-  build slot and a Mac without the wrappers has none.
-  `tests/test_check_ios.py` covers this with a simulated wrapper.
+Project Starter's [`ios-app` bundle](ios-app/README.md) provides the check and
+the gate since 2026-12-22
+([#897](https://github.com/jubishop/screenr/issues/897)), and each script's
+`--help` gives its rules. What is Screenr's own:
+
+- **iOS files:** those `checkedPaths` in `.project-starter.json` names, plus
+  the bundle's own additions: `ios/` and `bin/simulator-relay`, which the
+  Simulator tests start. The server's payload fixtures live in
+  `ios/ScreenrKit/Fixtures/`, so a server change that regenerates them
+  counts. The one exemption is Markdown directly in `ios/`, such as
+  `ios/README.md` and `ios/AGENTS.md`, since no iOS build or check reads it.
+  Markdown in any folder under `ios/` counts, because SwiftPM targets and
+  Xcode's synchronized folders, such as `ios/ScreenrKit/Sources/ScreenrKit/`
+  and `ios/Screenr/`, build every file in them.
+- **What it runs:** ScreenrKit's package tests, the Release build, and the
+  scheme's test plan, [`ios/Screenr.xctestplan`](../ios/Screenr.xctestplan),
+  on an iPhone Simulator. The [iPhone app guide](../ios/README.md#checks)
+  describes each.
+- **Simulator relay:** a UI test asks the Mac to send a push or set a text
+  size, which only `simctl` can do. The scheme's test action starts
+  `bin/simulator-relay` before the tests, wherever they run, and it ends with
+  them ([push tests](../ios/README.md#push-tests)).
+- **Package cache:** after its iOS step, `bin/check-application` has
+  `bin/ios-packages share` replace the check's copies of the packages with
+  clones of the [shared cache's](../ios/README.md#package-cache) identical
+  files.
 - **Hook location:** Git runs the hooks in `core.hooksPath`. When it is
   unset, `bin/setup` sets it to the relative `bin/hooks`, so each checkout
   runs its own copy. On the user's Mac it is the primary checkout's absolute
@@ -624,71 +368,57 @@ changes, so the push finds that pass. Never bypass the hook with
   differs or is missing, `bin/doctor` names the event. Bring the two
   checkouts to the same hook files, by fast-forwarding the primary checkout
   to `main` or merging `origin/main` into the worktree, rather than repoint
-  `core.hooksPath`. The four
-  knowledge hooks and `pre-push` call that checkout's `bin/knowledge-hook`.
-  Project Starter manages `bin/hooks/pre-push`: it runs the document checks
-  when a push changes Markdown, then that checkout's
-  `bin/pre-push-application` with Git's arguments, standard input, and
-  environment. So a branch's changes to the gate, `bin/pre-push-application`
-  or `bin/_ios_check_records.py`, run for its own pushes, as its own
-  `bin/check-ios` always has. A worktree whose branch predates the move to
-  `bin/pre-push-application` runs no pre-push checks: its older
-  `bin/knowledge-hook` rejects the event, says the knowledge hook failed, and
-  lets Git push. Merge `origin/main` into it first. A
-  new kind of hook still applies only once the checkout that
-  `core.hooksPath` names has it.
-- **Tests:** `tests/test_pre_push.py` pushes to a local remote, from the
-  checkout and from linked worktrees, with a simulated `bin/check-ios` that
-  records passes and a stand-in for the managed hook. It covers the
-  refusal without a pass and the push after one.
-  `tests/test_check_ios.py` covers the records and the check's
-  environment.
+  `core.hooksPath`.
+
+The hook refuses a push rather than running the check, because Git connects
+to the remote first and GitHub closes an idle SSH connection long before a
+check finishes. When Screenr's own hook ran the check, a push on 2026-11-08
+failed after the check passed
+([#549](https://github.com/jubishop/screenr/issues/549)).
+
+With five or more whole checks at once on 2026-10-14, the load average passed
+200, and the UI tests' accessibility audits timed out ("Audit failed to
+complete in time") or measured contrast wrongly; three kept it below 30
+([#308](https://github.com/jubishop/screenr/issues/308)). If audits time out
+again, set `IOS_APP_SIMULATORS_ALONE=2` and report it in Project Starter, as
+the bundle's [Simulator limit](ios-app/README.md#swift-checks) describes.
+Load was not the only cause: on 2026-11-01, with another Simulator running UI
+tests at a load average of 7 to 15, an audit of all four checks on the Find
+screen timed out on both attempts in 3 of 30 runs, and in none of 10 runs
+alone. Auditing one check at a time passed 80 of 80, 20 of them with three
+Simulators at once
+([iPhone app guide](../ios/README.md#add-a-feature-screen)).
 
 ### Parallel Simulator tests
 
-**Decision — 2026-12-03:** `bin/check-ios` runs its Simulator tests on up to
-three clones of its Simulator at once, one per free check slot, rather than
-one at a time, which took about 50 minutes and grew with each test. Slots
-count Simulators, so a Mac still runs at most three at once, the load that
-kept audits passing in [#308](https://github.com/jubishop/screenr/issues/308)
-([#716](https://github.com/jubishop/screenr/issues/716)).
+**Decision — 2026-12-03:** the Simulator tests run on clones of the check's
+Simulator at once, three at most, rather than one at a time, which took about
+50 minutes and grew with each test
+([#716](https://github.com/jubishop/screenr/issues/716)). Each target in
+`ios/Screenr.xctestplan` is parallel, and the bundle's check chooses the
+number: three when it runs alone, two beside another, and a second Mac's lane
+sets its own.
 
-- **Workers:** just before its Simulator tests, a check takes the free
-  [slots](#ios-checks-before-a-push) it finds, without waiting, up to three
-  with the one it holds, and passes `-parallel-testing-worker-count` with
-  that many. With every other slot in use, it says so and runs them one at
-  a time on its own Simulator, as before, and so does a check with
-  `--simulator`. `--workers <count>` sets a lower most, which a check on the
-  [second Mac](#ios-checks-on-a-second-mac) passes along, up to
-  `SECOND_MAC_WORKERS`, which is three: the lane shares the Mac mini with
-  PodHaven's, and three clones passed there
-  [beside a PodHaven run](#beside-a-podhaven-run-on-the-second-mac) as well
-  as alone ([#723](https://github.com/jubishop/screenr/issues/723)).
-- **Clones:** xcodebuild makes the clones from the check's Simulator, which
-  the check leaves shut down, names them `Clone <n> of <Simulator>`, in
-  Xcode's device set for testing (`xcrun simctl --set testing`), boots
-  them, and deletes them once the tests end. It gives each clone whole test
-  classes, longest first, so the run takes at least as long as the longest
-  class, `FeedTests`, about 9 minutes. The clones keep the keyboard setting
-  the [template](#application-check-slots) carries. A check that stops
-  during its tests deletes the clones xcodebuild left, and one stopped with
-  `SIGKILL` leaves them for the next check to delete with its Simulator.
-- **Pushes and text sizes:** a UI test asks for a push or a text size in a
-  folder of the Simulator relay named for the Simulator it runs on, from
-  `SIMULATOR_UDID`, and the check sends the push to that clone, or sets its
-  text size, through the testing device set. A test that sets the text size
-  restores the size it found, since the clone runs later test classes too.
-- **Load:** booting the clones at once pushes the load average far past
-  where audits failed in #308, briefly: in the runs below it peaked at 585
-  on the user's Mac and at 675 on the second Mac with three clones, and fell
-  below 30 within about 8 minutes, while the tests that ran meanwhile passed,
+- **Clones:** xcodebuild makes them from the check's Simulator, names them
+  `Clone <n> of <Simulator>`, in Xcode's device set for testing
+  (`xcrun simctl --set testing`), and deletes them once the tests end. It
+  gives each clone whole test classes, longest first, so the run takes at
+  least as long as the longest class, `FeedTests`, about 9 minutes.
+- **Pushes and text sizes:** the Simulator relay sends each push, or sets the
+  text size, through the device set that holds the asking test's Simulator,
+  since `simctl` finds no clone in the default one. A test that sets the text
+  size restores the size it found, since the clone runs later test classes
+  too.
+- **Load:** booting the clones at once pushes the load average far past where
+  audits failed in #308, briefly: in the runs below it peaked at 585 on the
+  user's Mac and at 675 on the second Mac with three clones, and fell below
+  30 within about 8 minutes, while the tests that ran meanwhile passed,
   audits included. Four clones on the second Mac peaked at 1,006 and stayed
-  above 200 for about 12 minutes, for 3.4 minutes saved, so the most stays
-  three. Every 5-minute camera sample of the second Mac's Scrypted stayed
-  `ok` throughout.
+  above 200 for about 12 minutes, for 3.4 minutes saved.
 
-Full runs on 2026-12-03, timing the Simulator tests; one Simulator is the
-check's own, running them one at a time, and more are clones:
+Full runs on 2026-12-03, timing the Simulator tests with Screenr's own check;
+one Simulator is the check's own, running them one at a time, and more are
+clones:
 
 | Mac | Simulators | Minutes | Load average peak | Failures |
 | --- | --- | --- | --- | --- |
@@ -700,249 +430,61 @@ check's own, running them one at a time, and more are clones:
 | Second | 3 | 20.1 | 675 | none |
 | Second | 4 | 16.7 | 1,006 | none |
 
-The user's Mac's load includes its other sessions' work, such as another
-check's Simulator during the one-at-a-time run. The relay's first form sent
-each push to its clone in the default device set, where `simctl push` finds
-no clone ("Invalid device"); sending through the testing set fixed it.
-
-#### Beside a PodHaven run on the second Mac
-
-On 2026-12-10, [#723](https://github.com/jubishop/screenr/issues/723) ran
-one `bin/check-ios` on three clones beside one PodHaven `bin/test-all` on the
-second Mac, twice, from 16:51 to 17:21 and 17:22 to 17:53 PST, as
-jubishop/home-infra#220 measured two lanes: fresh checkouts of both `main`s,
-each in the desktop session under `nice -n 10`, under one hold of the host's
-scheduled-jobs lock.
-
-- **Screenr:** both checks passed with no warnings, all 972 Simulator tests,
-  129 of them UI tests, in 22.2 and 23.9 minutes, against 20.1 alone; the
-  whole checks took 24.7 and 26.3 minutes.
-- **PodHaven:** the second run passed, cold, in 30.4 minutes against 19.6
-  for that morning's cold nightly run there; its tooling tests, which ran
-  beside the clones' boot, took 21.4 minutes against 13.4. The first run's
-  2,871 app tests passed too, but its checkout was under `/private/tmp`,
-  which Xcode named by its `/tmp` link, so PodHaven's warning check didn't
-  recognize its three approved Sentry deprecation warnings and failed the
-  run at 29.3 minutes (jubishop/podhaven#1251). The second ran from a path
-  without a symbolic link.
-- **Load:** booting the clones pushed the load average to 599 and 709, above
-  200 for about 6 minutes each time and below 30 within 5 to 8 minutes of
-  the peak.
-- **Cameras:** all 12 of the home-health monitor's 5-minute Scrypted samples
-  from 16:56 to 17:51 had all five cameras `ok`, including those at 16:56 and
-  17:31, at load averages of about 400 and 560.
-
-So a check on the second Mac sends three workers, as one there alone would.
+The user's Mac's load includes its other sessions' work. On 2026-12-10, two
+checks on three clones on the second Mac, each beside a PodHaven run, passed
+in 22.2 and 23.9 minutes
+([#723](https://github.com/jubishop/screenr/issues/723)).
 
 ### iOS checks on a second Mac
 
 **Decision — 2026-11-10:** `bin/check-ios` sends a check to a second Mac
-whenever that Mac's lane is free, not only when every slot here is in use, to
+whenever one of that Mac's lanes is free, not only when this one is busy, to
 take load off this Mac, whose load comes from all its sessions. Checks there
 are somewhat slower, which the owner accepted
 ([#629](https://github.com/jubishop/screenr/issues/629)). The second Mac is
 the Mac mini that the private jubishop/home-infra repository keeps as a test
-host, which PodHaven's `bin/test-all` uses the same way; its
-`memory/mac-mini.md` covers the host's toolchain and scheduled jobs.
+host, which PodHaven and Groceries use the same way; its
+`memory/mac-mini.md` covers the host's toolchain and scheduled jobs. Several
+Screenr checks can run there at once since the move to the bundle
+([#943](https://github.com/jubishop/screenr/issues/943)).
 
-The Git config value `screenr.testHost` names the host as an SSH
-destination, such as `mac-mini`. Set it in the primary checkout with
-`git config screenr.testHost mac-mini`, so every worktree shares it; the
-repository is public, so the destination stays out of it. With no value set,
-`bin/check-ios` runs here as it always has.
-
-- **What goes there:** a check whose [iOS files](#ios-checks-before-a-push)
-  and own scripts, `bin/check-ios` and the `bin/_*.py` modules, match
-  `HEAD`, since only a commit can be sent there, and only a pass on `HEAD`'s
-  iOS files is recorded. A check with uncommitted changes to them, or with
-  `--simulator`, which names a Simulator here, stays here.
-- **Choosing a lane:** once it holds its checkout, a check takes the second
-  Mac's lane when it is free, otherwise a free [slot](#ios-checks-before-a-push)
-  here, and otherwise waits for whichever frees first, saying who holds the
-  lane and then each new holder. While it waits, it tries the lane every 30
-  seconds and the slots every 2. It says which Mac it uses, and why when it
-  stays here.
-- **Lanes:** the host runs one Screenr check at a time, beside one PodHaven
-  run, which a measurement of the two together allowed on 2026-12-03
-  (jubishop/home-infra#220), as home-infra's page records. That check ran its
-  Simulator tests one at a time; since a second measurement on 2026-12-10,
-  checks there run them on three clones, as
-  [parallel Simulator tests](#parallel-simulator-tests) says. The check runs
-  under home-infra's lane lock helper on the host, which takes Screenr's lane
-  and the host's scheduled-jobs lock, shared with PodHaven's lane, both
-  without waiting. So another Screenr check there, or a host job that holds
-  that lock or waits for it, such as its Xcode updates and nightly test runs,
-  is a busy lane, and no host job starts under a check. The helper records a
-  line naming the check, which a check that finds the lane busy prints, as it
-  does a job's.
-- **The lane:** the check pushes its commit to a mirror on the host,
-  `~/Library/Caches/screenr/check-ios-lanes/mirror.git`, and runs
-  `bin/_ios_lane_host.py` there over SSH. That checks the commit out in the
-  lane's own worktree, `check-ios-lanes/lane-1`, removing every untracked and
-  ignored file except the build output in `ios/build`, which every checkout
-  keeps between checks. It then runs that checkout's `bin/check-ios` in the
-  host's desktop session under `nice`, as the host's nightly test runs do, so
-  the Simulator relay runs there beside the UI tests. The mirror keeps the
-  newest 20 commits pushed to it, and the lane only its latest check's files,
-  so the host's disk use stays bounded.
-- **Results:** the output streams back as the check runs, with the lane's
-  paths shown as this checkout's, and the logs and result bundles come back
-  into this checkout's `ios/build/check`. A pass there is recorded here for
-  the same iOS files and Xcode, so the pre-push hook and `bin/testflight`
-  accept it; the host refuses to run with another Xcode than this Mac's. A
-  failure there fails the check, as one here would.
-- **Falling back:** the check stays here, saying why, when the host is
-  unreachable, has no one logged in at its desktop, as after a restart that
-  FileVault holds at its login window, refuses commands in its desktop
-  session, runs another Xcode, lacks the lane lock helper, which home-infra's
-  `bin/deploy-mac-mini` installs, or can't take the commit. It comes back here
-  when the connection fails during its run or the run ends without a result.
-- **Long runs:** SSH keepalives end the client when the host stops
-  answering, and the check writes a heartbeat to the session every 15
-  seconds. When the session's input ends, as when the check stops, or the
-  heartbeat stops for 2 minutes, the host stops its check, and the helper
-  then frees the lane.
-- **Tests:** `tests/test_check_ios_second_mac.py` covers the lane and each
-  fallback with a fake `ssh` that runs the host's side on this Mac.
-
-### iOS release gate
-
-`bin/testflight` runs `bin/check-ios --reuse` in the terminal on the clean
-commit it releases, before archiving, and stops when it fails. A version
-change that the command commits passes the same check before its push. The
-check skips itself when the same iOS files passed with the same Xcode in the
-last 7 days, such as before the push that brought them to `main`, and
-otherwise runs in full.
+The Git config value `screenr.testHost`, which `testHostConfig` names, holds
+the host as an SSH destination, such as `mac-mini`. Set it in the primary
+checkout with `git config screenr.testHost mac-mini`, so every worktree
+shares it; the repository is public, so the destination stays out of it. With
+no value set, or with `--here`, `bin/check-ios` runs on this Mac.
 
 ### TestFlight releases
 
-`bin/testflight`, or its alias `bin/shipit`, builds the iPhone app on the
-owner's Mac, brings it to TestFlight testers, and submits it for Beta App
-Review. Its tester flags manage [testers by email](#testers-by-email)
-instead. It follows the
-[release decision](ios-app.md#ci-checks-and-local-testflight-releases--2026-10-13),
-the [local iOS checks decision](ios-app.md#local-ios-checks-instead-of-ios-ci--2026-10-14),
-the [tooling decision](ios-app.md#in-house-release-tooling-without-fastlane--2026-10-13),
-and the [shared release behavior decision](ios-app.md#release-commands-shared-with-podhaven--2026-11-09),
-which keeps it in step with PodHaven's command. The owner or an agent runs it
-from a clean checkout of `main`:
+The bundle's `bin/testflight`, its alias `bin/shipit`, and `bin/appstore`
+release the app from the owner's Mac, and `bin/version` prints or sets its
+version, each as its `--help` describes, under the
+[release decision](ios-app.md#ci-checks-and-local-testflight-releases--2026-10-13)
+and the
+[shared release behavior decision](ios-app.md#release-commands-shared-with-podhaven--2026-11-09).
+The owner or an agent runs them from a clean checkout of `main`. They need
+Xcode 27 with an iOS 27 Simulator runtime, `sentry` and `gh` signed in, the
+`llm` CLI unless `--notes` gives the notes, Git access to push to `origin`,
+and the [App Store Connect API key](running-screenr.md#app-store-connect) in
+`ASC_KEY_PATH`, `ASC_KEY_ID`, and `ASC_ISSUER_ID`. Before archiving, each
+runs the release gate, `bin/check-ios --reuse`, which skips itself when the
+same iOS files passed in the last 7 days.
 
-```sh
-git switch main
-git pull --ff-only
-bin/testflight
-```
+Screenr's settings for them, in `.project-starter.json`:
 
-It needs `npm ci`, Xcode 27 with an iOS 27 Simulator runtime, Git access to
-push tags and version changes to `origin`, `sentry-cli` with an auth token,
-the `sentry` CLI and `gh` signed in, the `llm` CLI unless `--notes` gives the
-notes, and the
-[App Store Connect API key](running-screenr.md#app-store-connect) in
-`ASC_KEY_PATH`, `ASC_KEY_ID`, and `ASC_ISSUER_ID`. One run takes about as
-long as an archive plus Apple's processing, often 15 to 30 minutes, plus
-`bin/check-ios` when no recorded pass covers the commit.
+- **Versions:** `MARKETING_VERSION` in `ios/Config/Version.xcconfig`. App
+  Store versions have zero or one dot, such as 1.0, and TestFlight versions
+  two, such as 1.0.1. A version commit ends with `Screenr-Deploy: skip` and
+  its reason, so [main branch delivery](#main-branch-delivery) doesn't
+  redeploy production for it.
+- **Tags:** `ios-v<version>b<build>`, with the release notes as the tag's
+  message and its GitHub release. Build numbers keep counting across
+  versions.
+- **Testers:** the external group "Public testers". The internal group
+  "Screenr team" gets every build by its own setting in App Store Connect.
 
-1. **Lock:** one release runs at a time across all checkouts of the clone,
-   since two would pick the same build number. A lock file in the clone's
-   Git directory names the running process. A second run stops at once, and
-   a lock whose process has ended, left by a killed run, is taken over.
-2. **Checks:** it fetches `main` and the tags. `gh`, `sentry-cli`, and the
-   `sentry` CLI must be installed and signed in; `--distribute-only` needs
-   only `gh`. `HEAD` must be `origin/main`'s commit, with no changed or
-   untracked files; a linked worktree can check that commit out detached. A
-   commit that already has a release tag resumes instead; see **Recovery**.
-3. **Notes:** it settles [What to Test](#what-to-test) before it changes
-   anything.
-4. **Version:** the marketing version is `MARKETING_VERSION` in
-   `ios/Config/Version.xcconfig`. App Store versions have zero or one dot,
-   such as 1.0, and TestFlight versions two, such as 1.0.1. When the file
-   holds an App Store version, the command first commits that file alone
-   with the first TestFlight version (1.0 becomes 1.0.1, and 2 becomes
-   2.0.1), runs the [release gate](#ios-release-gate) on it, and pushes it
-   straight to `main`. The commit, `🔧 chore(ios): Set the iPhone app version
-   to 1.0.1`, ends with `Screenr-Deploy: skip` and its reason, so
-   [main branch delivery](#main-branch-delivery) does not redeploy production
-   for it. The build number is the highest `ios-v<version>b<build>` tag's
-   build plus one, starting at 1, and reaches Xcode as
-   `CURRENT_PROJECT_VERSION`. Build numbers keep counting across versions.
-5. **Beta App Review:** Apple reviews one build of a version at a time.
-   Before the gate, the command looks in App Store Connect for another
-   unexpired build of the version that waits for or is in review. After the
-   gate, it expires an older one that still only waits, so that the new build
-   replaces its submission. Testers lose that build, which never passed
-   review. When Apple is already reviewing the older build, the command keeps
-   that review and moves to the next patch version instead, such as 1.0.1 to
-   1.0.2, with the same kind of commit and push. Two such builds, or a newer
-   one, stop the command.
-6. **Archive:** `xcodebuild archive` builds the Release configuration without
-   the Xcode interface, through `bin/ios-packages`, against the Mac's
-   [shared package cache](../ios/README.md#package-cache).
-   `-allowProvisioningUpdates` with the API key signs it automatically for
-   team `34TKMKM889`. Its last build phase uploads the
-   [symbols to Sentry](../ios/README.md#symbols) and waits for Sentry to
-   process them, and `SCREENR_REQUIRE_SENTRY_SYMBOLS=YES` makes that phase
-   fail the archive when it cannot.
-7. **Upload:** it first checks that `HEAD` is still the gated commit and that
-   no files changed during the archive. It reads the UUIDs of the app's
-   binary and every extension's with `dwarfdump --uuid` and stops unless
-   Sentry's debug files for `screenr-ios` list each one as a `dbg` file with
-   the `debug` feature: without DWARF, crash frames lack files, lines, and
-   local function names. Then `xcodebuild -exportArchive` with
-   `ios/Config/ExportOptions.plist` (`app-store-connect` method, `upload`
-   destination) sends the build to App Store Connect.
-8. **Tag:** it tags the commit `ios-v<version>b<build>`, with the What to
-   Test notes as the whole tag message. It creates the Sentry release
-   `com.artisanalsoftware.Screenr@<version>+<build>`, the name the app
-   reports, and lists on it the commits since the previous release tag with
-   `sentry release set-commits --from`, or the recent ones with `--local`
-   when there is none, so an issue resolved in a commit regresses only in
-   builds that contain it. Then it pushes the tag to `origin` and creates its
-   GitHub release with `gh release create --verify-tag`, titled with the tag
-   and with the tag message as its notes.
-9. **Distribute:** `scripts/app-store-connect.ts` calls the App Store Connect
-   API. It checks every 30 seconds whether Apple has processed the build,
-   including TestFlight's own processing for external testers, for up to two
-   hours; `SCREENR_TESTFLIGHT_TIMEOUT_SECONDS` sets another wait in whole
-   seconds. It sets What to Test for the app's primary locale and adds
-   the build to the external group "Public testers", creating the group
-   without a public link if it is missing. For a few minutes after
-   processing, Apple answers 404 to adding the build to a group, as if it did
-   not exist, so the script retries that every 30 seconds for up to 15
-   minutes. The internal group "Screenr team"
-   has access to every build, so its testers get each build once it is
-   processed; if that setting is off, the script adds the build to it too.
-   Then it repeats step 5's review check and submits the build for Beta App
-   Review. It stops unless the build then waits for review, is in review, or
-   is approved or in testing.
-
-When Apple starts reviewing an older build of the version after the upload,
-the uploaded build keeps its version and tag without a submission. The
-command then moves to the next patch version and uploads another build with
-the same notes. A run moves to a next patch version at most once.
-
-#### What to Test
-
-The notes cover the changes since the build that testers in "Public testers"
-have: the newest unexpired build that App Store Connect lists in testing
-there. A build that waits for review, or expired before approval, never
-reached them, so its changes stay in the next notes. The command finds that
-build's `ios-v*b<build>` tag, which must be an ancestor of `HEAD`. It gives
-`llm -s` a prompt and the full messages of the commits since that tag that
-touch `ios/`, `src/server/`, or `src/app/api/`, leaving out the version file
-and the Markdown directly in `ios/`. `llm` drafts one or two casual sentences
-for testers. With no such commits, the notes say "Behind-the-scenes changes
-only; nothing new to test."
-
-In a terminal, the command shows the draft and asks whether to use it (`y`
-or Enter), edit it in `$VISUAL` or `$EDITOR` (`e`), or stop with nothing
-changed (`n`). Saving empty notes also stops. Without a terminal, it uses the
-draft. `--notes "What to try"` replaces the draft. With no build in testing,
-or without exactly one tag for it that is an ancestor of `HEAD`, the command
-stops before it changes anything; pass `--notes`.
-
-Notes have 1 to 4,000 characters. Every emoji is dropped, from drafts,
-edits, and `--notes` alike: App Store Connect refused 1.0 (5)'s notes over a
-`✨` ([#554](https://github.com/jubishop/screenr/issues/554)).
+Each release's archive and logs stay in `.build/xcode/releases/<tag>/`, which
+Git ignores and which keeps the newest three.
 
 #### Beta App Review and the public link
 
@@ -950,12 +492,12 @@ External testers get a build only after Beta App Review approves it. Apple
 approved 1.0 (3) as soon as it was submitted on 2026-11-05, after approving
 1.0 (2) of the same version, so a later build of an approved version may not
 wait for review ([#502](https://github.com/jubishop/screenr/issues/502)). The
-first build of a new version, such as 1.0.1, may wait longer. The script
-never enables the group's public link.
+first build of a new version, such as 1.0.1, may wait longer.
 [#250](https://github.com/jubishop/screenr/issues/250) submitted the first
-external build and turned the link on through the API on 2026-11-04. It
-stays on beside the App Store
-([App Store Connect records](running-screenr.md#app-store-connect)).
+external build and turned the group's public link on through the API on
+2026-11-04. It stays on beside the App Store
+([App Store Connect records](running-screenr.md#app-store-connect)), and the
+release commands never change it.
 
 #### Testers by email
 
@@ -963,80 +505,46 @@ Besides the public link, the owner can add friends to "Public testers" by
 email, and they get every build
 ([App Store listing decision](ios-app.md#app-store-listing--2026-11-09));
 internal testers would need App Store Connect team accounts
-([#562](https://github.com/jubishop/screenr/issues/562)). The tester flags
-change or list that group without a release. They need only the API key,
-take no release lock, and may repeat:
-
-```sh
-bin/testflight --add-tester friend@example.com
-bin/testflight --remove-tester friend@example.com
-bin/testflight --testers
-```
-
-- **Add:** a new tester is created in the group, and Apple emails them
-  TestFlight's invitation. A tester the team already has, such as a PodHaven
-  tester, joins the group instead. When App Store Connect then lists the
-  tester as `NOT_INVITED` or `REVOKED`, the command sends the invitation
-  itself.
-- **Remove:** the tester leaves the group but stays on the team, in any other
-  app's groups. Apple may keep listing a removed tester as `REVOKED`.
-- **List:** each tester's name, email, TestFlight state, and whether they
-  joined by email or through the public link, which leaves some without an
-  email.
-
-Emails match without regard to case. Adding someone already in the group, or
-removing someone who isn't, changes nothing, except that an add sends a
-missing invitation; a tester listed as `REVOKED` counts as gone. The command
-reads each change back from App Store Connect and stops when the group
-disagrees. Without the external group it stops too; a release creates the
-group.
-
-#### Recovery
-
-A failure before the upload leaves no tag behind, so rerun the command. That
-includes a debug file missing from Sentry: the rerun archives and checks
-again. A version change that it could not check or push stays committed, and
-the rerun checks and pushes it. After the upload, the build number is used
-and the tag exists. Running `bin/testflight` again on that commit resumes: it
-lists the release's commits in Sentry again, pushes the tag if `origin` lacks
-it, creates the tag's GitHub release unless one exists, then repeats the
-processing wait, notes, groups, and review submission. The tag message gives
-the notes unless `--notes` replaces them. `bin/testflight --distribute-only`
-resumes the newest tag the same way from any checkout, without building,
-except that it lists no commits in Sentry, since `sentry` reads them up to
-`HEAD`. When Apple is reviewing an older build of that tag's version, it
-stops and asks for a normal run, which can move to the next patch version.
-
-Each release keeps its archive and its `archive.log` and `upload.log` files
-in `ios/build/release/<tag>/`, which Git ignores. After each upload, the
-script removes all but the newest three tags' directories there
-([#381](https://github.com/jubishop/screenr/issues/381)): retrying needs none
-of them, and the archive already uploaded its symbols to Sentry.
-
-**Signing requests:** App Store Connect accepts ES256 JWTs with the key ID,
-the issuer ID, and the `appstoreconnect-v1` audience, expiring within 20
-minutes. The script signs a new 15-minute token for each request with
-`src/server/apple-jwt.ts`, the same signer as the APNs sender and Sign in
-with Apple, which reads the `.p8` file as PEM. Its tests,
-`tests/app/testflight.test.ts` and `tests/app/app-store-connect.test.ts`,
-fake Git, `llm`, `sentry-cli`, `sentry`, `gh`, `dwarfdump`, `bin/check-ios`,
-`bin/ios-packages`, and Xcode in `tests/app/testflight-fixture.ts`, and the
-App Store Connect API in
-`tests/app/app-store-connect-fixture.ts`. `tests/test_upload_ios_symbols.py`
-covers the symbol upload.
+([#562](https://github.com/jubishop/screenr/issues/562)). `bin/testflight`'s
+`--add-tester`, `--remove-tester`, and `--testers` options do it.
 
 ### App Store updates
 
 Screenr 1.0 has been on the App Store since 2026-12-17
-([#564](https://github.com/jubishop/screenr/issues/564)). Until Screenr
-adopts Project Starter's `bin/appstore`
-([#897](https://github.com/jubishop/screenr/issues/897)), an update repeats
-#564's steps by hand: build the next one-dot version as its version and build
-step says, reseed the demo circle, upload the listing with
-`bin/app-store-listing`, submit the version set to release manually, and
-after approval release it through the API's
-`appStoreVersionReleaseRequests`. The next `bin/testflight` then moves `main`
-to that version's first TestFlight version.
+([#564](https://github.com/jubishop/screenr/issues/564)). `bin/appstore`
+releases an update in one run: it sets the next one-dot version, builds and
+uploads it, writes its What's New, and submits it for release once Apple
+approves it. It leaves the rest of the listing as App Store Connect copied it
+from the live version, so when the screenshots or the text in `app-store/`
+changed, update the new version's listing first:
+
+1. Run `bin/check-ios`, whose UI tests take the screenshots, and then
+   `bin/app-store-listing --screenshots`, which copies them into
+   `app-store/screenshots/`. Look at them, and commit and push what changed.
+2. Create the next version with its listing, naming the version that
+   `bin/appstore` will release, the next one-dot version unless `--release`
+   names another:
+
+   ```sh
+   bin/app-store-listing --version 1.1 --host root@YOUR_SSH_HOST
+   ```
+
+   An update has no version to edit until one exists, so this creates it, and
+   a rerun changes only what still differs. `--dry-run` shows the changes
+   first.
+3. Run `bin/appstore`, which finds that version still being prepared, and
+   adds the build, the What's New text, and the submission to it. Without a
+   terminal it submits the text it drafts, so an agent writes the text and
+   passes it with `--notes`. Once it has submitted, a run with other notes
+   releases another version in place of the pending one.
+
+Before step 2, reseed the
+[demo circle](running-screenr.md#demo-circle-for-apple-review) that Apple's
+reviewer signs in to. Before step 3, run the check
+[on an iPad](../ios/README.md#on-an-ipad), where App Review may test the app.
+`bin/appstore --status` reads where a release stands.
+The next `bin/testflight` then moves `main` to that version's first
+TestFlight version.
 
 Every App Store update passes App Review, which can take a day or more, and
 App Store installs get only released builds. So raise
@@ -1296,7 +804,7 @@ together they run everything `bin/check --full` runs on Linux:
 
 | Job | Work |
 | --- | --- |
-| `static` | `bin/check`, with its shell lint for `.envrc`, `bin/`, and `bin/hooks/`, then `bin/check-application --part static`: shell lint for `ops/` and `.agents/scripts/`, fish syntax checks for `bin/`, Python tests in parallel processes, formatting, and typechecking. Then every Python test again, on the [host's Python](#host-python), the application's minimum. |
+| `static` | `bin/check`, with its shell lint for `.envrc`, `bin/`, and `bin/hooks/`, then `bin/check-application --part static`: shell lint for `ops/`, Python tests in parallel processes, formatting, and typechecking. Then every Python test again, on the [host's Python](#host-python), the application's minimum. |
 | `app (I/N)` | `bin/check-application --part app --shard I/N`: one shard of the application and PostgreSQL test files, with the [pinned Caddy](#ci-caddy) and Playwright's headless Chromium for the browser harness tests. |
 | `browser (I/N)` | `bin/check-application --part browser --shard I/N`: one Playwright shard against a production build. |
 | `release` | Runs [`bin/deployment-decision`](#main-branch-delivery), then builds the release and runs the [packaging check](deployment.md#build-and-activate-a-release) on every run, pull requests included. It uploads the release only when the run deploys. |
@@ -1411,9 +919,8 @@ seconds, 55 to 77 percent of its timeout, and it was the longest job in
 nearly every run ([#772](https://github.com/jubishop/screenr/issues/772)).
 The Python tests, run one at a time, took almost all of it: in run
 48701758125 they took 335 of the 347 seconds of
-`bin/check-application --part static`, 183 of them in
-`tests/test_check_ios.py`, 37 in `tests/test_check_ios_second_mac.py`, 33 in
-`tests/test_sentry_cli_helpers.py`, and 27 in `tests/test_deploy.py`. Since
+`bin/check-application --part static`, most of them in the tests of
+Screenr's own iOS checks, which it has no more. Since
 [#772](https://github.com/jubishop/screenr/issues/772), `bin/_python_tests.py`
 runs them in twice as many worker processes as the machine has CPUs, each
 taking the next test when it finishes one. Most of their time goes to waiting
@@ -1494,15 +1001,6 @@ started.
   test names use.
 - **ShellCheck:** the `static` job installs ShellCheck from APT only when the
   runner image lacks it, then prints its version.
-- **fish:** the runner image has no fish, which the
-  [Sentry triage commands](#sentry-triage-commands)' syntax checks and tests
-  need. The `static` job installs the static x86_64 Linux build of fish's
-  newest release, about 3 MB, from the project's GitHub release assets
-  rather than from APT, so it takes nothing from the Ubuntu mirror. It
-  checks the download against the SHA-256 digest that GitHub's release API
-  records for the asset, and prints the version. Taking the newest release
-  on every run follows the
-  [toolchain policy](foundation/engineering-policy.md#runtime-and-toolchain-versions).
 - **Host Python:** the `static` job's `actions/setup-python` takes the
   [host's Python](#host-python) from the runner's tool cache, or downloads
   its build from the `actions/python-versions` GitHub releases, not from APT.
@@ -1554,13 +1052,11 @@ The host runs the [deploy kit](deployment.md#deploy-kit), in
 `ops/provision.sh` requires. It is also the application's minimum, which
 `bin/check-application` requires for the rest of the Python code in `bin/`,
 `.agents/scripts/`, and `tests/`, as [checks](#checks) describes, except
-`bin/_ios_lane_host.py`: `bin/check-ios` runs that on the
-[second Mac](#ios-checks-on-a-second-mac)'s `/usr/bin/python3`, macOS's
-Python 3.9. `tests/test_check_ios_second_mac.py` runs it on the local
-`/usr/bin/python3`, also 3.9 on a Mac but newer on CI's runner, so it parses
-it at 3.9 too. The other checks run newer Pythons, on the runner image and the Mac, so an API or
-syntax newer than 3.12, such as 3.13's `copy.replace`, would pass them and fail
-only in production or for someone on the minimum. In the receiver, deployments
+`bin/simulator-relay`, which Xcode may start with macOS's Python 3.9, so
+`tests/test_simulator_relay.py` parses it at that version. The other checks run
+newer Pythons, on the runner image and the Mac, so an API or syntax newer than
+3.12, such as 3.13's `copy.replace`, would pass them and fail only in
+production or for someone on the minimum. In the receiver, deployments
 would stop; in the backup and check jobs, alerts would. So since
 [#601](https://github.com/jubishop/screenr/issues/601), CI also runs tests on
 the host's Python, and a test parses each script in both folders at that
@@ -1856,101 +1352,47 @@ rules in force on `main`.
 
 Screenr follows PodHaven's Sentry triage workflow, under the
 [Sentry triage decision](ios-app.md#sentry-triage-as-in-podhaven--2026-11-09)
-([#565](https://github.com/jubishop/screenr/issues/565)). Project skills live
-in `.agents/skills/`, and `.claude/skills` links to that folder so any agent
-harness finds them.
+([#565](https://github.com/jubishop/screenr/issues/565)). Since 2026-12-22
+Project Starter's `ios-app` bundle provides the whole workflow, and its
+[page](../.agents/scripts/sentry-cli/README.md) describes it: the daily
+intake, the `bin/snissue` and `bin/snfeedback` commands, the
+`analyze-sentry-issue` and `analyze-sentry-feedback` skills, and their
+helpers ([#897](https://github.com/jubishop/screenr/issues/897)). Improve
+those in Project Starter.
 
-Run the `analyze-sentry-issue` skill with a Sentry issue URL, a short ID such
-as `SCREENR-IOS-2` or `SCREENR-SERVER-1`, or a numeric ID, to diagnose one
-error issue from `screenr-ios` or `screenr-server`
-([#566](https://github.com/jubishop/screenr/issues/566)). With no reference,
-it lists the unresolved error issues in both projects with their GitHub
-tracking state and asks which to analyze. It reads the tracking issue's
-history, then the Sentry events, the matching errors in the other project by
-request ID, and, for a server issue, the production journal over SSH,
-read-only, by request ID and time window. It writes sanitized findings, a
-Sentry record, a proposed resolution, and closeout steps between
-`<!-- analyze-sentry-issue-findings:start -->` and
-`<!-- analyze-sentry-issue-findings:end -->` in the tracking issue, creating
-one with `create-issue` when none exists, and sets the issue's priority from
-the findings. It changes no code and no Sentry status. An issue holding
-`<!-- fix-issue-prerequisite: analyze-sentry-issue <numeric-id> -->` from
-`github-actions[bot]` makes `fix-issue` run the skill first. The repository is
-public, so the findings never hold member IDs, request IDs, what members acted
-on, error messages, or journal lines.
+Screenr's own are its settings in `.project-starter.json`,
+[what its events, logs, and journal hold](sentry-triage.md), which the skills
+read, and two helpers beside the bundle's: `summarize_log_tails.py`, which
+reads feedback's log tails around the time it was sent, and
+`fetch_server_journal.py`, which reads the production journal over the
+owner's SSH access. `tests/test_sentry_cli_helpers.py` covers both with a
+fake `ssh` command and synthetic log tails.
 
-The skill finds a tracking issue by its `<!-- sentry-issue:<numeric-id> -->`
-marker or a Sentry link in its body, and trusts only issues that the intake's
-`github-actions` bot or the owner opened, as the intake does.
+The repository is public, so the findings in a tracking issue never hold
+member IDs, request IDs, what members wrote or acted on, error messages, or
+journal and log lines.
 
-Run the `analyze-sentry-feedback` skill with a Sentry feedback URL, the slug
-`screenr-ios:<numeric-id>`, or a numeric ID, to diagnose one feedback item
-from the iPhone app's [feedback form](../ios/README.md#feedback)
-([#567](https://github.com/jubishop/screenr/issues/567)). With no reference,
-it lists the unresolved feedback with its GitHub tracking state and asks
-which to analyze. It reads the tracking issue's history, then the feedback,
-its screenshots and log tails, the reporter's build against fixes shipped
-since, the member's Sentry errors near the report, and, for requests that the
-log tails show failing, the production journal by request ID. It writes
-sanitized findings, a Sentry record, a proposed resolution, and closeout steps
-between `<!-- analyze-sentry-feedback-findings:start -->` and
-`<!-- analyze-sentry-feedback-findings:end -->` in the tracking issue, which
-it finds by the `<!-- sentry-feedback:screenr-ios:<numeric-id> -->` marker or
-the feedback link that `bin/sentry-intake` writes, creating one with
-`create-issue` when none exists. It sets the issue's priority from the
-findings, and puts the owner's choice on a request for something new, or a
-report of intended behavior, under the body's `## Open questions` heading,
-which labels the issue `decision-needed`. It changes no code and no Sentry
-status; the closeout resolves the feedback once the issue's work is done. An
-issue holding
-`<!-- fix-issue-prerequisite: analyze-sentry-feedback screenr-ios:<numeric-id> -->`
-from `github-actions[bot]` makes `fix-issue` run the skill first. The
-findings never quote or closely reword what members write, name anyone,
-describe screenshots beyond the screen shown, or paste log lines. Unlike
-PodHaven's skill, it does not symbolicate MetricKit reports, which the app
-sends to Sentry, where its uploaded symbols resolve them, and it reads the log
-tails with a small summary of its own rather than PodHaven's log analysis
-script, since each of Screenr's tails holds at most 256 KB of fixed messages
-and typed fields.
+### Sentry closeout
 
-The Sentry helpers in `.agents/scripts/sentry-cli/`, adapted from PodHaven's,
-serve both skills; `summarize_log_tails.py` reads feedback's log tails around
-the time it was sent, and `summarize_metrickit_diagnostic.py` summarizes the
-raw diagnostic that a MetricKit event attaches, with the functions of
-Screenr's frames from the build's dSYM in Sentry
-([#635](https://github.com/jubishop/screenr/issues/635)). They need the
-installed, authenticated `sentry` CLI, `gh`, Xcode's `atos` for those
-functions, and for the journal the owner's SSH access. Each Python helper's
-`--help` gives its output, and their
-[README](../.agents/scripts/sentry-cli/README.md) gives the Bash helpers'.
-`tests/test_sentry_cli_helpers.py` runs them against fake `sentry`, `gh`,
-`ssh`, and `atos` commands, synthetic log tails, and synthetic MetricKit
-diagnostics, and the `static` part of `bin/check-application` runs those tests
-and ShellCheck on the Bash helpers.
-
-**Decision — 2026-11-09:** once a tracking issue's work is done, the
-closeout resolves its Sentry issue plainly, with `sentry issue resolve`, not
-in a commit or the next release as PodHaven does. Settled by the agent that
-implemented [#566](https://github.com/jubishop/screenr/issues/566) as routine;
-the user may override it.
-
-**Updated — 2026-12-20:** the closeout resolves a `screenr-ios` issue whose
-fix ships in the iPhone app in the commit that lands the fix on `main`, with
-`close_sentry_issue.sh --commit`, so builds without the fix stop reopening it
+**Decision — 2026-12-20:** once a tracking issue's work is done, its closeout
+resolves a `screenr-ios` issue whose fix ships in the iPhone app in the commit
+that lands the fix on `main`, with `close_sentry_issue.py --commit`, so builds
+without the fix stop reopening it
 ([#908](https://github.com/jubishop/screenr/issues/908)). Server issues, and
 work that no app build ships, such as a server fix or a stale-build
-closeout, stay resolved plainly. Settled by the agent that implemented #908
-from Sentry's source, as that issue directed; the user may override it. It
-replaces the earlier reason that Screenr's app releases name no commits.
+closeout, are resolved plainly, with `--resolve`. Settled by the agent that
+implemented #908 from Sentry's source, as that issue directed; the user may
+override it. It replaces a decision of 2026-11-09 to resolve every issue
+plainly.
 
 **Why:** any event reopens a plainly resolved issue. An issue resolved in a
 commit reopens on no event until a release lists the commit. Then Sentry
 records it resolved in that release, as it does at once when a release
 already lists the commit, and only an event from that release or a newer one
 reopens it. Since [#619](https://github.com/jubishop/screenr/issues/619),
-`bin/testflight` lists each app build's commits on its Sentry release, from
-1.0.1 (9) on. The server's releases name none, since Sentry creates them from
-the events that name them
+the release commands list each app build's commits on its Sentry release,
+from 1.0.1 (9) on. The server's releases name none, since Sentry creates them
+from the events that name them
 ([#614](https://github.com/jubishop/screenr/issues/614)), so a commit
 resolution would hide every server recurrence.
 
@@ -1960,12 +1402,10 @@ project whose recent releases name a package, as every
 minor, patch, and pre-release, then the numeric build. Its semantic-version
 sort of `screenr-ios`'s releases puts 1.0.1 (9) above 1.0 (10). From build
 10 on, that order is build order, since each App Store update takes the next
-one-dot version and each TestFlight version adds a patch to it, as
-[App Store updates](#app-store-updates) and step 4 of
-[TestFlight releases](#testflight-releases) say. So for a fix that a later
-build first lists, every build that contains it can reopen the issue and no
-earlier one can. A version that sorted below an earlier build's would hide
-regressions from it.
+one-dot version and each TestFlight version adds a patch to it. So for a fix
+that a later build first lists, every build that contains it can reopen the
+issue and no earlier one can. A version that sorted below an earlier build's
+would hide regressions from it.
 
 **Evidence:** Sentry's source at
 [`d32c7ba`](https://github.com/getsentry/sentry/tree/d32c7bad3a0b989c915bbf88ffeaf6408ebc5060)
@@ -1981,129 +1421,35 @@ and the release parser's
 [Sentry's help](https://www.sentry.help/en/articles/13964417-why-isn-t-an-issue-resolved-via-commit-message-marked-as-regressed)
 says only that such an issue regresses for a release newer than the fix's.
 
-**Tradeoff:** an issue whose fixing commit no release lists stays resolved,
-as after `bin/testflight --distribute-only` sends a build without listing its
-commits, since the next build lists only those after that build's tag
-([jubishop/project-starter#148](https://github.com/jubishop/project-starter/issues/148)).
-Fixes resolved plainly before this update still reopen from builds that
-predate them, and the next analysis closes those as stale builds.
-`--commit` refuses a commit before build 10's tag: Sentry lists no earlier
-commit but those on 1.0.1 (9), which sorts above 1.0 (10), so resolving in
-one would hide regressions from builds that contain the fix.
+**Tradeoff:** an issue whose fixing commit no release lists stays resolved.
+Fixes resolved plainly before this decision still reopen from builds that
+predate them, and the next analysis closes those as stale builds. Never give
+`--commit` a commit from before build 10's tag, `ios-v1.0b10`: Sentry lists no
+earlier commit but those on 1.0.1 (9), which sorts above 1.0 (10), so
+resolving in one would hide regressions from builds that contain the fix.
 
 ### Daily Sentry intake
 
-`.github/workflows/sentry-intake.yml` runs `bin/sentry-intake` daily at 14:00
-UTC, and on demand with `gh workflow run sentry-intake.yml`, so every
-unresolved Sentry item has a tracking issue
-([#569](https://github.com/jubishop/screenr/issues/569)). It adapts PodHaven's
-`bin/check-sentry-feedback` and `bin/check-sentry-issues` as one Python
-script that calls Sentry's REST API directly, so CI installs no Sentry CLI.
-It reads Sentry with the read-only `SENTRY_AUTH_TOKEN` secret of the `sentry`
-environment, which accepts only `main`, so a workflow run from any other
-branch can't read it; its own environment keeps the daily runs out of
-`production`'s deployment history
-([#603](https://github.com/jubishop/screenr/issues/603)). The job needs only
-`contents: read` and `issues: write`.
+`.github/workflows/sentry-intake.yml` runs `bin/sentry-intake` daily, and on
+demand with `gh workflow run sentry-intake.yml`, so every unresolved item of
+`screenr-ios` and `screenr-server` has a tracking issue
+([#569](https://github.com/jubishop/screenr/issues/569)). It reads Sentry
+with the `SENTRY_AUTH_TOKEN` secret of the `sentry` environment, which
+accepts only `main`, so a workflow run from any other branch can't read it;
+its own environment keeps the daily runs out of `production`'s deployment
+history ([#603](https://github.com/jubishop/screenr/issues/603)).
 
-It reads the unresolved feedback in `screenr-ios` and the unresolved error
-issues, `is:unresolved !issue.category:feedback` as the skills list them, in
-`screenr-ios` and `screenr-server`, with activity in the last 90 days. It
-reads every page of all three lists before it writes anything, and fails on
-any Sentry error or unexpected response, so it never acts on a partial list.
-An archived error is not unresolved, so one accepted as expected behavior
-stays out. For each item it finds the tracking issues with the skills'
-[`find_tracking_issues.py`](../.agents/scripts/sentry-cli/README.md#tracking-issues),
-which trusts only issues that the intake's `github-actions` bot or the owner
-opened:
+The token stays read-only, with `event:read`, `project:read`, and `org:read`,
+though the bundle's setup also asks for `event:write`. The intake writes to
+Sentry only to give an error back the resolution that a controlled probe,
+tagged `diagnostic-run`, regressed, and nothing in Screenr sends that tag.
+Add the scope with the first probe that does.
 
-- **New feedback:** `Triage Sentry feedback <short ID>`, with the contents
-  that the
-  [feedback decision](ios-app.md#public-repository-with-feedback-issues-that-link-to-sentry--2026-10-13)
-  sets. Feedback never recurs: its issue, open or closed, stays its record.
-- **New error:** `Triage Sentry issue <short ID>`, whose body holds only the
-  `<!-- sentry-issue:<numeric-id> -->` marker, the short ID linked to Sentry,
-  and a note that event details stay in Sentry, as in PodHaven.
-- **Recurring error:** when every trusted issue that tracked an unresolved
-  error is closed, `Triage recurrence of Sentry issue <short ID>`, which also
-  names the earlier issues. It never reopens them.
-- **Labels:** a new issue gets `investigation`, `area: ios` or
-  `area: server` by project, `sentry-feedback` or `sentry-issue`, and `p2`.
-  An issue that already tracks the item gains a missing `sentry-feedback` or
-  `sentry-issue` label and keeps its priority, which the analysis sets.
-- **Instructions:** a new issue, and an open tracking issue without the
-  skill's findings block, gets one comment with a
-  `<!-- snissue:<numeric-id> -->` or
-  `<!-- sfeedback:screenr-ios:<numeric-id> -->` marker, the
-  `fix-issue-prerequisite` marker for
-  `analyze-sentry-issue <numeric-id>` or
-  `analyze-sentry-feedback screenr-ios:<numeric-id>`, and how to run
-  `bin/snissue` or `bin/snfeedback` for the item. The first marker keeps a
-  rerun from adding it twice, and only a copy from the bot or the owner
-  counts. An analyzed issue gets none, including an older error issue whose
-  `## Sentry closeout` predates the marker. Neither does a closed issue,
-  although PodHaven comments on a closed feedback issue.
-
-A rerun files nothing and adds nothing for items already tracked. A run that
-fails partway keeps what it wrote, and the next run adds the comment that a
-filed issue is missing. `bin/sentry-intake --dry-run` reads the same lists,
-issues, and comments, prints what it would file, label, and comment on, and
-writes nothing to GitHub. Locally it needs an authenticated `gh` and a
-`SENTRY_AUTH_TOKEN`, such as `sentry auth token` prints.
-`tests/test_sentry_intake.py` runs it against fake Sentry and GitHub
-boundaries: both kinds of issue and their comments, recurrence, labels,
-trust, reruns, partial lists, and that no member or error text reaches
-GitHub or the log.
-
-### Sentry triage commands
-
-Run `bin/snissue` to pick an unresolved error issue from `screenr-ios` or
-`screenr-server`, or `bin/snfeedback` to pick unresolved feedback from
-`screenr-ios`, and analyze it
-([#568](https://github.com/jubishop/screenr/issues/568)). Both list the
-newest items first, with activity within the last 90 days, Sentry's
-retention, and use `fzf` when installed and a numbered prompt otherwise. They
-are fish scripts, adapted from PodHaven's, so they need fish. Listing needs
-the authenticated `sentry` and `gh` commands, `jq`, and Python; analysis
-needs Claude Code (`claude`).
-
-`bin/snissue` shows each issue's short ID, numeric ID, title, level, event
-and user counts, and the state of the GitHub issue that tracks it. A Sentry
-issue URL, a short ID such as `SCREENR-IOS-2` or `SCREENR-SERVER-1`, or a
-numeric ID skips the picker. The pick, or the reference, runs
-`claude --dangerously-skip-permissions "/analyze-sentry-issue <reference>"`
-from the checkout root. `bin/snfeedback` shows each item's short ID, slug,
-message, contact, and tracking state, and runs
-`/analyze-sentry-feedback screenr-ios:<numeric-id>` the same way. The
-contact is Sentry's contact email, which the app's
-[feedback form](../ios/README.md#feedback) never sends, so it reads
-`no contact`. A feedback URL, the slug `screenr-ios:<numeric-id>`, or a
-numeric ID skips its picker. When nothing is unresolved, each says so and
-exits. With `--list`, each prints its rows and exits, for the analysis skills
-to offer: without colors, `fzf`, or `claude`, with full issue references such
-as `jubishop/screenr#42`, and without the contact.
-
-A tracking state is `#n intake`, `#n analyzed` once the issue holds the
-skill's complete findings block, `#n closed`, or `untracked`. Titles and
-messages appear only in the terminal: the commands write no file and nothing
-to GitHub. Each fails rather than show a partial list, when a Sentry list
-says it has more than 1,000 rows or a Sentry or GitHub response cannot be
-read.
-
-Unlike PodHaven's commands, which match tracking issues with their own `jq`,
-these run the skills' [`find_tracking_issues.py`](../.agents/scripts/sentry-cli/README.md#tracking-issues)
-with `--states`. That keeps one implementation of the markers, the Sentry
-links, the findings block, and the rule that trusts only issues the intake's
-`github-actions` bot or the owner opened, so the pickers, the skills, and the
-intake agree. The rest, from reference parsing to the launch, follows
-PodHaven's, so fixes can move between the two.
-
-`tests/test_snissue.py` and `tests/test_snfeedback.py`, ported from
-PodHaven's, run the commands with fake `sentry`, `gh`, `fzf`, and `claude`:
-reference parsing, listing and matching, the list mode, the numbered
-prompt, and the launch. The `static` part of `bin/check-application` checks the syntax of
-every fish script in `bin/` and runs those tests, and CI installs fish for
-them, as [CI dependency sources](#ci-dependency-sources) describes.
+A feedback issue's contents follow the
+[feedback decision](ios-app.md#public-repository-with-feedback-issues-that-link-to-sentry--2026-10-13).
+`bin/sentry-intake --dry-run` prints what a run would do and writes nothing;
+locally it needs an authenticated `gh` and a `SENTRY_AUTH_TOKEN`, such as
+`sentry auth token` prints.
 
 ## Scheduled memory audit
 

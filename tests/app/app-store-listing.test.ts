@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import {
   appStoreConnect,
   credentialsFrom,
-} from "../../scripts/app-store-connect";
+} from "../../scripts/app-store-listing-client";
 import {
   parseCommand,
   parseListing,
@@ -574,7 +574,7 @@ test("the sync goes to the one editable version, or the one named", async () => 
   });
   await assert.rejects(none.sync(), {
     message:
-      "App Store Connect has no App Store version of Screenr to edit. Create the next version, which bin/appstore does, then run this again.",
+      "App Store Connect has no App Store version of Screenr to edit. Name the next version with --version, which creates it.",
   });
   const several = await connected({
     versions: [
@@ -596,7 +596,7 @@ test("the sync goes to the one editable version, or the one named", async () => 
   });
   await assert.rejects(several.sync({ version: "1.3" }), {
     message:
-      "App Store Connect has no editable App Store version 1.3; it has 1.1, 1.2.",
+      "App Store Connect can't edit or create App Store version 1.3 while it has 1.1, PREPARE_FOR_SUBMISSION; 1.2, DEVELOPER_REJECTED.",
   });
   await several.sync({ version: "1.1" });
   assert.ok(
@@ -605,6 +605,89 @@ test("the sync goes to the one editable version, or the one named", async () => 
   assert.ok(
     !several.connect.writes().includes("PATCH /v1/appStoreVersions/version-2"),
   );
+});
+
+// The live version, before an update has a version of its own.
+const live = {
+  versions: [
+    {
+      id: "version-1",
+      versionString: "1.9",
+      appVersionState: "READY_FOR_DISTRIBUTION",
+    },
+  ],
+  infos: [{ id: "info-1", state: "READY_FOR_DISTRIBUTION" }],
+  localizations: [{ locale: "en-US", promotionalText: "The live text." }],
+};
+
+test("naming an update's version creates it, and running it again changes nothing", async () => {
+  const { connect, lines, sync } = await connected(live);
+  const changes = await sync({ version: "1.10" });
+  assert.equal(changes[0], "Creating App Store version 1.10");
+  const version = connect.versions[1]!;
+  assert.deepEqual(
+    connect.requests.find(
+      ({ method, path }) => `${method} ${path}` === "POST /v1/appStoreVersions",
+    )!.body.data.attributes,
+    {
+      versionString: "1.10",
+      platform: "IOS",
+      releaseType: "AFTER_APPROVAL",
+    },
+  );
+  assert.ok(lines.includes("==> Creating App Store version 1.10"));
+  const text = connect.localizations.find((row) => row.version === version.id)!;
+  assert.notEqual(text.attributes.promotionalText, "The live text.");
+  assert.equal(
+    connect.sets.find((set) => set.localization === text.id)?.type,
+    "APP_IPHONE_61",
+  );
+  // The live version keeps its own.
+  assert.equal(
+    connect.localizations[0]!.attributes.promotionalText,
+    "The live text.",
+  );
+  assert.deepEqual(await sync({ version: "1.10" }), []);
+  assert.deepEqual(await sync(), []);
+});
+
+test("a dry run for an update's version compares the live listing and creates nothing", async () => {
+  const { connect, lines, sync } = await connected(live);
+  const changes = await sync({ version: "1.10", apply: false });
+  assert.equal(changes[0], "Creating App Store version 1.10");
+  assert.ok(changes.length > 1);
+  assert.ok(lines.includes("==> Would create App Store version 1.10"));
+  assert.deepEqual(connect.writes(), []);
+});
+
+test("an update's version is created only when it is newer and Apple has finished with the others", async () => {
+  for (const version of ["1.9", "1.2"]) {
+    const { connect, sync } = await connected(live);
+    await assert.rejects(sync({ version }), {
+      message: `App Store version ${version} is not newer than the live version, 1.9.`,
+    });
+    assert.deepEqual(connect.writes(), []);
+  }
+  const reviewing = await connected({
+    ...live,
+    versions: [
+      ...live.versions,
+      {
+        id: "version-2",
+        versionString: "1.10",
+        appVersionState: "WAITING_FOR_REVIEW",
+      },
+    ],
+  });
+  await assert.rejects(reviewing.sync({ version: "1.11" }), {
+    message:
+      "App Store Connect can't edit or create App Store version 1.11 while it has 1.10, WAITING_FOR_REVIEW.",
+  });
+  const late = await connected({ ...live, copiesLate: true });
+  await assert.rejects(late.sync({ version: "1.10" }), {
+    message:
+      "App Store Connect has not copied the live version's listing to version 1.10 yet. Run this again.",
+  });
 });
 
 test("a URL App Store Connect stores with a trailing slash counts as unchanged", async () => {
@@ -711,12 +794,11 @@ test("the command needs the production host unless it only reports", () => {
   assert.throws(() => parseCommand(["--dry-run", "extra"]));
 });
 
-test("the screenshots the last iOS check took replace the listing's", async () => {
+test("the screenshots the newest iOS check took replace the listing's", async () => {
   const directory = await mkdtemp(join(tmpdir(), "screenr-listing-take-"));
   try {
-    const taken = join(directory, "ios/build/check/screenshots");
+    const checks = join(directory, ".build/xcode/check");
     const target = join(directory, "app-store/screenshots/APP_IPHONE_61");
-    await mkdir(taken, { recursive: true });
     await mkdir(target, { recursive: true });
     const listing = JSON.parse(await listingSource());
     listing.screenshots = { APP_IPHONE_61: ["1-feed.png", "2-title.png"] };
@@ -725,24 +807,77 @@ test("the screenshots the last iOS check took replace the listing's", async () =
       JSON.stringify(listing),
     );
     await writeFile(join(target, "old.png"), png(1206, 2622, "old"));
-    await writeFile(join(taken, "1-feed.png"), png(1206, 2622, "feed"));
-    await assert.rejects(takeScreenshots(directory), {
+
+    // Exports as xcresulttool does: files named by ID, and a manifest.
+    const bundles: string[] = [];
+    let taken: Record<string, Buffer> = {};
+    // What a rerun's bundle holds, by its name.
+    const retaken: Record<string, Record<string, Buffer>> = {};
+    const take = async (bundle: string, folder: string) => {
+      bundles.push(bundle);
+      const files = Object.entries(retaken[basename(bundle)] ?? taken);
+      for (const [name, bytes] of files)
+        await writeFile(join(folder, `id-of-${name}.png`), bytes);
+      await writeFile(
+        join(folder, "manifest.json"),
+        JSON.stringify([
+          { attachments: [] },
+          {
+            attachments: files.map(([name]) => ({
+              exportedFileName: `id-of-${name}.png`,
+              suggestedHumanReadableName: `${name}_0_3F2A.png`,
+            })),
+          },
+        ]),
+      );
+    };
+    const run = ".build/xcode/check/20261222-090000-b/Tests-iPhone.xcresult";
+    // The newest run stopped before its UI tests.
+    await mkdir(join(checks, "20261222-100000-c"), { recursive: true });
+    await assert.rejects(takeScreenshots(directory, take), {
       message:
-        "ios/build/check/screenshots has no 2-title.png. Run bin/check-ios, whose UI tests take the screenshots, then run this again.",
+        ".build/xcode/check has no run with UI test results. Run bin/check-ios, whose UI tests take the screenshots, then run this again.",
     });
-    await writeFile(join(taken, "2-title.png"), png(1206, 2622, "title", 6));
-    await assert.rejects(takeScreenshots(directory), {
+    await mkdir(join(directory, run), { recursive: true });
+    await mkdir(join(checks, "20261221-090000-a/Tests-iPhone.xcresult"), {
+      recursive: true,
+    });
+    taken = { "1-feed": png(1206, 2622, "feed") };
+    await assert.rejects(takeScreenshots(directory, take), {
+      message: `${run} has no 2-title.png. Run bin/check-ios, whose UI tests take the screenshots, then run this again.`,
+    });
+    taken["2-title"] = png(1206, 2622, "title", 6);
+    await assert.rejects(takeScreenshots(directory, take), {
       message: /has an alpha channel/,
     });
-    await writeFile(join(taken, "2-title.png"), png(1206, 2622, "title"));
-    assert.deepEqual(await takeScreenshots(directory), [
+    taken["2-title"] = png(1206, 2622, "title");
+    assert.deepEqual(await takeScreenshots(directory, take), [
       "app-store/screenshots/APP_IPHONE_61/1-feed.png",
       "app-store/screenshots/APP_IPHONE_61/2-title.png",
     ]);
+    assert.ok(bundles.every((bundle) => bundle === join(directory, run)));
     // Files the listing no longer names leave with the old set.
     await assert.rejects(readFile(join(target, "old.png")));
     const { screenshots } = await readListing(directory);
     assert.equal(screenshots.APP_IPHONE_61!.length, 2);
+
+    // The check reran the test that takes them, whose first runner something
+    // stopped after one screenshot, then a bundle without them.
+    taken = { "1-feed": png(1206, 2622, "stopped") };
+    retaken["Rerun-iPhone.xcresult"] = {
+      "1-feed": png(1206, 2622, "again"),
+      "2-title": png(1206, 2622, "title again"),
+    };
+    retaken["Last-rerun-iPhone.xcresult"] = {};
+    for (const bundle of Object.keys(retaken))
+      await mkdir(join(directory, dirname(run), bundle));
+    await takeScreenshots(directory, take);
+    assert.deepEqual(
+      (await readListing(directory)).screenshots.APP_IPHONE_61!.map(
+        ({ bytes }) => Buffer.from(bytes),
+      ),
+      Object.values(retaken["Rerun-iPhone.xcresult"]),
+    );
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

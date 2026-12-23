@@ -4,11 +4,19 @@ import Testing
 
 @testable import ScreenrKit
 
+// Telemetry starts the global Sentry SDK, so every test that does, in this suite or one nested in
+// it, runs one at a time and closes it at the end.
+@MainActor @Suite(.serialized)
 struct TelemetryTests {
   private enum Failure: Error {
     case noResults(query: String)
     case fixtureChanged
   }
+
+  // The dist of a release build numbered 7. Sentry prefers the build number of the running
+  // bundle, which in the app is the one Telemetry gives it. Simulator tests run in Xcode's own
+  // test app, which has another, and macOS tests in a tool that has none.
+  static let dist = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "7"
 
   private let capture = SentryEnvelopeCapture()
   private let router = LogRouter()
@@ -18,9 +26,10 @@ struct TelemetryTests {
       variant: variant,
       version: "1.0",
       build: "7",
+      gitCommit: "0123abc",
       router: router,
       sessionRoll: roll,
-      start: capture.start
+      configure: capture.configure
     )
   }
 
@@ -52,7 +61,7 @@ struct TelemetryTests {
     let telemetry = telemetry(.release)
     telemetry.signIn(userID: "user-7f3a")
     // Data that must never leave the device, planted where Sentry would otherwise send it.
-    capture.configureScope { scope in
+    SentrySDK.configureScope { scope in
       let user = User(userId: "user-7f3a")
       user.email = "alice@example.com"
       user.username = "alice"
@@ -76,23 +85,25 @@ struct TelemetryTests {
         )
       )
     }
-    capture.addBreadcrumb(category: "touch", data: ["title": "Alice Smith", "view": "Button"])
+    SentrySDK.addBreadcrumb(makeBreadcrumb("touch", ["title": "Alice Smith", "view": "Button"]))
     telemetry.requestFinished(Self.screenRequest(status: 503))
 
     telemetry.capture(Failure.noResults(query: "dune"), requestID: "3f2a9c")
 
     // Attachments travel in the event's envelope, so they have arrived with it.
     let items = try await capture.items { items in items.contains { $0.type == "event" } }
-    #expect(capture.starts == 1)
+    #expect(capture.starts.count == 1)
     #expect(items.filter { $0.type == "attachment" }.isEmpty)
     let event = try #require(items.filter { $0.type == "event" }.only)
     let json = try event.json
     #expect(json["user"] as? [String: String] == ["id": "user-7f3a"])
     #expect((json["tags"] as? [String: String])?["request_id"] == "3f2a9c")
     let crumbs = try #require(json["breadcrumbs"] as? [[String: Any]])
-    let urls = crumbs.compactMap { ($0["data"] as? [String: Any])?["url"] as? String }
-    #expect(urls.contains("https://screenr.club/search"))
-    #expect(urls.contains("/api/screenr/screen?path=/people/:username"))
+    let data = crumbs.compactMap { $0["data"] as? [String: Any] }
+    #expect(data.contains { $0["url"] as? String == "https://screenr.club/search" })
+    let call = try #require(data.first { $0["request_id"] as? String == "3f2a9c" })
+    #expect(call["url"] as? String == "/api/screenr/screen")
+    #expect(call["route"] as? String == "/api/screenr/screen?path=/people/:username")
     for leak in [
       "alice@example.com", "Alice Smith", "Alice's iPhone", "203.0.113.7", "ip_address",
       "\"email\"", "\"username\"", "dune", "alice", "q=",
@@ -112,7 +123,7 @@ struct TelemetryTests {
     telemetry.signOut()
 
     #expect(telemetry.state == .off)
-    #expect(capture.starts == 0)
+    #expect(capture.starts.isEmpty)
     #expect(try capture.items().isEmpty)
   }
 
@@ -126,7 +137,11 @@ struct TelemetryTests {
       "CFBundleVersion": "1",
     ])
 
-    let telemetry = Telemetry(configuration: configuration, router: router)
+    let telemetry = Telemetry(
+      configuration: configuration,
+      gitCommit: "0123abc",
+      router: router
+    )
 
     #expect(telemetry.state == .off)
     #expect(!SentrySDK.isEnabled)
@@ -435,14 +450,28 @@ struct TelemetryTests {
     #expect(attributes["status"]?["value"] as? Int == 503)
   }
 
-  @Test func sendsTracesOfAppLaunchAndAPICallsOnly() {
-    let options = Telemetry.options(traced: true, version: "1.0", build: "7")
+  @Test func namesTheBuildAndItsCommit() async throws {
+    defer { capture.close() }
+    let telemetry = telemetry(.release)
 
-    #expect(options.dsn == Telemetry.releaseDSN)
-    #expect(options.releaseName == "com.artisanalsoftware.Screenr@1.0+7")
-    #expect(options.dist == "7")
+    telemetry.capture(Failure.noResults(query: "dune"))
+
+    let json = try #require(try await capture.items(ofType: "event", count: 1).only).json
+    #expect(json["release"] as? String == "com.artisanalsoftware.Screenr@1.0+7")
+    #expect(json["dist"] as? String == Self.dist)
+    #expect(json["environment"] as? String == "production")
+    #expect((json["tags"] as? [String: String])?["git-commit-hash"] == "0123abc")
+  }
+
+  @Test func sendsTracesOfAppLaunchAndAPICallsOnly() throws {
+    defer { capture.close() }
+    _ = telemetry(.release)
+    let options = try #require(capture.starts.only)
+
     #expect(options.enableAutoPerformanceTracing)
     #expect(!options.enableNetworkTracking)
+    #expect(!options.enableGraphQLOperationTracking)
+    #expect(options.tracePropagationTargets.isEmpty)
     #expect(!options.enableFileIOTracing)
     #expect(!options.enableCoreDataTracing)
     #expect(options.configureProfiling == nil)
@@ -462,10 +491,10 @@ struct TelemetryTests {
     let telemetry = telemetry(.release)
 
     for type in ["App Hang Fully Blocked", "App Hang Non Fully Blocked", "App Hanging"] {
-      capture.capture(event: Self.appHang(type, level: .error))
+      SentrySDK.capture(event: Self.appHang(type, level: .error))
     }
-    capture.capture(event: Self.appHang("Fatal App Hang Fully Blocked", level: .fatal))
-    capture.capture(event: Self.metricKitHang())
+    SentrySDK.capture(event: Self.appHang("Fatal App Hang Fully Blocked", level: .fatal))
+    SentrySDK.capture(event: Self.metricKitHang())
     telemetry.capture(Failure.noResults(query: "dune"), requestID: "3f2a9c")
 
     _ = try await capture.items(ofType: "event", count: 3)
@@ -482,14 +511,14 @@ struct TelemetryTests {
     #expect(events.count == 3)
   }
 
-  @Test func turnsOffPersonalDataAndCapturesAndTurnsOnHangsAndMetricKit() {
-    let options = Telemetry.options(traced: false, version: "1.0", build: "7")
+  @Test func turnsOffPersonalDataAndCapturesAndTurnsOnMetricKit() throws {
+    defer { capture.close() }
+    _ = telemetry(.release)
+    let options = try #require(capture.starts.only)
 
     #expect(!options.sendDefaultPii)
     #expect(!options.enableNetworkBreadcrumbs)
     #expect(!options.enableCaptureFailedRequests)
-    // The hang tracker stays on for its fatal report; beforeSend drops its non-fatal events.
-    #expect(options.enableAppHangTracking)
     #expect(options.enableMetricKit)
     // MetricKit events carry iOS's raw diagnostic, whose call tree Sentry doesn't trim.
     #expect(options.enableMetricKitRawPayload)
@@ -551,7 +580,9 @@ struct TelemetryTests {
   }
 
   // The log entries in every log item, in the order Sentry sent them.
-  private static func logs(in items: [SentryEnvelopeCapture.Item]) throws -> [[String: Any]] {
+  private nonisolated static func logs(in items: [SentryEnvelopeCapture.Item]) throws -> [[String:
+    Any]]
+  {
     try items.filter { $0.type == "log" }
       .flatMap { item in
         try item.json["items"] as? [[String: Any]] ?? []

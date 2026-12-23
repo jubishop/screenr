@@ -7,14 +7,14 @@ import {
   type One,
   type Resource,
   type UploadOperation,
-} from "./app-store-connect";
+} from "./app-store-listing-client";
 import type { Listing, Screenshot } from "./app-store-listing";
 
 // The App Store Connect side of the App Store listing upload
 // (docs/running-screenr.md#app-store-listing): it brings an App Store
 // version's listing in line with the repository's, part by part, changing a
 // part only when it differs, so a rerun changes nothing. bin/app-store-listing
-// runs it, and bin/appstore reuses it.
+// runs it, before bin/appstore submits the version.
 
 // The description's paragraphs, with a blank line between them, and the
 // keywords, as App Store Connect stores them.
@@ -82,46 +82,100 @@ type Version = {
   platform: string;
 };
 
+// Versions Apple has finished with: the live one and those it replaced.
+const finishedVersions = [
+  "READY_FOR_DISTRIBUTION",
+  "REPLACED_WITH_NEW_VERSION",
+];
+
+const versionFields = {
+  "fields[appStoreVersions]":
+    "platform,versionString,appVersionState,copyright",
+};
+// Orders versions such as 1.9 and 1.10 by their numbers.
+const compareVersions = new Intl.Collator("en", { numeric: true }).compare;
+
 // The iOS version the listing goes to: the one named, or the only one App
-// Store Connect lets a developer edit.
-async function editableVersion(
+// Store Connect lets a developer edit. An update has no version to edit until
+// one is made, so naming one newer than the live version creates it, with the
+// live version's listing, which App Store Connect copies. bin/appstore then
+// fills in and submits that version. A dry run creates nothing, so it compares
+// the live version, whose listing the new one would start with.
+async function targetVersion(
   api: AppStoreConnect,
+  sync: Sync,
+  changes: string[],
   app: string,
   versionString?: string,
-) {
+): Promise<{ version: Resource<Version>; made: boolean }> {
   const versions = (
     await every<Version>(
       api,
       query(`/v1/apps/${app}/appStoreVersions`, {
         "filter[platform]": "IOS",
-        "fields[appStoreVersions]":
-          "platform,versionString,appVersionState,copyright",
+        ...versionFields,
         limit: "200",
       }),
     )
-  ).filter(
-    ({ attributes }) =>
-      attributes.platform === "IOS" &&
-      editableVersions.includes(attributes.appVersionState),
+  ).filter(({ attributes }) => attributes.platform === "IOS");
+  const state = ({ attributes }: Resource<Version>) =>
+    attributes.appVersionState;
+  const name = ({ attributes }: Resource<Version>) => attributes.versionString;
+  const editable = versions.filter((version) =>
+    editableVersions.includes(state(version)),
   );
-  const names = versions.map(({ attributes }) => attributes.versionString);
   const found = versionString
-    ? versions.find(
-        ({ attributes }) => attributes.versionString === versionString,
-      )
-    : versions.length === 1
-      ? versions[0]
+    ? editable.find((version) => name(version) === versionString)
+    : editable.length === 1
+      ? editable[0]
       : undefined;
-  if (found) return found;
-  if (!versions.length)
+  if (found) return { version: found, made: false };
+  if (!versionString && editable.length)
     throw new Error(
-      "App Store Connect has no App Store version of Screenr to edit. Create the next version, which bin/appstore does, then run this again.",
+      `App Store Connect has several editable App Store versions, ${editable.map(name).join(", ")}; name one with --version.`,
     );
-  throw new Error(
-    versionString
-      ? `App Store Connect has no editable App Store version ${versionString}; it has ${names.join(", ")}.`
-      : `App Store Connect has several editable App Store versions, ${names.join(", ")}; name one with --version.`,
+  const unfinished = versions.filter(
+    (version) => !finishedVersions.includes(state(version)),
   );
+  if (unfinished.length)
+    throw new Error(
+      `App Store Connect ${versionString ? `can't edit or create App Store version ${versionString}` : "has no App Store version to edit"} while it has ${unfinished.map((version) => `${name(version)}, ${state(version)}`).join("; ")}.`,
+    );
+  if (!versionString)
+    throw new Error(
+      "App Store Connect has no App Store version of Screenr to edit. Name the next version with --version, which creates it.",
+    );
+  const live = versions
+    .filter((version) => state(version) === "READY_FOR_DISTRIBUTION")
+    .sort((one, other) => compareVersions(name(other), name(one)))[0];
+  if (live && compareVersions(versionString, name(live)) <= 0)
+    throw new Error(
+      `App Store version ${versionString} is not newer than the live version, ${name(live)}.`,
+    );
+  announce(sync, changes, `Creating App Store version ${versionString}`);
+  if (!sync.apply) {
+    if (!live)
+      throw new Error(
+        "App Store Connect has no version to compare the listing with.",
+      );
+    return { version: live, made: false };
+  }
+  const { data } = await api.post<One<Version>>("/v1/appStoreVersions", {
+    data: {
+      type: "appStoreVersions",
+      // As bin/appstore makes one: released once Apple approves it.
+      attributes: {
+        versionString,
+        platform: "IOS",
+        releaseType: "AFTER_APPROVAL",
+      },
+      relationships: { app: link("apps", app) },
+    },
+  });
+  const { data: version } = await api.get<One<Version>>(
+    query(`/v1/appStoreVersions/${data.id}`, versionFields),
+  );
+  return { version, made: Boolean(live) };
 }
 
 // Records a change and reports it, as "Setting …" or, in a dry run, "Would
@@ -208,7 +262,13 @@ export async function syncListing(
   sync: Sync,
 ) {
   const changes: string[] = [];
-  const version = await editableVersion(api, app.id, versionString);
+  const { version, made } = await targetVersion(
+    api,
+    sync,
+    changes,
+    app.id,
+    versionString,
+  );
   const label = `version ${version.attributes.versionString}`;
   sync.log(`==> Comparing the listing of ${label} with the repository's`);
   await settle(api, sync, changes, `${label}'s copyright`, {
@@ -228,6 +288,10 @@ export async function syncListing(
       )
     ).find(({ attributes }) => attributes.locale === listing.locale);
   const localization = await findLocalization();
+  if (made && !localization)
+    throw new Error(
+      `App Store Connect has not copied the live version's listing to ${label} yet. Run this again.`,
+    );
   await settle(api, sync, changes, `${label}'s ${listing.locale} text`, {
     type: "appStoreVersionLocalizations",
     current: localization,
@@ -281,9 +345,11 @@ async function syncAppInfo(
       limit: "50",
     }),
   );
-  const info = infos.find(({ attributes }) =>
-    editableInfos.includes(attributes.state),
-  );
+  // A dry run that would create a version has only the live information to
+  // compare; the new version starts with a copy of it.
+  const info =
+    infos.find(({ attributes }) => editableInfos.includes(attributes.state)) ??
+    (sync.apply ? undefined : infos[0]);
   if (!info)
     throw new Error(
       `App Store Connect has no app information to edit; its states are ${infos.map(({ attributes }) => attributes.state).join(", ")}.`,

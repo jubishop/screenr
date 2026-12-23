@@ -88,6 +88,8 @@ struct FixtureLaunch {
     case testFlight
   }
 
+  // The fixtures the app reads, such as a copy from `directory(unread:)`.
+  var fixtures = Self.directory
   // The member whose fixtures answer first, such as alice, nora, or pat.
   var viewer = "alice"
   var session = Session.signedIn
@@ -137,9 +139,27 @@ struct FixtureLaunch {
     .deletingLastPathComponent()  // ios
     .appending(path: "ScreenrKit/Fixtures", directoryHint: .isDirectory)
 
+  // A copy of the fixtures whose every screen has `unread` unread
+  // notifications, for a count that none of the recorded ones has. The caller
+  // removes it.
+  static func directory(unread: Int) throws -> URL {
+    let copy = FileManager.default.temporaryDirectory
+      .appending(path: "fixtures-\(UUID().uuidString)", directoryHint: .isDirectory)
+    try FileManager.default.copyItem(at: directory, to: copy)
+    let screens = copy.appending(path: "screen", directoryHint: .isDirectory)
+    for name in try FileManager.default.subpathsOfDirectory(atPath: screens.path())
+    where name.hasSuffix(".json") {
+      let file = screens.appending(path: name)
+      let screen = try String(contentsOf: file, encoding: .utf8)
+      try screen.replacing(/"unreadNotifications": \d+/, with: "\"unreadNotifications\": \(unread)")
+        .write(to: file, atomically: true, encoding: .utf8)
+    }
+    return copy
+  }
+
   var arguments: [String] {
     var arguments = [
-      "-ScreenrFixtures", Self.directory.path(), "-ScreenrFixtureViewer", viewer,
+      "-ScreenrFixtures", fixtures.path(), "-ScreenrFixtureViewer", viewer,
       "-ScreenrFixtureSession", session.rawValue, "-ScreenrFixtureProfile", profile.rawValue,
       "-ScreenrFixtureTerms", terms.rawValue,
     ]

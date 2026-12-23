@@ -1,0 +1,46 @@
+{
+  "configurations" : [
+    {
+      "id" : "5C000000-0000-4000-8000-000000000897",
+      "name" : "Test Scheme Action",
+      "options" : {
+
+      }
+    }
+  ],
+  "defaultOptions" : {
+    "codeCoverage" : false,
+    "targetForVariableExpansion" : {
+      "containerPath" : "container:Screenr.xcodeproj",
+      "identifier" : "5C000000000000000000000A",
+      "name" : "Screenr"
+    }
+  },
+  "testTargets" : [
+    {
+      "parallelizable" : true,
+      "target" : {
+        "containerPath" : "container:ScreenrKit",
+        "identifier" : "ScreenrKitTests",
+        "name" : "ScreenrKitTests"
+      }
+    },
+    {
+      "parallelizable" : true,
+      "target" : {
+        "containerPath" : "container:Screenr.xcodeproj",
+        "identifier" : "5C0000000000000000368007",
+        "name" : "ScreenrAppTests"
+      }
+    },
+    {
+      "parallelizable" : true,
+      "target" : {
+        "containerPath" : "container:Screenr.xcodeproj",
+        "identifier" : "5C000000000000000000000B",
+        "name" : "ScreenrUITests"
+      }
+    }
+  ],
+  "version" : 2
+}

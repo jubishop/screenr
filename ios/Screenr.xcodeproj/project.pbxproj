@@ -259,7 +259,7 @@
         5C000000000000000000000D /* Frameworks */,
         5C000000000000000000000E /* Resources */,
         5C000000000000000025200F /* Embed Foundation Extensions */,
-        5C0000000000000000000029 /* Upload Symbols to Sentry */,
+        5C0000000000000000000029 /* Record Git Commit */,
       );
       buildRules = (
       );
@@ -486,25 +486,25 @@
       shellScript = "exec \"${SRCROOT}/../bin/format-swift\" --check\n";
       showEnvVarsInLog = 0;
     };
-    5C0000000000000000000029 /* Upload Symbols to Sentry */ = {
+    5C0000000000000000000029 /* Record Git Commit */ = {
       isa = PBXShellScriptBuildPhase;
       alwaysOutOfDate = 1;
-      buildActionMask = 8;
+      buildActionMask = 2147483647;
       files = (
       );
       inputFileListPaths = (
       );
       inputPaths = (
-        "${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}/Contents/Resources/DWARF/${EXECUTABLE_NAME}",
+        "$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
       );
-      name = "Upload Symbols to Sentry";
+      name = "Record Git Commit";
       outputFileListPaths = (
       );
       outputPaths = (
       );
-      runOnlyForDeploymentPostprocessing = 1;
+      runOnlyForDeploymentPostprocessing = 0;
       shellPath = /bin/sh;
-      shellScript = "# Archives only. Xcode's PATH leaves out Homebrew, where sentry-cli lives.\nPATH=\"$PATH:/opt/homebrew/bin:/usr/local/bin\" exec \"${SRCROOT}/../bin/upload-ios-symbols\"\n";
+      shellScript = "# AppConfiguration reads the commit, which Sentry's events carry. Git's own variables, as a\n# hook sets, would name another checkout.\nunset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE\ncommit=$(git -C \"${SRCROOT}\" rev-parse HEAD) || exit 1\nexec plutil -replace GitCommit -string \"$commit\" \"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\n";
       showEnvVarsInLog = 0;
     };
 /* End PBXShellScriptBuildPhase section */
