@@ -25,6 +25,20 @@ export async function stayOnPage(page: Page, pathname: string) {
   return { url };
 }
 
+// Holds back the page's scripts, as a slow connection can, until the returned
+// function releases them. A load meanwhile needs a `waitUntil` that comes
+// before them, such as "domcontentloaded". A context that has already loaded
+// Screenr must block service workers, as for `stayOnPage`.
+export async function holdScripts(page: Page) {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/_next/static/**/*.js", async (route) => {
+    await released;
+    await route.continue();
+  });
+  return release;
+}
+
 // Counts the requests a page sends to a path, such as
 // "/api/auth/sign-in/email-otp".
 export function countRequests(page: Page, pathname: string) {

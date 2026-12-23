@@ -33,6 +33,7 @@ import {
   isPermanent,
   readChanged,
   refreshTimedOut,
+  useInteractive,
 } from "./client";
 import { Avatar } from "./avatar";
 import { Icon, type IconName } from "./icons";
@@ -137,6 +138,7 @@ export function Screen({
   initialStatus?: number;
   initialGoogleError: string;
 }) {
+  const interactive = useInteractive();
   const [user, setUser] = useState(initialUser);
   const [data, setData] = useState(initialData),
     [loadError, setLoadError] = useState(initialError),
@@ -498,7 +500,11 @@ export function Screen({
         {loadError && (
           <div className="error">
             {loadError}
-            <button className="text-button" onClick={() => void refresh()}>
+            <button
+              className="text-button"
+              disabled={!interactive}
+              onClick={() => void refresh()}
+            >
               Try again
             </button>
           </div>
