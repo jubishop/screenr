@@ -5,9 +5,6 @@ playwright-report/
 test-results/
 next-env.d.ts
 
-# What the iPhone app's check built here before the ios-app bundle, which builds in .build/
-/ios/build/
-
 # project-starter:begin
 .DS_Store
 .cache/
