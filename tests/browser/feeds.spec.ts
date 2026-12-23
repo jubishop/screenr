@@ -470,14 +470,14 @@ test("a failed entry, comment, or title action shows its error beside that contr
   await reader.goto("/titles/movie/987655");
   const hero = reader.locator(".title-hero");
   const titleWant = hero.getByRole("button", {
-    name: "+ Want to watch",
+    name: "Watch status",
     exact: true,
   });
   const titleRecommend = hero.getByRole("button", {
     name: "Recommend to friends",
     exact: true,
   });
-  // The header's controls wrap onto more lines when they do not fit.
+  // The message goes beneath the last of the header's controls.
   const titleControls = [
     titleRecommend,
     titleWant,

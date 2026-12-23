@@ -44,7 +44,7 @@ function Names({
   ));
 }
 
-// Below the title header's buttons: which friends recommend or want to watch
+// Below the title header's synopsis: which friends recommend or want to watch
 // the title, recommenders first, with top 10 recommenders leading by rank.
 // Hidden when no friend has either action.
 // Each group wraps as a unit when it fits on one line.

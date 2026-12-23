@@ -415,6 +415,10 @@ sections.
 adds each recommender's rank beside their name and lists top 10
 recommenders first, best rank first.
 
+**Updated — 2026-12-23:** The line follows the synopsis, which now comes after
+the header's actions, as the
+[title page header](#title-page-header--2026-12-23) decision describes.
+
 **Implementation note:** [Issue #169](https://github.com/jubishop/screenr/issues/169)
 derives the line from the viewer's title feed with `friendActivity` in
 `src/server/feed.ts`, so it uses the feed's friendship, audience, and
@@ -473,8 +477,9 @@ without a status, as the [title page header](#title-page-header--2026-12-23)
 decision describes.
 
 **Implementation note:** `src/components/watch-status.tsx` holds the status
-button ([issue #100](https://github.com/jubishop/screenr/issues/100)). It
-follows the More actions menu pattern: Enter, Space, or the arrow keys open
+button ([issue #100](https://github.com/jubishop/screenr/issues/100)). Its
+`look` is `title` for the header, `entry` for a feed entry, and `words` for a
+For you card, which keeps "+ Want to watch" and "✓ Watching". It follows the More actions menu pattern: Enter, Space, or the arrow keys open
 it; arrow keys, Home, and End move between choices; Escape returns to the
 button; moving focus elsewhere or pressing outside closes it. Statuses are
 menu radio items with a check beside the current one, with Not interested
@@ -549,7 +554,7 @@ built the web half. Since
 Rate or review, Delete, the copy link, and Report sit in each entry's
 [More actions menu](#three-actions-under-each-post--2026-12-23) instead.
 `useEntryTitleActions` in `src/components/entry-title-actions.tsx` gives each
-full entry the title page's `WatchStatusMenu` in its `icon` form, with the
+full entry the title page's `WatchStatusMenu` in its `entry` look, with the
 icons in `src/components/icons.tsx`. Its accessible name, which is also its
 tooltip, is "Watch status", or "Watch status: Watching" with the current
 status. Its icon is a bookmark with a plus for none, a filled bookmark for
@@ -692,6 +697,36 @@ rest, and one tap on it can notify a friend, so it doesn't stand out.
 status menu. Moving the top 10 into a **⋯** menu. Fewer of the same buttons,
 which would still wrap unevenly at larger text sizes. The full synopsis above
 the actions, where a long one pushes them down.
+
+**Implementation note:** [Issue #1016](https://github.com/jubishop/screenr/issues/1016)
+built the web half in `src/components/title-view.tsx`, with its layout in
+`src/app/styles/titles.css`:
+
+- **Tiles:** `ActionTiles` in `src/components/action-tiles.tsx` holds the row,
+  up to 27em wide, about a large phone's page, so desktop doesn't stretch it,
+  and larger text widens it. It measures each label whenever its width or text
+  size changes, since CSS alone can't tell whether the words fit. When any
+  doesn't, all three become full-width rows with the icon beside the label.
+  The icons are a thumb, a star or, to edit, a pencil, and a trophy. A chosen
+  Recommend or top 10 fills its icon and sits on the pressed background, as a
+  chosen status does. No control in the header is solid green.
+- **Names:** a tile's accessible name is its label, or for one not chosen says
+  more: "Recommend to friends" and "Add to top 10". The status button's is
+  "Watch status", or "Watch status: Finished".
+- **Layout:** up to 960px wide, the poster sits beside the name and status,
+  with the rest beneath at full width. The name keeps 10em, or its longest
+  word, beside the poster, and where larger text or a very narrow screen
+  leaves less, the poster goes above. On wider pages, everything sits beside
+  the poster.
+- **Our picks:** its row is as wide as the tiles, and absent for a member with
+  no friends.
+- **Prompts:** the review form, the top 10 questions, and a failed change's
+  message open beneath the actions, above the synopsis. A failed change
+  scrolls to its message, since the status button sits apart from it.
+- **Synopsis:** `src/components/title-synopsis.tsx` cuts it after three lines
+  with an ellipsis, only on screen, so screen readers get all of it. More shows
+  only where that hides something. It opens the rest in place, where it stays
+  while the page is open, a failed read included, and focus moves to the text.
 
 ### Trailer collapsed until played — 2026-10-12
 

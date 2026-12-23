@@ -30,7 +30,7 @@ test("invited friends discover, save, and share inline discussions with live acc
     .getByRole("button", { name: "Recommend to friends", exact: true })
     .click();
   await expect(
-    alice.getByRole("button", { name: "✓ Recommended", exact: true }),
+    alice.getByRole("button", { name: "Recommended", exact: true }),
   ).toBeVisible();
   await alice.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   const titleURL = alice.url();

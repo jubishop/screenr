@@ -736,6 +736,13 @@ recipients. A full run checks:
   name scrolls to and focuses its entry, including one waiting behind New
   activity. `tests/app/title-page.test.ts` covers the line's grouping, order,
   name limit, and friendship and blocking rules.
+- The title header sets the watch status by the poster, then three equal
+  tiles, Our picks, three lines of the synopsis, and the friend line, at phone
+  and desktop widths in both themes, with nothing and everything chosen. At
+  twice the text size on 390px and 320px screens, the tiles stack, the poster
+  goes above, and every label shows whole. More opens a cut synopsis by
+  keyboard and mouse, and a failed read leaves it open
+  (`tests/browser/title-page.spec.ts`).
 - While a held navigation, title, or notification link waits for the next
   screen, the current screen stays in place, and the progress bar fades in
   across the top at phone and desktop widths. Background refreshes show no

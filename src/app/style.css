@@ -237,6 +237,10 @@ hr {
   border: 1px solid var(--border);
   background: var(--surface);
 }
+/* A choice the reader has made sits on the pressed background. */
+.secondary.chosen {
+  background: var(--pressed);
+}
 .danger {
   background: var(--red);
   color: var(--surface);
@@ -377,6 +381,42 @@ hr {
   gap: 18px;
   flex-wrap: wrap;
 }
+/* A row of equal tiles, each an icon above a short label, about as wide as a
+   phone's page on any screen. Where a label doesn't fit its tile, they stack,
+   with each icon beside its label (action-tiles.tsx). */
+.action-tiles {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+  max-width: 27em;
+}
+.tile {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 0;
+}
+.tile-label {
+  padding: 0 5px;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.action-tiles[data-stacked] {
+  grid-auto-flow: row;
+}
+[data-stacked] .tile {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  justify-items: start;
+  padding: 10px 12px;
+  text-align: left;
+}
+[data-stacked] .tile-label {
+  white-space: normal;
+}
 .empty-card {
   border: 1px dashed var(--border);
   border-radius: 12px;
@@ -482,10 +522,6 @@ hr {
 @media (max-width: 800px) {
   h1 {
     font-size: 34px;
-  }
-  .poster.large {
-    width: 140px;
-    height: 210px;
   }
   .inline-actions {
     gap: 13px;

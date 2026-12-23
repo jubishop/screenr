@@ -214,7 +214,7 @@ test("feed poster links open their titles and support keyboard navigation with a
       .getByRole("button", { name: "Recommend to friends", exact: true })
       .click();
     await expect(
-      owner.getByRole("button", { name: "✓ Recommended", exact: true }),
+      owner.getByRole("button", { name: "Recommended", exact: true }),
     ).toBeVisible();
     // Compact title page entries have no poster or title link.
     for (const path of ["/", "/people/posterowner"]) {

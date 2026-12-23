@@ -166,7 +166,7 @@ test("a review's mentions link to the friend, and editing keeps them", async ({
   // The editor starts from the saved mentions, so an edit elsewhere keeps
   // them.
   await writer
-    .getByRole("button", { name: "Edit your review", exact: true })
+    .getByRole("button", { name: "Edit review", exact: true })
     .click();
   await expect(text).toHaveValue("For Theo Lane and anyone who loves boats.");
   await text.evaluate((node: HTMLTextAreaElement) =>
@@ -187,7 +187,7 @@ test("a review's mentions link to the friend, and editing keeps them", async ({
   // Retyping a selected part of a name keeps what was typed and makes the
   // name plain text.
   await writer
-    .getByRole("button", { name: "Edit your review", exact: true })
+    .getByRole("button", { name: "Edit review", exact: true })
     .click();
   await text.evaluate((node: HTMLTextAreaElement) => {
     const at = node.value.indexOf("Theo");
