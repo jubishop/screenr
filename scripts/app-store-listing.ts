@@ -9,7 +9,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, promisify } from "node:util";
 import {
@@ -23,6 +23,7 @@ import {
   readOnly,
   syncListing,
 } from "./app-store-listing-sync";
+import { sameScreen } from "./app-store-screenshots";
 
 // bin/app-store-listing: brings the App Store listing in App Store Connect in
 // line with app-store/listing.json and app-store/screenshots, under the App
@@ -299,38 +300,48 @@ type AttachmentManifest = {
   }[];
 }[];
 
-// Replaces the listing's screenshots with the ones the newest bin/check-ios
-// run's UI tests attached to its result bundle
-// (ios/ScreenrUITests/AppStoreScreenshotTests.swift), after checking them, and
-// returns the files it wrote.
-export async function takeScreenshots(root: string, take = exportAttachments) {
+// Replaces each of the listing's screenshots that shows another screen than the
+// one a bin/check-ios run's UI tests attached to its result bundle
+// (ios/ScreenrUITests/AppStoreScreenshotTests.swift), after checking them all,
+// and returns the files it wrote. Every run's clock differs, so that alone
+// changes nothing. The run is the folder named, or the newest. With another
+// folder to write to, the listing keeps its own, and the folder gets the new
+// ones, by their paths in the repository.
+export async function takeScreenshots(
+  root: string,
+  { run, out }: { run?: string; out?: string } = {},
+  take = exportAttachments,
+) {
   const listing = parseListing(
     await readFile(join(root, listingFolder, "listing.json"), "utf8"),
   );
-  const files = (folder: string) =>
-    readdir(join(root, folder)).catch((): string[] => []);
+  const contents = (folder: string) =>
+    readdir(resolve(root, folder)).catch((): string[] => []);
+  const runs = run
+    ? [run]
+    : (await contents(checks)).sort().map((name) => join(checks, name));
   let newest: string | undefined;
   let results: string[] = [];
-  for (const run of (await files(checks)).sort()) {
-    const kept = await files(join(checks, run));
+  for (const folder of runs) {
+    const kept = await contents(folder);
     if (!kept.includes(checkResults)) continue;
-    newest = run;
+    newest = folder;
     results = [...rerunResults, checkResults].filter((name) =>
       kept.includes(name),
     );
   }
   if (!newest)
     throw new Error(
-      `${checks} has no run with UI test results. Run bin/check-ios, whose UI tests take the screenshots, then run this again.`,
+      `${run ?? checks} has no ${run ? "" : "run with "}UI test results. Run bin/check-ios, whose UI tests take the screenshots, then run this again.`,
     );
-  const bundle = join(checks, newest, checkResults);
+  const bundle = join(newest, checkResults);
   const exported = await mkdtemp(join(tmpdir(), "screenr-screenshots-"));
   try {
     const attachments: { name: string; path: string }[] = [];
     for (const result of results) {
       const folder = join(exported, result);
       await mkdir(folder);
-      await take(join(root, checks, newest, result), folder);
+      await take(resolve(root, newest, result), folder);
       const manifest = JSON.parse(
         await readFile(join(folder, "manifest.json"), "utf8"),
       ) as AttachmentManifest;
@@ -362,13 +373,20 @@ export async function takeScreenshots(root: string, take = exportAttachments) {
         throw new Error(
           `${bundle} has no ${missing.join(", ")}. Run bin/check-ios, whose UI tests take the screenshots, then run this again.`,
         );
-      const target = join(root, listingFolder, "screenshots", type);
-      await rm(target, { recursive: true, force: true });
+      const folder = join(listingFolder, "screenshots", type);
+      const target = join(out ?? root, folder);
       await mkdir(target, { recursive: true });
       for (const [file, bytes] of taken) {
+        const current = await readFile(join(root, folder, file)).catch(
+          () => undefined,
+        );
+        if (current && sameScreen(current, bytes)) continue;
         await writeFile(join(target, file), bytes);
-        written.push(join(listingFolder, "screenshots", type, file));
+        written.push(join(folder, file));
       }
+      for (const file of await contents(target))
+        if (!listing.screenshots[type]!.includes(file))
+          await rm(join(target, file), { recursive: true });
     }
     return written;
   } finally {
@@ -462,11 +480,11 @@ export function reviewNotes(
 
 export type Command =
   | { kind: "help" }
-  | { kind: "screenshots" }
+  | { kind: "screenshots"; run?: string; out?: string }
   | { kind: "sync"; dryRun: boolean; host?: string; version?: string };
 
 export const usage = `Usage: bin/app-store-listing [--dry-run] [--host HOST] [--version VERSION]
-       bin/app-store-listing --screenshots
+       bin/app-store-listing --screenshots [--check FOLDER] [--out FOLDER]
 
 Brings Screenr's App Store listing in App Store Connect in line with
 app-store/listing.json and app-store/screenshots: the version's text,
@@ -484,7 +502,10 @@ information. A rerun changes nothing that already matches.
   --dry-run       Report what would change, and change nothing. Without
                   --host, it leaves out the review information.
   --screenshots   Copy the screenshots that the newest bin/check-ios run took
-                  into app-store/screenshots, and change nothing else.
+                  into app-store/screenshots, leaving each one that differs
+                  only in its clock, and change nothing else.
+  --check FOLDER  Take them from this run's folder, not the newest's.
+  --out FOLDER    Write the ones that differ under this folder instead.
 
 The App Store Connect API key comes from ASC_KEY_PATH, ASC_KEY_ID, and
 ASC_ISSUER_ID. See docs/running-screenr.md#app-store-listing.`;
@@ -497,6 +518,8 @@ export function parseCommand(args: string[]): Command {
       host: { type: "string" },
       version: { type: "string" },
       screenshots: { type: "boolean" },
+      check: { type: "string" },
+      out: { type: "string" },
       help: { type: "boolean", short: "h" },
     },
     strict: true,
@@ -505,9 +528,11 @@ export function parseCommand(args: string[]): Command {
   if (values.help) return { kind: "help" };
   if (values.screenshots) {
     if (values["dry-run"] || values.host || values.version)
-      throw new Error("--screenshots takes no other options.");
-    return { kind: "screenshots" };
+      throw new Error("--screenshots takes only --check and --out.");
+    return { kind: "screenshots", run: values.check, out: values.out };
   }
+  if (values.check || values.out)
+    throw new Error("--check and --out go with --screenshots.");
   if (!values["dry-run"] && !values.host)
     throw new Error(
       "Pass --host with the production host, whose review details the listing needs, or --dry-run.",
@@ -527,9 +552,17 @@ export function parseCommand(args: string[]): Command {
 async function main(command: Command, root: string) {
   if (command.kind === "help") return console.log(usage);
   if (command.kind === "screenshots") {
-    for (const file of await takeScreenshots(root))
-      console.log(`==> Copied ${file}`);
-    console.log("Review the screenshots, then commit them with the listing.");
+    const { run, out } = command;
+    const written = await takeScreenshots(root, {
+      run: run && resolve(run),
+      out: out && resolve(out),
+    });
+    for (const file of written) console.log(`==> Copied ${file}`);
+    console.log(
+      written.length
+        ? `${written.length} of the listing's screenshots changed.`
+        : "The check's screenshots match the listing's, apart from the clock.",
+    );
     return;
   }
   const { listing, screenshots } = await readListing(root);

@@ -137,6 +137,10 @@ final class FindTests: XCTestCase {
     wait(for: [log.read("/search?finished=hidden")], timeout: 10)
     app.findList("Friends recommend").tap()
     XCTAssertTrue(app.staticTexts["Recommended by Ben Ortiz (#1)"].waitForExistence(timeout: 10))
+    // Its two filters are rows of one card, which touch.
+    let kinds = app.cells.containing(.button, identifier: "Movies").firstMatch
+    let showFinished = app.cells.containing(.switch, identifier: "Show finished").firstMatch
+    XCTAssertEqual(kinds.frame.maxY, showFinished.frame.minY, accuracy: 1)
 
     let myServices = app.switches["My services"].switches.firstMatch
     myServices.tap()

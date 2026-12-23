@@ -1,0 +1,19 @@
+{
+  "dataTypes": [
+    { "type": "Name", "purposes": ["App Functionality"], "onWebsite": true },
+    { "type": "Email Address", "purposes": ["App Functionality"], "onWebsite": true },
+    { "type": "Photos or Videos", "purposes": ["App Functionality"], "onWebsite": true },
+    { "type": "Customer Support", "purposes": ["App Functionality"], "onWebsite": true },
+    { "type": "Other User Content", "purposes": ["App Functionality"], "onWebsite": true },
+    { "type": "User ID", "purposes": ["App Functionality"], "onWebsite": true },
+    { "type": "Product Interaction", "purposes": ["Analytics", "App Functionality"], "onWebsite": true },
+    { "type": "Crash Data", "purposes": ["App Functionality"], "onWebsite": true },
+    { "type": "Performance Data", "purposes": ["App Functionality"], "onWebsite": true },
+    { "type": "Other Diagnostic Data", "purposes": ["App Functionality"], "onWebsite": true },
+    { "type": "Other Data Types", "purposes": ["App Functionality"], "onWebsite": true }
+  ],
+  "policy": {
+    "checkedOn": "2026-12-22",
+    "sha256": "9d24f043022f4f14e011879883846d7d195f222fd0cbca66320665ff25cc9a1c"
+  }
+}

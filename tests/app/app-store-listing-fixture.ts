@@ -39,9 +39,9 @@ export type ListingOptions = {
   infos?: { id: string; state: string }[];
   // The version's localizations, which a new version starts with.
   localizations?: Attributes[];
-  // Whether App Store Connect has yet to copy the live version's listing to a
-  // version just made.
-  copiesLate?: boolean;
+  // How many times a version just made lists no localization before App Store
+  // Connect has copied the live version's.
+  copiesAfter?: number;
   availability?: {
     availableInNewTerritories: boolean;
     available: string[];
@@ -94,6 +94,8 @@ export function fakeListing(options: ListingOptions = {}) {
       ...attributes,
     },
   }));
+  // The versions just made, whose localizations are still to be copied.
+  const copies = new Map<string, { from: string; after: number }>();
   const infos = (
     options.infos ?? [{ id: "info-1", state: "PREPARE_FOR_SUBMISSION" }]
   ).map(({ id, state }) => ({
@@ -247,15 +249,10 @@ export function fakeListing(options: ListingOptions = {}) {
         },
       };
       versions.push(version);
-      if (!options.copiesLate)
-        for (const row of localizations.filter(
-          (item) => item.version === live.id,
-        ))
-          localizations.push({
-            id: id("localization"),
-            version: version.id,
-            attributes: { ...row.attributes },
-          });
+      copies.set(version.id, {
+        from: live.id,
+        after: options.copiesAfter ?? 0,
+      });
       const info = structuredClone(infos[0]!);
       info.id = id("info");
       info.attributes.state = "PREPARE_FOR_SUBMISSION";
@@ -281,16 +278,30 @@ export function fakeListing(options: ListingOptions = {}) {
         /^\/v1\/appStoreVersions\/([^/]+)\/appStoreVersionLocalizations$/.exec(
           path,
         ))
-    )
+    ) {
+      const version = match[1]!;
+      const copy = copies.get(version);
+      if (copy && copy.after-- <= 0) {
+        copies.delete(version);
+        for (const row of localizations.filter(
+          (item) => item.version === copy.from,
+        ))
+          localizations.push({
+            id: id("localization"),
+            version,
+            attributes: { ...row.attributes },
+          });
+      }
       return json(200, {
         data: localizations
-          .filter((row) => row.version === match![1])
+          .filter((row) => row.version === version)
           .map(({ id, attributes }) => ({
             type: "appStoreVersionLocalizations",
             id,
             attributes,
           })),
       });
+    }
     if (route === "POST /v1/appStoreVersionLocalizations") {
       const row = {
         id: id("localization"),

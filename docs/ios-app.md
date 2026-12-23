@@ -634,6 +634,35 @@ web, where typing alone does not search
 typing searches once the member pauses, and the keyboard's Search key
 searches at once. Clearing the field shows the lists again, as on the web.
 
+### Find a title's lists in one scrolling row — 2026-12-22
+
+**Decision:**
+
+- **List tabs:** Suggestions, Friends recommend, and For you stay on one row
+  at every text size, with the same names and button look. When they don't
+  fit, the row scrolls sideways. This replaces the row that wrapped as text
+  grew.
+- **Friends recommend's filters:** All/Movies/TV and Show finished share one
+  card. My services keeps its own card, since search results use it too.
+
+**Why:** Above the default text size, For you wrapped onto a second row by
+itself, which the user finds ugly, and two cards with one control each sat
+above the first title.
+
+**Rejected alternatives:**
+
+- Removing Suggestions, which the user first proposed.
+- A segmented control with shorter names, which stacks two segmented controls
+  and cuts names short at large text sizes.
+- A pull-down menu, which hides the other lists behind a tap.
+
+The website needs no change: its tabs fit one line down to 360px, and its
+filters already share a row.
+
+**Implementation note:** [Issue #990](https://github.com/jubishop/screenr/issues/990)
+built both; [Find a title](../ios/README.md#find-a-title) in the iPhone guide
+describes them.
+
 ### Top 10 editing in a list sheet — 2026-10-13
 
 **Decision:** On the member's own profile, an Edit button opens a sheet. The
@@ -842,6 +871,37 @@ gave no further reason.
 
 **Rejected alternative:** Keeping the link off and adding each TestFlight
 tester by email, as the 2026-11-09 decision said.
+
+### App Store update preparation — 2026-12-22
+
+**Decision:** One command, `bin/app-store-prepare`, takes the steps before
+`bin/appstore`, so that the owner's `~/bin/ship-all`, which releases all their
+iOS apps, can finish a Screenr update without anyone
+([issue #988](https://github.com/jubishop/screenr/issues/988)). Two of those
+steps had needed a person's judgment:
+
+- **Screenshots:** when the check of the version being released takes
+  screenshots that differ from the listing's in more than the clock, the
+  command commits, pushes, and uploads them, without stopping for anyone to
+  look.
+- **App Privacy label:** the repository
+  [records the label](running-screenr.md#app-privacy-label) and the policy
+  text it was last checked against. CI fails a change to the policy until its
+  author checks the label again and updates the record. The command stops only
+  when the record names a data type that isn't on Apple's website yet.
+
+**Why:** `ship-all` stopped at every Screenr update until someone had done the
+steps and ran it again. The policy page changed 12 times in the month before,
+nearly always without affecting the label, so checking the label in each
+change costs less than stopping releases for it. The owner gave no further
+reason for publishing new screenshots unseen.
+
+**Rejected alternatives:**
+
+- Stopping until someone reviews new screenshots, or releasing with the old
+  ones.
+- Stopping on any policy change since the live version, or only printing a
+  reminder about the label.
 
 ### App identity — 2026-10-13
 
@@ -1205,7 +1265,7 @@ improvement to a bundled command goes to Project Starter.
   TypeScript client for it alone, since the bundle releases versions but
   doesn't hold an app's listing. It creates an update's version when none can
   be edited, so [the listing can be updated](development-workflow.md#app-store-updates)
-  before `bin/appstore` submits that version.
+  before `bin/appstore` submits that version. `bin/app-store-prepare` runs it.
 
 ### Sentry for the app and the server — 2026-10-13
 

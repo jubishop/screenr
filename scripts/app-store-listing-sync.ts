@@ -27,7 +27,8 @@ export type Sync = {
   apply: boolean;
   log: (line: string) => void;
   sleep: (milliseconds: number) => Promise<void>;
-  // How long to wait for App Store Connect to process a screenshot.
+  // How long to wait for App Store Connect to process a screenshot, or to copy
+  // the live version's listing to a new one.
   timeout: number;
   interval?: number;
 };
@@ -287,11 +288,16 @@ export async function syncListing(
         ),
       )
     ).find(({ attributes }) => attributes.locale === listing.locale);
-  const localization = await findLocalization();
-  if (made && !localization)
-    throw new Error(
-      `App Store Connect has not copied the live version's listing to ${label} yet. Run this again.`,
-    );
+  let localization = await findLocalization();
+  const { timeout, interval = 5_000 } = sync;
+  for (let waited = 0; made && !localization; waited += interval) {
+    if (waited >= timeout)
+      throw new Error(
+        `App Store Connect has not copied the live version's listing to ${label} yet. Run this again.`,
+      );
+    await sync.sleep(interval);
+    localization = await findLocalization();
+  }
   await settle(api, sync, changes, `${label}'s ${listing.locale} text`, {
     type: "appStoreVersionLocalizations",
     current: localization,

@@ -263,6 +263,9 @@ and the sign-in page and sidebar link to it. The owner approved its wording
 on 2026-10-13. A change to what Screenr collects, who can see it, which
 services receive it, or how long it is kept must update the policy and its
 effective date in the same change. `src/app/privacy/page.tsx` holds the text.
+The change also checks the
+[App Privacy label](running-screenr.md#app-privacy-label) (added on
+2026-12-22).
 
 - **Effective date:** the day the change deploys, in Pacific time (added
   2026-12-21).

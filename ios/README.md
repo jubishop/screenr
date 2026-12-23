@@ -109,12 +109,13 @@ in a file named
 #### On an iPad
 
 An iPad runs Screenr in iPhone compatibility mode, and App Review may test it
-there ([#560](https://github.com/jubishop/screenr/issues/560)). To check that,
-as before an [App Store update](../docs/development-workflow.md#app-store-updates),
-set `destinations` in `.project-starter.json` to `["iPad"]` on a scratch
-branch, commit it, and run `bin/check-ios`. Then delete the branch without
-pushing it. The pass covers only a check on an iPad, so the pre-push hook
-still needs the iPhone's.
+there ([#560](https://github.com/jubishop/screenr/issues/560)), so
+`bin/app-store-prepare` checks each
+[App Store update](../docs/development-workflow.md#app-store-updates) on one.
+To check that at another time, set `destinations` in `.project-starter.json`
+to `["iPad"]` on a scratch branch, commit it, and run `bin/check-ios`. Then
+delete the branch without pushing it. The pass covers only a check on an
+iPad, so the pre-push hook still needs the iPhone's.
 
 ### Package cache
 
@@ -1808,9 +1809,12 @@ failed screen read and the search keeps working:
   list once, through `apply(_:)` and `router.findSearch`, whose request ID
   tells a new open of the same link from the screen showing again. Three
   names and a count don't fit a segmented control, which cut "Friends
-  recommend" short on an iPhone 18 Pro, so the lists are button toggles that
-  fit one line at the default text size, even on the narrowest iPhone, 375
-  points wide, and wrap as it grows.
+  recommend" short on an iPhone 18 Pro, so the lists are button toggles in
+  [one row](../docs/ios-app.md#find-a-titles-lists-in-one-scrolling-row--2026-12-22).
+  At the default text size they all fit, even on the narrowest iPhone, 375
+  points wide. As text grows, the row scrolls sideways to the screen's edges
+  and keeps the chosen list in view, and a name wider than the row wraps
+  inside its button.
 - **Filters:** My services keeps titles on the viewer's saved services, or
   free while their Count free services setting is on, across results and
   every list, and counts the titles with unknown viewing options it leaves
@@ -1819,8 +1823,8 @@ failed screen read and the search keeps working:
   app never decides; `receive(_:)` searches again when a screen read brings
   other saved services or the other setting, whose `countsFreeServices`
   words My services' notes. Friends recommend and For you share Movies/TV,
-  and Friends recommend adds Show finished; finished titles start hidden.
-  Edit services opens Settings over the tab.
+  and Friends recommend adds Show finished in the same card; finished titles
+  start hidden. Edit services opens Settings over the tab.
 - **Screen read:** the filters go in the read's path, as on the
   [web](../docs/title-suggestions.md#implementation): `services=mine`,
   `type=movie` or `type=tv`, and `finished=hidden`, so the server applies
