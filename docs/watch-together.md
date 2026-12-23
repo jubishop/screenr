@@ -196,6 +196,11 @@ both want to watch, and says who added each.
   Finished. The friend's status stays as it was. A changed status sends the
   usual [friend activity](notifications.md#friend-activity-notifications--2026-11-09)
   alert, which doesn't say who watched.
+- **Matching names:** when friends a title is saved with share a display name,
+  the panel adds each one's @username beside the name and in the screen reader
+  label of their actions. Every other friend shows the name alone.
+  [#1005](https://github.com/jubishop/screenr/issues/1005) added this on the
+  web.
 
 [Issue #1000](https://github.com/jubishop/screenr/issues/1000) built the
 server and the web, as [Our picks](#our-picks) describes, and
@@ -205,13 +210,17 @@ app.
 **Why:** Shared Want to watch choices can't hold a movie both people have
 finished and would watch again. The user accepted a friend's proposal for
 this, chose the shorter button text so it fits larger text sizes, and accepted
-the recommended notification and Watched together behavior.
+the recommended notification and Watched together behavior. Without a username,
+two friends of the same name look and sound alike in the panel, where a member
+removes a pick or marks it watched; adding it only for them keeps the other
+rows short at larger text sizes.
 
 **Rejected alternatives:** One group plan that everyone picked can see. "Saved
 with 3 friends", and a button that never names anyone. A bell notification
 alone, or none. Watched together as a second way to only remove the pick, or
 as a dated history the pair shares. Sending no friend activity alert for it,
-or leaving out the friend who watched.
+or leaving out the friend who watched. Usernames on every saved friend, as in
+the list to pick from, or on none.
 
 ## Implementation
 
@@ -302,11 +311,13 @@ the `pick` action. `src/components/watch-pick.tsx` holds the controls.
   Maya" or "✓ With 3 friends" and opens those friends.
 - **Panel:** it says who can see a pick, then lists the friends by the last one
   picked and then by name, with a search over names and usernames. For a saved
-  title it lists each friend with See our list, Watched together, and Remove
-  from our list, then Save with another friend for those left. Escape, an
-  outside press, or moving focus elsewhere closes it. A choice returns focus to
-  the button, and Escape to whichever of the button and its arrow opened it. In
-  a feed it takes the menu's place, and focus returns to the status button.
+  title it lists each friend, with the username only where
+  [names match](#our-picks--2026-12-23), and See our list, Watched together,
+  and Remove from our list, then Save with another friend for those left.
+  Escape, an outside press, or moving focus elsewhere closes it. A choice
+  returns focus to the button, and Escape to whichever of the button and its
+  arrow opened it. In a feed it takes the menu's place, and focus returns to
+  the status button.
 - **Larger text:** the button's words wrap at any width, and its photos give up
   their room once its text passes 21px, about a third above its usual size.
 - **Page:** `picks` in the payload holds the pair's picks, newest first, each
