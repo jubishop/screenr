@@ -439,8 +439,8 @@ Title screens load availability and trailers concurrently after loading the
 title. `src/components/title-availability.tsx`, and
 `ios/Screenr/TitlePage/AvailabilitySection.swift` on the iPhone, show Subs and
 Free, the US region, and a show's season line. They distinguish empty, failed,
-and older cached data, including older empty results, and say when only older
-data was last checked.
+and older cached data, including older empty results, and date the last check
+only for older data.
 
 Neither credits the data
 ([decision](#data-credits-in-settings--2026-12-23)). The About section of
