@@ -102,6 +102,9 @@ layout, commands, and toolchain notes, and the
   rather than a server. Mark test methods that drive the app `@MainActor`.
   A push or a text size change comes from `SimulatorRelay`, which
   `bin/simulator-relay` carries out.
+- **iPad width:** UI tests also run [on an iPad](README.md#on-an-ipad), in a
+  wider window, before each App Store update, so never assume an iPhone's
+  width.
 - **Simulators:** never use a shared booted Simulator. `bin/check-ios`
   creates its own; for direct `xcodebuild` runs, create and delete one as the
   [guide](README.md#run-the-dev-app) shows.
