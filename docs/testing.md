@@ -426,10 +426,10 @@ On the Swift side, ScreenrKit's `FixtureDecodingTests` decode every file as
 the model its action returns, and `RequestTests` check that ScreenrKit
 builds the recorded requests. `swift test` and `bin/check-ios` fail when a
 fixture no longer decodes or names an action without a Swift model. There
-is no iOS CI, so run `bin/check-ios` on a Mac before pushing regenerated
-fixtures; the [pre-push hook](development-workflow.md#ios-checks-before-a-push)
-enforces it. UI tests
-run the app against the same files through the
+is no iOS CI, so run `bin/check-ios --reuse` on a Mac before pushing
+regenerated fixtures; the
+[pre-push hook](development-workflow.md#ios-checks-before-a-push) enforces it.
+UI tests run the app against the same files through the
 [fixture API](../ios/README.md#fixture-api).
 
 Rules that both clients still apply, such as the feed's New activity layout
