@@ -1,7 +1,7 @@
 {
-  "version": "4.28.0",
+  "version": "4.28.1",
   "source": "https://github.com/jubishop/project-starter",
-  "ref": "v4.28.0",
+  "ref": "v4.28.1",
   "managed": {
     ".agents/scripts/sentry-cli/README.md": "50c762dd11e1a5b46da31b78b5a5d78ea3339b58c34c076a0c69de8c3bbe67b8",
     ".agents/scripts/sentry-cli/close_sentry_issue.py": "2d85d9090a9c215c2dc458a011b25d536658d4cc6bd36330d93f7dbc066d080b",
@@ -66,10 +66,10 @@
     "bin/testflight": "0cb432e1c3e220eae5e6c835cdf0517f173e8479052b78bd6953e5ecc82c0aaa",
     "bin/version": "b9ba638b4d0314d51ea90fce6a50264879c5b1824d0b463143b65c5cf83ce39f",
     "docs/foundation/README.md": "4f95b4ffa4b64103d895ef3b7a8c047dfd94aceab91da630df8a6d3b4775c0cc",
-    "docs/foundation/engineering-policy.md": "b696e4f01f195b979af1187fb28c9b1c6a8aff57401657a06270ca16d87a8ad9",
+    "docs/foundation/engineering-policy.md": "6688cc1631a7af1a8bfd42de1f7e34242271bae710e6a2c22c85b61fd10961ab",
     "docs/foundation/knowledge-search.md": "72bbb7f354d7d7870d57c67e74c464e597c7e91bd6a7a24adc3fc7f6795830e3",
     "docs/ios-app/README.md": "43ec20b3f6e4e4e66e15a1a2708b2edd555784d5e6a03f7911fec1b64bb7b572",
-    "docs/vps-service/README.md": "ce2db1d08f3c93400cfe820625a68f1943865440f651744df48bfb400b45a146",
+    "docs/vps-service/README.md": "390f523c1a2994c6fc5eccd8f4db92456dd82872460ed19ef7863195ae96ef7f",
     "ops/vps-service/_vps_kit.py": "12d94f0fcc8f56d2e5a9f4a98328e60d391f553b3d7c04f8c509a0f60e4bd37e",
     "ops/vps-service/deploy-release": "2a4365a298e5266ebee834638ecccfe1923b7d75f1ae2f4a2c7f02fcf034e495",
     "ops/vps-service/host-job": "4e3fce91ca36ed57637b432a932e2af6949f1eed344b1c36e674abe7f061c9be",
