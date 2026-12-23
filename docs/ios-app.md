@@ -1309,7 +1309,12 @@ a separate channel; see [failure alerts](deployment.md#failure-alerts).
 What the app sends to Sentry:
 
 - **Identity:** the opaque Screenr user ID only, with no name or email.
-  `sendDefaultPii` is false, and Sentry does not store IP addresses.
+  `sendDefaultPii` is false, and Sentry does not store IP addresses, nor,
+  since 2026-12-23, the city, region, and country it derives from them.
+- **Crashes:** a crash's type, signal, and stacks, without its reason and other
+  text, which can describe what is on screen or hold a string from a register
+  (added 2026-12-22;
+  [jubishop/project-starter#194](https://github.com/jubishop/project-starter/issues/194)).
 - **Captures:** no screenshots, view hierarchy, or session replay.
 - **Breadcrumbs:** URLs are reduced to route patterns, with no search queries
   or usernames.

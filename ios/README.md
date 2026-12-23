@@ -2505,6 +2505,10 @@ Sentry organization `artisanal-software`, under these
   can't read, app hangs, MetricKit diagnostics, Sentry logs at warning and
   above, and user feedback from the [feedback form](#feedback). Traces cover
   app launch and API calls, for one launch in five.
+- **Crashes:** a crash keeps its type, signal, and stacks. AppTelemetry's
+  `crashText: .drop` removes its reason and
+  [other text](../Packages/AppTelemetry/README.md#decisions), which can describe
+  what is on screen or hold a string from a register.
 - **Hangs:** hangs come from MetricKit's hang diagnostics, which iOS itself
   records. `enableAppHangTracking` stays on, but AppTelemetry drops the hang
   tracker's non-fatal events, `App Hang Fully Blocked`,
@@ -2546,7 +2550,8 @@ Sentry organization `artisanal-software`, under these
   the Sentry user, and `telemetry.signOut()` clears it whenever the session
   ends, from `SessionStore.onEnd`. Events carry no other user data, and
   Sentry's installation ID never stands in for a signed-out user. Sentry's
-  session counts still use that random ID.
+  session counts still use that random ID. Sentry drops the city, region, and
+  country it derives from an event's connection.
 - **Request IDs:** the app passes `Telemetry` to `AppServices` as the API
   client's `APIRequestObserver`. For each finished call, Telemetry logs the
   method, route pattern, `Screenr-Request-Id`, status, and duration. In

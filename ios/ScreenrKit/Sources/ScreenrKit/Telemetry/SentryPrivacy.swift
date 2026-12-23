@@ -6,7 +6,7 @@ import Sentry
 // drops the device and server names, a request's headers and cookies, and a log line's user, and
 // strips URLs of their query and fragment. These rules remove what names a member or content in
 // Screenr: every URL becomes its route pattern, breadcrumbs keep only data that names no content,
-// and exceptions keep their type and code but not their message.
+// and captured errors keep their type and code but not their message.
 enum SentryPrivacy {
   // Breadcrumb data that names no member or content: Sentry's lifecycle, device, and network
   // fields, and Telemetry's request fields. Titles, view descriptions, and accessibility
@@ -39,7 +39,8 @@ enum SentryPrivacy {
 
   // A captured error keeps its domain, as the exception type, and its code. Its description, user
   // info, and debug description can hold content, as can a Swift error's associated values.
-  // Crash and hang reasons come from the system and stay, with their URLs reduced.
+  // AppTelemetry has already dropped a crash's text, since it can hold what is on screen or in
+  // memory. A hang's comes from the system and stays, with its URLs reduced.
   private static func scrub(_ exception: Exception) {
     guard let mechanism = exception.mechanism, mechanism.type == "NSError" else {
       exception.value = exception.value.map(RoutePattern.reducingURLs)

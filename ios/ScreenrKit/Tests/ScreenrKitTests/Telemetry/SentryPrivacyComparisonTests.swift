@@ -154,12 +154,12 @@ extension TelemetryTests {
         mechanism.meta = MechanismContext()
         mechanism.meta?.error = SentryNSError(domain: "Kept.Failure", code: 4242)
         captured.mechanism = mechanism
-        let crash = Exception(
+        let hang = Exception(
           value: "kept-reason \(Self.profile) \(Self.appLink) \(Self.search) \(Self.title)",
-          type: "NSInternalInconsistencyException"
+          type: "Fatal App Hang Fully Blocked"
         )
-        crash.mechanism = Mechanism(type: "nsexception")
-        event.exceptions = [captured, crash]
+        hang.mechanism = Mechanism(type: "AppHang")
+        event.exceptions = [captured, hang]
         SentrySDK.capture(event: event)
       }
 
@@ -174,6 +174,25 @@ extension TelemetryTests {
         "kept-user", "kept-model", "kept-screen", "kept-state", "kept-reason", "Kept.Failure",
         "Code: 4242", "PATCH", "https://screenr.club/people/:username", "/titles/:kind/:id",
       ])
+    }
+
+    // The previous rules kept a crash's reason, in the belief that the system wrote it. It can hold
+    // what is on screen.
+    @Test func removesACrashsTextThatThePreviousRulesKept() async throws {
+      let sent = try await send("event") {
+        let crash = Exception(value: "crash-reason", type: "Kept.Crash")
+        crash.mechanism = Mechanism(type: "nsexception")
+        crash.mechanism?.data = ["crash_info_messages": ["crash-message"]]
+        let event = Event(level: .fatal)
+        event.exceptions = [crash]
+        SentrySDK.capture(event: event)
+      }
+
+      sent.expectBothSend(["Kept.Crash", "nsexception"])
+      for value in ["crash-reason", "crash-message"] {
+        #expect(sent.previous.contains(value), "The previous rules removed \(value).")
+        #expect(!sent.current.contains(value), "Screenr now sends \(value).")
+      }
     }
 
     // As the app captures an error, whose description and user info Sentry copies into the event.
