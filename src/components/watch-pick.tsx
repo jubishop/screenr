@@ -105,8 +105,8 @@ export const pickAnotherLabel = "Pick another friend to watch with";
 
 // The title page's button. With a friend to offer, it saves the title in one
 // tap, and its arrow opens the friends to pick from; otherwise it opens the
-// panel. Escape returns to the button; moving focus elsewhere or pressing
-// outside closes the panel.
+// panel. Escape returns to whichever opened it; moving focus elsewhere or
+// pressing outside closes the panel.
 export function PickButton({
   target,
   disabled,
@@ -122,6 +122,7 @@ export function PickButton({
   const container = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const arrow = useRef<HTMLButtonElement>(null);
   const panelId = useId();
   usePanelPosition(panel, container, view);
   useEffect(() => {
@@ -156,7 +157,8 @@ export function PickButton({
         if (event.key !== "Escape" || !view) return;
         event.preventDefault();
         setView(null);
-        button.current?.focus();
+        // Beside an arrow, the button saves the title instead of opening.
+        (arrow.current ?? button.current)?.focus();
       }}
     >
       <div className={`pick-button${offered ? " split" : ""}`}>
@@ -175,6 +177,7 @@ export function PickButton({
         </ActionButton>
         {offered && (
           <ActionButton
+            ref={arrow}
             type="button"
             className="secondary pick-arrow"
             aria-label={pickAnotherLabel}

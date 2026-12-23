@@ -160,7 +160,9 @@ test("the title page's button saves a title with friends, names them whole at an
   });
   await arrow.click();
   await expect(panel(page).getByRole("listitem")).toHaveCount(2);
+  // Escape returns to the arrow, not the button, which would save the title.
   await page.keyboard.press("Escape");
+  await expect(arrow).toBeFocused();
   await button.click();
   await expect(button).toHaveAccessibleName(
     "✓ With Maximiliana Featherstonehaugh-Cholmondeley",
@@ -260,7 +262,7 @@ test("a feed entry's status menu saves its title, and Watch together lists the p
     change: "save",
   });
   for (const id of [annId, mayaId])
-    for (const title of [movie, both])
+    for (const title of [movie, show, theaters, both])
       await updateWatchStatus(id, title, "want_to_watch");
   const picks = (page: Page) => page.getByRole("region", { name: "Our picks" });
   const shared = (page: Page) =>
@@ -299,16 +301,18 @@ test("a feed entry's status menu saves its title, and Watch together lists the p
   await expect(picks(maya).getByRole("heading", { level: 3 })).toHaveText([
     "The Long Tide",
   ]);
-  await expect(
-    maya.getByRole("heading", { name: "No shared TV shows yet." }),
-  ).toBeVisible();
+  // The only show both want to watch is a pick.
+  const allPicks = maya.getByRole("heading", { name: "All in Our picks." });
+  await expect(allPicks).toBeVisible();
   await kind("All").click();
+  await expect(allPicks).toHaveCount(0);
 
   // In theaters keeps the picks showing now.
   await maya.getByRole("link", { name: "In theaters", exact: true }).click();
   await expect(picks(maya).getByRole("heading", { level: 3 })).toHaveText([
     "Opening Weekend",
   ]);
+  await expect(allPicks).toBeVisible();
   await maya.goto(pair);
 
   // Ann removes one from the title page, and it leaves Maya's page.

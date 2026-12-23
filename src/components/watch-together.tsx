@@ -101,6 +101,12 @@ function lists<
   };
 }
 type AddedBy = (title: { addedBy?: string }) => string | undefined;
+// Shows in place of the shared titles when each one is among the picks.
+const allPicks = {
+  heading: "All in Our picks.",
+  message:
+    "Every title here that you both want to watch is one you saved for the two of you.",
+};
 
 function OurPicks({
   picks,
@@ -156,11 +162,15 @@ function InTheaters({
         heading="Both want to watch"
         mark={addedBy}
         noun="shared movie"
-        empty={{
-          heading: "No shared movies in theaters.",
-          message:
-            "When you both want to watch a movie that is in US theaters now, it will appear here.",
-        }}
+        empty={
+          data.titles.some((title) => title.release.in_theaters)
+            ? allPicks
+            : {
+                heading: "No shared movies in theaters.",
+                message:
+                  "When you both want to watch a movie that is in US theaters now, it will appear here.",
+              }
+        }
         from="watch_together"
       />
     </>
@@ -184,18 +194,18 @@ function AtHome({
   const { picks, shared } = lists(data);
   const visiblePicks = picks.filter(ofKind(filter));
   const visible = shared.filter(ofKind(filter));
-  // Why no shared title shows: none of the selected type, every one already
-  // a pick, every one a movie only in theaters, or nothing shared.
-  const empty = shared.length
-    ? {
-        heading: `No shared ${filter === "movie" ? "movies" : "TV shows"} yet.`,
-        message: "Try All to see your other shared choices.",
-      }
+  // Why no shared title shows: every one of the selected type already a pick,
+  // none of that type, every one a movie only in theaters, or nothing shared.
+  const empty: {
+    heading: string;
+    message: string;
+    link?: { href: string; label: string };
+  } = data.titles.some(ofKind(filter))
+    ? allPicks
     : data.titles.length
       ? {
-          heading: "All in Our picks.",
-          message:
-            "Every title you both want to watch is one you saved for the two of you.",
+          heading: `No shared ${filter === "movie" ? "movies" : "TV shows"} yet.`,
+          message: "Try All to see your other shared choices.",
         }
       : hasSharedTitles
         ? {

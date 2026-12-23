@@ -283,7 +283,7 @@ payload has no `viewerHasServices`. The page shows the At home and In
 theaters switch between the heading and the list, hides the title-type
 filter and the save-services prompt, and lists the [picks](#our-picks) in
 theaters, then **Both want to watch**, then **Availability unknown**, with
-"No shared movies in theaters." when no other shared movie is showing. Title links keep `?from=watch_together`. Refreshes and access
+"No shared movies in theaters." when none are showing. Title links keep `?from=watch_together`. Refreshes and access
 checks are unchanged. [In theaters on Want to watch pages](want-to-watch.md#in-theaters)
 describes the mode parameter, the shared list, and the payload.
 
@@ -304,8 +304,9 @@ the `pick` action. `src/components/watch-pick.tsx` holds the controls.
   picked and then by name, with a search over names and usernames. For a saved
   title it lists each friend with See our list, Watched together, and Remove
   from our list, then Save with another friend for those left. Escape, an
-  outside press, or moving focus elsewhere closes it, and focus returns to the
-  button after Escape or a choice. In a feed it takes the menu's place.
+  outside press, or moving focus elsewhere closes it. A choice returns focus to
+  the button, and Escape to whichever of the button and its arrow opened it. In
+  a feed it takes the menu's place, and focus returns to the status button.
 - **Larger text:** the button's words wrap at any width, and its photos give up
   their room once its text passes 21px, about a third above its usual size.
 - **Page:** `picks` in the payload holds the pair's picks, newest first, each
@@ -316,8 +317,8 @@ the `pick` action. `src/components/watch-pick.tsx` holds the controls.
   Availability unknown.
 - **In both lists:** `titles` still holds every title both want to watch, picks
   included, so builds that don't know `picks` lose nothing; newer clients show
-  such a title in Our picks alone. When every shared title is a pick, the page
-  says "All in Our picks."
+  such a title in Our picks alone. When every shared title that a mode and the
+  filter would show is a pick, the page says "All in Our picks."
 
 `tests/app/picks.test.ts` covers who can read and change a pick, its end with
 the friendship or an account, the last friend picked, Watched together, and
