@@ -8,7 +8,13 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ActionInput, ActionResult, WriteAction } from "../server/actions";
 import type { ScreenData } from "../server/screens";
-import type { Person, SaveSurface, TopTenChange, WatchStatus } from "../shared";
+import type {
+  Person,
+  PickChange,
+  SaveSurface,
+  TopTenChange,
+  WatchStatus,
+} from "../shared";
 import {
   initialFindFilters,
   memberPath,
@@ -43,6 +49,8 @@ import { TitleView } from "./title-view";
 import { StartConversation } from "./start-conversation";
 import { Notifications } from "./notifications";
 import { leaveNotice, screenOpened } from "./page-notice";
+import { PickContext } from "./watch-pick";
+import { localToday } from "./watch-status";
 
 // The phone bottom bar shows the short labels; the sidebar shows full names.
 const sections: {
@@ -376,6 +384,15 @@ export function Screen({
   function finishedDate(title: string, date: string | null) {
     return mutate("finished-date", { title, date });
   }
+  function pick(title: string, target: string, change: PickChange) {
+    return mutate("pick", {
+      title,
+      target,
+      change,
+      // The day it is where the member watched it.
+      finishedOn: change === "watched" ? localToday() : undefined,
+    });
+  }
   function topTen(
     title: string,
     change: TopTenChange,
@@ -634,8 +651,15 @@ export function Screen({
       </main>
     </div>
   );
+  // Every pick control in this screen offers the same friends.
+  const picking =
+    data && "pickFriends" in data && data.pickFriends
+      ? { ...data.pickFriends, change: pick }
+      : null;
   // Links and notifications in this screen report their pending navigations.
   return (
-    <NavigationReports value={reportNavigation}>{shell}</NavigationReports>
+    <NavigationReports value={reportNavigation}>
+      <PickContext value={picking}>{shell}</PickContext>
+    </NavigationReports>
   );
 }

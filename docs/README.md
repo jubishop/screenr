@@ -72,8 +72,8 @@ both memory and design documents.
   (#18), and comment deletion (#29), with the shared implementation and
   migrations.
 - [Watch together](watch-together.md): accepted shared-choice behavior and
-  implementation for issue #26, and At home and In theaters modes for issue
-  #311.
+  implementation for issue #26, At home and In theaters modes for issue
+  #311, and Our picks for issue #1000.
 - [Want to watch, Watching, and Recommends pages](want-to-watch.md): the
   profile pages of a member's Want to watch, Watching, and Recommend titles
   with the My services filter, from issues #313 and #742, and their screen

@@ -27,6 +27,7 @@ import type { ActionName } from "../../src/server/actions";
 const { addComment } = await import("../../src/server/comments");
 const { updateTopTen } = await import("../../src/server/title-actions");
 const { uploadPhoto } = await import("../../src/server/photos");
+const { changePick } = await import("../../src/server/picks");
 const { addRecommendations } = await import("../../src/server/recommendations");
 const { seal } = await import("../../src/server/sealing");
 const { keySource } = await import("../../src/server/api-keys");
@@ -729,6 +730,66 @@ export const actions: Record<
       "alice",
       { title: "movie:102", change: "remove" },
       "Removing a title from the top 10.",
+    ),
+  },
+  pick: {
+    save: write(
+      "pick",
+      "alice",
+      (world) => ({
+        title: "movie:101",
+        target: world.users.ben,
+        change: "save",
+      }),
+      "Saving a title to watch with a friend.",
+    ),
+    remove: write(
+      "pick",
+      "alice",
+      async (world) => {
+        await changePick(
+          world.users.ben,
+          "movie:101",
+          world.users.alice,
+          "save",
+        );
+        return {
+          title: "movie:101",
+          target: world.users.ben,
+          change: "remove",
+        };
+      },
+      "Taking a title a friend saved off both people's list.",
+    ),
+    watched: write(
+      "pick",
+      "alice",
+      async (world) => {
+        await changePick(
+          world.users.alice,
+          "movie:101",
+          world.users.ben,
+          "save",
+        );
+        return {
+          title: "movie:101",
+          target: world.users.ben,
+          change: "watched",
+          finishedOn: "2026-10-13",
+        };
+      },
+      "Marking a title watched together, which finishes it for the member on the day their phone says.",
+    ),
+    "not-friend": write(
+      "pick",
+      "alice",
+      (world) => ({
+        title: "movie:101",
+        target: world.users.fay,
+        change: "save",
+      }),
+      "Only an accepted friend can share a pick.",
+      404,
     ),
   },
   "title-comment": {

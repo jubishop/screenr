@@ -63,8 +63,9 @@ references the title: a conversation, which every member action and post on
 it has, a top 10 entry, a [Not interested](data-and-access.md#not-interested)
 status, which has no conversation, a Want to watch save in
 [usage telemetry](usage-telemetry.md), a [`#` mention](title-feed.md#mentions)
-of it, or an agent's [recommendation](data-and-access.md#recommendations) of
-it, waiting or past. For any other title, the worker's periodic cleanup, about
+of it, a [pick](data-and-access.md#our-picks) two friends saved, or an agent's
+[recommendation](data-and-access.md#recommendations) of it, waiting or past.
+For any other title, the worker's periodic cleanup, about
 once a minute, deletes each row 30 days after it expired:
 
 - an availability row 30 days after its refresh came due, which is a day

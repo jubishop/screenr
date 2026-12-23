@@ -20,9 +20,9 @@ export function ActivityEmailSetting({
       <h2 id="activity-email-heading">Activity emails</h2>
       <p>
         Get an email about friend requests, new friendships, comments, replies,
-        mentions, activity from friends you choose, and recommendations from
-        your agent. We wait 10 minutes and group notifications you have not read
-        yet.
+        mentions, titles friends save to watch with you, activity from friends
+        you choose, and recommendations from your agent. We wait 10 minutes and
+        group notifications you have not read yet.
       </p>
       <label className="checkbox">
         {/* While saving, the setting keeps focus but ignores changes. */}

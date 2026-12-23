@@ -355,7 +355,7 @@ test("the web's wording names free options only while the viewer's setting count
 
   const on = await pages();
   for (const words of [
-    "Your services and free options first, then your other shared picks.",
+    "Your services and free options first, then your other shared titles.",
     "On a service either of you has, or free. Newest shared matches first.",
     "Showing all titles. Edit services",
     "Showing only titles that are free or on your saved services. Edit services",
@@ -369,7 +369,7 @@ test("the web's wording names free options only while the viewer's setting count
   await saveServices(alice, { countFreeServices: false });
   const off = await pages();
   for (const words of [
-    "Everything you both want to watch. Your services first, then your other shared picks.",
+    "then everything you both want to watch. Your services first, then your other shared titles.",
     "No listed options match your saved services. ",
     "Showing all titles. Edit services",
     "Showing only titles on your saved services. Edit services",

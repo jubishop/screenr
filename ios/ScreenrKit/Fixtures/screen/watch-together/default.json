@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"9bhuth3LTkxXT132PMoGQtWODtwT4ii7xJfpTMwrBdk\"",
+    "etag": "W/\"KOb_QBmrgUD5fBX2v3Vh25hsEWqsEMGOVnjWHvo394w\"",
     "body": {
       "kind": "watch-together",
       "participants": [
@@ -31,6 +31,7 @@
       "viewerHasServices": true,
       "hasSharedTitles": true,
       "countFreeServices": true,
+      "picks": [],
       "titles": [
         {
           "id": "movie:104",

@@ -107,6 +107,141 @@
   display: flex;
   gap: 18px;
 }
+/* The button that saves a title to watch with a friend, and the panel it
+   opens (watch-pick.tsx). Its words wrap, as for a long name or larger text.
+   With a friend to offer, an arrow beside it leads to the others. */
+.pick-menu {
+  position: relative;
+  max-width: 100%;
+}
+.pick-button {
+  display: flex;
+}
+.pick-button button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  text-align: left;
+}
+.pick-button.split > :first-child {
+  border-right: 0;
+  border-radius: 8px 0 0 8px;
+}
+.pick-button .pick-arrow {
+  flex: none;
+  padding: 10px;
+  border-radius: 0 8px 8px 0;
+}
+.pick-words {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pick-menu .icon,
+.status-pick .icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  stroke-width: 2.5;
+}
+.pick-button > :first-child .icon {
+  margin: 0 -7px 0 -3px;
+}
+/* The friends' photos, which leave their room, and the gap after them, to
+   the words once text is larger than 21px, about a third past its usual
+   size. */
+.pick-photos {
+  --avatar-size: 24px;
+  display: flex;
+  flex: none;
+  max-width: clamp(0px, (21px - 1em) * 100, 80px);
+  margin-right: clamp(-8px, (21px - 1em) * 100, 0px);
+  overflow: hidden;
+}
+.pick-photos .avatar + .avatar {
+  margin-left: -8px;
+}
+.pick-panel {
+  width: 300px;
+  padding: 14px;
+}
+.pick-dialog:focus {
+  outline: none;
+}
+.pick-dialog > p {
+  margin-bottom: 12px;
+}
+.pick-dialog > .pick-heading {
+  margin-bottom: 2px;
+  font-weight: 600;
+}
+.pick-dialog ul {
+  display: grid;
+  max-height: 280px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.pick-dialog input {
+  margin-bottom: 8px;
+}
+.pick-friend,
+.pick-choices button {
+  --avatar-size: 30px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pick-choices button {
+  width: 100%;
+  padding: 8px;
+  border-radius: 6px;
+  font-weight: 400;
+  text-align: left;
+}
+.pick-choices button > :last-child {
+  min-width: 0;
+}
+.pick-choices button:hover,
+.pick-choices button:focus-visible {
+  background: var(--paper);
+}
+.pick-choices button:focus-visible {
+  outline-offset: -3px;
+}
+.pick-saved li {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.pick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  margin-top: 4px;
+}
+.pick-actions a {
+  color: var(--ink);
+}
+.pick-remove {
+  color: var(--red);
+}
+/* A feed entry's pick leads its watch status menu. */
+.status-pick {
+  display: flex;
+  margin-bottom: 4px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.status-pick > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.status-pick .pick-words {
+  flex: 1;
+}
 /* The full top 10 prompt lists the current entries as choices. */
 .top-ten-replace ol {
   display: grid;
@@ -277,7 +412,8 @@
   text-decoration: none;
 }
 .search-result h2,
-.search-result h3 {
+.search-result h3,
+.search-result h4 {
   font-size: 20px;
   line-height: 1.4;
   margin-bottom: 8px;
@@ -297,6 +433,9 @@
   flex: none;
   align-self: center;
   color: var(--muted);
+}
+.kind-filter + .services-prompt {
+  margin-top: 18px;
 }
 .services-prompt a {
   text-decoration: underline;
@@ -554,6 +693,12 @@
 }
 .watch-section {
   margin: 26px 0;
+}
+/* Ready to watch and the sections after it, within Both want to watch. */
+.watch-section > h3 {
+  margin-bottom: 8px;
+  font-size: 16px;
+  line-height: 1.4;
 }
 .viewing-attribution {
   margin-top: 24px;

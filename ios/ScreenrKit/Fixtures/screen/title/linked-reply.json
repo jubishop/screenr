@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"w0bRunaK5qO5YGL8jcN7vaTTQwMMQP-7N17RCaiHbKs\"",
+    "etag": "W/\"tYc8volpjiP483EZuOILNxMZ8JnP6aPwAKwna1lKjMI\"",
     "body": {
       "kind": "title",
       "title": {
@@ -110,6 +110,7 @@
           "viewer_top_ten_rank": null,
           "viewer_finished_on": null,
           "viewer_review": null,
+          "viewer_picks": [],
           "visible_activity": "2026-10-13T12:00:00.000Z",
           "comments": [],
           "reactions": []
@@ -148,6 +149,7 @@
           "viewer_top_ten_rank": null,
           "viewer_finished_on": null,
           "viewer_review": null,
+          "viewer_picks": [],
           "visible_activity": "2026-10-13T12:00:00.000Z",
           "comments": [],
           "reactions": []
@@ -186,6 +188,7 @@
           "viewer_top_ten_rank": null,
           "viewer_finished_on": null,
           "viewer_review": null,
+          "viewer_picks": [],
           "visible_activity": "2026-10-13T12:00:00.000Z",
           "comments": [
             {
@@ -297,6 +300,18 @@
         "reply": "5"
       },
       "targetUnavailable": false,
+      "picks": [],
+      "pickFriends": {
+        "friends": [
+          {
+            "user_id": "user-alice",
+            "username": "alice",
+            "display_name": "Alice Park",
+            "photo": "486e0212c15728ee"
+          }
+        ],
+        "lastId": null
+      },
       "unreadNotifications": 0,
       "user": {
         "user_id": "user-hana",

@@ -278,6 +278,7 @@ const entryFields = Object.keys({
   viewer_status: field,
   viewer_top_ten_rank: field,
   viewer_finished_on: field,
+  viewer_picks: field,
   viewer_review: field,
   username: field,
   display_name: field,

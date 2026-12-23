@@ -5,8 +5,8 @@ import { db } from "./db";
 // The worker's periodic cleanup (docs/title-catalog.md#catalog-retention).
 // A conversation, which every member action and post on a title has, a top
 // 10 entry, a Not interested status, which has no conversation, a Want to
-// watch save, a # mention, or an agent's recommendation keeps all of the
-// title's rows. Otherwise each row goes 30 days after it expired:
+// watch save, a # mention, an agent's recommendation, or a pick keeps all of
+// the title's rows. Otherwise each row goes 30 days after it expired:
 // availability and trailers first, then the details, search results
 // included, once neither remains. Details expire a day after they are
 // fetched, at a failed refresh's retry time, or, for a search result whose
@@ -18,7 +18,8 @@ export async function pruneCatalog() {
     AND NOT EXISTS (SELECT 1 FROM not_interested WHERE title_id=${id})
     AND NOT EXISTS (SELECT 1 FROM want_to_watch_save WHERE title_id=${id})
     AND NOT EXISTS (SELECT 1 FROM mention WHERE title_id=${id})
-    AND NOT EXISTS (SELECT 1 FROM recommendation WHERE title_id=${id})`;
+    AND NOT EXISTS (SELECT 1 FROM recommendation WHERE title_id=${id})
+    AND NOT EXISTS (SELECT 1 FROM watch_pick WHERE title_id=${id})`;
   await db.query(
     `DELETE FROM title_availability a
     WHERE refresh_after<now()-interval '30 days' AND ${unreferenced("a.title_id")}`,

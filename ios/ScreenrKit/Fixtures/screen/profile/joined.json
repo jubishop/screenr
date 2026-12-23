@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"OphyRsjbD1j0Rrnb5B4ZyoPoDen5Y40S0iiCVmvBqXw\"",
+    "etag": "W/\"kwuCoG327Orm_WVDN4I89FqprXVKlXwtH62QVRuHujY\"",
     "body": {
       "kind": "profile",
       "profile": {
@@ -36,6 +36,17 @@
       "conversations": [],
       "since": null,
       "older": false,
+      "pickFriends": {
+        "friends": [
+          {
+            "user_id": "user-alice",
+            "username": "alice",
+            "display_name": "Alice Park",
+            "photo": "486e0212c15728ee"
+          }
+        ],
+        "lastId": null
+      },
       "unreadNotifications": 0,
       "user": {
         "user_id": "user-pat",

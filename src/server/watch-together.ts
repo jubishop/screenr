@@ -1,23 +1,40 @@
 import { AppError, db } from "./db";
 import { titleColumns } from "./catalog";
+import { sharedPicks } from "./picks";
 import { personColumns } from "./profiles";
 import type { Person, Title } from "../shared";
 import type { ListMode } from "../member-routes";
 import { atHome, inTheaters, withAccess } from "./title-viewing";
 
-// Watch together (docs/watch-together.md): every title all participants
-// currently want to watch, newest shared first. At home leaves out the
-// movies only in theaters and sorts the rest by the participants' streaming
-// services and the viewer's own free services setting; In theaters keeps the
-// shared movies in US theaters now and reads no services.
+type Listed = Title & { addedBy?: string };
+type PairPick = Title & { addedBy: string };
+const isPick = <T extends Listed>(title: T): title is T & PairPick =>
+  title.addedBy !== undefined;
+// A list's picks, which clients show in Our picks, apart from the titles
+// everyone wants to watch. A title can be in both, which `titles` keeps for
+// clients that don't know `picks`.
+const split = <T extends Listed>(listed: T[]) => ({
+  picks: listed.filter(isPick),
+  titles: listed.filter((title) => !isPick(title)),
+});
+
+// Watch together (docs/watch-together.md): the pair's picks, newest first,
+// and every title all participants currently want to watch, newest shared
+// first. At home leaves out the shared movies only in theaters, but no pick,
+// and sorts the rest by the participants' streaming services and the viewer's
+// own free services setting; In theaters keeps the picks and shared movies in
+// US theaters now and reads no services.
 export async function watchTogether(
   viewer: string,
   usernames: string[],
   mode?: ListMode,
 ) {
   const { participants, titles } = await sharedWantToWatch(viewer, usernames);
+  const picks = await sharedPicks(viewer, participants[1].user_id);
+  // One read covers both lists' viewing options and release statuses.
+  const all: Listed[] = [...picks, ...titles];
   if (mode === "theaters")
-    return { mode, participants, titles: await inTheaters(titles) };
+    return { mode, participants, ...split(await inTheaters(all)) };
   // Either participant's saved services count, and the viewer's own setting
   // decides whether other free services do, as on their Want to watch pages.
   const {
@@ -48,10 +65,9 @@ export async function watchTogether(
     countFreeServices,
     // Each title names only the participants' services that offer it, not a
     // friend's full list.
-    titles: withAccess(await atHome(titles), {
-      serviceIds,
-      countFreeServices,
-    }),
+    ...split(
+      withAccess(await atHome(all, isPick), { serviceIds, countFreeServices }),
+    ),
   };
 }
 

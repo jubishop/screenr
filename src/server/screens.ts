@@ -34,6 +34,7 @@ import { logFailure, withRequest } from "./log";
 import { watchStatus } from "./title-actions";
 import { topTen, topTenRanks } from "./top-ten";
 import { mentionCards } from "./mention-cards";
+import { pickFriends, titlePicks } from "./picks";
 import {
   parseMemberRoute,
   type HistoryWindow,
@@ -139,17 +140,19 @@ async function loadContent(userId: string, route: MemberRoute) {
     // Links to posts without a title open them here, even when the entry is
     // older than the page. Each read adds the window it sent and whether
     // older entries remain.
-    const {
-      conversations: threads,
-      since,
-      older,
-    } = await feedPage(userId, historyWindow(route), { item: route.item });
+    const [{ conversations: threads, since, older }, picking] = await settleAll(
+      [
+        feedPage(userId, historyWindow(route), { item: route.item }),
+        pickFriends(userId),
+      ],
+    );
     return {
       kind: "feed" as const,
       conversations: threads,
       ...linkTarget(threads, route),
       since,
       older,
+      pickFriends: picking,
     };
   }
   if (route.kind === "search") {
@@ -278,6 +281,8 @@ async function loadContent(userId: string, route: MemberRoute) {
       own,
       ranks,
       mentionedIn,
+      picks,
+      picking,
     ] = await settleAll([
       stored,
       conversations(userId, { title: id }),
@@ -287,6 +292,8 @@ async function loadContent(userId: string, route: MemberRoute) {
       topTen(userId),
       topTenRanks(id),
       mentionCards(userId, id),
+      titlePicks(userId, id),
+      pickFriends(userId),
     ]);
     return {
       kind: "title" as const,
@@ -313,17 +320,22 @@ async function loadContent(userId: string, route: MemberRoute) {
       mentionedIn,
       friends: friendActivity(userId, threads, ranks),
       ...linkTarget(threads, route),
+      // The user IDs of the friends the viewer's picks save the title with,
+      // newest pick first, among `pickFriends`.
+      picks,
+      pickFriends: picking,
     };
   }
   if (route.kind === "profile") {
     const profile = await profileFor(userId, route.username);
     // The top 10 is visible to every member who can see the profile; the
     // entries and discussions behind it stay friends-only.
-    const [list, page] = await settleAll([
+    const [list, page, picking] = await settleAll([
       topTen(profile.user_id),
       profile.can_read
         ? feedPage(userId, historyWindow(route), { owner: profile.user_id })
         : { conversations: [], since: null, older: false },
+      pickFriends(userId),
     ]);
     return {
       kind: "profile" as const,
@@ -332,6 +344,7 @@ async function loadContent(userId: string, route: MemberRoute) {
       conversations: page.conversations,
       since: page.since,
       older: page.older,
+      pickFriends: picking,
     };
   }
   if (route.kind === "want-to-watch")

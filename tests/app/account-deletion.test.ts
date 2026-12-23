@@ -42,6 +42,7 @@ const {
   openRecommendations,
   saveRecommendationNote,
 } = await import("../../src/server/recommendations");
+const { changePick } = await import("../../src/server/picks");
 const { reportContent } = await import("../../src/server/reports");
 const { uploadPhoto } = await import("../../src/server/photos");
 const { changePushDevice } = await import("../../src/server/push");
@@ -421,6 +422,10 @@ async function departingMember(t: TestContext) {
     },
   );
   await recordActiveDay(departing, "ios");
+  // Titles saved to watch with a friend, by them and by the friend, whose
+  // last friend picked they are, each with its notification.
+  await changePick(departing, "movie:2", alice, "save");
+  await changePick(alice, "tv:3", departing, "save");
   // Their agent's recommendations, one of them past, with their note.
   await addRecommendations(departing, [
     { title: "movie:2", reason: `A ${marker} reason.` },
@@ -523,6 +528,9 @@ test("deleting an account erases every row that refers to the member, keeping re
     "content_report.author_id",
     "friend_activity_follow.member_id",
     "friend_activity_follow.friend_id",
+    "watch_pick.low_id",
+    "watch_pick.high_id",
+    "profile.last_pick_friend_id",
     "mention.member_id",
     "api_key.user_id",
     "api_key_usage.user_id",

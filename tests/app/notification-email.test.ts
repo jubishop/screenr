@@ -175,7 +175,7 @@ test("the Activity emails setting names every kind of notification it emails", (
   ).replace(/\s+/g, " ");
   assert.match(
     text,
-    /Get an email about friend requests, new friendships, comments, replies, mentions, activity from friends you choose, and recommendations from your agent\./,
+    /Get an email about friend requests, new friendships, comments, replies, mentions, titles friends save to watch with you, activity from friends you choose, and recommendations from your agent\./,
   );
 });
 

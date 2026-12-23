@@ -30,6 +30,7 @@ const settings = {
   friend_activity: ["friendActivity", "push_friend_activity"],
   recommendation: ["recommendation", "push_recommendation"],
   mention: ["mention", "push_mention"],
+  pick: ["pick", "push_pick"],
 } as const;
 export type PushKind = keyof typeof settings;
 type SettingKey = (typeof settings)[PushKind][0];

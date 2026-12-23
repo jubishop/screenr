@@ -821,8 +821,9 @@ test("every write has a case above, apart from an agent's own", () => {
 // that make it with a key. Account control has none
 // (docs/member-api.md#account-control-stays-in-the-apps), and neither do the
 // member's answers to their agent's recommendations, which the agent reads
-// as the member's own (docs/data-and-access.md#recommendations); a new app
-// action fails the type check until it's listed here.
+// as the member's own (docs/data-and-access.md#recommendations), or picks,
+// which issue #1000 leaves out of the API; a new app action fails the type
+// check until it's listed here.
 const writesFor: Record<WriteAction, string[]> = {
   "agree-terms": [],
   setup: [],
@@ -870,9 +871,10 @@ const writesFor: Record<WriteAction, string[]> = {
   "dismiss-recommendation": [],
   "recommendation-note": [],
   "open-recommendations": [],
+  pick: [],
 };
 
-test("each change a member makes in the apps has a write, apart from account control and answers to their agent", () => {
+test("each change a member makes in the apps has a write, apart from account control, answers to their agent, and picks", () => {
   const writes = new Map(
     v1Routes
       .filter((route) => route.method !== "GET")
@@ -889,6 +891,7 @@ test("each change a member makes in the apps has a write, apart from account con
       "delete-account",
       "dismiss-recommendation",
       "open-recommendations",
+      "pick",
       "push-device",
       "recommendation-note",
       "revoke-api-key",

@@ -43,13 +43,19 @@ export function ListModeSwitch({ route }: { route: ListRoute }) {
 // then the movies whose release data could not be loaded. Cards show each
 // movie's release status and no viewing options. `empty` shows when no movie
 // is in theaters.
-export function InTheatersList({
+export function InTheatersList<T extends ReleaseTitle>({
   titles,
+  heading = "In theaters now",
+  mark,
   noun,
   empty,
   from,
 }: {
-  titles: ReleaseTitle[];
+  titles: T[];
+  // Names the movies in theaters.
+  heading?: string;
+  // Notes a movie's place in the list, such as who added a pick.
+  mark?: (title: T) => string | undefined;
   // What the count names, such as "movie" or "shared movie".
   noun: string;
   empty: { heading: string; message: string; findTitle?: boolean };
@@ -59,10 +65,16 @@ export function InTheatersList({
   const unknown = titles.filter(
     (title) => title.release.status === "unavailable",
   );
-  const cards = (list: ReleaseTitle[]) => (
+  const cards = (list: T[]) => (
     <div className="search-results">
       {list.map((title) => (
-        <TitleCard key={title.id} title={title} heading="h3" from={from} />
+        <TitleCard
+          key={title.id}
+          title={title}
+          heading="h3"
+          from={from}
+          mark={mark?.(title)}
+        />
       ))}
     </div>
   );
@@ -74,7 +86,7 @@ export function InTheatersList({
       </p>
       {showing.length > 0 ? (
         <section className="watch-section">
-          <h2>In theaters now</h2>
+          <h2>{heading}</h2>
           <p className="small muted">
             Based on US release dates. Check local theaters for showtimes.
           </p>

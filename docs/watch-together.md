@@ -197,9 +197,10 @@ both want to watch, and says who added each.
   usual [friend activity](notifications.md#friend-activity-notifications--2026-11-09)
   alert, which doesn't say who watched.
 
-[Issue #1000](https://github.com/jubishop/screenr/issues/1000) tracks the
-server and the web, and
-[#1001](https://github.com/jubishop/screenr/issues/1001) the iPhone app.
+[Issue #1000](https://github.com/jubishop/screenr/issues/1000) built the
+server and the web, as [Our picks](#our-picks) describes, and
+[#1001](https://github.com/jubishop/screenr/issues/1001) tracks the iPhone
+app.
 
 **Why:** Shared Want to watch choices can't hold a movie both people have
 finished and would watch again. The user accepted a friend's proposal for
@@ -236,7 +237,10 @@ It returns only the services matching each shared title, not either person's
 full settings or whose service matched.
 
 The page shares the search result title card in
-`src/components/title-card.tsx`. Its All / Movies / TV filter stays selected
+`src/components/title-card.tsx`. [Our picks](#our-picks) come first, then
+the shared titles that aren't picks under **Both want to watch**, whose
+sections the rest of this page describes. Its All / Movies / TV filter covers
+both and stays selected
 during background refreshes, including a failed one that hides the list until
 the next read, as on the iPhone; opening or reloading the page starts with
 All. At home leaves out the shared
@@ -277,8 +281,46 @@ data cannot be loaded, through `inTheaters`, newest shared first. It reads
 neither participant's streaming services and no viewing options, so the
 payload has no `viewerHasServices`. The page shows the At home and In
 theaters switch between the heading and the list, hides the title-type
-filter and the save-services prompt, and lists **In theaters now**, then
-**Availability unknown**, with "No shared movies in theaters." when none
-are showing. Title links keep `?from=watch_together`. Refreshes and access
+filter and the save-services prompt, and lists the [picks](#our-picks) in
+theaters, then **Both want to watch**, then **Availability unknown**, with
+"No shared movies in theaters." when none are showing. Title links keep `?from=watch_together`. Refreshes and access
 checks are unchanged. [In theaters on Want to watch pages](want-to-watch.md#in-theaters)
 describes the mode parameter, the shared list, and the payload.
+
+### Our picks
+
+`src/server/picks.ts` holds the [picks](#our-picks--2026-12-23), and
+[Our picks](data-and-access.md#our-picks) describes their storage, access, and
+the `pick` action. `src/components/watch-pick.tsx` holds the controls.
+
+- **Where:** the button is the last of a title page's actions, and the first
+  item of a full feed entry's watch status menu. The title page's own status
+  menu and For you don't repeat it. A member with no friends has neither.
+- **Button:** "Watch together" opens the friends to pick from. Once the member
+  has picked someone, an unsaved title reads "Watch with Maya", which saves it
+  in one tap, beside an arrow to the friends. A saved title reads "✓ With
+  Maya" or "✓ With 3 friends" and opens those friends.
+- **Panel:** it says who can see a pick, then lists the friends by the last one
+  picked and then by name, with a search over names and usernames. For a saved
+  title it lists each friend with See our list, Watched together, and Remove
+  from our list, then Save with another friend for those left. Escape, an
+  outside press, or moving focus elsewhere closes it. A choice returns focus to
+  the button, and Escape to whichever of the button and its arrow opened it. In
+  a feed it takes the menu's place, and focus returns to the status button.
+- **Larger text:** the button's words wrap at any width, and its photos give up
+  their room once its text passes 21px, about a third above its usual size.
+- **Page:** `picks` in the payload holds the pair's picks, newest first, each
+  with `addedBy`, the user ID of the friend who added it, and otherwise a
+  shared title's fields. At home lists every pick, with its viewing options
+  and release status, even a movie only in theaters. In theaters lists those
+  in theaters now, and puts one whose release data could not be loaded under
+  Availability unknown.
+- **In both lists:** `titles` still holds every title both want to watch, picks
+  included, so builds that don't know `picks` lose nothing; newer clients show
+  such a title in Our picks alone. When every shared title that a mode and the
+  filter would show is a pick, the page says "All in Our picks."
+
+`tests/app/picks.test.ts` covers who can read and change a pick, its end with
+the friendship or an account, the last friend picked, Watched together, and
+the notification. `tests/app/in-theaters.test.ts` covers the two modes, and
+`tests/browser/our-picks.spec.ts` the controls and the page.

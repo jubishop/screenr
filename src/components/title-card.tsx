@@ -32,7 +32,7 @@ export function TitleCard({
   children,
 }: {
   title: AccessTitle | ReleaseTitle | Title;
-  heading: "h2" | "h3";
+  heading: "h2" | "h3" | "h4";
   shared?: boolean;
   from?: TitleOrigin;
   mark?: string;
