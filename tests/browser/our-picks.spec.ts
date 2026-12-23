@@ -33,13 +33,14 @@ const doubleText = (area: Locator) =>
     for (const [element, size] of sizes)
       element.style.fontSize = `${size * 2}px`;
   });
-// No text in `area` is cut off, by its own box or by the page's edge.
+// No text in `area` is cut off, by its own box or by the page's edge. A photo,
+// or the letter in its place, keeps its size at any text size.
 async function expectWhole(page: Page, area: Locator, width: number) {
   const cut = await area.evaluate((root) =>
     [root, ...root.querySelectorAll<HTMLElement>("*")]
       .filter(
         (element) =>
-          !element.closest(".pick-photos, svg") &&
+          !element.closest(".pick-photos, .avatar, svg") &&
           (element.scrollWidth > element.clientWidth + 1 ||
             element.scrollHeight > element.clientHeight + 1) &&
           getComputedStyle(element).display !== "inline",
@@ -326,4 +327,78 @@ test("a feed entry's status menu saves its title, and Watch together lists the p
     "Harbor Lights",
     "Opening Weekend",
   ]);
+});
+
+test("saved friends with the same display name add their usernames, and others show the name alone", async ({
+  page,
+  signIn,
+}) => {
+  const movie = "movie:997020";
+  await storeTitle(movie, "Harbor Lights", null);
+  const viewer = await signIn(page, "samepicker", { displayName: "Ann" });
+  const same = "Maximiliana Featherstonehaugh";
+  const [first, second, noor] = await Promise.all([
+    person("max_featherstonehaugh_ny", same),
+    person("maxfeather", same),
+    person("samenoor", "Noor"),
+  ]);
+  for (const id of [first, second, noor]) await friend(viewer, id);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/titles/movie/997020");
+  const button = pickButton(page);
+  const names = panel(page).locator(".pick-friend > :last-child");
+  const save = async (name: RegExp, label: string) => {
+    await button.click();
+    const another = panel(page).getByRole("button", {
+      name: "Save with another friend",
+    });
+    if (await another.isVisible()) await another.click();
+    await choose(page, name);
+    await expect(button).toHaveAccessibleName(label);
+  };
+
+  // Only a friend the title is saved with counts, not one left to pick.
+  await save(/@maxfeather/, `✓ With ${same}`);
+  await save(/Noor/, "✓ With 2 friends");
+  await button.click();
+  await expect(names).toHaveText(["Noor", same]);
+  await expect(saved(page, same)).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await save(/@max_featherstonehaugh_ny/, "✓ With 3 friends");
+  await button.click();
+  await expect(names).toHaveText([
+    `${same} @max_featherstonehaugh_ny`,
+    "Noor",
+    `${same} @maxfeather`,
+  ]);
+  await expect(saved(page, "Noor")).toBeVisible();
+  await expect(
+    saved(page, `${same} @maxfeather`).getByRole("link", {
+      name: "See our list",
+    }),
+  ).toHaveAttribute("href", "/watch-together?with=maxfeather");
+
+  // The usernames wrap with the names at 200% text size.
+  await panel(page).screenshot({ path: ".cache/our-picks-same-390.png" });
+  await doubleText(panel(page));
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const row of await panel(page).getByRole("listitem").all())
+      await expectWhole(page, row, width);
+    await panel(page).screenshot({
+      path: `.cache/our-picks-same-${width}-200.png`,
+    });
+  }
+
+  // The label names the friend whose pick it removes, leaving one of the two.
+  await saved(page, `${same} @max_featherstonehaugh_ny`)
+    .getByRole("button", { name: "Remove from our list" })
+    .click();
+  await expect(button).toHaveAccessibleName("✓ With 2 friends");
+  await button.click();
+  await expect(names).toHaveText(["Noor", same]);
+  await expect(
+    saved(page, same).getByRole("link", { name: "See our list" }),
+  ).toHaveAttribute("href", "/watch-together?with=maxfeather");
 });
