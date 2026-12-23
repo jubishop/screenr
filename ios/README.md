@@ -2551,9 +2551,10 @@ Sentry organization `artisanal-software`, under these
 - **Identity:** `telemetry.signIn(userID:)` makes the opaque Screenr user ID
   the Sentry user, and `telemetry.signOut()` clears it whenever the session
   ends, from `SessionStore.onEnd`. Events carry no other user data, and
-  Sentry's installation ID never stands in for a signed-out user. Sentry's
-  session counts still use that random ID. Sentry drops the city, region, and
-  country it derives from an event's connection.
+  Sentry's installation ID never stands in for a signed-out user. AppTelemetry
+  sends no sessions, which would hold that ID, and no hash of the device's.
+  Sentry drops the city, region, and country it derives from an event's
+  connection.
 - **Request IDs:** the app passes `Telemetry` to `AppServices` as the API
   client's `APIRequestObserver`. For each finished call, Telemetry logs the
   method, route pattern, `Screenr-Request-Id`, status, and duration. In
