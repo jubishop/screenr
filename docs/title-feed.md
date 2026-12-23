@@ -1396,7 +1396,7 @@ Migration `024-discussion-posts.sql` adds `discussion_post`, reply and
 reaction columns for it, one-target checks that include it, and a check that
 only replies to a post have no conversation. It adds the nullable TV-only
 `title_comment` label columns and teaches the comment notification trigger and
-`visible_notification` to find a post's owner. It changes no existing rows.
+the notification view to find a post's owner. It changes no existing rows.
 The preceding release reads only `feed_item`, `title_comment`,
 `watch_progress`, and `review`, so it shows neither posts nor their replies and ignores
 labels. Its title comments, replies, and reactions still save. A notification
@@ -1429,7 +1429,7 @@ no manual step is needed.
 
 Migration `046-top-ten-entries.sql` adds `top_ten_entry`, reply and reaction
 columns for it, one-target checks that include it, a screen-change trigger,
-and its entry ID in `visible_notification`
+and its entry ID in the notification view
 ([issue #649](https://github.com/jubishop/screenr/issues/649)). It changes no
 existing rows and creates no entries for existing top 10 lists. The preceding
 release ignores `top_ten_entry` and its replies, while its own replies and
