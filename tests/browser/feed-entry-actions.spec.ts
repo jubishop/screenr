@@ -3,7 +3,12 @@ import { db } from "./database-fixture";
 import { test } from "./monitored-test";
 import { friend, person, userId } from "./member-fixture";
 import { failAction } from "./action-errors";
-import { keepThroughFailedRead, openWithoutPolling } from "./refresh-helpers";
+import {
+  failOneRead,
+  keepThroughFailedRead,
+  openWithoutPolling,
+  refreshOnReturn,
+} from "./refresh-helpers";
 import { expectThemedPage } from "./contrast";
 import {
   chooseStatus,
@@ -349,7 +354,7 @@ test("a post's watch status shows its words where they fit on one line with Reac
   await expectOneLine(page, entry, row("Finished"));
 });
 
-test("a Recommend that fails from a long post's menu brings its message into view", async ({
+test("a Recommend that fails from a long post's menu brings its message into view once", async ({
   member,
 }) => {
   const page = await member("longpost");
@@ -363,7 +368,7 @@ test("a Recommend that fails from a long post's menu brings its message into vie
     "Every scene earns its place. ".repeat(60),
     false,
   );
-  await page.goto("/");
+  await openWithoutPolling(page, "/");
   const entry = page.locator(`[data-item-id="${id}"]`);
   const message = "Screenr is busy. Please try again.";
   await failAction(page, "activity", message);
@@ -377,6 +382,16 @@ test("a Recommend that fails from a long post's menu brings its message into vie
   const [shown, bar] = [await alert.boundingBox(), await nav.boundingBox()];
   expect(shown!.y + shown!.height).toBeLessThanOrEqual(bar!.y + 1);
   await expect(entryMenuButton(entry)).toBeFocused();
+
+  // A failed read hides the entry. The next one shows it with its message
+  // again, but no longer scrolls there.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await failOneRead(page);
+  await expect(alert).toHaveCount(0);
+  await refreshOnReturn(page);
+  await expect(alert).toHaveText(message);
+  await expect(alert).not.toBeInViewport();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
 
 test("a feed entry's status menu sets and clears every status and the last-finished date, saving Want to watch from where it was chosen", async ({
