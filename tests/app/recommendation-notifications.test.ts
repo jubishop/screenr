@@ -512,20 +512,6 @@ test("every notification has the fields older iPhone builds require", async () =
       assert.equal(typeof item[field], "string", `${item.kind} ${field}`);
 });
 
-// The release before db/065-recommendation-notifications.sql runs on its
-// schema while it deploys, and after a rollback. It reads visible_notification
-// in every list, count, push, and email.
-test("the previous release's view leaves out notifications without a sender", async () => {
-  const { alice, ben } = await setup();
-  await friend(alice, ben);
-  await recommend(alice, 11);
-  const { rows } = await db.query(
-    "SELECT kind FROM visible_notification WHERE recipient_id=$1",
-    [alice],
-  );
-  assert.deepEqual(rows, [{ kind: "friend_accepted" }]);
-});
-
 test("only a recommendation notification may lack a sender", async () => {
   const { alice, ben } = await setup();
   await assert.rejects(

@@ -481,14 +481,10 @@ notification in the write's transaction.
   as the App Store's 1.0 (10), open Find a title on Suggestions, so the
   minimum build stays as it is. They require `actor` and `actorId` in every
   notification, and one null would fail their whole list.
-- **The previous release:** `visible_notification` stays for the server
-  release before the migration, which runs while the new one deploys and
-  after a rollback. It joins each notification to its actor's profile, so
-  that release leaves this kind out of its list, counts, pushes, and email.
 
 `tests/app/recommendation-notifications.test.ts` covers joining, opening the
 tab, the push and its setting, dismissal and withdrawal, email, the member
-API, the fields older builds require, and the previous release's view.
+API, and the fields older builds require.
 `tests/browser/for-you.spec.ts` covers the web bell, and `ForYouModelTests`
 and `NotificationsModelTests` the app's.
 

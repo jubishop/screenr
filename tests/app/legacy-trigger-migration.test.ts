@@ -73,6 +73,15 @@ test("migrated databases keep only the notification, screen change, session, fri
   assert.deepEqual((await db.query(legacyFunctions)).rows, []);
 });
 
+// Migration 065 replaced visible_notification with bell_notification, and 066
+// dropped it once every retained release read the new view.
+test("migrated databases keep only the bell's view", async () => {
+  const { rows } = await db.query(
+    "SELECT viewname FROM pg_views WHERE schemaname=current_schema() ORDER BY 1",
+  );
+  assert.deepEqual(rows, [{ viewname: "bell_notification" }]);
+});
+
 async function snapshot(client: PoolClient) {
   const rows = async (sql: string) => (await client.query(sql)).rows;
   return {
