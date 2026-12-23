@@ -515,7 +515,8 @@ Screenr 1.0 has been on the App Store since 2026-12-17
 release an update, under the
 [update preparation decision](ios-app.md#app-store-update-preparation--2026-12-22):
 
-1. `bin/app-store-prepare` checks the next one-dot version on an iPhone and
+1. `bin/app-store-prepare` checks the next one-dot version, or an unreleased
+   one that [`main` already has](ios-app/README.md#releases), on an iPhone and
    [on an iPad](../ios/README.md#on-an-ipad), pushes the
    [listing's screenshots](running-screenr.md#app-store-listing) that
    changed, reseeds the

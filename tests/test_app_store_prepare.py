@@ -354,6 +354,13 @@ class AppStorePrepareTests(unittest.TestCase):
         self.prepare()
         self.assertEqual(self.ran(), [["check", "iPhone", "1.2"], ["check", "iPad", "1.2"], SEED, self.listed("1.1")])
 
+    def test_prepares_the_version_main_already_has_until_a_release_tag_has_it(self):
+        self.land({VERSION_FILE: "MARKETING_VERSION = 2.0\n"}, self.repo)
+        self.prepare()
+        self.assertEqual(self.ran(), [["check", "iPhone", "2.0"], ["check", "iPad", "2.0"], SEED, self.listed("2.0")])
+        self.git("tag", "ios-v2.0b2")
+        self.assertIn("Would run bin/check-ios for 2.1 on an iPhone", self.prepare("--dry-run"))
+
     def test_leaves_an_unfinished_release_to_bin_appstore(self):
         self.asc.versions = [LIVE, ("1.1", "PREPARE_FOR_SUBMISSION")]
         (self.repo / ".git/ios-app-appstore-release.json").write_text(json.dumps({

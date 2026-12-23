@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Prepare the next App Store version of the iOS app for bin/appstore, or stop and name what needs a person.
 
-The version is the next one-dot version, as bin/appstore chooses it. From a clean origin/main, this:
+The version is the one bin/appstore chooses without --release: the next one-dot version, or main's own while no release
+tag has it. From a clean origin/main, this:
 
 1. stops while Apple has a version, since step 4 signs its reviewer out, and while app-store/privacy-label.json names a
    data type that isn't on App Store Connect's website, or when anything the later steps need is missing;
@@ -242,8 +243,8 @@ def follow_main(found, checked):
     gained = rel.app_commits(found, f"{checked}..origin/{rel.BRANCH}")
     if gained:
         raise asc.Failure(f"{rel.BRANCH} gained {len(gained)} app commit{'s' * (len(gained) != 1)} during the checks, "
-                          "so they don't cover what bin/appstore would release. Give testers a build with "
-                          "bin/testflight, then run this again.")
+                          "so they don't cover what bin/appstore would release. Give testers a build with them, "
+                          "then run this again.")
     before = rel.git("rev-parse", "HEAD")
     rel.git("merge", "--quiet", "--ff-only", f"origin/{rel.BRANCH}")
     require_main(found)
@@ -293,7 +294,7 @@ def prepare(found, dry_run):
         log(f"==> bin/appstore has begun to release {unfinished}, so there is nothing to prepare; run it to go on.")
         return 0
     require(require_main, found)
-    version = rel.next_minor(rel.read_version(found))
+    version = rel.next_store_version(rel.read_version(found), rel.release_tags(found))
     host = require(production_host)
     listed = require(listed_version, found, version)
     preview = listed and require(preview_listing, listed)
