@@ -319,7 +319,7 @@ struct EntryPresentationTests {
   }
 
   // A full entry's title actions read the reader's own place for its title
-  // from the entry, and name and mark it as icons.
+  // from the entry, and name and mark their actions for it.
   @Test func readsTheReadersPlaceForAnEntrysTitle() throws {
     let card = try #require(TitleHeader(try entry(aliceCard)))
     #expect(card.title.id == "movie:102")
@@ -329,7 +329,8 @@ struct EntryPresentationTests {
     #expect(card.status == .finished)
     #expect(card.finishedOn == "2026-09-20")
     #expect(card.review == ReviewDraft(rating: 3, body: "Lovely score, slow middle."))
-    #expect(card.recommendSymbol == "hand.thumbsup.fill")
+    #expect(card.recommendShortName == "Recommended")
+    #expect(card.statusShortName == "Finished")
     #expect(card.statusName == "Watch status: Finished")
     #expect(card.statusSymbol == "checkmark.circle")
     #expect(card.reviewLabel == "Edit your review")
@@ -340,7 +341,8 @@ struct EntryPresentationTests {
     let glass = try #require(TitleHeader(try entry(benWantToWatch)))
     #expect(!glass.recommended)
     #expect(glass.rank == nil)
-    #expect(glass.recommendSymbol == "hand.thumbsup")
+    #expect(glass.recommendShortName == "Recommend")
+    #expect(glass.statusShortName == "Want to watch")
     #expect(glass.statusName == "Watch status: Want to watch")
     #expect(glass.statusSymbol == "bookmark.fill")
     #expect(glass.finishedOn == nil)
@@ -360,7 +362,9 @@ struct EntryPresentationTests {
       #expect(try #require(TitleHeader(item)).statusSymbol == symbol)
     }
     let none = try FeedFixtures.entry(benWantToWatch, changing: ["viewer_status": .null])
-    #expect(try #require(TitleHeader(none)).statusName == "Watch status")
+    let unset = try #require(TitleHeader(none))
+    #expect(unset.statusShortName == "Watch")
+    #expect(unset.statusName == "Watch status")
 
     // A rank counts only with the Recommend that keeps it.
     let unranked = try FeedFixtures.entry(benRecommend, changing: ["viewer_recommended": false])

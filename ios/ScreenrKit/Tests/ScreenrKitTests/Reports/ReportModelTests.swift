@@ -58,7 +58,6 @@ struct ReportModelTests {
     #expect(subject.kind == .review)
     #expect(subject.content == .entry(benCard))
     #expect(subject.author == ben)
-    #expect(subject.actionLabel == "Report review")
     #expect(subject.title == "Report this review")
     #expect(
       subject.notice
@@ -80,7 +79,6 @@ struct ReportModelTests {
     )
     #expect(post.kind == .post)
     #expect(post.content == .entry(alicePost))
-    #expect(post.actionLabel == "Report post")
     #expect(post.title == "Report this post")
     #expect(post.notice.hasSuffix(" You won’t see this post anymore."))
 
@@ -89,7 +87,6 @@ struct ReportModelTests {
     )
     #expect(comment.kind == .comment)
     #expect(comment.content == .entry(aliceComment))
-    #expect(comment.actionLabel == "Report comment")
     #expect(comment.title == "Report this comment")
   }
 

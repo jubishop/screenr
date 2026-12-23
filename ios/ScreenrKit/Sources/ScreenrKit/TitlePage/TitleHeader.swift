@@ -138,14 +138,22 @@ public struct TitleHeader: Hashable, Sendable {
     return status != .wantToWatch && status != .notInterested
   }
 
-  // MARK: - Feed entry icons
+  // MARK: - Feed entry actions
 
-  // A feed entry's title actions are icons named for their actions, each
-  // filled or otherwise marked with the viewer's choice.
+  // A feed entry's status button and menu name their actions for the
+  // viewer's choices and mark them with icons.
 
-  public var recommendSymbol: String { recommended ? "hand.thumbsup.fill" : "hand.thumbsup" }
+  // The menu's Recommend, which the current choice checks.
+  public var recommendShortName: String { recommended ? "Recommended" : "Recommend" }
 
-  // "Watch status", or with the current status, "Watch status: Watching".
+  // The status button's text: the current status, or "Watch" for none.
+  public var statusShortName: String {
+    guard let status else { return "Watch" }
+    return status.label
+  }
+
+  // The status button's name where only its icon fits: "Watch status", or with
+  // the current status, "Watch status: Watching".
   public var statusName: String {
     guard let status else { return "Watch status" }
     return "Watch status: \(status.label)"

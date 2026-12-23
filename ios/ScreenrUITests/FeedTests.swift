@@ -2,13 +2,12 @@ import Foundation
 import XCTest
 
 // The Circle feed and its conversations against the fixture API: reading
-// entries and discussions, combined cards, an entry's title actions,
-// posting, reacting, revealing spoilers, removing a comment, permalinks, and
-// every feed fixture. Writes
-// are checked in the fixture API's request log, which records each write's
-// body. Entries with the same time sort by ID, so tests that reach Alice's
-// later entries start from Hana's permalink to Alice's post, part way down,
-// to scroll less.
+// entries and discussions, combined cards, posting, reacting, revealing
+// spoilers, removing a comment, permalinks, and every feed fixture.
+// `EntryActionTests` covers an entry's own actions. Writes are checked in the
+// fixture API's request log, which records each write's body. Entries with the
+// same time sort by ID, so tests that reach Alice's later entries start from
+// Hana's permalink to Alice's post, part way down, to scroll less.
 final class FeedTests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
@@ -30,9 +29,6 @@ final class FeedTests: XCTestCase {
     XCTAssertTrue(recommend.buttons(starting: "Night Crossing").label.contains("Movie · 2024"))
     XCTAssertTrue(recommend.buttons["Like"].exists)
     XCTAssertTrue(recommend.buttons["Love"].exists)
-    // Alice recommends Night Crossing. An icon's button carries its symbol's
-    // name.
-    XCTAssertEqual(recommend.buttons["Recommend"].identifier, "hand.thumbsup.fill")
     XCTAssertTrue(recommend.staticTexts["1 reply"].exists)
     XCTAssertTrue(recommend.staticTexts["Comment unavailable"].exists)
     XCTAssertFalse(app.comment("2").exists)
@@ -444,9 +440,11 @@ final class FeedTests: XCTestCase {
     )
     XCTAssertTrue(compact.staticTexts["Lovely score, slow middle."].exists)
     // A compact entry leaves the title actions to the page's header.
-    XCTAssertFalse(compact.buttons["Recommend"].exists)
-    XCTAssertFalse(compact.buttons(starting: "Watch status").exists)
+    XCTAssertFalse(compact.buttons["Finished"].exists)
     XCTAssertTrue(compact.buttons["Comment"].exists)
+    app.openMenu(of: compact)
+    XCTAssertEqual(app.menuLabels(), ["Share"])
+    app.closeMenu()
 
     XCUIDevice.shared.system.open(try XCTUnwrap(URL(string: "screenr-dev://people/ben")))
     XCTAssertTrue(app.navigationBars["Ben Ortiz"].waitForExistence(timeout: 10))
@@ -466,126 +464,6 @@ final class FeedTests: XCTestCase {
     // page's end, in the same layout in every run.
     app.swipeToEnd(showing: ben)
     try app.performShellAudit()
-  }
-
-  // A full entry, the reader's own included, offers its title's Recommend,
-  // watch status, and Rate or review as icons that show the reader's
-  // choices, and no top 10. The status opens the title page's choices, which
-  // ask before a top 10 title switches to Want to watch, and Rate or review
-  // opens the review form from the reader's saved review.
-  @MainActor
-  func testChangesAnEntrysTitle() throws {
-    let log = RequestLog.temporary()
-    let app = XCUIApplication()
-    app.launch(with: FixtureLaunch(requestLog: log.file))
-    // Alice recommends Night Crossing at #1, with no status or review.
-    let entry = app.entry(FeedFixture.benRecommend)
-    XCTAssertTrue(entry.waitForExistence(timeout: 10))
-    // An icon's button carries its symbol's name.
-    XCTAssertEqual(entry.buttons["Recommend"].identifier, "hand.thumbsup.fill")
-    let status = entry.buttons["Watch status"]
-    XCTAssertTrue(status.images["bookmark"].exists)
-    XCTAssertTrue(status.images["menu-chevron"].exists)
-    let review = entry.buttons["Rate or review"]
-    XCTAssertEqual(review.identifier, "star")
-    XCTAssertTrue(entry.buttons["React"].exists)
-    XCTAssertTrue(entry.buttons["Comment"].exists)
-    XCTAssertFalse(entry.buttons(starting: "Want to watch").exists)
-    try app.performShellAudit()
-
-    status.tap()
-    let watching = app.buttons["status-watching"]
-    XCTAssertTrue(watching.waitForExistence(timeout: 5))
-    XCTAssertFalse(app.buttons["status-caught_up"].exists)
-    try app.performSettingsAudit()
-    watching.tap()
-    wait(
-      for: [log.wrote("watch-status", #"{"status":"watching","title":"movie:101"}"#)],
-      timeout: 10
-    )
-
-    // Want to watch withdraws the Recommend, so a top 10 title asks first.
-    // Ben's entry is a Recommend, which the save reports.
-    status.tap()
-    app.buttons["status-want_to_watch"].tap()
-    XCTAssertTrue(
-      app.staticTexts[
-        "Switch to Want to watch? This removes your recommendation, and Night Crossing leaves your top 10 at #1."
-      ]
-      .waitForExistence(timeout: 5)
-    )
-    app.buttons["Switch to Want to watch"].tap()
-    wait(
-      for: [
-        log.wrote(
-          "watch-status",
-          #"{"status":"want_to_watch","surface":"friend_recommendation","title":"movie:101"}"#
-        )
-      ],
-      timeout: 10
-    )
-
-    // Not interested asks the same way and reports no surface.
-    status.tap()
-    app.buttons["status-not_interested"].tap()
-    XCTAssertTrue(
-      app.staticTexts[
-        "Switch to Not interested? This removes your recommendation, and Night Crossing leaves your top 10 at #1."
-      ]
-      .waitForExistence(timeout: 5)
-    )
-    app.buttons["Switch to Not interested"].tap()
-    wait(
-      for: [log.wrote("watch-status", #"{"status":"not_interested","title":"movie:101"}"#)],
-      timeout: 10
-    )
-
-    review.tap()
-    let four = app.buttons["4 stars"]
-    XCTAssertTrue(four.waitForExistence(timeout: 5))
-    XCTAssertTrue(app.navigationBars["Rate or review"].exists)
-    four.tap()
-    try app.performScreenrAudit()
-    app.buttons["Save review"].tap()
-    wait(
-      for: [
-        log.wrote("review", #"{"body":"","rating":4,"spoiler":false,"title":"movie:101"}"#)
-      ],
-      timeout: 10
-    )
-
-    // Alice's own card shows her Finished status, last-finished date, and
-    // review.
-    let own = app.entry(FeedFixture.aliceCard)
-    app.scrollTo(own)
-    XCTAssertEqual(own.buttons["Recommend"].identifier, "hand.thumbsup.fill")
-    let finished = own.buttons["Watch status: Finished"]
-    XCTAssertTrue(finished.images["checkmark.circle"].exists)
-    finished.tap()
-    let clear = app.buttons["Clear date"]
-    XCTAssertTrue(clear.waitForExistence(timeout: 5))
-    XCTAssertTrue(app.descendants(matching: .any)["Last finished"].firstMatch.exists)
-    clear.tap()
-    wait(for: [log.wrote("finished-date", #"{"date":null,"title":"movie:102"}"#)], timeout: 10)
-
-    let edit = own.buttons["Edit your review"]
-    XCTAssertEqual(edit.identifier, "star.fill")
-    edit.tap()
-    let field = app.textFields["review-text"]
-    XCTAssertTrue(field.waitForExistence(timeout: 5))
-    XCTAssertEqual(field.value as? String, "Lovely score, slow middle.")
-    let removeReview = app.buttons["Remove review"]
-    let asked = removeReview.frame
-    removeReview.tap()
-    // The feed beneath has Remove buttons of its own, for others' comments on
-    // Alice's entries.
-    XCTAssertTrue(
-      app.staticTexts["Remove your review? Its rating and text will be erased."]
-        .waitForExistence(timeout: 5)
-    )
-    app.expectDialog(beside: asked)
-    app.confirmationButton("Remove").tap()
-    wait(for: [log.wrote("remove-review", #"{"title":"movie:102"}"#)], timeout: 10)
   }
 
   @MainActor
@@ -616,27 +494,6 @@ final class FeedTests: XCTestCase {
     app.confirmationButton("Delete").tap()
 
     wait(for: [log.wrote("remove-comment", #"{"id":"4"}"#)], timeout: 10)
-  }
-
-  // Delete on the reader's own post asks first, beside Delete.
-  @MainActor
-  func testDeletesOnesOwnPostOnceConfirmed() throws {
-    let log = RequestLog.temporary()
-    let app = XCUIApplication()
-    app.launch(with: FixtureLaunch(requestLog: log.file))
-    let post = app.entry(FeedFixture.alicePost)
-    app.scrollTo(post)
-    let delete = post.buttons["Delete"].firstMatch
-    app.scrollTo(delete)
-    let asked = delete.frame
-    delete.tap()
-    XCTAssertTrue(
-      app.staticTexts["Delete this post? Its text will be erased."].waitForExistence(timeout: 5)
-    )
-    app.expectDialog(beside: asked)
-    app.confirmationButton("Delete").tap()
-
-    wait(for: [log.wrote("remove-comment", #"{"id":"\#(FeedFixture.alicePost)"}"#)], timeout: 10)
   }
 
   // A failed read hides the feed, which stays beneath the error: its
@@ -670,49 +527,6 @@ final class FeedTests: XCTestCase {
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     XCTAssertEqual(field.value as? String, "Movie night?")
     XCTAssertTrue(start.isEnabled)
-  }
-
-  // A failed read beneath a confirmation, as during a deploy, leaves it open
-  // to confirm once reads succeed again.
-  @MainActor
-  func testKeepsAConfirmationThroughAFailedRead() throws {
-    let log = RequestLog.temporary()
-    let outage = FixtureOutage()
-    let app = XCUIApplication()
-    app.launch(with: FixtureLaunch(requestLog: log.file, outage: outage))
-    let entry = app.entry(FeedFixture.benRecommend)
-    XCTAssertTrue(entry.waitForExistence(timeout: 10))
-    // Night Crossing is #1 in Alice's top 10, so withdrawing asks first.
-    let recommend = entry.buttons["Recommend"]
-    let asked = recommend.frame
-    recommend.tap()
-    let question = app.staticTexts[
-      "Remove your recommendation? Night Crossing also leaves your top 10 at #1."
-    ]
-    XCTAssertTrue(question.waitForExistence(timeout: 5))
-    app.expectDialog(beside: asked)
-
-    // The first failed read has hidden the feed beneath behind the error by
-    // the time the app polls again.
-    outage.begin()
-    let reads = try log.screenPaths().count
-    wait(for: [log.screenReads(atLeast: reads + 2)], timeout: 15)
-    let failure = app.staticTexts["Screenr didn't load"]
-    XCTAssertTrue(failure.exists)
-    XCTAssertTrue(question.exists)
-    app.expectDialog(beside: asked)
-
-    outage.end()
-    XCTAssertTrue(failure.waitForNonExistence(timeout: 10))
-    XCTAssertTrue(question.exists)
-    app.expectDialog(beside: asked)
-    app.buttons["Remove recommendation"].tap()
-    wait(
-      for: [
-        log.wrote("activity", #"{"field":"recommended","title":"movie:101","value":false}"#)
-      ],
-      timeout: 10
-    )
   }
 
   // An unsent comment survives leaving the feed for a title page, whether
