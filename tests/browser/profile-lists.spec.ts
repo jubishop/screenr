@@ -318,10 +318,10 @@ test("own and friends' profiles show their title lists as one row of tiles, whic
   page,
   signIn,
 }) => {
-  const viewer = await signIn(page, "tileviewer", {
+  const viewer = await signIn(page, "tilerowviewer", {
     displayName: "Tia Viewer",
   });
-  const owner = await person("tileowner", "Theo Owner");
+  const owner = await person("tilerowowner", "Theo Owner");
   await friend(viewer, owner);
   await storeTitle("movie:996300", "Tile Pick", null);
   for (const id of [viewer, owner])
@@ -330,7 +330,7 @@ test("own and friends' profiles show their title lists as one row of tiles, whic
   const links = row.getByRole("link");
   const names = ["Want to watch", "Watching", "Recommends"];
 
-  for (const username of ["tileviewer", "tileowner"]) {
+  for (const username of ["tilerowviewer", "tilerowowner"]) {
     for (const width of [390, 1366]) {
       await page.setViewportSize({ width, height: 844 });
       await page.goto(`/people/${username}`);

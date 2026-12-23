@@ -490,6 +490,31 @@ test("browser tests send API writes through the busy write retry", async () => {
   );
 });
 
+test("browser tests each name their members apart", async () => {
+  // Every spec in a run shares one database, where a second member with the
+  // same name fails its test. CI's shards each have their own, so they miss
+  // names that two shards share. Built names, such as `row${width}`, aren't
+  // checked.
+  const directory = resolve("tests/browser");
+  const files = (await readdir(directory, { recursive: true }))
+    .filter((path) => /\.[cm]?[jt]sx?$/.test(path))
+    .sort();
+  const named = new Map<string, string>();
+  const repeated: string[] = [];
+  for (const file of files)
+    for (const [, name] of (
+      await readFile(join(directory, file), "utf8")
+    ).matchAll(
+      /\b(?:signIn\(\s*\w+,|(?:member|person)\()\s*["']([^"']+)["']/g,
+    )) {
+      const first = named.get(name);
+      if (first) repeated.push(`${name}: ${first}, ${file}`);
+      else named.set(name, file);
+    }
+  assert.ok(named.size > 0);
+  assert.deepEqual(repeated, []);
+});
+
 // Modules that supply a spec's runtime `test` binding, including a whole
 // Playwright import that could reach `test` through a namespace or default.
 function testSources(source: string) {
