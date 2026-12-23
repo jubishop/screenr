@@ -400,6 +400,15 @@ imports a server module or sends an API write without the retry.
   it explicitly, and hold the timed request in a route until the test
   continues it. The slow and timed-out refresh scenario in `feeds.spec.ts`
   follows this pattern.
+- `goto`, `reload`, `goBack`, and `goForward` return once the page answers
+  input, in every browser context
+  ([browser-interactive.ts](../scripts/browser-interactive.ts)). A page's load
+  event can come before React starts, when a click waits for its control to be
+  enabled, but focus and key presses do nothing
+  ([#1015](https://github.com/jubishop/screenr/issues/1015)). To test a page
+  before then, pass a `waitUntil`, such as `"commit"`. A page that a click or
+  the page's own script loads gets no such wait, so expect a control there to
+  be enabled before pressing a key on it.
 - Page loads pass through the offline service worker. A test that intercepts
   page loads needs the context setting described in
   [installation tests](installation.md#tests).

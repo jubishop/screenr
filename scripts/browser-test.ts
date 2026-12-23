@@ -3,6 +3,7 @@ import {
   type BrowserContext,
   type Request,
 } from "@playwright/test";
+import { loadUntilInteractive } from "./browser-interactive";
 
 // Returns the path of an essential Next script, never an encoded traversal.
 function scriptPath(value: string) {
@@ -69,6 +70,9 @@ export const test = base.extend<{
       browser.newContext = async function (...args) {
         const context = await Reflect.apply(createContext, this, args);
         contexts.add(context);
+        // Without JavaScript, a page has no React to wait for.
+        if (args[0]?.javaScriptEnabled !== false)
+          await loadUntilInteractive(context);
         const close = context.close;
         context.close = function (...args) {
           closing.add(context);
