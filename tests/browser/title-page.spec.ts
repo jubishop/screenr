@@ -271,6 +271,13 @@ const storeSynopsis = async (id: string, name: string, overview: string) => {
 };
 const tileRow = (page: Page) => page.locator(".title-hero .action-tiles");
 const tiles = (page: Page) => tileRow(page).getByRole("button");
+const stacked = (page: Page) =>
+  tileRow(page).evaluate((row) => {
+    const [first, second] = [...row.children].map((tile) =>
+      tile.getBoundingClientRect(),
+    );
+    return second.top >= first.bottom;
+  });
 const more = (page: Page) =>
   page.getByRole("button", { name: "More of the synopsis", exact: true });
 // The label font of phones without Avenir Next, which is wider.
@@ -343,7 +350,6 @@ for (const width of [390, 1366])
       expect(statusBox.y).toBeLessThan(poster.y + poster.height);
       // Equal tiles on one line, each with its icon above its label. A phone
       // gives them the page's width, and desktop the same beside the poster.
-      await expect(tileRow(page)).not.toHaveAttribute("data-stacked");
       await expectWhole(page, tileRow(page), width);
       const [first, second, third] = await Promise.all(
         [0, 1, 2].map((index) => box(tiles(page).nth(index))),
@@ -448,10 +454,12 @@ test("at 200% text size the title header stacks its tiles and moves the poster a
       await useArial(page);
       await choose();
     }
+    await page.setViewportSize({ width: 390, height: 844 });
     await doubleText(hero);
+    await expect.poll(() => stacked(page)).toBe(true);
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 844 });
-      await expect(tileRow(page)).toHaveAttribute("data-stacked");
+      expect(await stacked(page)).toBe(true);
       const poster = await box(hero.locator(".poster"));
       expect((await box(parts[0])).y).toBeGreaterThanOrEqual(
         poster.y + poster.height,
@@ -473,9 +481,10 @@ test("at 200% text size the title header stacks its tiles and moves the poster a
         path: `.cache/title-header-${state}-200-${width}.png`,
       });
     }
-    // More room puts them back on one line.
+    // More room puts them back on one line at once, not a frame later, so
+    // nothing below them moves after the page resizes.
     await page.setViewportSize({ width: 1366, height: 844 });
-    await expect(tileRow(page)).not.toHaveAttribute("data-stacked");
+    expect(await stacked(page)).toBe(false);
     for (const part of parts) await expectWhole(page, part, 1366);
   }
 });

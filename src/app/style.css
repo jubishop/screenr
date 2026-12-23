@@ -381,41 +381,44 @@ hr {
   gap: 18px;
   flex-wrap: wrap;
 }
-/* A row of equal tiles, each an icon above a short label, about as wide as a
-   phone's page on any screen. Where a label doesn't fit its tile, they stack,
-   with each icon beside its label (action-tiles.tsx). */
+/* A row of three equal tiles, each an icon above a short label, about as wide
+   as a phone's page on any screen. When the widest label, --tile-label, doesn't
+   fit its third of the row (100cqi) inside the tile's 12px of padding and
+   border, --tile-short is a huge length instead of a negative one. It then
+   gives each tile a row of its own and drops the margins that push its label
+   beneath its icon. CSS alone does this once action-tiles.tsx has measured the
+   label, so nothing moves after the page resizes; until then, --tile-label is
+   an estimate. */
 .action-tiles {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
+  --tile-label: 5.8em;
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   max-width: 27em;
 }
 .tile {
-  display: grid;
-  justify-items: center;
-  gap: 4px;
+  --tile-short: calc(
+    9999 * (3 * (var(--tile-label) + 12px) + 2 * 8px - 100cqi)
+  );
+  display: flex;
+  flex: 1 1 max(0px, var(--tile-short));
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 8px;
   min-width: 0;
-  padding: 10px 0;
+  max-width: 100%;
+  padding: 10px 5px;
+}
+.tile .icon {
+  flex: none;
+  margin-inline: clamp(0px, -1 * var(--tile-short), 50% - 10px);
 }
 .tile-label {
-  padding: 0 5px;
   font-size: 13px;
   line-height: 1.5;
-  white-space: nowrap;
-}
-.action-tiles[data-stacked] {
-  grid-auto-flow: row;
-}
-[data-stacked] .tile {
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  justify-items: start;
-  padding: 10px 12px;
-  text-align: left;
-}
-[data-stacked] .tile-label {
-  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .empty-card {
   border: 1px dashed var(--border);

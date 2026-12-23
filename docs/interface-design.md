@@ -704,9 +704,10 @@ built the web half in `src/components/title-view.tsx`, with its layout in
 
 - **Tiles:** `ActionTiles` in `src/components/action-tiles.tsx` holds the row,
   up to 27em wide, about a large phone's page, so desktop doesn't stretch it,
-  and larger text widens it. It measures each label whenever its width or text
-  size changes, since CSS alone can't tell whether the words fit. When any
-  doesn't, all three become full-width rows with the icon beside the label.
+  and larger text widens it. When any label doesn't fit its tile, all three
+  become full-width rows with the icon beside the label. The page measures the
+  widest label when its words or text size change, and the styles compare it
+  with the row, so a page that resizes doesn't move again a frame later.
   The icons are a thumb, a star or, to edit, a pencil, and a trophy. A chosen
   Recommend or top 10 fills its icon and sits on the pressed background, as a
   chosen status does. No control in the header is solid green.

@@ -8,33 +8,34 @@ import {
 import { ActionButton } from "./action-button";
 import { Icon, type IconName } from "./icons";
 
-// A row of equal tiles, each a button or a link with an icon above a short
-// label. Where any label doesn't fit its tile on one line, at any width or
-// text size, `data-stacked` turns them all into full-width rows with the icon
-// beside the label (style.css), so no label is cut off.
+// A row of three equal tiles, each a button or a link with an icon above a
+// short label. Where any label doesn't fit its tile on one line, at any width
+// or text size, they all become full-width rows with the icon beside the label
+// (style.css), so no label is cut off. The styles need the widest label's
+// width, which only the page can measure.
 export function ActionTiles({ children }: { children: ReactNode }) {
   const tiles = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const row = tiles.current!;
     const labels = [...row.querySelectorAll<HTMLElement>(".tile-label")];
-    const fit = () => {
-      delete row.dataset.stacked;
-      if (
-        labels.some(
-          (label) => label.offsetWidth > label.parentElement!.clientWidth,
-        )
-      )
-        row.dataset.stacked = "";
+    const wrap = (value: string) => {
+      for (const label of labels) label.style.whiteSpace = value;
     };
-    fit();
-    // Stacking changes the row's own height, which the observer would report
-    // as a loop if it happened in its callback.
+    const measure = () => {
+      wrap("nowrap");
+      const widths = labels.map((label) => label.getBoundingClientRect().width);
+      wrap("");
+      row.style.setProperty("--tile-label", `${Math.max(...widths)}px`);
+    };
+    measure();
+    // A label's box changes with its words and text size. Measuring in the
+    // observer's callback could change it again, which reports a loop.
     let frame = 0;
     const sizes = new ResizeObserver(() => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(fit);
+      frame = requestAnimationFrame(measure);
     });
-    for (const element of [row, ...labels]) sizes.observe(element);
+    for (const label of labels) sizes.observe(label);
     return () => {
       cancelAnimationFrame(frame);
       sizes.disconnect();
