@@ -309,6 +309,12 @@ class AppStorePrepareTests(unittest.TestCase):
         self.assertIn("App Store version 1.1 is IN_REVIEW", self.prepare(code=1))
         self.assertEqual(self.ran(), [IPHONE, IPAD])
 
+    def test_stops_for_a_data_type_that_main_gained_during_the_checks(self):
+        self.asc.checked = lambda device, pid: device == "iPad" and self.land(
+            {"app-store/privacy-label.json": self.label(False)})
+        self.assertIn("lacks Coarse Location", self.prepare(code=1))
+        self.assertEqual(self.ran(), [IPHONE, IPAD])
+
     def test_screenshots_go_on_top_of_what_main_gained_unless_that_changes_the_app(self):
         landed = []
         self.asc.checked = lambda device, pid: landed.append(self.land({f"docs/{device}.md": "Text\n"}))

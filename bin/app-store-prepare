@@ -311,7 +311,9 @@ def prepare(found, dry_run):
     if needed:
         run_checks(phone, needed, version)
     publish_screenshots(found, checked, phone.evidence()[1], version)
-    # The checks take an hour or more, in which someone may have submitted a version.
+    # The checks take an hour or more, in which main may have gained a data type for the label, or someone may have
+    # submitted a version.
+    require_label()
     listed = listed_version(found, version)
     log("==> Reseeding the demo circle in production")
     rel.run_tool([*SSH, host, SEED], "Could not reseed the demo circle")
