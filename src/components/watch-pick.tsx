@@ -207,6 +207,16 @@ export function PickButton({
   );
 }
 
+// A friend's @username, after a space, when another friend the title is saved
+// with has the same display name, so the reader can tell whose pick a row
+// changes. Otherwise empty, which keeps the row short for larger text.
+const usernameIfShared = (friend: Person, saved: Person[]) =>
+  saved.some(
+    (other) => other !== friend && other.display_name === friend.display_name,
+  )
+    ? ` @${friend.username}`
+    : "";
+
 // The panel's contents: the friends the title is saved with, each with
 // their list and what the reader can do with the pick, or a search for the
 // friend to save it with. Each change closes the panel through `done`, which
@@ -256,12 +266,19 @@ export function PickPanel({
             <li key={friend.user_id}>
               <span className="pick-friend">
                 <Avatar person={friend} />
-                <strong>{friend.display_name}</strong>
+                <span>
+                  <strong>{friend.display_name}</strong>
+                  <span className="muted">
+                    {usernameIfShared(friend, pick.saved)}
+                  </span>
+                </span>
               </span>
               <div
                 className="pick-actions"
                 role="group"
-                aria-label={friend.display_name}
+                aria-label={
+                  friend.display_name + usernameIfShared(friend, pick.saved)
+                }
               >
                 <Link
                   className="text-button"
