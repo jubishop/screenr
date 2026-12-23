@@ -243,9 +243,10 @@ describes its read.
   watch status menu, a note, and Dismiss. The menu's button shows the
   member's status, a link says ✓ Recommended when they recommend the title,
   and a top 10 title asks before it leaves the list, as on its own page.
-- **Dismiss:** it opens a form with the optional note, whose Dismiss button
-  confirms, since nothing brings a dismissed one back to the list. Focus then
-  moves to the nearest card, or to Past recommendations after the last one.
+- **Dismiss:** it [acts at once](for-you.md#dismiss-acts-at-once--2026-12-23),
+  without a form or confirmation, and another press while it saves does
+  nothing. Focus then moves to the nearest card, or to Past recommendations
+  after the last one. A failure leaves the card, with the error on it.
 - **Filters:** My services and Movies/TV apply. A line above the list says
   how many recommendations they hide and how to see them. Show finished
   belongs to Friends recommend alone.
@@ -263,8 +264,8 @@ survives. Want to watch saves report the
 [`for_you` surface](usage-telemetry.md#save-attribution).
 
 The iPhone app's [For you tab](../ios/README.md#for-you) holds the same
-content, order, and rules, with native controls: the note and Dismiss forms
-are sheets, and a swipe across a card opens the Dismiss form too.
+content, order, and rules, with native controls: the note form is a sheet,
+and a swipe across a card offers Dismiss too.
 
 ### Plain page titles — 2026-10-12
 
@@ -775,6 +776,10 @@ these actions, which act on a single tap today:
 - Decline on an incoming friend request, on the Friends page and in
   notifications.
 - Revoke on an active invitation.
+
+Dismiss on a For you recommendation is an
+[exception](for-you.md#dismiss-acts-at-once--2026-12-23): it erases nothing,
+so it acts on a single tap.
 
 Each confirmation states the effect and offers the action and Cancel. Do not
 use a browser dialog. This resolves the choice between confirmation and undo

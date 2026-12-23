@@ -1901,20 +1901,22 @@ outlives a failed read:
   added, and the member's note. Its status button opens the title page's
   status choices through a `TitlePageModel` that reports the `for_you`
   surface, so a top 10 title asks first.
-- **Notes and Dismiss:** `RecommendationFormSheet` edits the note, or
-  confirms a dismissal with one, since a dismissal can't be undone. The
-  Dismiss button and a swipe across the card both open it. A changed note is
-  saved before its dismissal, once, even when only the dismissal is tried
-  again. A failure keeps the form and its text.
+- **Notes:** `RecommendationFormSheet` edits the note. A failure keeps the
+  form and its text.
+- **Dismiss:** the button and a swipe across the card both
+  [dismiss at once](../docs/for-you.md#dismiss-acts-at-once--2026-12-23).
+  Every card's actions wait while one saves, and a failure shows on its card,
+  which stays in the list. So the swipe's button leaves out the destructive
+  role, which would take its row away before the server answers.
 - **Setup:** Copy prompt copies the read's `setupPrompt`, Open Settings leads
   to the API key, and Read the guide opens
   [the guide](../docs/data-and-access.md#recommendations-guide) in Safari.
 
-`ForYouModelTests` cover the visits, count, status, and forms with their
-failed writes, and `FindListsTests` the filters and pages. `ForYouTests`
+`ForYouModelTests` cover the visits, count, status, dismissals, and notes with
+their failed writes, and `FindListsTests` the filters and pages. `ForYouTests`
 answer a recommendation with a note, dismiss one, open the past ones, set up
-an agent, and check that every tab fits at the default and largest text
-sizes. `screen/search/for-you` has four waiting and two past ones,
+an agent, and check that the tabs share one row at every text size.
+`screen/search/for-you` has four waiting and two past ones,
 `for-you-past` brings the past ones too, and `for-you-answered` is the read
 after the member opens the tab and answers, with one fewer unread
 notification.

@@ -289,15 +289,105 @@ struct ForYouModelTests {
     let header = try #require(model.titleActions.header)
     await model.titleActions.choose(.watching, for: header, today: "2026-10-13")
 
-    #expect(model.titleFailure(for: list.waiting[0]) == "The watch-status failed.")
-    #expect(model.titleFailure(for: list.waiting[1]) == nil)
+    #expect(model.failure(for: list.waiting[0]) == "The watch-status failed.")
+    #expect(model.failure(for: list.waiting[1]) == nil)
     model.openStatus(list.waiting[1])
-    #expect(model.titleFailure(for: list.waiting[1]) == nil)
+    #expect(model.failure(for: list.waiting[1]) == nil)
     #expect(model.actsForTitle(of: list.waiting[1]))
     #expect(!model.actsForTitle(of: list.waiting[0]))
   }
 
-  // MARK: - Notes and dismissals
+  // MARK: - Dismissals
+
+  // It opens no form and leaves the saved note as it is.
+  @Test func dismissesAtOnce() async throws {
+    let api = api()
+    let model = model(api)
+    await model.dismiss(try list(FindData.waiting("1", note: "Later.")).waiting[0])
+    #expect(model.form == nil)
+    #expect(api.requests.map(\.action) == ["dismiss-recommendation"])
+    #expect(api.requests.map(\.body) == [["id": "1"]])
+    #expect(refreshes.count == 1)
+    #expect(!model.isSaving)
+  }
+
+  // The failure lasts through reads until the member acts on a card again.
+  @Test func reportsAFailedDismissalBeneathItsCard() async throws {
+    let failed = RecordingAPI.Reply.failure(.server(status: 500))
+    let api = RecordingAPI(sequences: [
+      "watch-status": [failed], "dismiss-recommendation": [failed, failed, Self.done],
+    ])
+    let model = model(api)
+    let list = try list(FindData.waiting("1"), FindData.waiting("2"))
+    let item = list.waiting[0]
+    let message = "The dismiss-recommendation failed."
+    model.receive(list)
+    model.openStatus(item)
+    let header = try #require(model.titleActions.header)
+    await model.titleActions.choose(.watching, for: header, today: "2026-10-13")
+
+    await model.dismiss(item)
+    model.receive(nil)
+    model.receive(list)
+    #expect(model.failure(for: item) == message)
+    #expect(model.failure(for: list.waiting[1]) == nil)
+    #expect(!model.isSaving)
+    model.openStatus(item)
+    #expect(model.failure(for: item) == nil)
+
+    await model.dismiss(item)
+    #expect(model.failure(for: item) == message)
+    model.openNote(item)
+    #expect(model.failure(for: item) == nil)
+    #expect(refreshes.count == 0)
+
+    await model.dismiss(item)
+    #expect(model.failure(for: item) == nil)
+    #expect(refreshes.count == 1)
+  }
+
+  // Until the first answers, a second tap sends nothing, on any card.
+  @Test func dismissesOneAtATime() async throws {
+    let api = GatedAPI(api())
+    let model = model(api)
+    let waiting = try list(FindData.waiting("1"), FindData.waiting("2")).waiting
+    let dismissing = Task { await model.dismiss(waiting[0]) }
+    try await api.waitForRequests(1)
+    #expect(model.isSaving)
+    await model.dismiss(waiting[0])
+    await model.dismiss(waiting[1])
+    model.openStatus(waiting[1])
+    #expect(model.titleActions.sheet == nil)
+    model.openNote(waiting[1])
+    #expect(model.form == nil)
+
+    api.open()
+    await finish(dismissing)
+    #expect(api.requests.map(\.body) == [["id": "1"]])
+    #expect(!model.isSaving)
+  }
+
+  // A swipe still reaches Dismiss while a card's status saves.
+  @Test func dismissesNothingWhileAStatusSaves() async throws {
+    let api = GatedAPI(api())
+    let model = model(api)
+    let list = try list(FindData.waiting("1"))
+    model.receive(list)
+    model.openStatus(list.waiting[0])
+    let header = try #require(model.titleActions.header)
+    let choosing = Task {
+      await model.titleActions.choose(.watching, for: header, today: "2026-10-13")
+    }
+    try await api.waitForRequests(1)
+    #expect(model.isSaving)
+    await model.dismiss(list.waiting[0])
+
+    api.open()
+    await finish(choosing)
+    #expect(api.requests.map(\.action) == ["watch-status"])
+  }
+
+  // MARK: - Notes
 
   @Test func savesAChangedNote() async throws {
     let api = api()
@@ -342,8 +432,6 @@ struct ForYouModelTests {
 
     model.openNote(try list(FindData.waiting("1")).waiting[0])
     #expect(model.form?.canRemoveNote == false)
-    model.openDismissal(item)
-    #expect(model.form?.canRemoveNote == false)
   }
 
   @Test func changesAPastRecommendationsNote() async throws {
@@ -385,62 +473,15 @@ struct ForYouModelTests {
     #expect(refreshes.count == 1)
   }
 
-  @Test func dismissesWithOrWithoutANote() async throws {
-    let api = api()
-    let model = model(api)
-    let waiting = try list(FindData.waiting("1"), FindData.waiting("2", note: "Later.")).waiting
-    model.openDismissal(waiting[0])
-    let plain = try #require(model.form)
-    #expect(plain.canSend)
-    await model.send(plain)
-    #expect(api.requests.map(\.action) == ["dismiss-recommendation"])
-    #expect(model.form == nil)
-
-    // It starts from the saved note, which it saves only when it changes.
-    model.openDismissal(waiting[1])
-    let noted = try #require(model.form)
-    #expect(noted.text == "Later.")
-    noted.setText("Too long.")
-    await model.send(noted)
-    #expect(
-      api.requests.dropFirst().map(\.action) == ["recommendation-note", "dismiss-recommendation"]
-    )
-    #expect(
-      api.requests.dropFirst().map(\.body) == [["id": "2", "note": "Too long."], ["id": "2"]]
-    )
-  }
-
-  @Test func savesTheNoteOnceWhenOnlyTheDismissalFailed() async throws {
-    let api = RecordingAPI(sequences: [
-      "recommendation-note": [Self.done],
-      "dismiss-recommendation": [.failure(.server(status: 500)), Self.done],
-    ])
-    let model = model(api)
-    model.openDismissal(try list(FindData.waiting("1")).waiting[0])
-    let form = try #require(model.form)
-    form.setText("Too long.")
-    await model.send(form)
-    #expect(model.form === form)
-    #expect(form.state == .failed("The dismiss-recommendation failed."))
-
-    await model.send(form)
-    #expect(model.form == nil)
-    #expect(
-      api.requests.map(\.action)
-        == ["recommendation-note", "dismiss-recommendation", "dismiss-recommendation"]
-    )
-  }
-
   // The server counts a note in UTF-16 code units, as the form does, and a
   // form sends one write at a time.
   @Test func limitsTheNoteAndItsWrites() async throws {
     let api = GatedAPI(api())
     let model = model(api)
-    model.openDismissal(try list(FindData.waiting("1")).waiting[0])
+    model.openNote(try list(FindData.waiting("1")).waiting[0])
     let form = try #require(model.form)
     form.setText(String(repeating: "🍿", count: 251))
     #expect(form.text == String(repeating: "🍿", count: 250))
-    form.setText("")
 
     let sending = Task { await model.send(form) }
     try await api.waitForRequests(1)
@@ -449,7 +490,7 @@ struct ForYouModelTests {
     await model.send(form)
     api.open()
     await finish(sending)
-    #expect(api.requests.map(\.action) == ["dismiss-recommendation"])
+    #expect(api.requests.map(\.action) == ["recommendation-note"])
     #expect(model.form == nil)
   }
 }

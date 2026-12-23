@@ -1,15 +1,15 @@
 import ScreenrKit
 import SwiftUI
 
-// The member's note on a recommendation, which their agent reads, or the
-// dismissal of one with that note. A failure shows the server's words here
-// and keeps the form, which can't close while it sends.
+// The member's note on a recommendation, which their agent reads. A failure
+// shows the server's words here and keeps the form, which can't close while it
+// saves.
 struct RecommendationFormSheet: View {
   let form: RecommendationForm
   let model: ForYouModel
   @FocusState private var editing: Bool
 
-  private var sending: Bool { form.state == .saving }
+  private var saving: Bool { form.state == .saving }
 
   var body: some View {
     @Bindable var form = form
@@ -22,7 +22,7 @@ struct RecommendationFormSheet: View {
         }
         Section {
           TextField(
-            form.purpose == .note ? "Your note" : "Add a note for your agent (optional)",
+            "Your note",
             text: Binding(get: { form.text }, set: { form.setText($0) }),
             axis: .vertical
           )
@@ -51,49 +51,32 @@ struct RecommendationFormSheet: View {
           }
         }
       }
-      .disabled(sending)
+      .disabled(saving)
       .safeAreaInset(edge: .bottom, spacing: 0) {
         FormNoteBar {
-          Text(
-            form.purpose == .note
-              ? "Only you and your agent see it."
-              : "Dismissing moves it to Past recommendations."
-          )
+          Text("Only you and your agent see it.")
         }
       }
-      // A longer title for a dismissal is cut short beside its button.
-      .navigationTitle(form.purpose == .note ? "Your note" : "Dismiss")
+      .navigationTitle("Your note")
       .toolbarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
           Button("Cancel", systemImage: "xmark", role: .cancel) { model.form = nil }
-            .disabled(sending)
+            .disabled(saving)
         }
         ToolbarItem(placement: .confirmationAction) {
-          if sending {
+          if saving {
             ProgressView()
           } else {
-            send
-              .disabled(!form.canSend)
+            Button("Save note", systemImage: "checkmark", role: .confirm) {
+              Task { await model.send(form) }
+            }
+            .disabled(!form.canSend)
           }
         }
       }
-      .interactiveDismissDisabled(sending)
+      .interactiveDismissDisabled(saving)
     }
-    // A dismissal's note is optional, so only a note opens with the keyboard.
-    .onAppear { editing = form.purpose == .note }
-  }
-
-  @ViewBuilder private var send: some View {
-    switch form.purpose {
-    case .note:
-      Button("Save note", systemImage: "checkmark", role: .confirm) {
-        Task { await model.send(form) }
-      }
-    case .dismissal:
-      Button("Dismiss", role: .confirm) {
-        Task { await model.send(form) }
-      }
-    }
+    .onAppear { editing = true }
   }
 }
