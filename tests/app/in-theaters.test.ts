@@ -16,6 +16,7 @@ import { catalogClock } from "./catalog-clock";
 const { loadScreen } = await import("../../src/server/screens");
 const { changeRelationship } = await import("../../src/server/relationships");
 const { updateTitleActivity } = await import("../../src/server/title-actions");
+const { changePick } = await import("../../src/server/picks");
 const { saveServices } = await import("../../src/server/streaming-services");
 const { releaseCalendar } = await import("../../src/server/title-release");
 
@@ -415,6 +416,55 @@ test("At home on a Want to watch page and Watch together leaves out movies in th
     "catalog request failed",
     "catalog request failed",
   ]);
+});
+
+test("a pair's picks all stay At home, movies only in theaters included, and In theaters lists the movies there now", async (t) => {
+  // The movie without details logs a failed catalog request, which this test
+  // reads.
+  const printed = captureFailures(t);
+  const { alice, ben } = await setup();
+  await friend(alice, ben);
+  await saveServices(ben, { serviceIds: ["service:netflix"] });
+  const theatersOnly = await title("movie:71", "Theaters Only", [[3, today]]);
+  const unknown = await title("movie:72", "Release Unknown");
+  const ended = await title("movie:73", "Left Theaters", [[3, "2026-01-01"]]);
+  const show = await title("tv:74", "Old Show", [[0, "2020-01-01"]]);
+  offers[show] = {
+    flatrate: [{ provider_id: 8, provider_name: "Netflix", logo_path: null }],
+  };
+  // The movie only in theaters is also one both want to watch.
+  await want(alice, [theatersOnly]);
+  await want(ben, [theatersOnly]);
+  const picks = [show, ended, unknown, theatersOnly];
+  for (const id of picks.toReversed()) await changePick(alice, id, ben, "save");
+
+  // Newest first, each with its viewing options, the viewer's access to
+  // them, and its release status.
+  const home = await togetherAtHome(ben, "alice");
+  assert.deepEqual(
+    home.picks.map(({ id, access }) => [id, access]),
+    [
+      [show, "available"],
+      [ended, "unmatched"],
+      [unknown, "unmatched"],
+      [theatersOnly, "unmatched"],
+    ],
+  );
+  assert.equal(home.picks[3].release.in_theaters, true);
+  // The rule for shared titles is unchanged.
+  assert.deepEqual(home.titles, []);
+  assert.equal(home.hasSharedTitles, true);
+  providerRequests = [];
+
+  const theaters = await together(ben, "alice");
+  assert.deepEqual(listed({ titles: theaters.picks }), [
+    [unknown, "unavailable"],
+    [theatersOnly, "in theaters"],
+  ]);
+  assert.ok(theaters.picks.every(({ addedBy }) => addedBy === alice));
+  assert.deepEqual(listed(theaters), [[theatersOnly, "in theaters"]]);
+  assert.deepEqual(providerRequests, []);
+  assert.deepEqual(failureEvents(printed), ["catalog request failed"]);
 });
 
 test("In theaters keeps empty pages and lists every movie under unknown release data when the catalog fails", async (t) => {

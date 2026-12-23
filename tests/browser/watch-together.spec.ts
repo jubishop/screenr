@@ -49,7 +49,7 @@ test("watch together opens from a friend profile, filters shared titles, and ref
     owner
       .getByRole("group", { name: "Title type" })
       .getByRole("button", { name, exact: true });
-  await expect(results.getByRole("heading", { level: 3 })).toHaveText([
+  await expect(results.getByRole("heading", { level: 4 })).toHaveText([
     "The Harbor Signal",
     "The Lantern Room",
   ]);
@@ -58,7 +58,7 @@ test("watch together opens from a friend profile, filters shared titles, and ref
     owner.getByRole("button", { name: /Want to watch/ }),
   ).toHaveCount(0);
   await kind("Movies").click();
-  await expect(results.getByRole("heading", { level: 3 })).toHaveText([
+  await expect(results.getByRole("heading", { level: 4 })).toHaveText([
     "The Lantern Room",
   ]);
   await owner.waitForResponse((response) =>
@@ -66,7 +66,7 @@ test("watch together opens from a friend profile, filters shared titles, and ref
   );
   await expect(kind("Movies")).toHaveAttribute("aria-pressed", "true");
   await kind("TV").click();
-  await expect(results.getByRole("heading", { level: 3 })).toHaveText([
+  await expect(results.getByRole("heading", { level: 4 })).toHaveText([
     "The Harbor Signal",
   ]);
   // A failed read hides the list but keeps the chosen title type, which the
@@ -79,12 +79,12 @@ test("watch together opens from a friend profile, filters shared titles, and ref
   );
   await expect(results).toHaveCount(0);
   await owner.unroute("**/api/screenr/screen?**");
-  await expect(results.getByRole("heading", { level: 3 })).toHaveText([
+  await expect(results.getByRole("heading", { level: 4 })).toHaveText([
     "The Harbor Signal",
   ]);
   await expect(kind("TV")).toHaveAttribute("aria-pressed", "true");
   await owner.reload();
-  await expect(results.getByRole("heading", { level: 3 })).toHaveText([
+  await expect(results.getByRole("heading", { level: 4 })).toHaveText([
     "The Harbor Signal",
     "The Lantern Room",
   ]);
@@ -111,7 +111,7 @@ test("watch together opens from a friend profile, filters shared titles, and ref
     owner.getByRole("heading", { name: "No shared TV shows yet." }),
   ).toBeVisible();
   await kind("All").click();
-  await expect(results.getByRole("heading", { level: 3 })).toHaveText([
+  await expect(results.getByRole("heading", { level: 4 })).toHaveText([
     "The Lantern Room",
   ]);
   await friend.goto("/titles/movie/987654");
@@ -120,7 +120,7 @@ test("watch together opens from a friend profile, filters shared titles, and ref
     owner.getByRole("heading", { name: "No shared titles yet." }),
   ).toBeVisible();
   await chooseStatus(friend, "Want to watch");
-  await expect(results.getByRole("heading", { level: 3 })).toHaveText([
+  await expect(results.getByRole("heading", { level: 4 })).toHaveText([
     "The Lantern Room",
   ]);
   await friend.goto("/people/watchowner");

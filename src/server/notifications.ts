@@ -23,7 +23,8 @@ export type NotificationRow = {
     | "reply"
     | "friend_activity"
     | "mention"
-    | "recommendation";
+    | "recommendation"
+    | "pick";
   // Who it is from. New recommendations come from the member's own agent, so
   // theirs is the member.
   actor_id: string;
@@ -81,6 +82,11 @@ function activity(card: CardEntry[], title: string | null) {
   return `${phrase}${phrase.endsWith("is caught up") ? " on" : ""} ${title}`;
 }
 
+// What a friend did in a pick's notification, such as "saved Harbor Lights to
+// watch with you" (docs/notifications.md#our-picks).
+const picked = (row: NotificationRow) =>
+  `saved ${row.title_name} to watch with you`;
+
 // A notification as the bell shows it. A friend activity notification needs
 // its card's entries (`card`) for its sentence.
 function present(row: NotificationRow, card: CardEntry[] = []) {
@@ -109,18 +115,23 @@ function present(row: NotificationRow, card: CardEntry[] = []) {
         ? `${row.display_name} ${activity(card, row.title_name)}.`
         : row.kind === "mention"
           ? `${row.display_name} ${mentionPlace(row)}.`
-          : `${row.display_name} ${action}${row.title_name ? ` about ${row.title_name}` : ""}.`,
+          : row.kind === "pick"
+            ? `${row.display_name} ${picked(row)}.`
+            : `${row.display_name} ${action}${row.title_name ? ` about ${row.title_name}` : ""}.`,
     // Comments and mentions open their reply or entry in the entry's feed,
     // and friend activity its entry or card; new recommendations open the
-    // For you tab, and friendships the person's profile.
+    // For you tab, a pick its title page, and friendships the person's
+    // profile.
     href: agent
       ? memberPath({ kind: "search", tab: "for-you" })
-      : row.item_id
-        ? entryPath(
-            { id: row.item_id, title_id: row.title_id },
-            row.comment_id ?? undefined,
-          )
-        : memberPath({ kind: "profile", username: row.username }),
+      : row.kind === "pick"
+        ? memberPath({ kind: "title", id: row.title_id! })
+        : row.item_id
+          ? entryPath(
+              { id: row.item_id, title_id: row.title_id },
+              row.comment_id ?? undefined,
+            )
+          : memberPath({ kind: "profile", username: row.username }),
     createdAt: row.created_at,
     read: row.read_at !== null,
   };
@@ -332,14 +343,17 @@ export async function notification(viewer: string, id: unknown) {
       excerpt: body === null || spoiler ? null : excerpt(body),
       spoiler,
       // What a friend did, such as "finished and reviewed Harbor Lights",
-      // for their activity, or where they mentioned the viewer, such as
-      // "mentioned you in a reply about Harbor Lights"; null for other kinds.
+      // for their activity, where they mentioned the viewer, such as
+      // "mentioned you in a reply about Harbor Lights", or that they saved a
+      // pick, "saved Harbor Lights to watch with you"; null for other kinds.
       activity:
         row.kind === "friend_activity"
           ? activity(card, row.title_name)
           : row.kind === "mention"
             ? mentionPlace(row)
-            : null,
+            : row.kind === "pick"
+              ? picked(row)
+              : null,
       // The entry, which groups its notifications and is the `conversation`
       // of a reply; the comment is its `replyTo`.
       thread: row.item_id,

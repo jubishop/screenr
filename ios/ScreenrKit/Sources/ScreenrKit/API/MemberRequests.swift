@@ -132,6 +132,15 @@ public enum TopTenChange: Hashable, Sendable {
   case move(rank: Int)
 }
 
+// A change to a pick, a title saved to watch with one friend. Watched
+// finishes the title for the member, on `YYYY-MM-DD` or, with nil, today in
+// Pacific time.
+public enum PickChange: Hashable, Sendable {
+  case save
+  case remove
+  case watched(finishedOn: String? = nil)
+}
+
 // The title actions that `activity` sets.
 public enum TitleActivity: String, Hashable, Sendable {
   case recommended
@@ -237,6 +246,20 @@ extension APIRequest where Response == Acknowledgement {
       case .move(let rank): ["change": "move", "rank": .integer(rank)]
       }
     return .write("top-ten", fields.merging(["title": .string(title)]) { field, _ in field })
+  }
+
+  // `target` is the friend's user ID.
+  public static func pick(title: String, target: String, _ change: PickChange) -> Self {
+    let fields: [String: JSONValue?] =
+      switch change {
+      case .save: ["change": "save"]
+      case .remove: ["change": "remove"]
+      case .watched(let date): ["change": "watched", "finishedOn": .optional(date)]
+      }
+    return .write(
+      "pick",
+      fields.merging(["title": .string(title), "target": .string(target)]) { field, _ in field }
+    )
   }
 
   public static func removeComment(id: String) -> Self {

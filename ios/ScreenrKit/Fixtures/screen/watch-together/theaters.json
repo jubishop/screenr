@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"4cNpEjP3YL4ZOvukhoVK6x4D7k8xJ6Tmzycxw2VFtGc\"",
+    "etag": "W/\"HAC6svMZP6BQneGH0a6eQEn29lxc7hT2posgohM2naI\"",
     "body": {
       "kind": "watch-together",
       "mode": "theaters",
@@ -29,6 +29,7 @@
           "display_name": "Ben Ortiz"
         }
       ],
+      "picks": [],
       "titles": [
         {
           "id": "movie:104",

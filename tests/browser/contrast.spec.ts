@@ -206,6 +206,11 @@ for (const width of [390, 1366])
     ])
       await apiWrite(page, "activity", { title, field, value: true });
     await updateTitleActivity(maya, "movie:939101", "want_to_watch", true);
+    await apiWrite(page, "pick", {
+      title: "movie:987654",
+      target: maya,
+      change: "save",
+    });
     const entry = await updateTitleActivity(
       maya,
       "movie:987654",
@@ -243,6 +248,11 @@ for (const width of [390, 1366])
     await page.goto("/titles/movie/987654");
     await expect(page.getByText("Recommended by")).toBeVisible();
     await expectBothThemes(page, `title-${width}`);
+    await page.getByRole("button", { name: "✓ With Maya Chen" }).click();
+    await expect(
+      page.getByRole("dialog", { name: "Watch together" }),
+    ).toBeVisible();
+    await expectBothThemes(page, `picks-${width}`);
     await page.goto("/titles/movie/939101");
     await expect(page.locator(".availability-group img").first()).toBeVisible();
     await expectBothThemes(page, `availability-${width}`);
@@ -292,6 +302,7 @@ for (const width of [390, 1366])
     await expectBothThemes(page, `account-${width}`);
     await page.goto(`/watch-together?with=${name("maya")}`);
     await expect(page.getByText("Night Crossing")).toBeVisible();
+    await expect(page.getByText("Added by you")).toBeVisible();
     await expectBothThemes(page, `watch-together-${width}`);
     await page.goto("/titles/movie/939101");
     await chooseStatus(page, "Watching");

@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"nKMVVEvNUIWGmlyBtUEWWhhiaSnYvn_wHJZGQaNSvo0\"",
+    "etag": "W/\"nhl358KvCryrP05H10FBxAfoD317btuz8ncOW0yknAY\"",
     "body": {
       "kind": "watch-together",
       "mode": "theaters",
@@ -29,6 +29,7 @@
           "display_name": "Cam Rivera"
         }
       ],
+      "picks": [],
       "titles": [],
       "unreadNotifications": 9,
       "user": {

@@ -280,6 +280,7 @@ export const settingsSchema = object({
       friendActivity: { type: "boolean" },
       recommendation: { type: "boolean" },
       mention: { type: "boolean" },
+      pick: { type: "boolean" },
     },
     "Which kinds of notification the iPhone app pushes.",
   ),
@@ -306,6 +307,7 @@ export const notificationSchema = object({
       "friend_activity",
       "mention",
       "recommendation",
+      "pick",
     ],
   },
   actor: {

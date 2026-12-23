@@ -21,6 +21,7 @@ const { updateTopTen, updateWatchStatus, setFinishedDate } =
 const { saveReview } = await import("../../src/server/reviews");
 const { notifications, readNotification } =
   await import("../../src/server/notifications");
+const { changePick } = await import("../../src/server/picks");
 const { setReaction } = await import("../../src/server/reactions");
 const { changeRelationship } = await import("../../src/server/relationships");
 const { saveServices, streamingServices } =
@@ -128,6 +129,15 @@ test("each change the viewer can see answers with the full screen", async () => 
   );
   await setReaction(alice, conversation, reply, "love");
   assert.equal((await next()).conversations[0].comments[0].reactions.length, 1);
+  // A friend's pick, then taking it off after its notification is read.
+  await changePick(alice, "movie:1", ben, "save");
+  const saved = await next();
+  assert.deepEqual(saved.conversations[0].viewer_picks, [alice]);
+  assert.equal(saved.unreadNotifications, 1);
+  await readNotification(ben, (await notifications(ben)).items[0].id);
+  await next();
+  await changePick(alice, "movie:1", ben, "remove");
+  assert.deepEqual((await next()).conversations[0].viewer_picks, []);
   await changeRelationship(cam, ben, "request");
   assert.equal((await next()).unreadNotifications, 1);
   await updateDisplayName(ben, "Benjamin");

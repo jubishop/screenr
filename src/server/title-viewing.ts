@@ -154,12 +154,14 @@ export async function withViewingOptions<T extends Title>(
 // options, in their order, leaving out each movie only in theaters. Such a
 // movie's release status says In theaters, and its US viewing options loaded
 // and list no offer of any kind, rentals and purchases included. A movie
-// whose options or release data could not be loaded stays.
+// whose options or release data could not be loaded stays, and so does one
+// that `keep` accepts, such as a pick on Watch together.
 export async function atHome<T extends Title>(
   titles: T[],
+  keep: (title: T) => boolean = () => false,
 ): Promise<ViewingTitle<T>[]> {
   return (await viewingOptions(titles)).flatMap(({ title, theatersOnly }) =>
-    theatersOnly ? [] : [title],
+    theatersOnly && !keep(title) ? [] : [title],
   );
 }
 

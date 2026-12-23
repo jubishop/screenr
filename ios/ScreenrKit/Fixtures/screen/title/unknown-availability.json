@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"EOyq1Mkwrqfu7XyiQnq4NImuLJ1aFC0Exn8ApUyzQ8o\"",
+    "etag": "W/\"8Ne-jT53zIR5xHlQUcLRPWAS0yjIYV_JnQ5EaibntcQ\"",
     "body": {
       "kind": "title",
       "title": {
@@ -96,6 +96,7 @@
           "viewer_top_ten_rank": null,
           "viewer_finished_on": null,
           "viewer_review": null,
+          "viewer_picks": [],
           "visible_activity": "2026-10-13T12:00:00.000Z",
           "comments": [],
           "reactions": []
@@ -134,6 +135,7 @@
           "viewer_top_ten_rank": null,
           "viewer_finished_on": null,
           "viewer_review": null,
+          "viewer_picks": [],
           "visible_activity": "2026-10-13T12:00:00.000Z",
           "comments": [],
           "reactions": []
@@ -153,6 +155,30 @@
       },
       "target": null,
       "targetUnavailable": false,
+      "picks": [],
+      "pickFriends": {
+        "friends": [
+          {
+            "user_id": "user-ben",
+            "username": "ben",
+            "display_name": "Ben Ortiz",
+            "photo": "8fc275dfeaca5cf8"
+          },
+          {
+            "user_id": "user-cam",
+            "username": "cam",
+            "display_name": "Cam Rivera",
+            "photo": null
+          },
+          {
+            "user_id": "user-hana",
+            "username": "hana",
+            "display_name": "Hana Ito",
+            "photo": null
+          }
+        ],
+        "lastId": null
+      },
       "unreadNotifications": 9,
       "user": {
         "user_id": "user-alice",

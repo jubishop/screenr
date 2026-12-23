@@ -1,0 +1,20 @@
+{
+  "description": "Only an accepted friend can share a pick.",
+  "viewer": "alice",
+  "request": {
+    "method": "POST",
+    "action": "pick",
+    "path": "/api/screenr/pick",
+    "body": {
+      "title": "movie:101",
+      "target": "user-fay",
+      "change": "save"
+    }
+  },
+  "response": {
+    "status": 404,
+    "body": {
+      "error": "Friend not found."
+    }
+  }
+}

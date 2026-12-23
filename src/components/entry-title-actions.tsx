@@ -150,6 +150,11 @@ export function useEntryTitleActions({
         disabled={!interactive}
         unavailable={busy}
         buttonRef={statusButton}
+        pick={{
+          title: offered,
+          saved: held.viewer_picks,
+          run: (change) => void run(statusButton, change),
+        }}
         onStatus={(status) => {
           if (
             (status === "want_to_watch" || status === "not_interested") &&

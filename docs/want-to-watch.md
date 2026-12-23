@@ -242,8 +242,9 @@ titles          movies newest first; each title's fields, tmdb_score, and
                 "unavailable"
 ```
 
-Watch together's In theaters payload has `kind`, `mode`, `participants`, and
-`titles` in the same shape, newest shared first. Neither has
+Watch together's In theaters payload has `kind`, `mode`, `participants`,
+`titles` in the same shape, newest shared first, and the pair's
+[`picks`](watch-together.md#our-picks). Neither has
 `viewerHasServices`, `viewing`, `access`, `matchingServiceIds`, or
 `comingServices`.
 
@@ -252,8 +253,8 @@ title card, which shows each movie's release status, such as "In theaters ·
 Digital Dec 9", with its
 [TMDB user score](title-catalog.md#tmdb-user-score-implementation) beside
 it, and no viewing options when a title has none. A count, such as "2 movies
-in theaters", comes first. **In theaters now** lists the movies
-in theaters, noting that the status comes from US release dates and that
+in theaters", comes first. **In theaters now**, which Watch together calls
+**Both want to watch**, lists the movies in theaters, noting that the status comes from US release dates and that
 showtimes are at local theaters. **Availability unknown** lists the movies
 whose release data could not be loaded below it. The My services and All,
 Movies, and TV filters, the save-your-services note, and the JustWatch

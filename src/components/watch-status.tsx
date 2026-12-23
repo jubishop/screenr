@@ -1,15 +1,18 @@
 "use client";
-import {
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type RefObject,
-} from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import type { WatchStatus } from "../shared";
 import { Icon } from "./icons";
 import { ActionButton } from "./action-button";
+import { usePanelPosition } from "./panel-position";
+import {
+  firstView,
+  pickAnotherLabel,
+  PickLabel,
+  PickPanel,
+  usePick,
+  type PickTarget,
+  type PickView,
+} from "./watch-pick";
 
 export const statusLabels: Record<WatchStatus, string> = {
   want_to_watch: "Want to watch",
@@ -40,7 +43,9 @@ export const statusName = (status: WatchStatus | null) =>
 // End move between choices. Escape returns to the button; moving focus
 // elsewhere or pressing outside closes it. The last-finished date sits
 // beneath the choices while a progress status exists; Want to watch and Not
-// interested have no progress entry to date.
+// interested have no progress entry to date. A feed entry's menu leads with
+// the title's pick, `pick`, whose friends take the choices' place
+// (watch-pick.tsx).
 export function WatchStatusMenu({
   kind,
   status,
@@ -49,6 +54,7 @@ export function WatchStatusMenu({
   unavailable,
   icon = false,
   buttonRef,
+  pick: pickTarget = null,
   onStatus,
   onDate,
 }: {
@@ -62,12 +68,19 @@ export function WatchStatusMenu({
   icon?: boolean;
   // Lets the page return focus to the button, such as after a confirmation.
   buttonRef?: RefObject<HTMLButtonElement | null>;
+  pick?: PickTarget | null;
   onStatus: (status: WatchStatus | null) => void;
   onDate: (date: string | null) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
-  const start = useRef(0);
+  const pick = usePick(pickTarget);
+  // The pick's friends, while they show in place of the choices.
+  const [picking, setPicking] = useState<PickView | null>(null);
+  const picked = picking && pick;
+  // Which choice opening the menu focuses: the current status, or without
+  // one the first, or the menu's first or last choice.
+  const start = useRef<"status" | "first" | "last">("status");
   const ownButton = useRef<HTMLButtonElement>(null);
   const button = buttonRef ?? ownButton;
   const container = useRef<HTMLDivElement>(null);
@@ -95,45 +108,30 @@ export function WatchStatusMenu({
     );
   useEffect(() => {
     if (!open) return;
-    items().at(start.current)?.focus();
+    const list = items();
+    const statuses = list.filter(
+      (item) => item.getAttribute("role") === "menuitemradio",
+    );
+    (start.current === "first"
+      ? list[0]
+      : start.current === "last"
+        ? list.at(-1)
+        : (statuses.find(
+            (item) => item.getAttribute("aria-checked") === "true",
+          ) ?? statuses[0])
+    )?.focus();
     const outside = (event: PointerEvent) => {
       if (!container.current?.contains(event.target as Node)) setOpen(false);
     };
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
   }, [open]);
-  // Shift the panel left when it would pass the viewport's right edge, as
-  // the button can sit anywhere on a phone's wrapped action line. A feed
-  // entry's button can sit low on the screen too, so the panel opens upward
-  // when it would pass the bottom, above a phone's navigation bar, and fits
-  // above the button, and otherwise scrolls into view. Its scroll margins
-  // hold the phone's header and bar heights.
-  useLayoutEffect(() => {
-    const element = panel.current;
-    if (!open || !element || !container.current) return;
-    Object.assign(element.style, { left: "0px", top: "", bottom: "" });
-    const { left, right, bottom, height } = element.getBoundingClientRect();
-    const limit = document.documentElement.clientWidth - 16;
-    if (right > limit)
-      element.style.left = `${Math.max(limit - right, 16 - left)}px`;
-    const margins = getComputedStyle(element);
-    const floor =
-      document.documentElement.clientHeight -
-      parseFloat(margins.scrollMarginBottom);
-    const room =
-      container.current.getBoundingClientRect().top -
-      parseFloat(margins.scrollMarginTop);
-    if (bottom > floor && room >= height + 6)
-      Object.assign(element.style, {
-        top: "auto",
-        bottom: "calc(100% + 6px)",
-      });
-    else element.scrollIntoView({ block: "nearest" });
-  }, [open]);
+  usePanelPosition(panel, container, open && (picked ? picking : "statuses"));
   if (open && (disabled || unavailable)) setOpen(false);
-  function show(index: number) {
-    start.current = index;
+  function show(from: typeof start.current) {
+    start.current = from;
     setDraft(finishedOn ?? "");
+    setPicking(null);
     setOpen(true);
   }
   function close() {
@@ -179,18 +177,14 @@ export function WatchStatusMenu({
         title={icon ? statusName(status) : undefined}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
+        aria-controls={open && !picked ? menuId : undefined}
         disabled={disabled}
         unavailable={unavailable}
-        onClick={() =>
-          open
-            ? setOpen(false)
-            : show(Math.max(0, status ? options.indexOf(status) : 0))
-        }
+        onClick={() => (open ? setOpen(false) : show("status"))}
         onKeyDown={(event) => {
           if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
           event.preventDefault();
-          if (!unavailable) show(event.key === "ArrowDown" ? 0 : -1);
+          if (!unavailable) show(event.key === "ArrowDown" ? "first" : "last");
         }}
       >
         {icon ? (
@@ -205,7 +199,17 @@ export function WatchStatusMenu({
         )}
         <Icon name="expand" />
       </ActionButton>
-      {open && (
+      {open && picked && (
+        <div ref={panel} className="status-panel pick-panel">
+          <PickPanel
+            pick={picked}
+            view={picking}
+            show={setPicking}
+            done={close}
+          />
+        </div>
+      )}
+      {open && !picked && (
         <div ref={panel} className="status-panel">
           <div
             ref={menu}
@@ -232,6 +236,42 @@ export function WatchStatusMenu({
               list[target].focus();
             }}
           >
+            {pick && (
+              <div
+                role="group"
+                aria-label="Watch together"
+                className="status-pick"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  tabIndex={-1}
+                  aria-haspopup={pick.offered ? undefined : "dialog"}
+                  onClick={() => {
+                    if (!pick.offered) return setPicking(firstView(pick));
+                    close();
+                    pick.change(pick.offered, "save");
+                  }}
+                >
+                  <PickLabel pick={pick} />
+                  {!pick.offered && <Icon name="expand" />}
+                </button>
+                {pick.offered && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    tabIndex={-1}
+                    className="pick-arrow"
+                    aria-label={pickAnotherLabel}
+                    title={pickAnotherLabel}
+                    aria-haspopup="dialog"
+                    onClick={() => setPicking("choose")}
+                  >
+                    <Icon name="expand" />
+                  </button>
+                )}
+              </div>
+            )}
             {options.map((value) => (
               <button
                 key={value}

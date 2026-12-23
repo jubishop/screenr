@@ -40,6 +40,7 @@ struct FixtureDecodingTests {
       model(.review(title: "", rating: 1, body: "", spoiler: false)),
       model(.removeReview(title: "")),
       model(.topTen(title: "", .remove)),
+      model(.pick(title: "", target: "", .remove)),
       model(.titleComment(title: "", body: "", spoiler: false)),
       model(.discussionPost(body: "", spoiler: false)),
       model(.comment(conversation: "", body: "", spoiler: false)),

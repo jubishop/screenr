@@ -15,7 +15,7 @@ export default function Privacy() {
       <article className="auth-card policy">
         <h1>Privacy policy</h1>
         <p className="muted">
-          Effective <time dateTime="2026-12-21">December 21, 2026</time>
+          Effective <time dateTime="2026-12-23">December 23, 2026</time>
         </p>
         <p>
           Screenr is a private, invite-only social app for TV and movies. Justin
@@ -60,6 +60,12 @@ export default function Privacy() {
             dates, Want to watch saves, recommendations, ratings, reviews, top
             10, posts, comments, replies, reactions, and saved streaming
             services.
+          </li>
+          <li>
+            <strong>Our picks:</strong> each title you and a friend save to
+            watch together, with who added it and when, and the friend you last
+            saved one with. Screenr deletes a pick when either of you removes it
+            or marks it watched together, and when your friendship ends.
           </li>
           <li>
             <strong>Your AI agent&rsquo;s recommendations:</strong> if an AI
@@ -117,6 +123,11 @@ export default function Privacy() {
             see what your AI agent recommends to you, its reasons, and your
             notes. Friends see only what you then do with a title, such as Want
             to watch, with nothing saying it came from an agent.
+          </li>
+          <li>
+            <strong>You and one friend</strong> see the titles the two of you
+            save in Our picks. Your other friends don&rsquo;t, even one you save
+            the same title with.
           </li>
           <li>
             <strong>Others in a conversation</strong> see the comments you write
@@ -288,7 +299,7 @@ export default function Privacy() {
           </li>
           <li>
             Delete your comments and posts, withdraw a recommendation or status,
-            unfriend someone, or block them.
+            take a title off Our picks, unfriend someone, or block them.
           </li>
           <li>
             Report a post, comment, review, or profile to Screenr&rsquo;s
@@ -323,9 +334,9 @@ export default function Privacy() {
           devices, API key, terms agreement, profile and photo, friendships,
           invitations, blocks, recommendations, your AI agent&rsquo;s
           recommendations with their reasons and your notes, watch statuses,
-          reviews, top 10, reactions, notifications, usage records, the reports
-          you made, and reports about you or what you wrote. Your posts,
-          reviews, and comments about titles are removed along with their
+          reviews, top 10, Our picks, reactions, notifications, usage records,
+          the reports you made, and reports about you or what you wrote. Your
+          posts, reviews, and comments about titles are removed along with their
           conversations, as are the conversations on your recommendations and
           watch statuses. Your comments in other members&rsquo; conversations
           are erased; one that has replies becomes &ldquo;Comment removed&rdquo;

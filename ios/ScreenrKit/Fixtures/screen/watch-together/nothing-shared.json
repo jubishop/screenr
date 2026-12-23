@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"f6ziZNlQLWN2-rfBO_6Hz41X-beDnHloQyU7O39Uu6I\"",
+    "etag": "W/\"DQsN5Fai1MDrvtYsw54HaZ642U7q-EUtpWeuozLnJjI\"",
     "body": {
       "kind": "watch-together",
       "participants": [
@@ -31,6 +31,7 @@
       "viewerHasServices": true,
       "hasSharedTitles": false,
       "countFreeServices": true,
+      "picks": [],
       "titles": [],
       "unreadNotifications": 9,
       "user": {

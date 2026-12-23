@@ -133,21 +133,22 @@ fields (`id`, `kind`, `actor`, `actorId`, `actorPhoto`, `message`, `href`,
   text that mentions the viewer, on one line, at most 160 characters, ending
   at a word with "…" when cut, with [mentions](title-feed.md#mentions) shown
   as the viewer's feeds show them. It is `null` for friendships, spoilers,
-  a friend's other activity, and new recommendations.
+  a friend's other activity, new recommendations, and picks.
 - `spoiler`: whether the comment or its entry is marked as a spoiler. A flag
   on a post or review covers its whole thread, and a review's flag covers the
   [combined card](title-feed.md#combined-title-actions) it is in. The server
   omits a spoiler's text, so it never reaches the device before the reader
   reveals it.
-- `thread`: the entry's ID, or `null` for friendships and new
-  recommendations. It groups an entry's notifications and is the
+- `thread`: the entry's ID, or `null` for friendships, new recommendations,
+  and picks. It groups an entry's notifications and is the
   `conversation` of a reply.
 - `comment`: the comment's ID, or `null`; a reply's `replyTo`.
 - `activity`: for a friend's activity, what they did, from their
   [combined card](title-feed.md#combined-title-actions)'s current entries,
   such as "finished and reviewed Harbor Lights" or "posted"; for a mention,
   where the friend mentioned the viewer, such as "mentioned you in a reply
-  about Harbor Lights"; `null` for other kinds. A spoiler-flagged review in
+  about Harbor Lights"; for a pick, "saved Harbor Lights to watch with you";
+  `null` for other kinds. A spoiler-flagged review in
   the card sets `spoiler`.
 
 `kind` is `friend_request`, `friend_accepted`, `comment` (on the
@@ -155,7 +156,9 @@ recipient's entry), `reply` (addressed to the recipient), `friend_activity`
 (a new entry of a friend whose
 [activity](notifications.md#friend-activity) the recipient follows),
 `mention` (a reply or entry that [mentions](notifications.md#mentions) the
-recipient), or `recommendation` (titles the recipient's own AI agent
+recipient), `pick` (a title a friend saved to
+[watch with the recipient](notifications.md#our-picks)), or `recommendation`
+(titles the recipient's own AI agent
 [recommended](notifications.md#new-recommendations), whose `actor` is "Your
 agent" and `actorId` the recipient's own). `actorPhoto` is the photo version
 for `/api/photos/<actorId>/<version>`, or `null`.
@@ -635,7 +638,7 @@ dates, and access, and reads every route.
   answers `{"items": [...]}` whole, without pages or dates; Find a title's
   lists hold at most 50, as in the apps. Watch
   together holds every shared title, at home or in theaters, since the API
-  passes on no availability.
+  passes on no availability, and no [picks](#our-picks).
 - **Photos:** `/people/{username}/photo` answers the image itself, which a
   route declares with `image` and returns as a `Response`, under the same
   rules as `/api/photos`, which serves only sessions.
@@ -734,6 +737,7 @@ after changing nothing. Every write draws on the actions' POST
 | `display-name`, `profile` | `PATCH /me` |
 | `photo`, `remove-photo`, `google-photo` | `PUT` and `DELETE /me/photo`, `POST /me/photo/google` |
 | `dismiss-recommendation`, `recommendation-note`, `open-recommendations` | None: the member's own [answers](#recommendations) |
+| `pick` | None: [picks](#our-picks) are the apps' alone |
 | `agree-terms`, `setup`, `delete-account`, `api-key`, `revoke-api-key`, `push-device` | None: account control |
 
 - **Answers:** a write answers what it changed in its read's shape: 201
@@ -1059,11 +1063,11 @@ reads and writes.
   device whose session expired but remains stored receives nothing.
 - **Settings:** the `profile` columns `push_friend_request`,
   `push_friend_accepted`, `push_comment`, `push_reply`,
-  `push_friend_activity`, `push_recommendation`, and `push_mention` hold the
-  per-kind settings, all on by default. The account screen reports them as
-  `pushSettings`, an object with the `friendRequest`, `friendAccepted`,
-  `comment`, `reply`, `friendActivity`, `recommendation`, and `mention`
-  booleans.
+  `push_friend_activity`, `push_recommendation`, `push_mention`, and
+  `push_pick` hold the per-kind settings, all on by default. The account
+  screen reports them as `pushSettings`, an object with the `friendRequest`,
+  `friendAccepted`, `comment`, `reply`, `friendActivity`, `recommendation`,
+  `mention`, and `pick` booleans.
 
 Both actions are member writes, so they need an agreement to the current
 [terms](#terms-agreement) and a completed profile, and accept the bearer
@@ -1082,8 +1086,8 @@ body.
   out needs no request, since deleting the session deletes its devices.
 - **Save settings:** `push-settings` with one or more of `friendRequest`,
   `friendAccepted`, `comment`, `reply`, `friendActivity`, `recommendation`,
-  and `mention`, each a boolean, responds `{"pushSettings": {...}}` with all
-  seven. Kinds the body leaves out keep their values, so builds that don't
+  `mention`, and `pick`, each a boolean, responds `{"pushSettings": {...}}`
+  with all eight. Kinds the body leaves out keep their values, so builds that don't
   know one of the later kinds leave it as it is.
 
 Two helpers read and clean up the records. `removePushDevice(token,
@@ -1495,6 +1499,40 @@ top 10 title switches to it, as the web does. It shows the status as
 "Not interested" on the title page's status button and as `eye.slash` on a
 feed entry's status icon, offers no Last finished date for it, and keeps
 the title out of Spotlight (`InteractedTitles` in ScreenrKit).
+
+## Our picks
+
+`src/server/picks.ts` holds the titles two friends
+[save to watch together](watch-together.md#our-picks--2026-12-23).
+
+- **Storage:** migration `067-our-picks.sql` adds `watch_pick`, one row per
+  pair and title, with the friend who added it. Its foreign key to
+  `friendship` cascades, so unfriending, a block from either side, and either
+  one's [account deletion](#account-deletion) delete the pair's picks, and a
+  new friendship starts without them.
+- **Who reads one:** only the two friends. A suspended friend's picks are
+  hidden until the suspension lifts. Reads give the viewer's own picks alone:
+  `picks` on a title page and `viewer_picks` on a feed entry hold the user IDs
+  of the friends the viewer's picks save the title with, and Watch together's
+  `picks` the pair's titles. Nothing tells a friend that the title is also
+  saved with someone else, and no feed shows a pick.
+- **Changes:** `pick` with `{"title": "movie:1", "target": "<friend's user
+  ID>", "change": "save"}` saves the title with a current friend, and answers
+  404 for anyone else. Either friend can `remove` it, whoever added it, or say
+  they `watched` it, which removes it and finishes the title for the sender
+  alone, dated `finishedOn` or else today in Pacific time. A change the pair
+  no longer needs, such as saving a saved title, succeeds and changes nothing
+  more, except that `watched` still finishes the title.
+- **Finished again:** `finishAgain` in `src/server/title-actions.ts` follows
+  `updateWatchStatus`, and for a title already Finished sets the date alone,
+  as `finished-date` does, so its entry doesn't move and nobody is notified.
+- **Friends to pick:** the feed, title, and profile screens carry
+  `pickFriends`: `friends`, the last one picked first and then by name, and
+  `lastId`, that friend's user ID, or null. `profile.last_pick_friend_id`
+  remembers whom the member last saved with. A friend saving with them doesn't
+  change it, and it stops counting once the two are no longer friends.
+- **Member API:** it has no picks, apart from their notifications and push
+  setting.
 
 ## Write lock and refresh behavior
 
@@ -1922,7 +1960,8 @@ then erases the person with `eraseAccounts`:
   address only by a hash.
 - **The account:** deleting the `user` row cascades to the profile with its
   settings, push settings, and demo flag, and to the photo, sessions, push
-  devices, sign-in accounts, saved services, notifications, reactions, usage
+  devices, sign-in accounts, saved services, [picks](#our-picks) on both
+  friends' lists, notifications, reactions, usage
   rows, activity emails, their agent's [recommendations](#recommendations)
   with their notes, [API key](#api-keys) and its pending emails,
   [terms agreement](#terms-agreement), and

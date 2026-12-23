@@ -312,15 +312,15 @@ test("Watch together groups either member's services and free titles ahead of un
     name: "Availability unknown",
     exact: true,
   });
-  await expect(ready.getByRole("heading", { level: 3 })).toHaveText([
+  await expect(ready.getByRole("heading", { level: 4 })).toHaveText([
     "Night Orchard",
     "Night Harbor",
     "Night Crossing",
   ]);
-  await expect(unavailable.getByRole("heading", { level: 3 })).toHaveText([
+  await expect(unavailable.getByRole("heading", { level: 4 })).toHaveText([
     "Night Market",
   ]);
-  await expect(unknown.getByRole("heading", { level: 3 })).toHaveText([
+  await expect(unknown.getByRole("heading", { level: 4 })).toHaveText([
     "Night Signal",
   ]);
   await expect(ready.getByText("On AMC+ ✓", { exact: true })).toBeVisible();
@@ -342,19 +342,19 @@ test("Watch together groups either member's services and free titles ahead of un
   await expect(page.getByText(/via Amazon|with ads/)).toHaveCount(0);
   await noOverflow(page, "streaming-together");
   await page.getByRole("button", { name: "TV", exact: true }).click();
-  await expect(ready.getByRole("heading", { level: 3 })).toHaveText([
+  await expect(ready.getByRole("heading", { level: 4 })).toHaveText([
     "Night Harbor",
   ]);
-  await expect(unknown.getByRole("heading", { level: 3 })).toHaveText([
+  await expect(unknown.getByRole("heading", { level: 4 })).toHaveText([
     "Night Signal",
   ]);
   await save(other, []);
   await expect(ready).toHaveCount(0);
-  await expect(unavailable.getByRole("heading", { level: 3 })).toHaveText([
+  await expect(unavailable.getByRole("heading", { level: 4 })).toHaveText([
     "Night Harbor",
   ]);
   await page.getByRole("button", { name: "All", exact: true }).click();
-  await expect(ready.getByRole("heading", { level: 3 })).toHaveText([
+  await expect(ready.getByRole("heading", { level: 4 })).toHaveText([
     "Night Orchard",
     "Night Crossing",
   ]);

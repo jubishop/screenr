@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"rZPOmFf9wAyeLHAOWLQ0hKv2CkugZ9OQOsFmB-O0RlI\"",
+    "etag": "W/\"A978Uma9vsOsu1WtigWfHzycYDCKBPCDXywi5lOvzQk\"",
     "body": {
       "kind": "profile",
       "profile": {
@@ -103,6 +103,29 @@
       "conversations": [],
       "since": null,
       "older": false,
+      "pickFriends": {
+        "friends": [
+          {
+            "user_id": "user-ben",
+            "username": "ben",
+            "display_name": "Ben Ortiz",
+            "photo": "8fc275dfeaca5cf8"
+          },
+          {
+            "user_id": "user-cam",
+            "username": "cam",
+            "display_name": "Cam Rivera",
+            "photo": null
+          },
+          {
+            "user_id": "user-hana",
+            "username": "hana",
+            "display_name": "Hana Ito",
+            "photo": null
+          }
+        ],
+        "lastId": null
+      },
       "unreadNotifications": 9,
       "user": {
         "user_id": "user-alice",

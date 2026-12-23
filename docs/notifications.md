@@ -5,8 +5,8 @@ status: current
 # Notifications
 
 Screenr notifies members about friend requests, acceptances, comments,
-replies, mentions, the activity of friends they choose, and what their own AI
-agent recommends through a bell panel, optional activity email, and iPhone
+replies, mentions, titles friends save to watch with them, the activity of
+friends they choose, and what their own AI agent recommends through a bell panel, optional activity email, and iPhone
 push notifications.
 This page holds the accepted notification decisions and describes their
 implementation. The [email worker](running-screenr.md#email-worker) and
@@ -41,10 +41,10 @@ notifies them once per batch, under the
 [For you decision](for-you.md#a-count-and-one-notification-per-batch). See
 [new recommendations](#new-recommendations).
 
-**Updated — 2026-12-23:** Saving a title to watch with a friend will notify
+**Updated — 2026-12-23:** Saving a title to watch with a friend notifies
 that friend, with its own push setting, under the
-[Our picks decision](watch-together.md#our-picks--2026-12-23).
-[Issue #1000](https://github.com/jubishop/screenr/issues/1000) tracks it.
+[Our picks decision](watch-together.md#our-picks--2026-12-23). See
+[Our picks](#our-picks).
 
 ## Repeated friend requests notify again — 2026-11-09
 
@@ -493,6 +493,40 @@ API, and the fields older builds require.
 `tests/browser/for-you.spec.ts` covers the web bell, and `ForYouModelTests`
 and `NotificationsModelTests` the app's.
 
+### Our picks
+
+[Issue #1000](https://github.com/jubishop/screenr/issues/1000) tells a member
+that a friend saved a title to [watch with them](watch-together.md#our-picks).
+Migration `067-our-picks.sql` adds the `pick` kind and the `push_pick`
+setting, and `changePick` in `src/server/picks.ts` creates the notification in
+the save's transaction.
+
+- **Trigger:** a new pick notifies the other friend once. Saving a title the
+  pair already has changes nothing and notifies no one, whoever added it.
+  Saving it again after a removal is a new pick, which notifies again.
+- **Visibility:** the notification names its pick in `pick_id` and is deleted
+  with it, so removing the pick, marking it watched together, or ending the
+  friendship takes it out of the bell and cancels a push or email that hasn't
+  gone. If it was unread, that queues a
+  [badge-only update](#badge-only-updates). A suspension hides it while it
+  lasts. Removing a pick and marking it watched notify no one about the pick.
+- **Wording:** "Maya Chen saved Harbor Lights to watch with you." Selecting it
+  opens the title page. It never says who else either friend saved the title
+  with.
+- **Push:** the `pick` push setting, on by default, decides between an alert
+  and a badge-only update. The alert goes at once and has no category or
+  thread. The
+  [single notification read](data-and-access.md#single-notification-read)
+  gives `activity` as "saved Harbor Lights to watch with you".
+- **Older iPhone builds:** builds that predate the kind decode it as `unknown`
+  and show its `message` in the bell and as the push body, so the minimum
+  build stays as it is. They have no control for the setting until
+  [issue #1001](https://github.com/jubishop/screenr/issues/1001) adds it.
+- **Rollback:** the release before migration 067 shows the notification with a
+  comment's sentence and pushes it as a badge-only update.
+
+`tests/app/picks.test.ts` covers the bell, push, and email.
+
 ### Bounded reads
 
 Each screen read counts the member's unread notifications, and the open panel
@@ -579,7 +613,8 @@ The current worker and Resend configuration need no new service or credentials.
 
 The server stores each member's iPhone push devices and per-kind push
 settings for friend requests, acceptances, comments, replies, friend
-activity, new recommendations, and mentions. Every kind is on by default, and
+activity, new recommendations, mentions, and [Our picks](#our-picks). Every
+kind is on by default, and
 the settings are separate from activity email. The account screen payload
 includes them, and the `push-settings` action saves them; see
 [push devices and settings](data-and-access.md#push-devices-and-settings).
@@ -673,7 +708,7 @@ build the visible alert
   | --- | --- | --- |
   | `friend_request` | `FRIEND_REQUEST` | Accept and Decline |
   | `comment`, `reply` | `COMMENT` | Reply, with a text field |
-  | `friend_accepted`, `friend_activity`, `mention`, `recommendation` | none | none |
+  | `friend_accepted`, `friend_activity`, `mention`, `recommendation`, `pick` | none | none |
 
   The actions run in the background without opening the app, after the
   member unlocks the phone. Accept and Decline send
@@ -688,8 +723,8 @@ build the visible alert
 
 - **Thread:** comments, replies, friend activity, and mentions use their
   entry's ID as the `thread-id`, the `thread` of the single-notification
-  read, so the phone groups them by conversation. Friendship and
-  recommendation notifications have no `thread-id`.
+  read, so the phone groups them by conversation. Friendship,
+  recommendation, and pick notifications have no `thread-id`.
 - **Headers:** `apns-push-type: alert`, `apns-priority: 10`, the device's
   bundle ID as `apns-topic`, and an `apns-expiration` 24 hours after the job
   was queued. The notification ID is also the `apns-collapse-id`, so a
@@ -766,6 +801,8 @@ alike:
 - `dismiss-recommendation`, and the member API's withdrawal of a
   recommendation, queue one when it was the last waiting one of an unread
   notification.
+- `pick` with `remove` or `watched` queues one for whichever of the two
+  friends had the pick's notification unread.
 - `delete-account` erases the member's notifications to others and the
   replies on their entries with their notifications
   ([account deletion](data-and-access.md#account-deletion)). It queues an

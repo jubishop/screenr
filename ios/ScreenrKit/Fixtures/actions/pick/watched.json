@@ -1,0 +1,21 @@
+{
+  "description": "Marking a title watched together, which finishes it for the member on the day their phone says.",
+  "viewer": "alice",
+  "request": {
+    "method": "POST",
+    "action": "pick",
+    "path": "/api/screenr/pick",
+    "body": {
+      "title": "movie:101",
+      "target": "user-ben",
+      "change": "watched",
+      "finishedOn": "2026-10-13"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "ok": true
+    }
+  }
+}

@@ -477,8 +477,10 @@ Choosing Finished sends the reader's local date. While a choice saves, the
 button keeps focus and does not open. The panel opens from the button and
 shifts left to stay on a phone screen. When it would pass the bottom of the
 screen, above a phone's navigation bar, it opens upward if it fits above the
-button, and otherwise scrolls into view. Feed entries show the same menu
-from an [icon](#icon-actions-on-feed-entries--2026-11-09).
+button, and otherwise scrolls into view, as `usePanelPosition` in
+`src/components/panel-position.ts` places it. Feed entries show the same menu
+from an [icon](#icon-actions-on-feed-entries--2026-11-09), led by the title's
+[Our picks](watch-together.md#our-picks) item.
 The button's chevron is the `expand` icon at 24px with a 2.5px stroke in the
 label's color, larger and heavier than the app's other icons, and it flips
 while the menu is open

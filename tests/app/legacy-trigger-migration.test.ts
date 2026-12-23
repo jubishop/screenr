@@ -67,6 +67,7 @@ test("migrated databases keep only the notification, screen change, session, fri
     change("top_ten"),
     touch("top_ten"),
     change("top_ten_entry"),
+    change("watch_pick"),
     change("watch_progress"),
     touch("watch_progress"),
   ]);
