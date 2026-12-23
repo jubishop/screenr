@@ -322,8 +322,9 @@ GitHub Actions runs no iOS checks
 Instead, a push from the Mac that changes the iOS files needs a recorded
 pass of `bin/check-ios`, which the pre-push hook looks for through
 [`bin/pre-push-application`](../bin/pre-push-application). Commit, then run
-`bin/check-ios`, so the pass covers what you push. Never bypass the hook with
-`git push --no-verify`.
+`bin/check-ios --reuse`, so the pass covers what you push; it skips the check
+when a recorded pass, such as one from `bin/check --full`, already does. Never
+bypass the hook with `git push --no-verify`.
 
 Project Starter's [`ios-app` bundle](ios-app/README.md) provides the check and
 the gate since 2026-12-22

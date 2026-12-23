@@ -85,8 +85,8 @@ of `.build/xcode/check/`, which keeps the newest three. Stop a check by
 signaling `bin/check-ios` itself, never by killing `xcodebuild`, so that it
 deletes its Simulator.
 
-There is no iOS CI. Commit, then run `bin/check-ios` before every push that
-changes the iOS files, `ios/`, except Markdown directly in it, and
+There is no iOS CI. Commit, then run `bin/check-ios --reuse` before every push
+that changes the iOS files, `ios/`, except Markdown directly in it, and
 `bin/simulator-relay`. The `pre-push` hook refuses such a push at once unless
 a recorded pass covers the pushed files; never bypass it with `--no-verify`.
 See [iOS checks before a push](../docs/development-workflow.md#ios-checks-before-a-push).
