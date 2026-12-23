@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"U3YOD5AiGf-uo-tf4EihDScjY6v7-ddUS-83gRhIAms\"",
+    "etag": "W/\"uJ7KdHB1dhrNctMj-QK_qvmpk7QaXB1ZdjtkG32Ed2Y\"",
     "body": {
       "kind": "feed",
       "conversations": [
@@ -49,6 +49,7 @@
           "viewer_top_ten_rank": null,
           "viewer_finished_on": null,
           "viewer_review": null,
+          "viewer_picks": [],
           "visible_activity": "2026-10-13T12:00:00.000Z",
           "comments": [],
           "reactions": []
@@ -87,6 +88,7 @@
           "viewer_top_ten_rank": null,
           "viewer_finished_on": null,
           "viewer_review": null,
+          "viewer_picks": [],
           "visible_activity": "2026-10-13T12:00:00.000Z",
           "comments": [],
           "reactions": []
@@ -138,6 +140,7 @@
           "viewer_top_ten_rank": null,
           "viewer_finished_on": null,
           "viewer_review": null,
+          "viewer_picks": [],
           "visible_activity": "2026-10-13T12:00:00.000Z",
           "comments": [],
           "reactions": []
@@ -213,6 +216,7 @@
           "viewer_top_ten_rank": null,
           "viewer_finished_on": null,
           "viewer_review": null,
+          "viewer_picks": [],
           "visible_activity": "2026-10-13T12:00:00.000Z",
           "comments": [],
           "reactions": [
@@ -270,6 +274,7 @@
           "viewer_top_ten_rank": null,
           "viewer_finished_on": null,
           "viewer_review": null,
+          "viewer_picks": [],
           "visible_activity": "2026-10-13T12:00:00.000Z",
           "comments": [],
           "reactions": []
@@ -308,6 +313,7 @@
           "viewer_top_ten_rank": null,
           "viewer_finished_on": null,
           "viewer_review": null,
+          "viewer_picks": [],
           "visible_activity": "2026-10-13T12:00:00.000Z",
           "comments": [],
           "reactions": []
@@ -346,6 +352,7 @@
           "viewer_top_ten_rank": null,
           "viewer_finished_on": null,
           "viewer_review": null,
+          "viewer_picks": [],
           "visible_activity": "2026-10-13T12:00:00.000Z",
           "comments": [
             {
@@ -401,6 +408,7 @@
           "viewer_top_ten_rank": null,
           "viewer_finished_on": null,
           "viewer_review": null,
+          "viewer_picks": [],
           "visible_activity": "2026-10-13T12:00:00.000Z",
           "comments": [],
           "reactions": []
@@ -439,6 +447,7 @@
           "viewer_top_ten_rank": null,
           "viewer_finished_on": null,
           "viewer_review": null,
+          "viewer_picks": [],
           "visible_activity": "2026-10-13T12:00:00.000Z",
           "comments": [
             {
@@ -537,6 +546,17 @@
       "targetUnavailable": false,
       "since": "2026-10-13T12:00:00.000Z",
       "older": false,
+      "pickFriends": {
+        "friends": [
+          {
+            "user_id": "user-alice",
+            "username": "alice",
+            "display_name": "Alice Park",
+            "photo": "486e0212c15728ee"
+          }
+        ],
+        "lastId": null
+      },
       "unreadNotifications": 0,
       "user": {
         "user_id": "user-pat",

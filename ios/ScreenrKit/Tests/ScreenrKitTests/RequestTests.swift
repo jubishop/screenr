@@ -140,6 +140,16 @@ struct RequestTests {
     Shape("actions/notifications/unread", .notifications(filter: .unread)),
     Shape("actions/notifications/next-page", .notifications(before: "28", through: "57")),
     Shape("actions/photo/upload", .uploadPhoto(jpeg: Data(count: 4000))),
+    Shape(
+      "actions/pick/not-friend",
+      .pick(title: "movie:101", target: "user-fay", .save)
+    ),
+    Shape("actions/pick/remove", .pick(title: "movie:101", target: "user-ben", .remove)),
+    Shape("actions/pick/save", .pick(title: "movie:101", target: "user-ben", .save)),
+    Shape(
+      "actions/pick/watched",
+      .pick(title: "movie:101", target: "user-ben", .watched(finishedOn: "2026-10-13"))
+    ),
     Shape("actions/profile/default", .profile(name: "Alice Park", username: "alicep")),
     Shape(
       "actions/profile/blocked-word",

@@ -58,66 +58,104 @@ export async function updateWatchStatus(
   if (finishedOn != null && status !== "finished")
     throw new AppError("Only Finished takes a finished date.");
   if (finishedOn != null) validDate(finishedOn);
-  return transaction(async (client) => {
-    const kind = await titleKind(client, titleId);
-    if (status === "caught_up" && kind !== "tv")
-      throw new AppError("Caught up is only for TV shows.");
-    if (status === "want_to_watch")
-      return setAction(client, viewer, titleId, "want_to_watch", true, surface);
-    // Clearing, or choosing another status, switches Want to watch off
-    // under its lifecycle, keeping its entry, discussion, and activity date.
+  return transaction((client) =>
+    setWatchStatus(
+      client,
+      viewer,
+      titleId,
+      status as WatchStatus | null,
+      finishedOn,
+      surface,
+    ),
+  );
+}
+
+// Finishes the title in the caller's transaction, as choosing Finished does,
+// for a member who watched it with a friend. Choosing the current status again
+// changes nothing, so this sets the date too, `finishedOn` or today in Pacific
+// time, even for a title finished before
+// (docs/watch-together.md#our-picks--2026-12-23).
+export async function finishAgain(
+  client: PoolClient,
+  viewer: string,
+  titleId: string,
+  finishedOn: unknown,
+) {
+  if (finishedOn != null) validDate(finishedOn);
+  await setWatchStatus(client, viewer, titleId, "finished", finishedOn);
+  await client.query(
+    `UPDATE watch_progress SET finished_on=coalesce($3::date,${pacificToday})
+    WHERE owner_id=$1 AND title_id=$2`,
+    [viewer, titleId, finishedOn ?? null],
+  );
+}
+
+async function setWatchStatus(
+  client: PoolClient,
+  viewer: string,
+  titleId: string,
+  status: WatchStatus | null,
+  finishedOn: unknown,
+  surface?: unknown,
+) {
+  const kind = await titleKind(client, titleId);
+  if (status === "caught_up" && kind !== "tv")
+    throw new AppError("Caught up is only for TV shows.");
+  if (status === "want_to_watch")
+    return setAction(client, viewer, titleId, "want_to_watch", true, surface);
+  // Clearing, or choosing another status, switches Want to watch off
+  // under its lifecycle, keeping its entry, discussion, and activity date.
+  await client.query(
+    `UPDATE feed_item SET active=false
+    WHERE owner_id=$1 AND title_id=$2 AND item_type='want_to_watch' AND active`,
+    [viewer, titleId],
+  );
+  if (status === "not_interested") {
+    await withdrawProgress(client, viewer, titleId);
+    await withdrawRecommend(client, viewer, titleId);
     await client.query(
-      `UPDATE feed_item SET active=false
-      WHERE owner_id=$1 AND title_id=$2 AND item_type='want_to_watch' AND active`,
+      `INSERT INTO not_interested(user_id,title_id) VALUES($1,$2)
+      ON CONFLICT DO NOTHING`,
       [viewer, titleId],
     );
-    if (status === "not_interested") {
-      await withdrawProgress(client, viewer, titleId);
-      await withdrawRecommend(client, viewer, titleId);
-      await client.query(
-        `INSERT INTO not_interested(user_id,title_id) VALUES($1,$2)
-        ON CONFLICT DO NOTHING`,
-        [viewer, titleId],
-      );
-      return null;
-    }
-    await endNotInterested(client, viewer, titleId);
-    if (status === null) {
-      await withdrawProgress(client, viewer, titleId);
-      return null;
-    }
-    await anchor(client, viewer, titleId);
-    // One progress entry per person and title. A new status updates it in
-    // place and moves it up; choosing the current status changes nothing.
-    // Choosing Finished sets the date; other progress statuses keep it, as in
-    // a rewatch. A withdrawn entry has none to keep.
-    const row = (
-      await client.query(
-        `INSERT INTO watch_progress(id,conversation_id,owner_id,title_id,status,finished_on)
-        SELECT $1,id,owner_id,title_id,$4::text,
-          CASE WHEN $4='finished' THEN coalesce($5::date,${pacificToday}) END
-        FROM conversation WHERE owner_id=$2 AND title_id=$3
-        ON CONFLICT(owner_id,title_id) DO UPDATE SET status=excluded.status,active=true,
-          finished_on=CASE WHEN excluded.status='finished' AND NOT (watch_progress.active
-            AND watch_progress.status='finished') THEN excluded.finished_on ELSE watch_progress.finished_on END,
-          activity_at=CASE WHEN watch_progress.active AND watch_progress.status=excluded.status
-            THEN watch_progress.activity_at ELSE now() END
-        RETURNING id,old.id IS NULL OR NOT old.active OR old.status<>new.status AS acted`,
-        [randomUUID(), viewer, titleId, status, finishedOn ?? null],
-      )
-    ).rows[0];
-    // A new or changed status notifies the friends who follow the member.
-    if (row.acted) await notifyFriendActivity(client, viewer, row.id);
-    // Usage telemetry: the member's earlier saves of this title now count as
-    // followed through. Stopped watching alone does not.
-    if (status !== "stopped")
-      await client.query(
-        `UPDATE want_to_watch_save SET followed_through=true
-        WHERE user_id=$1 AND title_id=$2 AND NOT followed_through`,
-        [viewer, titleId],
-      );
-    return row.id as string;
-  });
+    return null;
+  }
+  await endNotInterested(client, viewer, titleId);
+  if (status === null) {
+    await withdrawProgress(client, viewer, titleId);
+    return null;
+  }
+  await anchor(client, viewer, titleId);
+  // One progress entry per person and title. A new status updates it in
+  // place and moves it up; choosing the current status changes nothing.
+  // Choosing Finished sets the date; other progress statuses keep it, as in
+  // a rewatch. A withdrawn entry has none to keep.
+  const row = (
+    await client.query(
+      `INSERT INTO watch_progress(id,conversation_id,owner_id,title_id,status,finished_on)
+      SELECT $1,id,owner_id,title_id,$4::text,
+        CASE WHEN $4='finished' THEN coalesce($5::date,${pacificToday}) END
+      FROM conversation WHERE owner_id=$2 AND title_id=$3
+      ON CONFLICT(owner_id,title_id) DO UPDATE SET status=excluded.status,active=true,
+        finished_on=CASE WHEN excluded.status='finished' AND NOT (watch_progress.active
+          AND watch_progress.status='finished') THEN excluded.finished_on ELSE watch_progress.finished_on END,
+        activity_at=CASE WHEN watch_progress.active AND watch_progress.status=excluded.status
+          THEN watch_progress.activity_at ELSE now() END
+      RETURNING id,old.id IS NULL OR NOT old.active OR old.status<>new.status AS acted`,
+      [randomUUID(), viewer, titleId, status, finishedOn ?? null],
+    )
+  ).rows[0];
+  // A new or changed status notifies the friends who follow the member.
+  if (row.acted) await notifyFriendActivity(client, viewer, row.id);
+  // Usage telemetry: the member's earlier saves of this title now count as
+  // followed through. Stopped watching alone does not.
+  if (status !== "stopped")
+    await client.query(
+      `UPDATE want_to_watch_save SET followed_through=true
+      WHERE user_id=$1 AND title_id=$2 AND NOT followed_through`,
+      [viewer, titleId],
+    );
+  return row.id as string;
 }
 
 // Changes the member's profile top 10 (docs/profile-top-ten.md). Adding

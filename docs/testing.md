@@ -746,6 +746,12 @@ recipients. A full run checks:
   through the full-list prompt, and confirm, like full feed entries, before a
   top 10 title loses its Recommend. Ranks appear beside friends' names in the
   friend line, suggestions, and Friends recommend.
+- The title page's Watch together button saves a title with friends, offers
+  the last one picked, and wraps whole at twice the text size with a long
+  name. A feed entry's status menu does the same, and the pair's page lists
+  their picks above what both want to watch, for both friends
+  (`tests/browser/our-picks.spec.ts`). `tests/app/picks.test.ts` covers
+  access, notifications, and Watched together.
 - Search and Watch together rows clamp descriptions to two lines and end in a
   chevron. Watch together prompts a viewer without saved services to save
   them on Account.

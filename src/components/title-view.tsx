@@ -13,6 +13,7 @@ import { TitleTrailer } from "./title-trailer";
 import { useActionError } from "./action-error";
 import { ActionButton } from "./action-button";
 import { localToday, WatchStatusMenu } from "./watch-status";
+import { PickButton } from "./watch-pick";
 import { reviewDraft, useReviewEditor } from "./review";
 import { ConfirmAction } from "./confirmation";
 import {
@@ -213,6 +214,15 @@ export function TitleView({
                       }
                     />
                     {review.button}
+                    <PickButton
+                      target={{
+                        title: data.title,
+                        saved: data.picks,
+                        run: (change) => void failure.run(change),
+                      }}
+                      disabled={!interactive}
+                      unavailable={busy}
+                    />
                   </div>
                   {failure.alert}
                 </>

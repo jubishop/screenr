@@ -28,6 +28,15 @@ export type TopTenEntry = Pick<Title, "id" | "name" | "poster_path"> & {
 export const topTenLimit = 10;
 export const topTenChanges = ["add", "remove", "up", "down", "move"] as const;
 export type TopTenChange = (typeof topTenChanges)[number];
+// What a member can do with a title and one friend in Our picks: save it to
+// watch together, take it off both people's list, or mark it watched
+// together, which also finishes it for the member
+// (docs/watch-together.md#our-picks--2026-12-23).
+export const pickChanges = ["save", "remove", "watched"] as const;
+export type PickChange = (typeof pickChanges)[number];
+// The friends the reader can save a title with: the last one they chose
+// first, whose ID is `lastId`, or null without one, then by name.
+export type PickFriends = { friends: Person[]; lastId: string | null };
 export const codeLimitMessage =
   "Too many codes requested. Try again later, or continue with Google.";
 // Every sign-in method refuses a suspended member with this message and
@@ -384,6 +393,9 @@ export type Conversation = {
   // start from.
   viewer_finished_on: string | null;
   viewer_review: ViewerReview | null;
+  // The user IDs of the friends the reader's picks save the title with,
+  // newest pick first.
+  viewer_picks: string[];
   username: string;
   display_name: string;
   photo: string | null;

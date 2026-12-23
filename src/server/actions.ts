@@ -39,6 +39,7 @@ import {
   openRecommendations,
   saveRecommendationNote,
 } from "./recommendations";
+import { changePick } from "./picks";
 import { changeRelationship } from "./relationships";
 import { reportContent } from "./reports";
 import { removeReview, saveReview } from "./reviews";
@@ -451,6 +452,7 @@ const actions = {
       "friendActivity?",
       "recommendation?",
       "mention?",
+      "pick?",
     ],
     input: ({
       friendRequest,
@@ -460,6 +462,7 @@ const actions = {
       friendActivity,
       recommendation,
       mention,
+      pick,
     }) => ({
       friendRequest,
       friendAccepted,
@@ -468,6 +471,7 @@ const actions = {
       friendActivity,
       recommendation,
       mention,
+      pick,
     }),
     run: (fields, { userId }) => savePushSettings(userId, fields),
   }),
@@ -618,6 +622,26 @@ const actions = {
         change === "add" ? await ensureTitle(title) : title,
         change,
         { replace, rank },
+      );
+    },
+  }),
+  // `change` is save, remove, or watched, for a pick shared with the friend
+  // `target` names. Only watched, which finishes the title, takes the date.
+  pick: write({
+    fields: ["title", "target", "change", "finishedOn?"],
+    input: ({ title, target, change, finishedOn }) => ({
+      title: id(title),
+      target: id(target),
+      change,
+      finishedOn,
+    }),
+    run: async ({ title, target, change, finishedOn }, { userId }) => {
+      await changePick(
+        userId,
+        change === "save" ? await ensureTitle(title) : title,
+        target,
+        change,
+        finishedOn,
       );
     },
   }),

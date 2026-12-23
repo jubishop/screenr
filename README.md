@@ -71,16 +71,17 @@ test flow, and [Testing Screenr](docs/testing.md) for the automated suites.
   adds a mentioned-in card to the title's page.
 - **Watch together:** A friend's profile links to a page that compares both
   people's Want to watch choices, listing titles on either person's services
-  first.
+  first. Above them come Our picks, titles either saved from a title page or a
+  feed post to watch with the other, even ones both have seen.
 - **Want to watch, Watching, and Recommends pages:** A member's own profile
   and friends' profiles link to pages of that member's Want to watch,
   Watching and Caught up, and Recommend titles, newest first, marking the
   viewer's services, with a My services filter.
 - **Notifications and account:** An in-app panel covers friend requests,
-  acceptances, comments, replies, mentions, and new feed entries from friends
-  whose profile bell the member turned on, with optional activity email.
-  Account settings edit the display name, username, and profile photo,
-  connect Google, and save streaming services.
+  acceptances, comments, replies, mentions, titles friends save to watch with
+  you, and new feed entries from friends whose profile bell the member turned
+  on, with optional activity email. Account settings edit the display name,
+  username, and profile photo, connect Google, and save streaming services.
 - **Appearance:** Every page, including sign-in, setup, credits, and the
   offline page, follows the device's light or dark appearance setting.
 - **Home screen:** Members can add Screenr to a phone's home screen and open

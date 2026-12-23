@@ -408,6 +408,7 @@ test("turning the setting off stops the alert and keeps the bell entry and badge
     friendActivity: true,
     recommendation: false,
     mention: true,
+    pick: true,
   });
   await recommend(alice, 11, 12);
   assert.deepEqual(await pushed(), [{ aps: { badge: 1 } }]);

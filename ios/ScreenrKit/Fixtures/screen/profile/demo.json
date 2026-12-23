@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"oKrevMBvwKjoY6SWuMHmlx2ghI_zfnznSRI6YKtbaow\"",
+    "etag": "W/\"vKqMwhYMm-p6JengHJpBw953SGE6g3YkSmcsFWBQan4\"",
     "body": {
       "kind": "profile",
       "profile": {
@@ -112,6 +112,7 @@
           "viewer_top_ten_rank": null,
           "viewer_finished_on": null,
           "viewer_review": null,
+          "viewer_picks": [],
           "visible_activity": "2026-10-13T12:00:00.000Z",
           "comments": [
             {
@@ -215,6 +216,7 @@
           "viewer_top_ten_rank": null,
           "viewer_finished_on": null,
           "viewer_review": null,
+          "viewer_picks": [],
           "visible_activity": "2026-10-13T12:00:00.000Z",
           "comments": [],
           "reactions": []
@@ -222,6 +224,29 @@
       ],
       "since": "2026-10-13T12:00:00.000Z",
       "older": false,
+      "pickFriends": {
+        "friends": [
+          {
+            "user_id": "user-demo_maya",
+            "username": "demo_maya",
+            "display_name": "Maya",
+            "photo": null
+          },
+          {
+            "user_id": "user-demo_priya",
+            "username": "demo_priya",
+            "display_name": "Priya",
+            "photo": null
+          },
+          {
+            "user_id": "user-demo_theo",
+            "username": "demo_theo",
+            "display_name": "Theo",
+            "photo": null
+          }
+        ],
+        "lastId": null
+      },
       "unreadNotifications": 1,
       "user": {
         "user_id": "user-demo_reviewer",

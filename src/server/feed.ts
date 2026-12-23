@@ -383,6 +383,14 @@ export const viewerStatus = (title: string) => `coalesce(
     (SELECT 'want_to_watch' FROM feed_item own WHERE own.owner_id=$1 AND own.title_id=${title}
       AND own.item_type='want_to_watch' AND own.active),
     (SELECT 'not_interested' FROM not_interested own WHERE own.user_id=$1 AND own.title_id=${title}))`;
+// The friends the reader's ($1) picks save a title with, newest pick first
+// (docs/watch-together.md#our-picks--2026-12-23). Only the reader's own picks
+// may read it: a friend never learns whom else the title is saved with.
+export const pickedWith = (title: string) => `array(
+    SELECT CASE WHEN pick.low_id=$1 THEN pick.high_id ELSE pick.low_id END
+    FROM watch_pick pick WHERE pick.title_id=${title} AND $1 IN (pick.low_id,pick.high_id)
+      AND screenr_can_read(pick.low_id,pick.high_id)
+    ORDER BY pick.id DESC)`;
 // Each entry of `entries`, a FROM list that names entry c with its owner's
 // audience a and the reader's hidden people h, as the reader sees it, with
 // its replies and reactions, if the reader can see it at all. It selects only
@@ -416,6 +424,7 @@ const items = (
   (SELECT jsonb_build_object('rating',own.rating,'body',own.body,'spoiler',own.spoiler,
       'mentions',${mentionsWhere("mn.entry_id=own.id")}) FROM review own
     WHERE own.owner_id=$1 AND own.title_id=c.title_id AND own.active) AS viewer_review,
+  ${pickedWith("c.title_id")} AS viewer_picks,
   date_trunc('milliseconds', CASE WHEN c.item_type='earlier' THEN coalesce(replies.activity,replies.placeholder_activity,c.created_at)
     ELSE greatest(c.activity_at,card.activity,replies.activity) END) AS visible_activity,
   coalesce(replies.comments,'[]') AS comments,

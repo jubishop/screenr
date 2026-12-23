@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"D6I6FHYZI8MGS0GBPDxl5BegBgMeSUy6GHhrcZlov48\"",
+    "etag": "W/\"0b6Xi8j83Bap0CoWcnswz8y82Ggjd8IyEtyAd0O32CQ\"",
     "body": {
       "kind": "feed",
       "conversations": [],
@@ -19,6 +19,10 @@
       "targetUnavailable": false,
       "since": null,
       "older": false,
+      "pickFriends": {
+        "friends": [],
+        "lastId": null
+      },
       "unreadNotifications": 0,
       "user": {
         "user_id": "user-nora",

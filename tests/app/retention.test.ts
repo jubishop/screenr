@@ -17,6 +17,7 @@ const { POST } = await import("../../src/app/api/screenr/[action]/route");
 const { runWorkerPass } = await import("../../src/server/worker-pass");
 const { addComment, createDiscussionPost } =
   await import("../../src/server/comments");
+const { changePick } = await import("../../src/server/picks");
 const { queueBadgePush } = await import("../../src/server/push");
 const { addRecommendations, withdrawRecommendation } =
   await import("../../src/server/recommendations");
@@ -195,9 +196,9 @@ test("worker cleanup with no notification to prune leaves remembered screens cur
 
 test("worker cleanup deletes catalog data for titles nothing references once it has been expired for 30 days", async () => {
   // Alice's Recommend references movie:1, her Not interested movie:8, her
-  // post's # mention movie:9, and her agent's withdrawn recommendation
-  // movie:10.
-  const { alice } = await setup();
+  // post's # mention movie:9, her agent's withdrawn recommendation movie:10,
+  // and her pick with Ben movie:11.
+  const { alice, ben } = await setup();
   // Details expire a day after they are fetched, or at a failed refresh's
   // retry time. A search result whose details never loaded expires when
   // stored.
@@ -215,8 +216,11 @@ test("worker cleanup deletes catalog data for titles nothing references once it 
     ('movie:7','movie',7,'Fetched lately',now()-interval '30 days',NULL,now()-interval '90 days'),
     ('movie:8','movie',8,'Ruled out',now()-interval '60 days',NULL,now()-interval '90 days'),
     ('movie:9','movie',9,'Mentioned',now()-interval '60 days',NULL,now()-interval '90 days'),
-    ('movie:10','movie',10,'From her agent',now()-interval '60 days',NULL,now()-interval '90 days')`,
+    ('movie:10','movie',10,'From her agent',now()-interval '60 days',NULL,now()-interval '90 days'),
+    ('movie:11','movie',11,'To watch with Ben',now()-interval '60 days',NULL,now()-interval '90 days')`,
   );
+  await friend(alice, ben);
+  await changePick(alice, "movie:11", ben, "save");
   await addRecommendations(alice, [{ title: "movie:10" }]);
   await withdrawRecommendation(
     alice,
@@ -257,6 +261,7 @@ test("worker cleanup deletes catalog data for titles nothing references once it 
     titles: [
       "movie:1",
       "movie:10",
+      "movie:11",
       "movie:3",
       "movie:4",
       "movie:6",

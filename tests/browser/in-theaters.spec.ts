@@ -171,7 +171,9 @@ test("In theaters switches Want to watch pages and Watch together to movies in t
   ).toBeVisible();
   await mode(page, "In theaters").click();
   await expect(page).toHaveURL(`${together}&mode=theaters`);
-  await expect(listed(page, "In theaters now")).toHaveText(["Marquee Lights"]);
+  await expect(listed(page, "Both want to watch")).toHaveText([
+    "Marquee Lights",
+  ]);
   await expect(listed(page, "Availability unknown")).toHaveText([
     "Projector Fault",
   ]);
@@ -183,7 +185,9 @@ test("In theaters switches Want to watch pages and Watch together to movies in t
     "aria-current",
     "page",
   );
-  await expect(listed(page, "In theaters now")).toHaveText(["Marquee Lights"]);
+  await expect(listed(page, "Both want to watch")).toHaveText([
+    "Marquee Lights",
+  ]);
   await checkWidths(page, "watch-together");
 
   // Selecting a movie opens its title page.
@@ -198,7 +202,7 @@ test("In theaters switches Want to watch pages and Watch together to movies in t
   await expect(
     page.getByRole("heading", { name: "No shared movies in theaters." }),
   ).toBeVisible();
-  await expect(listed(page, "In theaters now")).toHaveCount(0);
+  await expect(listed(page, "Both want to watch")).toHaveCount(0);
   await expect(listed(page, "Availability unknown")).toHaveText([
     "Projector Fault",
   ]);
@@ -233,16 +237,18 @@ test("At home points to In theaters when every title is a movie only in theaters
   for (const member of [viewer, other])
     await updateTitleActivity(member, "movie:996606", "want_to_watch", true);
 
-  for (const [path, message, theaters] of [
+  for (const [path, message, theaters, section] of [
     [
       "/people/homefriend/want-to-watch",
       "Holly Friend’s Want to watch movies are in US theaters now, with no way to watch them at home yet.",
       "/people/homefriend/want-to-watch?mode=theaters",
+      "In theaters now",
     ],
     [
       "/watch-together?with=homefriend",
       "The movies you both want to watch are in US theaters now, with no way to watch them at home yet.",
       "/watch-together?with=homefriend&mode=theaters",
+      "Both want to watch",
     ],
   ]) {
     await page.goto(path);
@@ -268,6 +274,6 @@ test("At home points to In theaters when every title is a movie only in theaters
       "aria-current",
       "page",
     );
-    await expect(listed(page, "In theaters now")).toHaveText(["Opening Night"]);
+    await expect(listed(page, section)).toHaveText(["Opening Night"]);
   }
 });
