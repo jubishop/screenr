@@ -1,4 +1,4 @@
-"""Verify Screenr's own Sentry triage helpers against a fake ssh command and synthetic log tails."""
+"""Verify Screenr's own Sentry triage helpers against fake ssh and sentry commands and synthetic log tails."""
 
 import json
 import os
@@ -7,24 +7,27 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import uuid
 
 from _process_waits import HANG_SECONDS
 
 ROOT = Path(__file__).resolve().parents[1]
 HELPERS = ROOT / ".agents/scripts/sentry-cli"
 
-# Records its arguments, then prints FAKE_SSH_OUTPUT and exits with FAKE_SSH_EXIT.
-FAKE_SSH = r'''
+# Records its arguments, then, as ssh, prints FAKE_SSH_OUTPUT and exits with FAKE_SSH_EXIT, and likewise as sentry.
+FAKE_TOOL = r'''
 import json
 import os
 import sys
 
+tool = os.path.basename(sys.argv[0])
 with open(os.environ["FAKE_CALL_LOG"], "a") as stream:
-    stream.write(json.dumps(["ssh", *sys.argv[1:]]) + "\n")
-sys.stdout.write(os.environ.get("FAKE_SSH_OUTPUT", ""))
-if os.environ.get("FAKE_SSH_EXIT", "0") != "0":
+    stream.write(json.dumps([tool, *sys.argv[1:]]) + "\n")
+sys.stdout.write(os.environ.get(f"FAKE_{tool.upper()}_OUTPUT", ""))
+status = int(os.environ.get(f"FAKE_{tool.upper()}_EXIT", "0"))
+if status:
     print("Permission denied (publickey).", file=sys.stderr)
-raise SystemExit(int(os.environ.get("FAKE_SSH_EXIT", "0")))
+raise SystemExit(status)
 '''
 
 # Screenr's namespace keeps more days than the main journal, with the worker's lines from before it moved there.
@@ -52,13 +55,14 @@ class SentryHelperTests(unittest.TestCase):
         self.call_log = self.root / "calls.jsonl"
         self.tools = self.root / "tools"
         self.tools.mkdir()
-        ssh = self.tools / "ssh"
-        ssh.write_text("#!" + sys.executable + "\n" + FAKE_SSH)
-        ssh.chmod(0o755)
+        for name in ("ssh", "sentry"):
+            tool = self.tools / name
+            tool.write_text("#!" + sys.executable + "\n" + FAKE_TOOL)
+            tool.chmod(0o755)
 
     def run_helper(self, name: str, *arguments: str,
                    extra_environment: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
-        environment = {key: value for key, value in os.environ.items() if not key.startswith("FAKE_")}
+        environment = {key: value for key, value in os.environ.items() if not key.startswith(("FAKE_", "SENTRY_"))}
         environment.update(PATH=f"{self.tools}{os.pathsep}{environment.get('PATH', '')}",
                            FAKE_CALL_LOG=str(self.call_log), **(extra_environment or {}))
         return subprocess.run([sys.executable, "-I", str(HELPERS / name), *arguments], cwd=ROOT, env=environment,
@@ -196,13 +200,19 @@ def request_line(time: str, request_id: str, level: str = "info", **outcome: obj
 
 
 class LogTailSummaryTests(SentryHelperTests):
-    def summarize(self, files: dict[str, str], *arguments: str) -> subprocess.CompletedProcess[str]:
+    def summarize(self, files: dict[str, str], *arguments: str,
+                  **environment: str) -> subprocess.CompletedProcess[str]:
         paths = []
         for name, body in files.items():
             path = self.root / name
             path.write_text(body)
             paths.append(str(path))
-        return self.run_helper("summarize_log_tails.py", *arguments, *paths)
+        return self.run_helper("summarize_log_tails.py", *arguments, *paths, extra_environment=environment)
+
+    def searches(self) -> list[dict[str, str]]:
+        """Return each Sentry search's --query and --period."""
+        return [{name: call[call.index(name) + 1] for name in ("--query", "--period")}
+                for call in self.calls("sentry") if call[0] == "explore"]
 
     def test_summary_marks_the_feedback_launch_and_lists_the_window_and_its_failed_calls(self) -> None:
         tail = (log_line("2026-11-09T22:00:00.000Z", "Registered for pushes", launch="launch-1")
@@ -265,6 +275,67 @@ class LogTailSummaryTests(SentryHelperTests):
         widened = self.summarize(files, "--at", "2026-11-09T23:50:00Z", "--before", "240")
         self.assertIn(": 1 lines (info 1)", widened.stdout)
 
+    def test_search_finds_the_errors_of_every_tails_failed_calls_by_request_id(self) -> None:
+        app = (request_line("2026-11-09T23:20:00.000Z", "too-early", "warning", status=503)
+               + request_line("2026-11-09T23:45:00.000Z", "request-1", "warning", status=503)
+               + request_line("2026-11-09T23:45:30.000Z", "request-1", "warning", outcome="failed")
+               + request_line("2026-11-09T23:46:00.000Z", "succeeded", status=200)
+               + request_line("2026-11-09T23:47:00.000Z", "request-3] user.id:1", "warning", outcome="failed"))
+        share = request_line("2026-11-09T23:46:00.000Z", "request-2", status=404)
+        row = {"project": "screenr-server", "issue": "SCREENR-SERVER-1", "title": "Error: request failed",
+               "timestamp": "2026-11-09T23:45:00+00:00", "request_id": "request-1"}
+        out = self.root / "failed-calls.json"
+
+        result = self.summarize({"app.ndjson": app, "share.ndjson": share}, "--at", "2026-11-09T23:50:00Z",
+                                "--search", str(out), FAKE_SENTRY_OUTPUT=json.dumps({"data": [row]}))
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        # The device's clock may be off, and a request ID matches only its own call, so the search reaches further.
+        self.assertEqual(self.searches(), [{
+            "--query": "project:[screenr-ios,screenr-server] request_id:[request-2,request-1]",
+            "--period": "2026-11-09T22:40:00Z..2026-11-10T00:51:00Z"}])
+        self.assertLess(result.stdout.index("share.ndjson: 1 lines"), result.stdout.index("Matched 1 event(s)"))
+        self.assertIn("SCREENR-SERVER-1  Error: request failed", result.stdout)
+        self.assertIn("request_id=request-1\n", result.stdout)
+        self.assertEqual(json.loads(out.read_text())["data"], [row])
+
+    def test_search_holds_the_latest_failed_calls_that_fit_in_one_query(self) -> None:
+        # A screen polls every 3 seconds through an outage, and Sentry fails on a query of 200 request IDs.
+        request_ids = [str(uuid.UUID(int=number)) for number in range(120)]
+        tail = "".join(request_line(f"2026-11-09T23:{44 + number // 20}:{number % 20 * 3:02d}.000Z", request_id,
+                                    "warning", outcome="failed") for number, request_id in enumerate(request_ids))
+
+        result = self.summarize({"app.ndjson": tail}, "--at", "2026-11-09T23:50:00Z", "--search",
+                                str(self.root / "failed-calls.json"), FAKE_SENTRY_OUTPUT='{"data": []}')
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        [search] = self.searches()
+        self.assertTrue(search["--query"].endswith(f" request_id:[{','.join(reversed(request_ids[39:]))}]"),
+                        search["--query"])
+        self.assertIn("the latest 81 of 120 request IDs", result.stdout)
+
+    def test_search_without_a_usable_request_id_asks_sentry_nothing(self) -> None:
+        out = self.root / "failed-calls.json"
+        for tail in (request_line("2026-11-09T23:46:00.000Z", "succeeded", status=200),
+                     request_line("2026-11-09T23:46:00.000Z", "not one] id", status=503)):
+            with self.subTest(tail=tail):
+                result = self.summarize({"app.ndjson": tail}, "--at", "2026-11-09T23:50:00Z", "--search", str(out))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("No failed API call in the window has a request ID to search Sentry for\n", result.stdout)
+                self.assertFalse(out.exists())
+        self.assertEqual(self.calls("sentry"), [])
+
+    def test_search_failure_fails_the_summary(self) -> None:
+        tail = request_line("2026-11-09T23:46:00.000Z", "request-1", status=503)
+
+        result = self.summarize({"app.ndjson": tail}, "--at", "2026-11-09T23:50:00Z", "--search",
+                                str(self.root / "failed-calls.json"), FAKE_SENTRY_EXIT="1")
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Failed API calls in the window: 1\n", result.stdout)
+        self.assertIn("Sentry authentication is required", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
     def test_summary_rejects_bad_times_and_missing_files(self) -> None:
         existing = self.root / "app.ndjson"
         existing.write_text("")
@@ -283,7 +354,7 @@ class LogTailSummaryTests(SentryHelperTests):
         result = self.run_helper("summarize_log_tails.py", "--help")
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        for term in ("--at TIME", "--before MINUTES", "ios/README.md#logging", "how far its last line",
+        for term in ("--at TIME", "--before MINUTES", "--search FILE", "ios/README.md#logging", "how far its last line",
                      "Sending feedback", "4xx or 5xx", "control characters", "out of GitHub"):
             self.assertIn(term, result.stdout)
         self.assertEqual(result.stdout.lower().count("usage:"), 1, result.stdout)

@@ -47,14 +47,12 @@ appears as:
 
 Pass `--tag request_id` to `search_related_errors.py`, and search both
 projects for a request's errors with `--query 'request_id:<id>'` over a
-window around the event. For feedback, also search for the log tails' failed
-calls, with `--query 'request_id:[<id>,<id>]'`, since the search near a
-submission finds only the member's own errors. The [iPhone app's Sentry
-settings](../ios/README.md#sentry) and the [server's failure
-reports](deployment.md#failure-reports-in-sentry) describe what each side
-sends. Distribute `request_id`, and for a server issue `event`, with
-`--tag` when it could tell occurrences apart, and search earlier tracking
-issues by the server's `event` too.
+window around the event. The
+[iPhone app's Sentry settings](../ios/README.md#sentry) and the
+[server's failure reports](deployment.md#failure-reports-in-sentry) describe
+what each side sends. Distribute `request_id`, and for a server issue
+`event`, with `--tag` when it could tell occurrences apart, and search
+earlier tracking issues by the server's `event` too.
 
 A crash comes with no reason, by design, since the reason could hold member
 content. Work from its type, signal, stacks, and breadcrumbs.
@@ -79,11 +77,13 @@ Report the correlation key, period, and relevant timeline in Pacific Time.
 
 Feedback attaches a log tail for each process that has logged, such as
 `app.ndjson` and `notifications.ndjson`. Summarize them around the submission
-time:
+time, and find their failed calls' errors in both projects, the server's
+included, which the search near a submission misses:
 
 ```bash
 python3 -I .agents/scripts/sentry-cli/summarize_log_tails.py \
-  --at <submission-time> <dir>/bundle/attachments/*.ndjson
+  --at <submission-time> --search <dir>/failed-calls.json \
+  <dir>/bundle/attachments/*.ndjson
 ```
 
 The app logs `Sending feedback` as it gathers the tails; when that line is
@@ -156,14 +156,15 @@ never sends.
   for the app, which may also deliver evidence as a line in the log tails,
   and of [failure logs](deployment.md#failure-logs) for the server, which may
   also deliver it to the journal.
-- Write the production host as `root@YOUR_SSH_HOST`. Also keep out of GitHub
-  launch IDs, request IDs, and journal and log lines.
+- Write the production host as `root@YOUR_SSH_HOST`, and keep launch IDs out
+  of GitHub.
 
 ### Closeout
 
-The mode that `close_sentry_issue.py` needs depends on where the fix ships,
-under the [closeout decision](development-workflow.md#sentry-closeout). Write
-the one that fits into the issue's closeout in place of the skills' list:
+Feedback itself is always resolved with `--resolve`. The mode an error issue
+needs depends on where the fix ships, under the
+[closeout decision](development-workflow.md#sentry-closeout). Write the one
+that fits into the tracking issue's closeout in place of the skills' list:
 
 - **`--commit`:** only for a `screenr-ios` issue whose fix ships in the
   iPhone app, with the full SHA of the commit that lands it on `main`.

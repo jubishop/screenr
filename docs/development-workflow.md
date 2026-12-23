@@ -1382,10 +1382,11 @@ those in Project Starter.
 Screenr's own are its settings in `.project-starter.json`,
 [what its events, logs, and journal hold](sentry-triage.md), which the skills
 read, and two helpers beside the bundle's: `summarize_log_tails.py`, which
-reads feedback's log tails around the time it was sent, and
-`fetch_server_journal.py`, which reads the production journal over the
-owner's SSH access. `tests/test_sentry_cli_helpers.py` covers both with a
-fake `ssh` command and synthetic log tails.
+reads feedback's log tails around the time it was sent and searches Sentry
+for their failed calls, and `fetch_server_journal.py`, which reads the
+production journal over the owner's SSH access.
+`tests/test_sentry_cli_helpers.py` covers both with fake `ssh` and `sentry`
+commands and synthetic log tails.
 
 The repository is public, so the findings in a tracking issue never hold
 member IDs, request IDs, what members wrote or acted on, error messages, or

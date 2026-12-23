@@ -12,14 +12,21 @@ the window around TIME; and that window's failed API calls, those answered
 and Sentry share. It counts unreadable lines without printing them, and
 replaces control characters in what it prints. The lines hold no member
 content, but the user and request IDs they print must stay out of GitHub.
+
+With --search it then finds those failed calls' errors, the server's included,
+by running search_related_errors.py on their request IDs, the latest that fit
+in one Sentry query, from an hour before the window to an hour after it. FILE
+must not exist yet; it receives the matches.
 """
 
 import argparse
 from collections import Counter
 from datetime import datetime, timedelta, timezone
+from itertools import accumulate
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 TIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})", re.ASCII)
@@ -27,6 +34,13 @@ TIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 LONGEST_VALUE = 200
 SENDING = "Sending feedback"
+# The only form of request ID the server takes from the app, which a search term also holds as one token.
+REQUEST_ID = re.compile(r"[\w-]{1,64}", re.ASCII)
+# The longest list of request IDs a search holds, about 80 UUIDs: Sentry fails on a query of 200, and a screen that
+# polls every 3 seconds through an outage logs more.
+LONGEST_LIST = 3000
+# How far a search reaches past the window, since the device's clock may be off; a request ID matches only its call.
+CLOCK_SLACK = timedelta(hours=1)
 
 
 def moment(value):
@@ -114,10 +128,11 @@ def line(entry):
 
 
 def summarize(path, at, before, after):
+    """Print one tail's summary, and return the window's failed calls."""
     readable, unreadable = entries(path)
     print(f"{path.name}: {len(readable)} lines, {unreadable} unreadable")
     if not readable:
-        return
+        return []
     first, last = readable[0]["when"], readable[-1]["when"]
     print(f"  Span: {utc(first)} to {utc(last)}; its last line is {gap(last, at)}")
 
@@ -151,6 +166,26 @@ def summarize(path, at, before, after):
         answer = f"status {fields['status']}" if "status" in fields else "no answer"
         print(f"    {utc(entry['when'])}  {text(fields.get('method', '?'))} {text(fields.get('route', '?'))}  "
               f"{text(answer)}  request_id={text(fields.get('request_id', 'none'))}")
+    return failures
+
+
+def search(failures, start, end, out):
+    """Search Sentry for the failed calls' errors, and return the search's exit status."""
+    latest = sorted(failures, key=lambda entry: entry["when"], reverse=True)
+    values = dict.fromkeys(str(entry["fields"].get("request_id") or "") for entry in latest)
+    request_ids = [value for value in values if REQUEST_ID.fullmatch(value)]
+    if not request_ids:
+        print("No failed API call in the window has a request ID to search Sentry for")
+        return 0
+    lengths = accumulate(len(request_id) + 1 for request_id in request_ids)
+    fitting = [request_id for request_id, length in zip(request_ids, lengths) if length <= LONGEST_LIST]
+    print(f"Searching Sentry for the failed calls' errors, by the latest {len(fitting)} of {len(request_ids)} "
+          "request IDs", flush=True)
+    period = "..".join(when.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                       for when in (start - CLOCK_SLACK, end + CLOCK_SLACK))
+    return subprocess.run(
+        [sys.executable, "-I", str(Path(__file__).resolve().with_name("search_related_errors.py")), "--period", period,
+         "--query", f"request_id:[{','.join(fitting)}]", "--tag", "request_id", "--out", str(out)]).returncode
 
 
 def main():
@@ -161,15 +196,16 @@ def main():
                         help="minutes of the window before TIME (default 10)")
     parser.add_argument("--after", type=minutes, default=timedelta(minutes=1), metavar="MINUTES",
                         help="minutes of the window after TIME (default 1)")
+    parser.add_argument("--search", type=Path, metavar="FILE",
+                        help="find the failed calls' errors in Sentry, and save them to FILE")
     parser.add_argument("files", nargs="+", type=Path, metavar="FILE")
     args = parser.parse_args()
     missing = [str(path) for path in args.files if not path.is_file()]
     if missing:
         parser.error(f"no such log tail: {', '.join(missing)}")
     print(f"Feedback sent at {utc(args.at)}")
-    for path in args.files:
-        summarize(path, args.at, args.before, args.after)
-    return 0
+    failures = [entry for path in args.files for entry in summarize(path, args.at, args.before, args.after)]
+    return search(failures, args.at - args.before, args.at + args.after, args.search) if args.search else 0
 
 
 if __name__ == "__main__":
