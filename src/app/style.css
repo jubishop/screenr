@@ -410,6 +410,8 @@ hr {
   min-width: 0;
   max-width: 100%;
   padding: 10px 5px;
+  /* As a button does by default, for a link whose label wraps. */
+  text-align: center;
 }
 .tile .icon {
   flex: none;

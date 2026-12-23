@@ -25,17 +25,26 @@ added the switch there, and
 Watching and Recommends pages and the My services filter there.
 [Issue #907](https://github.com/jubishop/screenr/issues/907) had At home
 leave out [movies only in theaters](#movies-only-in-theaters) on both.
+[Issue #1020](https://github.com/jubishop/screenr/issues/1020) turned the web
+profile's links to the three pages into one row of tiles, following the
+[link tiles decision](product-brief.md#watching-and-recommends-pages--2026-12-04).
 
 ## Implementation
 
 The viewer's own profile and accepted friends' profiles link to
 `/people/<username>/want-to-watch`, `/people/<username>/watching`, and
-`/people/<username>/recommends`, stacked in that order as full-width rows
-below the top 10 and above the Friends list. The links appear when the
-profile's `can_read` is true, so non-friends, pending requests, and blocked
-members see none. `src/member-routes.ts` parses the routes, and
-`memberTitle` names the page "Want to watch · <display name>", or the
-`@username` until the owner loads.
+`/people/<username>/recommends`, in that order, below the top 10 and above
+the Friends list. `src/components/profile-view.tsx` shows them as one row of
+equal tiles, each an icon above its name: the Want to watch and Watching
+statuses' icons, then the title page's Recommend thumb. The row is
+`ActionTiles`, shared with the
+[title page header](interface-design.md#title-page-header--2026-12-23), so
+desktop doesn't stretch it, and where any name doesn't fit its tile, all three
+stack as full-width rows. No tile is filled or tinted, since none is a choice.
+The links appear when the profile's `can_read` is true, so non-friends,
+pending requests, and blocked members see none. `src/member-routes.ts` parses
+the routes, and `memberTitle` names the page "Want to watch · <display name>",
+or the `@username` until the owner loads.
 
 `src/server/profile-lists.ts` checks access and reads the owner's active Want
 to watch entries in one PostgreSQL statement, so both come from one snapshot.
@@ -347,7 +356,9 @@ digital-only and upcoming movies, shows, removed choices and a window that
 ends between reads, unknown release data and a catalog outage, empty pages,
 no watch provider requests, one release read per list, and the friendship
 and blocking rules on both pages.
-`tests/browser/profile-lists.spec.ts` covers the three stacked profile links,
+`tests/browser/profile-lists.spec.ts` covers the three profile links' row of
+tiles on the viewer's own and a friend's profile, at 390 and 1366px in both
+themes, and its stacked form at 200% text size at 390 and 320px. It covers
 the Want to watch page at 1440, 390, and 320px without horizontal overflow,
 keyboard use of the links, both filters, and title rows, the My services
 filter's count, unknown note, and empty state, the filters outlasting a
