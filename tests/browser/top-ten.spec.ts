@@ -25,7 +25,8 @@ const { updateTitleActivity, updateTopTen } = retryBusyWrites(
 );
 
 // Profile top 10: docs/profile-top-ten.md. Lists start through the existing
-// action path; each test then drives the page.
+// action path; each test then drives the page. Tests that drag open the page
+// without polling: a failed background read removes the row, ending the drag.
 
 // Stores `count` current titles numbered from `first`, named "<prefix> N".
 async function titles(first: number, count: number, prefix: string) {
@@ -446,7 +447,7 @@ test("on desktop, dragging a poster in your own row moves it to the dropped rank
   const names = (...indexes: number[]) =>
     indexes.map((index) => `Drag Pick ${index}`);
   const profile = "/people/toptendrag";
-  await page.goto(profile);
+  await openWithoutPolling(page, profile);
   const section = page.getByRole("region", { name: "Top 10", exact: true });
   const row = section.getByRole("list");
   const links = row.getByRole("link");
@@ -456,17 +457,19 @@ test("on desktop, dragging a poster in your own row moves it to the dropped rank
   const saved = () => expect(row).not.toHaveAttribute("aria-busy");
   // Posters drag once the page is interactive.
   const ready = () => expect(links.first()).toHaveCSS("cursor", "grab");
+  // The paused clock also holds the frames that scroll the row, so run them.
   const scrolled = (end: "start" | "end") =>
     expect
-      .poll(() =>
-        row.evaluate(
+      .poll(async () => {
+        await page.clock.runFor(500);
+        return row.evaluate(
           (list, end) =>
             end === "start"
               ? list.scrollLeft <= 0
               : list.scrollLeft + list.clientWidth >= list.scrollWidth - 1,
           end,
-        ),
-      )
+        );
+      })
       .toBe(true);
   await expect(shown).toHaveText(names(1, 2, 3, 4, 5, 6, 7, 8, 9, 10));
   // The poster is the handle, and the row scrolls at this width.
@@ -583,7 +586,7 @@ test("on desktop, dragging a poster in your own row moves it to the dropped rank
   // Another member's profile has no drag behavior.
   const visitor = await member("toptendragvisit");
   await visitor.setViewportSize({ width: 1366, height: 844 });
-  await visitor.goto(profile);
+  await openWithoutPolling(visitor, profile);
   const seen = visitor
     .getByRole("region", { name: "Top 10", exact: true })
     .getByRole("list");
@@ -611,7 +614,7 @@ test("phones and touch-only devices reorder only through Edit", async ({
   const ids = await titles(997601, 3, "Phone Pick");
   for (const id of ids) await updateTopTen(owner, id, "add");
   const writes = topTenWrites(page);
-  await page.goto("/people/toptendragphone");
+  await openWithoutPolling(page, "/people/toptendragphone");
   const section = page.getByRole("region", { name: "Top 10", exact: true });
   const row = section.getByRole("list");
   const links = row.getByRole("link");

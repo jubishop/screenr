@@ -374,7 +374,10 @@ imports a server module or sends an API write without the retry.
   render the whole screen, as a return to the page in these helpers does.
   A scenario that clicks Try again after a failed read also pauses polling: a
   successful poll could remove the button before the click
-  ([#200](https://github.com/jubishop/screenr/issues/200)).
+  ([#200](https://github.com/jubishop/screenr/issues/200)). So does one that
+  drags, since a failed poll removes what it drags. The paused clock holds
+  animation frames too, so it advances the clock where a drag scrolls
+  ([#1031](https://github.com/jubishop/screenr/issues/1031)).
 - A page that reads itself again with `router.refresh()` after an action,
   such as the review page, shows the action's result before that read ends.
   Leaving the page or ending the test meanwhile drops the read mid-render,
