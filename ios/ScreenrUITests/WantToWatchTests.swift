@@ -16,11 +16,11 @@ final class WantToWatchTests: XCTestCase {
     app.launch(with: FixtureLaunch(requestLog: log.file))
     XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10))
     app.tab("You").tap()
-    // The three lists stack in the web's order.
+    // The three lists share a row in the web's order.
     let open = app.buttons["want-to-watch"]
     XCTAssertTrue(open.waitForExistence(timeout: 10))
-    XCTAssertLessThan(open.frame.minY, app.buttons["watching"].frame.minY)
-    XCTAssertLessThan(app.buttons["watching"].frame.minY, app.buttons["recommends"].frame.minY)
+    XCTAssertLessThan(open.frame.minX, app.buttons["watching"].frame.minX)
+    XCTAssertLessThan(app.buttons["watching"].frame.minX, app.buttons["recommends"].frame.minX)
     open.tap()
 
     XCTAssertTrue(app.navigationBars["Want to watch"].waitForExistence(timeout: 10))

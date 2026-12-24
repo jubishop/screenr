@@ -2,8 +2,8 @@ import Foundation
 import XCTest
 
 // Profiles against the fixture API: a friend's profile with their top 10,
-// friends, and activity, and the bell for their activity notifications; a
-// member who is not a friend, who sees only the profile and top 10; Unfriend
+// friends, and activity, the tiles that open their title lists, and the bell
+// for their activity notifications; a member who is not a friend, who sees only the profile and top 10; Unfriend
 // and Block, which ask first; and every profile fixture. Writes are checked
 // in the fixture API's request log.
 final class ProfileTests: XCTestCase {
@@ -40,6 +40,47 @@ final class ProfileTests: XCTestCase {
     app.buttons["#1 Night Crossing"].tap()
     XCTAssertTrue(app.navigationBars["Night Crossing"].waitForExistence(timeout: 10))
     wait(for: [log.read("/titles/movie/101")], timeout: 10)
+  }
+
+  // The links to the person's lists are three equal tiles below the top 10
+  // and above their friends, on a friend's profile and the You tab. They share
+  // one row at the default text size and at xxLarge, and stack at the largest.
+  @MainActor
+  func testShowsTheListLinksAsEqualTiles() throws {
+    let largest = "UICTContentSizeCategoryAccessibilityXXXL"
+    for (path, textSize, appearance) in [
+      ("people/ben", nil, FixtureLaunch.Appearance.dark),
+      ("people/ben", "UICTContentSizeCategoryXXL", .light),
+      ("people/alice", nil, .light),
+      ("people/alice", largest, .dark),
+    ] {
+      let context = "\(path) at \(textSize ?? "the default text size")"
+      let app = XCUIApplication()
+      app.launch(
+        with: FixtureLaunch(
+          link: "screenr-dev://\(path)",
+          textSize: textSize,
+          appearance: appearance
+        )
+      )
+      let tiles = ["want-to-watch", "watching", "recommends"].map { app.buttons[$0] }
+      XCTAssertTrue(tiles[0].waitForExistence(timeout: 10), context)
+      XCTAssertEqual(tiles.map(\.label), ["Want to watch", "Watching", "Recommends"], context)
+      if textSize == largest {
+        app.place(tiles[1], atY: app.frame.midY)
+        expectTileStack(tiles, context)
+      } else {
+        expectTileRow(tiles, context)
+      }
+      XCTAssertGreaterThan(tiles[0].frame.minY, app.staticTexts["Top 10"].frame.maxY, context)
+      XCTAssertLessThan(
+        tiles[2].frame.maxY,
+        app.buttons(starting: "Friends (").frame.minY,
+        context
+      )
+      try app.performShellAudit()
+      app.terminate()
+    }
   }
 
   // Ben's bell is on. One tap turns his activity notifications off: the bell

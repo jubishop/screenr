@@ -2126,9 +2126,9 @@ is in ScreenrKit's `People/`.
   `ProfileWithTopTenEditor`, whose closure opens the
   [top 10 editor](#top-10-editor).
 - **Title lists:** the viewer's own profile and an accepted friend's, whose
-  `canRead` is true, stack links to `/people/<username>/want-to-watch`,
-  `/watching`, and `/recommends` above the Friends list, through
-  `ProfileListLinks`; their identifiers are `want-to-watch`, `watching`, and
+  `canRead` is true, show links to `/people/<username>/want-to-watch`,
+  `/watching`, and `/recommends` as [`ActionTiles`](#conversations) above the
+  Friends list, through `ProfileListLinks`; their identifiers are `want-to-watch`, `watching`, and
   `recommends`, apart from feed entries' statuses. Each page lists every
   title the server sends, and My services, off on each visit, keeps those
   the viewer's own services and setting count. Save your streaming services opens

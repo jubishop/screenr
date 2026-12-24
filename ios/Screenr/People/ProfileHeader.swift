@@ -139,53 +139,28 @@ struct ProfileMenu: View {
 }
 
 // The person's Want to watch, Watching, and Recommends pages, for the person
-// and their friends, stacked as full-width rows in that order.
+// and their friends, as tiles in that order, with the icons that mark those
+// statuses in the feed and Recommend on a title page. Each identifier tells
+// its link from a feed entry's Want to watch, Watching, or Recommend.
 struct ProfileListLinks: View {
   let username: String
 
   var body: some View {
-    VStack(spacing: 0) {
-      ProfileListLink(
-        name: "Want to watch",
-        destination: .wantToWatch(username: username),
-        identifier: "want-to-watch"
-      )
-      ProfileListLink(
-        name: "Watching",
-        destination: .watching(username: username),
-        identifier: "watching"
-      )
-      ProfileListLink(
-        name: "Recommends",
-        destination: .recommends(username: username),
-        identifier: "recommends"
-      )
-    }
-  }
-}
-
-// One of the links. Its identifier tells it from a feed entry's Want to
-// watch, Watching, or Recommend.
-private struct ProfileListLink: View {
-  let name: String
-  let destination: Destination
-  let identifier: String
-
-  var body: some View {
-    NavigationLink(value: destination) {
-      HStack {
-        Text(name)
-          .font(.headline)
-        Spacer(minLength: 8)
-        Image(systemName: "chevron.right")
-          .font(.footnote.bold())
-          .foregroundStyle(.muted)
+    ActionTiles {
+      NavigationLink(value: Destination.wantToWatch(username: username)) {
+        Label("Want to watch", systemImage: "bookmark.fill")
       }
-      .frame(minHeight: 44)
-      .contentShape(.rect)
+      .accessibilityIdentifier("want-to-watch")
+      NavigationLink(value: Destination.watching(username: username)) {
+        Label("Watching", systemImage: "play.circle")
+      }
+      .accessibilityIdentifier("watching")
+      NavigationLink(value: Destination.recommends(username: username)) {
+        Label("Recommends", systemImage: "hand.thumbsup")
+      }
+      .accessibilityIdentifier("recommends")
     }
-    .buttonStyle(.plain)
-    .accessibilityIdentifier(identifier)
+    .buttonStyle(.tile)
     .padding(.horizontal)
   }
 }
