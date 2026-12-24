@@ -3,8 +3,8 @@ import XCTest
 
 // The layout of a title page's header against the fixture API: the watch
 // status beside the poster, the tiles and their stacked form, the friend to
-// watch with, and the synopsis with its More. `TitleTests` and `PickTests`
-// cover what the controls do.
+// watch with, the TMDB user score and Rotten Tomatoes link, and the synopsis
+// with its More. `TitleTests` and `PickTests` cover what the controls do.
 final class TitleHeaderTests: XCTestCase {
   private static let largest = "UICTContentSizeCategoryAccessibilityXXXL"
 
@@ -63,6 +63,9 @@ final class TitleHeaderTests: XCTestCase {
       let synopsis = app.staticTexts["synopsis"]
       XCTAssertEqual(synopsis.label, title.synopsis, context)
       XCTAssertGreaterThan(synopsis.frame.minY, pick.frame.maxY, context)
+      // Neither title has a score or a Rotten Tomatoes page, which leaves no
+      // gap where they would be.
+      XCTAssertLessThan(synopsis.frame.minY, pick.frame.maxY + 16, context)
       XCTAssertLessThan(
         synopsis.frame.maxY,
         app.staticTexts["Where to watch"].frame.minY,
@@ -98,6 +101,47 @@ final class TitleHeaderTests: XCTestCase {
         .waitForExistence(timeout: 5)
     )
     app.expectDialog(beside: asked)
+  }
+
+  // The score and the link share a line between the actions and the synopsis,
+  // as near to both as the text alone would be, at the default text size and
+  // at xxLarge. At the largest, the link goes beneath the score.
+  @MainActor
+  func testShowsTheScoreAndLinkAboveTheSynopsis() throws {
+    for (textSize, appearance) in [
+      (nil, FixtureLaunch.Appearance.dark), ("UICTContentSizeCategoryXXL", .light),
+      (Self.largest, .light),
+    ] {
+      let context = textSize ?? "the default text size"
+      let app = launch(
+        at: "titles/movie/103",
+        override: "screen/title/long-synopsis",
+        textSize: textSize,
+        appearance: appearance
+      )
+      let score = app.staticTexts["73%"]
+      let link = app.links["Rotten Tomatoes"]
+      XCTAssertTrue(app.images["TMDB"].exists, context)
+      if textSize == Self.largest {
+        app.place(link, atY: app.frame.midY)
+        XCTAssertGreaterThan(link.frame.midY, score.frame.maxY, context)
+      } else {
+        XCTAssertGreaterThan(link.frame.minX, score.frame.maxX, context)
+        XCTAssertEqual(link.frame.midY, score.frame.midY, accuracy: 1, context)
+        XCTAssertLessThan(score.frame.minY, app.buttons["pick"].frame.maxY + 16, context)
+        XCTAssertLessThan(
+          app.staticTexts["synopsis"].frame.minY,
+          score.frame.maxY + 16,
+          context
+        )
+      }
+      XCTAssertGreaterThan(score.frame.minY, app.buttons["pick"].frame.maxY, context)
+      XCTAssertGreaterThan(app.staticTexts["synopsis"].frame.minY, link.frame.midY, context)
+      XCTAssertGreaterThan(link.frame.height, 43.5, context)
+      XCTAssertLessThanOrEqual(link.frame.maxX, app.frame.maxX, context)
+      try app.performShellAudit()
+      app.terminate()
+    }
   }
 
   // A long synopsis stops after three lines. More shows the rest in place,

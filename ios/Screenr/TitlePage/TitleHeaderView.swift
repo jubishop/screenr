@@ -3,12 +3,15 @@ import SwiftUI
 
 // The top of a title page: the poster, with the kind and year, US content
 // rating, name, and the viewer's status beside it; the viewer's Recommend,
-// review, top 10, and friend to watch it with; the synopsis; and which
-// friends recommend or want to watch it.
+// review, top 10, and friend to watch it with; TMDB's score and the Rotten
+// Tomatoes link; the synopsis; and which friends recommend or want to watch
+// it.
 struct TitleHeaderView: View {
   let friends: FriendActivity
   let header: TitleHeader
   let contentRating: String?
+  let score: TMDBScore?
+  let rottenTomatoes: URL?
   let model: TitlePageModel
   @Binding var isSynopsisOpen: Bool
   // Shows a friend's entry in the feed below.
@@ -33,7 +36,10 @@ struct TitleHeaderView: View {
         }
       }
       TitleActions(header: header, model: model)
-      TitleSynopsis(text: header.overview, isOpen: $isSynopsisOpen)
+      VStack(alignment: .leading, spacing: 8) {
+        TitleScoreLine(score: score, rottenTomatoes: rottenTomatoes)
+        TitleSynopsis(text: header.overview, isOpen: $isSynopsisOpen)
+      }
       FriendLineView(friends: friends, show: showEntry)
     }
   }

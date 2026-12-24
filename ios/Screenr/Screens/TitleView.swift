@@ -66,6 +66,8 @@ private struct TitleScreen: View {
               friends: title.friends,
               header: header,
               contentRating: title.contentRating,
+              score: title.tmdbScore,
+              rottenTomatoes: title.rottenTomatoesURL,
               model: page,
               isSynopsisOpen: $isSynopsisOpen
             ) { friend in
@@ -74,8 +76,6 @@ private struct TitleScreen: View {
             AvailabilitySection(
               availability: title.availability,
               release: title.release,
-              score: title.tmdbScore,
-              rottenTomatoes: title.rottenTomatoesURL,
               kind: title.title.kind
             )
             if let video = title.trailer {

@@ -675,8 +675,10 @@ shows no label, and an unknown status or date kind decodes as `unknown`.
 `TitleRelease.text` joins "In theaters" and the labels, as the web does, and
 is nil unless the status is `ok`. `TitleStatusLine` shows it under the kind
 and year in `TitleRow`, which search results, Friends recommend, and Watch
-together use; under the name in Find a title's suggestions; and at the top
-of the title page's Where to watch, outside its Subs and Free groups.
+together use, and under the name in Find a title's suggestions.
+`AvailabilitySection` shows it at the top of the title page's Where to watch,
+outside its Subs and Free groups, and goes straight from the heading to the
+services or message without one.
 
 ## Provider registry and maintenance
 

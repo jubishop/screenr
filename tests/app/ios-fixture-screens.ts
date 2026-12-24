@@ -706,12 +706,16 @@ export const screens: Record<MemberRoute["kind"], Record<string, Case>> = {
       screen(
         "alice",
         "/titles/movie/103",
-        "The same movie with a synopsis too long for three lines on an iPhone.",
+        "The same movie with a Rotten Tomatoes page and a synopsis too long for three lines on an iPhone.",
       ),
       () =>
-        db.query("UPDATE title SET overview=$1 WHERE id='movie:103'", [
-          "An orchard keeper hears the trees whispering the names of everyone who ever left the valley. When her own name joins the list, she has one harvest to learn who is calling, why the oldest tree has stopped, and what her grandmother buried beneath it the winter the river froze.",
-        ]),
+        db.query(
+          `UPDATE title SET overview=$1,wikidata_id='Q103',rotten_tomatoes_id='m/quiet_orchard',
+            rotten_tomatoes_refresh_after=now()+interval '1 day' WHERE id='movie:103'`,
+          [
+            "An orchard keeper hears the trees whispering the names of everyone who ever left the valley. When her own name joins the list, she has one harvest to learn who is calling, why the oldest tree has stopped, and what her grandmother buried beneath it the winter the river froze.",
+          ],
+        ),
     ),
     "finished-review": screen(
       "alice",

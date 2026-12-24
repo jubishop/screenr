@@ -1937,7 +1937,7 @@ Views that list titles share these pieces:
 | Piece | Where | What it does |
 | --- | --- | --- |
 | `TitleRow` | `Screenr/Shared/Titles/` | A title's `PosterImage`, name, kind and year, any `mark` on its place in the list, such as Caught up, release status and TMDB user score, and where it streams, with optional lines after them. As on the web at phone widths, it leaves out the overview. At accessibility sizes the text moves beneath the poster. Put it in a `NavigationLink`. |
-| `TitleStatusLine` | `Screenr/Shared/Titles/` | The [release status](../docs/title-availability.md#release-status-implementation), such as "In theaters · Digital Nov 20", with the [TMDB user score](../docs/title-catalog.md#tmdb-user-score-implementation) beside it, the `TMDBLogo` asset and a percentage such as 73%, in title rows, Find a title's suggestions, and atop Where to watch, where the [Rotten Tomatoes link](../docs/title-catalog.md#rotten-tomatoes-link-implementation) follows, or nothing without a label, score, or link. |
+| `TitleStatusLine`, `TMDBScoreBadge` | `Screenr/Shared/Titles/` | The [release status](../docs/title-availability.md#release-status-implementation), such as "In theaters · Digital Nov 20", with the [TMDB user score](../docs/title-catalog.md#tmdb-user-score-implementation) beside it, the `TMDBLogo` asset and a percentage such as 73%, in title rows and Find a title's suggestions, or nothing without a label or score. |
 | `ViewingLinesView` | `Screenr/Shared/Titles/` | "On Netflix, Hulu", "Free on Tubi TV", and an upcoming show's "Coming to HBO Max" from its `comingServices`, with the title's `matchingServiceIds` marked, or why there are no options. `savedBy: .eitherPerson` marks either person's services, as Watch together does. |
 | `TitleKindPicker`, `TitleKindFilter` | `Screenr/Shared/Titles/`, ScreenrKit `Titles/` | The All, Movies, and TV filter that Watch together and profile title lists share. Each choice keeps the list's order. |
 | `MyServicesSection`, `ServiceFilter` | `Screenr/Shared/Titles/`, ScreenrKit `Titles/` | The My services toggle, with its explanation, notes such as how many titles have unknown viewing options, and Edit services, which opens Settings, on Find a title and profile title lists. `ServiceFilter.includes(_:)` keeps a title whose `access` is `available`. |
@@ -1965,7 +1965,7 @@ ScreenrKit's `TitlePage/`:
 | `FriendActivity.lineParts`, `lineGroups`, `sentence` | ScreenrKit | The friend line in the web's words, such as "Recommended by Ben Ortiz (#1) · Cam Rivera wants to watch", as pieces that wrap between words. On a phone, each group starts its own line in place of " · ". |
 | `WatchAvailability.notice`, `emptyMessage`, `checkedLabel()` | ScreenrKit | Where to watch's messages, in the web's words. Only older options say when they were last checked. |
 | `CalendarDay` | ScreenrKit | `YYYY-MM-DD` days, such as today for Finished: Gregorian days in the reader's time zone, whatever calendar the phone uses. |
-| `TitleHeaderView`, `TitleSynopsis`, `WatchStatusSheet`, `ReviewSheet`, `TopTenReplaceSheet`, `AvailabilitySection`, `TrailerSection` | `Screenr/TitlePage/` | The views. The [header](../docs/interface-design.md#title-page-header--2026-12-23) puts the watch status beside the poster, then Recommend, Rate or review, and Top 10 as [`ActionTiles`](#conversations), the friend to watch with on a row of its own, and the synopsis, cut to three lines with More. The status button opens a sheet of choices with Last finished, since a SwiftUI `Menu` holds no date field. It ends in `MenuChevron`, from `Screenr/Shared/`, the down chevron that marks a control as opening a menu of choices. `titleSheets(_:)` presents a `TitlePageModel`'s sheets, and `leavingConfirmation(_:at:asking:)` its top 10 confirmation at Recommend, or at the status button for a switch the closed status sheet left open, for the title page and for a feed's `titleActions`. |
+| `TitleHeaderView`, `TitleScoreLine`, `TitleSynopsis`, `WatchStatusSheet`, `ReviewSheet`, `TopTenReplaceSheet`, `AvailabilitySection`, `TrailerSection` | `Screenr/TitlePage/` | The views. The [header](../docs/interface-design.md#title-page-header--2026-12-23) puts the watch status beside the poster, then Recommend, Rate or review, and Top 10 as [`ActionTiles`](#conversations), the friend to watch with on a row of its own, [the TMDB user score and Rotten Tomatoes link](../docs/title-catalog.md#score-and-rotten-tomatoes-link-above-the-synopsis--2026-12-23), and the synopsis, cut to three lines with More. The status button opens a sheet of choices with Last finished, since a SwiftUI `Menu` holds no date field. It ends in `MenuChevron`, from `Screenr/Shared/`, the down chevron that marks a control as opening a menu of choices. `titleSheets(_:)` presents a `TitlePageModel`'s sheets, and `leavingConfirmation(_:at:asking:)` its top 10 confirmation at Recommend, or at the status button for a switch the closed status sheet left open, for the title page and for a feed's `titleActions`. |
 
 - **Surface:** `Destination.title(id:item:reply:from:)` carries the list that
   opened a title, as the web's `?from=` does; `destination.saveSurface` is
@@ -1988,7 +1988,8 @@ ScreenrKit's `TitlePage/`:
   synopsis is open is the screen's state as well, so reads keep it.
 - **Rotten Tomatoes:** `TitleScreen.rottenTomatoesURL` is the title's page
   from the server's `rotten_tomatoes_id`. A plain "Rotten Tomatoes" `Link`
-  follows the TMDB user score atop Where to watch and opens in the browser.
+  follows the TMDB user score in `TitleScoreLine`, between the header's
+  actions and its synopsis, and opens in the browser.
 
 ### Our picks
 
@@ -2052,8 +2053,8 @@ sizes, Recommend and its confirmation, the friend line, adding to a full top
 10, the review and the Recommend confirmation with a failed read beneath
 each, which `FixtureOutage` causes, the largest text size, and every
 `screen/title` fixture. `TitleHeaderTests` covers the header's layout: the
-tiles in one row at the default size and xxLarge, stacked at larger ones, and
-the synopsis with and without More. The status and
+tiles in one row at the default size and xxLarge, stacked at larger ones, the
+score and Rotten Tomatoes link's line, and the synopsis with and without More. The status and
 replacement sheets are system lists, so their audit is
 `performSettingsAudit()`, and the largest text size test reaches each of
 their controls instead.
@@ -2061,7 +2062,8 @@ their controls instead.
 `screen/title/finished-review` shows Paper Lanterns, which Alice finished,
 reviewed, and ranks #2, `screen/title/in-theaters` shows The Quiet Orchard
 in theaters with its digital date ahead and a TMDB user score of 73%,
-`screen/title/long-synopsis` shows it with a synopsis that More opens, and
+`screen/title/long-synopsis` shows it with a Rotten Tomatoes page and a
+synopsis that More opens, and
 `screen/title/movie` and `screen/title/tv` end the kind-and-year line with
 their [US content ratings](../docs/title-catalog.md#content-rating-implementation),
 PG-13 and TV-MA. Those two and the `earlier` and `linked-reply` fixtures,

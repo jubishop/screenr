@@ -1,5 +1,5 @@
 {
-  "description": "The same movie with a synopsis too long for three lines on an iPhone.",
+  "description": "The same movie with a Rotten Tomatoes page and a synopsis too long for three lines on an iPhone.",
   "viewer": "alice",
   "request": {
     "method": "GET",
@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"VP_oEzv_qj09QQ70lqy4n1jIdYeJjDL0eqBfhBweIfw\"",
+    "etag": "W/\"yI-CznDp4bE55VH5rc7hPesoZW2DK0rUo-f6TM8ncgY\"",
     "body": {
       "kind": "title",
       "title": {
@@ -54,7 +54,7 @@
       },
       "tmdb_score": 73,
       "content_rating": null,
-      "rotten_tomatoes_id": null,
+      "rotten_tomatoes_id": "m/quiet_orchard",
       "watch": {
         "status": "want_to_watch",
         "finished_on": null

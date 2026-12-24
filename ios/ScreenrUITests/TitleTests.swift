@@ -508,9 +508,9 @@ final class TitleTests: XCTestCase {
   }
 
   // Each title fixture loads and shows its title, its US content rating, its
-  // release status, TMDB user score, and Rotten Tomatoes link, when older
-  // viewing options were last checked, its linked reply, or that the title was
-  // not found, without an error.
+  // TMDB user score and Rotten Tomatoes link above the synopsis, its release
+  // status in Where to watch, when older viewing options were last checked,
+  // its linked reply, or that the title was not found, without an error.
   @MainActor
   func testRendersEveryTitleFixture() throws {
     let directory = FixtureLaunch.directory.appending(path: "screen/title")
@@ -528,7 +528,7 @@ final class TitleTests: XCTestCase {
         "theatrical-release", "tv", "unknown-availability",
       ]
     )
-    // The status and score sit atop Where to watch, apart from its services.
+    // The status sits atop Where to watch, apart from its services.
     let releases = [
       "in-theaters": "In theaters · Digital Nov 20",
       "long-synopsis": "In theaters · Digital Nov 20",
@@ -540,8 +540,7 @@ final class TitleTests: XCTestCase {
     let ratings = [
       "earlier": "PG-13", "movie": "PG-13", "linked-reply": "TV-MA", "tv": "TV-MA",
     ]
-    // The Rotten Tomatoes link follows the score, or the status without one.
-    let rottenTomatoes: Set = ["earlier", "linked-reply", "movie", "tv"]
+    let rottenTomatoes: Set = ["earlier", "linked-reply", "long-synopsis", "movie", "tv"]
     for name in names {
       let fixture = try TitleFixtureFile(directory.appending(path: "\(name).json"))
       let app = XCUIApplication()
@@ -578,7 +577,11 @@ final class TitleTests: XCTestCase {
         "screen/title/\(name)"
       )
       if let release = releases[name] {
-        XCTAssertTrue(app.staticTexts[release].exists, "screen/title/\(name)")
+        XCTAssertGreaterThan(
+          app.staticTexts[release].frame.minY,
+          app.staticTexts["Where to watch"].frame.maxY,
+          "screen/title/\(name)"
+        )
       }
       if let details = fixture.details {
         let rating = ratings[name]
@@ -592,13 +595,24 @@ final class TitleTests: XCTestCase {
       }
       XCTAssertEqual(app.images["TMDB"].exists, scores[name] != nil, "screen/title/\(name)")
       if let score = scores[name] {
-        XCTAssertTrue(app.staticTexts[score].exists, "screen/title/\(name)")
+        XCTAssertLessThan(
+          app.staticTexts[score].frame.maxY,
+          app.staticTexts["synopsis"].frame.minY,
+          "screen/title/\(name)"
+        )
       }
       XCTAssertEqual(
         app.links["Rotten Tomatoes"].exists,
         rottenTomatoes.contains(name),
         "screen/title/\(name)"
       )
+      if rottenTomatoes.contains(name) {
+        XCTAssertLessThan(
+          app.links["Rotten Tomatoes"].frame.midY,
+          app.staticTexts["synopsis"].frame.minY,
+          "screen/title/\(name)"
+        )
+      }
       if let reply = fixture.targetReply {
         XCTAssertTrue(app.comment(reply).waitForExistence(timeout: 10), "screen/title/\(name)")
       }
