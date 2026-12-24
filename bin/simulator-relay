@@ -11,7 +11,8 @@ the next test action in this checkout starts another.
 A test, through ios/ScreenrUITests/SimulatorRelay.swift, writes a request in .build/xcode/simulator-relay/, in a folder
 named for the UDID of the Simulator it runs on: <id>.json holds a push's payload, and <id>.textsize a text size's name.
 Each request is renamed into place whole. The relay removes it, then answers with <id>.sent, <id>.set, which holds the
-size it replaced, or <id>.failed, which says why. It logs each request in .build/xcode/simulator-relay.log.
+size it replaced, or <id>.failed, which says why. It carries out requests at the same time, so none waits for another
+Simulator's. It logs each one in .build/xcode/simulator-relay.log.
 
 Xcode's scripts may find macOS's own Python 3.9, so this runs on it.
 """
@@ -23,6 +24,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import uuid
 
@@ -37,7 +39,7 @@ POLL_SECONDS = 0.5
 # Simulator tools can hang under heavy load, so each simctl call gets CALL_SECONDS, except a push, which can take longer
 # than that on a busy Mac. After a listing of each device set, a request takes one push or a text size's three calls,
 # 100 seconds in all at most. That stays shorter than the 120 seconds that SimulatorRelay.swift waits, so the waiting
-# test reports this reason. Tests shorten both.
+# test reports this reason, as long as no request waits for another to end. Tests shorten both.
 CALL_SECONDS = float(os.environ.get("SCREENR_SIMULATOR_RELAY_CALL_SECONDS", 20))
 PUSH_SECONDS = float(os.environ.get("SCREENR_SIMULATOR_RELAY_PUSH_SECONDS", 60))
 # xcodebuild runs parallel tests on clones that it keeps in Xcode's device set for testing.
@@ -106,7 +108,9 @@ def answer(request):
         outcome, output = KINDS[request.suffix], (push if request.suffix == ".json" else resize)(request)
     except RelayFailure as failure:
         outcome, output = ".failed", str(failure)
-    print(f"{time.strftime('%H:%M:%S')} {request.relative_to(FOLDER)}: {outcome[1:]} {output.strip()}", flush=True)
+    # In one write, so requests that end together keep their lines apart.
+    print(f"{time.strftime('%H:%M:%S')} {request.relative_to(FOLDER)}: {outcome[1:]} {output.strip()}\n", end="",
+          flush=True)
     request.unlink()
     draft = request.with_suffix(outcome + ".part")
     draft.write_text(output)
@@ -121,15 +125,21 @@ def owner():
 
 
 def serve(runner, name):
-    """Answer requests until the process that runs the tests exits or another relay serves the folder."""
+    """Answer each request in a thread of its own until the process that runs the tests exits or another relay serves
+    the folder. Requests still running then finish before this process ends.
+    """
     exits = select.kqueue()
     try:
         exits.control([select.kevent(runner, select.KQ_FILTER_PROC, select.KQ_EV_ADD, select.KQ_NOTE_EXIT)], 0)
     except ProcessLookupError:
         return
+    # A request stays in the folder until it is answered, and no two share a name.
+    taken = set()
     while owner() == name and not exits.control(None, 1, POLL_SECONDS):
-        for request in sorted(path for path in FOLDER.glob("*/*") if path.suffix in KINDS):
-            answer(request)
+        for request in FOLDER.glob("*/*"):
+            if request.suffix in KINDS and request not in taken:
+                taken.add(request)
+                threading.Thread(target=answer, args=(request,)).start()
 
 
 def test_runner():

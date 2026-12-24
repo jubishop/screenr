@@ -10,6 +10,7 @@ import sys
 import tempfile
 import time
 import unittest
+import uuid
 
 from _process_waits import HANG_SECONDS
 
@@ -34,6 +35,9 @@ elif arguments[0] == "push":
         time.sleep(600)
     if "slow" in Path(arguments[3]).read_text():
         time.sleep(float(os.environ["SCREENR_SIMULATOR_RELAY_CALL_SECONDS"]) + 1)
+    if "until the clone resizes" in Path(arguments[3]).read_text():
+        while not (state / os.environ["RELAY_CLONE"]).exists():
+            time.sleep(0.05)
     if "refuse" in Path(arguments[3]).read_text():
         sys.exit("Push notification refused")
     print("Notification sent to " + arguments[2])
@@ -67,7 +71,7 @@ class SimulatorRelayTests(unittest.TestCase):
         self.xcodebuild.symlink_to("/bin/bash")
         self.env = {**os.environ, "PATH": f"{tools}:{Path(sys.executable).parent}:/usr/bin:/bin",
                     "RELAY_STATE": str(self.state), "RELAY_DEVICE": DEVICE, "RELAY_CLONE": CLONE,
-                    "SCREENR_SIMULATOR_RELAY_CALL_SECONDS": "10",
+                    "SCREENR_SIMULATOR_RELAY_CALL_SECONDS": str(HANG_SECONDS),
                     "SCREENR_SIMULATOR_RELAY_PUSH_SECONDS": str(HANG_SECONDS)}
         self.folder = self.repo / ".build/xcode/simulator-relay"
 
@@ -98,20 +102,24 @@ class SimulatorRelayTests(unittest.TestCase):
             self.assertLess(time.monotonic(), deadline, "The relay did not answer in time.")
             time.sleep(0.05)
 
-    def ask(self, device, kind, body):
-        """Write a request as SimulatorRelay.swift does, and return the answer's extension and text."""
-        folder = self.folder / device
-        folder.mkdir(parents=True, exist_ok=True)
-        draft = folder / f"request{kind}.part"
+    def write(self, device, kind, body):
+        """Write a request as SimulatorRelay.swift does, and return its path."""
+        request = self.folder / device / f"{uuid.uuid4()}{kind}"
+        request.parent.mkdir(parents=True, exist_ok=True)
+        draft = request.with_suffix(f"{kind}.part")
         draft.write_text(body)
-        draft.rename(folder / f"request{kind}")
+        return draft.rename(request)
+
+    def answer(self, request):
+        """Wait for a request's answer, and return its extension and text."""
         found = []
-        self.wait(lambda: found.extend(path for path in folder.glob("request.*")
+        self.wait(lambda: found.extend(path for path in request.parent.glob(f"{request.stem}.*")
                                        if path.suffix in (".sent", ".set", ".failed")) or found)
-        self.assertFalse((folder / f"request{kind}").exists())
-        text = found[0].read_text()
-        found[0].unlink()
-        return found[0].suffix, text
+        self.assertFalse(request.exists())
+        return found[0].suffix, found[0].read_text()
+
+    def ask(self, device, kind, body):
+        return self.answer(self.write(device, kind, body))
 
     def calls(self):
         return [json.loads(line) for line in (self.state / "calls.jsonl").read_text().splitlines()]
@@ -120,26 +128,35 @@ class SimulatorRelayTests(unittest.TestCase):
         self.run_tests()
         for device, options in ((DEVICE, []), (CLONE, ["--set", "testing"])):
             with self.subTest(device=device):
-                self.assertEqual(self.ask(device, ".json", '{"aps": {}}')[0], ".sent")
+                request = self.write(device, ".json", '{"aps": {}}')
+                self.assertEqual(self.answer(request)[0], ".sent")
                 self.assertEqual(self.calls()[-1],
-                                 [*options, "push", device, "com.artisanalsoftware.Screenr.dev",
-                                  str(self.folder / device / "request.json")])
+                                 [*options, "push", device, "com.artisanalsoftware.Screenr.dev", str(request)])
 
     def test_delivers_a_push_that_takes_longer_than_other_calls_may(self):
-        self.run_tests(SCREENR_SIMULATOR_RELAY_CALL_SECONDS="5")
+        self.run_tests(SCREENR_SIMULATOR_RELAY_CALL_SECONDS="10")
         self.assertEqual(self.ask(DEVICE, ".json", "slow"),
                          (".sent", "Notification sent to com.artisanalsoftware.Screenr.dev\n"))
+
+    def test_answers_a_simulator_while_another_ones_push_is_still_running(self):
+        self.run_tests()
+        push = self.write(DEVICE, ".json", "until the clone resizes")
+        self.assertEqual(self.ask(CLONE, ".textsize", "accessibility-large"), (".set", "large"))
+        self.assertEqual(self.answer(push)[0], ".sent")
 
     def test_sets_a_text_size_and_answers_with_the_one_it_replaced(self):
         self.run_tests()
         self.assertEqual(self.ask(CLONE, ".textsize", "accessibility-large"), (".set", "large"))
         self.assertEqual(self.ask(CLONE, ".textsize", "large"), (".set", "accessibility-large"))
 
-    def test_says_why_a_request_failed(self):
+    def test_stops_a_push_that_never_returns_and_says_so(self):
         self.run_tests(SCREENR_SIMULATOR_RELAY_PUSH_SECONDS="2")
-        self.assertEqual(self.ask(DEVICE, ".json", "refuse"), (".failed", "Push notification refused\n"))
         self.assertEqual(self.ask(DEVICE, ".json", "hang"),
                          (".failed", "it did not finish within 2 seconds, so bin/simulator-relay stopped it\n"))
+
+    def test_says_why_a_request_failed(self):
+        self.run_tests()
+        self.assertEqual(self.ask(DEVICE, ".json", "refuse"), (".failed", "Push notification refused\n"))
         self.assertEqual(self.ask(DEVICE, ".textsize", "gigantic"),
                          (".failed", "the text size stayed large, not gigantic\n"))
         self.assertEqual(self.ask("0A1B2C3D-0000-4000-8000-00000000000C", ".textsize", "large"),
