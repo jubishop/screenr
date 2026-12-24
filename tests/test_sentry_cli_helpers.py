@@ -113,6 +113,21 @@ class ServerJournalTests(SentryHelperTests):
                                  f"| head -n 1; echo '--- window ---'; {journal} -u screenr-web -u screenr-worker "
                                  "--since 2026-11-08T20:00:00Z --until 2026-11-08T20:30:00Z")
 
+    def test_journal_reads_the_host_that_git_names_without_the_option(self) -> None:
+        window = ("--since", "2026-11-08T20:00:00Z", "--until", "2026-11-08T20:30:00Z")
+        # Git reads these settings over the checkout's own, which on the owner's Mac names production.
+        for index, (host, status) in enumerate((("root@configured.invalid", 0), ("", 2), ("-oProxyCommand=touch", 2))):
+            with self.subTest(host=host):
+                result = self.run_helper(
+                    "fetch_server_journal.py", *window, "--out", str(self.root / f"journal-{index}.txt"),
+                    extra_environment={"FAKE_SSH_OUTPUT": JOURNAL, "GIT_CONFIG_COUNT": "1",
+                                       "GIT_CONFIG_KEY_0": "screenr.productionHost", "GIT_CONFIG_VALUE_0": host})
+                self.assertEqual(result.returncode, status, result.stderr)
+                if status:
+                    self.assertIn("git config screenr.productionHost root@YOUR_SSH_HOST", result.stderr)
+        [call] = self.calls("ssh")
+        self.assertEqual(call[4], "root@configured.invalid")
+
     def test_journal_says_which_units_lost_the_windows_earlier_lines(self) -> None:
         web = "--- screenr-web ---\n2026-10-20T19:59:59.000001+00:00 host node[1]: Ready\n"
         for index, (worker, lost) in enumerate((
@@ -181,7 +196,7 @@ class ServerJournalTests(SentryHelperTests):
         result = self.run_helper("fetch_server_journal.py", "--help")
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        for term in ("--host USER@HOST", "--since TIME", "--out FILE", "--request-id ID", "journalctl",
+        for term in ("--host USER@HOST", "screenr.productionHost", "--since TIME", "--out FILE", "--request-id ID", "journalctl",
                      "must not exist", "oldest line", "never prints a journal line",
                      "docs/deployment.md#failure-logs"):
             self.assertIn(term, result.stdout)

@@ -1130,7 +1130,7 @@ bin/install-deploy-kit root@YOUR_SSH_HOST REVISION
 An agent working on the owner's Mac has that SSH access, so an unattended
 issue run installs the kit itself as an after-merge step instead of leaving it
 for the owner. `YOUR_SSH_HOST` is a placeholder, because this repository is
-public; the owner's home instructions say where to find the host.
+public; `git config screenr.productionHost` prints the real destination there.
 
 Installing a kit changes the scripts that the backup, check, and alert units
 run at their next start, and no running service: the deployment installs the
