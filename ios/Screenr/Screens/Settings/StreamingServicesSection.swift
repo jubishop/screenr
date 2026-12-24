@@ -54,11 +54,9 @@ struct StreamingServicesSection: View {
           set: { enabled in Task { await countFree.set(enabled) } }
         )
       )
+      SettingsFailureRow(countFree.failure, at: .countFreeServices)
     } footer: {
-      SettingsFooter(
-        text: "Free services usually show ads. Your saved services always count.",
-        failure: countFree.failure
-      )
+      SettingsFooter(text: "Free services usually show ads. Your saved services always count.")
     }
   }
 

@@ -460,6 +460,56 @@ final class SettingsTests: XCTestCase {
     app.scrollTo(linkFailure)
   }
 
+  // The first notification switch, near the screen's bottom, is far above the
+  // row beneath the switches that says why a change failed.
+  @MainActor
+  func testShowsWhyANotificationChangeFailed() throws {
+    try expectShownFailure(textSize: nil)
+    try expectShownFailure(textSize: "UICTContentSizeCategoryAccessibilityXXXL")
+  }
+
+  @MainActor
+  private func expectShownFailure(textSize: String?) throws {
+    let app = openSettings(
+      log: RequestLog.temporary(),
+      overrides: ["actions/push-settings/failed"],
+      textSize: textSize
+    )
+    let failure = app.staticTexts["Something went wrong. Please try again."]
+    let first = placeFirstNotificationSwitch(in: app)
+    XCTAssertFalse(failure.exists)
+
+    first.switches.firstMatch.tap()
+
+    XCTAssertTrue(failure.waitForExistence(timeout: 10))
+    let bar = app.navigationBars["Settings"].frame.maxY
+    let screen = app.windows.firstMatch.frame
+    let shown = waitUntil { failure.frame.minY >= bar && failure.frame.maxY <= screen.maxY }
+    XCTAssertTrue(shown, "\(failure.frame) isn't between the bar's bottom, \(bar), and \(screen)")
+  }
+
+  // A notification change that saves leaves the list where it was.
+  @MainActor
+  func testKeepsItsPlaceAfterANotificationChange() throws {
+    let log = RequestLog.temporary()
+    let app = openSettings(log: log)
+    let first = placeFirstNotificationSwitch(in: app)
+    let place = first.frame
+
+    first.switches.firstMatch.tap()
+
+    wait(for: [log.wrote("push-settings", #"{"friendRequest":false}"#)], timeout: 10)
+    XCTAssertEqual(first.frame, place)
+  }
+
+  // Brings the first notification switch near the screen's bottom.
+  @MainActor
+  private func placeFirstNotificationSwitch(in app: XCUIApplication) -> XCUIElement {
+    let first = app.switches["Friend requests"]
+    app.place(first, atY: app.windows.firstMatch.frame.maxY - 80)
+    return first
+  }
+
   // Changes still saving through a failed read beneath their sections show as
   // saving once the sections return, and then how they ended.
   @MainActor

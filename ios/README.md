@@ -1479,28 +1479,35 @@ that text needs. Footers, through `SettingsFooter` or their own text, use
 such as Remove photo, uses `.danger`, since the system's red falls short of
 4.5:1 on the button's gray fill.
 
+A change's failure shows in a `SettingsFailureRow` beneath its section's
+controls, and `AccountView` scrolls the list just far enough to show it, since
+eight switches, or large text, can put it off screen. It's a row because a
+`List` can scroll to a row by its ID but not to a footer, whose ID did nothing
+on iOS 27.3. A new section that can fail adds a `SettingsFailurePlace` and its
+failure to `SettingsModels.failures`.
+
 `SettingsTests` cover the journeys: changing the name and username, uploading
 and removing a photo, creating and revoking an invitation, revoking through a
 failed read beneath the confirmation, which `FixtureOutage` causes, turning on
-notifications and changing a push setting, connecting Sign in with Apple,
-sending feedback, signing out, and a failed sign-out whose alert stays up
-through a failed read beneath it. Through a failed read beneath them, a
-push setting's and a link's failures stay, and a photo upload, an activity
-email change, and a link that `FixtureHolds` keeps in flight still show as
-saving, then show how they ended. They check what each write sent in the
-fixture API's request log, since a screen read after a write still returns
-the fixture. Their `performSettingsAudit()` leaves out the Dynamic Type and
-clipping checks, which the iOS 27 Simulator fails for the system's list text
-in headers, footers, and rows, and whose text size changes scroll a long list
-while the contrast check samples it. It passes over contrast failures for rows
-beneath the navigation bar's blur or past the screen's edge, with or without
-an element, using the same `glassCovers()` as `performShellAudit()`.
-`testFitsTheLargestTextSize` instead reaches every control at the largest
-accessibility text size. Both audits run through `performSettledAudit`: the
-audit samples colors from the screen, so text still moving after a swipe can
-fail contrast once, and a busy Mac can run the audit out of time. After a
-failure, it audits the settled screen again and fails only when both audits
-fail, so a real problem still fails.
+notifications and changing a push setting, bringing a failed one's message into
+view, connecting Sign in with Apple, sending feedback, signing out, and a
+failed sign-out whose alert stays up through a failed read beneath it. Through
+a failed read beneath them, a push setting's and a link's failures stay, and a
+photo upload, an activity email change, and a link that `FixtureHolds` keeps in
+flight still show as saving, then show how they ended. They check what each
+write sent in the fixture API's request log, since a screen read after a write
+still returns the fixture. Their `performSettingsAudit()` leaves out the
+Dynamic Type and clipping checks, which the iOS 27 Simulator fails for the
+system's list text in headers, footers, and rows, and whose text size changes
+scroll a long list while the contrast check samples it. It passes over contrast
+failures for rows beneath the navigation bar's blur or past the screen's edge,
+with or without an element, using the same `glassCovers()` as
+`performShellAudit()`. `testFitsTheLargestTextSize` instead reaches every
+control at the largest accessibility text size. Both audits run through
+`performSettledAudit`: the audit samples colors from the screen, so text still
+moving after a swipe can fail contrast once, and a busy Mac can run the audit
+out of time. After a failure, it audits the settled screen again and fails only
+when both audits fail, so a real problem still fails.
 
 ### Feedback
 

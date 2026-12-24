@@ -30,11 +30,13 @@ struct AccountView: View {
 // The editor sheets and the sections' models live here, outside the screen's
 // content, so a failed read, which hides the sections behind the error,
 // keeps an open editor with its draft, a change in flight, a change's failure
-// or confirmation, and a sign-out's failure alert.
+// or confirmation, and a sign-out's failure alert. As a change fails, the list
+// scrolls just far enough to show why, which can be far below its control.
 private struct SettingsScreen: View {
   let model: ScreenModel
   @State private var models: SettingsModels
   @State private var editor: SettingsEditor?
+  @Environment(ProblemReportsModel.self) private var problemReports
 
   init(model: ScreenModel, models: SettingsModels) {
     self.model = model
@@ -51,20 +53,26 @@ private struct SettingsScreen: View {
           models: models,
           open: { editor = $0 }
         )
-        List {
-          ProfileSection(settings)
-          PhotoSection(settings)
-          InvitationsSection(settings)
-          PushSettingsSection(settings)
-          ActivityEmailSection(settings)
-          StreamingServicesSection(settings)
-          SignInMethodsSection(settings)
-          APIKeySection(settings)
-          FeedbackSection(settings)
-          ProblemReportsSection()
-          AboutSection()
-          SignOutSection(settings)
-          DeleteAccountSection(settings)
+        ScrollViewReader { proxy in
+          List {
+            ProfileSection(settings)
+            PhotoSection(settings)
+            InvitationsSection(settings)
+            PushSettingsSection(settings)
+            ActivityEmailSection(settings)
+            StreamingServicesSection(settings)
+            SignInMethodsSection(settings)
+            APIKeySection(settings)
+            FeedbackSection(settings)
+            ProblemReportsSection()
+            AboutSection()
+            SignOutSection(settings)
+            DeleteAccountSection(settings)
+          }
+          .onChange(of: failures) { old, new in
+            guard let failed = new.first(where: { old[$0.key] != $0.value }) else { return }
+            withAnimation { proxy.scrollTo(failed.key) }
+          }
         }
       }
     }
@@ -78,5 +86,11 @@ private struct SettingsScreen: View {
       }
     }
     .signOutFailure(models.signOut)
+  }
+
+  private var failures: [SettingsFailurePlace: String] {
+    var failures = models.failures
+    failures[.problemReports] = problemReports.failure
+    return failures
   }
 }

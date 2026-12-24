@@ -19,13 +19,13 @@ struct ActivityEmailSection: View {
           set: { enabled in Task { await model.set(enabled) } }
         )
       )
+      SettingsFailureRow(model.failure, at: .activityEmail)
     } header: {
       SectionHeading("Activity emails")
     } footer: {
       SettingsFooter(
         text:
-          "Get an email about friend requests, new friendships, comments, replies, mentions, titles friends save to watch with you, activity from friends you choose, and recommendations from your agent. We wait 10 minutes and group notifications you have not read yet.",
-        failure: model.failure
+          "Get an email about friend requests, new friendships, comments, replies, mentions, titles friends save to watch with you, activity from friends you choose, and recommendations from your agent. We wait 10 minutes and group notifications you have not read yet."
       )
     }
   }
