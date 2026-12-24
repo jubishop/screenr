@@ -2770,7 +2770,10 @@ accent.
 - **Minimized tab bar:** on iOS 27.3 (24C64), once a drag minimizes the
   tab bar, its two buttons still show and take taps but leave the
   accessibility hierarchy, where iOS 27.0 kept them. So a UI test finds the
-  bar's top with `tabBarTop`, not `tabBars`. On 2026-12-24, with VoiceOver on
+  bar's top with `tabBarTop`, not `tabBars`. XCTest also calls a button behind
+  the bar's hittable, and one with only a few points showing at the screen's
+  bottom edge, where a tap on it does nothing, so `scrollTo` drags what it
+  reaches clear of both. On 2026-12-24, with VoiceOver on
   in the iOS 27.3 Simulator, moving its cursor down the feed never minimized
   the bar, and it reached the tabs. A bar that a finger had minimized before
   VoiceOver came on stayed out of its reach, even back at the feed's top. The
