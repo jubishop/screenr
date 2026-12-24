@@ -24,7 +24,7 @@ struct TopTenSection: View {
     case (.viewer, true):
       VStack(alignment: .leading, spacing: 8) {
         heading
-        Text("Rank up to 10 titles you recommend. Choose Add to top 10 on a title page to start.")
+        Text("Rank up to 10 titles you recommend. Choose Top 10 on a title page to start.")
           .foregroundStyle(.muted)
           .padding(.horizontal)
       }

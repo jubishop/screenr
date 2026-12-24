@@ -502,10 +502,11 @@ The button's chevron is the `expand` icon at 24px with a 2.5px stroke in the
 label's color, larger and heavier than the app's other icons, and it flips
 while the menu is open
 ([issue #570](https://github.com/jubishop/screenr/issues/570)).
-In the iPhone app, `ios/Screenr/TitlePage/TitleHeaderView.swift` ends the
+In the iPhone app, `ios/Screenr/TitlePage/WatchStatusButton.swift`, whose
+`look` is `page` for the header and `card` for a For you card, ends the
 status button with `MenuChevron` from `ios/Screenr/Shared/MenuChevron.swift`:
 the `chevron.down` symbol at the large image scale and bold weight, in the
-label's color, so it is larger and heavier than the label's plus or check.
+label's color, so it is larger and heavier than the label's own icon.
 It grows with Dynamic Type; at accessibility sizes the label wraps beside
 it. It does not flip, since the status sheet covers the button while open
 ([issue #571](https://github.com/jubishop/screenr/issues/571)).
@@ -730,6 +731,27 @@ built the web half in `src/components/title-view.tsx`, with its layout in
   with an ellipsis, only on screen, so screen readers get all of it. More shows
   only where that hides something. It opens the rest in place, where it stays
   while the page is open, a failed read included, and focus moves to the text.
+
+[Issue #1017](https://github.com/jubishop/screenr/issues/1017) built the
+iPhone half in `ios/Screenr/TitlePage/TitleHeaderView.swift`, with the web's
+labels and order:
+
+- **Tiles:** `ActionTiles` in `ios/Screenr/Shared/ActionTiles.swift` shows the
+  row, or full-width rows once any label doesn't fit its tile on one line. The
+  labels are in the caption text style, the largest that keeps "Recommended"
+  whole in a tile at xxLarge on a 402-point-wide iPhone. The icons are
+  `hand.thumbsup`, `star` or, to edit, `pencil`, and `trophy`. A chosen
+  Recommend or top 10 fills its icon and is tinted as a chosen status is.
+- **Names:** VoiceOver reads the web's names, "Recommend to friends" and "Add
+  to top 10" for tiles not chosen, and otherwise the visible label.
+- **Layout:** the poster sits beside the name and status up to xxxLarge, and
+  above them at the accessibility sizes. A failed change's message shows
+  beneath the actions.
+- **Our picks:** its row looks like the tiles. At the accessibility sizes the
+  arrow to the other friends goes beneath it, as wide.
+- **Synopsis:** `TitleSynopsis.swift` cuts it after three lines, and VoiceOver
+  reads all of it. More follows the last line, or goes beneath the words at
+  the accessibility sizes.
 
 ### Trailer collapsed until played — 2026-10-12
 

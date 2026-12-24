@@ -1,0 +1,209 @@
+{
+  "description": "The same movie with a synopsis too long for three lines on an iPhone.",
+  "viewer": "alice",
+  "request": {
+    "method": "GET",
+    "action": "screen",
+    "path": "/api/screenr/screen?path=%2Ftitles%2Fmovie%2F103",
+    "query": {
+      "path": "/titles/movie/103"
+    }
+  },
+  "response": {
+    "status": 200,
+    "etag": "W/\"VP_oEzv_qj09QQ70lqy4n1jIdYeJjDL0eqBfhBweIfw\"",
+    "body": {
+      "kind": "title",
+      "title": {
+        "id": "movie:103",
+        "kind": "movie",
+        "name": "The Quiet Orchard",
+        "overview": "An orchard keeper hears the trees whispering the names of everyone who ever left the valley. When her own name joins the list, she has one harvest to learn who is calling, why the oldest tree has stopped, and what her grandmother buried beneath it the winter the river froze.",
+        "poster_path": "/quiet-orchard.jpg",
+        "release_date": "2025-05-02"
+      },
+      "trailer": null,
+      "availability": {
+        "status": "ok",
+        "checked_at": "2026-10-13T12:00:00.000Z",
+        "link": "https://www.themoviedb.org/movie/103-the-quiet-orchard/watch",
+        "sections": [
+          {
+            "key": "subs",
+            "label": "Subs",
+            "services": [
+              {
+                "id": "service:hulu",
+                "name": "Hulu",
+                "logo_path": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png"
+              }
+            ]
+          }
+        ]
+      },
+      "release": {
+        "status": "ok",
+        "in_theaters": true,
+        "upcoming": [
+          {
+            "kind": "digital",
+            "date": "2026-11-20",
+            "label": "Digital Nov 20"
+          }
+        ]
+      },
+      "tmdb_score": 73,
+      "content_rating": null,
+      "rotten_tomatoes_id": null,
+      "watch": {
+        "status": "want_to_watch",
+        "finished_on": null
+      },
+      "topTen": [
+        {
+          "id": "movie:101",
+          "name": "Night Crossing",
+          "poster_path": "/night-crossing.jpg",
+          "rank": 1
+        },
+        {
+          "id": "movie:102",
+          "name": "Paper Lanterns",
+          "poster_path": "/paper-lanterns.jpg",
+          "rank": 2
+        },
+        {
+          "id": "tv:201",
+          "name": "Harbor Lights",
+          "poster_path": "/harbor-lights.jpg",
+          "rank": 3
+        }
+      ],
+      "conversations": [
+        {
+          "id": "90140334-3d69-478b-8869-17fe1ae4a2a9",
+          "owner_id": "user-ben",
+          "title_id": "movie:103",
+          "item_type": "want_to_watch",
+          "active": true,
+          "activity_at": "2026-10-13T12:00:00.000Z",
+          "body": null,
+          "mentions": [],
+          "spoiler": false,
+          "status": null,
+          "finished_on": null,
+          "rating": null,
+          "edited": false,
+          "season": null,
+          "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
+          "combined": [],
+          "username": "ben",
+          "display_name": "Ben Ortiz",
+          "photo": "8fc275dfeaca5cf8",
+          "title_name": "The Quiet Orchard",
+          "poster_path": "/quiet-orchard.jpg",
+          "kind": "movie",
+          "release_date": "2025-05-02",
+          "recommended": false,
+          "want_to_watch": true,
+          "viewer_want_to_watch": true,
+          "viewer_recommended": false,
+          "viewer_status": "want_to_watch",
+          "viewer_top_ten_rank": null,
+          "viewer_finished_on": null,
+          "viewer_review": null,
+          "viewer_picks": [],
+          "visible_activity": "2026-10-13T12:00:00.000Z",
+          "comments": [],
+          "reactions": []
+        },
+        {
+          "id": "0901c192-5fc6-4968-8b1e-d3cd4dda8ab7",
+          "owner_id": "user-alice",
+          "title_id": "movie:103",
+          "item_type": "want_to_watch",
+          "active": true,
+          "activity_at": "2026-10-13T12:00:00.000Z",
+          "body": null,
+          "mentions": [],
+          "spoiler": false,
+          "status": null,
+          "finished_on": null,
+          "rating": null,
+          "edited": false,
+          "season": null,
+          "episode": null,
+          "top_ten_rank": null,
+          "top_ten_added": false,
+          "combined": [],
+          "username": "alice",
+          "display_name": "Alice Park",
+          "photo": "486e0212c15728ee",
+          "title_name": "The Quiet Orchard",
+          "poster_path": "/quiet-orchard.jpg",
+          "kind": "movie",
+          "release_date": "2025-05-02",
+          "recommended": false,
+          "want_to_watch": true,
+          "viewer_want_to_watch": true,
+          "viewer_recommended": false,
+          "viewer_status": "want_to_watch",
+          "viewer_top_ten_rank": null,
+          "viewer_finished_on": null,
+          "viewer_review": null,
+          "viewer_picks": [],
+          "visible_activity": "2026-10-13T12:00:00.000Z",
+          "comments": [],
+          "reactions": []
+        }
+      ],
+      "mentionedIn": [],
+      "friends": {
+        "recommended": [],
+        "want_to_watch": [
+          {
+            "item": "90140334-3d69-478b-8869-17fe1ae4a2a9",
+            "user_id": "user-ben",
+            "display_name": "Ben Ortiz",
+            "rank": null
+          }
+        ]
+      },
+      "target": null,
+      "targetUnavailable": false,
+      "picks": [],
+      "pickFriends": {
+        "friends": [
+          {
+            "user_id": "user-ben",
+            "username": "ben",
+            "display_name": "Ben Ortiz",
+            "photo": "8fc275dfeaca5cf8"
+          },
+          {
+            "user_id": "user-cam",
+            "username": "cam",
+            "display_name": "Cam Rivera",
+            "photo": null
+          },
+          {
+            "user_id": "user-hana",
+            "username": "hana",
+            "display_name": "Hana Ito",
+            "photo": null
+          }
+        ],
+        "lastId": null
+      },
+      "unreadNotifications": 9,
+      "user": {
+        "user_id": "user-alice",
+        "username": "alice",
+        "display_name": "Alice Park",
+        "photo": "486e0212c15728ee"
+      }
+    }
+  }
+}

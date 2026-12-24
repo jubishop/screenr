@@ -11,6 +11,15 @@ struct FeedActionStyle: ButtonStyle {
     case filled
     case chosen
     case text
+
+    // The shape behind the label; a text action's is clear.
+    var fill: Color {
+      switch self {
+      case .filled: Color(uiColor: .secondarySystemFill)
+      case .chosen: .accentColor.opacity(0.2)
+      case .text: .clear
+      }
+    }
   }
 
   var kind = Kind.filled
@@ -50,13 +59,7 @@ struct FeedActionLabel<Label: View>: View {
       .foregroundStyle(foreground)
       .padding(.horizontal, kind == .text ? 0 : 12)
       .padding(.vertical, verticalPadding)
-      .background {
-        switch kind {
-        case .filled: shape.fill(Color(uiColor: .secondarySystemFill))
-        case .chosen: shape.fill(Color.accentColor.opacity(0.2))
-        case .text: EmptyView()
-        }
-      }
+      .background(kind.fill, in: shape)
       .frame(minHeight: 44)
       .contentShape(Rectangle())
       .opacity(isPressed ? 0.6 : 1)
@@ -66,5 +69,23 @@ struct FeedActionLabel<Label: View>: View {
   private var foreground: AnyShapeStyle {
     if !isEnabled { return AnyShapeStyle(.muted) }
     return role == .destructive ? AnyShapeStyle(.danger) : AnyShapeStyle(.tint)
+  }
+}
+
+// A text action beside or between lines of text, such as a synopsis's More.
+// Only its words take up room there, and its hit area reaches past them.
+struct InlineTextAction<Action: View>: View {
+  let words: String
+  @ViewBuilder let action: () -> Action
+
+  var body: some View {
+    Text(words)
+      .font(.subheadline)
+      .hidden()
+      .overlay {
+        action()
+          .buttonStyle(.feedText)
+          .fixedSize(horizontal: false, vertical: true)
+      }
   }
 }

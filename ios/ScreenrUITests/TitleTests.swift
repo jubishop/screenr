@@ -129,7 +129,7 @@ final class TitleTests: XCTestCase {
     let status = app.buttons["watch-status"]
     XCTAssertTrue(status.waitForExistence(timeout: 10))
     XCTAssertEqual(status.label, "Not interested")
-    XCTAssertTrue(status.images["checkmark"].exists)
+    XCTAssertTrue(status.images["eye.slash"].exists)
 
     status.tap()
     let notInterested = app.buttons["status-not_interested"]
@@ -152,8 +152,8 @@ final class TitleTests: XCTestCase {
   func testShowsAMenuChevronOnTheStatusButton() throws {
     // Alice has no status for Winter Garden and finished Paper Lanterns.
     let titles = [
-      (path: "titles/movie/105", label: "Want to watch", icon: "plus"),
-      (path: "titles/movie/102", label: "Finished", icon: "checkmark"),
+      (path: "titles/movie/105", label: "Watch", icon: "bookmark"),
+      (path: "titles/movie/102", label: "Finished", icon: "checkmark.circle"),
     ]
     for title in titles {
       for textSize in [nil, "UICTContentSizeCategoryAccessibilityXXXL"] {
@@ -268,7 +268,7 @@ final class TitleTests: XCTestCase {
     let log = RequestLog.temporary()
     let app = launch(at: "titles/movie/102", requestLog: log)
 
-    app.buttons["Edit your review"].tap()
+    app.buttons["Edit review"].tap()
     let five = app.buttons["5 stars"]
     XCTAssertTrue(five.waitForExistence(timeout: 5))
     five.tap()
@@ -284,7 +284,7 @@ final class TitleTests: XCTestCase {
       timeout: 10
     )
 
-    app.buttons["Edit your review"].tap()
+    app.buttons["Edit review"].tap()
     app.buttons["Remove review"].tap()
     XCTAssertTrue(
       app.staticTexts["Remove your review? Its rating and text will be erased."]
@@ -522,7 +522,7 @@ final class TitleTests: XCTestCase {
       names,
       [
         "demo", "earlier", "finished-review", "full-top-ten", "in-theaters", "linked-reply",
-        "mentioned", "movie", "not-found", "not-interested", "pick-namesakes",
+        "long-synopsis", "mentioned", "movie", "not-found", "not-interested", "pick-namesakes",
         "pick-namesakes-both", "pick-namesakes-saved", "pick-offered", "pick-saved",
         "pick-several", "premiere", "stale-availability", "stopped",
         "theatrical-release", "tv", "unknown-availability",
@@ -531,10 +531,11 @@ final class TitleTests: XCTestCase {
     // The status and score sit atop Where to watch, apart from its services.
     let releases = [
       "in-theaters": "In theaters · Digital Nov 20",
+      "long-synopsis": "In theaters · Digital Nov 20",
       "premiere": "Premieres Dec 1 on Hulu",
       "theatrical-release": "In theaters Dec 18 · Digital Feb 2, 2027",
     ]
-    let scores = ["in-theaters": "73%", "premiere": "81%"]
+    let scores = ["in-theaters": "73%", "long-synopsis": "73%", "premiere": "81%"]
     // The rating ends the kind-and-year line, which keeps its form without one.
     let ratings = [
       "earlier": "PG-13", "movie": "PG-13", "linked-reply": "TV-MA", "tv": "TV-MA",

@@ -78,6 +78,7 @@ private struct WaitingCard: View {
           WatchStatusButton(
             header: header,
             model: model.titleActions,
+            look: .card,
             asking: model.actsForTitle(of: item)
           ) {
             model.openStatus(item)

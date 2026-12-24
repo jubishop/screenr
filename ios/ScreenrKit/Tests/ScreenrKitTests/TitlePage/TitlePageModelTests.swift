@@ -26,12 +26,14 @@ struct TitlePageModelTests {
     let movie = try Self.header("movie")
     #expect(movie.recommended)
     #expect(movie.rank == 1)
-    #expect(movie.topTenLabel == "#1 in your top 10")
+    #expect(movie.topTenLabel == "#1 in top 10")
+    #expect(movie.topTenShortName == "#1 in top 10")
     #expect(movie.recommendLabel == "Recommended")
     #expect(movie.status == nil)
     #expect(movie.statusLabel == "Want to watch")
     #expect(movie.review == nil)
     #expect(movie.reviewLabel == "Rate or review")
+    #expect(movie.reviewShortName == "Rate or review")
     #expect(movie.details == "Movie · 2024")
     #expect(
       movie.statusOptions == [.wantToWatch, .watching, .finished, .stopped, .notInterested]
@@ -49,6 +51,7 @@ struct TitlePageModelTests {
         == ReviewDraft(rating: 3, body: "Lovely score, slow middle.", spoiler: false)
     )
     #expect(finished.reviewLabel == "Edit your review")
+    #expect(finished.reviewShortName == "Edit review")
 
     let tv = try Self.header("tv")
     #expect(
@@ -63,7 +66,9 @@ struct TitlePageModelTests {
     #expect(full.rank == nil)
     #expect(full.isTopTenFull)
     #expect(full.topTenLabel == "Add to top 10")
+    #expect(full.topTenShortName == "Top 10")
     #expect(full.recommendLabel == "Recommend to friends")
+    #expect(full.recommendShortName == "Recommend")
 
     let unknown = try Self.header("unknown-availability")
     #expect(unknown.status == .wantToWatch)
