@@ -649,9 +649,13 @@ test("loading activity retains the visible three-reply preview and its reading a
     body: "A newly started discussion",
     spoiler: false,
   });
-  await expect(
-    reader.getByRole("button", { name: /New activity/ }),
-  ).toBeVisible();
+  // Both the reply and the new discussion, since a poll between the two saves
+  // brings only the reply, and accepting that would leave the other waiting.
+  const bothWaiting = reader.getByRole("button", {
+    name: "New activity (2)",
+    exact: true,
+  });
+  await expect(bothWaiting).toBeVisible();
   await expect(reader.locator("[data-item-id]")).toHaveCount(1);
   expect(
     Math.abs((await anchor.boundingBox())!.y - beforeArrival),
@@ -660,7 +664,7 @@ test("loading activity retains the visible three-reply preview and its reading a
     element.scrollIntoView({ block: "center" }),
   );
   const before = (await anchor.boundingBox())!.y;
-  await reader.getByRole("button", { name: /New activity/ }).click();
+  await bothWaiting.click();
   await expect(anchor).toBeVisible();
   await expect(reader.locator("[data-item-id]")).toHaveCount(2);
   await expect(

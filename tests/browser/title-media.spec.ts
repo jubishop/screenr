@@ -63,18 +63,10 @@ test("title watch availability shows US categories, empty results, failures, and
         .locator("img"),
     ).toHaveCount(0);
     await expect(availability.getByText("Canada only")).toHaveCount(0);
+    // Current options show only a show's season line below the services.
     await expect(
-      availability.getByRole("link", { name: "Viewing options on TMDB" }),
-    ).toHaveAttribute(
-      "href",
-      `https://www.themoviedb.org/${kind}/987660/watch?locale=US`,
-    );
-    await expect(
-      availability.getByRole("link", { name: "JustWatch" }),
-    ).toHaveAttribute("href", "https://www.justwatch.com/");
-    await expect(
-      availability.getByText("Availability may vary by season."),
-    ).toHaveCount(kind === "tv" ? 1 : 0);
+      availability.locator(".availability-group ~ :not(.availability-group)"),
+    ).toHaveText(kind === "tv" ? ["Availability may vary by season."] : []);
     for (const width of [1440, 390, 320]) {
       await page.setViewportSize({ width, height: 1000 });
       await availability.scrollIntoViewIfNeeded();
@@ -100,6 +92,7 @@ test("title watch availability shows US categories, empty results, failures, and
     ),
   ).toBeVisible();
   await expect(availability.getByText("Canada only")).toHaveCount(0);
+  await expect(availability.getByText("Last checked")).toHaveCount(0);
   await page.goto("/titles/movie/987662");
   await expect(
     availability.getByText(
@@ -115,7 +108,7 @@ test("title watch availability shows US categories, empty results, failures, and
     page.getByRole("heading", { name: "The Lantern Room", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Around this title" }),
+    page.getByRole("button", { name: "Start a conversation" }),
   ).toBeVisible();
   const pool = new Pool({ connectionString: browserConfig.databaseURL });
   try {
@@ -130,11 +123,13 @@ test("title watch availability shows US categories, empty results, failures, and
     await expect(
       availability.getByText("Harbor Stream", { exact: true }),
     ).toBeVisible();
+    await expect(
+      availability.locator(".availability-group ~ :not(.availability-group)"),
+    ).toHaveText([/^Last checked Jan 2, 2020, .+\.$/]);
     await expect(availability.locator("time")).toHaveAttribute(
       "datetime",
       "2020-01-02T12:00:00.000Z",
     );
-    await expect(availability.locator("time")).toContainText("2020");
     await pool.query(
       "UPDATE title_availability SET availability=$1, fetched_at=now(), refresh_after=now()+interval '1 day' WHERE title_id='movie:987660'",
       [
@@ -206,6 +201,7 @@ test("title watch availability shows US categories, empty results, failures, and
         "No subscription or free options were listed when last checked.",
       ),
     ).toBeVisible();
+    await expect(availability.getByText(/^Last checked /)).toBeVisible();
     await expect(
       availability.getByText("Harbor Stream", { exact: true }),
     ).toHaveCount(0);
@@ -343,7 +339,7 @@ test("title trailers load YouTube only after Play trailer, fit desktop and mobil
       page.getByRole("heading", { name: "The Lantern Room", exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "Around this title" }),
+      page.getByRole("button", { name: "Start a conversation" }),
     ).toBeVisible();
     await expect(page.getByRole("region", { name: "Trailer" })).toHaveCount(0);
     await expect(page.locator("iframe")).toHaveCount(0);

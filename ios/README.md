@@ -1426,7 +1426,7 @@ Profile photo to Sign out. Its behavior lives in ScreenrKit's `Settings/`,
 | Sign-in methods | `AccountLinkModel` | Connect Google runs the sign-in flow's PKCE code flow, and Sign in with Apple uses the system button; each posts the credential to `link-social`. Against the fixture API, both use the sign-in stubs. |
 | API key | `APIKeyModel`, `NewAPIKeyModel` | The [API key](../docs/data-and-access.md#api-keys)'s start and dates. Generate API key, or Rotate key after a confirmation, opens a sheet that makes the key, first confirming it's the member with a new sign-in when the server asks, as [account deletion](#account-deletion) does, then shows the key once with Copy key until Done. Revoke key, after a confirmation, ends it. API documentation and Recommendations guide open the public [API documentation](../docs/data-and-access.md#api-documentation) and the [guide for AI agents](../docs/data-and-access.md#recommendations-guide) in Safari. `APIKeyTests` cover the journeys. |
 | Feedback | `FeedbackModel` | Send feedback opens a sheet for a message and up to three screenshots, sent to Sentry with recent log tails; see [Feedback](#feedback). |
-| About | — | `AboutSection` links to Screenr's public Privacy policy, Terms of Use, Support, and Catalog credits pages (`PublicPage`), matching the sign-in screen. |
+| About | — | `AboutSection` links to Screenr's public Privacy policy, Terms of Use, Support, and Catalog credits pages (`PublicPage`), matching the sign-in screen, then credits JustWatch and TMDB for the [catalog data](../docs/title-availability.md#data-credits-in-settings--2026-12-23), with TMDB's notice that it does not endorse Screenr. |
 | Sign out | `SignOutModel` | `SignOutButton`, with the screen's `signOutFailure(_:)` alert when the server does not confirm it. |
 | Delete account | `AccountDeletionModel` | A sheet that confirms it's the member with a new sign-in, then deletes the account after a confirmation; see [account deletion](#account-deletion). |
 
@@ -1948,8 +1948,8 @@ Views that list titles share these pieces:
 A title page, `Screenr/Screens/TitleView.swift` with its parts in
 `Screenr/TitlePage/`, follows the web's
 [title page](../docs/interface-design.md#compact-entries-on-title-pages--2026-10-12):
-the header, Where to watch, the trailer, and "Around this title" with Start a
-conversation, above the [compact feed](#conversations). Its behavior is in
+the header, Where to watch, the trailer, and Start a conversation,
+above the [compact feed](#conversations). Its behavior is in
 ScreenrKit's `TitlePage/`:
 
 | Piece | Where | What it does |
@@ -1958,7 +1958,7 @@ ScreenrKit's `TitlePage/`:
 | `TitlePageModel` | ScreenrKit | `@Observable`: one write at a time, each followed by a read. Recommend (no surface), Add to top 10 and its removal, the status sheet's choices (Finished sends today; Want to watch sends `surface`, which a feed sets for each entry), the finished date, the review, and the prompts: `leaving`, the confirmation before a ranked Recommend leaves the top 10, and `sheet` (`.status`, `.review`, `.replace`, or `.picks`). `reconcile(with:)` keeps the page's latest `header`, which the sheets show, and closes a prompt the page no longer needs. A failure shows beneath its control. |
 | `ReviewEditor` | ScreenrKit | The review form's draft, which starts from the saved review when the form opens and lasts until it closes, its save and removal, and the removal's confirmation. |
 | `FriendActivity.lineParts`, `lineGroups`, `sentence` | ScreenrKit | The friend line in the web's words, such as "Recommended by Ben Ortiz (#1) · Cam Rivera wants to watch", as pieces that wrap between words. On a phone, each group starts its own line in place of " · ". |
-| `WatchAvailability.notice`, `emptyMessage`, `checkedLabel()` | ScreenrKit | Where to watch's messages, in the web's words. |
+| `WatchAvailability.notice`, `emptyMessage`, `checkedLabel()` | ScreenrKit | Where to watch's messages, in the web's words. Only older options say when they were last checked. |
 | `CalendarDay` | ScreenrKit | `YYYY-MM-DD` days, such as today for Finished: Gregorian days in the reader's time zone, whatever calendar the phone uses. |
 | `TitleHeaderView`, `WatchStatusSheet`, `ReviewSheet`, `TopTenReplaceSheet`, `AvailabilitySection`, `TrailerSection` | `Screenr/TitlePage/` | The views. The status button opens a sheet of choices with Last finished, since a SwiftUI `Menu` holds no date field. It ends in `MenuChevron`, from `Screenr/Shared/`, the down chevron that marks a control as opening a menu of choices. `titleSheets(_:)` presents a `TitlePageModel`'s sheets, and `leavingConfirmation(_:at:asking:)` its top 10 confirmation at Recommend, or at the status button for a switch the closed status sheet left open, for the title page and for a feed's `titleActions`. |
 
@@ -1980,8 +1980,6 @@ ScreenrKit's `TitlePage/`:
   beneath leaves them open with the page's last header and the review's
   draft. The header's Recommend confirmation shows at Recommend, and the
   page stays beneath a failed read's error, so it stays open too.
-- **Credits:** Where to watch links TMDB's viewing options page and credits
-  JustWatch and TMDB, with TMDB's notice that it does not endorse Screenr.
 - **Rotten Tomatoes:** `TitleScreen.rottenTomatoesURL` is the title's page
   from the server's `rotten_tomatoes_id`. A plain "Rotten Tomatoes" `Link`
   follows the TMDB user score atop Where to watch and opens in the browser.

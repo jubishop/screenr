@@ -144,7 +144,8 @@ struct TitlePresentationTests {
 
   @Test func explainsMissingAndOldViewingOptions() throws {
     guard case .title(let unknown) = try screen("screen/title/unknown-availability").content,
-      case .title(let full) = try screen("screen/title/full-top-ten").content
+      case .title(let stale) = try screen("screen/title/stale-availability").content,
+      case .title(let current) = try screen("screen/title/full-top-ten").content
     else { throw FeedFixtureError(description: "not a title page") }
 
     #expect(
@@ -154,13 +155,17 @@ struct TitlePresentationTests {
     #expect(unknown.availability.emptyMessage == nil)
     #expect(unknown.availability.checkedLabel() == nil)
 
-    #expect(full.availability.notice == nil)
-    #expect(full.availability.emptyMessage == nil)
+    #expect(stale.availability.notice == "Could not refresh viewing options.")
+    #expect(stale.availability.emptyMessage == nil)
     #expect(
-      full.availability.checkedLabel(
+      stale.availability.checkedLabel(
         timeZone: try #require(TimeZone(identifier: "America/Los_Angeles"))
       ) == "Last checked Oct 13, 2026 at 5:00\u{202F}AM PDT."
     )
+
+    #expect(current.availability.notice == nil)
+    #expect(current.availability.emptyMessage == nil)
+    #expect(current.availability.checkedLabel() == nil)
   }
 
   @Test func writesCalendarDaysInTheReadersTimeZone() throws {

@@ -42,6 +42,8 @@ for (const [index, timezoneId] of ["UTC", "America/Los_Angeles"].entries()) {
       const owner = await signIn(page, `dateviewer${index}`);
       const year = new Date().getUTCFullYear() + 1;
       const instant = `${year}-01-02T00:30:00.000Z`;
+      // Where to watch dates its last check only when that check is old.
+      const checked = `${year - 2}-01-02T00:30:00.000Z`;
       const localDay = timezoneId === "UTC" ? 2 : 1;
       const localTime = timezoneId === "UTC" ? "12:30 AM UTC" : "4:30 PM PST";
       // Relative times count from the reader's clock, fixed two hours after
@@ -57,7 +59,7 @@ for (const [index, timezoneId] of ["UTC", "America/Los_Angeles"].entries()) {
         );
         await db.query(
           `INSERT INTO title_availability(title_id,country,availability,fetched_at,refresh_after)
-           VALUES($1,'US',$2,$3,$3)`,
+           VALUES($1,'US',$2,$3,$4)`,
           [
             `movie:${id}`,
             {
@@ -74,6 +76,7 @@ for (const [index, timezoneId] of ["UTC", "America/Los_Angeles"].entries()) {
                     ],
                   },
             },
+            checked,
             instant,
           ],
         );
@@ -120,10 +123,10 @@ for (const [index, timezoneId] of ["UTC", "America/Los_Angeles"].entries()) {
           if (load) await page.reload();
           await expect(availability.locator("time")).toHaveAttribute(
             "datetime",
-            instant,
+            checked,
           );
           await expect(availability.locator("time")).toHaveText(
-            `Jan ${localDay}, ${year} at ${localTime}`,
+            `Jan ${localDay}, ${year - 2} at ${localTime}`,
           );
           await expect(
             page
@@ -133,7 +136,7 @@ for (const [index, timezoneId] of ["UTC", "America/Los_Angeles"].entries()) {
           await expect(
             availability.getByText(
               variant
-                ? "No subscription or free options are listed for the US."
+                ? "No subscription or free options were listed when last checked."
                 : "Netflix",
               { exact: true },
             ),
@@ -197,8 +200,8 @@ for (const [index, timezoneId] of ["UTC", "America/Los_Angeles"].entries()) {
       );
       expect(serverDates).toHaveLength(3);
       expect(serverDates[0]).toEqual({
-        value: instant,
-        label: expect.stringMatching(new RegExp(`${year}.*UTC`)),
+        value: checked,
+        label: expect.stringMatching(new RegExp(`${year - 2}.*UTC`)),
         title: "",
       });
       // Relative times wait for the reader's clock and time zone.

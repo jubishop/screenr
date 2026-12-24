@@ -31,7 +31,7 @@ async function box(locator: Locator) {
   return bounds;
 }
 
-test("title pages show compact entries, a friend line that moves to each entry, and Start a conversation on the heading row", async ({
+test("title pages show compact entries, a friend line that moves to each entry, and Start a conversation alone above the feed", async ({
   page,
   signIn,
 }) => {
@@ -147,13 +147,14 @@ test("title pages show compact entries, a friend line that moves to each entry, 
     ).toHaveCount(1);
   }
 
-  // Start a conversation sits on the heading row and opens the composer below.
-  const heading = page.getByRole("heading", { name: "Around this title" });
+  // Start a conversation stands alone above the feed and opens the composer
+  // below.
+  const feed = page.getByRole("region", { name: "Activity feed" });
   const start = page.getByRole("button", {
     name: "Start a conversation",
     exact: true,
   });
-  await expect(page.getByText("Your circle’s conversations")).toHaveCount(0);
+  await expect(page.getByText("Around this title")).toHaveCount(0);
   await expect(page.locator(".title-comment-composer")).toHaveCount(0);
 
   for (const width of [390, 1440]) {
@@ -170,12 +171,12 @@ test("title pages show compact entries, a friend line that moves to each entry, 
     );
     await expectTextContrast(line);
     await expectTextContrast(line.getByRole("link", { name: "Lee Wong" }));
-    // The heading and its button share a row.
-    const headingBox = await box(heading);
+    // A bordered button starts at the feed's left edge.
     const startBox = await box(start);
-    expect(startBox.y).toBeLessThan(headingBox.y + headingBox.height);
-    expect(startBox.y + startBox.height).toBeGreaterThan(headingBox.y);
-    expect(startBox.x).toBeGreaterThan(headingBox.x + headingBox.width);
+    const feedBox = await box(feed);
+    await expect(start).toHaveCSS("border-top-width", "1px");
+    expect(startBox.x).toBe(feedBox.x);
+    expect(startBox.y + startBox.height).toBeLessThan(feedBox.y);
     // More actions ends the author line, at the card's right edge.
     const leeItem = page.locator(`[data-item-id="${ids[lee]}"]`);
     const author = await box(leeItem.locator(".activity-by"));
@@ -196,7 +197,7 @@ test("title pages show compact entries, a friend line that moves to each entry, 
   const composer = page.getByRole("form", { name: "New title comment" });
   await expect(composer.getByLabel("Your comment")).toBeFocused();
   expect((await box(composer)).y).toBeGreaterThan(
-    (await box(heading)).y + (await box(heading)).height,
+    (await box(start)).y + (await box(start)).height,
   );
   await composer.getByRole("button", { name: "Cancel" }).click();
   await expect(composer).toHaveCount(0);

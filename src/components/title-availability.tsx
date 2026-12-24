@@ -1,27 +1,19 @@
 import Image from "next/image";
-import type {
-  RottenTomatoesId,
-  TitleRelease,
-  TmdbScore,
-  WatchAvailability,
-} from "../shared";
+import type { TitleRelease, WatchAvailability } from "../shared";
 import { dateLabel, useInteractive } from "./client";
 import { TitleStatus } from "./title-status";
 
-// Where to watch: the title's US release status, TMDB user score, and
-// Rotten Tomatoes link, then its Subs and Free options. A digital release
-// date stays in the status, never in a section.
+// Where to watch: the title's US release status, then its Subs and Free
+// options, and when older ones were last checked. A digital release date stays
+// in the status, never in a section. Settings and the Credits page credit the
+// data.
 export function TitleAvailability({
   availability,
   release,
-  score,
-  rottenTomatoes,
   kind,
 }: {
   availability: WatchAvailability;
   release?: TitleRelease;
-  score?: TmdbScore;
-  rottenTomatoes?: RottenTomatoesId;
   kind: "movie" | "tv";
 }) {
   const interactive = useInteractive();
@@ -35,11 +27,7 @@ export function TitleAvailability({
         <h2 id="availability-heading">Where to watch</h2>
         <span className="muted">United States</span>
       </div>
-      <TitleStatus
-        release={release}
-        score={score}
-        rottenTomatoes={rottenTomatoes}
-      />
+      <TitleStatus release={release} />
       {availability.status === "unavailable" ? (
         <p className="muted">
           Viewing options could not be loaded. Please check again later.
@@ -86,7 +74,7 @@ export function TitleAvailability({
           {kind === "tv" && (
             <p className="small muted">Availability may vary by season.</p>
           )}
-          {availability.checked_at && (
+          {availability.status === "stale" && availability.checked_at && (
             <p className="small muted">
               Last checked{" "}
               <time dateTime={availability.checked_at}>
@@ -104,24 +92,6 @@ export function TitleAvailability({
           )}
         </>
       )}
-      <div className="availability-links small">
-        {availability.link && (
-          <a href={availability.link} target="_blank" rel="noopener noreferrer">
-            Viewing options on TMDB
-          </a>
-        )}
-        <span className="muted">
-          Availability data from{" "}
-          <a
-            href="https://www.justwatch.com/"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            JustWatch
-          </a>
-          .
-        </span>
-      </div>
     </section>
   );
 }

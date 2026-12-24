@@ -1,4 +1,4 @@
-import { nextAccountRefresh } from "./refresh-helpers";
+import { nextAccountRefresh, readPath } from "./refresh-helpers";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { readFile, rm } from "node:fs/promises";
@@ -11,6 +11,7 @@ import { friend, person } from "./member-fixture";
 import {
   countRequests,
   expectPendingWhileLeaving,
+  holdScripts,
   stayOnPage,
 } from "./page-loads";
 import { apiWrite, retryBusyWrites } from "./busy-writes";
@@ -36,14 +37,7 @@ async function stall(page: Page, path: string) {
 test("server-rendered signup controls wait for their event handlers", async ({
   page,
 }) => {
-  let releaseScripts!: () => void;
-  const scriptsReady = new Promise<void>((resolve) => {
-    releaseScripts = resolve;
-  });
-  await page.route("**/_next/static/**/*.js", async (route) => {
-    await scriptsReady;
-    await route.continue();
-  });
+  const releaseScripts = await holdScripts(page);
   try {
     await page.goto("/login", { waitUntil: "commit" });
     await expect(page.getByLabel("Email address")).toBeDisabled();
@@ -398,8 +392,9 @@ test("stalled Google link and sign-out requests time out and re-enable Account",
   member,
 }) => {
   const page = await member("stalledaccountauth");
-  // Paused timers stop polling, and the page load brings the first screen,
-  // so the jumps below can expire only the held request's deadline.
+  // Paused timers poll only at the jumps below, and the page load brings the
+  // first screen. The first jump's poll finishes before the next jump, so each
+  // jump can expire only the held request's deadline.
   await page.clock.install();
   await page.clock.pauseAt(Date.now() + 1000);
   await page.goto("/account");
@@ -417,7 +412,12 @@ test("stalled Google link and sign-out requests time out and re-enable Account",
     page.getByRole("button", { name: "Connecting…", exact: true }),
   ).toBeDisabled();
   await expect(signOut).toBeDisabled();
+  const polled = page.waitForEvent(
+    "requestfinished",
+    (request) => readPath(request) === "/account",
+  );
   await page.clock.fastForward(15_000);
+  await polled;
   await expect(methods.locator(".error")).toHaveText(timedOut);
   await expect(connect).toBeEnabled();
   await expect(signOut).toBeEnabled();

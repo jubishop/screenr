@@ -428,8 +428,8 @@ final class TitleTests: XCTestCase {
   }
 
   // At the largest accessibility text size, nothing on the page clips or
-  // loses contrast, and every choice in the status and replacement sheets
-  // can be reached.
+  // loses contrast, Start a conversation opens its composer beneath it, and
+  // every choice in the status and replacement sheets can be reached.
   @MainActor
   func testReadsAtTheLargestTextSize() throws {
     let app = XCUIApplication()
@@ -441,6 +441,19 @@ final class TitleTests: XCTestCase {
     )
     XCTAssertTrue(app.buttons["watch-status"].waitForExistence(timeout: 10))
     try app.performShellAudit()
+
+    let start = app.buttons["Start a conversation"]
+    app.scrollTo(start)
+    XCTAssertEqual(
+      start.frame.minX,
+      app.staticTexts["Where to watch"].frame.minX,
+      accuracy: 1
+    )
+    XCTAssertLessThanOrEqual(start.frame.maxX, app.windows.firstMatch.frame.maxX)
+    start.tap()
+    let field = app.composerField("Your comment")
+    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    XCTAssertGreaterThanOrEqual(field.frame.minY, start.frame.maxY)
 
     // Alice finished Paper Lanterns on a date.
     XCUIDevice.shared.system.open(try XCTUnwrap(URL(string: "screenr-dev://titles/movie/102")))
@@ -495,8 +508,9 @@ final class TitleTests: XCTestCase {
   }
 
   // Each title fixture loads and shows its title, its US content rating, its
-  // release status, TMDB user score, and Rotten Tomatoes link, its linked
-  // reply, or that the title was not found, without an error.
+  // release status, TMDB user score, and Rotten Tomatoes link, when older
+  // viewing options were last checked, its linked reply, or that the title was
+  // not found, without an error.
   @MainActor
   func testRendersEveryTitleFixture() throws {
     let directory = FixtureLaunch.directory.appending(path: "screen/title")
@@ -546,6 +560,20 @@ final class TitleTests: XCTestCase {
       XCTAssertTrue(expected.waitForExistence(timeout: 10), "screen/title/\(name)")
       XCTAssertTrue(
         fixture.title == nil || app.staticTexts["Where to watch"].exists,
+        "screen/title/\(name)"
+      )
+      // Where to watch leaves the data's credits to Settings, and says when
+      // it was last checked only for older data.
+      for credit in [
+        "Viewing options on TMDB", "Availability data from JustWatch",
+        "Movie and TV details and images from TMDB",
+      ] {
+        XCTAssertFalse(app.links[credit].exists, "screen/title/\(name): \(credit)")
+      }
+      XCTAssertEqual(
+        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Last checked '"))
+          .firstMatch.exists,
+        name == "stale-availability",
         "screen/title/\(name)"
       )
       if let release = releases[name] {

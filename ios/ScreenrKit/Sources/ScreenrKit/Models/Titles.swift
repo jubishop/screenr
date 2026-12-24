@@ -107,8 +107,6 @@ public struct ComingService: Codable, Hashable, Sendable, Identifiable {
 public struct WatchAvailability: Codable, Hashable, Sendable {
   public let status: AvailabilityStatus
   public let checkedAt: Date?
-  // TMDB's watch page for the title.
-  public let link: String?
   public let sections: [WatchSection]
 }
 

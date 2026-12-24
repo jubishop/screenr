@@ -636,8 +636,9 @@ final class FeedTests: XCTestCase {
     app.expectAboveTheKeyboard(app.composerField("Your nested reply"), ben.buttons["Post reply"])
   }
 
-  // Start a conversation's composer on a title page, beneath the page's
-  // details, shows whole above the keyboard, its explanation included.
+  // Start a conversation stands alone on a title page, without a heading, at
+  // the left edge the page's sections share. Its composer opens beneath it
+  // and shows whole above the keyboard, its explanation included.
   @MainActor
   func testOpensATitleCommentAboveTheKeyboard() throws {
     let app = XCUIApplication()
@@ -645,13 +646,23 @@ final class FeedTests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Night Crossing"].waitForExistence(timeout: 10))
     let start = app.buttons["Start a conversation"]
     app.scrollTo(start)
+    XCTAssertFalse(app.staticTexts["Around this title"].exists)
+    XCTAssertEqual(
+      start.frame.minX,
+      app.staticTexts["Where to watch"].frame.minX,
+      accuracy: 1
+    )
     app.drag(start, toY: app.tabBars.firstMatch.frame.minY - 60)
     start.tap()
+    let explanation = app.staticTexts[
+      "Post a comment about this title. Only you and your friends can see it."
+    ]
     app.expectAboveTheKeyboard(
-      app.staticTexts["Post a comment about this title. Only you and your friends can see it."],
+      explanation,
       app.composerField("Your comment"),
       app.buttons["Post comment"]
     )
+    XCTAssertGreaterThanOrEqual(explanation.frame.minY, start.frame.maxY)
   }
 
   // Ben posts while the reader is a little way down the feed, reading the
