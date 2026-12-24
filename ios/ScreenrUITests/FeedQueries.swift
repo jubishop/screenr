@@ -149,7 +149,9 @@ extension XCUIApplication {
   }
 
   // Drags the feed without a fling until the element rests with its middle
-  // near `y`.
+  // near `y`. On a busy Mac, one drag can still fling: on 2026-12-24, the app
+  // took a drag's moves late and all at once, and a title page went about 100
+  // points too far. So this measures after each drag and drags back.
   @MainActor
   func drag(_ element: XCUIElement, toY y: CGFloat) {
     for _ in 0..<3 {
@@ -203,7 +205,11 @@ extension XCUIApplication {
   private func dragFeed(by distance: CGFloat) {
     let top = navigationBars.firstMatch.frame.maxY + 20
     let keyboard = otherElements["inputView"]
-    let bottom = (keyboard.exists ? keyboard.frame.minY : tabBars.firstMatch.frame.minY) - 20
+    guard let cover = keyboard.exists ? keyboard.frame.minY : tabBarTop else {
+      XCTFail("Found no tab bar to drag above")
+      return
+    }
+    let bottom = cover - 20
     let step = max(min(distance, bottom - top), top - bottom)
     let start = coordinate(withNormalizedOffset: .zero)
       .withOffset(CGVector(dx: frame.midX, dy: step < 0 ? bottom : top))

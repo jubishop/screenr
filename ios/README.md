@@ -1026,6 +1026,10 @@ marks the visit for `ShellTests`.
    checkmark at each text size tried, up to the largest, though the line
    shows whole, and passes it without the checkmark. `performFindAudit()`
    passes over that one flag ([#875](https://github.com/jubishop/screenr/issues/875)).
+   A list row or button that holds a person's avatar and name can fail
+   contrast though both read well, since the avatar's fill covers more of it
+   than the name's letters. Audit such a screen with
+   `performShellAudit(measuringNamesIn:)`, which measures each name instead.
    `ShellTests`
    check the shell through navigation titles and `FixtureLaunch(requestLog:)`,
    so they hold when a placeholder changes; keep `DestinationView`'s
@@ -2725,6 +2729,20 @@ accent.
   at xxLarge. Its label is an `Image`, since the bar turns a `Label` into a
   plain image and drops what is laid over it. While pressed, the button's
   glass cuts off the part of a drawn badge outside it.
+- **Minimized tab bar:** on iOS 27.3 (24C64), once a drag minimizes the
+  tab bar, its two buttons still show and take taps but leave the
+  accessibility hierarchy, where iOS 27.0 kept them. So a UI test finds the
+  bar's top with `tabBarTop`, not `tabBars`. On 2026-12-24, with VoiceOver on
+  in the iOS 27.3 Simulator, moving its cursor down the feed never minimized
+  the bar, and it reached the tabs. A bar that a finger had minimized before
+  VoiceOver came on stayed out of its reach, even back at the feed's top. The
+  app doesn't work around that, by the
+  [screen-reader decision](../docs/product-brief.md#no-screen-reader-support--2026-10-27).
+- **iOS 27.3 labels and layout:** it names a back button "Back" rather than
+  after the screen behind it, so find one by its `BackButton` identifier. A
+  `List` insets its rows 4 points more, which wraps some large text onto
+  another line, and a toolbar button's confirmation stops 8 points short of
+  the button's outer edge.
 - **Keyboard deadlock:** iOS 26 and 27 can deadlock an app whose keyboard
   lays out for a text field inside a SwiftUI `ScrollView` while SwiftUI's
   `AsyncRenderer` thread animates. The main thread, holding Core Animation's

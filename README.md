@@ -4,7 +4,8 @@ A social app for TV and movies, centered on people you know.
 
 Screenr is a mobile-friendly web app for phone and computer browsers, live at
 <https://screenr.club> for invited members, who can also get its native
-[iPhone app](ios/README.md) through TestFlight. The
+[iPhone app](ios/README.md) from the
+[App Store](https://apps.apple.com/app/id6822501070). The
 [product brief](docs/product-brief.md) defines the agreed product. Features
 ship continuously as their issues are completed; there is
 [no release gate](docs/product-brief.md#no-release-gate--2026-10-12). Start

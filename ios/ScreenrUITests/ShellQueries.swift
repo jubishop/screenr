@@ -59,6 +59,48 @@ extension XCUIApplication {
     tabBars.buttons[name]
   }
 
+  // The tab bar's top edge, or nil on a screen without the bar, such as
+  // sign-in or one that hides it. While scrolling has the bar minimized, iOS
+  // 27.3 leaves it and its buttons out of the accessibility hierarchy, though
+  // they show and take taps. The view around the bar stays: it reaches from
+  // the bar's top to the screen's bottom edge, and it alone there holds a view
+  // as large as the window. It stays for a hidden bar too, but only a bar that
+  // shows has views inside its background, the container's other view.
+  var tabBarTop: CGFloat? {
+    let bar = tabBars.firstMatch
+    if bar.exists { return bar.frame.minY }
+    let window = windows.firstMatch
+    guard window.exists else { return nil }
+    do {
+      let root = try window.snapshot()
+      return Self.tabBarContainer(in: root, screen: root.frame)?.frame.minY
+    } catch {
+      XCTFail("Could not look for the tab bar: \(error)")
+      return nil
+    }
+  }
+
+  private static func tabBarContainer(
+    in snapshot: any XCUIElementSnapshot,
+    screen: CGRect
+  ) -> (any XCUIElementSnapshot)? {
+    let frame = snapshot.frame
+    let spansBottom =
+      abs(frame.width - screen.width) < 1 && abs(frame.maxY - screen.maxY) < 1
+      && frame.minY > screen.midY
+    let children = snapshot.children
+    if spansBottom, children.contains(where: { $0.frame.contains(screen) }) {
+      let hasBackground = children.contains {
+        !$0.frame.contains(screen) && !$0.children.isEmpty
+      }
+      return hasBackground ? snapshot : nil
+    }
+    for child in children {
+      if let container = tabBarContainer(in: child, screen: screen) { return container }
+    }
+    return nil
+  }
+
   // Opens Settings from You's bar.
   func openSettings(file: StaticString = #filePath, line: UInt = #line) {
     XCTAssertTrue(tab("You").waitForExistence(timeout: 10), file: file, line: line)
@@ -86,8 +128,10 @@ extension XCUIApplication {
   // edge lies just off the control or inside it, short of the control's
   // middle, above, below, or to either side, and it spans the control's
   // middle along that edge. A popover from a toolbar button instead grows
-  // from it, covering it with a corner at the button's matching corner. A
-  // dialog attached to a whole screen points near the screen's middle or top.
+  // from it, covering it with a corner at the button's matching corner, give
+  // or take the gap: on iOS 27.3, one stops 8 points short of the button's
+  // outer edge. A dialog attached to a whole screen points near the screen's
+  // middle or top.
   func expectDialog(
     beside control: CGRect,
     file: StaticString = #filePath,
@@ -108,7 +152,7 @@ extension XCUIApplication {
     let before = dialog.maxX >= control.minX - gap && dialog.maxX < control.midX && spansY
     let after = dialog.minX <= control.maxX + gap && dialog.minX > control.midX && spansY
     let fromIt =
-      dialog.contains(control)
+      dialog.insetBy(dx: -gap, dy: -gap).contains(control)
       && (abs(dialog.minY - control.minY) <= gap || abs(dialog.maxY - control.maxY) <= gap)
       && (abs(dialog.minX - control.minX) <= gap || abs(dialog.maxX - control.maxX) <= gap)
     XCTAssertTrue(
@@ -207,8 +251,7 @@ extension XCUIApplication {
       let screen = window.frame
       // Content also scrolls beneath the tab bar.
       var covers = glassCovers()
-      if tabBars.firstMatch.exists {
-        let top = tabBars.firstMatch.frame.minY
+      if let top = tabBarTop {
         covers.append(CGRect(x: 0, y: top, width: screen.width, height: screen.maxY - top))
       }
       // A list is a collection view, which scrolls like a scroll view. Only
@@ -294,6 +337,29 @@ extension XCUIApplication {
           return false
         }
       }
+    }
+  }
+
+  // The shell audit for a screen where each of `rows` is one element that holds
+  // a person's avatar and name. The avatar's fill covers more of the row than
+  // the name's thin letters, so the contrast check can compare the fill with
+  // the row instead of the name. The audit passes over contrast for those rows
+  // alone, and this measures each name, since `labelContrast()` reads the row
+  // right of the avatar.
+  @MainActor
+  func performShellAudit(
+    measuringNamesIn rows: [XCUIElement],
+    file: StaticString = #fileID,
+    line: UInt = #line
+  ) throws {
+    for row in rows {
+      XCTAssertGreaterThanOrEqual(try row.labelContrast(), 4.5, row.label)
+    }
+    let measured = rows.map { (type: $0.elementType, frame: $0.frame) }
+    try performShellAudit(file: file, line: line) { issue in
+      guard issue.auditType == .contrast, let element = issue.element else { return false }
+      let (type, frame) = (element.elementType, element.frame)
+      return measured.contains { $0.type == type && $0.frame == frame }
     }
   }
 

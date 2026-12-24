@@ -141,7 +141,7 @@ final class WantToWatchTests: XCTestCase {
     // His movie that left theaters long ago is not listed.
     XCTAssertFalse(app.buttons(starting: "Winter Garden").exists)
     XCTAssertFalse(app.buttons["TV"].exists)
-    try app.performShellAudit()
+    try app.performShellAudit(measuringNamesIn: [app.collectionViews.buttons["Ben Ortiz"]])
 
     let reads = try log.screenPaths().count
     app.buttons["At home"].tap()

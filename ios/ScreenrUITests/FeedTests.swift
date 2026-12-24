@@ -354,7 +354,8 @@ final class FeedTests: XCTestCase {
   }
 
   // A permalink opens the feed at its reply, which shows highlighted, and
-  // the reader reacts to it.
+  // the reader reacts to it, then goes back to Circle's root, whose bell the
+  // linked feed goes without.
   @MainActor
   func testOpensALinkToAReplyAndReacts() throws {
     let log = RequestLog.temporary()
@@ -362,7 +363,8 @@ final class FeedTests: XCTestCase {
     let reply = app.comment("8")
     XCTAssertTrue(reply.isHittable)
     XCTAssertTrue(reply.staticTexts["Try Paper Lanterns."].exists)
-    XCTAssertTrue(app.navigationBars.buttons["Your circle"].exists)
+    let bell = app.buttons["bell"]
+    XCTAssertFalse(bell.exists)
 
     reply.buttons["React"].tap()
     let picker = reply.otherElements["reaction-picker"]
@@ -376,6 +378,10 @@ final class FeedTests: XCTestCase {
       ],
       timeout: 10
     )
+
+    app.navigationBars["Your circle"].buttons["BackButton"].tap()
+    XCTAssertTrue(bell.waitForExistence(timeout: 10))
+    XCTAssertTrue(app.navigationBars["Your circle"].exists)
   }
 
   @MainActor
@@ -597,7 +603,7 @@ final class FeedTests: XCTestCase {
     let entry = app.entry(FeedFixture.aliceOrchard)
     let comment = entry.buttons["Comment"]
     app.scrollTo(comment)
-    app.drag(comment, toY: app.tabBars.firstMatch.frame.minY - 60)
+    app.drag(comment, toY: try XCTUnwrap(app.tabBarTop) - 60)
     comment.tap()
     let field = app.composerField("Add your reply")
     let post = entry.buttons["Post reply"]
@@ -652,7 +658,7 @@ final class FeedTests: XCTestCase {
       app.staticTexts["Where to watch"].frame.minX,
       accuracy: 1
     )
-    app.drag(start, toY: app.tabBars.firstMatch.frame.minY - 60)
+    app.drag(start, toY: try XCTUnwrap(app.tabBarTop) - 60)
     start.tap()
     let explanation = app.staticTexts[
       "Post a comment about this title. Only you and your friends can see it."
@@ -675,16 +681,9 @@ final class FeedTests: XCTestCase {
     app.launch(with: FixtureLaunch(update: update))
     let reading = app.entry(FeedFixture.aliceOrchard)
     XCTAssertTrue(reading.waitForExistence(timeout: 10))
-    // Dragging and holding moves the feed without a fling, so the entry
-    // rests just below the navigation bar.
+    // The entry rests just below the navigation bar.
     let bar = app.navigationBars["Your circle"].frame.maxY
-    let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
-    start.press(
-      forDuration: 0.1,
-      thenDragTo: start.withOffset(CGVector(dx: 0, dy: bar + 40 - reading.frame.minY)),
-      withVelocity: .slow,
-      thenHoldForDuration: 0.5
-    )
+    app.drag(reading, toY: bar + 40 + reading.frame.height / 2)
 
     update.send()
     let newActivity = app.buttons["New activity"]

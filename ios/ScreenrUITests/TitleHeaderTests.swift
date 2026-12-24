@@ -158,7 +158,7 @@ final class TitleHeaderTests: XCTestCase {
         XCTAssertGreaterThan(failure.frame.minY, app.buttons["pick"].frame.maxY, context)
         // Whole between the bars, though it can end right where the lower starts.
         let top = app.navigationBars.firstMatch.frame.maxY
-        let bottom = app.tabBars.firstMatch.frame.minY
+        let bottom = try XCTUnwrap(app.tabBarTop)
         XCTAssertGreaterThanOrEqual(failure.frame.minY, top - 1, "try \(attempt) at \(context)")
         XCTAssertLessThanOrEqual(failure.frame.maxY, bottom + 1, "try \(attempt) at \(context)")
         if textSize == nil {

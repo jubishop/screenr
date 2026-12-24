@@ -33,8 +33,8 @@ export default function RecommendationsGuide() {
           Your own AI agent can recommend movies and shows to you in Screenr. It
           reads what you and your friends share there, asks what you want, and
           adds titles, each with its reason, to a list that only you see:{" "}
-          <Link href="/search?tab=for-you">For you</Link> in Find a title on the
-          website.
+          <Link href="/search?tab=for-you">For you</Link> in Find a title, on
+          the website and in the iPhone app.
         </p>
 
         <h2 id="start">Set it up</h2>

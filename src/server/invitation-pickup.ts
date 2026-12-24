@@ -13,9 +13,9 @@ export const pickupCallbackPath = "/api/invitation-pickup/done";
 // Every invitation token is 32 random bytes in base64url.
 export const invitationFormat = /^[a-zA-Z0-9_-]{43}$/;
 
-// Where an iPhone installs Screenr: SCREENR_IPHONE_INSTALL_URL, TestFlight's
-// public link now and the App Store later. Without an https link, as in
-// development and tests, invitation links open the web's sign-in everywhere.
+// Where an iPhone installs Screenr: SCREENR_IPHONE_INSTALL_URL, the App Store
+// listing in production. Without an https link, as in development and tests,
+// invitation links open the web's sign-in everywhere.
 export function iphoneInstallURL() {
   const value = process.env.SCREENR_IPHONE_INSTALL_URL?.trim();
   if (!value || !URL.canParse(value)) return undefined;
