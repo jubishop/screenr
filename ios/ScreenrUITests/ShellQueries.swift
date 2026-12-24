@@ -56,6 +56,12 @@ extension XCUIApplication {
   nonisolated static let isIPadSimulator: Bool =
     ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"]?.hasPrefix("iPad") == true
 
+  // Whether the window is wider than any iPhone's, which are at most 440
+  // points wide, so text that wraps on every iPhone may fit. An iPad doesn't
+  // tell: an iPad Pro 13-inch's window is 516 points wide, but an iPad mini's
+  // is 378, narrower than most iPhones'.
+  var isWiderThanAnIPhone: Bool { windows.firstMatch.frame.width > 440 }
+
   func tab(_ name: String) -> XCUIElement {
     tabBars.buttons[name]
   }

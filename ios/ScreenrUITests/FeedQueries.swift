@@ -251,7 +251,7 @@ extension XCUIApplication {
     let bottom = bottomCover - 20
     let step = max(min(distance, bottom - top), top - bottom)
     let start = coordinate(withNormalizedOffset: .zero)
-      .withOffset(CGVector(dx: frame.midX, dy: step < 0 ? bottom : top))
+      .withOffset(CGVector(dx: screen.midX, dy: step < 0 ? bottom : top))
     start.press(
       forDuration: 0.1,
       thenDragTo: start.withOffset(CGVector(dx: 0, dy: step)),

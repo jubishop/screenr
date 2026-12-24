@@ -14,8 +14,8 @@ final class TitleHeaderTests: XCTestCase {
   }
 
   // The three tiles share one row with every label whole at the default text
-  // size and at xxLarge, for a title with nothing chosen and one with
-  // everything chosen.
+  // size, and at xxLarge where the window is wide enough, for a title with
+  // nothing chosen and one with everything chosen.
   @MainActor
   func testGroupsTheActionsByUse() throws {
     let large = "UICTContentSizeCategoryXXL"
@@ -47,7 +47,7 @@ final class TitleHeaderTests: XCTestCase {
         XCTAssertTrue(tile.exists, context)
         XCTAssertEqual(tile.staticTexts.firstMatch.label, label, context)
       }
-      expectTileRow(tiles, context)
+      let misreports = expectTiles(tiles, textSize: textSize, context)
 
       // The status sits beside the poster, which grows with the text, apart
       // from the tiles, which leave the friend to watch with a row as wide as
@@ -74,7 +74,7 @@ final class TitleHeaderTests: XCTestCase {
         context
       )
       XCTAssertFalse(app.buttons["More"].exists, context)
-      try app.performShellAudit()
+      try app.performShellAudit(unplacedClips: misreports)
       app.terminate()
     }
   }
@@ -88,15 +88,15 @@ final class TitleHeaderTests: XCTestCase {
     var app = launch(at: "titles/movie/102", textSize: Self.largest)
     var tiles = names.map { app.buttons[$0] }
     app.place(tiles[1], atY: app.frame.midY)
-    expectTileStack(tiles, "the largest text size")
+    let misreports = expectTiles(tiles, textSize: Self.largest, "the largest text size")
     XCTAssertGreaterThan(tiles[0].frame.minY, app.buttons["watch-status"].frame.maxY)
-    try app.performShellAudit()
+    try app.performShellAudit(unplacedClips: misreports)
     app.terminate()
 
     let xxxLarge = UIContentSizeCategory.extraExtraExtraLarge
     app = launch(at: "titles/movie/102", textSize: xxxLarge.rawValue)
     tiles = names.map { app.buttons[$0] }
-    expectTileStack(tiles, "xxxLarge")
+    expectTiles(tiles, textSize: xxxLarge.rawValue, "xxxLarge")
     // The poster leaves the status room for its one word on one line.
     let status = app.buttons["watch-status"]
     XCTAssertEqual(status.label, "Finished")
@@ -190,8 +190,8 @@ final class TitleHeaderTests: XCTestCase {
       XCTAssertTrue(app.images["TMDB"].exists, context)
       if textSize == Self.largest {
         app.place(link, atY: app.frame.midY)
-        // An iPad's wider window fits both on one line.
-        if !XCUIApplication.isIPadSimulator {
+        // A window wider than an iPhone's can fit both on one line.
+        if !app.isWiderThanAnIPhone {
           XCTAssertGreaterThan(link.frame.midY, score.frame.maxY, context)
         }
       } else {

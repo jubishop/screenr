@@ -117,6 +117,13 @@ to `["iPad"]` on a scratch branch, commit it, and run `bin/check-ios`. Then
 delete the branch without pushing it. The pass covers only a check on an
 iPad, so the pre-push hook still needs the iPhone's.
 
+The window's width depends on the iPad: on 2026-12-24 it was 378 points on an
+iPad mini (A20 Pro), narrower than the iPhone 18 Pro's 402, and 516 on an iPad
+Pro 13-inch. So a test takes a layout from `isWiderThanAnIPhone`, or measures
+what must fit, as `expectTiles` does. The window's own controls also take
+room in its navigation bars, which leaves a sheet's title 184 points on the
+mini.
+
 ### Package cache
 
 The app's packages are mostly sentry-cocoa's prebuilt frameworks, about
@@ -1045,6 +1052,11 @@ marks the visit for `ShellTests`.
    an element, once for each such line that shows. One more still fails, since
    text that is cut off in a title's row has no element there either
    ([#875](https://github.com/jubishop/screenr/issues/875)).
+   Where a title page's or profile's tiles stack, the check also flags each
+   label of the row that `ViewThatFits` measured but didn't show, without an
+   element. `expectTiles` returns how many, for `performShellAudit` to pass
+   over: on an iPad mini, a page can end above the tab bar, so nothing else
+   excuses them.
    A list row or button that holds a person's avatar and name can fail
    contrast though both read well, since the avatar's fill covers more of it
    than the name's letters. Audit such a screen with
@@ -1795,7 +1807,7 @@ they do the title sheets, so a failed read beneath leaves them open.
 | --- | --- | --- |
 | `ReportSubject`, `ReportReason`, `ReportedContent` | ScreenrKit `Reports/` | What a place offers to report, and whose it is: `ReportSubject(entry:viewer:)` for another member's active post, standalone title comment, or review, or the review in their card, by the review's own ID; `ReportSubject(reply:in:viewer:)` for another member's live reply; and `ReportSubject(profile:_:)` for anyone else's profile. Recommendations, Want to watch, statuses, earlier discussions, and the viewer's own content offer none. `ReportReason` lists the six reasons in the server's order and words. |
 | `ReportModel` | ScreenrKit `Reports/` | `@Observable`: the open `form`, its `reason` and note, which stops at 500 UTF-16 code units, its `phase` (`editing`, `sending`, `failed`, or `sent`), and the `prompt` that follows a report. `.report(_:reason:note:)` sends the report. |
-| `ReportSheet`, `.reporting(_:)` | `Screenr/Shared/ReportSheet.swift` | The form, through `.keyboardSafeSheet(item:content:)`, and the alert that follows it. The notice sits below the form in a `FormNoteBar`, as the feedback form's length does, since the accessibility audit failed it as a grouped list's footer for Dynamic Type. |
+| `ReportSheet`, `.reporting(_:)` | `Screenr/Shared/ReportSheet.swift` | The form, through `.keyboardSafeSheet(item:content:)`, and the alert that follows it. The title shrinks to fit the bar, which would cut a system title. The notice sits below the form in a `FormNoteBar`, as the feedback form's length does, since the accessibility audit failed it as a grouped list's footer for Dynamic Type. |
 
 - **Where:** last in an entry's menu, after Share; after a live reply's Reply;
   and after Block in a profile's More actions. Each reads "Report", and the

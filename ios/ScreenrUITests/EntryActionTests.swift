@@ -20,10 +20,10 @@ final class EntryActionTests: XCTestCase {
       XCTAssertTrue(app.entry(FeedFixture.benRecommend).waitForExistence(timeout: 10))
       app.place(comment, atY: app.frame.midY)
       let named = entry.buttons["Want to watch"]
-      // An iPad's wider window can fit the name at every size.
+      // A window wider than an iPhone's can fit the name at every size.
       if textSize == nil {
         XCTAssertTrue(named.exists)
-      } else if !XCUIApplication.isIPadSimulator {
+      } else if !app.isWiderThanAnIPhone {
         XCTAssertFalse(named.exists)
       }
       let status = named.exists ? named : entry.buttons["Watch status: Want to watch"]

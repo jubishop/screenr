@@ -227,9 +227,9 @@ final class ForYouTests: XCTestCase {
       }
       if size == "UICTContentSizeCategoryAccessibilityXXXL" {
         // Friends recommend is wider than an iPhone's row, so it wraps there,
-        // and fits an iPad's wider one on one line. At this size the audit
-        // passes a name that is cut short instead.
-        if XCUIApplication.isIPadSimulator {
+        // and fits a wider window's on one line. At this size the audit passes
+        // a name that is cut short instead.
+        if app.isWiderThanAnIPhone {
           XCTAssertEqual(tabs[1].frame.height, tabs[0].frame.height, accuracy: 1)
         } else {
           XCTAssertGreaterThan(tabs[1].frame.height, tabs[0].frame.height * 1.5)
