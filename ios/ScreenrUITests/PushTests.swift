@@ -39,6 +39,27 @@ final class PushTests: XCTestCase {
     XCTAssertFalse(app.navigationBars["Notifications"].exists)
   }
 
+  // A push about a title a friend saved to watch with the member opens the
+  // title.
+  @MainActor
+  func testATappedPickOpensItsTitle() throws {
+    let log = RequestLog.temporary()
+    let app = XCUIApplication()
+    app.launch(
+      with: FixtureLaunch(
+        overrides: ["actions/notification/pick", "actions/read-notification/pick"],
+        requestLog: log.file,
+        pushTap: "28"
+      )
+    )
+
+    XCTAssertTrue(app.navigationBars["Harbor Lights"].waitForExistence(timeout: 10))
+    wait(
+      for: [log.read("/titles/tv/201"), log.wrote("read-notification", #"{"id":"28"}"#)],
+      timeout: 10
+    )
+  }
+
   // A push that arrives while Screenr is open shows its banner, and tapping
   // it opens its item, as a tap on a closed app's push does.
   @MainActor

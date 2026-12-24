@@ -160,14 +160,16 @@ public final class FeedModel {
   public private(set) var reactionPicker: ReactionTarget?
   private var failures: [FeedPlace: String] = [:]
   // A full entry's title actions, the title page's own without the top 10:
-  // Recommend, the status choices with the last-finished date, and the
-  // review, one write at a time. They act for the entry the reader last used
-  // them on, which shows their failure beneath the control that failed and
-  // presents their top 10 confirmation at the control that asked. The screen
-  // presents their sheets.
+  // Recommend, the status choices with the last-finished date, the friends to
+  // watch it with, and the review, one write at a time. They act for the entry
+  // the reader last used them on, which shows their failure beneath the
+  // control that failed and presents their top 10 confirmation at the control
+  // that asked. The screen presents their sheets.
   public let titleActions: TitlePageModel
   // The entry the title actions last acted for.
   private var titleEntry: String?
+  // The friends the screen's titles can be saved to watch with.
+  private var pickFriends: PickFriends?
   // The action waiting for confirmation, which the control that asked
   // presents.
   public var confirmation: FeedConfirmation?
@@ -189,7 +191,12 @@ public final class FeedModel {
     self.refresh = refresh
     readOlder = showOlder
     self.reports = reports ?? ReportModel(api: api, refresh: refresh)
-    titleActions = TitlePageModel(api: api, surface: nil, refresh: refresh)
+    titleActions = TitlePageModel(
+      api: api,
+      surface: nil,
+      pickPlacement: .statusSheet,
+      refresh: refresh
+    )
   }
 
   // MARK: - Snapshots
@@ -218,8 +225,14 @@ public final class FeedModel {
   }
 
   // Notes each new snapshot: the first is accepted as a whole, and each
-  // discussion keeps the preview it first showed.
-  public func receive(_ snapshot: [FeedItem], viewer: String) {
+  // discussion keeps the preview it first showed. `pickFriends` comes with
+  // the snapshot's screen, or is nil for one whose entries offer no picks.
+  public func receive(
+    _ snapshot: [FeedItem],
+    pickFriends: PickFriends? = nil,
+    viewer: String
+  ) {
+    self.pickFriends = pickFriends
     accepted = shown(snapshot) ?? AcceptedActivity(snapshot)
     keepPreviews(snapshot, viewer: viewer)
     reconcileTitle(with: snapshot)
@@ -600,7 +613,9 @@ public final class FeedModel {
   // Recommend counts as one, whichever entry holds it. The reader's own
   // entry reports none.
   private func act(for item: FeedItem, viewer: String) -> TitleHeader? {
-    guard titleActions.write == .idle, let header = TitleHeader(item) else { return nil }
+    guard titleActions.write == .idle,
+      let header = TitleHeader(item, pickFriends: pickFriends)
+    else { return nil }
     if titleEntry != item.id { titleActions.failure = nil }
     titleEntry = item.id
     titleActions.surface =
@@ -615,7 +630,7 @@ public final class FeedModel {
   private func reconcileTitle(with snapshot: [FeedItem]) {
     guard let title = titleActions.header?.title.id,
       let item = snapshot.first(where: { $0.titleId == title }),
-      let header = TitleHeader(item)
+      let header = TitleHeader(item, pickFriends: pickFriends)
     else { return }
     titleActions.reconcile(with: header)
   }

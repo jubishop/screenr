@@ -722,8 +722,7 @@ final class FeedTests: XCTestCase {
       names,
       [
         "default", "demo", "empty", "incoming", "joined", "linked-reply", "newest-page",
-        "older-page",
-        "page", "unavailable-link",
+        "older-page", "page", "pick", "unavailable-link",
       ]
     )
     for name in names {

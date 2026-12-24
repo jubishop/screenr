@@ -6,11 +6,14 @@ import SwiftUI
 // checked, and Clear status. Choosing one closes the sheet and saves it;
 // Finished records today. While a progress status exists, Last finished
 // changes or clears the date. Switching a top 10 title to Want to watch or
-// Not interested asks here first.
+// Not interested asks here first. A feed entry's sheet starts with the
+// friends to watch the title with, whose lists it leads to.
 struct WatchStatusSheet: View {
   let header: TitleHeader
   let model: TitlePageModel
   @State private var date: Date
+  // The friends' lists above the choices, while they show.
+  @State private var path: [TitlePicks.Step] = []
 
   init(header: TitleHeader, model: TitlePageModel) {
     self.header = header
@@ -23,8 +26,13 @@ struct WatchStatusSheet: View {
   }
 
   var body: some View {
-    NavigationStack {
+    NavigationStack(path: $path) {
       List {
+        if let picks = model.statusSheetPicks(header) {
+          Section {
+            PickRow(picks: picks, header: header, model: model, path: $path)
+          }
+        }
         Section {
           ForEach(header.statusOptions, id: \.self) { status in
             choice(status.label, chosen: status == header.status) { choose(status) }
@@ -40,13 +48,12 @@ struct WatchStatusSheet: View {
             Button(role: .destructive) {
               Task { await model.confirm(leaving, for: header) }
             } label: {
-              row(leaving.action)
-                .foregroundStyle(.danger)
+              ActionRowText(leaving.action, role: .destructive)
             }
             Button {
               model.leaving = nil
             } label: {
-              row("Cancel")
+              ActionRowText("Cancel")
             }
           }
         }
@@ -63,14 +70,14 @@ struct WatchStatusSheet: View {
               Button {
                 Task { await model.saveFinishedDate(CalendarDay.string(from: date), for: header) }
               } label: {
-                row("Save date")
+                ActionRowText("Save date")
               }
             }
             if header.finishedOn != nil {
               Button {
                 Task { await model.saveFinishedDate(nil, for: header) }
               } label: {
-                row("Clear date")
+                ActionRowText("Clear date")
               }
             }
           }
@@ -80,7 +87,11 @@ struct WatchStatusSheet: View {
       .navigationTitle("Watch status")
       .toolbarTitleDisplayMode(.inline)
       .toolbar { CloseButton() }
+      .navigationDestination(for: TitlePicks.Step.self) { step in
+        PickStepList(step: step, header: header, model: model)
+      }
     }
+    .keyboardSafeNavigation(path)
   }
 
   private var earliest: Date {
@@ -103,13 +114,5 @@ struct WatchStatusSheet: View {
       }
       .contentShape(Rectangle())
     }
-  }
-
-  // A row's label as text that follows Dynamic Type, which a plain titled
-  // button in a list did not for the accessibility audit.
-  private func row(_ label: String) -> some View {
-    Text(label)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .contentShape(Rectangle())
   }
 }

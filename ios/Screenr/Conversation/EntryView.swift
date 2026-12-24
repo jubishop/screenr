@@ -69,6 +69,7 @@ struct EntryView: View {
       if header != nil || !feed.isHidden(item) { actions(header) }
       ReactionPicker(feed: feed, target: ReactionTarget(entry: item.id), summary: item.reactions)
       WriteFailure(message: feed.titleFailure(for: item, at: .status))
+      WriteFailure(message: feed.titleFailure(for: item, at: .pick))
       WriteFailure(message: feed.state(of: ReactionTarget(entry: item.id)).failure)
       if !feed.isHidden(item) {
         ThreadView(feed: feed, entry: entry, viewer: viewer, targetReply: targetReply)
@@ -190,10 +191,11 @@ struct EntryView: View {
 }
 
 // The reader's watch status for a full entry's title, their own entries
-// included, which opens the title page's status choices: its icon and name,
-// or its icon alone where the name leaves no room on the line for React and
-// Comment. It follows the title page's rules, such as asking before a top 10
-// title switches to Want to watch, and waits while a title action saves.
+// included, which opens the title page's status choices beneath the friend to
+// watch the title with: its icon and name, or its icon alone where the name
+// leaves no room on the line for React and Comment. It follows the title
+// page's rules, such as asking before a top 10 title switches to Want to
+// watch, and waits while a title action saves.
 private struct EntryStatusButton: View {
   let feed: FeedModel
   let item: FeedItem

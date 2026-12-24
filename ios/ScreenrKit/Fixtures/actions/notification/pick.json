@@ -1,0 +1,36 @@
+{
+  "description": "A title a friend saved to watch with Alice names it as what they did. It has no excerpt, thread, or comment.",
+  "viewer": "alice",
+  "request": {
+    "method": "GET",
+    "action": "notification",
+    "path": "/api/screenr/notification?id=28",
+    "query": {
+      "id": "28"
+    }
+  },
+  "response": {
+    "status": 200,
+    "etag": "W/\"CvD0HXoTgS8LXxYzm2Ki7cRimvKeIaMKllYSEKxs48o\"",
+    "body": {
+      "visible": true,
+      "notification": {
+        "id": "28",
+        "kind": "pick",
+        "actor": "Ben Ortiz",
+        "actorId": "user-ben",
+        "actorPhoto": "8fc275dfeaca5cf8",
+        "message": "Ben Ortiz saved Harbor Lights to watch with you.",
+        "href": "/titles/tv/201",
+        "createdAt": "2026-10-13T12:00:00.000000+00:00",
+        "read": false,
+        "title": "Harbor Lights",
+        "excerpt": null,
+        "spoiler": false,
+        "activity": "saved Harbor Lights to watch with you",
+        "thread": null,
+        "comment": null
+      }
+    }
+  }
+}

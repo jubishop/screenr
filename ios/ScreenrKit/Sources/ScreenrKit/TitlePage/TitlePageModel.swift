@@ -3,12 +3,12 @@ import Observation
 
 // The title page's own actions, as on the web: Recommend, the top 10 with
 // its replacement when the list is full, the watch status and last-finished
-// date, and the review. One write runs at a time. A write that would take the
-// title out of the viewer's top 10 asks first, and each write reads the page
-// again. The screen's `ScreenModel` supplies the page; this model keeps what
-// the reader is doing, which outlives a failed read. A feed's full entries
-// offer the same actions, without the top 10, through
-// `FeedModel.titleActions`.
+// date, the review, and the friends to watch it with. One write runs at a
+// time. A write that would take the title out of the viewer's top 10 asks
+// first, and each write reads the page again. The screen's `ScreenModel`
+// supplies the page; this model keeps what the reader is doing, which outlives
+// a failed read. A feed's full entries offer the same actions, without the top
+// 10, through `FeedModel.titleActions`.
 @MainActor
 @Observable
 public final class TitlePageModel {
@@ -17,6 +17,14 @@ public final class TitlePageModel {
     case recommend
     case topTen
     case status
+    case pick
+  }
+
+  // Where the title's pick button shows: among a title page's buttons, or at
+  // the top of a feed entry's status sheet.
+  public enum PickPlacement: Hashable, Sendable {
+    case page
+    case statusSheet
   }
 
   public struct Failure: Hashable, Sendable {
@@ -25,11 +33,13 @@ public final class TitlePageModel {
   }
 
   // What shows over the page: the status choices with the finished date, the
-  // review form, or the full top 10's replacement choice.
+  // review form, the full top 10's replacement choice, or the friends the
+  // title is saved with or can be.
   public enum Sheet: String, Hashable, Sendable, Identifiable {
     case status
     case review
     case replace
+    case picks
 
     public var id: String { rawValue }
   }
@@ -45,6 +55,7 @@ public final class TitlePageModel {
   // The surface a Want to watch save reports, or nil for none, as from the
   // reader's own feed entry. A feed sets it for each entry it acts for.
   public internal(set) var surface: SaveSurface?
+  public let pickPlacement: PickPlacement
   public let review: ReviewEditor
   public private(set) var write = Write.idle
   // A feed clears it once it acts for another entry.
@@ -66,10 +77,12 @@ public final class TitlePageModel {
   public init(
     api: any ScreenrAPI,
     surface: SaveSurface? = .title,
+    pickPlacement: PickPlacement = .page,
     refresh: @escaping @MainActor () async -> Void
   ) {
     self.api = api
     self.surface = surface
+    self.pickPlacement = pickPlacement
     self.refresh = refresh
     review = ReviewEditor(api: api, refresh: refresh)
   }
@@ -81,11 +94,13 @@ public final class TitlePageModel {
 
   // Takes each header the page reads. A prompt closes once the page no
   // longer needs it, such as after a change in another app or on the web:
-  // the replacement once the title is listed, and a confirmation once the
-  // title has no ranked Recommend to lose.
+  // the replacement once the title is listed, the picks once the member has
+  // no friends, and a confirmation once the title has no ranked Recommend to
+  // lose.
   public func reconcile(with header: TitleHeader) {
     self.header = header
     if sheet == .replace, header.rank != nil { sheet = nil }
+    if sheet == .picks, header.picks == nil { sheet = nil }
     if leaving != nil, !header.recommended || header.rank == nil { leaving = nil }
   }
 
@@ -209,6 +224,26 @@ public final class TitlePageModel {
   public func removeReview(for header: TitleHeader) async {
     guard await review.remove(title: header.title.id), sheet == .review else { return }
     sheet = nil
+  }
+
+  // MARK: - Our picks
+
+  // What the status sheet offers above its choices, or nil where the title
+  // page's own buttons have it or there is no one to pick.
+  public func statusSheetPicks(_ header: TitleHeader) -> TitlePicks? {
+    pickPlacement == .statusSheet ? header.picks : nil
+  }
+
+  // Saves the title to watch with a friend, takes it off the list they share,
+  // or marks it watched together, which also finishes it for the member. The
+  // sheet that offered the change closes first.
+  public func changePick(
+    _ change: PickChange,
+    with friend: Person,
+    for header: TitleHeader
+  ) async {
+    sheet = nil
+    await run(.pick, .pick(title: header.title.id, target: friend.userId, change))
   }
 
   // MARK: - Writes

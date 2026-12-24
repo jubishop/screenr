@@ -73,6 +73,7 @@ extension PushKind {
     case .friendActivity: "Friend activity"
     case .recommendation: "Recommendations from your agent"
     case .mention: "Mentions"
+    case .pick: "Titles friends save to watch with you"
     }
   }
 }

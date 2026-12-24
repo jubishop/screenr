@@ -1,0 +1,100 @@
+{
+  "description": "In theaters after Alice saved The Quiet Orchard with Ben, the one movie in theaters they both want to watch.",
+  "viewer": "alice",
+  "request": {
+    "method": "GET",
+    "action": "screen",
+    "path": "/api/screenr/screen?path=%2Fwatch-together%3Fwith%3Dben%26mode%3Dtheaters",
+    "query": {
+      "path": "/watch-together?with=ben&mode=theaters"
+    }
+  },
+  "response": {
+    "status": 200,
+    "etag": "W/\"l_H5N7dcZs8njLUsw7ULy5YKV0pqXclacTppnPzFtec\"",
+    "body": {
+      "kind": "watch-together",
+      "mode": "theaters",
+      "participants": [
+        {
+          "photo": "486e0212c15728ee",
+          "user_id": "user-alice",
+          "username": "alice",
+          "display_name": "Alice Park"
+        },
+        {
+          "photo": "8fc275dfeaca5cf8",
+          "user_id": "user-ben",
+          "username": "ben",
+          "display_name": "Ben Ortiz"
+        }
+      ],
+      "picks": [
+        {
+          "id": "movie:103",
+          "kind": "movie",
+          "name": "The Quiet Orchard",
+          "overview": "An orchard keeper hears the trees whispering.",
+          "poster_path": "/quiet-orchard.jpg",
+          "release_date": "2025-05-02",
+          "addedBy": "user-alice",
+          "release": {
+            "status": "ok",
+            "in_theaters": true,
+            "upcoming": [
+              {
+                "kind": "digital",
+                "date": "2026-11-20",
+                "label": "Digital Nov 20"
+              }
+            ]
+          },
+          "tmdb_score": 73
+        }
+      ],
+      "titles": [
+        {
+          "id": "movie:104",
+          "kind": "movie",
+          "name": "Glass Meridian",
+          "overview": "",
+          "poster_path": null,
+          "release_date": "2022-08-19",
+          "release": {
+            "status": "unavailable",
+            "in_theaters": false,
+            "upcoming": []
+          },
+          "tmdb_score": null
+        },
+        {
+          "id": "movie:103",
+          "kind": "movie",
+          "name": "The Quiet Orchard",
+          "overview": "An orchard keeper hears the trees whispering.",
+          "poster_path": "/quiet-orchard.jpg",
+          "release_date": "2025-05-02",
+          "release": {
+            "status": "ok",
+            "in_theaters": true,
+            "upcoming": [
+              {
+                "kind": "digital",
+                "date": "2026-11-20",
+                "label": "Digital Nov 20"
+              }
+            ]
+          },
+          "tmdb_score": 73
+        }
+      ],
+      "unreadNotifications": 9,
+      "user": {
+        "user_id": "user-alice",
+        "username": "alice",
+        "display_name": "Alice Park",
+        "photo": "486e0212c15728ee"
+      }
+    }
+  }
+}

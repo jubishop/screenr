@@ -487,6 +487,45 @@ struct FeedModelTests {
     )
   }
 
+  // The status choices lead with the friends to watch the title with, whose
+  // failed change shows on the entry they opened from.
+  @Test func picksAFriendFromAnEntrysStatus() async throws {
+    let api = RecordingAPI(sequences: [
+      "pick": [.success(["ok": true]), .failure(.rejected(status: 404))]
+    ])
+    let refreshes = RefreshCounter()
+    let feed = model(api, refreshes)
+    guard case .feed(let page) = try screen("screen/feed/pick").content else {
+      Issue.record("screen/feed/pick is not a feed")
+      return
+    }
+    feed.receive(page.conversations, pickFriends: page.pickFriends, viewer: alice)
+    let orchard = try #require(page.conversations.first { $0.titleId == "movie:103" })
+
+    feed.openStatus(orchard, viewer: alice)
+    let header = try #require(feed.titleActions.header)
+    let cam = try #require(feed.titleActions.statusSheetPicks(header)?.offered)
+    #expect(cam.username == "cam")
+    await feed.titleActions.changePick(.save, with: cam, for: header)
+    #expect(feed.titleActions.sheet == nil)
+    #expect(
+      api.requests.map(\.body) == [
+        ["title": "movie:103", "target": "user-cam", "change": "save"]
+      ]
+    )
+    #expect(refreshes.count == 1)
+
+    feed.openStatus(orchard, viewer: alice)
+    await feed.titleActions.changePick(.remove, with: cam, for: header)
+    #expect(feed.titleFailure(for: orchard, at: .pick) == "The pick failed.")
+
+    // A read that brings only other friends reaches the open sheet.
+    feed.openStatus(orchard, viewer: alice)
+    let friends = PickFriends(friends: [cam], lastId: nil)
+    feed.receive(page.conversations, pickFriends: friends, viewer: alice)
+    #expect(feed.titleActions.header?.picks?.label == "Watch together")
+  }
+
   // A last-finished date exists only alongside a progress status, so a date
   // with none, as a server before issue #789 sends after Clear status, Want to
   // watch, or Not interested, offers no Last finished field.

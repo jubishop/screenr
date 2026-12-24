@@ -135,6 +135,7 @@ struct RequestTests {
     ),
     Shape("actions/notification/mention", .notification(id: "28")),
     Shape("actions/notification/recommendation", .notification(id: "28")),
+    Shape("actions/notification/pick", .notification(id: "28")),
     Shape("actions/notification/comment", .notification(id: "19")),
     Shape("actions/notifications/default", .notifications()),
     Shape("actions/notifications/unread", .notifications(filter: .unread)),
@@ -171,6 +172,7 @@ struct RequestTests {
     Shape("actions/push-settings/default", .pushSettings(comment: false)),
     Shape("actions/push-settings/mention", .pushSettings(mention: false)),
     Shape("actions/push-settings/recommendation", .pushSettings(recommendation: false)),
+    Shape("actions/push-settings/pick", .pushSettings(pick: false)),
     Shape("actions/push-settings/failed", .pushSettings(comment: false)),
     Shape(
       "actions/reaction/default",
@@ -178,6 +180,7 @@ struct RequestTests {
     ),
     Shape("actions/read-notification/default", .readNotification(id: "19")),
     Shape("actions/read-notification/recommendation", .readNotification(id: "28")),
+    Shape("actions/read-notification/pick", .readNotification(id: "28")),
     Shape("actions/read-notifications/default", .readNotifications(through: "27")),
     Shape("actions/dismiss-recommendation/default", .dismissRecommendation(id: "1")),
     Shape("actions/open-recommendations/default", .openRecommendations(through: "1")),

@@ -13,6 +13,15 @@ public struct Person: Codable, Hashable, Sendable, Identifiable {
   public var id: String { userId }
 }
 
+// The viewer's friends, whom they can save a title to watch with: the last
+// one they picked first, then by name.
+public struct PickFriends: Codable, Hashable, Sendable {
+  public let friends: [Person]
+  // The user ID of the last friend picked, or nil before the first pick or
+  // once that friendship ended.
+  public let lastId: String?
+}
+
 // A profile page's person and the viewer's relationship with them.
 public struct Profile: Decodable, Hashable, Sendable {
   public let person: Person
@@ -109,6 +118,8 @@ public enum NotificationKind: String, ServerEnum {
   case mention
   // The member's own agent added recommendations.
   case recommendation
+  // A friend saved a title to watch with the member.
+  case pick
   case unknown
 }
 
@@ -136,7 +147,8 @@ public struct PushNotification: Decodable, Hashable, Sendable {
   public let excerpt: String?
   public let spoiler: Bool
   // What a friend did, for friend activity, such as "reviewed and recommends
-  // Harbor Lights" or "posted". Nil for other kinds.
+  // Harbor Lights" or "posted", for a mention, or for a title they saved, such
+  // as "saved Harbor Lights to watch with you". Nil for other kinds.
   public let activity: String?
   // The entry a comment or a friend's activity belongs to, which groups its
   // alerts. Reply to a comment with
@@ -196,6 +208,7 @@ public struct PushSettings: Codable, Hashable, Sendable {
   public let friendActivity: Bool?
   public let recommendation: Bool?
   public let mention: Bool?
+  public let pick: Bool?
 }
 
 // A page of notifications, newest first. Pass `next` as `before` for the next

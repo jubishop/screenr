@@ -383,6 +383,18 @@ struct FixtureDecodingTests {
     #expect(page.items.dropFirst().allSatisfy { $0.kind != .recommendation })
   }
 
+  // A title a friend saved to watch with the member opens its page.
+  @Test func readsAPicksNotification() throws {
+    let page = try Self.decodeBody(
+      NotificationPage.self,
+      from: try Self.data("actions/notifications/pick")
+    )
+    let item = try #require(page.items.first)
+    #expect(item.kind == .pick)
+    #expect(item.message == "Ben Ortiz saved Harbor Lights to watch with you.")
+    #expect(Destination(path: item.href) == .title(id: "tv:201"))
+  }
+
   // More notifications than a page: the first page names the cursor for the
   // next, which the next page's request sends with the first page's
   // `through`.
@@ -508,6 +520,7 @@ struct FixtureDecodingTests {
     #expect(account.pushSettings?.comment == true)
     #expect(account.pushSettings?.friendActivity == true)
     #expect(account.pushSettings?.recommendation == true)
+    #expect(account.pushSettings?.pick == true)
     #expect(account.email == "alice@example.test")
     let saved = try Self.decodeBody(
       SavedPushSettings.self,

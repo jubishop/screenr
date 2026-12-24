@@ -14,7 +14,8 @@ public struct PushContent: Hashable, Sendable {
   public let sender: PushSender?
   public let body: String
   // Groups one conversation's alerts: a comment's or a friend's entry, the
-  // APNs thread, or for a friendship, its sender.
+  // APNs thread, or for a friendship or a title saved to watch together, its
+  // sender.
   public let conversation: String
 
   public init(_ notification: PushNotification) {
@@ -35,10 +36,10 @@ public struct PushContent: Hashable, Sendable {
       return
     case .comment: action = "Commented on your post" + about
     case .reply: action = "Replied to your comment" + about
-    // What the friend did, or where they mentioned the member, such as
-    // "mentioned you in a reply about Harbor Lights"; without it, the bell's
-    // sentence.
-    case .friendActivity, .mention:
+    // What the friend did, such as "saved Harbor Lights to watch with you", or
+    // where they mentioned the member, such as "mentioned you in a reply about
+    // Harbor Lights"; without it, the bell's sentence.
+    case .friendActivity, .mention, .pick:
       guard let activity = notification.activity, let first = activity.first else {
         body = item.message
         return

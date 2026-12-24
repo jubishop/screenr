@@ -27,6 +27,8 @@ const { updateTitleActivity, updateTopTen, updateWatchStatus } =
 const { addComment, createDiscussionPost, createTitleComment } =
   await import("../../src/server/comments");
 const { saveReview } = await import("../../src/server/reviews");
+const { changePick } = await import("../../src/server/picks");
+const { updateDisplayName } = await import("../../src/server/profiles");
 const { completeSignup } = await import("../../src/server/invitations");
 const { saveServices } = await import("../../src/server/streaming-services");
 const {
@@ -172,6 +174,25 @@ const theatersOnly = (item: Case, owners: Viewer[]) =>
       );
   });
 
+// Each of `picks` saves a title to watch with a friend, in order
+// (docs/watch-together.md#our-picks--2026-12-23). The friend Alice last
+// picked is the one her other titles offer.
+type Pick = [by: Viewer, title: string, friend: Viewer];
+const picked = (item: Case, ...picks: Pick[]) =>
+  changed(item, async (world) => {
+    for (const [by, title, friend] of picks) {
+      await changePick(world.users[by], title, world.users[friend], "save");
+      await pause();
+    }
+  });
+// The same once Cam and Hana share one long display name, so only their
+// usernames tell them apart.
+const pickedNamesakes = (item: Case, ...picks: Pick[]) =>
+  changed(picked(item, ...picks), async (world) => {
+    for (const friend of [world.users.cam, world.users.hana])
+      await updateDisplayName(friend, "Alexandria Montgomery-Fitzgerald");
+  });
+
 // A time in a member path, as URLSearchParams writes it, and in the API path
 // that names that member path.
 const inPath = (time: string) =>
@@ -215,6 +236,15 @@ export const screens: Record<MemberRoute["kind"], Record<string, Case>> = {
         "/",
         "Pat's feed after joining through Alice's link: Alice is his friend, so her entries appear.",
       ),
+    ),
+    pick: picked(
+      screen(
+        "alice",
+        "/",
+        "Alice's feed after she saved Night Crossing to watch with Ben and Winter Garden with Cam: each entry names the friends its title is saved with, and other titles offer Cam, the last friend she picked.",
+      ),
+      ["alice", "movie:101", "ben"],
+      ["alice", "movie:105", "cam"],
     ),
     "linked-reply": screen(
       "hana",
@@ -425,6 +455,52 @@ export const screens: Record<MemberRoute["kind"], Record<string, Case>> = {
         "Alice and Hana share only Copper Coast, which is in US theaters now with no way to watch it at home, so At home lists nothing and points to In theaters.",
       ),
       ["alice", "hana"],
+    ),
+    // Glass Meridian's availability check fails, as in the saved world it has
+    // not been tried yet.
+    picks: {
+      ...picked(
+        screen(
+          "alice",
+          "/watch-together?with=ben",
+          "Our picks: Harbor Lights, which Ben saved, and The Quiet Orchard, which Alice saved and both also want to watch. Glass Meridian is the one other title they both want to watch.",
+        ),
+        ["alice", "movie:103", "ben"],
+        ["ben", "tv:201", "alice"],
+      ),
+      failures: ["catalog request failed"],
+    },
+    "all-picked": {
+      ...picked(
+        screen(
+          "alice",
+          "/watch-together?with=ben",
+          "Alice and Ben saved both titles they want to watch, so every shared title is in Our picks.",
+        ),
+        ["alice", "movie:103", "ben"],
+        ["ben", "movie:104", "alice"],
+      ),
+      failures: ["catalog request failed"],
+    },
+    "theaters-picks": theatersOnly(
+      picked(
+        screen(
+          "alice",
+          "/watch-together?with=ben&mode=theaters",
+          "In theaters with picks: The Quiet Orchard, which Ben saved, then Copper Coast, which both want to watch, and Glass Meridian, which Alice saved and whose release data could not be loaded.",
+        ),
+        ["alice", "movie:104", "ben"],
+        ["ben", "movie:103", "alice"],
+      ),
+      ["alice", "ben"],
+    ),
+    "theaters-all-picked": picked(
+      screen(
+        "alice",
+        "/watch-together?with=ben&mode=theaters",
+        "In theaters after Alice saved The Quiet Orchard with Ben, the one movie in theaters they both want to watch.",
+      ),
+      ["alice", "movie:103", "ben"],
     ),
     unmatched: {
       ...changed(
@@ -762,6 +838,57 @@ export const screens: Record<MemberRoute["kind"], Record<string, Case>> = {
       ),
       (world) =>
         updateWatchStatus(world.users.alice, "movie:105", "not_interested"),
+    ),
+    "pick-offered": picked(
+      screen(
+        "alice",
+        "/titles/movie/105",
+        "A movie Alice has saved with no friend, after she saved another with Ben, so it offers Ben.",
+      ),
+      ["alice", "movie:101", "ben"],
+    ),
+    "pick-saved": picked(
+      screen(
+        "alice",
+        "/titles/movie/105",
+        "A movie Alice saved to watch with Ben.",
+      ),
+      ["alice", "movie:105", "ben"],
+    ),
+    "pick-several": picked(
+      screen(
+        "alice",
+        "/titles/movie/105",
+        "A movie Alice saved to watch with Ben, then Hana saved with her.",
+      ),
+      ["alice", "movie:105", "ben"],
+      ["hana", "movie:105", "alice"],
+    ),
+    "pick-namesakes": pickedNamesakes(
+      screen(
+        "alice",
+        "/titles/movie/105",
+        "A movie that offers Cam, the last friend Alice picked, who shares a long display name with Hana.",
+      ),
+      ["alice", "movie:101", "cam"],
+    ),
+    "pick-namesakes-saved": pickedNamesakes(
+      screen(
+        "alice",
+        "/titles/movie/105",
+        "The same movie saved with Cam, whose display name Hana still shares.",
+      ),
+      ["alice", "movie:105", "cam"],
+    ),
+    "pick-namesakes-both": pickedNamesakes(
+      screen(
+        "alice",
+        "/titles/movie/105",
+        "The same movie saved with Ben, Hana, and Cam, two of whom share a display name.",
+      ),
+      ["alice", "movie:105", "ben"],
+      ["alice", "movie:105", "hana"],
+      ["alice", "movie:105", "cam"],
     ),
     "linked-reply": screen(
       "hana",

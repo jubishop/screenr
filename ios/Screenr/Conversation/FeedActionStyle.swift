@@ -3,7 +3,9 @@ import SwiftUI
 // The feed's small actions, such as Reply, reaction counts, and View 2 replies:
 // compact to look at, with a hit area at least 44 points tall. A filled action
 // sits in a capsule, tinted when it shows the reader's choice; a text action
-// has none. Destructive actions are red.
+// has none. A label of several lines keeps the corners of a one-line capsule,
+// since a taller capsule's would cut into its words. Destructive actions are
+// red.
 struct FeedActionStyle: ButtonStyle {
   enum Kind {
     case filled
@@ -37,17 +39,21 @@ struct FeedActionLabel<Label: View>: View {
   var isPressed = false
   @ViewBuilder let label: () -> Label
   @Environment(\.isEnabled) private var isEnabled
+  // Half the height of a line of the label's text.
+  @ScaledMetric(relativeTo: .subheadline) private var halfLine: CGFloat = 10
+  private let verticalPadding: CGFloat = 6
 
   var body: some View {
+    let shape = RoundedRectangle(cornerRadius: halfLine + verticalPadding)
     label()
       .font(.subheadline)
       .foregroundStyle(foreground)
       .padding(.horizontal, kind == .text ? 0 : 12)
-      .padding(.vertical, 6)
+      .padding(.vertical, verticalPadding)
       .background {
         switch kind {
-        case .filled: Capsule().fill(Color(uiColor: .secondarySystemFill))
-        case .chosen: Capsule().fill(Color.accentColor.opacity(0.2))
+        case .filled: shape.fill(Color(uiColor: .secondarySystemFill))
+        case .chosen: shape.fill(Color.accentColor.opacity(0.2))
         case .text: EmptyView()
         }
       }

@@ -108,6 +108,29 @@ final class NotificationsTests: XCTestCase {
     wait(for: [log.wrote("read-notification", #"{"id":"28"}"#)], timeout: 10)
   }
 
+  // A title a friend saved to watch with the member opens its page.
+  @MainActor
+  func testSelectingAPickOpensItsTitle() throws {
+    let log = RequestLog.temporary()
+    let app = XCUIApplication()
+    app.launch(
+      with: FixtureLaunch(
+        overrides: ["actions/notifications/pick", "actions/read-notification/pick"],
+        requestLog: log.file
+      )
+    )
+    XCTAssertTrue(app.navigationBars["Your circle"].waitForExistence(timeout: 10))
+
+    app.buttons["bell"].tap()
+    let row = app.notification("Ben Ortiz saved Harbor Lights to watch with you.")
+    XCTAssertTrue(row.waitForExistence(timeout: 10))
+    try app.performShellAudit()
+    row.tap()
+
+    XCTAssertTrue(app.navigationBars["Harbor Lights"].waitForExistence(timeout: 10))
+    wait(for: [log.wrote("read-notification", #"{"id":"28"}"#)], timeout: 10)
+  }
+
   // Mark all as read sends the newest shown notification as its boundary and
   // reads the page again, with the sheet still open.
   @MainActor

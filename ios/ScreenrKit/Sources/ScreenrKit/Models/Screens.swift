@@ -85,6 +85,8 @@ public struct FeedScreen: Codable, Hashable, Sendable {
   // A paged read's window; see `HistoryPage`.
   public let since: String?
   public let older: Bool?
+  // Nil from a server without picks.
+  public let pickFriends: PickFriends?
 }
 
 // A screen whose titles' access follows the viewer's Count free services
@@ -174,6 +176,10 @@ public struct WatchTogetherScreen: Decodable, Hashable, Sendable, FreeServicesSe
   public let hasSharedTitles: Bool?
   // The viewer's own setting, whichever person's services count.
   public let countFreeServices: Bool?
+  // The titles either person saved for the two of them, newest first, which
+  // lead the page. Nil from a server without picks.
+  public let picks: [PickedTitle<SharedTitle>]?
+  // Every title both want to watch, including those also in `picks`.
   public let titles: [SharedTitle]
 }
 
@@ -183,6 +189,10 @@ public struct WatchTogetherScreen: Decodable, Hashable, Sendable, FreeServicesSe
 // whose release data could not be loaded. Neither person's services count.
 public struct WatchTogetherInTheatersScreen: Decodable, Hashable, Sendable {
   public let participants: [Person]
+  // The movies either person saved for the two of them, as At home, with the
+  // same release statuses as `titles`.
+  public let picks: [PickedTitle<ReleaseTitle>]?
+  // Every such movie both want to watch, including those also in `picks`.
   public let titles: [ReleaseTitle]
 }
 
@@ -261,6 +271,10 @@ public struct TitleScreen: Codable, Hashable, Sendable {
   public let friends: FriendActivity
   public let target: LinkTarget?
   public let targetUnavailable: Bool
+  // The user IDs of the friends the viewer's picks save the title with, newest
+  // pick first, and the friends to pick from. Nil from a server without picks.
+  public let picks: [String]?
+  public let pickFriends: PickFriends?
 
   // The title's Rotten Tomatoes page, which the title page links to beside
   // the TMDB user score.
@@ -279,4 +293,6 @@ public struct ProfileScreen: Decodable, Hashable, Sendable {
   // A paged read's window; see `HistoryPage`.
   public let since: String?
   public let older: Bool?
+  // Nil from a server without picks.
+  public let pickFriends: PickFriends?
 }

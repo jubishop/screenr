@@ -29,6 +29,65 @@ struct WatchTogetherTests {
     )
     #expect(page.count(.all) == "2 shared titles")
     #expect(page.empty(.all) == nil)
+    #expect(page.ourPicks(.all) == nil)
+  }
+
+  // Our picks leads with every title either saved for the two of them, newest
+  // first, saying who added each. One they both want to watch shows and counts
+  // only there.
+  @Test func listsOurPicksApartFromTheOtherSharedTitles() throws {
+    let page = try page("screen/watch-together/picks")
+
+    let ours = try #require(page.ourPicks(.all))
+    #expect(ours.heading == "Our picks")
+    #expect(ours.description == "Saved just for the two of you. Newest first.")
+    #expect(ours.picks.map(\.listed.title.name) == ["Harbor Lights", "The Quiet Orchard"])
+    #expect(ours.picks.map(ours.mark) == ["Added by Ben Ortiz", "Added by you"])
+    #expect(ours.picks.last?.listed.matchingServiceIds == ["service:hulu"])
+    #expect(WatchTogetherScreen.sharedHeading == "Both want to watch")
+    #expect(page.titles.map(\.title.name) == ["Glass Meridian", "The Quiet Orchard"])
+    #expect(page.titles(.all).map(\.title.name) == ["Glass Meridian"])
+    #expect(page.sections(.all).map(\.access) == [.unknown])
+    #expect(page.count(.all) == "1 shared title")
+    #expect(page.empty(.all) == nil)
+
+    // The filter covers the picks too.
+    #expect(page.ourPicks(.movies)?.picks.map(\.id) == ["movie:103"])
+    #expect(page.ourPicks(.tv)?.picks.map(\.id) == ["tv:201"])
+    #expect(page.empty(.tv)?.title == "No shared TV shows yet.")
+  }
+
+  @Test func saysWhenEverySharedTitleIsAPick() throws {
+    let page = try page("screen/watch-together/all-picked")
+
+    #expect(page.ourPicks(.all)?.picks.count == 2)
+    #expect(page.sections(.all).isEmpty)
+    #expect(page.count(.all) == "0 shared titles")
+    let empty = WatchTogetherEmpty(
+      title: "All in Our picks.",
+      message: "Every title here that you both want to watch is one you saved for the two of you.",
+      action: nil
+    )
+    #expect(page.empty(.all) == empty)
+    #expect(page.empty(.movies) == empty)
+    // They share no show, picked or not.
+    #expect(page.ourPicks(.tv) == nil)
+    #expect(page.empty(.tv)?.title == "No shared TV shows yet.")
+  }
+
+  // An older server sends no picks, and every shared title stays listed.
+  @Test func readsAServerWithoutPicks() throws {
+    let body = try JSONDecoder()
+      .decode(JSONValue.self, from: try TestFixtures.body("screen/watch-together/picks"))
+    let screen = try ScreenrJSON.decoder()
+      .decode(Screen.self, from: try JSONEncoder().encode(body.merging(["picks": .null])))
+    guard case .watchTogether(let page) = screen.content else {
+      Issue.record("Expected Watch together")
+      return
+    }
+
+    #expect(page.ourPicks(.all) == nil)
+    #expect(page.count(.all) == "2 shared titles")
   }
 
   @Test func filtersByKind() throws {
@@ -92,12 +151,12 @@ struct WatchTogetherTests {
     )
     #expect(
       WatchTogetherSection(access: .unknown, titles: [], countsFreeServices: true).description
-        == "We could not confirm viewing options for these shared picks."
+        == "We could not confirm viewing options for these shared titles."
     )
     #expect(
       try page("screen/watch-together/default").introduction
-        == "Everything you both want to watch. Your services and free options first, then your "
-        + "other shared picks."
+        == "Titles you saved for the two of you, then everything you both want to watch. Your "
+        + "services and free options first, then your other shared titles."
     )
     #expect(TitleKindFilter.allCases.map(\.label) == ["All", "Movies", "TV"])
   }
@@ -111,7 +170,8 @@ struct WatchTogetherTests {
     #expect(!page.countsFreeServices)
     #expect(
       page.introduction
-        == "Everything you both want to watch. Your services first, then your other shared picks."
+        == "Titles you saved for the two of you, then everything you both want to watch. Your "
+        + "services first, then your other shared titles."
     )
     let sections = page.sections(.all)
     #expect(sections.map(\.access) == [.available, .unmatched, .unknown])

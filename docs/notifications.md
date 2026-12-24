@@ -520,8 +520,8 @@ the save's transaction.
   gives `activity` as "saved Harbor Lights to watch with you".
 - **Older iPhone builds:** builds that predate the kind decode it as `unknown`
   and show its `message` in the bell and as the push body, so the minimum
-  build stays as it is. They have no control for the setting until
-  [issue #1001](https://github.com/jubishop/screenr/issues/1001) adds it.
+  build stays as it is. They have no control for the setting, which
+  [issue #1001](https://github.com/jubishop/screenr/issues/1001) added.
 - **Rollback:** the release before migration 067 shows the notification with a
   comment's sentence and pushes it as a badge-only update.
 

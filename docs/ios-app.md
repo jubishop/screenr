@@ -337,6 +337,12 @@ seventh kind, [new recommendations](notifications.md#new-recommendations),
 with its own setting. Its pushes wait about two minutes, as friend activity's
 do ([issue #940](https://github.com/jubishop/screenr/issues/940)).
 
+**Updated — 2026-12-23:** The
+[Our picks decision](watch-together.md#our-picks--2026-12-23) adds an eighth
+kind, a title a friend [saved to watch together](notifications.md#our-picks),
+with its own setting, pushed as it is created
+([issue #1001](https://github.com/jubishop/screenr/issues/1001)).
+
 ### The extension fetches push content — 2026-10-13
 
 **Decision:** A push's APNs payload carries only the notification ID, a
