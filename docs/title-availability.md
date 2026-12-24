@@ -23,6 +23,8 @@ Free. The
 supersedes the original inclusion of rental and purchase offers. Store
 provider IDs, names, logos, and the supplied TMDB watch-page link. Credit
 JustWatch when displaying this data.
+The [2026-12-23 decision](#data-credits-in-settings--2026-12-23) moves title
+pages' credit to Settings.
 
 **Why:** The user confirmed that identifying services and viewing options
 is sufficient. Screenr can obtain this information through its existing
@@ -200,6 +202,35 @@ changes in that issue. Issue #93 adds the
 [saved-service discovery](product-brief.md#saved-streaming-services-and-discovery--2026-09-10)
 and [Watch together](watch-together.md#streaming-services-from-either-participant--2026-09-10)
 uses.
+
+## Data credits in Settings — 2026-12-23
+
+**Decision:** Title pages, on the web and in the iPhone app, show no data
+credits or outside links under Where to watch. The JustWatch credit and TMDB's
+notice go in an About section in Settings and on the Credits page. The link to
+TMDB's viewing options page goes away. "Last checked" shows only with older
+data kept after a failed refresh, and a show keeps "Availability may vary by
+season."
+
+This supersedes the watch-page link and the JustWatch credit in the
+[title-page display](#title-page-display--2026-09-07) decision. The credit
+beneath lists of titles' viewing options stays.
+
+**Why:** The user finds the four lines clutter on a title page. TMDB's
+[FAQ](https://developer.themoviedb.org/docs/faq) puts its attribution in an
+About or Credits section, and its
+[watch provider reference](https://developer.themoviedb.org/reference/movie-watch-providers)
+offers the link without requiring it (both read on 2026-12-23).
+
+**Tradeoff:** That reference requires crediting JustWatch, without saying
+where, and says TMDB revokes API access for uses that don't. A credit away
+from the data is the riskier reading, which the user chose knowing this. If
+TMDB or JustWatch objects, put the credit back beside the services. Title pages
+also lose their only route to rental and purchase options.
+
+**Rejected alternatives:** A small JustWatch link on the Where to watch heading
+line, which was the recommendation. The same with a short link to TMDB's
+viewing options.
 
 ## Release status on title pages and cards — 2026-10-16
 
@@ -405,15 +436,29 @@ fallbacks use eligible member ID, reported name, then safe logo path in
 deterministic order.
 
 Title screens load availability and trailers concurrently after loading the
-title. `src/components/title-availability.tsx` shows Subs and Free,
-US region, last-checked time, attribution, and watch-page link. It distinguishes
-empty, failed, and older cached data, including older empty results.
+title. `src/components/title-availability.tsx`, and
+`ios/Screenr/TitlePage/AvailabilitySection.swift` on the iPhone, show Subs and
+Free, the US region, and a show's season line. They distinguish empty, failed,
+and older cached data, including older empty results, and date the last check
+only for older data.
+
+Neither credits the data
+([decision](#data-credits-in-settings--2026-12-23)). The About section of
+Settings does, with links to JustWatch and TMDB and TMDB's notice, beneath
+links to the privacy policy, terms, support, and Catalog credits pages. On
+the web, `src/components/data-credits.tsx` holds the credits' text for
+Account's About section and the Catalog credits page, `/credits`; phones reach
+that page from About, since they hide the sidebar's links. On the iPhone, the
+text is in `ios/Screenr/Screens/Settings/AboutSection.swift`.
 
 A title screen's `availability`, typed `WatchAvailability` in
-`src/shared.ts`, holds only what clients show: the status, last-checked
-time, watch-page link, and sections. TMDB's raw provider lists, rentals and
-purchases included, stay in the cache for the server to build the sections
-from, and the screen sends no country, since every result is for the US
+`src/shared.ts`, holds what clients show, the status, last-checked time, and
+sections, and the watch-page `link`, which only iPhone builds from before the
+credits moved still show. Remove it only under the
+[minimum build rule](ios-app.md#additive-payloads-and-a-minimum-build--2026-10-13).
+TMDB's raw provider lists, rentals and purchases included, stay in the cache
+for the server to build the sections from, and the screen sends no country,
+since every result is for the US
 ([issue #510](https://github.com/jubishop/screenr/issues/510)).
 
 `src/server/title-viewing.ts` adds this same availability to catalog results,
@@ -755,7 +800,11 @@ and deterministic sorting. Include fresh and stale pre-existing cache rows
 with all five original categories. Verify that successful data survives a
 failed refresh and that failure does not break the title or its conversations.
 Browser coverage should verify
-the title-page presentation, sections, attribution, link, and data states.
+the title-page presentation, sections, and data states, including that current
+data shows nothing below its services but a show's season line.
+`tests/browser/about.spec.ts` checks the credits and links in Account's About
+section on a phone and the credits on `/credits`; on the iPhone,
+`SettingsTests` checks them in Settings.
 Check desktop, mobile, and 320px width with long names and grouped services.
 Assert that plan and reseller suffixes are absent from rendered service names.
 The registry test checks the full union rather than a fixed provider count.

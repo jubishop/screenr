@@ -85,7 +85,9 @@ export type TitleViewing = {
   checked_at: string | null;
   sections: WatchSection[];
 };
-// Where to watch on a title screen, with TMDB's watch page for the title.
+// Where to watch on a title screen. `link` is TMDB's watch page for the
+// title, which only iPhone builds from before the credits moved to Settings
+// still show, so it stays while the server supports them.
 export type WatchAvailability = TitleViewing & { link: string | null };
 // A title's US release status (docs/title-availability.md#release-status-implementation),
 // which the server derives from stored TMDB dates each time it sends a
