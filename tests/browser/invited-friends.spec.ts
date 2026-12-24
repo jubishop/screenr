@@ -63,15 +63,19 @@ test("invited friends discover, save, and share inline discussions with live acc
       .locator("[data-comment-id]")
       .filter({ hasText: "This looks like our kind of movie." }),
   ).toBeVisible();
-  await expect(
-    alice.getByRole("button", { name: /New activity/ }),
-  ).toBeVisible();
+  // Both Ben's entry and his comment, since a poll between his two saves brings
+  // only the entry, and accepting that would leave the comment waiting.
+  const bothWaiting = alice.getByRole("button", {
+    name: "New activity (2)",
+    exact: true,
+  });
+  await expect(bothWaiting).toBeVisible();
   await expect(
     item(alice).getByText("This looks like our kind of movie.", {
       exact: true,
     }),
   ).toHaveCount(0);
-  await alice.getByRole("button", { name: /New activity/ }).click();
+  await bothWaiting.click();
   await item(alice).getByRole("button", { name: "Reply", exact: true }).click();
   const nestedComposer = item(alice).getByRole("form", {
     name: "Replying to @ben",
