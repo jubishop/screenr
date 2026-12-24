@@ -2466,8 +2466,8 @@ and its embedded extensions, for what package tests cannot reach:
 - `PrivacyManifestTests` checks that the built app and both embedded
   extensions each ship `PrivacyInfo.xcprivacy` at the bundle root with their
   required-reason API declarations; `tests/test_ios_privacy_manifest.py`
-  scans each target's and `ScreenrKit`'s Swift sources against Apple's
-  required-reason API categories.
+  scans the Swift sources of each target, `ScreenrKit`, and `AppTelemetry`
+  against Apple's required-reason API categories.
 - `IntentAuthenticationTests` imports the app with `@testable` and checks
   that the App Intents that change or reveal member data require an unlock;
   see [Siri, Shortcuts, and Spotlight](#siri-shortcuts-and-spotlight).

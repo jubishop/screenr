@@ -75,5 +75,13 @@ struct PrivacyManifestTests {
       }
     )
     #expect(Set(userDefaults.reasons) == target.userDefaultsReasons)
+
+    // AppTelemetry, which every target links, reads when Sentry stored its files.
+    let fileTimestamps = try #require(
+      manifest.accessedAPITypes.first {
+        $0.type == "NSPrivacyAccessedAPICategoryFileTimestamp"
+      }
+    )
+    #expect(fileTimestamps.reasons == ["C617.1"])
   }
 }
