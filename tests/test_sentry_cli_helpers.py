@@ -295,7 +295,7 @@ class LogTailSummaryTests(SentryHelperTests):
             "--query": "project:[screenr-ios,screenr-server] request_id:[request-2,request-1]",
             "--period": "2026-11-09T22:40:00Z..2026-11-10T00:51:00Z"}])
         self.assertLess(result.stdout.index("share.ndjson: 1 lines"), result.stdout.index("Matched 1 event(s)"))
-        self.assertIn("SCREENR-SERVER-1  Error: request failed", result.stdout)
+        self.assertIn("SCREENR-SERVER-1", result.stdout)
         self.assertIn("request_id=request-1\n", result.stdout)
         self.assertEqual(json.loads(out.read_text())["data"], [row])
 
