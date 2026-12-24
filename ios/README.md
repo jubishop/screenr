@@ -971,7 +971,9 @@ marks the visit for `ShellTests`.
    `app.place(_:atY:)`, which drags from where a screen opens without a
    fling. An audit between such drags changes the layout the same way in
    every run: on 2026-12-16, each audit's elements had the same frames in
-   two runs, to the fraction of a point.
+   two runs, to the fraction of a point. A busy Mac can still fling a drag;
+   `place` then drags back, but only to within 20 points, so that run may
+   audit another layout.
    `performShellAudit()` passes over
    what the audit cannot measure in a scrolling screen, as
    [Conversations](#conversations) describes. While a list row or control

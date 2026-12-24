@@ -113,6 +113,21 @@ class ServerJournalTests(SentryHelperTests):
                                  f"| head -n 1; echo '--- window ---'; {journal} -u screenr-web -u screenr-worker "
                                  "--since 2026-11-08T20:00:00Z --until 2026-11-08T20:30:00Z")
 
+    def test_journal_reads_the_host_that_git_names_without_the_option(self) -> None:
+        window = ("--since", "2026-11-08T20:00:00Z", "--until", "2026-11-08T20:30:00Z")
+        # Git reads these settings over the checkout's own, which on the owner's Mac names production.
+        for index, (host, status) in enumerate((("root@configured.invalid", 0), ("", 2), ("-oProxyCommand=touch", 2))):
+            with self.subTest(host=host):
+                result = self.run_helper(
+                    "fetch_server_journal.py", *window, "--out", str(self.root / f"journal-{index}.txt"),
+                    extra_environment={"FAKE_SSH_OUTPUT": JOURNAL, "GIT_CONFIG_COUNT": "1",
+                                       "GIT_CONFIG_KEY_0": "screenr.productionHost", "GIT_CONFIG_VALUE_0": host})
+                self.assertEqual(result.returncode, status, result.stderr)
+                if status:
+                    self.assertIn("git config screenr.productionHost root@YOUR_SSH_HOST", result.stderr)
+        [call] = self.calls("ssh")
+        self.assertEqual(call[4], "root@configured.invalid")
+
     def test_journal_says_which_units_lost_the_windows_earlier_lines(self) -> None:
         web = "--- screenr-web ---\n2026-10-20T19:59:59.000001+00:00 host node[1]: Ready\n"
         for index, (worker, lost) in enumerate((
@@ -181,7 +196,7 @@ class ServerJournalTests(SentryHelperTests):
         result = self.run_helper("fetch_server_journal.py", "--help")
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        for term in ("--host USER@HOST", "--since TIME", "--out FILE", "--request-id ID", "journalctl",
+        for term in ("--host USER@HOST", "screenr.productionHost", "--since TIME", "--out FILE", "--request-id ID", "journalctl",
                      "must not exist", "oldest line", "never prints a journal line",
                      "docs/deployment.md#failure-logs"):
             self.assertIn(term, result.stdout)
@@ -276,6 +291,32 @@ class LogTailSummaryTests(SentryHelperTests):
 
         widened = self.summarize(files, "--at", "2026-11-09T23:50:00Z", "--before", "240")
         self.assertIn(": 1 lines (info 1)", widened.stdout)
+
+    def test_summary_marks_only_the_apps_launch_as_the_feedbacks(self) -> None:
+        # The app sends feedback, so another process's log never holds its launch or its "Sending feedback" line.
+        files = {"app.ndjson": log_line("2026-11-09T23:49:59.000Z", "Sending feedback", launch="app-launch"),
+                 "notifications.ndjson": log_line("2026-11-09T20:50:00.000Z", "Handled", launch="extension-launch")}
+
+        result = self.summarize(files, "--at", "2026-11-09T23:50:00Z")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        app, extension = result.stdout.split("notifications.ndjson: ", 1)
+        self.assertRegex(app, r"    app-launch  .*  1 lines  <- the feedback's launch\n")
+        self.assertRegex(extension, r"    extension-launch  .*  1 lines\n")
+        self.assertNotIn("Sending feedback", extension)
+
+    def test_summary_marks_the_launches_that_started_with_problem_reports_off(self) -> None:
+        # A launch usually starts long before the window that shows its lines.
+        tail = (log_line("2026-11-09T20:00:00.000Z", "Launched", launch="launch-1", problem_reports=True)
+                + log_line("2026-11-09T21:00:00.000Z", "Launched", problem_reports=False)
+                + log_line("2026-11-09T23:49:59.000Z", "Sending feedback"))
+
+        result = self.summarize({"app.ndjson": tail}, "--at", "2026-11-09T23:50:00Z")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertRegex(result.stdout, r"    launch-1  .*  1 lines\n")
+        self.assertRegex(result.stdout, r"    launch-2  .*  2 lines, started with problem reports off"
+                                        r"  <- the feedback's launch\n")
 
     def test_search_finds_the_errors_of_every_tails_failed_calls_by_request_id(self) -> None:
         app = (request_line("2026-11-09T23:20:00.000Z", "too-early", "warning", status=503)

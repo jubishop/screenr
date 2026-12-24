@@ -5,13 +5,16 @@ FILE is a downloaded log tail, such as app.ndjson or notifications.ndjson: one
 JSON object per line with time, level, category, message, launch, and fields,
 as ios/README.md#logging describes. TIME is the feedback's submission time
 with a zone, such as 2026-11-09T23:50:12Z. For each file it prints its time
-span and how far its last line is from TIME; its launches, marking the one
-the feedback came from; when the app logged "Sending feedback"; every line in
-the window around TIME; and that window's failed API calls, those answered
-4xx or 5xx or not at all, with their request IDs, which the server's journal
-and Sentry share. It counts unreadable lines without printing them, and
-replaces control characters in what it prints. The lines hold no member
-content, but the user and request IDs they print must stay out of GitHub.
+span and how far its last line is from TIME; its launches, marking those that
+started with problem reports off; every line in the window around TIME; and
+that window's failed API calls, those answered 4xx or 5xx or not at all, with
+their request IDs, which the server's journal and Sentry share. For the app's
+own log, app.ndjson, it also marks the launch the feedback came from and says
+when the app logged "Sending feedback".
+
+It counts unreadable lines without printing them, and replaces
+control characters in what it prints. The lines hold no member content, but
+the user and request IDs they print must stay out of GitHub.
 
 With --search it then finds those failed calls' errors, the server's included,
 by running search_related_errors.py on their request IDs, from an hour before
@@ -34,7 +37,10 @@ TIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:
 # Terminal control characters, which an untrusted attachment could use to rewrite the output.
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 LONGEST_VALUE = 200
+# The app's own log. Any other tail is another process's, such as the notification extension's, which sends no feedback.
+APP_LOG = "app.ndjson"
 SENDING = "Sending feedback"
+LAUNCHED = "Launched"
 # The only form of request ID the server takes from the app, which a search term also holds as one token.
 REQUEST_ID = re.compile(r"[\w-]{1,64}", re.ASCII)
 # The longest list of request IDs a search holds, about 80 UUIDs: Sentry fails on a query of 200, and a screen that
@@ -141,20 +147,25 @@ def summarize(path, at, before, after):
     first, last = readable[0]["when"], readable[-1]["when"]
     print(f"  Span: {utc(first)} to {utc(last)}; its last line is {gap(last, at)}")
 
-    launches = {}
+    app = path.name == APP_LOG
+    launches, reports_off = {}, set()
     for entry in readable:
-        launches.setdefault(text(entry.get("launch", "?")), []).append(entry["when"])
-    started = [launch for launch, times in launches.items() if times[0] <= at]
+        launch = text(entry.get("launch", "?"))
+        launches.setdefault(launch, []).append(entry["when"])
+        if entry.get("message") == LAUNCHED and entry["fields"].get("problem_reports") is False:
+            reports_off.add(launch)
+    started = [launch for launch, times in launches.items() if app and times[0] <= at]
     feedback_launch = max(started, key=lambda launch: launches[launch][0]) if started else None
     print("  Launches, oldest first:")
     for launch, times in launches.items():
+        off = ", started with problem reports off" if launch in reports_off else ""
         mark = "  <- the feedback's launch" if launch == feedback_launch else ""
-        print(f"    {launch}  {utc(times[0])} to {utc(times[-1])}  {len(times)} lines{mark}")
+        print(f"    {launch}  {utc(times[0])} to {utc(times[-1])}  {len(times)} lines{off}{mark}")
 
     sending = [entry for entry in readable if entry.get("message") == SENDING]
     for entry in sending:
         print(f"  {SENDING}: {utc(entry['when'])}, {gap(entry['when'], at)}")
-    if not sending:
+    if app and not sending:
         print(f"  {SENDING}: not in this log")
 
     start, end = at - before, at + after

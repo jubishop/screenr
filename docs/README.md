@@ -97,8 +97,9 @@ both memory and design documents.
 - [iOS app tooling](ios-app/README.md): Project Starter's `ios-app` bundle,
   which checks and releases the iPhone app and triages Sentry's issues, with
   its settings.
-- [Sentry triage](sentry-triage.md): what Screenr's events, log tails, and
-  server journal hold, for the bundle's Sentry analysis skills.
+- [Sentry triage](sentry-triage.md): what Screenr's events, logs, and server
+  journal hold, for the bundle's Sentry analysis skills, and what
+  [feedback](sentry-feedback-triage.md) adds.
 - [Application stack](application-stack.md): selected core stack, alternatives,
   tradeoffs, and implementation conventions.
 - [Development workflow](development-workflow.md): repository setup, the

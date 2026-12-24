@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Read the screenr-web and screenr-worker journal for one time window over SSH, read-only.
 
-It runs only journalctl for those units on USER@HOST, in batch mode. TIME is
+It runs only journalctl for those units on production's host, in batch mode. The
+Git setting screenr.productionHost names the host, unless --host does. TIME is
 UTC, such as 2026-11-08T20:14:48Z. Every line in the window goes to FILE,
 which must not exist yet; keep it outside the repository, since failure lines
 can carry member IDs. For each unit, it prints the time of the oldest line the
@@ -22,6 +23,8 @@ import re
 import subprocess
 import sys
 
+ROOT = Path(__file__).resolve().parents[3]
+HOST_KEY = "screenr.productionHost"  # bin/app-store-prepare reads it too.
 UNITS = ("screenr-web", "screenr-worker")
 # Both log to Screenr's journal namespace; "+" adds the main journal, with their lines from before it.
 JOURNAL = "journalctl --namespace=+screenr-web --no-pager -q -o short-iso-precise"
@@ -51,7 +54,7 @@ def matching(pattern, description):
 def arguments():
     parser = argparse.ArgumentParser(prog="fetch_server_journal.py", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--host", required=True, type=matching(HOST, "USER@HOST"), metavar="USER@HOST")
+    parser.add_argument("--host", type=matching(HOST, "USER@HOST"), metavar="USER@HOST")
     parser.add_argument("--since", required=True, type=utc, metavar="TIME")
     parser.add_argument("--until", required=True, type=utc, metavar="TIME")
     parser.add_argument("--out", required=True, type=Path, metavar="FILE")
@@ -62,6 +65,11 @@ def arguments():
         parser.error("--since must come before --until")
     if args.out.exists() or args.out.is_symlink():
         parser.error(f"output file must not already exist; choose a fresh path: {args.out}")
+    if args.host is None:
+        args.host = subprocess.run(["git", "-C", ROOT, "config", "--get", HOST_KEY], stdin=subprocess.DEVNULL,
+                                   capture_output=True, text=True).stdout.strip()
+        if not HOST.fullmatch(args.host):
+            parser.error(f"name production's SSH destination with: git config {HOST_KEY} root@YOUR_SSH_HOST")
     return args
 
 

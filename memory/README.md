@@ -108,7 +108,7 @@ to ordinary memory pages. Create these records only when a review needs them.
   bound only a hang reaches, and check production deadlines, delays, and
   fresh timestamps without timing them, since test-database drops,
   checkpoints, and load from parallel checks stalled them for many seconds.
-- [Parallel agent gotchas](parallel-agent-gotchas.md): cap concurrent iOS
-  checks, keep hooks current in the primary checkout, avoid broad process
-  kills, check combined iOS merges, coordinate Starter syncs, and register
-  new extension App IDs through the Xcode account.
+- [Parallel agent gotchas](parallel-agent-gotchas.md): handle queued iOS checks
+  and audit timeouts, keep hooks current in the primary checkout, avoid broad
+  process kills, check combined iOS merges, coordinate Starter syncs, and
+  allow notifications in a fresh Simulator.
