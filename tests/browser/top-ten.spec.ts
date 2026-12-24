@@ -14,6 +14,7 @@ import {
   keepThroughFailedRead,
   openWithoutPolling,
   readAgain,
+  refreshOnReturn,
 } from "./refresh-helpers";
 import { retryBusyWrites } from "./busy-writes";
 import {
@@ -653,6 +654,7 @@ test("phones and touch-only devices reorder only through Edit", async ({
 
 test("edit mode stays open with its focus through a failed read, and its changes wait for the next read", async ({
   member,
+  signIn,
 }) => {
   const page = await member("toptenkept");
   const owner = await userId(page);
@@ -733,6 +735,14 @@ test("edit mode stays open with its focus through a failed read, and its changes
   await readAgain(page);
   await expect(section.getByRole("link")).toHaveCount(2);
   await expect(edit).toBeVisible();
+
+  // Another account that signs in from another tab sees only the row.
+  await edit.click();
+  await expect(entries).toHaveCount(2);
+  await signIn(await page.context().newPage(), "toptenkeptother");
+  await refreshOnReturn(page);
+  await expect(section.getByRole("link")).toHaveCount(2);
+  await expect(entries).toHaveCount(0);
 });
 
 test("a title page top 10 confirmation closes for good once the title leaves the top 10", async ({

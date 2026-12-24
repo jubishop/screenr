@@ -59,9 +59,11 @@ export function ProfileView({
   const [last, setLast] = useState(data);
   if (data && data !== last) setLast(data);
   const profile = last?.profile;
-  // Removing the last entry leaves edit mode for the empty state.
+  // Removing the last entry leaves edit mode for the empty state, and another
+  // account signing in from another tab leaves it for the row.
   const [editing, setEditing] = useState(false);
-  const editingTopTen = editing && !!last?.topTen.length;
+  const own = profile?.user_id === user.user_id;
+  const editingTopTen = editing && own && !!last?.topTen.length;
   return (
     <>
       {ownProfile && (
@@ -101,7 +103,7 @@ export function ProfileView({
       {last && (data || editingTopTen) && (
         <TopTenSection
           entries={last.topTen}
-          own={last.profile.user_id === user.user_id}
+          own={own}
           editing={editingTopTen}
           setEditing={setEditing}
           busy={busy}
