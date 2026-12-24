@@ -60,11 +60,12 @@ extension XCUIApplication {
   }
 
   // The tab bar's top edge, or nil on a screen without the bar, such as
-  // sign-in. While scrolling has the bar minimized, iOS 27.3 leaves it and its
-  // buttons out of the accessibility hierarchy, though they show and take
-  // taps. The view around the bar stays: it reaches from the bar's top to the
-  // screen's bottom edge, and it alone there holds a view as large as the
-  // window.
+  // sign-in or one that hides it. While scrolling has the bar minimized, iOS
+  // 27.3 leaves it and its buttons out of the accessibility hierarchy, though
+  // they show and take taps. The view around the bar stays: it reaches from
+  // the bar's top to the screen's bottom edge, and it alone there holds a view
+  // as large as the window. It stays for a hidden bar too, but only a bar that
+  // shows has views inside its background, the container's other view.
   var tabBarTop: CGFloat? {
     let bar = tabBars.firstMatch
     if bar.exists { return bar.frame.minY }
@@ -87,10 +88,14 @@ extension XCUIApplication {
     let spansBottom =
       abs(frame.width - screen.width) < 1 && abs(frame.maxY - screen.maxY) < 1
       && frame.minY > screen.midY
-    if spansBottom, snapshot.children.contains(where: { $0.frame.contains(screen) }) {
-      return snapshot
+    let children = snapshot.children
+    if spansBottom, children.contains(where: { $0.frame.contains(screen) }) {
+      let hasBackground = children.contains {
+        !$0.frame.contains(screen) && !$0.children.isEmpty
+      }
+      return hasBackground ? snapshot : nil
     }
-    for child in snapshot.children {
+    for child in children {
       if let container = tabBarContainer(in: child, screen: screen) { return container }
     }
     return nil
