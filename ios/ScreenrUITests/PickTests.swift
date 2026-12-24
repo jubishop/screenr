@@ -271,22 +271,10 @@ final class PickTests: XCTestCase {
     try app.performShellAudit()
   }
 
-  // Audits the friends the title is saved with. A name's element takes its
-  // whole row, where the photo's fill covers more than the name's thin
-  // letters, so the contrast check compares the photo with the row instead.
-  // The audit passes over contrast for those rows alone, and this measures
-  // each name, since `labelContrast()` reads the row right of the photo.
+  // Audits the friends the title is saved with.
   @MainActor
   private func auditSavedFriends(_ names: [String], in app: XCUIApplication) throws {
-    let rows = names.map { app.collectionViews.staticTexts[$0] }
-    for (name, row) in zip(names, rows) {
-      XCTAssertGreaterThanOrEqual(try row.labelContrast(), 4.5, name)
-    }
-    let frames = rows.map(\.frame)
-    try app.performShellAudit(ignoring: { issue in
-      guard issue.auditType == .contrast, let element = issue.element else { return false }
-      return element.elementType == .staticText && frames.contains(element.frame)
-    })
+    try app.performShellAudit(measuringNamesIn: names.map { app.collectionViews.staticTexts[$0] })
   }
 
   // Opens Winter Garden's page from a fixture, with the pick button on

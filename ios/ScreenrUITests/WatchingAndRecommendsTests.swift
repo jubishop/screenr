@@ -158,12 +158,13 @@ final class WatchingAndRecommendsTests: XCTestCase {
     let myServices = app.switches["My services"]
     app.scrollTo(myServices)
     myServices.switches.firstMatch.tap()
-    XCTAssertTrue(
-      app.staticTexts["Showing only titles that are free or on your saved services."]
-        .waitForExistence(timeout: 5)
-    )
-    // Edit services follows the note, so nothing covers the note from the audit.
+    // The note can start below the screen, where the list has no row for it
+    // yet. Edit services follows the note, so nothing covers the note from the
+    // audit.
     app.scrollTo(app.buttons["Edit services"])
+    XCTAssertTrue(
+      app.staticTexts["Showing only titles that are free or on your saved services."].exists
+    )
     try app.performShellAudit()
   }
 

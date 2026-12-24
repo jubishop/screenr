@@ -354,7 +354,8 @@ final class FeedTests: XCTestCase {
   }
 
   // A permalink opens the feed at its reply, which shows highlighted, and
-  // the reader reacts to it.
+  // the reader reacts to it, then goes back to Circle's root, whose bell the
+  // linked feed goes without.
   @MainActor
   func testOpensALinkToAReplyAndReacts() throws {
     let log = RequestLog.temporary()
@@ -362,7 +363,8 @@ final class FeedTests: XCTestCase {
     let reply = app.comment("8")
     XCTAssertTrue(reply.isHittable)
     XCTAssertTrue(reply.staticTexts["Try Paper Lanterns."].exists)
-    XCTAssertTrue(app.navigationBars.buttons["Your circle"].exists)
+    let bell = app.buttons["bell"]
+    XCTAssertFalse(bell.exists)
 
     reply.buttons["React"].tap()
     let picker = reply.otherElements["reaction-picker"]
@@ -376,6 +378,10 @@ final class FeedTests: XCTestCase {
       ],
       timeout: 10
     )
+
+    app.navigationBars["Your circle"].buttons["BackButton"].tap()
+    XCTAssertTrue(bell.waitForExistence(timeout: 10))
+    XCTAssertTrue(app.navigationBars["Your circle"].exists)
   }
 
   @MainActor
@@ -597,7 +603,7 @@ final class FeedTests: XCTestCase {
     let entry = app.entry(FeedFixture.aliceOrchard)
     let comment = entry.buttons["Comment"]
     app.scrollTo(comment)
-    app.drag(comment, toY: app.tabBars.firstMatch.frame.minY - 60)
+    app.drag(comment, toY: try XCTUnwrap(app.tabBarTop) - 60)
     comment.tap()
     let field = app.composerField("Add your reply")
     let post = entry.buttons["Post reply"]
@@ -652,7 +658,7 @@ final class FeedTests: XCTestCase {
       app.staticTexts["Where to watch"].frame.minX,
       accuracy: 1
     )
-    app.drag(start, toY: app.tabBars.firstMatch.frame.minY - 60)
+    app.drag(start, toY: try XCTUnwrap(app.tabBarTop) - 60)
     start.tap()
     let explanation = app.staticTexts[
       "Post a comment about this title. Only you and your friends can see it."
