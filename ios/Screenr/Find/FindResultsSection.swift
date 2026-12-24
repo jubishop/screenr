@@ -9,6 +9,7 @@ struct FindResultsSection: View {
   var body: some View {
     Section {
       ListHeader("Search results")
+      AuditProbeView(place: .findResults)
       ForEach(find.visibleResults(titles)) { result in
         NavigationLink(value: Destination.title(id: result.id)) {
           TitleRow(

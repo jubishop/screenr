@@ -579,7 +579,7 @@ uses it when launched with these arguments; Release builds ignore them:
 | `-ScreenrAnimations` | `off` turns UIKit's animations off, as UI tests do unless they need them; see [lost animation stops](#toolchain-notes). |
 | `-ScreenrPushTap` | A notification ID the app opens at launch, as if the member had tapped its push, such as `19`. |
 | `-ScreenrFixturePosters` | `placeholders` (default), so every poster shows its title's initial, or `solid` for a solid gray poster, from a data URL, for every poster path. |
-| `-ScreenrAuditProbe` | `faintClippedText` shows one line of faint, cut-off text over every screen, which the accessibility audit must fail. |
+| `-ScreenrAuditProbe` | Where to show one line of faint, cut-off text, which the accessibility audit must fail: `everyScreen`, `findResults` for a row of Find's search results, or `notificationsBottom` for the bottom of the Notifications sheet, over the tab bar's place. |
 
 In UI tests, `app.launch(with: FixtureLaunch(viewer: "nora"))` passes them,
 with the directory found from the test's source path; `requestLog`, `link`,
@@ -594,8 +594,9 @@ creates and `outage.end()` removes; and `holds: FixtureHolds()` passes the
 holds directory, where `holds.hold("/api/screenr/photo")` holds a path's
 requests and `holds.release(_:)` lets them answer.
 `fixtures: FixtureLaunch.directory(unread: 120)` reads a copy of the fixtures
-with that many unread notifications on every screen. The fixture API keeps the
-session in memory.
+with that many unread notifications on every screen, and
+`FixtureLaunch.directoryWithFiveServices()` one with only five streaming
+services in Settings. The fixture API keeps the session in memory.
 A request gets the fixture with the same action and
 query or body, then falls back to the screen's path or to a successful
 fixture for the action, and otherwise gets the server's recorded 404,
@@ -980,6 +981,8 @@ marks the visit for `ShellTests`.
    passes over contrast and clipping issues without an element, which are in
    parts of a row without an element of their own or in text cut off at that
    edge, such as the next poster in a row that scrolls sideways.
+   In a sheet, nothing behind it counts, so the audit reads the sheet to the
+   screen's bottom edge, over the tab bar.
    In a screen that scrolls, it passes over Dynamic Type issues for text that
    larger text moves off the screen, but fails text of a fixed size, such as
    `.font(.system(size: 13))`. In the iOS 27 Simulator, the issue's
@@ -1012,8 +1015,19 @@ marks the visit for `ShellTests`.
    audit passes over that one issue; a second, one with an element, or one
    while the field is empty still fails.
    `FindTests.testAuditStillFailsFaintAndClippedTextWhileSearching` launches
-   with `FixtureLaunch(auditProbe: .faintClippedText)` and checks that the
-   shell audit still fails faint and cut-off text on Find's results.
+   with `FixtureLaunch(auditProbe: .findResults)` and checks that the shell
+   audit still fails a row of Find's results whose text is cut off or falls
+   just short of 4.5:1.
+   Audit any other searched screen before its search starts. While a search
+   field in a navigation bar is active, as in Watch together's friends to pick
+   from or Streaming services, the audit's contrast and clipped-text checks
+   find nothing, even in 1.8:1 text, with the keyboard up or away: the search
+   puts a view over the list. That was so on 2026-12-24 in the iOS 27.0 and
+   27.3 Simulators, where both checks worked on Find, whose field belongs to
+   the search tab. `PickTests` audits the friends to pick from before
+   searching, and `SettingsTests` the services, only five of them, since a
+   list that reaches past the screen's edge has the audit pass over cut-off
+   text.
    The clipped-text check can also flag text that shows whole, as text that
    "may be clipped at larger Dynamic Type sizes", and whether it does can
    turn on the layout around it. Wrapping text that its stack can squeeze
@@ -1026,8 +1040,11 @@ marks the visit for `ShellTests`.
    misreport that `fixedSize` doesn't clear: on an iPad Simulator at @2x,
    the check flags Find's "On Netflix" line with a saved service's inline
    checkmark at each text size tried, up to the largest, though the line
-   shows whole, and passes it without the checkmark. `performFindAudit()`
-   passes over that one flag ([#875](https://github.com/jubishop/screenr/issues/875)).
+   shows whole, and passes it without the checkmark. On an iPad,
+   `performFindAudit()` passes over that flag, which iOS 27.3 reports without
+   an element, once for each such line that shows. One more still fails, since
+   text that is cut off in a title's row has no element there either
+   ([#875](https://github.com/jubishop/screenr/issues/875)).
    A list row or button that holds a person's avatar and name can fail
    contrast though both read well, since the avatar's fill covers more of it
    than the name's letters. Audit such a screen with

@@ -211,6 +211,18 @@ final class NotificationsTests: XCTestCase {
     try app.performShellAudit()
   }
 
+  // The tab bar is behind the sheet and covers none of it, so the audit still
+  // fails faint or cut-off text at the sheet's bottom.
+  @MainActor
+  func testAuditFailsFaintAndClippedTextAtTheSheetsBottom() throws {
+    let app = XCUIApplication()
+    app.launch(with: FixtureLaunch(auditProbe: .notificationsBottom))
+    XCTAssertTrue(app.navigationBars["Your circle"].waitForExistence(timeout: 10))
+    app.buttons["bell"].tap()
+    XCTAssertTrue(app.notification(comment).waitForExistence(timeout: 10))
+    try expectProbeFailures { try app.performShellAudit() }
+  }
+
   @MainActor
   func testDeclinesAFriendRequestOnceConfirmed() throws {
     let log = RequestLog.temporary()

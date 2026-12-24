@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+import os
 
 extension XCUIAccessibilityAuditType {
   // The checks Screenr's audits run: contrast, Dynamic Type, clipped text, and
@@ -59,46 +60,14 @@ extension XCUIApplication {
     tabBars.buttons[name]
   }
 
-  // The tab bar's top edge, or nil on a screen without the bar, such as
-  // sign-in or one that hides it. While scrolling has the bar minimized, iOS
-  // 27.3 leaves it and its buttons out of the accessibility hierarchy, though
-  // they show and take taps. The view around the bar stays: it reaches from
-  // the bar's top to the screen's bottom edge, and it alone there holds a view
-  // as large as the window. It stays for a hidden bar too, but only a bar that
-  // shows has views inside its background, the container's other view.
+  // The tab bar's top edge, or nil where the screen in front shows no bar.
   var tabBarTop: CGFloat? {
-    let bar = tabBars.firstMatch
-    if bar.exists { return bar.frame.minY }
-    let window = windows.firstMatch
-    guard window.exists else { return nil }
     do {
-      let root = try window.snapshot()
-      return Self.tabBarContainer(in: root, screen: root.frame)?.frame.minY
+      return try FrontScreen(of: self).tabBarTop
     } catch {
       XCTFail("Could not look for the tab bar: \(error)")
       return nil
     }
-  }
-
-  private static func tabBarContainer(
-    in snapshot: any XCUIElementSnapshot,
-    screen: CGRect
-  ) -> (any XCUIElementSnapshot)? {
-    let frame = snapshot.frame
-    let spansBottom =
-      abs(frame.width - screen.width) < 1 && abs(frame.maxY - screen.maxY) < 1
-      && frame.minY > screen.midY
-    let children = snapshot.children
-    if spansBottom, children.contains(where: { $0.frame.contains(screen) }) {
-      let hasBackground = children.contains {
-        !$0.frame.contains(screen) && !$0.children.isEmpty
-      }
-      return hasBackground ? snapshot : nil
-    }
-    for child in children {
-      if let container = tabBarContainer(in: child, screen: screen) { return container }
-    }
-    return nil
   }
 
   // Opens Settings from You's bar.
@@ -239,28 +208,29 @@ extension XCUIApplication {
   // though More then shows all of it, as `TitleHeaderTests` checks. Text that
   // grows only up to a limit fails only at the largest text size, so launch
   // with `FixtureLaunch(textSize:)` to audit a screen there too. `types`
-  // narrows the checks, as for a screen where one hangs.
+  // narrows the checks, as for a screen where one hangs. `unplacedClips` is how
+  // many clipped-text issues without an element are known misreports there.
   func performShellAudit(
     for types: XCUIAccessibilityAuditType = .screenr,
+    unplacedClips: Int = 0,
     file: StaticString = #fileID,
     line: UInt = #line,
     ignoring: ((XCUIAccessibilityAuditIssue) -> Bool)? = nil
   ) throws {
     try performSettledAudit(for: types, file: file, line: line) {
-      let window = windows.firstMatch
-      let screen = window.frame
+      // One snapshot places the screen's parts, since querying elements while
+      // the audit runs can outlast it.
+      let front = try FrontScreen(of: self)
+      let screen = front.window
       // Content also scrolls beneath the tab bar.
       var covers = glassCovers()
-      if let top = tabBarTop {
-        covers.append(CGRect(x: 0, y: top, width: screen.width, height: screen.maxY - top))
+      if let top = front.tabBarTop {
+        var bar = screen
+        bar.origin.y = top
+        bar.size.height = screen.maxY - top
+        covers.append(bar)
       }
-      // A list is a collection view, which scrolls like a scroll view. Only
-      // the app's window counts: the keyboard's window holds a suggestion bar
-      // that scrolls too, which on an iPad Simulator the app-wide query finds
-      // before the content.
-      let scrolling = [window.scrollViews.firstMatch, window.collectionViews.firstMatch]
-        .filter(\.exists)
-        .reduce(CGRect.null) { $0.union($1.frame) }
+      let scrolling = front.scrolling
       let isCovered = { (frame: CGRect) in
         !screen.contains(frame) || covers.contains { $0.intersects(frame) }
       }
@@ -269,9 +239,8 @@ extension XCUIApplication {
       // screen's edge cuts off, such as the next poster in a row that scrolls
       // sideways. It counts as covered while any row or control in the content
       // reaches beneath a cover or past the screen's edge, and as
-      // scrolling in a screen that scrolls. One snapshot finds the rows and
-      // controls, since querying elements while the audit runs can outlast it.
-      let partsCovered = Self.contentParts(in: try snapshot()).contains { isCovered($0.frame) }
+      // scrolling in a screen that scrolls.
+      let partsCovered = front.parts.contains(where: isCovered)
       // While Find's search field holds text, and only then, the clipped-text
       // check also reports one issue it ties to no element, at every text
       // size, though nothing in the app's content clips: the field's text,
@@ -279,11 +248,11 @@ extension XCUIApplication {
       // over that one issue on Find alone. A second, an issue with an element
       // in the content, or one while the field is empty still fails.
       let find = searchFields["Search movies and TV shows"]
-      var unplacedSearchClips = 0
+      var unplacedClips = unplacedClips
       if find.exists, let value = find.value as? String, !value.isEmpty,
         value != find.placeholderValue
       {
-        unplacedSearchClips = 1
+        unplacedClips += 1
       }
       // At the largest text size, nothing grows to move text off the screen, so
       // the sizes the check calls partially unsupported there have a limit.
@@ -327,8 +296,8 @@ extension XCUIApplication {
         case .textClipped:
           if issue.element?.elementType == .searchField || covered { return true }
           if issue.element?.identifier == "synopsis" { return true }
-          guard issue.element == nil, unplacedSearchClips > 0 else { return false }
-          unplacedSearchClips -= 1
+          guard issue.element == nil, unplacedClips > 0 else { return false }
+          unplacedClips -= 1
           return true
         case .contrast:
           if let element = issue.element, isAvatarInitial(element) { return true }
@@ -409,17 +378,6 @@ extension XCUIApplication {
     }
   }
 
-  // The list rows and controls in a screen's content, apart from the bars and
-  // the keyboard that cover it.
-  private static func contentParts(
-    in snapshot: any XCUIElementSnapshot
-  ) -> [any XCUIElementSnapshot] {
-    let covers: [XCUIElement.ElementType] = [.navigationBar, .tabBar, .keyboard]
-    guard !covers.contains(snapshot.elementType) else { return [] }
-    let inner = snapshot.children.flatMap { contentParts(in: $0) }
-    return [.cell, .button].contains(snapshot.elementType) ? [snapshot] + inner : inner
-  }
-
   // The parts of the screen that content scrolls beneath, the status and
   // navigation bars, the keyboard, and the floating New activity control,
   // whose glass hides text from the audit's contrast check. The control's own
@@ -435,12 +393,40 @@ extension XCUIApplication {
     let screen = windows.firstMatch.frame
     var covers = [keyboards.firstMatch, otherElements["inputView"]].filter(\.exists).map(\.frame)
     for bar in navigationBars.allElementsBoundByIndex where bar.exists && bar.isHittable {
-      let bottom = bar.frame.maxY
-      covers.append(CGRect(x: 0, y: screen.minY, width: screen.width, height: bottom - screen.minY))
+      var top = screen
+      top.size.height = bar.frame.maxY - screen.minY
+      covers.append(top)
     }
     let floating = buttons.matching(identifier: "incoming-activity").allElementsBoundByIndex
     covers += floating.filter(\.exists).map(\.frame)
     return covers
+  }
+}
+
+extension XCTestCase {
+  // Checks that `audit` fails the text that the launch's `auditProbe` shows,
+  // for its contrast and for being cut off.
+  @MainActor
+  func expectProbeFailures(_ audit: () throws -> Void) throws {
+    let expected: Set<String> =
+      XCUIApplication.isIPadSimulator
+      ? ["Text clipped"] : ["Contrast nearly passed", "Text clipped"]
+    let found = OSAllocatedUnfairLock(initialState: Set<String>())
+    let options = XCTExpectedFailure.Options()
+    options.issueMatcher = { issue in
+      let check = expected.first { issue.compactDescription == $0 }
+      guard let check else { return false }
+      found.withLock { _ = $0.insert(check) }
+      return true
+    }
+    // Each failing check reports, rather than the first ending the test.
+    continueAfterFailure = true
+    try XCTExpectFailure(
+      "The probe's text is faint and cut off",
+      options: options,
+      failingBlock: audit
+    )
+    XCTAssertEqual(found.withLock { $0 }, expected)
   }
 }
 

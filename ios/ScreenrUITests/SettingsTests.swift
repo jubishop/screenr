@@ -236,6 +236,30 @@ final class SettingsTests: XCTestCase {
     app.scrollTo(app.staticTexts.matching(NSPredicate(format: "label == %@", note)).firstMatch)
   }
 
+  // The audit finds no faint or cut-off text while a search of the services is
+  // active, so this audits them before one. Only five show, since rows past
+  // the screen's edge would have the audit pass over cut-off text.
+  @MainActor
+  func testAuditsTheStreamingServices() throws {
+    let fixtures = try FixtureLaunch.directoryWithFiveServices()
+    addTeardownBlock { try FileManager.default.removeItem(at: fixtures) }
+    let app = openSettings(log: RequestLog.temporary(), fixtures: fixtures)
+    let named = NSPredicate(format: "label BEGINSWITH %@", "Your services")
+    let services = app.buttons.matching(named).firstMatch
+    app.scrollTo(services)
+    services.tap()
+    XCTAssertTrue(app.navigationBars["Streaming services"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["Acorn TV"].waitForExistence(timeout: 10))
+    XCTAssertFalse(app.buttons["AD tv"].exists)
+    // The contrast check fails this label on its glass, though it is black on
+    // near white, so this measures it.
+    let clear = app.buttons["Clear selections"]
+    XCTAssertGreaterThanOrEqual(try clear.labelContrast(), 4.5)
+    try app.performShellAudit { issue in
+      issue.auditType == .contrast && issue.element?.label == "Clear selections"
+    }
+  }
+
   // Count free services saves on its own when flipped, naming only itself,
   // so the saved services stay as they are.
   @MainActor
@@ -536,6 +560,7 @@ final class SettingsTests: XCTestCase {
   @MainActor
   private func openSettings(
     log: RequestLog,
+    fixtures: URL = FixtureLaunch.directory,
     overrides: [String] = [],
     textSize: String? = nil,
     outage: FixtureOutage? = nil,
@@ -544,6 +569,7 @@ final class SettingsTests: XCTestCase {
     let app = XCUIApplication()
     app.launch(
       with: FixtureLaunch(
+        fixtures: fixtures,
         overrides: overrides,
         requestLog: log.file,
         textSize: textSize,

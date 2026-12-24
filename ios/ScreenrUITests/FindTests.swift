@@ -1,6 +1,5 @@
 import Foundation
 import XCTest
-import os
 
 // Find a title, the search-role tab: searching, opening a result, Friends
 // recommend, the filters its reads send, and each Find fixture. ScreenrKit's
@@ -181,30 +180,16 @@ final class FindTests: XCTestCase {
   }
 
   // The audit passes over the search field's own clipped text on Find's
-  // results, but still fails faint or clipped text in the app's content there.
+  // results, but still fails a row of theirs whose text falls just short of
+  // 4.5:1 or is cut off.
   @MainActor
   func testAuditStillFailsFaintAndClippedTextWhileSearching() throws {
-    let app = try openFind(FixtureLaunch(auditProbe: .faintClippedText))
+    let app = try openFind(FixtureLaunch(auditProbe: .findResults))
     let field = app.searchFields["Search movies and TV shows"]
     field.tap()
     field.typeText("night")
     XCTAssertTrue(row(app, "Night Harbor").waitForExistence(timeout: 10))
-    let expected: Set<String> =
-      XCUIApplication.isIPadSimulator ? ["Text clipped"] : ["Contrast failed", "Text clipped"]
-    let found = OSAllocatedUnfairLock(initialState: Set<String>())
-    let options = XCTExpectedFailure.Options()
-    options.issueMatcher = { issue in
-      let check = expected.first { issue.compactDescription == $0 }
-      guard let check else { return false }
-      found.withLock { _ = $0.insert(check) }
-      return true
-    }
-    // Each failing check reports, rather than the first ending the test.
-    continueAfterFailure = true
-    try XCTExpectFailure("The probe's text is faint and cut off", options: options) {
-      try app.performFindAudit()
-    }
-    XCTAssertEqual(found.withLock { $0 }, expected)
+    try expectProbeFailures { try app.performFindAudit() }
   }
 
   // Launches the app and selects Find a title.

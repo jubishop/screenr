@@ -29,7 +29,7 @@ final class LaunchTests: XCTestCase {
   @MainActor
   func testAuditNamesACheckThatCannotFinish() throws {
     let app = XCUIApplication()
-    app.launch(with: FixtureLaunch(auditProbe: .faintClippedText))
+    app.launch(with: FixtureLaunch(auditProbe: .everyScreen))
     XCTAssertTrue(app.staticTexts["screenr"].waitForExistence(timeout: 10))
     XCTAssertThrowsError(
       try app.performScreenrAudit(for: .contrast, file: "Probe.swift", line: 7) { _ in
