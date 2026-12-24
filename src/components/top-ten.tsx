@@ -280,21 +280,27 @@ function useRowDrag(
 // profile, the owner gets an empty state, or Edit on the heading row, which
 // shows Move up, Move down, and Remove on each entry. With a mouse or
 // trackpad, the owner can also drag a poster in the row to a new rank. Each
-// change saves immediately.
+// change saves immediately. While the section is `unavailable`, the edit
+// controls ignore presses and Done still leaves edit mode.
 export function TopTenSection({
   entries,
   own,
+  editing,
+  setEditing,
   busy,
+  unavailable,
   change,
 }: {
   entries: TopTenEntry[];
   own: boolean;
+  editing: boolean;
+  setEditing: (editing: boolean) => void;
   busy: boolean;
+  unavailable: boolean;
   change: ChangeTopTen;
 }) {
   const interactive = useInteractive();
   const finePointer = useFinePointer();
-  const [editing, setEditing] = useState(false);
   const failure = useActionError();
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -314,10 +320,10 @@ export function TopTenSection({
       .run(() => change(entry.id, "move", { rank }))
       .then(() => setMoved(null));
   }
-  // Once a change finishes, focus follows the moved entry, falling back to
-  // its other move control at either end. After a removal it goes to the
-  // Remove control now in that place, or to the heading once the list is
-  // empty.
+  // Once a change finishes and a read shows it, focus follows the moved
+  // entry, falling back to its other move control at either end. After a
+  // removal it goes to the Remove control now in that place, or to the
+  // heading once the list is empty.
   const focusAfter = useRef<{
     title: string;
     control: Control;
@@ -325,7 +331,7 @@ export function TopTenSection({
   } | null>(null);
   useEffect(() => {
     const target = focusAfter.current;
-    if (!target || busy) return;
+    if (!target || busy || unavailable) return;
     focusAfter.current = null;
     const control = (name: Control) =>
       list.current?.querySelector<HTMLButtonElement>(
@@ -350,8 +356,6 @@ export function TopTenSection({
     )?.focus();
   });
   if (!own && !listed.length) return null;
-  // Removing the last entry leaves edit mode for the empty state.
-  const editable = editing && listed.length > 0;
   function run(entry: TopTenEntry, control: Control) {
     focusAfter.current = { title: entry.id, control, index: entry.rank - 1 };
     void failure.run(() => change(entry.id, control));
@@ -366,12 +370,12 @@ export function TopTenSection({
           <button
             type="button"
             className="text-button top-ten-edit-button"
-            aria-label={editable ? "Done editing top 10" : "Edit top 10"}
+            aria-label={editing ? "Done editing top 10" : "Edit top 10"}
             disabled={!interactive}
-            onClick={() => setEditing(!editable)}
+            onClick={() => setEditing(!editing)}
           >
-            {!editable && <Icon name="edit" />}
-            {editable ? "Done" : "Edit"}
+            {!editing && <Icon name="edit" />}
+            {editing ? "Done" : "Edit"}
           </button>
         )}
       </div>
@@ -381,7 +385,7 @@ export function TopTenSection({
           start.
         </p>
       )}
-      {editable ? (
+      {editing ? (
         <ol className="top-ten-edit" ref={list}>
           {listed.map((entry) => (
             <li key={entry.id} data-title={entry.id}>
@@ -396,7 +400,7 @@ export function TopTenSection({
                   aria-label={`Move ${entry.name} up`}
                   title="Move up"
                   disabled={!interactive || entry.rank === 1}
-                  unavailable={busy}
+                  unavailable={busy || unavailable}
                   onClick={() => run(entry, "up")}
                 >
                   <Icon name="up" />
@@ -408,7 +412,7 @@ export function TopTenSection({
                   aria-label={`Move ${entry.name} down`}
                   title="Move down"
                   disabled={!interactive || entry.rank === listed.length}
-                  unavailable={busy}
+                  unavailable={busy || unavailable}
                   onClick={() => run(entry, "down")}
                 >
                   <Icon name="down" />
@@ -420,7 +424,7 @@ export function TopTenSection({
                   aria-label={`Remove ${entry.name} from your top 10`}
                   title="Remove"
                   disabled={!interactive}
-                  unavailable={busy}
+                  unavailable={busy || unavailable}
                   onClick={() => run(entry, "remove")}
                 >
                   <Icon name="remove" />

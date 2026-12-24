@@ -54,9 +54,14 @@ export function ProfileView({
 }) {
   // A failed read clears `data` and hides the profile. Another member's
   // actions keep the last profile and show only an open Unfriend or Block
-  // confirmation, whose action waits for the next read.
-  const [profile, setProfile] = useState(data?.profile ?? null);
-  if (data && data.profile !== profile) setProfile(data.profile);
+  // confirmation, and the member's own top 10 stays only in edit mode. Their
+  // actions wait for the next read.
+  const [last, setLast] = useState(data);
+  if (data && data !== last) setLast(data);
+  const profile = last?.profile;
+  // Removing the last entry leaves edit mode for the empty state.
+  const [editing, setEditing] = useState(false);
+  const editingTopTen = editing && !!last?.topTen.length;
   return (
     <>
       {ownProfile && (
@@ -93,14 +98,19 @@ export function ProfileView({
           )}
         </div>
       )}
-      {data?.kind === "profile" && (
+      {last && (data || editingTopTen) && (
+        <TopTenSection
+          entries={last.topTen}
+          own={last.profile.user_id === user.user_id}
+          editing={editingTopTen}
+          setEditing={setEditing}
+          busy={busy}
+          unavailable={!data}
+          change={topTen}
+        />
+      )}
+      {data && (
         <>
-          <TopTenSection
-            entries={data.topTen}
-            own={data.profile.user_id === user.user_id}
-            busy={busy}
-            change={topTen}
-          />
           {/* The viewer's own profile and friends' profiles open their title
               lists. */}
           {data.profile.can_read && (
