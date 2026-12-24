@@ -681,16 +681,9 @@ final class FeedTests: XCTestCase {
     app.launch(with: FixtureLaunch(update: update))
     let reading = app.entry(FeedFixture.aliceOrchard)
     XCTAssertTrue(reading.waitForExistence(timeout: 10))
-    // Dragging and holding moves the feed without a fling, so the entry
-    // rests just below the navigation bar.
+    // The entry rests just below the navigation bar.
     let bar = app.navigationBars["Your circle"].frame.maxY
-    let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
-    start.press(
-      forDuration: 0.1,
-      thenDragTo: start.withOffset(CGVector(dx: 0, dy: bar + 40 - reading.frame.minY)),
-      withVelocity: .slow,
-      thenHoldForDuration: 0.5
-    )
+    app.drag(reading, toY: bar + 40 + reading.frame.height / 2)
 
     update.send()
     let newActivity = app.buttons["New activity"]

@@ -163,17 +163,10 @@ final class TitleTests: XCTestCase {
         let status = app.buttons["watch-status"]
         XCTAssertTrue(status.waitForExistence(timeout: 10), context)
         app.scrollTo(status)
-        // Dragging and holding moves the page without a fling, so the button
-        // rests below the navigation bar, clear of the tab bar, where the
-        // audit measures it.
+        // The button rests below the navigation bar, clear of the tab bar,
+        // where the audit measures it.
         let bar = app.navigationBars.firstMatch.frame.maxY
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
-        start.press(
-          forDuration: 0.1,
-          thenDragTo: start.withOffset(CGVector(dx: 0, dy: bar + 40 - status.frame.minY)),
-          withVelocity: .slow,
-          thenHoldForDuration: 0.5
-        )
+        app.drag(status, toY: bar + 40 + status.frame.height / 2)
         XCTAssertGreaterThan(status.frame.minY, bar, context)
 
         XCTAssertEqual(status.label, title.label, context)

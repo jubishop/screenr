@@ -149,7 +149,9 @@ extension XCUIApplication {
   }
 
   // Drags the feed without a fling until the element rests with its middle
-  // near `y`.
+  // near `y`. On a busy Mac, one drag can still fling: on 2026-12-24, the app
+  // took a drag's moves late and all at once, and a title page went about 100
+  // points too far. So this measures after each drag and drags back.
   @MainActor
   func drag(_ element: XCUIElement, toY y: CGFloat) {
     for _ in 0..<3 {
