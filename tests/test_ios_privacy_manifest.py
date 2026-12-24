@@ -91,6 +91,8 @@ CATEGORY_PATTERNS = {
         r"|NSURLVolumeAvailableCapacityForOpportunisticUsageKey|NSURLVolumeTotalCapacityKey"
         r"|systemFreeSize|systemSize|NSFileSystemFreeSize|NSFileSystemSize"
         r"|statfs|statvfs|fstatfs|fstatvfs"
+        # Apple lists these under file timestamps too, so a use needs both.
+        r"|getattrlist|fgetattrlist|getattrlistat"
         r")\b"
     ),
     "NSPrivacyAccessedAPICategoryActiveKeyboards": re.compile(
@@ -271,6 +273,7 @@ class IOSPrivacyManifestTests(unittest.TestCase):
             "NSPrivacyAccessedAPICategoryDiskSpace": [
                 "let k = URLResourceKey.volumeAvailableCapacityKey",
                 "let n = NSURLVolumeAvailableCapacityForImportantUsageKey",
+                "let r = getattrlist(path, &list, &buffer, size, 0)",
             ],
             "NSPrivacyAccessedAPICategoryActiveKeyboards": [
                 "let m = UITextInputMode.activeInputModes",
