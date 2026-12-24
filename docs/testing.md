@@ -374,7 +374,10 @@ imports a server module or sends an API write without the retry.
   render the whole screen, as a return to the page in these helpers does.
   A scenario that clicks Try again after a failed read also pauses polling: a
   successful poll could remove the button before the click
-  ([#200](https://github.com/jubishop/screenr/issues/200)).
+  ([#200](https://github.com/jubishop/screenr/issues/200)). So does one that
+  drags, since a failed poll removes what it drags. The paused clock holds
+  animation frames too, so it advances the clock where a drag scrolls
+  ([#1031](https://github.com/jubishop/screenr/issues/1031)).
 - A page that reads itself again with `router.refresh()` after an action,
   such as the review page, shows the action's result before that read ends.
   Leaving the page or ending the test meanwhile drops the read mid-render,
@@ -740,7 +743,7 @@ recipients. A full run checks:
   from the day that just ended becomes a date and older dates gain the
   ended year, and the next minute renders nothing.
 - Title pages show compact entries with More actions ending the author
-  line, and Start a conversation on the "Around this title" heading row at
+  line, and Start a conversation as a bordered button alone above the feed at
   phone and desktop widths. The friend line follows the synopsis, names up to
   three friends per group, and hides without a friend's action. Each
   name scrolls to and focuses its entry, including one waiting behind New

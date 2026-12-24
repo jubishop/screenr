@@ -79,7 +79,7 @@ private struct TitleScreen: View {
             if let video = title.trailer {
               TrailerSection(trailer: video, player: trailer)
             }
-            ConversationHeading(starter: starter)
+            ConversationSection(starter: starter)
           }
           .padding()
         }
@@ -100,22 +100,18 @@ private struct TitleScreen: View {
   }
 }
 
-// "Around this title", with Start a conversation and its composer beneath.
-private struct ConversationHeading: View {
+// Start a conversation, with its composer beneath.
+private struct ConversationSection: View {
   let starter: ConversationStarter
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      FlowLayout(spacing: 12) {
-        Text("Around this title")
-          .font(.title3.bold())
-        Button {
-          Task { await starter.open() }
-        } label: {
-          Label("Start a conversation", systemImage: "square.and.pencil")
-        }
-        .buttonStyle(.feedAction)
+      Button {
+        Task { await starter.open() }
+      } label: {
+        Label("Start a conversation", systemImage: "square.and.pencil")
       }
+      .buttonStyle(.feedAction)
       if starter.visibility == .open {
         StartConversationComposer(starter: starter)
       }
