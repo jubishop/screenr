@@ -14,7 +14,8 @@ from _process_waits import HANG_SECONDS
 ROOT = Path(__file__).resolve().parents[1]
 HELPERS = ROOT / ".agents/scripts/sentry-cli"
 
-# Records its arguments, then, as ssh, prints FAKE_SSH_OUTPUT and exits with FAKE_SSH_EXIT, and likewise as sentry.
+# Records its arguments, then, as ssh, prints FAKE_SSH_OUTPUT and exits with FAKE_SSH_EXIT, and likewise as sentry. A
+# failure prints the tool's own error; without a login, sentry prints this one and exits with 10.
 FAKE_TOOL = r'''
 import json
 import os
@@ -26,7 +27,8 @@ with open(os.environ["FAKE_CALL_LOG"], "a") as stream:
 sys.stdout.write(os.environ.get(f"FAKE_{tool.upper()}_OUTPUT", ""))
 status = int(os.environ.get(f"FAKE_{tool.upper()}_EXIT", "0"))
 if status:
-    print("Permission denied (publickey).", file=sys.stderr)
+    print({"ssh": "Permission denied (publickey).",
+           "sentry": "Error: Not authenticated. Run 'sentry auth login' first."}[tool], file=sys.stderr)
 raise SystemExit(status)
 '''
 
@@ -333,7 +335,7 @@ class LogTailSummaryTests(SentryHelperTests):
         tail = request_line("2026-11-09T23:46:00.000Z", "request-1", status=503)
 
         result = self.summarize({"app.ndjson": tail}, "--at", "2026-11-09T23:50:00Z", "--search",
-                                str(self.root / "failed-calls.json"), FAKE_SENTRY_EXIT="1")
+                                str(self.root / "failed-calls.json"), FAKE_SENTRY_EXIT="10")
 
         self.assertEqual(result.returncode, 1)
         self.assertIn("Failed API calls in the window: 1\n", result.stdout)
