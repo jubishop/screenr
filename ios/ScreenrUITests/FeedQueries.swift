@@ -122,6 +122,10 @@ extension XCUIApplication {
   // keyboard fails, since a person couldn't bring it clear either. In a sheet,
   // content can end lower than `bottomCover`, so there it need only end on
   // screen.
+  //
+  // A drag can move nothing: a list springs back after a short one to show its
+  // large title, and a control, such as a date picker, keeps one that starts on
+  // it. So each retry goes farther and starts higher.
   @MainActor
   private func raise(_ element: XCUIElement, file: StaticString, line: UInt) {
     let bottom = bottomCover
@@ -130,11 +134,11 @@ extension XCUIApplication {
     let screen = windows.firstMatch.frame
     let limit = (coverTop ?? screen.maxY) + 1
     let top = frontBarsBottom ?? screen.minY
-    for _ in 0..<3 {
+    for retry in 0..<3 {
       guard shown.maxY > bottom, shown.minY > top + 20 else { return }
-      dragFeed(by: -min(shown.maxY - bottom + 20, shown.minY - top))
+      let distance = max(shown.maxY - bottom + 20, retry == 0 ? 0 : 100)
+      dragFeed(by: -min(distance, shown.minY - top), startingAbove: 80 * CGFloat(retry))
       let moved = element.frame
-      // The content has ended, unless a busy Mac lost the drag.
       if moved.minY >= shown.minY, moved.maxY <= limit { return }
       shown = moved
     }
@@ -260,13 +264,14 @@ extension XCUIApplication {
   // Drags the feed once without a fling, by `distance` or as far toward it
   // as fits between the navigation bar and the keyboard, or the tab bar
   // while the keyboard is down: a drag into the keyboard would dismiss it.
-  // Without a navigation bar, as in setup, it stays below the status bar.
+  // Without a navigation bar, as in setup, it stays below the status bar. A
+  // drag up starts `rise` points higher than it could.
   @MainActor
-  private func dragFeed(by distance: CGFloat) {
+  private func dragFeed(by distance: CGFloat, startingAbove rise: CGFloat = 0) {
     let screen = windows.firstMatch.frame
     let bar = navigationBars.firstMatch
     let top = (bar.exists ? bar.frame.maxY : screen.minY + 60) + 20
-    let bottom = bottomCover - 20
+    let bottom = bottomCover - 20 - rise
     let step = max(min(distance, bottom - top), top - bottom)
     let start = coordinate(withNormalizedOffset: .zero)
       .withOffset(CGVector(dx: screen.midX, dy: step < 0 ? bottom : top))
