@@ -1256,7 +1256,8 @@ the alerts use the categories the app registers.
 `bin/simulator-relay` sends it to that Simulator with `xcrun simctl push`
 while the test waits. The scheme's test action starts the relay before the
 tests, however they run, and the relay ends with the `xcodebuild` or Xcode
-that ran them. It logs each request in `.build/xcode/simulator-relay.log`.
+that ran them. It carries out requests from several Simulators at the same
+time, and logs each in `.build/xcode/simulator-relay.log`.
 The app launches with `FixtureLaunch(push: .system)` and allows
 notifications at iOS's prompt when the bell first opens. On a new Simulator under load the prompt can
 take over half a minute to come up, so the run's first test keeps the bell's

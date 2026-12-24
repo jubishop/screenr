@@ -55,8 +55,8 @@ struct SimulatorRelay {
 
   // Writes a request with the `kind` extension and returns the relay's
   // answer, the file with the `answered` extension, or throws why `command`
-  // failed, from the file with `failed`. The relay gives each `simctl`
-  // call 20 seconds, and a text size takes at most five.
+  // failed, from the file with `failed`. The relay gives a push 60 seconds
+  // and any other `simctl` call 20, so it ends each request within 100.
   @discardableResult
   private func ask(
     _ body: Data,
