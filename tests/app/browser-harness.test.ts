@@ -493,8 +493,8 @@ test("browser tests send API writes through the busy write retry", async () => {
 test("browser tests each name their members apart", async () => {
   // Every spec in a run shares one database, where a second member with the
   // same name fails its test. CI's shards each have their own, so they miss
-  // names that two shards share. Built names, such as `row${width}`, aren't
-  // checked.
+  // names that two shards share. Built names, such as `row${width}`, and
+  // names passed through a spec's own helper aren't checked.
   const directory = resolve("tests/browser");
   const files = (await readdir(directory, { recursive: true }))
     .filter((path) => /\.[cm]?[jt]sx?$/.test(path))
@@ -505,7 +505,7 @@ test("browser tests each name their members apart", async () => {
     for (const [, name] of (
       await readFile(join(directory, file), "utf8")
     ).matchAll(
-      /\b(?:signIn\(\s*\w+,|(?:member|person)\()\s*["']([^"']+)["']/g,
+      /\b(?:(?:signIn|join)\(\s*\w+,|(?:member|person)\()\s*["']([^"']+)["']/g,
     )) {
       const first = named.get(name);
       if (first) repeated.push(`${name}: ${first}, ${file}`);
