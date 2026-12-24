@@ -61,6 +61,7 @@ private struct SettingsScreen: View {
           SignInMethodsSection(settings)
           APIKeySection(settings)
           FeedbackSection(settings)
+          ProblemReportsSection()
           AboutSection()
           SignOutSection(settings)
           DeleteAccountSection(settings)

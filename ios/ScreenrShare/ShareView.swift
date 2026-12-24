@@ -140,9 +140,15 @@ struct ShareTitleRow: View {
 // without one. The title's name sits beside it.
 struct SharePoster: View {
   let title: Title
-  let width: CGFloat
+  // The width itself, since a scaled metric rounds to a whole pixel, which
+  // would make a scaled 1 a coarse factor.
+  @ScaledMetric private var width: CGFloat
   @Environment(\.imageSource) private var images
-  @ScaledMetric private var scale: CGFloat = 1
+
+  init(title: Title, width: CGFloat) {
+    self.title = title
+    _width = ScaledMetric(wrappedValue: width)
+  }
 
   var body: some View {
     AsyncImage(request: images.poster(title.posterPath)) { phase in
@@ -150,7 +156,7 @@ struct SharePoster: View {
         image.resizable().scaledToFill()
       }
     }
-    .frame(width: width * scale, height: width * scale * 1.5)
+    .frame(width: width, height: width * 1.5)
     // The initial sits behind the poster and shows until a poster covers it.
     .background {
       Text(String(title.name.prefix(1)))

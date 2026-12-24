@@ -16,25 +16,10 @@ struct TitleHeaderView: View {
   @Binding var isSynopsisOpen: Bool
   // Shows a friend's entry in the feed below.
   let showEntry: (FriendAction) -> Void
-  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
-      // Large text stacks the poster above the name and status.
-      let layout =
-        typeSize.isAccessibilitySize
-        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-        : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
-      layout {
-        PosterImage(path: header.title.posterPath, name: header.title.name, width: 110)
-        VStack(alignment: .leading, spacing: 4) {
-          DetailsLine(details: header.details, rating: contentRating)
-          Text(header.title.name)
-            .font(.title2.bold())
-          WatchStatusButton(header: header, model: model, look: .page) { model.sheet = .status }
-            .disabled(model.write == .saving)
-        }
-      }
+      TitleHeading(header: header, contentRating: contentRating, model: model)
       TitleActions(header: header, model: model)
       VStack(alignment: .leading, spacing: 8) {
         TitleScoreLine(score: score, rottenTomatoes: rottenTomatoes)
@@ -42,30 +27,6 @@ struct TitleHeaderView: View {
       }
       FriendLineView(friends: friends, show: showEntry)
     }
-  }
-}
-
-// The kind and year, then the US content rating, if any, in a thin outline of
-// the line's own color and size, as on the web: "Movie · 2024 · PG-13". The
-// rating moves beneath when the line is too narrow for it.
-private struct DetailsLine: View {
-  let details: String
-  let rating: String?
-  @ScaledMetric(relativeTo: .subheadline) private var inset = 4.0
-
-  var body: some View {
-    FlowLayout(spacing: 4, lineSpacing: 2) {
-      Text(rating == nil ? details : "\(details) ·")
-      if let rating {
-        Text(rating)
-          .padding(.horizontal, inset)
-          .overlay {
-            RoundedRectangle(cornerRadius: 4).strokeBorder(lineWidth: 1)
-          }
-      }
-    }
-    .font(.subheadline.weight(.semibold))
-    .foregroundStyle(.muted)
   }
 }
 

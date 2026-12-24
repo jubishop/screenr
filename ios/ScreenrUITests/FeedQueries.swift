@@ -53,6 +53,10 @@ extension XCUIApplication {
   }
 
   // Opens an entry's ⋯ menu, scrolling its button into view first if needed.
+  // XCTest calls the button hittable where a tap misses it: at the screen's
+  // bottom edge with a few points showing, and behind the minimized tab bar's
+  // Find button, which iOS 27.3 leaves out of the accessibility hierarchy. So
+  // this brings the button above the bar.
   @MainActor
   func openMenu(
     of entry: XCUIElement,
@@ -61,6 +65,9 @@ extension XCUIApplication {
   ) {
     let menu = entry.buttons["More actions"]
     scrollTo(menu, file: file, line: line)
+    if let bar = tabBarTop, menu.frame.maxY > bar {
+      drag(menu, toY: frame.midY)
+    }
     menu.tap()
     // Every entry's menu has Share.
     XCTAssertTrue(menuItem("Share").waitForExistence(timeout: 5), file: file, line: line)

@@ -66,6 +66,11 @@ Start with 10 minutes on either side of the event and widen to 30 when that
 is too sparse. A result far from the event time means correlation failed.
 Report the correlation key and period.
 
+An app with [problem reports turned off](../ios/README.md#sentry) sends only
+feedback, without breadcrumbs, so no error or log of its own correlates with
+it. The `Launched` line of a launch that starts that way says
+`problem_reports=false`.
+
 ## Log tails
 
 Feedback attaches a log tail for each process that has logged, such as

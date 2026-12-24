@@ -22,16 +22,20 @@ struct Avatar: View {
   }
 
   let member: Member?
-  var size: CGFloat = 32
+  // The size at the default text size.
+  private let size: CGFloat
+  // The size itself, since a scaled metric rounds to a whole pixel, which
+  // would make a scaled 1 a coarse factor.
+  @ScaledMetric private var scaledSize: CGFloat
   @Environment(\.imageSource) private var images
   @Environment(\.avatarImages) private var avatars
   @Environment(\.displayScale) private var displayScale
-  @ScaledMetric private var scale: CGFloat = 1
   @State private var photo: Photo?
 
   init(_ member: Member?, size: CGFloat = 32) {
     self.member = member
     self.size = size
+    _scaledSize = ScaledMetric(wrappedValue: size)
   }
 
   init(_ person: Person, size: CGFloat = 32) {
@@ -47,20 +51,20 @@ struct Avatar: View {
         photoOrInitial(member)
       } else {
         Image(systemName: "person.fill")
-          .font(.system(size: size * scale * 0.5))
+          .font(.system(size: scaledSize * 0.5))
           .foregroundStyle(.muted)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
           .background(Color(uiColor: .secondarySystemFill))
       }
     }
-    .frame(width: size * scale, height: size * scale)
+    .frame(width: scaledSize, height: scaledSize)
     .clipShape(Circle())
     .accessibilityHidden(true)
   }
 
   private func photoOrInitial(_ member: Member) -> some View {
     let request = images.photo(userId: member.userId, version: member.photo)
-    let pixels = Int((size * scale * displayScale).rounded(.up))
+    let pixels = Int((scaledSize * displayScale).rounded(.up))
     return Group {
       if let image = image(request, pixels: pixels) {
         Image(decorative: image, scale: displayScale).resizable().scaledToFill()

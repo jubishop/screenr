@@ -1446,6 +1446,7 @@ Profile photo to Sign out. Its behavior lives in ScreenrKit's `Settings/`,
 | Sign-in methods | `AccountLinkModel` | Connect Google runs the sign-in flow's PKCE code flow, and Sign in with Apple uses the system button; each posts the credential to `link-social`. Against the fixture API, both use the sign-in stubs. |
 | API key | `APIKeyModel`, `NewAPIKeyModel` | The [API key](../docs/data-and-access.md#api-keys)'s start and dates. Generate API key, or Rotate key after a confirmation, opens a sheet that makes the key, first confirming it's the member with a new sign-in when the server asks, as [account deletion](#account-deletion) does, then shows the key once with Copy key until Done. Revoke key, after a confirmation, ends it. API documentation and Recommendations guide open the public [API documentation](../docs/data-and-access.md#api-documentation) and the [guide for AI agents](../docs/data-and-access.md#recommendations-guide) in Safari. `APIKeyTests` cover the journeys. |
 | Feedback | `FeedbackModel` | Send feedback opens a sheet for a message and up to three screenshots, sent to Sentry with recent log tails; see [Feedback](#feedback). |
+| Problem reports | `ProblemReportsModel` | Send problem reports, on by default, turns off the reports the app sends to Sentry by itself; see [report choice](#sentry). |
 | About | — | `AboutSection` links to Screenr's public Privacy policy, Terms of Use, Support, and Catalog credits pages (`PublicPage`), matching the sign-in screen, then credits JustWatch and TMDB for the [catalog data](../docs/title-availability.md#data-credits-in-settings--2026-12-23), with TMDB's notice that it does not endorse Screenr. |
 | Sign out | `SignOutModel` | `SignOutButton`, with the screen's `signOutFailure(_:)` alert when the server does not confirm it. |
 | Delete account | `AccountDeletionModel` | A sheet that confirms it's the member with a new sign-in, then deletes the account after a confirmation; see [account deletion](#account-deletion). |
@@ -1454,7 +1455,9 @@ A new setting adds its section to `AccountView`'s list in one line, such as
 `PushSettingsSection(settings)`; Delete account stays last. A section that
 edits a draft opens its editor with
 `settings.open(_:)` after adding a case to `SettingsEditor`, and a section
-that acts in place keeps its model in `SettingsModels`. `AccountView`
+that acts in place keeps its model in `SettingsModels`, except Problem
+reports, whose choice belongs to the iPhone: `ScreenrApp` makes its model with
+`Telemetry` and puts it in the environment. `AccountView`
 keeps those models and presents those sheets and the sign-out failure alert
 outside `ScreenContent`, so a failed read, which hides the sections behind
 the error, keeps an open draft or alert, a change still saving, such as a
@@ -1536,7 +1539,9 @@ whose behavior is ScreenrKit's `FeedbackModel`, in `Feedback/`. It follows the
   `dist`, the build, are what the daily workflow copies into the GitHub
   issue. Sentry skips `beforeSend` for feedback, so it relies on the scope's
   user holding only that ID. Sentry queues the feedback and sends it, or
-  keeps it on disk until the device is online.
+  keeps it on disk until the device is online. With
+  [problem reports off](#sentry), feedback still goes, without the breadcrumbs
+  it otherwise carries.
 - **Screenr Dev:** it never starts Sentry, so `Telemetry.feedback` is nil.
   Its form says that TestFlight builds send feedback, and Send stays off.
   Under the fixture API, feedback goes to the request log instead, as
@@ -1981,7 +1986,7 @@ ScreenrKit's `TitlePage/`:
 | `FriendActivity.lineParts`, `lineGroups`, `sentence` | ScreenrKit | The friend line in the web's words, such as "Recommended by Ben Ortiz (#1) · Cam Rivera wants to watch", as pieces that wrap between words. On a phone, each group starts its own line in place of " · ". |
 | `WatchAvailability.notice`, `emptyMessage`, `checkedLabel()` | ScreenrKit | Where to watch's messages, in the web's words. Only older options say when they were last checked. |
 | `CalendarDay` | ScreenrKit | `YYYY-MM-DD` days, such as today for Finished: Gregorian days in the reader's time zone, whatever calendar the phone uses. |
-| `TitleHeaderView`, `TitleScoreLine`, `TitleSynopsis`, `WatchStatusSheet`, `ReviewSheet`, `TopTenReplaceSheet`, `AvailabilitySection`, `TrailerSection` | `Screenr/TitlePage/` | The views. The [header](../docs/interface-design.md#title-page-header--2026-12-23) puts the watch status beside the poster, then Recommend, Rate or review, and Top 10 as [`ActionTiles`](#conversations), the friend to watch with on a row of its own, [the TMDB user score and Rotten Tomatoes link](../docs/title-catalog.md#score-and-rotten-tomatoes-link-above-the-synopsis--2026-12-23), and the synopsis, cut to three lines with More. The status button opens a sheet of choices with Last finished, since a SwiftUI `Menu` holds no date field. It ends in `MenuChevron`, from `Screenr/Shared/`, the down chevron that marks a control as opening a menu of choices. `titleSheets(_:)` presents a `TitlePageModel`'s sheets, and `leavingConfirmation(_:at:asking:)` its top 10 confirmation at Recommend, or at the status button for a switch the closed status sheet left open, for the title page and for a feed's `titleActions`. |
+| `TitleHeaderView`, `TitleHeading`, `TitleScoreLine`, `TitleSynopsis`, `WatchStatusSheet`, `ReviewSheet`, `TopTenReplaceSheet`, `AvailabilitySection`, `TrailerSection` | `Screenr/TitlePage/` | The views. The [header](../docs/interface-design.md#title-page-header--2026-12-23) puts the watch status beside the poster, then Recommend, Rate or review, and Top 10 as [`ActionTiles`](#conversations), the friend to watch with on a row of its own, [the TMDB user score and Rotten Tomatoes link](../docs/title-catalog.md#score-and-rotten-tomatoes-link-above-the-synopsis--2026-12-23), and the synopsis, cut to three lines with More. The status button opens a sheet of choices with Last finished, since a SwiftUI `Menu` holds no date field. It ends in `MenuChevron`, from `Screenr/Shared/`, the down chevron that marks a control as opening a menu of choices. `titleSheets(_:)` presents a `TitlePageModel`'s sheets, and `leavingConfirmation(_:at:asking:)` its top 10 confirmation at Recommend, or at the status button for a switch the closed status sheet left open, for the title page and for a feed's `titleActions`. |
 
 - **Surface:** `Destination.title(id:item:reply:from:)` carries the list that
   opened a title, as the web's `?from=` does; `destination.saveSurface` is
@@ -2478,11 +2483,17 @@ and its embedded extensions, for what package tests cannot reach:
 - `PrivacyManifestTests` checks that the built app and both embedded
   extensions each ship `PrivacyInfo.xcprivacy` at the bundle root with their
   required-reason API declarations; `tests/test_ios_privacy_manifest.py`
-  scans each target's and `ScreenrKit`'s Swift sources against Apple's
-  required-reason API categories.
+  scans the Swift sources of each target, `ScreenrKit`, and `AppTelemetry`
+  against Apple's required-reason API categories.
 - `IntentAuthenticationTests` imports the app with `@testable` and checks
   that the App Intents that change or reveal member data require an unlock;
   see [Siri, Shortcuts, and Spotlight](#siri-shortcuts-and-spotlight).
+- `ImageSizeTests` checks that posters and profile photos grow by the text
+  size's own factor, the same on 2x and 3x screens. A `@ScaledMetric` rounds
+  to a whole pixel, so scale a size itself, never a factor of 1.
+- `TitleHeadingTests` lays out a title page's poster, name, and status on
+  screens 320 points wide, an iPhone's with Display Zoom, and 375, and checks
+  that the poster goes above where a word doesn't fit beside it.
 - `TopTenEditorListTests` puts the top 10 editor's list in a window and checks
   that a drag outlasts its handle and ends when the rows change; see
   [Top 10 editor](#top-10-editor).
@@ -2566,6 +2577,20 @@ Sentry organization `artisanal-software`, under these
 - **Release only:** `Telemetry(configuration:)` starts Sentry only for the
   Release variant, with the project's public DSN in ScreenrKit. Screenr Dev
   never starts it, so Dev builds send nothing.
+- **Report choice:** Send problem reports, in [Settings](#settings), decides
+  whether the reports below go by themselves
+  ([decision](../docs/ios-app.md#a-switch-for-problem-reports--2026-12-23)).
+  `ReportChoiceFile` keeps the choice in the app's container, as
+  `Library/Application Support/report-choice.json`, for the iPhone rather than
+  the member, and `ScreenrApp` reads it before Sentry starts. While the file
+  can't be read, reports stay off. `ProblemReportsModel` saves a change and
+  passes it to `Telemetry`, where
+  [AppTelemetry's report choice](../Packages/AppTelemetry/README.md#decisions)
+  applies it at once: with reports off, only feedback goes, and the reports
+  that wait on the iPhone, from earlier launches too, are deleted. The log's
+  `Launched` line says `problem_reports=false` then. `ReportChoiceTests` reads
+  what the SDK sends either way, and the UI test `ProblemReportsTests` checks
+  that the choice survives a relaunch.
 - **Reports:** crashes, watchdog terminations, errors that
   `telemetry.capture(_:requestID:)` reports, such as a response the app
   can't read, app hangs, MetricKit diagnostics, Sentry logs at warning and

@@ -21,19 +21,32 @@ struct WatchStatusButton: View {
 
   var body: some View {
     Button(action: open) {
-      // The chevron marks it as a menu of statuses, unlike its neighbors.
-      HStack(spacing: 6) {
-        switch look {
-        case .page:
-          Label(header.statusShortName, systemImage: header.statusSymbol)
-        case .card:
-          Label(header.statusLabel, systemImage: header.status == nil ? "plus" : "checkmark")
-        }
-        MenuChevron()
+      switch look {
+      case .page:
+        WatchStatusLabel(name: header.statusShortName, symbol: header.statusSymbol)
+      case .card:
+        WatchStatusLabel(
+          name: header.statusLabel,
+          symbol: header.status == nil ? "plus" : "checkmark"
+        )
       }
     }
     .buttonStyle(.feedAction(chosen: header.status != nil))
     .accessibilityIdentifier("watch-status")
     .leavingConfirmation(model, at: .status, asking: asking)
+  }
+}
+
+// A watch status between its icon and the chevron that marks its button as a
+// menu of statuses, unlike the button's neighbors.
+struct WatchStatusLabel: View {
+  let name: String
+  let symbol: String
+
+  var body: some View {
+    HStack(spacing: 6) {
+      Label(name, systemImage: symbol)
+      MenuChevron()
+    }
   }
 }

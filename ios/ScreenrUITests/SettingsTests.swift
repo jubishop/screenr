@@ -524,7 +524,7 @@ final class SettingsTests: XCTestCase {
       app.buttons["Turn on notifications"], app.switches["Replies to your comments"],
       app.switches["Email me about new activity"], app.switches["Count free services"],
       app.buttons["Connect Apple"], app.buttons["Generate API key"],
-      app.buttons["Send feedback"],
+      app.buttons["Send feedback"], app.switches["Send problem reports"],
       app.links["Privacy policy"], app.links["Terms of Use"], app.links["Support"],
       app.links["Catalog credits"], app.links["JustWatch"], app.links["TMDB"],
       app.buttons["Sign out"], app.buttons["Delete account"],

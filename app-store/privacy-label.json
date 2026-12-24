@@ -13,7 +13,7 @@
     { "type": "Other Data Types", "purposes": ["App Functionality"], "onWebsite": true }
   ],
   "policy": {
-    "checkedOn": "2026-12-23",
-    "sha256": "fa082f21745f363c0d6c6e3cc54677a1187e85025fc13b8aaea3597941873b02"
+    "checkedOn": "2026-12-24",
+    "sha256": "1e69ac7145d0e2bdcdfd9c3328f41a59ca0fc65b6c8a579b33095a8e419b54c5"
   }
 }
