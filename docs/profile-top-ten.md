@@ -439,10 +439,11 @@ weights and ranks in Friends recommend, and `tests/app/title-page.test.ts`
 covers ranks in the friend line. `tests/browser/top-ten.spec.ts` covers the poster row, edit
 mode, adding, the full-list prompt, the confirmations, and the ranks beside
 friends' names at phone and desktop widths, auditing contrast in both color
-schemes. It keeps edit mode open through failed reads. It also drags posters at desktop width: the landing marker, one
-saved change per drop, #1 to #10 and back with edge scrolling, Escape, drops
-outside the row and in place, a failed save, and click-through. A touch phone
-and another member's profile get no dragging.
+schemes. It keeps edit mode open through failed reads. It also drags posters
+at desktop width: the landing marker, one saved change per drop, #1 to #10 and
+back with edge scrolling, Escape, drops outside the row and in place, a failed
+save, and click-through. A touch phone and another member's profile get no
+dragging.
 
 ## Scope boundary
 

@@ -30,8 +30,9 @@ const { updateTitleActivity, updateTopTen } = retryBusyWrites(
 );
 
 // Profile top 10: docs/profile-top-ten.md. Lists start through the existing
-// action path; each test then drives the page. Tests that drag open the page
-// without polling: a failed background read removes the row, ending the drag.
+// action path; each test then drives the page. Tests that drag or edit open
+// the page without polling: a failed background read removes the row, ending
+// the drag, and makes the edit controls wait for the next read.
 
 // Stores `count` current titles numbered from `first`, named "<prefix> N".
 async function titles(first: number, count: number, prefix: string) {
@@ -125,7 +126,7 @@ for (const width of [390, 1366])
     for (const id of ids) await updateTopTen(owner, id, "add");
     const names = ids.map((_, index) => `Row Pick ${index + 1}`);
 
-    await page.goto(`/people/toptenrow${width}`);
+    await openWithoutPolling(page, `/people/toptenrow${width}`);
     const section = page.getByRole("region", { name: "Top 10", exact: true });
     const row = section.getByRole("list");
     const links = row.getByRole("link");
