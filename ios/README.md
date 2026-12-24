@@ -579,7 +579,7 @@ uses it when launched with these arguments; Release builds ignore them:
 | `-ScreenrAnimations` | `off` turns UIKit's animations off, as UI tests do unless they need them; see [lost animation stops](#toolchain-notes). |
 | `-ScreenrPushTap` | A notification ID the app opens at launch, as if the member had tapped its push, such as `19`. |
 | `-ScreenrFixturePosters` | `placeholders` (default), so every poster shows its title's initial, or `solid` for a solid gray poster, from a data URL, for every poster path. |
-| `-ScreenrAuditProbe` | Where to show one line of faint, cut-off text, which the accessibility audit must fail: `everyScreen`, or `findResults` for a row of Find's search results. |
+| `-ScreenrAuditProbe` | Where to show one line of faint, cut-off text, which the accessibility audit must fail: `everyScreen`, `findResults` for a row of Find's search results, or `notificationsBottom` for the bottom of the Notifications sheet, over the tab bar's place. |
 
 In UI tests, `app.launch(with: FixtureLaunch(viewer: "nora"))` passes them,
 with the directory found from the test's source path; `requestLog`, `link`,
@@ -978,6 +978,8 @@ marks the visit for `ShellTests`.
    passes over contrast and clipping issues without an element, which are in
    parts of a row without an element of their own or in text cut off at that
    edge, such as the next poster in a row that scrolls sideways.
+   In a sheet, nothing behind it counts, so the audit reads the sheet to the
+   screen's bottom edge, over the tab bar.
    In a screen that scrolls, it passes over Dynamic Type issues for text that
    larger text moves off the screen, but fails text of a fixed size, such as
    `.font(.system(size: 13))`. In the iOS 27 Simulator, the issue's
@@ -1032,8 +1034,10 @@ marks the visit for `ShellTests`.
    misreport that `fixedSize` doesn't clear: on an iPad Simulator at @2x,
    the check flags Find's "On Netflix" line with a saved service's inline
    checkmark at each text size tried, up to the largest, though the line
-   shows whole, and passes it without the checkmark. `performFindAudit()`
-   passes over that one flag ([#875](https://github.com/jubishop/screenr/issues/875)).
+   shows whole, and passes it without the checkmark. On an iPad,
+   `performFindAudit()` passes over that flag, and over clipped text without
+   an element, which is how iOS 27.3 reports it
+   ([#875](https://github.com/jubishop/screenr/issues/875)).
    A list row or button that holds a person's avatar and name can fail
    contrast though both read well, since the avatar's fill covers more of it
    than the name's letters. Audit such a screen with

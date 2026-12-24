@@ -35,11 +35,12 @@ extension XCUIApplication {
       // it passed the line at every size. A vertical `fixedSize` on the line
       // changed no frame and cleared no flag: without this exemption,
       // `FindTests` failed on the line in three runs with it and three
-      // without.
-      XCUIApplication.isIPadSimulator
-        && issue.auditType == .textClipped
-        && issue.element?.elementType == .staticText
-        && issue.element?.label.contains("On Netflix") == true
+      // without. On 2026-12-24, on iOS 27.3, the flag had no element, and
+      // still went with the checkmark, so an iPad passes over every clipped
+      // text there that has none; an iPhone still fails it.
+      guard XCUIApplication.isIPadSimulator, issue.auditType == .textClipped else { return false }
+      guard let element = issue.element else { return true }
+      return element.elementType == .staticText && element.label.contains("On Netflix")
     }
   }
 }

@@ -9,6 +9,8 @@ public enum AuditProbe: String, Hashable, Sendable {
   case everyScreen
   // A row of Find a title's search results.
   case findResults
+  // The bottom of the Notifications sheet, over the tab bar's place.
+  case notificationsBottom
 
   public static func launch(in arguments: [String], variant: AppConfiguration.Variant)
     -> AuditProbe?

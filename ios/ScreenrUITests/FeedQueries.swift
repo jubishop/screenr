@@ -201,14 +201,16 @@ extension XCUIApplication {
   // Drags the feed once without a fling, by `distance` or as far toward it
   // as fits between the navigation bar and the keyboard, or the tab bar
   // while the keyboard is down: a drag into the keyboard would dismiss it.
+  // In a sheet, which covers the tab bar, a drag still stops where a full
+  // bar's top is on an iPhone, clear of the home indicator.
   @MainActor
   private func dragFeed(by distance: CGFloat) {
     let top = navigationBars.firstMatch.frame.maxY + 20
     let keyboard = otherElements["inputView"]
-    guard let cover = keyboard.exists ? keyboard.frame.minY : tabBarTop else {
-      XCTFail("Found no tab bar to drag above")
-      return
-    }
+    let cover =
+      keyboard.exists
+      ? keyboard.frame.minY
+      : tabBarTop ?? windows.firstMatch.frame.maxY - 83
     let bottom = cover - 20
     let step = max(min(distance, bottom - top), top - bottom)
     let start = coordinate(withNormalizedOffset: .zero)

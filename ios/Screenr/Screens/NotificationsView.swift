@@ -36,6 +36,7 @@ private struct NotificationsList: View {
         // Each view of the list has its own read, which polls while it shows.
         .id(ObjectIdentifier(model.live))
     }
+    .overlay(alignment: .bottom) { AuditProbeView(place: .notificationsBottom) }
     .onChange(of: shell.unreadNotifications) { _, count in
       model.unreadCountChanged(to: count)
     }
