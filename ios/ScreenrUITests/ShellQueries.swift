@@ -190,10 +190,12 @@ extension XCUIApplication {
   // in a scrolling screen: the contrast and clipping of text beneath the glass
   // bars or the keyboard or past the screen's edges, and Dynamic Type for
   // scrolling text that larger text moves past the screen's ends, though not
-  // for scrolling text of a fixed size. Text that grows only up to a limit
-  // fails only at the largest text size, so launch with
-  // `FixtureLaunch(textSize:)` to audit a screen there too. `types` narrows the
-  // checks, as for a screen where one hangs.
+  // for scrolling text of a fixed size. The clipped-text check also flags a
+  // title page's synopsis, cut on purpose, whenever larger text would cut it,
+  // though More then shows all of it, as `TitleHeaderTests` checks. Text that
+  // grows only up to a limit fails only at the largest text size, so launch
+  // with `FixtureLaunch(textSize:)` to audit a screen there too. `types`
+  // narrows the checks, as for a screen where one hangs.
   func performShellAudit(
     for types: XCUIAccessibilityAuditType = .screenr,
     file: StaticString = #fileID,
@@ -281,6 +283,7 @@ extension XCUIApplication {
           return true
         case .textClipped:
           if issue.element?.elementType == .searchField || covered { return true }
+          if issue.element?.identifier == "synopsis" { return true }
           guard issue.element == nil, unplacedSearchClips > 0 else { return false }
           unplacedSearchClips -= 1
           return true

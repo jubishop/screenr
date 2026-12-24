@@ -266,7 +266,7 @@ struct TopTenEditorList: UIViewRepresentable {
         case .failure(let message):
           FailureLabel(message)
         case .empty:
-          Text("Rank up to 10 titles you recommend. Choose Add to top 10 on a title page to start.")
+          Text("Rank up to 10 titles you recommend. Choose Top 10 on a title page to start.")
             .foregroundStyle(.muted)
         case .entry:
           EmptyView()

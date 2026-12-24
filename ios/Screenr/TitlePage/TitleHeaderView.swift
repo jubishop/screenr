@@ -1,22 +1,26 @@
 import ScreenrKit
 import SwiftUI
 
-// The top of a title page: the poster, kind and year with the US content
-// rating, name, and synopsis; the viewer's Recommend, top 10, status, review,
-// and friend to watch it with; and which friends recommend or want to watch
+// The top of a title page: the poster, with the kind and year, US content
+// rating, name, and the viewer's status beside it; the viewer's Recommend,
+// review, top 10, and friend to watch it with; TMDB's score and the Rotten
+// Tomatoes link; the synopsis; and which friends recommend or want to watch
 // it.
 struct TitleHeaderView: View {
   let friends: FriendActivity
   let header: TitleHeader
   let contentRating: String?
+  let score: TMDBScore?
+  let rottenTomatoes: URL?
   let model: TitlePageModel
+  @Binding var isSynopsisOpen: Bool
   // Shows a friend's entry in the feed below.
   let showEntry: (FriendAction) -> Void
   @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
-      // Large text stacks the poster above the name.
+      // Large text stacks the poster above the name and status.
       let layout =
         typeSize.isAccessibilitySize
         ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
@@ -27,10 +31,15 @@ struct TitleHeaderView: View {
           DetailsLine(details: header.details, rating: contentRating)
           Text(header.title.name)
             .font(.title2.bold())
+          WatchStatusButton(header: header, model: model, look: .page) { model.sheet = .status }
+            .disabled(model.write == .saving)
         }
       }
-      Text(header.overview)
       TitleActions(header: header, model: model)
+      VStack(alignment: .leading, spacing: 8) {
+        TitleScoreLine(score: score, rottenTomatoes: rottenTomatoes)
+        TitleSynopsis(text: header.overview, isOpen: $isSynopsisOpen)
+      }
       FriendLineView(friends: friends, show: showEntry)
     }
   }
@@ -60,48 +69,61 @@ private struct DetailsLine: View {
   }
 }
 
-// Recommend, the top 10, the watch status, the review, and the friend to watch
-// it with. One write runs at a time; a failure shows beneath the buttons.
-// Withdrawing a top 10 title's Recommend asks first, in
-// `leavingConfirmation(_:at:asking:)`.
+// Recommend, the review, and the top 10 as tiles, then the friend to watch the
+// title with on a row of its own, since its words are the longest and change
+// the most. One write runs at a time; a failure, the status's too, shows
+// beneath them, and the page scrolls to it, since large text can put it past
+// the screen's end from the control that failed. Withdrawing a top 10 title's
+// Recommend asks first, in `leavingConfirmation(_:at:asking:)`.
 private struct TitleActions: View {
   let header: TitleHeader
   let model: TitlePageModel
+  @Environment(\.feedReveal) private var reveal
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      FlowLayout {
-        Button {
-          Task { await model.toggleRecommend(header) }
-        } label: {
-          Label(header.recommendLabel, systemImage: header.recommended ? "checkmark" : "plus")
+      Group {
+        ActionTiles {
+          Button {
+            Task { await model.toggleRecommend(header) }
+          } label: {
+            Label(header.recommendShortName, systemImage: "hand.thumbsup")
+          }
+          .buttonStyle(.tile(chosen: header.recommended))
+          .accessibilityLabel(header.recommendLabel)
+          .leavingConfirmation(model, at: .recommend)
+          Button {
+            model.openReview(header)
+          } label: {
+            Label(header.reviewShortName, systemImage: header.review == nil ? "star" : "pencil")
+          }
+          .buttonStyle(.tile)
+          // Adding also recommends the title; the listed state removes it from
+          // the top 10 and keeps the Recommend.
+          Button {
+            Task { await model.changeTopTen(header) }
+          } label: {
+            Label(header.topTenShortName, systemImage: "trophy")
+          }
+          .buttonStyle(.tile(chosen: header.rank != nil))
+          .accessibilityLabel(header.topTenLabel)
         }
-        .buttonStyle(.feedAction(chosen: header.recommended))
-        .leavingConfirmation(model, at: .recommend)
-        // Adding also recommends the title; the listed state removes it from
-        // the top 10 and keeps the Recommend.
-        Button {
-          Task { await model.changeTopTen(header) }
-        } label: {
-          Label(header.topTenLabel, systemImage: header.rank == nil ? "plus" : "checkmark")
-        }
-        .buttonStyle(.feedAction(chosen: header.rank != nil))
-        WatchStatusButton(header: header, model: model) { model.sheet = .status }
-        Button {
-          model.openReview(header)
-        } label: {
-          Label(header.reviewLabel, systemImage: header.review == nil ? "star" : "pencil")
-        }
-        .buttonStyle(.feedAction)
         if let picks = header.picks {
           PickButton(picks: picks, header: header, model: model)
         }
       }
       .disabled(model.write == .saving)
       WriteFailure(message: model.failure?.message)
+        .id(ActionFailure())
+    }
+    .onChange(of: model.failure) { _, failure in
+      if failure != nil { reveal?.show(ActionFailure()) }
     }
   }
 }
+
+// The place of a failed change's message in the page.
+private struct ActionFailure: Hashable {}
 
 extension View {
   // The confirmation before a top 10 title's Recommend is withdrawn, or

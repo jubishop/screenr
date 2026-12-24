@@ -27,9 +27,9 @@ struct TitleView: View {
   }
 }
 
-// The models, the trailer's player, and the sheets live here, outside the
-// screen's content, so drafts, the reader's place, an open player, and an
-// open sheet survive reads, including failed ones.
+// The models, the trailer's player, the sheets, and the synopsis's More live
+// here, outside the screen's content, so drafts, the reader's place, an open
+// player, sheet, or synopsis survive reads, including failed ones.
 private struct TitleScreen: View {
   let model: ScreenModel
   @State private var page: TitlePageModel
@@ -37,6 +37,7 @@ private struct TitleScreen: View {
   @State private var starter: ConversationStarter
   @State private var trailer = TrailerPlayer()
   @State private var entryRequest: EntryRequest?
+  @State private var isSynopsisOpen = false
 
   init(model: ScreenModel, page: TitlePageModel, feed: FeedModel, starter: ConversationStarter) {
     self.model = model
@@ -65,15 +66,16 @@ private struct TitleScreen: View {
               friends: title.friends,
               header: header,
               contentRating: title.contentRating,
-              model: page
+              score: title.tmdbScore,
+              rottenTomatoes: title.rottenTomatoesURL,
+              model: page,
+              isSynopsisOpen: $isSynopsisOpen
             ) { friend in
               entryRequest = EntryRequest(entry: friend.item)
             }
             AvailabilitySection(
               availability: title.availability,
               release: title.release,
-              score: title.tmdbScore,
-              rottenTomatoes: title.rottenTomatoesURL,
               kind: title.title.kind
             )
             if let video = title.trailer {

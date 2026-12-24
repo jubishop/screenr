@@ -182,9 +182,10 @@ The Credits page's TMDB notice covers attribution.
 title screens and on each list item, so a payload without it decodes and
 shows no score. `TMDBScore.text` is the percentage, such as "73%". The app's
 `TMDBLogo` asset is the same unmodified SVG, kept as a vector.
-`TitleStatusLine` shows the logo, scaled with Dynamic Type, and the score
-beside the release status in `TitleRow`, Find a title's suggestions, and
-the top of the title page's Where to watch.
+`TMDBScoreBadge` shows the logo, scaled with Dynamic Type, and the score:
+in `TitleStatusLine`, beside the release status in `TitleRow` and Find a
+title's suggestions, and in the title page's `TitleScoreLine`,
+[above the synopsis](#score-and-rotten-tomatoes-link-above-the-synopsis--2026-12-23).
 
 **Tests.** `tests/app/title-score.test.ts` covers rounding, the 19- and
 20-vote boundary, missing and invalid values, the cache and a failed
@@ -297,9 +298,13 @@ a score. It opens in a new tab.
 
 **iPhone.** ScreenrKit decodes `rotten_tomatoes_id` as the optional
 `TitleScreen.rottenTomatoesId`, so a payload without it decodes with none,
-and `rottenTomatoesURL` gives the page. `TitleStatusLine` shows a
-"Rotten Tomatoes" `Link` after the score at the top of Where to watch, which
-opens in the browser.
+and `rottenTomatoesURL` gives the page. `TitleScoreLine` in
+`ios/Screenr/TitlePage/` shows a "Rotten Tomatoes" `Link` after the score,
+[above the synopsis](#score-and-rotten-tomatoes-link-above-the-synopsis--2026-12-23),
+or beneath it where the line is too narrow for both, which opens in the
+browser. The link's hit area is 44 points tall, but only its words take up
+room, so the line sits as near the actions and the synopsis as the score
+alone would.
 
 **Tests.** `tests/app/title-rotten-tomatoes.test.ts` covers a movie's and a
 show's ID, titles without an item, items without a valid ID for the kind,
@@ -318,7 +323,10 @@ a score, its place beneath the score at 200% text size, and no link without an
 item. In the iPhone fixtures, Night Crossing links to `m/night_crossing` and
 Harbor Lights to `tv/harbor_lights`. ScreenrKit's `TitlePresentationTests`
 decode them, a title without one, and a payload without the field, and the UI
-tests' `TitleTests` check the link on every `screen/title` fixture.
+tests' `TitleTests` check the link and its place on every `screen/title`
+fixture. `screen/title/long-synopsis`, where The Quiet Orchard links to
+`m/quiet_orchard`, has a score too, and `TitleHeaderTests` checks their line
+there at the default text size, xxLarge, and the largest.
 
 ## Score and Rotten Tomatoes link above the synopsis — 2026-12-23
 

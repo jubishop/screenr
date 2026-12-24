@@ -161,6 +161,13 @@ struct FeedList<Header: View>: View {
         )
       )
       .environment(
+        \.feedReveal,
+        FeedReveal { id in
+          // The view may join the header only as it renders again.
+          Task { withAnimation { proxy.scrollTo(id) } }
+        }
+      )
+      .environment(
         \.pendingReplyScroll,
         PendingReplyScroll(comment: pendingReply) { comment in
           pendingReply = nil
@@ -388,6 +395,12 @@ struct EntryRequest: Hashable {
   }
 }
 
+// Scrolls the feed just far enough to show the whole view with an ID in its
+// header, and not at all where it already shows.
+struct FeedReveal {
+  let show: (AnyHashable) -> Void
+}
+
 // The reply a permalink names, which the list scrolls to when its row
 // appears, since a lazily loaded entry's replies are unknown until then.
 struct PendingReplyScroll {
@@ -398,6 +411,7 @@ struct PendingReplyScroll {
 extension EnvironmentValues {
   @Entry var pendingReplyScroll: PendingReplyScroll?
   @Entry var composerFocus: ComposerFocus?
+  @Entry var feedReveal: FeedReveal?
   // The current minute, for the feed's relative times.
   @Entry var feedNow = Date.now
 }

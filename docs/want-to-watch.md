@@ -27,7 +27,9 @@ Watching and Recommends pages and the My services filter there.
 leave out [movies only in theaters](#movies-only-in-theaters) on both.
 [Issue #1020](https://github.com/jubishop/screenr/issues/1020) turned the web
 profile's links to the three pages into one row of tiles, following the
-[link tiles decision](product-brief.md#watching-and-recommends-pages--2026-12-04).
+[link tiles decision](product-brief.md#watching-and-recommends-pages--2026-12-04),
+and [issue #1021](https://github.com/jubishop/screenr/issues/1021) the iPhone
+app's.
 
 ## Implementation
 
@@ -279,9 +281,15 @@ The iPhone app has all three pages, following the web.
 `Destination.wantToWatch(username:)`, `Destination.watching(username:)`, and
 `Destination.recommends(username:)` read and write their paths, so universal
 links and `screenr-dev://` links open them: the viewer's own pages above the
-You tab's profile, and a friend's on the current tab. `ProfileView` stacks
-the three links as full-width rows, in that order, above the Friends list
-when the profile's `canRead` is true. `WantToWatchView`, for At home, and
+You tab's profile, and a friend's on the current tab. When the profile's
+`canRead` is true, `ProfileView` shows the three links as
+`ProfileListLinks`, one row of equal tiles, in that order, below the top 10
+and above the Friends list. The row is `ActionTiles`, shared with the
+[title page header](interface-design.md#title-page-header--2026-12-23), so
+where any name doesn't fit its tile, all three stack as full-width rows. The
+icons are `bookmark.fill` and `play.circle`, which mark those statuses in the
+feed, and the Recommend tile's `hand.thumbsup`. No tile is tinted.
+`WantToWatchView`, for At home, and
 `ProfileListView`, for Watching and Recommends, render the page through
 `ProfileTitleList`. ScreenrKit's `ProfileListPage`, in
 `ios/ScreenrKit/Sources/ScreenrKit/People/ProfileLists.swift`, reads
@@ -385,7 +393,9 @@ and back, open a movie from In theaters, follow See In theaters from a page
 whose titles are all movies only in theaters, check that a non-friend's
 profile has no links, audit both modes at the largest text size, and render
 every `screen/want-to-watch` fixture from its link in its mode, and
-`WatchTogetherTests` does the same for Watch together.
+`WatchTogetherTests` does the same for Watch together. `ProfileTests` checks
+that the links share a row at the default text size and xxLarge, and stack at
+the largest, on a friend's profile and the viewer's own.
 `WatchingAndRecommendsTests` open a friend's Watching page from its link,
 with its Caught up show, and the viewer's own Watching and Recommends pages
 from the You tab, filter them, audit Watching at the largest text size, and

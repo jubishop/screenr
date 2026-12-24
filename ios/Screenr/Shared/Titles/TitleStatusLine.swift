@@ -1,41 +1,32 @@
 import ScreenrKit
 import SwiftUI
 
-// A title's US release status, such as "In theaters · Digital Nov 20", with
-// TMDB's user score beside it, the TMDB logo and a percentage such as 73%, in
-// title lists and atop Where to watch. Atop Where to watch, a text link to
-// the title's Rotten Tomatoes page follows the score and opens in the
-// browser. Each moves beneath the one before it when the line is too narrow
-// for both. Nothing shows without a status label, a score, or a link.
+// A title's US release status in a title list, such as "In theaters · Digital
+// Nov 20", with TMDB's user score beside it, or beneath it when the line is
+// too narrow for both. Nothing shows without a status label or a score.
 struct TitleStatusLine: View {
   let release: TitleRelease?
   let score: TMDBScore?
-  var rottenTomatoes: URL?
-  var style = Font.TextStyle.footnote
 
   var body: some View {
     let text = release?.text
-    if text != nil || score != nil || rottenTomatoes != nil {
+    if text != nil || score != nil {
       FlowLayout(spacing: 12) {
         if let text {
           Text(text)
-            .font(.system(style, weight: .semibold))
+            .font(.footnote.weight(.semibold))
         }
         if let score {
-          TMDBScoreBadge(score: score, style: style)
-        }
-        if let rottenTomatoes {
-          Link("Rotten Tomatoes", destination: rottenTomatoes)
-            .buttonStyle(.feedText)
+          TMDBScoreBadge(score: score, style: .footnote)
         }
       }
     }
   }
 }
 
-// The unmodified TMDB logo, about as tall as the capitals beside it, then the
-// score.
-private struct TMDBScoreBadge: View {
+// TMDB's user score: the unmodified TMDB logo, about as tall as the capitals
+// beside it, then a percentage such as 73%.
+struct TMDBScoreBadge: View {
   let score: TMDBScore
   let style: Font.TextStyle
   @ScaledMetric private var logoHeight: CGFloat

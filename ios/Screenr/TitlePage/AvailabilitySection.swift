@@ -1,16 +1,13 @@
 import ScreenrKit
 import SwiftUI
 
-// Where to watch in the United States: the title's release status, TMDB
-// user score, and Rotten Tomatoes link, then subscription and free services
-// with their logos, or why there are none, and when older options were last
-// checked. A digital release date stays in the status, never among the
-// services. Settings credits the data's sources.
+// Where to watch in the United States: the title's release status, then
+// subscription and free services with their logos, or why there are none, and
+// when older options were last checked. A digital release date stays in the
+// status, never among the services. Settings credits the data's sources.
 struct AvailabilitySection: View {
   let availability: WatchAvailability
   let release: TitleRelease?
-  let score: TMDBScore?
-  let rottenTomatoes: URL?
   let kind: TitleKind
 
   var body: some View {
@@ -22,12 +19,10 @@ struct AvailabilitySection: View {
           .font(.subheadline)
           .foregroundStyle(.muted)
       }
-      TitleStatusLine(
-        release: release,
-        score: score,
-        rottenTomatoes: rottenTomatoes,
-        style: .subheadline
-      )
+      if let status = release?.text {
+        Text(status)
+          .font(.subheadline.weight(.semibold))
+      }
       if let notice = availability.notice {
         Text(notice)
           .foregroundStyle(.muted)

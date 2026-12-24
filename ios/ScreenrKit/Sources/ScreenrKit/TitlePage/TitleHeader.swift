@@ -119,7 +119,7 @@ public struct TitleHeader: Hashable, Sendable {
 
   public var topTenLabel: String {
     guard let rank else { return "Add to top 10" }
-    return "#\(rank) in your top 10"
+    return "#\(rank) in top 10"
   }
 
   // The current status, or the first choice while there is none.
@@ -144,12 +144,20 @@ public struct TitleHeader: Hashable, Sendable {
     return status != .wantToWatch && status != .notInterested
   }
 
+  // MARK: - Title page tiles
+
+  // The tiles share one line, so they show shorter words than their labels,
+  // with `recommendShortName` for Recommend.
+  public var topTenShortName: String { rank == nil ? "Top 10" : topTenLabel }
+
+  public var reviewShortName: String { review == nil ? "Rate or review" : "Edit review" }
+
   // MARK: - Feed entry actions
 
   // A feed entry's status button and menu name their actions for the
   // viewer's choices and mark them with icons.
 
-  // The menu's Recommend, which the current choice checks.
+  // Recommend in the menu, which the current choice checks, and on its tile.
   public var recommendShortName: String { recommended ? "Recommended" : "Recommend" }
 
   // The status button's text: the current status, or "Watch" for none.
