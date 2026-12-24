@@ -277,6 +277,32 @@ class LogTailSummaryTests(SentryHelperTests):
         widened = self.summarize(files, "--at", "2026-11-09T23:50:00Z", "--before", "240")
         self.assertIn(": 1 lines (info 1)", widened.stdout)
 
+    def test_summary_marks_only_the_apps_launch_as_the_feedbacks(self) -> None:
+        # The app sends feedback, so another process's log never holds its launch or its "Sending feedback" line.
+        files = {"app.ndjson": log_line("2026-11-09T23:49:59.000Z", "Sending feedback", launch="app-launch"),
+                 "notifications.ndjson": log_line("2026-11-09T20:50:00.000Z", "Handled", launch="extension-launch")}
+
+        result = self.summarize(files, "--at", "2026-11-09T23:50:00Z")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        app, extension = result.stdout.split("notifications.ndjson: ", 1)
+        self.assertRegex(app, r"    app-launch  .*  1 lines  <- the feedback's launch\n")
+        self.assertRegex(extension, r"    extension-launch  .*  1 lines\n")
+        self.assertNotIn("Sending feedback", extension)
+
+    def test_summary_marks_the_launches_that_started_with_problem_reports_off(self) -> None:
+        # A launch usually starts long before the window that shows its lines.
+        tail = (log_line("2026-11-09T20:00:00.000Z", "Launched", launch="launch-1", problem_reports=True)
+                + log_line("2026-11-09T21:00:00.000Z", "Launched", problem_reports=False)
+                + log_line("2026-11-09T23:49:59.000Z", "Sending feedback"))
+
+        result = self.summarize({"app.ndjson": tail}, "--at", "2026-11-09T23:50:00Z")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertRegex(result.stdout, r"    launch-1  .*  1 lines\n")
+        self.assertRegex(result.stdout, r"    launch-2  .*  2 lines, started with problem reports off"
+                                        r"  <- the feedback's launch\n")
+
     def test_search_finds_the_errors_of_every_tails_failed_calls_by_request_id(self) -> None:
         app = (request_line("2026-11-09T23:20:00.000Z", "too-early", "warning", status=503)
                + request_line("2026-11-09T23:45:00.000Z", "request-1", "warning", status=503)

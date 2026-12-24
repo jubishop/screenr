@@ -67,9 +67,9 @@ is too sparse. A result far from the event time means correlation failed.
 Report the correlation key and period.
 
 An app with [problem reports turned off](../ios/README.md#sentry) sends only
-feedback, without breadcrumbs, so no error or log of its own correlates with
-it. The `Launched` line of a launch that starts that way says
-`problem_reports=false`.
+feedback, with its log tails but no breadcrumbs, so these searches find no
+error or Sentry log of its own. The log tail summary marks a launch that
+started that way.
 
 ## Log tails
 
