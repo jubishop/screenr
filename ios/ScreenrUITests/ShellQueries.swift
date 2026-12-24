@@ -208,9 +208,11 @@ extension XCUIApplication {
   // though More then shows all of it, as `TitleHeaderTests` checks. Text that
   // grows only up to a limit fails only at the largest text size, so launch
   // with `FixtureLaunch(textSize:)` to audit a screen there too. `types`
-  // narrows the checks, as for a screen where one hangs.
+  // narrows the checks, as for a screen where one hangs. `unplacedClips` is how
+  // many clipped-text issues without an element are known misreports there.
   func performShellAudit(
     for types: XCUIAccessibilityAuditType = .screenr,
+    unplacedClips: Int = 0,
     file: StaticString = #fileID,
     line: UInt = #line,
     ignoring: ((XCUIAccessibilityAuditIssue) -> Bool)? = nil
@@ -246,11 +248,11 @@ extension XCUIApplication {
       // over that one issue on Find alone. A second, an issue with an element
       // in the content, or one while the field is empty still fails.
       let find = searchFields["Search movies and TV shows"]
-      var unplacedSearchClips = 0
+      var unplacedClips = unplacedClips
       if find.exists, let value = find.value as? String, !value.isEmpty,
         value != find.placeholderValue
       {
-        unplacedSearchClips = 1
+        unplacedClips += 1
       }
       // At the largest text size, nothing grows to move text off the screen, so
       // the sizes the check calls partially unsupported there have a limit.
@@ -294,8 +296,8 @@ extension XCUIApplication {
         case .textClipped:
           if issue.element?.elementType == .searchField || covered { return true }
           if issue.element?.identifier == "synopsis" { return true }
-          guard issue.element == nil, unplacedSearchClips > 0 else { return false }
-          unplacedSearchClips -= 1
+          guard issue.element == nil, unplacedClips > 0 else { return false }
+          unplacedClips -= 1
           return true
         case .contrast:
           if let element = issue.element, isAvatarInitial(element) { return true }

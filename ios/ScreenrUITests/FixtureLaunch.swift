@@ -147,9 +147,7 @@ struct FixtureLaunch {
   // notifications, for a count that none of the recorded ones has. The caller
   // removes it.
   static func directory(unread: Int) throws -> URL {
-    let copy = FileManager.default.temporaryDirectory
-      .appending(path: "fixtures-\(UUID().uuidString)", directoryHint: .isDirectory)
-    try FileManager.default.copyItem(at: directory, to: copy)
+    let copy = try copyOfFixtures()
     let screens = copy.appending(path: "screen", directoryHint: .isDirectory)
     for name in try FileManager.default.subpathsOfDirectory(atPath: screens.path())
     where name.hasSuffix(".json") {
@@ -158,6 +156,24 @@ struct FixtureLaunch {
       try screen.replacing(/"unreadNotifications": \d+/, with: "\"unreadNotifications\": \(unread)")
         .write(to: file, atomically: true, encoding: .utf8)
     }
+    return copy
+  }
+
+  // A copy of the fixtures whose Settings offers only the first five streaming
+  // services, which fit on the screen. The caller removes it.
+  static func directoryWithFiveServices() throws -> URL {
+    let copy = try copyOfFixtures()
+    let file = copy.appending(path: "screen/account/default.json")
+    let screen = try String(contentsOf: file, encoding: .utf8)
+    try screen.replacing(/("services": \[(?:[^}]*\}){5})[^\]]*/) { $0.output.1 }
+      .write(to: file, atomically: true, encoding: .utf8)
+    return copy
+  }
+
+  private static func copyOfFixtures() throws -> URL {
+    let copy = FileManager.default.temporaryDirectory
+      .appending(path: "fixtures-\(UUID().uuidString)", directoryHint: .isDirectory)
+    try FileManager.default.copyItem(at: directory, to: copy)
     return copy
   }
 

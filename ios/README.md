@@ -594,8 +594,9 @@ creates and `outage.end()` removes; and `holds: FixtureHolds()` passes the
 holds directory, where `holds.hold("/api/screenr/photo")` holds a path's
 requests and `holds.release(_:)` lets them answer.
 `fixtures: FixtureLaunch.directory(unread: 120)` reads a copy of the fixtures
-with that many unread notifications on every screen. The fixture API keeps the
-session in memory.
+with that many unread notifications on every screen, and
+`FixtureLaunch.directoryWithFiveServices()` one with only five streaming
+services in Settings. The fixture API keeps the session in memory.
 A request gets the fixture with the same action and
 query or body, then falls back to the screen's path or to a successful
 fixture for the action, and otherwise gets the server's recorded 404,
@@ -1021,7 +1022,10 @@ marks the visit for `ShellTests`.
    find nothing, even in 1.8:1 text, with the keyboard up or away: the search
    puts a view over the list. That was so on 2026-12-24 in the iOS 27.0 and
    27.3 Simulators, where both checks worked on Find, whose field belongs to
-   the search tab.
+   the search tab. `PickTests` audits the friends to pick from before
+   searching, and `SettingsTests` the services, only five of them, since a
+   list that reaches past the screen's edge has the audit pass over cut-off
+   text.
    The clipped-text check can also flag text that shows whole, as text that
    "may be clipped at larger Dynamic Type sizes", and whether it does can
    turn on the layout around it. Wrapping text that its stack can squeeze
@@ -1035,8 +1039,9 @@ marks the visit for `ShellTests`.
    the check flags Find's "On Netflix" line with a saved service's inline
    checkmark at each text size tried, up to the largest, though the line
    shows whole, and passes it without the checkmark. On an iPad,
-   `performFindAudit()` passes over that flag, and over clipped text without
-   an element, which is how iOS 27.3 reports it
+   `performFindAudit()` passes over that flag, which iOS 27.3 reports without
+   an element, once for each such line that shows. One more still fails, since
+   text that is cut off in a title's row has no element there either
    ([#875](https://github.com/jubishop/screenr/issues/875)).
    A list row or button that holds a person's avatar and name can fail
    contrast though both read well, since the avatar's fill covers more of it
