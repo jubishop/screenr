@@ -2012,7 +2012,9 @@ out, and a member with no friends sees neither.
   change; `FeedModelTests` saving from a feed entry; and `WatchTogetherTests`
   and `InTheatersTests` the sections. The UI tests `PickTests` drive the
   button, the status sheet's row, and both lists, and audit them at the
-  largest text size with one friend, several, and long names. In the
+  largest text size with one friend, several, and long names. The contrast
+  check misreads the saved friends' names, comparing each photo with its row,
+  so they also measure those names in light and dark mode. In the
   `screen/title/pick-*` fixtures, which show Winter Garden, two friends share
   a long display name in the `pick-namesakes` ones.
 

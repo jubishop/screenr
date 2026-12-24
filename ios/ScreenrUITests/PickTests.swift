@@ -89,12 +89,7 @@ final class PickTests: XCTestCase {
     XCTAssertTrue(
       app.staticTexts["Each friend sees only the list they share with you."].exists
     )
-    // A name's element takes its whole row, where the contrast check samples
-    // the pale photo beside the name in place of the black words.
-    try app.performShellAudit(ignoring: { issue in
-      issue.auditType == .contrast
-        && ["Hana Ito", "Ben Ortiz"].contains(issue.element?.label)
-    })
+    try auditSavedFriends(["Hana Ito", "Ben Ortiz"], in: app)
     app.buttons["Remove from our list, Hana Ito"].tap()
     wait(for: [log.wrote("pick", Self.change("remove", "hana"))], timeout: 10)
     XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
@@ -134,6 +129,15 @@ final class PickTests: XCTestCase {
     wait(for: [log.read("/watch-together?with=hana")], timeout: 10)
     XCTAssertTrue(app.tab("Friends").isSelected)
     XCTAssertTrue(app.buttons["Hana Ito"].waitForExistence(timeout: 10))
+  }
+
+  // The friends a title is saved with keep their contrast in dark mode too.
+  @MainActor
+  func testKeepsTheSavedFriendsReadableInDarkMode() throws {
+    let app = launch("screen/title/pick-several", log: .temporary(), appearance: .dark)
+    app.buttons["pick"].tap()
+    XCTAssertTrue(app.staticTexts["Hana Ito"].waitForExistence(timeout: 5))
+    try auditSavedFriends(["Hana Ito", "Ben Ortiz"], in: app)
   }
 
   // Two friends share a display name, so the button that names one of them
@@ -267,6 +271,24 @@ final class PickTests: XCTestCase {
     try app.performShellAudit()
   }
 
+  // Audits the friends the title is saved with. A name's element takes its
+  // whole row, where the photo's fill covers more than the name's thin
+  // letters, so the contrast check compares the photo with the row instead.
+  // The audit passes over contrast for those rows alone, and this measures
+  // each name, since `labelContrast()` reads the row right of the photo.
+  @MainActor
+  private func auditSavedFriends(_ names: [String], in app: XCUIApplication) throws {
+    let rows = names.map { app.collectionViews.staticTexts[$0] }
+    for (name, row) in zip(names, rows) {
+      XCTAssertGreaterThanOrEqual(try row.labelContrast(), 4.5, name)
+    }
+    let frames = rows.map(\.frame)
+    try app.performShellAudit(ignoring: { issue in
+      guard issue.auditType == .contrast, let element = issue.element else { return false }
+      return element.elementType == .staticText && frames.contains(element.frame)
+    })
+  }
+
   // Opens Winter Garden's page from a fixture, with the pick button on
   // screen.
   @MainActor
@@ -274,7 +296,8 @@ final class PickTests: XCTestCase {
     _ fixture: String,
     log: RequestLog,
     update: FixtureUpdate? = nil,
-    textSize: String? = nil
+    textSize: String? = nil,
+    appearance: FixtureLaunch.Appearance? = nil
   ) -> XCUIApplication {
     let app = XCUIApplication()
     app.launch(
@@ -283,6 +306,7 @@ final class PickTests: XCTestCase {
         link: "screenr-dev://titles/movie/105",
         requestLog: log.file,
         textSize: textSize,
+        appearance: appearance,
         update: update
       )
     )
