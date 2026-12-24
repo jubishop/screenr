@@ -1298,7 +1298,9 @@ a separate channel; see [failure alerts](deployment.md#failure-alerts).
 
 ### Pseudonymous Sentry data without content — 2026-10-13
 
-**Decision:** Sentry runs only in Release builds, as in PodHaven. It reports:
+**Decision:** Sentry runs only in Release builds, as in PodHaven. Unless
+someone [turns the reports off](#a-switch-for-problem-reports--2026-12-23), it
+reports:
 
 - Crashes and errors.
 - App hangs, from MetricKit's hang diagnostics, which iOS itself records, and
@@ -1335,6 +1337,31 @@ it to server failures.
 
 - Fully anonymous reports with no user ID.
 - PodHaven's defaults, which can capture names and comment text.
+
+### A switch for problem reports — 2026-12-23
+
+**Decision:** Settings in the iPhone app has a switch, Send problem reports, on
+by default, that turns off the crash, error, and performance reports the app
+sends to Sentry by itself
+([issue #1028](https://github.com/jubishop/screenr/issues/1028)):
+
+- **Turning it off** takes effect at once and deletes the reports that wait on
+  the iPhone. Nothing automatic goes from later launches either.
+- **Feedback** still goes, since each message goes only when someone sends it.
+- **The server's error reports** stay as they are, since they describe
+  Screenr's code rather than what someone's app did. The website sends no
+  reports from the browser, so it has no such switch.
+
+**Why:** Apple's
+[guideline 5.1.1(ii)](https://developer.apple.com/app-store/review/guidelines/#5.1.1)
+wants an easy way to withdraw consent for usage data, anonymous data included.
+Screenr's reports carry the member's user ID, so they say more about a person
+than those of Pantry Dates, which got this switch first.
+
+**Rejected alternatives:**
+
+- Building it at the same time as Pantry Dates' switch, rather than reusing it.
+- Leaving Screenr without one.
 
 ### App visits and client split in usage telemetry — 2026-10-13
 

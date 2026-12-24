@@ -8,6 +8,7 @@ struct ScreenrApp: App {
   private let services: AppServices
   private let shell: ShellModel
   private let push: PushNotifications
+  private let problemReports: ProblemReportsModel
   private let logFile: LogFile?
   private let telemetry: Telemetry
   private let colorScheme: ColorScheme?
@@ -25,9 +26,17 @@ struct ScreenrApp: App {
     } catch {
       fatalError("The build's Screenr settings are invalid: \(error)")
     }
-    // Sentry starts first, so it can catch a crash in the rest of launch.
-    let telemetry = Telemetry(configuration: configuration, gitCommit: gitCommit)
+    // Sentry starts as soon as the app knows what it may send, so it can catch a crash in the rest
+    // of launch.
+    let choiceFile = ReportChoiceFile()
+    let telemetry = Telemetry(
+      configuration: configuration,
+      gitCommit: gitCommit,
+      choiceFile: choiceFile
+    )
     self.telemetry = telemetry
+    let problemReports = ProblemReportsModel(file: choiceFile, telemetry: telemetry)
+    self.problemReports = problemReports
     let launch: InstallLaunch
     if let directory = LogFile.directory(appGroup: configuration.appGroup) {
       let logFile = LogFile(directory: directory, name: "app")
@@ -44,6 +53,7 @@ struct ScreenrApp: App {
       "Launched",
       .label("variant", configuration.variant),
       .label("telemetry", telemetry.state),
+      .bool("problem_reports", problemReports.isOn),
       .bool("first_since_install", launch == .first)
     )
     let arguments = ProcessInfo.processInfo.arguments
@@ -135,6 +145,7 @@ struct ScreenrApp: App {
         .screenrServices(services)
         .environment(shell)
         .environment(push)
+        .environment(problemReports)
         .preferredColorScheme(colorScheme)
         .overlay {
           if let auditProbe { AuditProbeView(probe: auditProbe) }

@@ -1434,6 +1434,7 @@ Profile photo to Sign out. Its behavior lives in ScreenrKit's `Settings/`,
 | Sign-in methods | `AccountLinkModel` | Connect Google runs the sign-in flow's PKCE code flow, and Sign in with Apple uses the system button; each posts the credential to `link-social`. Against the fixture API, both use the sign-in stubs. |
 | API key | `APIKeyModel`, `NewAPIKeyModel` | The [API key](../docs/data-and-access.md#api-keys)'s start and dates. Generate API key, or Rotate key after a confirmation, opens a sheet that makes the key, first confirming it's the member with a new sign-in when the server asks, as [account deletion](#account-deletion) does, then shows the key once with Copy key until Done. Revoke key, after a confirmation, ends it. API documentation and Recommendations guide open the public [API documentation](../docs/data-and-access.md#api-documentation) and the [guide for AI agents](../docs/data-and-access.md#recommendations-guide) in Safari. `APIKeyTests` cover the journeys. |
 | Feedback | `FeedbackModel` | Send feedback opens a sheet for a message and up to three screenshots, sent to Sentry with recent log tails; see [Feedback](#feedback). |
+| Problem reports | `ProblemReportsModel` | Send problem reports, on by default, turns off the reports the app sends to Sentry by itself; see [report choice](#sentry). |
 | About | — | `AboutSection` links to Screenr's public Privacy policy, Terms of Use, Support, and Catalog credits pages (`PublicPage`), matching the sign-in screen, then credits JustWatch and TMDB for the [catalog data](../docs/title-availability.md#data-credits-in-settings--2026-12-23), with TMDB's notice that it does not endorse Screenr. |
 | Sign out | `SignOutModel` | `SignOutButton`, with the screen's `signOutFailure(_:)` alert when the server does not confirm it. |
 | Delete account | `AccountDeletionModel` | A sheet that confirms it's the member with a new sign-in, then deletes the account after a confirmation; see [account deletion](#account-deletion). |
@@ -1442,7 +1443,9 @@ A new setting adds its section to `AccountView`'s list in one line, such as
 `PushSettingsSection(settings)`; Delete account stays last. A section that
 edits a draft opens its editor with
 `settings.open(_:)` after adding a case to `SettingsEditor`, and a section
-that acts in place keeps its model in `SettingsModels`. `AccountView`
+that acts in place keeps its model in `SettingsModels`, except Problem
+reports, whose choice belongs to the iPhone: `ScreenrApp` makes its model with
+`Telemetry` and puts it in the environment. `AccountView`
 keeps those models and presents those sheets and the sign-out failure alert
 outside `ScreenContent`, so a failed read, which hides the sections behind
 the error, keeps an open draft or alert, a change still saving, such as a
@@ -1524,7 +1527,9 @@ whose behavior is ScreenrKit's `FeedbackModel`, in `Feedback/`. It follows the
   `dist`, the build, are what the daily workflow copies into the GitHub
   issue. Sentry skips `beforeSend` for feedback, so it relies on the scope's
   user holding only that ID. Sentry queues the feedback and sends it, or
-  keeps it on disk until the device is online.
+  keeps it on disk until the device is online. With
+  [problem reports off](#sentry), feedback still goes, without the breadcrumbs
+  it otherwise carries.
 - **Screenr Dev:** it never starts Sentry, so `Telemetry.feedback` is nil.
   Its form says that TestFlight builds send feedback, and Send stays off.
   Under the fixture API, feedback goes to the request log instead, as
@@ -2554,6 +2559,20 @@ Sentry organization `artisanal-software`, under these
 - **Release only:** `Telemetry(configuration:)` starts Sentry only for the
   Release variant, with the project's public DSN in ScreenrKit. Screenr Dev
   never starts it, so Dev builds send nothing.
+- **Report choice:** Send problem reports, in [Settings](#settings), decides
+  whether the reports below go by themselves
+  ([decision](../docs/ios-app.md#a-switch-for-problem-reports--2026-12-23)).
+  `ReportChoiceFile` keeps the choice in the app's container, as
+  `Library/Application Support/report-choice.json`, for the iPhone rather than
+  the member, and `ScreenrApp` reads it before Sentry starts. While the file
+  can't be read, reports stay off. `ProblemReportsModel` saves a change and
+  passes it to `Telemetry`, where
+  [AppTelemetry's report choice](../Packages/AppTelemetry/README.md#decisions)
+  applies it at once: with reports off, only feedback goes, and the reports
+  that wait on the iPhone, from earlier launches too, are deleted. The log's
+  `Launched` line says `problem_reports=false` then. `ReportChoiceTests` reads
+  what the SDK sends either way, and the UI test `ProblemReportsTests` checks
+  that the choice survives a relaunch.
 - **Reports:** crashes, watchdog terminations, errors that
   `telemetry.capture(_:requestID:)` reports, such as a response the app
   can't read, app hangs, MetricKit diagnostics, Sentry logs at warning and

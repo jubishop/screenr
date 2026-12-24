@@ -34,7 +34,11 @@ let package = Package(
     ),
     .testTarget(
       name: "ScreenrKitTests",
-      dependencies: ["ScreenrKit", .product(name: "Sentry", package: "sentry-cocoa")],
+      dependencies: [
+        "ScreenrKit",
+        .product(name: "AppTelemetry", package: "AppTelemetry"),
+        .product(name: "Sentry", package: "sentry-cocoa"),
+      ],
       swiftSettings: swiftSettings
     ),
   ],

@@ -46,6 +46,11 @@ final class SentryEnvelopeCapture: Sendable {
   // The options of each start of Sentry, which hold their final values once it has started.
   var starts: [Options] { started.withLock { $0 }.map(\.options) }
 
+  // Whether requests fail, as they do on a phone with no connection.
+  func setOffline(_ offline: Bool) {
+    CapturingURLProtocol.setOffline(offline, host: host)
+  }
+
   // Telemetry's configure hook: sends to this capture and keeps the SDK's files apart.
   func configure(_ options: Options) {
     let session = URLSessionConfiguration.ephemeral
@@ -169,10 +174,12 @@ func makeBreadcrumb(_ category: String, _ data: [String: Any]) -> Breadcrumb {
   return breadcrumb
 }
 
-// Answers every request with an empty success and keeps its body, by host.
+// Answers every request with an empty success and keeps its body, by host, or fails it while that
+// host is offline.
 private final class CapturingURLProtocol: URLProtocol {
   private struct Inbox {
     var bodies: [Data] = []
+    var isOffline = false
     let arrivals: AsyncStream<Void>.Continuation
   }
 
@@ -180,6 +187,10 @@ private final class CapturingURLProtocol: URLProtocol {
 
   static func listen(for host: String, _ arrivals: AsyncStream<Void>.Continuation) {
     inboxes.withLock { $0[host] = Inbox(arrivals: arrivals) }
+  }
+
+  static func setOffline(_ offline: Bool, host: String) {
+    inboxes.withLock { $0[host]?.isOffline = offline }
   }
 
   static func bodies(for host: String) -> [Data] {
@@ -206,8 +217,14 @@ private final class CapturingURLProtocol: URLProtocol {
     if let stream = request.httpBodyStream {
       body = Self.read(stream)
     }
-    Self.inboxes.withLock { inboxes in
+    let isOffline = Self.inboxes.withLock { inboxes in
+      guard inboxes[host]?.isOffline != true else { return true }
       inboxes[host]?.bodies.append(body)
+      return false
+    }
+    if isOffline {
+      client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+      return
     }
     client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
     client?.urlProtocol(self, didLoad: Data("{}".utf8))
