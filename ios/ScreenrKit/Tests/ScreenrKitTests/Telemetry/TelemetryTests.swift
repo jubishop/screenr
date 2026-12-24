@@ -140,6 +140,7 @@ struct TelemetryTests {
     let telemetry = Telemetry(
       configuration: configuration,
       gitCommit: "0123abc",
+      choiceFile: ReportChoiceFile(url: TemporaryDirectory().url),
       router: router
     )
 

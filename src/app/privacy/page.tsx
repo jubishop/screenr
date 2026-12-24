@@ -15,7 +15,7 @@ export default function Privacy() {
       <article className="auth-card policy">
         <h1>Privacy policy</h1>
         <p className="muted">
-          Effective <time dateTime="2026-12-23">December 23, 2026</time>
+          Effective <time dateTime="2026-12-24">December 24, 2026</time>
         </p>
         <p>
           Screenr is a private, invite-only social app for TV and movies. Justin
@@ -229,15 +229,19 @@ export default function Privacy() {
           </li>
           <li>
             <strong>Sentry</strong> receives crash, error, and performance
-            reports from the iPhone app and error reports from Screenr&rsquo;s
-            server. App reports identify you only by an opaque Screenr user ID,
-            with no name, email address, or IP address, and contain no
-            screenshots, searches, or anything you write. Server reports contain
-            only technical details, such as the type of error, where in
-            Screenr&rsquo;s code it happened, and sometimes an opaque user ID.
-            They never include anything you write. If you send feedback from the
-            iPhone app, Sentry also receives your message, any screenshots you
-            attach, and recent app logs, which contain no user content.
+            reports from the iPhone app, unless you turn them off, and error
+            reports from Screenr&rsquo;s server. App reports identify you only
+            by an opaque Screenr user ID, with no name, email address, or IP
+            address, and contain no screenshots, searches, or anything you
+            write. Server reports contain only technical details, such as the
+            type of error, where in Screenr&rsquo;s code it happened, and
+            sometimes an opaque user ID. They never include anything you write.
+            If you send feedback from the iPhone app, even with its reports off,
+            Sentry also receives your message with that user ID, any screenshots
+            you attach, and recent app logs, which contain no user content. App
+            reports and feedback also carry technical details about your iPhone,
+            such as its model, its iOS and Screenr versions, and its language,
+            region, and time zone settings.
           </li>
           <li>
             <strong>YouTube</strong> plays trailers. Nothing loads from YouTube
@@ -315,6 +319,13 @@ export default function Privacy() {
             Turn activity emails on or off in Account, and notifications about a
             friend&rsquo;s activity on or off on their profile. In the iPhone
             app, choose which kinds of push notifications you receive.
+          </li>
+          <li>
+            Turn off Send problem reports in Settings in the iPhone app, in
+            versions after 1.1. While it&rsquo;s off, that iPhone sends no
+            crash, error, or performance reports. Turning it off also deletes
+            reports still waiting to be sent, but not ones already sent.
+            Feedback still goes when you send it.
           </li>
         </ul>
 
