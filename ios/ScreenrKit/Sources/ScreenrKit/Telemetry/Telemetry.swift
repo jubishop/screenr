@@ -6,7 +6,8 @@ import Synchronization
 // Crash, error, hang, and performance reporting through Sentry, which AppTelemetry starts only in
 // Release builds. Dev builds never start Sentry, so they send nothing. What Release builds send is
 // pseudonymous and holds no member content: the user is the opaque Screenr user ID, URLs become
-// route patterns, and SentryPrivacy, then AppTelemetry's own scrub, check everything sent.
+// route patterns, and SentryPrivacy, then AppTelemetry's own scrub, check everything sent. With
+// problem reports turned off in Settings, only feedback goes.
 public final class Telemetry: APIRequestObserver {
   public enum State: String, Sendable, Equatable, CaseIterable {
     case off
@@ -23,15 +24,19 @@ public final class Telemetry: APIRequestObserver {
   static let bundleID = "com.artisanalsoftware.Screenr"
 
   public var state: State { sentry.isReporting ? .reporting : .off }
+  // What someone had chosen about the app's reports as Sentry started.
+  let startingChoice: ReportChoice
   private let sentry: AppTelemetry.Telemetry
   private let api: Log
   // The route patterns whose unreadable responses this launch has reported.
   private let reportedRoutes = Mutex<Set<String>>([])
 
-  // Starts Sentry in a Release build. Call it once, early in launch.
+  // Starts Sentry in a Release build, which sends only feedback when the choice in `choiceFile` is
+  // off. Call it once, early in launch.
   public convenience init(
     configuration: AppConfiguration,
     gitCommit: String,
+    choiceFile: ReportChoiceFile,
     router: LogRouter = .shared
   ) {
     self.init(
@@ -40,7 +45,8 @@ public final class Telemetry: APIRequestObserver {
       build: configuration.build,
       gitCommit: gitCommit,
       router: router,
-      sessionRoll: Double.random(in: 0..<1)
+      sessionRoll: Double.random(in: 0..<1),
+      reportChoice: choiceFile.read()
     )
   }
 
@@ -66,8 +72,10 @@ public final class Telemetry: APIRequestObserver {
     gitCommit: String,
     router: LogRouter,
     sessionRoll: Double,
+    reportChoice: ReportChoice = .on(since: nil),
     configure: @escaping @Sendable (Options) -> Void = { _ in }
   ) {
+    startingChoice = reportChoice
     api = Log(.api, router: router)
     let environment: TelemetryEnvironment =
       switch variant {
@@ -83,7 +91,8 @@ public final class Telemetry: APIRequestObserver {
         build: build,
         gitCommit: gitCommit,
         environment: environment,
-        crashText: .drop
+        crashText: .drop,
+        reportChoice: reportChoice
       ),
       hooks: TelemetryHooks(
         processEvent: SentryPrivacy.scrub,
@@ -95,6 +104,12 @@ public final class Telemetry: APIRequestObserver {
       )
     )
     if sentry.isReporting { router.add(SentryLogSink()) }
+  }
+
+  // Turns the reports the app sends by itself off or on again, at once, and deletes those that wait
+  // to be sent.
+  @MainActor func setReportChoice(_ choice: ReportChoice) {
+    sentry.setReportChoice(choice)
   }
 
   // Sets the signed-in member's opaque Screenr user ID as the Sentry user, with nothing else.
