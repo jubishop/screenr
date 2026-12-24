@@ -40,8 +40,10 @@ struct FixtureLaunch {
   }
 
   enum AuditProbe: String {
-    // One line of faint text, cut off at its width, over every screen.
-    case faintClippedText
+    // Over every screen.
+    case everyScreen
+    // A row of Find a title's search results.
+    case findResults
   }
 
   enum Push: String {
@@ -129,7 +131,7 @@ struct FixtureLaunch {
   var posters = Posters.placeholders
   // Without one, the app never asks Safari for an invitation.
   var pickup: Pickup?
-  // Text over every screen that the audit must fail.
+  // Where the app shows faint, cut-off text, which the audit must fail.
   var auditProbe: AuditProbe?
   var age: Age?
   var install: Install?

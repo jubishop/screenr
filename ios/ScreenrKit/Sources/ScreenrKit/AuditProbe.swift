@@ -1,12 +1,14 @@
-// Text that Screenr Dev shows over every screen, so a UI test can check that
-// its accessibility audits still fail on a real problem in the app's content:
+// Faint, cut-off text that Screenr Dev shows in one place, so a UI test can
+// check that its accessibility audits still fail a real problem there:
 //
-//   -ScreenrAuditProbe faintClippedText
+//   -ScreenrAuditProbe findResults
 //
 // Release builds ignore it.
 public enum AuditProbe: String, Hashable, Sendable {
-  // One line of faint text, cut off at its width.
-  case faintClippedText
+  // Over every screen.
+  case everyScreen
+  // A row of Find a title's search results.
+  case findResults
 
   public static func launch(in arguments: [String], variant: AppConfiguration.Variant)
     -> AuditProbe?

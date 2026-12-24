@@ -1,16 +1,22 @@
 import ScreenrKit
 import SwiftUI
 
-// What `AuditProbe` shows: text that fails the audit's contrast and clipped
-// text checks, in the middle of the screen, where no bar covers it.
+extension EnvironmentValues {
+  // Where the launch shows the audit probe, if anywhere.
+  @Entry var auditProbe: AuditProbe?
+}
+
+// The audit probe's text at `place`, or nothing unless the launch shows it
+// there. Its contrast, 4.48:1, falls just short of the 4.5:1 the audit asks
+// for, and one line cuts it off at its width.
 struct AuditProbeView: View {
-  let probe: AuditProbe
+  let place: AuditProbe
+  @Environment(\.auditProbe) private var probe
 
   var body: some View {
-    switch probe {
-    case .faintClippedText:
+    if probe == place {
       Text("Audit probe: faint text cut off at its width")
-        .foregroundStyle(Color(white: 0.85))
+        .foregroundStyle(Color(red: 119 / 255, green: 119 / 255, blue: 119 / 255))
         .lineLimit(1)
         .frame(width: 120)
         .padding(8)

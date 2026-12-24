@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+import os
 
 extension XCUIAccessibilityAuditType {
   // The checks Screenr's audits run: contrast, Dynamic Type, clipped text, and
@@ -441,6 +442,33 @@ extension XCUIApplication {
     let floating = buttons.matching(identifier: "incoming-activity").allElementsBoundByIndex
     covers += floating.filter(\.exists).map(\.frame)
     return covers
+  }
+}
+
+extension XCTestCase {
+  // Checks that `audit` fails the text that the launch's `auditProbe` shows,
+  // for its contrast and for being cut off.
+  @MainActor
+  func expectProbeFailures(_ audit: () throws -> Void) throws {
+    let expected: Set<String> =
+      XCUIApplication.isIPadSimulator
+      ? ["Text clipped"] : ["Contrast nearly passed", "Text clipped"]
+    let found = OSAllocatedUnfairLock(initialState: Set<String>())
+    let options = XCTExpectedFailure.Options()
+    options.issueMatcher = { issue in
+      let check = expected.first { issue.compactDescription == $0 }
+      guard let check else { return false }
+      found.withLock { _ = $0.insert(check) }
+      return true
+    }
+    // Each failing check reports, rather than the first ending the test.
+    continueAfterFailure = true
+    try XCTExpectFailure(
+      "The probe's text is faint and cut off",
+      options: options,
+      failingBlock: audit
+    )
+    XCTAssertEqual(found.withLock { $0 }, expected)
   }
 }
 

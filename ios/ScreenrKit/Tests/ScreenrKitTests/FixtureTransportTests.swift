@@ -772,8 +772,8 @@ struct APISourceTests {
   }
 
   @Test func showsTheAuditProbeAtLaunchInDev() {
-    let arguments = ["Screenr", "-ScreenrAuditProbe", "faintClippedText"]
-    #expect(AuditProbe.launch(in: arguments, variant: .dev) == .faintClippedText)
+    let arguments = ["Screenr", "-ScreenrAuditProbe", "findResults"]
+    #expect(AuditProbe.launch(in: arguments, variant: .dev) == .findResults)
     #expect(AuditProbe.launch(in: arguments, variant: .release) == nil)
     #expect(AuditProbe.launch(in: ["Screenr"], variant: .dev) == nil)
     #expect(AuditProbe.launch(in: ["Screenr", "-ScreenrAuditProbe"], variant: .dev) == nil)

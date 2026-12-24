@@ -136,9 +136,8 @@ struct ScreenrApp: App {
         .environment(shell)
         .environment(push)
         .preferredColorScheme(colorScheme)
-        .overlay {
-          if let auditProbe { AuditProbeView(probe: auditProbe) }
-        }
+        .overlay { AuditProbeView(place: .everyScreen) }
+        .environment(\.auditProbe, auditProbe)
     }
   }
 }
