@@ -1974,7 +1974,7 @@ ScreenrKit's `TitlePage/`:
 | `FriendActivity.lineParts`, `lineGroups`, `sentence` | ScreenrKit | The friend line in the web's words, such as "Recommended by Ben Ortiz (#1) · Cam Rivera wants to watch", as pieces that wrap between words. On a phone, each group starts its own line in place of " · ". |
 | `WatchAvailability.notice`, `emptyMessage`, `checkedLabel()` | ScreenrKit | Where to watch's messages, in the web's words. Only older options say when they were last checked. |
 | `CalendarDay` | ScreenrKit | `YYYY-MM-DD` days, such as today for Finished: Gregorian days in the reader's time zone, whatever calendar the phone uses. |
-| `TitleHeaderView`, `TitleScoreLine`, `TitleSynopsis`, `WatchStatusSheet`, `ReviewSheet`, `TopTenReplaceSheet`, `AvailabilitySection`, `TrailerSection` | `Screenr/TitlePage/` | The views. The [header](../docs/interface-design.md#title-page-header--2026-12-23) puts the watch status beside the poster, then Recommend, Rate or review, and Top 10 as [`ActionTiles`](#conversations), the friend to watch with on a row of its own, [the TMDB user score and Rotten Tomatoes link](../docs/title-catalog.md#score-and-rotten-tomatoes-link-above-the-synopsis--2026-12-23), and the synopsis, cut to three lines with More. The status button opens a sheet of choices with Last finished, since a SwiftUI `Menu` holds no date field. It ends in `MenuChevron`, from `Screenr/Shared/`, the down chevron that marks a control as opening a menu of choices. `titleSheets(_:)` presents a `TitlePageModel`'s sheets, and `leavingConfirmation(_:at:asking:)` its top 10 confirmation at Recommend, or at the status button for a switch the closed status sheet left open, for the title page and for a feed's `titleActions`. |
+| `TitleHeaderView`, `TitleHeading`, `TitleScoreLine`, `TitleSynopsis`, `WatchStatusSheet`, `ReviewSheet`, `TopTenReplaceSheet`, `AvailabilitySection`, `TrailerSection` | `Screenr/TitlePage/` | The views. The [header](../docs/interface-design.md#title-page-header--2026-12-23) puts the watch status beside the poster, then Recommend, Rate or review, and Top 10 as [`ActionTiles`](#conversations), the friend to watch with on a row of its own, [the TMDB user score and Rotten Tomatoes link](../docs/title-catalog.md#score-and-rotten-tomatoes-link-above-the-synopsis--2026-12-23), and the synopsis, cut to three lines with More. The status button opens a sheet of choices with Last finished, since a SwiftUI `Menu` holds no date field. It ends in `MenuChevron`, from `Screenr/Shared/`, the down chevron that marks a control as opening a menu of choices. `titleSheets(_:)` presents a `TitlePageModel`'s sheets, and `leavingConfirmation(_:at:asking:)` its top 10 confirmation at Recommend, or at the status button for a switch the closed status sheet left open, for the title page and for a feed's `titleActions`. |
 
 - **Surface:** `Destination.title(id:item:reply:from:)` carries the list that
   opened a title, as the web's `?from=` does; `destination.saveSurface` is
@@ -2476,6 +2476,12 @@ and its embedded extensions, for what package tests cannot reach:
 - `IntentAuthenticationTests` imports the app with `@testable` and checks
   that the App Intents that change or reveal member data require an unlock;
   see [Siri, Shortcuts, and Spotlight](#siri-shortcuts-and-spotlight).
+- `ImageSizeTests` checks that posters and profile photos grow by the text
+  size's own factor, the same on 2x and 3x screens. A `@ScaledMetric` rounds
+  to a whole pixel, so scale a size itself, never a factor of 1.
+- `TitleHeadingTests` lays out a title page's poster, name, and status on
+  screens 320 points wide, an iPhone's with Display Zoom, and 375, and checks
+  that the poster goes above where a word doesn't fit beside it.
 - `TopTenEditorListTests` puts the top 10 editor's list in a window and checks
   that a drag outlasts its handle and ends when the rows change; see
   [Top 10 editor](#top-10-editor).

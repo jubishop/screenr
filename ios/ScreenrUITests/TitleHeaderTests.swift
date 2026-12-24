@@ -49,11 +49,12 @@ final class TitleHeaderTests: XCTestCase {
       }
       expectTileRow(tiles, context)
 
-      // The status sits beside the poster, apart from the tiles, which leave
-      // the friend to watch with a row as wide as theirs.
+      // The status sits beside the poster, which grows with the text, apart
+      // from the tiles, which leave the friend to watch with a row as wide as
+      // theirs.
       let status = app.buttons["watch-status"]
       XCTAssertEqual(status.label, title.status, context)
-      XCTAssertGreaterThan(status.frame.minX, tiles[0].frame.minX + 110, context)
+      expectPoster(from: tiles[0].frame.minX, to: status, textSize: textSize, context)
       XCTAssertLessThan(status.frame.maxY, tiles[0].frame.minY, context)
       let pick = app.buttons["pick"]
       XCTAssertGreaterThan(pick.frame.minY, tiles[0].frame.maxY, context)
@@ -92,9 +93,19 @@ final class TitleHeaderTests: XCTestCase {
     try app.performShellAudit()
     app.terminate()
 
-    app = launch(at: "titles/movie/102", textSize: "UICTContentSizeCategoryXXXL")
+    let xxxLarge = UIContentSizeCategory.extraExtraExtraLarge
+    app = launch(at: "titles/movie/102", textSize: xxxLarge.rawValue)
     tiles = names.map { app.buttons[$0] }
     expectTileStack(tiles, "xxxLarge")
+    // The poster leaves the status room for its one word on one line.
+    let status = app.buttons["watch-status"]
+    XCTAssertEqual(status.label, "Finished")
+    let line = UIFont.preferredFont(
+      forTextStyle: .subheadline,
+      compatibleWith: UITraitCollection(preferredContentSizeCategory: xxxLarge)
+    )
+    XCTAssertLessThan(status.labelFrame.height, line.lineHeight * 1.5)
+    expectPoster(from: tiles[0].frame.minX, to: status, textSize: xxxLarge.rawValue, "xxxLarge")
     let asked = tiles[0].frame
     tiles[0].tap()
     XCTAssertTrue(
@@ -268,6 +279,33 @@ final class TitleHeaderTests: XCTestCase {
     more = app.buttons["More"]
     app.place(more, atY: app.frame.midY)
     try app.performShellAudit()
+  }
+
+  // The poster fills the space from the page's leading edge to the 16 points
+  // before the status, and grows by the text size's own factor.
+  @MainActor
+  private func expectPoster(
+    from edge: CGFloat,
+    to status: XCUIElement,
+    textSize: String?,
+    _ context: String,
+    file: StaticString = #filePath,
+    line: UInt = #line
+  ) {
+    let category = textSize.map { UIContentSizeCategory(rawValue: $0) } ?? .large
+    let width = UIFontMetrics(forTextStyle: .body)
+      .scaledValue(
+        for: 110,
+        compatibleWith: UITraitCollection(preferredContentSizeCategory: category)
+      )
+    XCTAssertEqual(
+      status.frame.minX - 16 - edge,
+      width,
+      accuracy: 1,
+      context,
+      file: file,
+      line: line
+    )
   }
 
   // An opened synopsis is as tall as all its words are at its width, so no

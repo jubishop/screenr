@@ -15,10 +15,17 @@ struct PosterImage: View {
 
   let path: String?
   let name: String
-  var width: CGFloat = 72
+  // The width itself, since a scaled metric rounds to a whole pixel, which
+  // would make a scaled 1 a coarse factor.
+  @ScaledMetric private var width: CGFloat
   @Environment(\.imageSource) private var images
-  @ScaledMetric private var scale: CGFloat = 1
   @State private var shown = Shown.initial
+
+  init(path: String?, name: String, width: CGFloat = 72) {
+    self.path = path
+    self.name = name
+    _width = ScaledMetric(wrappedValue: width)
+  }
 
   var body: some View {
     AsyncImage(request: images.poster(path)) { phase in
@@ -29,7 +36,7 @@ struct PosterImage: View {
           .onDisappear { shown = .initial }
       }
     }
-    .frame(width: width * scale, height: width * scale * 1.5)
+    .frame(width: width, height: width * 1.5)
     // The initial sits outside AsyncImage, whose hosted content can escape
     // the hiding below. It shows only while no poster does, so it never sits
     // beneath one, where an audit would measure the poster as its background.
