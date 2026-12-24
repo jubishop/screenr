@@ -2467,6 +2467,9 @@ and its embedded extensions, for what package tests cannot reach:
 - `IntentAuthenticationTests` imports the app with `@testable` and checks
   that the App Intents that change or reveal member data require an unlock;
   see [Siri, Shortcuts, and Spotlight](#siri-shortcuts-and-spotlight).
+- `ImageSizeTests` checks that posters and profile photos grow by the text
+  size's own factor, the same on 2x and 3x screens. A `@ScaledMetric` rounds
+  to a whole pixel, so scale a size itself, never a factor of 1.
 - `TopTenEditorListTests` puts the top 10 editor's list in a window and checks
   that a drag outlasts its handle and ends when the rows change; see
   [Top 10 editor](#top-10-editor).
