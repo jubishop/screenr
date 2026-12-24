@@ -109,29 +109,41 @@ extension XCUIApplication {
       XCTFail("Could not scroll to \(element)", file: file, line: line)
       return
     }
-    raise(element)
+    raise(element, file: file, line: line)
     uncover(element, file: file, line: line)
   }
 
   // Drags a hittable element up, without a fling, until it ends above what
-  // covers the screen's bottom, or the content ends. XCTest calls an element
-  // hittable where a tap misses it: at the screen's bottom edge with a few
-  // points showing, and behind the minimized tab bar's buttons, which iOS 27.3
-  // leaves out of the accessibility hierarchy. An element too tall to fit
-  // stops with its top just below the navigation bars.
+  // covers the screen's bottom. XCTest calls an element hittable where a tap
+  // misses it: at the screen's bottom edge with a few points showing, and
+  // behind the minimized tab bar's buttons, which iOS 27.3 leaves out of the
+  // accessibility hierarchy. An element too tall to fit stops with its top
+  // just below the navigation bars. One that stays beneath the tab bar or the
+  // keyboard fails, since a person couldn't bring it clear either. In a sheet,
+  // content can end lower than `bottomCover`, so there it need only end on
+  // screen.
   @MainActor
-  private func raise(_ element: XCUIElement) {
+  private func raise(_ element: XCUIElement, file: StaticString, line: UInt) {
     let bottom = bottomCover
     var shown = element.frame
     guard shown.maxY > bottom else { return }
-    let top = frontBarsBottom ?? windows.firstMatch.frame.minY
+    let screen = windows.firstMatch.frame
+    let limit = (coverTop ?? screen.maxY) + 1
+    let top = frontBarsBottom ?? screen.minY
     for _ in 0..<3 {
       guard shown.maxY > bottom, shown.minY > top + 20 else { return }
       dragFeed(by: -min(shown.maxY - bottom + 20, shown.minY - top))
       let moved = element.frame
-      guard moved.minY < shown.minY else { return }
+      // The content has ended, unless a busy Mac lost the drag.
+      if moved.minY >= shown.minY, moved.maxY <= limit { return }
       shown = moved
     }
+    XCTAssertTrue(
+      shown.maxY <= limit || shown.minY <= top + 20,
+      "\(element) can't scroll clear of the screen's bottom: it ends at \(shown.maxY), past \(limit)",
+      file: file,
+      line: line
+    )
   }
 
   // Drags a hittable element down, without a fling, until its top shows below
@@ -178,15 +190,21 @@ extension XCUIApplication {
       .max()
   }
 
-  // Where the keyboard starts, or the tab bar while the keyboard is down.
-  // Without either, as in a sheet, which covers the tab bar, this is where a
-  // full bar would start on an iPhone, clear of the home indicator and of the
-  // buttons that iPadOS shows in the corner of an iPhone app's window.
+  // Where the keyboard starts, or the tab bar while the keyboard is down, or
+  // nil without either, as in a sheet, which covers the tab bar.
+  @MainActor
+  private var coverTop: CGFloat? {
+    let keyboard = otherElements["inputView"]
+    return keyboard.exists ? keyboard.frame.minY : tabBarTop
+  }
+
+  // Where drags stop and `scrollTo` leaves its element: `coverTop`, or without
+  // a cover, where a full tab bar would start on an iPhone, clear of the home
+  // indicator and of the buttons that iPadOS shows in the corner of an iPhone
+  // app's window.
   @MainActor
   private var bottomCover: CGFloat {
-    let keyboard = otherElements["inputView"]
-    if keyboard.exists { return keyboard.frame.minY }
-    return tabBarTop ?? windows.firstMatch.frame.maxY - 83
+    coverTop ?? windows.firstMatch.frame.maxY - 83
   }
 
   // Drags the feed without a fling until the element rests with its middle

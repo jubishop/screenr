@@ -1807,11 +1807,13 @@ they do the title sheets, so a failed read beneath leaves them open.
 | --- | --- | --- |
 | `ReportSubject`, `ReportReason`, `ReportedContent` | ScreenrKit `Reports/` | What a place offers to report, and whose it is: `ReportSubject(entry:viewer:)` for another member's active post, standalone title comment, or review, or the review in their card, by the review's own ID; `ReportSubject(reply:in:viewer:)` for another member's live reply; and `ReportSubject(profile:_:)` for anyone else's profile. Recommendations, Want to watch, statuses, earlier discussions, and the viewer's own content offer none. `ReportReason` lists the six reasons in the server's order and words. |
 | `ReportModel` | ScreenrKit `Reports/` | `@Observable`: the open `form`, its `reason` and note, which stops at 500 UTF-16 code units, its `phase` (`editing`, `sending`, `failed`, or `sent`), and the `prompt` that follows a report. `.report(_:reason:note:)` sends the report. |
-| `ReportSheet`, `.reporting(_:)` | `Screenr/Shared/ReportSheet.swift` | The form, through `.keyboardSafeSheet(item:content:)`, and the alert that follows it. The title shrinks to fit the bar, which would cut a system title. The notice sits below the form in a `FormNoteBar`, as the feedback form's length does, since the accessibility audit failed it as a grouped list's footer for Dynamic Type. |
+| `ReportSheet`, `.reporting(_:)` | `Screenr/Shared/ReportSheet.swift` | The form, through `.keyboardSafeSheet(item:content:)`, and the alert that follows it. The title shrinks a little to fit the bar at large text sizes on an iPad, which would cut a system title. The notice sits below the form in a `FormNoteBar`, as the feedback form's length does, since the accessibility audit failed it as a grouped list's footer for Dynamic Type. |
 
 - **Where:** last in an entry's menu, after Share; after a live reply's Reply;
   and after Block in a profile's More actions. Each reads "Report", and the
-  form's title names what it reports.
+  form's title names what it reports, such as "Report this profile". Unlike
+  the web's heading, it leaves out the profile's name, which the bar has no
+  room for.
 - **Form:** "Why are you reporting it?" with the six reasons and none chosen,
   "Add details (optional)", and "Screenr’s owner reviews every report within
   24 hours.", which adds "You won’t see this post anymore." for a post,
@@ -2785,7 +2787,7 @@ accent.
   bar's top with `tabBarTop`, not `tabBars`. XCTest also calls a button behind
   the bar's hittable, and one with only a few points showing at the screen's
   bottom edge, where a tap on it does nothing, so `scrollTo` drags what it
-  reaches clear of both. On 2026-12-24, with VoiceOver on
+  reaches clear of both, and fails when it can't. On 2026-12-24, with VoiceOver on
   in the iOS 27.3 Simulator, moving its cursor down the feed never minimized
   the bar, and it reached the tabs. A bar that a finger had minimized before
   VoiceOver came on stayed out of its reach, even back at the feed's top. The

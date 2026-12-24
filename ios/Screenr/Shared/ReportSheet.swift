@@ -99,13 +99,13 @@ struct ReportSheet: View {
       .navigationTitle(subject.title)
       .toolbarTitleDisplayMode(.inline)
       .toolbar {
-        // The bar cuts a system title that is wider than its room, as at large
-        // text sizes beside an iPad's window controls or with a long name.
+        // Beside an iPad's window controls, the bar would cut a system title at
+        // large text sizes. This one shrinks by about a tenth there.
         ToolbarItem(placement: .principal) {
           Text(subject.title)
             .font(.headline)
             .lineLimit(1)
-            .minimumScaleFactor(0.5)
+            .minimumScaleFactor(0.8)
             .accessibilityShowsLargeContentViewer()
         }
         ToolbarItem(placement: .cancellationAction) {

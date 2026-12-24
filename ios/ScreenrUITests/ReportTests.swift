@@ -146,7 +146,7 @@ final class ReportTests: XCTestCase {
     XCTAssertLessThan(block.frame.minY, menuReport.frame.minY)
     menuReport.tap()
 
-    let form = app.navigationBars["Report Erin Walsh’s profile"]
+    let form = app.navigationBars["Report this profile"]
     XCTAssertTrue(form.waitForExistence(timeout: 10))
     XCTAssertTrue(
       app.staticTexts["Screenr’s owner reviews every report within 24 hours."].exists
