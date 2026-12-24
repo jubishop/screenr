@@ -9,6 +9,7 @@ import { Poster } from "./poster";
 import { TitleAvailability } from "./title-availability";
 import { StartConversation } from "./start-conversation";
 import { TitleFriends } from "./title-friends";
+import { TitleStatus } from "./title-status";
 import { TitleSynopsis } from "./title-synopsis";
 import { TitleTrailer } from "./title-trailer";
 import { useActionError } from "./action-error";
@@ -274,6 +275,10 @@ export function TitleView({
               )}
               {data && (
                 <>
+                  <TitleStatus
+                    score={data.tmdb_score}
+                    rottenTomatoes={data.rotten_tomatoes_id}
+                  />
                   <TitleSynopsis
                     text={data.title.overview || "No synopsis available."}
                     open={openSynopsis === data.title.id}
@@ -288,8 +293,6 @@ export function TitleView({
             <TitleAvailability
               availability={data.availability}
               release={data.release}
-              score={data.tmdb_score}
-              rottenTomatoes={data.rotten_tomatoes_id}
               kind={data.title.kind}
             />
           )}

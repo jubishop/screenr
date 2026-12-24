@@ -45,6 +45,9 @@ test("title pages show the release status above Where to watch's options at each
     const whereToWatch = page.getByRole("region", { name: "Where to watch" });
     const status = whereToWatch.locator(".release-status");
     await expect(status).toHaveText(showing);
+    await expect(
+      whereToWatch.locator(".section-heading + .title-status"),
+    ).toHaveText(showing);
     // The digital date is never offered as a Subs or Free option.
     await expect(whereToWatch.getByRole("group")).toHaveCount(0);
     await expect(
@@ -65,12 +68,16 @@ test("title pages show the release status above Where to watch's options at each
     await noOverflow(page);
   }
 
-  // A title whose release data could not be loaded shows no label.
+  // A title whose release data could not be loaded shows no label, so Where to
+  // watch goes straight from its heading to its message.
   await page.goto("/titles/movie/996502");
   await expect(
     page.getByRole("heading", { name: "Unknown Release" }),
   ).toBeVisible();
   await expect(page.locator(".release-status")).toHaveCount(0);
+  await expect(
+    page.locator(".title-availability .section-heading + p.muted"),
+  ).toBeVisible();
 });
 
 test("title cards show release status in Find a title, Friends recommend, Want to watch, and Watch together at each width", async ({

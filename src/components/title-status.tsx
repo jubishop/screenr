@@ -8,9 +8,10 @@ import {
 // A title's US release status, such as "In theaters · Digital Dec 9", as the
 // server derived it for today (docs/title-availability.md#release-status-implementation),
 // with TMDB's user score beside it: the TMDB logo and a whole percentage,
-// such as 73% (docs/title-catalog.md#tmdb-user-score-implementation). A
-// title page adds a text link to the title's Rotten Tomatoes page after the
-// score, which opens in a new tab
+// such as 73% (docs/title-catalog.md#tmdb-user-score-implementation). Title
+// cards show the two together. A title page shows the release status in Where
+// to watch, and the score above the synopsis, followed by a text link to the
+// title's Rotten Tomatoes page, which opens in a new tab
 // (docs/title-catalog.md#rotten-tomatoes-link-implementation). The text comes
 // from the screen data, never the reader's clock, so server and hydration
 // markup match. Nothing shows without a release label, a score, or a link,
