@@ -746,7 +746,8 @@ labels and order:
   to top 10" for tiles not chosen, and otherwise the visible label.
 - **Layout:** the poster sits beside the name and status up to xxxLarge, and
   above them at the accessibility sizes. A failed change's message shows
-  beneath the actions.
+  beneath the actions, and the page scrolls to it, as on the web, since at
+  those sizes the status button can sit a screen above it.
 - **Our picks:** its row looks like the tiles. At the accessibility sizes the
   arrow to the other friends goes beneath it, as wide.
 - **Synopsis:** `TitleSynopsis.swift` cuts it after three lines, and VoiceOver

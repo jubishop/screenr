@@ -3,9 +3,9 @@ import XCTest
 
 // Profiles against the fixture API: a friend's profile with their top 10,
 // friends, and activity, the tiles that open their title lists, and the bell
-// for their activity notifications; a member who is not a friend, who sees only the profile and top 10; Unfriend
-// and Block, which ask first; and every profile fixture. Writes are checked
-// in the fixture API's request log.
+// for their activity notifications; a member who is not a friend, who sees
+// only the profile and top 10; Unfriend and Block, which ask first; and every
+// profile fixture. Writes are checked in the fixture API's request log.
 final class ProfileTests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false

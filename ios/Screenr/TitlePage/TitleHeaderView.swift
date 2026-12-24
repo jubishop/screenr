@@ -72,11 +72,13 @@ private struct DetailsLine: View {
 // Recommend, the review, and the top 10 as tiles, then the friend to watch the
 // title with on a row of its own, since its words are the longest and change
 // the most. One write runs at a time; a failure, the status's too, shows
-// beneath them. Withdrawing a top 10 title's Recommend asks first, in
-// `leavingConfirmation(_:at:asking:)`.
+// beneath them, and the page scrolls to it, since large text can put it past
+// the screen's end from the control that failed. Withdrawing a top 10 title's
+// Recommend asks first, in `leavingConfirmation(_:at:asking:)`.
 private struct TitleActions: View {
   let header: TitleHeader
   let model: TitlePageModel
+  @Environment(\.feedReveal) private var reveal
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
@@ -112,9 +114,16 @@ private struct TitleActions: View {
       }
       .disabled(model.write == .saving)
       WriteFailure(message: model.failure?.message)
+        .id(ActionFailure())
+    }
+    .onChange(of: model.failure) { _, failure in
+      if failure != nil { reveal?.show(ActionFailure()) }
     }
   }
 }
+
+// The place of a failed change's message in the page.
+private struct ActionFailure: Hashable {}
 
 extension View {
   // The confirmation before a top 10 title's Recommend is withdrawn, or

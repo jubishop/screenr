@@ -300,6 +300,12 @@ struct TitlePageModelTests {
 
     #expect(model.failure(for: .status) == "The watch-status failed.")
     #expect(model.failure(for: .recommend) == nil)
+
+    // The page scrolls to each new failure, so the same one again is new.
+    let first = model.failure
+    await model.choose(.watching, for: try Self.header("movie"), today: "2026-10-14")
+    #expect(model.failure(for: .status) == "The watch-status failed.")
+    #expect(model.failure != first)
   }
 
   // A prompt closes once another change makes it moot.

@@ -1980,6 +1980,10 @@ ScreenrKit's `TitlePage/`:
   top 10 themselves; `TitleHeader.topTenLimit` is the list's size.
 - **Friend line:** each name is a button that shows that friend's entry
   through `FeedList`'s `entryRequest`.
+- **Failures:** a failed change's message shows beneath the actions, and
+  scrolls into view through `FeedList`'s `\.feedReveal`, which moves the page
+  only as far as it must. Each `TitlePageModel.Failure` is a new value, so the
+  same message scrolls again when a change fails again.
 - **Sheets:** the status, review, and replacement sheets sit outside the
   screen's content, as the profile's top 10 editor does, so a failed read
   beneath leaves them open with the page's last header and the review's

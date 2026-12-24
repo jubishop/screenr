@@ -73,8 +73,8 @@ struct FeedActionLabel<Label: View>: View {
 }
 
 // A text action beside or between lines of text, such as a synopsis's More or
-// the Rotten Tomatoes link above it.
-// Only its words take up room there, and its hit area reaches past them.
+// the Rotten Tomatoes link above it. Only its words take up room there, and
+// its hit area reaches past them.
 struct InlineTextAction<Action: View>: View {
   let words: String
   @ViewBuilder let action: () -> Action

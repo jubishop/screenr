@@ -27,9 +27,17 @@ public final class TitlePageModel {
     case statusSheet
   }
 
+  // Each failure is a new one, even with the last one's message, so a page can
+  // tell that a change failed again.
   public struct Failure: Hashable, Sendable {
     public let control: Control
     public let message: String
+    private let attempt = UUID()
+
+    init(control: Control, message: String) {
+      self.control = control
+      self.message = message
+    }
   }
 
   // What shows over the page: the status choices with the finished date, the
