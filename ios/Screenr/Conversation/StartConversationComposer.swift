@@ -1,10 +1,10 @@
 import ScreenrKit
 import SwiftUI
 
-// Start a conversation's composer, beneath the screen's heading: a post
-// without a title on the friends feed, or a title comment on a title page,
-// where a TV show adds optional Season and Episode pickers. Open it with
-// `starter.open()` from the screen's Start a conversation button.
+// Start a conversation's composer: a post without a title atop the friends
+// feed, or a title comment beneath a title page's button, where a TV show adds
+// optional Season and Episode pickers. Open it with `starter.open()` from the
+// screen's Start a conversation button.
 struct StartConversationComposer: View {
   let starter: ConversationStarter
 

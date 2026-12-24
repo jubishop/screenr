@@ -102,14 +102,9 @@
   color: var(--ink);
   font-weight: 600;
 }
-/* The title feed heading row ends with Start a conversation. */
-.title-feed-heading {
-  flex-wrap: wrap;
-  align-items: baseline;
-  row-gap: 0;
-}
-.title-feed-heading .text-button {
-  white-space: nowrap;
+/* Start a conversation stands alone above the title feed. */
+.title-conversation {
+  margin-bottom: 18px;
 }
 /* The watch status menu button and its panel in the title header and on a For
    you card. */

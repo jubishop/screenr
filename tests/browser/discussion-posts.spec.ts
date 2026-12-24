@@ -89,7 +89,7 @@ test("members start conversations without a title from Your circle, and friends 
   // Friends read, react, and reply on the friends feed and the profile.
   await reader.goto("/titles/movie/987654");
   await expect(
-    reader.getByRole("heading", { name: "Around this title" }),
+    reader.getByRole("button", { name: "Start a conversation" }),
   ).toBeVisible();
   await expect(reader.locator("[data-item-id]")).toHaveCount(0);
   await reader.goto("/people/postowner");

@@ -108,7 +108,7 @@ test("title watch availability shows US categories, empty results, failures, and
     page.getByRole("heading", { name: "The Lantern Room", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Around this title" }),
+    page.getByRole("button", { name: "Start a conversation" }),
   ).toBeVisible();
   const pool = new Pool({ connectionString: browserConfig.databaseURL });
   try {
@@ -339,7 +339,7 @@ test("title trailers load YouTube only after Play trailer, fit desktop and mobil
       page.getByRole("heading", { name: "The Lantern Room", exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "Around this title" }),
+      page.getByRole("button", { name: "Start a conversation" }),
     ).toBeVisible();
     await expect(page.getByRole("region", { name: "Trailer" })).toHaveCount(0);
     await expect(page.locator("iframe")).toHaveCount(0);
