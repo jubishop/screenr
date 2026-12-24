@@ -762,10 +762,11 @@ recipients. A full run checks:
   bar, and reduced motion keeps it still.
 - The profile top 10 shows a scrolling row of numbered posters beneath the
   header, and its edit mode moves and removes entries with focus following
-  them, at phone and desktop widths. Title pages add titles, replace one
-  through the full-list prompt, and confirm, like full feed entries, before a
-  top 10 title loses its Recommend. Ranks appear beside friends' names in the
-  friend line, suggestions, and Friends recommend.
+  them, at phone and desktop widths. A failed read keeps edit mode open with
+  its focus, and its changes wait for the next read. Title pages add titles,
+  replace one through the full-list prompt, and confirm, like full feed
+  entries, before a top 10 title loses its Recommend. Ranks appear beside
+  friends' names in the friend line, suggestions, and Friends recommend.
 - The title page's Watch together button saves a title with friends, offers
   the last one picked, and wraps whole at twice the text size with a long
   name. A feed entry's status menu does the same, and the pair's page lists

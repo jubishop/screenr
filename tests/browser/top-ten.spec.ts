@@ -9,7 +9,13 @@ import {
   statusButton,
 } from "./watch-status";
 import { expectErrorBeside, failAction } from "./action-errors";
-import { keepThroughFailedRead, openWithoutPolling } from "./refresh-helpers";
+import {
+  failOneRead,
+  keepThroughFailedRead,
+  openWithoutPolling,
+  readAgain,
+  refreshOnReturn,
+} from "./refresh-helpers";
 import { retryBusyWrites } from "./busy-writes";
 import {
   chooseEntryAction,
@@ -25,8 +31,9 @@ const { updateTitleActivity, updateTopTen } = retryBusyWrites(
 );
 
 // Profile top 10: docs/profile-top-ten.md. Lists start through the existing
-// action path; each test then drives the page. Tests that drag open the page
-// without polling: a failed background read removes the row, ending the drag.
+// action path; each test then drives the page. Tests that drag or edit open
+// the page without polling: a failed background read removes the row, ending
+// the drag, and makes the edit controls wait for the next read.
 
 // Stores `count` current titles numbered from `first`, named "<prefix> N".
 async function titles(first: number, count: number, prefix: string) {
@@ -120,7 +127,7 @@ for (const width of [390, 1366])
     for (const id of ids) await updateTopTen(owner, id, "add");
     const names = ids.map((_, index) => `Row Pick ${index + 1}`);
 
-    await page.goto(`/people/toptenrow${width}`);
+    await openWithoutPolling(page, `/people/toptenrow${width}`);
     const section = page.getByRole("region", { name: "Top 10", exact: true });
     const row = section.getByRole("list");
     const links = row.getByRole("link");
@@ -643,6 +650,99 @@ test("phones and touch-only devices reorder only through Edit", async ({
     "Phone Pick 1",
     "Phone Pick 3",
   ]);
+});
+
+test("edit mode stays open with its focus through a failed read, and its changes wait for the next read", async ({
+  member,
+  signIn,
+}) => {
+  const page = await member("toptenkept");
+  const owner = await userId(page);
+  const ids = await titles(997651, 3, "Kept Pick");
+  for (const id of ids) await updateTopTen(owner, id, "add");
+  const writes = topTenWrites(page);
+  await openWithoutPolling(page, "/people/toptenkept");
+  const section = page.getByRole("region", { name: "Top 10", exact: true });
+  const entries = section.locator(".top-ten-edit .top-ten-name");
+  const button = (name: string) =>
+    section.getByRole("button", { name, exact: true });
+  const edit = button("Edit top 10");
+  const done = button("Done editing top 10");
+  const friends = page.locator(".profile-friends");
+  await edit.click();
+  await button("Move Kept Pick 3 up").focus();
+
+  // The rest of the profile hides, and a press sends nothing.
+  await failOneRead(page);
+  await expect(friends).toHaveCount(0);
+  await expect(entries).toHaveText([
+    "Kept Pick 1",
+    "Kept Pick 2",
+    "Kept Pick 3",
+  ]);
+  await expect(button("Move Kept Pick 3 up")).toBeFocused();
+  await expect(button("Move Kept Pick 3 up")).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  await page.keyboard.press("Enter");
+  await readAgain(page);
+  await expect(friends).toBeVisible();
+  await expect(button("Move Kept Pick 3 up")).toBeFocused();
+  expect(writes).toEqual([]);
+  await page.keyboard.press("Enter");
+  await expect(entries).toHaveText([
+    "Kept Pick 1",
+    "Kept Pick 3",
+    "Kept Pick 2",
+  ]);
+  await expect(button("Move Kept Pick 3 up")).toBeFocused();
+
+  // When the read after a change fails, the next one shows the change and
+  // moves focus.
+  await page.route(
+    "**/api/screenr/screen?**",
+    (route) => route.abort("failed"),
+    { times: 1 },
+  );
+  await button("Remove Kept Pick 3 from your top 10").click();
+  await expect(friends).toHaveCount(0);
+  await expect(entries).toHaveCount(3);
+  await readAgain(page);
+  await expect(entries).toHaveText(["Kept Pick 1", "Kept Pick 2"]);
+  await expect(button("Remove Kept Pick 2 from your top 10")).toBeFocused();
+
+  // Focus stays where the owner has moved it since the change, such as into
+  // the display name.
+  await page.route(
+    "**/api/screenr/screen?**",
+    (route) => route.abort("failed"),
+    { times: 1 },
+  );
+  await button("Move Kept Pick 2 up").click();
+  await expect(friends).toHaveCount(0);
+  await page.getByRole("button", { name: "Edit display name" }).click();
+  const displayName = page.getByRole("textbox", { name: "Display name" });
+  await expect(displayName).toBeFocused();
+  await readAgain(page);
+  await expect(entries).toHaveText(["Kept Pick 2", "Kept Pick 1"]);
+  await expect(displayName).toBeFocused();
+
+  // Done still closes edit mode, for good.
+  await failOneRead(page);
+  await done.click();
+  await expect(section).toHaveCount(0);
+  await readAgain(page);
+  await expect(section.getByRole("link")).toHaveCount(2);
+  await expect(edit).toBeVisible();
+
+  // Another account that signs in from another tab sees only the row.
+  await edit.click();
+  await expect(entries).toHaveCount(2);
+  await signIn(await page.context().newPage(), "toptenkeptother");
+  await refreshOnReturn(page);
+  await expect(section.getByRole("link")).toHaveCount(2);
+  await expect(entries).toHaveCount(0);
 });
 
 test("a title page top 10 confirmation closes for good once the title leaves the top 10", async ({

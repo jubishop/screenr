@@ -389,7 +389,10 @@ a vertical list with Move up, Move down, and Remove icon buttons, so up and
 down match the order on screen. Focus follows a moved entry, falling back to
 its other move button at either end, and moves to the next Remove after a
 removal, or to the heading once the list is empty, which shows the empty
-state.
+state. Focus the owner has moved elsewhere meanwhile stays there. A failed
+read that hides the profile keeps edit mode open with its focus, from the last
+snapshot. Its changes wait for the next read, and Done still closes it
+([issue #1040](https://github.com/jubishop/screenr/issues/1040)).
 
 On the owner's own profile, when the primary pointer is fine and can hover,
 the posters in the row show a grab cursor and drag with the mouse at any
@@ -436,10 +439,11 @@ weights and ranks in Friends recommend, and `tests/app/title-page.test.ts`
 covers ranks in the friend line. `tests/browser/top-ten.spec.ts` covers the poster row, edit
 mode, adding, the full-list prompt, the confirmations, and the ranks beside
 friends' names at phone and desktop widths, auditing contrast in both color
-schemes. It also drags posters at desktop width: the landing marker, one
-saved change per drop, #1 to #10 and back with edge scrolling, Escape, drops
-outside the row and in place, a failed save, and click-through. A touch phone
-and another member's profile get no dragging.
+schemes. It keeps edit mode open through failed reads. It also drags posters
+at desktop width: the landing marker, one saved change per drop, #1 to #10 and
+back with edge scrolling, Escape, drops outside the row and in place, a failed
+save, and click-through. A touch phone and another member's profile get no
+dragging.
 
 ## Scope boundary
 
