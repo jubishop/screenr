@@ -508,8 +508,9 @@ final class TitleTests: XCTestCase {
   }
 
   // Each title fixture loads and shows its title, its US content rating, its
-  // release status, TMDB user score, and Rotten Tomatoes link, its linked
-  // reply, or that the title was not found, without an error.
+  // release status, TMDB user score, and Rotten Tomatoes link, when older
+  // viewing options were last checked, its linked reply, or that the title was
+  // not found, without an error.
   @MainActor
   func testRendersEveryTitleFixture() throws {
     let directory = FixtureLaunch.directory.appending(path: "screen/title")
@@ -558,6 +559,20 @@ final class TitleTests: XCTestCase {
       XCTAssertTrue(expected.waitForExistence(timeout: 10), "screen/title/\(name)")
       XCTAssertTrue(
         fixture.title == nil || app.staticTexts["Where to watch"].exists,
+        "screen/title/\(name)"
+      )
+      // Where to watch leaves the data's credits to Settings, and says when
+      // it was last checked only for older data.
+      for credit in [
+        "Viewing options on TMDB", "Availability data from JustWatch",
+        "Movie and TV details and images from TMDB",
+      ] {
+        XCTAssertFalse(app.links[credit].exists, "screen/title/\(name): \(credit)")
+      }
+      XCTAssertEqual(
+        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Last checked '"))
+          .firstMatch.exists,
+        name == "stale-availability",
         "screen/title/\(name)"
       )
       if let release = releases[name] {

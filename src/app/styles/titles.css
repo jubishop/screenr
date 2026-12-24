@@ -390,14 +390,6 @@
   flex: none;
   border-radius: 5px;
 }
-.availability-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-}
-.availability-links a {
-  text-decoration: underline;
-}
 @media (max-width: 560px) {
   .availability-group {
     grid-template-columns: minmax(0, 1fr);

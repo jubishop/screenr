@@ -529,3 +529,9 @@ a.person:hover strong {
     height: 40px;
   }
 }
+/* Account's About section: Screenr's public pages, then the data credits. */
+.about-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}

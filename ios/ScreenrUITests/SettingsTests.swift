@@ -333,15 +333,22 @@ final class SettingsTests: XCTestCase {
   }
 
   @MainActor
-  func testShowsThePolicyAndSupportLinks() throws {
+  func testShowsThePolicyAndSupportLinksAndDataCredits() throws {
     let app = openSettings(log: RequestLog.temporary())
-    for link in ["Privacy policy", "Terms of Use", "Support", "Catalog credits"] {
+    for link in [
+      "Privacy policy", "Terms of Use", "Support", "Catalog credits", "JustWatch", "TMDB",
+    ] {
       let row = app.links[link]
       app.scrollTo(row)
       XCTAssertTrue(row.exists, link)
     }
-    // About's links show at the list's end, where every run audits the same
-    // layout.
+    // A subscript takes at most 128 characters.
+    let credits =
+      "Streaming availability comes from JustWatch, and movie and TV details and images from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB."
+    XCTAssertTrue(
+      app.staticTexts.element(matching: NSPredicate(format: "label == %@", credits)).exists
+    )
+    // About shows at the list's end, where every run audits the same layout.
     app.swipeToEnd(showing: app.links["Catalog credits"])
     try app.performSettingsAudit()
   }
@@ -514,7 +521,7 @@ final class SettingsTests: XCTestCase {
       app.buttons["Connect Apple"], app.buttons["Generate API key"],
       app.buttons["Send feedback"],
       app.links["Privacy policy"], app.links["Terms of Use"], app.links["Support"],
-      app.links["Catalog credits"],
+      app.links["Catalog credits"], app.links["JustWatch"], app.links["TMDB"],
       app.buttons["Sign out"], app.buttons["Delete account"],
     ] {
       app.scrollTo(control)

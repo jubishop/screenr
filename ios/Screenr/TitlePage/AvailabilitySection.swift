@@ -3,18 +3,15 @@ import SwiftUI
 
 // Where to watch in the United States: the title's release status, TMDB
 // user score, and Rotten Tomatoes link, then subscription and free services
-// with their logos, or why there are none, when the options were last
-// checked, TMDB's viewing options page, and the JustWatch and TMDB credits. A
-// digital release date stays in the status, never among the services.
+// with their logos, or why there are none, and when older options were last
+// checked. A digital release date stays in the status, never among the
+// services. Settings credits the data's sources.
 struct AvailabilitySection: View {
   let availability: WatchAvailability
   let release: TitleRelease?
   let score: TMDBScore?
   let rottenTomatoes: URL?
   let kind: TitleKind
-
-  private static let justWatch = URL(string: "https://www.justwatch.com/")
-  private static let tmdb = URL(string: "https://www.themoviedb.org/")
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -63,33 +60,6 @@ struct AvailabilitySection: View {
             .foregroundStyle(.muted)
         }
       }
-      credits
-    }
-  }
-
-  private var credits: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      if let link = availability.link, let url = URL(string: link) {
-        Link(destination: url) {
-          Label("Viewing options on TMDB", systemImage: "arrow.up.right.square")
-        }
-        .buttonStyle(.feedText)
-      }
-      if let justWatch = Self.justWatch {
-        Link(destination: justWatch) {
-          Text("Availability data from JustWatch")
-        }
-        .buttonStyle(.feedText)
-      }
-      if let tmdb = Self.tmdb {
-        Link(destination: tmdb) {
-          Text("Movie and TV details and images from TMDB")
-        }
-        .buttonStyle(.feedText)
-      }
-      Text("This product uses the TMDB API but is not endorsed or certified by TMDB.")
-        .font(.footnote)
-        .foregroundStyle(.muted)
     }
   }
 }

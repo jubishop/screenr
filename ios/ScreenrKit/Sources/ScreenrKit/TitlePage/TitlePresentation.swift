@@ -131,10 +131,10 @@ extension WatchAvailability {
       : "No subscription or free options are listed for the US."
   }
 
-  // "Last checked Oct 13, 2026 at 5:00 AM PDT.", or nil without a check or
-  // when the options could not be loaded.
+  // "Last checked Oct 13, 2026 at 5:00 AM PDT.", or nil unless the options
+  // are older ones kept after a failed refresh.
   public func checkedLabel(timeZone: TimeZone = .current) -> String? {
-    guard status != .unavailable, let checkedAt else { return nil }
+    guard status == .stale, let checkedAt else { return nil }
     let style = Date.FormatStyle(locale: Locale(identifier: "en_US"), timeZone: timeZone)
       .month(.abbreviated).day().year().hour().minute().timeZone(.specificName(.short))
     return "Last checked \(checkedAt.formatted(style))."

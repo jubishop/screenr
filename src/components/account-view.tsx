@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { ActionInput } from "../server/actions";
 import type { ScreenData } from "../server/screens";
@@ -12,6 +13,7 @@ import { StreamingServicesEditor } from "./streaming-services-editor";
 import { ActivityEmailSetting } from "./activity-email-setting";
 import { AccountDeletion } from "./account-deletion";
 import { ApiKeySetting } from "./api-key-setting";
+import { DataCredits } from "./data-credits";
 export function AccountView({
   data,
   user,
@@ -154,6 +156,18 @@ export function AccountView({
           onResume={() => setGoogleError("")}
         />
       )}
+      <section className="settings-card" aria-labelledby="about-heading">
+        <h2 id="about-heading">About</h2>
+        <p className="about-links">
+          <Link href="/privacy">Privacy policy</Link>
+          <Link href="/terms">Terms of Use</Link>
+          <Link href="/support">Support</Link>
+          <Link href="/credits">Catalog credits</Link>
+        </p>
+        <p className="small muted">
+          <DataCredits />
+        </p>
+      </section>
       {account && (
         <AccountDeletion
           email={account.email}

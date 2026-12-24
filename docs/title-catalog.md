@@ -54,7 +54,9 @@ failure.
 
 `public/tmdb.svg` is the unmodified approved short logo from the
 [TMDB logo page](https://www.themoviedb.org/about/logos-attribution).
-The Credits page supplies the required attribution notice.
+The Credits page and the About section of Settings supply the required
+attribution notice
+([decision](title-availability.md#data-credits-in-settings--2026-12-23)).
 
 ## Catalog retention
 
