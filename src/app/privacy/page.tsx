@@ -238,7 +238,10 @@ export default function Privacy() {
             sometimes an opaque user ID. They never include anything you write.
             If you send feedback from the iPhone app, even with its reports off,
             Sentry also receives your message with that user ID, any screenshots
-            you attach, and recent app logs, which contain no user content.
+            you attach, and recent app logs, which contain no user content. App
+            reports and feedback also carry technical details about your iPhone,
+            such as its model, its iOS and Screenr versions, and its language,
+            region, and time zone settings.
           </li>
           <li>
             <strong>YouTube</strong> plays trailers. Nothing loads from YouTube

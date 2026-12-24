@@ -1319,6 +1319,8 @@ What the app sends to Sentry:
 - **Identity:** the opaque Screenr user ID only, with no name or email.
   `sendDefaultPii` is false, and Sentry does not store IP addresses, nor,
   since 2026-12-23, the city, region, and country it derives from them.
+- **Device details:** what the SDK adds to reports and feedback, such as the
+  iPhone's model, its iOS and app versions, its locale, and its time zone.
 - **Crashes:** a crash's type, signal, and stacks, without its reason and other
   text, which can describe what is on screen or hold a string from a register
   (added 2026-12-22;
