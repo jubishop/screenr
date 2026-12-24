@@ -1995,9 +1995,9 @@ ScreenrKit's `TitlePage/`:
 
 Saving a title to watch with one friend follows the web's
 [Our picks](../docs/watch-together.md#our-picks). The button is a row as wide
-as a title page's tiles, beneath them, and the first row of the watch status sheet that a full
-feed entry opens. The title page's own status sheet and For you's leave it
-out, and a member with no friends sees neither.
+as a title page's tiles, beneath them, and the first row of the watch status
+sheet that a full feed entry opens. The title page's own status sheet and For
+you's leave it out, and a member with no friends sees neither.
 
 | Piece | Where | What it does |
 | --- | --- | --- |
@@ -2054,8 +2054,8 @@ sizes, Recommend and its confirmation, the friend line, adding to a full top
 each, which `FixtureOutage` causes, the largest text size, and every
 `screen/title` fixture. `TitleHeaderTests` covers the header's layout: the
 tiles in one row at the default size and xxLarge, stacked at larger ones, the
-score and Rotten Tomatoes link's line, and the synopsis with and without More. The status and
-replacement sheets are system lists, so their audit is
+score and Rotten Tomatoes link's line, and the synopsis with and without
+More. The status and replacement sheets are system lists, so their audit is
 `performSettingsAudit()`, and the largest text size test reaches each of
 their controls instead.
 `screen/title/full-top-ten` shows Winter Garden while Alice's top 10 is full,
@@ -2128,8 +2128,9 @@ is in ScreenrKit's `People/`.
 - **Title lists:** the viewer's own profile and an accepted friend's, whose
   `canRead` is true, show links to `/people/<username>/want-to-watch`,
   `/watching`, and `/recommends` as [`ActionTiles`](#conversations) above the
-  Friends list, through `ProfileListLinks`; their identifiers are `want-to-watch`, `watching`, and
-  `recommends`, apart from feed entries' statuses. Each page lists every
+  Friends list, through `ProfileListLinks`; their identifiers are
+  `want-to-watch`, `watching`, and `recommends`, apart from feed entries'
+  statuses. Each page lists every
   title the server sends, and My services, off on each visit, keeps those
   the viewer's own services and setting count. Save your streaming services opens
   Settings over the tab, and each title opens its page through
