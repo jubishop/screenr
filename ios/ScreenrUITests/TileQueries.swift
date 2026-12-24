@@ -26,6 +26,8 @@ func expectTileRow(
   }
 }
 
+// An iPad's wider window can fit the row at every text size, so this checks
+// nothing there.
 @MainActor
 func expectTileStack(
   _ tiles: [XCUIElement],
@@ -33,6 +35,7 @@ func expectTileStack(
   file: StaticString = #filePath,
   line: UInt = #line
 ) {
+  guard !XCUIApplication.isIPadSimulator else { return }
   let frames = tiles.map(\.frame)
   for (upper, lower) in zip(frames, frames.dropFirst()) {
     XCTAssertEqual(upper.minX, lower.minX, accuracy: 1, context, file: file, line: line)

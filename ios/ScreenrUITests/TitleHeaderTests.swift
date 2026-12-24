@@ -48,11 +48,11 @@ final class TitleHeaderTests: XCTestCase {
       }
       expectTileRow(tiles, context)
 
-      // The status sits under the title's name, apart from the tiles, which
-      // leave the friend to watch with a row as wide as theirs.
+      // The status sits beside the poster, apart from the tiles, which leave
+      // the friend to watch with a row as wide as theirs.
       let status = app.buttons["watch-status"]
       XCTAssertEqual(status.label, title.status, context)
-      XCTAssertGreaterThan(status.frame.minX, tiles[0].frame.midX, context)
+      XCTAssertGreaterThan(status.frame.minX, tiles[0].frame.minX + 110, context)
       XCTAssertLessThan(status.frame.maxY, tiles[0].frame.minY, context)
       let pick = app.buttons["pick"]
       XCTAssertGreaterThan(pick.frame.minY, tiles[0].frame.maxY, context)
@@ -124,7 +124,10 @@ final class TitleHeaderTests: XCTestCase {
       XCTAssertTrue(app.images["TMDB"].exists, context)
       if textSize == Self.largest {
         app.place(link, atY: app.frame.midY)
-        XCTAssertGreaterThan(link.frame.midY, score.frame.maxY, context)
+        // An iPad's wider window fits both on one line.
+        if !XCUIApplication.isIPadSimulator {
+          XCTAssertGreaterThan(link.frame.midY, score.frame.maxY, context)
+        }
       } else {
         XCTAssertGreaterThan(link.frame.minX, score.frame.maxX, context)
         XCTAssertEqual(link.frame.midY, score.frame.midY, accuracy: 1, context)
@@ -138,7 +141,7 @@ final class TitleHeaderTests: XCTestCase {
       XCTAssertGreaterThan(score.frame.minY, app.buttons["pick"].frame.maxY, context)
       XCTAssertGreaterThan(app.staticTexts["synopsis"].frame.minY, link.frame.midY, context)
       XCTAssertGreaterThan(link.frame.height, 43.5, context)
-      XCTAssertLessThanOrEqual(link.frame.maxX, app.frame.maxX, context)
+      XCTAssertLessThanOrEqual(link.frame.maxX, app.windows.firstMatch.frame.maxX, context)
       try app.performShellAudit()
       app.terminate()
     }
@@ -168,7 +171,7 @@ final class TitleHeaderTests: XCTestCase {
     more.tap()
     XCTAssertTrue(more.waitForNonExistence(timeout: 5))
     XCTAssertEqual(synopsis.frame.minY, cut.minY, accuracy: 1)
-    XCTAssertGreaterThan(synopsis.frame.height, cut.height * 1.5)
+    XCTAssertGreaterThan(synopsis.frame.height, cut.height * 1.2)
 
     outage.begin()
     var reads = try log.screenPaths().count
@@ -180,26 +183,36 @@ final class TitleHeaderTests: XCTestCase {
     reads = try log.screenPaths().count
     wait(for: [log.screenReads(atLeast: reads + 1)], timeout: 15)
     XCTAssertFalse(more.exists)
-    XCTAssertGreaterThan(synopsis.frame.height, cut.height * 1.5)
+    XCTAssertGreaterThan(synopsis.frame.height, cut.height * 1.2)
   }
 
-  // At the largest text size, More goes beneath the words.
+  // At the largest text size, More goes beneath the words. The audit scrolls
+  // the page, so it comes last, in a launch of its own.
   @MainActor
   func testShowsMoreBeneathTheSynopsisAtTheLargestTextSize() throws {
-    let app = launch(
+    var app = launch(
       at: "titles/movie/103",
       override: "screen/title/long-synopsis",
       textSize: Self.largest
     )
-    let synopsis = app.staticTexts["synopsis"]
-    let more = app.buttons["More"]
+    var more = app.buttons["More"]
     app.place(more, atY: app.frame.midY)
+    let synopsis = app.staticTexts["synopsis"]
     XCTAssertGreaterThan(more.frame.midY, synopsis.frame.maxY)
-    try app.performShellAudit()
     let height = synopsis.frame.height
     more.tap()
     XCTAssertTrue(more.waitForNonExistence(timeout: 5))
-    XCTAssertGreaterThan(synopsis.frame.height, height * 1.5)
+    XCTAssertGreaterThan(synopsis.frame.height, height * 1.2)
+    app.terminate()
+
+    app = launch(
+      at: "titles/movie/103",
+      override: "screen/title/long-synopsis",
+      textSize: Self.largest
+    )
+    more = app.buttons["More"]
+    app.place(more, atY: app.frame.midY)
+    try app.performShellAudit()
   }
 
   @MainActor

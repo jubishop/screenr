@@ -1,5 +1,5 @@
 {
-  "description": "The same movie with a Rotten Tomatoes page and a synopsis too long for three lines on an iPhone.",
+  "description": "The same movie with a Rotten Tomatoes page and a synopsis too long for three lines, even in an iPad's wider window.",
   "viewer": "alice",
   "request": {
     "method": "GET",
@@ -11,14 +11,14 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"yI-CznDp4bE55VH5rc7hPesoZW2DK0rUo-f6TM8ncgY\"",
+    "etag": "W/\"yJuM4SvsYsVFHpqZ4LkdTClTglDFxhMQj0WsE48SGm4\"",
     "body": {
       "kind": "title",
       "title": {
         "id": "movie:103",
         "kind": "movie",
         "name": "The Quiet Orchard",
-        "overview": "An orchard keeper hears the trees whispering the names of everyone who ever left the valley. When her own name joins the list, she has one harvest to learn who is calling, why the oldest tree has stopped, and what her grandmother buried beneath it the winter the river froze.",
+        "overview": "An orchard keeper hears the trees whispering the names of everyone who ever left the valley. When her own name joins the list, she has one harvest to learn who is calling and why the oldest tree has stopped. Her brother wants to sell the land, the pickers want their wages, and the surveyor lodging in the loft knows more about the river than any map shows. As the first frost closes the road, the three of them follow the voices row by row, back to a promise their grandmother made and what she buried beneath the oldest tree the winter the river froze.",
         "poster_path": "/quiet-orchard.jpg",
         "release_date": "2025-05-02"
       },
