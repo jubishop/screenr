@@ -14,7 +14,6 @@ struct CommentView: View {
   // The comment a permalink names, which shows highlighted.
   var highlighted = false
   @Environment(\.pendingReplyScroll) private var pendingScroll
-  @Environment(\.feedNow) private var now
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
@@ -80,7 +79,7 @@ struct CommentView: View {
       }
       Spacer(minLength: 0)
       if !comment.unavailable {
-        Text(RelativeTime.label(comment.createdAt, now: now))
+        RelativeTimeText(comment.createdAt)
           .font(.footnote)
           .foregroundStyle(.muted)
       }

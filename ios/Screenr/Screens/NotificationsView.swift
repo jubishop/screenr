@@ -183,12 +183,9 @@ private struct NotificationRow: View {
         Text(row.item.message)
           .fontWeight(row.isUnread ? .semibold : .regular)
           .multilineTextAlignment(.leading)
-        // A shown time follows the clock, as the web's do.
-        TimelineView(.everyMinute) { context in
-          Text(RelativeTime.label(row.item.createdAt, now: context.date))
-        }
-        .font(.subheadline)
-        .foregroundStyle(.muted)
+        RelativeTimeText(row.item.createdAt)
+          .font(.subheadline)
+          .foregroundStyle(.muted)
       }
       Spacer(minLength: 0)
       if row.isUnread {

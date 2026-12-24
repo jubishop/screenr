@@ -1756,8 +1756,17 @@ ScreenContent(model: model) { screen in
   waiting activity if the entry needs it, and scrolls to the entry.
 - **Sharing:** Share in each entry's menu uses `ShareButton` with
   `item.link()`: the title page with `?item=`, or the friends feed for a post.
-- **Times:** `FeedList` keeps one minute timeline, `\.feedNow`, for every
-  "2h" in the list.
+- **Times:** each "2h" is a `RelativeTimeText`, in `Screenr/Shared/`, which
+  keeps its own minute timeline, so a new minute renders only the times.
+- **Open menus:** when SwiftUI renders a `Menu` again, it replaces an open
+  one's list, and a tap in progress does nothing
+  ([#1061](https://github.com/jubishop/screenr/issues/1061)). It does so
+  whenever anything in the menu's environment changes, even values the menu
+  never reads, and an environment value that holds a closure changes each time
+  the view that sets it renders. So set such a value from a modifier whose own
+  inputs stay the same, as `FeedScrolling` and `PullToRefresh` do. `EntryMenu`
+  also stays equal until something it shows changes. `EntryMenuTests` checks an
+  open menu through a new minute and through reads that change the feed.
 - **Tests:** `ScreenrUITests/FeedQueries.swift` adds `app.entry(_:)`,
   `app.comment(_:)`, `app.composerField(_:)`, `app.openMenu(of:)`,
   `app.menuItem(_:)`, `app.menuLabels()`, and `app.closeMenu()` for an
@@ -2501,6 +2510,9 @@ and its embedded extensions, for what package tests cannot reach:
 - `TitleHeadingTests` lays out a title page's poster, name, and status on
   screens 320 points wide, an iPhone's with Display Zoom, and 375, and checks
   that the poster goes above where a word doesn't fit beside it.
+- `EntryMenuTests` puts the friends feed in a window and checks that an open
+  entry menu keeps its list as a minute starts, which the test waits for, and
+  as a read changes the feed; see [Conversations](#conversations).
 - `TopTenEditorListTests` puts the top 10 editor's list in a window and checks
   that a drag outlasts its handle and ends when the rows change; see
   [Top 10 editor](#top-10-editor).
