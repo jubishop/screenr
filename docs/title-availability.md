@@ -650,7 +650,7 @@ status again; [In theaters lists](want-to-watch.md#in-theaters) read them
 through `inTheaters` in `src/server/title-viewing.ts`. Each title screen and
 list item also carries the
 [TMDB user score](title-catalog.md#tmdb-user-score-implementation), shown
-beside the status.
+beside the status in lists.
 
 **Lists.** `getTitleReleases` in `src/server/catalog.ts` reads a list's
 stored titles in one query and refreshes only missing or expired details, at
@@ -663,7 +663,9 @@ stored without dates, so a search refreshes each new result's details.
 **Web.** `TitleStatus` in `src/components/title-status.tsx` shows the
 status, such as "In theaters · Digital Dec 9", on title cards, Find a
 title's suggestion tiles, and at the top of Where to watch, outside its Subs
-and Free groups.
+and Free groups. A title page shows the score
+[above the synopsis](title-catalog.md#score-and-rotten-tomatoes-link-above-the-synopsis--2026-12-23)
+instead of beside the status.
 The text comes from the screen data, never the reader's clock, so server
 and hydration markup match.
 

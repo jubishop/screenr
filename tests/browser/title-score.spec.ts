@@ -12,7 +12,8 @@ const { updateTitleActivity } = retryBusyWrites(
 );
 
 // TMDB's user score (docs/title-catalog.md#tmdb-user-score-implementation):
-// the unmodified TMDB logo and a whole percentage beside the release status.
+// the unmodified TMDB logo and a whole percentage, above a title page's synopsis
+// and beside a title card's release status.
 const widths = [1366, 390, 320];
 
 async function noOverflow(page: Page) {
@@ -23,8 +24,8 @@ async function noOverflow(page: Page) {
   ).toBe(true);
 }
 
-// The badge reads as the logo, then the score, on one line beside the
-// release status, and the logo has loaded at about the height of the text.
+// The badge reads as the logo, then the score, on one line, and the logo has
+// loaded at about the height of the text.
 async function expectScore(status: Locator, percent: string) {
   const score = status.locator(".tmdb-score");
   await expect(score).toHaveText(percent);
@@ -44,7 +45,7 @@ async function expectScore(status: Locator, percent: string) {
   await expectTextContrast(score);
 }
 
-test("title pages show the TMDB logo and score beside the release status only with 20 votes", async ({
+test("title pages show the TMDB logo and score directly above the synopsis only with 20 votes", async ({
   page,
   signIn,
 }) => {
@@ -69,36 +70,46 @@ test("title pages show the TMDB logo and score beside the release status only wi
     { average: 9.9, count: 19 },
   );
 
+  const line = page.locator(".title-hero .title-status");
+  const synopsis = page.locator(".title-hero .synopsis");
+  const whereToWatch = page.getByRole("region", { name: "Where to watch" });
+  // The space above the synopsis, or above the score's line when it has one.
+  const gapBelowActions = async (below: Locator) => {
+    const actions = (await page.locator(".action-tiles").boundingBox())!;
+    return (await below.boundingBox())!.y - (actions.y + actions.height);
+  };
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/titles/movie/996600");
-    const status = page
-      .getByRole("region", { name: "Where to watch" })
-      .locator(".title-status");
-    await expect(status.locator(".release-status")).toHaveText(showing);
-    await expectScore(status, "73%");
+    await expectScore(line, "73%");
+    await expect(line.locator("p")).toHaveCount(1);
+    await expect(page.locator(".title-status + .synopsis")).toBeVisible();
+    const gap = await gapBelowActions(line);
+    expect(gap).toBeGreaterThan(0);
+    // The release status stays atop Where to watch, without the score.
+    await expect(whereToWatch.locator(".title-status")).toHaveText(showing);
+    await expect(whereToWatch.locator(".tmdb-score")).toHaveCount(0);
     await noOverflow(page);
     await page.screenshot({ path: `.cache/score-title-${width}.png` });
 
-    // A score shows even when the title has no release label.
+    // Without a release label, Where to watch goes straight to its message.
     await page.goto("/titles/tv/996601");
-    const alone = page
-      .getByRole("region", { name: "Where to watch" })
-      .locator(".title-status");
-    await expect(alone.locator(".release-status")).toHaveCount(0);
-    await expectScore(alone, "82%");
+    await expectScore(line, "82%");
+    await expect(
+      whereToWatch.locator(".section-heading + p.muted"),
+    ).toBeVisible();
     await noOverflow(page);
-  }
 
-  // Fewer than 20 votes show no score, and no logo.
-  await page.goto("/titles/movie/996602");
-  await expect(
-    page
-      .getByRole("region", { name: "Where to watch" })
-      .locator(".title-status"),
-  ).toHaveText("In theaters");
-  await expect(page.locator(".tmdb-score")).toHaveCount(0);
-  await expect(page.locator('img[src="/tmdb.svg"]')).toHaveCount(0);
+    // Fewer than 20 votes show no score, no logo, and no gap for them.
+    await page.goto("/titles/movie/996602");
+    await expect(whereToWatch.locator(".title-status")).toHaveText(
+      "In theaters",
+    );
+    await expect(line).toHaveCount(0);
+    await expect(page.locator(".tmdb-score")).toHaveCount(0);
+    await expect(page.locator('img[src="/tmdb.svg"]')).toHaveCount(0);
+    expect(await gapBelowActions(synopsis)).toBeCloseTo(gap, 0);
+  }
 });
 
 test("title cards show the TMDB score in Find a title and Watch together", async ({

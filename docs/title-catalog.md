@@ -169,12 +169,14 @@ release status.
 **Web.** `TitleStatus` in `src/components/title-status.tsx` shows the
 release status and, beside it, the unmodified `public/tmdb.svg`, with the
 alt text "TMDB", followed by the percentage, such as 73%. It appears on
-title cards, Find a title's suggestion tiles, and at the top of the title
-page's Where to watch, wherever the release status does, and alone when a
-title has a score but no release label. The logo is about as tall as the
-capitals beside it, and the score moves beneath the release status when the
-line is too narrow for both. The Credits page's TMDB notice covers
-attribution.
+title cards and Find a title's suggestion tiles, wherever the release status
+does, and alone when a title has a score but no release label. The logo is
+about as tall as the capitals beside it, and the score moves beneath the
+release status when the line is too narrow for both. On a title page,
+`src/components/title-view.tsx` draws `TitleStatus` a second time, without the
+release status, for the score's line
+[above the synopsis](#score-and-rotten-tomatoes-link-above-the-synopsis--2026-12-23).
+The Credits page's TMDB notice covers attribution.
 
 **iPhone.** ScreenrKit decodes `tmdb_score` as an optional `TMDBScore` on
 title screens and on each list item, so a payload without it decodes and
@@ -188,9 +190,10 @@ the top of the title page's Where to watch.
 20-vote boundary, missing and invalid values, the cache and a failed
 refresh, the title lists, and search summaries, against a fake TMDB and the
 real database, and checks that no request is added.
-`tests/browser/title-score.spec.ts` checks the logo and score on a title
-page and on Find a title and Watch together cards at desktop, mobile, and
-320px widths, and that fewer than 20 votes show none.
+`tests/browser/title-score.spec.ts` checks the logo and score directly above
+a title page's synopsis and on Find a title and Watch together cards at
+desktop, mobile, and 320px widths, and that fewer than 20 votes show none and
+leave no gap.
 `tests/app/ios-assets.test.ts` checks that the app's logo is the web's file.
 On the iPhone, ScreenrKit's `TMDBScoreTests` read the fixtures' scores and
 cover missing and null scores, and the UI tests check the score on a Find a
@@ -287,8 +290,10 @@ it. It is a new optional field, so installed iPhone builds ignore it and
 
 **Web.** `TitleStatus` in `src/components/title-status.tsx` takes the ID
 only on the title page, where a plain "Rotten Tomatoes" text link, with no
-logo, follows the TMDB user score at the top of Where to watch, or stands
-alone without a score or release status. It opens in a new tab.
+logo, follows the TMDB user score
+[above the synopsis](#score-and-rotten-tomatoes-link-above-the-synopsis--2026-12-23),
+goes beneath it where the line is too narrow for both, or stands alone without
+a score. It opens in a new tab.
 
 **iPhone.** ScreenrKit decodes `rotten_tomatoes_id` as the optional
 `TitleScreen.rottenTomatoesId`, so a payload without it decodes with none,
@@ -306,13 +311,32 @@ a fake Wikidata, and the real database, and checks that no TMDB request is
 added. Tests reach Wikidata only through `SCREENR_TEST_WIKIDATA_URL`, a
 loopback server; with the test catalog and without it, a lookup fails
 without leaving the machine. `tests/browser/title-rotten-tomatoes.spec.ts`
-checks the link's address, new tab, place after the score, and contrast on a
-movie and a show page, through the browser catalog's fake Wikidata, at
-desktop and 320px widths, and no link without an item. In the iPhone
-fixtures, Night Crossing links to `m/night_crossing` and Harbor Lights to
-`tv/harbor_lights`. ScreenrKit's `TitlePresentationTests` decode them, a
-title without one, and a payload without the field, and the UI tests'
-`TitleTests` check the link on every `screen/title` fixture.
+checks the link's address, new tab, place after the score and above the
+synopsis, and contrast on a movie and a show page, through the browser
+catalog's fake Wikidata, at desktop, mobile, and 320px widths, the link without
+a score, its place beneath the score at 200% text size, and no link without an
+item. In the iPhone fixtures, Night Crossing links to `m/night_crossing` and
+Harbor Lights to `tv/harbor_lights`. ScreenrKit's `TitlePresentationTests`
+decode them, a title without one, and a payload without the field, and the UI
+tests' `TitleTests` check the link on every `screen/title` fixture.
+
+## Score and Rotten Tomatoes link above the synopsis — 2026-12-23
+
+**Decision:** On title pages, in the web app and the iPhone app, the TMDB user
+score and the Rotten Tomatoes link leave Where to watch for a line of their own
+in the [title page header](interface-design.md#title-page-header--2026-12-23),
+after the actions and directly above the synopsis. The
+[release status](title-availability.md#release-status-on-title-pages-and-cards--2026-10-16)
+stays at the top of Where to watch, and title cards keep the score beside it.
+
+**Why:** The user didn't see why a score and a review site's link were under
+Where to watch. Neither says where to watch the title: they were there only
+because the release status was, and they joined its line. The user chose the
+spot from mockups of the iPhone app, without giving a reason for it.
+
+**Tradeoff:** The line adds a row above the synopsis. The rejected alternatives
+were under the title beside the poster, which was the recommendation because
+that space is mostly empty, and between the synopsis and friends' activity.
 
 ## Content rating — 2026-12-07
 

@@ -1,8 +1,8 @@
 /* Title discovery, shared watch lists, title details, trailers, and availability. */
 /* A title's poster beside its name and watch status, then the actions, the
-   synopsis, and friends' choices, at the page's full width. The name keeps
-   10em, or its longest word, beside the poster; where larger text leaves less,
-   the poster goes above. */
+   score and Rotten Tomatoes link, the synopsis, and friends' choices, at the
+   page's full width. The name keeps 10em, or its longest word, beside the
+   poster; where larger text leaves less, the poster goes above. */
 .title-hero {
   display: flex;
   flex-wrap: wrap;
@@ -689,9 +689,10 @@
   gap: 8px 20px;
 }
 /* A title's US release status, such as "In theaters · Digital Dec 9", and
-   its TMDB user score, side by side on title cards, suggestion tiles, and
-   above Where to watch's sections. Either wraps beneath the other when the
-   line is too narrow for both. */
+   its TMDB user score, side by side on title cards and suggestion tiles. A
+   title page has the status above Where to watch's sections, and the score,
+   with a Rotten Tomatoes link, above the synopsis. A part wraps beneath the one
+   before it when the line is too narrow for both. */
 .title-status {
   display: flex;
   flex-wrap: wrap;
@@ -746,9 +747,15 @@
 .title-availability .title-status {
   margin-bottom: 14px;
 }
+.title-body .title-status {
+  margin: 18px 0 0;
+}
+.title-status + .synopsis {
+  margin-top: 8px;
+}
 .title-availability .release-status,
-.title-availability .tmdb-score,
-.title-availability .rotten-tomatoes {
+.title-body .tmdb-score,
+.title-body .rotten-tomatoes {
   font-size: 14px;
 }
 .title-services {

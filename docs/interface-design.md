@@ -678,7 +678,8 @@ the viewer's actions by use instead of wrapping five text buttons:
 - **Watch with Maya**, the [Our picks](watch-together.md#our-picks--2026-12-23)
   button, has a full-width row of its own, no more prominent than the tiles.
 - **The synopsis** comes after the actions, cut to a few lines with "More".
-  Friends' activity follows it.
+  The [TMDB score and Rotten Tomatoes link](title-catalog.md#score-and-rotten-tomatoes-link-above-the-synopsis--2026-12-23)
+  go directly above it, and friends' activity follows it.
 - **Large text:** where a label doesn't fit its tile, the tiles stack as
   full-width rows.
 
