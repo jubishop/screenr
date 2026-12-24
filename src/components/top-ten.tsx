@@ -323,7 +323,8 @@ export function TopTenSection({
   // Once a change finishes and a read shows it, focus follows the moved
   // entry, falling back to its other move control at either end. After a
   // removal it goes to the Remove control now in that place, or to the
-  // heading once the list is empty.
+  // heading once the list is empty. Focus the owner has moved off the pressed
+  // control stays where it is.
   const focusAfter = useRef<{
     title: string;
     control: Control;
@@ -333,6 +334,15 @@ export function TopTenSection({
     const target = focusAfter.current;
     if (!target || busy || unavailable) return;
     focusAfter.current = null;
+    const active = document.activeElement;
+    if (
+      active &&
+      active !== document.body &&
+      !active.matches(
+        `[data-title="${target.title}"] [data-control="${target.control}"]`,
+      )
+    )
+      return;
     const control = (name: Control) =>
       list.current?.querySelector<HTMLButtonElement>(
         `[data-title="${target.title}"] [data-control="${name}"]:not(:disabled)`,

@@ -389,9 +389,9 @@ a vertical list with Move up, Move down, and Remove icon buttons, so up and
 down match the order on screen. Focus follows a moved entry, falling back to
 its other move button at either end, and moves to the next Remove after a
 removal, or to the heading once the list is empty, which shows the empty
-state. A failed read that hides the profile keeps edit mode open with its
-focus, from the last snapshot. Its changes wait for the next read, and Done
-still closes it
+state. Focus the owner has moved elsewhere meanwhile stays there. A failed
+read that hides the profile keeps edit mode open with its focus, from the last
+snapshot. Its changes wait for the next read, and Done still closes it
 ([issue #1040](https://github.com/jubishop/screenr/issues/1040)).
 
 On the owner's own profile, when the primary pointer is fine and can hover,

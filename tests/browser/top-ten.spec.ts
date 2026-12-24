@@ -710,6 +710,22 @@ test("edit mode stays open with its focus through a failed read, and its changes
   await expect(entries).toHaveText(["Kept Pick 1", "Kept Pick 2"]);
   await expect(button("Remove Kept Pick 2 from your top 10")).toBeFocused();
 
+  // Focus stays where the owner has moved it since the change, such as into
+  // the display name.
+  await page.route(
+    "**/api/screenr/screen?**",
+    (route) => route.abort("failed"),
+    { times: 1 },
+  );
+  await button("Move Kept Pick 2 up").click();
+  await expect(friends).toHaveCount(0);
+  await page.getByRole("button", { name: "Edit display name" }).click();
+  const displayName = page.getByRole("textbox", { name: "Display name" });
+  await expect(displayName).toBeFocused();
+  await readAgain(page);
+  await expect(entries).toHaveText(["Kept Pick 2", "Kept Pick 1"]);
+  await expect(displayName).toBeFocused();
+
   // Done still closes edit mode, for good.
   await failOneRead(page);
   await done.click();
