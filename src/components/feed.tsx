@@ -669,6 +669,7 @@ function FeedEntry({
                   {hiddenSpoiler ? (
                     <button
                       className="spoiler"
+                      disabled={!interactive}
                       onClick={() => setRevealed(true)}
                     >
                       Contains spoilers · Reveal discussion
