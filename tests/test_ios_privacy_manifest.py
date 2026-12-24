@@ -8,8 +8,8 @@ command, so this check verifies two things on every run:
    declaring no tracking and only Apple-approved required-reason API
    categories and reason codes.
 2. Every Apple required-reason API category referenced in a target's own Swift
-   sources or in ScreenrKit (which every target links statically) is declared
-   in that target's PrivacyInfo.xcprivacy.
+   sources, or in ScreenrKit or AppTelemetry, which every target links
+   statically, is declared in that target's PrivacyInfo.xcprivacy.
 """
 
 from pathlib import Path
@@ -20,18 +20,20 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 
 SCREENR_KIT = "ios/ScreenrKit/Sources/ScreenrKit"
+# Every target links AppTelemetry through ScreenrKit.
+APP_TELEMETRY = "Packages/AppTelemetry/Sources"
 TARGETS = {
     "Screenr": (
         Path("ios/Screenr/PrivacyInfo.xcprivacy"),
-        ("ios/Screenr", SCREENR_KIT),
+        ("ios/Screenr", SCREENR_KIT, APP_TELEMETRY),
     ),
     "ScreenrShare": (
         Path("ios/ScreenrShare/PrivacyInfo.xcprivacy"),
-        ("ios/ScreenrShare", SCREENR_KIT),
+        ("ios/ScreenrShare", SCREENR_KIT, APP_TELEMETRY),
     ),
     "ScreenrNotificationService": (
         Path("ios/ScreenrNotificationService/PrivacyInfo.xcprivacy"),
-        ("ios/ScreenrNotificationService", SCREENR_KIT),
+        ("ios/ScreenrNotificationService", SCREENR_KIT, APP_TELEMETRY),
     ),
 }
 
