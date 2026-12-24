@@ -14,9 +14,10 @@ replaces control characters in what it prints. The lines hold no member
 content, but the user and request IDs they print must stay out of GitHub.
 
 With --search it then finds those failed calls' errors, the server's included,
-by running search_related_errors.py on their request IDs, the latest that fit
-in one Sentry query, from an hour before the window to an hour after it. FILE
-must not exist yet; it receives the matches.
+by running search_related_errors.py on their request IDs, from an hour before
+the window to an hour after it. When one Sentry query can't hold them all, it
+searches for each kind of failure's first call, then for the latest. FILE must
+not exist yet; it receives the matches.
 """
 
 import argparse
@@ -39,6 +40,10 @@ REQUEST_ID = re.compile(r"[\w-]{1,64}", re.ASCII)
 # The longest list of request IDs a search holds, about 80 UUIDs: Sentry fails on a query of 200, and a screen that
 # polls every 3 seconds through an outage logs more.
 LONGEST_LIST = 3000
+# What tells one kind of failed call from another within a launch. The server sends Sentry a repeated failure's first
+# call at once and only folds the rest into an hourly report, and the app reports a route's unreadable answer once a
+# launch, so a kind's first call is the likeliest to have an event.
+KIND_FIELDS = ("method", "route", "status", "error")
 # How far a search reaches past the window, since the device's clock may be off; a request ID matches only its call.
 CLOCK_SLACK = timedelta(hours=1)
 
@@ -169,18 +174,27 @@ def summarize(path, at, before, after):
     return failures
 
 
+def failure_kind(entry):
+    """Return what tells a failed call from a repeat of an earlier one."""
+    return tuple(text(value) for value in (entry.get("launch"), *map(entry["fields"].get, KIND_FIELDS)))
+
+
 def search(failures, start, end, out):
     """Search Sentry for the failed calls' errors, and return the search's exit status."""
-    latest = sorted(failures, key=lambda entry: entry["when"], reverse=True)
-    values = dict.fromkeys(str(entry["fields"].get("request_id") or "") for entry in latest)
-    request_ids = [value for value in values if REQUEST_ID.fullmatch(value)]
+    calls = [(str(entry["fields"].get("request_id") or ""), failure_kind(entry))
+             for entry in sorted(failures, key=lambda entry: entry["when"])]
+    calls = [(request_id, kind) for request_id, kind in calls if REQUEST_ID.fullmatch(request_id)]
+    firsts = {}
+    for request_id, kind in calls:
+        firsts.setdefault(kind, request_id)
+    request_ids = list(dict.fromkeys([*firsts.values(), *(request_id for request_id, _ in reversed(calls))]))
     if not request_ids:
         print("No failed API call in the window has a request ID to search Sentry for")
         return 0
     lengths = accumulate(len(request_id) + 1 for request_id in request_ids)
     fitting = [request_id for request_id, length in zip(request_ids, lengths) if length <= LONGEST_LIST]
-    print(f"Searching Sentry for the failed calls' errors, by the latest {len(fitting)} of {len(request_ids)} "
-          "request IDs", flush=True)
+    print(f"Searching Sentry for the failed calls' errors, by {len(fitting)} of {len(request_ids)} request IDs: "
+          "each kind of failure's first, then the latest", flush=True)
     period = "..".join(when.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
                        for when in (start - CLOCK_SLACK, end + CLOCK_SLACK))
     return subprocess.run(

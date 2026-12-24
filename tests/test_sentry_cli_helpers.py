@@ -194,8 +194,8 @@ def log_line(time: str, message: str, level: str = "info", category: str = "app"
                        "launch": launch, "fields": fields}, sort_keys=True) + "\n"
 
 
-def request_line(time: str, request_id: str, level: str = "info", **outcome: object) -> str:
-    return log_line(time, "Request finished", level, "api", method="GET", route="/api/screenr/screen",
+def request_line(time: str, request_id: str, level: str = "info", launch: str = "launch-2", **outcome: object) -> str:
+    return log_line(time, "Request finished", level, "api", launch, method="GET", route="/api/screenr/screen",
                     request_id=request_id, duration_ms=120, **outcome)
 
 
@@ -292,27 +292,31 @@ class LogTailSummaryTests(SentryHelperTests):
         self.assertEqual(result.returncode, 0, result.stderr)
         # The device's clock may be off, and a request ID matches only its own call, so the search reaches further.
         self.assertEqual(self.searches(), [{
-            "--query": "project:[screenr-ios,screenr-server] request_id:[request-2,request-1]",
+            "--query": "project:[screenr-ios,screenr-server] request_id:[request-1,request-2]",
             "--period": "2026-11-09T22:40:00Z..2026-11-10T00:51:00Z"}])
         self.assertLess(result.stdout.index("share.ndjson: 1 lines"), result.stdout.index("Matched 1 event(s)"))
         self.assertIn("SCREENR-SERVER-1", result.stdout)
         self.assertIn("request_id=request-1\n", result.stdout)
         self.assertEqual(json.loads(out.read_text())["data"], [row])
 
-    def test_search_holds_the_latest_failed_calls_that_fit_in_one_query(self) -> None:
-        # A screen polls every 3 seconds through an outage, and Sentry fails on a query of 200 request IDs.
+    def test_search_holds_each_kinds_first_failed_call_and_the_latest_that_fit_in_one_query(self) -> None:
+        # A screen polls every 3 seconds through an outage, and Sentry fails on a query of 200 request IDs. It gets only
+        # the first of a repeated failure at once, so the search must keep the calls that began the outage.
         request_ids = [str(uuid.UUID(int=number)) for number in range(120)]
-        tail = "".join(request_line(f"2026-11-09T23:{44 + number // 20}:{number % 20 * 3:02d}.000Z", request_id,
-                                    "warning", outcome="failed") for number, request_id in enumerate(request_ids))
+        changes = {0: {"status": 503}, 10: {"status": 503, "launch": "launch-3"}, 20: {"status": 500},
+                   30: {"outcome": "failed", "error": "offline"}}
+        kinds = [changes[max(start for start in changes if start <= number)] for number in range(120)]
+        tail = "".join(request_line(f"2026-11-09T23:{44 + number // 20}:{number % 20 * 3:02d}.000Z",
+                                    request_ids[number], "warning", **kinds[number]) for number in range(120))
 
         result = self.summarize({"app.ndjson": tail}, "--at", "2026-11-09T23:50:00Z", "--search",
                                 str(self.root / "failed-calls.json"), FAKE_SENTRY_OUTPUT='{"data": []}')
 
         self.assertEqual(result.returncode, 0, result.stderr)
         [search] = self.searches()
-        self.assertTrue(search["--query"].endswith(f" request_id:[{','.join(reversed(request_ids[39:]))}]"),
-                        search["--query"])
-        self.assertIn("the latest 81 of 120 request IDs", result.stdout)
+        kept = [request_ids[number] for number in (*changes, *range(119, 42, -1))]
+        self.assertEqual(search["--query"], f"project:[screenr-ios,screenr-server] request_id:[{','.join(kept)}]")
+        self.assertIn("81 of 120 request IDs: each kind of failure's first, then the latest", result.stdout)
 
     def test_search_without_a_usable_request_id_asks_sentry_nothing(self) -> None:
         out = self.root / "failed-calls.json"
