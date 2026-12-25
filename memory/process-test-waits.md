@@ -166,11 +166,11 @@ checks in [#897](https://github.com/jubishop/screenr/issues/897).
   `communicate`, and as every poll's deadline, a fake's too, which gets the
   name in a line before its text. Fail a poll at once when the process it
   waits on exits first, as `wait_until()` in `tests/test_check_application.py`
-  does. To show a limit stopped a run, check the run's own line, as
+  does. To show a limit stopped a run, check the run's own line and that its
+  processes ended, not how long it took. For such a line,
   `tests/test_simulator_relay.py` checks "did not finish within 2 seconds, so
-  bin/simulator-relay stopped it", and that its processes ended, not how long
-  it took. `tests/test_process_waits.py` refuses any other timeout or
-  deadline, and any elapsed time.
+  bin/simulator-relay stopped it". `tests/test_process_waits.py` refuses any
+  other timeout or deadline, and any elapsed time.
 - In the application tests, pass `hang` from `tests/app/process-waits.ts`,
   the same 180 seconds in milliseconds, as the `timeout` of every process
   call, such as `execFile` or `spawnSync`, and bound every other wait on a
