@@ -160,13 +160,17 @@ extension XCUIApplication {
   private func uncover(_ element: XCUIElement, file: StaticString, line: UInt) {
     guard let top = frontBarsBottom, element.frame.minY < top else { return }
     // Each drag starts a little below the bars and ends well above the
-    // screen's bottom edge.
+    // screen's bottom edge. A retry goes farther, since a short drag can move
+    // only a point or two.
     let screen = windows.firstMatch.frame
     let start = top + 40
-    for _ in 0..<3 {
+    for retry in 0..<3 {
       let shown = element.frame.minY
       guard shown < top else { return }
-      let distance = min(top + 16 - shown, screen.maxY - 120 - start)
+      let distance = min(
+        max(top + 16 - shown, retry == 0 ? 0 : 60),
+        screen.maxY - 120 - start
+      )
       let from = coordinate(withNormalizedOffset: .zero)
         .withOffset(CGVector(dx: screen.midX, dy: start))
       from.press(
