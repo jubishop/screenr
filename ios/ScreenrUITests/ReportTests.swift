@@ -43,7 +43,7 @@ final class ReportTests: XCTestCase {
     XCTAssertFalse(report.isEnabled)
     app.buttons["Spam"].tap()
     XCTAssertTrue(report.isEnabled)
-    try app.performScreenrAudit()
+    try app.performReportAudit()
     let note = app.textFields["Add details (optional)"]
     note.tap()
     note.typeText("He posts this link everywhere.")
@@ -146,7 +146,7 @@ final class ReportTests: XCTestCase {
     XCTAssertLessThan(block.frame.minY, menuReport.frame.minY)
     menuReport.tap()
 
-    let form = app.navigationBars["Report Erin Walsh’s profile"]
+    let form = app.navigationBars["Report this profile"]
     XCTAssertTrue(form.waitForExistence(timeout: 10))
     XCTAssertTrue(
       app.staticTexts["Screenr’s owner reviews every report within 24 hours."].exists
@@ -188,7 +188,7 @@ final class ReportTests: XCTestCase {
     XCTAssertTrue(failure.waitForExistence(timeout: 10))
     XCTAssertTrue(form.exists)
     XCTAssertTrue(form.buttons["Report"].isEnabled)
-    try app.performScreenrAudit()
+    try app.performReportAudit()
     form.buttons["Cancel"].tap()
     XCTAssertTrue(form.waitForNonExistence(timeout: 10))
     XCTAssertFalse(app.alerts["Thanks for reporting"].waitForExistence(timeout: 2))
@@ -196,6 +196,19 @@ final class ReportTests: XCTestCase {
       try log.loggedLines().filter { $0.hasPrefix("POST") },
       [#"POST /api/screenr/report {"item":"\#(FeedFixture.benCard)","reason":"spam"}"#]
     )
+  }
+}
+
+extension XCUIApplication {
+  // The accessibility audit for the report form. It passes over the title's
+  // Dynamic Type, since a bar gives its items at most the xxLarge text size.
+  @MainActor
+  fileprivate func performReportAudit(file: StaticString = #fileID, line: UInt = #line) throws {
+    try performScreenrAudit(file: file, line: line) { issue in
+      issue.auditType == .dynamicType
+        && issue.compactDescription.contains("partially unsupported")
+        && issue.element?.label.hasPrefix("Report this ") == true
+    }
   }
 }
 

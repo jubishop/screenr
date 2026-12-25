@@ -56,6 +56,12 @@ extension XCUIApplication {
   nonisolated static let isIPadSimulator: Bool =
     ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"]?.hasPrefix("iPad") == true
 
+  // Whether the window is wider than any iPhone's, which are at most 440
+  // points wide, so text that wraps on every iPhone may fit. An iPad doesn't
+  // tell: an iPad Pro 13-inch's window is 516 points wide, but an iPad mini's
+  // is 378, narrower than most iPhones'.
+  var isWiderThanAnIPhone: Bool { windows.firstMatch.frame.width > 440 }
+
   func tab(_ name: String) -> XCUIElement {
     tabBars.buttons[name]
   }
@@ -96,11 +102,12 @@ extension XCUIApplication {
   // may sit inside the control, such as a list row's label, so its facing
   // edge lies just off the control or inside it, short of the control's
   // middle, above, below, or to either side, and it spans the control's
-  // middle along that edge. A popover from a toolbar button instead grows
-  // from it, covering it with a corner at the button's matching corner, give
-  // or take the gap: on iOS 27.3, one stops 8 points short of the button's
-  // outer edge. A dialog attached to a whole screen points near the screen's
-  // middle or top.
+  // middle along that edge. The window's far edge can push it a little past
+  // the middle: on an iPad Pro 13-inch, it did by 2 points. A popover from a
+  // toolbar button instead grows from it, covering it with a corner at the
+  // button's matching corner, give or take the gap: on iOS 27.3, one stops 8
+  // points short of the button's outer edge. A dialog attached to a whole
+  // screen points near the screen's middle or top.
   func expectDialog(
     beside control: CGRect,
     file: StaticString = #filePath,
@@ -114,12 +121,13 @@ extension XCUIApplication {
     }
     let dialog = popover.frame
     let gap: CGFloat = 16
+    let past: CGFloat = 4
     let spansX = (dialog.minX...dialog.maxX).contains(control.midX)
     let spansY = (dialog.minY...dialog.maxY).contains(control.midY)
-    let above = dialog.maxY >= control.minY - gap && dialog.maxY < control.midY && spansX
-    let below = dialog.minY <= control.maxY + gap && dialog.minY > control.midY && spansX
-    let before = dialog.maxX >= control.minX - gap && dialog.maxX < control.midX && spansY
-    let after = dialog.minX <= control.maxX + gap && dialog.minX > control.midX && spansY
+    let above = dialog.maxY >= control.minY - gap && dialog.maxY < control.midY + past && spansX
+    let below = dialog.minY <= control.maxY + gap && dialog.minY > control.midY - past && spansX
+    let before = dialog.maxX >= control.minX - gap && dialog.maxX < control.midX + past && spansY
+    let after = dialog.minX <= control.maxX + gap && dialog.minX > control.midX - past && spansY
     let fromIt =
       dialog.insetBy(dx: -gap, dy: -gap).contains(control)
       && (abs(dialog.minY - control.minY) <= gap || abs(dialog.maxY - control.maxY) <= gap)
