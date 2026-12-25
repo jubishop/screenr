@@ -528,9 +528,10 @@ try await api.send(.comment(conversation: item.id, body: text, spoiler: false))
   `URLSessionTransportTests` cover it with a stand-in `URLProtocol`.
 - **Time limits:** a request fails as `.timedOut` after 15 seconds, as on the
   web. One sent with `send(_:within:clock:)` fails at its deadline instead,
-  even one past 15 seconds, such as a [share's](#share-extension), for which
-  `URLSessionTransport` uses a separate session: only a session's
-  configuration can lengthen its limit.
+  even one past 15 seconds, such as a [share's](#share-extension).
+  `URLSessionTransport` times each request itself, because a URLSession's
+  limits apply to all its requests, and a second session would open its own
+  connections. Once closed, it fails every request as `.cancelled`.
 - **Text limits:** comment, post, and review drafts stop at 2,000 UTF-16
   code units, as the server counts with JavaScript's `length`, so most
   emoji count as two, through `String.prefix(utf16Limit:)`. A cut never
@@ -2378,7 +2379,8 @@ the member can Recommend it or mark it Want to watch:
 - **Services:** iOS may keep the extension's process for the next share, so
   shares reuse one set of services through `ExtensionServices`, as pushes do
   in the [notification extension](#push-content), rather than each opening
-  its own connections. `ExtensionServices.share(arguments:_:)` runs a share
+  its own connections: finding a title, reading its page, and the next share
+  all use one connection. `ExtensionServices.share(arguments:_:)` runs a share
   until `ShareModel.finished()`: the sheet has closed, with Close or a swipe,
   and every request the share sent has answered. After the sheet closes, the
   share sends nothing more, and its later requests, such as the page's read

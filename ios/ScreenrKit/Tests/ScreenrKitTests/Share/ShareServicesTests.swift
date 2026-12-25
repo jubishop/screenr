@@ -146,6 +146,42 @@ struct ShareServicesTests {
     #expect(builder.transports.map(\.closed) == [0])
   }
 
+  // Each connection takes its own TCP and TLS setup while the member waits, so
+  // the shares in one process find their titles and read the pages on one.
+  @Test(.timeLimit(.hang))
+  func laterSharesReuseTheConnection() async throws {
+    let resolved = try TestFixtures.body("actions/resolve-title/imdb")
+    let page = try TestFixtures.body("screen/title/movie")
+    let server = try KeepAliveServer { $0 == "/api/screenr/resolve-title" ? resolved : page }
+    defer { server.stop() }
+    let serverURL = try await server.start()
+    let clock = TestClock()
+    let builder = ServicesBuilder()
+    let kept = ExtensionServices { _ in
+      try builder.services(serverURL: serverURL, transport: URLSessionTransport(clock: clock))
+    }
+
+    for _ in 1...2 {
+      try await kept.run(arguments: ["ScreenrShare"]) { services in
+        let share = ShareModel(api: services.api, clock: clock)
+        let link = "https://www.imdb.com/title/tt0000101/"
+        await share.resolve(SharedContent(url: link, text: ""))
+        guard case .title(let title) = share.phase else {
+          Issue.record("Expected a title, not \(share.phase)")
+          return
+        }
+        let path = Destination.title(id: title.id).path
+        let page = ScreenModel(path: path, api: services.api, clock: clock)
+        await page.refresh()
+        #expect(page.value != nil)
+      }
+    }
+
+    let requests = ["/api/screenr/resolve-title", "/api/screenr/screen"]
+    #expect(server.paths == requests + requests)
+    #expect(server.mostOpen == 1)
+  }
+
   // A save in flight may already have reached the server, so a share whose
   // sheet closed mid-save keeps its services until the save answers, even
   // after the member signed in again in the app and a later share replaced

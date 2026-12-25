@@ -37,8 +37,16 @@ struct ScreenrClientTests {
     // An ephemeral session keeps credentials in memory, not in the shared store.
     #expect(configuration.urlCredentialStorage !== URLCredentialStorage.shared)
     #expect(configuration.urlCache == nil)
-    #expect(configuration.timeoutIntervalForRequest == 15)
-    #expect(configuration.timeoutIntervalForResource == 15)
+  }
+
+  // URLSession would stop a request at these limits, however long its sender
+  // waits.
+  @Test func theNetworkTransportsSessionOutlastsEveryDeadline() {
+    let configuration = URLSessionTransport.configuration()
+    let longest = ShareTiming.deadline / .seconds(1)
+
+    #expect(configuration.timeoutIntervalForRequest > longest)
+    #expect(configuration.timeoutIntervalForResource > longest)
   }
 
   @Test func sendsNoTokenWhenSignedOut() async throws {

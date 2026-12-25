@@ -19,10 +19,18 @@ final class ServicesBuilder {
   func services(arguments: [String]) throws -> AppServices {
     let transport = RecordingTransport(transports.isEmpty ? replies : [])
     transports.append(transport)
+    return try services(
+      serverURL: try #require(URL(string: "http://localhost:3000")),
+      transport: transport
+    )
+  }
+
+  // Services whose requests go to `serverURL` through `transport`.
+  func services(serverURL: URL, transport: any HTTPTransport) throws -> AppServices {
     let session = try SessionStore(keychain: keychain)
     return AppServices(
       api: ScreenrClient(
-        serverURL: try #require(URL(string: "http://localhost:3000")),
+        serverURL: serverURL,
         clientHeader: "ios/1.0/7",
         session: session,
         transport: transport,
