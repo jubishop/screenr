@@ -19,6 +19,8 @@ public struct APIRequest<Response: Decodable & Sendable>: Sendable {
   public let route: String
   // A live read marks its repeated reads as polls with `triggered(by:)`.
   public private(set) var trigger = RequestTrigger.demand
+  // Set for a request sent with a deadline, by `send(_:within:clock:)`.
+  private(set) var expiry: RequestExpiry?
 
   public init(
     method: HTTPMethod,
@@ -57,6 +59,13 @@ public struct APIRequest<Response: Decodable & Sendable>: Sendable {
   public func triggered(by trigger: RequestTrigger) -> APIRequest {
     var request = self
     request.trigger = trigger
+    return request
+  }
+
+  // The same request, whose sender gives up on it once `expiry` passes.
+  func expiring(with expiry: RequestExpiry) -> APIRequest {
+    var request = self
+    request.expiry = expiry
     return request
   }
 }

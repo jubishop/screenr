@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 extension ScreenrAPI {
   // Sends a request that gives up once `deadline` passes on `clock`, failing
@@ -8,7 +9,9 @@ extension ScreenrAPI {
     within deadline: Duration,
     clock: any Clock<Duration>
   ) async -> Result<Response, APIError> {
-    await withTaskGroup(of: DeadlineOutcome<Response>.self) { group in
+    let expiry = RequestExpiry()
+    let request = request.expiring(with: expiry)
+    return await withTaskGroup(of: DeadlineOutcome<Response>.self) { group in
       group.addTask {
         do throws(APIError) {
           return .response(.success(try await send(request)))
@@ -24,17 +27,15 @@ extension ScreenrAPI {
           return .stopped
         }
       }
-      var expired = false
       while let outcome = await group.next() {
         switch outcome {
         case .response(let result):
           group.cancelAll()
-          guard expired, case .failure(let error) = result, error.kind == .cancelled else {
-            return result
-          }
+          guard expiry.hasPassed, case .failure(let error) = result, error.kind == .cancelled
+          else { return result }
           return .failure(APIError(kind: .timedOut, requestID: error.requestID))
         case .expired:
-          expired = true
+          expiry.pass()
           group.cancelAll()
         case .stopped:
           continue
@@ -42,6 +43,19 @@ extension ScreenrAPI {
       }
       return .failure(APIError(kind: .cancelled, requestID: ""))
     }
+  }
+}
+
+// Whether a request's deadline passed. Giving up cancels the request, and a
+// cancelled task can't say why, so the request carries this for the client to
+// record a timeout rather than a call the member left.
+final class RequestExpiry: Sendable {
+  private let passed = Mutex(false)
+
+  var hasPassed: Bool { passed.withLock { $0 } }
+
+  func pass() {
+    passed.withLock { $0 = true }
   }
 }
 

@@ -116,7 +116,9 @@ public final class ScreenrClient: ScreenrAPI {
     do {
       (data, response) = try await transport.send(urlRequest)
     } catch {
-      return (nil, .failure(APIError(kind: Self.kind(of: error), requestID: requestID)))
+      var kind = Self.kind(of: error)
+      if kind == .cancelled, request.expiry?.hasPassed == true { kind = .timedOut }
+      return (nil, .failure(APIError(kind: kind, requestID: requestID)))
     }
     do {
       let value = try await read(
