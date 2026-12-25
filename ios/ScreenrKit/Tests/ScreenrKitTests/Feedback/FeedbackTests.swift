@@ -21,7 +21,7 @@ struct FeedbackTests {
       sessionRoll: 0,
       configure: { _ in preconditionFailure("Dev builds never start Sentry") }
     )
-    telemetry.start()
+    telemetry.startSentry()
     let model = FeedbackModel(service: FeedbackService(sender: telemetry.feedback, logFile: nil))
     model.message = "Hello"
 
@@ -313,7 +313,7 @@ extension TelemetryTests {
         sessionRoll: 0.99,
         configure: capture.configure
       )
-      telemetry.start()
+      telemetry.startSentry()
       telemetry.signIn(userID: "user-7f3a")
       let logFile = LogFile(directory: directory.url, name: "app")
       router.add(logFile)

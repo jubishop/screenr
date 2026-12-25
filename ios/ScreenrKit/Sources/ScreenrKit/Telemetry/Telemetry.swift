@@ -3,6 +3,10 @@ import Foundation
 import Sentry
 import Synchronization
 
+#if canImport(UIKit)
+import UIKit
+#endif
+
 // Crash, error, hang, and performance reporting through Sentry, which AppTelemetry starts only in
 // Release builds. Dev builds never start Sentry, so they send nothing. What Release builds send is
 // pseudonymous and holds no member content: the user is the opaque Screenr user ID, URLs become
@@ -115,8 +119,20 @@ public final class Telemetry: APIRequestObserver {
   // Starts Sentry in a Release build, which sends only feedback when the choice is off. Call it once,
   // from the app delegate's `application(_:willFinishLaunchingWithOptions:)`. Any earlier,
   // `UIApplication.shared` is nil, so Sentry takes a launch in the background for one in the
-  // foreground and reports hangs that never happened.
+  // foreground and reports hangs that never happened, so a debug build stops there.
   @MainActor public func start() {
+    #if canImport(UIKit)
+    assert(
+      // `UIApplication.shared` claims never to be nil, so only its Objective-C value can tell.
+      UIApplication.value(forKey: "sharedApplication") is UIApplication,
+      "Start Sentry from the app delegate, once UIApplication exists."
+    )
+    #endif
+    startSentry()
+  }
+
+  // Package tests start here, since they run without a `UIApplication`.
+  @MainActor func startSentry() {
     let sentry = AppTelemetry.Telemetry.start(configuration, hooks: hooks)
     started.withLock { $0 = sentry }
     logSink?.start()
@@ -299,14 +315,18 @@ public final class Telemetry: APIRequestObserver {
 // Sends warnings and above to Sentry logs, with the category and fields as attributes. Sentry drops
 // a line logged before it starts, so those of the app's first moments wait for `start()`.
 final class SentryLogSink: LogSink {
-  // The lines that wait, or nil once Sentry has started.
+  // Far more lines than a launch logs before Sentry starts, so one that never starts it stops there.
+  private static let waitingLimit = 100
+
+  // The first lines logged, which wait in memory, or nil once Sentry has started.
   private let waiting = Mutex<[LogEntry]?>([])
 
   func record(_ entry: LogEntry) {
     guard entry.level >= .warning else { return }
     let waits = waiting.withLock { waiting in
-      waiting?.append(entry)
-      return waiting != nil
+      guard let count = waiting?.count else { return false }
+      if count < Self.waitingLimit { waiting?.append(entry) }
+      return true
     }
     if !waits { send(entry) }
   }

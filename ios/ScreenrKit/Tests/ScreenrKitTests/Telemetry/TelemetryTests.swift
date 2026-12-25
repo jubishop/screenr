@@ -23,7 +23,7 @@ struct TelemetryTests {
 
   private func telemetry(_ variant: AppConfiguration.Variant, roll: Double = 0.99) -> Telemetry {
     let telemetry = unstarted(variant, roll: roll)
-    telemetry.start()
+    telemetry.startSentry()
     return telemetry
   }
 
@@ -135,7 +135,7 @@ struct TelemetryTests {
     #expect(telemetry.state == .reporting)
     #expect(telemetry.feedback != nil)
 
-    telemetry.start()
+    telemetry.startSentry()
     log.warning("Slow")
 
     #expect(SentrySDK.isEnabled)
@@ -143,6 +143,24 @@ struct TelemetryTests {
       in: await capture.items { items in try Self.logs(in: items).count >= 3 }
     )
     #expect(logs.map { $0["body"] as? String } == ["Broken", "Request finished", "Slow"])
+  }
+
+  // A launch that never starts Sentry must not keep every line it logs.
+  @Test func holdsOnlyTheFirstLinesLoggedBeforeItsStart() async throws {
+    defer { capture.close() }
+    let telemetry = unstarted(.release)
+    let log = Log(.app, router: router)
+
+    for line in 0..<150 { log.warning("Early", .int("line", line)) }
+    telemetry.startSentry()
+    log.warning("Started")
+
+    let logs = try Self.logs(
+      in: await capture.items { items in
+        try Self.logs(in: items).contains { $0["body"] as? String == "Started" }
+      }
+    )
+    #expect(logs.count { $0["body"] as? String == "Early" } == 100)
   }
 
   @Test func devBuildsStartNoSentryAndSendNothing() throws {
@@ -176,7 +194,7 @@ struct TelemetryTests {
       choiceFile: ReportChoiceFile(url: TemporaryDirectory().url),
       router: router
     )
-    telemetry.start()
+    telemetry.startSentry()
 
     #expect(telemetry.state == .off)
     #expect(!SentrySDK.isEnabled)

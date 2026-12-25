@@ -33,7 +33,7 @@ extension TelemetryTests {
         configure: capture.configure
       )
       beforeSentryStarts()
-      telemetry.start()
+      telemetry.startSentry()
       return telemetry
     }
 

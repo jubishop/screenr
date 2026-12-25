@@ -2648,10 +2648,13 @@ Sentry organization `artisanal-software`, under these
   notification's Accept, Decline, or Reply and for Siri. `UIApplication`
   doesn't exist before then, so Sentry would take such a launch for one in the
   foreground, and its hang tracker would report fatal hangs that never
-  happened ([#1067](https://github.com/jubishop/screenr/issues/1067)). Lines
-  logged earlier at warning and above wait for the start, but a crash before
-  it goes unreported. `TelemetryStartTests`, a [hosted test](#hosted-tests),
-  checks that a launch starts it.
+  happened ([#1067](https://github.com/jubishop/screenr/issues/1067)). An
+  assertion in `start()` stops a debug build that starts it too early, so
+  every hosted and UI test fails. Package tests, which have no
+  `UIApplication`, call `startSentry()` instead. The first 100 lines logged
+  earlier at warning and above wait in memory for the start, but a crash
+  before it goes unreported. `TelemetryStartTests`, a
+  [hosted test](#hosted-tests), checks that a launch starts it.
 - **Report choice:** Send problem reports, in [Settings](#settings), decides
   whether the reports below go by themselves
   ([decision](../docs/ios-app.md#a-switch-for-problem-reports--2026-12-23)).

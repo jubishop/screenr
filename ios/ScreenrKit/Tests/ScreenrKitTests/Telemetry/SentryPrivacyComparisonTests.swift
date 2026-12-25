@@ -51,7 +51,7 @@ extension TelemetryTests {
             sessionRoll: 0,
             configure: capture.configure
           )
-          telemetry.start()
+          telemetry.startSentry()
         }
       )
     }
