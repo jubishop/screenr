@@ -12,7 +12,7 @@ final class KeepAliveServer: Sendable {
     var accepted: [NWConnection] = []
     var paths: [String] = []
     var open = 0
-    var closes = Waiters<Void>()
+    var mostOpen = 0
   }
 
   private let answer: @Sendable (_ path: String) async -> Data
@@ -27,8 +27,10 @@ final class KeepAliveServer: Sendable {
     listener = try NWListener(using: parameters)
   }
 
-  // How many connections clients have opened.
-  var connections: Int { state.withLock { $0.accepted.count } }
+  // The most connections that were open at once. Clients that share one never
+  // open a second beside it, but URLSession closes a connection after 30 idle
+  // seconds, so on a starved Mac they may open another after it.
+  var mostOpen: Int { state.withLock { $0.mostOpen } }
   // The path of each request, in the order they arrived.
   var paths: [String] { state.withLock { $0.paths } }
 
@@ -57,15 +59,11 @@ final class KeepAliveServer: Sendable {
     for connection in state.withLock({ $0.accepted }) { connection.cancel() }
   }
 
-  // Waits until clients have closed every connection they opened.
-  func clientsLeft() async throws {
-    try await state.wait(in: \.closes) { $0.open == 0 }
-  }
-
   private func accept(_ connection: NWConnection) {
     state.withLock { state in
       state.accepted.append(connection)
       state.open += 1
+      state.mostOpen = max(state.mostOpen, state.open)
     }
     connection.start(queue: queue)
     serve(connection)
@@ -97,11 +95,7 @@ final class KeepAliveServer: Sendable {
 
   private func leave(_ connection: NWConnection) {
     connection.cancel()
-    let left = state.withLock { state in
-      state.open -= 1
-      return state.open == 0 ? state.closes.wake() : []
-    }
-    for waiter in left { waiter.resume() }
+    state.withLock { $0.open -= 1 }
   }
 
   // The path that a request's head asks for, without its query.

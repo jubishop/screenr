@@ -179,7 +179,7 @@ struct ShareServicesTests {
 
     let requests = ["/api/screenr/resolve-title", "/api/screenr/screen"]
     #expect(server.paths == requests + requests)
-    #expect(server.connections == 1)
+    #expect(server.mostOpen == 1)
   }
 
   // A save in flight may already have reached the server, so a share whose

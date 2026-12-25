@@ -157,14 +157,17 @@ struct URLSessionTransportTests {
   @Test(arguments: [nil, ShareTiming.deadline])
   func sendsNothingOnceClosed(deadline: Duration?) async throws {
     let activity = RecordingActivity()
+    let end = SessionEnd()
     let transport = URLSessionTransport(
       configuration: AnsweringURLProtocol.configuration(host: host, events: activity),
+      delegate: end,
       activity: activity
     )
     defer { AnsweringURLProtocol.forget(host) }
     let write = try request("POST")
 
     transport.close()
+    try await end.wait()
 
     let error = await #expect(throws: URLError.self) {
       if let deadline {
@@ -177,7 +180,7 @@ struct URLSessionTransportTests {
     #expect(activity.events.isEmpty)
   }
 
-  @Test func closesItsConnectionOnceTheRequestInFlightFinishes() async throws {
+  @Test func endsItsSessionOnceTheRequestInFlightFinishes() async throws {
     let hold = Hold()
     defer { hold.release() }
     let server = try KeepAliveServer { _ in
@@ -186,7 +189,8 @@ struct URLSessionTransportTests {
     }
     defer { server.stop() }
     let read = URLRequest(url: try await server.start())
-    let transport = URLSessionTransport(clock: TestClock())
+    let end = SessionEnd()
+    let transport = URLSessionTransport(delegate: end, clock: TestClock())
     let sending = Task { try await transport.send(read) }
     defer { sending.cancel() }
     try await hold.arrival()
@@ -196,7 +200,30 @@ struct URLSessionTransportTests {
 
     let (data, _) = try await sending.value
     #expect(data == Data("{}".utf8))
-    try await server.clientsLeft()
+    try await end.wait()
+  }
+}
+
+// Tells a test when a URLSession is invalidated, which closes its connections.
+// The server can't tell, since URLSession also closes any that sit idle.
+private final class SessionEnd: NSObject, URLSessionDelegate {
+  private struct State {
+    var ended = false
+    var waiters = Waiters<Void>()
+  }
+
+  private let state = Mutex(State())
+
+  func urlSession(_ session: URLSession, didBecomeInvalidWithError error: (any Error)?) {
+    let waiters = state.withLock { state in
+      state.ended = true
+      return state.waiters.wake()
+    }
+    for waiter in waiters { waiter.resume() }
+  }
+
+  func wait() async throws {
+    try await state.wait(in: \.waiters) { $0.ended }
   }
 }
 

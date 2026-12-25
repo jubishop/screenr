@@ -54,12 +54,14 @@ public final class URLSessionTransport: HTTPTransport {
   private let clock: any Clock<Duration>
   private let state = Mutex(State())
 
+  // `delegate` lets tests see the session end.
   public init(
     configuration: URLSessionConfiguration = URLSessionTransport.configuration(),
+    delegate: (any URLSessionDelegate)? = nil,
     activity: any BackgroundActivity = ProcessActivity(),
     clock: any Clock<Duration> = ContinuousClock()
   ) {
-    session = URLSession(configuration: configuration)
+    session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
     self.activity = activity
     self.clock = clock
   }
