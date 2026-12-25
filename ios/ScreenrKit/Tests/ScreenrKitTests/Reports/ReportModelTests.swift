@@ -130,7 +130,7 @@ struct ReportModelTests {
       #expect(subject.kind == .profile)
       #expect(subject.content == .profile("user-erin"))
       #expect(subject.author == erin)
-      #expect(subject.title == "Report Erin Walsh’s profile")
+      #expect(subject.title == "Report this profile")
       #expect(subject.notice == "Screenr’s owner reviews every report within 24 hours.")
     }
     #expect(ReportSubject(profile: erin, .own) == nil)

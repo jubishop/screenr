@@ -108,13 +108,9 @@ public struct ReportSubject: Hashable, Sendable, Identifiable {
     }
   }
 
-  // The report form's title.
-  public var title: String {
-    switch kind {
-    case .profile: "Report \(author.displayName)’s profile"
-    case .post, .comment, .review: "Report this \(kind.rawValue)"
-    }
-  }
+  // The report form's title. It leaves out a profile's name, which can be 60
+  // characters long and would not fit the form's bar.
+  public var title: String { "Report this \(kind.rawValue)" }
 
   // What happens next, beneath the form. A report hides a post, comment, or
   // review from the reporter, but not a profile.

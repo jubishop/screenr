@@ -53,10 +53,6 @@ extension XCUIApplication {
   }
 
   // Opens an entry's ⋯ menu, scrolling its button into view first if needed.
-  // XCTest calls the button hittable where a tap misses it: at the screen's
-  // bottom edge with a few points showing, and behind the minimized tab bar's
-  // Find button, which iOS 27.3 leaves out of the accessibility hierarchy. So
-  // this brings the button above the bar.
   @MainActor
   func openMenu(
     of entry: XCUIElement,
@@ -65,9 +61,6 @@ extension XCUIApplication {
   ) {
     let menu = entry.buttons["More actions"]
     scrollTo(menu, file: file, line: line)
-    if let bar = tabBarTop, menu.frame.maxY > bar {
-      drag(menu, toY: frame.midY)
-    }
     menu.tap()
     // Every entry's menu has Share.
     XCTAssertTrue(menuItem("Share").waitForExistence(timeout: 5), file: file, line: line)
@@ -95,10 +88,10 @@ extension XCUIApplication {
     XCTAssertTrue(menuItem("Share").waitForNonExistence(timeout: 5), file: file, line: line)
   }
 
-  // Scrolls the feed until the element is on screen, clear of the navigation
-  // bars. Until the lazy list loads the element, it swipes quickly down the
-  // feed; then it moves slowly toward the element, up or down, so it settles
-  // on screen.
+  // Scrolls the feed until the element is on screen, clear of the bars, where
+  // a tap reaches it. Until the lazy list loads the element, it swipes quickly
+  // down the feed; then it moves slowly toward the element, up or down, so it
+  // settles on screen.
   @MainActor
   func scrollTo(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
     var swipes = 0
@@ -116,7 +109,45 @@ extension XCUIApplication {
       XCTFail("Could not scroll to \(element)", file: file, line: line)
       return
     }
+    raise(element, file: file, line: line)
     uncover(element, file: file, line: line)
+  }
+
+  // Drags a hittable element up, without a fling, until it ends above what
+  // covers the screen's bottom. XCTest calls an element hittable where a tap
+  // misses it: at the screen's bottom edge with a few points showing, and
+  // behind the minimized tab bar's buttons, which iOS 27.3 leaves out of the
+  // accessibility hierarchy. An element too tall to fit stops with its top
+  // just below the navigation bars. One that stays beneath the tab bar or the
+  // keyboard fails, since a person couldn't bring it clear either. In a sheet,
+  // content can end lower than `bottomCover`, so there it need only end on
+  // screen.
+  //
+  // A drag can move nothing: a list springs back after a short one to show its
+  // large title, and a control, such as a date picker, keeps one that starts on
+  // it. So each retry goes farther and starts higher.
+  @MainActor
+  private func raise(_ element: XCUIElement, file: StaticString, line: UInt) {
+    let bottom = bottomCover
+    var shown = element.frame
+    guard shown.maxY > bottom else { return }
+    let screen = windows.firstMatch.frame
+    let limit = (coverTop ?? screen.maxY) + 1
+    let top = frontBarsBottom ?? screen.minY
+    for retry in 0..<3 {
+      guard shown.maxY > bottom, shown.minY > top + 20 else { return }
+      let distance = max(shown.maxY - bottom + 20, retry == 0 ? 0 : 100)
+      dragFeed(by: -min(distance, shown.minY - top), startingAbove: 80 * CGFloat(retry))
+      let moved = element.frame
+      if moved.minY >= shown.minY, moved.maxY <= limit { return }
+      shown = moved
+    }
+    XCTAssertTrue(
+      shown.maxY <= limit || shown.minY <= top + 20,
+      "\(element) can't scroll clear of the screen's bottom: it ends at \(shown.maxY), past \(limit)",
+      file: file,
+      line: line
+    )
   }
 
   // Drags a hittable element down, without a fling, until its top shows below
@@ -127,16 +158,19 @@ extension XCUIApplication {
   // sheet's navigation bar took the tap.
   @MainActor
   private func uncover(_ element: XCUIElement, file: StaticString, line: UInt) {
-    let bars = navigationBars.allElementsBoundByIndex.filter { $0.exists && $0.isHittable }
-    guard let top = bars.map({ $0.frame.maxY }).max(), element.frame.minY < top else { return }
+    guard let top = frontBarsBottom, element.frame.minY < top else { return }
     // Each drag starts a little below the bars and ends well above the
-    // screen's bottom edge.
+    // screen's bottom edge. A retry goes farther, since a short drag can move
+    // only a point or two.
     let screen = windows.firstMatch.frame
     let start = top + 40
-    for _ in 0..<3 {
+    for retry in 0..<3 {
       let shown = element.frame.minY
       guard shown < top else { return }
-      let distance = min(top + 16 - shown, screen.maxY - 120 - start)
+      let distance = min(
+        max(top + 16 - shown, retry == 0 ? 0 : 60),
+        screen.maxY - 120 - start
+      )
       let from = coordinate(withNormalizedOffset: .zero)
         .withOffset(CGVector(dx: screen.midX, dy: start))
       from.press(
@@ -153,6 +187,32 @@ extension XCUIApplication {
       file: file,
       line: line
     )
+  }
+
+  // Where the navigation bars in front end, or nil without one.
+  @MainActor
+  private var frontBarsBottom: CGFloat? {
+    navigationBars.allElementsBoundByIndex
+      .filter { $0.exists && $0.isHittable }
+      .map { $0.frame.maxY }
+      .max()
+  }
+
+  // Where the keyboard starts, or the tab bar while the keyboard is down, or
+  // nil without either, as in a sheet, which covers the tab bar.
+  @MainActor
+  private var coverTop: CGFloat? {
+    let keyboard = otherElements["inputView"]
+    return keyboard.exists ? keyboard.frame.minY : tabBarTop
+  }
+
+  // Where drags stop and `scrollTo` leaves its element: `coverTop`, or without
+  // a cover, where a full tab bar would start on an iPhone, clear of the home
+  // indicator and of the buttons that iPadOS shows in the corner of an iPhone
+  // app's window.
+  @MainActor
+  private var bottomCover: CGFloat {
+    coverTop ?? windows.firstMatch.frame.maxY - 83
   }
 
   // Drags the feed without a fling until the element rests with its middle
@@ -208,20 +268,17 @@ extension XCUIApplication {
   // Drags the feed once without a fling, by `distance` or as far toward it
   // as fits between the navigation bar and the keyboard, or the tab bar
   // while the keyboard is down: a drag into the keyboard would dismiss it.
-  // In a sheet, which covers the tab bar, a drag still stops where a full
-  // bar's top is on an iPhone, clear of the home indicator.
+  // Without a navigation bar, as in setup, it stays below the status bar. A
+  // drag up starts `rise` points higher than it could.
   @MainActor
-  private func dragFeed(by distance: CGFloat) {
-    let top = navigationBars.firstMatch.frame.maxY + 20
-    let keyboard = otherElements["inputView"]
-    let cover =
-      keyboard.exists
-      ? keyboard.frame.minY
-      : tabBarTop ?? windows.firstMatch.frame.maxY - 83
-    let bottom = cover - 20
+  private func dragFeed(by distance: CGFloat, startingAbove rise: CGFloat = 0) {
+    let screen = windows.firstMatch.frame
+    let bar = navigationBars.firstMatch
+    let top = (bar.exists ? bar.frame.maxY : screen.minY + 60) + 20
+    let bottom = bottomCover - 20 - rise
     let step = max(min(distance, bottom - top), top - bottom)
     let start = coordinate(withNormalizedOffset: .zero)
-      .withOffset(CGVector(dx: frame.midX, dy: step < 0 ? bottom : top))
+      .withOffset(CGVector(dx: screen.midX, dy: step < 0 ? bottom : top))
     start.press(
       forDuration: 0.1,
       thenDragTo: start.withOffset(CGVector(dx: 0, dy: step)),
