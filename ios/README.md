@@ -2536,7 +2536,12 @@ and its embedded extensions, for what package tests cannot reach:
 - `EntryMenuTests` puts the friends feed in a window and checks that an open
   entry menu keeps its list as a minute starts, 5 seconds in rather than with
   the clock's, and as a read changes the feed; see
-  [Conversations](#conversations).
+  [Conversations](#conversations). SwiftUI skips a view whose inputs are the
+  same, but until it has prepared, in the background, how to compare them, it
+  compares their bytes, which can differ for equal inputs. A busy Mac puts
+  that off by many seconds, during which each changed read replaced the list,
+  so `Screenr.xctestplan` sets `AG_ASYNC_LAYOUTS` to 0, an undocumented
+  switch that prepares it at once.
 - `TopTenEditorListTests` puts the top 10 editor's list in a window and checks
   that a drag outlasts its handle and ends when the rows change; see
   [Top 10 editor](#top-10-editor).

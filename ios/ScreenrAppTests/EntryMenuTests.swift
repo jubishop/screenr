@@ -9,7 +9,9 @@ import UIKit
 // SwiftUI replaces the open menu's list when it renders the menu again, and a
 // tap in progress on the old list does nothing. A UI test can't time a tap for
 // that, so these tests open the menu in a window and look for the same list
-// after each change.
+// after each change. They need the test plan's AG_ASYNC_LAYOUTS: without it,
+// SwiftUI on a busy Mac finds equal inputs different at first, and renders the
+// menu again.
 @MainActor
 @Suite(.serialized)
 struct EntryMenuTests {
