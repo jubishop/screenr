@@ -7,8 +7,8 @@ import Testing
 // The network transport asks iOS to keep the app running while a write is in
 // flight, so leaving the app does not cut it off after the server applied it.
 // Reads repeat when the app returns, so they ask for nothing. A request waits
-// for an answer as long as the transport's limit, or its sender's deadline when
-// that is longer.
+// for its whole answer until its sender's deadline, or for 15 seconds without
+// one.
 @Suite(.timeLimit(.hang))
 struct URLSessionTransportTests {
   private let host = "\(UUID().uuidString.lowercased()).invalid"
@@ -63,40 +63,140 @@ struct URLSessionTransportTests {
     #expect(activity.events == [.sent])
   }
 
-  // The request with a deadline goes out first, so it has waited past the
-  // transport's limit once two requests without one have reached it in turn.
+  // An answer that keeps arriving never idles, so only the total time stops it.
+  @Test(arguments: [AnsweringURLProtocol.Answer.never, .unfinished])
+  func stopsARequestWithoutADeadlineAfter15Seconds(
+    answer: AnsweringURLProtocol.Answer
+  ) async throws {
+    let activity = RecordingActivity()
+    let clock = TestClock()
+    let transport = URLSessionTransport(
+      configuration: AnsweringURLProtocol.configuration(
+        host: host,
+        events: activity,
+        answer: answer
+      ),
+      activity: activity,
+      clock: clock
+    )
+    defer { AnsweringURLProtocol.forget(host) }
+
+    let write = try request("POST")
+    let sending = Task { try await transport.send(write) }
+    defer { sending.cancel() }
+    try await clock.waitForSleep(until: .seconds(15))
+    try await activity.wait(for: .sent)
+    clock.advance(by: .seconds(15))
+
+    let error = await #expect(throws: URLError.self) { try await sending.value }
+    #expect(error?.code == .timedOut)
+    #expect(activity.events == [.began, .sent, .ended])
+  }
+
+  // The share extension's `resolve-title`, beside a request with no deadline.
   @MainActor
   @Test func waitsForADeadlineLongerThanItsLimit() async throws {
-    let activity = RecordingActivity()
+    let clock = TestClock()
     let configuration = AnsweringURLProtocol.configuration(
       host: host,
-      events: activity,
+      events: RecordingActivity(),
       answer: .never
     )
-    configuration.timeoutIntervalForRequest = 0.2
-    configuration.timeoutIntervalForResource = 0.2
     defer { AnsweringURLProtocol.forget(host) }
     let client = ScreenrClient(
       serverURL: try #require(URL(string: "https://\(host)")),
       clientHeader: "ios/1.0/7",
       session: try SessionStore(keychain: InMemoryKeychain(token: "signed-token")),
-      transport: URLSessionTransport(configuration: configuration, activity: activity)
+      transport: URLSessionTransport(configuration: configuration, clock: clock)
     )
 
-    let waiting = Task {
-      await client.send(.screen(path: "/"), within: TestWaits.hang, clock: ContinuousClock())
+    let resolving = Task {
+      await client.send(
+        .resolveTitle(url: "https://www.imdb.com/title/tt0000101/", text: ""),
+        within: ShareTiming.deadline,
+        clock: TestClock()
+      )
     }
-    defer { waiting.cancel() }
-    for _ in 1...2 {
-      let error = await #expect(throws: APIError.self) {
-        try await client.send(.screen(path: "/"))
-      }
-      #expect(error?.kind == .timedOut)
-    }
-    waiting.cancel()
+    defer { resolving.cancel() }
+    let reading = Task { try await client.send(.screen(path: "/")) }
+    defer { reading.cancel() }
+    try await clock.waitForSleep(until: ShareTiming.deadline)
+    try await clock.waitForSleep(until: .seconds(15))
 
-    let error = await #expect(throws: APIError.self) { try await waiting.value.get() }
-    #expect(error?.kind == .cancelled)
+    clock.advance(by: .seconds(15))
+    let read = await #expect(throws: APIError.self) { try await reading.value }
+    #expect(read?.kind == .timedOut)
+    #expect(clock.sleeping == 1)
+
+    clock.advance(by: ShareTiming.deadline - .seconds(15))
+    let resolved = await #expect(throws: APIError.self) { try await resolving.value.get() }
+    #expect(resolved?.kind == .timedOut)
+  }
+
+  @Test func reportsARequestItsSenderGaveUpOnAsCancelled() async throws {
+    let clock = TestClock()
+    let transport = URLSessionTransport(
+      configuration: AnsweringURLProtocol.configuration(
+        host: host,
+        events: RecordingActivity(),
+        answer: .never
+      ),
+      clock: clock
+    )
+    defer { AnsweringURLProtocol.forget(host) }
+
+    let read = try request("GET")
+    let sending = Task { try await transport.send(read) }
+    try await clock.waitForSleep(until: .seconds(15))
+    sending.cancel()
+
+    let error = await #expect(throws: URLError.self) { try await sending.value }
+    #expect(error?.code == .cancelled)
+  }
+
+  @Test(arguments: [nil, ShareTiming.deadline])
+  func sendsNothingOnceClosed(deadline: Duration?) async throws {
+    let activity = RecordingActivity()
+    let transport = URLSessionTransport(
+      configuration: AnsweringURLProtocol.configuration(host: host, events: activity),
+      activity: activity
+    )
+    defer { AnsweringURLProtocol.forget(host) }
+    let write = try request("POST")
+
+    transport.close()
+
+    let error = await #expect(throws: URLError.self) {
+      if let deadline {
+        try await transport.send(write, within: deadline)
+      } else {
+        try await transport.send(write)
+      }
+    }
+    #expect(error?.code == .cancelled)
+    #expect(activity.events.isEmpty)
+  }
+
+  @Test func closesItsConnectionOnceTheRequestInFlightFinishes() async throws {
+    let hold = Hold()
+    defer { hold.release() }
+    let server = try KeepAliveServer { _ in
+      await hold.hold()
+      return Data("{}".utf8)
+    }
+    defer { server.stop() }
+    let read = URLRequest(url: try await server.start())
+    let transport = URLSessionTransport(clock: TestClock())
+    let sending = Task { try await transport.send(read) }
+    defer { sending.cancel() }
+    try await hold.arrival()
+
+    transport.close()
+    hold.release()
+
+    let (data, _) = try await sending.value
+    #expect(data == Data("{}".utf8))
+    try await server.clientsLeft()
   }
 }
 
@@ -109,12 +209,26 @@ final class RecordingActivity: BackgroundActivity {
     case ended
   }
 
-  private let recorded = Mutex<[Event]>([])
+  private struct State {
+    var events: [Event] = []
+    var waiters = Waiters<Event>()
+  }
 
-  var events: [Event] { recorded.withLock { $0 } }
+  private let state = Mutex(State())
+
+  var events: [Event] { state.withLock { $0.events } }
 
   func record(_ event: Event) {
-    recorded.withLock { $0.append(event) }
+    let waiters = state.withLock { state in
+      state.events.append(event)
+      return state.waiters.wake { $0 == event }
+    }
+    for waiter in waiters { waiter.resume() }
+  }
+
+  // Waits until `event` is recorded.
+  func wait(for event: Event) async throws {
+    try await state.wait(in: \.waiters, for: event) { $0.events.contains(event) }
   }
 
   func keepRunning<Value>(
@@ -129,11 +243,13 @@ final class RecordingActivity: BackgroundActivity {
 
 // Answers every request to its host in process, or leaves it waiting, noting
 // each one as it reaches the network.
-private final class AnsweringURLProtocol: URLProtocol {
+final class AnsweringURLProtocol: URLProtocol {
   enum Answer {
     case success
     case failure
     case never
+    // The first bytes of an answer whose rest never comes.
+    case unfinished
   }
 
   private struct Listener {
@@ -170,6 +286,11 @@ private final class AnsweringURLProtocol: URLProtocol {
       client?.urlProtocol(self, didFailWithError: URLError(.badURL))
       return
     }
+    // These bytes go first, so a test that waits for the request has them too.
+    if listener.answer == .unfinished {
+      client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+      client?.urlProtocol(self, didLoad: Data("{".utf8))
+    }
     listener.events.record(.sent)
     switch listener.answer {
     case .success:
@@ -178,7 +299,7 @@ private final class AnsweringURLProtocol: URLProtocol {
       client?.urlProtocolDidFinishLoading(self)
     case .failure:
       client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
-    case .never:
+    case .never, .unfinished:
       break
     }
   }
