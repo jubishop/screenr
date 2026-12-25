@@ -1719,9 +1719,16 @@ ScreenContent(model: model) { screen in
   the feed. It scrolls the least that shows the composer, or its field
   when the whole composer does not fit (`ComposerReveal`), with animations
   disabled, since SwiftUI animating while the keyboard lays out can
-  deadlock the app (see the [keyboard deadlock](#toolchain-notes)). While
-  the feed scrolls, such as to the header or a permalink, the reveal waits
-  for it to stop; the reader's own drag cancels it. `FeedTests` checks a
+  deadlock the app (see the [keyboard deadlock](#toolchain-notes)). It
+  scrolls on the main actor's next turn, never within the update that
+  reports the keyboard. In iOS 27.3, SwiftUI can scroll the feed for the
+  keyboard itself and undo that as that update ends, so a scroll within it
+  finds the composer in place and does nothing, and the composer drops
+  beneath the keyboard: 8 of 32 openings of a title page's composer on an
+  iPad mini Simulator on 2026-12-24
+  ([#1065](https://github.com/jubishop/screenr/issues/1065)). While the feed
+  scrolls, such as to the header or a permalink, the reveal waits for it to
+  stop; the reader's own drag cancels it. `FeedTests` checks a
   comment opened near the bottom of the screen, its refusal against
   `actions/comment/blocked-word`, its growing field, New activity with it
   open, a nested reply opened while it has the keyboard, and a title
