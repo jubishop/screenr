@@ -113,6 +113,25 @@ little.
 **Rejected alternatives:** A button in Past recommendations that moves one
 back, and a brief Undo message.
 
+### A menu on each card — 2026-12-25
+
+**Decision:** Every For you card, waiting and past, gets a **⋯** menu in its
+upper right, as [feed entries](interface-design.md#three-actions-under-each-post--2026-12-23)
+have, on the web and in the iPhone app. It holds Recommend, Rate or review,
+the note, and a link to the title. The note's button leaves the card, so a
+waiting card keeps only its watch status button and Dismiss.
+[Issue #1080](https://github.com/jubishop/screenr/issues/1080) tracks it.
+
+**Why:** The owner wants to recommend and review titles from For you as easily
+as from the feed. Past cards get the same menu so the note is in one place on
+every card, and so a title dismissed and watched later can be reviewed there.
+
+**Tradeoff:** Adding a note takes two taps.
+
+**Rejected alternatives:** Keeping the note as a button, with only Recommend
+and Rate or review in the menu, which was the recommendation. Leaving past
+cards with only their note button.
+
 ### The agent decides what to recommend
 
 **Decision:** The API accepts any movie or show, whatever the member's status
