@@ -211,7 +211,11 @@ public final class LiveRead<Value: Decodable & Hashable & Sendable> {
 
   private func load(_ trigger: RequestTrigger, generation: Int) async {
     let sent = request
-    let result = await Self.fetch(sent.triggered(by: trigger), api: api, clock: clock)
+    let result = await api.send(
+      sent.triggered(by: trigger),
+      within: LiveReadTiming.deadline,
+      clock: clock
+    )
     guard generation == readGeneration else { return }
     switch result {
     case .success(let value):
@@ -226,55 +230,6 @@ public final class LiveRead<Value: Decodable & Hashable & Sendable> {
       break
     case .failure(let error):
       phase = .failed(error)
-    }
-  }
-
-  private enum Outcome: Sendable {
-    case response(Result<Value, APIError>)
-    case expired
-    case stopped
-  }
-
-  // The value, or a timeout once the deadline passes. The request carries
-  // its ID into the timeout.
-  nonisolated private static func fetch(
-    _ request: APIRequest<Value>,
-    api: any ScreenrAPI,
-    clock: any Clock<Duration>
-  ) async -> Result<Value, APIError> {
-    await withTaskGroup(of: Outcome.self) { group in
-      group.addTask {
-        do throws(APIError) {
-          return .response(.success(try await api.send(request)))
-        } catch {
-          return .response(.failure(error))
-        }
-      }
-      group.addTask {
-        do {
-          try await clock.sleep(for: LiveReadTiming.deadline)
-          return .expired
-        } catch {
-          return .stopped
-        }
-      }
-      var expired = false
-      while let outcome = await group.next() {
-        switch outcome {
-        case .response(let result):
-          group.cancelAll()
-          guard expired, case .failure(let error) = result, error.kind == .cancelled else {
-            return result
-          }
-          return .failure(APIError(kind: .timedOut, requestID: error.requestID))
-        case .expired:
-          expired = true
-          group.cancelAll()
-        case .stopped:
-          continue
-        }
-      }
-      return .failure(APIError(kind: .cancelled, requestID: ""))
     }
   }
 }

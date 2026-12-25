@@ -367,8 +367,8 @@ class LogTailSummaryTests(SentryHelperTests):
         self.assertIn(f"request_id=early-0 route=/api/screenr/screen{repeats}", window)
 
     def test_summary_counts_a_read_past_its_deadline_as_a_failed_call(self) -> None:
-        # The app cancels a read that gets no answer within 10 seconds, then polls again 3 seconds later. A read it
-        # cancels because the member left the screen is no failure.
+        # The app gives up on a read that gets no answer within 10 seconds, which older builds logged as cancelled, then
+        # polls again 3 seconds later. A read it cancels because the member left the screen is no failure.
         tail = ("".join(request_line(f"2026-11-09T23:45:{number * 13:02d}.000Z", f"hung-{number}", outcome="cancelled",
                                      duration_ms=10003.2 + number) for number in range(4))
                 + request_line("2026-11-09T23:46:00.000Z", "left", outcome="cancelled", duration_ms=450.5))

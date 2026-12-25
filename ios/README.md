@@ -2731,18 +2731,21 @@ Sentry organization `artisanal-software`, under these
   tag, the tag the server's failure reports use, as does an error captured
   with its request ID.
 - **Failed calls:** a failed call's line adds `outcome=failed` and its
-  `error`, the `APIError` kind, such as `notFound`. A 4xx logs at info,
-  since most are expected answers, such as not found or an ended session,
-  and a cancelled call logs at info with `outcome=cancelled`. Any other
-  failure, such as a 5xx, a transport failure, or a response the app can't
-  read, logs a warning, whatever its status, and marks its breadcrumb and
-  trace as errors. A body that doesn't decode, such as a 200 after the
-  server's payload changed, also logs `decoding`, `DecodingError`'s case,
-  and `coding_path`, the keys and array indexes to the value, such as
-  `conversations[1].activityAt`, but never a value. A response the app
-  can't read also opens a Sentry issue through
-  `telemetry.capture(_:requestID:)`, once per route in a launch, since an
-  open screen polls the same route every three seconds.
+  `error`, the `APIError` kind, such as `notFound`. A 4xx logs at info, since
+  most are expected answers, such as not found or an ended session, and a call
+  cancelled for any reason but its deadline, such as a read whose screen the
+  member left, logs at info with `outcome=cancelled`. Any other failure, such
+  as a 5xx, a transport failure, or a response the app can't read, logs a
+  warning, whatever its status, and marks its breadcrumb and trace as errors.
+  So does a live read, a Find a title search, or a share that reaches its
+  deadline: the app cancels the request, but logs it with `outcome=failed` and
+  `error=timedOut`. A body that doesn't decode, such as a 200 after the
+  server's payload changed, also logs `decoding`, `DecodingError`'s case, and
+  `coding_path`, the keys and array indexes to the value, such as
+  `conversations[1].activityAt`, but never a value. A response the app can't
+  read also opens a Sentry issue through `telemetry.capture(_:requestID:)`,
+  once per route in a launch, since an open screen polls the same route every
+  three seconds.
 - **Polls:** a successful [poll](#polling), usually an unchanged 304 every
   three seconds, logs only at debug level, which the log file leaves out,
   and adds no breadcrumb or transaction, so polling cannot crowd the log

@@ -9,9 +9,9 @@ span and how far its last line is from TIME; the launches with lines in the
 window around TIME, marking those that started with problem reports off; that
 window's lines; and its failed API calls, those answered 4xx or 5xx or not at
 all, with their request IDs, which the server's journal and Sentry share. A
-call the app gave up on at its deadline, which it logs as cancelled, is one.
-For the app's own log, app.ndjson, it also lists and marks the launch the
-feedback came from and says when the app logged "Sending feedback".
+call the app gave up on at its deadline is one, though older builds logged it
+as cancelled. For the app's own log, app.ndjson, it also lists and marks the
+launch the feedback came from and says when the app logged "Sending feedback".
 
 A failed call that repeats within 15 seconds, as a screen's polls do in an
 outage, prints once, with how many repeats followed and the last one's time
@@ -58,8 +58,9 @@ CALL_FIELDS = ("request_id", "duration_ms")
 # A screen polls 3 seconds after its last answer, which it awaits for up to 10. The log leaves out polls that work, so
 # only a longer gap shows that a failure stopped for a while.
 REPEAT_GAP = timedelta(seconds=15)
-# The app cancels a read that has no answer after 10 seconds, or a share's after 20, and logs it as it does one whose
-# screen the member left. The deadline's clock can start just before the call's.
+# The app cancels a read that has no answer after 10 seconds, or a share's after 20. It logs that as timed out, but
+# older builds logged it as they did a read whose screen the member left. The deadline's clock can start just before the
+# call's.
 GAVE_UP_MS = 9_500
 # How far a search reaches past the window, since the device's clock may be off; a request ID matches only its call.
 CLOCK_SLACK = timedelta(hours=1)

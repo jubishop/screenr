@@ -97,6 +97,8 @@ final class RecordingTransport: HTTPTransport {
     case failure(URLError)
     // The reply, once the test releases `hold`.
     indirect case held(Hold, Reply)
+    // Waits until the request is cancelled, then fails as URLSession does.
+    case hang
 
     static func json(
       _ status: Int,
@@ -143,6 +145,11 @@ final class RecordingTransport: HTTPTransport {
       else { throw URLError(.cannotParseResponse) }
       return (body, response)
     case .failure(let error): throw error
+    case .hang:
+      // An empty stream ends only when the task is cancelled.
+      let stream = AsyncStream<Never> { _ in }
+      for await _ in stream {}
+      throw URLError(.cancelled)
     case .held, nil: throw URLError(.resourceUnavailable)
     }
   }
