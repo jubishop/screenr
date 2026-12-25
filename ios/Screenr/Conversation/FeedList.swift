@@ -298,12 +298,21 @@ private final class ScrollReport {
   var composer: ComposerPlace?
   var reveal = Reveal.done
 
+  // Shows the composer with focus above the keyboard once SwiftUI's current
+  // update ends, when the composer has its new place and height. The update
+  // that reports a rising keyboard can end by undoing a scroll that SwiftUI
+  // itself made for the keyboard, so within it the composer can seem to show
+  // already.
+  func revealComposer(_ proxy: ScrollViewProxy) {
+    Task { showComposer(proxy) }
+  }
+
   // Scrolls the composer with focus into view above the keyboard, or its
   // field when the whole composer does not fit, once neither the reader nor
   // an animation is moving the feed. The scroll has no animation: SwiftUI
   // animating while the keyboard works for a field in a scroll view can
   // deadlock the app (see `keyboardSafeSheet(item:content:)`).
-  func revealComposer(_ proxy: ScrollViewProxy) {
+  private func showComposer(_ proxy: ScrollViewProxy) {
     reveal = .done
     guard let composer else { return }
     guard phase == .idle else {
@@ -344,13 +353,11 @@ private struct FeedScrolling: ViewModifier {
         ComposerFocus(
           took: { composer in
             report.composer = composer
-            // A composer that takes focus while the keyboard is already up
-            // shows once it has its place.
-            Task { report.revealComposer(proxy) }
+            // The keyboard may already be up.
+            report.revealComposer(proxy)
           },
           changed: { composer in
-            // Once the composer has its new height.
-            if report.composer === composer { Task { report.revealComposer(proxy) } }
+            if report.composer === composer { report.revealComposer(proxy) }
           },
           lost: { composer in
             if report.composer === composer { report.composer = nil }
