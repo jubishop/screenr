@@ -9,7 +9,7 @@ extension ScreenrAPI {
     within deadline: Duration,
     clock: any Clock<Duration>
   ) async -> Result<Response, APIError> {
-    let expiry = RequestExpiry()
+    let expiry = RequestExpiry(deadline: deadline)
     let request = request.expiring(with: expiry)
     return await withTaskGroup(of: DeadlineOutcome<Response>.self) { group in
       group.addTask {
@@ -46,11 +46,17 @@ extension ScreenrAPI {
   }
 }
 
-// Whether a request's deadline passed. Giving up cancels the request, and a
-// cancelled task can't say why, so the request carries this for the client to
-// record a timeout rather than a call the member left.
+// A request's deadline, which the client gives the transport, and whether it
+// passed. Giving up cancels the request, and a cancelled task can't say why, so
+// the request carries this for the client to record a timeout rather than a
+// call the member left.
 final class RequestExpiry: Sendable {
+  let deadline: Duration
   private let passed = Mutex(false)
+
+  init(deadline: Duration) {
+    self.deadline = deadline
+  }
 
   var hasPassed: Bool { passed.withLock { $0 } }
 

@@ -6,7 +6,9 @@ import Testing
 
 // The network transport asks iOS to keep the app running while a write is in
 // flight, so leaving the app does not cut it off after the server applied it.
-// Reads repeat when the app returns, so they ask for nothing.
+// Reads repeat when the app returns, so they ask for nothing. A request waits
+// for an answer as long as the transport's limit, or its sender's deadline when
+// that is longer.
 @Suite(.timeLimit(.hang))
 struct URLSessionTransportTests {
   private let host = "\(UUID().uuidString.lowercased()).invalid"
@@ -37,7 +39,7 @@ struct URLSessionTransportTests {
       configuration: AnsweringURLProtocol.configuration(
         host: host,
         events: activity,
-        failing: true
+        answer: .failure
       ),
       activity: activity
     )
@@ -59,6 +61,42 @@ struct URLSessionTransportTests {
     _ = try await transport.send(try request("GET"))
 
     #expect(activity.events == [.sent])
+  }
+
+  // The request with a deadline goes out first, so it has waited past the
+  // transport's limit once two requests without one have reached it in turn.
+  @MainActor
+  @Test func waitsForADeadlineLongerThanItsLimit() async throws {
+    let activity = RecordingActivity()
+    let configuration = AnsweringURLProtocol.configuration(
+      host: host,
+      events: activity,
+      answer: .never
+    )
+    configuration.timeoutIntervalForRequest = 0.2
+    configuration.timeoutIntervalForResource = 0.2
+    defer { AnsweringURLProtocol.forget(host) }
+    let client = ScreenrClient(
+      serverURL: try #require(URL(string: "https://\(host)")),
+      clientHeader: "ios/1.0/7",
+      session: try SessionStore(keychain: InMemoryKeychain(token: "signed-token")),
+      transport: URLSessionTransport(configuration: configuration, activity: activity)
+    )
+
+    let waiting = Task {
+      await client.send(.screen(path: "/"), within: TestWaits.hang, clock: ContinuousClock())
+    }
+    defer { waiting.cancel() }
+    for _ in 1...2 {
+      let error = await #expect(throws: APIError.self) {
+        try await client.send(.screen(path: "/"))
+      }
+      #expect(error?.kind == .timedOut)
+    }
+    waiting.cancel()
+
+    let error = await #expect(throws: APIError.self) { try await waiting.value.get() }
+    #expect(error?.kind == .cancelled)
   }
 }
 
@@ -89,12 +127,18 @@ final class RecordingActivity: BackgroundActivity {
   }
 }
 
-// Answers every request to its host in process, noting each one as it
-// reaches the network.
+// Answers every request to its host in process, or leaves it waiting, noting
+// each one as it reaches the network.
 private final class AnsweringURLProtocol: URLProtocol {
+  enum Answer {
+    case success
+    case failure
+    case never
+  }
+
   private struct Listener {
     let events: RecordingActivity
-    let failing: Bool
+    let answer: Answer
   }
 
   private static let listeners = Mutex<[String: Listener]>([:])
@@ -102,9 +146,9 @@ private final class AnsweringURLProtocol: URLProtocol {
   static func configuration(
     host: String,
     events: RecordingActivity,
-    failing: Bool = false
+    answer: Answer = .success
   ) -> URLSessionConfiguration {
-    listeners.withLock { $0[host] = Listener(events: events, failing: failing) }
+    listeners.withLock { $0[host] = Listener(events: events, answer: answer) }
     let configuration = URLSessionTransport.configuration()
     configuration.protocolClasses = [AnsweringURLProtocol.self]
     return configuration
@@ -127,13 +171,16 @@ private final class AnsweringURLProtocol: URLProtocol {
       return
     }
     listener.events.record(.sent)
-    if listener.failing {
+    switch listener.answer {
+    case .success:
+      client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+      client?.urlProtocol(self, didLoad: Data("{}".utf8))
+      client?.urlProtocolDidFinishLoading(self)
+    case .failure:
       client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
-      return
+    case .never:
+      break
     }
-    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-    client?.urlProtocol(self, didLoad: Data("{}".utf8))
-    client?.urlProtocolDidFinishLoading(self)
   }
 
   override func stopLoading() {}
