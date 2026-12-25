@@ -2855,6 +2855,22 @@ accent.
   - `TopTenEditorTests.testReordersByDraggingAHandle` and
     `TopTenEditorTests.testRollsBackAFailedMove` drag a row past others that
     move out of its way, with no keyboard up.
+
+  SpringBoard can lose a stop too, as its keyboard rises for a push's reply
+  field, and its count lasts until it restarts, across later tests. Each step
+  on SpringBoard then takes the full minute, and on an iPad each tap in Screenr
+  does too, so a banner leaves before the test taps it. On 2026-12-24 that took
+  `PushTests.testRepliesToACommentFromItsPush` to 317 seconds and failed the
+  banner test after it
+  ([#1062](https://github.com/jubishop/screenr/issues/1062)). In iOS 27.3, no
+  setting we found turns off SpringBoard's animations, and restarting it ends
+  the test runner, which fails the test. So the reply test hides the software
+  keyboard through `SimulatorRelay`, and types as on a hardware keyboard. That
+  day, a probe loaded into SpringBoard dropped a stop at each rise of its
+  keyboard: without the change, the reply test took 320 seconds and the banner
+  test failed; with it, they took 21 and 15. SpringBoard also moves a
+  placeholder as an app's keyboard rises, but the probe saw it lose no stop in
+  60 rises of Screenr's on an iPhone and 60 on an iPad.
 - **Taps lost in the share sheet:** a system process, `SharingUIService`,
   draws what the share sheet shows. When it answers late, as it can on a busy
   Mac at a Simulator's first share since it booted, iOS opens the sheet blank

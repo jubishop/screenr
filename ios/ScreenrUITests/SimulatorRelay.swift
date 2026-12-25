@@ -2,13 +2,14 @@ import Foundation
 import XCTest
 
 // What bin/simulator-relay does to this Simulator for a UI test, which cannot
-// run `xcrun simctl` itself: it delivers pushes with `xcrun simctl push` and
-// sets the text size with `xcrun simctl ui content_size`. The scheme's test
-// action starts it before the tests, in every run of them. iOS shows a push
-// that `simctl` sends without running the notification extension, so its
-// alert stays generic, and it reaches the app delegate as a real push does. A
-// text size changes the Simulator's preferred text size, which an open app
-// follows, as it follows a change in Settings.
+// run `xcrun simctl` itself: it delivers pushes with `xcrun simctl push`, sets
+// the text size with `xcrun simctl ui content_size`, and hides the software
+// keyboard with `xcrun simctl spawn`. The scheme's test action starts it
+// before the tests, in every run of them. iOS shows a push that `simctl` sends
+// without running the notification extension, so its alert stays generic, and
+// it reaches the app delegate as a real push does. A text size changes the
+// Simulator's preferred text size, which an open app follows, as it follows a
+// change in Settings.
 struct SimulatorRelay {
   // Where the checkout's relay looks for requests.
   private static let directory = URL(filePath: #filePath)
@@ -51,6 +52,14 @@ struct SimulatorRelay {
   @discardableResult
   func setTextSize(_ size: String) throws -> String {
     try ask(Data(size.utf8), as: "textsize", answered: "set", by: "xcrun simctl ui content_size")
+  }
+
+  // Keeps the software keyboard hidden in SpringBoard and every app while
+  // `hidden` is true, as iOS does for someone who types on a hardware
+  // keyboard, which a Simulator has from its boot. Text fields still take
+  // what `typeText` types.
+  func setSoftwareKeyboardHidden(_ hidden: Bool) throws {
+    try ask(Data("\(hidden)".utf8), as: "hidekeyboard", answered: "set", by: "xcrun simctl spawn")
   }
 
   // Writes a request with the `kind` extension and returns the relay's

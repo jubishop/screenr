@@ -47,6 +47,11 @@ elif arguments[:3] == ["ui", device, "content_size"]:
         print(size.read_text() if size.exists() else "large")
     elif arguments[3] != "gigantic":
         size.write_text(arguments[3])
+elif arguments[:3] == ["spawn", device, "defaults"]:
+    if arguments[-1] not in ("true", "false"):
+        sys.exit("Unexpected argument " + arguments[-1])
+elif arguments[:3] == ["spawn", device, "notifyutil"]:
+    print(arguments[-1])
 else:
     sys.exit(f"unexpected {arguments}")
 """
@@ -149,6 +154,16 @@ class SimulatorRelayTests(unittest.TestCase):
         self.assertEqual(self.ask(CLONE, ".textsize", "accessibility-large"), (".set", "large"))
         self.assertEqual(self.ask(CLONE, ".textsize", "large"), (".set", "accessibility-large"))
 
+    def test_hides_and_shows_the_software_keyboard_and_tells_what_is_running(self):
+        self.run_tests()
+        for device, options, hide in ((DEVICE, [], "true"), (CLONE, ["--set", "testing"], "false")):
+            with self.subTest(hide=hide):
+                self.assertEqual(self.ask(device, ".hidekeyboard", hide)[0], ".set")
+                self.assertEqual(self.calls()[-2:], [
+                    [*options, "spawn", device, "defaults", "write", "com.apple.keyboard.preferences",
+                     "AutomaticMinimizationEnabled", "-bool", hide],
+                    [*options, "spawn", device, "notifyutil", "-p", "AppleKeyboardsSettingsChangedNotification"]])
+
     def test_stops_a_push_that_never_returns_and_says_so(self):
         self.run_tests(SCREENR_SIMULATOR_RELAY_PUSH_SECONDS="2")
         self.assertEqual(self.ask(DEVICE, ".json", "hang"),
@@ -159,6 +174,7 @@ class SimulatorRelayTests(unittest.TestCase):
         self.assertEqual(self.ask(DEVICE, ".json", "refuse"), (".failed", "Push notification refused\n"))
         self.assertEqual(self.ask(DEVICE, ".textsize", "gigantic"),
                          (".failed", "the text size stayed large, not gigantic\n"))
+        self.assertEqual(self.ask(DEVICE, ".hidekeyboard", "maybe"), (".failed", "Unexpected argument maybe\n"))
         self.assertEqual(self.ask("0A1B2C3D-0000-4000-8000-00000000000C", ".textsize", "large"),
                          (".failed", "no Simulator has the UDID 0A1B2C3D-0000-4000-8000-00000000000C\n"))
 
