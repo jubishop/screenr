@@ -25,6 +25,14 @@ struct EntryMenuTests {
     #expect(try feed.authorLine() != time)
   }
 
+  // `HostedFeed` sets when its minutes start. The app's start with the clock's.
+  @Test func timesFollowTheClock() {
+    let now = Date.now
+    let minutes = EnvironmentValues().minutes.entries(from: now, mode: .normal)
+    let clock = EveryMinuteTimelineSchedule().entries(from: now, mode: .normal)
+    #expect(Array(minutes.prefix(3)) == Array(clock.prefix(3)))
+  }
+
   enum Change: CaseIterable {
     case anotherEntry
     case itsReactions
@@ -77,6 +85,10 @@ private struct HostedFeed {
       bufferingPolicy: .bufferingNewest(0)
     )
     self.minutes = minutes
+    // The next minute starts in 5 seconds, soon after a test opens the menu,
+    // where the clock's can take a whole one. A test that isn't waiting by then
+    // gets the one after.
+    let schedule = PeriodicTimelineSchedule(from: .now.addingTimeInterval(5 - 60), by: 60)
     let scene = try #require(
       UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
     )
@@ -85,8 +97,9 @@ private struct HostedFeed {
       rootView: NavigationStack { DestinationView(.feed()) }
         .environment(shell)
         .environment(\.screenrAPI, api)
+        .environment(\.minutes, schedule)
         .overlay {
-          TimelineView(.everyMinute) { context in
+          TimelineView(schedule) { context in
             Color.clear.onChange(of: context.date) { minute.yield() }
           }
         }

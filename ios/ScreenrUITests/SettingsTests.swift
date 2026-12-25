@@ -633,7 +633,7 @@ final class SettingsTests: XCTestCase {
     return app
   }
 
-  // Taps Connect Apple and waits for the Sign-in methods footer's `report`,
+  // Taps Connect Apple and waits for the Sign-in methods section's `report`,
   // which shows once the link answers, and for a link that succeeds once the
   // screen's next read answers too. That can take longer than `scrollTo`'s
   // swipes, so Send feedback, the next control, first brings the footer on
@@ -654,12 +654,12 @@ final class SettingsTests: XCTestCase {
     connect.tap()
 
     wait(for: [log.logged(where: { $0.hasPrefix("POST /api/auth/link-social ") })], timeout: 10)
-    let footer = app.staticTexts[report]
+    let shown = app.staticTexts[report]
     // Sized for a hang, not for a slow Simulator, and well past the minute
     // or more that `scrollTo`'s 25 swipes take on a loaded Mac.
-    XCTAssertTrue(footer.waitForExistence(timeout: 120))
-    app.scrollTo(footer)
-    return footer
+    XCTAssertTrue(shown.waitForExistence(timeout: 120))
+    app.scrollTo(shown)
+    return shown
   }
 
   // Fails Settings' reads, as when the phone goes offline, until the error

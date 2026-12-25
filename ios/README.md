@@ -1776,7 +1776,9 @@ ScreenContent(model: model) { screen in
 - **Sharing:** Share in each entry's menu uses `ShareButton` with
   `item.link()`: the title page with `?item=`, or the friends feed for a post.
 - **Times:** each "2h" is a `RelativeTimeText`, in `Screenr/Shared/`, which
-  keeps its own minute timeline, so a new minute renders only the times.
+  keeps its own minute timeline, so a new minute renders only the times. Its
+  minutes come from `\.minutes`, which a test can have start sooner than the
+  clock's.
 - **Open menus:** when SwiftUI renders a `Menu` again, it replaces an open
   one's list, and a tap in progress does nothing
   ([#1061](https://github.com/jubishop/screenr/issues/1061)). It does so
@@ -2532,8 +2534,9 @@ and its embedded extensions, for what package tests cannot reach:
   screens 320 points wide, an iPhone's with Display Zoom, and 375, and checks
   that the poster goes above where a word doesn't fit beside it.
 - `EntryMenuTests` puts the friends feed in a window and checks that an open
-  entry menu keeps its list as a minute starts, which the test waits for, and
-  as a read changes the feed; see [Conversations](#conversations).
+  entry menu keeps its list as a minute starts, 5 seconds in rather than with
+  the clock's, and as a read changes the feed; see
+  [Conversations](#conversations).
 - `TopTenEditorListTests` puts the top 10 editor's list in a window and checks
   that a drag outlasts its handle and ends when the rows change; see
   [Top 10 editor](#top-10-editor).
