@@ -10,13 +10,13 @@ struct ProblemReportsSection: View {
     @Bindable var model = model
     Section {
       Toggle("Send problem reports", isOn: $model.isOn)
+      SettingsFailureRow(model.failure, at: .problemReports)
     } header: {
       SectionHeading("Problem reports")
     } footer: {
       SettingsFooter(
         text:
-          "Screenr sends reports of crashes, errors, and performance on this iPhone, so we can fix problems. They carry an ID for your account, but never your name or anything you write. Feedback you send goes either way.",
-        failure: model.failure
+          "Screenr sends reports of crashes, errors, and performance on this iPhone, so we can fix problems. They carry an ID for your account, but never your name or anything you write. Feedback you send goes either way."
       )
     }
   }

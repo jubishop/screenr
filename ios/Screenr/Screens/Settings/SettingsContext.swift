@@ -44,6 +44,49 @@ struct SettingsModels {
     apiKey = APIKeyModel(api: api, onChange: refresh)
     signOut = SignOutModel(api: api)
   }
+
+  // Why the last change failed in each section that shows it in its own row.
+  var failures: [SettingsFailurePlace: String] {
+    [
+      .push: push.failure,
+      .activityEmail: activityEmail.failure,
+      .countFreeServices: countFreeServices.failure,
+      .signInMethods: accountLink.failure,
+      .apiKey: apiKey.failure,
+    ]
+    .compactMapValues(\.self)
+  }
+}
+
+// A section with a row for why its last change failed, which Settings scrolls
+// to as the change fails.
+enum SettingsFailurePlace: Hashable {
+  case push
+  case activityEmail
+  case countFreeServices
+  case signInMethods
+  case apiKey
+  case problemReports
+}
+
+// Why a section's last change failed, beneath its controls. This is a row
+// rather than part of the footer because a list can scroll to a row that is
+// off screen, but not to a footer.
+struct SettingsFailureRow: View {
+  let failure: String?
+  let place: SettingsFailurePlace
+
+  init(_ failure: String?, at place: SettingsFailurePlace) {
+    self.failure = failure
+    self.place = place
+  }
+
+  var body: some View {
+    if let failure {
+      FailureLabel(failure)
+        .id(place)
+    }
+  }
 }
 
 // An editor that Settings shows as a sheet.
@@ -84,21 +127,16 @@ struct SettingRow: View {
   }
 }
 
-// A section's footer: the last change's failure, or else what it did. The
-// system's footer gray falls short of 4.5:1 contrast, so footers use `.muted`.
+// A section's footer, with what the last change did. The system's footer gray
+// falls short of 4.5:1 contrast, so footers use `.muted`.
 struct SettingsFooter: View {
-  var text: String?
-  var failure: String?
+  let text: String
   var status: String?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      if let text { Text(text) }
-      if let failure {
-        FailureLabel(failure)
-      } else if let status {
-        Text(status)
-      }
+      Text(text)
+      if let status { Text(status) }
     }
     .foregroundStyle(.muted)
   }

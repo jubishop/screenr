@@ -19,13 +19,13 @@ struct SignInMethodsSection: View {
       SettingRow("Email code", value: page.email ?? "On")
       google
       apple
+      SettingsFailureRow(model.failure, at: .signInMethods)
     } header: {
       SectionHeading("Sign-in methods")
     } footer: {
       SettingsFooter(
         text:
           "Keep the same profile and friendships when you change sign-in methods. Email codes sign you in to this same account; use the email address you joined with. Connect an account with that same address.",
-        failure: model.failure,
         status: linkedStatus
       )
     }

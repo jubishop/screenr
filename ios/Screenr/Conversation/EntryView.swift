@@ -21,7 +21,6 @@ struct EntryView: View {
   // Whether a permalink names this entry, which then shows highlighted.
   var highlighted = false
 
-  @Environment(\.feedNow) private var now
   @Environment(\.dynamicTypeSize) private var size
 
   private var item: FeedItem { entry.item }
@@ -95,6 +94,7 @@ struct EntryView: View {
       byline
         .frame(maxWidth: .infinity, alignment: .leading)
       EntryMenu(feed: feed, item: item, viewer: viewer, header: header)
+        .equatable()
     }
   }
 
@@ -112,12 +112,9 @@ struct EntryView: View {
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(.primary)
           // One wrapping line, such as "finished and reviewed · 2h · Edited".
-          Text(
-            item.activityLine(
-              style: style,
-              time: RelativeTime.label(entry.visibleActivity, now: now)
-            )
-          )
+          RelativeTimeText(entry.visibleActivity) { time in
+            Text(item.activityLine(style: style, time: time))
+          }
           .font(.subheadline)
           .foregroundStyle(.muted)
           .multilineTextAlignment(.leading)
@@ -231,8 +228,11 @@ private struct EntryStatusButton: View {
 // which show the reader's choices and follow the title page's rules, one write
 // at a time; sharing the entry's link; and last, Report for another member's
 // post, comment, or review, or Delete for the author's own. Its button asks
-// before a top 10 title's Recommend is withdrawn, and before Delete.
-private struct EntryMenu: View {
+// before a top 10 title's Recommend is withdrawn, and before Delete. Rendering
+// it again replaces its open list, which loses a tap in progress, so it's equal
+// while what it shows and acts on is, whatever else changes in the entry, such
+// as a reaction or a reply.
+private struct EntryMenu: View, Equatable {
   let feed: FeedModel
   let item: FeedItem
   let viewer: String
@@ -240,6 +240,16 @@ private struct EntryMenu: View {
   // The height of the author's photo, which grows with the text, so ⋯ stays
   // level with its middle.
   @ScaledMetric private var photoHeight: CGFloat = 32
+
+  static func == (old: Self, new: Self) -> Bool {
+    old.feed === new.feed && old.viewer == new.viewer && old.header == new.header
+      && old.item.id == new.item.id && old.item.title == new.item.title
+      && old.item.recommended == new.item.recommended
+      && old.report == new.report && old.isDeletable == new.isDeletable
+  }
+
+  private var report: ReportSubject? { ReportSubject(entry: item, viewer: viewer) }
+  private var isDeletable: Bool { feed.canDelete(item, viewer: viewer) }
 
   var body: some View {
     Menu {
@@ -262,14 +272,14 @@ private struct EntryMenu: View {
         .disabled(feed.titleActions.write == .saving)
       }
       ShareButton(destination: item.link(), subject: item.title?.name ?? "A post on Screenr")
-      if let report = ReportSubject(entry: item, viewer: viewer) {
+      if let report {
         Button(role: .destructive) {
           feed.reports.open(report)
         } label: {
           Label("Report", systemImage: "flag")
         }
       }
-      if feed.canDelete(item, viewer: viewer) {
+      if isDeletable {
         Button(role: .destructive) {
           feed.askToDelete(item)
         } label: {

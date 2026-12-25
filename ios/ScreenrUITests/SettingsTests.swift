@@ -446,10 +446,6 @@ final class SettingsTests: XCTestCase {
     let comments = app.switches["Comments on your posts"]
     app.scrollTo(comments)
     comments.switches.firstMatch.tap()
-    // The section's footer shows the failure once the write answers. Its last
-    // switch first brings the footer on screen, since the list doesn't build
-    // one far below it, and a swipe for text not there yet would pass it.
-    app.scrollTo(app.switches["Titles friends save to watch with you"])
     let pushFailure = app.staticTexts["Something went wrong. Please try again."]
     XCTAssertTrue(pushFailure.waitForExistence(timeout: 10))
     let linkFailure = connectApple(
@@ -462,6 +458,56 @@ final class SettingsTests: XCTestCase {
 
     app.scrollTo(pushFailure)
     app.scrollTo(linkFailure)
+  }
+
+  // The first notification switch, near the screen's bottom, is far above the
+  // row beneath the switches that says why a change failed.
+  @MainActor
+  func testShowsWhyANotificationChangeFailed() throws {
+    try expectShownFailure(textSize: nil)
+    try expectShownFailure(textSize: "UICTContentSizeCategoryAccessibilityXXXL")
+  }
+
+  @MainActor
+  private func expectShownFailure(textSize: String?) throws {
+    let app = openSettings(
+      log: RequestLog.temporary(),
+      overrides: ["actions/push-settings/failed"],
+      textSize: textSize
+    )
+    let failure = app.staticTexts["Something went wrong. Please try again."]
+    let first = placeFirstNotificationSwitch(in: app)
+    XCTAssertFalse(failure.exists)
+
+    first.switches.firstMatch.tap()
+
+    XCTAssertTrue(failure.waitForExistence(timeout: 10))
+    let bar = app.navigationBars["Settings"].frame.maxY
+    let screen = app.windows.firstMatch.frame
+    let shown = waitUntil { failure.frame.minY >= bar && failure.frame.maxY <= screen.maxY }
+    XCTAssertTrue(shown, "\(failure.frame) isn't between the bar's bottom, \(bar), and \(screen)")
+  }
+
+  // A notification change that saves leaves the list where it was.
+  @MainActor
+  func testKeepsItsPlaceAfterANotificationChange() throws {
+    let log = RequestLog.temporary()
+    let app = openSettings(log: log)
+    let first = placeFirstNotificationSwitch(in: app)
+    let place = first.frame
+
+    first.switches.firstMatch.tap()
+
+    wait(for: [log.wrote("push-settings", #"{"friendRequest":false}"#)], timeout: 10)
+    XCTAssertEqual(first.frame, place)
+  }
+
+  // Brings the first notification switch near the screen's bottom.
+  @MainActor
+  private func placeFirstNotificationSwitch(in app: XCUIApplication) -> XCUIElement {
+    let first = app.switches["Friend requests"]
+    app.place(first, atY: app.windows.firstMatch.frame.maxY - 80)
+    return first
   }
 
   // Changes still saving through a failed read beneath their sections show as
@@ -587,7 +633,7 @@ final class SettingsTests: XCTestCase {
     return app
   }
 
-  // Taps Connect Apple and waits for the Sign-in methods footer's `report`,
+  // Taps Connect Apple and waits for the Sign-in methods section's `report`,
   // which shows once the link answers, and for a link that succeeds once the
   // screen's next read answers too. That can take longer than `scrollTo`'s
   // swipes, so Send feedback, the next control, first brings the footer on
@@ -608,12 +654,12 @@ final class SettingsTests: XCTestCase {
     connect.tap()
 
     wait(for: [log.logged(where: { $0.hasPrefix("POST /api/auth/link-social ") })], timeout: 10)
-    let footer = app.staticTexts[report]
+    let shown = app.staticTexts[report]
     // Sized for a hang, not for a slow Simulator, and well past the minute
     // or more that `scrollTo`'s 25 swipes take on a loaded Mac.
-    XCTAssertTrue(footer.waitForExistence(timeout: 120))
-    app.scrollTo(footer)
-    return footer
+    XCTAssertTrue(shown.waitForExistence(timeout: 120))
+    app.scrollTo(shown)
+    return shown
   }
 
   // Fails Settings' reads, as when the phone goes offline, until the error

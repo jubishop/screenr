@@ -22,7 +22,6 @@ struct MentionCardView: View {
   let title: String
 
   @Environment(ShellModel.self) private var shell
-  @Environment(\.feedNow) private var now
   @Environment(\.dynamicTypeSize) private var size
 
   var body: some View {
@@ -49,14 +48,15 @@ struct MentionCardView: View {
         // One wrapping line, such as "mentioned Winter Garden in a post · 2h",
         // whose place is tinted as the web's link is.
         let place = Text(card.place).foregroundStyle(.tint)
-        let time = RelativeTime.label(card.mentionedAt, now: now)
-        Text("mentioned \(title) \(place) · \(time)")
-          .font(.subheadline)
-          .foregroundStyle(.muted)
-          .multilineTextAlignment(.leading)
-          .fixedSize(horizontal: false, vertical: true)
-          .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-          .contentShape(Rectangle())
+        RelativeTimeText(card.mentionedAt) { time in
+          Text("mentioned \(title) \(place) · \(time)")
+        }
+        .font(.subheadline)
+        .foregroundStyle(.muted)
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       if feed.isHidden(card) {

@@ -42,10 +42,11 @@ struct PushSettingsSection: View {
           )
         }
       }
+      SettingsFailureRow(model.failure, at: .push)
     } header: {
       SectionHeading("Push notifications")
     } footer: {
-      SettingsFooter(text: footer, failure: model.failure)
+      SettingsFooter(text: footer)
     }
     // The member may have changed the permission in iOS Settings.
     .task { await push.readPermission() }

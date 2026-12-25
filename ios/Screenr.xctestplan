@@ -10,6 +10,12 @@
   ],
   "defaultOptions" : {
     "codeCoverage" : false,
+    "environmentVariableEntries" : [
+      {
+        "key" : "AG_ASYNC_LAYOUTS",
+        "value" : "0"
+      }
+    ],
     "targetForVariableExpansion" : {
       "containerPath" : "container:Screenr.xcodeproj",
       "identifier" : "5C000000000000000000000A",

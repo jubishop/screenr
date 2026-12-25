@@ -70,6 +70,7 @@ struct APIKeySection: View {
           Label("Generate API key", systemImage: "key")
         }
       }
+      SettingsFailureRow(model.failure, at: .apiKey)
       Link(destination: APIKeyModel.documentation) {
         Label("API documentation", systemImage: "book")
       }
@@ -79,7 +80,7 @@ struct APIKeySection: View {
     } header: {
       SectionHeading("API key")
     } footer: {
-      SettingsFooter(text: Self.about, failure: model.failure)
+      SettingsFooter(text: Self.about)
     }
     .disabled(model.revoking)
   }

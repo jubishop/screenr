@@ -53,74 +53,69 @@ struct FeedList<Header: View>: View {
     let scrollTarget = feed.scrollTarget(target, in: layout)
     ScrollViewReader { proxy in
       ScrollView {
-        // Times such as "2h" read the minute from here, since an unchanged
-        // screen does not render again.
-        TimelineView(.everyMinute) { context in
-          VStack(alignment: .leading, spacing: 0) {
-            Color.clear
-              .frame(height: 0)
-              .id(Top())
-            header()
-            if targetUnavailable {
-              Label("This activity is unavailable.", systemImage: "exclamationmark.circle")
-                .foregroundStyle(.muted)
-                .padding()
-            }
-            // Entries and cards are the only scroll targets, so the place the
-            // scroll position keeps is never the header.
-            LazyVStack(alignment: .leading, spacing: 0) {
-              ForEach(rows.rows) { row in
-                switch row {
-                case .entry(let entry):
-                  VStack(alignment: .leading, spacing: 0) {
-                    EntryView(
-                      feed: feed,
-                      entry: entry,
-                      viewer: viewer.userId,
-                      style: style,
-                      targetReply: target?.item == entry.id ? target?.reply : nil,
-                      highlighted: target?.item == entry.id && target?.reply == nil
-                    )
-                    Divider()
-                  }
-                  .id(FeedScrollTarget.entry(entry.id))
-                case .card(let card):
-                  VStack(alignment: .leading, spacing: 0) {
-                    MentionCardView(feed: feed, card: card, title: mentionedIn?.title ?? "")
-                    Divider()
-                  }
-                  .id(FeedScrollTarget.card(card.id))
-                }
-              }
-            }
-            .scrollTargetLayout()
-            .onGeometryChange(for: FeedStart.self) { proxy in
-              proxy.frame(in: .named(FeedContent())).minY < 1 ? .entries : .header
-            } action: {
-              report.start = $0
-            }
-            if let history, history.older {
-              Button {
-                Task { await feed.showOlder(history) }
-              } label: {
-                Text("Show older")
-                  .frame(maxWidth: .infinity)
-              }
-              .buttonStyle(.bordered)
-              .disabled(feed.older == .reading)
+        VStack(alignment: .leading, spacing: 0) {
+          Color.clear
+            .frame(height: 0)
+            .id(Top())
+          header()
+          if targetUnavailable {
+            Label("This activity is unavailable.", systemImage: "exclamationmark.circle")
+              .foregroundStyle(.muted)
               .padding()
-            }
-            if rows.rows.isEmpty, let emptyMessage {
-              Text(emptyMessage)
-                .foregroundStyle(.muted)
-                .frame(maxWidth: .infinity)
-                .multilineTextAlignment(.center)
-                .padding(32)
+          }
+          // Entries and cards are the only scroll targets, so the place the
+          // scroll position keeps is never the header.
+          LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(rows.rows) { row in
+              switch row {
+              case .entry(let entry):
+                VStack(alignment: .leading, spacing: 0) {
+                  EntryView(
+                    feed: feed,
+                    entry: entry,
+                    viewer: viewer.userId,
+                    style: style,
+                    targetReply: target?.item == entry.id ? target?.reply : nil,
+                    highlighted: target?.item == entry.id && target?.reply == nil
+                  )
+                  Divider()
+                }
+                .id(FeedScrollTarget.entry(entry.id))
+              case .card(let card):
+                VStack(alignment: .leading, spacing: 0) {
+                  MentionCardView(feed: feed, card: card, title: mentionedIn?.title ?? "")
+                  Divider()
+                }
+                .id(FeedScrollTarget.card(card.id))
+              }
             }
           }
-          .coordinateSpace(.named(FeedContent()))
-          .environment(\.feedNow, context.date)
+          .scrollTargetLayout()
+          .onGeometryChange(for: FeedStart.self) { proxy in
+            proxy.frame(in: .named(FeedContent())).minY < 1 ? .entries : .header
+          } action: {
+            report.start = $0
+          }
+          if let history, history.older {
+            Button {
+              Task { await feed.showOlder(history) }
+            } label: {
+              Text("Show older")
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .disabled(feed.older == .reading)
+            .padding()
+          }
+          if rows.rows.isEmpty, let emptyMessage {
+            Text(emptyMessage)
+              .foregroundStyle(.muted)
+              .frame(maxWidth: .infinity)
+              .multilineTextAlignment(.center)
+              .padding(32)
+          }
         }
+        .coordinateSpace(.named(FeedContent()))
       }
       .scrollPosition($position, anchor: .top)
       // Any part of an entry on screen counts.
@@ -131,50 +126,24 @@ struct FeedList<Header: View>: View {
       .onScrollGeometryChange(for: FeedRoom.self, of: FeedRoom.init) { old, new in
         report.room = new.height
         // The keyboard rose, or grew.
-        if new.bottomInset > old.bottomInset { reveal(proxy) }
+        if new.bottomInset > old.bottomInset { report.revealComposer(proxy) }
       }
       .onScrollPhaseChange { _, phase in
         report.phase = phase
         switch phase {
-        case .idle: if report.reveal == .waiting { reveal(proxy) }
+        case .idle: if report.reveal == .waiting { report.revealComposer(proxy) }
         // The reader's own scroll goes where they take it.
         case .tracking, .interacting: report.reveal = .done
         default: break
         }
       }
-      .environment(
-        \.composerFocus,
-        ComposerFocus(
-          took: { composer in
-            report.composer = composer
-            // A composer that takes focus while the keyboard is already up
-            // shows once it has its place.
-            Task { reveal(proxy) }
-          },
-          changed: { composer in
-            // Once the composer has its new height.
-            if report.composer === composer { Task { reveal(proxy) } }
-          },
-          lost: { composer in
-            if report.composer === composer { report.composer = nil }
-          }
+      .modifier(
+        FeedScrolling(
+          report: report,
+          proxy: proxy,
+          pendingReply: $pendingReply,
+          position: $position
         )
-      )
-      .environment(
-        \.feedReveal,
-        FeedReveal { id in
-          // The view may join the header only as it renders again.
-          Task { withAnimation { proxy.scrollTo(id) } }
-        }
-      )
-      .environment(
-        \.pendingReplyScroll,
-        PendingReplyScroll(comment: pendingReply) { comment in
-          pendingReply = nil
-          withAnimation {
-            position.scrollTo(id: FeedScrollTarget.comment(comment), anchor: .center)
-          }
-        }
       )
       .incomingActivity(.activity, count: layout.incoming + rows.incoming) {
         keepPlace(in: rows)
@@ -210,34 +179,6 @@ struct FeedList<Header: View>: View {
         }
       }
     }
-  }
-
-  // Scrolls the composer with focus into view above the keyboard, or its
-  // field when the whole composer does not fit, once neither the reader nor
-  // an animation is moving the feed. The scroll has no animation: SwiftUI
-  // animating while the keyboard works for a field in a scroll view can
-  // deadlock the app (see `keyboardSafeSheet(item:content:)`).
-  private func reveal(_ proxy: ScrollViewProxy) {
-    report.reveal = .done
-    guard let composer = report.composer else { return }
-    guard report.phase == .idle else {
-      report.reveal = .waiting
-      return
-    }
-    let target: ComposerScrollID? =
-      switch ComposerReveal(
-        composer: composer.height,
-        field: composer.fieldHeight,
-        room: report.room
-      ) {
-      case .composer: composer.composer
-      case .field: composer.field
-      case .caret: nil
-      }
-    guard let target else { return }
-    var transaction = Transaction()
-    transaction.disablesAnimations = true
-    withTransaction(transaction) { proxy.scrollTo(target) }
   }
 
   // Names the reader's place in `position` just before New activity shows.
@@ -356,6 +297,83 @@ private final class ScrollReport {
   var room = 0.0
   var composer: ComposerPlace?
   var reveal = Reveal.done
+
+  // Scrolls the composer with focus into view above the keyboard, or its
+  // field when the whole composer does not fit, once neither the reader nor
+  // an animation is moving the feed. The scroll has no animation: SwiftUI
+  // animating while the keyboard works for a field in a scroll view can
+  // deadlock the app (see `keyboardSafeSheet(item:content:)`).
+  func revealComposer(_ proxy: ScrollViewProxy) {
+    reveal = .done
+    guard let composer else { return }
+    guard phase == .idle else {
+      reveal = .waiting
+      return
+    }
+    let target: ComposerScrollID? =
+      switch ComposerReveal(
+        composer: composer.height,
+        field: composer.fieldHeight,
+        room: room
+      ) {
+      case .composer: composer.composer
+      case .field: composer.field
+      case .caret: nil
+      }
+    guard let target else { return }
+    var transaction = Transaction()
+    transaction.disablesAnimations = true
+    withTransaction(transaction) { proxy.scrollTo(target) }
+  }
+}
+
+// How the feed's entries and header scroll it. SwiftUI can't tell that two
+// closures do the same, so making these each time the feed renders would
+// change the environment, and with it render every entry's menu again, an
+// open one included. As a modifier whose own values stay the same, they last.
+private struct FeedScrolling: ViewModifier {
+  let report: ScrollReport
+  let proxy: ScrollViewProxy
+  @Binding var pendingReply: String?
+  @Binding var position: ScrollPosition
+
+  func body(content: Content) -> some View {
+    content
+      .environment(
+        \.composerFocus,
+        ComposerFocus(
+          took: { composer in
+            report.composer = composer
+            // A composer that takes focus while the keyboard is already up
+            // shows once it has its place.
+            Task { report.revealComposer(proxy) }
+          },
+          changed: { composer in
+            // Once the composer has its new height.
+            if report.composer === composer { Task { report.revealComposer(proxy) } }
+          },
+          lost: { composer in
+            if report.composer === composer { report.composer = nil }
+          }
+        )
+      )
+      .environment(
+        \.feedReveal,
+        FeedReveal { id in
+          // The view may join the header only as it renders again.
+          Task { withAnimation { proxy.scrollTo(id) } }
+        }
+      )
+      .environment(
+        \.pendingReplyScroll,
+        PendingReplyScroll(comment: pendingReply) { comment in
+          pendingReply = nil
+          withAnimation {
+            position.scrollTo(id: FeedScrollTarget.comment(comment), anchor: .center)
+          }
+        }
+      )
+  }
 }
 
 // Whether showing a composer waits for the feed to stop moving.
@@ -412,6 +430,4 @@ extension EnvironmentValues {
   @Entry var pendingReplyScroll: PendingReplyScroll?
   @Entry var composerFocus: ComposerFocus?
   @Entry var feedReveal: FeedReveal?
-  // The current minute, for the feed's relative times.
-  @Entry var feedNow = Date.now
 }

@@ -413,6 +413,10 @@ bin/ios-packages xcodebuild test -project ios/Screenr.xcodeproj \
 These builds keep their own output in `.build/xcode/dev`, since they use the
 [package cache](#package-cache) and the check doesn't.
 
+Don't run a test in a checkout where `bin/check-ios` is running tests: it
+takes over the checkout's `bin/simulator-relay`, so the check's push and text
+size tests fail.
+
 On a new Simulator, first mark the keyboard's slide-to-type introduction as
 shown, as `bin/check-ios` does, so it never covers what a UI test taps:
 
@@ -1494,28 +1498,35 @@ that text needs. Footers, through `SettingsFooter` or their own text, use
 such as Remove photo, uses `.danger`, since the system's red falls short of
 4.5:1 on the button's gray fill.
 
+A change's failure shows in a `SettingsFailureRow` beneath its section's
+controls, and `AccountView` scrolls the list just far enough to show it, since
+eight switches, or large text, can put it off screen. It's a row because a
+`List` can scroll to a row by its ID but not to a footer, whose ID did nothing
+on iOS 27.3. A new section that can fail adds a `SettingsFailurePlace` and its
+failure to `SettingsModels.failures`.
+
 `SettingsTests` cover the journeys: changing the name and username, uploading
 and removing a photo, creating and revoking an invitation, revoking through a
 failed read beneath the confirmation, which `FixtureOutage` causes, turning on
-notifications and changing a push setting, connecting Sign in with Apple,
-sending feedback, signing out, and a failed sign-out whose alert stays up
-through a failed read beneath it. Through a failed read beneath them, a
-push setting's and a link's failures stay, and a photo upload, an activity
-email change, and a link that `FixtureHolds` keeps in flight still show as
-saving, then show how they ended. They check what each write sent in the
-fixture API's request log, since a screen read after a write still returns
-the fixture. Their `performSettingsAudit()` leaves out the Dynamic Type and
-clipping checks, which the iOS 27 Simulator fails for the system's list text
-in headers, footers, and rows, and whose text size changes scroll a long list
-while the contrast check samples it. It passes over contrast failures for rows
-beneath the navigation bar's blur or past the screen's edge, with or without
-an element, using the same `glassCovers()` as `performShellAudit()`.
-`testFitsTheLargestTextSize` instead reaches every control at the largest
-accessibility text size. Both audits run through `performSettledAudit`: the
-audit samples colors from the screen, so text still moving after a swipe can
-fail contrast once, and a busy Mac can run the audit out of time. After a
-failure, it audits the settled screen again and fails only when both audits
-fail, so a real problem still fails.
+notifications and changing a push setting, bringing a failed one's message into
+view, connecting Sign in with Apple, sending feedback, signing out, and a
+failed sign-out whose alert stays up through a failed read beneath it. Through
+a failed read beneath them, a push setting's and a link's failures stay, and a
+photo upload, an activity email change, and a link that `FixtureHolds` keeps in
+flight still show as saving, then show how they ended. They check what each
+write sent in the fixture API's request log, since a screen read after a write
+still returns the fixture. Their `performSettingsAudit()` leaves out the
+Dynamic Type and clipping checks, which the iOS 27 Simulator fails for the
+system's list text in headers, footers, and rows, and whose text size changes
+scroll a long list while the contrast check samples it. It passes over contrast
+failures for rows beneath the navigation bar's blur or past the screen's edge,
+with or without an element, using the same `glassCovers()` as
+`performShellAudit()`. `testFitsTheLargestTextSize` instead reaches every
+control at the largest accessibility text size. Both audits run through
+`performSettledAudit`: the audit samples colors from the screen, so text still
+moving after a swipe can fail contrast once, and a busy Mac can run the audit
+out of time. After a failure, it audits the settled screen again and fails only
+when both audits fail, so a real problem still fails.
 
 ### Feedback
 
@@ -1771,8 +1782,19 @@ ScreenContent(model: model) { screen in
   waiting activity if the entry needs it, and scrolls to the entry.
 - **Sharing:** Share in each entry's menu uses `ShareButton` with
   `item.link()`: the title page with `?item=`, or the friends feed for a post.
-- **Times:** `FeedList` keeps one minute timeline, `\.feedNow`, for every
-  "2h" in the list.
+- **Times:** each "2h" is a `RelativeTimeText`, in `Screenr/Shared/`, which
+  keeps its own minute timeline, so a new minute renders only the times. Its
+  minutes come from `\.minutes`, which a test can have start sooner than the
+  clock's.
+- **Open menus:** when SwiftUI renders a `Menu` again, it replaces an open
+  one's list, and a tap in progress does nothing
+  ([#1061](https://github.com/jubishop/screenr/issues/1061)). It does so
+  whenever anything in the menu's environment changes, even values the menu
+  never reads, and an environment value that holds a closure changes each time
+  the view that sets it renders. So set such a value from a modifier whose own
+  inputs stay the same, as `FeedScrolling` and `PullToRefresh` do. `EntryMenu`
+  also stays equal until something it shows changes. `EntryMenuTests` checks an
+  open menu through a new minute and through reads that change the feed.
 - **Tests:** `ScreenrUITests/FeedQueries.swift` adds `app.entry(_:)`,
   `app.comment(_:)`, `app.composerField(_:)`, `app.openMenu(of:)`,
   `app.menuItem(_:)`, `app.menuLabels()`, and `app.closeMenu()` for an
@@ -2518,6 +2540,15 @@ and its embedded extensions, for what package tests cannot reach:
 - `TitleHeadingTests` lays out a title page's poster, name, and status on
   screens 320 points wide, an iPhone's with Display Zoom, and 375, and checks
   that the poster goes above where a word doesn't fit beside it.
+- `EntryMenuTests` puts the friends feed in a window and checks that an open
+  entry menu keeps its list as a minute starts, 5 seconds in rather than with
+  the clock's, and as a read changes the feed; see
+  [Conversations](#conversations). SwiftUI skips a view whose inputs are the
+  same, but until it has prepared, in the background, how to compare them, it
+  compares their bytes, which can differ for equal inputs. A busy Mac puts
+  that off by many seconds, during which each changed read replaced the list,
+  so `Screenr.xctestplan` sets `AG_ASYNC_LAYOUTS` to 0, an undocumented
+  switch that prepares it at once.
 - `TopTenEditorListTests` puts the top 10 editor's list in a window and checks
   that a drag outlasts its handle and ends when the rows change; see
   [Top 10 editor](#top-10-editor).
