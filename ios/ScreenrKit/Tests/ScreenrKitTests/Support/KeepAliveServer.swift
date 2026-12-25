@@ -68,61 +68,45 @@ final class KeepAliveServer: Sendable {
       state.open += 1
     }
     connection.start(queue: queue)
-    Task {
-      do {
-        while let path = try await connection.readRequest() {
-          state.withLock { $0.paths.append(path) }
-          try await connection.write(await answer(path))
-        }
-      } catch {
-        // The client dropped the connection, or the test stopped the server.
+    serve(connection)
+  }
+
+  // Answers the connection's requests in turn, until the client closes it or
+  // the test stops the server. `received` is the start of the next request.
+  private func serve(_ connection: NWConnection, after received: Data = Data()) {
+    connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 16) { data, _, _, _ in
+      guard let data else { return self.leave(connection) }
+      let head = received + data
+      guard head.suffix(4) == Data("\r\n\r\n".utf8) else {
+        return self.serve(connection, after: head)
       }
-      connection.cancel()
-      let left = state.withLock { state in
-        state.open -= 1
-        return state.open == 0 ? state.closes.wake() : []
+      guard let path = Self.path(of: head) else { return self.leave(connection) }
+      self.state.withLock { $0.paths.append(path) }
+      Task {
+        let body = await self.answer(path)
+        let head = "HTTP/1.1 200 OK\r\nContent-Length: \(body.count)\r\n\r\n"
+        connection.send(
+          content: Data(head.utf8) + body,
+          completion: .contentProcessed { error in
+            if error == nil { self.serve(connection) } else { self.leave(connection) }
+          }
+        )
       }
-      for waiter in left { waiter.resume() }
     }
   }
-}
 
-extension NWConnection {
-  // The next request's path, without its query, or nil once the client closes
-  // the connection.
-  fileprivate func readRequest() async throws -> String? {
-    var head = Data()
-    while head.suffix(4) != Data("\r\n\r\n".utf8) {
-      guard let received = try await readData() else { return nil }
-      head += received
+  private func leave(_ connection: NWConnection) {
+    connection.cancel()
+    let left = state.withLock { state in
+      state.open -= 1
+      return state.open == 0 ? state.closes.wake() : []
     }
+    for waiter in left { waiter.resume() }
+  }
+
+  // The path that a request's head asks for, without its query.
+  private static func path(of head: Data) -> String? {
     let target = String(decoding: head, as: UTF8.self).split(separator: " ").dropFirst().first
     return target?.split(separator: "?").first.map(String.init)
-  }
-
-  private func readData() async throws -> Data? {
-    try await withCheckedThrowingContinuation { continuation in
-      receive(minimumIncompleteLength: 1, maximumLength: 1 << 16) { data, _, _, error in
-        if let error {
-          continuation.resume(throwing: error)
-        } else {
-          continuation.resume(returning: data)
-        }
-      }
-    }
-  }
-
-  // Answers a request with 200 and `body`.
-  fileprivate func write(_ body: Data) async throws {
-    let head = "HTTP/1.1 200 OK\r\nContent-Length: \(body.count)\r\n\r\n"
-    try await withCheckedThrowingContinuation {
-      (continuation: CheckedContinuation<Void, any Error>) in
-      send(
-        content: Data(head.utf8) + body,
-        completion: .contentProcessed { error in
-          if let error { continuation.resume(throwing: error) } else { continuation.resume() }
-        }
-      )
-    }
   }
 }
