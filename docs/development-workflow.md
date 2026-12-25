@@ -406,10 +406,10 @@ sets its own.
   (`xcrun simctl --set testing`), and deletes them once the tests end. It
   gives each clone whole test classes, longest first, so the run takes at
   least as long as the longest class, `FeedTests`, about 9 minutes.
-- **Pushes and text sizes:** the Simulator relay sends each push, or sets the
-  text size, through the device set that holds the asking test's Simulator,
-  since `simctl` finds no clone in the default one. A test that sets the text
-  size restores the size it found, since the clone runs later test classes
+- **Simulator relay:** it sends each push, sets the text size, or hides the
+  software keyboard through the device set that holds the asking test's
+  Simulator, since `simctl` finds no clone in the default one. A test puts
+  back the text size and the keyboard, since the clone runs later test classes
   too.
 - **Load:** booting the clones at once pushes the load average far past where
   audits failed in #308, briefly: in the runs below it peaked at 585 on the
