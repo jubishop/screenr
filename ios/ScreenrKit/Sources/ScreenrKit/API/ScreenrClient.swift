@@ -114,7 +114,11 @@ public final class ScreenrClient: ScreenrAPI {
     let data: Data
     let response: HTTPURLResponse
     do {
-      (data, response) = try await transport.send(urlRequest)
+      if let deadline = request.expiry?.deadline {
+        (data, response) = try await transport.send(urlRequest, within: deadline)
+      } else {
+        (data, response) = try await transport.send(urlRequest)
+      }
     } catch {
       var kind = Self.kind(of: error)
       if kind == .cancelled, request.expiry?.hasPassed == true { kind = .timedOut }

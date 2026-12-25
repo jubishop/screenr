@@ -112,6 +112,21 @@ struct ShareModelTests {
     #expect(model.phase == .needsSetup)
   }
 
+  // The network transport waits as long as the deadline it gets, past its own
+  // limit.
+  @Test func givesTheTransportItsDeadline() async throws {
+    let test = try TestClient(
+      token: "signed-token",
+      replies: [.response(status: 200, body: try TestFixtures.body("actions/resolve-title/imdb"))]
+    )
+    let model = ShareModel(api: test.client)
+
+    await model.resolve(SharedContent(url: "https://www.imdb.com/title/tt0000101/", text: ""))
+
+    #expect(model.phase == .title(try title("movie")))
+    #expect(test.transport.deadlines == [ShareTiming.deadline])
+  }
+
   @Test func givesUpAfterItsDeadline() async throws {
     let clock = TestClock()
     let model = ShareModel(api: ScriptedAPI([.hang]), clock: clock)

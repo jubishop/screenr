@@ -526,6 +526,11 @@ try await api.send(.comment(conversation: item.id, body: text, spoiler: false))
   until it answers, for as long as iOS allows, rather than failing after the
   server applied it. Reads repeat on return, so they ask for no time.
   `URLSessionTransportTests` cover it with a stand-in `URLProtocol`.
+- **Time limits:** a request fails as `.timedOut` after 15 seconds, as on the
+  web. One sent with `send(_:within:clock:)` fails at its deadline instead,
+  even one past 15 seconds, such as a [share's](#share-extension), for which
+  `URLSessionTransport` uses a separate session: only a session's
+  configuration can lengthen its limit.
 - **Text limits:** comment, post, and review drafts stop at 2,000 UTF-16
   code units, as the server counts with JavaScript's `length`, so most
   emoji count as two, through `String.prefix(utf16Limit:)`. A cut never
@@ -2020,7 +2025,7 @@ Views that list titles share these pieces:
 | `TMDBScore.text` | ScreenrKit `Titles/` | The server's whole percentage, such as "73%". The app never computes a score. |
 | `TitleRelease.text` | ScreenrKit `Titles/` | "In theaters", then each upcoming date's label as the server worded it, joined with " · ", or nil when there is none or the release data could not be loaded. The app never derives a status from the dates. |
 | `TitleViewing.lines(matchingServices:comingServices:savedBy:)` | ScreenrKit `Titles/` | The lines `ViewingLinesView` shows, marking the saved services that the server found offer the title or that it is coming to. |
-| `ScreenrAPI.send(_:within:clock:)` | ScreenrKit `API/Deadline.swift` | Sends a request that fails as `.timedOut` after a deadline. |
+| `ScreenrAPI.send(_:within:clock:)` | ScreenrKit `API/Deadline.swift` | Sends a request that fails as `.timedOut` after a deadline, which may be longer than the usual [15 seconds](#screenrkit-api). |
 
 ## Title pages
 

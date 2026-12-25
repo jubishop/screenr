@@ -111,6 +111,7 @@ final class RecordingTransport: HTTPTransport {
 
   private let replies: Mutex<[Reply]>
   private let sent = Mutex<[URLRequest]>([])
+  private let limits = Mutex<[Duration]>([])
   private let closes = Mutex(0)
 
   init(_ replies: [Reply]) {
@@ -118,11 +119,21 @@ final class RecordingTransport: HTTPTransport {
   }
 
   var requests: [URLRequest] { sent.withLock { $0 } }
+  // The deadline of each request sent with one.
+  var deadlines: [Duration] { limits.withLock { $0 } }
   // How many times the client closed the transport.
   var closed: Int { closes.withLock { $0 } }
 
   func close() {
     closes.withLock { $0 += 1 }
+  }
+
+  func send(
+    _ request: URLRequest,
+    within deadline: Duration
+  ) async throws -> (Data, HTTPURLResponse) {
+    limits.withLock { $0.append(deadline) }
+    return try await send(request)
   }
 
   func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
