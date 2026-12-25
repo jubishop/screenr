@@ -344,10 +344,11 @@ the gate since 2026-12-22
   scheme's test plan, [`ios/Screenr.xctestplan`](../ios/Screenr.xctestplan),
   on an iPhone Simulator. The [iPhone app guide](../ios/README.md#checks)
   describes each.
-- **Simulator relay:** a UI test asks the Mac to send a push or set a text
-  size, which only `simctl` can do. The scheme's test action starts
-  `bin/simulator-relay` before the tests, wherever they run, and it ends with
-  them ([push tests](../ios/README.md#push-tests)).
+- **Simulator relay:** a UI test asks the Mac to send a push, set a text
+  size, or hide the software keyboard, which only `simctl` can do. The
+  scheme's test action starts `bin/simulator-relay` before the tests, wherever
+  they run, and it ends with them
+  ([push tests](../ios/README.md#push-tests)).
 - **Package cache:** after its iOS step, `bin/check-application` has
   `bin/ios-packages share` replace the check's copies of the packages with
   clones of the [shared cache's](../ios/README.md#package-cache) identical

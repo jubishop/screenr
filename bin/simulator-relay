@@ -10,10 +10,14 @@ all have the relay. start leaves it running in the background until the xcodebui
 the next test action in this checkout starts another.
 
 A test, through ios/ScreenrUITests/SimulatorRelay.swift, writes a request in .build/xcode/simulator-relay/, in a folder
-named for the UDID of the Simulator it runs on: <id>.json holds a push's payload, <id>.textsize a text size's name, and
-<id>.hidekeyboard true or false. Each request is renamed into place whole. The relay removes it, then answers with
-<id>.sent, <id>.set, which holds the text size it replaced, or <id>.failed, which says why. It carries out requests at
-the same time, so none waits for another Simulator's. It logs each one in .build/xcode/simulator-relay.log.
+named for the UDID of the Simulator it runs on. <id>.json holds a push's payload. <id>.textsize and <id>.hidekeyboard
+change a setting, and hold the process ID of the test's runner, a space, and the new value: a text size's name, or
+true or false. Each request is renamed into place whole. The relay removes it, then answers with <id>.sent, <id>.set,
+which holds the text size it replaced, or <id>.failed, which says why. It carries out requests at the same time, so
+none waits for another Simulator's. It logs each one in .build/xcode/simulator-relay.log.
+
+A test puts back each setting it changes. When its runner ends first, as when it crashes or someone stops the tests,
+the relay does, so the change can't reach later tests on that Simulator, or a later run of them.
 
 Xcode's scripts may find macOS's own Python 3.9, so this runs on it.
 """
@@ -38,8 +42,8 @@ PUSH_TOPIC = "com.artisanalsoftware.Screenr.dev"
 RUNNERS = ("xcodebuild", "Xcode")
 POLL_SECONDS = 0.5
 # Simulator tools can hang under heavy load, so each simctl call gets CALL_SECONDS, except a push, which can take longer
-# than that on a busy Mac. After a listing of each device set, a request takes one push or a text size's three calls,
-# 100 seconds in all at most. That stays shorter than the 120 seconds that SimulatorRelay.swift waits, so the waiting
+# than that on a busy Mac. After a listing of each device set, a request takes one push or a setting's three calls at
+# most, 100 seconds in all. That stays shorter than the 120 seconds that SimulatorRelay.swift waits, so the waiting
 # test reports this reason, as long as no request waits for another to end. Tests shorten both.
 CALL_SECONDS = float(os.environ.get("SCREENR_SIMULATOR_RELAY_CALL_SECONDS", 20))
 PUSH_SECONDS = float(os.environ.get("SCREENR_SIMULATOR_RELAY_PUSH_SECONDS", 60))
@@ -82,34 +86,89 @@ def push(request):
     return result.stdout + result.stderr
 
 
-def resize(request):
-    """Set the text size a request names, and return the size it replaced, once simctl reports the new one.
+def text_size(options, udid):
+    return simctl(*options, "ui", udid, "content_size").stdout.strip()
+
+
+def set_text_size(options, udid, size):
+    """Set the text size, and return once simctl reports the new one.
 
     simctl succeeded on 2026-12-16 without changing the size when given one it doesn't know, which left a clone at the
     largest size for every later test class there.
     """
-    udid, size = request.parent.name, request.read_text().strip()
-    command = [*device_set(udid), "ui", udid, "content_size"]
-    replaced = simctl(*command).stdout.strip()
-    simctl(*command, size)
-    now = simctl(*command).stdout.strip()
+    simctl(*options, "ui", udid, "content_size", size)
+    now = text_size(options, udid)
     if now != size:
         raise RelayFailure(f"the text size stayed {now}, not {size}\n")
+
+
+def keyboard_hidden(options, udid):
+    """Return what a Simulator starts with, since the UI tests need its software keyboard."""
+    return "false"
+
+
+def hide_keyboard(options, udid, hidden):
+    """Set whether the software keyboard stays hidden while a hardware keyboard is attached, as one is to a Simulator
+    from its boot, and have SpringBoard and the open apps, which cache the setting, read it again."""
+    simctl(*options, "spawn", udid, "defaults", "write", "com.apple.keyboard.preferences",
+           "AutomaticMinimizationEnabled", "-bool", hidden)
+    simctl(*options, "spawn", udid, "notifyutil", "-p", "AppleKeyboardsSettingsChangedNotification")
+
+
+# How to read and to write the setting that a request with each extension changes.
+SETTINGS = {".textsize": (text_size, set_text_size), ".hidekeyboard": (keyboard_hidden, hide_keyboard)}
+# Each setting that a test has changed and not put back, by its Simulator's UDID and its extension: the process ID of
+# the test's runner, and the value from before.
+CHANGED = {}
+
+
+def change(request):
+    """Change the setting a request names, and return the value that read() gave before."""
+    udid, kind = setting = request.parent.name, request.suffix
+    runner, value = request.read_text().split()
+    options = device_set(udid)
+    read, write = SETTINGS[kind]
+    replaced = read(options, udid)
+    before = CHANGED[setting][1] if setting in CHANGED else replaced
+    changed = True
+    try:
+        write(options, udid, value)
+        changed = value != before
+    finally:
+        # A write that failed may still have changed it. Only now can put_back() run, so it never overtakes the write.
+        if changed:
+            CHANGED[setting] = int(runner), before
+        else:
+            CHANGED.pop(setting, None)
     return replaced
 
 
-def hide_keyboard(request):
-    """Set whether the software keyboard stays hidden while a hardware keyboard is attached, as one is to a Simulator
-    from its boot, and have SpringBoard and the open apps, which cache the setting, read it again."""
-    udid = request.parent.name
-    spawn = [*device_set(udid), "spawn", udid]
-    simctl(*spawn, "defaults", "write", "com.apple.keyboard.preferences", "AutomaticMinimizationEnabled", "-bool",
-           request.read_text().strip())
-    return simctl(*spawn, "notifyutil", "-p", "AppleKeyboardsSettingsChangedNotification").stdout
+def put_back(setting, before):
+    """Put back a setting whose test can't."""
+    udid, kind = setting
+    try:
+        SETTINGS[kind][1](device_set(udid), udid, before)
+        outcome = f"put back {before}, since its test's runner ended"
+    except RelayFailure as failure:
+        outcome = f"not put back to {before} after its test's runner ended: {failure}"
+    log(f"{udid}/*{kind}: {outcome}")
+
+
+def ended(process):
+    try:
+        os.kill(process, 0)
+    except OSError:
+        return True
+    return False
 
 
 # What carries out a request with each extension, and the extension of its answer.
-KINDS = {".json": (push, ".sent"), ".textsize": (resize, ".set"), ".hidekeyboard": (hide_keyboard, ".set")}
+KINDS = {".json": (push, ".sent"), **{kind: (change, ".set") for kind in SETTINGS}}
+
+
+def log(line):
+    # In one write, so requests that end together keep their lines apart.
+    print(f"{time.strftime('%H:%M:%S')} {line.strip()}\n", end="", flush=True)
 
 
 def answer(request):
@@ -123,9 +182,7 @@ def answer(request):
         output = carry_out(request)
     except RelayFailure as failure:
         outcome, output = ".failed", str(failure)
-    # In one write, so requests that end together keep their lines apart.
-    print(f"{time.strftime('%H:%M:%S')} {request.relative_to(FOLDER)}: {outcome[1:]} {output.strip()}\n", end="",
-          flush=True)
+    log(f"{request.relative_to(FOLDER)}: {outcome[1:]} {output}")
     request.unlink()
     draft = request.with_suffix(outcome + ".part")
     draft.write_text(output)
@@ -141,7 +198,7 @@ def owner():
 
 def serve(runner, name):
     """Answer each request in a thread of its own until the process that runs the tests exits or another relay serves
-    the folder. Requests still running then finish before this process ends.
+    the folder. Requests still running then finish before this process ends, which leaves no setting changed.
     """
     exits = select.kqueue()
     try:
@@ -149,12 +206,25 @@ def serve(runner, name):
     except ProcessLookupError:
         return
     # A request stays in the folder until it is answered, and no two share a name.
-    taken = set()
+    taken, threads = set(), []
+
+    def begin(work, *arguments):
+        threads.append(threading.Thread(target=work, args=arguments))
+        threads[-1].start()
+
     while owner() == name and not exits.control(None, 1, POLL_SECONDS):
         for request in FOLDER.glob("*/*"):
             if request.suffix in KINDS and request not in taken:
                 taken.add(request)
-                threading.Thread(target=answer, args=(request,)).start()
+                begin(answer, request)
+        for setting, (process, before) in list(CHANGED.items()):
+            if ended(process):
+                del CHANGED[setting]
+                begin(put_back, setting, before)
+    for thread in threads:
+        thread.join()
+    for setting, (_, before) in CHANGED.items():
+        put_back(setting, before)
 
 
 def test_runner():

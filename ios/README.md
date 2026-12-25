@@ -1295,7 +1295,10 @@ the alerts use the categories the app registers.
 while the test waits. The scheme's test action starts the relay before the
 tests, however they run, and the relay ends with the `xcodebuild` or Xcode
 that ran them. It carries out requests from several Simulators at the same
-time, and logs each in `.build/xcode/simulator-relay.log`.
+time, and logs each in `.build/xcode/simulator-relay.log`. It also sets the
+text size and hides the software keyboard for a test, whose teardown puts them
+back. If the test's runner ends first, as in a crash or when someone stops the
+tests, the relay does, so later tests never meet the change.
 The app launches with `FixtureLaunch(push: .system)` and allows
 notifications at iOS's prompt when the bell first opens. On a new Simulator under load the prompt can
 take over half a minute to come up, so the run's first test keeps the bell's

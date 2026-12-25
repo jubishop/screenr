@@ -126,6 +126,14 @@ class SimulatorRelayTests(unittest.TestCase):
     def ask(self, device, kind, body):
         return self.answer(self.write(device, kind, body))
 
+    def change(self, device, kind, value, runner=None):
+        """Ask for a setting's new value, for this process unless another runs the test."""
+        return self.ask(device, kind, f"{runner or os.getpid()} {value}")
+
+    def wait_for_keyboard(self, device, hidden):
+        """Wait until the last change to whether this Simulator's software keyboard stays hidden made it so."""
+        self.wait(lambda: [call for call in self.calls() if device in call and "defaults" in call][-1][-1] == hidden)
+
     def calls(self):
         return [json.loads(line) for line in (self.state / "calls.jsonl").read_text().splitlines()]
 
@@ -146,23 +154,50 @@ class SimulatorRelayTests(unittest.TestCase):
     def test_answers_a_simulator_while_another_ones_push_is_still_running(self):
         self.run_tests()
         push = self.write(DEVICE, ".json", "until the clone resizes")
-        self.assertEqual(self.ask(CLONE, ".textsize", "accessibility-large"), (".set", "large"))
+        self.assertEqual(self.change(CLONE, ".textsize", "accessibility-large"), (".set", "large"))
         self.assertEqual(self.answer(push)[0], ".sent")
 
     def test_sets_a_text_size_and_answers_with_the_one_it_replaced(self):
         self.run_tests()
-        self.assertEqual(self.ask(CLONE, ".textsize", "accessibility-large"), (".set", "large"))
-        self.assertEqual(self.ask(CLONE, ".textsize", "large"), (".set", "accessibility-large"))
+        self.assertEqual(self.change(CLONE, ".textsize", "accessibility-large"), (".set", "large"))
+        self.assertEqual(self.change(CLONE, ".textsize", "large"), (".set", "accessibility-large"))
 
     def test_hides_and_shows_the_software_keyboard_and_tells_what_is_running(self):
         self.run_tests()
         for device, options, hide in ((DEVICE, [], "true"), (CLONE, ["--set", "testing"], "false")):
             with self.subTest(hide=hide):
-                self.assertEqual(self.ask(device, ".hidekeyboard", hide)[0], ".set")
+                self.assertEqual(self.change(device, ".hidekeyboard", hide)[0], ".set")
                 self.assertEqual(self.calls()[-2:], [
                     [*options, "spawn", device, "defaults", "write", "com.apple.keyboard.preferences",
                      "AutomaticMinimizationEnabled", "-bool", hide],
                     [*options, "spawn", device, "notifyutil", "-p", "AppleKeyboardsSettingsChangedNotification"]])
+
+    def test_puts_back_what_a_test_left_changed_once_its_runner_ends(self):
+        self.run_tests()
+        with subprocess.Popen(["/bin/cat"], stdin=subprocess.PIPE) as runner:
+            self.change(CLONE, ".hidekeyboard", "true", runner.pid)
+            for size in ("accessibility-large", "extra-large"):
+                self.change(CLONE, ".textsize", size, runner.pid)
+            # Another runner's test still needs its change.
+            self.change(DEVICE, ".hidekeyboard", "true")
+        self.wait_for_keyboard(CLONE, "false")
+        self.wait(lambda: (self.state / CLONE).read_text() == "large")
+        self.wait_for_keyboard(DEVICE, "true")
+
+    def test_puts_back_what_a_test_left_changed_when_the_tests_are_stopped(self):
+        tests = self.run_tests()
+        self.change(DEVICE, ".hidekeyboard", "true")
+        self.end(tests)
+        self.wait_for_keyboard(DEVICE, "false")
+
+    def test_leaves_alone_what_a_test_put_back(self):
+        tests = self.run_tests()
+        for kind, values in ((".hidekeyboard", ("true", "false")), (".textsize", ("accessibility-large", "large"))):
+            for value in values:
+                self.change(DEVICE, kind, value)
+        calls = self.calls()
+        self.end(tests)
+        self.assertEqual(self.calls(), calls)
 
     def test_stops_a_push_that_never_returns_and_says_so(self):
         self.run_tests(SCREENR_SIMULATOR_RELAY_PUSH_SECONDS="2")
@@ -172,10 +207,10 @@ class SimulatorRelayTests(unittest.TestCase):
     def test_says_why_a_request_failed(self):
         self.run_tests()
         self.assertEqual(self.ask(DEVICE, ".json", "refuse"), (".failed", "Push notification refused\n"))
-        self.assertEqual(self.ask(DEVICE, ".textsize", "gigantic"),
+        self.assertEqual(self.change(DEVICE, ".textsize", "gigantic"),
                          (".failed", "the text size stayed large, not gigantic\n"))
-        self.assertEqual(self.ask(DEVICE, ".hidekeyboard", "maybe"), (".failed", "Unexpected argument maybe\n"))
-        self.assertEqual(self.ask("0A1B2C3D-0000-4000-8000-00000000000C", ".textsize", "large"),
+        self.assertEqual(self.change(DEVICE, ".hidekeyboard", "maybe"), (".failed", "Unexpected argument maybe\n"))
+        self.assertEqual(self.change("0A1B2C3D-0000-4000-8000-00000000000C", ".textsize", "large"),
                          (".failed", "no Simulator has the UDID 0A1B2C3D-0000-4000-8000-00000000000C\n"))
 
     def test_ends_with_the_tests_and_gives_way_to_the_next_relay(self):
