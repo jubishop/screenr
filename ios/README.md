@@ -413,6 +413,10 @@ bin/ios-packages xcodebuild test -project ios/Screenr.xcodeproj \
 These builds keep their own output in `.build/xcode/dev`, since they use the
 [package cache](#package-cache) and the check doesn't.
 
+Don't run a test in a checkout where `bin/check-ios` is running tests: it
+takes over the checkout's `bin/simulator-relay`, so the check's push and text
+size tests fail.
+
 On a new Simulator, first mark the keyboard's slide-to-type introduction as
 shown, as `bin/check-ios` does, so it never covers what a UI test taps:
 
