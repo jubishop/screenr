@@ -18,8 +18,11 @@ extension TelemetryTests {
     private let router = LogRouter()
 
     // A Release build's launch, in a session whose API calls are traced.
-    private func launch(_ choice: ReportChoice) -> Telemetry {
-      Telemetry(
+    private func launch(
+      _ choice: ReportChoice,
+      beforeSentryStarts: () -> Void = {}
+    ) -> Telemetry {
+      let telemetry = Telemetry(
         variant: .release,
         version: "1.0",
         build: "7",
@@ -29,6 +32,9 @@ extension TelemetryTests {
         reportChoice: choice,
         configure: capture.configure
       )
+      beforeSentryStarts()
+      telemetry.startSentry()
+      return telemetry
     }
 
     // An error, and a failed API call, which adds a breadcrumb, a log line, and a trace.
@@ -94,7 +100,7 @@ extension TelemetryTests {
 
     @Test func sendsOnlyFeedbackWhileOff() async throws {
       defer { capture.close() }
-      let telemetry = launch(.off)
+      let telemetry = launch(.off) { Log(.app, router: router).fault("Broken early") }
       telemetry.signIn(userID: "user-7f3a")
 
       report(to: telemetry)

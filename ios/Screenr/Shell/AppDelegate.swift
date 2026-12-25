@@ -3,12 +3,24 @@ import UIKit
 import UserNotifications
 
 // The app's UIKit delegate, for what SwiftUI's app lifecycle leaves to it:
-// the interface orientations, APNs's device token, and the notification
-// center's pushes while the app is open and taps and actions on
+// Sentry's start, the interface orientations, APNs's device token, and the
+// notification center's pushes while the app is open and taps and actions on
 // notifications. It hands each push event to `PushNotifications`.
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
-  // `ScreenrApp` sets this before launch finishes, ahead of any token or tap.
+  // `ScreenrApp` sets both as it is created, before UIKit calls the delegate.
+  static var telemetry: Telemetry?
   static var push: PushNotifications?
+
+  // The first call from UIKit, and the earliest that Sentry can tell a launch
+  // in the background, such as for a notification's Accept or a Siri request,
+  // from one in the foreground.
+  func application(
+    _ application: UIApplication,
+    willFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+  ) -> Bool {
+    Self.telemetry?.start()
+    return true
+  }
 
   // The notification center's delegate must be set before launch finishes,
   // so a tap that launched the app reaches it.

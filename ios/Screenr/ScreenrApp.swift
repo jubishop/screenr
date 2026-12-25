@@ -26,8 +26,8 @@ struct ScreenrApp: App {
     } catch {
       fatalError("The build's Screenr settings are invalid: \(error)")
     }
-    // Sentry starts as soon as the app knows what it may send, so it can catch a crash in the rest
-    // of launch.
+    // This reads what Sentry may send. The app delegate starts Sentry as launch goes on, since
+    // `UIApplication` doesn't exist yet.
     let choiceFile = ReportChoiceFile()
     let telemetry = Telemetry(
       configuration: configuration,
@@ -35,6 +35,7 @@ struct ScreenrApp: App {
       choiceFile: choiceFile
     )
     self.telemetry = telemetry
+    AppDelegate.telemetry = telemetry
     let problemReports = ProblemReportsModel(file: choiceFile, telemetry: telemetry)
     self.problemReports = problemReports
     let launch: InstallLaunch

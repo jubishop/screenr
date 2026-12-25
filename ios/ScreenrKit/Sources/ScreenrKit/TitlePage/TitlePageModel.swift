@@ -12,7 +12,8 @@ import Observation
 @MainActor
 @Observable
 public final class TitlePageModel {
-  // The header control a failure reports beneath.
+  // The header control a failure came from. The title page shows every failure
+  // beneath all of its actions, and a feed's entry places it by the control.
   public enum Control: Hashable, Sendable {
     case recommend
     case topTen

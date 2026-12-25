@@ -826,7 +826,7 @@ the account forget it. [Settings](#settings) ends with `SignOutButton`.
 | `IncomingActivityButton` | `Screenr/Shell/` | The New activity control; `.incomingActivity(_:count:show:)` floats it over a screen, and only the control animates. `show` must keep the reader's place, as `FeedList` does. The control's identifier is `incoming-activity`; `performShellAudit()` treats its glass like a bar's, so a test checks its label with `labelContrast()`. |
 | `ShareButton` | `Screenr/Shell/` | A `ShareLink` for a destination's screenr.club link. |
 | `.keyboardSafeSheet(item:content:)` | `Screenr/Shared/` | Presents every sheet in the app. It ends text editing before the sheet opens, so UIKit has no keyboard to bring back as the sheet closes; see the [keyboard deadlock](#toolchain-notes). |
-| `.keyboardSafeNavigation(_:)` | `Screenr/Shared/` | Ends text editing whenever a tab's navigation path shows a new screen, before the transition starts, whether a link or `Router` changed it, so a later pop has no keyboard to bring back; see the [keyboard deadlock](#toolchain-notes). |
+| `.keyboardSafeNavigation(_:)` | `Screenr/Shared/` | Ends text editing whenever a navigation stack's path, a tab's or a sheet's, shows a new screen, before the transition starts, whatever changed the path, so a later pop has no keyboard to bring back; see the [keyboard deadlock](#toolchain-notes). |
 | Feature screens | `Screenr/Screens/` | One file per screen. Each starts as a `PlaceholderScreen` that shows what the screen holds and its path. |
 
 ### Links
@@ -2034,7 +2034,7 @@ ScreenrKit's `TitlePage/`:
 | Piece | Where | What it does |
 | --- | --- | --- |
 | `TitleHeader` | ScreenrKit | The viewer's place, read from the page, or from a feed entry's `viewer_*` fields with `TitleHeader(item)`: Recommend, the title's rank in their top 10, the status and last-finished date, and the review, with the header's labels, the tiles' shorter ones, the feed's action names and symbols, the status choices, and `topTenLimit`. |
-| `TitlePageModel` | ScreenrKit | `@Observable`: one write at a time, each followed by a read. Recommend (no surface), Add to top 10 and its removal, the status sheet's choices (Finished sends today; Want to watch sends `surface`, which a feed sets for each entry), the finished date, the review, and the prompts: `leaving`, the confirmation before a ranked Recommend leaves the top 10, and `sheet` (`.status`, `.review`, `.replace`, or `.picks`). `reconcile(with:)` keeps the page's latest `header`, which the sheets show, and closes a prompt the page no longer needs. A failure shows beneath its control. |
+| `TitlePageModel` | ScreenrKit | `@Observable`: one write at a time, each followed by a read. Recommend (no surface), Add to top 10 and its removal, the status sheet's choices (Finished sends today; Want to watch sends `surface`, which a feed sets for each entry), the finished date, the review, and the prompts: `leaving`, the confirmation before a ranked Recommend leaves the top 10, and `sheet` (`.status`, `.review`, `.replace`, or `.picks`). `reconcile(with:)` keeps the page's latest `header`, which the sheets show, and closes a prompt the page no longer needs. A failure shows beneath the page's actions, whichever control it came from, while a feed's entry places it by that control, through `FeedModel.titleFailure(for:at:)`. |
 | `ReviewEditor` | ScreenrKit | The review form's draft, which starts from the saved review when the form opens and lasts until it closes, its save and removal, and the removal's confirmation. |
 | `FriendActivity.lineParts`, `lineGroups`, `sentence` | ScreenrKit | The friend line in the web's words, such as "Recommended by Ben Ortiz (#1) · Cam Rivera wants to watch", as pieces that wrap between words. On a phone, each group starts its own line in place of " · ". |
 | `WatchAvailability.notice`, `emptyMessage`, `checkedLabel()` | ScreenrKit | Where to watch's messages, in the web's words. Only older options say when they were last checked. |
@@ -2538,6 +2538,8 @@ and its embedded extensions, for what package tests cannot reach:
   required-reason API declarations; `tests/test_ios_privacy_manifest.py`
   scans the Swift sources of each target, `ScreenrKit`, and `AppTelemetry`
   against Apple's required-reason API categories.
+- `TelemetryStartTests` checks that the app's launch started
+  [Telemetry](#sentry), without which a Release build would report nothing.
 - `IntentAuthenticationTests` imports the app with `@testable` and checks
   that the App Intents that change or reveal member data require an unlock;
   see [Siri, Shortcuts, and Spotlight](#siri-shortcuts-and-spotlight).
@@ -2636,9 +2638,23 @@ them. Release builds report to the `screenr-ios` project in
 Sentry organization `artisanal-software`, under these
 [privacy rules](../docs/ios-app.md#pseudonymous-sentry-data-without-content--2026-10-13):
 
-- **Release only:** `Telemetry(configuration:)` starts Sentry only for the
-  Release variant, with the project's public DSN in ScreenrKit. Screenr Dev
-  never starts it, so Dev builds send nothing.
+- **Release only:** `Telemetry.start()` starts Sentry only for the Release
+  variant, with the project's public DSN in ScreenrKit. Screenr Dev never
+  starts it, so Dev builds send nothing.
+- **Start:** `ScreenrApp.init` creates `Telemetry`, and `AppDelegate` starts
+  it from `application(_:willFinishLaunchingWithOptions:)`, as
+  [AppTelemetry's guide](../Packages/AppTelemetry/README.md#use) says for an
+  app that iOS launches in the background, as it does Screenr for a
+  notification's Accept, Decline, or Reply and for Siri. `UIApplication`
+  doesn't exist before then, so Sentry would take such a launch for one in the
+  foreground, and its hang tracker would report fatal hangs that never
+  happened ([#1067](https://github.com/jubishop/screenr/issues/1067)). An
+  assertion in `start()` stops a debug build that starts it too early, so
+  every hosted and UI test fails. Package tests, which have no
+  `UIApplication`, call `startSentry()` instead. The first 100 lines logged
+  earlier at warning and above wait in memory for the start, but a crash
+  before it goes unreported. `TelemetryStartTests`, a
+  [hosted test](#hosted-tests), checks that a launch starts it.
 - **Report choice:** Send problem reports, in [Settings](#settings), decides
   whether the reports below go by themselves
   ([decision](../docs/ios-app.md#a-switch-for-problem-reports--2026-12-23)).
@@ -2859,10 +2875,11 @@ accent.
   - `.keyboardSafeSheet(item:content:)` ends editing before every sheet
     opens, and `tests/test_ios_sheets.py` fails when the app or an extension
     presents a sheet, cover, or popover any other way.
-  - `.keyboardSafeNavigation(_:)` ends editing whenever a tab's navigation
-    path shows a new screen, before the transition starts. Otherwise editing
-    ends inside a Core Animation commit as a push starts or a replaced screen
-    goes, and UIKit brings the keyboard back as the pop animates.
+  - `.keyboardSafeNavigation(_:)` ends editing whenever a navigation stack's
+    path, a tab's or a sheet's, shows a new screen, before the transition
+    starts. Otherwise editing ends inside a Core Animation commit as a push
+    starts or a replaced screen goes, and UIKit brings the keyboard back as
+    the pop animates.
   - A composer takes focus only as it opens, not each time its screen
     appears again, such as after a pop or a tab switch.
   - `FeedList` scrolls a composer above the keyboard without an animation,
