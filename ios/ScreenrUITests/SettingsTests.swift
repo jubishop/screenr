@@ -446,10 +446,6 @@ final class SettingsTests: XCTestCase {
     let comments = app.switches["Comments on your posts"]
     app.scrollTo(comments)
     comments.switches.firstMatch.tap()
-    // The section's footer shows the failure once the write answers. Its last
-    // switch first brings the footer on screen, since the list doesn't build
-    // one far below it, and a swipe for text not there yet would pass it.
-    app.scrollTo(app.switches["Titles friends save to watch with you"])
     let pushFailure = app.staticTexts["Something went wrong. Please try again."]
     XCTAssertTrue(pushFailure.waitForExistence(timeout: 10))
     let linkFailure = connectApple(
