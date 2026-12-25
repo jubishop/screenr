@@ -245,7 +245,6 @@ class LogTailSummaryTests(SentryHelperTests):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("app.ndjson: 7 lines, 0 unreadable\n", result.stdout)
         self.assertIn("its last line is 2 min after the feedback", result.stdout)
-        self.assertIn("    launch-1  2026-11-09T22:00:00.000Z to 2026-11-09T22:00:00.000Z  1 lines\n", result.stdout)
         self.assertIn("    launch-2  2026-11-09T23:40:30.000Z to 2026-11-09T23:52:00.000Z  6 lines"
                       "  <- the feedback's launch\n", result.stdout)
         self.assertIn("Sending feedback: 2026-11-09T23:49:59.500Z, 0.5 s before the feedback", result.stdout)
@@ -295,7 +294,7 @@ class LogTailSummaryTests(SentryHelperTests):
     def test_summary_marks_only_the_apps_launch_as_the_feedbacks(self) -> None:
         # The app sends feedback, so another process's log never holds its launch or its "Sending feedback" line.
         files = {"app.ndjson": log_line("2026-11-09T23:49:59.000Z", "Sending feedback", launch="app-launch"),
-                 "notifications.ndjson": log_line("2026-11-09T20:50:00.000Z", "Handled", launch="extension-launch")}
+                 "notifications.ndjson": log_line("2026-11-09T23:45:00.000Z", "Handled", launch="extension-launch")}
 
         result = self.summarize(files, "--at", "2026-11-09T23:50:00Z")
 
@@ -309,14 +308,56 @@ class LogTailSummaryTests(SentryHelperTests):
         # A launch usually starts long before the window that shows its lines.
         tail = (log_line("2026-11-09T20:00:00.000Z", "Launched", launch="launch-1", problem_reports=True)
                 + log_line("2026-11-09T21:00:00.000Z", "Launched", problem_reports=False)
+                + log_line("2026-11-09T23:41:00.000Z", "Entered the background", launch="launch-1")
                 + log_line("2026-11-09T23:49:59.000Z", "Sending feedback"))
 
         result = self.summarize({"app.ndjson": tail}, "--at", "2026-11-09T23:50:00Z")
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertRegex(result.stdout, r"    launch-1  .*  1 lines\n")
+        self.assertRegex(result.stdout, r"    launch-1  .*  2 lines\n")
         self.assertRegex(result.stdout, r"    launch-2  .*  2 lines, started with problem reports off"
                                         r"  <- the feedback's launch\n")
+
+    def test_summary_lists_only_the_feedbacks_launch_and_those_in_the_window(self) -> None:
+        # A 256 KB tail can hold hundreds of launches, such as one for each push.
+        old = "".join(log_line(f"2026-11-09T{hour:02d}:00:00.000Z", "Handled", launch=f"old-{hour}") for hour in range(20))
+        files = {"app.ndjson": (old + log_line("2026-11-09T23:20:00.000Z", "Launched")
+                                + log_line("2026-11-09T23:52:00.000Z", "Launched", launch="launch-3")),
+                 "notifications.ndjson": old + log_line("2026-11-09T23:45:00.000Z", "Handled", launch="recent"),
+                 "share.ndjson": old}
+
+        result = self.summarize(files, "--at", "2026-11-09T23:50:00Z")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("old-", result.stdout)
+        self.assertNotIn("launch-3", result.stdout)
+        self.assertRegex(result.stdout, r"  Launches in the window or the feedback's, 1 of 22:\n"
+                                        r"    launch-2  .*  1 lines  <- the feedback's launch\n")
+        self.assertRegex(result.stdout, r"  Launches in the window, 1 of 21:\n    recent  .*  1 lines\n")
+        self.assertIn("  Launches in the window, 0 of 20\n", result.stdout)
+
+    def test_summary_folds_a_run_of_failed_polls(self) -> None:
+        # A screen polls every 3 seconds through an outage, here beside another live read. The screen's polls work again
+        # for a minute, which the log leaves out, then fail as before.
+        def polls(minute: int, name: str, count: int, **fields: object) -> str:
+            return "".join(request_line(f"2026-11-09T23:{minute}:{second * 3:02d}.000Z", f"{name}-{second}", "warning",
+                                        outcome="failed", **fields) for second in range(count))
+        tail = (polls(44, "early", 20, error="offline") + polls(44, "other", 2, error="timedOut")
+                + polls(46, "late", 1, error="offline"))
+
+        result = self.summarize({"app.ndjson": tail}, "--at", "2026-11-09T23:50:00Z")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(": 23 lines (warning 23)\n", result.stdout)
+        window, failures = result.stdout.split("  Failed API calls in the window: 23\n", 1)
+        repeats = "  (+19 repeats until 2026-11-09T23:44:57.000Z, request_id=early-19)\n"
+        other = "  (+1 repeats until 2026-11-09T23:44:03.000Z, request_id=other-1)\n"
+        self.assertEqual(failures, (
+            f"    2026-11-09T23:44:00.000Z  GET /api/screenr/screen  no answer  request_id=early-0{repeats}"
+            f"    2026-11-09T23:44:00.000Z  GET /api/screenr/screen  no answer  request_id=other-0{other}"
+            "    2026-11-09T23:46:00.000Z  GET /api/screenr/screen  no answer  request_id=late-0\n"))
+        self.assertEqual(window.count("Request finished"), 3)
+        self.assertIn(f"request_id=early-0 route=/api/screenr/screen{repeats}", window)
 
     def test_search_finds_the_errors_of_every_tails_failed_calls_by_request_id(self) -> None:
         app = (request_line("2026-11-09T23:20:00.000Z", "too-early", "warning", status=503)

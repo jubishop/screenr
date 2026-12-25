@@ -5,15 +5,15 @@ status: current
 # Sentry feedback triage in Screenr
 
 What the `analyze-sentry-feedback` skill needs to know about Screenr beyond
-[Sentry triage](sentry-triage.md). The app attaches `screenshot-<n>.jpg` files
-and log tails to its [feedback](../ios/README.md#feedback).
+[Sentry triage](sentry-triage.md).
 
 ## Log tails
 
-Feedback attaches a log tail for each process that has logged, such as
-`app.ndjson` and `notifications.ndjson`. Summarize them around the submission
-time, and find their failed calls' errors in both projects, the server's
-included, which the search near a submission misses:
+Besides `screenshot-<n>.jpg` files, [feedback](../ios/README.md#feedback)
+attaches a log tail for each process that has logged, such as `app.ndjson` and
+`notifications.ndjson`. Summarize them around the submission time, and find
+their failed calls' errors in both projects, the server's included, which the
+search near a submission misses:
 
 ```bash
 python3 -I .agents/scripts/sentry-cli/summarize_log_tails.py \
@@ -30,10 +30,10 @@ sparse window with `--before 30`.
 
 ## Server failures
 
-Read the [server journal](sentry-triage.md#server-journal) around the log
-tails' calls that got a 5xx answer or none. Add a line to the feedback's
-Sentry record, `- **Server failures:**`, with the journal's `event` names and
-counts near the report, "None", or why the journal was not read.
+Add a line to the feedback's Sentry record, `- **Server failures:**`, with the
+`event` names and counts from the
+[server journal](sentry-triage.md#server-journal) near the report, "None", or
+why the journal was not read.
 
 ## Test reports
 

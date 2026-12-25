@@ -5,12 +5,16 @@ FILE is a downloaded log tail, such as app.ndjson or notifications.ndjson: one
 JSON object per line with time, level, category, message, launch, and fields,
 as ios/README.md#logging describes. TIME is the feedback's submission time
 with a zone, such as 2026-11-09T23:50:12Z. For each file it prints its time
-span and how far its last line is from TIME; its launches, marking those that
-started with problem reports off; every line in the window around TIME; and
-that window's failed API calls, those answered 4xx or 5xx or not at all, with
-their request IDs, which the server's journal and Sentry share. For the app's
-own log, app.ndjson, it also marks the launch the feedback came from and says
-when the app logged "Sending feedback".
+span and how far its last line is from TIME; the launches with lines in the
+window around TIME, marking those that started with problem reports off; that
+window's lines; and its failed API calls, those answered 4xx or 5xx or not at
+all, with their request IDs, which the server's journal and Sentry share. For
+the app's own log, app.ndjson, it also lists and marks the launch the feedback
+came from and says when the app logged "Sending feedback".
+
+A failed call that repeats within 15 seconds, as a screen's polls do in an
+outage, prints once, with how many repeats followed and the last one's time
+and request ID.
 
 It counts unreadable lines without printing them, and replaces
 control characters in what it prints. The lines hold no member content, but
@@ -46,10 +50,13 @@ REQUEST_ID = re.compile(r"[\w-]{1,64}", re.ASCII)
 # The longest list of request IDs a search holds, about 80 UUIDs: Sentry fails on a query of 200, and a screen that
 # polls every 3 seconds through an outage logs more.
 LONGEST_LIST = 3000
-# What tells one kind of failed call from another within a launch. The server sends Sentry a repeated failure's first
-# call at once and only folds the rest into an hourly report, and the app reports a route's unreadable answer once a
-# launch, so a kind's first call is the likeliest to have an event.
-KIND_FIELDS = ("method", "route", "status", "error")
+# What differs between a launch's failed calls of one kind. The server sends Sentry a repeated failure's first call at
+# once and only folds the rest into an hourly report, and the app reports a route's unreadable answer once a launch, so
+# a kind's first call is the likeliest to have an event.
+CALL_FIELDS = ("request_id", "duration_ms")
+# A screen polls 3 seconds after its last answer, which it awaits for up to 10. The log leaves out polls that work, so
+# only a longer gap shows that a failure stopped for a while.
+REPEAT_GAP = timedelta(seconds=15)
 # How far a search reaches past the window, since the device's clock may be off; a request ID matches only its call.
 CLOCK_SLACK = timedelta(hours=1)
 
@@ -138,6 +145,36 @@ def line(entry):
             f"{text(entry.get('message', ''))}  {fields}").rstrip()
 
 
+def failure_kind(entry):
+    """Return what tells a failed call from a repeat of an earlier one."""
+    return (text(entry.get("launch")), *sorted((key, text(value)) for key, value in entry["fields"].items()
+                                               if key not in CALL_FIELDS))
+
+
+def runs(window):
+    """Group lines, oldest first, into runs: a failed call with its repeats, or any other line alone."""
+    grouped, latest = [], {}
+    for entry in window:
+        kind = failure_kind(entry) if failed_call(entry) else None
+        run = latest.get(kind)
+        if run and entry["when"] - run[-1]["when"] <= REPEAT_GAP:
+            run.append(entry)
+            continue
+        grouped.append([entry])
+        if kind:
+            latest[kind] = grouped[-1]
+    return grouped
+
+
+def repeats(run):
+    """Describe a run's lines after its first."""
+    if len(run) == 1:
+        return ""
+    last = run[-1]
+    return (f"  (+{len(run) - 1} repeats until {utc(last['when'])}, "
+            f"request_id={text(last['fields'].get('request_id', 'none'))})")
+
+
 def summarize(path, at, before, after):
     """Print one tail's summary, and return the window's failed calls."""
     readable, unreadable = entries(path)
@@ -156,8 +193,13 @@ def summarize(path, at, before, after):
             reports_off.add(launch)
     started = [launch for launch, times in launches.items() if app and times[0] <= at]
     feedback_launch = max(started, key=lambda launch: launches[launch][0]) if started else None
-    print("  Launches, oldest first:")
-    for launch, times in launches.items():
+    start, end = at - before, at + after
+    shown = [launch for launch, times in launches.items()
+             if launch == feedback_launch or any(start <= when <= end for when in times)]
+    scope = "in the window or the feedback's" if app else "in the window"
+    print(f"  Launches {scope}, {len(shown)} of {len(launches)}{':' if shown else ''}")
+    for launch in shown:
+        times = launches[launch]
         off = ", started with problem reports off" if launch in reports_off else ""
         mark = "  <- the feedback's launch" if launch == feedback_launch else ""
         print(f"    {launch}  {utc(times[0])} to {utc(times[-1])}  {len(times)} lines{off}{mark}")
@@ -168,26 +210,21 @@ def summarize(path, at, before, after):
     if app and not sending:
         print(f"  {SENDING}: not in this log")
 
-    start, end = at - before, at + after
     window = [entry for entry in readable if start <= entry["when"] <= end]
     levels = ", ".join(f"{level} {count}" for level, count in
                        sorted(Counter(text(entry.get("level", "?")) for entry in window).items()))
     print(f"  Window {utc(start)} to {utc(end)}: {len(window)} lines{f' ({levels})' if levels else ''}")
-    for entry in window:
-        print(f"    {line(entry)}")
+    grouped = runs(window)
+    for run in grouped:
+        print(f"    {line(run[0])}{repeats(run)}")
     failures = [entry for entry in window if failed_call(entry)]
     print(f"  Failed API calls in the window: {len(failures)}")
-    for entry in failures:
-        fields = entry["fields"]
+    for run in filter(lambda run: failed_call(run[0]), grouped):
+        entry, fields = run[0], run[0]["fields"]
         answer = f"status {fields['status']}" if "status" in fields else "no answer"
         print(f"    {utc(entry['when'])}  {text(fields.get('method', '?'))} {text(fields.get('route', '?'))}  "
-              f"{text(answer)}  request_id={text(fields.get('request_id', 'none'))}")
+              f"{text(answer)}  request_id={text(fields.get('request_id', 'none'))}{repeats(run)}")
     return failures
-
-
-def failure_kind(entry):
-    """Return what tells a failed call from a repeat of an earlier one."""
-    return tuple(text(value) for value in (entry.get("launch"), *map(entry["fields"].get, KIND_FIELDS)))
 
 
 def search(failures, start, end, out):
