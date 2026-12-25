@@ -43,10 +43,13 @@ Search both projects' errors, and the app's Sentry logs, which hold warnings
 and above from Release builds, by what ties them to the event:
 
 - `request_id:<id>` finds one call's errors on both sides.
-- `user.id:<id>` finds what else the same app reported, by the `.user.id` in
-  the event's JSON.
-- `trace:<id>` does so for a signed-out event, by its
-  `.contexts.trace.trace_id`, which a launch keeps outside its traced calls.
+- `user.id:<id>` finds what else the same app reported, by the user ID in the
+  issue digest.
+- `trace:<id>` does so for a signed-out event, by the digest's trace ID, which
+  a launch keeps outside its traced calls.
+
+The feedback summary gives neither ID: read `.user.id` and
+`.contexts.trace.trace_id` in the event's JSON.
 
 ```bash
 .agents/scripts/sentry-cli/search_related_errors.py --tag request_id \
