@@ -42,7 +42,7 @@ extension TelemetryTests {
       return Sent(
         previous: try await text { SentrySDK.start(options: Self.previousOptions($0)) },
         current: try await text { capture in
-          _ = Telemetry(
+          let telemetry = Telemetry(
             variant: .release,
             version: "1.0",
             build: "7",
@@ -51,6 +51,7 @@ extension TelemetryTests {
             sessionRoll: 0,
             configure: capture.configure
           )
+          telemetry.start()
         }
       )
     }

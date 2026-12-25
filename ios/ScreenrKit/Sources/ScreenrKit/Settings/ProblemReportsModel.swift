@@ -14,7 +14,7 @@ public final class ProblemReportsModel {
   @ObservationIgnored private let file: ReportChoiceFile
   @ObservationIgnored private let telemetry: Telemetry
 
-  // `telemetry` started with the choice in `file`.
+  // `telemetry` starts with the choice in `file`.
   public init(file: ReportChoiceFile, telemetry: Telemetry) {
     choice = telemetry.startingChoice
     self.file = file

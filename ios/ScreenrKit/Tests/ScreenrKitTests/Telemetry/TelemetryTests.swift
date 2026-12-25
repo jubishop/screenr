@@ -22,6 +22,13 @@ struct TelemetryTests {
   private let router = LogRouter()
 
   private func telemetry(_ variant: AppConfiguration.Variant, roll: Double = 0.99) -> Telemetry {
+    let telemetry = unstarted(variant, roll: roll)
+    telemetry.start()
+    return telemetry
+  }
+
+  // Telemetry as the app creates it, before its delegate starts Sentry.
+  private func unstarted(_ variant: AppConfiguration.Variant, roll: Double = 0.99) -> Telemetry {
     Telemetry(
       variant: variant,
       version: "1.0",
@@ -112,6 +119,32 @@ struct TelemetryTests {
     }
   }
 
+  // The app creates Telemetry before UIKit can say whether iOS launched it in the background, which
+  // Sentry must know as it starts.
+  @Test func waitsForItsStartAndThenSendsWhatWasLogged() async throws {
+    defer { capture.close() }
+    let telemetry = unstarted(.release)
+    let log = Log(.app, router: router)
+
+    log.info("Launched")
+    log.fault("Broken")
+    telemetry.requestFinished(Self.screenRequest(status: 503))
+
+    #expect(!SentrySDK.isEnabled)
+    #expect(capture.starts.isEmpty)
+    #expect(telemetry.state == .reporting)
+    #expect(telemetry.feedback != nil)
+
+    telemetry.start()
+    log.warning("Slow")
+
+    #expect(SentrySDK.isEnabled)
+    let logs = try Self.logs(
+      in: await capture.items { items in try Self.logs(in: items).count >= 3 }
+    )
+    #expect(logs.map { $0["body"] as? String } == ["Broken", "Request finished", "Slow"])
+  }
+
   @Test func devBuildsStartNoSentryAndSendNothing() throws {
     defer { capture.close() }
     let telemetry = telemetry(.dev, roll: 0)
@@ -143,6 +176,7 @@ struct TelemetryTests {
       choiceFile: ReportChoiceFile(url: TemporaryDirectory().url),
       router: router
     )
+    telemetry.start()
 
     #expect(telemetry.state == .off)
     #expect(!SentrySDK.isEnabled)

@@ -2538,6 +2538,8 @@ and its embedded extensions, for what package tests cannot reach:
   required-reason API declarations; `tests/test_ios_privacy_manifest.py`
   scans the Swift sources of each target, `ScreenrKit`, and `AppTelemetry`
   against Apple's required-reason API categories.
+- `TelemetryStartTests` checks that the app's launch started
+  [Telemetry](#sentry), without which a Release build would report nothing.
 - `IntentAuthenticationTests` imports the app with `@testable` and checks
   that the App Intents that change or reveal member data require an unlock;
   see [Siri, Shortcuts, and Spotlight](#siri-shortcuts-and-spotlight).
@@ -2636,9 +2638,20 @@ them. Release builds report to the `screenr-ios` project in
 Sentry organization `artisanal-software`, under these
 [privacy rules](../docs/ios-app.md#pseudonymous-sentry-data-without-content--2026-10-13):
 
-- **Release only:** `Telemetry(configuration:)` starts Sentry only for the
-  Release variant, with the project's public DSN in ScreenrKit. Screenr Dev
-  never starts it, so Dev builds send nothing.
+- **Release only:** `Telemetry.start()` starts Sentry only for the Release
+  variant, with the project's public DSN in ScreenrKit. Screenr Dev never
+  starts it, so Dev builds send nothing.
+- **Start:** `ScreenrApp.init` creates `Telemetry`, and `AppDelegate` starts
+  it from `application(_:willFinishLaunchingWithOptions:)`, as
+  [AppTelemetry's guide](../Packages/AppTelemetry/README.md#use) says for an
+  app that iOS launches in the background, as it does Screenr for a
+  notification's Accept, Decline, or Reply and for Siri. `UIApplication`
+  doesn't exist before then, so Sentry would take such a launch for one in the
+  foreground, and its hang tracker would report fatal hangs that never
+  happened ([#1067](https://github.com/jubishop/screenr/issues/1067)). Lines
+  logged earlier at warning and above wait for the start, but a crash before
+  it goes unreported. `TelemetryStartTests`, a [hosted test](#hosted-tests),
+  checks that a launch starts it.
 - **Report choice:** Send problem reports, in [Settings](#settings), decides
   whether the reports below go by themselves
   ([decision](../docs/ios-app.md#a-switch-for-problem-reports--2026-12-23)).

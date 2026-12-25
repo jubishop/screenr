@@ -23,16 +23,22 @@ public final class Telemetry: APIRequestObserver {
   // bundle ID.
   static let bundleID = "com.artisanalsoftware.Screenr"
 
-  public var state: State { sentry.isReporting ? .reporting : .off }
-  // What someone had chosen about the app's reports as Sentry started.
+  // Whether this build reports, which it does from `start()` on.
+  public let state: State
+  // What someone had chosen about the app's reports before Sentry started.
   let startingChoice: ReportChoice
-  private let sentry: AppTelemetry.Telemetry
+  private let configuration: TelemetryConfiguration
+  private let hooks: TelemetryHooks
+  // AppTelemetry's, from `start()` on. Only screens sign in, send feedback, or change the choice,
+  // and none shows before then.
+  private let started = Mutex<AppTelemetry.Telemetry?>(nil)
+  private let logSink: SentryLogSink?
   private let api: Log
   // The route patterns whose unreadable responses this launch has reported.
   private let reportedRoutes = Mutex<Set<String>>([])
 
-  // Starts Sentry in a Release build, which sends only feedback when the choice in `choiceFile` is
-  // off. Call it once, early in launch.
+  // Reads the choice in `choiceFile`, which `start()` starts Sentry with. Create it early in launch,
+  // so what it logs afterward reaches Sentry.
   public convenience init(
     configuration: AppConfiguration,
     gitCommit: String,
@@ -75,6 +81,7 @@ public final class Telemetry: APIRequestObserver {
     reportChoice: ReportChoice = .on(since: nil),
     configure: @escaping @Sendable (Options) -> Void = { _ in }
   ) {
+    state = variant == .release ? .reporting : .off
     startingChoice = reportChoice
     api = Log(.api, router: router)
     let environment: TelemetryEnvironment =
@@ -83,48 +90,61 @@ public final class Telemetry: APIRequestObserver {
       case .release: .release("production")
       }
     let traced = sessionRoll < Self.tracedShare
-    sentry = AppTelemetry.Telemetry.start(
-      TelemetryConfiguration(
-        dsn: Self.releaseDSN,
-        bundleID: Self.bundleID,
-        version: version,
-        build: build,
-        gitCommit: gitCommit,
-        environment: environment,
-        crashText: .drop,
-        reportChoice: reportChoice
-      ),
-      hooks: TelemetryHooks(
-        processEvent: SentryPrivacy.scrub,
-        processBreadcrumb: SentryPrivacy.scrub,
-        configureOptions: { options in
-          Self.setOptions(options, traced: traced)
-          configure(options)
-        }
-      )
+    configuration = TelemetryConfiguration(
+      dsn: Self.releaseDSN,
+      bundleID: Self.bundleID,
+      version: version,
+      build: build,
+      gitCommit: gitCommit,
+      environment: environment,
+      crashText: .drop,
+      reportChoice: reportChoice
     )
-    if sentry.isReporting { router.add(SentryLogSink()) }
+    hooks = TelemetryHooks(
+      processEvent: SentryPrivacy.scrub,
+      processBreadcrumb: SentryPrivacy.scrub,
+      configureOptions: { options in
+        Self.setOptions(options, traced: traced)
+        configure(options)
+      }
+    )
+    logSink = state == .reporting ? SentryLogSink() : nil
+    if let logSink { router.add(logSink) }
   }
+
+  // Starts Sentry in a Release build, which sends only feedback when the choice is off. Call it once,
+  // from the app delegate's `application(_:willFinishLaunchingWithOptions:)`. Any earlier,
+  // `UIApplication.shared` is nil, so Sentry takes a launch in the background for one in the
+  // foreground and reports hangs that never happened.
+  @MainActor public func start() {
+    let sentry = AppTelemetry.Telemetry.start(configuration, hooks: hooks)
+    started.withLock { $0 = sentry }
+    logSink?.start()
+  }
+
+  var hasStarted: Bool { sentry != nil }
+
+  private var sentry: AppTelemetry.Telemetry? { started.withLock { $0 } }
 
   // Turns the reports the app sends by itself off or on again, at once, and deletes those that wait
   // to be sent.
   @MainActor func setReportChoice(_ choice: ReportChoice) {
-    sentry.setReportChoice(choice)
+    sentry?.setReportChoice(choice)
   }
 
   // Sets the signed-in member's opaque Screenr user ID as the Sentry user, with nothing else.
   public func signIn(userID: String) {
-    sentry.setUser(id: userID)
+    sentry?.setUser(id: userID)
   }
 
   // Clears the Sentry user.
   public func signOut() {
-    sentry.setUser(id: nil)
+    sentry?.setUser(id: nil)
   }
 
   // Reports an error as a Sentry issue, tagged with the request ID of the API call behind it.
   public func capture(_ error: any Error, requestID: String? = nil) {
-    guard sentry.isReporting else { return }
+    guard sentry?.isReporting == true else { return }
     SentrySDK.capture(error: error) { scope in
       if let requestID { scope.setTag(value: requestID, key: "request_id") }
     }
@@ -132,7 +152,11 @@ public final class Telemetry: APIRequestObserver {
 
   // Sends the Send feedback form's reports to Sentry, or nil in Dev builds, which send nothing.
   public var feedback: (any FeedbackSender)? {
-    sentry.isReporting ? SentryFeedbackSender(sentry: sentry) : nil
+    state == .reporting ? SentryFeedbackSender(telemetry: self) : nil
+  }
+
+  fileprivate func sendFeedback(_ message: String, attachments: [Attachment]) {
+    sentry?.sendFeedback(message, attachments: attachments)
   }
 
   // Logs a finished API call and adds it to Sentry as a breadcrumb and, in traced sessions, a
@@ -165,7 +189,7 @@ public final class Telemetry: APIRequestObserver {
     }
     api.write(level, "Request finished", fields)
 
-    guard sentry.isReporting else { return }
+    guard sentry?.isReporting == true else { return }
     let breadcrumb = Breadcrumb(level: breadcrumbLevel, category: "http")
     breadcrumb.type = "http"
     breadcrumb.setData(value: record.method, key: "method")
@@ -272,9 +296,30 @@ public final class Telemetry: APIRequestObserver {
   }
 }
 
-// Sends warnings and above to Sentry logs, with the category and fields as attributes.
-struct SentryLogSink: LogSink {
+// Sends warnings and above to Sentry logs, with the category and fields as attributes. Sentry drops
+// a line logged before it starts, so those of the app's first moments wait for `start()`.
+final class SentryLogSink: LogSink {
+  // The lines that wait, or nil once Sentry has started.
+  private let waiting = Mutex<[LogEntry]?>([])
+
   func record(_ entry: LogEntry) {
+    guard entry.level >= .warning else { return }
+    let waits = waiting.withLock { waiting in
+      waiting?.append(entry)
+      return waiting != nil
+    }
+    if !waits { send(entry) }
+  }
+
+  func start() {
+    let entries = waiting.withLock { waiting in
+      defer { waiting = nil }
+      return waiting ?? []
+    }
+    for entry in entries { send(entry) }
+  }
+
+  private func send(_ entry: LogEntry) {
     var attributes: [String: Any] = ["category": entry.category.name]
     for field in entry.fields {
       switch field.value {
@@ -299,7 +344,7 @@ struct SentryLogSink: LogSink {
 // that Telemetry set. Sentry skips beforeSend for feedback, so this relies on the scope's user
 // holding only that ID and on SentryPrivacy checking each breadcrumb as it is added.
 struct SentryFeedbackSender: FeedbackSender {
-  let sentry: AppTelemetry.Telemetry
+  let telemetry: Telemetry
 
   func send(_ feedback: Feedback) {
     let screenshots = feedback.screenshots.enumerated()
@@ -309,6 +354,6 @@ struct SentryFeedbackSender: FeedbackSender {
     let logs = feedback.logs.map { log in
       Attachment(data: log.data, filename: log.filename, contentType: "application/x-ndjson")
     }
-    sentry.sendFeedback(feedback.message, attachments: screenshots + logs)
+    telemetry.sendFeedback(feedback.message, attachments: screenshots + logs)
   }
 }
