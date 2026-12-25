@@ -1401,13 +1401,15 @@ done, its closeout resolves a `screenr-ios` issue whose fix ships in the
 iPhone app in the commit that lands the fix on `main`, with
 `close_sentry_issue.py --commit`, so builds without the fix stop reopening it
 ([#908](https://github.com/jubishop/screenr/issues/908)). A stale-build
-closeout does the same with the earlier fix's commit, or uses `--next` when
-that commit is from before build 10's tag. Server issues, and app issues that
-no app build fixes, such as after a server fix, are resolved plainly, with
+closeout resolves the issue in the release of the first build that contains
+the earlier fix, with `--release`. Server issues, and app issues that no app
+build fixes, such as after a server fix, are resolved plainly, with
 `--resolve`. Settled from Sentry's source by the agent that implemented #908,
 as that issue directed, and for stale builds by the 2026-12-25 audit of
-`analyze-sentry-issue`; the user may override it. Before, every issue was
-resolved plainly, and stale-build closeouts until 2026-12-25.
+`analyze-sentry-issue` and its review
+([#1073](https://github.com/jubishop/screenr/issues/1073)); the user may
+override it. Before, every issue was resolved plainly, and stale-build
+closeouts until 2026-12-25.
 
 **Why:** any event reopens a plainly resolved issue, so a stale build that
 sends one more costs another intake issue and triage, as in
@@ -1449,12 +1451,15 @@ says only that such an issue regresses for a release newer than the fix's.
 
 **Tradeoff:** an issue whose fixing commit no release lists stays resolved.
 Fixes resolved plainly before this decision still reopen from builds that
-predate them, and the next analysis closes those as stale builds. `--next`
-also holds back events from the newest build, which has the fix, until a later
-build ships, so a stale-build closeout prefers `--commit`. Never give
-`--commit` a commit from before build 10's tag, `ios-v1.0b10`: Sentry lists no
-earlier commit but those on 1.0.1 (9), which sorts above 1.0 (10), so
-resolving in one would hide regressions from builds that contain the fix.
+predate them, and the next analysis closes those as stale builds. Such a
+closeout names the release because the earlier fix can be from before build
+10, which rules out `--commit`, and `--next` would hold back events from every
+build so far, the live one included, until a later build ships. When the fix
+first shipped in 1.0.1 (6) to (9), events from 1.0 (10), which sorts below
+them, still stay held back. Never give `--commit` a commit from before build
+10's tag, `ios-v1.0b10`: Sentry lists no earlier commit but those on 1.0.1
+(9), which sorts above 1.0 (10), so resolving in one would hide regressions
+from builds that contain the fix.
 
 ### Daily Sentry intake
 

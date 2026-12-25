@@ -59,8 +59,8 @@ sentry explore artisanal-software/screenr-ios --dataset logs \
 
 Start with 10 minutes on either side of the event, widen to 30 when that is
 too sparse, and report the key and period. To tell an issue's occurrences
-apart, make the first call for `issue:<short-id>` over `30d`, which lists each
-one's time, build, and request ID.
+apart, make the first call for `issue:<short-id>` over `30d`, which lists the
+newest 25 with their times, builds, and request IDs.
 
 ## Server journal
 
@@ -120,10 +120,9 @@ fits where its fix ships, under the
 [closeout decision](development-workflow.md#sentry-closeout):
 
 - **`--commit`:** only for a `screenr-ios` issue whose fix ships in the
-  iPhone app, with the full SHA of the commit that lands it on `main`: for a
-  stale-build recurrence, the earlier fix's.
-- **`--next`:** for a stale-build recurrence whose fix is from before build
-  10's tag, `ios-v1.0b10`.
+  iPhone app, with the full SHA of the commit that lands it on `main`.
+- **`--release`:** for a stale-build recurrence, with the release of the first
+  build that contains the earlier fix.
 - **`--resolve`:** for a `screenr-server` issue, and for a `screenr-ios` one
   that no app build fixes, such as after a server fix.
 - **`--archive`:** when the error is accepted as expected behavior.
