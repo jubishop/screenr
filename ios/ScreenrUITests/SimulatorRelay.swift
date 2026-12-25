@@ -8,7 +8,8 @@ import XCTest
 // that `simctl` sends without running the notification extension, so its
 // alert stays generic, and it reaches the app delegate as a real push does. A
 // text size changes the Simulator's preferred text size, which an open app
-// follows, as it follows a change in Settings.
+// follows, as it follows a change in Settings. A test puts back the text size
+// in its teardown; if its runner ends before that, the relay does.
 struct SimulatorRelay {
   // Where the checkout's relay looks for requests.
   private static let directory = URL(filePath: #filePath)
@@ -50,7 +51,15 @@ struct SimulatorRelay {
   // reports the new size.
   @discardableResult
   func setTextSize(_ size: String) throws -> String {
-    try ask(Data(size.utf8), as: "textsize", answered: "set", by: "xcrun simctl ui content_size")
+    // The relay watches this process, the test's runner, to put back the size
+    // it leaves.
+    let runner = ProcessInfo.processInfo.processIdentifier
+    return try ask(
+      Data("\(runner) \(size)".utf8),
+      as: "textsize",
+      answered: "set",
+      by: "xcrun simctl ui content_size"
+    )
   }
 
   // Writes a request with the `kind` extension and returns the relay's
