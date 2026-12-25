@@ -344,11 +344,10 @@ the gate since 2026-12-22
   scheme's test plan, [`ios/Screenr.xctestplan`](../ios/Screenr.xctestplan),
   on an iPhone Simulator. The [iPhone app guide](../ios/README.md#checks)
   describes each.
-- **Simulator relay:** a UI test asks the Mac to send a push, set a text
-  size, or hide the software keyboard, which only `simctl` can do. The
-  scheme's test action starts `bin/simulator-relay` before the tests, wherever
-  they run, and it ends with them
-  ([push tests](../ios/README.md#push-tests)).
+- **Simulator relay:** a UI test asks the Mac to send a push or set a text
+  size, which only `simctl` can do. The scheme's test action starts
+  `bin/simulator-relay` before the tests, wherever they run, and it ends with
+  them ([push tests](../ios/README.md#push-tests)).
 - **Package cache:** after its iOS step, `bin/check-application` has
   `bin/ios-packages share` replace the check's copies of the packages with
   clones of the [shared cache's](../ios/README.md#package-cache) identical
@@ -406,10 +405,10 @@ sets its own.
   (`xcrun simctl --set testing`), and deletes them once the tests end. It
   gives each clone whole test classes, longest first, so the run takes at
   least as long as the longest class, `FeedTests`, about 9 minutes.
-- **Simulator relay:** it sends each push, sets the text size, or hides the
-  software keyboard through the device set that holds the asking test's
-  Simulator, since `simctl` finds no clone in the default one. A test puts
-  back the text size and the keyboard, since the clone runs later test classes
+- **Pushes and text sizes:** the Simulator relay sends each push, or sets the
+  text size, through the device set that holds the asking test's Simulator,
+  since `simctl` finds no clone in the default one. A test that sets the text
+  size restores the size it found, since the clone runs later test classes
   too.
 - **Load:** booting the clones at once pushes the load average far past where
   audits failed in #308, briefly: in the runs below it peaked at 585 on the

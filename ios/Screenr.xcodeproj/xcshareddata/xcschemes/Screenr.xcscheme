@@ -33,7 +33,7 @@
             ActionType = "Xcode.IDEStandardExecutionActionsCore.ExecutionActionType.ShellScriptAction">
             <ActionContent
                title = "Start the Simulator relay"
-               scriptText = "# Carries out what UI tests ask of their Simulators; see bin/simulator-relay.&#10;exec &quot;${SRCROOT}/../bin/simulator-relay&quot; start&#10;">
+               scriptText = "# Carries out the pushes and text sizes that UI tests ask for; see bin/simulator-relay.&#10;exec &quot;${SRCROOT}/../bin/simulator-relay&quot; start&#10;">
                <EnvironmentBuildable>
                   <BuildableReference
                      BuildableIdentifier = "primary"

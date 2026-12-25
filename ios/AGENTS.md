@@ -100,8 +100,8 @@ layout, commands, and toolchain notes, and the
   [hosted tests](README.md#hosted-tests).
 - **UI journeys:** XCUITest in `ScreenrUITests`, against in-process fakes
   rather than a server. Mark test methods that drive the app `@MainActor`.
-  A push, a text size change, or a hidden software keyboard comes from
-  `SimulatorRelay`, which `bin/simulator-relay` carries out.
+  A push or a text size change comes from `SimulatorRelay`, which
+  `bin/simulator-relay` carries out.
 - **iPad width:** UI tests also run [on an iPad](README.md#on-an-ipad) before
   each App Store update, in a window narrower or wider than an iPhone's. Where
   a layout depends on width, decide by the window's, never by the device.

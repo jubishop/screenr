@@ -1296,9 +1296,9 @@ while the test waits. The scheme's test action starts the relay before the
 tests, however they run, and the relay ends with the `xcodebuild` or Xcode
 that ran them. It carries out requests from several Simulators at the same
 time, and logs each in `.build/xcode/simulator-relay.log`. It also sets the
-text size and hides the software keyboard for a test, whose teardown puts them
-back. If the test's runner ends first, as in a crash or when someone stops the
-tests, the relay does, so later tests never meet the change.
+text size for a test, whose teardown puts it back. If the test's runner ends
+first, as in a crash or when someone stops the tests, the relay does, so later
+tests never meet the change.
 The app launches with `FixtureLaunch(push: .system)` and allows
 notifications at iOS's prompt when the bell first opens. On a new Simulator under load the prompt can
 take over half a minute to come up, so the run's first test keeps the bell's
@@ -2859,21 +2859,20 @@ accent.
     `TopTenEditorTests.testRollsBackAFailedMove` drag a row past others that
     move out of its way, with no keyboard up.
 
-  SpringBoard can lose a stop too, as its keyboard rises for a push's reply
-  field, and its count lasts until it restarts, across later tests. Each step
-  on SpringBoard then takes the full minute, and on an iPad each tap in Screenr
-  does too, so a banner leaves before the test taps it. On 2026-12-24 that took
-  `PushTests.testRepliesToACommentFromItsPush` to 317 seconds and failed the
-  banner test after it
+  SpringBoard can lose a stop too, and its count lasts until it restarts,
+  across later tests. Each step on SpringBoard then takes the full minute, and
+  on an iPad each tap in Screenr does too, so a banner leaves before the test
+  taps it. On 2026-12-24 that took
+  `PushTests.testRepliesToACommentFromItsPush` to 317 seconds on an iPad mini
+  and failed the banner test after it
   ([#1062](https://github.com/jubishop/screenr/issues/1062)). In iOS 27.3, no
   setting we found turns off SpringBoard's animations, and restarting it ends
-  the test runner, which fails the test. So the reply test hides the software
-  keyboard through `SimulatorRelay`, and types as on a hardware keyboard. That
-  day, a probe loaded into SpringBoard dropped a stop at each rise of its
-  keyboard: without the change, the reply test took 320 seconds and the banner
-  test failed; with it, they took 21 and 15. SpringBoard also moves a
-  placeholder as an app's keyboard rises, but the probe saw it lose no stop in
-  60 rises of Screenr's on an iPhone and 60 on an iPad.
+  the test runner, which fails the test. Hiding the software keyboard didn't
+  prevent it: the stop was lost that day as the banner opened, before the
+  test typed. So `SpringBoardWaits`, which XCTest creates as it loads the UI
+  tests, leaves SpringBoard's animations out of XCTest's wait, through a
+  private method. If an Xcode changes that method, the test runner stops with
+  a message that names the class.
 - **Taps lost in the share sheet:** a system process, `SharingUIService`,
   draws what the share sheet shows. When it answers late, as it can on a busy
   Mac at a Simulator's first share since it booted, iOS opens the sheet blank

@@ -106,17 +106,12 @@ final class PushTests: XCTestCase {
   }
 
   // Reply on a comment's push posts the text to the comment's entry as a
-  // reply to the comment, then marks the notification read. SpringBoard shows
-  // the reply field, and XCTest can miss the end of an animation as a keyboard
-  // rises, after which each step that waits for SpringBoard takes a minute, in
-  // later tests too. So its keyboard stays hidden.
+  // reply to the comment, then marks the notification read.
   @MainActor
   func testRepliesToACommentFromItsPush() throws {
     let relay = try SimulatorRelay()
     let log = RequestLog.temporary()
     _ = launchAllowingNotifications(log: log)
-    addTeardownBlock { try relay.setSoftwareKeyboardHidden(false) }
-    try relay.setSoftwareKeyboardHidden(true)
 
     try relay.push("comment")
     let banner = XCUIApplication.pushBanner
@@ -132,12 +127,6 @@ final class PushTests: XCTestCase {
     field.typeText("Same here")
     let post = springboard.buttons["Post"]
     XCTAssertTrue(post.isEnabled)
-    // With no keyboard under it, the field sits at the bottom of the screen.
-    XCTAssertGreaterThan(
-      post.frame.midY,
-      springboard.frame.height * 0.8,
-      "SpringBoard's keyboard rose."
-    )
     post.tap()
 
     let comment =

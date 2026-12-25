@@ -2,6 +2,8 @@
 PRODUCT_NAME = ScreenrUITests
 PRODUCT_BUNDLE_IDENTIFIER = com.artisanalsoftware.ScreenrUITests
 GENERATE_INFOPLIST_FILE = YES
+// XCTest creates this class as it loads the tests.
+INFOPLIST_KEY_NSPrincipalClass = SpringBoardWaits
 TEST_TARGET_NAME = Screenr
 // XCTestCase is nonisolated; mark tests that drive the app @MainActor.
 SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated

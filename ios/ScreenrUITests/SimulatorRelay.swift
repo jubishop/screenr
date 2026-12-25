@@ -2,15 +2,14 @@ import Foundation
 import XCTest
 
 // What bin/simulator-relay does to this Simulator for a UI test, which cannot
-// run `xcrun simctl` itself: it delivers pushes with `xcrun simctl push`, sets
-// the text size with `xcrun simctl ui content_size`, and hides the software
-// keyboard with `xcrun simctl spawn`. The scheme's test action starts it
-// before the tests, in every run of them. iOS shows a push that `simctl` sends
-// without running the notification extension, so its alert stays generic, and
-// it reaches the app delegate as a real push does. A text size changes the
-// Simulator's preferred text size, which an open app follows, as it follows a
-// change in Settings. A test puts back the text size and the keyboard in its
-// teardown; if its runner ends before that, the relay does.
+// run `xcrun simctl` itself: it delivers pushes with `xcrun simctl push` and
+// sets the text size with `xcrun simctl ui content_size`. The scheme's test
+// action starts it before the tests, in every run of them. iOS shows a push
+// that `simctl` sends without running the notification extension, so its
+// alert stays generic, and it reaches the app delegate as a real push does. A
+// text size changes the Simulator's preferred text size, which an open app
+// follows, as it follows a change in Settings. A test puts back the text size
+// in its teardown; if its runner ends before that, the relay does.
 struct SimulatorRelay {
   // Where the checkout's relay looks for requests.
   private static let directory = URL(filePath: #filePath)
@@ -52,23 +51,15 @@ struct SimulatorRelay {
   // reports the new size.
   @discardableResult
   func setTextSize(_ size: String) throws -> String {
-    try change("textsize", to: size, by: "xcrun simctl ui content_size")
-  }
-
-  // Keeps the software keyboard hidden in SpringBoard and every app while
-  // `hidden` is true, as iOS does for someone who types on a hardware
-  // keyboard, which a Simulator has from its boot. Text fields still take
-  // what `typeText` types.
-  func setSoftwareKeyboardHidden(_ hidden: Bool) throws {
-    try change("hidekeyboard", to: "\(hidden)", by: "xcrun simctl spawn")
-  }
-
-  // Asks for a setting's new value and returns the relay's answer. The relay
-  // watches this process, the test's runner, to put back what it leaves.
-  @discardableResult
-  private func change(_ kind: String, to value: String, by command: String) throws -> String {
+    // The relay watches this process, the test's runner, to put back the size
+    // it leaves.
     let runner = ProcessInfo.processInfo.processIdentifier
-    return try ask(Data("\(runner) \(value)".utf8), as: kind, answered: "set", by: command)
+    return try ask(
+      Data("\(runner) \(size)".utf8),
+      as: "textsize",
+      answered: "set",
+      by: "xcrun simctl ui content_size"
+    )
   }
 
   // Writes a request with the `kind` extension and returns the relay's
