@@ -5,7 +5,8 @@ status: current
 # Sentry feedback triage in Screenr
 
 What the `analyze-sentry-feedback` skill needs to know about Screenr beyond
-[Sentry triage](sentry-triage.md).
+[Sentry triage](sentry-triage.md). Add `--tag request_id` to the skill's search
+near the submission.
 
 ## Log tails
 
@@ -27,6 +28,11 @@ keep info and above, up to 256 KB each, so successful polls, logged at debug,
 never appear, and a busy session may have lost the problem's start; widen a
 sparse window with `--before 30`.
 [Logging](../ios/README.md#logging) describes the lines.
+
+The summary marks a launch that started with
+[problem reports turned off](../ios/README.md#sentry). That app sends only
+feedback, without breadcrumbs, so searches find no error or Sentry log of its
+own.
 
 ## Server failures
 

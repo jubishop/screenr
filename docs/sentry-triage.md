@@ -24,7 +24,7 @@ production's SSH destination.
   release was built from. Events from before 2026-12-14 name none
   ([#614](https://github.com/jubishop/screenr/issues/614)).
 
-## Request IDs across the app and the server
+## Related errors and logs
 
 The app sends a `Screenr-Request-Id` with every API call, and the server
 answers with the same ID, or its own when the app's is malformed. It is the
@@ -32,37 +32,35 @@ answers with the same ID, or its own when the app's is malformed. It is the
 `http` breadcrumbs and `http.client` transactions, and of a `screenr-server`
 event, and `requestId` in that event's failure context and its journal line.
 
-Pass `--tag request_id` to `search_related_errors.py`, and search both
-projects for a request's errors with `--query 'request_id:<id>'` over a
-window around the event. Distribute `request_id`, and for a server issue
-`event`, with `--tag` when it could tell occurrences apart, and search
-earlier tracking issues by the server's `event` too. The
+App events carry the Sentry user, an opaque Screenr user ID, only while a
+member is signed in, so the `user` tag counts members. The
 [iPhone app's Sentry settings](../ios/README.md#sentry), which include
 AppTelemetry's `crashText: .drop`, and the
 [server's failure reports](deployment.md#failure-reports-in-sentry) describe
 what each side sends.
 
-App events carry the Sentry user, an opaque Screenr user ID, only while a
-member is signed in, so the `user` tag counts members. To see what else the
-same app reported near the event, search errors with `--query 'user.id:<id>'`,
-and the app's Sentry logs, which hold warnings and above from Release builds.
-For a signed-out event, search by its trace ID instead, `trace:<id>`, which a
-launch keeps outside its traced calls:
+Search both projects' errors, and the app's Sentry logs, which hold warnings
+and above from Release builds, by what ties them to the event:
+
+- `request_id:<id>` finds one call's errors on both sides.
+- `user.id:<id>` finds what else the same app reported, by the `.user.id` in
+  the event's JSON.
+- `trace:<id>` does so for a signed-out event, by its
+  `.contexts.trace.trace_id`, which a launch keeps outside its traced calls.
 
 ```bash
+.agents/scripts/sentry-cli/search_related_errors.py --tag request_id \
+  --query '<search>' --period '<start>Z..<end>Z' --out <dir>/errors-<n>.json
 sentry explore artisanal-software/screenr-ios --dataset logs \
-  --field timestamp --field severity --field message --field request_id \
-  --query 'user.id:<id>' --period '<start>Z..<end>Z' --limit 100 --json
+  --field timestamp --field severity --field message --field error \
+  --field route --field request_id \
+  --query '<search>' --period '<start>Z..<end>Z' --limit 100 --json
 ```
 
 Start with 10 minutes on either side of the event, widen to 30 when that is
-too sparse, and report the key and period. A result far from the event time
-means correlation failed.
-
-An app with [problem reports turned off](../ios/README.md#sentry) sends only
-feedback, with its log tails but no breadcrumbs, so these searches find no
-error or Sentry log of its own. The log tail summary marks a launch that
-started that way.
+too sparse, and report the key and period. To tell an issue's occurrences
+apart, make the first call for `issue:<short-id>` over `30d`, which lists each
+one's time, build, and request ID.
 
 ## Server journal
 
@@ -89,9 +87,8 @@ fields.
 ## MetricKit diagnostics
 
 Builds from 1.0.1 (7) on attach iOS's raw diagnostic to a MetricKit event
-([#631](https://github.com/jubishop/screenr/issues/631)), so when an event
-from one lists none, record that it failed to arrive. Without it, rebuild a
-hang's tree from the `parentIndex` values of the event's `rawStacktrace`
+([#631](https://github.com/jubishop/screenr/issues/631)). Without one, rebuild
+a hang's tree from the `parentIndex` values of the event's `rawStacktrace`
 frames. Sentry keeps the first 50 and the last 200 frames of a longer list,
 so a `parentIndex` beyond the list shows the cut.
 
@@ -123,7 +120,10 @@ fits where its fix ships, under the
 [closeout decision](development-workflow.md#sentry-closeout):
 
 - **`--commit`:** only for a `screenr-ios` issue whose fix ships in the
-  iPhone app, with the full SHA of the commit that lands it on `main`.
+  iPhone app, with the full SHA of the commit that lands it on `main`: for a
+  stale-build recurrence, the earlier fix's.
+- **`--next`:** for a stale-build recurrence whose fix is from before build
+  10's tag, `ios-v1.0b10`.
 - **`--resolve`:** for a `screenr-server` issue, and for a `screenr-ios` one
-  that no app build fixes, such as a server fix or a stale-build recurrence.
+  that no app build fixes, such as after a server fix.
 - **`--archive`:** when the error is accepted as expected behavior.

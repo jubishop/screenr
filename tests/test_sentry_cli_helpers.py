@@ -3,6 +3,8 @@
 import json
 import os
 from pathlib import Path
+import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -64,11 +66,16 @@ class SentryHelperTests(unittest.TestCase):
 
     def run_helper(self, name: str, *arguments: str,
                    extra_environment: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+        return self.run_command(sys.executable, "-I", str(HELPERS / name), *arguments,
+                                extra_environment=extra_environment)
+
+    def run_command(self, *command: str,
+                    extra_environment: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
         environment = {key: value for key, value in os.environ.items() if not key.startswith(("FAKE_", "SENTRY_"))}
         environment.update(PATH=f"{self.tools}{os.pathsep}{environment.get('PATH', '')}",
                            FAKE_CALL_LOG=str(self.call_log), **(extra_environment or {}))
-        return subprocess.run([sys.executable, "-I", str(HELPERS / name), *arguments], cwd=ROOT, env=environment,
-                              capture_output=True, text=True, check=False, timeout=HANG_SECONDS)
+        return subprocess.run(command, cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
+                              timeout=HANG_SECONDS)
 
     def calls(self, tool: str | None = None) -> list[list[str]]:
         if not self.call_log.exists():
@@ -463,6 +470,34 @@ class LogTailSummaryTests(SentryHelperTests):
             self.assertIn(term, result.stdout)
         self.assertEqual(result.stdout.lower().count("usage:"), 1, result.stdout)
         self.assertEqual(self.calls(), [])
+
+
+class PageTests(SentryHelperTests):
+    """The helper calls that the triage pages give, which agents make without reading a helper's help first."""
+
+    def test_each_helper_takes_the_calls_the_pages_give(self) -> None:
+        attachments = self.root / "bundle/attachments"
+        attachments.mkdir(parents=True)
+        (attachments / "app.ndjson").write_text(
+            request_line("2026-11-08T20:14:40Z", "request-1", "warning", outcome="failed", error="server", status=500))
+        values = {"dir": shlex.quote(str(self.root)), "start": "2026-11-08T20:00:00", "end": "2026-11-08T20:30:00",
+                  "submission-time": "2026-11-08T20:14:48Z", "id": "request-1", "event-id": "e1",
+                  "search": "request_id:request-1", "n": "1"}
+        named = set()
+        for page in ("sentry-triage.md", "sentry-feedback-triage.md"):
+            for block in re.findall(r"```bash\n(.*?)```", (ROOT / "docs" / page).read_text(), re.S):
+                for call in block.replace("\\\n", " ").splitlines():
+                    helper = re.search(r"\.agents/scripts/sentry-cli/(\w+\.py)", call)
+                    if helper is None:
+                        continue
+                    named.add(helper[1])
+                    with self.subTest(page=page, helper=helper[1]):
+                        filled = re.sub(r"<([^<>]+)>", lambda placeholder: values[placeholder[1]], call)
+                        result = self.run_command("bash", "-c", filled, extra_environment={
+                            "FAKE_SSH_OUTPUT": JOURNAL, "FAKE_SENTRY_OUTPUT": '{"data": []}', "GIT_CONFIG_COUNT": "1",
+                            "GIT_CONFIG_KEY_0": "screenr.productionHost", "GIT_CONFIG_VALUE_0": "root@example.invalid"})
+                        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(named, {"search_related_errors.py", "fetch_server_journal.py", "summarize_log_tails.py"})
 
 
 if __name__ == "__main__":
