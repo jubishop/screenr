@@ -213,7 +213,7 @@ def log_line(time: str, message: str, level: str = "info", category: str = "app"
 
 def request_line(time: str, request_id: str, level: str = "info", launch: str = "launch-2", **outcome: object) -> str:
     return log_line(time, "Request finished", level, "api", launch, method="GET", route="/api/screenr/screen",
-                    request_id=request_id, duration_ms=120, **outcome)
+                    request_id=request_id, **{"duration_ms": 120, **outcome})
 
 
 class LogTailSummaryTests(SentryHelperTests):
@@ -358,6 +358,22 @@ class LogTailSummaryTests(SentryHelperTests):
             "    2026-11-09T23:46:00.000Z  GET /api/screenr/screen  no answer  request_id=late-0\n"))
         self.assertEqual(window.count("Request finished"), 3)
         self.assertIn(f"request_id=early-0 route=/api/screenr/screen{repeats}", window)
+
+    def test_summary_counts_a_read_past_its_deadline_as_a_failed_call(self) -> None:
+        # The app cancels a read that gets no answer within 10 seconds, then polls again 3 seconds later. A read it
+        # cancels because the member left the screen is no failure.
+        tail = ("".join(request_line(f"2026-11-09T23:45:{number * 13:02d}.000Z", f"hung-{number}", outcome="cancelled",
+                                     duration_ms=10003.2 + number) for number in range(4))
+                + request_line("2026-11-09T23:46:00.000Z", "left", outcome="cancelled", duration_ms=450.5))
+
+        result = self.summarize({"app.ndjson": tail}, "--at", "2026-11-09T23:50:00Z")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        window, failures = result.stdout.split("  Failed API calls in the window: 4\n", 1)
+        self.assertEqual(failures, "    2026-11-09T23:45:00.000Z  GET /api/screenr/screen  no answer  request_id=hung-0"
+                                   "  (+3 repeats until 2026-11-09T23:45:39.000Z, request_id=hung-3)\n")
+        self.assertEqual(window.count("Request finished"), 2)
+        self.assertIn("request_id=left", window)
 
     def test_search_finds_the_errors_of_every_tails_failed_calls_by_request_id(self) -> None:
         app = (request_line("2026-11-09T23:20:00.000Z", "too-early", "warning", status=503)
