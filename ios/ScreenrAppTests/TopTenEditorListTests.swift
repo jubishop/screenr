@@ -97,7 +97,7 @@ private struct HostedEditor {
   let list: UICollectionView
   let coordinator: TopTenEditorList.Coordinator
   private let window: UIWindow
-  private let host: Host
+  private let host: AppearingHost<TopTenEditorList>
 
   init() async throws {
     let entries = try JSONDecoder()
@@ -118,7 +118,7 @@ private struct HostedEditor {
     let scene = try #require(
       UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
     )
-    host = Host(
+    host = AppearingHost(
       rootView: TopTenEditorList(editor: model, entries: entries, failure: nil, write: .idle)
     )
     window = UIWindow(windowScene: scene)
@@ -164,19 +164,6 @@ private struct HostedEditor {
   private static func list(in view: UIView) -> UICollectionView? {
     if let list = view as? UICollectionView { return list }
     return view.subviews.lazy.compactMap { list(in: $0) }.first
-  }
-}
-
-private final class Host: UIHostingController<TopTenEditorList> {
-  private let (appearances, appeared) = AsyncStream.makeStream(of: Void.self)
-
-  func waitUntilItAppears() async {
-    for await _ in appearances { return }
-  }
-
-  override func viewDidAppear(_ animated: Bool) {
-    super.viewDidAppear(animated)
-    appeared.yield()
   }
 }
 

@@ -14,13 +14,12 @@ import UIKit
 @Suite(.serialized)
 struct EntryMenuTests {
   // The start of a minute moves only the feed's times.
-  @Test(.timeLimit(.minutes(3)))
-  func staysOpenAsTheTimesMoveOn() async throws {
+  @Test func staysOpenAsTheTimesMoveOn() async throws {
     let feed = try await HostedFeed()
     let list = try await feed.openMenu()
     let time = try feed.authorLine()
 
-    try await feed.nextMinute()
+    await feed.nextMinute()
 
     #expect(feed.menuList === list)
     #expect(try feed.authorLine() != time)
@@ -31,8 +30,8 @@ struct EntryMenuTests {
     case itsReactions
   }
 
-  // A read that changes nothing the menu shows leaves it open as it is. One
-  // that changes what it shows still reaches it.
+  // A read that changes nothing the menu shows leaves its list alone. One that
+  // changes what it shows replaces the list.
   @Test(arguments: Change.allCases)
   func staysOpenThroughARead(_ change: Change) async throws {
     let feed = try await HostedFeed()
@@ -51,6 +50,7 @@ struct EntryMenuTests {
 
     try await feed.read { $0[0]["viewer_recommended"] = true }
 
+    #expect(feed.menuList !== list)
     #expect(feed.menuLabels == ["Recommended", "Rate or review", "Share"])
   }
 }
@@ -61,11 +61,15 @@ private struct HostedFeed {
   private let api: ScriptedFeed
   private let shell: ShellModel
   private let window: UIWindow
+  // Each read that changed the feed.
+  private let reads: AsyncStream<Void>
   private let minutes: AsyncStream<Void>
 
   init() async throws {
     api = try ScriptedFeed()
-    shell = ShellModel(api: api)
+    let (reads, read) = AsyncStream.makeStream(of: Void.self)
+    self.reads = reads
+    shell = ShellModel(api: api, onScreen: { _ in read.yield() })
     shell.appActivityChanged(true)
     // Only a minute that starts while a test waits for one counts.
     let (minutes, minute) = AsyncStream.makeStream(
@@ -77,7 +81,7 @@ private struct HostedFeed {
       UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
     )
     window = UIWindow(windowScene: scene)
-    window.rootViewController = UIHostingController(
+    let host = AppearingHost(
       rootView: NavigationStack { DestinationView(.feed()) }
         .environment(shell)
         .environment(\.screenrAPI, api)
@@ -87,18 +91,25 @@ private struct HostedFeed {
           }
         }
     )
+    window.rootViewController = host
     window.makeKeyAndVisible()
-    try await settle()
+    // UIKit warns about a window that goes away before its content appears.
+    await host.waitUntilItAppears()
+    await showRead()
   }
 
-  // Opens the first entry's menu, early enough in a minute that the next one
-  // doesn't start before the test waits for it.
+  // Opens the first entry's menu, and gives its list. SwiftUI replaces the list
+  // as the menu opens, and can again for a read in the same frame, so this
+  // waits for the opening's animations to end.
   func openMenu() async throws -> UICollectionView {
-    if Date.now.timeIntervalSince1970.truncatingRemainder(dividingBy: 60) > 50 {
-      try await nextMinute()
+    let button = try menuButton()
+    await withCheckedContinuation { opened in
+      CATransaction.begin()
+      CATransaction.setCompletionBlock { opened.resume() }
+      button.performPrimaryAction()
+      window.layoutIfNeeded()
+      CATransaction.commit()
     }
-    try menuButton().performPrimaryAction()
-    try await settle()
     return try #require(menuList)
   }
 
@@ -109,16 +120,22 @@ private struct HostedFeed {
   }
 
   // Waits until the feed shows the next minute.
-  func nextMinute() async throws {
+  func nextMinute() async {
     for await _ in minutes { break }
-    try await settle()
+    window.layoutIfNeeded()
   }
 
   // Reads the feed again, as when a push arrives, with changes to its entries.
   func read(_ change: (inout [[String: Any]]) -> Void) async throws {
     try api.change(change)
     shell.refreshLiveReads()
-    try await settle()
+    await showRead()
+  }
+
+  // Waits for the next read, then renders what it changed.
+  private func showRead() async {
+    for await _ in reads { break }
+    window.layoutIfNeeded()
   }
 
   // A picture of the first entry's author line, which ends with its time,
@@ -130,18 +147,13 @@ private struct HostedFeed {
     line = CGRect(x: 0, y: line.minY, width: line.minX, height: line.height)
     let picture = UIGraphicsImageRenderer(bounds: line)
       .image { _ in
-        feed.drawHierarchy(in: feed.bounds, afterScreenUpdates: false)
+        feed.drawHierarchy(in: feed.bounds, afterScreenUpdates: true)
       }
     return try #require(picture.pngData())
   }
 
   private func menuButton() throws -> UIButton {
     try #require(window.descendants(UIButton.self).first { $0.showsMenuAsPrimaryAction })
-  }
-
-  // Neither UIKit nor SwiftUI tells when it has shown a change.
-  private func settle() async throws {
-    try await Task.sleep(for: .seconds(1))
   }
 }
 
