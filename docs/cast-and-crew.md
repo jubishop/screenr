@@ -177,7 +177,8 @@ last while the page is open, a failed read included. A title opens its page
 without `from`, so a save there reports the `title` surface. The photo and
 posters are sized in ems, so they grow with the text, and where larger text
 leaves a name's longest word no room beside the photo or a card's poster, the
-text goes beneath it, on every list of title cards.
+text goes beneath it, on every list of title cards. Only a word wider than the
+page breaks.
 
 **Tests.** `tests/app/filmography.test.ts` covers the titles left out, several
 roles in one title, the order, the Known for rule, a director's and a creator's

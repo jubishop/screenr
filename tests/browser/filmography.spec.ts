@@ -300,6 +300,12 @@ test("a person's page shows whole at 200% text size, in readable colors", async 
       biography,
       photoPath: null,
     },
+    // A word wider than a phone at this size, which breaks instead of pushing
+    // the card past the page's edge.
+    titles: [
+      ...titles,
+      listed("movie:996841", "Supercalifragilistic Shores", "2000-01-01", null),
+    ],
   });
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
