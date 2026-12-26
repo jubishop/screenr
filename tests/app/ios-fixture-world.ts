@@ -4,10 +4,11 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { db, pending, bearerFor, friend } from "./social-fixture";
 import { Placeholders, labelToken, labelUuid } from "./ios-fixtures";
+import { people, type PersonDetails } from "./ios-fixture-people";
 
 // The members, titles, and activity that the iPhone fixture cases read
 // (docs/testing.md#iphone-api-fixtures), and a TMDB stand-in that serves the
-// titles.
+// titles and the people in ios-fixture-people.ts.
 
 // Google sign-in and Sign in with Apple are configured, as in production, so
 // the account screen offers them. No request reaches Google or Apple. Apple's
@@ -408,6 +409,11 @@ function catalogReply(url: URL): [number, unknown] {
       },
     ];
   }
+  const person = /^\/person\/(\d+)$/.exec(url.pathname);
+  if (person) {
+    const found = people.find((item) => item.id === Number(person[1]));
+    return found ? [200, personDetails(found)] : [404, {}];
+  }
   const match =
     /^\/(movie|tv)\/(\d+)(?:\/(videos|watch\/providers|season\/(\d+)))?$/.exec(
       url.pathname,
@@ -472,6 +478,37 @@ function catalogReply(url: URL): [number, unknown] {
       },
     },
   ];
+}
+
+// A person's details with every credit they have, which `combined_credits`
+// appends.
+function personDetails(person: PersonDetails) {
+  const credit = (title: PersonDetails["directed"][number]) => {
+    const found =
+      typeof title === "string"
+        ? catalog.find((item) => item.id === title)!
+        : { ...title, overview: "", providers: null };
+    return { ...details(found, true), adult: false, genre_ids: [18] };
+  };
+  return {
+    id: person.id,
+    name: person.name,
+    known_for_department: person.department,
+    biography: person.biography,
+    profile_path: person.photo,
+    combined_credits: {
+      cast: person.cast.map(({ title, character, order, episodes }) => ({
+        ...credit(title),
+        character,
+        ...(order !== undefined && { order }),
+        ...(episodes !== undefined && { episode_count: episodes }),
+      })),
+      crew: person.directed.map((title) => ({
+        ...credit(title),
+        job: "Director",
+      })),
+    },
+  };
 }
 
 const credited = ({ id, name, photo }: CatalogPerson) => ({
@@ -635,7 +672,7 @@ async function storeTitle(title: CatalogTitle) {
 // of Ben and Cam, fills her top 10. Nora has no friends or activity.
 export async function buildWorld() {
   await db.query(
-    'TRUNCATE "user", verification, title RESTART IDENTITY CASCADE',
+    'TRUNCATE "user", verification, title, filmography RESTART IDENTITY CASCADE',
   );
   for (const title of catalog.filter((item) => item.stored !== false))
     await storeTitle(title);

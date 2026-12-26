@@ -16,6 +16,18 @@ extension UIImage {
     return Double(different) / Double(pixels.count)
   }
 
+  // The share of `area`, in points, whose color clearly differs from the color
+  // at its corner, from 0 to 1: none of a plain fill, and some of a letter on
+  // one.
+  func markings(in area: CGRect) throws -> Double {
+    let pixels = try pixels(in: area)
+    let corner = try XCTUnwrap(pixels.first)
+    let marked = pixels.count { pixel in
+      zip(pixel, corner).contains { abs(Int($0) - Int($1)) > 80 }
+    }
+    return Double(marked) / Double(pixels.count)
+  }
+
   // The four bytes of each of the area's pixels, drawn anew at one per point.
   private func pixels(in area: CGRect) throws -> [Data] {
     let format = UIGraphicsImageRendererFormat()

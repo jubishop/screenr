@@ -209,12 +209,7 @@ const inPath = (time: string) =>
 const inApiPath = (time: string) =>
   new URLSearchParams({ t: inPath(time) }).toString().slice(2);
 
-// A person's page is web-only until the app reads it; jubishop/screenr#1084
-// adds its cases with the app's models.
-export const screens: Record<
-  Exclude<MemberRoute["kind"], "filmography">,
-  Record<string, Case>
-> = {
+export const screens: Record<MemberRoute["kind"], Record<string, Case>> = {
   feed: {
     demo: demo(
       "/",
@@ -929,6 +924,34 @@ export const screens: Record<
       "alice",
       "/titles/movie/999",
       "A title the catalog does not have.",
+      404,
+    ),
+  },
+  filmography: {
+    actor: screen(
+      "alice",
+      "/filmography/9002",
+      "An actor with a long bio, a Known for row, and movies and shows with and without a date, score, poster, or role, one with two parts.",
+    ),
+    director: screen(
+      "alice",
+      "/filmography/9001",
+      "A director with a short bio, no shows, and a movie she also acts in.",
+    ),
+    "few-titles": screen(
+      "alice",
+      "/filmography/9003",
+      "An actor without a photo or bio, and with too few titles for a Known for row.",
+    ),
+    "no-titles": screen(
+      "alice",
+      "/filmography/9008",
+      "Someone without a department whose only credit is as themselves, so no title is left to list.",
+    ),
+    "not-found": screen(
+      "alice",
+      "/filmography/9999",
+      "A person TMDB does not have.",
       404,
     ),
   },

@@ -52,8 +52,8 @@ public struct InteractedTitles: Hashable, Sendable {
       for title in page.titles {
         add(TitleSummary(title.title))
       }
-    case .people, .invites, .account, .watchTogether, .watchTogetherInTheaters, .redirect,
-      .unknown:
+    case .people, .invites, .account, .watchTogether, .watchTogetherInTheaters, .filmography,
+      .redirect, .unknown:
       break
     }
   }

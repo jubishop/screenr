@@ -594,7 +594,7 @@ uses it when launched with these arguments; Release builds ignore them:
 | `-ScreenrAppearance` | `dark` or `light`, in place of the system's appearance, which a Simulator changes for its apps only after it restarts. |
 | `-ScreenrAnimations` | `off` turns UIKit's animations off, as UI tests do unless they need them; see [lost animation stops](#toolchain-notes). |
 | `-ScreenrPushTap` | A notification ID the app opens at launch, as if the member had tapped its push, such as `19`. |
-| `-ScreenrFixturePosters` | `placeholders` (default), so every poster shows its title's initial, or `solid` for a solid gray poster, from a data URL, for every poster path. Photos in a [cast and crew](#cast-and-crew) follow it too. |
+| `-ScreenrFixturePosters` | `placeholders` (default), so every poster shows its title's initial, or `solid` for a solid gray poster, from a data URL, for every poster path. Photos of the people in a [cast and crew](#cast-and-crew) follow it too. |
 | `-ScreenrAuditProbe` | Where to show one line of faint, cut-off text, which the accessibility audit must fail: `everyScreen`, `findResults` for a row of Find's search results, or `notificationsBottom` for the bottom of the Notifications sheet, over the tab bar's place. |
 
 In UI tests, `app.launch(with: FixtureLaunch(viewer: "nora"))` passes them,
@@ -848,7 +848,7 @@ the account forget it. [Settings](#settings) ends with `SignOutButton`.
 | `/people/<viewer>/want-to-watch`, with or without `?mode=theaters`, `/people/<viewer>/watching`, `/people/<viewer>/recommends` | Pushed on You. |
 | `/invites`, `/watch-together` | Pushed on Friends. |
 | `/account` | Settings over You. |
-| `/titles/…`, `/people/<other>`, and its title lists, `/conversations/…`, unknown paths | Pushed on the current tab. A conversation shows the entry it redirects to in its place. |
+| `/titles/…`, `/filmography/…`, `/people/<other>`, and its title lists, `/conversations/…`, unknown paths | Pushed on the current tab. A conversation shows the entry it redirects to in its place. |
 | `/join/<token>` | Keeps the token in `PendingInvitation` for sign-in and setup, checks it with the server, and opens Circle's root. A member who has a profile lands there, as on the web, unless a later link took its place, and the app forgets the token. |
 
 A link to a profile or one of its title lists that arrives before a screen
@@ -1013,7 +1013,7 @@ marks the visit for `ShellTests`.
    since the check sometimes reports a real fixed size that way.
    The clipped-text check fails text that a line limit cuts, and text that it
    would cut at larger sizes, so the audit passes over a title page's
-   synopsis, whose More shows the rest.
+   synopsis and a person's bio, whose More shows the rest.
    The check misses some fixed sizes in a `List`. On 2026-12-21 and 22, it
    reported fixed text in scroll views, such as the friends feed, and in some
    `List` rows, such as a header on Friends, but not a title in Want to watch,
@@ -2027,10 +2027,10 @@ Views that list titles share these pieces:
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| `TitleRow` | `Screenr/Shared/Titles/` | A title's `PosterImage`, name, kind and year, any `mark` on its place in the list, such as Caught up, release status and TMDB user score, and where it streams, with optional lines after them. As on the web at phone widths, it leaves out the overview. At accessibility sizes the text moves beneath the poster. Put it in a `NavigationLink`. |
+| `TitleRow` | `Screenr/Shared/Titles/` | A title's `PosterImage`, name, kind and year, any `mark` on its place in the list, such as Caught up, what the [person](#person-pages) whose page lists it did on it, as its `role`, release status and TMDB user score, and where it streams, with optional lines after them. As on the web at phone widths, it leaves out the overview. At accessibility sizes the text moves beneath the poster. Put it in a `NavigationLink`. |
 | `TitleStatusLine`, `TMDBScoreBadge` | `Screenr/Shared/Titles/` | The [release status](../docs/title-availability.md#release-status-implementation), such as "In theaters · Digital Nov 20", with the [TMDB user score](../docs/title-catalog.md#tmdb-user-score-implementation) beside it, the `TMDBLogo` asset and a percentage such as 73%, in title rows and Find a title's suggestions, or nothing without a label or score. |
 | `ViewingLinesView` | `Screenr/Shared/Titles/` | "On Netflix, Hulu", "Free on Tubi TV", and an upcoming show's "Coming to HBO Max" from its `comingServices`, with the title's `matchingServiceIds` marked, or why there are no options. `savedBy: .eitherPerson` marks either person's services, as Watch together does. |
-| `TitleKindPicker`, `TitleKindFilter` | `Screenr/Shared/Titles/`, ScreenrKit `Titles/` | The All, Movies, and TV filter that Watch together and profile title lists share. Each choice keeps the list's order. |
+| `TitleKindPicker`, `TitleKindFilter` | `Screenr/Shared/Titles/`, ScreenrKit `Titles/` | The All, Movies, and TV filter that Watch together, profile title lists, and [people's pages](#person-pages) share. Each choice keeps the list's order. |
 | `MyServicesSection`, `ServiceFilter` | `Screenr/Shared/Titles/`, ScreenrKit `Titles/` | The My services toggle, with its explanation, notes such as how many titles have unknown viewing options, and Edit services, which opens Settings, on Find a title and profile title lists. `ServiceFilter.includes(_:)` keeps a title whose `access` is `available`. |
 | `ViewingAttribution` | `Screenr/Shared/Titles/` | JustWatch's credit beneath a list of titles' viewing options. |
 | `Title.kindAndYear` | ScreenrKit `Titles/` | "Movie · 2024", or only the kind without a release date. |
@@ -2057,7 +2057,7 @@ ScreenrKit's `TitlePage/`:
 | `FriendActivity.lineParts`, `lineGroups`, `sentence` | ScreenrKit | The friend line in the web's words, such as "Recommended by Ben Ortiz (#1) · Cam Rivera wants to watch", as pieces that wrap between words. On a phone, each group starts its own line in place of " · ". |
 | `WatchAvailability.notice`, `emptyMessage`, `checkedLabel()` | ScreenrKit | Where to watch's messages, in the web's words. Only older options say when they were last checked. |
 | `CalendarDay` | ScreenrKit | `YYYY-MM-DD` days, such as today for Finished: Gregorian days in the reader's time zone, whatever calendar the phone uses. |
-| `TitleHeaderView`, `TitleHeading`, `TitleScoreLine`, `TitleSynopsis`, `WatchStatusSheet`, `ReviewSheet`, `TopTenReplaceSheet`, `AvailabilitySection`, `TrailerSection`, `CreditsSection` | `Screenr/TitlePage/` | The views. The [header](../docs/interface-design.md#title-page-header--2026-12-23) puts the watch status beside the poster, then Recommend, Rate or review, and Top 10 as [`ActionTiles`](#conversations), the friend to watch with on a row of its own, [the TMDB user score and Rotten Tomatoes link](../docs/title-catalog.md#score-and-rotten-tomatoes-link-above-the-synopsis--2026-12-23), and the synopsis, cut to three lines with More. The status button opens a sheet of choices with Last finished, since a SwiftUI `Menu` holds no date field. It ends in `MenuChevron`, from `Screenr/Shared/`, the down chevron that marks a control as opening a menu of choices. `titleSheets(_:)` presents a `TitlePageModel`'s sheets, and `leavingConfirmation(_:at:asking:)` its top 10 confirmation at Recommend, or at the status button for a switch the closed status sheet left open, for the title page and for a feed's or For you's `titleActions`. |
+| `TitleHeaderView`, `TitleHeading`, `TitleScoreLine`, `WatchStatusSheet`, `ReviewSheet`, `TopTenReplaceSheet`, `AvailabilitySection`, `TrailerSection`, `CreditsSection` | `Screenr/TitlePage/` | The views. The [header](../docs/interface-design.md#title-page-header--2026-12-23) puts the watch status beside the poster, then Recommend, Rate or review, and Top 10 as [`ActionTiles`](#conversations), the friend to watch with on a row of its own, [the TMDB user score and Rotten Tomatoes link](../docs/title-catalog.md#score-and-rotten-tomatoes-link-above-the-synopsis--2026-12-23), and the synopsis, which `TitleSynopsis`, from `Screenr/Shared/`, cuts to three lines with More. The status button opens a sheet of choices with Last finished, since a SwiftUI `Menu` holds no date field. It ends in `MenuChevron`, from `Screenr/Shared/`, the down chevron that marks a control as opening a menu of choices. `titleSheets(_:)` presents a `TitlePageModel`'s sheets, and `leavingConfirmation(_:at:asking:)` its top 10 confirmation at Recommend, or at the status button for a switch the closed status sheet left open, for the title page and for a feed's or For you's `titleActions`. |
 
 - **Surface:** `Destination.title(id:item:reply:from:)` carries the list that
   opened a title, as the web's `?from=` does; `destination.saveSurface` is
@@ -2150,20 +2150,49 @@ row that scrolls sideways
 ([decision](../docs/cast-and-crew.md#cast-and-crew-row--2026-12-25)). A title
 that credits nobody, or a server without the field, leaves the section out.
 
-- **People:** each is one `Link` to `CreditedPerson.tmdbURL`, in the browser,
-  which UI tests find by name and role, such as "Theo Marsh, Jonas Vale".
-  `TMDBImage`, which `PosterImage` shares, shows the round photo, cropped toward
-  the top, or the person's initial.
-- **Layout:** `CreditsLayout` gives each person a column as wide as their photo
-  or longest word, and `CreditsGap` widens the gaps where the screen's edge
-  wouldn't otherwise cut through a photo. The row extends past the page's
-  margins, so it needs the page's `margin`.
+- **People:** each is one button that opens [their page](#person-pages). UI
+  tests find it by name and role, such as "Theo Marsh, Jonas Vale".
+  `PersonPhoto` shows the round photo, cropped toward
+  the top, or the person's initial, through `TMDBImage`, which `PosterImage`
+  shares.
+- **Layout:** `SidewaysRow` in `Screenr/Shared/` gives each person a column as
+  wide as their photo or longest word, and `SidewaysGap` widens the gaps where
+  the screen's edge wouldn't otherwise cut through a photo. The row extends past
+  the page's margins, so it needs the page's `margin`.
 - **Tests:** `CreditsTests` checks the row's place, people, cut photo, and
   scrolling in light and dark, whole names and roles at the largest text size,
   the initial, and no section without people. In the `screen/title/movie` and
   `screen/title/tv` fixtures, one person has no photo and one no role. Other
   fixtures show the same titles, so a test names the one it wants as an
-  override. `CreditsGapTests` checks the gaps at every screen width.
+  override. `SidewaysGapTests` checks the gaps at every screen width.
+
+### Person pages
+
+`FilmographyView` in `Screenr/Screens/` shows someone in a title's cast and
+crew, at `/filmography/<TMDB person ID>`
+([decision](../docs/cast-and-crew.md#person-pages--2026-12-25)): their photo,
+name, department, and bio, the Known for row, and all titles under the All,
+Movies, and TV filter, each with their role and the TMDB user score. The server
+chooses the titles, their order, and their roles.
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| `FilmographyScreen`, `FilmographyPerson`, `KnownForTitle`, `FilmographyTitle` | ScreenrKit `Models/` | The page as sent, `titles(_:)` for a filter's choice, and `emptyMessage(_:)`, why no title shows, in the web's words. Each `destination` names a title page without `from`, so a save there reports `title`. |
+| `HeadingLayout` | `Screenr/Shared/` | A page's picture beside its name, or above it where a word doesn't fit, which the title page's header shares. |
+| `TitleSynopsis` | `Screenr/Shared/` | The title page's cut text with More, for the bio. |
+| `SidewaysRow`, `NamedPoster` | `Screenr/Shared/`, `Screenr/Shared/Titles/` | The Known for row, laid out as the [cast and crew](#cast-and-crew) row is, with a profile's top 10 posters without their ranks. |
+
+The filter and an opened bio are the screen's state, so they last through a
+failed read. The page is a `ScrollView`, as a title page and a profile are, with
+the titles in a lazy stack.
+
+`FilmographyTests` in ScreenrKit covers the models, the filter, and the words.
+The UI tests' `FilmographyTests` opens a person from a title page and their
+titles from a poster and a row, checks the layout in light and dark, whole
+names and roles at the largest text size, and the filter and bio through a
+failed read, and opens every `screen/filmography` fixture from its link: an
+actor, a director, someone with few titles and no photo or bio, someone with no
+titles, and a person who isn't found.
 
 ### Title page tests
 

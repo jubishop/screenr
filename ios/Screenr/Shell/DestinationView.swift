@@ -58,6 +58,7 @@ private struct DestinationScreen: View {
     case .account: AccountView(model: model, destination: destination)
     case .watchTogether: WatchTogetherView(model: model, destination: destination)
     case .title: TitleView(model: model, destination: destination)
+    case .filmography: FilmographyView(model: model)
     case .profile: ProfileWithTopTenEditor(model: model, destination: destination)
     case .wantToWatch: WantToWatchView(model: model, destination: destination)
     case .watching, .recommends: ProfileListView(model: model, destination: destination)

@@ -21,6 +21,7 @@ public struct Screen: Decodable, Hashable, Sendable {
     case watching(WatchingScreen)
     case recommends(RecommendsScreen)
     case title(TitleScreen)
+    case filmography(FilmographyScreen)
     case profile(ProfileScreen)
     // A conversation link resolves to the member path of its entry.
     case redirect(path: String)
@@ -53,6 +54,7 @@ public struct Screen: Decodable, Hashable, Sendable {
     case "watching": content = .watching(try WatchingScreen(from: decoder))
     case "recommends": content = .recommends(try RecommendsScreen(from: decoder))
     case "title": content = .title(try TitleScreen(from: decoder))
+    case "filmography": content = .filmography(try FilmographyScreen(from: decoder))
     case "profile": content = .profile(try ProfileScreen(from: decoder))
     case "redirect": content = .redirect(path: try container.decode(String.self, forKey: .url))
     default: content = .unknown(kind: kind)

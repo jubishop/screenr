@@ -26,6 +26,9 @@ public enum Destination: Hashable, Sendable {
   // the list that opened it, such as a suggestion, which its Want to watch
   // save reports, as the web's `?from=` does.
   case title(id: String, item: String? = nil, reply: String? = nil, from: SaveSurface? = nil)
+  // The page of someone in a title's cast and crew, with their movies and
+  // shows, `/filmography/<TMDB person ID>`. A member's page is a `profile`.
+  case filmography(id: String)
   // A profile, `/people/<username>`.
   case profile(username: String)
   // A profile's Want to watch page, `/people/<username>/want-to-watch`, In
@@ -129,6 +132,8 @@ extension Destination {
         reply: reply,
         from: SaveSurface(titleOrigin: query.first("from"))
       )
+    case ("filmography"?, 2):
+      self = .filmography(id: parts[1])
     case ("people"?, 2):
       self = .profile(username: parts[1])
     case ("people"?, 3) where parts[2] == "want-to-watch":
@@ -171,6 +176,8 @@ extension Destination {
         "/titles/" + PathEncoding.component(kind) + "/" + PathEncoding.component(tmdbID),
         [("item", item), ("reply", reply), ("from", from?.rawValue)]
       )
+    case .filmography(let id):
+      return "/filmography/" + PathEncoding.component(id)
     case .profile(let username):
       return "/people/" + PathEncoding.component(username)
     case .wantToWatch(let username, let mode):
@@ -335,6 +342,8 @@ extension Destination {
     case (.notFound, _): "Page not found"
     case (.title, .title(let page)?): page.title.name
     case (.title(let id, _, _, _), _): id.hasPrefix("tv:") ? "TV show" : "Movie"
+    case (.filmography, .filmography(let page)?): page.person.name
+    case (.filmography, _): "Movies and shows"
     case (.profile, .profile(let page)?): page.profile.person.displayName
     case (.profile(let username), _): "@" + username
     }

@@ -456,8 +456,9 @@ stale count after reading on another device.
 **Decision:** `https://screenr.club/.well-known/apple-app-site-association`
 claims these paths:
 
-- Every member route: `/`, `/search`, `/titles/*`, `/people/*`, `/invites`,
-  `/account`, `/watch-together`, `/conversations/*`, and item permalinks.
+- Every member route: `/`, `/search`, `/titles/*`, `/filmography/*`,
+  `/people/*`, `/invites`, `/account`, `/watch-together`, `/conversations/*`,
+  and item permalinks.
 - Invitation links: `/join/*`.
 
 It excludes `/api/*`, `/login`, `/setup`, `/credits`, `/terms`, `/privacy`,
@@ -473,12 +474,12 @@ lists the exclusions before the claimed paths because Apple applies the first
 match. The claimed paths also include `/people`, the Friends page, because
 `/people/*` does not match the bare path. Item permalinks match as title and
 feed paths with query parameters. `/filmography/*`, a
-[person's page](cast-and-crew.md#person-page-implementation), stays unclaimed,
-so its links open on the web until
-[issue #1084](https://github.com/jubishop/screenr/issues/1084) adds the page to
-the app.
+[person's page](cast-and-crew.md#person-page-implementation), was added on
+2026-12-25 with the page in the app
+([issue #1084](https://github.com/jubishop/screenr/issues/1084)); a build from
+before it shows its "Page not found" screen for such a link.
 `tests/app/universal-links.test.ts` checks the list against every member
-route the app has. The file names only the Release app,
+route. The file names only the Release app,
 `34TKMKM889.com.artisanalsoftware.Screenr`. Screenr Dev uses its
 `screenr-dev://` scheme instead. In the app, ScreenrKit's `Destination`
 reads both kinds of link with the web's member route rules, and `Router`

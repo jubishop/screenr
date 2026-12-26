@@ -1,11 +1,13 @@
 import SwiftUI
 
-// A title's synopsis, cut to three lines. Where that hides any of it, More
-// shows the rest in place, for good: `isOpen` is the screen's, so it outlasts
-// the page's refreshes. VoiceOver reads the whole text either way.
+// A title's synopsis, or a person's bio, cut to three lines. Where that hides
+// any of it, More shows the rest in place, for good: `isOpen` is the screen's,
+// so it outlasts the page's refreshes. VoiceOver reads the whole text either
+// way.
 struct TitleSynopsis: View {
   let text: String
   @Binding var isOpen: Bool
+  var identifier = "synopsis"
   @State private var isCut = false
   @Environment(\.dynamicTypeSize) private var size
 
@@ -22,7 +24,7 @@ struct TitleSynopsis: View {
         .onPreferenceChange(Text.LayoutKey.self) { layouts in
           isCut = layouts.contains { $0.layout.isTruncated }
         }
-        .accessibilityIdentifier("synopsis")
+        .accessibilityIdentifier(identifier)
       if isCut, !isOpen {
         InlineTextAction(words: "More") {
           Button("More") { isOpen = true }

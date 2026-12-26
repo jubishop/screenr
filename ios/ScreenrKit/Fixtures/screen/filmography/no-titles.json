@@ -1,0 +1,35 @@
+{
+  "description": "Someone without a department whose only credit is as themselves, so no title is left to list.",
+  "viewer": "alice",
+  "request": {
+    "method": "GET",
+    "action": "screen",
+    "path": "/api/screenr/screen?path=%2Ffilmography%2F9008",
+    "query": {
+      "path": "/filmography/9008"
+    }
+  },
+  "response": {
+    "status": 200,
+    "etag": "W/\"o4-UlVDWaYu3QWLlhG7OCSqfezn9rHtmtJYI2YVsCFY\"",
+    "body": {
+      "kind": "filmography",
+      "person": {
+        "id": 9008,
+        "name": "Wren Adeyemi",
+        "biography": null,
+        "photoPath": "/wren-adeyemi.jpg",
+        "department": null
+      },
+      "titles": [],
+      "knownFor": [],
+      "unreadNotifications": 9,
+      "user": {
+        "user_id": "user-alice",
+        "username": "alice",
+        "display_name": "Alice Park",
+        "photo": "486e0212c15728ee"
+      }
+    }
+  }
+}

@@ -159,9 +159,7 @@ struct TitlePresentationTests {
     )
     #expect(people.first?.role == "Director, Ferry Pilot")
     #expect(people.first?.photoPath == "/ines-calloway.jpg")
-    #expect(
-      people.first?.tmdbURL == URL(string: "https://www.themoviedb.org/person/9001")
-    )
+    #expect(people.first?.destination == .filmography(id: "9001"))
     #expect(people.filter { $0.photoPath == nil }.map(\.name) == ["Theo Marsh"])
     #expect(people.filter { $0.role == nil }.map(\.name) == ["Priya Raman"])
     #expect(

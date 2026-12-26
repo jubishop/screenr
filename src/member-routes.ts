@@ -6,9 +6,7 @@ import type { SaveSurface } from "./shared";
 // member link is built with memberPath. Sign-in accepts only these paths as
 // return paths. The iPhone app's Destination and RoutePattern read the same
 // paths, and all three run the cases in
-// ios/ScreenrKit/SharedCases/member-routes.json. The app doesn't read
-// `/filmography/<id>` yet, so its cases are only in
-// tests/app/member-routes.test.ts.
+// ios/ScreenrKit/SharedCases/member-routes.json.
 type ItemTarget = { item?: string; reply?: string };
 // Find a title's tabs. Suggestions is the default, so only the others appear
 // in the URL.
