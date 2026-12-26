@@ -1403,9 +1403,11 @@ iPhone app in the commit that lands the fix on `main`, with
 ([#908](https://github.com/jubishop/screenr/issues/908)). A stale-build
 closeout resolves the issue in the release of the first build that contains
 the earlier fix, with `--release`. Server issues, and app issues that a server
-fix ends, are resolved plainly, with `--resolve`. Settled from Sentry's source
-by the agent that implemented #908, as that issue directed, and for stale
-builds by the 2026-12-25 audit of `analyze-sentry-issue` and its review
+fix ends, are resolved plainly, with `--resolve`. Any other closeout takes the
+mode that the skills' lists give, such as `--next` for an app issue that closes
+with no fix. Settled from Sentry's source by the agent that implemented #908,
+as that issue directed, and for stale builds by the 2026-12-25 audit of
+`analyze-sentry-issue` and its review
 ([#1073](https://github.com/jubishop/screenr/issues/1073)); the user may
 override it. Before, every issue was resolved plainly, and stale-build
 closeouts until 2026-12-25. Until 2026-12-26, `--resolve` was for any app

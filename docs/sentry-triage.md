@@ -123,5 +123,5 @@ events is no defect: record that, with their times, and close it as
 
 ### Closeout
 
-The [closeout decision](development-workflow.md#sentry-closeout) says why each
-of the skills' closeout modes fits Screenr.
+The [closeout decision](development-workflow.md#sentry-closeout) says why
+Screenr resolves an issue in a commit, in a release, or plainly.
