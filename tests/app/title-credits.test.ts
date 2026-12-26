@@ -246,6 +246,29 @@ test("someone credited more than once is listed once with each role, wherever TM
   ]);
 });
 
+test("a character that is only a note, such as (voice), gives no role, as on the person's own page", async () => {
+  catalog["/movie/915"] = movie(915, {
+    cast: [
+      actor(12, "Dee Director", "(voice)"),
+      actor(101, "Actor 1", "(voice)"),
+      actor(102, "Actor 2", "(archive footage) (uncredited)"),
+      actor(103, "Actor 3", "Woody (voice)"),
+      actor(104, "Actor 4", "(Young) Woody"),
+      actor(105, "Actor 5", "(uncredited)"),
+      actor(105, "Actor 5", "Rex"),
+    ],
+    crew: [crewed(12, "Dee Director", "Director")],
+  });
+  assert.deepEqual(await row("movie:915"), [
+    ["Dee Director", "Director"],
+    ["Actor 1", null],
+    ["Actor 2", null],
+    ["Actor 3", "Woody (voice)"],
+    ["Actor 4", "(Young) Woody"],
+    ["Actor 5", "Rex"],
+  ]);
+});
+
 test("a person without a usable photo or role has none, and a title without people lists nobody", async () => {
   catalog["/movie/905"] = movie(905, {
     cast: [

@@ -40,8 +40,11 @@ Someone credited more than once is listed once, at their first place, with
 every role, such as "Director, Mr. Skip". Their parts come from the whole cast,
 since directors are often billed past the first 10: Peter Berg is 18th in
 Deepwater Horizon's. Such a person within the first 10 leaves fewer than 10
-others. A blank or missing character gives no role, and a photo path that isn't
-a TMDB image path gives no photo.
+others. A character that is missing, blank, or only a note, such as "(voice)",
+names no part, so it adds nothing to the role, while "Woody (voice)" stays
+whole. `namedPart` in the same file decides this for the row and for [person
+pages](#person-page-implementation). A photo path that isn't a TMDB image path
+gives no photo.
 
 **Storage.** [`db/068-title-credits.sql`](../db/068-title-credits.sql) adds the
 nullable `title.credits` column, which the previous release ignores. It holds
@@ -88,9 +91,10 @@ edge leaves between a quarter and three quarters of someone's photo.
 
 **Tests.** `tests/app/title-credits.test.ts` covers co-directors, a director who
 acts past the first 10, several creators, people credited twice, missing photos
-and roles, the cache with a failed refresh, missing and malformed credits and
-their log lines, and title lists and search without the people, against a fake
-TMDB and the real database, and checks that no request is added.
+and roles, characters that are only a note, the cache with a failed refresh,
+missing and malformed credits and their log lines, and title lists and search
+without the people, against a fake TMDB and the real database, and checks that
+no request is added.
 `tests/browser/title-credits.spec.ts` checks the row's place with and without a
 trailer, its names, links, and photos, the person cut at its edge, scrolling by
 wheel, touch, and keyboard while the page stays still, both themes, whole names
@@ -108,7 +112,8 @@ shows the posters of their most-rated titles. Every title follows, newest first,
 with their role and the
 [TMDB user score](title-catalog.md#tmdb-user-score--2026-10-30), and an All,
 Movies, and TV filter. Talk shows, news, and appearances as themselves are left
-out. Until an app has the page, a person in its row opens their TMDB page.
+out. Before each app had the page, a person in its row opened their TMDB page;
+both have it now, and nothing links to TMDB's person pages.
 
 **Why:** The user wanted the page in Screenr, provided an API could supply it
 cleanly, which the findings below confirm. The Known for row was recommended
@@ -150,11 +155,11 @@ counts. A show they directed any episode of counts as directed. Left out are:
   as "Self-Made Man". Another part in the same title still lists it.
 
 Each title is listed once, with every role: the jobs, then the characters, as in
-"Director, as Mr. Skip" or "as Twin A, Twin B". A character that is blank or
-only a note, such as "(voice)", names no part. The newest release comes first,
-then titles without a date, and ties go by name and then ID. The score follows
-its [usual rules](title-catalog.md#tmdb-user-score--2026-10-30), from the votes
-in the same answer.
+"Director, as Mr. Skip" or "as Twin A, Twin B". Which characters name a part
+follows [the row's rule](#cast-and-crew-row-implementation). The newest release
+comes first, then titles without a date, and ties go by name and then ID. The
+score follows its [usual rules](title-catalog.md#tmdb-user-score--2026-10-30),
+from the votes in the same answer.
 
 **Known for.** Up to 8 titles by TMDB vote count, from movies where the person
 is billed in the first ten (`order` 0 to 9), shows they acted in for five or
