@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import struct
@@ -133,6 +134,21 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, *_):
         pass
+
+
+class SmokePlanTests(unittest.TestCase):
+    def test_the_ipad_plan_selects_only_ui_tests_that_exist(self):
+        # xcodebuild passes over a selected test that is gone, so a rename would quietly shrink the smoke test.
+        scheme = (SOURCE / "ios/Screenr.xcodeproj/xcshareddata/xcschemes/Screenr.xcscheme").read_text()
+        self.assertIn('"container:iPad.xctestplan"', scheme)
+        [target] = json.loads((SOURCE / "ios/iPad.xctestplan").read_text())["testTargets"]
+        self.assertEqual(target["target"]["name"], "ScreenrUITests")
+        self.assertTrue(target["selectedTests"])
+        for selected in target["selectedTests"]:
+            suite, test = selected.split("/")
+            source = (SOURCE / f"ios/ScreenrUITests/{suite}.swift").read_text()
+            self.assertRegex(source, rf"class {suite}: XCTestCase\b")
+            self.assertRegex(source, rf"\n  func {re.escape(test)} (async )?(throws )?\{{")
 
 
 class AppStorePrepareTests(unittest.TestCase):
