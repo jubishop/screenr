@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"4owA2i66pkZ9Xicx_hdX5k-W0aPAwF60ruGtpIDayCg\"",
+    "etag": "W/\"Q3VfNkOwF4KZk7tsvESKDEb7j0dxvssj1bHhL_Qtw_Q\"",
     "body": {
       "kind": "title",
       "title": {
@@ -57,7 +57,50 @@
       "tmdb_score": null,
       "content_rating": "TV-MA",
       "rotten_tomatoes_id": "tv/harbor_lights",
-      "credits": [],
+      "credits": [
+        {
+          "id": 9101,
+          "name": "Dara Finch",
+          "role": "Creator",
+          "photoPath": "/dara-finch.jpg"
+        },
+        {
+          "id": 9102,
+          "name": "Samuel Oyelaran",
+          "role": "Creator",
+          "photoPath": null
+        },
+        {
+          "id": 9103,
+          "name": "Greta Holloway",
+          "role": "Nell Harrow",
+          "photoPath": "/greta-holloway.jpg"
+        },
+        {
+          "id": 9104,
+          "name": "Idris Kane",
+          "role": "Keeper Tom Abbot",
+          "photoPath": "/idris-kane.jpg"
+        },
+        {
+          "id": 9105,
+          "name": "Lena Voss",
+          "role": null,
+          "photoPath": "/lena-voss.jpg"
+        },
+        {
+          "id": 9106,
+          "name": "Rafael Quint",
+          "role": "Sheriff Pike",
+          "photoPath": "/rafael-quint.jpg"
+        },
+        {
+          "id": 9107,
+          "name": "June Abara",
+          "role": "Marguerite",
+          "photoPath": "/june-abara.jpg"
+        }
+      ],
       "watch": {
         "status": null,
         "finished_on": null

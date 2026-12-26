@@ -73,9 +73,11 @@ public struct FixtureScenario: Hashable, Sendable {
   public var posters: Posters
 
   public enum Posters: String, Hashable, Sendable {
-    // Nothing loads, so every poster shows its title's initial.
+    // Nothing loads, so every poster shows its title's initial, and everyone
+    // in a cast and crew theirs.
     case placeholders
-    // Every title with a poster path shows a solid gray poster.
+    // Every poster path, and every photo path in a cast and crew, shows as
+    // solid gray.
     case solid
   }
 

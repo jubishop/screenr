@@ -39,6 +39,21 @@ public struct Trailer: Codable, Hashable, Sendable {
   public let name: String
 }
 
+// Someone in a title page's cast and crew row, by their TMDB person ID. The
+// server chooses the people, their order, and what each did, such as
+// "Director, Mr. Skip", which is nil when TMDB names no role.
+public struct CreditedPerson: Codable, Hashable, Sendable, Identifiable {
+  public let id: Int
+  public let name: String
+  public let role: String?
+  public let photoPath: String?
+
+  // Their page on TMDB.
+  public var tmdbURL: URL? {
+    URL(string: "https://www.themoviedb.org/person/\(id)")
+  }
+}
+
 public struct Season: Codable, Hashable, Sendable {
   public let number: Int
   public let name: String

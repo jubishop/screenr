@@ -38,6 +38,7 @@ const { readNotification } = await import("../../src/server/notifications");
 const { saveActivityNotifications } =
   await import("../../src/server/friend-activity");
 const { releaseCalendar } = await import("../../src/server/title-release");
+const { parseCredits } = await import("../../src/server/title-credits");
 const { seedDemoCircle } = await import("../../src/server/demo-circle");
 const { createAuth, reviewerEmail } = await import("../../src/server/auth");
 const { agreeToTerms } = await import("../../src/server/terms");
@@ -45,6 +46,9 @@ import type { StoredRelease } from "../../src/server/title-release";
 
 // Release status is derived on the fixtures' own date, so it never drifts.
 releaseCalendar.today = () => "2026-10-13";
+
+// Someone in a title's credits, by their TMDB person ID.
+type CatalogPerson = { id: number; name: string; photo: string | null };
 
 // TMDB stand-in. A null `providers` makes the provider request fail, so the
 // title's availability is unknown. Unstored titles appear only in search.
@@ -70,6 +74,10 @@ type CatalogTitle = {
   // The US content rating, in the stored title and a show's details.
   // Without it, a title has none.
   rating?: string;
+  // Who made the title, a movie's directors or a show's creators, and its
+  // cast by billing, in its details. Without them, its details name nobody.
+  makers?: CatalogPerson[];
+  cast?: (CatalogPerson & { character: string })[];
   // The Rotten Tomatoes ID its Wikidata item records, stored with a lookup
   // that is current, so no read asks Wikidata. Without it, the title has no
   // Wikidata item.
@@ -192,6 +200,53 @@ const catalog: CatalogTitle[] = [
     // Too few votes for a score.
     votes: [7.9, 19],
     rating: "PG-13",
+    // The director also plays a part. Among the cast, one has a surname wider
+    // than a photo, one no photo, and one no name for their part.
+    makers: [{ id: 9001, name: "Ines Calloway", photo: "/ines-calloway.jpg" }],
+    cast: [
+      {
+        id: 9002,
+        name: "Katarina Wintersteiger",
+        photo: "/katarina-wintersteiger.jpg",
+        character: "Captain Astrid Lund",
+      },
+      {
+        id: 9003,
+        name: "Theo Marsh",
+        photo: null,
+        character: "Jonas Vale",
+      },
+      {
+        id: 9004,
+        name: "Priya Raman",
+        photo: "/priya-raman.jpg",
+        character: "",
+      },
+      {
+        id: 9005,
+        name: "Owen Blackwood",
+        photo: "/owen-blackwood.jpg",
+        character: "Harbormaster",
+      },
+      {
+        id: 9001,
+        name: "Ines Calloway",
+        photo: "/ines-calloway.jpg",
+        character: "Ferry Pilot",
+      },
+      {
+        id: 9006,
+        name: "Mei Tanaka",
+        photo: "/mei-tanaka.jpg",
+        character: "Radio Operator",
+      },
+      {
+        id: 9007,
+        name: "Lucas Ferreira",
+        photo: "/lucas-ferreira.jpg",
+        character: "The Stowaway",
+      },
+    ],
     rottenTomatoes: "m/night_crossing",
     imdb: "tt0000101",
     netflix: "80000001",
@@ -244,6 +299,42 @@ const catalog: CatalogTitle[] = [
     trailer: "harborLite1",
     providers: { flatrate: [1899, 196] },
     rating: "TV-MA",
+    makers: [
+      { id: 9101, name: "Dara Finch", photo: "/dara-finch.jpg" },
+      { id: 9102, name: "Samuel Oyelaran", photo: null },
+    ],
+    cast: [
+      {
+        id: 9103,
+        name: "Greta Holloway",
+        photo: "/greta-holloway.jpg",
+        character: "Nell Harrow",
+      },
+      {
+        id: 9104,
+        name: "Idris Kane",
+        photo: "/idris-kane.jpg",
+        character: "Keeper Tom Abbot",
+      },
+      {
+        id: 9105,
+        name: "Lena Voss",
+        photo: "/lena-voss.jpg",
+        character: "",
+      },
+      {
+        id: 9106,
+        name: "Rafael Quint",
+        photo: "/rafael-quint.jpg",
+        character: "Sheriff Pike",
+      },
+      {
+        id: 9107,
+        name: "June Abara",
+        photo: "/june-abara.jpg",
+        character: "Marguerite",
+      },
+    ],
     rottenTomatoes: "tv/harbor_lights",
     seasons: [
       { name: "Season 1", episodes: ["Arrival", "Undertow", "The Fog"] },
@@ -383,8 +474,15 @@ function catalogReply(url: URL): [number, unknown] {
   ];
 }
 
+const credited = ({ id, name, photo }: CatalogPerson) => ({
+  id,
+  name,
+  profile_path: photo,
+});
+
 function details(title: CatalogTitle, search = false) {
   const [kind, id] = title.id.split(":");
+  const makers = (title.makers ?? []).map(credited);
   return {
     ...(search && { media_type: kind }),
     id: Number(id),
@@ -397,8 +495,7 @@ function details(title: CatalogTitle, search = false) {
       vote_count: title.votes[1],
     }),
     // TV details carry their content ratings and creators, and all details
-    // their external IDs and credits, which name nobody here; search results
-    // carry none of them.
+    // their external IDs and credits; search results carry none of them.
     ...(kind === "tv" &&
       !search && {
         content_ratings: {
@@ -406,13 +503,22 @@ function details(title: CatalogTitle, search = false) {
             ? [{ iso_3166_1: "US", rating: title.rating }]
             : [],
         },
-        created_by: [],
+        created_by: makers,
       }),
     ...(!search && {
       external_ids: {
         wikidata_id: title.rottenTomatoes ? `Q${id}` : null,
       },
-      credits: { cast: [], crew: [] },
+      credits: {
+        cast: (title.cast ?? []).map(({ character, ...person }) => ({
+          ...credited(person),
+          character,
+        })),
+        crew:
+          kind === "movie"
+            ? makers.map((person) => ({ ...person, job: "Director" }))
+            : [],
+      },
     }),
     ...(title.seasons && {
       seasons: [
@@ -487,10 +593,11 @@ async function step<T>(work: Promise<T>) {
 // Stores a catalog title as the catalog would, so reads find it current.
 async function storeTitle(title: CatalogTitle) {
   const [kind, id] = title.id.split(":");
+  const credits = parseCredits(details(title), kind === "tv" ? "tv" : "movie");
   await db.query(
     `INSERT INTO title(id,kind,tmdb_id,name,overview,poster_path,release_date,release,vote_average,vote_count,content_rating,
-      wikidata_id,rotten_tomatoes_id,rotten_tomatoes_refresh_after)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,CASE WHEN $12::text IS NULL THEN NULL ELSE now()+interval '1 day' END)`,
+      wikidata_id,rotten_tomatoes_id,credits,rotten_tomatoes_refresh_after)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,CASE WHEN $12::text IS NULL THEN NULL ELSE now()+interval '1 day' END)`,
     [
       title.id,
       kind,
@@ -516,6 +623,7 @@ async function storeTitle(title: CatalogTitle) {
       title.rating ?? null,
       title.rottenTomatoes ? `Q${id}` : null,
       title.rottenTomatoes ?? null,
+      JSON.stringify(credits),
     ],
   );
 }

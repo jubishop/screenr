@@ -260,6 +260,9 @@ public struct TitleScreen: Codable, Hashable, Sendable {
   // The path of the title's Rotten Tomatoes page, such as "m/fight_club",
   // or nil when the title has none or the server sent no field.
   public let rottenTomatoesId: String?
+  // The cast and crew row's people, in its order. Empty when TMDB credits
+  // nobody, and nil when the server sent no field.
+  public let credits: [CreditedPerson]?
   public let watch: TitleWatch
   // The viewer's own top 10.
   public let topTen: [TopTenEntry]

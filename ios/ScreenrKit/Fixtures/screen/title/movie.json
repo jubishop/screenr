@@ -1,5 +1,5 @@
 {
-  "description": "A movie rated PG-13 with a Rotten Tomatoes page, a trailer, streaming and rental offers, friends who recommend it (with a top 10 rank) and want to watch it, Alice's top 10, and a blocked author's reply.",
+  "description": "A movie rated PG-13 with a Rotten Tomatoes page, a trailer, streaming and rental offers, friends who recommend it (with a top 10 rank) and want to watch it, Alice's top 10, a blocked author's reply, and a cast and crew row whose director also plays a part, with one person without a photo and one without a role.",
   "viewer": "alice",
   "request": {
     "method": "GET",
@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"BdLecrP3siF8IdmUiWXGsg4jLVCtL2ozWQnDTfolOAI\"",
+    "etag": "W/\"7QTpSS87MTrVuJSWyCghlHePNR8neWVkYSM2V_3TiRQ\"",
     "body": {
       "kind": "title",
       "title": {
@@ -52,7 +52,50 @@
       "tmdb_score": null,
       "content_rating": "PG-13",
       "rotten_tomatoes_id": "m/night_crossing",
-      "credits": [],
+      "credits": [
+        {
+          "id": 9001,
+          "name": "Ines Calloway",
+          "role": "Director, Ferry Pilot",
+          "photoPath": "/ines-calloway.jpg"
+        },
+        {
+          "id": 9002,
+          "name": "Katarina Wintersteiger",
+          "role": "Captain Astrid Lund",
+          "photoPath": "/katarina-wintersteiger.jpg"
+        },
+        {
+          "id": 9003,
+          "name": "Theo Marsh",
+          "role": "Jonas Vale",
+          "photoPath": null
+        },
+        {
+          "id": 9004,
+          "name": "Priya Raman",
+          "role": null,
+          "photoPath": "/priya-raman.jpg"
+        },
+        {
+          "id": 9005,
+          "name": "Owen Blackwood",
+          "role": "Harbormaster",
+          "photoPath": "/owen-blackwood.jpg"
+        },
+        {
+          "id": 9006,
+          "name": "Mei Tanaka",
+          "role": "Radio Operator",
+          "photoPath": "/mei-tanaka.jpg"
+        },
+        {
+          "id": 9007,
+          "name": "Lucas Ferreira",
+          "role": "The Stowaway",
+          "photoPath": "/lucas-ferreira.jpg"
+        }
+      ],
       "watch": {
         "status": null,
         "finished_on": null
