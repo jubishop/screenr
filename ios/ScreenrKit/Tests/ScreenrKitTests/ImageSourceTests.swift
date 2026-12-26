@@ -26,6 +26,16 @@ struct ImageSourceTests {
     #expect(source.poster("") == nil)
   }
 
+  @Test func loadsPeoplesPhotosFromTMDB() throws {
+    let source = try source(token: nil)
+    #expect(
+      source.person("/ines-calloway.jpg")?.url?.absoluteString
+        == "https://image.tmdb.org/t/p/h632/ines-calloway.jpg"
+    )
+    #expect(source.person(nil) == nil)
+    #expect(ImageSource.none.person("/ines-calloway.jpg") == nil)
+  }
+
   @Test func loadsServiceLogosFromTMDB() throws {
     let source = try source(token: nil)
     #expect(
@@ -48,7 +58,8 @@ struct ImageSourceTests {
   }
 
   // UI tests that need loaded posters get a solid one for each poster path,
-  // from a data URL rather than the network, and still no logos or photos.
+  // and for the path of a photo in a title's cast and crew, from a data URL
+  // rather than the network, and still no logos or members' photos.
   @Test func loadsSolidPostersWithoutTheNetwork() throws {
     let url = try #require(ImageSource.solidPosters.poster("/harbor-lights.jpg")?.url)
     #expect(url.scheme == "data")
@@ -56,6 +67,8 @@ struct ImageSourceTests {
     #expect(image.starts(with: [0x89, 0x50, 0x4E, 0x47]))
     #expect(ImageSource.solidPosters.poster(nil) == nil)
     #expect(ImageSource.solidPosters.poster("") == nil)
+    #expect(ImageSource.solidPosters.person("/ines-calloway.jpg")?.url == url)
+    #expect(ImageSource.solidPosters.person(nil) == nil)
     #expect(ImageSource.solidPosters.logo("/netflix.png") == nil)
     #expect(ImageSource.solidPosters.photo(userId: "user-ben", version: "8fc2") == nil)
   }

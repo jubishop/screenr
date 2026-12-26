@@ -594,7 +594,7 @@ uses it when launched with these arguments; Release builds ignore them:
 | `-ScreenrAppearance` | `dark` or `light`, in place of the system's appearance, which a Simulator changes for its apps only after it restarts. |
 | `-ScreenrAnimations` | `off` turns UIKit's animations off, as UI tests do unless they need them; see [lost animation stops](#toolchain-notes). |
 | `-ScreenrPushTap` | A notification ID the app opens at launch, as if the member had tapped its push, such as `19`. |
-| `-ScreenrFixturePosters` | `placeholders` (default), so every poster shows its title's initial, or `solid` for a solid gray poster, from a data URL, for every poster path. |
+| `-ScreenrFixturePosters` | `placeholders` (default), so every poster shows its title's initial, or `solid` for a solid gray poster, from a data URL, for every poster path. Photos in a [cast and crew](#cast-and-crew) follow it too. |
 | `-ScreenrAuditProbe` | Where to show one line of faint, cut-off text, which the accessibility audit must fail: `everyScreen`, `findResults` for a row of Find's search results, or `notificationsBottom` for the bottom of the Notifications sheet, over the tab bar's place. |
 
 In UI tests, `app.launch(with: FixtureLaunch(viewer: "nora"))` passes them,
@@ -2044,8 +2044,9 @@ Views that list titles share these pieces:
 A title page, `Screenr/Screens/TitleView.swift` with its parts in
 `Screenr/TitlePage/`, follows the web's
 [title page](../docs/interface-design.md#compact-entries-on-title-pages--2026-10-12):
-the header, Where to watch, the trailer, and Start a conversation,
-above the [compact feed](#conversations). Its behavior is in
+the header, Where to watch, the trailer, the
+[cast and crew](#cast-and-crew), and Start a conversation, above the
+[compact feed](#conversations). Its behavior is in
 ScreenrKit's `TitlePage/`:
 
 | Piece | Where | What it does |
@@ -2056,7 +2057,7 @@ ScreenrKit's `TitlePage/`:
 | `FriendActivity.lineParts`, `lineGroups`, `sentence` | ScreenrKit | The friend line in the web's words, such as "Recommended by Ben Ortiz (#1) · Cam Rivera wants to watch", as pieces that wrap between words. On a phone, each group starts its own line in place of " · ". |
 | `WatchAvailability.notice`, `emptyMessage`, `checkedLabel()` | ScreenrKit | Where to watch's messages, in the web's words. Only older options say when they were last checked. |
 | `CalendarDay` | ScreenrKit | `YYYY-MM-DD` days, such as today for Finished: Gregorian days in the reader's time zone, whatever calendar the phone uses. |
-| `TitleHeaderView`, `TitleHeading`, `TitleScoreLine`, `TitleSynopsis`, `WatchStatusSheet`, `ReviewSheet`, `TopTenReplaceSheet`, `AvailabilitySection`, `TrailerSection` | `Screenr/TitlePage/` | The views. The [header](../docs/interface-design.md#title-page-header--2026-12-23) puts the watch status beside the poster, then Recommend, Rate or review, and Top 10 as [`ActionTiles`](#conversations), the friend to watch with on a row of its own, [the TMDB user score and Rotten Tomatoes link](../docs/title-catalog.md#score-and-rotten-tomatoes-link-above-the-synopsis--2026-12-23), and the synopsis, cut to three lines with More. The status button opens a sheet of choices with Last finished, since a SwiftUI `Menu` holds no date field. It ends in `MenuChevron`, from `Screenr/Shared/`, the down chevron that marks a control as opening a menu of choices. `titleSheets(_:)` presents a `TitlePageModel`'s sheets, and `leavingConfirmation(_:at:asking:)` its top 10 confirmation at Recommend, or at the status button for a switch the closed status sheet left open, for the title page and for a feed's or For you's `titleActions`. |
+| `TitleHeaderView`, `TitleHeading`, `TitleScoreLine`, `TitleSynopsis`, `WatchStatusSheet`, `ReviewSheet`, `TopTenReplaceSheet`, `AvailabilitySection`, `TrailerSection`, `CreditsSection` | `Screenr/TitlePage/` | The views. The [header](../docs/interface-design.md#title-page-header--2026-12-23) puts the watch status beside the poster, then Recommend, Rate or review, and Top 10 as [`ActionTiles`](#conversations), the friend to watch with on a row of its own, [the TMDB user score and Rotten Tomatoes link](../docs/title-catalog.md#score-and-rotten-tomatoes-link-above-the-synopsis--2026-12-23), and the synopsis, cut to three lines with More. The status button opens a sheet of choices with Last finished, since a SwiftUI `Menu` holds no date field. It ends in `MenuChevron`, from `Screenr/Shared/`, the down chevron that marks a control as opening a menu of choices. `titleSheets(_:)` presents a `TitlePageModel`'s sheets, and `leavingConfirmation(_:at:asking:)` its top 10 confirmation at Recommend, or at the status button for a switch the closed status sheet left open, for the title page and for a feed's or For you's `titleActions`. |
 
 - **Surface:** `Destination.title(id:item:reply:from:)` carries the list that
   opened a title, as the web's `?from=` does; `destination.saveSurface` is
@@ -2142,7 +2143,31 @@ page reads again. Nothing loads before Play trailer.
   loads nothing, so `TitleTests` checks that the embed is asked for only
   after Play trailer, without the network.
 
-`TitleTests` also covers the watch status and finished date, the status
+### Cast and crew
+
+`CreditsSection` shows `TitleScreen.credits`, the people the server chose, in a
+row that scrolls sideways
+([decision](../docs/cast-and-crew.md#cast-and-crew-row--2026-12-25)). A title
+that credits nobody, or a server without the field, leaves the section out.
+
+- **People:** each is one `Link` to `CreditedPerson.tmdbURL`, in the browser,
+  which UI tests find by name and role, such as "Theo Marsh, Jonas Vale".
+  `TMDBImage`, which `PosterImage` shares, shows the round photo, cropped toward
+  the top, or the person's initial.
+- **Layout:** `CreditsLayout` gives each person a column as wide as their photo
+  or longest word, and `CreditsGap` widens the gaps where the screen's edge
+  wouldn't otherwise cut through a photo. The row extends past the page's
+  margins, so it needs the page's `margin`.
+- **Tests:** `CreditsTests` checks the row's place, people, cut photo, and
+  scrolling in light and dark, whole names and roles at the largest text size,
+  the initial, and no section without people. In the `screen/title/movie` and
+  `screen/title/tv` fixtures, one person has no photo and one no role. Other
+  fixtures show the same titles, so a test names the one it wants as an
+  override. `CreditsGapTests` checks the gaps at every screen width.
+
+### Title page tests
+
+`TitleTests` covers the watch status and finished date, the status
 button's chevron with and without a status at the default and largest text
 sizes, Recommend and its confirmation, the friend line, adding to a full top
 10, the review and the Recommend confirmation with a failed read beneath

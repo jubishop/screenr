@@ -3,8 +3,8 @@ import SwiftUI
 
 // A title page, `/titles/<kind>/<TMDB ID>`: the title's details with the
 // viewer's actions and friends' activity, where it streams in the US, its
-// trailer, and the discussion around it. Its destination can name an entry
-// and reply to show, which the screen's `target` confirms.
+// trailer, its cast and crew, and the discussion around it. Its destination
+// can name an entry and reply to show, which the screen's `target` confirms.
 struct TitleView: View {
   let model: ScreenModel
   let destination: Destination
@@ -31,6 +31,9 @@ struct TitleView: View {
 // here, outside the screen's content, so drafts, the reader's place, an open
 // player, sheet, or synopsis survive reads, including failed ones.
 private struct TitleScreen: View {
+  // The space around the sections above the feed.
+  private static let margin = 16.0
+
   let model: ScreenModel
   @State private var page: TitlePageModel
   @State private var feed: FeedModel
@@ -81,9 +84,12 @@ private struct TitleScreen: View {
             if let video = title.trailer {
               TrailerSection(trailer: video, player: trailer)
             }
+            if let people = title.credits, !people.isEmpty {
+              CreditsSection(people: people, margin: Self.margin)
+            }
             ConversationSection(starter: starter)
           }
-          .padding()
+          .padding(Self.margin)
         }
         .onChange(of: header, initial: true) { _, header in page.reconcile(with: header) }
         .toolbar {

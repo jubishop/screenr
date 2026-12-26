@@ -27,8 +27,8 @@ two actors; and both the text and the row.
 
 ### Cast and crew row implementation
 
-This implements the decision above for the server and the web app. The iPhone
-app's row is [issue #1082](https://github.com/jubishop/screenr/issues/1082).
+This implements the decision above for the server, the web app, and the iPhone
+app.
 
 **Source.** Movie and TV details append `credits` to the request Screenr
 already makes, such as
@@ -75,6 +75,17 @@ most 10 ems so that a long surname, such as Schwarzenegger, doesn't break. The
 widths are in ems, so photos grow with the text, and the gaps leave a person cut
 at the row's edge at common widths, which shows that it scrolls.
 
+**iPhone.** `CreditsSection` in `ios/Screenr/TitlePage/CreditsSection.swift`
+shows the people as sent, and `TitleView` leaves the section out for an empty
+list or a payload without `credits`. Each person is one `Link` to the same TMDB
+page, in the browser, and `ImageSource.person(_:)` loads the same `h632` photos.
+Photos are 68 points at the default text size, about 80 at xxLarge as in the
+mockup, and grow with the text. A long word widens its person's column, up to
+the page's width, instead of breaking. The mockup's even spacing showed nearly
+all of the fourth person at the screen's edge, so `CreditsGap` widens the gaps,
+from 12 points, until the edge leaves between a quarter and three quarters of
+someone's photo.
+
 **Tests.** `tests/app/title-credits.test.ts` covers co-directors, a director who
 acts past the first 10, several creators, people credited twice, missing photos
 and roles, the cache with a failed refresh, missing and malformed credits and
@@ -84,7 +95,10 @@ TMDB and the real database, and checks that no request is added.
 trailer, its names, links, and photos, the person cut at its edge, scrolling by
 wheel, touch, and keyboard while the page stays still, both themes, whole names
 and roles at 200% text size, and no section without people, at desktop, 390px,
-and 320px widths.
+and 320px widths. The iPhone app's `TitlePresentationTests` covers reading the
+people and a payload without them, `CreditsGapTests` the cut photo at every
+screen width, and `CreditsTests` the rest, as the
+[iPhone app guide](../ios/README.md#cast-and-crew) describes.
 
 ## Person pages — 2026-12-25
 

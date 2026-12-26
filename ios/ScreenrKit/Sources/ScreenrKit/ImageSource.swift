@@ -1,11 +1,12 @@
 import Foundation
 
 // Where posters and profile photos load from, for `AsyncImage(request:)`
-// through `AppServices.imageSession`. Posters are TMDB's, at the size the web
-// shows. Photos are the server's `/api/photos/<user ID>/<version>`, which
-// needs the session's bearer token. Against the fixture API, nothing loads, so
-// every poster and avatar shows its placeholder, unless the scenario asks for
-// solid posters. Views read it with `@Environment(\.imageSource)`.
+// through `AppServices.imageSession`. Posters, and the photos of a title's
+// cast and crew, are TMDB's, at the size the web shows. Members' photos are
+// the server's `/api/photos/<user ID>/<version>`, which needs the session's
+// bearer token. Against the fixture API, nothing loads, so every image shows
+// its placeholder, unless the scenario asks for solid posters. Views read it
+// with `@Environment(\.imageSource)`.
 public struct ImageSource: Sendable {
   private enum Origin: Sendable {
     case none
@@ -18,8 +19,9 @@ public struct ImageSource: Sendable {
   // Loads nothing, so posters and avatars show their placeholders.
   public static let none = ImageSource(origin: .none)
 
-  // Loads a solid gray poster for every title with a poster path, without the
-  // network, so UI tests can see loaded posters. Logos and photos load nothing.
+  // Loads a solid gray image for every title with a poster path and everyone
+  // in a cast and crew with a photo path, without the network, so UI tests can
+  // see loaded ones. Logos and members' photos load nothing.
   public static let solidPosters = ImageSource(origin: .solidPosters)
 
   // A 2 by 3 opaque gray PNG.
@@ -40,11 +42,13 @@ public struct ImageSource: Sendable {
 
   // A title's TMDB poster, such as `/abc.jpg`, or nil without one.
   public func poster(_ path: String?) -> URLRequest? {
-    if case .solidPosters = origin {
-      guard let path, !path.isEmpty, let url = Self.solidPoster else { return nil }
-      return URLRequest(url: url)
-    }
-    return tmdb(path, size: "w342")
+    tmdb(path, size: "w342", solid: Self.solidPoster)
+  }
+
+  // The TMDB photo of someone in a title's cast and crew, or nil without one.
+  // TMDB's next size down, 185 pixels wide, is smaller than the row shows.
+  public func person(_ path: String?) -> URLRequest? {
+    tmdb(path, size: "h632", solid: Self.solidPoster)
   }
 
   // A streaming service's TMDB logo, or nil without one.
@@ -52,10 +56,16 @@ public struct ImageSource: Sendable {
     tmdb(path, size: "w92")
   }
 
-  private func tmdb(_ path: String?, size: String) -> URLRequest? {
-    guard case .network = origin, let path, !path.isEmpty,
-      let url = URL(string: "https://image.tmdb.org/t/p/\(size)" + path)
-    else { return nil }
+  // `solid` is what stands in for the image where every poster is solid.
+  private func tmdb(_ path: String?, size: String, solid: URL? = nil) -> URLRequest? {
+    guard let path, !path.isEmpty else { return nil }
+    let url: URL? =
+      switch origin {
+      case .none: nil
+      case .solidPosters: solid
+      case .network: URL(string: "https://image.tmdb.org/t/p/\(size)" + path)
+      }
+    guard let url else { return nil }
     return URLRequest(url: url)
   }
 

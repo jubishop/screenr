@@ -170,6 +170,19 @@ struct FixtureLaunch {
     return copy
   }
 
+  // A copy of the fixtures whose movie page, `screen/title/movie`, has no
+  // `credits`, as from a server older than the cast and crew row. The caller
+  // removes it.
+  static func directoryWithoutCredits() throws -> URL {
+    let copy = try copyOfFixtures()
+    let file = copy.appending(path: "screen/title/movie.json")
+    let screen = try String(contentsOf: file, encoding: .utf8)
+    let older = screen.replacing(/"credits": \[[^\]]*\],\s*/, with: "")
+    guard older != screen else { throw CocoaError(.fileReadCorruptFile) }
+    try older.write(to: file, atomically: true, encoding: .utf8)
+    return copy
+  }
+
   private static func copyOfFixtures() throws -> URL {
     let copy = FileManager.default.temporaryDirectory
       .appending(path: "fixtures-\(UUID().uuidString)", directoryHint: .isDirectory)

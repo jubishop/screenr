@@ -694,12 +694,12 @@ export const screens: Record<MemberRoute["kind"], Record<string, Case>> = {
     movie: screen(
       "alice",
       "/titles/movie/101",
-      "A movie rated PG-13 with a Rotten Tomatoes page, a trailer, streaming and rental offers, friends who recommend it (with a top 10 rank) and want to watch it, Alice's top 10, and a blocked author's reply.",
+      "A movie rated PG-13 with a Rotten Tomatoes page, a trailer, streaming and rental offers, friends who recommend it (with a top 10 rank) and want to watch it, Alice's top 10, a blocked author's reply, and a cast and crew row whose director also plays a part, with one person without a photo and one without a role.",
     ),
     tv: screen(
       "alice",
       "/titles/tv/201",
-      "A TV show rated TV-MA with a Rotten Tomatoes page, an edited spoiler review, season and episode labels, spoiler and removed replies, a progress entry, and an offer through a reseller.",
+      "A TV show rated TV-MA with a Rotten Tomatoes page, an edited spoiler review, season and episode labels, spoiler and removed replies, a progress entry, an offer through a reseller, and a cast and crew row with two creators, one of them without a photo, and one of the cast without a role.",
     ),
     "unknown-availability": screen(
       "alice",

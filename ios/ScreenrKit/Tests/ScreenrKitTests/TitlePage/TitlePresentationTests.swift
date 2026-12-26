@@ -142,6 +142,51 @@ struct TitlePresentationTests {
     #expect(page.rottenTomatoesURL == nil)
   }
 
+  // The cast and crew row shows the server's people as sent: their order,
+  // their roles, and who has no photo or no role. A title without anyone, or a
+  // page from a server that sends no people, has none.
+  @Test func readsTheCastAndCrew() throws {
+    guard case .title(let movie) = try screen("screen/title/movie").content,
+      case .title(let show) = try screen("screen/title/tv").content,
+      case .title(let uncredited) = try screen("screen/title/finished-review").content
+    else { throw FeedFixtureError(description: "not a title page") }
+    let people = try #require(movie.credits)
+    #expect(
+      people.map(\.name) == [
+        "Ines Calloway", "Katarina Wintersteiger", "Theo Marsh", "Priya Raman", "Owen Blackwood",
+        "Mei Tanaka", "Lucas Ferreira",
+      ]
+    )
+    #expect(people.first?.role == "Director, Ferry Pilot")
+    #expect(people.first?.photoPath == "/ines-calloway.jpg")
+    #expect(
+      people.first?.tmdbURL == URL(string: "https://www.themoviedb.org/person/9001")
+    )
+    #expect(people.filter { $0.photoPath == nil }.map(\.name) == ["Theo Marsh"])
+    #expect(people.filter { $0.role == nil }.map(\.name) == ["Priya Raman"])
+    #expect(
+      show.credits?.map(\.role) == [
+        "Creator", "Creator", "Nell Harrow", "Keeper Tom Abbot", nil, "Sheriff Pike", "Marguerite",
+      ]
+    )
+    #expect(show.credits?.filter { $0.photoPath == nil }.map(\.name) == ["Samuel Oyelaran"])
+    #expect(uncredited.credits == [])
+
+    let body = try JSONDecoder()
+      .decode(JSONValue.self, from: TestFixtures.body("screen/title/movie"))
+    guard case .object(var fields) = body else {
+      throw FeedFixtureError(description: "not an object")
+    }
+    #expect(fields.removeValue(forKey: "credits") != nil)
+    let older = try ScreenrJSON.decoder()
+      .decode(Screen.self, from: JSONEncoder().encode(JSONValue.object(fields)))
+    guard case .title(let page) = older.content else {
+      throw FeedFixtureError(description: "not a title page")
+    }
+    #expect(page.title.name == "Night Crossing")
+    #expect(page.credits == nil)
+  }
+
   @Test func explainsMissingAndOldViewingOptions() throws {
     guard case .title(let unknown) = try screen("screen/title/unknown-availability").content,
       case .title(let stale) = try screen("screen/title/stale-availability").content,

@@ -1,5 +1,5 @@
 {
-  "description": "A TV show rated TV-MA with a Rotten Tomatoes page, an edited spoiler review, season and episode labels, spoiler and removed replies, a progress entry, and an offer through a reseller.",
+  "description": "A TV show rated TV-MA with a Rotten Tomatoes page, an edited spoiler review, season and episode labels, spoiler and removed replies, a progress entry, an offer through a reseller, and a cast and crew row with two creators, one of them without a photo, and one of the cast without a role.",
   "viewer": "alice",
   "request": {
     "method": "GET",
@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"ZPd88T8VFk8xulzNE6Maa7WLUe3MNO7EC5bitRity5s\"",
+    "etag": "W/\"LTYcpJVyJHtefDV6BWmSOmsg9jMss7Kcp360yF4e-jA\"",
     "body": {
       "kind": "title",
       "title": {
@@ -57,7 +57,50 @@
       "tmdb_score": null,
       "content_rating": "TV-MA",
       "rotten_tomatoes_id": "tv/harbor_lights",
-      "credits": [],
+      "credits": [
+        {
+          "id": 9101,
+          "name": "Dara Finch",
+          "role": "Creator",
+          "photoPath": "/dara-finch.jpg"
+        },
+        {
+          "id": 9102,
+          "name": "Samuel Oyelaran",
+          "role": "Creator",
+          "photoPath": null
+        },
+        {
+          "id": 9103,
+          "name": "Greta Holloway",
+          "role": "Nell Harrow",
+          "photoPath": "/greta-holloway.jpg"
+        },
+        {
+          "id": 9104,
+          "name": "Idris Kane",
+          "role": "Keeper Tom Abbot",
+          "photoPath": "/idris-kane.jpg"
+        },
+        {
+          "id": 9105,
+          "name": "Lena Voss",
+          "role": null,
+          "photoPath": "/lena-voss.jpg"
+        },
+        {
+          "id": 9106,
+          "name": "Rafael Quint",
+          "role": "Sheriff Pike",
+          "photoPath": "/rafael-quint.jpg"
+        },
+        {
+          "id": 9107,
+          "name": "June Abara",
+          "role": "Marguerite",
+          "photoPath": "/june-abara.jpg"
+        }
+      ],
       "watch": {
         "status": null,
         "finished_on": null
