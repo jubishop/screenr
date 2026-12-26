@@ -25,12 +25,15 @@ production's SSH destination.
 - **False fatal hangs:** app builds through 1.1 (12) can report a
   `Fatal App Hang` that never happened after iOS launches them in the
   background, as for a notification's Reply or for Siri; 1.1.1 (13) has the
-  fix ([#1067](https://github.com/jubishop/screenr/issues/1067)). One whose
-  digest says `no app.lifecycle breadcrumb since Sentry started` is such a
-  report unless its main thread was running Screenr's own code. Without that
-  line, judge it as a real hang, since a long session can push the breadcrumb
-  out. Close an issue of only such false reports as `track-sentry-findings`
-  closes a stale build's issue.
+  fix ([#1067](https://github.com/jubishop/screenr/issues/1067)). One is such a
+  report only when its digest has both
+  `no app.lifecycle breadcrumb since Sentry started` and a `Shared issue` line.
+  Judge any other as a real hang, since a long session can push the breadcrumb
+  out, and a stack without a `Shared issue` line can hold Screenr's own code.
+  Close an issue of only such false reports as `track-sentry-findings` closes a
+  stale build's issue, but while the App Store's build, which
+  `bin/appstore --status` shows, lacks the fix, give `--release` that build's
+  release, so a real hang there reopens it.
 
 ## Related errors and logs
 

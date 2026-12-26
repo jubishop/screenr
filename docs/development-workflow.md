@@ -1402,13 +1402,17 @@ iPhone app in the commit that lands the fix on `main`, with
 `close_sentry_issue.py --commit`, so builds without the fix stop reopening it
 ([#908](https://github.com/jubishop/screenr/issues/908)). A stale-build
 closeout resolves the issue in the release of the first build that contains
-the earlier fix, with `--release`. Server issues, and app issues that a server
-fix ends, are resolved plainly, with `--resolve`. Any other closeout takes the
-mode that the skills' lists give, such as `--next` for an app issue that closes
-with no fix. Settled from Sentry's source by the agent that implemented #908,
-as that issue directed, and for stale builds by the 2026-12-25 audit of
+the earlier fix, with `--release`. While the App Store's build lacks that fix,
+a shared hang issue, one whose digest has a `Shared issue` line, takes the App
+Store's release instead. Server issues, and app issues that a server fix ends,
+are resolved plainly, with `--resolve`. Any other closeout takes the mode that
+the skills' lists give, such as `--next` for an app issue that closes with no
+fix. Settled from Sentry's source by the agent that implemented #908, as that
+issue directed, for stale builds by the 2026-12-25 audit of
 `analyze-sentry-issue` and its review
-([#1073](https://github.com/jubishop/screenr/issues/1073)); the user may
+([#1073](https://github.com/jubishop/screenr/issues/1073)), and for their
+shared hang issues by
+[#1100](https://github.com/jubishop/screenr/issues/1100); the user may
 override it. Before, every issue was resolved plainly, and stale-build
 closeouts until 2026-12-25. Until 2026-12-26, `--resolve` was for any app
 issue that no app build fixes, which would have overridden the skill's
@@ -1460,10 +1464,13 @@ closeout names the release because the earlier fix can be from before build
 10, which rules out `--commit`, and `--next` would hold back events from every
 build so far, the live one included, until a later build ships. When the fix
 first shipped in 1.0.1 (6) to (9), events from 1.0 (10), which sorts below
-them, still stay held back. Never give `--commit` a commit from before build
-10's tag, `ios-v1.0b10`: Sentry lists no earlier commit but those on 1.0.1
-(9), which sorts above 1.0 (10), so resolving in one would hide regressions
-from builds that contain the fix.
+them, still stay held back. A shared hang issue instead takes the App Store's
+release while that build lacks the fix, since Sentry groups unrelated hangs in
+it, and the fix's release would hide real ones on that build. Another stale
+report from that build then reopens it, which costs a short triage. Never give
+`--commit` a commit from before build 10's tag, `ios-v1.0b10`: Sentry lists no
+earlier commit but those on 1.0.1 (9), which sorts above 1.0 (10), so resolving
+in one would hide regressions from builds that contain the fix.
 
 ### Daily Sentry intake
 
