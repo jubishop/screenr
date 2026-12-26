@@ -15,6 +15,7 @@ import {
   getTitleTrailer,
   newTitle,
 } from "./catalog";
+import { getFilmography } from "./filmography";
 import { limitNewTitle } from "./request-limits";
 import { listInvitations } from "./invitations";
 import { AppError, db, settleAll } from "./db";
@@ -335,6 +336,12 @@ async function loadContent(userId: string, route: MemberRoute) {
       pickFriends: picking,
     };
   }
+  if (route.kind === "filmography")
+    return {
+      kind: "filmography" as const,
+      // A person never stored draws on the same limit as a title.
+      ...(await getFilmography(route.id, () => limitNewTitle(userId))),
+    };
   if (route.kind === "profile") {
     const profile = await profileFor(userId, route.username);
     // The top 10 is visible to every member who can see the profile; the

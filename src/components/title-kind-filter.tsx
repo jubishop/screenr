@@ -3,9 +3,10 @@ import { useInteractive } from "./client";
 
 export type TitleKindFilter = "all" | Title["kind"];
 
-// The All, Movies, and TV filter on Friends recommend, Watch together, and
-// Want to watch. All is the default, and each choice keeps the list's order.
-// The buttons wait for the page to be interactive.
+// The All, Movies, and TV filter on Friends recommend, Watch together, a
+// profile's title lists, and a person's page. All is the default, and each
+// choice keeps the list's order. The buttons wait for the page to be
+// interactive.
 export function TitleKindButtons({
   value,
   onChange,

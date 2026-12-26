@@ -18,6 +18,10 @@ const isListed = (entry: unknown): entry is Listed =>
   typeof entry.name === "string" &&
   entry.name.trim() !== "";
 
+// A TMDB image's path, or null for anything else.
+export const imagePath = (value: unknown) =>
+  typeof value === "string" && /^\/[a-zA-Z0-9._-]+$/.test(value) ? value : null;
+
 // A movie's directors, or undefined when the crew doesn't say who they are.
 function directors(crew: unknown): unknown[] | undefined {
   if (
@@ -64,11 +68,7 @@ export function parseCredits(
         id,
         name: name.trim(),
         role: role(id),
-        photoPath:
-          typeof profile_path === "string" &&
-          /^\/[a-zA-Z0-9._-]+$/.test(profile_path)
-            ? profile_path
-            : null,
+        photoPath: imagePath(profile_path),
       });
   return [...people.values()];
 }

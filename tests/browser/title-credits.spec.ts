@@ -172,12 +172,7 @@ test("title pages list the directors or creators and then the cast, after the tr
     for (const [index, listed] of moviePeople.entries()) {
       const link = links.nth(index);
       await expect(link).toHaveAccessibleName(reads(listed));
-      await expect(link).toHaveAttribute(
-        "href",
-        `https://www.themoviedb.org/person/${listed.id}`,
-      );
-      await expect(link).toHaveAttribute("target", "_blank");
-      await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+      await expect(link).toHaveAttribute("href", `/filmography/${listed.id}`);
       await expect(link.getByRole("img")).toHaveCount(0);
     }
     // A photo is round, and an initial stands in for a missing one.

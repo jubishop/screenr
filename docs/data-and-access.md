@@ -200,7 +200,7 @@ a token bucket for the person, across all their sessions and clients:
 | `search` | 20 | 1 a second |
 | `resolve-title` | 3 | 1 every 6 seconds |
 | `seasons` and `episodes`, together | 10 | 1 every 2 seconds |
-| Title pages of titles never stored | 10 | 1 every 2 seconds |
+| Title pages of titles never stored and pages of [people](cast-and-crew.md#person-page-implementation) never stored, together | 10 | 1 every 2 seconds |
 | [Member API](#member-api) reads that no other limit covers | 60 | 1 a second |
 
 The `search` limit covers the iPhone app's type-ahead, which searches each
@@ -217,7 +217,9 @@ details, trailer, and availability every read requests until one stores it.
 `screen` read and the web's first page load, which reads the same screen,
 without the catalog needing the member's ID. A stored title's page, which
 both clients poll in the background, takes none: it refreshes each part at
-most daily, or every five minutes while TMDB fails.
+most daily, or every five minutes while TMDB fails. A page of someone in a
+title's cast and crew follows the same rule, with one request instead of
+three.
 
 A member API request with an [API key](#api-keys) draws on the same buckets
 as the member's sessions: a write on the POST bucket, and a search or

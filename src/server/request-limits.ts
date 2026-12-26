@@ -9,7 +9,8 @@ import { AppError } from "./db";
 // draw on their own, and `seasons` and `episodes` reads share one apart from
 // `search`, so the discussion composer's pickers and type-ahead never
 // compete. A title page draws on `new-title` only when it would fetch a
-// title never stored (screens.ts).
+// title never stored, and a person's page only for a person never stored
+// (screens.ts).
 // The iPhone app searches as the member types, so `search` covers a
 // 25-character title typed at 2 characters a second (issue #825).
 // A member API request with their key draws on the same buckets as their
@@ -96,8 +97,8 @@ export function limitRequest(userId: string, name: LimitName) {
   if (wait) throw new RequestLimited(wait);
 }
 
-// Takes a token for the member's page of a title never stored, before it
-// sends the title's TMDB requests, or throws RequestLimited.
+// Takes a token for the member's page of a title or person never stored,
+// before it sends the page's TMDB requests, or throws RequestLimited.
 export function limitNewTitle(userId: string) {
   limitRequest(userId, "new-title");
 }

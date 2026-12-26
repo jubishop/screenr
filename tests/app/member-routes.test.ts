@@ -75,6 +75,11 @@ test("member routes name each screen and its parameters", () => {
       "/titles/tv/7?item=post&from=watch_together",
       { kind: "title", id: "tv:7", item: "post", from: "watch_together" },
     ],
+    ["/filmography/31", { kind: "filmography", id: "31" }],
+    [
+      "/filmography/31?item=post&from=for_you",
+      { kind: "filmography", id: "31" },
+    ],
     ["/people/Alice", { kind: "profile", username: "Alice" }],
     [
       "/people/Alice?before=2026-11-01T12%3A00%3A00.000Z",
@@ -160,6 +165,9 @@ test("member routes reject unknown paths and extra segments", () => {
     "/watch-together/ben",
     "/titles/movie",
     "/titles/movie/42/extra",
+    "/filmography",
+    "/filmography/31/extra",
+    "/Filmography/31",
     "/people/alice/friends",
     "/people/alice/want-to-watch/extra",
     "/people/alice/Want-to-watch",
@@ -204,6 +212,8 @@ const routePatterns: Record<MemberRoute["kind"], string | null> = {
   account: "/account",
   "watch-together": "/watch-together",
   title: "/titles/:kind/:id",
+  // Web-only until the app reads it (jubishop/screenr#1084).
+  filmography: "/filmography/:id",
   profile: "/people/:username",
   "want-to-watch": "/people/:username/want-to-watch",
   watching: "/people/:username/watching",
@@ -221,7 +231,8 @@ test("member routes read the paths the iPhone app shares as the app does", () =>
 // Requested paths and their canonical member paths: the shared cases, and
 // Find a title's filters, how many past recommendations it asks for, and a
 // paged history's window, which only the web's routes hold. The app adds them
-// to its screen reads itself.
+// to its screen reads itself. A person's page is web-only too, until
+// jubishop/screenr#1084 adds the app's.
 const canonicalPaths = [
   ...shared.cases.map(({ path, canonical }) => [path, canonical]),
   [
@@ -235,6 +246,8 @@ const canonicalPaths = [
   ["/search?past=2.5", "/search"],
   ["/people/alice?since=x&before=now", "/people/alice?since=x&before=now"],
   ["/?before=now&reply=a&item=b", "/?item=b&reply=a&before=now"],
+  ["/filmography/31?item=post&from=for_you&mode=theaters", "/filmography/31"],
+  ["/filmography/a%20b", "/filmography/a%20b"],
 ];
 
 function assertCanonicalPaths() {
@@ -331,6 +344,7 @@ test("return paths keep same-origin member pages in canonical form", () => {
     ["/titles/tv/7?from=suggestion&utm=x", "/titles/tv/7?from=suggestion"],
     ["/search?q=The%20Office", "/search?q=The+Office"],
     ["/search?tab=friends-recommend", "/search?tab=friends-recommend"],
+    ["/filmography/31?utm=x", "/filmography/31"],
     ["/people/alice#friends", "/people/alice"],
     ["/people/%2F%2Fevil.example", "/people/%2F%2Fevil.example"],
     ["/conversations/legacy?reply=old", "/conversations/legacy?reply=old"],
@@ -433,6 +447,14 @@ test("member page titles name each screen, title, or person", () => {
     }),
     "Alice Smith · Screenr",
   );
+  assert.equal(
+    title("/filmography/31", {
+      kind: "filmography",
+      person: { name: "Dee Director" },
+    }),
+    "Dee Director · Screenr",
+  );
+  assert.equal(title("/filmography/31"), "Movies and shows · Screenr");
   // Before a title or profile loads, or after it fails, the route names it.
   // Another screen's data never names the page.
   assert.equal(title("/titles/movie/42"), "Movie · Screenr");

@@ -176,8 +176,9 @@ navigation, which renders the page on the server. The action route in
 action declared in `src/server/actions.ts`, including rejected ones, and for
 title searches. A request over the member's
 [request limits](data-and-access.md#request-limits) records nothing, except
-a page of a title never stored: its page render, or a `screen` read that
-counts as a visit, records the day before the limit refuses it. A request with a valid iPhone
+a page of a title or person never stored: its page render, or a `screen`
+read that counts as a visit, records the day before the limit refuses it. A
+request with a valid iPhone
 [`Screenr-Client` header](data-and-access.md#client-headers) records an
 iPhone app day; any other records a website day.
 

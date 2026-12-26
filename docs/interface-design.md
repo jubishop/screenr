@@ -746,6 +746,8 @@ built the web half in `src/components/title-view.tsx`, with its layout in
   with an ellipsis, only on screen, so screen readers get all of it. More shows
   only where that hides something. It opens the rest in place, where it stays
   while the page is open, a failed read included, and focus moves to the text.
+  A person's bio on
+  [their page](cast-and-crew.md#person-page-implementation) works the same way.
 
 [Issue #1017](https://github.com/jubishop/screenr/issues/1017) built the
 iPhone half in `ios/Screenr/TitlePage/TitleHeaderView.swift`, with the web's

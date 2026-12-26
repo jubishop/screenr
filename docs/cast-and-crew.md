@@ -65,15 +65,15 @@ iPhone builds ignore it and `SCREENR_IOS_MINIMUM_BUILD` stays unchanged
 **Web.** `TitleCredits` in `src/components/title-credits.tsx` draws the section,
 or nothing for an empty list. The row is a list named by the heading, and shares
 the profile top 10's sideways scrolling through `.scroll-row` in
-`src/app/style.css`. Each person is one link to
-`https://www.themoviedb.org/person/<id>`, in a new tab, that reads as their name
-and role. Photos are TMDB's `h632` size, cropped round toward the top, where
-faces are. They go through `next/image`, so the browser asks TMDB for none, and
-the initial on a missing poster's background stands in for a missing one. Names
-and roles wrap and are never cut, as on the iPhone. A column widens from 7 to at
-most 10 ems so that a long surname, such as Schwarzenegger, doesn't break. The
-widths are in ems, so photos grow with the text, and the gaps leave a person cut
-at the row's edge at common widths, which shows that it scrolls.
+`src/app/style.css`. Each person is one link to [their
+page](#person-page-implementation) that reads as their name and role. Photos are
+TMDB's `h632` size, cropped round toward the top, where faces are. They go
+through `next/image`, so the browser asks TMDB for none, and the initial on a
+missing poster's background stands in for a missing one. Names and roles wrap
+and are never cut, as on the iPhone. A column widens from 7 to at most 10 ems so
+that a long surname, such as Schwarzenegger, doesn't break. The widths are in
+ems, so photos grow with the text, and the gaps leave a person cut at the row's
+edge at common widths, which shows that it scrolls.
 
 **Tests.** `tests/app/title-credits.test.ts` covers co-directors, a director who
 acts past the first 10, several creators, people credited twice, missing photos
@@ -94,7 +94,7 @@ shows the posters of their most-rated titles. Every title follows, newest first,
 with their role and the
 [TMDB user score](title-catalog.md#tmdb-user-score--2026-10-30), and an All,
 Movies, and TV filter. Talk shows, news, and appearances as themselves are left
-out. Until the page is built, a person in the row opens their TMDB page.
+out. Until an app has the page, a person in its row opens their TMDB page.
 
 **Why:** The user wanted the page in Screenr, provided an API could supply it
 cleanly, which the findings below confirm. The Known for row was recommended
@@ -105,6 +105,89 @@ accepted that without a further reason.
 alternatives were only linking to TMDB, people who can't be tapped, one list
 with the newest first, which opens with recent and unreleased titles, and a grid
 of posters without roles or scores.
+
+### Person page implementation
+
+This implements the decision above for the server and the web app
+([issue #1083](https://github.com/jubishop/screenr/issues/1083)). The iPhone
+app's page is [issue #1084](https://github.com/jubishop/screenr/issues/1084).
+
+**Path.** `/filmography/<TMDB person ID>`, for signed-in members, whose screen's
+`kind` is `filmography`: `/people` and the code's `Person` mean members, and
+`/credits` is the attribution page. A malformed ID, or a person never stored
+whom TMDB answers with a 404, gives "Person not found." Until the app has the
+page, the route cases it shares with the web leave the path out, and the
+[universal links](ios-app.md#universal-links-for-member-routes-and-invitations--2026-10-13)
+don't claim it, so a shared link opens on the web.
+
+**Source.** `src/server/filmography.ts` sends one request,
+`/person/<id>?append_to_response=combined_credits`, and none while the stored
+data is current. The page shows no release status or streaming services, which
+would take a request for each title.
+
+**Titles.** The list has the titles the person acted in, directed, or created,
+which TMDB credits as the crew jobs `Director` and `Creator`. No other job
+counts. A show they directed any episode of counts as directed. Left out are:
+
+- titles TMDB marks `adult`;
+- TV with TMDB's Talk (10767) or News (10763) genre;
+- acting credits whose character starts with the word Self, Himself, Herself,
+  or Themselves, such as "Self - Guest" or "Himself/Host", but not a name such
+  as "Self-Made Man". Another part in the same title still lists it.
+
+Each title is listed once, with every role: the jobs, then the characters, as in
+"Director, as Mr. Skip" or "as Twin A, Twin B". A character that is blank or
+only a note, such as "(voice)", names no part. The newest release comes first,
+then titles without a date, and ties go by name and then ID. The score follows
+its [usual rules](title-catalog.md#tmdb-user-score--2026-10-30), from the votes
+in the same answer.
+
+**Known for.** Up to 8 titles by TMDB vote count, from movies where the person
+is billed in the first ten (`order` 0 to 9), shows they acted in for five or
+more episodes, counting all their parts' episodes, movies they directed, and
+shows they created. Someone with 8 titles or fewer has no row, since the list
+already shows them all.
+
+**Storage.** [`db/069-filmography.sql`](../db/069-filmography.sql) adds the
+`filmography` table, which holds what each person's page shows, as its screen
+sends it, and none of it as `title` rows. It keeps the
+[title details'](title-catalog.md#title-details) rules: refreshed after 24
+hours within two seconds, shown as stored and retried after five minutes when
+TMDB fails or no longer has the person, and fetched within eight seconds for a
+person never stored. That first fetch draws on the
+[request limit](data-and-access.md#request-limits) for titles never stored. A
+person or listed credit without the shape Screenr reads makes the whole answer
+invalid, logged as `catalog response invalid` with `lookup` `person`. The
+worker deletes a person [30 days after](title-catalog.md#catalog-retention)
+their data expired.
+
+**Payload.** The screen sends `person`, with their TMDB `id`, `name`, and
+`department`, `biography`, and `photoPath` or null; `knownFor`, a list of each
+poster's title `id`, `name`, and `poster_path`, which is empty without a row;
+and `titles`, each with its `role` or null and `tmdb_score`. The types are
+`Filmography` and `FilmographyTitle` in `src/shared.ts`. Only this new screen
+carries them, so `SCREENR_IOS_MINIMUM_BUILD` stays unchanged.
+
+**Web.** `FilmographyView` in `src/components/filmography.tsx` draws the page
+from the title page's three-line text with More, the shared title card and type
+filter, and the cast row's photo. A missing photo shows the initial, and a
+missing bio, department, or role shows nothing in its place. Someone with no
+titles left to list gets a sentence that says so. The filter and an opened bio
+last while the page is open, a failed read included. A title opens its page
+without `from`, so a save there reports the `title` surface. The photo and
+posters are sized in ems, so they grow with the text, and where larger text
+leaves a name's longest word no room beside the photo or a card's poster, the
+text goes beneath it, on every list of title cards.
+
+**Tests.** `tests/app/filmography.test.ts` covers the titles left out, several
+roles in one title, the order, the Known for rule, a director's and a creator's
+pages, few titles and none, the cache with each kind of failed refresh, a 404,
+invalid answers, the request limit, and cleanup, against a fake TMDB and the
+real database. `tests/browser/filmography.spec.ts` opens the page from a title's
+row and checks its content and order, the bio, the filter, a failed read, and
+missing parts, at desktop, 390px, and 320px widths, in both themes, and at 200%
+text size. On 2026-12-25, the parser gave the mockup's own Known for row and
+first titles for Mark Wahlberg from TMDB's live answer.
 
 ## TMDB findings — 2026-12-25
 

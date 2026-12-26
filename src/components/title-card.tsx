@@ -1,6 +1,11 @@
 import { Link } from "./pending-navigation";
 import type { ReactNode } from "react";
-import type { AccessTitle, ReleaseTitle, Title } from "../shared";
+import type {
+  AccessTitle,
+  FilmographyTitle,
+  ReleaseTitle,
+  Title,
+} from "../shared";
 import { memberPath, type TitleOrigin } from "../member-routes";
 import { Poster } from "./poster";
 import { TitleServices } from "./title-services";
@@ -24,7 +29,8 @@ export function titleDetails(title: Pick<Title, "kind" | "release_date">) {
 // sits in the card's upper right corner, both outside the link so they can
 // hold controls. Titles in an In theaters list carry no viewing options, so
 // their cards show none, and past recommendations carry no release status
-// either.
+// either. A title on a person's page carries what they did on it and its
+// score, and no synopsis.
 export function TitleCard({
   title,
   heading: Heading,
@@ -34,7 +40,7 @@ export function TitleCard({
   menu,
   children,
 }: {
-  title: AccessTitle | ReleaseTitle | Title;
+  title: AccessTitle | ReleaseTitle | FilmographyTitle | Title;
   heading: "h2" | "h3" | "h4";
   shared?: boolean;
   from?: TitleOrigin;
@@ -53,10 +59,16 @@ export function TitleCard({
         <Heading>{title.name}</Heading>
         <p className="muted">{titleDetails(title)}</p>
         {mark && <p className="title-mark">{mark}</p>}
-        {"release" in title && (
-          <TitleStatus release={title.release} score={title.tmdb_score} />
+        {"role" in title && title.role && <p className="muted">{title.role}</p>}
+        {"tmdb_score" in title && (
+          <TitleStatus
+            release={"release" in title ? title.release : undefined}
+            score={title.tmdb_score}
+          />
         )}
-        {title.overview && <p className="small overview">{title.overview}</p>}
+        {"overview" in title && title.overview && (
+          <p className="small overview">{title.overview}</p>
+        )}
         {"viewing" in title && (
           <TitleServices
             viewing={title.viewing}
