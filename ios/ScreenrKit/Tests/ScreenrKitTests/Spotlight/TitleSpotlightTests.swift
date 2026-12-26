@@ -78,6 +78,7 @@ struct TitleSpotlightTests {
         == ["movie:101", "tv:201"]
     )
     #expect(InteractedTitles(try screen("screen/people/default")).titles.isEmpty)
+    #expect(InteractedTitles(try screen("screen/filmography/actor")).titles.isEmpty)
     // The viewer's own Want to watch page lists titles they saved; a
     // friend's page lists the friend's, which say nothing of the viewer's.
     #expect(

@@ -48,10 +48,8 @@ public struct CreditedPerson: Codable, Hashable, Sendable, Identifiable {
   public let role: String?
   public let photoPath: String?
 
-  // Their page on TMDB.
-  public var tmdbURL: URL? {
-    URL(string: "https://www.themoviedb.org/person/\(id)")
-  }
+  // The page of their movies and shows.
+  public var destination: Destination { .filmography(id: String(id)) }
 }
 
 public struct Season: Codable, Hashable, Sendable {

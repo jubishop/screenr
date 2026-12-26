@@ -61,13 +61,15 @@ struct TopTenSection: View {
 // lays out every poster, and the tallest name sets its height.
 struct TopTenRow: View {
   let entries: [TopTenEntry]
+  @ScaledMetric private var width = NamedPoster.width
 
   var body: some View {
     ScrollView(.horizontal) {
       HStack(alignment: .top, spacing: 12) {
         ForEach(entries) { entry in
           NavigationLink(value: Destination.title(id: entry.id)) {
-            TopTenPoster(entry: entry)
+            NamedPoster(path: entry.posterPath, name: entry.name, rank: entry.rank)
+              .frame(width: width)
           }
           .buttonStyle(.plain)
           .accessibilityLabel("#\(entry.rank) \(entry.name)")
@@ -76,31 +78,5 @@ struct TopTenRow: View {
       .padding(.horizontal)
     }
     .scrollIndicators(.hidden)
-  }
-}
-
-// One poster with its rank on a dark badge, which keeps its contrast over any
-// poster in both color schemes, and the name beneath.
-private struct TopTenPoster: View {
-  let entry: TopTenEntry
-  @ScaledMetric private var width = 84.0
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      PosterImage(path: entry.posterPath, name: entry.name, width: 84)
-        .overlay(alignment: .topLeading) {
-          Text("#\(entry.rank)")
-            .font(.caption.bold())
-            .foregroundStyle(.white)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(.black.opacity(0.8), in: .capsule)
-            .padding(4)
-        }
-      Text(entry.name)
-        .font(.footnote)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(width: width, alignment: .leading)
-    }
   }
 }

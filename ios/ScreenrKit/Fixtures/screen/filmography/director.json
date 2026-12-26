@@ -1,0 +1,158 @@
+{
+  "description": "A director with a short bio, no shows, and a movie she also acts in.",
+  "viewer": "alice",
+  "request": {
+    "method": "GET",
+    "action": "screen",
+    "path": "/api/screenr/screen?path=%2Ffilmography%2F9001",
+    "query": {
+      "path": "/filmography/9001"
+    }
+  },
+  "response": {
+    "status": 200,
+    "etag": "W/\"AWwcM7aNAozsrD0gx1WKmxwDQtkYycLkfdfd9KyD-5w\"",
+    "body": {
+      "kind": "filmography",
+      "person": {
+        "id": 9001,
+        "name": "Ines Calloway",
+        "biography": "Ines Calloway directs films about the sea.",
+        "photoPath": "/ines-calloway.jpg",
+        "department": "Directing"
+      },
+      "titles": [
+        {
+          "id": "movie:411",
+          "kind": "movie",
+          "name": "Slack Tide",
+          "role": "Director",
+          "tmdb_score": 71,
+          "poster_path": "/slack-tide.jpg",
+          "release_date": "2026-03-06"
+        },
+        {
+          "id": "movie:101",
+          "kind": "movie",
+          "name": "Night Crossing",
+          "role": "Director, as Ferry Pilot",
+          "tmdb_score": null,
+          "poster_path": "/night-crossing.jpg",
+          "release_date": "2024-03-08"
+        },
+        {
+          "id": "movie:412",
+          "kind": "movie",
+          "name": "The Lock Keeper",
+          "role": "Director",
+          "tmdb_score": 65,
+          "poster_path": "/the-lock-keeper.jpg",
+          "release_date": "2021-10-01"
+        },
+        {
+          "id": "movie:413",
+          "kind": "movie",
+          "name": "Cold Harbor Road",
+          "role": "Director",
+          "tmdb_score": 78,
+          "poster_path": "/cold-harbor-road.jpg",
+          "release_date": "2018-11-09"
+        },
+        {
+          "id": "movie:414",
+          "kind": "movie",
+          "name": "Ferrymen",
+          "role": "Director",
+          "tmdb_score": 69,
+          "poster_path": "/ferrymen.jpg",
+          "release_date": "2016-04-15"
+        },
+        {
+          "id": "movie:415",
+          "kind": "movie",
+          "name": "Northbound",
+          "role": "Director",
+          "tmdb_score": 73,
+          "poster_path": "/northbound.jpg",
+          "release_date": "2014-08-22"
+        },
+        {
+          "id": "movie:416",
+          "kind": "movie",
+          "name": "A Room in Lisbon",
+          "role": "Director",
+          "tmdb_score": 62,
+          "poster_path": "/a-room-in-lisbon.jpg",
+          "release_date": "2012-05-11"
+        },
+        {
+          "id": "movie:417",
+          "kind": "movie",
+          "name": "Paper Boats",
+          "role": "Director",
+          "tmdb_score": 70,
+          "poster_path": "/paper-boats.jpg",
+          "release_date": "2009-02-27"
+        },
+        {
+          "id": "movie:418",
+          "kind": "movie",
+          "name": "First Light",
+          "role": "Director",
+          "tmdb_score": 58,
+          "poster_path": "/first-light.jpg",
+          "release_date": "2007-09-07"
+        }
+      ],
+      "knownFor": [
+        {
+          "id": "movie:413",
+          "name": "Cold Harbor Road",
+          "poster_path": "/cold-harbor-road.jpg"
+        },
+        {
+          "id": "movie:415",
+          "name": "Northbound",
+          "poster_path": "/northbound.jpg"
+        },
+        {
+          "id": "movie:411",
+          "name": "Slack Tide",
+          "poster_path": "/slack-tide.jpg"
+        },
+        {
+          "id": "movie:414",
+          "name": "Ferrymen",
+          "poster_path": "/ferrymen.jpg"
+        },
+        {
+          "id": "movie:417",
+          "name": "Paper Boats",
+          "poster_path": "/paper-boats.jpg"
+        },
+        {
+          "id": "movie:412",
+          "name": "The Lock Keeper",
+          "poster_path": "/the-lock-keeper.jpg"
+        },
+        {
+          "id": "movie:416",
+          "name": "A Room in Lisbon",
+          "poster_path": "/a-room-in-lisbon.jpg"
+        },
+        {
+          "id": "movie:418",
+          "name": "First Light",
+          "poster_path": "/first-light.jpg"
+        }
+      ],
+      "unreadNotifications": 9,
+      "user": {
+        "user_id": "user-alice",
+        "username": "alice",
+        "display_name": "Alice Park",
+        "photo": "486e0212c15728ee"
+      }
+    }
+  }
+}

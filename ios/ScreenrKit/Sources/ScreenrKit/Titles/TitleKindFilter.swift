@@ -1,7 +1,8 @@
 import Foundation
 
-// The All, Movies, and TV filter on Watch together and Want to watch pages.
-// All is the default, and each choice keeps the list's order.
+// The All, Movies, and TV filter on Watch together, a profile's title lists,
+// and a person's page. All is the default, and each choice keeps the list's
+// order.
 public enum TitleKindFilter: String, Hashable, Sendable, CaseIterable, Identifiable {
   case all
   case movies

@@ -1,0 +1,176 @@
+{
+  "description": "An actor with a long bio, a Known for row, and movies and shows with and without a date, score, poster, or role, one with two parts.",
+  "viewer": "alice",
+  "request": {
+    "method": "GET",
+    "action": "screen",
+    "path": "/api/screenr/screen?path=%2Ffilmography%2F9002",
+    "query": {
+      "path": "/filmography/9002"
+    }
+  },
+  "response": {
+    "status": 200,
+    "etag": "W/\"5NCi2eig99pIcp2B53wF7t9EBdlEFF4VliXByBk5_r4\"",
+    "body": {
+      "kind": "filmography",
+      "person": {
+        "id": 9002,
+        "name": "Katarina Wintersteiger",
+        "biography": "Katarina Wintersteiger is an actor who grew up in a lighthouse on the Baltic coast, where she put on plays for the ships that passed. She joined a touring company at sixteen and spent ten winters performing in harbor towns.\n\nShe has played captains, spies, and one very patient mapmaker.",
+        "photoPath": "/katarina-wintersteiger.jpg",
+        "department": "Acting"
+      },
+      "titles": [
+        {
+          "id": "tv:401",
+          "kind": "tv",
+          "name": "Polar Station",
+          "role": "as Commander Vesna Petrova (voice)",
+          "tmdb_score": null,
+          "poster_path": "/polar-station.jpg",
+          "release_date": "2026-11-30"
+        },
+        {
+          "id": "movie:402",
+          "kind": "movie",
+          "name": "Understudies",
+          "role": "as Elsa Brandt, Frieda Brandt",
+          "tmdb_score": 68,
+          "poster_path": "/understudies.jpg",
+          "release_date": "2025-10-17"
+        },
+        {
+          "id": "movie:101",
+          "kind": "movie",
+          "name": "Night Crossing",
+          "role": "as Captain Astrid Lund",
+          "tmdb_score": null,
+          "poster_path": "/night-crossing.jpg",
+          "release_date": "2024-03-08"
+        },
+        {
+          "id": "movie:403",
+          "kind": "movie",
+          "name": "The Mapmaker’s Daughter",
+          "role": "as Marta",
+          "tmdb_score": 74,
+          "poster_path": "/the-mapmaker-s-daughter.jpg",
+          "release_date": "2022-05-20"
+        },
+        {
+          "id": "tv:202",
+          "kind": "tv",
+          "name": "The Long Winter",
+          "role": "as Ingrid Solheim",
+          "tmdb_score": null,
+          "poster_path": "/long-winter.jpg",
+          "release_date": "2020-01-10"
+        },
+        {
+          "id": "movie:404",
+          "kind": "movie",
+          "name": "Extraordinary Weather",
+          "role": "as Agent Lindqvist",
+          "tmdb_score": 61,
+          "poster_path": "/extraordinary-weather.jpg",
+          "release_date": "2018-09-14"
+        },
+        {
+          "id": "tv:405",
+          "kind": "tv",
+          "name": "Harbor Patrol",
+          "role": "as Witness",
+          "tmdb_score": 79,
+          "poster_path": "/harbor-patrol.jpg",
+          "release_date": "2016-02-03"
+        },
+        {
+          "id": "movie:406",
+          "kind": "movie",
+          "name": "Ninety Below",
+          "role": "as Tour Guide",
+          "tmdb_score": 72,
+          "poster_path": "/ninety-below.jpg",
+          "release_date": "2015-01-23"
+        },
+        {
+          "id": "movie:407",
+          "kind": "movie",
+          "name": "Salt Road",
+          "role": "as Young Beatrix",
+          "tmdb_score": 66,
+          "poster_path": "/salt-road.jpg",
+          "release_date": "2013-06-28"
+        },
+        {
+          "id": "movie:408",
+          "kind": "movie",
+          "name": "Quiet Hours",
+          "role": null,
+          "tmdb_score": 59,
+          "poster_path": null,
+          "release_date": "2011-04-08"
+        },
+        {
+          "id": "movie:409",
+          "kind": "movie",
+          "name": "Untitled Lighthouse Film",
+          "role": "as Anneliese",
+          "tmdb_score": null,
+          "poster_path": "/untitled-lighthouse-film.jpg",
+          "release_date": ""
+        }
+      ],
+      "knownFor": [
+        {
+          "id": "movie:403",
+          "name": "The Mapmaker’s Daughter",
+          "poster_path": "/the-mapmaker-s-daughter.jpg"
+        },
+        {
+          "id": "movie:402",
+          "name": "Understudies",
+          "poster_path": "/understudies.jpg"
+        },
+        {
+          "id": "movie:404",
+          "name": "Extraordinary Weather",
+          "poster_path": "/extraordinary-weather.jpg"
+        },
+        {
+          "id": "movie:407",
+          "name": "Salt Road",
+          "poster_path": "/salt-road.jpg"
+        },
+        {
+          "id": "movie:408",
+          "name": "Quiet Hours",
+          "poster_path": null
+        },
+        {
+          "id": "movie:101",
+          "name": "Night Crossing",
+          "poster_path": "/night-crossing.jpg"
+        },
+        {
+          "id": "tv:401",
+          "name": "Polar Station",
+          "poster_path": "/polar-station.jpg"
+        },
+        {
+          "id": "tv:202",
+          "name": "The Long Winter",
+          "poster_path": "/long-winter.jpg"
+        }
+      ],
+      "unreadNotifications": 9,
+      "user": {
+        "user_id": "user-alice",
+        "username": "alice",
+        "display_name": "Alice Park",
+        "photo": "486e0212c15728ee"
+      }
+    }
+  }
+}

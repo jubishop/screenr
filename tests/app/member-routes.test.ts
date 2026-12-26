@@ -212,7 +212,6 @@ const routePatterns: Record<MemberRoute["kind"], string | null> = {
   account: "/account",
   "watch-together": "/watch-together",
   title: "/titles/:kind/:id",
-  // Web-only until the app reads it (jubishop/screenr#1084).
   filmography: "/filmography/:id",
   profile: "/people/:username",
   "want-to-watch": "/people/:username/want-to-watch",
@@ -231,8 +230,7 @@ test("member routes read the paths the iPhone app shares as the app does", () =>
 // Requested paths and their canonical member paths: the shared cases, and
 // Find a title's filters, how many past recommendations it asks for, and a
 // paged history's window, which only the web's routes hold. The app adds them
-// to its screen reads itself. A person's page is web-only too, until
-// jubishop/screenr#1084 adds the app's.
+// to its screen reads itself.
 const canonicalPaths = [
   ...shared.cases.map(({ path, canonical }) => [path, canonical]),
   [
@@ -246,8 +244,6 @@ const canonicalPaths = [
   ["/search?past=2.5", "/search"],
   ["/people/alice?since=x&before=now", "/people/alice?since=x&before=now"],
   ["/?before=now&reply=a&item=b", "/?item=b&reply=a&before=now"],
-  ["/filmography/31?item=post&from=for_you&mode=theaters", "/filmography/31"],
-  ["/filmography/a%20b", "/filmography/a%20b"],
 ];
 
 function assertCanonicalPaths() {

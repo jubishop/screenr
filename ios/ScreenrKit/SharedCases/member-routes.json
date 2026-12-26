@@ -58,6 +58,11 @@
     { "path": "/titles/movie/42?from=Suggestion", "canonical": "/titles/movie/42", "route": "/titles/:kind/:id" },
     { "path": "/titles/movie/42?from=", "canonical": "/titles/movie/42", "route": "/titles/:kind/:id" },
 
+    { "path": "/filmography/31", "canonical": "/filmography/31", "route": "/filmography/:id" },
+    { "path": "/filmography/31?utm=x", "canonical": "/filmography/31", "route": "/filmography/:id" },
+    { "path": "/filmography/31?item=post&from=for_you&mode=theaters", "canonical": "/filmography/31", "route": "/filmography/:id" },
+    { "path": "/filmography/a%20b", "canonical": "/filmography/a%20b", "route": "/filmography/:id" },
+
     { "path": "/people/alice", "canonical": "/people/alice", "route": "/people/:username" },
     { "path": "/people/Alice", "canonical": "/people/Alice", "route": "/people/:username" },
     { "path": "/people/alice?item=post", "canonical": "/people/alice", "route": "/people/:username" },
@@ -89,6 +94,9 @@
     { "path": "/watch-together/ben", "canonical": "/watch-together/ben", "route": null },
     { "path": "/titles/movie", "canonical": "/titles/movie", "route": null },
     { "path": "/titles/movie/42/extra?item=post", "canonical": "/titles/movie/42/extra", "route": null },
+    { "path": "/filmography", "canonical": "/filmography", "route": null },
+    { "path": "/filmography/31/extra", "canonical": "/filmography/31/extra", "route": null },
+    { "path": "/Filmography/31", "canonical": "/Filmography/31", "route": null },
     { "path": "/people/alice/friends", "canonical": "/people/alice/friends", "route": null },
     { "path": "/people/alice/want-to-watch/extra", "canonical": "/people/alice/want-to-watch/extra", "route": null },
     { "path": "/people/alice/Want-to-watch?mode=theaters", "canonical": "/people/alice/Want-to-watch", "route": null },

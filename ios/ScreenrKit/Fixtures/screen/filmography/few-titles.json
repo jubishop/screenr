@@ -1,0 +1,54 @@
+{
+  "description": "An actor without a photo or bio, and with too few titles for a Known for row.",
+  "viewer": "alice",
+  "request": {
+    "method": "GET",
+    "action": "screen",
+    "path": "/api/screenr/screen?path=%2Ffilmography%2F9003",
+    "query": {
+      "path": "/filmography/9003"
+    }
+  },
+  "response": {
+    "status": 200,
+    "etag": "W/\"3jo7S1QT-RBKNAZX9_cwbHtseIpeOjfFjQZwn-XfwcY\"",
+    "body": {
+      "kind": "filmography",
+      "person": {
+        "id": 9003,
+        "name": "Theo Marsh",
+        "biography": null,
+        "photoPath": null,
+        "department": "Acting"
+      },
+      "titles": [
+        {
+          "id": "movie:101",
+          "kind": "movie",
+          "name": "Night Crossing",
+          "role": "as Jonas Vale",
+          "tmdb_score": null,
+          "poster_path": "/night-crossing.jpg",
+          "release_date": "2024-03-08"
+        },
+        {
+          "id": "movie:104",
+          "kind": "movie",
+          "name": "Glass Meridian",
+          "role": "as Reporter",
+          "tmdb_score": null,
+          "poster_path": null,
+          "release_date": "2022-08-19"
+        }
+      ],
+      "knownFor": [],
+      "unreadNotifications": 9,
+      "user": {
+        "user_id": "user-alice",
+        "username": "alice",
+        "display_name": "Alice Park",
+        "photo": "486e0212c15728ee"
+      }
+    }
+  }
+}

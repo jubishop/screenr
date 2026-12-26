@@ -93,13 +93,14 @@ struct RouterTests {
     router.open(.profile(username: "ben"))
     router.open(.title(id: "tv:201", item: "post"))
     router.open(.title(id: "tv:201", item: "post"))
+    router.open(.filmography(id: "31"))
     router.open(.conversation(id: "legacy"))
     router.open(.notFound(path: "/unknown"))
 
     #expect(router.selectedTab == .friends)
     #expect(
       router.paths[.friends] == [
-        .profile(username: "ben"), .title(id: "tv:201", item: "post"),
+        .profile(username: "ben"), .title(id: "tv:201", item: "post"), .filmography(id: "31"),
         .conversation(id: "legacy"), .notFound(path: "/unknown"),
       ]
     )

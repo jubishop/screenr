@@ -3,11 +3,11 @@ import XCTest
 
 // The cast and crew row on a title page against the fixture API: where it
 // sits, who it shows, how it scrolls, and that names and roles show whole at
-// the largest text size.
+// the largest text size. `FilmographyTests` opens the page behind a person.
 final class CreditsTests: XCTestCase {
   private static let largest = UIContentSizeCategory.accessibilityExtraExtraExtraLarge
 
-  // Night Crossing's people, by their links' names. Theo Marsh has no photo,
+  // Night Crossing's people, by their buttons' names. Theo Marsh has no photo,
   // and Priya Raman no role.
   private static let movie = [
     "Ines Calloway, Director, Ferry Pilot", "Katarina Wintersteiger, Captain Astrid Lund",
@@ -42,7 +42,7 @@ final class CreditsTests: XCTestCase {
     continueAfterFailure = false
   }
 
-  // Everyone the server sends is one link, in its order, in a row between the
+  // Everyone the server sends is one button, in its order, in a row between the
   // trailer and Start a conversation that the screen's edge cuts partway
   // through someone's photo, and that scrolls to its last person.
   @MainActor
@@ -53,9 +53,9 @@ final class CreditsTests: XCTestCase {
       let path = title.rawValue
       let app = launch(title, FixtureLaunch(appearance: appearance))
       let heading = app.staticTexts["Cast and crew"]
-      app.place(app.links[people[0]], atY: app.frame.midY)
+      app.place(app.buttons[people[0]], atY: app.frame.midY)
       XCTAssertEqual(credited(in: app).map(\.label), people, path)
-      let row = people.map { app.links[$0].frame }
+      let row = people.map { app.buttons[$0].frame }
       XCTAssertGreaterThan(heading.frame.minY, app.buttons["Play trailer"].frame.maxY, path)
       XCTAssertGreaterThan(row[0].minY, heading.frame.maxY, path)
       XCTAssertEqual(row[0].minX, heading.frame.minX, accuracy: 1, path)
@@ -71,15 +71,15 @@ final class CreditsTests: XCTestCase {
       XCTAssertLessThan(edge - (cut.midX - photo / 2), photo * 3 / 4 + 1, path)
       // The longest word widens its person's column rather than break.
       if title == .movie {
-        let name = app.links[people[1]].staticTexts["Katarina Wintersteiger"]
-        expectWhole(name, weight: .semibold, at: .large)
+        let name = app.buttons[people[1]].staticTexts["Katarina Wintersteiger"]
+        name.expectWhole(.footnote, weight: .semibold, at: .large)
         XCTAssertGreaterThan(name.frame.width, photo)
       }
       try app.performShellAudit()
 
       // The audit can scroll the page.
-      app.scrollTo(app.links[people[0]])
-      let last = app.links[try XCTUnwrap(people.last)]
+      app.scrollTo(app.buttons[people[0]])
+      let last = app.buttons[try XCTUnwrap(people.last)]
       XCTAssertGreaterThan(last.frame.maxX, edge, path)
       let scroller = app.scrollViews.scrollViews.firstMatch
       for _ in 0..<5 where last.frame.maxX > edge { scroller.swipeLeft() }
@@ -95,14 +95,14 @@ final class CreditsTests: XCTestCase {
   func testShowsWholeNamesAndRolesAtTheLargestTextSize() throws {
     for (title, people) in [(Title.movie, Self.movie), (.show, Self.show)] {
       let app = launch(title, FixtureLaunch(textSize: Self.largest.rawValue))
-      app.place(app.links[people[0]], atY: app.frame.midY)
+      app.place(app.buttons[people[0]], atY: app.frame.midY)
       let window = app.windows.firstMatch.frame
       for person in people {
-        let link = app.links[person]
+        let link = app.buttons[person]
         XCTAssertLessThanOrEqual(link.frame.width, window.width - 32, person)
         let words = person.split(separator: ", ", maxSplits: 1).map(String.init)
         for (text, weight) in zip(words, [UIFont.Weight.semibold, .regular]) {
-          expectWhole(link.staticTexts[text], weight: weight, at: Self.largest)
+          link.staticTexts[text].expectWhole(.footnote, weight: weight, at: Self.largest)
         }
       }
       try app.performShellAudit()
@@ -115,9 +115,9 @@ final class CreditsTests: XCTestCase {
   @MainActor
   func testShowsAnInitialOnlyWithoutAPhoto() throws {
     let app = launch(.movie, FixtureLaunch(posters: .solid))
-    app.place(app.links[Self.movie[0]], atY: app.frame.midY)
-    XCTAssertTrue(app.links[Self.movie[0]].staticTexts["I"].waitForNonExistence(timeout: 10))
-    XCTAssertTrue(app.links["Theo Marsh, Jonas Vale"].staticTexts["T"].exists)
+    app.place(app.buttons[Self.movie[0]], atY: app.frame.midY)
+    XCTAssertTrue(app.buttons[Self.movie[0]].staticTexts["I"].waitForNonExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["Theo Marsh, Jonas Vale"].staticTexts["T"].exists)
   }
 
   // A title that credits nobody, and a page from a server that sends no
@@ -143,42 +143,10 @@ final class CreditsTests: XCTestCase {
   // A photo's width at the default text size.
   private static let photo: CGFloat = 68
 
-  // The links to people's pages, in the row's order.
+  // The buttons that open people's pages, in the row's order.
   @MainActor
   private func credited(in app: XCUIApplication) -> [XCUIElement] {
-    app.scrollViews.scrollViews.links.allElementsBoundByIndex
-  }
-
-  // A name or role is as wide as its widest word, so none breaks, and as tall
-  // as all its words are at its width, so no line limit cuts it.
-  @MainActor
-  private func expectWhole(
-    _ text: XCUIElement,
-    weight: UIFont.Weight,
-    at textSize: UIContentSizeCategory,
-    file: StaticString = #filePath,
-    line: UInt = #line
-  ) {
-    let size =
-      UIFont.preferredFont(
-        forTextStyle: .footnote,
-        compatibleWith: UITraitCollection(preferredContentSizeCategory: textSize)
-      )
-      .pointSize
-    let font = UIFont.systemFont(ofSize: size, weight: weight)
-    let label = text.label
-    // The accessibility frame rounds, so each check allows it a point.
-    for word in label.split(separator: " ") {
-      let width = NSAttributedString(string: String(word), attributes: [.font: font]).size().width
-      XCTAssertGreaterThan(text.frame.width, width - 1, label, file: file, line: line)
-    }
-    let words = NSAttributedString(string: label, attributes: [.font: font])
-      .boundingRect(
-        with: CGSize(width: text.frame.width + 1, height: .greatestFiniteMagnitude),
-        options: .usesLineFragmentOrigin,
-        context: nil
-      )
-    XCTAssertGreaterThan(text.frame.height, words.height * 0.95, label, file: file, line: line)
+    app.scrollViews.scrollViews.buttons.allElementsBoundByIndex
   }
 
   @MainActor

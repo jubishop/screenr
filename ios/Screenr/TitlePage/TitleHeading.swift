@@ -34,47 +34,6 @@ struct TitleHeading: View {
   }
 }
 
-// Places the first view, the poster, beside the second, or above it when told
-// to stack or where the room beside it is narrower than the third, which is
-// only measured.
-private struct HeadingLayout: Layout {
-  let stacks: Bool
-
-  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-    let place = headingPlace(among: subviews, in: proposal.width)
-    let heading = CGRect(origin: place.corner, size: subviews[1].sizeThatFits(place.room))
-    return heading.union(CGRect(origin: .zero, size: subviews[0].sizeThatFits(.unspecified))).size
-  }
-
-  func placeSubviews(
-    in bounds: CGRect,
-    proposal: ProposedViewSize,
-    subviews: Subviews,
-    cache: inout ()
-  ) {
-    subviews[0].place(at: bounds.origin, proposal: .unspecified)
-    // The room that `sizeThatFits` measured the heading in: offered its own
-    // size instead, rounded to a pixel, text that just fits would wrap again.
-    let place = headingPlace(among: subviews, in: proposal.width)
-    let corner = CGPoint(x: bounds.minX + place.corner.x, y: bounds.minY + place.corner.y)
-    subviews[1].place(at: corner, proposal: place.room)
-    subviews[2].place(at: corner, proposal: .unspecified)
-  }
-
-  // Where the second view starts, and the room it has there.
-  private func headingPlace(
-    among subviews: Subviews,
-    in proposed: CGFloat?
-  ) -> (corner: CGPoint, room: ProposedViewSize) {
-    let width = proposed ?? .infinity
-    let poster = subviews[0].sizeThatFits(.unspecified)
-    let beside = poster.width + 16
-    let fits = subviews[2].sizeThatFits(.unspecified).width <= width - beside
-    let corner = stacks || !fits ? CGPoint(x: 0, y: poster.height + 12) : CGPoint(x: beside, y: 0)
-    return (corner, ProposedViewSize(width: width - corner.x, height: nil))
-  }
-}
-
 // The kind and year, then the US content rating, if any, in a thin outline of
 // the line's own color and size, as on the web: "Movie · 2024 · PG-13". The
 // rating moves beneath when the line is too narrow for it.

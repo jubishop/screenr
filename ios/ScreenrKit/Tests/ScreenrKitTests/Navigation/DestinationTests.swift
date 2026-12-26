@@ -30,6 +30,7 @@ struct DestinationTests {
     case .account: "/account"
     case .watchTogether: "/watch-together"
     case .title: "/titles/:kind/:id"
+    case .filmography: "/filmography/:id"
     case .profile: "/people/:username"
     case .wantToWatch: "/people/:username/want-to-watch"
     case .watching: "/people/:username/watching"
@@ -60,6 +61,8 @@ struct DestinationTests {
       ("/titles/tv/7?item=post&reply=answer", .title(id: "tv:7", item: "post", reply: "answer")),
       ("/titles/movie/42?from=suggestion", .title(id: "movie:42", from: .suggestion)),
       ("/titles/movie/42?from=watch_together", .title(id: "movie:42", from: .watchTogether)),
+      ("/filmography/31", .filmography(id: "31")),
+      ("/filmography/31?item=post&from=for_you", .filmography(id: "31")),
       ("/people/Alice", .profile(username: "Alice")),
       ("/people/a%20b", .profile(username: "a b")),
       ("/people/Alice/want-to-watch", .wantToWatch(username: "Alice")),
@@ -106,6 +109,7 @@ struct DestinationTests {
   @Test(
     arguments: [
       "/unknown", "/search/extra", "/watch-together/ben", "/titles/movie", "/titles/movie/42/extra",
+      "/filmography", "/filmography/31/extra", "/Filmography/31",
       "/people/alice/friends", "/people/alice/want-to-watch/extra", "/people/alice/Want-To-Watch",
       "/people/alice/watching/extra", "/people/alice/Watching", "/people/alice/recommended",
       "/conversations", "/join", "/join/token/extra", "/login", "/setup",
@@ -140,7 +144,7 @@ struct DestinationTests {
       .watchTogether(with: ["ben"], mode: .inTheaters),
       .title(id: "movie:42"), .title(id: "tv:7", item: "post", reply: "answer"),
       .search(tab: .forYou), .title(id: "movie:42", from: .friendsRecommend),
-      .title(id: "movie:42", from: .forYou),
+      .title(id: "movie:42", from: .forYou), .filmography(id: "31"),
       .profile(username: "a b"), .wantToWatch(username: "a b"),
       .wantToWatch(username: "a b", mode: .inTheaters), .watching(username: "a b"),
       .recommends(username: "a b"),
@@ -158,6 +162,7 @@ struct DestinationTests {
       ("https://screenr.club", .feed()),
       ("https://screenr.club/?item=post&reply=answer", .feed(item: "post", reply: "answer")),
       ("https://screenr.club/titles/tv/201?item=post", .title(id: "tv:201", item: "post")),
+      ("https://screenr.club/filmography/31", .filmography(id: "31")),
       ("https://Screenr.Club/people/ben#top", .profile(username: "ben")),
       ("https://screenr.club/people/ben/want-to-watch", .wantToWatch(username: "ben")),
       (
@@ -178,6 +183,7 @@ struct DestinationTests {
           reply: "answer"
         )
       ),
+      ("screenr-dev://filmography/31", .filmography(id: "31")),
       ("screenr-dev:///people/ben", .profile(username: "ben")),
       ("screenr-dev://people", .people),
       ("screenr-dev://", .feed()),
@@ -302,6 +308,7 @@ struct DestinationTests {
       (.conversation(id: "legacy"), "Conversation"),
       (.notFound(path: "/unknown"), "Page not found"),
       (.title(id: "movie:42"), "Movie"), (.title(id: "tv:7"), "TV show"),
+      (.filmography(id: "31"), "Movies and shows"),
       (.profile(username: "a b"), "@a b"), (.join(token: "token"), "Invitation"),
     ]
   )
@@ -312,6 +319,7 @@ struct DestinationTests {
   @Test func namesTitlesAndPeopleFromTheirScreens() throws {
     let title = try screen("screen/title/movie")
     let profile = try screen("screen/profile/friend")
+    let filmography = try screen("screen/filmography/actor")
     guard case .title(let page) = title.content, case .profile(let person) = profile.content
     else {
       Issue.record("The fixtures are not a title and a profile")
@@ -323,9 +331,13 @@ struct DestinationTests {
       Destination.profile(username: person.profile.person.username).pageName(for: profile)
         == person.profile.person.displayName
     )
+    #expect(
+      Destination.filmography(id: "9002").pageName(for: filmography) == "Katarina Wintersteiger"
+    )
     // Another screen's data never names the page.
     #expect(Destination.title(id: "tv:7").pageName(for: profile) == "TV show")
     #expect(Destination.profile(username: "alice").pageName(for: title) == "@alice")
+    #expect(Destination.filmography(id: "9002").pageName(for: title) == "Movies and shows")
   }
 
   // A profile's title lists read their own screens, as a universal link and
@@ -350,6 +362,7 @@ struct DestinationTests {
 
   @Test func asksTheScreenAPIForEachMemberScreen() {
     #expect(Destination.title(id: "tv:7", item: "post").screenPath == "/titles/tv/7?item=post")
+    #expect(Destination.filmography(id: "31").screenPath == "/filmography/31")
     #expect(Destination.feed().screenPath == "/")
     #expect(Destination.join(token: "token").screenPath == nil)
     #expect(Destination.notFound(path: "/unknown").screenPath == nil)

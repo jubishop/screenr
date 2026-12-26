@@ -19,6 +19,7 @@ const claimed = [
   "/",
   "/search",
   "/titles/*",
+  "/filmography/*",
   "/people",
   "/people/*",
   "/invites",

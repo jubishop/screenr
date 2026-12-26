@@ -96,6 +96,7 @@ public struct RoutePattern: Sendable, Hashable, CustomStringConvertible {
       case (nil, _): []
       case (let page?, 1) where pages.contains(page): [page]
       case ("titles", 3): ["titles", ":kind", ":id"]
+      case ("filmography", 2): ["filmography", ":id"]
       case ("people", 2): ["people", ":username"]
       case ("people", 3) where profileLists.contains(segments[2]):
         ["people", ":username", segments[2]]

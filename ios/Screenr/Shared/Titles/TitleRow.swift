@@ -3,8 +3,9 @@ import SwiftUI
 
 // One title in a list, such as search results, Friends recommend, or Watch
 // together: its poster, name, kind and year, any mark on its place in the
-// list, release status and TMDB user score, and where it streams, which In
-// theaters lists leave out with a nil `viewing`. As on the web at phone
+// list, what the person whose page lists it did on it, release status and
+// TMDB user score, and where it streams, which In theaters lists and people's
+// pages leave out with a nil `viewing`. As on the web at phone
 // widths, the overview waits for the title page. At accessibility sizes the
 // text moves beneath the poster, which would otherwise leave it a few letters
 // per line. Put it in a `NavigationLink(value: Destination.title(id:))` to
@@ -24,6 +25,9 @@ struct TitleRow<Extra: View>: View {
   // A note on the title's place in the list, such as Caught up on a Watching
   // page.
   var mark: String?
+  // What a person did on the title, on their page, such as "Director, as Mr.
+  // Skip".
+  var role: String?
   // The room the name leaves at its trailing edge for a control over the row,
   // such as a For you card's menu. At accessibility sizes the control is
   // beside the poster instead.
@@ -50,6 +54,11 @@ struct TitleRow<Extra: View>: View {
           Text(mark)
             .font(.subheadline.weight(.semibold))
         }
+        if let role {
+          Text(role)
+            .font(.subheadline)
+            .foregroundStyle(.muted)
+        }
         TitleStatusLine(release: release, score: score)
         if let viewing {
           ViewingLinesView(
@@ -75,7 +84,8 @@ extension TitleRow where Extra == EmptyView {
     matchingServiceIds: [String],
     comingServices: [ComingService],
     savedBy: SavedServicesOwner = .viewer,
-    mark: String? = nil
+    mark: String? = nil,
+    role: String? = nil
   ) {
     self.init(
       title: title,
@@ -85,7 +95,8 @@ extension TitleRow where Extra == EmptyView {
       matchingServiceIds: matchingServiceIds,
       comingServices: comingServices,
       savedBy: savedBy,
-      mark: mark
+      mark: mark,
+      role: role
     ) {
       EmptyView()
     }

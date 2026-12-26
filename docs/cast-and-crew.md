@@ -77,13 +77,13 @@ edge at common widths, which shows that it scrolls.
 
 **iPhone.** `CreditsSection` in `ios/Screenr/TitlePage/CreditsSection.swift`
 shows the people as sent, and `TitleView` leaves the section out for an empty
-list or a payload without `credits`. Each person is one `Link` to
-`https://www.themoviedb.org/person/<id>`, which opens in the browser, and
+list or a payload without `credits`. Each person is one button that opens
+[their page](#person-page-implementation), and
 `ImageSource.person(_:)` loads the web's `h632` photos. Photos are 68 points at
 the default text size, about 80 at xxLarge as in the mockup, and grow with the
 text. A long word widens its person's column, up to the page's width, instead of
 breaking. The mockup's even spacing showed nearly all of the fourth person at
-the screen's edge, so `CreditsGap` widens the gaps, from 12 points, until the
+the screen's edge, so `SidewaysGap` widens the gaps, from 12 points, until the
 edge leaves between a quarter and three quarters of someone's photo.
 
 **Tests.** `tests/app/title-credits.test.ts` covers co-directors, a director who
@@ -96,7 +96,7 @@ trailer, its names, links, and photos, the person cut at its edge, scrolling by
 wheel, touch, and keyboard while the page stays still, both themes, whole names
 and roles at 200% text size, and no section without people, at desktop, 390px,
 and 320px widths. The iPhone app's `TitlePresentationTests` covers reading the
-people and a payload without them, `CreditsGapTests` the cut photo at every
+people and a payload without them, `SidewaysGapTests` the cut photo at every
 screen width, and `CreditsTests` the rest, as the
 [iPhone app guide](../ios/README.md#cast-and-crew) describes.
 
@@ -123,16 +123,16 @@ of posters without roles or scores.
 ### Person page implementation
 
 This implements the decision above for the server and the web app
-([issue #1083](https://github.com/jubishop/screenr/issues/1083)). The iPhone
-app's page is [issue #1084](https://github.com/jubishop/screenr/issues/1084).
+([issue #1083](https://github.com/jubishop/screenr/issues/1083)) and the
+iPhone app ([issue #1084](https://github.com/jubishop/screenr/issues/1084)).
 
 **Path.** `/filmography/<TMDB person ID>`, for signed-in members, whose screen's
 `kind` is `filmography`: `/people` and the code's `Person` mean members, and
 `/credits` is the attribution page. A malformed ID, or a person never stored
-whom TMDB answers with a 404, gives "Person not found." Until the app has the
-page, the route cases it shares with the web leave the path out, and the
+whom TMDB answers with a 404, gives "Person not found." The
 [universal links](ios-app.md#universal-links-for-member-routes-and-invitations--2026-10-13)
-don't claim it, so a shared link opens on the web.
+claim the path, so a shared link opens in the app. A build older than the page
+shows "Page not found" for one, as for any path it doesn't know.
 
 **Source.** `src/server/filmography.ts` sends one request,
 `/person/<id>?append_to_response=combined_credits`, and none while the stored
@@ -194,6 +194,16 @@ leaves a name's longest word no room beside the photo or a card's poster, the
 text goes beneath it, on every list of title cards. Only a word wider than the
 page breaks.
 
+**iPhone.** `FilmographyView` in `ios/Screenr/Screens/FilmographyView.swift`
+shows the same page, built from the title page's cut text with More, the cast
+row's photo and sideways row, a top 10's posters, and the title lists' rows and
+filter, which spans the page. It keeps the web's rules for missing parts, the
+filter, the open bio, and `from`, and has the title page's share button. The
+photo and posters are 84 points wide at the default text size, about 99 at
+xxLarge as in the mockup. Known for widens its gaps as the cast row does, so
+the screen's edge cuts through a poster. The mockup's third filter reads
+"TV shows", but every such filter in both apps reads "TV", so this one does too.
+
 **Tests.** `tests/app/filmography.test.ts` covers the titles left out, several
 roles in one title, the order, the Known for rule, a director's and a creator's
 pages, few titles and none, the cache with each kind of failed refresh, a 404,
@@ -201,7 +211,10 @@ invalid answers, the request limit, and cleanup, against a fake TMDB and the
 real database. `tests/browser/filmography.spec.ts` opens the page from a title's
 row and checks its content and order, the bio, the filter, a failed read, and
 missing parts, at desktop, 390px, and 320px widths, in both themes, and at 200%
-text size. On 2026-12-25, the parser gave the mockup's own Known for row and
+text size. On the iPhone, `FilmographyTests` in ScreenrKit and in the UI tests
+cover the page against the `screen/filmography` fixtures, as the
+[iPhone app guide](../ios/README.md#person-pages) describes. On 2026-12-25, the
+parser gave the mockup's own Known for row and
 first titles for Mark Wahlberg from TMDB's live answer.
 
 ## TMDB findings — 2026-12-25
