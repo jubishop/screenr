@@ -24,11 +24,14 @@ const moviePeople = [
   person(703, "Ana Marlowe", "Captain Ines Calder"),
   person(704, "Élodie Nophoto", "Mara", null),
   person(705, "Theo Norole", null),
-  person(706, "Bartholomewina Featherstonehaughington", "The Harbormaster"),
-  person(707, "Sol Voices", "Gull / Buoy / Fog Horn / Lighthouse (voice)"),
-  ...Array.from({ length: 5 }, (_, index) =>
-    person(708 + index, `Actor ${index + 1}`, `Part ${index + 1}`),
+  person(706, "Sol Voices", "Gull / Buoy / Fog Horn / Lighthouse (voice)"),
+  ...Array.from({ length: 4 }, (_, index) =>
+    person(707 + index, `Actor ${index + 1}`, `Part ${index + 1}`),
   ),
+  // Long surnames, which widen their columns, past the row's first edge.
+  person(711, "Ana Schwarzenberg", "The Harbormaster"),
+  person(712, "Bartholomewina Featherstonehaughington", "The Pilot"),
+  person(713, "Actor 5", "Part 5"),
 ];
 const showPeople = [
   person(721, "Kit Creator", "Creator"),
@@ -98,9 +101,31 @@ const shown = (link: Locator) =>
       width
     );
   });
+// How many lines the last word of an element's text takes, more than one when
+// it breaks.
+const lastWordLines = (locator: Locator) =>
+  locator.evaluate((element) => {
+    const text = element.firstChild as Text;
+    const range = document.createRange();
+    range.setStart(text, text.data.lastIndexOf(" ") + 1);
+    range.setEnd(text, text.data.length);
+    return new Set([...range.getClientRects()].map(({ top }) => top)).size;
+  });
+// Scrolls the row and waits for that scroll to end, snapping included. On a
+// busy machine, one still under way cancels part of the next, which can leave
+// it so short that the row snaps back.
+async function settle(list: Locator, scroll: () => Promise<unknown>) {
+  const scrolling = await list.evaluateHandle((element) => ({
+    ended: new Promise<void>((resolve) =>
+      element.addEventListener("scrollend", () => resolve(), { once: true }),
+    ),
+  }));
+  await scroll();
+  await scrolling.evaluate(({ ended }) => ended);
+}
 // Moves the row back to its start.
 const rewind = (list: Locator) =>
-  list.evaluate((element) => element.scrollTo({ left: 0 }));
+  settle(list, () => list.evaluate((element) => element.scrollTo({ left: 0 })));
 
 test("title pages list the directors or creators and then the cast, after the trailer and before Start a conversation", async ({
   page,
@@ -215,18 +240,20 @@ test("the cast and crew row scrolls sideways by touch, trackpad, and keyboard wi
     const area = await box(list);
     const [x, y] = [width / 2, area.y + 40];
     await page.mouse.move(x, y);
-    await page.mouse.wheel(150, 0);
-    await expect.poll(() => scrolled(list)).toBeGreaterThan(50);
+    await settle(list, () => page.mouse.wheel(150, 0));
+    expect(await scrolled(list)).toBeGreaterThan(50);
     await expectNoPageScroll(page, width);
 
     await rewind(list);
-    await gestures.send("Input.synthesizeScrollGesture", {
-      x,
-      y,
-      xDistance: -120,
-      gestureSourceType: "touch",
-    });
-    await expect.poll(() => scrolled(list)).toBeGreaterThan(50);
+    await settle(list, () =>
+      gestures.send("Input.synthesizeScrollGesture", {
+        x,
+        y,
+        xDistance: -120,
+        gestureSourceType: "touch",
+      }),
+    );
+    expect(await scrolled(list)).toBeGreaterThan(50);
     await expectNoPageScroll(page, width);
 
     // Tab brings each person into view, the last one whole, and the arrow
@@ -234,8 +261,8 @@ test("the cast and crew row scrolls sideways by touch, trackpad, and keyboard wi
     // view where it is.
     await rewind(list);
     await links.first().focus();
-    await page.keyboard.press("ArrowRight");
-    await expect.poll(() => scrolled(list)).toBeGreaterThan(0);
+    await settle(list, () => page.keyboard.press("ArrowRight"));
+    expect(await scrolled(list)).toBeGreaterThan(0);
     for (let index = 1; index < moviePeople.length; index++) {
       await page.keyboard.press("Tab");
       await expect(links.nth(index)).toBeFocused();
@@ -269,9 +296,14 @@ test("names and roles show whole at 200% text size, in readable colors", async (
     }
     await page.emulateMedia({ colorScheme: "light" });
 
+    // A long surname widens its column instead of breaking.
+    const longName = list.getByText("Ana Schwarzenberg", { exact: true });
+    expect(await lastWordLines(longName)).toBe(1);
+
     const section = page.locator(".title-credits");
     const before = await box(list.locator(".credit-photo").first());
     await doubleText(section);
+    expect(await lastWordLines(longName)).toBe(1);
     const after = await box(list.locator(".credit-photo").first());
     expect(after.width).toBeCloseTo(before.width * 2, 0);
     // Each person is whole within the row's height, and none is as wide as

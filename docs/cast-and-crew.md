@@ -70,9 +70,10 @@ the profile top 10's sideways scrolling through `.scroll-row` in
 and role. Photos are TMDB's `h632` size, cropped round toward the top, where
 faces are. They go through `next/image`, so the browser asks TMDB for none, and
 the initial on a missing poster's background stands in for a missing one. Names
-and roles wrap and are never cut, as on the iPhone. The widths are in ems, so
-photos grow with the text, and the gaps leave a person cut at the row's edge at
-common widths, which shows that it scrolls.
+and roles wrap and are never cut, as on the iPhone. A column widens from 7 to at
+most 10 ems so that a long surname, such as Schwarzenegger, doesn't break. The
+widths are in ems, so photos grow with the text, and the gaps leave a person cut
+at the row's edge at common widths, which shows that it scrolls.
 
 **Tests.** `tests/app/title-credits.test.ts` covers co-directors, a director who
 acts past the first 10, several creators, people credited twice, missing photos

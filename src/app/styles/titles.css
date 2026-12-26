@@ -353,8 +353,9 @@
   margin-bottom: 42px;
 }
 /* The cast and crew row: a round photo, or an initial as on a missing poster,
-   over a name and role that wrap whole. The widths are in ems, so the photos
-   grow with the text. */
+   over a name and role that wrap whole. A long surname widens its column, up to
+   a limit, instead of breaking. The widths are in ems, so the photos grow with
+   the text. */
 .title-credits {
   margin-bottom: 42px;
 }
@@ -362,11 +363,13 @@
   gap: 16px;
 }
 .credits-row li {
-  width: 7em;
+  width: min-content;
+  min-width: 7em;
+  max-width: 10em;
   font-size: 14px;
   line-height: 1.35;
   text-align: center;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .credits-row a {
   display: block;
