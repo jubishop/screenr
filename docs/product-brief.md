@@ -54,6 +54,8 @@ applies to every feature.
 - On title pages and title cards, show TMDB's user score as a percentage
   beside the TMDB logo when at least 20 members have rated the title,
   following the [TMDB user score decision](title-catalog.md#tmdb-user-score--2026-10-30).
+- On title pages, show a [cast and crew row](cast-and-crew.md) of photos,
+  names, and roles. Each person opens a page of their movies and shows.
 - Let members save their streaming services. On Find a title, mark matches
   in search results and suggestions, and offer an optional My services filter.
   Include free options automatically unless the member
