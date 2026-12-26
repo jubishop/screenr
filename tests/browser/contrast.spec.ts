@@ -6,7 +6,11 @@ import { db } from "./database-fixture";
 import { chooseStatus, statusButton } from "./watch-status";
 import { apiWrite, retryBusyWrites } from "./busy-writes";
 import { agentRecommends } from "./agent-recommendations";
-import { entryMenuButton, entryMenuItem } from "./entry-menu";
+import {
+  chooseEntryAction,
+  entryMenuButton,
+  entryMenuItem,
+} from "./entry-menu";
 
 const { changeRelationship } = retryBusyWrites(
   await import("../../src/server/relationships"),
@@ -280,7 +284,7 @@ for (const width of [390, 1366])
     await expect(page.locator(".tab-count")).toBeVisible();
     await expectBothThemes(page, `suggestions-${width}`);
     await page.goto("/search?tab=for-you");
-    await page.getByRole("button", { name: "Add a note" }).click();
+    await chooseEntryAction(page.locator(".title-card"), "Add a note");
     await page.getByLabel("Your note", { exact: true }).fill("For October.");
     await expectBothThemes(page, `for-you-${width}`);
     await page.goto("/people");

@@ -16,11 +16,11 @@ export type MenuAction = {
   onSelect: () => void;
 };
 
-// The More actions menu of a profile or a feed entry. Enter, Space, or the
-// arrow keys open it and focus an item. Arrow keys, Home, and End move
-// between items. Escape or a choice returns to the button, and the choice may
-// then move focus on, such as to the form it opens; moving focus elsewhere or
-// pressing outside closes it.
+// The More actions menu of a profile, a feed entry, or a For you card. Enter,
+// Space, or the arrow keys open it and focus an item. Arrow keys, Home, and End
+// move between items. Escape or a choice returns to the button, and the choice
+// may then move focus on, such as to the form it opens; moving focus elsewhere
+// or pressing outside closes it.
 export function MoreActions({
   label,
   items,

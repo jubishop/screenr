@@ -787,9 +787,9 @@ recipients. A full run checks:
   its empty messages, and the 50-title cap with each filter applied before
   it.
 - For you explains itself and copies its prompt until the first
-  recommendation. At phone width, a new one then takes a status, a note, and a
-  dismissal in one press. A second press while it saves sends nothing, and a
-  failure leaves the card with its error. Focus moves to the next card, and
+  recommendation. At phone width, a new one then takes a status, a note from
+  its menu, and a dismissal in one press. A second press while it saves sends
+  nothing, and a failure leaves the card with its error. Focus moves to the next card, and
   the dismissed one appears in Past recommendations with its note, which can
   still change. New marks clear once the member leaves the tab,
   and stay cleared after Back from a title page, for recommendations that
@@ -801,9 +801,14 @@ recipients. A full run checks:
   Arial too, and wrap inside the page with double-size text. Saves report the `for_you` surface. A top 10
   title asks before it leaves the list, a note survives a failed read, and
   Show more pages the past ones. Dismissing the last one drops an unsaved note
-  and moves focus to Past recommendations. `tests/app/for-you.test.ts` covers the order,
-  the statuses that leave a card in place, which are new, the filters and what
-  they say they hide, and paging.
+  and moves focus to Past recommendations. A waiting and a past card's menu
+  opens by keyboard without opening the title, closes on Escape, and returns
+  focus. It recommends, with a failure on its card, opens the saved review with
+  its rating, text, spoiler mark, and mention, and copies the title's plain
+  link. The longest status shares its row with Dismiss down to 360px, in Arial too.
+  `tests/app/for-you.test.ts` covers the order, the statuses that leave a card
+  in place, the member's own review and Recommend on both kinds of card, which
+  are new, the filters and what they say they hide, and paging.
 - Invitations can be created and revoked.
 - In both the light and dark color schemes, every visible text meets 4.5:1
   and only theme colors are painted. This covers sign-in, setup, credits,

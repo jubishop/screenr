@@ -430,8 +430,7 @@ xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences \
 Use a Simulator of your own rather than one another checkout may have booted:
 
 ```sh
-udid=$(xcrun simctl create screenr-dev "iPhone 18 Pro" \
-  com.apple.CoreSimulator.SimRuntime.iOS-27-0)
+udid=$(xcrun simctl create screenr-dev "iPhone 18 Pro")
 xcrun simctl boot "$udid"
 open -a Simulator
 bin/ios-packages xcodebuild build -project ios/Screenr.xcodeproj \
@@ -1806,8 +1805,9 @@ ScreenContent(model: model) { screen in
   never reads, and an environment value that holds a closure changes each time
   the view that sets it renders. So set such a value from a modifier whose own
   inputs stay the same, as `FeedScrolling` and `PullToRefresh` do. `EntryMenu`
-  also stays equal until something it shows changes. `EntryMenuTests` checks an
-  open menu through a new minute and through reads that change the feed.
+  and For you's `CardMenu` also stay equal until something they show changes.
+  `EntryMenuTests` checks an open menu through a new minute and through reads
+  that change the feed, and `CardMenuTests` through reads that change the card.
 - **Tests:** `ScreenrUITests/FeedQueries.swift` adds `app.entry(_:)`,
   `app.comment(_:)`, `app.composerField(_:)`, `app.openMenu(of:)`,
   `app.menuItem(_:)`, `app.menuLabels()`, and `app.closeMenu()` for an
@@ -1987,11 +1987,20 @@ outlives a failed read:
   failure says nothing and leaves both counts for the next visit, arrival, or
   return to the app.
 - **Cards:** `TitleRow` with the New mark, the agent's reason, the day it was
-  added, and the member's note. Its status button opens the title page's
-  status choices through a `TitlePageModel` that reports the `for_you`
+  added, and the member's note. A waiting card's status button opens the title
+  page's status choices through a `TitlePageModel` that reports the `for_you`
   surface, so a top 10 title asks first.
-- **Notes:** `RecommendationFormSheet` edits the note. A failure keeps the
-  form and its text.
+- **Menu:** `CardMenu` is every card's **⋯**, waiting and past, level with the
+  title's name: Recommend, Rate or review, and the note, which wait while
+  something saves, then Share, whose link leaves out the surface. The first two
+  come from `TitleMenuItems`, which a feed entry's menu shares, and act through
+  the same `TitlePageModel`, so withdrawing a top 10 title asks beside **⋯**.
+  The menu lies over the row's `NavigationLink`, not in its label, so a tap on
+  it never opens the title, and `TitleRow`'s `nameInset` keeps the name clear
+  of it. It stays equal until something it shows changes, so a read, such as
+  the one after the count clears, never replaces its open list.
+- **Notes:** `RecommendationFormSheet` edits the note, on both kinds of card.
+  A failure keeps the form and its text.
 - **Dismiss:** the button and a swipe across the card both
   [dismiss at once](../docs/for-you.md#dismiss-acts-at-once--2026-12-23).
   Every card's actions wait while one saves, and a failure shows on its card,
@@ -2001,14 +2010,16 @@ outlives a failed read:
   to the API key, and Read the guide opens
   [the guide](../docs/data-and-access.md#recommendations-guide) in Safari.
 
-`ForYouModelTests` cover the visits, count, status, dismissals, and notes with
-their failed writes, and `FindListsTests` the filters and pages. `ForYouTests`
-answer a recommendation with a note, dismiss one, open the past ones, set up
-an agent, and check that the tabs share one row at every text size.
+`ForYouModelTests` cover the visits, count, status, Recommend, review,
+dismissals, and notes with their failed writes, and `FindListsTests` the
+filters and pages. `CardMenuTests`, a [hosted test](#hosted-tests), checks that
+an open menu stays open through a read. `ForYouTests` answer a recommendation
+with a note, dismiss one, use the menu on waiting and past cards, set up an
+agent, and check that the tabs share one row at every text size.
 `screen/search/for-you` has four waiting and two past ones,
-`for-you-past` brings the past ones too, and `for-you-answered` is the read
-after the member opens the tab and answers, with one fewer unread
-notification.
+with a saved review of one of each, `for-you-past` brings the past ones too,
+and `for-you-answered` is the read after the member opens the tab and answers,
+with one fewer unread notification.
 
 ### Title lists
 
@@ -2039,13 +2050,13 @@ ScreenrKit's `TitlePage/`:
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| `TitleHeader` | ScreenrKit | The viewer's place, read from the page, or from a feed entry's `viewer_*` fields with `TitleHeader(item)`: Recommend, the title's rank in their top 10, the status and last-finished date, and the review, with the header's labels, the tiles' shorter ones, the feed's action names and symbols, the status choices, and `topTenLimit`. |
+| `TitleHeader` | ScreenrKit | The viewer's place, read from the page, or from a feed entry's or a [For you](#for-you) recommendation's own viewer fields with `TitleHeader(item)`: Recommend, the title's rank in their top 10, the status and last-finished date, and the review, with the header's labels, the tiles' shorter ones, the feed's action names and symbols, the status choices, and `topTenLimit`. |
 | `TitlePageModel` | ScreenrKit | `@Observable`: one write at a time, each followed by a read. Recommend (no surface), Add to top 10 and its removal, the status sheet's choices (Finished sends today; Want to watch sends `surface`, which a feed sets for each entry), the finished date, the review, and the prompts: `leaving`, the confirmation before a ranked Recommend leaves the top 10, and `sheet` (`.status`, `.review`, `.replace`, or `.picks`). `reconcile(with:)` keeps the page's latest `header`, which the sheets show, and closes a prompt the page no longer needs. A failure shows beneath the page's actions, whichever control it came from, while a feed's entry places it by that control, through `FeedModel.titleFailure(for:at:)`. |
 | `ReviewEditor` | ScreenrKit | The review form's draft, which starts from the saved review when the form opens and lasts until it closes, its save and removal, and the removal's confirmation. |
 | `FriendActivity.lineParts`, `lineGroups`, `sentence` | ScreenrKit | The friend line in the web's words, such as "Recommended by Ben Ortiz (#1) · Cam Rivera wants to watch", as pieces that wrap between words. On a phone, each group starts its own line in place of " · ". |
 | `WatchAvailability.notice`, `emptyMessage`, `checkedLabel()` | ScreenrKit | Where to watch's messages, in the web's words. Only older options say when they were last checked. |
 | `CalendarDay` | ScreenrKit | `YYYY-MM-DD` days, such as today for Finished: Gregorian days in the reader's time zone, whatever calendar the phone uses. |
-| `TitleHeaderView`, `TitleHeading`, `TitleScoreLine`, `TitleSynopsis`, `WatchStatusSheet`, `ReviewSheet`, `TopTenReplaceSheet`, `AvailabilitySection`, `TrailerSection` | `Screenr/TitlePage/` | The views. The [header](../docs/interface-design.md#title-page-header--2026-12-23) puts the watch status beside the poster, then Recommend, Rate or review, and Top 10 as [`ActionTiles`](#conversations), the friend to watch with on a row of its own, [the TMDB user score and Rotten Tomatoes link](../docs/title-catalog.md#score-and-rotten-tomatoes-link-above-the-synopsis--2026-12-23), and the synopsis, cut to three lines with More. The status button opens a sheet of choices with Last finished, since a SwiftUI `Menu` holds no date field. It ends in `MenuChevron`, from `Screenr/Shared/`, the down chevron that marks a control as opening a menu of choices. `titleSheets(_:)` presents a `TitlePageModel`'s sheets, and `leavingConfirmation(_:at:asking:)` its top 10 confirmation at Recommend, or at the status button for a switch the closed status sheet left open, for the title page and for a feed's `titleActions`. |
+| `TitleHeaderView`, `TitleHeading`, `TitleScoreLine`, `TitleSynopsis`, `WatchStatusSheet`, `ReviewSheet`, `TopTenReplaceSheet`, `AvailabilitySection`, `TrailerSection` | `Screenr/TitlePage/` | The views. The [header](../docs/interface-design.md#title-page-header--2026-12-23) puts the watch status beside the poster, then Recommend, Rate or review, and Top 10 as [`ActionTiles`](#conversations), the friend to watch with on a row of its own, [the TMDB user score and Rotten Tomatoes link](../docs/title-catalog.md#score-and-rotten-tomatoes-link-above-the-synopsis--2026-12-23), and the synopsis, cut to three lines with More. The status button opens a sheet of choices with Last finished, since a SwiftUI `Menu` holds no date field. It ends in `MenuChevron`, from `Screenr/Shared/`, the down chevron that marks a control as opening a menu of choices. `titleSheets(_:)` presents a `TitlePageModel`'s sheets, and `leavingConfirmation(_:at:asking:)` its top 10 confirmation at Recommend, or at the status button for a switch the closed status sheet left open, for the title page and for a feed's or For you's `titleActions`. |
 
 - **Surface:** `Destination.title(id:item:reply:from:)` carries the list that
   opened a title, as the web's `?from=` does; `destination.saveSurface` is
@@ -2564,7 +2575,8 @@ and its embedded extensions, for what package tests cannot reach:
   compares their bytes, which can differ for equal inputs. A busy Mac puts
   that off by many seconds, during which each changed read replaced the list,
   so `Screenr.xctestplan` sets `AG_ASYNC_LAYOUTS` to 0, an undocumented
-  switch that prepares it at once.
+  switch that prepares it at once. `CardMenuTests` checks the same of a
+  [For you](#for-you) card's menu.
 - `TopTenEditorListTests` puts the top 10 editor's list in a window and checks
   that a drag outlasts its handle and ends when the rows change; see
   [Top 10 editor](#top-10-editor).

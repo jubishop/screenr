@@ -74,31 +74,51 @@ public struct TitleHeader: Hashable, Sendable {
     topTen = []
     status = item.viewerStatus
     finishedOn = item.viewerFinishedOn
-    if let saved = item.viewerReview {
-      review = ReviewDraft(
-        rating: saved.rating,
-        body: saved.body ?? "",
-        spoiler: saved.spoiler,
-        mentions: saved.mentions ?? []
-      )
-    } else {
-      review = nil
-    }
+    review = ReviewDraft(item.viewerReview)
   }
 
   // The viewer's place from a recommendation of their own AI agent's, which
-  // carries their Recommend, rank, status, and last-finished date for its
-  // title, and neither their review, their top 10, nor their picks. A rank
-  // counts only with the Recommend that keeps it.
+  // carries their Recommend, rank, status, and review for its title, and while
+  // it waits their last-finished date, but neither their top 10 nor their
+  // picks. A rank counts only with the Recommend that keeps it.
   public init(_ item: WaitingRecommendation) {
-    picks = nil
-    title = item.title.title
-    recommended = item.viewerRecommended
-    rank = item.viewerRecommended ? item.viewerTopTenRank : nil
+    self.init(
+      item.title.title,
+      recommended: item.viewerRecommended,
+      rank: item.viewerTopTenRank,
+      status: item.viewerStatus,
+      finishedOn: item.viewerFinishedOn,
+      review: item.viewerReview
+    )
+  }
+
+  public init(_ item: PastRecommendation) {
+    self.init(
+      item.title,
+      recommended: item.viewerRecommended ?? false,
+      rank: item.viewerTopTenRank,
+      status: item.viewerStatus,
+      finishedOn: nil,
+      review: item.viewerReview
+    )
+  }
+
+  private init(
+    _ title: Title,
+    recommended: Bool,
+    rank: Int?,
+    status: WatchStatus?,
+    finishedOn: String?,
+    review: ViewerReview?
+  ) {
+    self.title = title
+    self.recommended = recommended
+    self.rank = recommended ? rank : nil
+    self.status = status
+    self.finishedOn = finishedOn
+    self.review = ReviewDraft(review)
     topTen = []
-    status = item.viewerStatus
-    finishedOn = item.viewerFinishedOn
-    review = nil
+    picks = nil
   }
 
   // Adding another title asks which listed title to remove.
@@ -215,6 +235,17 @@ public struct ReviewDraft: Hashable, Sendable {
     self.body = body
     self.spoiler = spoiler
     self.mentions = mentions
+  }
+
+  // The member's saved review, or nil without one.
+  init?(_ saved: ViewerReview?) {
+    guard let saved else { return nil }
+    self.init(
+      rating: saved.rating,
+      body: saved.body ?? "",
+      spoiler: saved.spoiler,
+      mentions: saved.mentions ?? []
+    )
   }
 
   // The text and its mentions, for the review's text field.

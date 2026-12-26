@@ -1419,9 +1419,9 @@ Every read of the `/search` screen brings `forYou`, which
 
 | Field | Holds |
 | --- | --- |
-| `waiting` | Every waiting recommendation, oldest first: its title with viewing options and the member's `access`, `reason`, `note`, `createdAt`, `isNew`, and what the status menu needs, the member's status, last-finished date, Recommend, and top 10 rank |
+| `waiting` | Every waiting recommendation, oldest first: its title with viewing options and the member's `access`, `reason`, `note`, `createdAt`, `isNew`, and what its actions need, the member's own status, last-finished date, Recommend, top 10 rank, and review, with its mentions |
 | `pastCount` | How many are dismissed or withdrawn |
-| `past` | The newest of those by when they ended, as many as the read's `past` parameter asks for, or none without it |
+| `past` | The newest of those by when they ended, as many as the read's `past` parameter asks for, or none without it, each with the member's own status, Recommend, top 10 rank, and review |
 | `setupPrompt` | The prompt that sets an agent up |
 
 - **Filters:** none narrows `waiting`, which holds at most 50. Clients apply

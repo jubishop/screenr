@@ -20,15 +20,18 @@ export function titleDetails(title: Pick<Title, "kind" | "release_date">) {
 // the title page where a Want to watch save started, for usage telemetry.
 // `mark` notes the title's place in the list, such as a Caught up show on a
 // Watching page. Children, such as Friends recommend's recommenders and
-// action, follow the link beneath its text, outside the link so they can hold
-// controls. Titles in an In theaters list carry no viewing options, so their
-// cards show none, and past recommendations carry no release status either.
+// action, follow the link beneath its text, and `menu`, a More actions menu,
+// sits in the card's upper right corner, both outside the link so they can
+// hold controls. Titles in an In theaters list carry no viewing options, so
+// their cards show none, and past recommendations carry no release status
+// either.
 export function TitleCard({
   title,
   heading: Heading,
   shared,
   from,
   mark,
+  menu,
   children,
 }: {
   title: AccessTitle | ReleaseTitle | Title;
@@ -36,6 +39,7 @@ export function TitleCard({
   shared?: boolean;
   from?: TitleOrigin;
   mark?: string;
+  menu?: ReactNode;
   children?: ReactNode;
 }) {
   const link = (
@@ -68,6 +72,7 @@ export function TitleCard({
   return children ? (
     <div className="title-card">
       {link}
+      {menu}
       <div className="title-card-extra">{children}</div>
     </div>
   ) : (

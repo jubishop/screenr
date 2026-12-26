@@ -83,6 +83,11 @@ function render<Row extends Stored>(row: Row) {
   return { ...row, ...renderMentions(row.body, refs) };
 }
 
+// The reader's own review of a title, as viewerReview in feed.ts reads it,
+// with its mentions shown.
+export const renderReview = (review: ViewerReview | null) =>
+  review && (render(review) as ViewerReview);
+
 // A feed entry from the feed's query, its card, replies, and the reader's own
 // review with their mentions shown.
 export function renderItem<Item extends FeedItem>(item: Item): Item {
@@ -90,7 +95,6 @@ export function renderItem<Item extends FeedItem>(item: Item): Item {
     ...render(item),
     combined: item.combined.map(render),
     comments: item.comments.map((comment: Comment) => render(comment)),
-    viewer_review:
-      item.viewer_review && (render(item.viewer_review) as ViewerReview),
+    viewer_review: renderReview(item.viewer_review),
   };
 }

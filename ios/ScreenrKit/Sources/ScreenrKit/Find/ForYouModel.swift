@@ -10,14 +10,16 @@ import Observation
 //   during it, stays marked New until the visit ends. While the app is
 //   active, each visit tells the server the newest one it showed, which
 //   clears the tab's count and reads the bell's notification of them.
-// - Watch status: each card's status menu follows the title page's rules, and
-//   a Want to watch save reports the `for_you` surface.
+// - Title actions: each waiting card's status, and every card's Recommend and
+//   review, follow the title page's rules, one write at a time, and a Want to
+//   watch save reports the `for_you` surface.
 // - Notes: one form at a time, which writes the member's note.
 // - Dismissals: one at a time, sent as soon as the member asks.
 @MainActor
 @Observable
 public final class ForYouModel {
-  // The status choices and their top 10 confirmation, for one card at a time.
+  // The status choices, Recommend, and the review form, with their top 10
+  // confirmation, for one card at a time.
   public let titleActions: TitlePageModel
   public var form: RecommendationForm?
 
@@ -88,7 +90,9 @@ public final class ForYouModel {
     }
     self.list = list
     if let item = list.waiting.first(where: { $0.id == titleEntry }) {
-      titleActions.reconcile(with: TitleHeader(item))
+      titleActions.reconcile(with: item.header)
+    } else if let item = list.past.first(where: { $0.id == titleEntry }) {
+      titleActions.reconcile(with: item.header)
     }
     if isVisiting { see(list) }
   }
@@ -136,12 +140,12 @@ public final class ForYouModel {
 
   // MARK: - Cards
 
-  // Whether a card's status or a dismissal is saving, which every card's
+  // Whether a card's title action or a dismissal is saving, which every card's
   // actions wait for.
   public var isSaving: Bool { titleActions.write == .saving || dismissal == .saving }
 
-  // The last status change's or dismissal's failure, beneath its card.
-  public func failure(for item: WaitingRecommendation) -> String? {
+  // The last title action's or dismissal's failure, on its card.
+  public func failure(for item: some Recommendation) -> String? {
     if case .failed(id: item.id, message: let message) = dismissal { return message }
     guard actsForTitle(of: item) else { return nil }
     return titleActions.failure?.message
@@ -166,34 +170,52 @@ public final class ForYouModel {
 
   // Opens the status choices, with the last-finished date, for a card's title.
   public func openStatus(_ item: WaitingRecommendation) {
-    guard !isSaving else { return }
-    dismissal = .idle
-    if titleEntry != item.id { titleActions.failure = nil }
-    titleEntry = item.id
-    titleActions.reconcile(with: TitleHeader(item))
+    guard act(for: item) != nil else { return }
     titleActions.sheet = .status
   }
 
-  // Whether the title actions last acted for this card, whose status button
-  // presents their top 10 confirmation.
-  public func actsForTitle(of item: WaitingRecommendation) -> Bool {
+  // Recommends a card's title, or withdraws the member's Recommend, asking
+  // first when that takes the title out of their top 10. The card stays.
+  public func toggleRecommend(_ item: some Recommendation) async {
+    guard let header = act(for: item) else { return }
+    await titleActions.toggleRecommend(header)
+  }
+
+  // Opens the review form for a card's title, from the member's saved review.
+  public func openReview(_ item: some Recommendation) {
+    guard let header = act(for: item) else { return }
+    titleActions.openReview(header)
+  }
+
+  // Points the title actions at a card's title, unless something is saving.
+  private func act(for item: some Recommendation) -> TitleHeader? {
+    guard !isSaving else { return nil }
+    dismissal = .idle
+    if titleEntry != item.id { titleActions.failure = nil }
+    titleEntry = item.id
+    let header = item.header
+    titleActions.reconcile(with: header)
+    return header
+  }
+
+  // Whether the title actions last acted for this card, whose status button and
+  // menu present their top 10 confirmation.
+  public func actsForTitle(of item: some Recommendation) -> Bool {
     titleEntry == item.id
   }
 
   // MARK: - Notes
 
-  public func openNote(_ item: WaitingRecommendation) {
+  public func openNote(_ item: some Recommendation) {
     guard !isSaving else { return }
     dismissal = .idle
-    openNote(id: item.id, name: item.title.title.name, note: item.note)
-  }
-
-  public func openNote(_ item: PastRecommendation) {
-    openNote(id: item.id, name: item.title.name, note: item.note)
-  }
-
-  private func openNote(id: String, name: String, note: String?) {
-    form = RecommendationForm(id: id, name: name, note: note, api: api, refresh: refresh)
+    form = RecommendationForm(
+      id: item.id,
+      name: item.header.title.name,
+      note: item.note,
+      api: api,
+      refresh: refresh
+    )
   }
 
   // Saves the form's note and closes it. A failure keeps it with its text.

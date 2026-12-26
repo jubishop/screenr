@@ -358,12 +358,8 @@ extension SharedTitle {
   public var destination: Destination { .title(id: id, from: .watchTogether) }
 }
 
-extension WaitingRecommendation {
-  public var destination: Destination { .title(id: title.id, from: .forYou) }
-}
-
-extension PastRecommendation {
-  public var destination: Destination { .title(id: title.id, from: .forYou) }
+extension Recommendation {
+  public var destination: Destination { .title(id: header.title.id, from: .forYou) }
 }
 
 // The web's URL encodings: `encodeURIComponent` for path segments, and

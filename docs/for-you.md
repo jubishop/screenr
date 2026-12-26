@@ -120,7 +120,6 @@ upper right, as [feed entries](interface-design.md#three-actions-under-each-post
 have, on the web and in the iPhone app. It holds Recommend, Rate or review,
 the note, and a link to the title. The note's button leaves the card, so a
 waiting card keeps only its watch status button and Dismiss.
-[Issue #1080](https://github.com/jubishop/screenr/issues/1080) tracks it.
 
 **Why:** The owner wants to recommend and review titles from For you as easily
 as from the feed. Past cards get the same menu so the note is in one place on
@@ -131,6 +130,11 @@ every card, and so a title dismissed and watched later can be reviewed there.
 **Rejected alternatives:** Keeping the note as a button, with only Recommend
 and Rate or review in the menu, which was the recommendation. Leaving past
 cards with only their note button.
+
+**Implementation note:** [Issue #1080](https://github.com/jubishop/screenr/issues/1080)
+built it, on the [website](interface-design.md#the-for-you-tab) and in the
+[iPhone app](../ios/README.md#for-you). The link leaves out where the card is,
+since only the member may know that their agent recommended the title.
 
 ### The agent decides what to recommend
 
