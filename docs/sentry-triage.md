@@ -21,8 +21,14 @@ production's SSH destination.
   Builds after 1.0 (10) also carry that commit in their `git-commit-hash`
   tag.
 - **Server:** each event's release is the full Git revision the sending
-  release was built from. Events from before 2026-12-14 name none
-  ([#614](https://github.com/jubishop/screenr/issues/614)).
+  release was built from.
+- **False fatal hangs:** app builds through 1.1 (12) can report a
+  `Fatal App Hang` that never happened after iOS launches them in the
+  background, as for a notification's Reply or for Siri; 1.1.1 (13) has the
+  fix ([#1067](https://github.com/jubishop/screenr/issues/1067)). One with no
+  `app.lifecycle` breadcrumb is such a report unless its main thread was
+  running Screenr's own code: close it as `track-sentry-findings` closes a
+  stale build's issue.
 
 ## Related errors and logs
 
@@ -115,14 +121,8 @@ events is no defect: record that, with their times, and close it as
 
 ### Closeout
 
-In an error issue's closeout, replace the skills' list with the one mode that
-fits where its fix ships, under the
-[closeout decision](development-workflow.md#sentry-closeout):
-
-- **`--commit`:** only for a `screenr-ios` issue whose fix ships in the
-  iPhone app, with the full SHA of the commit that lands it on `main`.
-- **`--release`:** for a stale-build recurrence, with the release of the first
-  build that contains the earlier fix.
-- **`--resolve`:** for a `screenr-server` issue, and for a `screenr-ios` one
-  that no app build fixes, such as after a server fix.
-- **`--archive`:** when the error is accepted as expected behavior.
+In an error issue's closeout, keep only the one mode of the skills' list that
+fits, under the [closeout decision](development-workflow.md#sentry-closeout).
+`--commit` is only for a fix that ships in the iPhone app. A `screenr-ios`
+issue that no app build fixes, such as after a server fix, takes `--resolve`
+instead of `--commit` or `--next`.
