@@ -24,27 +24,7 @@ extension XCUIApplication {
       end = place
     }
     XCTAssertTrue(keyboards.firstMatch.waitForNonExistence(timeout: 10))
-    // On an iPad Simulator at @2x, the clipped-text check flags Night
-    // Crossing's "On Netflix" line, whose checkmark marks a saved service,
-    // as text that "may be clipped at larger Dynamic Type sizes". It is a
-    // misreport the checkmark sets off. On 2026-12-15 the check flagged the
-    // line at the default size, XXXL, AccessibilityM, and
-    // AccessibilityXXXL, the largest, though at each the text and
-    // checkmark showed whole inside the line's frame. Without the checkmark
-    // it passed the line at every size. A vertical `fixedSize` on the line
-    // changed no frame and cleared no flag: without this exemption,
-    // `FindTests` failed on the line in three runs with it and three
-    // without. On 2026-12-24, on iOS 27.3, the flag had no element, at most
-    // one for each such line. Text that is cut off in a title's row has none
-    // there either, so only as many as the lines pass.
-    let isIPad = XCUIApplication.isIPadSimulator
-    let marked = NSPredicate(format: "label BEGINSWITH %@", "On Netflix ")
-    let misreports = isIPad ? list.staticTexts.matching(marked).count : 0
-    try performShellAudit(unplacedClips: misreports, file: file, line: line) { issue in
-      isIPad && issue.auditType == .textClipped
-        && issue.element?.elementType == .staticText
-        && issue.element?.label.contains("On Netflix") == true
-    }
+    try performShellAudit(file: file, line: line)
   }
 }
 

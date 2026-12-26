@@ -435,14 +435,13 @@ final class TitleTests: XCTestCase {
     XCTAssertTrue(app.buttons["watch-status"].waitForExistence(timeout: 10))
     try app.performShellAudit()
 
-    // Read while the heading shows: on an iPad, XCTest gives the place of one
-    // scrolled above the screen from the window's corner, not the screen's.
-    let heading = app.staticTexts["Where to watch"]
-    app.scrollTo(heading)
-    let edge = heading.frame.minX
     let start = app.buttons["Start a conversation"]
     app.scrollTo(start)
-    XCTAssertEqual(start.frame.minX, edge, accuracy: 1)
+    XCTAssertEqual(
+      start.frame.minX,
+      app.staticTexts["Where to watch"].frame.minX,
+      accuracy: 1
+    )
     XCTAssertLessThanOrEqual(start.frame.maxX, app.windows.firstMatch.frame.maxX)
     start.tap()
     let field = app.composerField("Your comment")

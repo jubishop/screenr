@@ -67,14 +67,14 @@ final class ProfileTests: XCTestCase {
       XCTAssertTrue(tiles[0].waitForExistence(timeout: 10), context)
       XCTAssertEqual(tiles.map(\.label), ["Want to watch", "Watching", "Recommends"], context)
       if textSize == largest { app.place(tiles[1], atY: app.frame.midY) }
-      let misreports = expectTiles(tiles, textSize: textSize, context)
+      expectTiles(tiles, textSize: textSize, context)
       XCTAssertGreaterThan(tiles[0].frame.minY, app.staticTexts["Top 10"].frame.maxY, context)
       XCTAssertLessThan(
         tiles[2].frame.maxY,
         app.buttons(starting: "Friends (").frame.minY,
         context
       )
-      try app.performShellAudit(unplacedClips: misreports)
+      try app.performShellAudit()
       app.terminate()
     }
   }

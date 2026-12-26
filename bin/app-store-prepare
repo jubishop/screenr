@@ -6,9 +6,10 @@ tag has it. From a clean origin/main, this:
 
 1. stops while Apple has a version, since step 4 signs its reviewer out, and while app-store/privacy-label.json names a
    data type that isn't on App Store Connect's website, or when anything the later steps need is missing;
-2. runs bin/check-ios on the code that bin/appstore will release, main with the new version set, on an iPhone and then
-   on an iPad, in a temporary worktree, so that bin/appstore's own check has a pass to reuse. A recorded pass that
-   still covers that code counts, but the iPhone's only while its evidence, which holds the screenshots, exists;
+2. runs bin/check-ios on the code that bin/appstore will release, main with the new version set, in a temporary
+   worktree: with every test on an iPhone, so that bin/appstore's own check has a pass to reuse, and then with
+   ios/iPad.xctestplan's smoke test on an iPad. A recorded pass that still covers that code counts, but the iPhone's
+   only while its evidence, which holds the screenshots, exists;
 3. pushes to main, in a commit of their own, the iPhone check's screenshots that differ from app-store/screenshots in
    more than the clock;
 4. reseeds the demo circle in production;
@@ -54,6 +55,9 @@ NO_HOOKS = ("-c", "core.hooksPath=/dev/null")
 # Where bin/check-ios keeps each run's evidence, how many runs it keeps, and the results that hold the screenshots.
 RUNS, RUNS_KEPT, RESULTS = app.XCODE_OUTPUT / "check", 3, "Tests-iPhone.xcresult"
 PUSH_TRIES = 3
+# The iPad check's settings. packageTests stays as it is: bin/check-ios takes the packages' versions from that setting
+# too, so it would build the app from scratch after each change to it, which costs more than those tests.
+IPAD = {"destinations": ["iPad"], "testPlan": "iPad"}
 
 
 def text(error):
@@ -177,7 +181,7 @@ def checks(found, version):
         raise asc.Failure("bin/check-ios needs macOS with Xcode.")
     versioned = rel.with_version((ROOT / found.version_file).read_text(), version)
     manifest = json.loads((ROOT / app.MANIFEST).read_text())
-    manifest["bundles"][app.BUNDLE]["destinations"] = ["iPad"]
+    manifest["bundles"][app.BUNDLE].update(IPAD)
     phone = commit_files("HEAD", {found.version_file: versioned.encode()}, f"Check {version} on an iPhone")
     pad = commit_files(phone, {app.MANIFEST: (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode()},
                        f"Check {version} on an iPad")

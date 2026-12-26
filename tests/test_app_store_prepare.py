@@ -41,7 +41,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _ios_app as app, _ios_release as rel
 settings = app.settings(*app.CHECKS)
 [device] = settings["destinations"]
-record("check", device, rel.read_version(rel.settings(sentry=False)))
+record("check", device, settings["testPlan"], rel.read_version(rel.settings(sentry=False)))
 run = app.XCODE_OUTPUT / f"check/20261222-{time.time_ns()}"
 results = run / f"Tests-{device}.xcresult"
 results.mkdir(parents=True)
@@ -76,7 +76,8 @@ for shot in sorted(bundle.iterdir()):
 (folder / "manifest.json").write_text(json.dumps([{"attachments": attachments}]))
 '''
 LIVE = ("1.0", "READY_FOR_DISTRIBUTION")
-IPHONE, IPAD = ["check", "iPhone", "1.1"], ["check", "iPad", "1.1"]
+# Each device's check, with the test plan it runs: every test on the iPhone, and the smoke test on the iPad.
+IPHONE, IPAD = ["check", "iPhone", "Screenr", "1.1"], ["check", "iPad", "iPad", "1.1"]
 HOST = "root@production.example"
 REACH = ["ssh", "-n", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", HOST, "true"]
 SEED = [*REACH[:-1], "python3 -I /usr/local/lib/screenr-deploy/run-release-script /opt/screenr/current --import tsx "
@@ -352,12 +353,12 @@ class AppStorePrepareTests(unittest.TestCase):
         self.asc.versions = [LIVE, ("1.1", "REJECTED")]
         self.land({VERSION_FILE: "MARKETING_VERSION = 1.1.1\n"}, self.repo)
         self.prepare()
-        self.assertEqual(self.ran(), [["check", "iPhone", "1.2"], ["check", "iPad", "1.2"], SEED, self.listed("1.1")])
+        self.assertEqual(self.ran(), [[*IPHONE[:-1], "1.2"], [*IPAD[:-1], "1.2"], SEED, self.listed("1.1")])
 
     def test_prepares_the_version_main_already_has_until_a_release_tag_has_it(self):
         self.land({VERSION_FILE: "MARKETING_VERSION = 2.0\n"}, self.repo)
         self.prepare()
-        self.assertEqual(self.ran(), [["check", "iPhone", "2.0"], ["check", "iPad", "2.0"], SEED, self.listed("2.0")])
+        self.assertEqual(self.ran(), [[*IPHONE[:-1], "2.0"], [*IPAD[:-1], "2.0"], SEED, self.listed("2.0")])
         self.git("tag", "ios-v2.0b2")
         self.assertIn("Would run bin/check-ios for 2.1 on an iPhone", self.prepare("--dry-run"))
 

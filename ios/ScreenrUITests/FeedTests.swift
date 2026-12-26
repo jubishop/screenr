@@ -232,13 +232,11 @@ final class FeedTests: XCTestCase {
     XCTAssertTrue(app.buttons["mention-hana"].exists)
     // The feed's text can rest beneath the keyboard's suggestion bar, which
     // lies above the Keyboard element's frame. The audit passes over it there,
-    // as beneath the keys, and still checks the composer above the bar. On an
-    // iPad, the bar reaches past the app's window.
+    // as beneath the keys, and still checks the composer above the bar.
     let suggestions = app.otherElements["SystemInputAssistantView"]
     XCTAssertTrue(suggestions.exists)
-    let bar = suggestions.frame.intersection(app.windows.firstMatch.frame)
     let covers = app.glassCovers()
-    XCTAssertTrue(covers.contains { $0.contains(bar) })
+    XCTAssertTrue(covers.contains { $0.contains(suggestions.frame) })
     XCTAssertFalse(covers.contains { $0.intersects(field.frame) })
     // The audit's Dynamic Type check leaves the field's height, and the list
     // beneath it, where they were, so the tap after it picks Cam.
@@ -550,16 +548,10 @@ final class FeedTests: XCTestCase {
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     field.typeText("Saw it twice.")
     // Showing the composer above the keyboard can move the title beneath the
-    // navigation bar; a drag brings it back without closing the keyboard. On a
-    // taller iPad compatibility window the title already sits well below the
-    // bar, and dragging it up to the bar would scroll down and collapse the
-    // tab bar.
+    // navigation bar; a drag brings it back without closing the keyboard.
     app.expectAboveTheKeyboard(field)
     let link = entry.buttons(starting: "Night Crossing")
-    let belowBar = app.navigationBars.firstMatch.frame.maxY + 60
-    if link.frame.minY < belowBar {
-      app.drag(link, toY: belowBar)
-    }
+    app.drag(link, toY: app.navigationBars.firstMatch.frame.maxY + 60)
 
     link.tap()
     let title = app.navigationBars["Night Crossing"]

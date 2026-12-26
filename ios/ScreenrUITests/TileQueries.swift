@@ -5,18 +5,15 @@ import XCTest
 // share: one row where every label fits its tile, as at the default text size,
 // and otherwise full-width rows. Whether they fit larger text depends on the
 // window's width too, so this measures the labels. An audit's clipped-text
-// check covers the labels themselves. It also reports each label of a row that
-// the app measured but didn't show, without an element, so this returns how
-// many such misreports to pass over.
+// check covers the labels themselves.
 @MainActor
-@discardableResult
 func expectTiles(
   _ tiles: [XCUIElement],
   textSize: String?,
   _ context: String,
   file: StaticString = #filePath,
   line: UInt = #line
-) -> Int {
+) {
   let category = textSize.map { UIContentSizeCategory(rawValue: $0) } ?? .large
   let font = UIFont.preferredFont(
     forTextStyle: .caption1,
@@ -34,11 +31,10 @@ func expectTiles(
   let column = (span - 6 * CGFloat(tiles.count - 1)) / CGFloat(tiles.count)
   if (labels.max() ?? 0) + 8 <= column {
     expectTileRow(tiles, context, file: file, line: line)
-    return 0
+  } else {
+    XCTAssertNotNil(textSize, "The row doesn't fit", file: file, line: line)
+    expectTileStack(tiles, context, file: file, line: line)
   }
-  XCTAssertNotNil(textSize, "The row doesn't fit", file: file, line: line)
-  expectTileStack(tiles, context, file: file, line: line)
-  return tiles.count
 }
 
 @MainActor

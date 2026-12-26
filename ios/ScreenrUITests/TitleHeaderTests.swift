@@ -47,7 +47,7 @@ final class TitleHeaderTests: XCTestCase {
         XCTAssertTrue(tile.exists, context)
         XCTAssertEqual(tile.staticTexts.firstMatch.label, label, context)
       }
-      let misreports = expectTiles(tiles, textSize: textSize, context)
+      expectTiles(tiles, textSize: textSize, context)
 
       // The status sits beside the poster, which grows with the text, apart
       // from the tiles, which leave the friend to watch with a row as wide as
@@ -74,7 +74,7 @@ final class TitleHeaderTests: XCTestCase {
         context
       )
       XCTAssertFalse(app.buttons["More"].exists, context)
-      try app.performShellAudit(unplacedClips: misreports)
+      try app.performShellAudit()
       app.terminate()
     }
   }
@@ -88,9 +88,9 @@ final class TitleHeaderTests: XCTestCase {
     var app = launch(at: "titles/movie/102", textSize: Self.largest)
     var tiles = names.map { app.buttons[$0] }
     app.place(tiles[1], atY: app.frame.midY)
-    let misreports = expectTiles(tiles, textSize: Self.largest, "the largest text size")
+    expectTiles(tiles, textSize: Self.largest, "the largest text size")
     XCTAssertGreaterThan(tiles[0].frame.minY, app.buttons["watch-status"].frame.maxY)
-    try app.performShellAudit(unplacedClips: misreports)
+    try app.performShellAudit()
     app.terminate()
 
     let xxxLarge = UIContentSizeCategory.extraExtraExtraLarge
@@ -190,10 +190,7 @@ final class TitleHeaderTests: XCTestCase {
       XCTAssertTrue(app.images["TMDB"].exists, context)
       if textSize == Self.largest {
         app.place(link, atY: app.frame.midY)
-        // A window wider than an iPhone's can fit both on one line.
-        if !app.isWiderThanAnIPhone {
-          XCTAssertGreaterThan(link.frame.midY, score.frame.maxY, context)
-        }
+        XCTAssertGreaterThan(link.frame.midY, score.frame.maxY, context)
       } else {
         XCTAssertGreaterThan(link.frame.minX, score.frame.maxX, context)
         XCTAssertEqual(link.frame.midY, score.frame.midY, accuracy: 1, context)

@@ -6,7 +6,7 @@ import XCTest
 // API's request log, which records each write's body.
 final class EntryActionTests: XCTestCase {
   // Beneath an entry, the watch status, React, and Comment share one line, at
-  // the largest text size too, where the status leaves out its name if it
+  // the largest text size too, where the status leaves out its name, which
   // doesn't fit beside them. The entry's other actions wait in its menu.
   @MainActor
   func testKeepsThreeActionsOnOneLine() throws {
@@ -20,13 +20,8 @@ final class EntryActionTests: XCTestCase {
       XCTAssertTrue(app.entry(FeedFixture.benRecommend).waitForExistence(timeout: 10))
       app.place(comment, atY: app.frame.midY)
       let named = entry.buttons["Want to watch"]
-      // A window wider than an iPhone's can fit the name at every size.
-      if textSize == nil {
-        XCTAssertTrue(named.exists)
-      } else if !app.isWiderThanAnIPhone {
-        XCTAssertFalse(named.exists)
-      }
-      let status = named.exists ? named : entry.buttons["Watch status: Want to watch"]
+      XCTAssertEqual(named.exists, textSize == nil)
+      let status = textSize == nil ? named : entry.buttons["Watch status: Want to watch"]
       XCTAssertTrue(status.images["bookmark.fill"].exists)
       XCTAssertTrue(status.images["menu-chevron"].exists)
       for button in [status, entry.buttons["React"]] {

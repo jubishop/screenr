@@ -370,21 +370,7 @@ final class ShellTests: XCTestCase {
     wait(for: [log.screenReads(atLeast: 3)], timeout: 15)
     XCTAssertEqual(try log.visits(), [0])
 
-    if XCUIApplication.isIPadSimulator {
-      // On iPadOS windowed mode, Home leaves the app peeking at the edge;
-      // minimizing its window sends it to the background.
-      let controls = XCUIApplication.springboard
-        .buttons["window-controls:com.artisanalsoftware.Screenr.dev"]
-      XCTAssertTrue(controls.waitForExistence(timeout: 5))
-      controls.tap()
-      let minimize = XCUIApplication.springboard.buttons
-        .matching(NSPredicate(format: "label CONTAINS[c] %@", "Minimize"))
-        .firstMatch
-      XCTAssertTrue(minimize.waitForExistence(timeout: 5))
-      minimize.tap()
-    } else {
-      XCUIDevice.shared.press(.home)
-    }
+    XCUIDevice.shared.press(.home)
     let background = NSPredicate { _, _ in app.state != .runningForeground }
     wait(for: [XCTNSPredicateExpectation(predicate: background, object: nil)], timeout: 10)
     let reads = try log.screenPaths().count
