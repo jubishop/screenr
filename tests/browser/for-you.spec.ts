@@ -484,6 +484,12 @@ test("a waiting and a past card's menu recommend, review, and link to the title 
   await page.goto("/search?tab=for-you");
   await page.getByRole("button", { name: "Past recommendations (1)" }).click();
   const [lantern, harbor, pier] = titles.map(([, name]) => card(page, name));
+  await expect(entryMenuButton(lantern)).toHaveAccessibleName(
+    "More actions for The Lantern Room",
+  );
+  await expect(entryMenuButton(pier)).toHaveAccessibleName(
+    "More actions for The Quiet Pier",
+  );
 
   // A press on the button opens the menu alone, which works by keyboard, and
   // Escape closes it.

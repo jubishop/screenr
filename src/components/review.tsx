@@ -48,13 +48,13 @@ export function ReviewStars({ rating }: { rating: number }) {
   );
 }
 
-// The review editor of a title page or a full feed entry: its action, named
-// "Rate or review", or "Edit your review" once a review exists, and the form
-// that opens beneath the page's or the entry's actions. A title page shows the
-// action as `tile`, whose narrower "Edit review" fits it; a feed entry's menu
-// calls `show`, and closing the form returns focus to the menu's button,
-// `opener`. The form starts from the saved review, Cancel discards changes,
-// and the draft survives refresh failures because the view stays mounted.
+// The review editor of a title page, a full feed entry, or a For you card: its
+// action, named "Rate or review", or "Edit your review" once a review exists,
+// and the form that opens beneath their actions. A title page shows the action
+// as `tile`, whose narrower "Edit review" fits it; the others' menu calls
+// `show`, and closing the form returns focus to the menu's button, `opener`.
+// The form starts from the saved review, Cancel discards changes, and the
+// draft survives refresh failures because the view stays mounted.
 // `saved` is the viewer's current review, if any. While the page is not
 // `available`, such as while a failed read hides it, the form shows only an
 // open Remove confirmation, whose action waits for the next read; `holding`

@@ -184,7 +184,8 @@ function NoteForm({
 // recommended the title. `status` is the title's status menu, for a card that
 // shows one. `panels` go beneath the card's text and actions: the actions' one
 // failure message, then the note and review forms and the top 10 question.
-// Closing any of the menu's returns focus to its button.
+// Closing any of the menu's returns focus to its button, whose name has the
+// title's, since nothing else about a card names it.
 function useCard(
   item: WaitingRecommendation | PastRecommendation,
   { mutate, ...changes }: CardChanges,
@@ -216,7 +217,7 @@ function useCard(
     failure,
     menu: (
       <MoreActions
-        label="More actions"
+        label={`More actions for ${title.name}`}
         buttonRef={menuButton}
         disabled={!interactive}
         items={[

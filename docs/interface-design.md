@@ -255,11 +255,12 @@ describes its read.
   ([decision](for-you.md#a-menu-on-each-card--2026-12-25)). It holds
   Recommend, checked once chosen; Rate or review, or Edit your review; Add a
   note, or Edit note; and Copy link, which copies the title page's address
-  without the `for_you` surface that the card's own links carry. It sits
-  outside the card's link, so opening it never opens the title. Recommending
-  or reviewing leaves the card where it is. The review form, the note's form,
-  the top 10 question, and any failure show on the card, and closing one
-  returns focus to **⋯**. The card uses the feed entry's
+  without the `for_you` surface that the card's own links carry. Its button's
+  accessible name has the title's, such as "More actions for Night Crossing".
+  It sits outside the card's link, so opening it never opens the title.
+  Recommending or reviewing leaves the card where it is. The review form, the
+  note's form, the top 10 question, and any failure show on the card, and
+  closing one returns focus to **⋯**. The card uses the feed entry's
   `useEntryTitleActions` and, for its link, `src/components/copy-link.ts`.
 - **Dismiss:** it [acts at once](for-you.md#dismiss-acts-at-once--2026-12-23),
   without a form or confirmation, and another press while it saves does
