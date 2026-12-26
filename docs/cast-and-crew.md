@@ -77,14 +77,14 @@ at the row's edge at common widths, which shows that it scrolls.
 
 **iPhone.** `CreditsSection` in `ios/Screenr/TitlePage/CreditsSection.swift`
 shows the people as sent, and `TitleView` leaves the section out for an empty
-list or a payload without `credits`. Each person is one `Link` to the same TMDB
-page, in the browser, and `ImageSource.person(_:)` loads the same `h632` photos.
-Photos are 68 points at the default text size, about 80 at xxLarge as in the
-mockup, and grow with the text. A long word widens its person's column, up to
-the page's width, instead of breaking. The mockup's even spacing showed nearly
-all of the fourth person at the screen's edge, so `CreditsGap` widens the gaps,
-from 12 points, until the edge leaves between a quarter and three quarters of
-someone's photo.
+list or a payload without `credits`. Each person is one `Link` to
+`https://www.themoviedb.org/person/<id>`, which opens in the browser, and
+`ImageSource.person(_:)` loads the web's `h632` photos. Photos are 68 points at
+the default text size, about 80 at xxLarge as in the mockup, and grow with the
+text. A long word widens its person's column, up to the page's width, instead of
+breaking. The mockup's even spacing showed nearly all of the fourth person at
+the screen's edge, so `CreditsGap` widens the gaps, from 12 points, until the
+edge leaves between a quarter and three quarters of someone's photo.
 
 **Tests.** `tests/app/title-credits.test.ts` covers co-directors, a director who
 acts past the first 10, several creators, people credited twice, missing photos
