@@ -22,6 +22,14 @@ const isListed = (entry: unknown): entry is Listed =>
 export const imagePath = (value: unknown) =>
   typeof value === "string" && /^\/[a-zA-Z0-9._-]+$/.test(value) ? value : null;
 
+const onlyNotes = /^(\([^()]*\)\s*)+$/;
+// The part that a cast credit's character names, or null for one that names
+// none: a missing or blank one, or only a note, such as "(voice)".
+export function namedPart(character: unknown) {
+  const part = typeof character === "string" ? character.trim() : "";
+  return part && !onlyNotes.test(part) ? part : null;
+}
+
 // A movie's directors, or undefined when the crew doesn't say who they are.
 function directors(crew: unknown): unknown[] | undefined {
   if (
@@ -54,10 +62,8 @@ export function parseCredits(
   const role = (id: number) => {
     const parts = cast
       .filter((entry) => isRecord(entry) && entry.id === id)
-      .map((entry) => (entry as Record<string, unknown>).character)
-      .filter((character) => typeof character === "string")
-      .map((character) => character.trim())
-      .filter((character) => character !== "");
+      .map((entry) => namedPart((entry as Record<string, unknown>).character))
+      .filter((part) => part !== null);
     if (made.has(id)) parts.unshift(kind === "movie" ? "Director" : "Creator");
     return [...new Set(parts)].join(", ") || null;
   };
