@@ -245,9 +245,22 @@ describes its read.
   once the member can see the page.
 - **Cards:** the shared title card, oldest first, with the agent's reason as
   plain text and the date it was added. The actions are the title page's
-  watch status menu, a note, and Dismiss. The menu's button shows the
-  member's status, a link says ✓ Recommended when they recommend the title,
-  and a top 10 title asks before it leaves the list, as on its own page.
+  watch status menu and Dismiss, which share a phone's row. The status button
+  shows the member's status, a link after Dismiss says ✓ Recommended when they
+  recommend the title, and a top 10 title asks before it leaves the list, as
+  on its own page.
+- **Menu:** every card, waiting and past, has the
+  [More actions menu](#three-actions-under-each-post--2026-12-23) at its upper
+  right, level with the title's name
+  ([decision](for-you.md#a-menu-on-each-card--2026-12-25)). It holds
+  Recommend, checked once chosen; Rate or review, or Edit your review; Add a
+  note, or Edit note; and Copy link, which copies the title page's address
+  without the `for_you` surface that the card's own links carry. It sits
+  outside the card's link, so opening it never opens the title. Recommending
+  or reviewing leaves the card where it is. The review form, the note's form,
+  the top 10 question, and any failure show on the card, and closing one
+  returns focus to **⋯**. The card uses the feed entry's
+  `useEntryTitleActions` and, for its link, `src/components/copy-link.ts`.
 - **Dismiss:** it [acts at once](for-you.md#dismiss-acts-at-once--2026-12-23),
   without a form or confirmation, and another press while it saves does
   nothing. Focus then moves to the nearest card, or to Past recommendations
@@ -257,8 +270,8 @@ describes its read.
   belongs to Friends recommend alone.
 - **Past recommendations:** closed at first, with its count, below the list.
   It shows 20 at a time, the last dismissed or withdrawn first, each with its
-  reason, the member's status, and their note, which they can still change.
-  The filters leave it alone.
+  reason, the member's status, their note, and the same menu, but no other
+  action. The filters leave it alone.
 - **Without any waiting:** before the first recommendation, the tab says what
   it's for, with the prompt to copy and links to the API key settings and the
   [guide](data-and-access.md#recommendations-guide). Later it says that every
@@ -269,8 +282,9 @@ survives. Want to watch saves report the
 [`for_you` surface](usage-telemetry.md#save-attribution).
 
 The iPhone app's [For you tab](../ios/README.md#for-you) holds the same
-content, order, and rules, with native controls: the note form is a sheet,
-and a swipe across a card offers Dismiss too.
+content, order, and rules, with native controls: the review and note forms are
+sheets, the menu ends with Share in place of Copy link, and a swipe across a
+card offers Dismiss too.
 
 ### Plain page titles — 2026-10-12
 
@@ -621,7 +635,7 @@ which was the recommendation. Moving only the link and Report. Adding the top
 **Implementation note:** [Issue #1002](https://github.com/jubishop/screenr/issues/1002)
 built the web half, in every feed. `src/components/more-actions.tsx` holds the
 menu, which the [profile's](#profile-actions-menu-with-confirmation--2026-10-12)
-now shares, and `src/components/feed.tsx` ends each author line with it. It
+and [For you's cards](#the-for-you-tab) share, and `src/components/feed.tsx` ends each author line with it. It
 lists Recommend, a checkbox that reads "Recommended" with a checkmark once
 chosen; Rate or review, or Edit your review; Copy link to discussion; and, in
 red below a line, Report on another member's writing or Delete on the
@@ -937,7 +951,8 @@ server change to profile access.
 follows the menu button pattern: Enter, Space, or the arrow keys open the
 menu and focus an item; arrow keys, Home, and End move between items.
 `src/components/more-actions.tsx` holds the menu, which feed entries
-[share](#three-actions-under-each-post--2026-12-23).
+[share](#three-actions-under-each-post--2026-12-23), as do
+[For you's cards](#the-for-you-tab).
 `src/components/confirmation.tsx` is the shared confirmation. Cancel takes
 focus when it opens, so the reader hears the question and Enter changes
 nothing. The Block message adds "This ends your friendship." or "This
