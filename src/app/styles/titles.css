@@ -650,8 +650,11 @@
   font-size: 14px;
 }
 /* Content beneath a title card's link lines up with its text: the poster's
-   width plus the 18px gap. */
+   width plus the 18px gap. A More actions menu sits level with the title's
+   name, in the column the link leaves to its chevron, with its icon at the
+   card's edge. */
 .title-card {
+  position: relative;
   padding-bottom: 16px;
   border-bottom: 1px solid var(--line);
 }
@@ -659,9 +662,24 @@
   padding-bottom: 10px;
   border-bottom: 0;
 }
+.title-card > .more-actions {
+  position: absolute;
+  top: 16px;
+  right: -10px;
+}
 .title-card-extra {
   margin-left: 90px;
   overflow-wrap: anywhere;
+}
+.title-card-extra > p:last-child {
+  margin-bottom: 0;
+}
+.title-card-extra > .copy-status {
+  margin-bottom: 4px;
+}
+/* The form's buttons wrap between words, never inside one. */
+.title-card-extra > .review-form {
+  overflow-wrap: break-word;
 }
 .recommenders {
   margin-bottom: 2px;
@@ -673,14 +691,13 @@
   font-weight: 600;
 }
 /* For you: the agent's reason and the member's note, as plain text that keeps
-   its line breaks, then the card's actions and the note form they open. */
+   its line breaks, then the card's actions and the note form its menu opens. */
 .agent-reason,
 .agent-note {
   margin-bottom: 6px;
   white-space: pre-wrap;
 }
-.for-you-actions,
-.for-you-answers {
+.for-you-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -689,6 +706,16 @@
 .for-you-actions .status-button {
   padding: 7px 14px;
   font-size: 14px;
+}
+/* The longest status and Dismiss fit one line down to 360px, in the wider
+   fonts of phones without Avenir Next too. */
+@media (max-width: 560px) {
+  .for-you-actions {
+    column-gap: 12px;
+  }
+  .for-you-actions .status-button {
+    padding-inline: 12px 10px;
+  }
 }
 .note-form {
   max-width: 520px;
@@ -857,5 +884,9 @@
   }
   .title-card-extra {
     margin-left: 78px;
+  }
+  /* The whole card's width, as in a feed entry. */
+  .title-card-extra > .review-form {
+    margin-left: -78px;
   }
 }

@@ -40,14 +40,14 @@ struct ForYouView: View {
 
 // One waiting recommendation, which opens its title: whether it is new, the
 // agent's reason, when it was added, and the member's note, above the
-// member's status and answers. A swipe offers Dismiss too, which acts at once
-// either way.
+// member's status and Dismiss, with a menu in its upper corner. A swipe offers
+// Dismiss too, which acts at once either way.
 private struct WaitingCard: View {
   let model: ForYouModel
   let item: WaitingRecommendation
 
   var body: some View {
-    let header = TitleHeader(item)
+    let header = item.header
     let name = header.title.name
     Section {
       NavigationLink(value: item.destination) {
@@ -58,7 +58,8 @@ private struct WaitingCard: View {
           score: item.title.tmdbScore,
           matchingServiceIds: item.title.matchingServiceIds,
           comingServices: item.title.comingServices,
-          mark: model.isMarkedNew(item) ? "New" : nil
+          mark: model.isMarkedNew(item) ? "New" : nil,
+          nameInset: MoreActionsLabel.width
         ) {
           RecommendationLines(
             reason: item.reason,
@@ -67,6 +68,7 @@ private struct WaitingCard: View {
           )
         }
       }
+      .cardMenu(model, for: item)
       if item.viewerRecommended {
         NavigationLink(value: item.destination) {
           SymbolText("Recommended", systemImage: "checkmark")
@@ -84,7 +86,6 @@ private struct WaitingCard: View {
             model.openStatus(item)
           }
           .accessibilityLabel("\(header.statusLabel), \(name)")
-          NoteButton(name: name, note: item.note) { model.openNote(item) }
           DismissButton(model: model, item: item)
             .buttonStyle(.feedAction)
             .accessibilityLabel("Dismiss, \(name)")
@@ -117,8 +118,78 @@ private struct DismissButton: View {
   }
 }
 
+// A card's ⋯ menu: Recommend and Rate or review for its title, which show the
+// member's choices and follow the title page's rules, their note for their
+// agent, which reads it from past cards too, and sharing the title page. The
+// link names the title alone, not where the member found it. Its button asks
+// before a top 10 title's Recommend is withdrawn. Rendering it again replaces
+// its open list, which loses a tap in progress, so it's equal while what it
+// shows and acts on is, whatever else a read changes.
+private struct CardMenu<Item: Recommendation>: View, Equatable {
+  let model: ForYouModel
+  let item: Item
+
+  static func == (old: Self, new: Self) -> Bool {
+    old.model === new.model && old.item.id == new.item.id && old.item.note == new.item.note
+      && old.item.header == new.item.header
+  }
+
+  var body: some View {
+    let header = item.header
+    Menu {
+      Group {
+        TitleMenuItems(header: header) {
+          Task { await model.toggleRecommend(item) }
+        } openReview: {
+          model.openReview(item)
+        }
+        Button {
+          model.openNote(item)
+        } label: {
+          Label(item.note == nil ? "Add a note" : "Edit note", systemImage: "square.and.pencil")
+        }
+      }
+      .disabled(model.isSaving)
+      ShareButton(destination: .title(id: header.title.id), subject: header.title.name)
+    } label: {
+      MoreActionsLabel()
+    }
+    .menuStyle(.button)
+    .buttonStyle(.plain)
+    .accessibilityLabel("More actions, \(header.title.name)")
+    .leavingConfirmation(
+      model.titleActions,
+      at: .recommend,
+      asking: model.actsForTitle(of: item)
+    )
+  }
+}
+
+extension View {
+  // Puts a card's menu in the row's upper trailing corner, its ⋯ level with the
+  // title's name. It is over the row's link, not in it, so a tap on it never
+  // opens the title.
+  fileprivate func cardMenu(_ model: ForYouModel, for item: some Recommendation) -> some View {
+    modifier(CardMenuCorner(menu: CardMenu(model: model, item: item)))
+  }
+}
+
+private struct CardMenuCorner<Item: Recommendation>: ViewModifier {
+  let menu: CardMenu<Item>
+  // From the row's top to the middle of the name's first line.
+  @ScaledMetric(relativeTo: .headline) private var nameMiddle: CGFloat = 15
+
+  func body(content: Content) -> some View {
+    content.overlay(alignment: .topTrailing) {
+      menu
+        .equatable()
+        .alignmentGuide(.top) { [nameMiddle] in $0[VerticalAlignment.center] - nameMiddle }
+    }
+  }
+}
+
 // The dismissed and withdrawn ones, closed at first, each opening its title,
-// with a note the member can still change.
+// with the same menu.
 private struct PastSection: View {
   let find: FindModel
   let model: ForYouModel
@@ -172,7 +243,8 @@ private struct PastCard: View {
           score: nil,
           matchingServiceIds: [],
           comingServices: [],
-          mark: item.viewerStatus.map { "✓ \($0.label)" }
+          mark: item.viewerStatus.map { "✓ \($0.label)" },
+          nameInset: MoreActionsLabel.width
         ) {
           RecommendationLines(
             reason: item.reason,
@@ -181,8 +253,10 @@ private struct PastCard: View {
           )
         }
       }
-      NoteButton(name: item.title.name, note: item.note) { model.openNote(item) }
-        .labelStyle(CardLabelStyle())
+      .cardMenu(model, for: item)
+      if let failure = model.failure(for: item) {
+        WriteFailure(message: failure)
+      }
     }
   }
 }
@@ -223,21 +297,6 @@ private struct CardLabelStyle: LabelStyle {
       configuration.icon
       configuration.title
     }
-  }
-}
-
-private struct NoteButton: View {
-  let name: String
-  let note: String?
-  let open: () -> Void
-
-  var body: some View {
-    let label = note == nil ? "Add a note" : "Edit note"
-    Button(action: open) {
-      Label(label, systemImage: "square.and.pencil")
-    }
-    .buttonStyle(.feedAction)
-    .accessibilityLabel("\(label), \(name)")
   }
 }
 

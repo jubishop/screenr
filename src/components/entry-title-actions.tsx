@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState, type RefObject } from "react";
-import type { FeedItem, SaveSurface, WatchStatus } from "../shared";
+import type { SaveSurface, ViewerReview, WatchStatus } from "../shared";
 import { useInteractive } from "./client";
 import { useActionError } from "./action-error";
 import { ConfirmAction } from "./confirmation";
@@ -27,22 +27,33 @@ export type ChangeFinishedDate = (
   date: string | null,
 ) => Promise<unknown>;
 
-// A full feed entry's title actions, including on the reader's own entries
-// (docs/interface-design.md#three-actions-under-each-post--2026-12-23): the
-// title page's watch status menu, `status`, for the entry's action line, and
-// Recommend and Rate or review, `items`, for its More actions menu, whose
-// button is `menuButton`. Each shows the reader's own choice for the entry's
-// title. They follow the title page's rules: withdrawing a top 10 title's
-// Recommend, or switching it to Want to watch or Not interested, asks first.
-// `alert`, the actions' one failure message, and `prompts`, the review form
-// and the top 10 confirmation, go beneath the action line. While a failed
-// read hides the entry, `held` is the entry as last read, and `holding` says
-// an open confirmation keeps it shown.
+// The reader's own choices for a title, which its actions show and start from.
+export type TitleChoices = {
+  status: WatchStatus | null;
+  // The stored last-finished date (YYYY-MM-DD).
+  finishedOn: string | null;
+  recommended: boolean;
+  topTenRank: number | null;
+  review: ViewerReview | null;
+};
+
+// The title actions of a full feed entry, including the reader's own
+// (docs/interface-design.md#three-actions-under-each-post--2026-12-23), or of
+// a For you card: the title page's watch status menu, `status`, for its action
+// line, and Recommend and Rate or review, `items`, for its More actions menu,
+// whose button is `menuButton`. Each shows the reader's own choice. They
+// follow the title page's rules: withdrawing a top 10 title's Recommend, or
+// switching it to Want to watch or Not interested, asks first. `failure`, with
+// the actions' one message, and `prompts`, the review form and the top 10
+// confirmation, go beneath the action line. While a failed read hides the
+// entry, `choices` are as last read, and `holding` says an open confirmation
+// keeps it shown.
 export function useEntryTitleActions({
-  held,
-  title,
-  own,
-  shown,
+  title: offered,
+  choices,
+  look,
+  picks,
+  surface,
   available,
   busy,
   refresh,
@@ -50,14 +61,19 @@ export function useEntryTitleActions({
   watchStatus,
   finishedDate,
   menuButton,
-  entryFocus,
+  entryFocus = () => [],
+  reviewFocus,
 }: {
-  held: FeedItem | null;
+  // Null where the actions aren't offered: compact title page entries leave
+  // them to the header.
   title: { id: string; name: string; kind: "movie" | "tv" } | null;
-  // Whether the entry is the reader's own, and whether it offers the
-  // actions at all: compact title page entries leave them to the header.
-  own: boolean;
-  shown: boolean;
+  choices: TitleChoices | null;
+  // The status menu's look, and the friends that its pick saves the title
+  // with, or undefined where it offers none.
+  look: "entry" | "words";
+  picks?: string[];
+  // Where a Want to watch save reports that it was made, if anywhere.
+  surface?: SaveSurface;
   available: boolean;
   busy: boolean;
   refresh: () => Promise<void>;
@@ -65,40 +81,31 @@ export function useEntryTitleActions({
   watchStatus: ChangeWatchStatus;
   finishedDate: ChangeFinishedDate;
   menuButton: RefObject<HTMLButtonElement | null>;
-  // Where focus goes when an action takes the entry out of the feed.
-  entryFocus: () => FocusTarget[];
+  // Where focus goes when an action takes the entry out of its list, and when
+  // removing the review can.
+  entryFocus?: () => FocusTarget[];
+  reviewFocus?: () => FocusTarget[];
 }) {
   const interactive = useInteractive();
   // A long post separates its menu from the message beneath its action line.
   const failure = useActionError({ reveal: true });
   const removal = useRemovalFocus();
   const statusButton = useRef<HTMLButtonElement>(null);
-  const offered = shown && title ? title : null;
   const review = useReviewEditor({
     titleId: offered?.id ?? null,
-    saved: held?.viewer_review ? reviewDraft(held.viewer_review) : null,
+    saved: choices?.review ? reviewDraft(choices.review) : null,
     available,
     refresh,
     opener: menuButton,
-    // Removing the review can take the reader's own review entry out of the
-    // feed; nothing the reader does to a review removes a friend's entry.
-    leaving: own ? entryFocus : undefined,
+    leaving: reviewFocus,
   });
   // The title's rank in the reader's top 10, which only a Recommend keeps.
-  const rank = held?.viewer_recommended ? held.viewer_top_ten_rank : null;
+  const rank = choices?.recommended ? choices.topTenRank : null;
   // A confirmation closes for good once its title leaves the top 10
   // elsewhere, so it never reopens unasked.
   const [prompt, setPrompt] = useState<LeavingTopTen | null>(null);
   const open = prompt && rank && offered ? prompt : null;
   if (prompt && !open) setPrompt(null);
-  // Want to watch from a friend's entry reports where it was saved; a card
-  // with an active Recommend counts as one, whichever entry holds it. The
-  // reader's own entry has no save surface.
-  const surface: SaveSurface | undefined = own
-    ? undefined
-    : held?.recommended
-      ? "friend_recommendation"
-      : "friend_entry";
   const control = (which: LeavingTopTen) =>
     which === "withdraw" ? menuButton : statusButton;
 
@@ -122,7 +129,7 @@ export function useEntryTitleActions({
     control(which).current?.focus();
   }
 
-  const recommended = !!held?.viewer_recommended;
+  const recommended = !!choices?.recommended;
   const items: MenuAction[] = offered
     ? [
         {
@@ -141,20 +148,22 @@ export function useEntryTitleActions({
         { id: "review", label: review.name, onSelect: review.show },
       ]
     : [];
-  const status = offered && held && (
+  const status = offered && choices && (
     <WatchStatusMenu
-      look="entry"
+      look={look}
       kind={offered.kind}
-      status={held.viewer_status}
-      finishedOn={held.viewer_finished_on}
+      status={choices.status}
+      finishedOn={choices.finishedOn}
       disabled={!interactive}
       unavailable={busy}
       buttonRef={statusButton}
-      pick={{
-        title: offered,
-        saved: held.viewer_picks,
-        run: (change) => void run(statusButton, change),
-      }}
+      pick={
+        picks && {
+          title: offered,
+          saved: picks,
+          run: (change) => void run(statusButton, change),
+        }
+      }
       onStatus={(status) => {
         if ((status === "want_to_watch" || status === "not_interested") && rank)
           ask(status);
@@ -206,7 +215,7 @@ export function useEntryTitleActions({
   return {
     status,
     items,
-    alert: failure.alert,
+    failure,
     prompts,
     holding: !!open || review.holding,
   };

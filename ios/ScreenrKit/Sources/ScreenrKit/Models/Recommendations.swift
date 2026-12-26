@@ -15,8 +15,16 @@ public struct ForYou: Decodable, Hashable, Sendable {
   public let setupPrompt: String
 }
 
+// Either kind, as its card's menu shows and answers it.
+public protocol Recommendation: Decodable, Hashable, Identifiable<String>, Sendable {
+  // The member's own place for its title.
+  var header: TitleHeader { get }
+  var note: String? { get }
+  var destination: Destination { get }
+}
+
 // One that waits until the member dismisses it or their agent withdraws it.
-public struct WaitingRecommendation: Decodable, Hashable, Sendable, Identifiable {
+public struct WaitingRecommendation: Recommendation {
   public let id: String
   public let title: ViewingTitle
   // The agent's reason and the member's note, both plain text.
@@ -26,15 +34,18 @@ public struct WaitingRecommendation: Decodable, Hashable, Sendable, Identifiable
   // Whether it was added since the member last opened the tab.
   public let isNew: Bool
   // The member's own status for the title with its last-finished date
-  // (`YYYY-MM-DD`), Recommend, and top 10 rank.
+  // (`YYYY-MM-DD`), Recommend, top 10 rank, and review.
   public let viewerStatus: WatchStatus?
   public let viewerFinishedOn: String?
   public let viewerRecommended: Bool
   public let viewerTopTenRank: Int?
+  public let viewerReview: ViewerReview?
+
+  public var header: TitleHeader { TitleHeader(self) }
 }
 
 // One that is no longer in the list. Its title carries no viewing options.
-public struct PastRecommendation: Decodable, Hashable, Sendable, Identifiable {
+public struct PastRecommendation: Recommendation {
   public enum Ending: String, ServerEnum {
     case dismissed
     case withdrawn
@@ -47,5 +58,12 @@ public struct PastRecommendation: Decodable, Hashable, Sendable, Identifiable {
   public let note: String?
   public let state: Ending
   public let endedAt: Date
+  // The member's own status for the title, Recommend, top 10 rank, and review.
+  // A server without the last three sends none of them.
   public let viewerStatus: WatchStatus?
+  public let viewerRecommended: Bool?
+  public let viewerTopTenRank: Int?
+  public let viewerReview: ViewerReview?
+
+  public var header: TitleHeader { TitleHeader(self) }
 }

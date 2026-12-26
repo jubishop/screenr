@@ -5,9 +5,21 @@ import { chooseStatus } from "./watch-status";
 import { apiWrite, retryBusyRequest, retryBusyWrites } from "./busy-writes";
 import { agentRecommends } from "./agent-recommendations";
 import { openWithoutPolling } from "./refresh-helpers";
+import { failAction } from "./action-errors";
+import { friend, person } from "./member-fixture";
+import {
+  chooseEntryAction,
+  entryMenu,
+  entryMenuButton,
+  entryMenuItem,
+  expectEntryActions,
+} from "./entry-menu";
 
 const { updateTopTen } = retryBusyWrites(
   await import("../../src/server/title-actions"),
+);
+const { saveReview } = retryBusyWrites(
+  await import("../../src/server/reviews"),
 );
 
 // The For you tab (docs/interface-design.md#the-for-you-tab).
@@ -37,7 +49,9 @@ const card = (page: Page, name: string) =>
     has: page.getByRole("heading", { name, exact: true }),
   });
 const status = (card: Locator) =>
-  card.locator('button[aria-haspopup="menu"]').first();
+  card.locator('.for-you-actions button[aria-haspopup="menu"]');
+const dismissButton = (card: Locator) =>
+  card.getByRole("button", { name: "Dismiss", exact: true });
 // Chooses a status from a card's menu.
 async function choose(card: Locator, name: string) {
   await status(card).click();
@@ -163,8 +177,9 @@ test("a member meets the tab, then answers, notes, and dismisses their agent's r
     },
   ]);
 
-  // So does a note, which the form keeps through a failed save.
-  await lantern.getByRole("button", { name: "Add a note" }).click();
+  // So does a note from the card's menu, which the form keeps through a
+  // failed save.
+  await chooseEntryAction(lantern, "Add a note");
   const note = lantern.getByLabel("Your note", { exact: true });
   await expect(note).toBeFocused();
   await note.fill("Saving it for October.");
@@ -179,9 +194,13 @@ test("a member meets the tab, then answers, notes, and dismisses their agent's r
   await expect(
     lantern.getByText("Your note: Saving it for October."),
   ).toBeVisible();
-  await expect(
-    lantern.getByRole("button", { name: "Edit note" }),
-  ).toBeFocused();
+  await expect(entryMenuButton(lantern)).toBeFocused();
+  await expectEntryActions(lantern, [
+    "Recommend",
+    "Rate or review",
+    "Edit note",
+    "Copy link",
+  ]);
   await expect(list.getByRole("heading")).toHaveCount(3);
   expect(
     await page.evaluate(
@@ -195,7 +214,7 @@ test("a member meets the tab, then answers, notes, and dismisses their agent's r
 
   // Dismiss acts at once. While it saves, another press sends nothing, and a
   // failure leaves the card, with its error, to try again.
-  const dismiss = lantern.getByRole("button", { name: "Dismiss", exact: true });
+  const dismiss = dismissButton(lantern);
   const dismissals: unknown[] = [];
   const failed = Promise.withResolvers<void>();
   await page.route("**/api/screenr/dismiss-recommendation", async (route) => {
@@ -249,11 +268,12 @@ test("a member meets the tab, then answers, notes, and dismisses their agent's r
     path: ".cache/for-you-past-390.png",
     fullPage: true,
   });
-  await past.getByRole("button", { name: "Edit note" }).click();
+  await chooseEntryAction(past, "Edit note");
   await past.getByRole("button", { name: "Remove note" }).click();
   await past.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(past.getByText("Your note:")).toHaveCount(0);
-  await past.getByRole("button", { name: "Add a note" }).click();
+  await expect(entryMenuButton(past)).toBeFocused();
+  await chooseEntryAction(past, "Add a note");
   await past.getByLabel("Your note", { exact: true }).fill("Maybe next year.");
   await past.getByRole("button", { name: "Save note" }).click();
   await expect(past.getByText("Your note: Maybe next year.")).toBeVisible();
@@ -359,9 +379,18 @@ test("the tab asks before a top 10 title leaves the list, keeps a note through a
   await lantern.getByRole("button", { name: "Cancel" }).click();
   await expect(status(lantern)).toBeFocused();
   await expect(status(lantern)).toHaveText("+ Want to watch");
+  // Withdrawing its Recommend asks at the menu.
+  await chooseEntryAction(lantern, "Recommended");
+  await expect(
+    lantern.getByText(
+      "Remove your recommendation? The Lantern Room also leaves your top 10 at #1.",
+    ),
+  ).toBeVisible();
+  await lantern.getByRole("button", { name: "Cancel" }).click();
+  await expect(entryMenuButton(lantern)).toBeFocused();
 
   // A failed read hides the tab, and the next one brings the note back.
-  await lantern.getByRole("button", { name: "Add a note" }).click();
+  await chooseEntryAction(lantern, "Add a note");
   const note = lantern.getByLabel("Your note", { exact: true });
   await note.fill("Half a thought");
   await page.route("**/api/screenr/screen?**", (route) =>
@@ -389,9 +418,7 @@ test("the tab asks before a top 10 title leaves the list, keeps a note through a
   // Dismiss drops a note that wasn't saved, and after the last card, focus
   // moves to Past recommendations.
   await expect(note).toHaveValue("Half a thought");
-  await lantern
-    .getByRole("button", { name: "Dismiss", exact: true })
-    .press("Enter");
+  await dismissButton(lantern).press("Enter");
   await expect(
     page.getByRole("heading", { name: "Nothing waiting." }),
   ).toBeVisible();
@@ -402,6 +429,262 @@ test("the tab asks before a top 10 title leaves the list, keeps a note through a
     "The Lantern Room",
   );
   await expect(past.getByText("Your note:")).toHaveCount(0);
+});
+
+test("a waiting and a past card's menu recommend, review, and link to the title without opening its page", async ({
+  page,
+  signIn,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const viewer = await signIn(page, "foryoumenu");
+  const theo = await person("foryoumenutheo", "Theo Lane");
+  await friend(viewer, theo);
+  await storeTitles();
+  await agentRecommends(
+    viewer,
+    { title: "movie:987654", reason: "Slow and eerie." },
+    { title: "tv:998001" },
+  );
+  await db.query(
+    `INSERT INTO recommendation(user_id,title_id,source,state,created_at,ended_at)
+    VALUES($1,'movie:987671','agent','dismissed',now()-interval '1 day',now())`,
+    [viewer],
+  );
+  // The member's own reviews of the second waiting title and the past one.
+  const mentioning = (text: string) => ({
+    text,
+    mentions: [
+      {
+        type: "member" as const,
+        start: text.indexOf("Theo Lane"),
+        length: "Theo Lane".length,
+        userId: theo,
+      },
+    ],
+  });
+  const harborReview = mentioning("Theo Lane was right about this one.");
+  const pierReview = mentioning("Better than Theo Lane says.");
+  await saveReview(
+    viewer,
+    "tv:998001",
+    4,
+    harborReview.text,
+    true,
+    harborReview.mentions,
+  );
+  await saveReview(
+    viewer,
+    "movie:987671",
+    null,
+    pierReview.text,
+    false,
+    pierReview.mentions,
+  );
+  await page.goto("/search?tab=for-you");
+  await page.getByRole("button", { name: "Past recommendations (1)" }).click();
+  const [lantern, harbor, pier] = titles.map(([, name]) => card(page, name));
+  await expect(entryMenuButton(lantern)).toHaveAccessibleName(
+    "More actions for The Lantern Room",
+  );
+  await expect(entryMenuButton(pier)).toHaveAccessibleName(
+    "More actions for The Quiet Pier",
+  );
+
+  // A press on the button opens the menu alone, which works by keyboard, and
+  // Escape closes it.
+  const button = entryMenuButton(lantern);
+  await button.click();
+  await expect(entryMenuItem(lantern, "Recommend")).toBeFocused();
+  await expect(entryMenuItem(lantern, "Recommend")).toHaveAttribute(
+    "aria-checked",
+    "false",
+  );
+  await page.screenshot({ path: ".cache/for-you-menu-390.png" });
+  await page.keyboard.press("End");
+  await expect(entryMenuItem(lantern, "Copy link")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(entryMenu(lantern)).toHaveCount(0);
+  await expect(button).toBeFocused();
+  await expect(page).toHaveURL(/\/search\?tab=for-you$/);
+  await expectEntryActions(pier, [
+    "Recommend",
+    "Edit your review",
+    "Add a note",
+    "Copy link",
+  ]);
+  // A past card has nothing else to press.
+  await expect(pier.getByRole("button")).toHaveCount(1);
+
+  // The status and Dismiss share one row on every phone, whatever the status
+  // and in a wider font than the Mac's, and still do once the title is
+  // recommended.
+  const expectOneRow = async (label: string) => {
+    for (const font of ["", "Arial"])
+      for (const width of [390, 375, 360]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.evaluate((font) => {
+          document.body.style.fontFamily = font;
+        }, font);
+        const [chosen, dismiss] = await Promise.all(
+          [status(lantern), dismissButton(lantern)].map(
+            async (button) => (await button.boundingBox())!,
+          ),
+        );
+        const name = `${label} in ${font || "the theme's font"} at ${width}px`;
+        expect(dismiss.x, name).toBeGreaterThan(chosen.x + chosen.width);
+        expect(dismiss.y, name).toBeLessThan(chosen.y + chosen.height);
+      }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => {
+      document.body.style.fontFamily = "";
+    });
+  };
+  await expectOneRow("no status");
+  for (const name of ["Want to watch", "Not interested", "Stopped watching"]) {
+    await choose(lantern, name);
+    await expect(status(lantern)).toHaveText(`✓ ${name}`);
+    await expectOneRow(name);
+  }
+
+  // A failed Recommend says so on its card, and one that saves leaves the
+  // card in place, with the choice checked.
+  await failAction(page, "activity", "Screenr is busy.");
+  await chooseEntryAction(lantern, "Recommend");
+  await expect(lantern.getByText("Screenr is busy.")).toBeVisible();
+  await expect(harbor.locator(".error")).toHaveCount(0);
+  await page.unroute("**/api/screenr/activity");
+  for (const recommended of [lantern, pier]) {
+    await chooseEntryAction(recommended, "Recommend");
+    await expect(recommended.locator(".error")).toHaveCount(0);
+    await entryMenuButton(recommended).click();
+    await expect(entryMenuItem(recommended, "Recommended")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await page.keyboard.press("Escape");
+  }
+  await expect(
+    lantern.getByRole("link", { name: "✓ Recommended" }),
+  ).toBeVisible();
+  await expectOneRow("recommended");
+  expect(
+    (
+      await db.query(
+        "SELECT title_id FROM feed_item WHERE owner_id=$1 AND item_type='recommended' AND active ORDER BY title_id",
+        [viewer],
+      )
+    ).rows,
+  ).toEqual([{ title_id: "movie:987654" }, { title_id: "movie:987671" }]);
+
+  // Each saved review opens in its form as it was saved, and closing the form
+  // returns to the menu's button.
+  const form = page.getByRole("form", { name: "Your review" });
+  const text = form.getByRole("textbox", { name: "Your review (optional)" });
+  for (const [reviewed, review, stars] of [
+    [harbor, harborReview.text, 4],
+    [pier, pierReview.text, 0],
+  ] as const) {
+    await chooseEntryAction(reviewed, "Edit your review");
+    await expect(reviewed.getByRole("form")).toHaveCount(1);
+    await expect(text).toHaveValue(review);
+    await expect(form.getByRole("radio", { checked: true })).toHaveCount(
+      stars ? 1 : 0,
+    );
+    if (stars)
+      await expect(
+        form.getByRole("radio", { name: `${stars} stars` }),
+      ).toBeChecked();
+    await expect(
+      form.getByRole("checkbox", { name: "Contains spoilers" }),
+    ).toBeChecked({ checked: stars > 0 });
+    // The form's three buttons share a phone's line.
+    const footer = form.locator(".composer-actions");
+    await footer.evaluate((node) => node.scrollIntoView({ block: "center" }));
+    const tops = await footer
+      .getByRole("button")
+      .evaluateAll((buttons) =>
+        buttons.map((button) => [
+          Math.round(
+            button.getBoundingClientRect().top +
+              button.getBoundingClientRect().height / 2,
+          ),
+          button.getBoundingClientRect().height,
+        ]),
+      );
+    expect(new Set(tops.map(([middle]) => middle)).size).toBe(1);
+    for (const [, height] of tops) expect(height).toBeLessThan(60);
+    await page.screenshot({ path: `.cache/for-you-review-${stars}-390.png` });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+    await form.getByRole("button", { name: "Cancel" }).click();
+    await expect(form).toHaveCount(0);
+    await expect(entryMenuButton(reviewed)).toBeFocused();
+  }
+  // An edit keeps the mention, and a first review leaves its card in place.
+  await chooseEntryAction(pier, "Edit your review");
+  await text.evaluate((node: HTMLTextAreaElement) =>
+    node.setSelectionRange(node.value.length, node.value.length),
+  );
+  await text.pressSequentially(" Still.");
+  await form.getByRole("button", { name: "Save review" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(entryMenuButton(pier)).toBeFocused();
+  expect(
+    (
+      await db.query(
+        `SELECT own.body,mn.member_id,mn.start FROM review own JOIN mention mn ON mn.entry_id=own.id
+        WHERE own.owner_id=$1 AND own.title_id='movie:987671'`,
+        [viewer],
+      )
+    ).rows,
+  ).toEqual([
+    {
+      body: `${pierReview.text} Still.`,
+      member_id: theo,
+      start: pierReview.mentions[0].start,
+    },
+  ]);
+  await chooseEntryAction(lantern, "Rate or review");
+  await expect(text).toHaveValue("");
+  await form.getByRole("radio", { name: "5 stars" }).check({ force: true });
+  await form.getByRole("button", { name: "Save review" }).click();
+  await expect(form).toHaveCount(0);
+  await expectEntryActions(lantern, [
+    "✓Recommended",
+    "Edit your review",
+    "Add a note",
+    "Copy link",
+  ]);
+
+  // The link names the title and not that an agent recommended it.
+  for (const [linked, path] of [
+    [harbor, "/titles/tv/998001"],
+    [pier, "/titles/movie/987671"],
+  ] as const) {
+    await chooseEntryAction(linked, "Copy link");
+    await expect(
+      linked.getByText("Link copied.", { exact: true }),
+    ).toBeVisible();
+    await expect(entryMenuButton(linked)).toBeFocused();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      new URL(path, page.url()).href,
+    );
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({
+    path: ".cache/for-you-cards-390.png",
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.screenshot({
+    path: ".cache/for-you-cards-1280.png",
+    fullPage: true,
+  });
+  await expect(page).toHaveURL(/\/search\?tab=for-you$/);
 });
 
 // The member's agent, which sends each batch with the member's key and so

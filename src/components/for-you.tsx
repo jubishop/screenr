@@ -8,18 +8,21 @@ import {
   type AccessTitle,
   type PastRecommendation,
   type WaitingRecommendation,
-  type WatchStatus,
 } from "../shared";
 import { memberPath } from "../member-routes";
 import { ActionButton } from "./action-button";
 import { useActionError } from "./action-error";
 import { api, dateLabel, useInteractive, useVisible } from "./client";
 import { ConfirmAction } from "./confirmation";
-import type {
-  ChangeFinishedDate,
-  ChangeWatchStatus,
+import { useCopyLink } from "./copy-link";
+import {
+  useEntryTitleActions,
+  type ChangeFinishedDate,
+  type ChangeWatchStatus,
+  type TitleActivity,
 } from "./entry-title-actions";
 import { Icon } from "./icons";
+import { MoreActions } from "./more-actions";
 import { around, useRemovalFocus } from "./removal-focus";
 import { TitleCard } from "./title-card";
 import {
@@ -27,13 +30,22 @@ import {
   TitleKindButtons,
   type TitleKindFilter,
 } from "./title-kind-filter";
-import { leavingTopTen, type LeavingTopTen } from "./top-ten";
-import { localToday, statusLabels, WatchStatusMenu } from "./watch-status";
+import { statusLabels } from "./watch-status";
 
 export type Mutate = <Name extends WriteAction>(
   action: Name,
   body: ActionInput<Name>,
 ) => Promise<unknown>;
+
+// What the cards change through, and whether one of those writes is running.
+export type CardChanges = {
+  busy: boolean;
+  refresh: () => Promise<void>;
+  activity: TitleActivity;
+  watchStatus: ChangeWatchStatus;
+  finishedDate: ChangeFinishedDate;
+  mutate: Mutate;
+};
 
 // Saves made here, and on title pages opened from here, report this surface.
 const surface = "for_you";
@@ -77,6 +89,7 @@ function NoteForm({
   id,
   name,
   note,
+  input,
   busy,
   mutate,
   onClose,
@@ -85,6 +98,8 @@ function NoteForm({
   // The title's name.
   name: string;
   note: string | null;
+  // The text field, which takes focus as the form opens.
+  input: RefObject<HTMLTextAreaElement | null>;
   busy: boolean;
   mutate: Mutate;
   onClose: () => void;
@@ -93,9 +108,8 @@ function NoteForm({
   const failure = useActionError();
   const [text, setText] = useState(note ?? "");
   const [removing, setRemoving] = useState(false);
-  const input = useRef<HTMLTextAreaElement>(null);
   const removeButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => input.current?.focus(), []);
+  useEffect(() => input.current?.focus(), [input]);
   const changed = text.trim() !== (note ?? "");
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -163,61 +177,120 @@ function NoteForm({
   );
 }
 
+// A card's More actions menu and what its choices open
+// (docs/for-you.md#a-menu-on-each-card--2026-12-25): Recommend and Rate or
+// review as on a feed entry, the member's note, and Copy link, which leaves
+// out where the card is, since only the member may know that their agent
+// recommended the title. `status` is the title's status menu, for a card that
+// shows one. `panels` go beneath the card's text and actions: the actions' one
+// failure message, then the note and review forms and the top 10 question.
+// Closing any of the menu's returns focus to its button, whose name has the
+// title's, since nothing else about a card names it.
+function useCard(
+  item: WaitingRecommendation | PastRecommendation,
+  { mutate, ...changes }: CardChanges,
+) {
+  const { id, title, note } = item;
+  const interactive = useInteractive();
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const noteField = useRef<HTMLTextAreaElement>(null);
+  const [editing, setEditing] = useState(false);
+  const link = useCopyLink();
+  const { status, items, failure, prompts } = useEntryTitleActions({
+    ...changes,
+    title,
+    choices: {
+      status: item.viewerStatus,
+      finishedOn: "viewerFinishedOn" in item ? item.viewerFinishedOn : null,
+      recommended: item.viewerRecommended,
+      topTenRank: item.viewerTopTenRank,
+      review: item.viewerReview,
+    },
+    look: "words",
+    surface,
+    // A failed read hides the whole tab, with whatever is open in it.
+    available: true,
+    menuButton,
+  });
+  return {
+    status,
+    failure,
+    menu: (
+      <MoreActions
+        label={`More actions for ${title.name}`}
+        buttonRef={menuButton}
+        disabled={!interactive}
+        items={[
+          ...items,
+          {
+            id: "note",
+            label: note ? "Edit note" : "Add a note",
+            onSelect: () => {
+              failure.clear();
+              setEditing(true);
+              // An open form keeps its text.
+              noteField.current?.focus();
+            },
+          },
+          {
+            id: "copy",
+            label: "Copy link",
+            unavailable: link.copying,
+            onSelect: () =>
+              void link.copy(memberPath({ kind: "title", id: title.id })),
+          },
+        ]}
+      />
+    ),
+    copied: <p className="copy-status small">{link.message}</p>,
+    note: !editing && <Note text={note} />,
+    panels: (
+      <>
+        {failure.alert}
+        {editing && (
+          <NoteForm
+            id={id}
+            name={title.name}
+            note={note}
+            input={noteField}
+            busy={changes.busy}
+            mutate={mutate}
+            onClose={() => {
+              setEditing(false);
+              menuButton.current?.focus();
+            }}
+          />
+        )}
+        {prompts}
+      </>
+    ),
+  };
+}
+
 // One waiting recommendation. Its status menu follows the title page's rules,
 // so switching a top 10 title to Want to watch or Not interested asks first.
-// The note form or that question is open at a time, and closing it returns
-// focus to the button that opened it. Dismiss acts at once, and tells
-// `dismissal` around the write that takes the card away.
+// Dismiss acts at once, and tells `dismissal` around the write that takes the
+// card away. It comes right after the status, so a phone fits both on one row
+// whether or not the title is recommended.
 function WaitingCard({
   item,
   isNew,
-  busy,
-  watchStatus,
-  finishedDate,
-  mutate,
+  changes,
   dismissal,
 }: {
   item: WaitingRecommendation;
   isNew: boolean;
-  busy: boolean;
-  watchStatus: ChangeWatchStatus;
-  finishedDate: ChangeFinishedDate;
-  mutate: Mutate;
+  changes: CardChanges;
   dismissal: { start: (control: Element | null) => void; done: () => void };
 }) {
   const interactive = useInteractive();
-  const failure = useActionError();
-  const statusButton = useRef<HTMLButtonElement>(null);
-  const noteButton = useRef<HTMLButtonElement>(null);
+  const card = useCard(item, changes);
   const dismissButton = useRef<HTMLButtonElement>(null);
-  const [panel, setPanel] = useState<
-    "note" | Exclude<LeavingTopTen, "withdraw"> | null
-  >(null);
   const { title } = item;
-  // Only a Recommend keeps a title in the top 10. The question closes for
-  // good once the title leaves it elsewhere, so it never reopens unasked.
-  const rank = item.viewerRecommended ? item.viewerTopTenRank : null;
-  const leaving = panel === "note" ? null : panel;
-  if (leaving && !rank) setPanel(null);
-  const setStatus = (status: WatchStatus | null) =>
-    watchStatus(
-      title.id,
-      status,
-      status === "finished" ? localToday() : undefined,
-      status === "want_to_watch" ? surface : undefined,
-    );
-  function open(next: typeof panel) {
-    failure.clear();
-    setPanel(next);
-  }
-  function close(control: RefObject<HTMLButtonElement | null>) {
-    setPanel(null);
-    control.current?.focus();
-  }
   async function dismiss() {
     dismissal.start(dismissButton.current);
-    const dismissed = await failure.run(() =>
-      mutate("dismiss-recommendation", { id: item.id }),
+    const dismissed = await card.failure.run(() =>
+      changes.mutate("dismiss-recommendation", { id: item.id }),
     );
     if (dismissed) dismissal.done();
   }
@@ -227,33 +300,26 @@ function WaitingCard({
       heading="h2"
       from={surface}
       mark={isNew ? "New" : undefined}
+      menu={card.menu}
     >
+      {card.copied}
       <Reason text={item.reason} />
       <p className="small muted">
         Added <Day value={item.createdAt} />
       </p>
-      {panel !== "note" && <Note text={item.note} />}
+      {card.note}
       <div className="for-you-actions" role="group" aria-label={title.name}>
-        <WatchStatusMenu
-          look="words"
-          kind={title.kind}
-          status={item.viewerStatus}
-          finishedOn={item.viewerFinishedOn}
+        {card.status}
+        <ActionButton
+          ref={dismissButton}
+          type="button"
+          className="text-button"
           disabled={!interactive}
-          unavailable={busy}
-          buttonRef={statusButton}
-          onStatus={(status) => {
-            if (
-              rank &&
-              (status === "want_to_watch" || status === "not_interested")
-            )
-              open(status);
-            else void failure.run(() => setStatus(status));
-          }}
-          onDate={(date) =>
-            void failure.run(() => finishedDate(title.id, date))
-          }
-        />
+          unavailable={changes.busy}
+          onClick={() => void dismiss()}
+        >
+          Dismiss
+        </ActionButton>
         {item.viewerRecommended && (
           <Link
             className="text-button"
@@ -263,68 +329,22 @@ function WaitingCard({
             ✓ Recommended
           </Link>
         )}
-        {/* On a phone these two wrap together. */}
-        <div className="for-you-answers">
-          <button
-            ref={noteButton}
-            type="button"
-            className="text-button"
-            aria-expanded={panel === "note"}
-            disabled={!interactive}
-            onClick={() => open(panel === "note" ? null : "note")}
-          >
-            {item.note ? "Edit note" : "Add a note"}
-          </button>
-          <ActionButton
-            ref={dismissButton}
-            type="button"
-            className="text-button"
-            disabled={!interactive}
-            unavailable={busy}
-            onClick={() => void dismiss()}
-          >
-            Dismiss
-          </ActionButton>
-        </div>
       </div>
-      {failure.alert}
-      {panel === "note" && (
-        <NoteForm
-          id={item.id}
-          name={title.name}
-          note={item.note}
-          busy={busy}
-          mutate={mutate}
-          onClose={() => close(noteButton)}
-        />
-      )}
-      {leaving && rank && (
-        <ConfirmAction
-          key={leaving}
-          {...leavingTopTen(leaving, title.name, rank)}
-          busy={busy}
-          run={() => setStatus(leaving)}
-          onDone={() => close(statusButton)}
-          onCancel={() => close(statusButton)}
-        />
-      )}
+      {card.panels}
     </TitleCard>
   );
 }
 
-// One past recommendation, whose note the member can still change.
+// One past recommendation, whose title and note the member can still answer
+// from its menu.
 function PastCard({
   item,
-  busy,
-  mutate,
+  changes,
 }: {
   item: PastRecommendation;
-  busy: boolean;
-  mutate: Mutate;
+  changes: CardChanges;
 }) {
-  const interactive = useInteractive();
-  const [editing, setEditing] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
+  const card = useCard(item, changes);
   return (
     <TitleCard
       title={item.title}
@@ -333,37 +353,16 @@ function PastCard({
       mark={
         item.viewerStatus ? `✓ ${statusLabels[item.viewerStatus]}` : undefined
       }
+      menu={card.menu}
     >
+      {card.copied}
       <Reason text={item.reason} />
       <p className="small muted">
         {item.state === "dismissed" ? "Dismissed" : "Withdrawn by your agent"}{" "}
         <Day value={item.endedAt} />
       </p>
-      {!editing && <Note text={item.note} />}
-      <button
-        ref={button}
-        type="button"
-        className="text-button"
-        aria-label={`${item.note ? "Edit" : "Add a"} note on ${item.title.name}`}
-        aria-expanded={editing}
-        disabled={!interactive}
-        onClick={() => setEditing(!editing)}
-      >
-        {item.note ? "Edit note" : "Add a note"}
-      </button>
-      {editing && (
-        <NoteForm
-          id={item.id}
-          name={item.title.name}
-          note={item.note}
-          busy={busy}
-          mutate={mutate}
-          onClose={() => {
-            setEditing(false);
-            button.current?.focus();
-          }}
-        />
-      )}
+      {card.note}
+      {card.panels}
     </TitleCard>
   );
 }
@@ -376,15 +375,13 @@ function Past({
   items,
   asked = 0,
   setAsked,
-  busy,
-  mutate,
+  changes,
 }: {
   count: number;
   items: PastRecommendation[];
   asked?: number;
   setAsked: (asked?: number) => void;
-  busy: boolean;
-  mutate: Mutate;
+  changes: CardChanges;
 }) {
   const interactive = useInteractive();
   const list = useRef<HTMLDivElement>(null);
@@ -418,7 +415,7 @@ function Past({
       {asked > 0 && (
         <div ref={list}>
           {items.map((item) => (
-            <PastCard key={item.id} item={item} busy={busy} mutate={mutate} />
+            <PastCard key={item.id} item={item} changes={changes} />
           ))}
           {items.length === 0 && <p className="muted">Loading…</p>}
           {more && (
@@ -507,11 +504,7 @@ export function ForYou({
   myServices,
   past,
   setPast,
-  watchStatus,
-  finishedDate,
-  mutate,
-  refresh,
-  busy,
+  changes,
 }: {
   data: Extract<ScreenData, { kind: "search" }>["forYou"] | null;
   kind: TitleKindFilter;
@@ -520,12 +513,9 @@ export function ForYou({
   myServices: boolean;
   past?: number;
   setPast: (past?: number) => void;
-  watchStatus: ChangeWatchStatus;
-  finishedDate: ChangeFinishedDate;
-  mutate: Mutate;
-  refresh: () => Promise<void>;
-  busy: boolean;
+  changes: CardChanges;
 }) {
+  const { refresh } = changes;
   const removal = useRemovalFocus();
   // A failed read hides the tab but keeps the last snapshot mounted, so an
   // open note keeps its text.
@@ -594,10 +584,7 @@ export function ForYou({
                 key={item.id}
                 item={item}
                 isNew={!seen?.has(item.id)}
-                busy={busy}
-                watchStatus={watchStatus}
-                finishedDate={finishedDate}
-                mutate={mutate}
+                changes={changes}
                 dismissal={dismissal}
               />
             ))}
@@ -620,8 +607,7 @@ export function ForYou({
           items={last.past}
           asked={past}
           setAsked={setPast}
-          busy={busy}
-          mutate={mutate}
+          changes={changes}
         />
       )}
     </div>

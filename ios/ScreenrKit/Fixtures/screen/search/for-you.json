@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"5GjTz_NdqzRiQHML-IOIvECKjR6VvQbC6tRp00yzyPY\"",
+    "etag": "W/\"Y2y91dqSw4MsBHwbnK37TQ4FQ5a6d5Buw3n2iuKfQ6o\"",
     "body": {
       "kind": "search",
       "suggestions": [
@@ -298,6 +298,20 @@
             },
             "reason": "You finish slow, snowy mysteries like this one.",
             "createdAt": "2026-10-13T12:00:00.000000+00:00",
+            "viewerReview": {
+              "body": "Ben Ortiz was right: the snow is a character.",
+              "rating": 4,
+              "spoiler": true,
+              "mentions": [
+                {
+                  "type": "member",
+                  "start": 0,
+                  "length": 9,
+                  "userId": "user-ben",
+                  "username": "ben"
+                }
+              ]
+            },
             "viewerStatus": "watching",
             "viewerFinishedOn": null,
             "viewerTopTenRank": null,
@@ -345,6 +359,7 @@
             },
             "reason": "Ben ranks it first, and so do you. Time to rewatch.",
             "createdAt": "2026-10-13T12:00:00.000000+00:00",
+            "viewerReview": null,
             "viewerStatus": null,
             "viewerFinishedOn": null,
             "viewerTopTenRank": 1,
@@ -392,6 +407,7 @@
             },
             "reason": "Quiet and strange, like Night Crossing.",
             "createdAt": "2026-10-13T12:00:00.000000+00:00",
+            "viewerReview": null,
             "viewerStatus": null,
             "viewerFinishedOn": null,
             "viewerTopTenRank": null,
@@ -445,6 +461,7 @@
             },
             "reason": null,
             "createdAt": "2026-10-13T12:00:00.000000+00:00",
+            "viewerReview": null,
             "viewerStatus": null,
             "viewerFinishedOn": null,
             "viewerTopTenRank": null,

@@ -413,11 +413,14 @@ export function TitleSearch({
           myServices={myServices}
           past={filters.past}
           setPast={(past) => setFilters((filters) => ({ ...filters, past }))}
-          watchStatus={watchStatus}
-          finishedDate={finishedDate}
-          mutate={mutate}
-          refresh={refresh}
-          busy={busy}
+          changes={{
+            busy,
+            refresh,
+            activity,
+            watchStatus,
+            finishedDate,
+            mutate,
+          }}
         />
       )}
       {results === null && tab === "friends-recommend" && recommendations && (

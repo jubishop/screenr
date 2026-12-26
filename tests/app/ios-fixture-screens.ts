@@ -77,12 +77,13 @@ const afterAliceFinishesMovies = (item: Case): Case => ({
 
 // Alice's own AI agent recommends titles to her (docs/for-you.md). Before she
 // last opened For you, she dismissed one with a note, her agent withdrew
-// another, and she wrote a note on The Long Winter, which still waits. Three
-// more have come since: Night Crossing, first in her top 10, Winter Garden,
-// and Signal Fire, which came without a reason. Returns the ID of a title's
-// recommendation.
+// another, which she recommends all the same, and she wrote a note on The Long
+// Winter, which still waits. She reviewed that one and the one she dismissed,
+// each with a mention of Ben. Three more have come since: Night Crossing,
+// first in her top 10, Winter Garden, and Signal Fire, which came without a
+// reason. Returns the ID of a title's recommendation.
 async function agentRecommends(world: World) {
-  const { alice } = world.users;
+  const { alice, ben } = world.users;
   const ids = new Map<string, string>();
   async function add(title: string, reason?: string) {
     await pause();
@@ -109,6 +110,14 @@ async function agentRecommends(world: World) {
     winter,
     "Two episodes in. So far, so good.",
   );
+  await updateTitleActivity(alice, "movie:104", "recommended", true);
+  for (const [title, rating, body, spoiler] of [
+    ["tv:202", 4, "Ben Ortiz was right: the snow is a character.", true],
+    ["movie:103", 2, "One for Ben Ortiz, not for me.", false],
+  ] as const)
+    await saveReview(alice, title, rating, body, spoiler, [
+      mention(body, "Ben Ortiz", ben),
+    ]);
   await pause();
   await openRecommendations(alice);
   await add("movie:101", "Ben ranks it first, and so do you. Time to rewatch.");

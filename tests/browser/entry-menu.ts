@@ -1,11 +1,12 @@
 import { expect, type Locator } from "@playwright/test";
 
-// A feed entry's More actions button and menu, which hold the actions that
-// its action line doesn't.
+// The More actions button and menu of a feed entry or a For you card, whose
+// names also have its title's. They hold the actions that its action line
+// doesn't.
+const name = /^More actions(?: for .+)?$/;
 export const entryMenuButton = (entry: Locator) =>
-  entry.getByRole("button", { name: "More actions", exact: true });
-export const entryMenu = (entry: Locator) =>
-  entry.getByRole("menu", { name: "More actions", exact: true });
+  entry.getByRole("button", { name });
+export const entryMenu = (entry: Locator) => entry.getByRole("menu", { name });
 
 // An open menu's action. Recommend, or "Recommended", is a checkbox.
 export const entryMenuItem = (entry: Locator, name: string) =>

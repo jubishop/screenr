@@ -24,6 +24,10 @@ struct TitleRow<Extra: View>: View {
   // A note on the title's place in the list, such as Caught up on a Watching
   // page.
   var mark: String?
+  // The room the name leaves at its trailing edge for a control over the row,
+  // such as a For you card's menu. At accessibility sizes the control is
+  // beside the poster instead.
+  var nameInset: CGFloat = 0
   // Lines after the title's own, such as who recommends it.
   @ViewBuilder var extra: () -> Extra
   @Environment(\.dynamicTypeSize) private var size
@@ -38,6 +42,7 @@ struct TitleRow<Extra: View>: View {
       VStack(alignment: .leading, spacing: 4) {
         Text(title.name)
           .font(.headline)
+          .padding(.trailing, size.isAccessibilitySize ? 0 : nameInset)
         Text(title.kindAndYear)
           .font(.subheadline)
           .foregroundStyle(.muted)

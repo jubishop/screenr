@@ -3,8 +3,9 @@ import Testing
 
 @testable import ScreenrKit
 
-// For you's visits, with their New marks and count, its watch status, and its
-// notes and dismissals, including the writes that fail.
+// For you's visits, with their New marks and count, its cards' watch status,
+// Recommend, and review, and its notes and dismissals, including the writes
+// that fail.
 @MainActor
 struct ForYouModelTests {
   private let refreshes = RefreshCounter()
@@ -18,13 +19,14 @@ struct ForYouModelTests {
     RecordingAPI([
       "open-recommendations": Self.done, "recommendation-note": Self.done,
       "dismiss-recommendation": Self.done, "watch-status": Self.done,
+      "activity": Self.done, "review": .success(["id": "1"]),
     ])
   }
 
   private static let done = RecordingAPI.Reply.success(["ok": true])
 
-  private func list(_ waiting: JSONValue..., pastCount: Int = 0) throws -> ForYou {
-    try FindData.decode(FindData.forYou(waiting: waiting, pastCount: pastCount))
+  private func list(_ waiting: JSONValue..., past: [JSONValue] = []) throws -> ForYou {
+    try FindData.decode(FindData.forYou(waiting: waiting, pastCount: past.count, past: past))
   }
 
   private func marked(_ model: ForYouModel, in list: ForYou) -> [String] {
@@ -297,6 +299,128 @@ struct ForYouModelTests {
     #expect(!model.actsForTitle(of: list.waiting[0]))
   }
 
+  // MARK: - Recommend and review
+
+  // Neither kind of card leaves its list for it, and the read that follows
+  // shows the choice.
+  @Test func recommendsAWaitingAndAPastTitle() async throws {
+    let api = api()
+    let model = model(api)
+    let list = try list(
+      FindData.waiting("1"),
+      past: [FindData.past("4"), FindData.past("5", recommended: true)]
+    )
+    model.receive(list)
+    await model.toggleRecommend(list.waiting[0])
+    await model.toggleRecommend(list.past[0])
+    await model.toggleRecommend(list.past[1])
+    #expect(api.requests.map(\.action) == ["activity", "activity", "activity"])
+    #expect(
+      api.requests.map(\.body) == [
+        ["title": "movie:1", "field": "recommended", "value": true],
+        ["title": "movie:4", "field": "recommended", "value": true],
+        ["title": "movie:5", "field": "recommended", "value": false],
+      ]
+    )
+    #expect(refreshes.count == 3)
+  }
+
+  // Withdrawing a top 10 title's Recommend asks first, at its own card, and
+  // stops asking once a read shows the title has left the top 10.
+  @Test func asksBeforeAPastTopTenTitleIsWithdrawn() async throws {
+    let api = api()
+    let model = model(api)
+    let ranked = try list(
+      FindData.waiting("1"),
+      past: [FindData.past("4", recommended: true, rank: 2), FindData.past("5")]
+    )
+    model.receive(ranked)
+    await model.toggleRecommend(ranked.past[0])
+    #expect(model.titleActions.leaving == .withdraw(name: "Title 4", rank: 2))
+    #expect(model.actsForTitle(of: ranked.past[0]))
+    #expect(!model.actsForTitle(of: ranked.past[1]))
+    #expect(!model.actsForTitle(of: ranked.waiting[0]))
+    #expect(api.requests.isEmpty)
+
+    model.receive(try list(FindData.waiting("1"), past: [FindData.past("4"), FindData.past("5")]))
+    #expect(model.titleActions.leaving == nil)
+  }
+
+  // The form starts from the saved review of either kind of card's title, and
+  // empty without one.
+  @Test func opensTheSavedReview() async throws {
+    let api = api()
+    let model = model(api)
+    let list = try list(
+      FindData.waiting("1", review: FindData.review("Quiet.", rating: 4, spoiler: true)),
+      FindData.waiting("2"),
+      past: [FindData.past("4", review: FindData.review("Too long."))]
+    )
+    model.receive(list)
+    model.openReview(list.waiting[0])
+    #expect(model.titleActions.sheet == .review)
+    #expect(
+      model.titleActions.review.draft == ReviewDraft(rating: 4, body: "Quiet.", spoiler: true)
+    )
+    model.titleActions.sheet = nil
+
+    model.openReview(list.past[0])
+    #expect(model.titleActions.review.draft == ReviewDraft(body: "Too long."))
+    model.titleActions.sheet = nil
+
+    model.openReview(list.waiting[1])
+    #expect(model.titleActions.review.draft == ReviewDraft())
+    model.titleActions.review.rate(5)
+    let header = try #require(model.titleActions.header)
+    await model.titleActions.saveReview(for: header)
+    #expect(model.titleActions.sheet == nil)
+    #expect(
+      api.requests.map(\.body) == [
+        ["title": "movie:2", "rating": 5, "body": "", "spoiler": false]
+      ]
+    )
+  }
+
+  @Test func reportsAFailedRecommendOnItsCard() async throws {
+    let model = model(RecordingAPI(["activity": .failure(.server(status: 500))]))
+    let list = try list(FindData.waiting("1"), past: [FindData.past("4"), FindData.past("5")])
+    model.receive(list)
+    await model.toggleRecommend(list.past[0])
+    #expect(model.failure(for: list.past[0]) == "The activity failed.")
+    #expect(model.failure(for: list.past[1]) == nil)
+    #expect(model.failure(for: list.waiting[0]) == nil)
+
+    await model.toggleRecommend(list.waiting[0])
+    #expect(model.failure(for: list.waiting[0]) == "The activity failed.")
+    #expect(model.failure(for: list.past[0]) == nil)
+  }
+
+  // A server without them sends a past recommendation none of the member's
+  // Recommend, rank, and review.
+  @Test func readsAPastRecommendationFromAnOlderServer() throws {
+    guard case .object(var item) = FindData.past("4") else {
+      Issue.record("Expected an object")
+      return
+    }
+    for field in ["viewerRecommended", "viewerTopTenRank", "viewerReview"] { item[field] = nil }
+    let past: PastRecommendation = try FindData.decode(.object(item))
+    #expect(!past.header.recommended)
+    #expect(past.header.review == nil)
+  }
+
+  // The link names the title alone, since only the member may know that their
+  // agent recommended it. The title page opened from the card still reports
+  // where it was.
+  @Test func sharesOnlyTheTitle() throws {
+    let list = try list(FindData.waiting("1"), past: [FindData.past("4")])
+    let waiting = list.waiting[0].destination
+    let past = list.past[0].destination
+    #expect(waiting.saveSurface == .forYou)
+    #expect(past.saveSurface == .forYou)
+    #expect(waiting.shareURL.absoluteString == "https://screenr.club/titles/movie/1")
+    #expect(past.shareURL.absoluteString == "https://screenr.club/titles/movie/4")
+  }
+
   // MARK: - Dismissals
 
   // It opens no form and leaves the saved note as it is.
@@ -360,6 +484,9 @@ struct ForYouModelTests {
     #expect(model.titleActions.sheet == nil)
     model.openNote(waiting[1])
     #expect(model.form == nil)
+    model.openReview(waiting[1])
+    #expect(model.titleActions.sheet == nil)
+    await model.toggleRecommend(waiting[1])
 
     api.open()
     await finish(dismissing)
