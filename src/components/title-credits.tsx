@@ -13,13 +13,7 @@ export function TitleCredits({ people }: { people: CreditedPerson[] }) {
   return (
     <section className="title-credits">
       <h2 id={headingId}>Cast and crew</h2>
-      {/* The role keeps the list one for VoiceOver in Safari, which drops a
-          list without markers. */}
-      <ul
-        role="list"
-        className="scroll-row credits-row"
-        aria-labelledby={headingId}
-      >
+      <ul className="scroll-row credits-row" aria-labelledby={headingId}>
         {people.map(({ id, name, role, photoPath }) => (
           <li key={id}>
             <a
