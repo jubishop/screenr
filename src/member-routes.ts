@@ -6,7 +6,9 @@ import type { SaveSurface } from "./shared";
 // member link is built with memberPath. Sign-in accepts only these paths as
 // return paths. The iPhone app's Destination and RoutePattern read the same
 // paths, and all three run the cases in
-// ios/ScreenrKit/SharedCases/member-routes.json.
+// ios/ScreenrKit/SharedCases/member-routes.json. The app doesn't read
+// `/filmography/<id>` yet, so its cases are only in
+// tests/app/member-routes.test.ts.
 type ItemTarget = { item?: string; reply?: string };
 // Find a title's tabs. Suggestions is the default, so only the others appear
 // in the URL.
@@ -63,6 +65,9 @@ export type MemberRoute =
   | { kind: "account" }
   | { kind: "watch-together"; with: string[]; mode?: ListMode }
   | ({ kind: "title"; id: string; from?: TitleOrigin } & ItemTarget)
+  // Someone in a title's cast and crew, by TMDB person ID. A member is a
+  // `profile`.
+  | { kind: "filmography"; id: string }
   | ({ kind: "profile"; username: string } & HistoryWindow)
   | { kind: "want-to-watch"; username: string; mode?: ListMode }
   | { kind: ProfileList; username: string }
@@ -120,6 +125,8 @@ export function parseMemberRoute(path: string): MemberRoute {
   }
   if (section === "titles" && rest.length === 2)
     return { kind: "title", id: rest.join(":"), ...target(), from };
+  if (section === "filmography" && rest.length === 1)
+    return { kind: section, id: rest[0] };
   if (section === "people" && rest.length === 1)
     return { kind: "profile", username: rest[0], ...history() };
   if (section === "people" && rest.length === 2) {
@@ -142,6 +149,8 @@ export function memberPath(route: MemberRoute): string {
       const [kind, ...tmdbId] = route.id.split(":");
       return withQuery(`/titles/${segments(kind, tmdbId.join(":"))}`, route);
     }
+    case "filmography":
+      return `/filmography/${segments(route.id)}`;
     case "search":
       return withQuery("/search", route);
     case "watch-together":
@@ -305,11 +314,12 @@ function withReturn(page: string, next?: string) {
     : page;
 }
 
-// Screen data that can name its page: a loaded title, profile, or profile
-// title list's owner.
+// Screen data that can name its page: a loaded title, person in its cast and
+// crew, profile, or profile title list's owner.
 type NamedScreen = {
   kind: string;
   title?: { name: string };
+  person?: { name: string };
   profile?: { display_name: string };
   owner?: { display_name: string };
 };
@@ -332,8 +342,8 @@ const pageNames = {
 
 /**
  * Returns a member page's document title, such as "Find a title · Screenr".
- * Title, profile, and profile title list pages use the loaded name, or the
- * route until it loads.
+ * Pages about a title or a person use the loaded name, or the route until it
+ * loads.
  */
 export function memberTitle(route: MemberRoute, data?: NamedScreen | null) {
   let name: string;
@@ -341,6 +351,9 @@ export function memberTitle(route: MemberRoute, data?: NamedScreen | null) {
     name =
       (data?.kind === "title" && data.title?.name) ||
       (route.id.startsWith("tv:") ? "TV show" : "Movie");
+  else if (route.kind === "filmography")
+    name =
+      (data?.kind === "filmography" && data.person?.name) || "Movies and shows";
   else if (route.kind === "profile")
     name =
       (data?.kind === "profile" && data.profile?.display_name) ||

@@ -515,6 +515,22 @@ test("a waiting and a past card's menu recommend, review, and link to the title 
   ]);
   // A past card has nothing else to press.
   await expect(pier.getByRole("button")).toHaveCount(1);
+  // The chevron sits level with the middle of the poster and text, clear of
+  // the menu button above it.
+  const offCenter = await pier
+    .locator(".search-result")
+    .evaluate((link: HTMLElement) => {
+      const { top, bottom } = link.getBoundingClientRect();
+      const { paddingTop, paddingBottom } = getComputedStyle(link);
+      const chevron = link
+        .querySelector(":scope > .icon")!
+        .getBoundingClientRect();
+      return (
+        (chevron.top + chevron.bottom) / 2 -
+        (top + parseFloat(paddingTop) + bottom - parseFloat(paddingBottom)) / 2
+      );
+    });
+  expect(Math.abs(offCenter)).toBeLessThan(1);
 
   // The status and Dismiss share one row on every phone, whatever the status
   // and in a wider font than the Mac's, and still do once the title is

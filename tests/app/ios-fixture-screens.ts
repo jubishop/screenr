@@ -209,7 +209,12 @@ const inPath = (time: string) =>
 const inApiPath = (time: string) =>
   new URLSearchParams({ t: inPath(time) }).toString().slice(2);
 
-export const screens: Record<MemberRoute["kind"], Record<string, Case>> = {
+// A person's page is web-only until the app reads it; jubishop/screenr#1084
+// adds its cases with the app's models.
+export const screens: Record<
+  Exclude<MemberRoute["kind"], "filmography">,
+  Record<string, Case>
+> = {
   feed: {
     demo: demo(
       "/",

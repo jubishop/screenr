@@ -124,7 +124,7 @@ both memory and design documents.
 - [Title catalog](title-catalog.md): TMDB title search, the title details
   cache, attribution, and trailers.
 - [Cast and crew](cast-and-crew.md): the title page's row of people, and the
-  accepted decision for the page that lists a person's movies and shows.
+  page that lists a person's movies and shows.
 - [Installation and offline page](installation.md): home-screen manifest, app
   icon generation, and the service worker's offline page.
 - [Shared VPS deployment](deployment.md): host layout and isolated services,

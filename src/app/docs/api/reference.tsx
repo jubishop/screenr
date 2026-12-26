@@ -99,7 +99,8 @@ const sharedBy: Record<LimitName, string> = {
   search: "every search, here and in the apps",
   "resolve-title": "every title lookup, here and in the apps",
   seasons: "season and episode lists, here and in the apps",
-  "new-title": "titles Screenr hasn’t stored yet, here and in the apps",
+  "new-title":
+    "pages of titles and people Screenr hasn’t stored yet, here and in the apps",
   "key-reads": "this API’s reads that have no other limit",
 };
 

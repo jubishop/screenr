@@ -141,6 +141,29 @@ export type CreditedPerson = {
   role: string | null;
   photoPath: string | null;
 };
+// A movie or show on a person's page
+// (docs/cast-and-crew.md#person-page-implementation), with everything the
+// person did on it, such as "Director, as Mr. Skip", or null when TMDB names
+// nothing.
+export type FilmographyTitle = Omit<Title, "overview"> & {
+  role: string | null;
+  tmdb_score: TmdbScore;
+};
+// A person's page: who they are, by TMDB person ID, the posters in its Known
+// for row, which is empty for someone with few titles, and every title, newest
+// first. A department, such as Acting, a bio, or a photo that TMDB lacks is
+// null.
+export type Filmography = {
+  person: {
+    id: number;
+    name: string;
+    department: string | null;
+    biography: string | null;
+    photoPath: string | null;
+  };
+  knownFor: Pick<Title, "id" | "name" | "poster_path">[];
+  titles: FilmographyTitle[];
+};
 export type ViewingTitle<T extends Title = Title> = T & {
   viewing: TitleViewing;
   release: TitleRelease;

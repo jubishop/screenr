@@ -82,6 +82,10 @@ once a minute, deletes each row 30 days after it expired:
   that last case, which the previous release ignores; titles stored before
   it count from the migration.
 
+A person's [page](cast-and-crew.md#person-page-implementation) goes 30 days
+after its data expired by the same rule as details, since nothing references
+it.
+
 Search results are the title rows that search stores, so they go the same
 way. A page, list, or search that shows a title refreshes what it needs, so
 only titles that no one has looked at for about a month lose their rows, and

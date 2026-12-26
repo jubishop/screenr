@@ -38,7 +38,8 @@ test flow, and [Testing Screenr](docs/testing.md) for the automated suites.
   hides titles the member marked Finished until they turn on Show finished.
   Title pages show details, the US content rating, a Rotten Tomatoes link
   when Wikidata records one, which friends recommend or want to watch the
-  title, a trailer, US viewing options under Subs and Free, and the
+  title, a trailer, US viewing options under Subs and Free, the cast and
+  crew, each of whom opens a page of their movies and shows, and the
   title's feed in compact entries. Saved streaming services mark matching
   titles and enable a My services filter; any free option counts too unless
   the member turns off Count free services.
