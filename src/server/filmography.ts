@@ -6,7 +6,7 @@ import {
   isRecord,
   parseTitle,
 } from "./catalog";
-import { imagePath } from "./title-credits";
+import { imagePath, namedPart } from "./title-credits";
 import { parseScore, tmdbScore } from "./title-score";
 import type { Filmography, FilmographyTitle } from "../shared";
 
@@ -27,8 +27,6 @@ const makerJobs = ["Creator", "Director"];
 // Guest" or "Himself/Host", but not one such as "Self-Made Man".
 const asThemselves =
   /^(self|himself|herself|themselves)(?![\p{L}\p{N}]|-\p{L})/iu;
-// A character that is only a note, such as "(voice)", which names no part.
-const onlyNotes = /^(\([^()]*\)\s*)+$/;
 
 // A listed title, with everything the person did on it.
 type Work = {
@@ -87,11 +85,11 @@ export function parseFilmography(raw: unknown, id: number): Filmography {
   };
   for (const credit of cast as unknown[]) {
     if (!isRecord(credit)) invalidPerson();
-    const character = words(credit.character);
-    if (character && asThemselves.test(character)) continue;
+    const part = namedPart(credit.character);
+    if (part && asThemselves.test(part)) continue;
     const work = workOf(credit);
     if (!work) continue;
-    if (character && !onlyNotes.test(character)) work.characters.add(character);
+    if (part) work.characters.add(part);
     if (typeof credit.order === "number" && credit.order < leadingBilling)
       work.leading = true;
     if (typeof credit.episode_count === "number")
