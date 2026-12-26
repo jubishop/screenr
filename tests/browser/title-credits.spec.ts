@@ -1,4 +1,9 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import {
+  expect,
+  type CDPSession,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import type { CreditedPerson } from "../../src/shared";
 import { expectTextContrast, expectThemedPage } from "./contrast";
 import { db } from "./database-fixture";
@@ -126,6 +131,23 @@ async function settle(list: Locator, scroll: () => Promise<unknown>) {
 // Moves the row back to its start.
 const rewind = (list: Locator) =>
   settle(list, () => list.evaluate((element) => element.scrollTo({ left: 0 })));
+// Swipes a finger 120px to the left at a steady speed. Chrome's one-call
+// gesture, Input.synthesizeScrollGesture, scrolls on a Mac, but on Linux, as in
+// CI, its touches reach the page without ever scrolling it. The times are set,
+// since Chrome reads the speed at the lift from them, and those of a busy
+// machine can make it fling the row back to its start.
+async function swipeLeft(touch: CDPSession, x: number, y: number) {
+  const start = Date.now() / 1000;
+  const send = (type: "touchStart" | "touchMove" | "touchEnd", step: number) =>
+    touch.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: type === "touchEnd" ? [] : [{ x: x - step * 10, y }],
+      timestamp: start + step * 0.016,
+    });
+  await send("touchStart", 0);
+  for (let step = 1; step <= 12; step++) await send("touchMove", step);
+  await send("touchEnd", 13);
+}
 
 test("title pages list the directors or creators and then the cast, after the trailer and before Start a conversation", async ({
   page,
@@ -229,7 +251,7 @@ test("the cast and crew row scrolls sideways by touch, trackpad, and keyboard wi
   await storePeople("movie:996743", "Harbor in Motion", moviePeople);
   const list = row(page);
   const links = list.getByRole("link");
-  const gestures = await page.context().newCDPSession(page);
+  const touch = await page.context().newCDPSession(page);
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/titles/movie/996743");
@@ -245,14 +267,7 @@ test("the cast and crew row scrolls sideways by touch, trackpad, and keyboard wi
     await expectNoPageScroll(page, width);
 
     await rewind(list);
-    await settle(list, () =>
-      gestures.send("Input.synthesizeScrollGesture", {
-        x,
-        y,
-        xDistance: -120,
-        gestureSourceType: "touch",
-      }),
-    );
+    await settle(list, () => swipeLeft(touch, x, y));
     expect(await scrolled(list)).toBeGreaterThan(50);
     await expectNoPageScroll(page, width);
 
