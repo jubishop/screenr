@@ -1396,20 +1396,22 @@ journal and log lines.
 
 ### Sentry closeout
 
-**Decision — 2026-12-20, updated 2026-12-25:** once a tracking issue's work is
+**Decision — 2026-12-20, updated 2026-12-26:** once a tracking issue's work is
 done, its closeout resolves a `screenr-ios` issue whose fix ships in the
 iPhone app in the commit that lands the fix on `main`, with
 `close_sentry_issue.py --commit`, so builds without the fix stop reopening it
 ([#908](https://github.com/jubishop/screenr/issues/908)). A stale-build
 closeout resolves the issue in the release of the first build that contains
-the earlier fix, with `--release`. Server issues, and app issues that no app
-build fixes, such as after a server fix, are resolved plainly, with
-`--resolve`. Settled from Sentry's source by the agent that implemented #908,
-as that issue directed, and for stale builds by the 2026-12-25 audit of
-`analyze-sentry-issue` and its review
+the earlier fix, with `--release`. Server issues, and app issues that a server
+fix ends, are resolved plainly, with `--resolve`. Settled from Sentry's source
+by the agent that implemented #908, as that issue directed, and for stale
+builds by the 2026-12-25 audit of `analyze-sentry-issue` and its review
 ([#1073](https://github.com/jubishop/screenr/issues/1073)); the user may
 override it. Before, every issue was resolved plainly, and stale-build
-closeouts until 2026-12-25.
+closeouts until 2026-12-25. Until 2026-12-26, `--resolve` was for any app
+issue that no app build fixes, which would have overridden the skill's
+`--release` for a shared hang issue
+([Project Starter #263](https://github.com/jubishop/project-starter/issues/263)).
 
 **Why:** any event reopens a plainly resolved issue, so a stale build that
 sends one more costs another intake issue and triage, as in

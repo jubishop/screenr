@@ -123,8 +123,5 @@ events is no defect: record that, with their times, and close it as
 
 ### Closeout
 
-In an error issue's closeout, keep only the one mode of the skills' list that
-fits, under the [closeout decision](development-workflow.md#sentry-closeout).
-`--commit` is only for a fix that ships in the iPhone app. A `screenr-ios`
-issue that no app build fixes, such as after a server fix, takes `--resolve`
-instead of `--commit` or `--next`.
+The [closeout decision](development-workflow.md#sentry-closeout) says why each
+of the skills' closeout modes fits Screenr.

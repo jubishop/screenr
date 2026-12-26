@@ -25,8 +25,8 @@ This search and the skill's replace
 [Sentry triage's](sentry-triage.md#related-errors-and-logs), since `app.ndjson`
 holds every line that Sentry's logs do. Make those only when it is missing or
 doesn't cover the time of the problem, or for a signed-out report, since the
-skill's search is then release-wide. Take their IDs from `.user.id` and
-`.contexts.trace.trace_id` in the event's JSON.
+skill's search is then release-wide. The feedback summary gives the
+user and trace IDs they need.
 
 The app logs `Sending feedback` as it gathers the tails, so weigh the
 timeline less when that line is missing or far from the submission. Tails
