@@ -640,7 +640,8 @@
 }
 .search-result h2,
 .search-result h3,
-.search-result h4 {
+.search-result h4,
+.title-card-extra .name-space {
   font-size: 20px;
   line-height: 1.4;
   margin-bottom: 8px;
@@ -736,10 +737,8 @@
   padding: 7px 14px;
   font-size: 14px;
 }
-/* Content beneath a title card's link lines up with its text: the poster's
-   width plus the 18px gap. A More actions menu sits level with the title's
-   name, in the column the link leaves to its chevron, with its icon at the
-   card's edge. */
+/* A title card's More actions menu sits level with the title's name, in the
+   column the link leaves to its chevron, with its icon at the card's edge. */
 .title-card {
   position: relative;
   padding-bottom: 16px;
@@ -754,18 +753,56 @@
   top: 16px;
   right: -10px;
 }
+/* What a card holds beneath its link starts where the link's text does, since
+   it's laid out as .search-result is: a space as wide as the poster, then a
+   column that goes beneath it where the title's longest word has no room. An
+   unseen copy of the name, with the 38px the link leaves to its chevron, is all
+   that sets the column's least width. */
 .title-card-extra {
-  margin-left: 90px;
+  position: relative;
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 18px;
+}
+/* Some supported browsers, such as Chrome before 129, keep an open menu's
+   z-index inside a size container, which would put the next card over it. */
+.title-card-extra:focus-within {
+  z-index: 1;
+}
+.title-card-extra::before {
+  width: 72px;
+  content: "";
+}
+.title-card-extra > div {
+  flex: 1 1 auto;
+  width: min-content;
+  min-width: min(8em + 38px, 100%);
   overflow-wrap: anywhere;
 }
-.title-card-extra > p:last-child {
+.title-card-extra > div > * {
+  contain: inline-size;
+}
+.title-card-extra .name-space {
+  contain: none;
+  height: 0;
+  margin: 0;
+  padding-right: 38px;
+  overflow: hidden;
+  overflow-wrap: normal;
+  visibility: hidden;
+}
+.name-space::before {
+  content: attr(data-name);
+}
+.title-card-extra > div > p:last-child {
   margin-bottom: 0;
 }
-.title-card-extra > .copy-status {
+.title-card-extra > div > .copy-status {
   margin-bottom: 4px;
 }
 /* The form's buttons wrap between words, never inside one. */
-.title-card-extra > .review-form {
+.title-card-extra > div > .review-form {
   overflow-wrap: break-word;
 }
 .recommenders {
@@ -826,11 +863,17 @@
 .past-recommendations {
   margin-top: 28px;
 }
+/* A word wider than the page, as at twice the text size, breaks. */
 .past-recommendations > h2 button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 8px 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.past-recommendations > h2 button .icon {
+  flex: none;
 }
 .past-recommendations > h2 button[aria-expanded="true"] .icon {
   transform: rotate(180deg);
@@ -969,11 +1012,11 @@
   .search-result .overview {
     display: none;
   }
-  .title-card-extra {
-    margin-left: 78px;
+  .title-card-extra::before {
+    width: 60px;
   }
   /* The whole card's width, as in a feed entry. */
-  .title-card-extra > .review-form {
-    margin-left: -78px;
+  .title-card-extra > div > .review-form {
+    margin-left: calc(100% - 100cqi);
   }
 }
