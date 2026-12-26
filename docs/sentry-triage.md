@@ -48,9 +48,6 @@ and above from Release builds, by what ties them to the event:
 - `trace:<id>` does so for a signed-out event, by the digest's trace ID, which
   a launch keeps outside its traced calls.
 
-The feedback summary gives neither ID: read `.user.id` and
-`.contexts.trace.trace_id` in the event's JSON.
-
 ```bash
 .agents/scripts/sentry-cli/search_related_errors.py --tag request_id \
   --query '<search>' --period '<start>Z..<end>Z' --out <dir>/errors-<n>.json

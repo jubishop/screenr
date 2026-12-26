@@ -10,17 +10,23 @@ near the submission.
 
 ## Log tails
 
-Besides `screenshot-<n>.jpg` files, [feedback](../ios/README.md#feedback)
-attaches a log tail for each process that has logged, such as `app.ndjson` and
-`notifications.ndjson`. Summarize them around the submission time, and find
-their failed calls' errors in both projects, the server's included, which the
-search near a submission misses:
+[Feedback](../ios/README.md#feedback) attaches a log tail for each process that
+has logged, such as `app.ndjson` and `notifications.ndjson`. Summarize them
+around the submission time, and find their failed calls' errors, the server's
+included:
 
 ```bash
 python3 -I .agents/scripts/sentry-cli/summarize_log_tails.py \
   --at <submission-time> --search <dir>/failed-calls.json \
   <dir>/bundle/attachments/*.ndjson
 ```
+
+This search and the skill's replace
+[Sentry triage's](sentry-triage.md#related-errors-and-logs), since the tails
+hold every line that Sentry's logs do. Make those only when no tail reaches
+back to the problem, or for a signed-out report, since the skill's search is
+then release-wide. Take their IDs from `.user.id` and
+`.contexts.trace.trace_id` in the event's JSON.
 
 The app logs `Sending feedback` as it gathers the tails, so weigh the
 timeline less when that line is missing or far from the submission. Tails
@@ -31,8 +37,7 @@ sparse window with `--before 30`.
 
 The summary marks a launch that started with
 [problem reports turned off](../ios/README.md#sentry). That app sends only
-feedback, without breadcrumbs, so searches find no error or Sentry log of its
-own.
+feedback, without breadcrumbs, so searches find none of its own errors.
 
 ## Server failures
 
