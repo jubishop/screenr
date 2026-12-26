@@ -736,10 +736,11 @@
   padding: 7px 14px;
   font-size: 14px;
 }
-/* Content beneath a title card's link lines up with its text: the poster's
-   width plus the 18px gap. A More actions menu sits level with the title's
-   name, in the column the link leaves to its chevron, with its icon at the
-   card's edge. */
+/* Content beneath a title card's link lines up with its text, --text-inset
+   from the card's edge: the poster's width plus the 18px gap, until
+   title-card.tsx measures where larger text has put it. A More actions menu
+   sits level with the title's name, in the column the link leaves to its
+   chevron, with its icon at the card's edge. */
 .title-card {
   position: relative;
   padding-bottom: 16px;
@@ -755,7 +756,8 @@
   right: -10px;
 }
 .title-card-extra {
-  margin-left: 90px;
+  --text-inset: 90px;
+  margin-left: var(--text-inset);
   overflow-wrap: anywhere;
 }
 .title-card-extra > p:last-child {
@@ -826,11 +828,17 @@
 .past-recommendations {
   margin-top: 28px;
 }
+/* A word wider than the page, as at twice the text size, breaks. */
 .past-recommendations > h2 button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 8px 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.past-recommendations > h2 button .icon {
+  flex: none;
 }
 .past-recommendations > h2 button[aria-expanded="true"] .icon {
   transform: rotate(180deg);
@@ -970,10 +978,10 @@
     display: none;
   }
   .title-card-extra {
-    margin-left: 78px;
+    --text-inset: 78px;
   }
   /* The whole card's width, as in a feed entry. */
   .title-card-extra > .review-form {
-    margin-left: -78px;
+    margin-left: calc(-1 * var(--text-inset));
   }
 }
