@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"EI73dd6R4NS4u4l3nVovg5qpj8YMl4SaGzPMPLuEkR4\"",
+    "etag": "W/\"K4SbzTzib8mdRjt2uIDRsmX1kZ7cTCwO26FvtrEolvA\"",
     "body": {
       "kind": "search",
       "suggestions": [
@@ -298,6 +298,20 @@
             },
             "reason": "You finish slow, snowy mysteries like this one.",
             "createdAt": "2026-10-13T12:00:00.000000+00:00",
+            "viewerReview": {
+              "body": "Ben Ortiz was right: the snow is a character.",
+              "rating": 4,
+              "spoiler": true,
+              "mentions": [
+                {
+                  "type": "member",
+                  "start": 0,
+                  "length": 9,
+                  "userId": "user-ben",
+                  "username": "ben"
+                }
+              ]
+            },
             "viewerStatus": "watching",
             "viewerFinishedOn": null,
             "viewerTopTenRank": null,
@@ -345,6 +359,7 @@
             },
             "reason": "Ben ranks it first, and so do you. Time to rewatch.",
             "createdAt": "2026-10-13T12:00:00.000000+00:00",
+            "viewerReview": null,
             "viewerStatus": null,
             "viewerFinishedOn": null,
             "viewerTopTenRank": 1,
@@ -392,6 +407,7 @@
             },
             "reason": "Quiet and strange, like Night Crossing.",
             "createdAt": "2026-10-13T12:00:00.000000+00:00",
+            "viewerReview": null,
             "viewerStatus": null,
             "viewerFinishedOn": null,
             "viewerTopTenRank": null,
@@ -414,7 +430,10 @@
             },
             "reason": null,
             "endedAt": "2026-10-13T12:00:00.000000+00:00",
-            "viewerStatus": null
+            "viewerReview": null,
+            "viewerStatus": null,
+            "viewerTopTenRank": null,
+            "viewerRecommended": false
           },
           {
             "id": "2",
@@ -430,7 +449,10 @@
             },
             "reason": null,
             "endedAt": "2026-10-13T12:00:00.000000+00:00",
-            "viewerStatus": "want_to_watch"
+            "viewerReview": null,
+            "viewerStatus": null,
+            "viewerTopTenRank": null,
+            "viewerRecommended": true
           },
           {
             "id": "1",
@@ -446,7 +468,23 @@
             },
             "reason": "An eerie one for October.",
             "endedAt": "2026-10-13T12:00:00.000000+00:00",
-            "viewerStatus": "want_to_watch"
+            "viewerReview": {
+              "body": "One for Ben Ortiz, not for me.",
+              "rating": 2,
+              "spoiler": false,
+              "mentions": [
+                {
+                  "type": "member",
+                  "start": 8,
+                  "length": 9,
+                  "userId": "user-ben",
+                  "username": "ben"
+                }
+              ]
+            },
+            "viewerStatus": "want_to_watch",
+            "viewerTopTenRank": null,
+            "viewerRecommended": false
           }
         ],
         "setupPrompt": "Read http://localhost:3000/docs/recommendations and set up Screenr recommendations for me."

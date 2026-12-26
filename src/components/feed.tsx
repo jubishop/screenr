@@ -21,6 +21,7 @@ import { ActivityTime } from "./activity-time";
 import { titleDetails } from "./title-card";
 import { ActionButton } from "./action-button";
 import { ConfirmAction } from "./confirmation";
+import { useCopyLink } from "./copy-link";
 import { MoreActions } from "./more-actions";
 import { around, useRemovalFocus, type FocusTarget } from "./removal-focus";
 import { ReviewStars } from "./review";
@@ -341,8 +342,7 @@ function FeedEntry({
     element?.scrollIntoView({ block: "start" });
     element?.focus({ preventScroll: true });
   }, [shown, item]);
-  const [copying, setCopying] = useState(false);
-  const [copyMessage, setCopyMessage] = useState("");
+  const link = useCopyLink();
   // The entry's More actions, which takes focus back from what its choices
   // open.
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -368,11 +368,26 @@ function FeedEntry({
   const titleURL = title ? memberPath({ kind: "title", id: title.id }) : "";
   // Comments and posts can be deleted, keeping their replies.
   const deletable = held?.item_type === "comment" || held?.item_type === "post";
+  // Want to watch from a friend's entry reports where it was saved; a card
+  // with an active Recommend counts as one, whichever entry holds it. The
+  // reader's own entry has no save surface.
+  const own = held?.owner_id === user.user_id;
   const titleActions = useEntryTitleActions({
-    held,
-    title,
-    own: held?.owner_id === user.user_id,
-    shown: !compact,
+    title: compact ? null : title,
+    choices: held && {
+      status: held.viewer_status,
+      finishedOn: held.viewer_finished_on,
+      recommended: held.viewer_recommended,
+      topTenRank: held.viewer_top_ten_rank,
+      review: held.viewer_review,
+    },
+    look: "entry",
+    picks: held?.viewer_picks,
+    surface: own
+      ? undefined
+      : held?.recommended
+        ? "friend_recommendation"
+        : "friend_entry",
     available,
     busy,
     refresh,
@@ -381,6 +396,9 @@ function FeedEntry({
     finishedDate,
     menuButton,
     entryFocus,
+    // Removing the review can take the reader's own review entry out of the
+    // feed; nothing the reader does to a review removes a friend's entry.
+    reviewFocus: own ? entryFocus : undefined,
   });
   if (
     available &&
@@ -392,22 +410,6 @@ function FeedEntry({
       titleActions.holding)
   )
     setLastItem(item);
-
-  async function copyDiscussion() {
-    if (!item || copying) return;
-    setCopying(true);
-    setCopyMessage("");
-    try {
-      await navigator.clipboard.writeText(
-        new URL(entryPath(item), window.location.origin).href,
-      );
-      setCopyMessage("Link copied.");
-    } catch {
-      setCopyMessage("Could not copy the link. Please try again.");
-    } finally {
-      setCopying(false);
-    }
-  }
 
   // Deleted standalone comments and posts and removed reviews show no
   // reactions.
@@ -480,8 +482,10 @@ function FeedEntry({
         {
           id: "copy",
           label: "Copy link to discussion",
-          unavailable: copying,
-          onSelect: () => void copyDiscussion(),
+          unavailable: link.copying,
+          onSelect: () => {
+            if (item) void link.copy(entryPath(item));
+          },
         },
         ...(canDelete
           ? [
@@ -632,7 +636,7 @@ function FeedEntry({
                   <div className="entry-byline">
                     {byline}
                     {menu}
-                    <span className="copy-status small">{copyMessage}</span>
+                    <span className="copy-status small">{link.message}</span>
                   </div>
                   {!compact && title && (
                     <>
@@ -703,7 +707,7 @@ function FeedEntry({
                   </div>
                 )
               )}
-              {titleActions.alert}
+              {titleActions.failure.alert}
             </>
           )}
           {titleActions.prompts}

@@ -383,6 +383,14 @@ export const viewerStatus = (title: string) => `coalesce(
     (SELECT 'want_to_watch' FROM feed_item own WHERE own.owner_id=$1 AND own.title_id=${title}
       AND own.item_type='want_to_watch' AND own.active),
     (SELECT 'not_interested' FROM not_interested own WHERE own.user_id=$1 AND own.title_id=${title}))`;
+// The reader's ($1) current review of a title, or null, with its stored
+// mentions, which renderReview shows. `hidden` is as mentionRefs takes it.
+export const viewerReview = (
+  title: string,
+  hidden: string,
+) => `(SELECT jsonb_build_object('rating',own.rating,'body',own.body,'spoiler',own.spoiler,
+      'mentions',${mentionRefs("mn.entry_id=own.id", hidden)}) FROM review own
+    WHERE own.owner_id=$1 AND own.title_id=${title} AND own.active)`;
 // The friends the reader's ($1) picks save a title with, newest pick first
 // (docs/watch-together.md#our-picks--2026-12-23). Only the reader's own picks
 // may read it: a friend never learns whom else the title is saved with.
@@ -421,9 +429,7 @@ const items = (
   -- has, as the title page's status menu shows it.
   (SELECT own.finished_on::text FROM watch_progress own
     WHERE own.owner_id=$1 AND own.title_id=c.title_id AND own.active) AS viewer_finished_on,
-  (SELECT jsonb_build_object('rating',own.rating,'body',own.body,'spoiler',own.spoiler,
-      'mentions',${mentionsWhere("mn.entry_id=own.id")}) FROM review own
-    WHERE own.owner_id=$1 AND own.title_id=c.title_id AND own.active) AS viewer_review,
+  ${viewerReview("c.title_id", "mn.member_id=ANY(h.users)")} AS viewer_review,
   ${pickedWith("c.title_id")} AS viewer_picks,
   date_trunc('milliseconds', CASE WHEN c.item_type='earlier' THEN coalesce(replies.activity,replies.placeholder_activity,c.created_at)
     ELSE greatest(c.activity_at,card.activity,replies.activity) END) AS visible_activity,

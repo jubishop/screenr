@@ -2,7 +2,7 @@ import { afterEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { useDatabase, db, person } from "./social-fixture";
+import { useDatabase, db, friend as befriend, person } from "./social-fixture";
 import type { TitleKindFilter } from "../../src/components/title-kind-filter";
 import { screenPath, type FindFilters } from "../../src/member-routes";
 const { loadScreen } = await import("../../src/server/screens");
@@ -14,6 +14,9 @@ const {
   saveRecommendationNote,
   withdrawRecommendation,
 } = await import("../../src/server/recommendations");
+const { changeRelationship } = await import("../../src/server/relationships");
+const { removeReview, saveReview } = await import("../../src/server/reviews");
+const { updateDisplayName } = await import("../../src/server/profiles");
 const { saveServices } = await import("../../src/server/streaming-services");
 const { updateTopTen, updateWatchStatus } =
   await import("../../src/server/title-actions");
@@ -92,6 +95,7 @@ test("every waiting recommendation is listed oldest first, and stays after its t
       viewerFinishedOn: null,
       viewerRecommended: false,
       viewerTopTenRank: null,
+      viewerReview: null,
     },
   );
   assert.ok(!Number.isNaN(Date.parse(first.createdAt)));
@@ -172,10 +176,11 @@ test("past recommendations come only when asked for, last ended first and as man
   const all = (await forYou(id, { past: 6 })).past;
   assert.deepEqual(titles(all), ["movie:2", "movie:5", "movie:1", "movie:4"]);
 
-  // Each has its reason, the member's current status, and their note, which
-  // they can still write.
+  // Each has its reason, the member's current choices for its title, and
+  // their note, which they can still write.
   const oldest = all[3];
   await saveRecommendationNote(id, oldest.id, "Too long.");
+  await updateTopTen(id, "movie:4", "add");
   await updateWatchStatus(id, "movie:4", "stopped");
   // The same title can wait again beside its past recommendation.
   await recommend(id, "movie:4");
@@ -189,6 +194,9 @@ test("past recommendations come only when asked for, last ended first and as man
     state: "dismissed",
     endedAt: oldest.endedAt,
     viewerStatus: "stopped",
+    viewerRecommended: true,
+    viewerTopTenRank: 1,
+    viewerReview: null,
   });
   assert.deepEqual(title, {
     id: "movie:4",
@@ -198,6 +206,64 @@ test("past recommendations come only when asked for, last ended first and as man
     poster_path: null,
     release_date: "2020-01-01",
   });
+});
+
+test("waiting and past recommendations bring the member's own review of the title", async () => {
+  const id = await viewer(2);
+  const friend = await person("friend");
+  await befriend(id, friend);
+  await recommend(id, "movie:1", "movie:2");
+  await dismissRecommendation(id, await waiting(id, "movie:2"));
+  const reviews = async () => {
+    const { waiting, past } = await forYou(id, { past: 1 });
+    return [...waiting, ...past].map((item) => item.viewerReview);
+  };
+  // Only the member's own review counts.
+  await saveReview(friend, "movie:1", 1, "Not for me.", false);
+  assert.deepEqual(await reviews(), [null, null]);
+
+  // Each has the rating, the text, and the spoiler flag. A mention shows the
+  // friend's current name.
+  const body = "As friend said, it holds up.";
+  const [start, length] = [body.indexOf("friend"), "friend".length];
+  await saveReview(id, "movie:1", 4, body, true, [
+    { type: "member", start, length, userId: friend },
+  ]);
+  await saveReview(id, "movie:2", null, "Too long.", false);
+  await updateDisplayName(friend, "Maya Chen");
+  assert.deepEqual(await reviews(), [
+    {
+      rating: 4,
+      body: "As Maya Chen said, it holds up.",
+      spoiler: true,
+      mentions: [
+        {
+          type: "member",
+          start,
+          length: "Maya Chen".length,
+          userId: friend,
+          username: "friend",
+        },
+      ],
+    },
+    { rating: null, body: "Too long.", spoiler: false, mentions: [] },
+  ]);
+
+  // A blocked friend's keeps the name it was written with, as plain text.
+  await changeRelationship(id, friend, "block");
+  assert.deepEqual((await reviews())[0], {
+    rating: 4,
+    body,
+    spoiler: true,
+    mentions: [],
+  });
+
+  // Neither a review nor its removal takes the title out of its list.
+  await removeReview(id, "movie:1");
+  assert.deepEqual(await reviews(), [
+    null,
+    { rating: null, body: "Too long.", spoiler: false, mentions: [] },
+  ]);
 });
 
 // The tab as the web shows it with these filters: the listed title IDs, how
@@ -220,11 +286,14 @@ async function view(
       included: (title) => !myServices || title.access === "available",
       myServices,
       setPast: () => {},
-      watchStatus: async () => {},
-      finishedDate: async () => {},
-      mutate: async () => {},
-      refresh: async () => {},
-      busy: false,
+      changes: {
+        busy: false,
+        refresh: async () => {},
+        activity: async () => {},
+        watchStatus: async () => {},
+        finishedDate: async () => {},
+        mutate: async () => {},
+      },
     }),
   );
   return {

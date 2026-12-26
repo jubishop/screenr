@@ -187,16 +187,23 @@ export type WaitingRecommendation = {
   // Whether it was added since the member last opened the tab.
   isNew: boolean;
   // The member's own current status for the title with its last-finished
-  // date (YYYY-MM-DD), Recommend, and top 10 rank.
+  // date (YYYY-MM-DD), Recommend, top 10 rank, and review.
   viewerStatus: WatchStatus | null;
   viewerFinishedOn: string | null;
   viewerRecommended: boolean;
   viewerTopTenRank: number | null;
+  viewerReview: ViewerReview | null;
 };
 // One that the member dismissed or their agent withdrew, at `endedAt`.
 export type PastRecommendation = Pick<
   WaitingRecommendation,
-  "id" | "reason" | "note" | "viewerStatus"
+  | "id"
+  | "reason"
+  | "note"
+  | "viewerStatus"
+  | "viewerRecommended"
+  | "viewerTopTenRank"
+  | "viewerReview"
 > & { title: Title; state: "dismissed" | "withdrawn"; endedAt: string };
 export const reactionOptions = [
   { kind: "like", label: "Like", emoji: "👍" },

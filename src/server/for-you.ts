@@ -1,12 +1,24 @@
 import { titleObject } from "./catalog";
 import { db } from "./db";
-import { viewerStatus } from "./feed";
+import { viewerReview, viewerStatus } from "./feed";
+import { renderReview } from "./mention-text";
 import { setupPrompt } from "./recommendations";
 import type {
   PastRecommendation,
   Title,
   WaitingRecommendation,
 } from "../shared";
+
+// The viewer's own choices for title t, which each card shows and changes.
+const viewerChoices = `'viewerStatus',${viewerStatus("t.id")},
+          'viewerRecommended',EXISTS (SELECT 1 FROM feed_item own WHERE own.owner_id=$1
+            AND own.title_id=t.id AND own.item_type='recommended' AND own.active),
+          'viewerTopTenRank',(SELECT own.rank FROM top_ten own
+            WHERE own.owner_id=$1 AND own.title_id=t.id),
+          'viewerReview',${viewerReview("t.id", "screenr_blocked($1,mn.member_id)")}`;
+const withReview = <Item extends Pick<PastRecommendation, "viewerReview">>(
+  item: Item,
+) => ({ ...item, viewerReview: renderReview(item.viewerReview) });
 
 // Find a title's For you tab (docs/for-you.md): the titles that the viewer's
 // own AI agent recommends to them. Every waiting one is listed, oldest first,
@@ -31,25 +43,24 @@ export async function forYou(viewer: string, past = 0) {
           'reason',r.reason,'note',r.note,'createdAt',r.created_at,
           'isNew',NOT EXISTS (SELECT 1 FROM recommendations_opened o
             WHERE o.user_id=$1 AND o.opened_at>=r.created_at),
-          'viewerStatus',${viewerStatus("t.id")},
           'viewerFinishedOn',(SELECT own.finished_on FROM watch_progress own
             WHERE own.owner_id=$1 AND own.title_id=t.id AND own.active),
-          'viewerRecommended',EXISTS (SELECT 1 FROM feed_item own WHERE own.owner_id=$1
-            AND own.title_id=t.id AND own.item_type='recommended' AND own.active),
-          'viewerTopTenRank',(SELECT own.rank FROM top_ten own
-            WHERE own.owner_id=$1 AND own.title_id=t.id)
+          ${viewerChoices}
         ) ORDER BY r.created_at,r.id)
         FROM mine r JOIN title t ON t.id=r.title_id WHERE r.state='waiting'),'[]') AS waiting,
       coalesce((SELECT jsonb_agg(jsonb_build_object('id',r.id::text,
           'title',jsonb_build_object(${titleObject("t")}),
           'reason',r.reason,'note',r.note,'state',r.state,'endedAt',r.ended_at,
-          'viewerStatus',${viewerStatus("t.id")}
+          ${viewerChoices}
         ) ORDER BY r.ended_at DESC,r.id DESC)
         FROM ended r JOIN title t ON t.id=r.title_id),'[]') AS past`,
     [viewer, past],
   );
+  const [{ waiting, pastCount, past: ended }] = rows;
   return {
-    ...rows[0],
+    waiting: waiting.map(withReview),
+    pastCount,
+    past: ended.map(withReview),
     setupPrompt: setupPrompt(new URL(process.env.BETTER_AUTH_URL!).origin),
   };
 }
