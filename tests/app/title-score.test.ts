@@ -39,6 +39,7 @@ function movie(id: number, votes: Votes, name = `Movie ${id}`) {
       ],
     },
     external_ids: { wikidata_id: null },
+    credits: { cast: [], crew: [] },
     ...votes,
   };
 }
@@ -52,6 +53,8 @@ function show(id: number, votes: Votes) {
     seasons: [],
     content_ratings: { results: [] },
     external_ids: { wikidata_id: null },
+    created_by: [],
+    credits: { cast: [], crew: [] },
     ...votes,
   };
 }
@@ -160,14 +163,14 @@ test("title pages show TMDB's average times 10, rounded, once 20 members have ra
   assert.equal(await score("tv:608"), 84);
   // The score comes from the details each title page already requests.
   assert.deepEqual(detailRequests, [
-    "/movie/601?append_to_response=release_dates,external_ids",
-    "/movie/602?append_to_response=release_dates,external_ids",
-    "/movie/603?append_to_response=release_dates,external_ids",
-    "/movie/604?append_to_response=release_dates,external_ids",
-    "/movie/605?append_to_response=release_dates,external_ids",
-    "/movie/606?append_to_response=release_dates,external_ids",
-    "/movie/607?append_to_response=release_dates,external_ids",
-    "/tv/608?append_to_response=content_ratings,external_ids",
+    "/movie/601?append_to_response=release_dates,external_ids,credits",
+    "/movie/602?append_to_response=release_dates,external_ids,credits",
+    "/movie/603?append_to_response=release_dates,external_ids,credits",
+    "/movie/604?append_to_response=release_dates,external_ids,credits",
+    "/movie/605?append_to_response=release_dates,external_ids,credits",
+    "/movie/606?append_to_response=release_dates,external_ids,credits",
+    "/movie/607?append_to_response=release_dates,external_ids,credits",
+    "/tv/608?append_to_response=content_ratings,external_ids,credits",
   ]);
   const page = await titlePage("movie:601");
   assert.equal(detailRequests.length, 8, "stored details are reused");
@@ -321,8 +324,8 @@ test("title lists and search results carry the stored score, and search summarie
   assert.ok(found.every((title) => !("vote_average" in title)));
   assert.equal(searchRequests, 1);
   assert.deepEqual(detailRequests.sort(), [
-    "/movie/644?append_to_response=release_dates,external_ids",
-    "/tv/645?append_to_response=content_ratings,external_ids",
+    "/movie/644?append_to_response=release_dates,external_ids,credits",
+    "/tv/645?append_to_response=content_ratings,external_ids,credits",
   ]);
   // Once the details load, they replace the summary's score.
   await db.query("UPDATE title SET retry_after=NULL");

@@ -130,6 +130,17 @@ export type ComingService = { id: string; name: string };
 export type RottenTomatoesId = string | null;
 export const rottenTomatoesURL = (id: string) =>
   `https://www.rottentomatoes.com/${id}`;
+// Someone in a title page's cast and crew row
+// (docs/cast-and-crew.md#cast-and-crew-row-implementation), by their TMDB
+// person ID, with what they did, such as "Director, Mr. Skip". The role is
+// null when TMDB names none, and the photo's path when it has none. Only title
+// pages carry the people, in the row's order.
+export type CreditedPerson = {
+  id: number;
+  name: string;
+  role: string | null;
+  photoPath: string | null;
+};
 export type ViewingTitle<T extends Title = Title> = T & {
   viewing: TitleViewing;
   release: TitleRelease;

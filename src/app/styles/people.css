@@ -347,25 +347,14 @@ a.person:hover strong {
 .top-ten-empty {
   margin: 0;
 }
-/* The padding keeps focus rings inside the scrolling area. The row positions
-   its posters, so dragging can read their places. */
+/* The row positions its posters, so dragging can read their places. */
 .top-ten-row {
   position: relative;
-  display: flex;
   gap: 14px;
-  margin: 0 -6px;
-  padding: 6px 6px 8px;
-  list-style: none;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scroll-snap-type: x proximity;
-  scroll-padding: 0 6px;
 }
 .top-ten-row li {
   position: relative;
-  flex: none;
   width: 104px;
-  scroll-snap-align: start;
 }
 .top-ten-row a {
   display: block;

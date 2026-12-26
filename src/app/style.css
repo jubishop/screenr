@@ -375,6 +375,22 @@ hr {
   width: 180px;
   height: 270px;
 }
+/* A list as one row that scrolls sideways. The padding keeps focus rings
+   inside the scrolling area. */
+.scroll-row {
+  display: flex;
+  margin: 0 -6px;
+  padding: 6px 6px 8px;
+  list-style: none;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding: 0 6px;
+}
+.scroll-row > li {
+  flex: none;
+  scroll-snap-align: start;
+}
 .inline-actions {
   display: flex;
   align-items: center;

@@ -35,6 +35,7 @@ function movie(id: number, ...wikidata: unknown[]) {
       imdb_id: null,
       ...(wikidata.length && { wikidata_id: wikidata[0] }),
     },
+    credits: { cast: [], crew: [] },
   };
 }
 function show(id: number, wikidata: unknown) {
@@ -47,6 +48,8 @@ function show(id: number, wikidata: unknown) {
     seasons: [],
     content_ratings: { results: [] },
     external_ids: { imdb_id: null, wikidata_id: wikidata },
+    created_by: [],
+    credits: { cast: [], crew: [] },
   };
 }
 
@@ -218,8 +221,8 @@ test("a movie and a show link to the Rotten Tomatoes page their Wikidata item re
   assert.equal(await link("tv:802"), "tv/severance");
   // The external IDs come with the details each title page already requests.
   assert.deepEqual(detailRequests, [
-    "/movie/801?append_to_response=release_dates,external_ids",
-    "/tv/802?append_to_response=content_ratings,external_ids",
+    "/movie/801?append_to_response=release_dates,external_ids,credits",
+    "/tv/802?append_to_response=content_ratings,external_ids,credits",
   ]);
   // Each lookup asks for only P1258, naming Screenr as Wikimedia's
   // User-Agent policy asks.

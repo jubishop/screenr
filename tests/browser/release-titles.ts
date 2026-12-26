@@ -34,6 +34,7 @@ export function releaseTitles() {
         ],
       },
       external_ids: { wikidata_id: null },
+      credits: { cast: [], crew: [] },
     },
     {
       id: 987701,
@@ -48,6 +49,8 @@ export function releaseTitles() {
       seasons: [{ season_number: 1, air_date: fromToday(12) }],
       content_ratings: { results: [] },
       external_ids: { wikidata_id: null },
+      created_by: [],
+      credits: { cast: [], crew: [] },
     },
   ];
 }

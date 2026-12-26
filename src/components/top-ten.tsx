@@ -446,7 +446,7 @@ export function TopTenSection({
       ) : (
         listed.length > 0 && (
           <ol
-            className={`top-ten-row${draggable ? " draggable" : ""}`}
+            className={`scroll-row top-ten-row${draggable ? " draggable" : ""}`}
             ref={row}
             aria-busy={moved ? true : undefined}
             data-dragging={drag.dragging ? "" : undefined}

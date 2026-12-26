@@ -35,7 +35,9 @@ title lists also refresh missing or expired details for them. See
 Show details include their content ratings, which share it too; see the
 [content rating](#content-rating-implementation). Both kinds include their
 external IDs, whose Wikidata item shares it too; see the
-[Rotten Tomatoes link](#rotten-tomatoes-link-implementation).
+[Rotten Tomatoes link](#rotten-tomatoes-link-implementation). So do the people
+in both kinds' credits; see the
+[cast and crew row](cast-and-crew.md#cast-and-crew-row-implementation).
 Title details, trailer, and availability load in parallel, and the optional
 caches are written once the title is stored. Actions and comments use the
 stored title without contacting TMDB, so members can still remove actions on

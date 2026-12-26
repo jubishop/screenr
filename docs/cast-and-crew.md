@@ -25,6 +25,66 @@ beneath the synopsis, which was the recommendation because they help a member
 decide whether to watch; the same names beside the poster, which fits only about
 two actors; and both the text and the row.
 
+### Cast and crew row implementation
+
+This implements the decision above for the server and the web app. The iPhone
+app's row is [issue #1082](https://github.com/jubishop/screenr/issues/1082).
+
+**Source.** Movie and TV details append `credits` to the request Screenr
+already makes, such as
+`append_to_response=release_dates,external_ids,credits`, so the row adds no
+TMDB request. `parseCredits` in `src/server/title-credits.ts` lists every
+`Director` in a movie's crew, or everyone in a show's `created_by` with the role
+"Creator", then the first 10 of the cast in TMDB's order, which is by billing.
+Someone credited more than once is listed once, at their first place, with
+every role, such as "Director, Mr. Skip". Their parts come from the whole cast,
+since directors are often billed past the first 10: Peter Berg is 18th in
+Deepwater Horizon's. Such a person within the first 10 leaves fewer than 10
+others. A blank or missing character gives no role, and a photo path that isn't
+a TMDB image path gives no photo.
+
+**Storage.** [`db/068-title-credits.sql`](../db/068-title-credits.sql) adds the
+nullable `title.credits` column, which the previous release ignores. It holds
+the listed people alone, as the payload sends them, and follows the
+[title details](title-catalog.md#title-details) cache, title lists' refreshes
+included. A successful refresh replaces them, with an empty list when TMDB
+credits nobody, and a failed one keeps them. Credits are malformed when the
+part, its cast, a movie's crew, or a show's `created_by` isn't a list of what
+Screenr reads, or when a person the row would show has no ID or name. Those
+keep the stored people, fail nothing else, and are logged once as
+`catalog response invalid` with `part` `credits`. The migration marks no title
+due, so a title stored before it gets its row at its next details refresh.
+
+**Payload.** Title screens send `credits`, a list in the row's order of each
+person's TMDB `id`, `name`, `role` or null, and `photoPath` or null, which is
+empty with nobody to show. The type is `CreditedPerson` in `src/shared.ts`.
+Title lists neither read nor carry it. It is a new optional field, so installed
+iPhone builds ignore it and `SCREENR_IOS_MINIMUM_BUILD` stays unchanged
+([additive payloads](data-and-access.md#changes-that-app-builds-depend-on)).
+
+**Web.** `TitleCredits` in `src/components/title-credits.tsx` draws the section,
+or nothing for an empty list. The row is a list named by the heading, and shares
+the profile top 10's sideways scrolling through `.scroll-row` in
+`src/app/style.css`. Each person is one link to
+`https://www.themoviedb.org/person/<id>`, in a new tab, that reads as their name
+and role. Photos are TMDB's `h632` size, cropped round toward the top, where
+faces are. They go through `next/image`, so the browser asks TMDB for none, and
+the initial on a missing poster's background stands in for a missing one. Names
+and roles wrap and are never cut, as on the iPhone. The widths are in ems, so
+photos grow with the text, and the gaps leave a person cut at the row's edge at
+common widths, which shows that it scrolls.
+
+**Tests.** `tests/app/title-credits.test.ts` covers co-directors, a director who
+acts past the first 10, several creators, people credited twice, missing photos
+and roles, the cache with a failed refresh, missing and malformed credits and
+their log lines, and title lists and search without the people, against a fake
+TMDB and the real database, and checks that no request is added.
+`tests/browser/title-credits.spec.ts` checks the row's place with and without a
+trailer, its names, links, and photos, the person cut at its edge, scrolling by
+wheel, touch, and keyboard while the page stays still, both themes, whole names
+and roles at 200% text size, and no section without people, at desktop, 390px,
+and 320px widths.
+
 ## Person pages — 2026-12-25
 
 **Decision:** Tapping a person in the row opens a page in Screenr that lists

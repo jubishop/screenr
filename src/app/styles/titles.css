@@ -352,6 +352,67 @@
 .title-availability {
   margin-bottom: 42px;
 }
+/* The cast and crew row: a round photo, or an initial as on a missing poster,
+   over a name and role that wrap whole. The widths are in ems, so the photos
+   grow with the text. */
+.title-credits {
+  margin-bottom: 42px;
+}
+.credits-row {
+  gap: 16px;
+}
+.credits-row li {
+  width: 7em;
+  font-size: 14px;
+  line-height: 1.35;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.credits-row a {
+  display: block;
+}
+.credits-row a:focus-visible {
+  outline-offset: 2px;
+}
+.credits-row a:hover {
+  text-decoration: none;
+}
+.credits-row a:hover .credit-name {
+  text-decoration: underline;
+}
+.credit-photo {
+  display: block;
+  width: 5.6em;
+  height: 5.6em;
+  margin: 0 auto 8px;
+  border-radius: 50%;
+}
+.credit-photo > span {
+  font-size: 2.2em;
+}
+/* Photos are portraits, with the face above the middle. */
+.credit-photo img {
+  object-position: 50% 20%;
+}
+.credit-name,
+.credit-role {
+  display: block;
+}
+.credit-name {
+  font-weight: 600;
+}
+.credit-role {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 13px;
+}
+/* On phones and wider pages alike, the row usually ends partway through a
+   person, which shows that it scrolls. */
+@media (max-width: 560px) {
+  .credits-row {
+    gap: 10px;
+  }
+}
 .availability-group {
   display: grid;
   grid-template-columns: 110px minmax(0, 1fr);

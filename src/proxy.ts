@@ -13,7 +13,8 @@ function contentSecurityPolicy(nonce: string) {
     `script-src 'nonce-${nonce}' 'strict-dynamic'${evaluation}`,
     // Next's image layout and React's style props render style attributes.
     "style-src 'self' 'unsafe-inline'",
-    // Optimized posters come from Screenr; service logos come from TMDB.
+    // Optimized posters and people's photos come from Screenr; service logos
+    // come from TMDB.
     "img-src 'self' https://image.tmdb.org",
     // Trailers load only after Play: docs/title-catalog.md
     "frame-src https://www.youtube.com",

@@ -52,12 +52,14 @@ const catalog = createServer((request, response) => {
     JSON.stringify({
       id: Number(id),
       [kind === "movie" ? "title" : "name"]: `Catalog ${kind} ${id}`,
-      // TMDB sends a movie without release dates, or a show without content
-      // ratings, an empty list, and a title without a Wikidata item null.
+      // TMDB sends a movie without release dates, a show without content
+      // ratings or creators, or a title without credits, an empty list, and a
+      // title without a Wikidata item null.
       ...(kind === "movie"
         ? { release_dates: { results: [] } }
-        : { content_ratings: { results: [] } }),
+        : { content_ratings: { results: [] }, created_by: [] }),
       external_ids: { wikidata_id: null },
+      credits: { cast: [], crew: [] },
     }),
   );
 });

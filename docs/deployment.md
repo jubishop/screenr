@@ -180,9 +180,9 @@ hosted-apps list, which vps-infra installs, rather than from each unit
 ([#930](https://github.com/jubishop/screenr/pull/930) was the last hand edit).
 
 Only the web writes files, and only Next's caches. Next always keeps
-optimized TMDB posters in `.next/cache/images` and has no setting to move
-them, so the web's `cache` setting mounts one directory there that every
-release shares, `/var/cache/screenr/images`
+optimized TMDB posters and people's photos in `.next/cache/images` and has no
+setting to move them, so the web's `cache` setting mounts one directory there
+that every release shares, `/var/cache/screenr/images`
 ([issue #423](https://github.com/jubishop/screenr/issues/423)). The rest of
 `.next/cache` belongs to one build and stays in the release, writable through
 the `writable` setting.
@@ -1268,7 +1268,7 @@ journalctl --namespace=+screenr-web -u screenr-worker --since '1 day ago' --no-p
 | `route failed` | web | `route`, Next's route pattern, such as `/api/photos/[user]/[version]`; `type` (`render`, `route`, `action`, or `proxy`); and `method`, for an error no handler caught |
 | `catalog token rejected` | web | `status` 401 or 403: TMDB rejected `TMDB_READ_TOKEN`, so every catalog lookup fails until it is replaced |
 | `catalog request failed` | web | `status` for another TMDB reply other than 404, or error fields for a timeout, network failure, or malformed JSON |
-| `catalog response invalid` | web | `lookup` (`details`, `search`, `seasons`, `episodes`, `find`, `videos`, or `providers`) and error fields, for a TMDB answer without the shape Screenr reads, such as after TMDB renames or retypes a field; or `lookup` `details` and `part`, without error fields, for details stored without a part Screenr couldn't read: a movie's `release_dates`, a show's `content_ratings`, or `external_ids` |
+| `catalog response invalid` | web | `lookup` (`details`, `search`, `seasons`, `episodes`, `find`, `videos`, or `providers`) and error fields, for a TMDB answer without the shape Screenr reads, such as after TMDB renames or retypes a field; or `lookup` `details` and `part`, without error fields, for details stored without a part Screenr couldn't read: a movie's `release_dates`, a show's `content_ratings`, `external_ids`, or `credits`, which for a show includes its `created_by` |
 | `wikidata request failed` | web | `status` for a Wikidata reply other than 404, or error fields for a timeout, network failure, or malformed JSON, when a title page looks up its [Rotten Tomatoes ID](title-catalog.md#rotten-tomatoes-link-implementation) |
 | `wikidata response invalid` | web | Error fields only, for a Wikidata answer without the statement list Screenr reads |
 | `shared page failed` | web | `site` (`justwatch` or `netflix`) and `reason`, never the link's path or the shared text, when a [shared link](title-catalog.md#shared-links)'s title page gives no title, so the share extension gets a search: `status` with the reply's `status`; `error` with error fields, for a timeout or network failure; `redirect off site`; `too many redirects`; `too large`, over 5 MB; `no IMDb ID` or `several IMDb IDs`, for a JustWatch page; or `no heading`, for a Netflix page without a heading that names a title |
@@ -1333,9 +1333,10 @@ the check that rejected the answer. A line with `part` instead names the piece
 of otherwise usable details that Screenr couldn't read: the details were
 stored, but for `release_dates` the release status keeps its last dates and
 the details refetch after five minutes, for `content_ratings` the title
-keeps its last rating, and for `external_ids` its last Wikidata item. The
-`wikidata` events print at most once per request, too. They leave the title
-page's Rotten Tomatoes link as it was, and the lookup waits five minutes.
+keeps its last rating, for `external_ids` its last Wikidata item, and for
+`credits` its last cast and crew. The `wikidata` events print at most once per
+request, too. They leave the title page's Rotten Tomatoes link as it was, and
+the lookup waits five minutes.
 When every share from one site logs `shared page failed`, the site blocks
 the server, as `status` 403 shows, or changed its markup, as `no IMDb ID` or
 `no heading` shows, and its shares give only a search until
