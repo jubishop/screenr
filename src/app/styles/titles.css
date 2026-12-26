@@ -416,6 +416,84 @@
     gap: 10px;
   }
 }
+/* A person's page: their photo beside their name and department, their bio,
+   then a row of posters whose names show whole, and the list of titles. The
+   photo and posters are sized in ems, so they grow with the text, and the name
+   goes beneath the photo where larger text leaves its longest word no room. */
+.filmography-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 18px;
+}
+.filmography-header .credit-photo {
+  flex: none;
+  width: 7em;
+  height: 7em;
+  margin: 0;
+}
+.filmography-header .credit-photo > span {
+  font-size: 2.8em;
+}
+.filmography-heading {
+  flex: 1 1 auto;
+  width: min-content;
+  min-width: min(8em, 100%);
+  overflow-wrap: break-word;
+}
+.filmography-heading h1 {
+  margin-bottom: 4px;
+  font-size: 32px;
+  letter-spacing: -1.2px;
+}
+.filmography-heading p {
+  margin: 0;
+  font-weight: 600;
+}
+/* An opened bio keeps its paragraphs. */
+.filmography .synopsis:not(.short) .overview {
+  white-space: pre-line;
+}
+.filmography > section {
+  margin-top: 32px;
+}
+.known-for-row {
+  gap: 14px;
+}
+.known-for-row li {
+  width: 7em;
+  font-size: 14px;
+  line-height: 1.35;
+  overflow-wrap: break-word;
+}
+.known-for-row a {
+  display: block;
+}
+.known-for-row a:focus-visible {
+  outline-offset: 2px;
+}
+.known-for-row a:hover {
+  text-decoration: none;
+}
+.known-for-row a:hover .known-for-name {
+  text-decoration: underline;
+}
+.known-for-row .poster {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 3;
+}
+.known-for-name {
+  display: block;
+  margin-top: 6px;
+  font-weight: 600;
+}
+/* On phones, the row ends partway through a poster, as the cast row does. */
+@media (max-width: 560px) {
+  .known-for-row {
+    gap: 10px;
+  }
+}
 .availability-group {
   display: grid;
   grid-template-columns: 110px minmax(0, 1fr);
@@ -482,8 +560,10 @@
   color: var(--muted);
   line-height: 1.7;
 }
+/* The column never outgrows the page, so a word wider than it breaks. */
 .search-results {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 .suggestion-grid {
   display: grid;
@@ -539,15 +619,21 @@
 .watch-together-count {
   margin-top: 18px;
 }
+/* The text goes beneath the poster where larger text leaves its longest word
+   no room beside it. The chevron keeps the space at the end. */
 .search-result {
+  position: relative;
   display: flex;
-  gap: 18px;
-  padding: 22px 0;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  padding: 22px 38px 22px 0;
   border-bottom: 1px solid var(--line);
 }
 .search-result > div:nth-child(2) {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 auto;
+  width: min-content;
+  min-width: min(8em, 100%);
+  overflow-wrap: break-word;
 }
 .search-result:hover {
   text-decoration: none;
@@ -571,7 +657,8 @@
   overflow: hidden;
 }
 .search-result > .icon {
-  flex: none;
+  position: absolute;
+  right: 0;
   align-self: center;
   color: var(--muted);
 }

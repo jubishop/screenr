@@ -106,13 +106,14 @@ type CatalogLookup =
   | "episodes"
   | "find"
   | "videos"
-  | "providers";
+  | "providers"
+  | "person";
 // Requests a TMDB path and reads the answer with `parse`, which throws when
 // the answer lacks the shape Screenr reads, such as after TMDB renames or
 // retypes a field. That failure is logged too, once for each member request,
 // naming the lookup and never the answer's values, and reaches the caller
 // unchanged.
-async function fetchCatalog<T>(
+export async function fetchCatalog<T>(
   lookup: CatalogLookup,
   path: string,
   timeout: number,
@@ -196,12 +197,12 @@ const stored = (titleStored: Promise<unknown>) =>
     () => true,
     () => false,
   );
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 // Details for a requested title must carry its TMDB ID, so a mismatched
 // response is never stored or served under either ID.
-function parseTitle(
+export function parseTitle(
   raw: unknown,
   kind: "movie" | "tv",
   requestedId?: number,
@@ -286,7 +287,9 @@ type TitleRow = Title &
 const rottenTomatoesColumns =
   "wikidata_id,rotten_tomatoes_id,rotten_tomatoes_refresh_after<=now() IS NOT FALSE AS rotten_tomatoes_due";
 const storedTitleColumns = `${titleColumns("title")},release,vote_average,vote_count,content_rating,${rottenTomatoesColumns}`;
-const currentTitle =
+// Whether a row's details are less than a day old, or wait out a failed
+// refresh.
+export const currentDetails =
   "(fetched_at>now()-interval '1 day' OR retry_after>now()) IS TRUE AS current";
 function presentTitle({
   release,
@@ -308,9 +311,9 @@ function presentTitle({
   };
 }
 
-// How long a title's details may take: two seconds to refresh a stored
-// title, and eight for a title never stored.
-const detailsTimeout = (stored: unknown) => (stored ? 2000 : 8000);
+// How long a title's or person's details may take: two seconds to refresh
+// stored ones, and eight for one never stored.
+export const detailsTimeout = (stored: unknown) => (stored ? 2000 : 8000);
 
 // Fetches a title's details, with a movie's release dates or a show's content
 // ratings, its external IDs, and its credits in the same request, and stores
@@ -450,7 +453,7 @@ async function loadTitle(id: string) {
     throw new AppError("Title not found.", 404);
   const stored = (
     await db.query<TitleRow & { current: boolean }>(
-      `SELECT ${storedTitleColumns},credits,${currentTitle} FROM title WHERE id=$1`,
+      `SELECT ${storedTitleColumns},credits,${currentDetails} FROM title WHERE id=$1`,
       [id],
     )
   ).rows[0];
@@ -560,7 +563,7 @@ export async function getTitleReleases(
   try {
     const { rows } = valid.length
       ? await db.query<TitleRow & { current: boolean }>(
-          `SELECT ${storedTitleColumns},${currentTitle} FROM title WHERE id=ANY($1::text[])`,
+          `SELECT ${storedTitleColumns},${currentDetails} FROM title WHERE id=ANY($1::text[])`,
           [valid],
         )
       : { rows: [] };

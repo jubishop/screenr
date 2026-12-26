@@ -472,9 +472,13 @@ the app. Without the app, the link opens the web as it does today.
 lists the exclusions before the claimed paths because Apple applies the first
 match. The claimed paths also include `/people`, the Friends page, because
 `/people/*` does not match the bare path. Item permalinks match as title and
-feed paths with query parameters.
+feed paths with query parameters. `/filmography/*`, a
+[person's page](cast-and-crew.md#person-page-implementation), stays unclaimed,
+so its links open on the web until
+[issue #1084](https://github.com/jubishop/screenr/issues/1084) adds the page to
+the app.
 `tests/app/universal-links.test.ts` checks the list against every member
-route. The file names only the Release app,
+route the app has. The file names only the Release app,
 `34TKMKM889.com.artisanalsoftware.Screenr`. Screenr Dev uses its
 `screenr-dev://` scheme instead. In the app, ScreenrKit's `Destination`
 reads both kinds of link with the web's member route rules, and `Router`

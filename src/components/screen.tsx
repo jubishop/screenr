@@ -38,6 +38,7 @@ import {
 import { Avatar } from "./avatar";
 import { Icon, type IconName } from "./icons";
 import { FeedView } from "./feed";
+import { FilmographyView } from "./filmography";
 import { WatchTogether } from "./watch-together";
 import { Recommends, WantToWatch, Watching } from "./profile-lists";
 import { TitleSearch } from "./title-search";
@@ -531,6 +532,9 @@ export function Screen({
             refresh={refresh}
             showEntry={(item) => setShownEntry({ item })}
           />
+        )}
+        {route.kind === "filmography" && (
+          <FilmographyView data={data?.kind === "filmography" ? data : null} />
         )}
         {route.kind === "search" && (
           <TitleSearch

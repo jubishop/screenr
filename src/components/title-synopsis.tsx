@@ -1,16 +1,19 @@
 "use client";
 import { useLayoutEffect, useRef, useState } from "react";
 
-// A title's synopsis, cut to three lines (titles.css). Where that hides any of
-// it, More shows the rest in place, for good: `open` is the caller's, so it
-// outlasts a failed read that hides the synopsis. Screen readers get the whole
-// text either way.
+// A title's synopsis or a person's bio, cut to three lines (titles.css). Where
+// that hides any of it, More shows the rest in place, for good: `open` is the
+// caller's, so it outlasts a failed read that hides the synopsis. Screen
+// readers get the whole text either way.
 export function TitleSynopsis({
   text,
+  more: moreLabel = "More of the synopsis",
   open,
   onOpen,
 }: {
   text: string;
+  // What More reads as, which names the text it opens.
+  more?: string;
   open: boolean;
   onOpen: () => void;
 }) {
@@ -42,7 +45,7 @@ export function TitleSynopsis({
           type="button"
           ref={more}
           className="text-button"
-          aria-label="More of the synopsis"
+          aria-label={moreLabel}
           onClick={() => {
             // More leaves the page, so focus moves to the words it shows.
             words.current?.focus({ preventScroll: true });
