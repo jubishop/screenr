@@ -14,7 +14,8 @@ const { updateTitleActivity } = retryBusyWrites(
 
 // What a For you or Friends recommend card holds below its link starts where
 // the title's name does, whether that is beside the poster or, where larger
-// text needs the room, beneath it (src/components/title-card.tsx).
+// text needs the room, beneath it (.title-card-extra in
+// src/app/styles/titles.css).
 
 // The long word has room beside the poster at 390px and not at 320px, at the
 // usual text size.
@@ -41,7 +42,9 @@ async function expectAligned(page: Page, beneath: string[], label: string) {
               .querySelector(".poster")!
               .getBoundingClientRect();
             const parts = [
-              ...card.querySelectorAll<HTMLElement>(".title-card-extra > *"),
+              ...card.querySelectorAll<HTMLElement>(
+                ".title-card-extra > div > *",
+              ),
             ].filter(
               (part) =>
                 part.getClientRects().length && !part.matches(".review-form"),
@@ -90,6 +93,7 @@ async function expectSpanned(card: Locator, label: string) {
 }
 
 test("what a recommended title's card holds below its link lines up with its name at every text size", async ({
+  browser,
   page,
   signIn,
 }) => {
@@ -112,6 +116,44 @@ test("what a recommended title's card holds below its link lines up with its nam
     [viewer, titles[2][0], reason],
   );
   const names = titles.map(([, name]) => name);
+
+  // The server's page lines up before any script runs, so nothing moves once
+  // one does. This page can't run scripts, and leaves out their tags, since a
+  // script that fails to load fails the test (scripts/browser-test.ts).
+  const unscripted = await browser.newContext({
+    storageState: await page.context().storageState(),
+    javaScriptEnabled: false,
+    viewport: { width: 390, height: 900 },
+  });
+  const still = await unscripted.newPage();
+  await still.route(/\/search\?tab=/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(
+      /<script.*?<\/script>|<link [^>]*as="script"[^>]*>/gs,
+      "",
+    );
+    await route.fulfill({ response, body });
+  });
+  for (const tab of ["for-you", "friends-recommend"]) {
+    await still.goto(`/search?tab=${tab}`);
+    await expect(cards(still)).not.toHaveCount(0);
+    await doubleText(still.locator("main"));
+    await expectAligned(still, names, `${tab} without scripts, 200% text`);
+  }
+  await unscripted.close();
+
+  // An open status menu covers the next card, also in browsers whose size
+  // containers contain layout, which this one's no longer do. The screen is
+  // tall enough for the menu to open downward.
+  await page.setViewportSize({ width: 390, height: 1600 });
+  await page.goto("/search?tab=for-you");
+  const area = cards(page).first().locator(".title-card-extra");
+  await area.evaluate((area: HTMLElement) => (area.style.contain = "layout"));
+  await area.locator(".status-button").click();
+  await area
+    .getByRole("menuitemradio")
+    .last()
+    .click({ trial: true, timeout: 10_000 });
 
   for (const tab of ["for-you", "friends-recommend"]) {
     for (const width of [1280, 390, 320]) {

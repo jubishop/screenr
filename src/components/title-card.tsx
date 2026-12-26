@@ -1,6 +1,5 @@
-"use client";
-import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Link } from "./pending-navigation";
+import type { ReactNode } from "react";
 import type {
   AccessTitle,
   FilmographyTitle,
@@ -21,48 +20,18 @@ export function titleDetails(title: Pick<Title, "kind" | "release_date">) {
   return year ? `${kind} · ${year}` : kind;
 }
 
-// What a card holds below its link, which starts where the link's text does.
-// That is beside the poster or, where larger text leaves the text's longest
-// word no room there, beneath it, which only the page can measure. The styles
-// take the text's distance from the card's edge as --text-inset, and assume
-// the text is beside the poster until this measures it.
-function BelowLink({ children }: { children: ReactNode }) {
-  const below = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const area = below.current!;
-    const link = area.parentElement!.querySelector(".search-result")!;
-    const [poster, text] = link.children;
-    const align = () => {
-      const { left, width } = text.getBoundingClientRect();
-      // A hidden card has no measurements, and keeps its last.
-      if (!width) return;
-      const inset = left - poster.getBoundingClientRect().left;
-      area.style.setProperty("--text-inset", `${inset}px`);
-    };
-    align();
-    // Aligning changes neither box, so it can't set the observer off again.
-    const sizes = new ResizeObserver(align);
-    for (const box of [link, text]) sizes.observe(box);
-    return () => sizes.disconnect();
-  }, []);
-  return (
-    <div ref={below} className="title-card-extra">
-      {children}
-    </div>
-  );
-}
-
 // One row in a title list, such as search results or Watch together. The
 // heading level follows the list's place in the page outline. `from` tells
 // the title page where a Want to watch save started, for usage telemetry.
 // `mark` notes the title's place in the list, such as a Caught up show on a
 // Watching page. Children, such as Friends recommend's recommenders and
-// action, follow the link beneath its text, and `menu`, a More actions menu,
-// sits in the card's upper right corner, both outside the link so they can
-// hold controls. Titles in an In theaters list carry no viewing options, so
-// their cards show none, and past recommendations carry no release status
-// either. A title on a person's page carries what they did on it and its
-// score, and no synopsis.
+// action, follow the link beneath its text, wherever larger text puts that
+// (.title-card-extra in titles.css), and `menu`, a More actions menu, sits in
+// the card's upper right corner, both outside the link so they can hold
+// controls. Titles in an In theaters list carry no viewing options, so their
+// cards show none, and past recommendations carry no release status either. A
+// title on a person's page carries what they did on it and its score, and no
+// synopsis.
 export function TitleCard({
   title,
   heading: Heading,
@@ -117,7 +86,16 @@ export function TitleCard({
     <div className="title-card">
       {link}
       {menu}
-      <BelowLink>{children}</BelowLink>
+      <div className="title-card-extra">
+        <div>
+          <Heading
+            className="name-space"
+            data-name={title.name}
+            aria-hidden="true"
+          />
+          {children}
+        </div>
+      </div>
     </div>
   ) : (
     link

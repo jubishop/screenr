@@ -770,6 +770,8 @@ recipients. A full run checks:
   the title's name does, beside the poster or beneath it, and an open review
   form spans its card on phones, at the usual and twice the text size on
   1280px, 390px, and 320px screens (`tests/browser/title-card-text.spec.ts`).
+  The page the server sends lines up before any script runs, and an open status
+  menu covers the next card.
 - While a held navigation, title, or notification link waits for the next
   screen, the current screen stays in place, and the progress bar fades in
   across the top at phone and desktop widths. Background refreshes show no

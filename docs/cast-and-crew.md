@@ -197,9 +197,10 @@ without `from`, so a save there reports the `title` surface. The photo and
 posters are sized in ems, so they grow with the text, and where larger text
 leaves a name's longest word no room beside the photo or a card's poster, the
 text goes beneath it, on every list of title cards. What a For you or Friends
-recommend card holds below its link starts where that text does: the page
-measures the text's place, since CSS can't pass it from the link to what
-follows. Only a word wider than the page breaks.
+recommend card holds below its link starts where that text does, from the first
+paint: CSS can't pass the text's place to what follows the link, so that part
+repeats the link's layout around an unseen copy of the title's name. Only a word
+wider than the page breaks.
 
 **iPhone.** `FilmographyView` in `ios/Screenr/Screens/FilmographyView.swift`
 shows the same page, built from the title page's cut text with More, the cast
