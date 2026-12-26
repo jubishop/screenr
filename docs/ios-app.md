@@ -1402,6 +1402,25 @@ iPhone compatibility mode.
 - Every orientation throughout the app.
 - A universal app with iPad layouts.
 
+### A smoke test on an iPad — 2026-12-25
+
+**Decision:** Before each App Store update, only
+[a few basic journeys](../ios/README.md#on-an-ipad) run on an iPad, and every
+test runs on an iPhone. The other UI tests need not pass on an iPad. The
+smoke test may miss cosmetic problems there, such as a cut-off title.
+
+**Why:** Screenr supports only the iPhone, but App Review may test it on an
+iPad, so some check is worth keeping. Running every test there cost more than
+that needs ([issue #1089](https://github.com/jubishop/screenr/issues/1089)): a
+second full run that blocked the update on any failure, and tests that allowed
+for windows no iPhone has. Of the three problems it led to in three days, most
+were wrong test assumptions rather than app bugs.
+
+**Rejected alternatives:**
+
+- No check on an iPad.
+- Every test on an iPad, as before.
+
 ### Inline trailers in a SwiftUI WebView — 2026-10-13
 
 **Decision:** A title's trailer stays collapsed behind a Play button. Tapping

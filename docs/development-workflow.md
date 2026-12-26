@@ -517,10 +517,10 @@ release an update, under the
 [update preparation decision](ios-app.md#app-store-update-preparation--2026-12-22):
 
 1. `bin/app-store-prepare` checks the next one-dot version, or an unreleased
-   one that [`main` already has](ios-app/README.md#releases), on an iPhone and
-   [on an iPad](../ios/README.md#on-an-ipad), pushes the
-   [listing's screenshots](running-screenr.md#app-store-listing) that
-   changed, reseeds the
+   one that [`main` already has](ios-app/README.md#releases), with every test
+   on an iPhone and a [smoke test on an iPad](../ios/README.md#on-an-ipad),
+   pushes the [listing's screenshots](running-screenr.md#app-store-listing)
+   that changed, reseeds the
    [demo circle](running-screenr.md#demo-circle-for-apple-review), and
    creates the version with its listing.
 2. `bin/appstore` sets that version, builds and uploads it, writes its

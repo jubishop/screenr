@@ -21,7 +21,8 @@ repository root.
 | `ScreenrAppTests/` | [Hosted tests](#hosted-tests) that run inside Screenr Dev. |
 | `ScreenrUITests/` | XCUITest UI tests. |
 | `ScreenrKit/` | A local Swift package: `Sources/ScreenrKit`, `Tests/ScreenrKitTests`, and `Fixtures/`. |
-| `Screenr.xctestplan` | The Screenr scheme's test plan, which runs every test target on parallel clones. |
+| `Screenr.xctestplan` | The Screenr scheme's default test plan, which runs every test target on parallel clones. |
+| `iPad.xctestplan` | The scheme's other test plan, a smoke test of a few UI journeys [on an iPad](#on-an-ipad). |
 
 `Screenr/`, `ScreenrShare/`, `ScreenrNotificationService/`, `ScreenrAppTests/`, and `ScreenrUITests/` are synchronized folders:
 a file added on disk joins its target with no `project.pbxproj` change.
@@ -109,20 +110,29 @@ in a file named
 #### On an iPad
 
 An iPad runs Screenr in iPhone compatibility mode, and App Review may test it
-there ([#560](https://github.com/jubishop/screenr/issues/560)), so
-`bin/app-store-prepare` checks each
-[App Store update](../docs/development-workflow.md#app-store-updates) on one.
-To check that at another time, set `destinations` in `.project-starter.json`
-to `["iPad"]` on a scratch branch, commit it, and run `bin/check-ios`. Then
-delete the branch without pushing it. The pass covers only a check on an
-iPad, so the pre-push hook still needs the iPhone's.
+there ([#560](https://github.com/jubishop/screenr/issues/560)), so before each
+[App Store update](../docs/development-workflow.md#app-store-updates),
+`bin/app-store-prepare` runs a
+[smoke test](../docs/ios-app.md#a-smoke-test-on-an-ipad--2026-12-25) on one:
+the few UI journeys that `iPad.xctestplan` selects. To run it at another time,
+set `destinations` to `["iPad"]` and `testPlan` to `"iPad"` in
+`.project-starter.json` on a scratch branch, commit that, and run
+`bin/check-ios`. Then delete the branch without pushing it. The pass covers
+only the smoke test, so the pre-push hook still needs the iPhone's.
 
-The window's width depends on the iPad: on 2026-12-24 it was 378 points on an
-iPad mini (A20 Pro), narrower than the iPhone 18 Pro's 402, and 516 on an iPad
-Pro 13-inch. So a test takes a layout from `isWiderThanAnIPhone`, or measures
-what must fit, as `expectTiles` does. The window's own controls also take
-room in its navigation bars, which leaves a sheet's title 184 points on the
-mini.
+The other UI tests are written for an iPhone and can fail on an iPad. Before
+adding one to the plan, run it there:
+
+- **Audits:** `performScreenrAudit()`, which every audit goes through, does
+  nothing on an iPad. An iPad shows an iPhone app's window at @2x, where the
+  contrast check fails even black text on white, and the clipped-text check
+  flags text that shows whole.
+- **Window:** it sits in the middle of the screen, so elements' frames count
+  from the screen's corner, but snapshots' from the window's, as `FrontScreen`
+  allows for. Its width depends on the iPad: on 2026-12-24 it was 378 points
+  on an iPad mini (A20 Pro), narrower than the iPhone 18 Pro's 402, and 516 on
+  an iPad Pro 13-inch. Its own controls also take room in its navigation bars,
+  which leaves a sheet's title 184 points on the mini.
 
 ### Package cache
 
@@ -1052,20 +1062,11 @@ marks the visit for `ShellTests`.
    flagged Maya's demo byline while her review below it ran two lines, and
    passed it at one or three, though the byline's frame never changed; with
    it, `AppStoreScreenshotTests` passes her profile with every check
-   ([#713](https://github.com/jubishop/screenr/issues/713)). One flag is a
-   misreport that `fixedSize` doesn't clear: on an iPad Simulator at @2x,
-   the check flags Find's "On Netflix" line with a saved service's inline
-   checkmark at each text size tried, up to the largest, though the line
-   shows whole, and passes it without the checkmark. On an iPad,
-   `performFindAudit()` passes over that flag, which iOS 27.3 reports without
-   an element, once for each such line that shows. One more still fails, since
-   text that is cut off in a title's row has no element there either
-   ([#875](https://github.com/jubishop/screenr/issues/875)).
+   ([#713](https://github.com/jubishop/screenr/issues/713)).
    Where a title page's or profile's tiles stack, the check also flags each
    label of the row that `ViewThatFits` measured but didn't show, without an
-   element. `expectTiles` returns how many, for `performShellAudit` to pass
-   over: on an iPad mini, a page can end above the tab bar, so nothing else
-   excuses them.
+   element. On an iPhone, those pages reach beneath the tab bar, so
+   `performShellAudit` passes over such flags.
    A list row or button that holds a person's avatar and name can fail
    contrast though both read well, since the avatar's fill covers more of it
    than the name's letters. Audit such a screen with
