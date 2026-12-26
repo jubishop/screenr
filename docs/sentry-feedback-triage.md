@@ -22,10 +22,10 @@ python3 -I .agents/scripts/sentry-cli/summarize_log_tails.py \
 ```
 
 This search and the skill's replace
-[Sentry triage's](sentry-triage.md#related-errors-and-logs), since the tails
-hold every line that Sentry's logs do. Make those only when no tail reaches
-back to the problem, or for a signed-out report, since the skill's search is
-then release-wide. Take their IDs from `.user.id` and
+[Sentry triage's](sentry-triage.md#related-errors-and-logs), since `app.ndjson`
+holds every line that Sentry's logs do. Make those only when it is missing or
+doesn't cover the time of the problem, or for a signed-out report, since the
+skill's search is then release-wide. Take their IDs from `.user.id` and
 `.contexts.trace.trace_id` in the event's JSON.
 
 The app logs `Sending feedback` as it gathers the tails, so weigh the
