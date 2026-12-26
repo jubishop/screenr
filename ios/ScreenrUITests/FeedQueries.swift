@@ -90,14 +90,18 @@ extension XCUIApplication {
 
   // Scrolls the feed until the element is on screen, clear of the bars, where
   // a tap reaches it. Until the lazy list loads the element, it swipes quickly
-  // down the feed; then it moves slowly toward the element, up or down, so it
-  // settles on screen.
+  // down the feed, and once a swipe moves nothing, as at the feed's end, back
+  // the other way, since the list also drops what is far above. Then it moves
+  // slowly toward the element, up or down, so it settles on screen.
   @MainActor
   func scrollTo(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
     var swipes = 0
-    while !(element.exists && element.isHittable) && swipes < 25 {
+    var goesDown = true
+    while !(element.exists && element.isHittable) && swipes < 50 {
       if !element.exists {
-        swipeUp()
+        let before = frontPlaces
+        if goesDown { swipeUp() } else { swipeDown() }
+        if frontPlaces == before { goesDown.toggle() }
       } else if element.frame.maxY < frame.midY {
         swipeDown(velocity: .slow)
       } else {

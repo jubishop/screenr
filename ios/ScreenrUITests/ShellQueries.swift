@@ -61,6 +61,17 @@ extension XCUIApplication {
     }
   }
 
+  // The places of what the screen in front shows, which stay the same only
+  // while nothing scrolls.
+  var frontPlaces: [CGRect] {
+    do {
+      return try FrontScreen(of: self).places
+    } catch {
+      XCTFail("Could not look for the screen's content: \(error)")
+      return []
+    }
+  }
+
   // Opens Settings from You's bar.
   func openSettings(file: StaticString = #filePath, line: UInt = #line) {
     XCTAssertTrue(tab("You").waitForExistence(timeout: 10), file: file, line: line)

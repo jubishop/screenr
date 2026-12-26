@@ -42,13 +42,24 @@ struct FrontScreen {
   // The list rows and controls in the content, apart from the bars that cover
   // it.
   var parts: [CGRect] {
-    parts(in: content)
+    frames(in: content) { [.cell, .button].contains($0) }
   }
 
-  private func parts(in snapshot: any XCUIElementSnapshot) -> [CGRect] {
+  // The places of every row, control, text, and image in the content, which
+  // stay the same only while nothing scrolls. Plain views don't count: at a
+  // list's end, a swipe that moves nothing still changes the height of those
+  // behind the tab bar.
+  var places: [CGRect] {
+    frames(in: content) { $0 != .other }
+  }
+
+  private func frames(
+    in snapshot: any XCUIElementSnapshot,
+    of isIncluded: (XCUIElement.ElementType) -> Bool
+  ) -> [CGRect] {
     guard ![.navigationBar, .tabBar].contains(snapshot.elementType) else { return [] }
-    let inner = snapshot.children.flatMap { parts(in: $0) }
-    return [.cell, .button].contains(snapshot.elementType) ? [frame(of: snapshot)] + inner : inner
+    let inner = snapshot.children.flatMap { frames(in: $0, of: isIncluded) }
+    return isIncluded(snapshot.elementType) ? [frame(of: snapshot)] + inner : inner
   }
 
   private func frame(of snapshot: any XCUIElementSnapshot) -> CGRect {

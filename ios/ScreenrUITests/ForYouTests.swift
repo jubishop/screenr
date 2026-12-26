@@ -213,6 +213,10 @@ final class ForYouTests: XCTestCase {
     XCTAssertTrue(app.buttons(starting: "Winter Garden,").exists)
     XCTAssertTrue(find.exists)
 
+    // Back up from the list's end, where it has dropped this card.
+    let last = app.buttons["Dismiss, Signal Fire"]
+    app.scrollTo(last)
+    app.swipeToEnd(showing: last)
     let asked = app.openCardMenu("Night Crossing")
     XCTAssertTrue(app.menuItem("Recommended").isSelected)
     app.menuItem("Recommended").tap()
