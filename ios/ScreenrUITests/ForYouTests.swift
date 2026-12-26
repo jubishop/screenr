@@ -49,9 +49,8 @@ final class ForYouTests: XCTestCase {
     app.scrollTo(garden)
     expect(garden, toRead: ["New", "Quiet and strange, like Night Crossing."])
 
-    let addNote = app.buttons["Add a note, Winter Garden"]
-    app.scrollTo(addNote)
-    addNote.tap()
+    app.openCardMenu("Winter Garden")
+    app.menuItem("Add a note").tap()
     XCTAssertTrue(app.navigationBars["Your note"].waitForExistence(timeout: 10))
     // The note's field has the keyboard as it opens.
     XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
@@ -74,9 +73,10 @@ final class ForYouTests: XCTestCase {
 
     // The count clears, and what the visit found new stays marked.
     update.send()
-    XCTAssertTrue(app.buttons["Edit note, Winter Garden"].waitForExistence(timeout: 10))
+    let noted = "Your note: Saving this for the holidays."
+    XCTAssertTrue(waitUntil { garden.exists && garden.label.contains(noted) })
     app.scrollTo(garden)
-    expect(garden, toRead: ["New", "Your note: Saving this for the holidays."])
+    expect(garden, toRead: ["New", noted])
 
     // A title page ends the visit, and with it the marks.
     garden.tap()
@@ -165,9 +165,8 @@ final class ForYouTests: XCTestCase {
     )
     try app.performFindAudit()
 
-    let edit = app.buttons["Edit note, The Quiet Orchard"]
-    app.scrollTo(edit)
-    edit.tap()
+    app.openCardMenu("The Quiet Orchard")
+    app.menuItem("Edit note").tap()
     let remove = app.buttons["Remove note"]
     XCTAssertTrue(remove.waitForExistence(timeout: 10))
     remove.tap()
@@ -176,6 +175,148 @@ final class ForYouTests: XCTestCase {
     )
     app.confirmationButton("Remove").tap()
     wait(for: [log.wrote("recommendation-note", #"{"id":"1","note":null}"#)], timeout: 10)
+  }
+
+  // A waiting card's status and Dismiss share a line, and its menu, level with
+  // the title's name, offers the rest, showing the member's choices, without
+  // opening the title. A top 10 title's Recommend asks first, beside the menu,
+  // and a saved review opens as it is.
+  @MainActor
+  func testOffersAWaitingTitlesActionsInAMenu() throws {
+    let log = RequestLog.temporary()
+    let app = launch(
+      FixtureLaunch(overrides: ["screen/search/for-you"], link: Self.link, requestLog: log.file)
+    )
+    XCTAssertTrue(app.findList("For you (3)").waitForExistence(timeout: 10))
+    let find = app.navigationBars["Find a title"]
+    for (name, status) in [
+      ("The Long Winter", "Watching"), ("Night Crossing", "Want to watch"),
+      ("Winter Garden", "Want to watch"), ("Signal Fire", "Want to watch"),
+    ] {
+      let dismiss = app.buttons["Dismiss, \(name)"]
+      app.scrollTo(dismiss)
+      let answer = app.buttons["\(status), \(name)"].frame
+      XCTAssertEqual(answer.midY, dismiss.frame.midY, accuracy: 1, name)
+      XCTAssertLessThan(answer.maxX, dismiss.frame.minX, name)
+    }
+
+    app.openCardMenu("Winter Garden")
+    XCTAssertEqual(app.cardMenuLabels(), ["Recommend", "Rate or review", "Add a note", "Share"])
+    XCTAssertFalse(app.menuItem("Recommend").isSelected)
+    app.menuItem("Recommend").tap()
+    wait(
+      for: [
+        log.wrote("activity", #"{"field":"recommended","title":"movie:105","value":true}"#)
+      ],
+      timeout: 10
+    )
+    XCTAssertTrue(app.buttons(starting: "Winter Garden,").exists)
+    XCTAssertTrue(find.exists)
+
+    let asked = app.openCardMenu("Night Crossing")
+    XCTAssertTrue(app.menuItem("Recommended").isSelected)
+    app.menuItem("Recommended").tap()
+    XCTAssertTrue(
+      app.staticTexts[
+        "Remove your recommendation? Night Crossing also leaves your top 10 at #1."
+      ]
+      .waitForExistence(timeout: 10)
+    )
+    app.expectDialog(beside: asked)
+    app.buttons["Remove recommendation"].tap()
+    wait(
+      for: [
+        log.wrote("activity", #"{"field":"recommended","title":"movie:101","value":false}"#)
+      ],
+      timeout: 10
+    )
+
+    app.openCardMenu("The Long Winter")
+    XCTAssertEqual(app.cardMenuLabels(), ["Recommend", "Edit your review", "Edit note", "Share"])
+    app.menuItem("Edit your review").tap()
+    expectReview("Ben Ortiz was right: the snow is a character.", spoiler: true, in: app)
+    try app.performScreenrAudit()
+    app.buttons["5 stars"].tap()
+    app.buttons["Save review"].tap()
+    // The mention came with the saved review.
+    let review =
+      #"{"body":"Ben Ortiz was right: the snow is a character.","mentions":[{"length":9,"start":0,"type":"member","userId":"user-ben"}],"rating":5,"spoiler":true,"title":"tv:202"}"#
+    wait(for: [log.wrote("review", review)], timeout: 10)
+    XCTAssertTrue(app.navigationBars["Edit your review"].waitForNonExistence(timeout: 10))
+
+    // The audit goes last, since it closes the menu.
+    app.openCardMenu("The Long Winter")
+    try app.performShellAudit()
+    XCTAssertFalse(try log.screenPaths().contains { $0.hasPrefix("/titles/") })
+  }
+
+  // A past card has the same menu, and no other button.
+  @MainActor
+  func testOffersAPastTitlesActionsInAMenu() throws {
+    let log = RequestLog.temporary()
+    let app = launch(
+      FixtureLaunch(
+        overrides: ["screen/search/for-you-past"],
+        link: Self.link,
+        requestLog: log.file
+      )
+    )
+    let past = app.buttons["Past recommendations (2)"]
+    XCTAssertTrue(app.findList("For you (3)").waitForExistence(timeout: 10))
+    app.scrollTo(past)
+    past.tap()
+
+    let meridian = app.buttons(starting: "Glass Meridian,")
+    app.openCardMenu("Glass Meridian")
+    XCTAssertEqual(app.cardMenuLabels(), ["Recommended", "Rate or review", "Add a note", "Share"])
+    XCTAssertTrue(app.menuItem("Recommended").isSelected)
+    app.menuItem("Recommended").tap()
+    wait(
+      for: [
+        log.wrote("activity", #"{"field":"recommended","title":"movie:104","value":false}"#)
+      ],
+      timeout: 10
+    )
+    XCTAssertTrue(meridian.exists)
+
+    app.openCardMenu("The Quiet Orchard")
+    XCTAssertEqual(app.cardMenuLabels(), ["Recommend", "Edit your review", "Edit note", "Share"])
+    app.menuItem("Edit your review").tap()
+    expectReview("One for Ben Ortiz, not for me.", spoiler: false, in: app)
+    app.buttons["Close"].firstMatch.tap()
+    XCTAssertTrue(app.navigationBars["Edit your review"].waitForNonExistence(timeout: 10))
+
+    let own = NSPredicate(format: "label ENDSWITH ', Glass Meridian'")
+    XCTAssertEqual(
+      app.buttons.matching(own).allElementsBoundByIndex.map(\.label),
+      ["More actions, Glass Meridian"]
+    )
+    XCTAssertTrue(app.navigationBars["Find a title"].exists)
+    app.openCardMenu("Glass Meridian")
+    app.menuItem("Share").tap()
+    XCTAssertTrue(app.cells["Screenr Dev"].waitForExistence(timeout: 20))
+    XCTAssertFalse(try log.screenPaths().contains { $0.hasPrefix("/titles/") })
+  }
+
+  // At the largest text size, ⋯ is beside the poster, clear of the name below.
+  @MainActor
+  func testKeepsTheMenuClearOfTheNameAtTheLargestTextSize() throws {
+    let app = launch(
+      FixtureLaunch(
+        overrides: ["screen/search/for-you"],
+        link: Self.link,
+        textSize: "UICTContentSizeCategoryAccessibilityXXXL"
+      )
+    )
+    XCTAssertTrue(app.findList("For you (3)").waitForExistence(timeout: 10))
+    app.buttons["Close"].tap()
+    let menu = app.buttons["More actions, The Long Winter"]
+    app.scrollTo(menu)
+    XCTAssertGreaterThanOrEqual(menu.frame.width, 44)
+    XCTAssertGreaterThanOrEqual(menu.frame.height, 44)
+    app.openCardMenu("The Long Winter")
+    XCTAssertEqual(app.cardMenuLabels(), ["Recommend", "Edit your review", "Edit note", "Share"])
+    try app.performShellAudit()
   }
 
   // Before any recommendation, the tab says how to set an agent up
@@ -267,6 +408,23 @@ final class ForYouTests: XCTestCase {
     return app
   }
 
+  // Expects the review form to open from the saved review.
+  @MainActor
+  private func expectReview(
+    _ text: String,
+    spoiler: Bool,
+    in app: XCUIApplication,
+    file: StaticString = #filePath,
+    line: UInt = #line
+  ) {
+    let field = app.textFields["review-text"]
+    XCTAssertTrue(field.waitForExistence(timeout: 10), file: file, line: line)
+    XCTAssertTrue(app.navigationBars["Edit your review"].exists, file: file, line: line)
+    XCTAssertEqual(field.value as? String, text, file: file, line: line)
+    XCTAssertEqual(app.switches["Contains spoilers"].isOn, spoiler, file: file, line: line)
+    XCTAssertTrue(app.buttons["Clear rating"].exists, file: file, line: line)
+  }
+
   // Expects a tab to come to rest between the screen's edges.
   @MainActor
   private func expectWhole(
@@ -295,5 +453,32 @@ final class ForYouTests: XCTestCase {
     for part in parts {
       XCTAssertTrue(row.label.contains(part), "\(row.label) lacks \(part)", file: file, line: line)
     }
+  }
+}
+
+extension XCUIApplication {
+  // Opens a For you card's ⋯ menu, scrolling its button into view first if
+  // needed, and returns the button's frame.
+  @MainActor
+  @discardableResult
+  fileprivate func openCardMenu(
+    _ name: String,
+    file: StaticString = #filePath,
+    line: UInt = #line
+  ) -> CGRect {
+    let menu = buttons["More actions, \(name)"]
+    scrollTo(menu, file: file, line: line)
+    let frame = menu.frame
+    menu.tap()
+    XCTAssertTrue(menuItem("Share").waitForExistence(timeout: 10), file: file, line: line)
+    return frame
+  }
+
+  // The open menu's items, from the top. The list behind it is a collection
+  // view too, but only the menu's has Share.
+  @MainActor
+  fileprivate func cardMenuLabels() -> [String] {
+    collectionViews.containing(.button, identifier: "Share").cells.buttons
+      .allElementsBoundByIndex.map(\.label)
   }
 }

@@ -254,20 +254,10 @@ private struct EntryMenu: View, Equatable {
   var body: some View {
     Menu {
       if let header {
-        Group {
-          Toggle(
-            isOn: Binding(
-              get: { header.recommended },
-              set: { _ in Task { await feed.toggleRecommend(item, viewer: viewer) } }
-            )
-          ) {
-            Label(header.recommendShortName, systemImage: "hand.thumbsup")
-          }
-          Button {
-            feed.openReview(item, viewer: viewer)
-          } label: {
-            Label(header.reviewLabel, systemImage: header.reviewSymbol)
-          }
+        TitleMenuItems(header: header) {
+          Task { await feed.toggleRecommend(item, viewer: viewer) }
+        } openReview: {
+          feed.openReview(item, viewer: viewer)
         }
         .disabled(feed.titleActions.write == .saving)
       }
@@ -287,11 +277,7 @@ private struct EntryMenu: View, Equatable {
         }
       }
     } label: {
-      Label("More actions", systemImage: "ellipsis")
-        .labelStyle(.iconOnly)
-        .foregroundStyle(.muted)
-        .frame(minWidth: 44, minHeight: max(44, photoHeight), alignment: .trailing)
-        .contentShape(Rectangle())
+      MoreActionsLabel(minHeight: photoHeight)
     }
     .menuStyle(.button)
     .buttonStyle(.plain)

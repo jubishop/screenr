@@ -113,18 +113,9 @@ private struct HostedFeed {
     await showRead()
   }
 
-  // Opens the first entry's menu, and gives its list. SwiftUI replaces the list
-  // as the menu opens, and can again for a read in the same frame, so this
-  // waits for the opening's animations to end.
+  // Opens the first entry's menu, and gives its list.
   func openMenu() async throws -> UICollectionView {
-    let button = try menuButton()
-    await withCheckedContinuation { opened in
-      CATransaction.begin()
-      CATransaction.setCompletionBlock { opened.resume() }
-      button.performPrimaryAction()
-      window.layoutIfNeeded()
-      CATransaction.commit()
-    }
+    await window.openMenu(of: try menuButton())
     return try #require(menuList)
   }
 
@@ -169,16 +160,6 @@ private struct HostedFeed {
 
   private func menuButton() throws -> UIButton {
     try #require(window.descendants(UIButton.self).first { $0.showsMenuAsPrimaryAction })
-  }
-}
-
-extension UIView {
-  // The views of a kind beneath this one, from the front of each branch's
-  // order to its end.
-  fileprivate func descendants<Kind: UIView>(_ kind: Kind.Type) -> [Kind] {
-    subviews.flatMap { view in
-      (view as? Kind).map { [$0] } ?? view.descendants(kind)
-    }
   }
 }
 

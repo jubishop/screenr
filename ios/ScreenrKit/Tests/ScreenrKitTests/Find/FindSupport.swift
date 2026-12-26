@@ -215,7 +215,8 @@ enum FindData {
     isNew: Bool = false,
     status: String? = nil,
     recommended: Bool = false,
-    rank: Int? = nil
+    rank: Int? = nil,
+    review: JSONValue = .null
   ) -> JSONValue {
     [
       "id": .string(id),
@@ -223,14 +224,31 @@ enum FindData {
       "reason": .null, "note": .nullable(note), "createdAt": "2026-10-13T12:00:00.000Z",
       "isNew": .bool(isNew), "viewerStatus": .nullable(status), "viewerFinishedOn": .null,
       "viewerRecommended": .bool(recommended), "viewerTopTenRank": Self.rank(rank),
+      "viewerReview": review,
     ]
   }
 
-  static func past(_ id: String, note: String? = nil) -> JSONValue {
+  static func past(
+    _ id: String,
+    note: String? = nil,
+    recommended: Bool = false,
+    rank: Int? = nil,
+    review: JSONValue = .null
+  ) -> JSONValue {
     [
       "id": .string(id), "title": title("movie:\(id)", "Title \(id)", fields: [:]),
       "reason": .null, "note": .nullable(note), "state": "dismissed",
       "endedAt": "2026-10-13T12:00:00.000Z", "viewerStatus": .null,
+      "viewerRecommended": .bool(recommended), "viewerTopTenRank": Self.rank(rank),
+      "viewerReview": review,
+    ]
+  }
+
+  // The member's saved review of a recommendation's title.
+  static func review(_ body: String, rating: Int? = nil, spoiler: Bool = false) -> JSONValue {
+    [
+      "rating": Self.rank(rating), "body": .string(body), "spoiler": .bool(spoiler),
+      "mentions": [],
     ]
   }
 

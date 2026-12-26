@@ -267,6 +267,15 @@ struct FixtureDecodingTests {
     #expect(list.pastCount == 2)
     #expect(list.past.map(\.state) == [.withdrawn, .dismissed])
     #expect(list.past.last?.note == "Not in the mood for spooky.")
+    #expect(list.past.map(\.viewerRecommended) == [true, false])
+    // Each kind brings the member's own review, with its mention of Ben.
+    #expect(list.waiting.map { $0.viewerReview == nil } == [false, true, true, true])
+    #expect(list.waiting.first?.viewerReview?.rating == 4)
+    #expect(list.waiting.first?.viewerReview?.spoiler == true)
+    #expect(list.past.last?.viewerReview?.body == "One for Ben Ortiz, not for me.")
+    for review in [list.waiting.first?.viewerReview, list.past.last?.viewerReview] {
+      #expect(review?.mentions?.map(\.userId) == ["user-ben"])
+    }
   }
 
   @Test func readsFindATitleAccountAndWatchTogether() throws {
