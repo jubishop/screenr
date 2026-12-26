@@ -115,6 +115,7 @@ async function title(
               ],
             },
             external_ids: { wikidata_id: null },
+            credits: { cast: [], crew: [] },
           }
         : {
             id: Number(tmdbId),
@@ -123,6 +124,8 @@ async function title(
             networks: [{ id: 1, name: "Netflix", origin_country: "" }],
             content_ratings: { results: [] },
             external_ids: { wikidata_id: null },
+            created_by: [],
+            credits: { cast: [], crew: [] },
           };
   return id;
 }

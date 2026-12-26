@@ -756,6 +756,11 @@ recipients. A full run checks:
   goes above, and every label shows whole. More opens a cut synopsis by
   keyboard and mouse, and a failed read leaves it open
   (`tests/browser/title-page.spec.ts`).
+- Title pages show the cast and crew row after the trailer, which scrolls
+  sideways by wheel, touch, and keyboard without moving the page, and shows
+  whole names and roles at twice the text size, at phone and desktop widths
+  (`tests/browser/title-credits.spec.ts`). `tests/app/title-credits.test.ts`
+  covers who is listed, in which order and roles.
 - While a held navigation, title, or notification link waits for the next
   screen, the current screen stays in place, and the progress bar fades in
   across the top at phone and desktop widths. Background refreshes show no

@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"yJuM4SvsYsVFHpqZ4LkdTClTglDFxhMQj0WsE48SGm4\"",
+    "etag": "W/\"jdHf2Y3WvF8C6op5wMsgcYPoikgypBFBwxXYnL300Rw\"",
     "body": {
       "kind": "title",
       "title": {
@@ -55,6 +55,7 @@
       "tmdb_score": 73,
       "content_rating": null,
       "rotten_tomatoes_id": "m/quiet_orchard",
+      "credits": [],
       "watch": {
         "status": "want_to_watch",
         "finished_on": null

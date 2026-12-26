@@ -396,8 +396,9 @@ function details(title: CatalogTitle, search = false) {
       vote_average: title.votes[0],
       vote_count: title.votes[1],
     }),
-    // TV details carry their content ratings, and all details their external
-    // IDs; search results carry neither.
+    // TV details carry their content ratings and creators, and all details
+    // their external IDs and credits, which name nobody here; search results
+    // carry none of them.
     ...(kind === "tv" &&
       !search && {
         content_ratings: {
@@ -405,11 +406,13 @@ function details(title: CatalogTitle, search = false) {
             ? [{ iso_3166_1: "US", rating: title.rating }]
             : [],
         },
+        created_by: [],
       }),
     ...(!search && {
       external_ids: {
         wikidata_id: title.rottenTomatoes ? `Q${id}` : null,
       },
+      credits: { cast: [], crew: [] },
     }),
     ...(title.seasons && {
       seasons: [

@@ -10,6 +10,7 @@ import {
 } from "./title-release";
 import { parseScore, tmdbScore, type StoredScore } from "./title-score";
 import { contentRating, parseContentRating } from "./title-content-rating";
+import { parseCredits } from "./title-credits";
 import {
   parseRottenTomatoesId,
   parseWikidataId,
@@ -19,6 +20,7 @@ import {
 import {
   watchCategories,
   type ContentRating,
+  type CreditedPerson,
   type Episode,
   type RottenTomatoesId,
   type Season,
@@ -269,7 +271,9 @@ export const titleColumns = (table: string) =>
 export const titleObject = (table: string) =>
   titleFields.map((field) => `'${field}',${table}.${field}`).join(",");
 // A stored title. Its Wikidata item and Rotten Tomatoes ID are for the title
-// page, which looks the ID up again when `rotten_tomatoes_due`.
+// page, which looks the ID up again when `rotten_tomatoes_due`. So are its
+// credits, which title lists leave unread, and which are null until details
+// bring them.
 type TitleRow = Title &
   StoredScore & {
     release: StoredRelease | null;
@@ -277,6 +281,7 @@ type TitleRow = Title &
     wikidata_id: string | null;
     rotten_tomatoes_id: RottenTomatoesId;
     rotten_tomatoes_due: boolean;
+    credits?: CreditedPerson[] | null;
   };
 const rottenTomatoesColumns =
   "wikidata_id,rotten_tomatoes_id,rotten_tomatoes_refresh_after<=now() IS NOT FALSE AS rotten_tomatoes_due";
@@ -291,6 +296,7 @@ function presentTitle({
   wikidata_id: _wikidata,
   rotten_tomatoes_id: _rottenTomatoes,
   rotten_tomatoes_due: _due,
+  credits: _credits,
   ...title
 }: TitleRow & { current?: boolean }) {
   delete title.current;
@@ -306,19 +312,21 @@ function presentTitle({
 // title, and eight for a title never stored.
 const detailsTimeout = (stored: unknown) => (stored ? 2000 : 8000);
 
-// Fetches a title's details, with a movie's release dates or a show's
-// content ratings and its external IDs in the same request, and stores them
-// with the votes for its TMDB user score, its US content rating, and its
-// Wikidata item. When TMDB fails, times out, returns invalid details, or no
-// longer has the title, the stored row is served and the refresh waits five
-// minutes; only a title that was never stored throws. Details without usable
-// release dates are stored, votes included, but count as a failed refresh:
-// the last release data and rating stay and the refresh waits five minutes. A
-// show's missing or malformed content ratings keep its last rating, and
-// missing or malformed external IDs its last Wikidata item, and fail nothing
-// else. Each is logged as an invalid answer, naming the part but none of its
-// values. A new Wikidata item makes the title page look its Rotten Tomatoes
-// ID up again, and none clears the ID.
+// Fetches a title's details, with a movie's release dates or a show's content
+// ratings, its external IDs, and its credits in the same request, and stores
+// them with the votes for its TMDB user score, its US content rating, its
+// Wikidata item, and the people in its cast and crew row. When TMDB fails,
+// times out, returns invalid details, or no longer has the title, the stored
+// row is served and the refresh waits five minutes; only a title that was
+// never stored throws. Details without usable release dates are stored, votes
+// included, but count as a failed refresh: the last release data and rating
+// stay and the refresh waits five minutes. A show's missing or malformed
+// content ratings keep its last rating, missing or malformed external IDs its
+// last Wikidata item, and missing or malformed credits, a show's creators
+// included, its last people, and fail nothing else. Each is logged as an
+// invalid answer, naming the part but none of its values. A new Wikidata item
+// makes the title page look its Rotten Tomatoes ID up again, and none clears
+// the ID.
 async function refreshTitle(id: string, stored?: TitleRow): Promise<TitleRow> {
   const [kind, tmdbId] = id.split(":") as ["movie" | "tv", string];
   let title: Title;
@@ -326,10 +334,11 @@ async function refreshTitle(id: string, stored?: TitleRow): Promise<TitleRow> {
   let score: StoredScore;
   let rating: ContentRating | undefined;
   let wikidata: string | null | undefined;
+  let credits: CreditedPerson[] | undefined;
   try {
-    ({ title, release, score, rating, wikidata } = await fetchCatalog(
+    ({ title, release, score, rating, wikidata, credits } = await fetchCatalog(
       "details",
-      `/${kind}/${tmdbId}?append_to_response=${kind === "movie" ? "release_dates" : "content_ratings"},external_ids`,
+      `/${kind}/${tmdbId}?append_to_response=${kind === "movie" ? "release_dates" : "content_ratings"},external_ids,credits`,
       detailsTimeout(stored),
       (raw) => ({
         title: parseTitle(raw, kind, Number(tmdbId)),
@@ -337,6 +346,7 @@ async function refreshTitle(id: string, stored?: TitleRow): Promise<TitleRow> {
         score: parseScore(raw as Record<string, unknown>),
         rating: parseContentRating(raw as Record<string, unknown>, kind),
         wikidata: parseWikidataId(raw as Record<string, unknown>),
+        credits: parseCredits(raw as Record<string, unknown>, kind),
       }),
     ));
   } catch (error) {
@@ -364,6 +374,11 @@ async function refreshTitle(id: string, stored?: TitleRow): Promise<TitleRow> {
       lookup: "details",
       part: "external_ids",
     });
+  if (!credits)
+    logFailureOnce("catalog response invalid", {
+      lookup: "details",
+      part: "credits",
+    });
   const save = () =>
     db.query<
       Pick<
@@ -373,10 +388,11 @@ async function refreshTitle(id: string, stored?: TitleRow): Promise<TitleRow> {
         | "wikidata_id"
         | "rotten_tomatoes_id"
         | "rotten_tomatoes_due"
+        | "credits"
       >
     >(
-      `INSERT INTO title(id,kind,tmdb_id,name,overview,poster_path,release_date,release,vote_average,vote_count,content_rating,wikidata_id,fetched_at,retry_after)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$13,
+      `INSERT INTO title(id,kind,tmdb_id,name,overview,poster_path,release_date,release,vote_average,vote_count,content_rating,wikidata_id,credits,fetched_at,retry_after)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$13,$15::jsonb,
       CASE WHEN $8::jsonb IS NULL THEN 'epoch'::timestamptz ELSE now() END,
       CASE WHEN $8::jsonb IS NULL THEN now()+interval '5 minutes' END)
     ON CONFLICT(id) DO UPDATE SET name=excluded.name,overview=excluded.overview,poster_path=excluded.poster_path,
@@ -386,9 +402,10 @@ async function refreshTitle(id: string, stored?: TitleRow): Promise<TitleRow> {
     wikidata_id=CASE WHEN $14::boolean THEN excluded.wikidata_id ELSE title.wikidata_id END,
     rotten_tomatoes_id=CASE WHEN $14::boolean AND excluded.wikidata_id IS NULL THEN NULL ELSE title.rotten_tomatoes_id END,
     rotten_tomatoes_refresh_after=CASE WHEN $14::boolean AND excluded.wikidata_id IS DISTINCT FROM title.wikidata_id THEN NULL ELSE title.rotten_tomatoes_refresh_after END,
+    credits=coalesce(excluded.credits,title.credits),
     fetched_at=CASE WHEN excluded.release IS NULL THEN title.fetched_at ELSE now() END,
     retry_after=excluded.retry_after
-    RETURNING release,content_rating,${rottenTomatoesColumns}`,
+    RETURNING release,content_rating,credits,${rottenTomatoesColumns}`,
       [
         title.id,
         title.kind,
@@ -404,6 +421,7 @@ async function refreshTitle(id: string, stored?: TitleRow): Promise<TitleRow> {
         rating !== undefined,
         wikidata ?? null,
         wikidata !== undefined,
+        credits && JSON.stringify(credits),
       ],
     );
   let saved;
@@ -432,7 +450,7 @@ async function loadTitle(id: string) {
     throw new AppError("Title not found.", 404);
   const stored = (
     await db.query<TitleRow & { current: boolean }>(
-      `SELECT ${storedTitleColumns},${currentTitle} FROM title WHERE id=$1`,
+      `SELECT ${storedTitleColumns},credits,${currentTitle} FROM title WHERE id=$1`,
       [id],
     )
   ).rows[0];
@@ -442,13 +460,14 @@ async function loadTitle(id: string) {
   };
 }
 
-// Only a title page shows the title's US content rating and its Rotten
-// Tomatoes ID.
+// Only a title page shows the title's US content rating, its Rotten Tomatoes
+// ID, and its cast and crew, who are none until its details have brought them.
 export async function getTitlePage(id: string): Promise<
   {
     title: Title;
     content_rating: ContentRating;
     rotten_tomatoes_id: RottenTomatoesId;
+    credits: CreditedPerson[];
   } & TitleStatus
 > {
   const { row, deadline } = await loadTitle(id);
@@ -458,6 +477,7 @@ export async function getTitlePage(id: string): Promise<
       row.kind,
       await rottenTomatoes(row, Math.min(2000, deadline - Date.now())),
     ),
+    credits: row.credits ?? [],
   };
 }
 

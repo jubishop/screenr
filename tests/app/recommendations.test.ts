@@ -99,6 +99,7 @@ function tmdb(t: TestContext) {
       release_date: "2020-01-01",
       release_dates: { results: [] },
       external_ids: {},
+      credits: { cast: [], crew: [] },
     });
   });
   return asked;

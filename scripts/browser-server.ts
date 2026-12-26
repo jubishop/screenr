@@ -225,20 +225,26 @@ try {
     poster_path: null,
   };
   // What TMDB's details always carry, empty here: a movie's release dates,
-  // which Screenr asks for with `append_to_response=release_dates`, a
-  // show's season list and the content ratings Screenr asks for with
-  // `append_to_response=content_ratings`, and the external IDs both ask for
-  // with `external_ids`, without a Wikidata item.
-  const emptyDetails = (kind: string) =>
-    kind === "movie"
-      ? { release_dates: { results: [] }, external_ids: { wikidata_id: null } }
+  // which Screenr asks for with `append_to_response=release_dates`; a show's
+  // season list and creators, and the content ratings Screenr asks for with
+  // `append_to_response=content_ratings`; and the external IDs, without a
+  // Wikidata item, and credits, which Screenr asks for on both.
+  const emptyDetails = (kind: string) => {
+    const both = {
+      external_ids: { wikidata_id: null },
+      credits: { cast: [], crew: [] },
+    };
+    return kind === "movie"
+      ? { release_dates: { results: [] }, ...both }
       : kind === "tv"
         ? {
             seasons: [],
+            created_by: [],
             content_ratings: { results: [] },
-            external_ids: { wikidata_id: null },
+            ...both,
           }
         : {};
+  };
   // Titles with a Wikidata item, which records each one's Rotten Tomatoes ID
   // (tests/browser/title-rotten-tomatoes.spec.ts), by details path.
   const wikidataTitles: Record<
@@ -259,8 +265,9 @@ try {
   let availabilityFailure = false;
   catalog = createServer((request, response) => {
     response.setHeader("Content-Type", "application/json");
-    // Movie details carry `?append_to_response=release_dates,external_ids`,
-    // and TV details `?append_to_response=content_ratings,external_ids`.
+    // Movie details carry
+    // `?append_to_response=release_dates,external_ids,credits`, and TV details
+    // `?append_to_response=content_ratings,external_ids,credits`.
     const path = new URL(request.url ?? "/", browserConfig.catalogURL).pathname;
     // Wikidata's statements for an item, as SCREENR_TEST_WIKIDATA_URL
     // directs its lookups here. An item no title names doesn't exist.

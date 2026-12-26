@@ -273,7 +273,14 @@ async function loadContent(userId: string, route: MemberRoute) {
     // Catalog requests run together to fit the client's refresh deadline.
     const stored = getTitlePage(id);
     const [
-      { title, release, tmdb_score, content_rating, rotten_tomatoes_id },
+      {
+        title,
+        release,
+        tmdb_score,
+        content_rating,
+        rotten_tomatoes_id,
+        credits,
+      },
       threads,
       trailer,
       availability,
@@ -310,6 +317,8 @@ async function loadContent(userId: string, route: MemberRoute) {
       // The title's Rotten Tomatoes ID, such as m/fight_club, which the
       // page links to beside the TMDB user score, or null.
       rotten_tomatoes_id,
+      // The people in the cast and crew row, in its order, or none.
+      credits,
       watch,
       // The viewer's own top 10, for its control and full-list prompt.
       topTen: own,

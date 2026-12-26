@@ -8,6 +8,7 @@ import { useInteractive } from "./client";
 import { Poster } from "./poster";
 import { TitleAvailability } from "./title-availability";
 import { StartConversation } from "./start-conversation";
+import { TitleCredits } from "./title-credits";
 import { TitleFriends } from "./title-friends";
 import { TitleStatus } from "./title-status";
 import { TitleSynopsis } from "./title-synopsis";
@@ -303,6 +304,7 @@ export function TitleView({
               trailer={data.trailer}
             />
           )}
+          {data && <TitleCredits key={data.title.id} people={data.credits} />}
         </>
       )}
       <StartConversation

@@ -73,13 +73,14 @@ const catalog = createServer((request, response) => {
         title: "Detailed title",
         name: "Detailed title",
         overview: "Full overview",
-        // TMDB sends a movie without release dates, or a show without
-        // content ratings, an empty list, and a title without a Wikidata
-        // item null.
+        // TMDB sends a movie without release dates, a show without content
+        // ratings or creators, or a title without credits, an empty list, and
+        // a title without a Wikidata item null.
         ...(kind === "movie"
           ? { release_dates: { results: [] } }
-          : { content_ratings: { results: [] } }),
+          : { content_ratings: { results: [] }, created_by: [] }),
         external_ids: { wikidata_id: null },
+        credits: { cast: [], crew: [] },
       }),
     );
   }
