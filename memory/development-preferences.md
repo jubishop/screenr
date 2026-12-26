@@ -8,7 +8,10 @@ type: user
 
 Project Starter provides Screenr's shared repository conventions for
 memory, documentation, worktrees, and checks. On 2026-10-12 the user retired
-Story Archive and PodHaven as convention references.
+Story Archive and PodHaven as convention references. The next day, the user
+made PodHaven the
+[iPhone app's model](../docs/ios-app.md#starting-constraints--2026-10-13)
+where its design and guidance fit.
 
 The user requested the `grill-me` interview to resolve material product
 decisions before implementation. Ask one question at a time and provide a
