@@ -262,7 +262,10 @@ extension XCUIApplication {
         unplacedClips = 1
       }
       // At the largest text size, nothing grows to move text off the screen, so
-      // the sizes the check calls partially unsupported there have a limit.
+      // the sizes the check calls partially unsupported there have a limit. A
+      // poster's initial at the bottom of a scrolled list is the exception,
+      // since the check's smaller sizes send the list back to its top. Place
+      // the list with no poster cut off there.
       let isLargest = launchArguments.contains("UICTContentSizeCategoryAccessibilityXXXL")
       // At the top of Friends, the Dynamic Type check also reports two fixed
       // sizes it ties to no element, though all the text there grows. The audit

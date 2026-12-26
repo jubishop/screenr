@@ -1016,11 +1016,17 @@ marks the visit for `ShellTests`.
    size "unsupported". Text that grows only up to a limit, as with
    `.dynamicTypeSize(...DynamicTypeSize.xLarge)`, is "partially unsupported"
    too, so it fails only in an audit at the largest text size, where nothing
-   grows to move other text off the screen. At the top of Friends, the check
-   also reports two fixed sizes without an element, though all the text there
-   grows, and the audit passes over those two while the username search
-   shows. Further down, or on any other screen, one without an element fails,
-   since the check sometimes reports a real fixed size that way.
+   grows to move other text off the screen. In a scrolled `List`, other text
+   can fail there too, since the check's smaller sizes send the list back to
+   its top. On 2026-12-26, in the iOS 27.3 Simulator, the check alone failed a
+   poster's initial on a Watching page every time only the poster's top 2 to 64
+   points showed at the screen's bottom, but right after a contrast check, as
+   in `performShellAudit()`, only now and then. So use `app.place(_:atY:)` to
+   leave no poster cut off there. At the top of Friends, the check also reports
+   two fixed sizes without an element, though all the text there grows, and the
+   audit passes over those two while the username search shows. Further down,
+   or on any other screen, one without an element fails, since the check
+   sometimes reports a real fixed size that way.
    The clipped-text check fails text that a line limit cuts, and text that it
    would cut at larger sizes, so the audit passes over a title page's
    synopsis and a person's bio, whose More shows the rest.
