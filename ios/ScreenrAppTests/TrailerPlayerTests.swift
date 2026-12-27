@@ -19,7 +19,7 @@ struct TrailerPlayerTests {
     trailer = try Self.trailer(key: "nightCross1")
   }
 
-  @Test(.timeLimit(.minutes(1)))
+  @Test(.timeLimit(.hang))
   func closingLetsGoOfThePageAndReturnsToPortrait() async throws {
     let player = TrailerPlayer()
     let (released, release) = AsyncStream.makeStream(of: Never.self)
@@ -39,7 +39,7 @@ struct TrailerPlayerTests {
   }
 
   // A page that plays sound can outlive the player, as this test's does.
-  @Test(.timeLimit(.minutes(1)))
+  @Test(.timeLimit(.hang))
   func closingEndsThePagesSound() async throws {
     let player = TrailerPlayer()
     play(trailer, on: player, loading: .recording { _ in })

@@ -4,10 +4,11 @@ Parallel checks and Simulators booting beside them starved ScreenrKit's tests
 for over a minute, so one-minute time limits failed hundreds of healthy tests
 (#721, #745). ios/ScreenrKit/Tests/ScreenrKitTests/Support/TestWaits.swift
 holds the shared bounds: `.hang` for `.timeLimit` and `TestWaits.hang` for a
-`Task.sleep` that bounds a wait. It also holds the one wait on a fake's state,
-`Mutex.wait`, which throws CancellationError once its test is cancelled: in
-#721, fakes' own waits that returned instead hung the whole run (#757). See
-memory/process-test-waits.md.
+`Task.sleep` that bounds a wait. The hosted tests, which can't import it, have
+the same `.hang` in ios/ScreenrAppTests/TestWaits.swift. ScreenrKit's file also
+holds the one wait on a fake's state, `Mutex.wait`, which throws
+CancellationError once its test is cancelled: in #721, fakes' own waits that
+returned instead hung the whole run (#757). See memory/process-test-waits.md.
 """
 
 from pathlib import Path
@@ -19,6 +20,7 @@ from _process_waits import HANG_SECONDS
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ("ios/ScreenrKit/Tests", "ios/ScreenrAppTests")
 WAITS = Path("ios/ScreenrKit/Tests/ScreenrKitTests/Support/TestWaits.swift")
+HOSTED_WAITS = Path("ios/ScreenrAppTests/TestWaits.swift")
 # A call's argument, allowing one level of nested parentheses, such as `.minutes(1)`.
 ARGUMENT = r"((?:[^()]|\([^()]*\))*)"
 TIME_LIMIT = re.compile(r"\.timeLimit\(" + ARGUMENT + r"\)")
@@ -96,8 +98,12 @@ class IOSTestWaitTests(unittest.TestCase):
         # swift test step or the Simulator tests without naming one.
         text = (ROOT / WAITS).read_text()
         wait = re.search(r"static let hang: Duration = \.seconds\((\d+)\)", text)
-        limit = re.search(r"static let hang: Self = \.minutes\((\d+)\)", text)
+        pattern = r"static let hang: Self = \.minutes\((\d+)\)"
+        limit = re.search(pattern, text)
         self.assertTrue(wait and limit, f"Expected both hang bounds in {WAITS}")
+        hosted = re.search(pattern, (ROOT / HOSTED_WAITS).read_text())
+        self.assertTrue(hosted, f"Expected the hosted tests' limit in {HOSTED_WAITS}")
+        self.assertEqual(hosted[1], limit[1], f"Give {HOSTED_WAITS} the limit in {WAITS}.")
         self.assertGreaterEqual(int(wait[1]), HANG_SECONDS)
         self.assertGreater(int(limit[1]) * 60, int(wait[1]))
         self.assertLess(int(limit[1]), minutes("QUIET_MINUTES"))
