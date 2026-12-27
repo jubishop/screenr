@@ -126,6 +126,11 @@ Simulator at Springboard's prompt, as `allowNotifications()` in
 `ios/ScreenrUITests/PushQueries.swift` does. On 2026-11-05, beside another
 Simulator running UI tests at load averages of 40 to 190, the prompt came 3
 to 33 seconds after the bell in 8 runs, and later than 30 seconds, but within
-77, in 2 more, so a single short query may find no alert yet.
+77, in 2 more, so a single short query may find no alert yet. On 2026-12-27, in
+two `bin/check-ios` runs whose parallel tests started a new Simulator clone
+with `PushTests`, it came 177 and 182 seconds after the bell, at load averages
+near 300 and 30. The helper then waited 120 seconds, and the unanswered prompt
+failed every later test on the clone
+([#1115](https://github.com/jubishop/screenr/issues/1115)).
 [Push content](../ios/README.md#push-content) says what runs the notification
 extension in a Simulator.
