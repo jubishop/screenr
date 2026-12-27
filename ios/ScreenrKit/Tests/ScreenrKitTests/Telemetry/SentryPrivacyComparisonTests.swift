@@ -83,9 +83,12 @@ extension TelemetryTests {
     private static let profile = "https://screenr.club/people/alice-path?tab=alice-query#alice-hash"
     private static let appLink = "screenr://open/people/alice-link"
     private static let search = "/search?q=dune-query"
-    private static let title = "/titles/movie/438631?item=dune-item"
+    // Longer than any number Sentry adds, such as a timestamp, an address, or a size, whose digits
+    // could otherwise hold it. The largest 64-bit integer has 20.
+    private static let titleID = "438631438631438631438631"
+    private static let title = "/titles/movie/\(titleID)?item=dune-item"
     private static let urlValues = [
-      "alice-path", "alice-query", "alice-hash", "alice-link", "dune-query", "438631", "dune-item",
+      "alice-path", "alice-query", "alice-hash", "alice-link", "dune-query", titleID, "dune-item",
     ]
 
     // A breadcrumb with private values in its message and data, and fields that name nothing.
@@ -257,7 +260,7 @@ extension TelemetryTests {
       }
 
       sent.expectNeitherSends(Self.userValues)
-      sent.expectBothSend(["kept-user", "kept-line", "503"])
+      sent.expectBothSend(["kept-user", "kept-line", #""value":503"#])
     }
 
     // Feedback carries the scope's breadcrumbs and user, and Sentry sends it without beforeSend, so

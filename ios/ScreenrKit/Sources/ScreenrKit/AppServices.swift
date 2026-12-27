@@ -201,10 +201,14 @@ public struct AppServices: Sendable {
       trailers = .recording(fixtures.recordWebLoad)
       // The request log shows how the share extension ended its request.
       shareEndings = .recording(fixtures.recordShareEnding)
-      if system != nil, let permission = scenario.push.permission {
-        push = FixturePushSystem(permission: permission)
+      if let system {
+        if let permission = scenario.push.permission {
+          push = FixturePushSystem(permission: permission)
+        } else {
+          push = LoggedPushSystem(system, record: fixtures.recordPushPermission)
+        }
       } else {
-        push = system
+        push = nil
       }
       if host == .app, let outcome = scenario.pickup {
         pickup = InvitationPickup(

@@ -29,6 +29,45 @@ public final class FixturePushSystem: PushSystem {
   public func post(_ alert: FailedActionAlert) async throws {}
 }
 
+// iOS's own push side for fixture launches with the `system` permission.
+// `record` sees each permission iOS reports, for the request log, so a UI test
+// knows whether iOS's prompt is still to come.
+@MainActor
+public final class LoggedPushSystem: PushSystem {
+  private let system: any PushSystem
+  private let record: (PushPermission) throws -> Void
+
+  public init(_ system: any PushSystem, record: @escaping (PushPermission) throws -> Void) {
+    self.system = system
+    self.record = record
+  }
+
+  public func permission() async -> PushPermission {
+    logged(await system.permission())
+  }
+
+  public func requestPermission() async throws -> PushPermission {
+    logged(try await system.requestPermission())
+  }
+
+  public func registerForRemoteNotifications() { system.registerForRemoteNotifications() }
+
+  public func setBadgeCount(_ count: Int) async throws { try await system.setBadgeCount(count) }
+
+  public func removeDeliveredNotifications() { system.removeDeliveredNotifications() }
+
+  public func post(_ alert: FailedActionAlert) async throws { try await system.post(alert) }
+
+  private func logged(_ permission: PushPermission) -> PushPermission {
+    do {
+      try record(permission)
+    } catch {
+      Log.push.warning("Logging the notification permission failed", .error(error))
+    }
+    return permission
+  }
+}
+
 extension FixtureScenario {
   // The push permission a fixture launch starts with, or `system` for iOS's
   // own permission and APNs registration, such as to check pushes that
