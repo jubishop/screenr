@@ -274,14 +274,14 @@ for (const width of [390, 1366])
     await page.goto("/search?tab=for-you");
     await expect(page.locator(".for-you-setup")).toBeVisible();
     await expectBothThemes(page, `for-you-setup-${width}`);
-    // A recommendation from the viewer's agent, counted on the tab until the
+    // A recommendation from the viewer's agent, counted on its tile until the
     // viewer opens it, with its note form.
     await agentRecommends(viewer, {
       title: "movie:987654",
       reason: "Like Night Crossing.",
     });
     await page.goto("/search");
-    await expect(page.locator(".tab-count")).toBeVisible();
+    await expect(page.getByRole("link", { name: "For you (1)" })).toBeVisible();
     await expectBothThemes(page, `suggestions-${width}`);
     await page.goto("/search?tab=for-you");
     await chooseEntryAction(page.locator(".title-card"), "Add a note");

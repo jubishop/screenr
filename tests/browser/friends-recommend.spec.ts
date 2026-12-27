@@ -32,7 +32,7 @@ test("Friends recommend lists friends' recommendations, filters by type, and sav
   const viewer = await signIn(page, "recommendviewer");
   await page.goto("/search");
   const tabs = page.getByRole("navigation", { name: "Find a title lists" });
-  const friendsTab = tabs.getByRole("link", { name: "Friends recommend" });
+  const friendsTab = tabs.getByRole("link", { name: "Friends" });
   const suggestionsTab = tabs.getByRole("link", { name: "Suggestions" });
   await expect(suggestionsTab).toHaveAttribute("aria-current", "page");
   await friendsTab.click();
@@ -225,9 +225,10 @@ test("the Find a title tab stays in the URL through search, history, and reloads
   await expect(page).toHaveURL(/\/search\?tab=friends-recommend$/);
   await expect(list.getByRole("heading")).toHaveText(["The Lantern Room"]);
   await page.reload();
-  await expect(
-    tabs.getByRole("link", { name: "Friends recommend" }),
-  ).toHaveAttribute("aria-current", "page");
+  await expect(tabs.getByRole("link", { name: "Friends" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await expect(list.getByRole("heading")).toHaveText(["The Lantern Room"]);
   await page.goForward();
   await expect(page).toHaveURL(/\/search$/);
@@ -281,7 +282,7 @@ test("Friends recommend hides titles the viewer finished until Show finished is 
   // each visit starts with Finished titles hidden.
   await tabs.getByRole("link", { name: "Suggestions" }).click();
   await expect(list).toHaveCount(0);
-  await tabs.getByRole("link", { name: "Friends recommend" }).click();
+  await tabs.getByRole("link", { name: "Friends" }).click();
   await expect(showFinished).toHaveAttribute("aria-pressed", "true");
   await expect(list.getByRole("heading")).toHaveCount(2);
   await page.reload();

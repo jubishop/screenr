@@ -248,7 +248,7 @@ test("Find a title filters catalog results and suggestions using current service
   ]);
   // The page-wide filter stays on for the Friends recommend tab.
   const tabs = page.getByRole("navigation", { name: "Find a title lists" });
-  await tabs.getByRole("link", { name: "Friends recommend" }).click();
+  await tabs.getByRole("link", { name: "Friends" }).click();
   const recommended = page.getByRole("region", {
     name: "Friends recommend",
     exact: true,

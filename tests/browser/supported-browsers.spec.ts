@@ -29,7 +29,7 @@ test("member pages refresh, search, and keep link queries without AbortSignal.an
 
   // The tab and the submitted search build their URLs in the browser.
   const tabs = viewer.getByRole("navigation", { name: "Find a title lists" });
-  const friendsTab = tabs.getByRole("link", { name: "Friends recommend" });
+  const friendsTab = tabs.getByRole("link", { name: "Friends" });
   await friendsTab.click();
   await expect(viewer).toHaveURL(/\/search\?tab=friends-recommend$/);
   await expect(friendsTab).toHaveAttribute("aria-current", "page");

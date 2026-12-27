@@ -18,39 +18,60 @@ struct ActionTiles<Tiles: View>: View {
   }
 }
 
-// A tile, or a row as wide as the tiles. It fills its column, and a `chosen`
-// one, such as Recommended, is tinted with its icon filled.
+// A tile, or a row as wide as the tiles. It fills its column. A `chosen` one,
+// such as Recommended, is tinted, and the `current` one of a choice between
+// views, such as Find a title's lists, is solid. Both fill their icons.
 struct TileStyle: ButtonStyle {
-  var chosen = false
+  enum Kind {
+    case plain
+    case chosen
+    case current
+
+    var fill: Color {
+      switch self {
+      case .plain: FeedActionStyle.Kind.filled.fill
+      case .chosen: FeedActionStyle.Kind.chosen.fill
+      case .current: .accentColor
+      }
+    }
+  }
+
+  var kind = Kind.plain
 
   func makeBody(configuration: Configuration) -> some View {
-    TileFace(chosen: chosen, isPressed: configuration.isPressed) { configuration.label }
+    TileFace(kind: kind, isPressed: configuration.isPressed) { configuration.label }
   }
 }
 
 extension ButtonStyle where Self == TileStyle {
   static var tile: TileStyle { TileStyle() }
 
-  static func tile(chosen: Bool) -> TileStyle { TileStyle(chosen: chosen) }
+  static func tile(chosen: Bool) -> TileStyle { TileStyle(kind: chosen ? .chosen : .plain) }
+
+  static func tile(current: Bool) -> TileStyle { TileStyle(kind: current ? .current : .plain) }
 }
 
 private struct TileFace<Label: View>: View {
-  let chosen: Bool
+  let kind: TileStyle.Kind
   let isPressed: Bool
   @ViewBuilder let label: () -> Label
   @Environment(\.isEnabled) private var isEnabled
 
   var body: some View {
-    let kind = chosen ? FeedActionStyle.Kind.chosen : .filled
     label()
-      .symbolVariant(chosen ? .fill : .none)
-      .foregroundStyle(isEnabled ? AnyShapeStyle(.tint) : AnyShapeStyle(.muted))
+      .symbolVariant(kind == .plain ? .none : .fill)
+      .foregroundStyle(foreground)
       .padding(.horizontal, 4)
       .padding(.vertical, 10)
       .frame(maxWidth: .infinity, minHeight: 44, maxHeight: .infinity)
       .background(kind.fill, in: .rect(cornerRadius: 12))
       .contentShape(.rect)
       .opacity(isPressed ? 0.6 : 1)
+  }
+
+  private var foreground: AnyShapeStyle {
+    if !isEnabled { return AnyShapeStyle(.muted) }
+    return kind == .current ? AnyShapeStyle(.onAccent) : AnyShapeStyle(.tint)
   }
 }
 

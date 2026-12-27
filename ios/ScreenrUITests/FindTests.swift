@@ -45,7 +45,7 @@ final class FindTests: XCTestCase {
     // TMDB members give it 66%.
     let harbor = row(app, "Night Harbor").label
     XCTAssertTrue(harbor.contains("TV show · 2018, On Harbor Cinema Club"), harbor)
-    XCTAssertFalse(app.findList("Friends recommend").exists)
+    XCTAssertFalse(app.findList("Friends").exists)
     try app.performFindAudit()
 
     // A result opens its title, and going back keeps the search.
@@ -64,8 +64,8 @@ final class FindTests: XCTestCase {
 
     // Friends recommend. Alice recommends two of its titles herself, which
     // Want to watch would replace.
-    app.findList("Friends recommend").tap()
-    XCTAssertTrue(app.findList("Friends recommend").isOn)
+    app.findList("Friends").tap()
+    XCTAssertTrue(app.findList("Friends").isOn)
     XCTAssertTrue(app.staticTexts["Recommended by Ben Ortiz (#1)"].waitForExistence(timeout: 10))
     XCTAssertTrue(app.buttons["Recommended, Night Crossing"].exists)
     XCTAssertFalse(row(app, "Signal Fire").exists)
@@ -92,7 +92,7 @@ final class FindTests: XCTestCase {
   func testRendersEveryFindFixture() throws {
     var app = try openFind(FixtureLaunch(viewer: "nora"))
     XCTAssertTrue(app.staticTexts["No suggestions yet."].waitForExistence(timeout: 10))
-    app.findList("Friends recommend").tap()
+    app.findList("Friends").tap()
     XCTAssertTrue(app.staticTexts["No recommendations yet."].waitForExistence(timeout: 10))
     try app.performFindAudit()
 
@@ -106,7 +106,7 @@ final class FindTests: XCTestCase {
     )
     XCTAssertTrue(row(app, "Paper Lanterns").label.contains("Free on Pluto TV, Tubi TV"))
     XCTAssertFalse(row(app, "Copper Coast").exists)
-    app.findList("Friends recommend").tap()
+    app.findList("Friends").tap()
     XCTAssertTrue(app.buttons["Want to watch, Paper Lanterns"].waitForExistence(timeout: 10))
     myServices.tap()
     let saved = app.buttons["Want to watch, Night Crossing"]
@@ -132,7 +132,7 @@ final class FindTests: XCTestCase {
     let log = RequestLog.temporary()
     let app = try openFind(FixtureLaunch(requestLog: log.file))
     wait(for: [log.read("/search?finished=hidden")], timeout: 10)
-    app.findList("Friends recommend").tap()
+    app.findList("Friends").tap()
     XCTAssertTrue(app.staticTexts["Recommended by Ben Ortiz (#1)"].waitForExistence(timeout: 10))
     // Its two filters are rows of one card, which touch.
     let kinds = app.cells.containing(.button, identifier: "Movies").firstMatch
