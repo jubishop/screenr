@@ -2051,7 +2051,7 @@ Views that list titles share these pieces:
 A title page, `Screenr/Screens/TitleView.swift` with its parts in
 `Screenr/TitlePage/`, follows the web's
 [title page](../docs/interface-design.md#compact-entries-on-title-pages--2026-10-12):
-the header, Where to watch, the trailer, the
+the header, whose poster plays the [trailer](#trailers), Where to watch, the
 [cast and crew](#cast-and-crew), and Start a conversation, above the
 [compact feed](#conversations). Its behavior is in
 ScreenrKit's `TitlePage/`:
@@ -2064,7 +2064,7 @@ ScreenrKit's `TitlePage/`:
 | `FriendActivity.lineParts`, `lineGroups`, `sentence` | ScreenrKit | The friend line in the web's words, such as "Recommended by Ben Ortiz (#1) · Cam Rivera wants to watch", as pieces that wrap between words. On a phone, each group starts its own line in place of " · ". |
 | `WatchAvailability.notice`, `emptyMessage`, `checkedLabel()` | ScreenrKit | Where to watch's messages, in the web's words. Only older options say when they were last checked. |
 | `CalendarDay` | ScreenrKit | `YYYY-MM-DD` days, such as today for Finished: Gregorian days in the reader's time zone, whatever calendar the phone uses. |
-| `TitleHeaderView`, `TitleHeading`, `TitleScoreLine`, `WatchStatusSheet`, `ReviewSheet`, `TopTenReplaceSheet`, `AvailabilitySection`, `TrailerSection`, `CreditsSection` | `Screenr/TitlePage/` | The views. The [header](../docs/interface-design.md#title-page-header--2026-12-23) puts the watch status beside the poster, then Recommend, Rate or review, and Top 10 as [`ActionTiles`](#conversations), the friend to watch with on a row of its own, [the TMDB user score and Rotten Tomatoes link](../docs/title-catalog.md#score-and-rotten-tomatoes-link-above-the-synopsis--2026-12-23), and the synopsis, which `TitleSynopsis`, from `Screenr/Shared/`, cuts to three lines with More. The status button opens a sheet of choices with Last finished, since a SwiftUI `Menu` holds no date field. It ends in `MenuChevron`, from `Screenr/Shared/`, the down chevron that marks a control as opening a menu of choices. `titleSheets(_:)` presents a `TitlePageModel`'s sheets, and `leavingConfirmation(_:at:asking:)` its top 10 confirmation at Recommend, or at the status button for a switch the closed status sheet left open, for the title page and for a feed's or For you's `titleActions`. |
+| `TitleHeaderView`, `TitleHeading`, `TrailerPoster`, `TrailerView`, `TitleScoreLine`, `WatchStatusSheet`, `ReviewSheet`, `TopTenReplaceSheet`, `AvailabilitySection`, `CreditsSection` | `Screenr/TitlePage/` | The views. The [header](../docs/interface-design.md#title-page-header--2026-12-23) puts the watch status beside the poster, then Recommend, Rate or review, and Top 10 as [`ActionTiles`](#conversations), the friend to watch with on a row of its own, [the TMDB user score and Rotten Tomatoes link](../docs/title-catalog.md#score-and-rotten-tomatoes-link-above-the-synopsis--2026-12-23), and the synopsis, which `TitleSynopsis`, from `Screenr/Shared/`, cuts to three lines with More. The status button opens a sheet of choices with Last finished, since a SwiftUI `Menu` holds no date field. It ends in `MenuChevron`, from `Screenr/Shared/`, the down chevron that marks a control as opening a menu of choices. `titleSheets(_:)` presents a `TitlePageModel`'s sheets, and `leavingConfirmation(_:at:asking:)` its top 10 confirmation at Recommend, or at the status button for a switch the closed status sheet left open, for the title page and for a feed's or For you's `titleActions`. |
 
 - **Surface:** `Destination.title(id:item:reply:from:)` carries the list that
   opened a title, as the web's `?from=` does; `destination.saveSurface` is
@@ -2128,12 +2128,22 @@ you's leave it out, and a member with no friends sees neither.
 
 ### Trailers
 
-The trailer stays collapsed behind Play trailer, with Watch on YouTube
-([decision](../docs/ios-app.md#inline-trailers-in-a-swiftui-webview--2026-10-13)).
-Play trailer creates a `WebPage` that loads `TrailerLinks.embed(_:)` inline,
-and the title page keeps it in `TrailerPlayer`, so it stays open while the
-page reads again. Nothing loads before Play trailer.
+A title page's poster plays its trailer
+([decision](../docs/interface-design.md#poster-plays-the-trailer--2026-12-26)).
+`TrailerPoster` is one button, Play trailer, or Close trailer while the player
+is open, and its badge shows which. A title without a trailer has the poster
+alone. The button creates a `WebPage` that loads `TrailerLinks.embed(_:)`, which
+`TrailerView` shows inline beneath the heading, over Watch on YouTube. The title
+page keeps it in `TrailerPlayer`, so it stays open while the page reads again.
+Nothing loads before the tap.
 
+- **Closing:** `TrailerPlayer.close()` suspends the page's media, then lets go
+  of the `WebPage`. In the iOS 27.3 Simulator, a page only let go of on an open
+  title page kept playing sound for the 8 seconds measured on 2026-12-26, though
+  leaving the title page ended it at once. `keep(only:)` also closes the player
+  when a read brings another trailer or none.
+- **Large text:** opening the player asks `feedReveal` for it, which scrolls the
+  page only when the poster, name, and status leave it off the screen.
 - **Navigation:** the page's navigation decider asks
   `TrailerLoading.decide(_:isMainFrame:embed:)`. The embed and frames inside
   it load, and the embed sends `TrailerLinks.referrer`, the site's origin, as
@@ -2142,13 +2152,16 @@ page reads again. Nothing loads before Play trailer.
   the app.
 - **Full screen:** `.webViewElementFullscreenBehavior(.enabled)` lets the
   player go full screen. The app delegate keeps every screen in portrait;
-  while a player is on screen, `TrailerOrientation` lets other windows, such
-  as full-screen video, turn to landscape. The Simulator's tests load no
-  video, so this rests on WebKit's documented behavior.
+  while a player is open, `TrailerOrientation` lets other windows, such as
+  full-screen video, turn to landscape. The Simulator's tests load no video,
+  so this rests on WebKit's documented behavior.
 - **Tests:** against the fixture API, `AppServices.trailers` is
   `TrailerLoading.recording`, which writes `WEB <url>` to the request log and
-  loads nothing, so `TitleTests` checks that the embed is asked for only
-  after Play trailer, without the network.
+  loads nothing, so `TrailerTests` checks that the embed is asked for only
+  after the tap, without the network. It also checks opening and closing, the
+  player's place, and a title without a trailer. `TrailerPlayerTests`, a
+  [hosted test](#hosted-tests), checks that closing ends the page's sound, frees
+  the page, and returns the app to portrait.
 
 ### Cast and crew
 
@@ -2628,6 +2641,9 @@ and its embedded extensions, for what package tests cannot reach:
 - `TitleHeadingTests` lays out a title page's poster, name, and status on
   screens 320 points wide, an iPhone's with Display Zoom, and 375, and checks
   that the poster goes above where a word doesn't fit beside it.
+- `TrailerPlayerTests` shows a trailer's player in a window and checks that
+  closing it ends its web page's sound, which is a silent file, frees the page,
+  and returns the app to portrait; see [trailers](#trailers).
 - `EntryMenuTests` puts the friends feed in a window and checks that an open
   entry menu keeps its list as a minute starts, 5 seconds in rather than with
   the clock's, and as a read changes the feed; see

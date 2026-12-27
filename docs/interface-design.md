@@ -864,6 +864,15 @@ the recommendation because it works for every title with a poster. A
 full-screen gallery of the poster and stills. Keeping the Trailer section as a
 second way to play.
 
+**Implementation note:** In the iPhone app
+([issue #1104](https://github.com/jubishop/screenr/issues/1104)), the badge is
+a white symbol on a dark circle, like a top 10 poster's rank, so it shows over
+any artwork, and over the initial of a title without any. The player spans the
+page at every text size. Where large text puts it past the screen's end, the
+page scrolls to it as it opens. The player also closes when a later read of the
+page brings another trailer or none, since no poster could then stop it. See
+[trailers](../ios/README.md#trailers).
+
 ### Start a conversation from the section heading — 2026-10-12
 
 **Decision:** Remove the card that holds only the Start a conversation

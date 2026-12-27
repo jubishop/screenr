@@ -7,12 +7,14 @@ import SwiftUI
 struct TitleHeading: View {
   let header: TitleHeader
   let contentRating: String?
+  let trailer: Trailer?
+  let player: TrailerPlayer
   let model: TitlePageModel
   @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
     HeadingLayout(stacks: typeSize.isAccessibilitySize) {
-      PosterImage(path: header.title.posterPath, name: header.title.name, width: 110)
+      TrailerPoster(header: header, trailer: trailer, player: player)
       VStack(alignment: .leading, spacing: 4) {
         DetailsLine(details: header.details, rating: contentRating)
         Text(header.title.name)

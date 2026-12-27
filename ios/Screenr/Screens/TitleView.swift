@@ -2,9 +2,9 @@ import ScreenrKit
 import SwiftUI
 
 // A title page, `/titles/<kind>/<TMDB ID>`: the title's details with the
-// viewer's actions and friends' activity, where it streams in the US, its
-// trailer, its cast and crew, and the discussion around it. Its destination
-// can name an entry and reply to show, which the screen's `target` confirms.
+// viewer's actions and friends' activity, its trailer, where it streams in the
+// US, its cast and crew, and the discussion around it. Its destination can
+// name an entry and reply to show, which the screen's `target` confirms.
 struct TitleView: View {
   let model: ScreenModel
   let destination: Destination
@@ -38,7 +38,7 @@ private struct TitleScreen: View {
   @State private var page: TitlePageModel
   @State private var feed: FeedModel
   @State private var starter: ConversationStarter
-  @State private var trailer = TrailerPlayer()
+  @State private var player = TrailerPlayer()
   @State private var entryRequest: EntryRequest?
   @State private var isSynopsisOpen = false
 
@@ -71,6 +71,8 @@ private struct TitleScreen: View {
               contentRating: title.contentRating,
               score: title.tmdbScore,
               rottenTomatoes: title.rottenTomatoesURL,
+              trailer: title.trailer,
+              player: player,
               model: page,
               isSynopsisOpen: $isSynopsisOpen
             ) { friend in
@@ -81,9 +83,6 @@ private struct TitleScreen: View {
               release: title.release,
               kind: title.title.kind
             )
-            if let video = title.trailer {
-              TrailerSection(trailer: video, player: trailer)
-            }
             if let people = title.credits, !people.isEmpty {
               CreditsSection(people: people, margin: Self.margin)
             }
@@ -92,6 +91,7 @@ private struct TitleScreen: View {
           .padding(Self.margin)
         }
         .onChange(of: header, initial: true) { _, header in page.reconcile(with: header) }
+        .onChange(of: title.trailer, initial: true) { _, trailer in player.keep(only: trailer) }
         .toolbar {
           ToolbarItem(placement: .topBarTrailing) {
             ShareButton(destination: .title(id: title.title.id), subject: title.title.name)
