@@ -81,8 +81,9 @@ final class TrailerTests: XCTestCase {
   }
 
   // The player asks for the embed only once the poster is tapped, and once
-  // alone, though the page reads again and a failed read hides it. Closed, it
-  // stays closed, and the next tap asks anew.
+  // alone, though the page scrolls and reads again. A failed read, which hides
+  // the page, closes it, and it stays closed until the next tap, which asks
+  // anew.
   @MainActor
   func testAsksYouTubeOnlyAfterATapAndStaysOpenThroughReads() throws {
     let log = RequestLog.temporary()
@@ -103,19 +104,22 @@ final class TrailerTests: XCTestCase {
     XCTAssertTrue(player.webViews.firstMatch.exists)
     wait(for: [log.webLoads([embed])], timeout: 10)
 
+    app.scrollTo(app.buttons["Start a conversation"])
+    XCTAssertFalse(player.isHittable)
+    try waitForARead(in: log)
+    app.scrollTo(app.buttons["Close trailer"])
+    XCTAssertTrue(player.exists)
+    XCTAssertEqual(try log.webLoads(), [embed])
+
     outage.begin()
     let failure = app.staticTexts["Screenr didn't load"]
     XCTAssertTrue(failure.waitForExistence(timeout: 15))
     outage.end()
     XCTAssertTrue(failure.waitForNonExistence(timeout: 10))
     try waitForARead(in: log)
-    XCTAssertTrue(player.exists)
+    XCTAssertFalse(player.exists)
     XCTAssertEqual(try log.webLoads(), [embed])
 
-    app.buttons["Close trailer"].tap()
-    XCTAssertTrue(player.waitForNonExistence(timeout: 5))
-    try waitForARead(in: log)
-    XCTAssertFalse(player.exists)
     app.buttons["Play trailer"].tap()
     XCTAssertTrue(player.waitForExistence(timeout: 5))
     wait(for: [log.webLoads([embed, embed])], timeout: 10)
