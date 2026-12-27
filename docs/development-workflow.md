@@ -1277,18 +1277,19 @@ commit or pull request changes. Do not skip if any of it affects runtime
 behavior, dependencies, assets, migrations, configuration, or operations. When
 uncertain, deploy. Commits already on `main` need no check, since a skip never
 holds back one that still needs a deployment, as below. This is an assessment
-of behavior, not a file-extension rule, with one exception: a commit that
-changes only Markdown outside the [deploy kit](deployment.md#deploy-kit) needs
-no deployment and no trailers, as
-[skipping a deployment](vps-service/README.md#skipping-a-deployment)
-describes, because the release holds none of the repository's Markdown.
+of behavior, with one exception that goes by path: a commit that changes only
+Markdown and the settings' `deploySkipPaths`, `app-store/`, `ios/`, and
+`tests/`, none of it in the [deploy kit](deployment.md#deploy-kit), needs no
+deployment and no trailers, as
+[paths that never deploy](vps-service/README.md#paths-that-never-deploy)
+describes, because neither the release nor its build reads them.
 
 To skip only the release upload and deployment for any other commit, put these
 trailers at the end of the main commit message, after a blank line:
 
 ```text
 Screenr-Deploy: skip
-Screenr-Deploy-Reason: Browser tests and docs only; nothing it changes runs in production.
+Screenr-Deploy-Reason: Development tooling only; nothing it changes runs in production.
 ```
 
 Replace the example reason with the actual assessment.
@@ -1304,8 +1305,9 @@ deployment.
 
 The workflow reads the trailers on the push's final commit, then finds the
 newest successful `production` deployment in GitHub. It skips only when every
-commit after that deployment, including the final one, changes only Markdown or
-carries valid skip trailers. Otherwise it deploys, so a skipped push still
+commit after that deployment, including the final one, changes only Markdown and
+the listed paths or carries valid skip trailers. Otherwise it deploys, so a
+skipped push still
 delivers an earlier change whose own deployment was refused or failed. Missing,
 duplicate, or conflicting trailers on any of those commits keep deployment
 enabled. So does any doubt: an unreadable deployment history, no successful
@@ -1406,8 +1408,9 @@ the earlier fix, with `--release`. While the App Store's build lacks the fix,
 a shared hang issue, one whose digest has a `Shared issue` line, takes the App
 Store's release instead of either, even when a commit fixes the hang. Server
 issues, and app issues that a server fix ends, are resolved plainly, with
-`--resolve`. Any other closeout takes the mode that the skills' lists give,
-such as `--next` for an app issue that closes with no fix. Settled from
+`--resolve`. Any other closeout takes the mode that
+`close_sentry_issue.py --help` gives, such as `--next` for an app issue that
+closes with no fix. Settled from
 Sentry's source by the agent that implemented #908, as that issue directed,
 for stale builds by the 2026-12-25 audit of `analyze-sentry-issue` and its
 review ([#1073](https://github.com/jubishop/screenr/issues/1073)), for their

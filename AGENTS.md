@@ -71,7 +71,8 @@ over must cut it back in the same change, or file an issue at once. See
 [CI jobs](docs/development-workflow.md#ci-jobs).
 
 Each push to `main` deploys after CI unless every commit since the last
-deployment changes only Markdown or carries the skip trailers of the
+deployment changes only Markdown and `deploySkipPaths`, or carries the skip
+trailers of the
 [release workflow](docs/development-workflow.md#main-branch-delivery). Add
 them to any other change that touches nothing production runs; on a pull
 request's last commit, they speak for the whole pull request. The iPhone

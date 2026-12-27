@@ -7,7 +7,6 @@ import {
   mkdir,
   mkdtemp,
   readdir,
-  readFile,
   rm,
   stat,
   writeFile,
@@ -32,8 +31,20 @@ useDatabase();
 
 const execute = promisify(execFile);
 const kit = "ops/vps-service";
-const settings = JSON.parse(await readFile(".project-starter.json", "utf8"))
-  .bundles["vps-service"];
+// The kit's settings.json as bin/install-deploy-kit installs it, without the
+// settings that only the repository's own commands read.
+const installedSettings = (
+  await execute(
+    "python3",
+    [
+      "-B",
+      "-c",
+      "import pathlib, _vps_service; print(_vps_service.settings_text(pathlib.Path('.project-starter.json').read_text()))",
+    ],
+    { env: { ...process.env, PYTHONPATH: "bin" } },
+  )
+).stdout;
+const settings = JSON.parse(installedSettings);
 
 // The repository keeps the one snapshot that the backup uploads.
 const restic = `#!/bin/sh
@@ -105,7 +116,7 @@ test("a backup restores through the weekly restore check", async () => {
   for (const name of await readdir(kit))
     if (name !== "__pycache__")
       await copyFile(join(kit, name), join(installed, name));
-  await writeFile(join(installed, "settings.json"), JSON.stringify(settings));
+  await writeFile(join(installed, "settings.json"), installedSettings);
   const program = async (path: string, content: string) => {
     await mkdir(dirname(join(host, path)), { recursive: true });
     await writeFile(join(host, path), content);

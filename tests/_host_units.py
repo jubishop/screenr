@@ -11,10 +11,12 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 KIT = ROOT / 'ops/vps-service'
 HOST_FILES = ROOT / 'ops/host'
-sys.path.insert(0, str(KIT))
+sys.path[:0] = [str(KIT), str(ROOT / 'bin')]
 import _vps_kit as kit  # noqa: E402
+import _vps_service  # noqa: E402
 
-SETTINGS = kit.check_settings(json.loads((ROOT / '.project-starter.json').read_text())['bundles'][kit.BUNDLE])
+# As the kit's settings.json holds them, without the settings that only the repository's own commands read.
+SETTINGS = json.loads(_vps_service.settings_text((ROOT / '.project-starter.json').read_text()))
 OWN = {path.name: path.read_text() for path in HOST_FILES.iterdir() if path.suffix in ('.service', '.timer')}
 UNITS = {**kit.render_units(SETTINGS), **{name: kit.render_own_unit(name, text) for name, text in OWN.items()}}
 SERVICES = sorted(name for name in UNITS if name.endswith('.service'))
