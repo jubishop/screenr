@@ -2,55 +2,42 @@ import ScreenrKit
 import SwiftUI
 import WebKit
 
-// A title's trailer, collapsed behind Play trailer with a link to watch it
-// on YouTube. Nothing loads from YouTube until Play trailer; then YouTube's
-// embedded player opens inline, can play full screen, and stays open while
-// the page reads again.
-struct TrailerSection: View {
+// A title's open trailer: YouTube's embedded player, inline, which can play
+// full screen, over a link to watch it on YouTube instead. `TrailerPoster`
+// opens and closes it.
+struct TrailerView: View {
   let trailer: Trailer
-  let player: TrailerPlayer
-  @Environment(\.trailerLoading) private var loading
-  @Environment(\.openURL) private var openURL
+  let page: WebPage
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      Text("Trailer")
-        .font(.title3.bold())
-      if let page = player.page(for: trailer) {
-        WebView(page)
-          .webViewElementFullscreenBehavior(.enabled)
-          .aspectRatio(16 / 9, contentMode: .fit)
-          .frame(minHeight: 200)
-          .clipShape(RoundedRectangle(cornerRadius: 12))
-          .accessibilityIdentifier("trailer-player")
-          .onAppear { TrailerOrientation.shared.playerAppeared() }
-          .onDisappear { TrailerOrientation.shared.playerDisappeared() }
-        Text("If the trailer cannot play here, watch it on YouTube.")
-          .font(.footnote)
-          .foregroundStyle(.muted)
-      }
-      FlowLayout(spacing: 12) {
-        if player.page(for: trailer) == nil {
-          Button {
-            player.play(trailer, loading: loading, openURL: openURL)
-          } label: {
-            Label("Play trailer", systemImage: "play.fill")
-          }
-          .buttonStyle(.feedAction)
+    VStack(alignment: .leading, spacing: 4) {
+      WebView(page)
+        .webViewElementFullscreenBehavior(.enabled)
+        .aspectRatio(16 / 9, contentMode: .fit)
+        .frame(minHeight: 200)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .accessibilityIdentifier("trailer-player")
+        .onAppear { TrailerOrientation.shared.playerAppeared() }
+        .onDisappear { TrailerOrientation.shared.playerDisappeared() }
+        .id(TrailerPlace())
+      if let watch = TrailerLinks.watch(trailer) {
+        Link(destination: watch) {
+          Label("Watch on YouTube", systemImage: "arrow.up.right.square")
         }
-        if let watch = TrailerLinks.watch(trailer) {
-          Link(destination: watch) {
-            Label("Watch on YouTube", systemImage: "arrow.up.right.square")
-          }
-          .buttonStyle(.feedText)
-        }
+        .buttonStyle(.feedText)
       }
+      Text("If the trailer cannot play here, watch it on YouTube.")
+        .font(.footnote)
+        .foregroundStyle(.muted)
     }
   }
 }
 
+// The open player's place in the page.
+struct TrailerPlace: Hashable {}
+
 // The open trailer's web page, kept by the title page so it survives reads.
-// It belongs to one trailer; another trailer starts collapsed.
+// It belongs to one trailer.
 @Observable
 final class TrailerPlayer {
   private var key: String?
@@ -72,6 +59,23 @@ final class TrailerPlayer {
     page.load(URLRequest(url: embed))
     self.page = page
     key = trailer.key
+  }
+
+  // Silences the page as well as letting go of it, since a page that plays
+  // sound can outlive this.
+  func close() {
+    if let page {
+      Task { await page.setAllMediaPlaybackSuspended(true) }
+    }
+    page = nil
+    key = nil
+  }
+
+  // Closes a player whose trailer the title no longer has, since nothing on
+  // the page could stop it then.
+  func keep(only trailer: Trailer?) {
+    guard let key, key != trailer?.key else { return }
+    close()
   }
 }
 

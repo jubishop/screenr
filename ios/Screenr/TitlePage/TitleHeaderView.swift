@@ -2,16 +2,18 @@ import ScreenrKit
 import SwiftUI
 
 // The top of a title page: the poster, with the kind and year, US content
-// rating, name, and the viewer's status beside it; the viewer's Recommend,
-// review, top 10, and friend to watch it with; TMDB's score and the Rotten
-// Tomatoes link; the synopsis; and which friends recommend or want to watch
-// it.
+// rating, name, and the viewer's status beside it; the trailer, once the
+// poster opens it; the viewer's Recommend, review, top 10, and friend to watch
+// it with; TMDB's score and the Rotten Tomatoes link; the synopsis; and which
+// friends recommend or want to watch it.
 struct TitleHeaderView: View {
   let friends: FriendActivity
   let header: TitleHeader
   let contentRating: String?
   let score: TMDBScore?
   let rottenTomatoes: URL?
+  let trailer: Trailer?
+  let player: TrailerPlayer
   let model: TitlePageModel
   @Binding var isSynopsisOpen: Bool
   // Shows a friend's entry in the feed below.
@@ -19,7 +21,16 @@ struct TitleHeaderView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
-      TitleHeading(header: header, contentRating: contentRating, model: model)
+      TitleHeading(
+        header: header,
+        contentRating: contentRating,
+        trailer: trailer,
+        player: player,
+        model: model
+      )
+      if let trailer, let page = player.page(for: trailer) {
+        TrailerView(trailer: trailer, page: page)
+      }
       TitleActions(header: header, model: model)
       VStack(alignment: .leading, spacing: 8) {
         TitleScoreLine(score: score, rottenTomatoes: rottenTomatoes)

@@ -128,10 +128,11 @@ Simulator running UI tests at load averages of 40 to 190, the prompt came 3
 to 33 seconds after the bell in 8 runs, and later than 30 seconds, but within
 77, in 2 more, so a single short query may find no alert yet.
 
-On 2026-12-27, on one of three clones, about 15 minutes after load averages
-of 300 to 430, the prompt came 3 minutes after the bell, once the helper's
-2-minute wait had ended, and `simctl push` hung in the same minutes. Nothing
-answered the prompt, and all 96 tests that ran on that clone failed
+On 2026-12-27, in two `bin/check-ios` runs whose parallel tests started a new
+Simulator clone with `PushTests`, the prompt came 177 and 182 seconds after
+the bell, at load averages near 300 and 30. In the first, `simctl push` hung
+in the same minutes. The helper then waited 120 seconds, and the unanswered
+prompt failed every later test on the clone
 ([#1115](https://github.com/jubishop/screenr/issues/1115)). The prompt
 belongs to SpringBoard, so it outlives relaunches and even the app's removal,
 and no app under it becomes active. Once iOS has the request, the prompt
@@ -146,7 +147,7 @@ To hold a prompt back, stop the Simulator's `usernotificationsd` with
 `kill -STOP` once the app has read the permission, and later send
 `kill -CONT`. `xcrun simctl spawn <udid> launchctl list` gives its process
 ID. Held for 185 seconds this way, the prompt failed all 7 tests of a run with
-the old 2-minute wait.
+the 120-second wait.
 
 [Push content](../ios/README.md#push-content) says what runs the notification
 extension in a Simulator.

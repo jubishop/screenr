@@ -42,11 +42,11 @@ final class CreditsTests: XCTestCase {
     continueAfterFailure = false
   }
 
-  // Everyone the server sends is one button, in its order, in a row between the
-  // trailer and Start a conversation that the screen's edge cuts partway
+  // Everyone the server sends is one button, in its order, in a row between
+  // Where to watch and Start a conversation that the screen's edge cuts partway
   // through someone's photo, and that scrolls to its last person.
   @MainActor
-  func testShowsTheRowAfterTheTrailer() throws {
+  func testShowsTheRowAfterWhereToWatch() throws {
     for (title, people, appearance) in [
       (Title.movie, Self.movie, FixtureLaunch.Appearance.light), (.show, Self.show, .dark),
     ] {
@@ -56,7 +56,7 @@ final class CreditsTests: XCTestCase {
       app.place(app.buttons[people[0]], atY: app.frame.midY)
       XCTAssertEqual(credited(in: app).map(\.label), people, path)
       let row = people.map { app.buttons[$0].frame }
-      XCTAssertGreaterThan(heading.frame.minY, app.buttons["Play trailer"].frame.maxY, path)
+      XCTAssertGreaterThan(heading.frame.minY, app.staticTexts["Where to watch"].frame.maxY, path)
       XCTAssertGreaterThan(row[0].minY, heading.frame.maxY, path)
       XCTAssertEqual(row[0].minX, heading.frame.minX, accuracy: 1, path)
       let start = app.buttons["Start a conversation"]
@@ -121,8 +121,8 @@ final class CreditsTests: XCTestCase {
   }
 
   // A title that credits nobody, and a page from a server that sends no
-  // people, go from the trailer or Where to watch to Start a conversation,
-  // with the same space between as between other sections.
+  // people, go from Where to watch to Start a conversation, with the same
+  // space between as between other sections.
   @MainActor
   func testShowsNoSectionWithoutPeople() throws {
     let older = try FixtureLaunch.directoryWithoutCredits()
@@ -131,7 +131,9 @@ final class CreditsTests: XCTestCase {
     let start = app.buttons["Start a conversation"]
     app.scrollTo(start)
     XCTAssertFalse(app.staticTexts["Cast and crew"].exists)
-    XCTAssertEqual(start.frame.minY - app.buttons["Play trailer"].frame.maxY, 28, accuracy: 1)
+    // The last service ends Where to watch, in the middle of its 32-point logo.
+    let service = app.staticTexts["Netflix"].frame
+    XCTAssertEqual(start.frame.minY - (service.midY + 16), 28, accuracy: 1)
     app.terminate()
 
     app = launch(.uncredited, FixtureLaunch())

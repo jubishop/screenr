@@ -18,9 +18,9 @@ extension XCUIApplication {
   }
 
   // How long iOS gets to report the notification permission and to show its
-  // prompt. Only a hang takes this long: on a very busy Mac, the prompt has
-  // taken 3 minutes. It stays under the 15 minutes that bin/check-ios lets the
-  // tests go without output.
+  // prompt. Only a hang takes this long: on a Simulator that just started, the
+  // prompt has taken 3 minutes. It stays under the 15 minutes that
+  // bin/check-ios lets the tests go without output.
   private static let permissionTimeout: TimeInterval = 600
 
   // The notification prompt a test asked for and didn't get. iOS still shows

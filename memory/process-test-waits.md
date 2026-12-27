@@ -134,12 +134,14 @@ checks in [#897](https://github.com/jubishop/screenr/issues/897).
   `tests/app/browser-script-guard.test.ts` does.
 - In the iPhone app's Swift tests, pass `.hang` from
   `ios/ScreenrKit/Tests/ScreenrKitTests/Support/TestWaits.swift` to every
-  `.timeLimit`, and `TestWaits.hang` to a `Task.sleep` that bounds a wait.
-  `tests/test_ios_test_waits.py` refuses any other. Build a ScreenrKit
-  fake's wait, such as `waitForRequests`, on `Mutex.wait` from the same file,
-  which throws `CancellationError` once the test is cancelled, so a test whose
-  limit fires stops there; that check refuses any other continuation but a
-  fake's held reply. Open the fake's gate or release its hold in a `defer`.
+  `.timeLimit`, and `TestWaits.hang` to a `Task.sleep` that bounds a wait. The
+  hosted tests can't import that file, so `ios/ScreenrAppTests/TestWaits.swift`
+  holds the same `.hang` for them. `tests/test_ios_test_waits.py` refuses any
+  other. Build a ScreenrKit fake's wait, such as `waitForRequests`, on
+  `Mutex.wait` from ScreenrKit's file, which throws `CancellationError` once
+  the test is cancelled, so a test whose limit fires stops there; that check
+  refuses any other continuation but a fake's held reply. Open the fake's gate
+  or release its hold in a `defer`.
 - A browser `expect` is a wait too. `playwright.config.ts` sets its timeout
   to 60 seconds, which ends only a hang. The deletion test passes under it
   with its reader's reads held as above. Don't give an `expect` a shorter
