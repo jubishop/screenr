@@ -92,7 +92,7 @@ fields.
 
 ## MetricKit diagnostics
 
-Builds before 1.0.1 (7) attach no raw diagnostic to a MetricKit event. Without
+Builds numbered below 7 attach no raw diagnostic to a MetricKit event. Without
 one, rebuild a hang's tree from the `parentIndex` values of the event's
 `rawStacktrace` frames. Sentry keeps the first 50 and the last 200 frames of a
 longer list, so a `parentIndex` beyond the list shows the cut.
