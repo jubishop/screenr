@@ -11,9 +11,9 @@ and the page that lists a person's movies and shows. Both come from TMDB, the
 ## Cast and crew row — 2026-12-25
 
 **Decision:** Movie and TV title pages, in the web app and the iPhone app, have
-a "Cast and crew" section after the trailer and before Start a conversation. It
-is one row that scrolls sideways: each person's photo, name, and role, with the
-director first and then the top-billed cast.
+a "Cast and crew" section after Where to watch and before Start a conversation.
+It is one row that scrolls sideways: each person's photo, name, and role, with
+the director first and then the top-billed cast.
 
 **Why:** The user asked for credits such as the actors and director on the
 title page, unsure where, and chose this from mockups of the iPhone app without
@@ -24,6 +24,10 @@ by about a quarter of a screen. The rejected alternatives were the names as text
 beneath the synopsis, which was the recommendation because they help a member
 decide whether to watch; the same names beside the poster, which fits only about
 two actors; and both the text and the row.
+
+**Updated — 2026-12-26:** The row came after the Trailer section, which
+[playing the trailer from the poster](interface-design.md#poster-plays-the-trailer--2026-12-26)
+removes, so it now follows Where to watch.
 
 ### Cast and crew row implementation
 
@@ -95,8 +99,8 @@ and roles, characters that are only a note, the cache with a failed refresh,
 missing and malformed credits and their log lines, and title lists and search
 without the people, against a fake TMDB and the real database, and checks that
 no request is added.
-`tests/browser/title-credits.spec.ts` checks the row's place with and without a
-trailer, its names, links, and photos, the person cut at its edge, scrolling by
+`tests/browser/title-credits.spec.ts` checks the row's place after Where to
+watch, its names, links, and photos, the person cut at its edge, scrolling by
 wheel, touch, and keyboard while the page stays still, both themes, whole names
 and roles at 200% text size, and no section without people, at desktop, 390px,
 and 320px widths. The iPhone app's `TitlePresentationTests` covers reading the

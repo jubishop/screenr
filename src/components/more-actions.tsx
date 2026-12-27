@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { ActionButton } from "./action-button";
+import { useCloseOutside } from "./close-outside";
 import { Icon } from "./icons";
 import { usePanelPosition } from "./panel-position";
 
@@ -52,12 +53,8 @@ export function MoreActions({
   useEffect(() => {
     if (!open) return;
     entries().at(start.current)?.focus();
-    const outside = (event: PointerEvent) => {
-      if (!container.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", outside);
-    return () => document.removeEventListener("pointerdown", outside);
   }, [open]);
+  useCloseOutside(container, open, () => setOpen(false));
   usePanelPosition(menu, container, open, "end");
   if (open && (disabled || unavailable)) setOpen(false);
   function show(index: number) {

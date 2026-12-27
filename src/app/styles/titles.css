@@ -1,8 +1,8 @@
 /* Title discovery, shared watch lists, title details, trailers, and availability. */
-/* A title's poster beside its name and watch status, then the actions, the
-   score and Rotten Tomatoes link, the synopsis, and friends' choices, at the
-   page's full width. The name keeps 10em, or its longest word, beside the
-   poster; where larger text leaves less, the poster goes above. */
+/* A title's poster beside its name and watch status, then its open trailer,
+   the actions, the score and Rotten Tomatoes link, the synopsis, and friends'
+   choices, at the page's full width. The name keeps 10em, or its longest word,
+   beside the poster; where larger text leaves less, the poster goes above. */
 .title-hero {
   display: flex;
   flex-wrap: wrap;
@@ -56,6 +56,41 @@
   .title-hero > .poster {
     width: 110px;
     height: 165px;
+  }
+}
+/* With a trailer, the poster is the button that plays it. It looks the same
+   before the page is interactive. */
+button.poster {
+  padding: 0;
+  font-weight: inherit;
+}
+button.poster:disabled {
+  opacity: 1;
+}
+/* The badge has its own fill, so it stays legible over any poster. */
+.poster > .play-badge {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--play-badge);
+}
+.play-badge .icon {
+  width: 18px;
+  height: 18px;
+}
+@media (min-width: 961px) {
+  .poster > .play-badge {
+    right: 10px;
+    bottom: 10px;
+    width: 44px;
+    height: 44px;
+  }
+  .play-badge .icon {
+    width: 24px;
+    height: 24px;
   }
 }
 /* The synopsis stops after three lines with an ellipsis. More follows the
@@ -346,9 +381,6 @@
 .top-ten-choice-rank {
   color: var(--muted);
 }
-.title-trailer {
-  margin-bottom: 42px;
-}
 .title-availability {
   margin-bottom: 42px;
 }
@@ -541,20 +573,30 @@
     margin-top: 0;
   }
 }
-.title-trailer .inline-actions a {
-  text-decoration: underline;
+.title-trailer {
+  margin-bottom: 18px;
 }
 .trailer-player {
   display: block;
-  margin-top: 16px;
   width: 100%;
   aspect-ratio: 16 / 9;
   min-height: 200px;
   border: 0;
+  border-radius: 8px;
   background: var(--player);
 }
-.trailer-player + p {
+.title-trailer p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
   margin: 8px 0 0;
+}
+.title-trailer a {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: underline;
 }
 .overview {
   color: var(--muted);

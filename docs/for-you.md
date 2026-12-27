@@ -136,6 +136,34 @@ built it, on the [website](interface-design.md#the-for-you-tab) and in the
 [iPhone app](../ios/README.md#for-you). The link leaves out where the card is,
 since only the member may know that their agent recommended the title.
 
+### The poster plays the trailer — 2026-12-26
+
+**Decision:** On a waiting For you card whose title has a supported trailer,
+on the web and in the iPhone app, the whole poster is a button that plays it,
+with the play badge that
+[title pages](interface-design.md#poster-plays-the-trailer--2026-12-26) use.
+
+- **Player:** it opens over the list, full screen on the iPhone and as a large
+  player on the web, with Watch on YouTube. Closing it returns to the same
+  card.
+- **Title page:** the rest of the card, its name, text, and arrow, still opens
+  the title page. Without a trailer there is no badge, and the poster opens the
+  title page too.
+- **Loading:** the list never waits for a trailer. Trailers come with the title
+  details that lists already refresh daily, so they add no TMDB request, and
+  nothing loads from YouTube until the member presses the poster.
+
+**Why:** The owner asked for trailers on these cards and chose this from
+mockups, after asking that it not slow the list and that the title page stay
+easy to reach. On For you, the member is judging a title someone else picked,
+which a trailer helps with, beside Want to watch and Dismiss. A card has no
+room for a player, and iPhone Safari may not let a page make YouTube's embedded
+player full screen.
+
+**Rejected alternatives:** A badge in every title list, which adds clutter and
+accidental plays where a tap means to open the title. Only the badge as the
+button, which is small and easy to miss. Trailers on title pages only.
+
 ### The agent decides what to recommend
 
 **Decision:** The API accepts any movie or show, whatever the member's status

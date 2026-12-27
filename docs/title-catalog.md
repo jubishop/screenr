@@ -456,14 +456,14 @@ malformed responses are retried after five minutes. Trailer requests time out
 after two seconds. A failure leaves the title details and conversations
 available and shows no player. TMDB credentials stay on the server.
 
-Title pages show a one-line Play trailer button beside a direct YouTube link
-and load nothing from YouTube until the viewer activates the button
-([collapsed trailer decision](interface-design.md#trailer-collapsed-until-played--2026-10-12)).
-Activating it opens the responsive 16:9 player inline, moves focus to it, and
-requests autoplay, which some browsers block until the viewer presses play
-in the player. The open player stays open through background refreshes and
-shows fallback text below it. The direct link remains for restricted,
-removed, or otherwise unavailable embeds.
+On the web, a title page's poster is the button that plays the trailer, and
+nothing loads from YouTube until the viewer presses it
+([poster decision](interface-design.md#poster-plays-the-trailer--2026-12-26)).
+Pressing it opens the responsive 16:9 player near the top of the page, moves
+focus to it, and requests autoplay, which some browsers block until the viewer
+presses play in the player. The player stays open through background refreshes,
+until the viewer presses the poster again. Under it, a direct YouTube link and
+fallback text serve restricted, removed, or otherwise unavailable embeds.
 
 The player uses the `www.youtube.com` embed domain,
 [YouTube's inline playback parameters](https://developers.google.com/youtube/player_parameters),
@@ -478,13 +478,16 @@ This sends the site origin without the title path. The site's default
 
 The catalog tests exercise real HTTP and PostgreSQL boundaries. Browser tests
 replace YouTube at the network boundary. They check that a title page sends
-no YouTube request before Play trailer, the one-line collapsed layout, focus
-on the opened player, its delegated features under the page's policy,
-conditional rendering, desktop and mobile dimensions, the actual outgoing
-referrer, and that background refreshes keep the iframe without reloading it.
+no YouTube request before the poster is pressed, opening and closing by mouse,
+touch, and keyboard, focus on the opened player and then the poster, the
+player's delegated features under the page's policy, a plain poster without a
+trailer, the badge with and without artwork, the player's place at desktop,
+390px, and 320px widths, in both themes and at twice the text size, the actual
+outgoing referrer, and that background refreshes keep the iframe without
+reloading it (`tests/browser/title-media.spec.ts`).
 Also verify an available real trailer in a local browser before release:
 confirm in the network panel that the title page contacts no YouTube domain
-before Play trailer, press Play trailer, check advancing playback on desktop
+before the poster is pressed, press it, check advancing playback on desktop
 and mobile, and check the provider link.
 Automated provider fixtures do not establish live YouTube availability.
 

@@ -1,9 +1,18 @@
-import { expect } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { Pool } from "pg";
 import { browserConfig } from "../../scripts/browser-config";
-import { expectTextContrast } from "./contrast";
+import { expectTextContrast, expectThemedPage } from "./contrast";
+import { db } from "./database-fixture";
 import { test } from "./monitored-test";
-import { renderRefreshes } from "./refresh-helpers";
+import {
+  failOneRead,
+  openWithoutPolling,
+  readAgain,
+  renderRefreshes,
+} from "./refresh-helpers";
+import { storeTitle, storeTrailer } from "./stored-titles";
+import { doubleText } from "./text-size";
+import { statusButton } from "./watch-status";
 
 test("title watch availability shows US categories, empty results, failures, and older data on mobile and desktop", async ({
   member,
@@ -216,7 +225,37 @@ test("title watch availability shows US categories, empty results, failures, and
   await page.context().close();
 });
 
-test("title trailers load YouTube only after Play trailer, fit desktop and mobile, send an origin referrer, and omit unavailable players", async ({
+// A title page's poster plays its trailer
+// (docs/interface-design.md#poster-plays-the-trailer--2026-12-26).
+const poster = (page: Page) => page.locator(".title-hero .poster");
+const play = (page: Page) =>
+  page.getByRole("button", { name: "Play trailer", exact: true });
+const close = (page: Page) =>
+  page.getByRole("button", { name: "Close trailer", exact: true });
+const player = (page: Page) => page.locator("iframe");
+const youtubeLink = (page: Page) =>
+  page.getByRole("link", { name: "Watch on YouTube", exact: true });
+const fallback = (page: Page) =>
+  page.getByText("If the trailer cannot play here, watch it on YouTube.");
+const box = async (locator: Locator) => (await locator.boundingBox())!;
+const pageWidth = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth);
+
+// Answers YouTube's player with a page of the test's own, and records the
+// referrer each load of it sends.
+async function servePlayer(page: Page) {
+  const referrers: string[] = [];
+  await page.route("https://www.youtube.com/embed/**", async (route) => {
+    referrers.push((await route.request().allHeaders()).referer);
+    await route.fulfill({
+      contentType: "text/html",
+      body: "Trailer player fixture",
+    });
+  });
+  return referrers;
+}
+
+test("title trailers load YouTube only after the poster is pressed, send an origin referrer, stay open through refreshes, and omit unavailable players", async ({
   member,
 }) => {
   const page = await member("trailerviewer");
@@ -226,14 +265,7 @@ test("title trailers load YouTube only after Play trailer, fit desktop and mobil
     if (/(^|\.)(youtube|youtube-nocookie|ytimg|googlevideo)\.com$/.test(host))
       youtube.push(request.url());
   });
-  const embeds: string[] = [];
-  await page.route("https://www.youtube.com/embed/**", async (route) => {
-    embeds.push((await route.request().allHeaders()).referer);
-    await route.fulfill({
-      contentType: "text/html",
-      body: "Trailer player fixture",
-    });
-  });
+  const embeds = await servePlayer(page);
   // Each background refresh renders the whole title page.
   await renderRefreshes(page);
   const backgroundRefresh = () =>
@@ -244,47 +276,29 @@ test("title trailers load YouTube only after Play trailer, fit desktop and mobil
     );
   const response = await page.goto("/titles/movie/987654");
   expect(response?.headers()["referrer-policy"]).toBe("no-referrer");
-  const trailer = page.getByRole("region", { name: "Trailer" });
-  const play = trailer.getByRole("button", {
-    name: "Play trailer",
-    exact: true,
-  });
-  const link = trailer.getByRole("link", { name: "Watch on YouTube" });
-  const fallback = trailer.getByText(
-    "If the trailer cannot play here, watch it on YouTube.",
-  );
-  await expect(play).toBeEnabled();
-  await expect(link).toHaveAttribute(
-    "href",
-    "https://www.youtube.com/watch?v=Abcdef_1234",
-  );
-  await expect(page.locator("iframe")).toHaveCount(0);
-  await expect(fallback).toHaveCount(0);
-  for (const width of [1440, 390, 320]) {
-    await page.setViewportSize({ width, height: 900 });
-    const button = (await play.boundingBox())!;
-    const anchor = (await link.boundingBox())!;
-    // The collapsed trailer is one line: the link sits beside the button.
-    expect(anchor.y).toBeLessThan(button.y + button.height);
-    expect(button.y).toBeLessThan(anchor.y + anchor.height);
-    expect(anchor.x + anchor.width).toBeLessThanOrEqual(width);
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBe(width);
-  }
+  // Without artwork, the title's initial is the button.
+  await expect(play(page)).toBeEnabled();
+  await expect(play(page)).toHaveText("T");
+  await expect(play(page).locator("img")).toHaveCount(0);
+  await expect(play(page).locator(".play-badge")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Trailer" })).toHaveCount(0);
+  await expect(player(page)).toHaveCount(0);
+  await expect(youtubeLink(page)).toHaveCount(0);
+  await expect(fallback(page)).toHaveCount(0);
   await backgroundRefresh();
   expect(youtube).toEqual([]);
-  await play.focus();
+  await play(page).focus();
   await page.keyboard.press("Enter");
-  const player = page.getByTitle("The Lantern Room trailer: Official trailer", {
-    exact: true,
-  });
-  await expect(player).toBeFocused();
-  await expect(player).toHaveAttribute(
+  await expect(player(page)).toBeFocused();
+  await expect(player(page)).toHaveAttribute(
+    "title",
+    "The Lantern Room trailer: Official trailer",
+  );
+  await expect(player(page)).toHaveAttribute(
     "src",
     "https://www.youtube.com/embed/Abcdef_1234?autoplay=1&playsinline=1",
   );
-  await expect(player).toHaveAttribute(
+  await expect(player(page)).toHaveAttribute(
     "allow",
     "autoplay; encrypted-media; fullscreen; picture-in-picture",
   );
@@ -296,7 +310,7 @@ test("title trailers load YouTube only after Play trailer, fit desktop and mobil
     "picture-in-picture",
   ];
   expect(
-    await player.evaluate(
+    await player(page).evaluate(
       (
         frame: HTMLIFrameElement & {
           featurePolicy?: { allowsFeature(feature: string): boolean };
@@ -309,30 +323,22 @@ test("title trailers load YouTube only after Play trailer, fit desktop and mobil
       delegated,
     ),
   ).toEqual(delegated);
-  await expect(play).toHaveCount(0);
-  await expect(link).toBeVisible();
-  await expect(fallback).toBeVisible();
+  await expect(play(page)).toHaveCount(0);
+  await expect(close(page)).toBeVisible();
+  await expect(youtubeLink(page)).toHaveAttribute(
+    "href",
+    "https://www.youtube.com/watch?v=Abcdef_1234",
+  );
+  await expect(fallback(page)).toBeVisible();
   await expect.poll(() => embeds).toEqual([`${browserConfig.baseURL}/`]);
   expect(youtube).toEqual([
     "https://www.youtube.com/embed/Abcdef_1234?autoplay=1&playsinline=1",
   ]);
-  for (const width of [1440, 390, 320]) {
-    await page.setViewportSize({ width, height: 900 });
-    await expectTextContrast(page.locator(".title-hero .overview"));
-    await expectTextContrast(page.locator(".title-hero .eyebrow"));
-    const bounds = await player.boundingBox();
-    expect(bounds!.width).toBeGreaterThanOrEqual(200);
-    expect(bounds!.height).toBeGreaterThanOrEqual(200);
-    expect(bounds!.x).toBeGreaterThanOrEqual(0);
-    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBe(width);
-  }
   await backgroundRefresh();
   // Background refresh must keep the player open without reloading playback.
-  await expect(player).toBeVisible();
+  await expect(player(page)).toBeVisible();
   expect(embeds).toHaveLength(1);
+  // A failed trailer, an unsupported one, and none each leave a plain poster.
   for (const path of ["/movie/987663", "/movie/987656", "/tv/987657"]) {
     await page.goto(`/titles${path}`);
     await expect(
@@ -340,12 +346,169 @@ test("title trailers load YouTube only after Play trailer, fit desktop and mobil
     ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Start a conversation" }),
-    ).toBeVisible();
-    await expect(page.getByRole("region", { name: "Trailer" })).toHaveCount(0);
-    await expect(page.locator("iframe")).toHaveCount(0);
-    await expect(
-      page.getByRole("link", { name: "Watch on YouTube" }),
-    ).toHaveCount(0);
+    ).toBeEnabled();
+    await expect(poster(page)).toHaveText("T");
+    await expect(page.locator("button.poster, .play-badge")).toHaveCount(0);
+    await expect(play(page)).toHaveCount(0);
+    await expect(player(page)).toHaveCount(0);
+    await expect(youtubeLink(page)).toHaveCount(0);
   }
+  await page.context().close();
+});
+
+test("pressing a title page's poster by mouse, touch, or keyboard opens the trailer above the tiles, and pressing it again closes it", async ({
+  member,
+}) => {
+  const page = await member("posterplayer", { hasTouch: true });
+  const embeds = await servePlayer(page);
+  // Artwork that is light at the left and dark at the right.
+  await page.route("**/_next/image?**", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="342" height="513"><rect width="342" height="513" fill="#fff"/><rect x="270" width="72" height="513" fill="#000"/></svg>',
+    }),
+  );
+  await storeTitle("movie:996750", "Harbor on Film", null);
+  await storeTrailer("movie:996750");
+  await db.query("UPDATE title SET poster_path='/harbor.jpg' WHERE id=$1", [
+    "movie:996750",
+  ]);
+  const press = {
+    mouse: (button: Locator) => button.click(),
+    touch: (button: Locator) => button.tap(),
+    keyboard: async (button: Locator) => {
+      await button.focus();
+      await page.keyboard.press("Enter");
+    },
+  };
+  const tiles = page.locator(".title-hero .action-tiles");
+  let opened = 0;
+  for (const [width, by] of [
+    [1366, "mouse"],
+    [390, "touch"],
+    [320, "keyboard"],
+  ] as const) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/titles/movie/996750");
+    await expect(play(page)).toBeEnabled();
+    await expect(play(page).locator("img")).toBeVisible();
+    const button = await box(play(page));
+    const tilesBefore = await box(tiles);
+    // The badge sits whole in the poster's lower corner.
+    const badge = await box(play(page).locator(".play-badge"));
+    expect(badge.x).toBeGreaterThan(button.x + button.width / 2);
+    expect(badge.x + badge.width).toBeLessThan(button.x + button.width);
+    expect(badge.y).toBeGreaterThan(button.y + button.height / 2);
+    expect(badge.y + badge.height).toBeLessThan(button.y + button.height);
+    const icon = await play(page).locator("svg").innerHTML();
+    const shoot = async (state: string) => {
+      for (const colorScheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme });
+        await expectThemedPage(page, `trailer ${state} ${colorScheme}`);
+        await page.screenshot({
+          path: `.cache/title-trailer-${state}-${colorScheme}-${width}.png`,
+        });
+      }
+      await page.emulateMedia({ colorScheme: "light" });
+    };
+    await shoot("closed");
+
+    await press[by](play(page));
+    await expect(player(page)).toBeFocused();
+    await expect.poll(() => embeds.length).toBe(++opened);
+    // The poster stays where it was, with stop in place of play.
+    expect((await box(close(page))).width).toBe(button.width);
+    expect(await close(page).locator("svg").innerHTML()).not.toBe(icon);
+    // The player spans a phone's page beneath the poster and status. On a wide
+    // page, it spans the column beside the poster.
+    const placed = async () => {
+      const frame = await box(player(page));
+      const art = await box(poster(page));
+      const heading = await box(page.locator(".title-heading"));
+      const status = await box(statusButton(page));
+      const link = await box(youtubeLink(page));
+      const hero = await box(page.locator(".title-hero"));
+      expect(frame.y).toBeGreaterThanOrEqual(status.y + status.height);
+      if (width === 1366) {
+        expect(frame.x).toBe(heading.x);
+        expect(frame.y).toBeLessThan(art.y + art.height);
+      } else {
+        expect(frame.x).toBe(art.x);
+        expect(frame.y).toBeGreaterThanOrEqual(art.y + art.height);
+      }
+      expect(
+        Math.abs(frame.x + frame.width - (hero.x + hero.width)),
+      ).toBeLessThan(1);
+      expect(frame.height).toBeGreaterThanOrEqual(200);
+      expect(link.y).toBeGreaterThanOrEqual(frame.y + frame.height);
+      expect((await box(tiles)).y).toBeGreaterThan(link.y + link.height);
+      expect(await pageWidth(page)).toBe(width);
+    };
+    await placed();
+    await expectTextContrast(youtubeLink(page));
+    await expectTextContrast(fallback(page));
+    await shoot("open");
+
+    await press[by](close(page));
+    await expect(player(page)).toHaveCount(0);
+    await expect(youtubeLink(page)).toHaveCount(0);
+    await expect(fallback(page)).toHaveCount(0);
+    await expect(play(page)).toBeFocused();
+    expect((await box(tiles)).y).toBe(tilesBefore.y);
+
+    // Pressing it once more plays again. Larger text widens nothing past the
+    // page.
+    await press[by](play(page));
+    await expect.poll(() => embeds.length).toBe(++opened);
+    await doubleText(page.locator(".title-hero"));
+    await placed();
+    await page.locator(".title-hero").screenshot({
+      path: `.cache/title-trailer-open-200-${width}.png`,
+    });
+  }
+  await page.context().close();
+});
+
+test("the open watch status menu closes when the viewer moves into the trailer by mouse, touch, or keyboard", async ({
+  member,
+}) => {
+  const page = await member("trailermenu", { hasTouch: true });
+  await servePlayer(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/titles/movie/987654");
+  await play(page).click();
+  await expect(player(page)).toBeFocused();
+  const menu = page.getByRole("menu", { name: "Watch status", exact: true });
+  // The menu covers the player's right side.
+  const position = { x: 40, y: 100 };
+  for (const move of [
+    () => player(page).click({ position }),
+    () => player(page).tap({ position }),
+    () => page.keyboard.press("Tab"),
+  ]) {
+    await statusButton(page).click();
+    await expect(menu.getByRole("menuitemradio").first()).toBeFocused();
+    await move();
+    await expect(player(page)).toBeFocused();
+    await expect(menu).toHaveCount(0);
+  }
+  await page.context().close();
+});
+
+test("a failed read, which hides the title, closes its trailer for good", async ({
+  member,
+}) => {
+  const page = await member("trailerfailure");
+  const embeds = await servePlayer(page);
+  await openWithoutPolling(page, "/titles/movie/987654");
+  await play(page).click();
+  await expect(player(page)).toBeFocused();
+  await failOneRead(page);
+  await expect(poster(page)).toHaveCount(0);
+  await expect(player(page)).toHaveCount(0);
+  await readAgain(page);
+  await expect(play(page)).toBeVisible();
+  await expect(player(page)).toHaveCount(0);
+  expect(embeds).toHaveLength(1);
   await page.context().close();
 });
