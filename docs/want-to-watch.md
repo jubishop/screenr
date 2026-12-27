@@ -221,10 +221,10 @@ a sign-in return path, and the screen API all name the same mode. At home is
 the default, so its URL has no mode, and any other value opens At home.
 
 `ListModeSwitch` in `src/components/list-mode.tsx` shows At home and In
-theaters as links styled like Find a title's tabs, with `aria-current` on the
-selected one. Choosing one navigates to that mode's URL, which reads its list
-from the server; Back returns to the previous mode. Both pages place it
-between the page heading and the list.
+theaters as underlined tabs, links with `aria-current` on the selected one.
+Choosing one navigates to that mode's URL, which reads its list from the
+server; Back returns to the previous mode. Both pages place it between the
+page heading and the list.
 
 The server reads the owner, access, and Want to watch entries with the same
 statement and checks as At home, then passes the titles to `inTheaters` in
