@@ -493,10 +493,17 @@ unread count still ran, and a test's table reset deadlocked with that query
   [deploy kit](#deploy-kit) that has them. Deployment itself still never
   changes these two, and fails with a clear message when the host's differ.
 
-**Why:** The user decided that everything with a server deploys itself.
-This supersedes the 2026-10-12 decision to apply those two only by hand, made
-because a bad Caddy reload would also take down the other sites on the shared
-host. The safeguards below answer that.
+**Why:** Asked about the Caddyfile and `postgresql.conf` on 2026-12-26, the
+user chose to apply both automatically, PostgreSQL restarts included. The same
+day they had decided that everything with a server deploys itself. This replaces
+the 2026-10-12 decision never to apply those two automatically, made because a
+bad Caddy reload would also take down the other sites on the shared host. The
+safeguards below guard against that.
+
+**Tradeoff:** A site that is valid but wrong goes live with nobody watching.
+
+**Rejected alternatives:** Applying only the Caddy sites automatically, and
+keeping both files by hand.
 
 **Safeguards:**
 
@@ -512,7 +519,7 @@ host. The safeguards below answer that.
   `max_connections`, gets a backup and then a restart of `screenr-db`, which
   restarts the web and worker, with a few seconds of downtime. The
   [daily updater](restore-and-patching.md#the-daily-updater) and Ubuntu's
-  library updates already restart it unattended, so this adds no new risk.
+  library updates already restart it unattended.
 
 A deployment that fails over these files starts its message with
 `HOST CONFIGURATION DRIFT`; the bundle's
