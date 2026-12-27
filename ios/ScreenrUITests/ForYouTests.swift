@@ -316,8 +316,10 @@ final class ForYouTests: XCTestCase {
     app.buttons["Close"].tap()
     let menu = app.buttons["More actions, The Long Winter"]
     app.scrollTo(menu)
-    XCTAssertGreaterThanOrEqual(menu.frame.width, 44)
-    XCTAssertGreaterThanOrEqual(menu.frame.height, 44)
+    // A 44-point side can read as 43.99999999999994, depending on where the
+    // card has scrolled to.
+    XCTAssertGreaterThan(menu.frame.width, 43.5)
+    XCTAssertGreaterThan(menu.frame.height, 43.5)
     app.openCardMenu("The Long Winter")
     XCTAssertEqual(app.cardMenuLabels(), ["Recommend", "Edit your review", "Edit note", "Share"])
     try app.performShellAudit()

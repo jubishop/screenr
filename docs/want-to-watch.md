@@ -261,12 +261,11 @@ Watch together's In theaters payload has `kind`, `mode`, `participants`,
 
 `InTheatersList`, in the same file, renders both pages' lists with the shared
 title card, which shows each movie's release status, such as "In theaters ·
-Digital Dec 9", with its
-[TMDB user score](title-catalog.md#tmdb-user-score-implementation) beside
-it, and no viewing options when a title has none. A count, such as "2 movies
-in theaters", comes first. **In theaters now**, which Watch together calls
-**Both want to watch**, lists the movies in theaters, noting that the status comes from US release dates and that
-showtimes are at local theaters. **Availability unknown** lists the movies
+Digital Dec 9", and no viewing options when a title has none. A count, such as
+"2 movies in theaters", comes first. **In theaters now**, which Watch together
+calls **Both want to watch**, lists the movies in theaters, noting that the
+status comes from US release dates and that showtimes are at local theaters.
+**Availability unknown** lists the movies
 whose release data could not be loaded below it. The My services and All,
 Movies, and TV filters, the save-your-services note, and the JustWatch
 attribution do not appear, since no one's services count. When no movie is in theaters, a Want to watch page says "No Want to
@@ -302,9 +301,9 @@ theaters replaces the screen as the mode switch does. Builds from before
 on this list." when every title is a movie only in theaters.
 
 The page lists every title in one list, in the server's order. Each title's
-row shows its release status and TMDB user score, as other iPhone title lists
-do, and on Watching, a Caught up show says **Caught up** beneath its kind and
-year, through `TitleRow`'s `mark`. **My services** is a `Toggle`, in the
+row shows its release status, as other iPhone title lists do, and on Watching,
+a Caught up show says **Caught up** beneath its kind and year, through
+`TitleRow`'s `mark`. **My services** is a `Toggle`, in the
 section that Find a title shares, `MyServicesSection`, with its explanation
 and Edit services; it starts off on each visit and hides titles whose
 `access` isn't `available`. The All, Movies, and TV filter follows it. Both
@@ -336,7 +335,7 @@ newer build. `InTheatersSections`, in
 `ios/ScreenrKit/Sources/ScreenrKit/People/InTheaters.swift`, holds the count,
 In theaters now, the empty states, and Availability unknown in the web's
 words, and `InTheatersList` renders them with `TitleRow`, which shows each
-movie's release status and TMDB user score without viewing options. The
+movie's release status without viewing options. The
 filter, the services note, and the JustWatch credit do not appear. Movies
 open their title pages as At home's titles do: from a Want to watch page
 with the `title` surface, and from Watch together with `watch_together`. On

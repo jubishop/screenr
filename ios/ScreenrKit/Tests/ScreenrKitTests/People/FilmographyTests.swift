@@ -37,8 +37,6 @@ struct FilmographyTests {
     #expect(understudies.title.kindAndYear == "Movie · 2025")
     #expect(understudies.title.posterPath == "/understudies.jpg")
     #expect(understudies.role == "as Elsa Brandt, Frieda Brandt")
-    #expect(understudies.tmdbScore?.text == "68%")
-    #expect(titles.first?.tmdbScore == nil)
     #expect(titles.filter { $0.role == nil }.map(\.title.name) == ["Quiet Hours"])
     // TMDB has no date for it.
     #expect(titles.last?.title.kindAndYear == "Movie")

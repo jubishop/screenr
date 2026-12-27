@@ -164,8 +164,9 @@ Each title is listed once, with every role: the jobs, then the characters, as in
 "Director, as Mr. Skip" or "as Twin A, Twin B". Which characters name a part
 follows [the row's rule](#cast-and-crew-row-implementation). The newest release
 comes first, then titles without a date, and ties go by name and then ID. The
-score follows its [usual rules](title-catalog.md#tmdb-user-score--2026-10-30),
-from the votes in the same answer.
+score, which the list carries for released iPhone builds and no longer shows,
+follows its [usual rules](title-catalog.md#tmdb-user-score--2026-10-30), from
+the votes in the same answer.
 
 **Known for.** Up to 8 titles by TMDB vote count, from movies where the person
 is billed in the first ten (`order` 0 to 9), shows they acted in for five or

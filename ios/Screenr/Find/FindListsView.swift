@@ -126,7 +126,7 @@ private struct SuggestionRow: View {
       VStack(alignment: .leading, spacing: 4) {
         Text(suggestion.title.name)
           .font(.headline)
-        TitleStatusLine(release: suggestion.release, score: suggestion.tmdbScore)
+        TitleStatusLine(release: suggestion.release)
         ViewingLinesView(
           viewing: suggestion.viewing,
           matchingServiceIds: suggestion.matchingServiceIds,

@@ -259,8 +259,9 @@ test("Find a title filters catalog results and suggestions using current service
     "Night Harbor",
   ]);
   await expect(
-    recommended.getByText("Included in your saved services"),
+    recommended.getByRole("img", { name: "saved service" }),
   ).toHaveCount(1);
+  await expect(recommended.getByText(/^Included in/)).toHaveCount(0);
   await expect(
     page.getByText(/1 title has unknown viewing options/),
   ).toBeVisible();

@@ -37,7 +37,7 @@ final class WatchingAndRecommendsTests: XCTestCase {
     app.swipeToEnd(showing: signal)
     XCTAssertTrue(harbor.label.contains("TV show · 2021, Caught up,"), harbor.label)
     XCTAssertFalse(signal.label.contains("Caught up"), signal.label)
-    XCTAssertTrue(signal.label.contains("Included in your saved services"), signal.label)
+    XCTAssertTrue(signal.label.contains("On Hulu saved service"), signal.label)
     try app.performShellAudit()
 
     let myServices = app.switches["My services"]

@@ -44,8 +44,6 @@ struct ProfileListsTests {
     #expect(titles.map(\.title.name) == ["Glass Meridian", "The Quiet Orchard"])
     #expect(titles.map(\.access) == [.unknown, .available])
     #expect(titles.last?.release?.text == "In theaters · Digital Nov 20")
-    #expect(titles.last?.tmdbScore?.text == "73%")
-    #expect(titles.first?.tmdbScore == nil)
     #expect(titles.allSatisfy { $0.mark == nil })
     #expect(page.count(filters) == "2 titles")
     #expect(page.unknownViewingNotice(filters) == nil)
@@ -324,9 +322,8 @@ struct ProfileListsTests {
 
     #expect(garden.title.kindAndYear == "Movie · 2019")
     #expect(
-      garden.viewing.lines(matchingServices: garden.matchingServiceIds, savedBy: .viewer)
-        .map(\.text)
-        == ["On Netflix", "Included in your saved services"]
+      garden.viewing.lines(matchingServices: garden.matchingServiceIds)
+        == [.offers(.subs, [ListedService(name: "Netflix", saved: true)])]
     )
   }
 
@@ -349,25 +346,13 @@ struct ProfileListsTests {
       matchingServices: winter.matchingServiceIds,
       comingServices: winter.comingServices
     )
-    #expect(
-      lines == [
-        .coming([ListedService(name: "Hulu", saved: true)]),
-        .includesSavedServices(.viewer),
-      ]
-    )
-    #expect(lines.map(\.text) == ["Coming to Hulu", "Included in your saved services"])
+    #expect(lines == [.coming([ListedService(name: "Hulu", saved: true)])])
+    #expect(lines.map(\.label) == ["Coming to Hulu saved service"])
     // Every viewer sees the line; only those who saved the service see it
     // marked.
     #expect(
       winter.viewing.lines(matchingServices: [], comingServices: winter.comingServices)
         == [.coming([ListedService(name: "Hulu", saved: false)])]
-    )
-    // A build without the line still marks the saved service, above the
-    // empty listing, which is true too.
-    #expect(
-      winter.viewing.lines(matchingServices: winter.matchingServiceIds).map(\.text) == [
-        "Included in your saved services", "No subscription or free options listed.",
-      ]
     )
     let crossing = try #require(page.titles.first { $0.title.name == "Night Crossing" })
     #expect(crossing.comingServices.isEmpty)

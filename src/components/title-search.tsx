@@ -475,10 +475,7 @@ export function TitleSearch({
                     sizes="(max-width: 560px) 45vw, 220px"
                   />
                   <h3>{title.name}</h3>
-                  <TitleStatus
-                    release={title.release}
-                    score={title.tmdb_score}
-                  />
+                  <TitleStatus release={title.release} />
                   <TitleServices
                     viewing={title.viewing}
                     comingServices={title.comingServices}

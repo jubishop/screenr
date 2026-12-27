@@ -129,8 +129,8 @@ test("a person in a title's row opens their page, with their bio, Known for row,
         `/titles/${title.id.replace(":", "/")}`,
       );
     }
-    // Every title, with its kind and year, role, and score. None says which
-    // list it came from.
+    // Every title, with its kind and year and role, but not its score. None
+    // says which list it came from.
     await expect(cards(page)).toHaveCount(titles.length);
     for (const [index, title] of titles.entries()) {
       const card = cards(page).nth(index);
@@ -142,7 +142,6 @@ test("a person in a title's row opens their page, with their bio, Known for row,
       await expect(card.locator("p")).toHaveText([
         details,
         ...(title.role ? [title.role] : []),
-        ...(title.tmdb_score ? [`${title.tmdb_score}%`] : []),
       ]);
       await expect(card).toHaveAttribute(
         "href",

@@ -55,7 +55,6 @@ public struct KnownForTitle: Decodable, Hashable, Sendable, Identifiable {
 public struct FilmographyTitle: Decodable, Hashable, Sendable, Identifiable {
   public let title: Title
   public let role: String?
-  public let tmdbScore: TMDBScore?
 
   public var id: String { title.id }
   // It names no list as its origin, since the page isn't one of titles to save.
@@ -68,7 +67,6 @@ public struct FilmographyTitle: Decodable, Hashable, Sendable, Identifiable {
     case posterPath
     case releaseDate
     case role
-    case tmdbScore
   }
 
   public init(from decoder: any Decoder) throws {
@@ -83,6 +81,5 @@ public struct FilmographyTitle: Decodable, Hashable, Sendable, Identifiable {
       releaseDate: try container.decode(String.self, forKey: .releaseDate)
     )
     role = try container.decodeIfPresent(String.self, forKey: .role)
-    tmdbScore = try container.decodeIfPresent(TMDBScore.self, forKey: .tmdbScore)
   }
 }

@@ -30,12 +30,11 @@ export function titleDetails(title: Pick<Title, "kind" | "release_date">) {
 // the card's upper right corner, both outside the link so they can hold
 // controls. Titles in an In theaters list carry no viewing options, so their
 // cards show none, and past recommendations carry no release status either. A
-// title on a person's page carries what they did on it and its score, and no
-// synopsis.
+// title on a person's page carries what they did on it, and no release status
+// or synopsis.
 export function TitleCard({
   title,
   heading: Heading,
-  shared,
   from,
   mark,
   menu,
@@ -43,7 +42,6 @@ export function TitleCard({
 }: {
   title: AccessTitle | ReleaseTitle | FilmographyTitle | Title;
   heading: "h2" | "h3" | "h4";
-  shared?: boolean;
   from?: TitleOrigin;
   mark?: string;
   menu?: ReactNode;
@@ -61,12 +59,7 @@ export function TitleCard({
         <p className="muted">{titleDetails(title)}</p>
         {mark && <p className="title-mark">{mark}</p>}
         {"role" in title && title.role && <p className="muted">{title.role}</p>}
-        {"tmdb_score" in title && (
-          <TitleStatus
-            release={"release" in title ? title.release : undefined}
-            score={title.tmdb_score}
-          />
-        )}
+        {"release" in title && <TitleStatus release={title.release} />}
         {"overview" in title && title.overview && (
           <p className="small overview">{title.overview}</p>
         )}
@@ -75,7 +68,6 @@ export function TitleCard({
             viewing={title.viewing}
             comingServices={title.comingServices}
             matchingServiceIds={title.matchingServiceIds}
-            shared={shared}
           />
         )}
       </div>
