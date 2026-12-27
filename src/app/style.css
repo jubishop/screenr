@@ -48,10 +48,12 @@
   --on-accent: #163c34;
   --accent-border: #b7cc73;
   --brand-dot: #88a841;
-  /* Stand-ins for posters and the trailer player keep their own colors. */
+  /* Stand-ins for posters, the badge on one that plays its trailer, and the
+     trailer player keep their own colors. */
   --poster-from: #315a4b;
   --poster-to: #b4c29a;
   --poster-letter: #e7edda;
+  --play-badge: #16211d;
   --player: #000;
 }
 /* Green-tinted charcoal surfaces, warm off-white text, and muted sage. */

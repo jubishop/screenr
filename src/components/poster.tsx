@@ -5,7 +5,7 @@ export function Poster({
   path,
   name,
   large = false,
-  sizes,
+  sizes = large ? "180px" : "72px",
 }: {
   path: string | null;
   name: string;
@@ -14,16 +14,30 @@ export function Poster({
 }) {
   return (
     <div className={`poster ${large ? "large" : ""}`}>
-      {path ? (
-        <Image
-          src={`https://image.tmdb.org/t/p/w342${path}`}
-          alt={`${name} poster`}
-          fill
-          sizes={sizes ?? (large ? "180px" : "72px")}
-        />
-      ) : (
-        <span aria-hidden="true">{initial(name)}</span>
-      )}
+      <PosterArt path={path} name={name} sizes={sizes} />
     </div>
+  );
+}
+
+// A poster's picture, or the title's initial without one, inside an element
+// with the `poster` class.
+export function PosterArt({
+  path,
+  name,
+  sizes,
+}: {
+  path: string | null;
+  name: string;
+  sizes: string;
+}) {
+  return path ? (
+    <Image
+      src={`https://image.tmdb.org/t/p/w342${path}`}
+      alt={`${name} poster`}
+      fill
+      sizes={sizes}
+    />
+  ) : (
+    <span aria-hidden="true">{initial(name)}</span>
   );
 }

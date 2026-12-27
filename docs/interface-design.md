@@ -826,11 +826,10 @@ also disputed, while not loading the player before Play already provides
 the main privacy gain. The user chose `youtube.com` after reviewing this
 tradeoff for [issue #112](https://github.com/jubishop/screenr/issues/112).
 
-**Implementation note:** The collapsed row holds the Play trailer button and
-the Watch on YouTube link, in a section named "Trailer".
-Opening the player moves focus to it. `src/components/title-trailer.tsx`
-implements the section, and
-[Title trailers](title-catalog.md#title-trailers) lists its checks.
+**Superseded in part — 2026-12-26:**
+[Poster plays the trailer](#poster-plays-the-trailer--2026-12-26) replaces the
+one-line row and moves the player to the top of the page. The rest still
+applies.
 
 ### Poster plays the trailer — 2026-12-26
 
@@ -864,6 +863,31 @@ the recommendation because it works for every title with a poster. A
 full-screen gallery of the poster and stills. Keeping the Trailer section as a
 second way to play.
 
+**Implementation note:** [Issue #1103](https://github.com/jubishop/screenr/issues/1103)
+built the web half in `src/components/title-trailer.tsx`, with its layout in
+`src/app/styles/titles.css`:
+
+- **Button:** the whole poster, named "Play trailer", or "Close trailer" while
+  the player is open. Without artwork, it shows the title's initial. The page
+  the server sends shows it undimmed, since a poster that brightens once the
+  page is interactive would look like a flash.
+- **Badge:** a play or stop icon on a dark circle in the lower right corner.
+  The circle has its own fill, the same in both themes, so the icon stays
+  legible over any artwork.
+- **Player:** it comes first in what follows the name and status, so it spans
+  the page up to 960px wide, and the column beside the poster on wider ones.
+  Watch on YouTube and the fallback text sit under it, and show only while it
+  is open.
+- **Focus:** opening moves it to the player, and closing returns it to the
+  poster.
+- **Closing unasked:** a failed page read, which hides the title, also closes
+  the player, as before, so it doesn't start playing again on its own.
+- **Open menus:** the watch status menu opens over the player, and the page
+  hears no press or key inside YouTube's frame. `src/components/close-outside.ts`
+  closes the page's menus once focus moves into the frame.
+
+[Title trailers](title-catalog.md#title-trailers) lists its checks.
+
 ### Start a conversation from the section heading — 2026-10-12
 
 **Decision:** Remove the card that holds only the Start a conversation
@@ -879,8 +903,8 @@ keep the card's height.
 
 **Changed — 2026-12-23:** On title pages, on the web and in the iPhone app,
 the button stands alone above the feed, at the left edge, without a heading.
-On the web it has the bordered style of Play trailer, since a small text
-button would look like a stray link on a row of its own. This supersedes
+On the web it has a border, since a small text button would look like a stray
+link on a row of its own. This supersedes
 placing it on an "Around this title" heading row. The friends feed keeps its
 Your circle heading and button.
 

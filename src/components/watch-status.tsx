@@ -10,6 +10,7 @@ import {
 import type { WatchStatus } from "../shared";
 import { Icon } from "./icons";
 import { ActionButton } from "./action-button";
+import { useCloseOutside } from "./close-outside";
 import { usePanelPosition } from "./panel-position";
 import {
   firstView,
@@ -161,12 +162,8 @@ export function WatchStatusMenu({
             (item) => item.getAttribute("aria-checked") === "true",
           ) ?? statuses[0])
     )?.focus();
-    const outside = (event: PointerEvent) => {
-      if (!container.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", outside);
-    return () => document.removeEventListener("pointerdown", outside);
   }, [open]);
+  useCloseOutside(container, open, () => setOpen(false));
   usePanelPosition(panel, container, open && (picked ? picking : "statuses"));
   const entry = look === "entry";
   const label = status ? statusLabels[status] : "Watch";
