@@ -82,10 +82,9 @@ under the
 When a pull request changes the [deploy kit](docs/deployment.md#deploy-kit),
 which is `ops/vps-service/`, `ops/host/`, `ops/Caddyfile`, and the
 `vps-service` settings in `.project-starter.json`, its first
-`Do After Merging` step is
-`bin/install-deploy-kit root@HOST <merge revision>`, before confirming the
-deploy, since the deploy job refuses a revision whose kit the host hasn't
-installed.
+`Do After Merging` step is `~/bin/auto-deploy screenr`, before confirming the
+deploy. It installs the kit, as the owner's Mac otherwise does within minutes,
+and reruns a deploy job refused for lack of it.
 
 ## Testing
 

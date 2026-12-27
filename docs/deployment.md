@@ -1049,8 +1049,9 @@ installs from Git.
 command as root on the shared host, which also holds other applications'
 credentials.
 
-**Tradeoff:** A change to a kit file needs a manual
-[kit installation](#deploy-kit) before its deployment can pass.
+**Tradeoff:** A change to a kit file needs a
+[kit installation](#deploy-kit) before its deployment can pass, which the
+owner's Mac has done since 2026-12-26, and an operator did before.
 
 ### Package a release
 
@@ -1119,18 +1120,20 @@ credentials, prune snapshots, or silence failure alerts. R2 credentials
 without delete permission would further limit what a compromised `screenr-db`
 could do to the backups.
 
-When a commit changes a kit file, the deploy job fails with a message naming
-`bin/install-deploy-kit` until the kit is installed. From a trusted checkout,
-with the owner's SSH access rather than the deploy key, run:
+Within minutes of a commit on `main` that changes the kit, the owner's
+`~/bin/auto-deploy`, through [`.auto-deploy.json`](../.auto-deploy.json),
+installs it from the owner's Mac, whose SSH access the deploy key lacks. A
+deploy job that comes first fails with a message naming
+`bin/install-deploy-kit`, and is rerun once the kit is installed.
+`~/bin/auto-deploy screenr` does both at once. To install a kit from elsewhere,
+run in a trusted checkout:
 
 ```sh
 bin/install-deploy-kit root@YOUR_SSH_HOST REVISION
 ```
 
-An agent working on the owner's Mac has that SSH access, so an unattended
-issue run installs the kit itself as an after-merge step instead of leaving it
-for the owner. `YOUR_SSH_HOST` is a placeholder, because this repository is
-public; `git config screenr.productionHost` prints the real destination there.
+`YOUR_SSH_HOST` is a placeholder, because this repository is public;
+`git config screenr.productionHost` prints the real destination on that Mac.
 
 Installing a kit changes the scripts that the backup, check, and alert units
 run at their next start, and no running service: the deployment installs the
