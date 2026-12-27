@@ -2,8 +2,8 @@ import Foundation
 import XCTest
 
 extension XCUIApplication {
-  // The button that chooses a list below Find a title's search field, by its
-  // name with its count, such as "For you (3)".
+  // The tile that opens a list below Find a title's search field, by its name
+  // with its count, such as "For you (3)".
   func findList(_ name: String) -> XCUIElement { switches[name] }
 
   // Audits the list scrolled to its end. Scrolling puts the keyboard away,
@@ -29,7 +29,7 @@ extension XCUIApplication {
 }
 
 extension XCUIElement {
-  // Whether a toggle, such as the chosen list's button, is on.
+  // Whether a toggle, such as the open list's tile, is on.
   var isOn: Bool { value as? String == "1" }
 }
 

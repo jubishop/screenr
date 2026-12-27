@@ -652,7 +652,8 @@ searches at once. Clearing the field shows the lists again, as on the web.
 - **List tabs:** Suggestions, Friends recommend, and For you stay on one row
   at every text size, with the same names and button look. When they don't
   fit, the row scrolls sideways. This replaces the row that wrapped as text
-  grew.
+  grew. [Equal tiles](interface-design.md#find-a-titles-lists-as-tiles--2026-12-26)
+  superseded it on 2026-12-26.
 - **Friends recommend's filters:** All/Movies/TV and Show finished share one
   card. My services keeps its own card, since search results use it too.
 
@@ -667,7 +668,7 @@ above the first title.
   and cuts names short at large text sizes.
 - A pull-down menu, which hides the other lists behind a tap.
 
-The website needs no change: its tabs fit one line down to 360px, and its
+The website needed no change: its tabs fit one line down to 360px, and its
 filters already share a row.
 
 **Implementation note:** [Issue #990](https://github.com/jubishop/screenr/issues/990)

@@ -61,6 +61,13 @@ const icons = {
       <path d="M9 20a3 3 0 0 0 6 0" />
     </>
   ),
+  // Find a title's Suggestions, a light bulb.
+  suggestions: (
+    <>
+      <path d="M9 17c0-2-1-2.9-2-4a6.5 6.5 0 1 1 10 0c-1 1.1-2 2-2 4Z" />
+      <path d="M10 21h4" />
+    </>
+  ),
   // The member's own AI agent, a sparkle.
   agent: (
     <path d="M12 4c.9 4.9 3.1 7.1 8 8-4.9.9-7.1 3.1-8 8-.9-4.9-3.1-7.1-8-8 4.9-.9 7.1-3.1 8-8Z" />

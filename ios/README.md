@@ -1689,7 +1689,7 @@ ScreenContent(model: model) { screen in
 | `EntryView`, `ThreadView`, `CommentView` | `Screenr/Conversation/` | An entry, its discussion, and one comment, following the web's `feed.tsx` and `thread.tsx`. Beneath an entry are [three actions](../docs/interface-design.md#three-actions-under-each-post--2026-12-23): a full entry's watch status, which shows its icon alone where its name doesn't fit beside the others, React, and Comment. The ⋯ menu on its author line holds a full entry's Recommend and Rate or review, then Share, and Report or the author's Delete. React, Comment, and Reply are icons that keep their action's name as their accessibility label. At accessibility sizes an entry's poster moves above its byline and title, and the author's photo above their name and action, with the menu beside it. Each entry and comment carries the accessibility identifier `entry-<id>` or `comment-<id>`. |
 | `CommentComposer`, `DiscussionComposer`, `StartConversationComposer` | `Screenr/Conversation/` | The one composer form, bound to a reply or comment target, or to a `ConversationStarter` with Season and Episode pickers on a TV title. Its field takes focus as it opens, and not again when its screen reappears; see the [keyboard deadlock](#toolchain-notes). In a `FeedList`, it reports its focus, changes to its text and post state while focused, its IDs, and its heights through `\.composerFocus`. |
 | `ReactionControls`, `ReactionPicker`, `FeedActionStyle`, `WriteFailure` | `Screenr/Conversation/` | Reaction counts and React, which opens the seven reactions beneath its line, as on the web (a SwiftUI `Menu` label does not follow Dynamic Type); the compact actions with 44-point hit areas, whose rounded shape keeps a one-line capsule's corners around wrapped text, with `InlineTextAction` for one that takes up only its words' room among lines of text; and a failed write's message beneath its control. |
-| `ActionTiles`, `TileStyle` | `Screenr/Shared/` | Equal tiles in one row, each a button or link with an icon above its label, which all stack as full-width rows with the icon beside the label where any label doesn't fit its tile on one line. The `.tile` style also draws a full-width row of its own. |
+| `ActionTiles`, `TileStyle` | `Screenr/Shared/` | Equal tiles in one row, each a button or link with an icon above its label, which all stack as full-width rows with the icon beside the label where any label doesn't fit its tile on one line. The `.tile` style also draws a full-width row of its own, tints a chosen tile, and fills the current one of a choice between views, such as Find a title's lists, with the accent color. |
 | `Avatar`, `PosterImage`, `FlowLayout`, `.muted`, `.danger`, `.onAccent` | `Screenr/Shared/` | A member's photo, decoded at the avatar's size, or initial on the web's colors; a TMDB poster, or the title's initial only while no poster shows, so an audit never measures an initial beneath a poster; a row that wraps, where the first view marked `sharesFlowLine()`, such as a `ViewThatFits`, narrows before the others so marked wrap; and text colors that keep 4.5:1 contrast, which the system's secondary label and red miss at small sizes, and the system's white misses on the dark theme's lime accent. |
 | `.buttonStyle(.accent)` | `Screenr/Shared/AccentButtonStyle.swift` | The prominent accent-filled button, such as Accept, Send sign-in code, or Join Screenr, with its label in `.onAccent`. Use it in place of `.borderedProminent`. |
 | `FeedModel` | ScreenrKit `Conversation/` | `@Observable` page state: accepted activity (`layout(_:viewer:)`, `receive`, `showIncoming`, and `show(entry:in:viewer:)` for a title page's friend line), Show older (`showOlder(_:)`, through its `showOlder` closure), revealed spoilers, each discussion's preview and groups, composers and their drafts, with replies a notification's Reply did not post (`restoreReplies(from:in:viewer:)`), reactions, removals through `confirmation`, and a full entry's title actions through `titleActions`, the title page's own `TitlePageModel`: `toggleRecommend`, `openStatus`, whose sheet leads with [Our picks](#our-picks), and `openReview` point it at the entry's title and Want to watch save surface, and `titleFailure(for:at:)` gives its failure on the entry last used, which shows a failed Recommend beneath the author line, by the menu, as it does a failed Delete, and a failed status beneath the action line. Every write reads the screen again through its `refresh` closure. Its `reports` is the screen's [`ReportModel`](#reports). |
@@ -1903,14 +1903,11 @@ failed screen read and the search keeps working:
 - **Lists:** `FindList.suggestions`, `.friendsRecommend`, or `.forYou`. Each
   open of a `/search` link, or Open Friends recommend, sets the search and
   list once, through `apply(_:)` and `router.findSearch`, whose request ID
-  tells a new open of the same link from the screen showing again. Three
-  names and a count don't fit a segmented control, which cut "Friends
-  recommend" short on an iPhone 18 Pro, so the lists are button toggles in
-  [one row](../docs/ios-app.md#find-a-titles-lists-in-one-scrolling-row--2026-12-22).
-  At the default text size they all fit, even on the narrowest iPhone, 375
-  points wide. As text grows, the row scrolls sideways to the screen's edges
-  and keeps the chosen list in view, and a name wider than the row wraps
-  inside its button.
+  tells a new open of the same link from the screen showing again. The lists
+  are toggles that look like a title page's tiles
+  ([decision](../docs/interface-design.md#find-a-titles-lists-as-tiles--2026-12-26)),
+  in [`ActionTiles`](#conversations), with the open one solid. Friends
+  recommend's reads "Friends", which fits a tile.
 - **Filters:** My services keeps titles on the viewer's saved services, or
   free while their Count free services setting is on, across results and
   every list, and counts the titles with unknown viewing options it leaves
@@ -2022,7 +2019,7 @@ dismissals, and notes with their failed writes, and `FindListsTests` the
 filters and pages. `CardMenuTests`, a [hosted test](#hosted-tests), checks that
 an open menu stays open through a read. `ForYouTests` answer a recommendation
 with a note, dismiss one, use the menu on waiting and past cards, set up an
-agent, and check that the tabs share one row at every text size.
+agent, and check the lists' tiles, in one row and stacked.
 `screen/search/for-you` has four waiting and two past ones,
 with a saved review of one of each, `for-you-past` brings the past ones too,
 and `for-you-answered` is the read after the member opens the tab and answers,
