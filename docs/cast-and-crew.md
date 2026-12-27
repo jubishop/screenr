@@ -113,7 +113,9 @@ with their role and the
 [TMDB user score](title-catalog.md#tmdb-user-score--2026-10-30), and an All,
 Movies, and TV filter. Talk shows, news, and appearances as themselves are left
 out. Before each app had the page, a person in its row opened their TMDB page;
-both have it now, and nothing links to TMDB's person pages.
+both have it now, and nothing links to TMDB's person pages. A decision of
+2026-12-26 [drops the score](interface-design.md#less-text-on-title-cards--2026-12-26)
+from the list.
 
 **Why:** The user wanted the page in Screenr, provided an API could supply it
 cleanly, which the findings below confirm. The Known for row was recommended
