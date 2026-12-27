@@ -172,6 +172,13 @@ applies to every feature.
   pair, and hides their content from each other, including comments on
   mutual friends' posts.
 - Global discovery and global publishing are outside the product's scope.
+- Keep every feature within the
+  [privacy boundary](#privacy-and-the-known-people-circle--2026-09-07), which
+  also covers counts, rankings, previews, and links.
+- A change to what Screenr collects, who can see it, which services receive
+  it, or how long it is kept updates the
+  [public privacy policy](#public-privacy-policy--2026-10-13) and its
+  effective date in the same change.
 - Support contrast, Dynamic Type, unclipped text, tap target size, and web
   keyboard focus, but [not screen readers](#no-screen-reader-support--2026-10-27).
 

@@ -1061,9 +1061,9 @@ deterministic and fast.
 - **Types:** model state as enums rather than Bool flags. Prefer `struct`.
 - **File size:** keep each file under 1,000 lines.
 - **Accessibility:** required for every UI change: contrast, Dynamic Type,
-  text clipping, and hit regions. Since the 2026-10-27 decision in the
-  [product brief](product-brief.md#accepted-decisions), the rule no longer
-  asks for spoken labels, values, traits, or actions.
+  text clipping, and hit regions. Since the
+  [2026-10-27 decision](product-brief.md#no-screen-reader-support--2026-10-27),
+  the rule no longer asks for spoken labels, values, traits, or actions.
 - **Tests:** red-green tests for behavior changes.
 
 It drops the PodHaven rules that do not apply here:

@@ -75,8 +75,8 @@ the sections a change touches, since both pages are long.
   `performAccessibilityAudit` directly. Add
   no hints, values, traits, actions, announcements, or groupings that only
   change what assistive technology says; add an accessibility label or
-  identifier only for a UI test to find a control. See the
-  [product brief's accepted decisions](../docs/product-brief.md#accepted-decisions).
+  identifier only for a UI test to find a control. See
+  [no screen-reader support](../docs/product-brief.md#no-screen-reader-support--2026-10-27).
 - **Views:** keep views declarative. Put behavior in ScreenrKit view models.
 - **Sheets:** present every sheet with `.keyboardSafeSheet(item:content:)`,
   never `.sheet`, `.fullScreenCover`, or `.popover` directly, so closing one
