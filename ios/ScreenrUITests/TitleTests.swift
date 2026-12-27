@@ -3,10 +3,9 @@ import XCTest
 
 // Title pages against the fixture API: the watch status and finished date,
 // the private Not interested, the status button's chevron, Recommend with
-// the friend line, adding to a full top 10, the review, the trailer, and
-// every title fixture. Writes are checked in the fixture API's request log,
-// which records each write's body, and trailer loads, which the fixture API
-// records as `WEB <url>` and never loads.
+// the friend line, adding to a full top 10, the review, and every title
+// fixture. Writes are checked in the fixture API's request log, which records
+// each write's body. `TrailerTests` covers the trailer.
 final class TitleTests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
@@ -383,43 +382,6 @@ final class TitleTests: XCTestCase {
     )
   }
 
-  // Nothing loads from YouTube until Play trailer, which opens the player and
-  // asks for the embed.
-  @MainActor
-  func testPlaysTheTrailerOnlyAfterPlay() throws {
-    let log = RequestLog.temporary()
-    let app = launch(at: "titles/movie/101", requestLog: log)
-    let play = app.buttons["Play trailer"]
-    app.scrollTo(play)
-    XCTAssertTrue(app.descendants(matching: .any)["Watch on YouTube"].firstMatch.exists)
-    XCTAssertFalse(app.otherElements["trailer-player"].exists)
-    XCTAssertFalse(app.webViews.firstMatch.exists)
-    XCTAssertFalse(try log.loggedLines().contains { $0.hasPrefix("WEB ") })
-
-    play.tap()
-
-    let player = app.otherElements["trailer-player"]
-    XCTAssertTrue(player.waitForExistence(timeout: 5))
-    XCTAssertTrue(player.webViews.firstMatch.exists)
-    XCTAssertFalse(play.exists)
-    let embed = "WEB https://www.youtube.com/embed/nightCross1?autoplay=1&playsinline=1"
-    wait(
-      for: [
-        XCTNSPredicateExpectation(
-          predicate: NSPredicate { _, _ in
-            do {
-              return try log.loggedLines().filter { $0.hasPrefix("WEB ") } == [embed]
-            } catch {
-              return false
-            }
-          },
-          object: nil
-        )
-      ],
-      timeout: 10
-    )
-  }
-
   // At the largest accessibility text size, nothing on the page clips or
   // loses contrast, Start a conversation opens its composer beneath it, and
   // every choice in the status and replacement sheets can be reached.
@@ -500,10 +462,11 @@ final class TitleTests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Harbor Lights"].waitForExistence(timeout: 10))
   }
 
-  // Each title fixture loads and shows its title, its US content rating, its
-  // TMDB user score and Rotten Tomatoes link above the synopsis, its release
-  // status in Where to watch, when older viewing options were last checked,
-  // its linked reply, or that the title was not found, without an error.
+  // Each title fixture loads and shows its title, its US content rating, a
+  // poster that plays its trailer, its TMDB user score and Rotten Tomatoes
+  // link above the synopsis, its release status in Where to watch, when older
+  // viewing options were last checked, its linked reply, or that the title was
+  // not found, without an error.
   @MainActor
   func testRendersEveryTitleFixture() throws {
     let directory = FixtureLaunch.directory.appending(path: "screen/title")
@@ -533,6 +496,7 @@ final class TitleTests: XCTestCase {
     let ratings = [
       "earlier": "PG-13", "movie": "PG-13", "linked-reply": "TV-MA", "tv": "TV-MA",
     ]
+    let trailers: Set = ["earlier", "linked-reply", "movie", "tv"]
     let rottenTomatoes: Set = ["earlier", "linked-reply", "long-synopsis", "movie", "tv"]
     for name in names {
       let fixture = try TitleFixtureFile(directory.appending(path: "\(name).json"))
@@ -586,6 +550,12 @@ final class TitleTests: XCTestCase {
           XCTAssertEqual(app.staticTexts[other].exists, other == rating, "screen/title/\(name)")
         }
       }
+      XCTAssertEqual(
+        app.buttons["Play trailer"].exists,
+        trailers.contains(name),
+        "screen/title/\(name)"
+      )
+      XCTAssertFalse(app.staticTexts["Trailer"].exists, "screen/title/\(name)")
       XCTAssertEqual(app.images["TMDB"].exists, scores[name] != nil, "screen/title/\(name)")
       if let score = scores[name] {
         XCTAssertLessThan(

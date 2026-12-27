@@ -35,6 +35,8 @@ struct TitleHeadingTests {
     let heading = TitleHeading(
       header: try Self.finished(name),
       contentRating: "PG-13",
+      trailer: nil,
+      player: TrailerPlayer(),
       model: TitlePageModel(api: NoAPI()) {}
     )
     // The page keeps 16 points on each side.

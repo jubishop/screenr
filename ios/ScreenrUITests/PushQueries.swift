@@ -19,9 +19,9 @@ extension XCUIApplication {
   @MainActor private static var permissionPrompt = PermissionPrompt.possible
 
   // Answers iOS's notification permission prompt with Allow. iOS asks once,
-  // when a member first opens the bell. On a new Simulator under load, the
-  // prompt can take over half a minute to come up, so the sheet stays open
-  // until it does. Later calls in the run never wait. A Simulator where
+  // when a member first opens the bell. On a Simulator that just started, the
+  // prompt can take three minutes to come up, so the sheet stays open until
+  // it does. Later calls in the run never wait. A Simulator where
   // Screenr Dev allowed notifications before this run shows no prompt, so
   // the run's first call there waits out the limit.
   @MainActor
@@ -31,7 +31,7 @@ extension XCUIApplication {
     XCTAssertTrue(sheet.waitForExistence(timeout: 10))
     if Self.permissionPrompt == .possible {
       let allow = Self.springboard.alerts.buttons["Allow"]
-      if allow.waitForExistence(timeout: 120) {
+      if allow.waitForExistence(timeout: 300) {
         allow.tap()
         XCTAssertTrue(allow.waitForNonExistence(timeout: 10))
       }

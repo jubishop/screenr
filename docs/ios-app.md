@@ -1435,8 +1435,13 @@ from YouTube before the member taps Play. The app adds no YouTube SDK.
 
 **Rejected alternative:** Opening the trailer in the YouTube app or Safari.
 
+**Superseded in part — 2026-12-26:** The
+[title page's poster](interface-design.md#poster-plays-the-trailer--2026-12-26)
+is now the Play button. It opens the player near the top of the page, and
+closes it. The rest of this decision still applies.
+
 **Implementation note:** [Issue #230](https://github.com/jubishop/screenr/issues/230)
-loads the `www.youtube.com` embed in a `WebPage` only after Play trailer,
+loads the `www.youtube.com` embed in a `WebPage` only once the member taps Play,
 with the site's origin as its referrer, as the web's player sends. Links out
 of the player open outside the app, and full-screen playback may turn to
 landscape while every screen stays in portrait. See
