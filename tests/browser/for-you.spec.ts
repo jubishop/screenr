@@ -8,6 +8,13 @@ import { openWithoutPolling } from "./refresh-helpers";
 import { failAction } from "./action-errors";
 import { friend, person } from "./member-fixture";
 import {
+  expectTileRow,
+  expectTileStack,
+  tilesStacked,
+  useArial,
+} from "./action-tiles";
+import { doubleText } from "./text-size";
+import {
   chooseEntryAction,
   entryMenu,
   entryMenuButton,
@@ -102,46 +109,31 @@ test("a member meets the tab, then answers, notes, and dismisses their agent's r
     { title: "movie:987671", reason: "Maya gave it five stars." },
   );
   await page.goto("/search");
-  await expect(tab).toHaveAccessibleName("For you, 3 new");
-  // The three labels and the count fit a phone on one line, even with the
-  // count in two digits and a wider font than the Mac's.
-  await tab.locator(".tab-count").evaluate((count) => {
-    count.textContent = "50";
+  await expect(tab).toHaveText("For you (3)");
+  // The tiles share a phone's line, even with the count in two digits and a
+  // wider font than the Mac's.
+  const row = tabs(page).locator(".action-tiles");
+  await tab.locator(".tile-label").evaluate((label) => {
+    label.textContent = "For you (50)";
   });
-  for (const font of ["", "Arial"])
+  for (const arial of [false, true]) {
+    if (arial) await useArial(row);
     for (const width of [390, 384, 375, 360]) {
       await page.setViewportSize({ width, height: 844 });
-      await page.evaluate((font) => {
-        document.body.style.fontFamily = font;
-      }, font);
-      const boxes = await Promise.all(
-        (await tabs(page).getByRole("link").all()).map((link) =>
-          link.boundingBox(),
-        ),
-      );
-      expect(boxes).toHaveLength(3);
-      for (const box of boxes) {
-        expect(box!.y, `${font} at ${width}px`).toBe(boxes[0]!.y);
-        expect(box!.height, `${font} at ${width}px`).toBeLessThan(50);
-        expect(box!.x + box!.width).toBeLessThanOrEqual(width - 18);
-      }
+      await expect.poll(() => tilesStacked(row)).toBe(false);
+      await expectTileRow(row);
     }
-  // Text twice the size wraps the tabs, so none passes the page's edge.
-  await tabs(page).evaluate((nav) => {
-    nav.style.fontSize = "32px";
-  });
+  }
+  // Text twice the size stacks them.
+  await doubleText(row);
+  await expect.poll(() => tilesStacked(row)).toBe(true);
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
-    for (const link of await tabs(page).getByRole("link").all()) {
-      const box = await link.boundingBox();
-      expect(box!.x + box!.width, `at ${width}px`).toBeLessThanOrEqual(
-        width - 18,
-      );
-    }
+    await expectTileStack(row);
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/search");
-  await expect(tab).toHaveAccessibleName("For you, 3 new");
+  await expect(tab).toHaveText("For you (3)");
 
   // Opening the tab clears its count, and the marks stay for this visit.
   await tab.click();
