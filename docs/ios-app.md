@@ -886,8 +886,9 @@ tester by email, as the 2026-11-09 decision said.
 ### App Store update preparation — 2026-12-22
 
 **Decision:** One command, `bin/app-store-prepare`, takes the steps before
-`bin/appstore`, so that the owner's `~/bin/ship-all`, which releases all their
-iOS apps, can finish a Screenr update without anyone
+`bin/appstore`, so that when the owner submits Screenr to the App Store from
+`~/bin/ship-status`, the dashboard where they pick each iOS app's release, it
+runs one and then the other without asking anything
 ([issue #988](https://github.com/jubishop/screenr/issues/988)). Two of those
 steps had needed a person's judgment:
 
@@ -901,11 +902,12 @@ steps had needed a person's judgment:
   author checks the label again and updates the record. The command stops only
   when the record names a data type that isn't on Apple's website yet.
 
-**Why:** `ship-all` stopped at every Screenr update until someone had done the
-steps and ran it again. The policy page changed 12 times in the month before,
-nearly always without affecting the label, so checking the label in each
-change costs less than stopping releases for it. The owner gave no further
-reason for publishing new screenshots unseen.
+**Why:** `ship-all`, the command that released all the owner's iOS apps until
+`ship-status` replaced it on 2026-12-26, stopped at every Screenr update until
+someone had done the steps and ran it again. The policy page changed 12 times
+in the month before, nearly always without affecting the label, so checking
+the label in each change costs less than stopping releases for it. The owner
+gave no further reason for publishing new screenshots unseen.
 
 **Rejected alternatives:**
 
