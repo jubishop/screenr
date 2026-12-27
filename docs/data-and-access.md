@@ -212,14 +212,14 @@ have a bucket apart from it, so the pickers and type-ahead never compete,
 and a member flipping through a show's seasons stays within it.
 
 A title page limits only the TMDB fetch of a title never stored, whose
-details, trailer, and availability every read requests until one stores it.
+details and availability every read requests until one stores it.
 `loadScreen` takes the token before those requests, so it covers both the
 `screen` read and the web's first page load, which reads the same screen,
 without the catalog needing the member's ID. A stored title's page, which
 both clients poll in the background, takes none: it refreshes each part at
 most daily, or every five minutes while TMDB fails. A page of someone in a
 title's cast and crew follows the same rule, with one request instead of
-three.
+two.
 
 A member API request with an [API key](#api-keys) draws on the same buckets
 as the member's sessions: a write on the POST bucket, and a search or
@@ -1421,7 +1421,7 @@ Every read of the `/search` screen brings `forYou`, which
 
 | Field | Holds |
 | --- | --- |
-| `waiting` | Every waiting recommendation, oldest first: its title with viewing options and the member's `access`, `reason`, `note`, `createdAt`, `isNew`, and what its actions need, the member's own status, last-finished date, Recommend, top 10 rank, and review, with its mentions |
+| `waiting` | Every waiting recommendation, oldest first: its title with viewing options and the member's `access`, `trailer`, `reason`, `note`, `createdAt`, `isNew`, and what its actions need, the member's own status, last-finished date, Recommend, top 10 rank, and review, with its mentions |
 | `pastCount` | How many are dismissed or withdrawn |
 | `past` | The newest of those by when they ended, as many as the read's `past` parameter asks for, or none without it, each with the member's own status, Recommend, top 10 rank, and review |
 | `setupPrompt` | The prompt that sets an agent up |

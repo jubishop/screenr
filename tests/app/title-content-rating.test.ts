@@ -59,6 +59,7 @@ function movie(
     },
     external_ids: { wikidata_id: null },
     credits: { cast: [], crew: [] },
+    videos: { results: [] },
   };
 }
 function show(id: number, ratings: Record<string, unknown>) {
@@ -79,6 +80,7 @@ function show(id: number, ratings: Record<string, unknown>) {
     external_ids: { wikidata_id: null },
     created_by: [],
     credits: { cast: [], crew: [] },
+    videos: { results: [] },
   };
 }
 
@@ -201,7 +203,7 @@ test("a movie's rating is its first US certification from a theatrical release, 
     detailRequests,
     [701, 702, 703, 704, 705, 706].map(
       (id) =>
-        `/movie/${id}?append_to_response=release_dates,external_ids,credits`,
+        `/movie/${id}?append_to_response=release_dates,external_ids,credits,videos`,
     ),
   );
   await titlePage("movie:701");
@@ -238,7 +240,7 @@ test("a show's rating is its US content rating, appended to the details request"
     detailRequests,
     [711, 712, 713, 714].map(
       (id) =>
-        `/tv/${id}?append_to_response=content_ratings,external_ids,credits`,
+        `/tv/${id}?append_to_response=content_ratings,external_ids,credits,videos`,
     ),
   );
 });

@@ -598,6 +598,57 @@ button.poster:disabled {
   font-weight: 600;
   text-decoration: underline;
 }
+/* The player over a list, at 16:9: as wide as the window, or as the window's
+   height allows beneath Close and above Watch on YouTube and its text, which
+   may wrap. Their room is in ems, so it grows with the text, and a window too
+   short for all of it scrolls the dialog. */
+.trailer-dialog {
+  --edge: 16px;
+  width: min(
+    100vw - 2 * var(--edge),
+    max(200px, 100dvh - 2 * var(--edge) - 8em) * 16 / 9 + 2 * var(--edge)
+  );
+  max-width: none;
+  max-height: calc(100dvh - 2 * var(--edge));
+  padding: 0 var(--edge) 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.trailer-dialog::backdrop {
+  background: var(--player-shade);
+}
+/* Close reaches the dialog's edges, so its focus ring sits inside it. */
+.trailer-dialog > .text-button {
+  display: block;
+  margin: 0 calc(-1 * var(--edge)) 0 auto;
+  padding: 12px 16px;
+  font-size: 14px;
+}
+.trailer-dialog > .text-button:focus-visible {
+  outline-offset: -5px;
+}
+.trailer-dialog .title-trailer {
+  margin-bottom: 0;
+}
+/* On a phone, the player spans the screen. */
+@media (max-width: 560px) {
+  .trailer-dialog {
+    --edge: 0px;
+    border-inline: 0;
+    border-radius: 0;
+  }
+  .trailer-dialog > .text-button {
+    padding-inline: 18px;
+  }
+  .trailer-dialog .trailer-player {
+    border-radius: 0;
+  }
+  .trailer-dialog p {
+    margin-inline: 18px;
+  }
+}
 .overview {
   color: var(--muted);
   line-height: 1.7;
@@ -782,6 +833,25 @@ button.poster:disabled {
   position: absolute;
   top: 16px;
   right: -10px;
+}
+/* A poster that plays the trailer covers the space its link keeps for one. */
+.title-card > .poster {
+  position: absolute;
+  top: 22px;
+  left: 0;
+}
+.search-result > .poster:empty {
+  visibility: hidden;
+}
+.title-card .play-badge {
+  right: 5px;
+  bottom: 5px;
+  width: 28px;
+  height: 28px;
+}
+.title-card .play-badge .icon {
+  width: 16px;
+  height: 16px;
 }
 /* What a card holds beneath its link starts where the link's text does, since
    it's laid out as .search-result is: a space as wide as the poster, then a

@@ -415,7 +415,7 @@ function catalogReply(url: URL): [number, unknown] {
     return found ? [200, personDetails(found)] : [404, {}];
   }
   const match =
-    /^\/(movie|tv)\/(\d+)(?:\/(videos|watch\/providers|season\/(\d+)))?$/.exec(
+    /^\/(movie|tv)\/(\d+)(?:\/(watch\/providers|season\/(\d+)))?$/.exec(
       url.pathname,
     );
   const title = catalog.find(
@@ -424,23 +424,6 @@ function catalogReply(url: URL): [number, unknown] {
   if (!match || !title) return [404, {}];
   const [, kind, id, part, season] = match;
   if (!part) return [200, details(title)];
-  if (part === "videos")
-    return [
-      200,
-      {
-        results: title.trailer
-          ? [
-              {
-                site: "YouTube",
-                type: "Trailer",
-                key: title.trailer,
-                name: "Official Trailer",
-                official: true,
-              },
-            ]
-          : [],
-      },
-    ];
   if (part.startsWith("season")) {
     const episodes = title.seasons?.[Number(season) - 1]?.episodes;
     if (!episodes) return [404, {}];
@@ -511,6 +494,7 @@ function personDetails(person: PersonDetails) {
   };
 }
 
+const trailerName = "Official Trailer";
 const credited = ({ id, name, photo }: CatalogPerson) => ({
   id,
   name,
@@ -532,7 +516,8 @@ function details(title: CatalogTitle, search = false) {
       vote_count: title.votes[1],
     }),
     // TV details carry their content ratings and creators, and all details
-    // their external IDs and credits; search results carry none of them.
+    // their external IDs, credits, and videos; search results carry none of
+    // them.
     ...(kind === "tv" &&
       !search && {
         content_ratings: {
@@ -555,6 +540,19 @@ function details(title: CatalogTitle, search = false) {
           kind === "movie"
             ? makers.map((person) => ({ ...person, job: "Director" }))
             : [],
+      },
+      videos: {
+        results: title.trailer
+          ? [
+              {
+                site: "YouTube",
+                type: "Trailer",
+                key: title.trailer,
+                name: trailerName,
+                official: true,
+              },
+            ]
+          : [],
       },
     }),
     ...(title.seasons && {
@@ -661,6 +659,13 @@ async function storeTitle(title: CatalogTitle) {
       title.rottenTomatoes ? `Q${id}` : null,
       title.rottenTomatoes ?? null,
       JSON.stringify(credits),
+    ],
+  );
+  await db.query(
+    "INSERT INTO title_trailer(title_id,trailer,expires_at) VALUES($1,$2,now()+interval '1 day')",
+    [
+      title.id,
+      title.trailer ? { key: title.trailer, name: trailerName } : null,
     ],
   );
 }

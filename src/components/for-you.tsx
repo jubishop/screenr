@@ -7,6 +7,7 @@ import {
   recommendationNoteLimit,
   type AccessTitle,
   type PastRecommendation,
+  type Trailer,
   type WaitingRecommendation,
 } from "../shared";
 import { memberPath } from "../member-routes";
@@ -23,13 +24,14 @@ import {
 } from "./entry-title-actions";
 import { Icon } from "./icons";
 import { MoreActions } from "./more-actions";
-import { around, useRemovalFocus } from "./removal-focus";
+import { around, useRemovalFocus, type FocusTarget } from "./removal-focus";
 import { TitleCard } from "./title-card";
 import {
   ofKind,
   TitleKindButtons,
   type TitleKindFilter,
 } from "./title-kind-filter";
+import { CardTrailerPoster, TrailerDialog } from "./title-trailer";
 import { statusLabels } from "./watch-status";
 
 export type Mutate = <Name extends WriteAction>(
@@ -271,22 +273,25 @@ function useCard(
 // so switching a top 10 title to Want to watch or Not interested asks first.
 // Dismiss acts at once, and tells `dismissal` around the write that takes the
 // card away. It comes right after the status, so a phone fits both on one row
-// whether or not the title is recommended.
+// whether or not the title is recommended. With a trailer, the poster calls
+// `onPlay` with itself.
 function WaitingCard({
   item,
   isNew,
   changes,
   dismissal,
+  onPlay,
 }: {
   item: WaitingRecommendation;
   isNew: boolean;
   changes: CardChanges;
   dismissal: { start: (control: Element | null) => void; done: () => void };
+  onPlay: (poster: Element, name: string, trailer: Trailer) => void;
 }) {
   const interactive = useInteractive();
   const card = useCard(item, changes);
   const dismissButton = useRef<HTMLButtonElement>(null);
-  const { title } = item;
+  const { title, trailer } = item;
   async function dismiss() {
     dismissal.start(dismissButton.current);
     const dismissed = await card.failure.run(() =>
@@ -301,6 +306,15 @@ function WaitingCard({
       from={surface}
       mark={isNew ? "New" : undefined}
       menu={card.menu}
+      poster={
+        trailer && (
+          <CardTrailerPoster
+            path={title.poster_path}
+            name={title.name}
+            onPlay={(poster) => onPlay(poster, title.name, trailer)}
+          />
+        )
+      }
     >
       {card.copied}
       <Reason text={item.reason} />
@@ -521,6 +535,14 @@ export function ForYou({
   // open note keeps its text.
   const [last, setLast] = useState(data);
   if (data && data !== last) setLast(data);
+  // The trailer whose player is open, as it was when the member pressed the
+  // poster, and where focus goes once it closes. The list's reads change
+  // neither, so none closes or reloads the player, even one that fails.
+  const [playing, setPlaying] = useState<{
+    name: string;
+    trailer: Trailer;
+    returnTo: FocusTarget[];
+  } | null>(null);
   // The ones the member had already seen when this visit to the tab began.
   // Reads after it opened call none of the rest new, but the rest, and any
   // that arrive meanwhile, stay marked New until the member leaves the tab.
@@ -552,65 +574,92 @@ export function ForYou({
     ({ title }) => ofKind(kind)(title) && included(title),
   );
   const hidden = waiting.length - visible.length;
-  // Dismissing moves focus to the nearest card left, then to Past
-  // recommendations, which has the dismissed one.
+  // Where focus goes once `control`'s card is gone: to the nearest card left,
+  // then to Past recommendations, which has the dismissed one.
+  const nearest = (control: Element | null) => {
+    const card = control?.closest(".title-card");
+    return [
+      ...around(card, card?.parentElement, ".title-card").map((other) =>
+        other.querySelector("a"),
+      ),
+      pastHeading,
+    ];
+  };
   const dismissal = {
-    start(control: Element | null) {
-      const card = control?.closest(".title-card");
-      removal.start(control, [
-        ...around(card, card?.parentElement, ".title-card").map((other) =>
-          other.querySelector("a"),
-        ),
-        pastHeading,
-      ]);
-    },
+    start: (control: Element | null) =>
+      removal.start(control, nearest(control)),
     done: removal.done,
   };
   return (
-    <div hidden={!data}>
-      {waiting.length > 0 ? (
-        <>
-          <div className="recommend-filters">
-            <TitleKindButtons value={kind} onChange={setKind} />
-          </div>
-          {hidden > 0 && (
-            <p className={visible.length ? "small muted" : "empty"}>
-              {hiddenNote(hidden, waiting.length, myServices, kind)}
+    <>
+      <div hidden={!data}>
+        {waiting.length > 0 ? (
+          <>
+            <div className="recommend-filters">
+              <TitleKindButtons value={kind} onChange={setKind} />
+            </div>
+            {hidden > 0 && (
+              <p className={visible.length ? "small muted" : "empty"}>
+                {hiddenNote(hidden, waiting.length, myServices, kind)}
+              </p>
+            )}
+            <section className="search-results" aria-label="For you">
+              {visible.map((item) => (
+                <WaitingCard
+                  key={item.id}
+                  item={item}
+                  isNew={!seen?.has(item.id)}
+                  changes={changes}
+                  dismissal={dismissal}
+                  onPlay={(poster, name, trailer) =>
+                    setPlaying({
+                      name,
+                      trailer,
+                      // The card stays, unless a read takes it or its trailer.
+                      returnTo: [
+                        poster,
+                        poster.closest(".title-card")?.querySelector("a"),
+                        ...nearest(poster),
+                      ],
+                    })
+                  }
+                />
+              ))}
+            </section>
+          </>
+        ) : last.pastCount > 0 ? (
+          <div className="empty-card">
+            <h2>Nothing waiting.</h2>
+            <p>
+              Every recommendation has been dismissed or withdrawn. New ones
+              from your agent will appear here.
             </p>
-          )}
-          <section className="search-results" aria-label="For you">
-            {visible.map((item) => (
-              <WaitingCard
-                key={item.id}
-                item={item}
-                isNew={!seen?.has(item.id)}
-                changes={changes}
-                dismissal={dismissal}
-              />
-            ))}
-          </section>
-        </>
-      ) : last.pastCount > 0 ? (
-        <div className="empty-card">
-          <h2>Nothing waiting.</h2>
-          <p>
-            Every recommendation has been dismissed or withdrawn. New ones from
-            your agent will appear here.
-          </p>
-        </div>
-      ) : (
-        <Setup prompt={last.setupPrompt} />
-      )}
-      {last.pastCount > 0 && (
-        <Past
-          count={last.pastCount}
-          items={last.past}
-          asked={past}
-          setAsked={setPast}
-          changes={changes}
+          </div>
+        ) : (
+          <Setup prompt={last.setupPrompt} />
+        )}
+        {last.pastCount > 0 && (
+          <Past
+            count={last.pastCount}
+            items={last.past}
+            asked={past}
+            setAsked={setPast}
+            changes={changes}
+          />
+        )}
+      </div>
+      {playing && (
+        <TrailerDialog
+          name={playing.name}
+          trailer={playing.trailer}
+          onClosed={(dialog) => {
+            removal.start(dialog, playing.returnTo);
+            setPlaying(null);
+            removal.done();
+          }}
         />
       )}
-    </div>
+    </>
   );
 }
 

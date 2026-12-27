@@ -37,11 +37,11 @@ Show details include their content ratings, which share it too; see the
 external IDs, whose Wikidata item shares it too; see the
 [Rotten Tomatoes link](#rotten-tomatoes-link-implementation). So do the people
 in both kinds' credits; see the
-[cast and crew row](cast-and-crew.md#cast-and-crew-row-implementation).
-Title details, trailer, and availability load in parallel, and the optional
-caches are written once the title is stored. Actions and comments use the
-stored title without contacting TMDB, so members can still remove actions on
-a title TMDB dropped.
+[cast and crew row](cast-and-crew.md#cast-and-crew-row-implementation). Both
+kinds' videos bring the title's [trailer](#title-trailers). Title details and
+availability load in parallel, and the optional caches are written once the
+title is stored. Actions and comments use the stored title without contacting
+TMDB, so members can still remove actions on a title TMDB dropped.
 
 Each failed TMDB request other than a 404 is
 [logged](deployment.md#failure-logs) once for each member request, with
@@ -443,18 +443,30 @@ check the badge on every `screen/title` fixture.
 
 ## Title trailers
 
-Title pages use TMDB's [movie videos](https://developer.themoviedb.org/reference/movie-videos)
-and [TV videos](https://developer.themoviedb.org/reference/tv-series-videos)
-endpoints on the server. The first supported official trailer is preferred,
+Title pages and waiting
+[For you cards](for-you.md#the-poster-plays-the-trailer--2026-12-26) play a
+title's trailer. It comes from TMDB's
+[movie videos](https://developer.themoviedb.org/reference/movie-videos)
+or [TV videos](https://developer.themoviedb.org/reference/tv-series-videos),
+which the [title details](#title-details) request appends with `videos`, so
+lists store trailers as they refresh details each day, without another
+request. The first supported official trailer is preferred,
 then the first supported unofficial trailer. Only YouTube videos marked
 `Trailer` with a valid video ID and nonempty name are supported. Clips,
 teasers, other providers, and malformed records are skipped.
 
 Migration `003-title-trailers.sql` adds a separate public metadata cache.
-Successful results, including no supported trailer, last 24 hours. Failed or
-malformed responses are retried after five minutes. Trailer requests time out
-after two seconds. A failure leaves the title details and conversations
-available and shows no player. TMDB credentials stay on the server.
+Successful results, including no supported trailer, last 24 hours. Details
+with missing or malformed videos keep the last trailer, are
+[logged](deployment.md#failure-logs) as an invalid part, and fail nothing else.
+A title page then asks for the videos alone once its details are read, only
+when no current trailer is stored. That request times out after two seconds, or
+sooner so that it ends when the details could have, as for the
+[Rotten Tomatoes link](#rotten-tomatoes-link-implementation). When it fails, or
+its answer is malformed, the page keeps the last trailer and retries after five
+minutes, and the title details and conversations stay available. Lists never
+ask, so a title without a stored trailer has none there. TMDB credentials stay
+on the server.
 
 On the web, a title page's poster is the button that plays the trailer, and
 nothing loads from YouTube until the viewer presses it
@@ -476,7 +488,10 @@ explicitly uses `strict-origin-when-cross-origin` to satisfy
 This sends the site origin without the title path. The site's default
 `no-referrer` policy still applies to other requests.
 
-The catalog tests exercise real HTTP and PostgreSQL boundaries. Browser tests
+The catalog tests exercise real HTTP and PostgreSQL boundaries.
+`tests/app/title-trailer.test.ts` covers trailers that arrive with the details,
+missing and malformed videos, a title page that needs no request of its own,
+and the requests a For you read makes. Browser tests
 replace YouTube at the network boundary. They check that a title page sends
 no YouTube request before the poster is pressed, opening and closing by mouse,
 touch, and keyboard, focus on the opened player and then the poster, the

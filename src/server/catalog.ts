@@ -316,20 +316,20 @@ function presentTitle({
 export const detailsTimeout = (stored: unknown) => (stored ? 2000 : 8000);
 
 // Fetches a title's details, with a movie's release dates or a show's content
-// ratings, its external IDs, and its credits in the same request, and stores
-// them with the votes for its TMDB user score, its US content rating, its
-// Wikidata item, and the people in its cast and crew row. When TMDB fails,
-// times out, returns invalid details, or no longer has the title, the stored
-// row is served and the refresh waits five minutes; only a title that was
-// never stored throws. Details without usable release dates are stored, votes
-// included, but count as a failed refresh: the last release data and rating
-// stay and the refresh waits five minutes. A show's missing or malformed
-// content ratings keep its last rating, missing or malformed external IDs its
-// last Wikidata item, and missing or malformed credits, a show's creators
-// included, its last people, and fail nothing else. Each is logged as an
-// invalid answer, naming the part but none of its values. A new Wikidata item
-// makes the title page look its Rotten Tomatoes ID up again, and none clears
-// the ID.
+// ratings, its external IDs, its credits, and its videos in the same request,
+// and stores them with the votes for its TMDB user score, its US content
+// rating, its Wikidata item, the people in its cast and crew row, and its
+// trailer. When TMDB fails, times out, returns invalid details, or no longer
+// has the title, the stored row is served and the refresh waits five minutes;
+// only a title that was never stored throws. Details without usable release
+// dates are stored, votes included, but count as a failed refresh: the last
+// release data and rating stay and the refresh waits five minutes. A show's
+// missing or malformed content ratings keep its last rating, missing or
+// malformed external IDs its last Wikidata item, missing or malformed credits,
+// a show's creators included, its last people, and missing or malformed videos
+// its last trailer, and fail nothing else. Each is logged as an invalid
+// answer, naming the part but none of its values. A new Wikidata item makes
+// the title page look its Rotten Tomatoes ID up again, and none clears the ID.
 async function refreshTitle(id: string, stored?: TitleRow): Promise<TitleRow> {
   const [kind, tmdbId] = id.split(":") as ["movie" | "tv", string];
   let title: Title;
@@ -338,20 +338,23 @@ async function refreshTitle(id: string, stored?: TitleRow): Promise<TitleRow> {
   let rating: ContentRating | undefined;
   let wikidata: string | null | undefined;
   let credits: CreditedPerson[] | undefined;
+  let trailer: Trailer | null | undefined;
   try {
-    ({ title, release, score, rating, wikidata, credits } = await fetchCatalog(
-      "details",
-      `/${kind}/${tmdbId}?append_to_response=${kind === "movie" ? "release_dates" : "content_ratings"},external_ids,credits`,
-      detailsTimeout(stored),
-      (raw) => ({
-        title: parseTitle(raw, kind, Number(tmdbId)),
-        release: parseRelease(raw as Record<string, unknown>, kind),
-        score: parseScore(raw as Record<string, unknown>),
-        rating: parseContentRating(raw as Record<string, unknown>, kind),
-        wikidata: parseWikidataId(raw as Record<string, unknown>),
-        credits: parseCredits(raw as Record<string, unknown>, kind),
-      }),
-    ));
+    ({ title, release, score, rating, wikidata, credits, trailer } =
+      await fetchCatalog(
+        "details",
+        `/${kind}/${tmdbId}?append_to_response=${kind === "movie" ? "release_dates" : "content_ratings"},external_ids,credits,videos`,
+        detailsTimeout(stored),
+        (raw) => ({
+          title: parseTitle(raw, kind, Number(tmdbId)),
+          release: parseRelease(raw as Record<string, unknown>, kind),
+          score: parseScore(raw as Record<string, unknown>),
+          rating: parseContentRating(raw as Record<string, unknown>, kind),
+          wikidata: parseWikidataId(raw as Record<string, unknown>),
+          credits: parseCredits(raw as Record<string, unknown>, kind),
+          trailer: selectTrailer((raw as Record<string, unknown>).videos),
+        }),
+      ));
   } catch (error) {
     if (!stored) throw error;
     await db.query(
@@ -381,6 +384,11 @@ async function refreshTitle(id: string, stored?: TitleRow): Promise<TitleRow> {
     logFailureOnce("catalog response invalid", {
       lookup: "details",
       part: "credits",
+    });
+  if (trailer === undefined)
+    logFailureOnce("catalog response invalid", {
+      lookup: "details",
+      part: "videos",
     });
   const save = () =>
     db.query<
@@ -437,6 +445,12 @@ async function refreshTitle(id: string, stored?: TitleRow): Promise<TitleRow> {
     if ((error as { code?: string }).code !== "23505") throw error;
     saved = await save();
   }
+  if (trailer !== undefined)
+    try {
+      await storeTrailer(id, trailer);
+    } catch (error) {
+      logFailureOnce("catalog cache failed", { cache: "trailer" }, error);
+    }
   return { ...title, ...score, ...saved.rows[0] };
 }
 
@@ -447,7 +461,7 @@ export type TitleStatus = { release: TitleRelease; tmdb_score: TmdbScore };
 // A title's stored row, refreshed when its details are a day old, and when
 // its details could have taken until (detailsTimeout), from the read's start.
 // Only a title that was never stored depends on the catalog response.
-async function loadTitle(id: string) {
+export async function loadTitle(id: string) {
   const started = Date.now();
   if (!/^(movie|tv):[1-9][0-9]*$/.test(id))
     throw new AppError("Title not found.", 404);
@@ -463,34 +477,43 @@ async function loadTitle(id: string) {
   };
 }
 
-// Only a title page shows the title's US content rating, its Rotten Tomatoes
-// ID, and its cast and crew, who are none until its details have brought them.
-export async function getTitlePage(id: string): Promise<
+// What a title page shows of the title that loadTitle read. Only a page shows
+// its US content rating, its Rotten Tomatoes ID, and its cast and crew, who are
+// none until its details have brought them. The Rotten Tomatoes ID and the
+// trailer may each need a request once the details are read. Each gets two
+// seconds, cut short so it ends when the details could have, so neither holds
+// a page longer than they could. With less than a second left, it waits for
+// the next read.
+export async function getTitlePage({
+  row,
+  deadline,
+}: Awaited<ReturnType<typeof loadTitle>>): Promise<
   {
     title: Title;
     content_rating: ContentRating;
     rotten_tomatoes_id: RottenTomatoesId;
     credits: CreditedPerson[];
+    trailer: Trailer | null;
   } & TitleStatus
 > {
-  const { row, deadline } = await loadTitle(id);
+  const timeout = Math.min(2000, deadline - Date.now());
+  const [rottenTomatoes, trailer] = await settleAll([
+    currentRottenTomatoes(row, timeout),
+    getTitleTrailer(row.id, timeout),
+  ]);
   return {
     ...presentTitle(row),
-    rotten_tomatoes_id: rottenTomatoesId(
-      row.kind,
-      await rottenTomatoes(row, Math.min(2000, deadline - Date.now())),
-    ),
+    rotten_tomatoes_id: rottenTomatoesId(row.kind, rottenTomatoes),
     credits: row.credits ?? [],
+    trailer,
   };
 }
 
 // The Rotten Tomatoes ID a title page shows. A title with a Wikidata item
 // looks the ID up before its first lookup and a day after its last, within
-// `timeout`: two seconds, cut short so it ends when the title's details could
-// have, so the lookup never holds a page longer than they could. With less
-// than a second left, it waits for the next read. A failed lookup keeps the
-// stored ID and waits five minutes.
-async function rottenTomatoes(
+// `timeout`, as getTitlePage says. A failed lookup keeps the stored ID and
+// waits five minutes.
+async function currentRottenTomatoes(
   row: TitleRow,
   timeout: number,
 ): Promise<RottenTomatoesId> {
@@ -525,9 +548,9 @@ export async function getTitle(id: string): Promise<Title> {
 }
 
 // Whether a page of `id` fetches the title from TMDB: a valid ID never
-// stored, whose details, trailer, and availability every read requests until
-// one stores it. A stored title's page refreshes each at most daily, or
-// every five minutes while TMDB fails.
+// stored, whose details and availability every read requests until one stores
+// it. A stored title's page refreshes each at most daily, or every five
+// minutes while TMDB fails.
 export async function newTitle(id: string) {
   return (
     /^(movie|tv):[1-9][0-9]*$/.test(id) &&
@@ -695,14 +718,10 @@ export async function seasonEpisodes(
   });
 }
 
-function selectTrailer(data: unknown): Trailer | null {
-  if (
-    !data ||
-    typeof data !== "object" ||
-    !("results" in data) ||
-    !Array.isArray(data.results)
-  )
-    throw new Error("Invalid trailer metadata");
+// The trailer to play from a TMDB video list, or null when none is supported.
+// Undefined when the list is missing or malformed.
+function selectTrailer(data: unknown): Trailer | null | undefined {
+  if (!isRecord(data) || !Array.isArray(data.results)) return undefined;
   const trailers = data.results.filter(
     (video) =>
       video &&
@@ -718,42 +737,58 @@ function selectTrailer(data: unknown): Trailer | null {
   return selected ? { key: selected.key, name: selected.name.trim() } : null;
 }
 
-// Optional public metadata has its own cache and timeout. A failed provider
-// request must not break a title page or repeat on every three-second poll.
-// The cache references the stored title, so a request made alongside the
-// title's first fetch waits for `titleStored` before writing.
+// Keeps a stored title's trailer, or its lack of one, for a day.
+const storeTrailer = (id: string, trailer: Trailer | null) =>
+  db.query(
+    `INSERT INTO title_trailer(title_id,trailer,expires_at)
+    VALUES($1,$2,now()+interval '1 day')
+    ON CONFLICT(title_id) DO UPDATE SET trailer=excluded.trailer,expires_at=excluded.expires_at`,
+    [id, trailer],
+  );
+
+// A stored title's trailer, for its page. The title's details bring it, so
+// this requests it, within `timeout`, only when they left no current one, as
+// for a title stored without its videos. A failed request must neither break
+// the page, erase the last trailer, which For you shows too, nor repeat on
+// every three-second poll, so it waits five minutes.
 export async function getTitleTrailer(
   id: string,
-  titleStored: Promise<unknown> = Promise.resolve(),
+  timeout = 2000,
 ): Promise<Trailer | null> {
-  if (!/^(movie|tv):[1-9][0-9]*$/.test(id)) return null;
+  type Row = { trailer: Trailer | null };
   try {
     const cached = (
-      await db.query(
-        "SELECT trailer FROM title_trailer WHERE title_id=$1 AND expires_at>now()",
+      await db.query<Row & { current: boolean }>(
+        "SELECT trailer,expires_at>now() AS current FROM title_trailer WHERE title_id=$1",
         [id],
       )
     ).rows[0];
-    if (cached) return cached.trailer;
-    let trailer: Trailer | null = null;
-    let lifetime = 86400;
+    if (cached?.current || timeout < 1000) return cached?.trailer ?? null;
+    let trailer: Trailer | null;
     try {
       trailer = await fetchCatalog(
         "videos",
         `/${id.replace(":", "/")}/videos`,
-        2000,
-        selectTrailer,
+        timeout,
+        (data) => {
+          const selected = selectTrailer(data);
+          if (selected === undefined)
+            throw new Error("Invalid trailer metadata");
+          return selected;
+        },
       );
     } catch {
-      lifetime = 300;
+      const { rows } = await db.query<Row>(
+        `INSERT INTO title_trailer(title_id,expires_at)
+        VALUES($1,now()+interval '5 minutes')
+        ON CONFLICT(title_id) DO UPDATE
+        SET expires_at=greatest(title_trailer.expires_at,excluded.expires_at)
+        RETURNING trailer`,
+        [id],
+      );
+      return rows[0].trailer;
     }
-    if (!(await stored(titleStored))) return null;
-    await db.query(
-      `INSERT INTO title_trailer(title_id,trailer,expires_at)
-       VALUES($1,$2,now()+$3*interval '1 second')
-       ON CONFLICT(title_id) DO UPDATE SET trailer=excluded.trailer,expires_at=excluded.expires_at`,
-      [id, trailer, lifetime],
-    );
+    await storeTrailer(id, trailer);
     return trailer;
   } catch (error) {
     logFailureOnce("catalog cache failed", { cache: "trailer" }, error);
@@ -848,8 +883,9 @@ async function readCachedAvailability(ids: string[]) {
 }
 
 // Fetch only optional public metadata here. A failed refresh must neither
-// erase the last success nor be retried on every title-screen poll. Cache
-// writes wait for `titleStored`, as for trailers.
+// erase the last success nor be retried on every title-screen poll. The cache
+// references the stored title, so a request made alongside the title's first
+// fetch waits for `titleStored` before writing.
 async function refreshAvailability(
   id: string,
   cached: CachedAvailability | undefined,

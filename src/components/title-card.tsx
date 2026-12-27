@@ -26,18 +26,21 @@ export function titleDetails(title: Pick<Title, "kind" | "release_date">) {
 // `mark` notes the title's place in the list, such as a Caught up show on a
 // Watching page. Children, such as Friends recommend's recommenders and
 // action, follow the link beneath its text, wherever larger text puts that
-// (.title-card-extra in titles.css), and `menu`, a More actions menu, sits in
-// the card's upper right corner, both outside the link so they can hold
-// controls. Titles in an In theaters list carry no viewing options, so their
-// cards show none, and past recommendations carry no release status either. A
-// title on a person's page carries what they did on it, and no release status
-// or synopsis.
+// (.title-card-extra in titles.css), `menu`, a More actions menu, sits in the
+// card's upper right corner, and `poster`, a button that plays the title's
+// trailer, covers the space the link keeps for one, all outside the link,
+// which can't hold controls. A card with either of the last two has children.
+// Titles in an In theaters list carry no viewing options, so their cards show
+// none, and past recommendations carry no release status either. A title on a
+// person's page carries what they did on it, and no release status or
+// synopsis.
 export function TitleCard({
   title,
   heading: Heading,
   from,
   mark,
   menu,
+  poster,
   children,
 }: {
   title: AccessTitle | ReleaseTitle | FilmographyTitle | Title;
@@ -45,6 +48,7 @@ export function TitleCard({
   from?: TitleOrigin;
   mark?: string;
   menu?: ReactNode;
+  poster?: ReactNode;
   children?: ReactNode;
 }) {
   const link = (
@@ -53,7 +57,11 @@ export function TitleCard({
       href={memberPath({ kind: "title", id: title.id, from })}
       prefetch={false}
     >
-      <Poster path={title.poster_path} name={title.name} />
+      {poster ? (
+        <div className="poster" />
+      ) : (
+        <Poster path={title.poster_path} name={title.name} />
+      )}
       <div>
         <Heading>{title.name}</Heading>
         <p className="muted">{titleDetails(title)}</p>
@@ -77,6 +85,7 @@ export function TitleCard({
   return children ? (
     <div className="title-card">
       {link}
+      {poster}
       {menu}
       <div className="title-card-extra">
         <div>
