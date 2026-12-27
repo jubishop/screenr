@@ -56,8 +56,9 @@ final class FilmographyTests: XCTestCase {
     wait(for: [log.read("/filmography/9002")], timeout: 10)
     XCTAssertTrue(bar.buttons["Share"].isHittable)
 
-    let poster = app.buttons["Night Crossing"]
     let row = app.scrollViews.scrollViews.firstMatch
+    // In some launches iOS labels the back button with the title page's name too.
+    let poster = row.buttons["Night Crossing"]
     let edge = app.windows.firstMatch.frame.maxX
     for _ in 0..<5 where poster.frame.maxX > edge { row.swipeLeft() }
     poster.tap()
