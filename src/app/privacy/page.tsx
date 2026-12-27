@@ -245,8 +245,8 @@ export default function Privacy() {
           </li>
           <li>
             <strong>YouTube</strong> plays trailers. Nothing loads from YouTube
-            until you press Play trailer. YouTube&rsquo;s own privacy policy
-            applies to its player.
+            until you play one. YouTube&rsquo;s own privacy policy applies to
+            its player.
           </li>
         </ul>
 

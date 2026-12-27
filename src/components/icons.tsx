@@ -99,6 +99,11 @@ const icons = {
       <path d="M12 13.5v7M8 20.5h8" />
     </>
   ),
+  // A title page's poster: play its trailer, or stop and close it.
+  play: <path d="M8 5.5v13L18.5 12Z" fill="currentColor" />,
+  stop: (
+    <rect x="6.5" y="6.5" width="11" height="11" rx="1" fill="currentColor" />
+  ),
   // Feed entry and comment actions: React, Comment, and Reply.
   react: (
     <>

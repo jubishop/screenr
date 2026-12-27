@@ -48,3 +48,20 @@ export async function storeTitle(
     ...status.upcoming.map((date) => date.label),
   ].join(" · ");
 }
+
+// Gives a stored title a current trailer, or a current lack of one, so its
+// page doesn't ask the catalog.
+export async function storeTrailer(
+  id: string,
+  trailer: { key: string; name: string } | null = {
+    key: "Abcdef_1234",
+    name: "Official trailer",
+  },
+) {
+  await db.query(
+    `INSERT INTO title_trailer(title_id,trailer,expires_at)
+    VALUES($1,$2,now()+interval '1 day')
+    ON CONFLICT(title_id) DO UPDATE SET trailer=excluded.trailer,expires_at=excluded.expires_at`,
+    [id, trailer],
+  );
+}
