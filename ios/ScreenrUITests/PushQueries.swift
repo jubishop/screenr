@@ -17,15 +17,15 @@ extension XCUIApplication {
       .buttons["Allow"]
   }
 
-  // How long iOS gets to report the notification permission and to show its
-  // prompt. Only a hang takes this long: on a Simulator that just started, the
-  // prompt has taken 3 minutes. It stays under the 15 minutes that
-  // bin/check-ios lets the tests go without output.
+  // How long iOS gets in all to report the notification permission and to show
+  // its prompt. Only a hang takes this long: on a Simulator that just started,
+  // the prompt has taken 3 minutes. No test waits it out twice, so each stays
+  // under the 15 minutes that bin/check-ios lets the tests go without output.
   private static let permissionTimeout: TimeInterval = 600
 
-  // The notification prompt a test asked for and didn't get. iOS still shows
-  // it once it can, whatever became of the app that asked, and it then covers
-  // every app until something answers it.
+  // The notification prompt a test asked for and didn't answer. iOS still
+  // shows it once it can, whatever became of the app that asked, and it then
+  // covers every app until something answers it.
   private enum LatePrompt {
     case none
     case expected
@@ -42,6 +42,11 @@ extension XCUIApplication {
   // what iOS reports.
   @MainActor
   func allowNotifications(log: RequestLog) throws {
+    guard Self.latePrompt == .none else {
+      XCTFail("iOS never showed the notification permission prompt an earlier test asked for")
+      return
+    }
+    let deadline = Date(timeIntervalSinceNow: Self.permissionTimeout)
     let reported = log.logged { $0.hasPrefix("PUSH ") }
     guard XCTWaiter().wait(for: [reported], timeout: Self.permissionTimeout) == .completed else {
       XCTFail("iOS didn't report the notification permission in time")
@@ -49,31 +54,27 @@ extension XCUIApplication {
     }
     switch try log.loggedLines().last(where: { $0.hasPrefix("PUSH ") }) {
     case "PUSH allowed": return
-    case "PUSH undecided":
-      guard Self.latePrompt == .none else {
-        XCTFail(
-          "iOS still hasn't shown the notification permission prompt an earlier test asked for"
-        )
-        return
-      }
+    case "PUSH undecided": break
     default:
       XCTFail("This Simulator doesn't allow Screenr Dev's notifications, so iOS won't ask")
       return
     }
     buttons["bell"].tap()
+    // The sheet asks iOS, so the prompt comes even if this test fails first.
+    Self.latePrompt = .expected
     let sheet = navigationBars["Notifications"]
     XCTAssertTrue(sheet.waitForExistence(timeout: 10))
-    guard Self.answerPrompt(within: Self.permissionTimeout) else {
-      Self.latePrompt = .expected
+    guard Self.answerPrompt(within: max(0, deadline.timeIntervalSinceNow)) else {
       XCTFail("iOS didn't show the notification permission prompt in time")
       return
     }
+    Self.latePrompt = .none
     buttons["Close"].tap()
     XCTAssertTrue(sheet.waitForNonExistence(timeout: 10))
   }
 
-  // Answers the notification prompt an earlier test asked for and didn't get,
-  // so it can't cover this test's app. Call it before each launch.
+  // Answers the notification prompt an earlier test asked for and didn't
+  // answer, so it can't cover this test's app. Call it before each launch.
   @MainActor
   static func answerLatePrompt() {
     switch latePrompt {
@@ -83,7 +84,7 @@ extension XCUIApplication {
     }
   }
 
-  // Whether the notification prompt came in time to answer it with Allow. iOS
+  // Whether the notification prompt came in time and Allow answered it. iOS
   // ignores a tap while the prompt fades in, so one that stays is tapped again.
   @MainActor
   private static func answerPrompt(within timeout: TimeInterval) -> Bool {
@@ -92,7 +93,8 @@ extension XCUIApplication {
       allowButton.tap()
       if allowButton.waitForNonExistence(timeout: 10) { break }
     }
-    XCTAssertFalse(allowButton.exists)
-    return true
+    let answered = !allowButton.exists
+    XCTAssertTrue(answered, "The notification permission prompt stayed after a tap on Allow")
+    return answered
   }
 }
