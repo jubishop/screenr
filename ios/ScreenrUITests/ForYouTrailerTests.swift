@@ -171,6 +171,32 @@ final class ForYouTrailerTests: XCTestCase {
     XCTAssertTrue(app.buttons["watch-status"].waitForExistence(timeout: 10))
   }
 
+  // So does a tapped notification that opens the Notifications sheet, such as
+  // one the member can no longer see.
+  @MainActor
+  func testClosesForTheNotificationsSheet() throws {
+    let relay = try SimulatorRelay()
+    let log = RequestLog.temporary()
+    let hidden = "actions/notification/hidden"
+    let app = launch(FixtureLaunch(overrides: [hidden], requestLog: log.file, push: .system))
+    try app.allowNotifications(log: log)
+    app.scrollTo(app.playTrailer)
+    app.playTrailer.tap()
+    XCTAssertTrue(app.trailerPlayer.waitForExistence(timeout: 5))
+
+    try relay.push("comment")
+    let banner = XCUIApplication.pushBanner
+    XCTAssertTrue(banner.waitForExistence(timeout: 30))
+    banner.tap()
+
+    let sheet = app.navigationBars["Notifications"]
+    XCTAssertTrue(sheet.waitForExistence(timeout: 10))
+    XCTAssertTrue(app.trailerPlayer.waitForNonExistence(timeout: 10))
+    app.buttons["Close"].tap()
+    XCTAssertTrue(sheet.waitForNonExistence(timeout: 10))
+    XCTAssertTrue(waitUntil { app.playTrailer.isHittable })
+  }
+
   // At the largest text size, the poster's button stays clear of the menu
   // beside it, and the player's text shows whole.
   @MainActor
@@ -193,7 +219,7 @@ final class ForYouTrailerTests: XCTestCase {
   @MainActor
   private func launch(_ fixtures: FixtureLaunch) -> XCUIApplication {
     var fixtures = fixtures
-    fixtures.overrides = ["screen/search/for-you"]
+    fixtures.overrides.append("screen/search/for-you")
     fixtures.link = "screenr-dev://search?tab=for-you"
     let app = XCUIApplication()
     app.launch(with: fixtures)

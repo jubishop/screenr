@@ -2200,7 +2200,8 @@ screen over the list
   tab lasts through it, so New marks stay.
 - **Closing:** Close calls `TrailerPlayer.close()` before the cover goes, so the
   sound ends at once. A link closes the cover too, over whatever screen or list
-  of Find's it opens.
+  of Find's it opens, and so does a tapped notification that opens the
+  [Notifications sheet](#notifications-sheet).
 - **Landscape:** the cover may turn, and then the player takes the screen
   beside Close. It shows in a window of its own over the app's, so
   `TrailerOrientation` keeps the screens beneath in portrait. A SwiftUI
@@ -2210,8 +2211,9 @@ screen over the list
   [every sheet](#toolchain-notes), it ends text editing as it opens.
 - **Tests:** `ForYouTrailerTests` play the trailer and close it, upright and on
   the phone's side, back to the same place in the list, through a failed read,
-  and at the largest text size, close it with links, and open the title page
-  from the rest of the card and from a poster without a trailer.
+  and at the largest text size, close it with links and a tapped notification,
+  and open the title page from the rest of the card and from a poster without a
+  trailer.
 
 ### Cast and crew
 
