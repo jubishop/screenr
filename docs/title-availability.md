@@ -437,8 +437,8 @@ logos take precedence;
 fallbacks use eligible member ID, reported name, then safe logo path in
 deterministic order.
 
-Title screens load availability and trailers concurrently after loading the
-title. `src/components/title-availability.tsx`, and
+Title screens load availability alongside the title's details.
+`src/components/title-availability.tsx`, and
 `ios/Screenr/TitlePage/AvailabilitySection.swift` on the iPhone, show Subs and
 Free, the US region, and a show's season line. They distinguish empty, failed,
 and older cached data, including older empty results, and date the last check

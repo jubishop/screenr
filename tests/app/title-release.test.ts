@@ -63,6 +63,7 @@ function movie(
     // read.
     external_ids: { wikidata_id: null },
     credits: { cast: [], crew: [] },
+    videos: { results: [] },
   };
 }
 function show(
@@ -103,6 +104,7 @@ function show(
     external_ids: { wikidata_id: null },
     created_by: [],
     credits: { cast: [], crew: [] },
+    videos: { results: [] },
   };
 }
 const netflix = { id: 213, name: "Netflix", origin_country: "" };
@@ -442,7 +444,7 @@ test("release dates follow the title cache: reused for a day, then refreshed, an
     upcoming("2026-11-06", "In theaters Nov 6"),
   );
   assert.deepEqual(detailRequests, [
-    "/movie/541?append_to_response=release_dates,external_ids,credits",
+    "/movie/541?append_to_response=release_dates,external_ids,credits,videos",
   ]);
   await release("movie:541");
   assert.equal(detailRequests.length, 1);
@@ -617,8 +619,8 @@ test("title lists read stored release data in one query and refresh only missing
     throw new Error("Expected Watch together");
   assert.equal(releaseReads(), 1);
   assert.deepEqual(detailRequests.sort(), [
-    "/movie/572?append_to_response=release_dates,external_ids,credits",
-    "/tv/573?append_to_response=content_ratings,external_ids,credits",
+    "/movie/572?append_to_response=release_dates,external_ids,credits,videos",
+    "/tv/573?append_to_response=content_ratings,external_ids,credits,videos",
   ]);
   const labels = Object.fromEntries(
     together.titles.map((title) => [

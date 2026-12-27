@@ -116,6 +116,7 @@ async function title(
             },
             external_ids: { wikidata_id: null },
             credits: { cast: [], crew: [] },
+            videos: { results: [] },
           }
         : {
             id: Number(tmdbId),
@@ -126,6 +127,7 @@ async function title(
             external_ids: { wikidata_id: null },
             created_by: [],
             credits: { cast: [], crew: [] },
+            videos: { results: [] },
           };
   return id;
 }

@@ -164,6 +164,29 @@ player full screen.
 accidental plays where a tap means to open the title. Only the badge as the
 button, which is small and easy to miss. Trailers on title pages only.
 
+**Implementation note:** [Issue #1107](https://github.com/jubishop/screenr/issues/1107)
+built the server and web halves.
+
+- **Server:** each waiting recommendation carries `trailer`, its title's last
+  [stored trailer](title-catalog.md#title-trailers), or null. The read never
+  asks TMDB for one, and shows one past its day until the next arrives with
+  the title's details.
+- **Card:** the poster is a button named "Play trailer for" and the title's
+  name, over the space the card's link keeps for it, since a link can't hold a
+  button. Without artwork, the badge sits on the title's initial.
+- **Player:** `TrailerDialog` in `src/components/title-trailer.tsx` is a modal
+  dialog with the title page's player, link, and fallback text, at 16:9. It
+  spans a phone's width. On a wide window, it's as large as the height allows
+  beneath Close.
+- **Closing:** Close or Escape removes the player, which stops the sound, and
+  focus returns to the poster, or to the nearest card if the list has since
+  lost that one. Close starts with focus, since YouTube's page hears Escape
+  while the player has it.
+- **Refreshes:** the player keeps the trailer it opened with, whatever the
+  list's reads bring, even a failed one.
+
+`tests/browser/for-you-trailers.spec.ts` covers the card and player.
+
 ### The agent decides what to recommend
 
 **Decision:** The API accepts any movie or show, whatever the member's status

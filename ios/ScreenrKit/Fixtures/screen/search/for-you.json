@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"Y2y91dqSw4MsBHwbnK37TQ4FQ5a6d5Buw3n2iuKfQ6o\"",
+    "etag": "W/\"d_x4Sz5y4CVqF3L8oPGhxnW-XxXptuVCye10m5liEss\"",
     "body": {
       "kind": "search",
       "suggestions": [
@@ -297,6 +297,7 @@
               "matchingServiceIds": []
             },
             "reason": "You finish slow, snowy mysteries like this one.",
+            "trailer": null,
             "createdAt": "2026-10-13T12:00:00.000000+00:00",
             "viewerReview": {
               "body": "Ben Ortiz was right: the snow is a character.",
@@ -358,6 +359,10 @@
               ]
             },
             "reason": "Ben ranks it first, and so do you. Time to rewatch.",
+            "trailer": {
+              "key": "nightCross1",
+              "name": "Official Trailer"
+            },
             "createdAt": "2026-10-13T12:00:00.000000+00:00",
             "viewerReview": null,
             "viewerStatus": null,
@@ -406,6 +411,7 @@
               ]
             },
             "reason": "Quiet and strange, like Night Crossing.",
+            "trailer": null,
             "createdAt": "2026-10-13T12:00:00.000000+00:00",
             "viewerReview": null,
             "viewerStatus": null,
@@ -460,6 +466,7 @@
               ]
             },
             "reason": null,
+            "trailer": null,
             "createdAt": "2026-10-13T12:00:00.000000+00:00",
             "viewerReview": null,
             "viewerStatus": null,

@@ -228,11 +228,12 @@ try {
   // which Screenr asks for with `append_to_response=release_dates`; a show's
   // season list and creators, and the content ratings Screenr asks for with
   // `append_to_response=content_ratings`; and the external IDs, without a
-  // Wikidata item, and credits, which Screenr asks for on both.
+  // Wikidata item, credits, and videos, which Screenr asks for on both.
   const emptyDetails = (kind: string) => {
     const both = {
       external_ids: { wikidata_id: null },
       credits: { cast: [], crew: [] },
+      videos: { results: [] },
     };
     return kind === "movie"
       ? { release_dates: { results: [] }, ...both }
@@ -245,6 +246,17 @@ try {
           }
         : {};
   };
+  // Titles with a trailer, by details path: The Lantern Room's, and one whose
+  // key Screenr doesn't support. Their details carry it, and so does the video
+  // list that a title page asks for when a spec stored the title without one.
+  const trailers: Record<string, { key: string; name: string }> = {
+    "/movie/987654": { key: "Abcdef_1234", name: "Official trailer" },
+    "/movie/987656": { key: "invalid?autoplay=1", name: "Invalid trailer" },
+  };
+  const youtube = { site: "YouTube", type: "Trailer", official: true };
+  const videos = (path: string) => ({
+    results: trailers[path] ? [{ ...youtube, ...trailers[path] }] : [],
+  });
   // Titles with a Wikidata item, which records each one's Rotten Tomatoes ID
   // (tests/browser/title-rotten-tomatoes.spec.ts), by details path.
   const wikidataTitles: Record<
@@ -266,8 +278,8 @@ try {
   catalog = createServer((request, response) => {
     response.setHeader("Content-Type", "application/json");
     // Movie details carry
-    // `?append_to_response=release_dates,external_ids,credits`, and TV details
-    // `?append_to_response=content_ratings,external_ids,credits`.
+    // `?append_to_response=release_dates,external_ids,credits,videos`, and TV
+    // details `?append_to_response=content_ratings,external_ids,credits,videos`.
     const path = new URL(request.url ?? "/", browserConfig.catalogURL).pathname;
     // Wikidata's statements for an item, as SCREENR_TEST_WIKIDATA_URL
     // directs its lookups here. An item no title names doesn't exist.
@@ -396,39 +408,11 @@ try {
       );
       return;
     }
-    if (request.url?.endsWith("/videos")) {
+    if (path.endsWith("/videos")) {
       // An unavailable trailer, on a title that only title-media.spec.ts
       // opens, so no other spec prints its failure line.
-      if (request.url === "/movie/987663/videos") {
-        response.writeHead(503).end();
-        return;
-      }
-      response.end(
-        JSON.stringify({
-          results:
-            request.url === "/movie/987654/videos"
-              ? [
-                  {
-                    site: "YouTube",
-                    type: "Trailer",
-                    key: "Abcdef_1234",
-                    name: "Official trailer",
-                    official: true,
-                  },
-                ]
-              : request.url === "/movie/987656/videos"
-                ? [
-                    {
-                      site: "YouTube",
-                      type: "Trailer",
-                      key: "invalid?autoplay=1",
-                      name: "Invalid trailer",
-                      official: true,
-                    },
-                  ]
-                : [],
-        }),
-      );
+      if (path === "/movie/987663/videos") response.writeHead(503).end();
+      else response.end(JSON.stringify(videos(path.replace(/\/videos$/, ""))));
       return;
     }
     // TMDB's season and episode lists for discussion labels. Other TV
@@ -477,6 +461,7 @@ try {
               ...fixture,
               id: Number(path.split("/")[2]) || fixture.id,
               ...emptyDetails(path.split("/")[1]),
+              videos: videos(path),
               // An answer without the season list, which Screenr logs as an
               // invalid answer, for the composer's unavailable pickers.
               ...(path === "/tv/998021" ? { seasons: undefined } : {}),

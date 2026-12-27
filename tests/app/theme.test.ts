@@ -24,6 +24,7 @@ const shared = new Set([
   "--poster-letter",
   "--play-badge",
   "--player",
+  "--player-shade",
 ]);
 const colorLiteral =
   /#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color-mix)\(|(?<![\w-])(?:white|black|red|green|blue|gray|grey|silver)(?![\w-])/i;

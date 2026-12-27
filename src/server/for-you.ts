@@ -25,7 +25,9 @@ const withReview = <Item extends Pick<PastRecommendation, "viewerReview">>(
 // with nothing left out for the viewer's status, since only their Dismiss or
 // the agent's withdrawal ends one; recommendations.ts keeps at most 50. Along
 // with them come how many are past, the newest `past` of those, the last
-// ended first, and the prompt that sets an agent up.
+// ended first, and the prompt that sets an agent up. Each waiting one brings
+// its title's last stored trailer, current or not, since the list never waits
+// for one: the details that lists refresh daily bring the next.
 export async function forYou(viewer: string, past = 0) {
   const { rows } = await db.query<{
     waiting: (Omit<WaitingRecommendation, "title"> & { title: Title })[];
@@ -45,6 +47,7 @@ export async function forYou(viewer: string, past = 0) {
             WHERE o.user_id=$1 AND o.opened_at>=r.created_at),
           'viewerFinishedOn',(SELECT own.finished_on FROM watch_progress own
             WHERE own.owner_id=$1 AND own.title_id=t.id AND own.active),
+          'trailer',(SELECT trailer FROM title_trailer WHERE title_id=t.id),
           ${viewerChoices}
         ) ORDER BY r.created_at,r.id)
         FROM mine r JOIN title t ON t.id=r.title_id WHERE r.state='waiting'),'[]') AS waiting,
