@@ -8,13 +8,13 @@ import type { CreditedPerson } from "../../src/shared";
 import { expectTextContrast, expectThemedPage } from "./contrast";
 import { db } from "./database-fixture";
 import { test } from "./monitored-test";
-import { storeTitle } from "./stored-titles";
+import { storeTitle, storeTrailer } from "./stored-titles";
 import { doubleText } from "./text-size";
 
 // The cast and crew row on title pages
 // (docs/cast-and-crew.md#cast-and-crew-row-implementation): people's round
-// photos, names, and roles in one row that scrolls sideways, after the trailer
-// and before Start a conversation.
+// photos, names, and roles in one row that scrolls sideways, after Where to
+// watch and before Start a conversation.
 const widths = [1366, 390, 320];
 
 const person = (
@@ -47,8 +47,8 @@ const showPeople = [
 const reads = ({ name, role }: CreditedPerson) =>
   role ? `${name} ${role}` : name;
 
-// A title with current details and the people they credit, and with a current
-// trailer when it has one, so its page reads none of them from the catalog.
+// A title with current details, the people they credit, and a trailer or
+// none, so its page reads none of them from the catalog.
 async function storePeople(
   id: string,
   name: string,
@@ -60,12 +60,7 @@ async function storePeople(
     id,
     JSON.stringify(people),
   ]);
-  await db.query(
-    `INSERT INTO title_trailer(title_id,trailer,expires_at)
-    VALUES($1,$2,now()+interval '1 day')
-    ON CONFLICT(title_id) DO UPDATE SET trailer=excluded.trailer,expires_at=excluded.expires_at`,
-    [id, trailer ? { key: "Abcdef_1234", name: "Official trailer" } : null],
-  );
+  await storeTrailer(id, trailer ? undefined : null);
 }
 
 // Answers each photo with a picture instead of asking TMDB for it, and
@@ -149,7 +144,7 @@ async function swipeLeft(touch: CDPSession, x: number, y: number) {
   await send("touchEnd", 13);
 }
 
-test("title pages list the directors or creators and then the cast, after the trailer and before Start a conversation", async ({
+test("title pages list the directors or creators and then the cast, after Where to watch and before Start a conversation", async ({
   page,
   signIn,
 }) => {
@@ -185,7 +180,11 @@ test("title pages list the directors or creators and then the cast, after the tr
       await expect(photos.nth(index)).toHaveCSS("border-radius", "50%");
     }
 
-    const trailer = await box(page.getByRole("region", { name: "Trailer" }));
+    // The row follows Where to watch, with a trailer or without one.
+    const followsWhereToWatch = page.locator(
+      ".title-availability + .title-credits",
+    );
+    await expect(followsWhereToWatch).toHaveCount(1);
     const heading = await box(
       page.getByRole("heading", { name: "Cast and crew", level: 2 }),
     );
@@ -193,7 +192,6 @@ test("title pages list the directors or creators and then the cast, after the tr
     const conversation = await box(
       page.getByRole("button", { name: "Start a conversation" }),
     );
-    expect(heading.y).toBeGreaterThan(trailer.y + trailer.height);
     expect(list.y).toBeGreaterThanOrEqual(heading.y + heading.height);
     expect(conversation.y).toBeGreaterThan(list.y + list.height);
     await expectNoPageScroll(page, width);
@@ -208,16 +206,13 @@ test("title pages list the directors or creators and then the cast, after the tr
     });
     expect(cut).toBe(1);
 
-    // Without a trailer, the row follows Where to watch.
     await page.goto("/titles/tv/996741");
     await expect(row(page).getByRole("link")).toHaveCount(showPeople.length);
     for (const [index, listed] of showPeople.entries())
       await expect(row(page).getByRole("link").nth(index)).toHaveAccessibleName(
         reads(listed),
       );
-    await expect(
-      page.locator(".title-availability + .title-credits"),
-    ).toHaveCount(1);
+    await expect(followsWhereToWatch).toHaveCount(1);
     await expectNoPageScroll(page, width);
   }
 

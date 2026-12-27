@@ -756,7 +756,11 @@ recipients. A full run checks:
   goes above, and every label shows whole. More opens a cut synopsis by
   keyboard and mouse, and a failed read leaves it open
   (`tests/browser/title-page.spec.ts`).
-- Title pages show the cast and crew row after the trailer, which scrolls
+- Pressing a title page's poster by mouse, touch, or keyboard opens the
+  trailer above the tiles, and pressing it again closes it, at phone and
+  desktop widths in both themes and at twice the text size
+  (`tests/browser/title-media.spec.ts`).
+- Title pages show the cast and crew row after Where to watch, which scrolls
   sideways by wheel, touch, and keyboard without moving the page, and shows
   whole names and roles at twice the text size, at phone and desktop widths
   (`tests/browser/title-credits.spec.ts`). `tests/app/title-credits.test.ts`
