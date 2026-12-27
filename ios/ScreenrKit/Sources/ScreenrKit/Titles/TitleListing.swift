@@ -1,8 +1,9 @@
 import Foundation
 
 // What a title list shows for each title, in the web's words: its kind and
-// year, its release status and TMDB user score, and where it streams, with
-// the saved services that the server found offer it marked.
+// year, its release status, and where it streams, with the saved services that
+// the server found offer it marked. A title page alone shows its TMDB user
+// score.
 
 extension Title {
   // The kind and release year, such as "TV show · 2022", or only the kind
@@ -30,13 +31,6 @@ extension TMDBScore {
   public var text: String { "\(percent)%" }
 }
 
-// Whose saved services a title's streaming summary marks: the viewer's, or
-// on Watch together, either person's.
-public enum SavedServicesOwner: Hashable, Sendable {
-  case viewer
-  case eitherPerson
-}
-
 // One line of a title's streaming summary.
 public enum ViewingLine: Hashable, Sendable {
   // "On Netflix, Hulu" or "Free on Tubi TV", marking the saved services.
@@ -46,9 +40,6 @@ public enum ViewingLine: Hashable, Sendable {
   case coming([ListedService])
   // "Viewing options unknown."
   case unknown
-  // "Included in your saved services", or "Included in either person’s saved
-  // services" on Watch together.
-  case includesSavedServices(SavedServicesOwner)
   // "No subscription or free options listed."
   case noOptions
   // "Older availability. Check title details."
@@ -77,15 +68,21 @@ extension ViewingLine {
 
   // The line as the web words it. Views mark saved services in an offer or
   // the Coming line.
-  public var text: String {
+  public var text: String { words(naming: \.name) }
+
+  // `text` with each marked service named as one, such as "On Netflix saved
+  // service, Hulu", since a row's label leaves out the mark itself.
+  public var label: String {
+    words { $0.saved ? "\($0.name) saved service" : $0.name }
+  }
+
+  private func words(naming name: (ListedService) -> String) -> String {
     switch self {
     case .offers(let key, let services):
-      Self.prefix(of: key) + services.map(\.name).joined(separator: ", ")
+      Self.prefix(of: key) + services.map(name).joined(separator: ", ")
     case .coming(let services):
-      Self.comingPrefix + services.map(\.name).joined(separator: ", ")
+      Self.comingPrefix + services.map(name).joined(separator: ", ")
     case .unknown: "Viewing options unknown."
-    case .includesSavedServices(.viewer): "Included in your saved services"
-    case .includesSavedServices(.eitherPerson): "Included in either person’s saved services"
     case .noOptions: "No subscription or free options listed."
     case .stale: "Older availability. Check title details."
     }
@@ -96,11 +93,10 @@ extension TitleViewing {
   // The summary a title list shows under each title: its offers, then the
   // `comingServices` an upcoming show is coming to, marking
   // `matchingServices`, the saved services that the server found offer it or
-  // that it is coming to, which `owner` saved.
+  // that it is coming to.
   public func lines(
     matchingServices: [String],
-    comingServices: [ComingService] = [],
-    savedBy owner: SavedServicesOwner = .viewer
+    comingServices: [ComingService] = []
   ) -> [ViewingLine] {
     guard status != .unavailable else { return [.unknown] }
     let listed = { (id: String, name: String) in
@@ -112,7 +108,6 @@ extension TitleViewing {
     if !comingServices.isEmpty {
       lines.append(.coming(comingServices.map { listed($0.id, $0.name) }))
     }
-    if !matchingServices.isEmpty { lines.append(.includesSavedServices(owner)) }
     if sections.isEmpty && comingServices.isEmpty { lines.append(.noOptions) }
     if status == .stale { lines.append(.stale) }
     return lines

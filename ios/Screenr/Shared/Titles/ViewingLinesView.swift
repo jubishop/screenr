@@ -11,33 +11,29 @@ struct ViewingLinesView: View {
   let matchingServiceIds: [String]
   // The services an upcoming show is coming to, which the server sent.
   let comingServices: [ComingService]
-  // Whose saved services `matchingServiceIds` are.
-  var savedBy = SavedServicesOwner.viewer
 
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
       ForEach(
         viewing.lines(
           matchingServices: matchingServiceIds,
-          comingServices: comingServices,
-          savedBy: savedBy
+          comingServices: comingServices
         ),
         id: \.self
       ) { line in
         text(line)
+          .accessibilityLabel(line.label)
       }
     }
     .font(.footnote)
   }
 
-  private func text(_ line: ViewingLine) -> Text {
+  private func text(_ line: ViewingLine) -> some View {
     switch line {
     case .offers(let key, let services):
       return names(ViewingLine.prefix(of: key), services)
     case .coming(let services):
       return names(ViewingLine.comingPrefix, services)
-    case .includesSavedServices:
-      return Text(line.text).foregroundStyle(.tint)
     default:
       return Text(line.text).foregroundStyle(.muted)
     }

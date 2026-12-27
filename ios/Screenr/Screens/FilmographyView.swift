@@ -142,7 +142,6 @@ private struct AllTitlesSection: View {
                 title: title.title,
                 viewing: nil,
                 release: nil,
-                score: title.tmdbScore,
                 matchingServiceIds: [],
                 comingServices: [],
                 role: title.role

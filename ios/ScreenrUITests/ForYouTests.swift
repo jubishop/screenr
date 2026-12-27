@@ -316,8 +316,10 @@ final class ForYouTests: XCTestCase {
     app.buttons["Close"].tap()
     let menu = app.buttons["More actions, The Long Winter"]
     app.scrollTo(menu)
-    XCTAssertGreaterThanOrEqual(menu.frame.width, 44)
-    XCTAssertGreaterThanOrEqual(menu.frame.height, 44)
+    // A 44-point side can read as 43.99999999999994, depending on where the
+    // card has scrolled to.
+    XCTAssertGreaterThan(menu.frame.width, 43.5)
+    XCTAssertGreaterThan(menu.frame.height, 43.5)
     app.openCardMenu("The Long Winter")
     XCTAssertEqual(app.cardMenuLabels(), ["Recommend", "Edit your review", "Edit note", "Share"])
     try app.performShellAudit()
@@ -346,53 +348,42 @@ final class ForYouTests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
   }
 
-  // The tabs share one row at every text size. At the default size they all
-  // fit, even in a list on the narrowest iPhone, whose rows are 343 points
-  // wide. At larger ones the row scrolls sideways, and shows the chosen tab
-  // whole after a link opens it and after a tap.
+  // The lists are three equal tiles, in one row at the default text size and
+  // at xxLarge, and stacked at the largest. One tap opens each.
   @MainActor
-  func testKeepsTheTabsOnOneRowAtEveryTextSize() throws {
-    for size in [nil, "UICTContentSizeCategoryXXL", "UICTContentSizeCategoryAccessibilityXXXL"] {
+  func testShowsTheListsAsEqualTiles() throws {
+    let largest = "UICTContentSizeCategoryAccessibilityXXXL"
+    for (size, appearance) in [
+      (nil, FixtureLaunch.Appearance.light),
+      ("UICTContentSizeCategoryXXL", .dark),
+      (largest, .light),
+    ] {
       let app = launch(
-        FixtureLaunch(overrides: ["screen/search/for-you"], link: Self.link, textSize: size)
+        FixtureLaunch(
+          overrides: ["screen/search/for-you"],
+          link: Self.link,
+          textSize: size,
+          appearance: appearance
+        )
       )
       let context = size ?? "the default text size"
-      let tabs = ["Suggestions", "Friends recommend", "For you (3)"].map { app.findList($0) }
-      XCTAssertTrue(tabs[2].waitForExistence(timeout: 10), context)
-      XCTAssertTrue(tabs[2].isOn, context)
-      expectWhole(tabs[2], in: app, context)
+      let tiles = ["Suggestions", "Friends", "For you (3)"].map { app.findList($0) }
+      XCTAssertTrue(tiles[2].waitForExistence(timeout: 10), context)
+      XCTAssertTrue(tiles[2].isOn, context)
 
-      for (tab, next) in zip(tabs, tabs.dropFirst()) {
-        XCTAssertEqual(tab.frame.midY, next.frame.midY, accuracy: 1, context)
-        XCTAssertLessThan(tab.frame.maxX, next.frame.minX, context)
-      }
-      if size == nil {
-        for tab in tabs { expectWhole(tab, in: app, context) }
-        XCTAssertLessThanOrEqual(tabs[2].frame.maxX - tabs[0].frame.minX, 343)
-      }
-      if size == "UICTContentSizeCategoryAccessibilityXXXL" {
-        // Friends recommend is wider than the row, so it wraps. At this size
-        // the audit passes a name that is cut short instead.
-        XCTAssertGreaterThan(tabs[1].frame.height, tabs[0].frame.height * 1.5)
-      }
-
-      // The search field's keyboard covers the row at the largest size.
+      // The search field's keyboard covers the tiles at the largest size.
       app.buttons["Close"].tap()
-      app.scrollTo(tabs[2])
-      let row = app.scrollViews.containing(.switch, identifier: "Suggestions").firstMatch
-      let screen = app.windows.firstMatch.frame
-      for tab in [tabs[0], tabs[2], tabs[1]] {
-        for _ in 0..<5 where !(screen.minX..<screen.maxX).contains(tab.frame.midX) {
-          if tab.frame.midX < screen.minX {
-            row.swipeRight(velocity: .slow)
-          } else {
-            row.swipeLeft(velocity: .slow)
-          }
-        }
-        tab.tap()
-        XCTAssertTrue(waitUntil { tab.isOn }, context)
-        XCTAssertEqual(tabs.filter(\.isOn).count, 1, context)
-        expectWhole(tab, in: app, context)
+      if size == largest { app.place(tiles[1], atY: app.frame.midY) }
+      expectTiles(tiles, textSize: size, context)
+      if size != largest {
+        let card = app.cells.containing(.switch, identifier: "My services").firstMatch.frame
+        XCTAssertEqual(tiles[0].frame.minX, card.minX, accuracy: 1, context)
+        XCTAssertEqual(tiles[2].frame.maxX, card.maxX, accuracy: 1, context)
+      }
+      for tile in [tiles[0], tiles[2], tiles[1]] {
+        tile.tap()
+        XCTAssertTrue(waitUntil { tile.isOn }, context)
+        XCTAssertEqual(tiles.filter(\.isOn).count, 1, context)
       }
       // The audit can scroll the list, so it goes last.
       try app.performShellAudit()
@@ -422,24 +413,6 @@ final class ForYouTests: XCTestCase {
     XCTAssertEqual(field.value as? String, text, file: file, line: line)
     XCTAssertEqual(app.switches["Contains spoilers"].isOn, spoiler, file: file, line: line)
     XCTAssertTrue(app.buttons["Clear rating"].exists, file: file, line: line)
-  }
-
-  // Expects a tab to come to rest between the screen's edges.
-  @MainActor
-  private func expectWhole(
-    _ tab: XCUIElement,
-    in app: XCUIApplication,
-    _ context: String,
-    file: StaticString = #filePath,
-    line: UInt = #line
-  ) {
-    let screen = app.windows.firstMatch.frame
-    XCTAssertTrue(
-      waitUntil { tab.frame.minX >= screen.minX && tab.frame.maxX <= screen.maxX },
-      "\(tab) is at \(tab.frame) at \(context)",
-      file: file,
-      line: line
-    )
   }
 
   @MainActor

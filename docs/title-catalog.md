@@ -168,32 +168,28 @@ is unusable, which also covers unreleased titles at 0 with no votes.
 title list item that carries `release`, including
 [In theaters](want-to-watch.md#in-theaters) lists, carries `tmdb_score` too.
 Its type is `TmdbScore` in `src/shared.ts`: the whole percentage from 0 to
-100, or null for no score. Clients show it and never compute it. It is a new
-optional field, so installed iPhone builds ignore it and
-`SCREENR_IOS_MINIMUM_BUILD` stays unchanged
+100, or null for no score. Clients never compute it, and show it only on title
+pages. List items [still carry it](interface-design.md#less-text-on-title-cards--2026-12-26)
+for released iPhone builds that show it on title cards. It was a new optional
+field, so older iPhone builds ignore it and `SCREENR_IOS_MINIMUM_BUILD` stayed
+unchanged
 ([additive payloads](data-and-access.md#changes-that-app-builds-depend-on)).
 `getTitleReleases` and `withViewingOptions` return it beside each title's
 release status.
 
 **Web.** `TitleStatus` in `src/components/title-status.tsx` shows the
-release status and, beside it, the unmodified `public/tmdb.svg`, with the
-alt text "TMDB", followed by the percentage, such as 73%. It appears on
-title cards and Find a title's suggestion tiles, wherever the release status
-does, and alone when a title has a score but no release label. The logo is
-about as tall as the capitals beside it, and the score moves beneath the
-release status when the line is too narrow for both. On a title page,
-`src/components/title-view.tsx` draws `TitleStatus` a second time, without the
-release status, for the score's line
+unmodified `public/tmdb.svg`, with the alt text "TMDB", followed by the
+percentage, such as 73%. The logo is about as tall as the capitals beside it.
+`src/components/title-view.tsx` draws it, without a release status, for the
+score's line
 [above the synopsis](#score-and-rotten-tomatoes-link-above-the-synopsis--2026-12-23).
 The Credits page's TMDB notice covers attribution.
 
 **iPhone.** ScreenrKit decodes `tmdb_score` as an optional `TMDBScore` on
-title screens and on each list item, so a payload without it decodes and
-shows no score. `TMDBScore.text` is the percentage, such as "73%". The app's
-`TMDBLogo` asset is the same unmodified SVG, kept as a vector.
-`TMDBScoreBadge` shows the logo, scaled with Dynamic Type, and the score:
-in `TitleStatusLine`, beside the release status in `TitleRow` and Find a
-title's suggestions, and in the title page's `TitleScoreLine`,
+title screens, so a payload without it decodes and shows no score, and skips
+it on list items. `TMDBScore.text` is the percentage, such as "73%". The app's
+`TMDBLogo` asset is the same unmodified SVG, kept as a vector. The title
+page's `TitleScoreLine` shows the logo, scaled with Dynamic Type, and the score
 [above the synopsis](#score-and-rotten-tomatoes-link-above-the-synopsis--2026-12-23).
 
 **Tests.** `tests/app/title-score.test.ts` covers rounding, the 19- and
@@ -201,14 +197,13 @@ title's suggestions, and in the title page's `TitleScoreLine`,
 refresh, the title lists, and search summaries, against a fake TMDB and the
 real database, and checks that no request is added.
 `tests/browser/title-score.spec.ts` checks the logo and score directly above
-a title page's synopsis and on Find a title and Watch together cards at
-desktop, mobile, and 320px widths, and that fewer than 20 votes show none and
-leave no gap.
+a title page's synopsis at desktop, mobile, and 320px widths, that fewer than
+20 votes show none and leave no gap, and that Find a title and Watch together
+cards never show one.
 `tests/app/ios-assets.test.ts` checks that the app's logo is the web's file.
-On the iPhone, ScreenrKit's `TMDBScoreTests` read the fixtures' scores and
-cover missing and null scores, and the UI tests check the score on a Find a
-title suggestion and search result, a Watch together row, and the
-`screen/title/in-theaters` title page.
+On the iPhone, ScreenrKit's `TMDBScoreTests` read a title page's score and
+cover missing and null ones, and the UI tests check the score on the
+`screen/title/in-theaters` title page and its absence from title rows.
 
 ## Rotten Tomatoes link — 2026-12-04
 

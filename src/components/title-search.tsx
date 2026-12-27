@@ -22,7 +22,9 @@ import {
   UnknownViewingNote,
   ViewingAttribution,
 } from "./title-services";
+import { ActionTiles, TileFace } from "./action-tiles";
 import { anySignal, read, useInteractive } from "./client";
+import type { IconName } from "./icons";
 import { Poster } from "./poster";
 import { TitleCard } from "./title-card";
 import { TitleStatus } from "./title-status";
@@ -83,33 +85,36 @@ function Reason({
 
 const tooShort = "Enter at least two characters to search.";
 
-const tabs: { tab?: SearchTab; label: string }[] = [
-  { label: "Suggestions" },
-  { tab: "friends-recommend", label: "Friends recommend" },
-  { tab: "for-you", label: "For you" },
+// "Friends" is short for Friends recommend, which doesn't fit a phone's tile.
+const tabs: { tab?: SearchTab; label: string; icon: IconName }[] = [
+  { label: "Suggestions", icon: "suggestions" },
+  { tab: "friends-recommend", label: "Friends", icon: "recommend" },
+  { tab: "for-you", label: "For you", icon: "agent" },
 ];
 
-// Find a title's tabs change the URL in place, like a submitted search, so
-// all keep their state. Before the page is interactive, and when opened in a
-// new tab or window, each is an ordinary link. `added` counts what the tab
-// has that is new to the viewer.
-function TabLink({
+// Find a title's tabs, as tiles, change the URL in place, like a submitted
+// search, so all keep their state. Before the page is interactive, and when
+// opened in a new tab or window, each is an ordinary link. `added` counts what
+// the tab has that is new to the viewer.
+function TabTile({
   tab,
   current,
   label,
+  icon,
   added,
 }: {
   tab?: SearchTab;
   current: boolean;
   label: string;
+  icon: IconName;
   added: number;
 }) {
   const href = memberPath({ kind: "search", tab });
   return (
     <a
+      className="secondary button tile"
       href={href}
       aria-current={current ? "page" : undefined}
-      aria-label={added ? `${label}, ${added} new` : undefined}
       onClick={(event) => {
         if (
           event.button !== 0 ||
@@ -123,8 +128,11 @@ function TabLink({
         if (!current) window.history.pushState(null, "", href);
       }}
     >
-      {label}
-      {added > 0 && <span className="tab-count">{added}</span>}
+      <TileFace
+        icon={icon}
+        label={added ? `${label} (${added})` : label}
+        filled={current}
+      />
     </a>
   );
 }
@@ -386,20 +394,21 @@ export function TitleSearch({
             )}
         </section>
       ) : (
-        <nav className="view-tabs" aria-label="Find a title lists">
-          {tabs.map((option) => (
-            <TabLink
-              key={option.label}
-              tab={option.tab}
-              current={option.tab === tab}
-              label={option.label}
-              added={
-                option.tab === "for-you"
-                  ? (forYou?.waiting.filter((item) => item.isNew).length ?? 0)
-                  : 0
-              }
-            />
-          ))}
+        <nav className="find-lists" aria-label="Find a title lists">
+          <ActionTiles>
+            {tabs.map((option) => (
+              <TabTile
+                key={option.label}
+                {...option}
+                current={option.tab === tab}
+                added={
+                  option.tab === "for-you"
+                    ? (forYou?.waiting.filter((item) => item.isNew).length ?? 0)
+                    : 0
+                }
+              />
+            ))}
+          </ActionTiles>
         </nav>
       )}
       {/* It stays mounted while a failed read clears its data, so an open
@@ -466,10 +475,7 @@ export function TitleSearch({
                     sizes="(max-width: 560px) 45vw, 220px"
                   />
                   <h3>{title.name}</h3>
-                  <TitleStatus
-                    release={title.release}
-                    score={title.tmdb_score}
-                  />
+                  <TitleStatus release={title.release} />
                   <TitleServices
                     viewing={title.viewing}
                     comingServices={title.comingServices}

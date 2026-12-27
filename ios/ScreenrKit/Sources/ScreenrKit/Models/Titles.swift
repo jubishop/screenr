@@ -187,8 +187,8 @@ public struct TitleResolution: Decodable, Hashable, Sendable {
   public let query: String
 }
 
-// A title with where it streams, the viewer's access to it, its release
-// status, and its TMDB user score: a search result.
+// A title with where it streams, the viewer's access to it, and its release
+// status: a search result.
 public struct ViewingTitle: Decodable, Hashable, Sendable, Identifiable {
   public let title: Title
   public let viewing: TitleViewing
@@ -196,7 +196,6 @@ public struct ViewingTitle: Decodable, Hashable, Sendable, Identifiable {
   public let matchingServiceIds: [String]
   public let comingServices: [ComingService]
   public let release: TitleRelease?
-  public let tmdbScore: TMDBScore?
 
   public var id: String { title.id }
 
@@ -206,7 +205,6 @@ public struct ViewingTitle: Decodable, Hashable, Sendable, Identifiable {
     case matchingServiceIds
     case comingServices
     case release
-    case tmdbScore
   }
 
   public init(from decoder: any Decoder) throws {
@@ -219,7 +217,6 @@ public struct ViewingTitle: Decodable, Hashable, Sendable, Identifiable {
     comingServices =
       try container.decodeIfPresent([ComingService].self, forKey: .comingServices) ?? []
     release = try container.decodeIfPresent(TitleRelease.self, forKey: .release)
-    tmdbScore = try container.decodeIfPresent(TMDBScore.self, forKey: .tmdbScore)
   }
 }
 
@@ -244,7 +241,6 @@ public struct TitleSuggestion: Decodable, Hashable, Sendable, Identifiable {
   public let matchingServiceIds: [String]
   public let comingServices: [ComingService]
   public let release: TitleRelease?
-  public let tmdbScore: TMDBScore?
   public let recommendedBy: [Recommender]
   public let wantedBy: [PersonName]
   // Friends who are Watching or Caught up.
@@ -261,7 +257,6 @@ public struct TitleSuggestion: Decodable, Hashable, Sendable, Identifiable {
     case matchingServiceIds
     case comingServices
     case release
-    case tmdbScore
     case recommendedBy
     case wantedBy
     case watchingBy
@@ -280,7 +275,6 @@ public struct TitleSuggestion: Decodable, Hashable, Sendable, Identifiable {
     comingServices =
       try container.decodeIfPresent([ComingService].self, forKey: .comingServices) ?? []
     release = try container.decodeIfPresent(TitleRelease.self, forKey: .release)
-    tmdbScore = try container.decodeIfPresent(TMDBScore.self, forKey: .tmdbScore)
     recommendedBy = try container.decode([Recommender].self, forKey: .recommendedBy)
     wantedBy = try container.decode([PersonName].self, forKey: .wantedBy)
     watchingBy = try container.decode([PersonName].self, forKey: .watchingBy)
@@ -298,7 +292,6 @@ public struct FriendsRecommendation: Decodable, Hashable, Sendable, Identifiable
   public let matchingServiceIds: [String]
   public let comingServices: [ComingService]
   public let release: TitleRelease?
-  public let tmdbScore: TMDBScore?
   public let recommendedBy: [Recommender]
   public let viewerStatus: WatchStatus?
   public let viewerRecommended: Bool
@@ -311,7 +304,6 @@ public struct FriendsRecommendation: Decodable, Hashable, Sendable, Identifiable
     case matchingServiceIds
     case comingServices
     case release
-    case tmdbScore
     case recommendedBy
     case viewerStatus
     case viewerRecommended
@@ -327,7 +319,6 @@ public struct FriendsRecommendation: Decodable, Hashable, Sendable, Identifiable
     comingServices =
       try container.decodeIfPresent([ComingService].self, forKey: .comingServices) ?? []
     release = try container.decodeIfPresent(TitleRelease.self, forKey: .release)
-    tmdbScore = try container.decodeIfPresent(TMDBScore.self, forKey: .tmdbScore)
     recommendedBy = try container.decode([Recommender].self, forKey: .recommendedBy)
     viewerStatus = try container.decodeIfPresent(WatchStatus.self, forKey: .viewerStatus)
     viewerRecommended = try container.decode(Bool.self, forKey: .viewerRecommended)
@@ -350,7 +341,6 @@ public struct SharedTitle: Decodable, Hashable, Sendable, Identifiable {
   public let title: Title
   public let viewing: TitleViewing
   public let release: TitleRelease?
-  public let tmdbScore: TMDBScore?
   public let access: ViewingAccess
   public let matchingServiceIds: [String]
   public let comingServices: [ComingService]
@@ -360,7 +350,6 @@ public struct SharedTitle: Decodable, Hashable, Sendable, Identifiable {
   private enum CodingKeys: CodingKey {
     case viewing
     case release
-    case tmdbScore
     case access
     case matchingServiceIds
     case comingServices
@@ -371,7 +360,6 @@ public struct SharedTitle: Decodable, Hashable, Sendable, Identifiable {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     viewing = try container.decode(TitleViewing.self, forKey: .viewing)
     release = try container.decodeIfPresent(TitleRelease.self, forKey: .release)
-    tmdbScore = try container.decodeIfPresent(TMDBScore.self, forKey: .tmdbScore)
     access = try container.decode(ViewingAccess.self, forKey: .access)
     matchingServiceIds = try container.decode([String].self, forKey: .matchingServiceIds)
     comingServices =
@@ -407,7 +395,6 @@ public struct ProfileListTitle: Decodable, Hashable, Sendable, Identifiable {
   public let title: Title
   public let viewing: TitleViewing
   public let release: TitleRelease?
-  public let tmdbScore: TMDBScore?
   public let access: ViewingAccess
   public let matchingServiceIds: [String]
   public let comingServices: [ComingService]
@@ -431,7 +418,6 @@ public struct ProfileListTitle: Decodable, Hashable, Sendable, Identifiable {
     title = shared.title
     viewing = shared.viewing
     release = shared.release
-    tmdbScore = shared.tmdbScore
     access = shared.access
     matchingServiceIds = shared.matchingServiceIds
     comingServices = shared.comingServices
@@ -440,25 +426,22 @@ public struct ProfileListTitle: Decodable, Hashable, Sendable, Identifiable {
   }
 }
 
-// A movie in an In theaters list, with its release status and TMDB user
-// score but no viewing options. `release` says whether it is in US theaters
-// now or its release data could not be loaded.
+// A movie in an In theaters list, with its release status but no viewing
+// options. `release` says whether it is in US theaters now or its release data
+// could not be loaded.
 public struct ReleaseTitle: Decodable, Hashable, Sendable, Identifiable {
   public let title: Title
   public let release: TitleRelease
-  public let tmdbScore: TMDBScore?
 
   public var id: String { title.id }
 
   private enum CodingKeys: CodingKey {
     case release
-    case tmdbScore
   }
 
   public init(from decoder: any Decoder) throws {
     title = try Title(from: decoder)
     let container = try decoder.container(keyedBy: CodingKeys.self)
     release = try container.decode(TitleRelease.self, forKey: .release)
-    tmdbScore = try container.decodeIfPresent(TMDBScore.self, forKey: .tmdbScore)
   }
 }

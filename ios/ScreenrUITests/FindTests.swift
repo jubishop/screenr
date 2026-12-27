@@ -29,11 +29,10 @@ final class FindTests: XCTestCase {
           "Cam Rivera recommends this., Ben Ortiz wants to watch this."
         )
     )
-    // The TMDB user score follows the release status. A row reads its text,
-    // so the logo's label is not part of it.
+    // Rows leave the TMDB user score, 81% for Signal Fire, to title pages, and
+    // mark a saved service without a line about it.
     let signal = row(app, "Signal Fire").label
-    XCTAssertTrue(signal.contains("Season 2 premieres Nov 4, 81%,"), signal)
-    XCTAssertFalse(row(app, "Winter Garden").label.contains("%"))
+    XCTAssertTrue(signal.contains("Season 2 premieres Nov 4, On Hulu saved service,"), signal)
     try app.performFindAudit()
 
     // Typing searches once it pauses, and the results replace the lists.
@@ -41,13 +40,12 @@ final class FindTests: XCTestCase {
     field.typeText("night")
     XCTAssertTrue(row(app, "Night Harbor").waitForExistence(timeout: 10))
     wait(for: [log.sent("GET /api/screenr/search?q=night")], timeout: 10)
-    XCTAssertTrue(row(app, "Night Crossing").label.contains("On Netflix"))
-    XCTAssertTrue(row(app, "Night Harbor").label.contains("TV show · 2018"))
+    let crossing = row(app, "Night Crossing").label
+    XCTAssertTrue(crossing.hasSuffix("On Netflix saved service"), crossing)
+    // TMDB members give it 66%.
     let harbor = row(app, "Night Harbor").label
-    XCTAssertTrue(harbor.contains("TV show · 2018, 66%,"), harbor)
-    // Too few TMDB members rated it for a score.
-    XCTAssertFalse(row(app, "Night Crossing").label.contains("%"))
-    XCTAssertFalse(app.findList("Friends recommend").exists)
+    XCTAssertTrue(harbor.contains("TV show · 2018, On Harbor Cinema Club"), harbor)
+    XCTAssertFalse(app.findList("Friends").exists)
     try app.performFindAudit()
 
     // A result opens its title, and going back keeps the search.
@@ -66,8 +64,8 @@ final class FindTests: XCTestCase {
 
     // Friends recommend. Alice recommends two of its titles herself, which
     // Want to watch would replace.
-    app.findList("Friends recommend").tap()
-    XCTAssertTrue(app.findList("Friends recommend").isOn)
+    app.findList("Friends").tap()
+    XCTAssertTrue(app.findList("Friends").isOn)
     XCTAssertTrue(app.staticTexts["Recommended by Ben Ortiz (#1)"].waitForExistence(timeout: 10))
     XCTAssertTrue(app.buttons["Recommended, Night Crossing"].exists)
     XCTAssertFalse(row(app, "Signal Fire").exists)
@@ -94,7 +92,7 @@ final class FindTests: XCTestCase {
   func testRendersEveryFindFixture() throws {
     var app = try openFind(FixtureLaunch(viewer: "nora"))
     XCTAssertTrue(app.staticTexts["No suggestions yet."].waitForExistence(timeout: 10))
-    app.findList("Friends recommend").tap()
+    app.findList("Friends").tap()
     XCTAssertTrue(app.staticTexts["No recommendations yet."].waitForExistence(timeout: 10))
     try app.performFindAudit()
 
@@ -108,7 +106,7 @@ final class FindTests: XCTestCase {
     )
     XCTAssertTrue(row(app, "Paper Lanterns").label.contains("Free on Pluto TV, Tubi TV"))
     XCTAssertFalse(row(app, "Copper Coast").exists)
-    app.findList("Friends recommend").tap()
+    app.findList("Friends").tap()
     XCTAssertTrue(app.buttons["Want to watch, Paper Lanterns"].waitForExistence(timeout: 10))
     myServices.tap()
     let saved = app.buttons["Want to watch, Night Crossing"]
@@ -134,7 +132,7 @@ final class FindTests: XCTestCase {
     let log = RequestLog.temporary()
     let app = try openFind(FixtureLaunch(requestLog: log.file))
     wait(for: [log.read("/search?finished=hidden")], timeout: 10)
-    app.findList("Friends recommend").tap()
+    app.findList("Friends").tap()
     XCTAssertTrue(app.staticTexts["Recommended by Ben Ortiz (#1)"].waitForExistence(timeout: 10))
     // Its two filters are rows of one card, which touch.
     let kinds = app.cells.containing(.button, identifier: "Movies").firstMatch

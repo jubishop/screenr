@@ -1689,7 +1689,7 @@ ScreenContent(model: model) { screen in
 | `EntryView`, `ThreadView`, `CommentView` | `Screenr/Conversation/` | An entry, its discussion, and one comment, following the web's `feed.tsx` and `thread.tsx`. Beneath an entry are [three actions](../docs/interface-design.md#three-actions-under-each-post--2026-12-23): a full entry's watch status, which shows its icon alone where its name doesn't fit beside the others, React, and Comment. The ⋯ menu on its author line holds a full entry's Recommend and Rate or review, then Share, and Report or the author's Delete. React, Comment, and Reply are icons that keep their action's name as their accessibility label. At accessibility sizes an entry's poster moves above its byline and title, and the author's photo above their name and action, with the menu beside it. Each entry and comment carries the accessibility identifier `entry-<id>` or `comment-<id>`. |
 | `CommentComposer`, `DiscussionComposer`, `StartConversationComposer` | `Screenr/Conversation/` | The one composer form, bound to a reply or comment target, or to a `ConversationStarter` with Season and Episode pickers on a TV title. Its field takes focus as it opens, and not again when its screen reappears; see the [keyboard deadlock](#toolchain-notes). In a `FeedList`, it reports its focus, changes to its text and post state while focused, its IDs, and its heights through `\.composerFocus`. |
 | `ReactionControls`, `ReactionPicker`, `FeedActionStyle`, `WriteFailure` | `Screenr/Conversation/` | Reaction counts and React, which opens the seven reactions beneath its line, as on the web (a SwiftUI `Menu` label does not follow Dynamic Type); the compact actions with 44-point hit areas, whose rounded shape keeps a one-line capsule's corners around wrapped text, with `InlineTextAction` for one that takes up only its words' room among lines of text; and a failed write's message beneath its control. |
-| `ActionTiles`, `TileStyle` | `Screenr/Shared/` | Equal tiles in one row, each a button or link with an icon above its label, which all stack as full-width rows with the icon beside the label where any label doesn't fit its tile on one line. The `.tile` style also draws a full-width row of its own. |
+| `ActionTiles`, `TileStyle` | `Screenr/Shared/` | Equal tiles in one row, each a button or link with an icon above its label, which all stack as full-width rows with the icon beside the label where any label doesn't fit its tile on one line. The `.tile` style also draws a full-width row of its own, tints a chosen tile, and fills the current one of a choice between views, such as Find a title's lists, with the accent color. |
 | `Avatar`, `PosterImage`, `FlowLayout`, `.muted`, `.danger`, `.onAccent` | `Screenr/Shared/` | A member's photo, decoded at the avatar's size, or initial on the web's colors; a TMDB poster, or the title's initial only while no poster shows, so an audit never measures an initial beneath a poster; a row that wraps, where the first view marked `sharesFlowLine()`, such as a `ViewThatFits`, narrows before the others so marked wrap; and text colors that keep 4.5:1 contrast, which the system's secondary label and red miss at small sizes, and the system's white misses on the dark theme's lime accent. |
 | `.buttonStyle(.accent)` | `Screenr/Shared/AccentButtonStyle.swift` | The prominent accent-filled button, such as Accept, Send sign-in code, or Join Screenr, with its label in `.onAccent`. Use it in place of `.borderedProminent`. |
 | `FeedModel` | ScreenrKit `Conversation/` | `@Observable` page state: accepted activity (`layout(_:viewer:)`, `receive`, `showIncoming`, and `show(entry:in:viewer:)` for a title page's friend line), Show older (`showOlder(_:)`, through its `showOlder` closure), revealed spoilers, each discussion's preview and groups, composers and their drafts, with replies a notification's Reply did not post (`restoreReplies(from:in:viewer:)`), reactions, removals through `confirmation`, and a full entry's title actions through `titleActions`, the title page's own `TitlePageModel`: `toggleRecommend`, `openStatus`, whose sheet leads with [Our picks](#our-picks), and `openReview` point it at the entry's title and Want to watch save surface, and `titleFailure(for:at:)` gives its failure on the entry last used, which shows a failed Recommend beneath the author line, by the menu, as it does a failed Delete, and a failed status beneath the action line. Every write reads the screen again through its `refresh` closure. Its `reports` is the screen's [`ReportModel`](#reports). |
@@ -1903,14 +1903,11 @@ failed screen read and the search keeps working:
 - **Lists:** `FindList.suggestions`, `.friendsRecommend`, or `.forYou`. Each
   open of a `/search` link, or Open Friends recommend, sets the search and
   list once, through `apply(_:)` and `router.findSearch`, whose request ID
-  tells a new open of the same link from the screen showing again. Three
-  names and a count don't fit a segmented control, which cut "Friends
-  recommend" short on an iPhone 18 Pro, so the lists are button toggles in
-  [one row](../docs/ios-app.md#find-a-titles-lists-in-one-scrolling-row--2026-12-22).
-  At the default text size they all fit, even on the narrowest iPhone, 375
-  points wide. As text grows, the row scrolls sideways to the screen's edges
-  and keeps the chosen list in view, and a name wider than the row wraps
-  inside its button.
+  tells a new open of the same link from the screen showing again. The lists
+  are toggles that look like a title page's tiles
+  ([decision](../docs/interface-design.md#find-a-titles-lists-as-tiles--2026-12-26)),
+  in [`ActionTiles`](#conversations), with the open one solid. Friends
+  recommend's reads "Friends", which fits a tile.
 - **Filters:** My services keeps titles on the viewer's saved services, or
   free while their Count free services setting is on, across results and
   every list, and counts the titles with unknown viewing options it leaves
@@ -2022,7 +2019,7 @@ dismissals, and notes with their failed writes, and `FindListsTests` the
 filters and pages. `CardMenuTests`, a [hosted test](#hosted-tests), checks that
 an open menu stays open through a read. `ForYouTests` answer a recommendation
 with a note, dismiss one, use the menu on waiting and past cards, set up an
-agent, and check that the tabs share one row at every text size.
+agent, and check the lists' tiles, in one row and stacked.
 `screen/search/for-you` has four waiting and two past ones,
 with a saved review of one of each, `for-you-past` brings the past ones too,
 and `for-you-answered` is the read after the member opens the tab and answers,
@@ -2034,16 +2031,15 @@ Views that list titles share these pieces:
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| `TitleRow` | `Screenr/Shared/Titles/` | A title's `PosterImage`, name, kind and year, any `mark` on its place in the list, such as Caught up, what the [person](#person-pages) whose page lists it did on it, as its `role`, release status and TMDB user score, and where it streams, with optional lines after them. As on the web at phone widths, it leaves out the overview. At accessibility sizes the text moves beneath the poster. Put it in a `NavigationLink`. |
-| `TitleStatusLine`, `TMDBScoreBadge` | `Screenr/Shared/Titles/` | The [release status](../docs/title-availability.md#release-status-implementation), such as "In theaters · Digital Nov 20", with the [TMDB user score](../docs/title-catalog.md#tmdb-user-score-implementation) beside it, the `TMDBLogo` asset and a percentage such as 73%, in title rows and Find a title's suggestions, or nothing without a label or score. |
-| `ViewingLinesView` | `Screenr/Shared/Titles/` | "On Netflix, Hulu", "Free on Tubi TV", and an upcoming show's "Coming to HBO Max" from its `comingServices`, with the title's `matchingServiceIds` marked, or why there are no options. `savedBy: .eitherPerson` marks either person's services, as Watch together does. |
+| `TitleRow` | `Screenr/Shared/Titles/` | A title's `PosterImage`, name, kind and year, any `mark` on its place in the list, such as Caught up, what the [person](#person-pages) whose page lists it did on it, as its `role`, release status, and where it streams, with optional lines after them. As on the web at phone widths, it leaves out the overview. At accessibility sizes the text moves beneath the poster. Put it in a `NavigationLink`. |
+| `TitleStatusLine` | `Screenr/Shared/Titles/` | The [release status](../docs/title-availability.md#release-status-implementation), such as "In theaters · Digital Nov 20", in title rows and Find a title's suggestions, or nothing without a label. |
+| `ViewingLinesView` | `Screenr/Shared/Titles/` | "On Netflix, Hulu", "Free on Tubi TV", and an upcoming show's "Coming to HBO Max" from its `comingServices`, with the title's `matchingServiceIds` marked, or why there are no options. Each line's accessibility label is `ViewingLine.label`, which names a marked service, as in "On Hulu saved service". |
 | `TitleKindPicker`, `TitleKindFilter` | `Screenr/Shared/Titles/`, ScreenrKit `Titles/` | The All, Movies, and TV filter that Watch together, profile title lists, and [people's pages](#person-pages) share. Each choice keeps the list's order. |
 | `MyServicesSection`, `ServiceFilter` | `Screenr/Shared/Titles/`, ScreenrKit `Titles/` | The My services toggle, with its explanation, notes such as how many titles have unknown viewing options, and Edit services, which opens Settings, on Find a title and profile title lists. `ServiceFilter.includes(_:)` keeps a title whose `access` is `available`. |
 | `ViewingAttribution` | `Screenr/Shared/Titles/` | JustWatch's credit beneath a list of titles' viewing options. |
 | `Title.kindAndYear` | ScreenrKit `Titles/` | "Movie · 2024", or only the kind without a release date. |
-| `TMDBScore.text` | ScreenrKit `Titles/` | The server's whole percentage, such as "73%". The app never computes a score. |
 | `TitleRelease.text` | ScreenrKit `Titles/` | "In theaters", then each upcoming date's label as the server worded it, joined with " · ", or nil when there is none or the release data could not be loaded. The app never derives a status from the dates. |
-| `TitleViewing.lines(matchingServices:comingServices:savedBy:)` | ScreenrKit `Titles/` | The lines `ViewingLinesView` shows, marking the saved services that the server found offer the title or that it is coming to. |
+| `TitleViewing.lines(matchingServices:comingServices:)` | ScreenrKit `Titles/` | The lines `ViewingLinesView` shows, marking the saved services that the server found offer the title or that it is coming to. |
 | `ScreenrAPI.send(_:within:clock:)` | ScreenrKit `API/Deadline.swift` | Sends a request that fails as `.timedOut` after a deadline, which may be longer than the usual [15 seconds](#screenrkit-api). |
 
 ## Title pages
@@ -2063,6 +2059,7 @@ ScreenrKit's `TitlePage/`:
 | `ReviewEditor` | ScreenrKit | The review form's draft, which starts from the saved review when the form opens and lasts until it closes, its save and removal, and the removal's confirmation. |
 | `FriendActivity.lineParts`, `lineGroups`, `sentence` | ScreenrKit | The friend line in the web's words, such as "Recommended by Ben Ortiz (#1) · Cam Rivera wants to watch", as pieces that wrap between words. On a phone, each group starts its own line in place of " · ". |
 | `WatchAvailability.notice`, `emptyMessage`, `checkedLabel()` | ScreenrKit | Where to watch's messages, in the web's words. Only older options say when they were last checked. |
+| `TMDBScore.text` | ScreenrKit | The server's whole percentage, such as "73%", which `TitleScoreLine` shows beside the `TMDBLogo` asset. The app never computes a score. |
 | `CalendarDay` | ScreenrKit | `YYYY-MM-DD` days, such as today for Finished: Gregorian days in the reader's time zone, whatever calendar the phone uses. |
 | `TitleHeaderView`, `TitleHeading`, `TrailerPoster`, `TrailerView`, `TitleScoreLine`, `WatchStatusSheet`, `ReviewSheet`, `TopTenReplaceSheet`, `AvailabilitySection`, `CreditsSection` | `Screenr/TitlePage/` | The views. The [header](../docs/interface-design.md#title-page-header--2026-12-23) puts the watch status beside the poster, then Recommend, Rate or review, and Top 10 as [`ActionTiles`](#conversations), the friend to watch with on a row of its own, [the TMDB user score and Rotten Tomatoes link](../docs/title-catalog.md#score-and-rotten-tomatoes-link-above-the-synopsis--2026-12-23), and the synopsis, which `TitleSynopsis`, from `Screenr/Shared/`, cuts to three lines with More. The status button opens a sheet of choices with Last finished, since a SwiftUI `Menu` holds no date field. It ends in `MenuChevron`, from `Screenr/Shared/`, the down chevron that marks a control as opening a menu of choices. `titleSheets(_:)` presents a `TitlePageModel`'s sheets, and `leavingConfirmation(_:at:asking:)` its top 10 confirmation at Recommend, or at the status button for a switch the closed status sheet left open, for the title page and for a feed's or For you's `titleActions`. |
 
@@ -2192,8 +2189,8 @@ that credits nobody, or a server without the field, leaves the section out.
 crew, at `/filmography/<TMDB person ID>`
 ([decision](../docs/cast-and-crew.md#person-pages--2026-12-25)): their photo,
 name, department, and bio, the Known for row, and all titles under the All,
-Movies, and TV filter, each with their role and the TMDB user score. The server
-chooses the titles, their order, and their roles.
+Movies, and TV filter, each with their role. The server chooses the titles,
+their order, and their roles.
 
 | Piece | Where | What it does |
 | --- | --- | --- |
@@ -2254,7 +2251,7 @@ is in ScreenrKit's `People/`.
 | `WatchTogetherSection` | ScreenrKit `People/` | Under Both want to watch, beneath [Our picks](#our-picks): Ready to watch, Not on your services, and Availability unknown, filtered by [`TitleKindFilter`](#title-lists); and the count and empty states. Each shared title is a [`TitleRow`](#title-lists) that marks the services either person saved. |
 | `ProfileListPage`, `ProfileListFilters`, `ProfileTitleList` | ScreenrKit `People/`, `Screenr/People/` | A Want to watch page At home, Watching, or Recommends, from its screen: the introduction, every title that the `TitleKindFilter` and `ServiceFilter` keep, the count, the unknown-options note, and why none shows, worded for the viewer's own page or a friend's. Each title is a `TitleRow` that marks the viewer's saved services, and a Caught up show's `mark`. |
 | `ListModePicker`, `Destination.ListMode` | `Screenr/Shared/Titles/`, ScreenrKit `Navigation/` | The At home and In theaters switch between the introduction and the filter on Want to watch pages and Watch together. Each mode is its own destination, `mode=theaters` in its path, and choosing one replaces the screen on top of the tab with `Router.replace(_:with:)`, so Back leaves the page. |
-| `InTheatersSections`, `InTheatersList` | ScreenrKit `People/`, `Screenr/People/` | [In theaters](../docs/want-to-watch.md#in-theaters) on both pages: Watch together's [Our picks](#our-picks), the count, In theaters now, or Both want to watch on Watch together, the empty states, and Availability unknown, from `WantToWatchInTheatersScreen` or `WatchTogetherInTheatersScreen`. Each movie is a `TitleRow` with its release status and TMDB user score and no viewing options. |
+| `InTheatersSections`, `InTheatersList` | ScreenrKit `People/`, `Screenr/People/` | [In theaters](../docs/want-to-watch.md#in-theaters) on both pages: Watch together's [Our picks](#our-picks), the count, In theaters now, or Both want to watch on Watch together, the empty states, and Availability unknown, from `WantToWatchInTheatersScreen` or `WatchTogetherInTheatersScreen`. Each movie is a `TitleRow` with its release status and no viewing options. |
 | `TopTenSection`, `TopTenRow` | `Screenr/Shared/TopTen/` | A profile's Top 10 heading and its row of ranked posters, each a link named like "#1 Night Crossing" that opens the title. The row only displays the list. Another member's empty list shows nothing; the owner's explains how to start one. `TopTenSection(entries:owner: .viewer(edit:))` adds Edit to the heading. |
 | `TopTenEditorModel` | ScreenrKit `People/` | `@Observable`: the [top 10 editor](#top-10-editor)'s entries, one change at a time: `drop(_:dragged:)` and `move(_:toRank:)` send `top-ten` `move`, and `remove(_:)` sends `remove`. A change shows at once and a failed one returns the list to its order before the change, with `failure`. `reconcile(with:)` takes the profile's reads. |
 | `ProfileWithTopTenEditor`, `TopTenEditorList` | `Screenr/Shared/TopTen/` | The profile destination with the editor sheet that Edit opens, and the sheet's list. |

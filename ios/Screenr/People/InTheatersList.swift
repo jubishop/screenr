@@ -4,9 +4,8 @@ import SwiftUI
 // An In theaters list on a Want to watch page or Watch together: the people,
 // the introduction, and the At home and In theaters switch, then Watch
 // together's Our picks, the count, the movies in theaters or why there are
-// none, and Availability unknown.
-// Each movie shows its release status and TMDB user score, without viewing
-// options, and opens its title page.
+// none, and Availability unknown. Each movie shows its release status, without
+// viewing options, and opens its title page.
 struct InTheatersList: View {
   let people: [Person]
   let introduction: String
@@ -91,7 +90,6 @@ private struct MovieRow: View {
         title: title.title,
         viewing: nil,
         release: title.release,
-        score: title.tmdbScore,
         matchingServiceIds: [],
         comingServices: [],
         mark: mark

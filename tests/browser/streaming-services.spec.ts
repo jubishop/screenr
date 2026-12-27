@@ -248,7 +248,7 @@ test("Find a title filters catalog results and suggestions using current service
   ]);
   // The page-wide filter stays on for the Friends recommend tab.
   const tabs = page.getByRole("navigation", { name: "Find a title lists" });
-  await tabs.getByRole("link", { name: "Friends recommend" }).click();
+  await tabs.getByRole("link", { name: "Friends" }).click();
   const recommended = page.getByRole("region", {
     name: "Friends recommend",
     exact: true,
@@ -259,8 +259,9 @@ test("Find a title filters catalog results and suggestions using current service
     "Night Harbor",
   ]);
   await expect(
-    recommended.getByText("Included in your saved services"),
+    recommended.getByRole("img", { name: "saved service" }),
   ).toHaveCount(1);
+  await expect(recommended.getByText(/^Included in/)).toHaveCount(0);
   await expect(
     page.getByText(/1 title has unknown viewing options/),
   ).toBeVisible();

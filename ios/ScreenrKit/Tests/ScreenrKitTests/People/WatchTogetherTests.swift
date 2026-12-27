@@ -191,18 +191,11 @@ struct WatchTogetherTests {
     let meridian = try #require(page.titles.first { $0.title.name == "Glass Meridian" })
 
     let lines = { (title: SharedTitle) in
-      title.viewing.lines(matchingServices: title.matchingServiceIds, savedBy: .eitherPerson)
+      title.viewing.lines(matchingServices: title.matchingServiceIds)
     }
     #expect(orchard.title.kindAndYear == "Movie · 2025")
-    #expect(
-      lines(orchard) == [
-        .offers(.subs, [ListedService(name: "Hulu", saved: true)]),
-        .includesSavedServices(.eitherPerson),
-      ]
-    )
-    #expect(
-      lines(orchard).map(\.text) == ["On Hulu", "Included in either person’s saved services"]
-    )
+    #expect(lines(orchard) == [.offers(.subs, [ListedService(name: "Hulu", saved: true)])])
+    #expect(lines(orchard).map(\.text) == ["On Hulu"])
     #expect(meridian.title.kindAndYear == "Movie · 2022")
     #expect(lines(meridian).map(\.text) == ["Viewing options unknown."])
   }

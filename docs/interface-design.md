@@ -198,6 +198,10 @@ item, and leaving the entry point open in #102.
 **Updated — 2026-12-21:** A third tab, [For you](#the-for-you-tab), shows
 recommendations from the member's AI agent.
 
+**Updated — 2026-12-26:** The tabs are
+[equal tiles](#find-a-titles-lists-as-tiles--2026-12-26), where Friends
+recommend's reads "Friends".
+
 **Implementation note:** Friends recommend is `/search?tab=friends-recommend`;
 Suggestions, the default, adds no parameter. `src/member-routes.ts` keeps the
 tab beside a submitted query, so clearing a search returns to the same tab.
@@ -229,6 +233,43 @@ link to the title page. The action and the title links report the
 [Data and access](data-and-access.md#friends-recommend) describes the list's
 audience and order.
 
+### Find a title's lists as tiles — 2026-12-26
+
+**Decision:** On the web and in the iPhone app, Suggestions, Friends
+recommend, and For you are three equal tiles, the same ones as a
+[title page's](#title-page-header--2026-12-23) and a profile's:
+
+- **Icons:** a light bulb, Recommend's thumb, and the sparkle that marks the
+  member's AI agent.
+- **Names:** Friends recommend's tile reads "Friends". The list keeps its full
+  name elsewhere, such as in the iPhone app's shortcuts. For you counts its
+  new recommendations in its name, as in "For you (5)".
+- **Open list:** its tile is solid lime with a filled icon, or in the iPhone
+  app's light mode the deep green accent.
+- **Large text:** where a name doesn't fit its tile, the tiles stack as
+  full-width rows, as on the other pages.
+
+This supersedes the iPhone app's
+[scrolling row](ios-app.md#find-a-titles-lists-in-one-scrolling-row--2026-12-22)
+and the web's underlined tabs.
+
+**Why:** The user wanted more pronounced buttons that match the title page's
+and profile's. At their text size, the iPhone app's row also cut off For you
+and its count. "Friends recommend" doesn't fit a third of a phone's line at
+that size, and the shorter name keeps the tiles as low as the other pages'.
+
+**Tradeoff:** "Friends" is also the name of a page in the main navigation. The
+thumb tells them apart.
+
+**Rejected alternatives:** The full name on two lines, which makes the row a
+line taller. The soft tint of a chosen Recommend for the open list, which
+stands out less.
+
+**Implementation note:** the web's are `ActionTiles` in
+`src/components/title-search.tsx`, still links in a navigation landmark. The
+iPhone app's are `FindListTiles` in `ios/Screenr/Find/FindListsView.swift`,
+with the shared tile style's `current` look.
+
 ### The For you tab
 
 For you is `/search?tab=for-you`, the third tab of
@@ -237,7 +278,7 @@ follows the [For you decisions](for-you.md). `src/components/for-you.tsx`
 holds it, and [data and access](data-and-access.md#recommendations-in-find-a-title)
 describes its read.
 
-- **Count and New marks:** the tab's label counts the recommendations added
+- **Count and New marks:** the tab's name counts the recommendations added
   since the member last opened it. Opening it clears the count and marks
   the bell's [notification](notifications.md#new-recommendations) of them
   read, while the cards keep their New marks until the member leaves the tab.
@@ -312,6 +353,18 @@ services they have without being told.
 **Rejected alternatives:** Changing only For you cards, the most crowded since
 they also carry a note, which would leave the lists unlike each other. Keeping
 the score on person pages, whose cards show no services.
+
+**Implementation note:** [Issue #1105](https://github.com/jubishop/screenr/issues/1105)
+built both halves, in `TitleCard`, `TitleStatus`, and `TitleServices` in
+`src/components/` and in `TitleRow`, `TitleStatusLine`, and `ViewingLinesView`
+in `ios/Screenr/Shared/Titles/`:
+
+- **Score:** a card or tile without a release status leaves no gap where the
+  score was. The server still sends `tmdb_score` with each listed title, since
+  [released app builds read it](data-and-access.md#changes-that-app-builds-depend-on).
+- **Mark:** the ✓ is named "saved service", in Watch together too, where it
+  marks the services either person saved. With the line gone, the name is what
+  says in words that a service is saved, and what tests find the mark by.
 
 ### Plain page titles — 2026-10-12
 

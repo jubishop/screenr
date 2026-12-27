@@ -721,8 +721,8 @@ button.poster:disabled {
 .viewing-attribution a {
   text-decoration: underline;
 }
-/* Find a title's Suggestions, Friends recommend, and For you tabs, which wrap
-   when large text or a narrow phone leaves no room for one line. */
+/* The At home and In theaters tabs of Want to watch pages and Watch together,
+   which wrap when large text leaves no room for one line. */
 .view-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -741,27 +741,15 @@ button.poster:disabled {
   color: var(--ink);
   border-bottom-color: var(--ink);
 }
-/* Find a title's three labels and the count fit one line down to 360px, in
-   the wider fonts of phones without Avenir Next too. */
-@media (max-width: 560px) {
-  .view-tabs {
-    column-gap: 14px;
-  }
+/* Find a title's Suggestions, Friends, and For you tiles. The open list's is
+   lime, as the current page is in the navigation. */
+.find-lists {
+  margin-bottom: 24px;
 }
-@media (max-width: 389px) {
-  .view-tabs {
-    column-gap: 10px;
-    font-size: 14px;
-  }
-}
-/* How many recommendations are new in For you. */
-.tab-count {
-  margin-left: 6px;
-  padding: 1px 7px;
-  border-radius: 10px;
-  background: var(--ink);
-  color: var(--surface);
-  font-size: 12px;
+.find-lists .tile[aria-current] {
+  border-color: var(--accent-border);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 /* The All, Movies, and TV group, and Friends recommend's row of it and its
    Show finished switch. */
@@ -951,11 +939,11 @@ button.poster:disabled {
   justify-content: center;
   gap: 8px 20px;
 }
-/* A title's US release status, such as "In theaters · Digital Dec 9", and
-   its TMDB user score, side by side on title cards and suggestion tiles. A
-   title page has the status above Where to watch's sections, and the score,
-   with a Rotten Tomatoes link, above the synopsis. A part wraps beneath the one
-   before it when the line is too narrow for both. */
+/* A title's US release status, such as "In theaters · Digital Dec 9", on
+   title cards, suggestion tiles, and a title page above Where to watch's
+   sections. The title page also has its TMDB user score, with a Rotten
+   Tomatoes link, above the synopsis. The link wraps beneath the score when the
+   line is too narrow for both. */
 .title-status {
   display: flex;
   flex-wrap: wrap;
@@ -985,7 +973,7 @@ button.poster:disabled {
   gap: 6px;
   padding: 2px 0;
   color: var(--ink);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.5;
   white-space: nowrap;
@@ -998,7 +986,7 @@ button.poster:disabled {
    score. */
 .rotten-tomatoes {
   padding: 2px 0;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.5;
   white-space: nowrap;
@@ -1016,9 +1004,7 @@ button.poster:disabled {
 .title-status + .synopsis {
   margin-top: 8px;
 }
-.title-availability .release-status,
-.title-body .tmdb-score,
-.title-body .rotten-tomatoes {
+.title-availability .release-status {
   font-size: 14px;
 }
 .title-services {
