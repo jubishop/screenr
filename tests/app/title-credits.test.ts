@@ -54,6 +54,7 @@ function movie(id: number, credits: unknown) {
     release_dates: { results: [] },
     external_ids: { wikidata_id: null },
     credits,
+    videos: { results: [] },
   };
 }
 function show(id: number, createdBy: unknown, credits: unknown) {
@@ -68,6 +69,7 @@ function show(id: number, createdBy: unknown, credits: unknown) {
     external_ids: { wikidata_id: null },
     created_by: createdBy,
     credits,
+    videos: { results: [] },
   };
 }
 
@@ -183,12 +185,10 @@ test("a movie lists every director, then its first 10 cast members in TMDB's ord
       photoPath: `/person-${101 + index}.jpg`,
     })),
   ]);
-  // The credits arrive in the details request, beside the trailer's and the
-  // viewing options' own.
+  // The credits arrive in the details request, beside the viewing options' own.
   assert.deepEqual(requests.sort(), [
-    "/movie/901/videos",
     "/movie/901/watch/providers",
-    "/movie/901?append_to_response=release_dates,external_ids,credits",
+    "/movie/901?append_to_response=release_dates,external_ids,credits,videos",
   ]);
   requests = [];
   assert.equal((await titlePage("movie:901")).credits.length, 12);
@@ -212,9 +212,8 @@ test("a show lists everyone in created_by as its creators, then its cast", async
     ["Actor 2", "Part 2"],
   ]);
   assert.deepEqual(requests.sort(), [
-    "/tv/902/videos",
     "/tv/902/watch/providers",
-    "/tv/902?append_to_response=content_ratings,external_ids,credits",
+    "/tv/902?append_to_response=content_ratings,external_ids,credits,videos",
   ]);
 });
 

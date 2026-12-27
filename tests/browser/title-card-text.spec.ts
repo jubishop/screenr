@@ -5,7 +5,7 @@ import { db } from "./database-fixture";
 import { chooseEntryAction } from "./entry-menu";
 import { friend, person } from "./member-fixture";
 import { test } from "./monitored-test";
-import { storeTitle } from "./stored-titles";
+import { storeTitle, storeTrailer } from "./stored-titles";
 import { doubleText } from "./text-size";
 
 const { updateTitleActivity } = retryBusyWrites(
@@ -104,6 +104,8 @@ test("what a recommended title's card holds below its link lines up with its nam
     await storeTitle(id, name, null, { average: 7.3, count: 900 });
     await updateTitleActivity(maya, id, "recommended", true);
   }
+  // The second For you card's poster is a button outside its link.
+  await storeTrailer(titles[1][0]);
   const reason = "Slow and eerie, with a lighthouse you won't forget.";
   await agentRecommends(
     viewer,

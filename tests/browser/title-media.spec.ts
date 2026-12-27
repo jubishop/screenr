@@ -12,6 +12,14 @@ import {
 } from "./refresh-helpers";
 import { storeTitle, storeTrailer } from "./stored-titles";
 import { doubleText } from "./text-size";
+import {
+  fallback,
+  player,
+  servePlayer,
+  servePosters,
+  youtubeLink,
+  youtubeRequests,
+} from "./trailer-player";
 import { statusButton } from "./watch-status";
 
 test("title watch availability shows US categories, empty results, failures, and older data on mobile and desktop", async ({
@@ -232,39 +240,15 @@ const play = (page: Page) =>
   page.getByRole("button", { name: "Play trailer", exact: true });
 const close = (page: Page) =>
   page.getByRole("button", { name: "Close trailer", exact: true });
-const player = (page: Page) => page.locator("iframe");
-const youtubeLink = (page: Page) =>
-  page.getByRole("link", { name: "Watch on YouTube", exact: true });
-const fallback = (page: Page) =>
-  page.getByText("If the trailer cannot play here, watch it on YouTube.");
 const box = async (locator: Locator) => (await locator.boundingBox())!;
 const pageWidth = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth);
-
-// Answers YouTube's player with a page of the test's own, and records the
-// referrer each load of it sends.
-async function servePlayer(page: Page) {
-  const referrers: string[] = [];
-  await page.route("https://www.youtube.com/embed/**", async (route) => {
-    referrers.push((await route.request().allHeaders()).referer);
-    await route.fulfill({
-      contentType: "text/html",
-      body: "Trailer player fixture",
-    });
-  });
-  return referrers;
-}
 
 test("title trailers load YouTube only after the poster is pressed, send an origin referrer, stay open through refreshes, and omit unavailable players", async ({
   member,
 }) => {
   const page = await member("trailerviewer");
-  const youtube: string[] = [];
-  page.on("request", (request) => {
-    const host = new URL(request.url()).hostname;
-    if (/(^|\.)(youtube|youtube-nocookie|ytimg|googlevideo)\.com$/.test(host))
-      youtube.push(request.url());
-  });
+  const youtube = youtubeRequests(page);
   const embeds = await servePlayer(page);
   // Each background refresh renders the whole title page.
   await renderRefreshes(page);
@@ -339,6 +323,8 @@ test("title trailers load YouTube only after the poster is pressed, send an orig
   await expect(player(page)).toBeVisible();
   expect(embeds).toHaveLength(1);
   // A failed trailer, an unsupported one, and none each leave a plain poster.
+  // Only a title stored without a trailer has a request of its own to fail.
+  await storeTitle("movie:987663", "The Lantern Room", null);
   for (const path of ["/movie/987663", "/movie/987656", "/tv/987657"]) {
     await page.goto(`/titles${path}`);
     await expect(
@@ -361,13 +347,7 @@ test("pressing a title page's poster by mouse, touch, or keyboard opens the trai
 }) => {
   const page = await member("posterplayer", { hasTouch: true });
   const embeds = await servePlayer(page);
-  // Artwork that is light at the left and dark at the right.
-  await page.route("**/_next/image?**", (route) =>
-    route.fulfill({
-      contentType: "image/svg+xml",
-      body: '<svg xmlns="http://www.w3.org/2000/svg" width="342" height="513"><rect width="342" height="513" fill="#fff"/><rect x="270" width="72" height="513" fill="#000"/></svg>',
-    }),
-  );
+  await servePosters(page);
   await storeTitle("movie:996750", "Harbor on Film", null);
   await storeTrailer("movie:996750");
   await db.query("UPDATE title SET poster_path='/harbor.jpg' WHERE id=$1", [

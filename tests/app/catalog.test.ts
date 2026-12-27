@@ -117,13 +117,14 @@ const timedOut = {
   name: "TimeoutError",
 };
 // Movie details carry their release dates, and TV details their content
-// ratings and creators; both carry their external IDs and credits. Unless a
-// test reads them, TMDB lists none, a valid answer, so storing the details
-// logs nothing.
+// ratings and creators; both carry their external IDs, credits, and videos.
+// Unless a test reads them, TMDB lists none, a valid answer, so storing the
+// details logs nothing.
 const releaseDates = { results: [] };
 const contentRatings = { results: [] };
 const externalIds = { wikidata_id: null };
 const noCredits = { cast: [], crew: [] };
+const noVideos = { results: [] };
 // Each test runs the catalog's request timeouts on a clock that only it
 // moves, so load that holds a fake reply never times out a request whose
 // answer the test expects (#851).
@@ -146,6 +147,7 @@ beforeEach(async (t) => {
       created_by: [],
       external_ids: externalIds,
       credits: noCredits,
+      videos: noVideos,
     },
     delay: 0,
   };
@@ -329,7 +331,7 @@ for (const [failure, logged] of [
 
 const detailPath = (id: string) => {
   const [kind, tmdbId] = id.split(":");
-  return `/${kind}/${tmdbId}?append_to_response=${kind === "movie" ? "release_dates" : "content_ratings"},external_ids,credits`;
+  return `/${kind}/${tmdbId}?append_to_response=${kind === "movie" ? "release_dates" : "content_ratings"},external_ids,credits,videos`;
 };
 const detailRequests = (kind = "movie") =>
   requests.filter((request) => request.path === detailPath(`${kind}:42`))
@@ -526,9 +528,9 @@ test("a rejected TMDB token logs one failure for each request, with its status",
   // A server-rendered page counts as one request too.
   assert.equal((await initialScreen(viewer, "/titles/tv/42")).status, 200);
   assert.ok(requests.some(({ path }) => path === "/tv/42/videos"));
-  // A cold title fails only once its trailer and availability requests
-  // finish (#469), so they print nothing after this test ends. The title they
-  // would be stored under never was.
+  // A cold title fails only once its availability request finishes (#469), so
+  // it prints nothing after this test ends. The title it would be stored under
+  // never was.
   const cold = await get("screen", { path: "/titles/movie/43" });
   assert.equal(cold.status, 502);
   assert.equal(providerRequests, 3);
@@ -574,13 +576,10 @@ test("invalid TMDB answers log one failure for each request, without their value
     ...invalidAnswer("search"),
     requestId: requestId(searched),
   });
-  // Details and trailer load in parallel, so either may log first.
-  assert.deepEqual(
-    shown,
-    shown?.lookup === "videos"
-      ? { ...invalidAnswer("videos", "Error"), requestId: requestId(page) }
-      : { ...invalidAnswer("details"), requestId: requestId(page) },
-  );
+  assert.deepEqual(shown, {
+    ...invalidAnswer("details"),
+    requestId: requestId(page),
+  });
   assert.deepEqual(rest, []);
   assertNotLogged(printed, [
     "Private Search Result",
@@ -625,6 +624,7 @@ test("movie details without usable release dates are stored and log one failure 
       release_dates,
       external_ids: externalIds,
       credits: noCredits,
+      videos: noVideos,
     };
     await db.query("UPDATE title SET retry_after=now()-interval '1 second'");
     const requested = await databaseTime();
@@ -760,6 +760,7 @@ test("cold title details keep each kind's fields and only text values", async ()
     release_dates: releaseDates,
     external_ids: externalIds,
     credits: noCredits,
+    videos: noVideos,
   };
   const movie = {
     id: "movie:43",
@@ -783,6 +784,7 @@ test("cold title details keep each kind's fields and only text values", async ()
     created_by: [],
     external_ids: externalIds,
     credits: noCredits,
+    videos: noVideos,
   };
   const show = {
     id: "tv:43",
@@ -818,6 +820,7 @@ test("cold title details keep only a single-segment TMDB poster path", async () 
       release_dates: releaseDates,
       external_ids: externalIds,
       credits: noCredits,
+      videos: noVideos,
     };
     assert.equal(
       (await getTitle(`movie:${id}`)).poster_path,
@@ -990,18 +993,19 @@ function holdReplies(t: TestContext, count: number) {
   return promise;
 }
 
-test("a cold title page requests details, trailer, and availability together", async (t) => {
+test("a cold title page requests its details, which bring its trailer, and availability together", async (t) => {
   // The catalog's request timeouts run on the test's clock, so no held
   // request times out, however slow the machine, and only the hold's bound
   // ends the wait.
-  const together = holdReplies(t, 3);
-  details.delay = 300; // Optional metadata arrives before the title is stored.
+  const together = holdReplies(t, 2);
+  details.delay = 300; // Availability arrives before the title is stored.
   details.body = {
     id: 43,
     title: "Cold Movie",
     release_dates: releaseDates,
     external_ids: externalIds,
     credits: noCredits,
+    videos: { results: [official] },
   };
   const [result, met] = await Promise.all([
     loadScreen(viewer, "/titles/movie/43"),
@@ -1009,15 +1013,15 @@ test("a cold title page requests details, trailer, and availability together", a
   ]);
   assert.ok(
     met,
-    "Expected the details, trailer, and availability requests to be open at once",
+    "Expected the details and availability requests to be open at once",
   );
   if (result.kind !== "title") throw new Error("Expected a title screen");
   assert.equal(result.title.name, "Cold Movie");
   assert.equal(result.trailer?.key, official.key);
   assert.equal(result.availability.status, "ok");
-  const count = requests.length + providerRequests;
   await loadScreen(viewer, "/titles/movie/43");
-  assert.equal(requests.length + providerRequests, count);
+  assert.deepEqual(lookups(), [detailPath("movie:43")]);
+  assert.equal(providerRequests, 1);
 });
 
 test("a member's pages of titles never stored past a burst of 10 get 429 before any catalog request", async () => {

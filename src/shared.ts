@@ -215,6 +215,8 @@ export type FriendsRecommendation = Title & {
 export type WaitingRecommendation = {
   id: string;
   title: AccessTitle;
+  // The trailer that pressing its poster plays.
+  trailer: Trailer | null;
   // The agent's reason and the member's note, both plain text.
   reason: string | null;
   note: string | null;

@@ -100,6 +100,7 @@ function tmdb(t: TestContext) {
       release_dates: { results: [] },
       external_ids: {},
       credits: { cast: [], crew: [] },
+      videos: { results: [] },
     });
   });
   return asked;

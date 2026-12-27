@@ -81,6 +81,7 @@ const catalog = createServer((request, response) => {
           : { content_ratings: { results: [] }, created_by: [] }),
         external_ids: { wikidata_id: null },
         credits: { cast: [], crew: [] },
+        videos: { results: [] },
       }),
     );
   }

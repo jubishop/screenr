@@ -35,6 +35,7 @@ export function releaseTitles() {
       },
       external_ids: { wikidata_id: null },
       credits: { cast: [], crew: [] },
+      videos: { results: [] },
     },
     {
       id: 987701,
@@ -51,6 +52,7 @@ export function releaseTitles() {
       external_ids: { wikidata_id: null },
       created_by: [],
       credits: { cast: [], crew: [] },
+      videos: { results: [] },
     },
   ];
 }

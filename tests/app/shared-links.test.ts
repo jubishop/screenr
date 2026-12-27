@@ -72,6 +72,7 @@ const catalog = createServer((request, response) => {
             release_dates: { results: [] },
             external_ids: { wikidata_id: null },
             credits: { cast: [], crew: [] },
+            videos: { results: [] },
           }
         : {
             id: Number(details[2]),
@@ -80,6 +81,7 @@ const catalog = createServer((request, response) => {
             external_ids: { wikidata_id: null },
             created_by: [],
             credits: { cast: [], crew: [] },
+            videos: { results: [] },
           },
     );
   send(details ? detailsStatus : 404, {});

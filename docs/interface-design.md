@@ -249,6 +249,8 @@ describes its read.
   shows the member's status, a link after Dismiss says ✓ Recommended when they
   recommend the title, and a top 10 title asks before it leaves the list, as
   on its own page.
+- **Trailer:** on a waiting card whose title has one, the poster is a button
+  that [plays it over the list](for-you.md#the-poster-plays-the-trailer--2026-12-26).
 - **Menu:** every card, waiting and past, has the
   [More actions menu](#three-actions-under-each-post--2026-12-23) at its upper
   right, level with the title's name

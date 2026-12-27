@@ -87,6 +87,7 @@ test("every waiting recommendation is listed oldest first, and stays after its t
     { ...first, id: "", createdAt: "" },
     {
       id: "",
+      trailer: null,
       reason: "Because of tv:2.",
       note: null,
       createdAt: "",

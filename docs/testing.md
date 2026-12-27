@@ -761,6 +761,11 @@ recipients. A full run checks:
   desktop widths in both themes and at twice the text size. An open watch
   status menu closes when the viewer moves into the player
   (`tests/browser/title-media.spec.ts`).
+- Pressing a waiting For you card's poster by mouse, touch, or keyboard plays
+  the trailer in a dialog over the list, and closing it returns to the card, at
+  phone and desktop widths in both themes and at twice the text size. The
+  list's refreshes neither close nor reload it
+  (`tests/browser/for-you-trailers.spec.ts`).
 - Title pages show the cast and crew row after Where to watch, which scrolls
   sideways by wheel, touch, and keyboard without moving the page, and shows
   whole names and roles at twice the text size, at phone and desktop widths

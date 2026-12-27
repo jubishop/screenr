@@ -12,7 +12,7 @@ import {
 import {
   getTitleAvailability,
   getTitlePage,
-  getTitleTrailer,
+  loadTitle,
   newTitle,
 } from "./catalog";
 import { getFilmography } from "./filmography";
@@ -272,7 +272,7 @@ async function loadContent(userId: string, route: MemberRoute) {
     // none (docs/data-and-access.md#request-limits).
     if (await newTitle(id)) limitNewTitle(userId);
     // Catalog requests run together to fit the client's refresh deadline.
-    const stored = getTitlePage(id);
+    const stored = loadTitle(id);
     const [
       {
         title,
@@ -281,9 +281,9 @@ async function loadContent(userId: string, route: MemberRoute) {
         content_rating,
         rotten_tomatoes_id,
         credits,
+        trailer,
       },
       threads,
-      trailer,
       availability,
       watch,
       own,
@@ -292,9 +292,8 @@ async function loadContent(userId: string, route: MemberRoute) {
       picks,
       picking,
     ] = await settleAll([
-      stored,
+      stored.then(getTitlePage),
       conversations(userId, { title: id }),
-      getTitleTrailer(id, stored),
       getTitleAvailability(id, Infinity, stored),
       watchStatus(userId, id),
       topTen(userId),
