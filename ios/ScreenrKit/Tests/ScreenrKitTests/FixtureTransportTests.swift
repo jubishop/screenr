@@ -45,6 +45,28 @@ struct FixtureTransportTests {
     #expect(page.title.name == "Harbor Lights")
   }
 
+  // With `system`, the request log says what iOS reports, so a UI test knows
+  // whether iOS's prompt is still to come.
+  @Test func logsThePermissionTheSystemReports() async throws {
+    let log = FileManager.default.temporaryDirectory
+      .appending(path: "push-permission-\(UUID().uuidString).log")
+    defer {
+      do {
+        try FileManager.default.removeItem(at: log)
+      } catch {
+        Issue.record("Could not remove \(log.path()): \(error)")
+      }
+    }
+    let push = try #require(
+      services("-ScreenrFixturePush", "system", "-ScreenrFixtureLog", log.path()).push
+    )
+
+    #expect(await push.permission() == .undecided)
+    #expect(try await push.requestPermission() == .allowed)
+
+    #expect(try String(contentsOf: log, encoding: .utf8) == "PUSH undecided\nPUSH allowed\n")
+  }
+
   @Test func answersAnUnchangedScreenWith304() async throws {
     let observer = RecordingObserver()
     let session = try SessionStore(keychain: InMemoryKeychain(token: FixtureTransport.token))

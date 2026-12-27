@@ -66,7 +66,7 @@ final class PushTests: XCTestCase {
   func testTappingAPushBannerOpensItsItem() throws {
     let relay = try SimulatorRelay()
     let log = RequestLog.temporary()
-    let app = launchAllowingNotifications(log: log)
+    let app = try launchAllowingNotifications(log: log)
 
     try relay.push("comment")
     let banner = XCUIApplication.pushBanner
@@ -90,7 +90,7 @@ final class PushTests: XCTestCase {
   func testAcceptsAFriendRequestFromItsPush() throws {
     let relay = try SimulatorRelay()
     let log = RequestLog.temporary()
-    let app = launchAllowingNotifications(log: log)
+    let app = try launchAllowingNotifications(log: log)
 
     try relay.push("friend-request")
     let banner = XCUIApplication.pushBanner
@@ -111,7 +111,7 @@ final class PushTests: XCTestCase {
   func testRepliesToACommentFromItsPush() throws {
     let relay = try SimulatorRelay()
     let log = RequestLog.temporary()
-    _ = launchAllowingNotifications(log: log)
+    _ = try launchAllowingNotifications(log: log)
 
     try relay.push("comment")
     let banner = XCUIApplication.pushBanner
@@ -143,11 +143,11 @@ final class PushTests: XCTestCase {
   // Launches Screenr Dev with iOS's own notification permission, which it
   // asks for when the bell first opens.
   @MainActor
-  private func launchAllowingNotifications(log: RequestLog) -> XCUIApplication {
+  private func launchAllowingNotifications(log: RequestLog) throws -> XCUIApplication {
     let app = XCUIApplication()
     app.launch(with: FixtureLaunch(requestLog: log.file, push: .system))
     XCTAssertTrue(app.navigationBars["Your circle"].waitForExistence(timeout: 10))
-    app.allowNotifications()
+    try app.allowNotifications(log: log)
     return app
   }
 }

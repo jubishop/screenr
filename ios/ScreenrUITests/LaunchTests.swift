@@ -5,6 +5,7 @@ final class LaunchTests: XCTestCase {
   func testLaunchShowsTheWordmark() throws {
     let app = XCUIApplication()
     app.launchArguments += FixtureLaunch.Animations.off.arguments
+    XCUIApplication.answerLatePrompt()
     app.launch()
 
     XCTAssertTrue(app.staticTexts["screenr"].waitForExistence(timeout: 10))
