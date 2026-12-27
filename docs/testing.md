@@ -758,7 +758,8 @@ recipients. A full run checks:
   (`tests/browser/title-page.spec.ts`).
 - Pressing a title page's poster by mouse, touch, or keyboard opens the
   trailer above the tiles, and pressing it again closes it, at phone and
-  desktop widths in both themes and at twice the text size
+  desktop widths in both themes and at twice the text size. An open watch
+  status menu closes when the viewer moves into the player
   (`tests/browser/title-media.spec.ts`).
 - Title pages show the cast and crew row after Where to watch, which scrolls
   sideways by wheel, touch, and keyboard without moving the page, and shows

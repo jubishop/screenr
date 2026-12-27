@@ -469,6 +469,32 @@ test("pressing a title page's poster by mouse, touch, or keyboard opens the trai
   await page.context().close();
 });
 
+test("the open watch status menu closes when the viewer moves into the trailer by mouse, touch, or keyboard", async ({
+  member,
+}) => {
+  const page = await member("trailermenu", { hasTouch: true });
+  await servePlayer(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/titles/movie/987654");
+  await play(page).click();
+  await expect(player(page)).toBeFocused();
+  const menu = page.getByRole("menu", { name: "Watch status", exact: true });
+  // The menu covers the player's right side.
+  const position = { x: 40, y: 100 };
+  for (const move of [
+    () => player(page).click({ position }),
+    () => player(page).tap({ position }),
+    () => page.keyboard.press("Tab"),
+  ]) {
+    await statusButton(page).click();
+    await expect(menu.getByRole("menuitemradio").first()).toBeFocused();
+    await move();
+    await expect(player(page)).toBeFocused();
+    await expect(menu).toHaveCount(0);
+  }
+  await page.context().close();
+});
+
 test("a failed read, which hides the title, closes its trailer for good", async ({
   member,
 }) => {

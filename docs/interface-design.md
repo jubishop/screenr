@@ -882,6 +882,9 @@ built the web half in `src/components/title-trailer.tsx`, with its layout in
   poster.
 - **Closing unasked:** a failed page read, which hides the title, also closes
   the player, as before, so it doesn't start playing again on its own.
+- **Open menus:** the watch status menu opens over the player, and the page
+  hears no press or key inside YouTube's frame. `src/components/close-outside.ts`
+  closes the page's menus once focus moves into the frame.
 
 [Title trailers](title-catalog.md#title-trailers) lists its checks.
 
