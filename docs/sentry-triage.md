@@ -9,17 +9,14 @@ know about Screenr. For feedback, also read
 [Sentry feedback triage](sentry-feedback-triage.md).
 
 `screenr-ios` is the iPhone app, and `screenr-server` the web and worker
-services. On the owner's Mac, `git config screenr.productionHost` prints
-production's SSH destination.
+services.
 
 ## Builds and known fixes
 
 - **App:** each event's release is
   `com.artisanalsoftware.Screenr@<version>+<build>`, built from the commit
-  tagged `ios-v<version>b<build>`
-  ([TestFlight releases](development-workflow.md#testflight-releases)).
-  Builds after 1.0 (10) also carry that commit in their `git-commit-hash`
-  tag. `bin/appstore --status` shows the App Store's build.
+  tagged `ios-v<version>b<build>`. `bin/appstore --status` shows the App
+  Store's build.
 - **Server:** each event's release is the full Git revision the sending
   release was built from.
 - **False fatal hangs:** app builds through 1.1 (12) can report a
@@ -36,8 +33,7 @@ production's SSH destination.
 
 ## Related errors and logs
 
-The app sends a `Screenr-Request-Id` with every API call, and the server
-answers with the same ID, or its own when the app's is malformed. It is the
+The app sends a `Screenr-Request-Id` with every API call. It is the
 `request_id` tag of an app error captured with its request, of the app's
 `http` breadcrumbs and `http.client` transactions, and of a `screenr-server`
 event, and `requestId` in that event's failure context and its journal line.
@@ -50,7 +46,7 @@ AppTelemetry's `crashText: .drop`, and the
 what each side sends.
 
 Search both projects' errors, and the app's Sentry logs, which hold warnings
-and above from Release builds, by what ties them to the event:
+and above, by what ties them to the event:
 
 - `request_id:<id>` finds one call's errors on both sides.
 - `user.id:<id>` finds what else the same app reported, by the user ID in the
@@ -75,12 +71,12 @@ newest 25 with their times, builds, and request IDs.
 ## Server journal
 
 For a `screenr-server` issue, and for app calls that got a 5xx answer or none,
-read the journal around each representative event or call. It doesn't record
-a 4xx answer, the server's designed response, as a failure; trace that in the
-route's code instead. The journal keeps every failure line, while Sentry gets
-each kind of failure at most once an hour; a report with `folded` in its
-failure context counts the failures folded since the kind's last report, and
-its time is when that hour ended.
+read the journal around each representative event or call. It has no failure
+line for a 4xx answer, the server's designed response; trace that in the
+route's code. It keeps every failure line, while Sentry gets each kind of
+failure at most once an hour: a report with `folded` in its failure context
+counts the failures folded since the kind's last report, and its time is when
+that hour ended.
 
 ```bash
 python3 -I .agents/scripts/sentry-cli/fetch_server_journal.py \
@@ -96,29 +92,26 @@ fields.
 
 ## MetricKit diagnostics
 
-Builds from 1.0.1 (7) on attach iOS's raw diagnostic to a MetricKit event
-([#631](https://github.com/jubishop/screenr/issues/631)). Without one, rebuild
-a hang's tree from the `parentIndex` values of the event's `rawStacktrace`
-frames. Sentry keeps the first 50 and the last 200 frames of a longer list,
-so a `parentIndex` beyond the list shows the cut.
+Builds before 1.0.1 (7) attach no raw diagnostic to a MetricKit event. Without
+one, rebuild a hang's tree from the `parentIndex` values of the event's
+`rawStacktrace` frames. Sentry keeps the first 50 and the last 200 frames of a
+longer list, so a `parentIndex` beyond the list shows the cut.
 
 ## Reporting checks
 
 The [deployment runbook](deployment.md#failure-reports-in-sentry) checks
 server reporting with a test failure, `Error: sentry check`, tagged
-`event:sentry check` and `request_id:sentry-check`. An issue of only such
-events is no defect: record that, with their times, and close it as
-`track-sentry-findings` closes a stale build's issue.
+`request_id:sentry-check`. An issue of only such events is no defect: record
+that, with their times, and close it as `track-sentry-findings` closes a stale
+build's issue.
 
 ## Tracking
 
-- Relabel `investigation` when the findings define work: `bug` for a defect
-  to fix, `improvement`, such as for diagnostics to add, or `feature`. Add any
-  other `area:` label the findings implicate.
+- Once the findings define work, replace `investigation` with its type, such as
+  `improvement` for diagnostics to add, and add any other area label they need.
 - Proposed diagnostics stay within the privacy rules of
   [Sentry](../ios/README.md#sentry) and [logging](../ios/README.md#logging)
   for the app, which may also deliver evidence as a line in the log tails,
   and of [failure logs](deployment.md#failure-logs) for the server, which may
   also deliver it to the journal.
-- Write the production host as `root@YOUR_SSH_HOST`, and keep launch IDs out
-  of GitHub.
+- Keep launch IDs out of GitHub.
