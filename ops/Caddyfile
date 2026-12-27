@@ -1,5 +1,5 @@
-# Screenr's sites in the host's shared Caddyfile. Apply changes there by hand,
-# keeping every other site; deployment stops while these sites differ.
+# Screenr's sites in the host's shared Caddyfile. Change them only here: the
+# owner's Mac applies them there, and deployment stops while they differ.
 screenr.club {
     tls /etc/caddy/certs/screenr-club.pem /etc/caddy/certs/screenr-club.key
     encode zstd gzip

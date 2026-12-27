@@ -482,31 +482,44 @@ unread count still ran, and a test's table reset deadlocked with that query
 
 ### Host configuration drift
 
-**Decision — 2026-10-12:** During deployment, under the deploy lock and
-before activation, compare the kit's copies with the host:
+**Decision — 2026-12-26:** The host takes every host file that a commit on
+`main` changes, with nobody applying it by hand:
 
-- **Screenr's systemd units and timers** (`screenr-*`): install changed
-  copies automatically and reload systemd.
-- **The shared Caddyfile and `postgresql.conf`:** never apply them
-  automatically. Fail the deploy with a clear message naming the file and
-  how to apply it by hand.
+- **Screenr's systemd units and timers** (`screenr-*`): deployment, under the
+  deploy lock and before activation, installs changed copies and reloads
+  systemd.
+- **The shared Caddyfile and `postgresql.conf`:** the owner's Mac applies
+  changed sites and settings, just before it installs the
+  [deploy kit](#deploy-kit) that has them. Deployment itself still never
+  changes these two, and fails with a clear message when the host's differ.
 
-**Why:** The user chose automatic installation for units that only Screenr
-uses. A bad Caddy reload would also take down the other sites on the shared
-host.
+**Why:** The user decided that everything with a server deploys itself.
+This supersedes the 2026-10-12 decision to apply those two only by hand, made
+because a bad Caddy reload would also take down the other sites on the shared
+host. The safeguards below answer that.
 
-**Rejected alternatives:** Failing on any drift, and applying every
-configuration automatically.
+**Safeguards:**
 
-The bundle's [deployment](vps-service/README.md#deployment) does both, and
-restores the previous units, too, when it rolls a release back. The failure
-starts with `HOST CONFIGURATION DRIFT`; its
-[recovery](vps-service/README.md#recovery) says how to apply each file. For
-Caddy, run `caddy validate --config /etc/caddy/Caddyfile` before reloading.
-For PostgreSQL, edit the Screenr settings at the end of
-`/var/lib/screenr/postgres/postgresql.conf` and restart `screenr-db`. Output
-never includes host values, because anyone can read the Actions logs of this
-public repository.
+- Only Screenr's own sites and the settings that `ops/host/postgresql.conf`
+  names, or drops, change. The rest of each file stays as it was.
+- A site or setting that has neither the new value nor the one it replaces was
+  changed on the host itself, so nothing is applied and the run names it. The
+  defaults that `initdb` wrote above Screenr's settings don't count.
+- `caddy validate` and `postgres -C` check the new files first. When Caddy then
+  can't load its file, or Screenr isn't healthy with its new settings, the old
+  file goes back.
+- A setting that takes effect only when PostgreSQL restarts, such as
+  `max_connections`, gets a backup and then a restart of `screenr-db`, which
+  restarts the web and worker, with a few seconds of downtime. The
+  [daily updater](restore-and-patching.md#the-daily-updater) and Ubuntu's
+  library updates already restart it unattended, so this adds no new risk.
+
+A deployment that fails over these files starts its message with
+`HOST CONFIGURATION DRIFT`; the bundle's
+[recovery](vps-service/README.md#recovery) says how to bring a host back by
+hand, under a `flock` on `/etc/caddy/Caddyfile.lock` for Caddy, whose file
+other apps' deploys edit too. Output never includes host values, because
+anyone can read the Actions logs of this public repository.
 
 ### Failure alerts
 
@@ -1122,11 +1135,12 @@ could do to the backups.
 
 Within minutes of a commit on `main` that changes the kit, the owner's
 `~/bin/auto-deploy`, through [`.auto-deploy.json`](../.auto-deploy.json),
-installs it from the owner's Mac, whose SSH access the deploy key lacks. A
-deploy job that comes first fails with a message naming
+installs it from the owner's Mac, whose SSH access the deploy key lacks, after
+[applying](#host-configuration-drift) its changed Caddy sites and PostgreSQL
+settings. A deploy job that comes first fails with a message naming
 `bin/install-deploy-kit`, and is rerun once the kit is installed.
-`~/bin/auto-deploy screenr` does both at once. To install a kit from elsewhere,
-run in a trusted checkout:
+`~/bin/auto-deploy screenr` does all of it at once. To install a kit from
+elsewhere, run in a trusted checkout:
 
 ```sh
 bin/install-deploy-kit root@YOUR_SSH_HOST REVISION
