@@ -2129,11 +2129,20 @@ A title page's poster plays its trailer
 ([decision](../docs/interface-design.md#poster-plays-the-trailer--2026-12-26)).
 `TrailerPoster` is one button, Play trailer, or Close trailer while the player
 is open, and its badge shows which. A title without a trailer has the poster
-alone. The button creates a `WebPage` that loads `TrailerLinks.embed(_:)`, which
-`TrailerView` shows inline beneath the heading, over Watch on YouTube. The title
-page keeps it in `TrailerPlayer`, so it stays open while the page reads again.
-Nothing loads before the tap.
+alone. The button creates a `WebPage`, which `TrailerView` shows inline beneath
+the heading, over Watch on YouTube. The title page keeps it in `TrailerPlayer`,
+so it stays open while the page reads again. Nothing loads before the tap.
 
+- **Starting:** WebKit lets a page start sound only after a tap within it, and
+  the member's is on the app's button, so YouTube's own `autoplay` stops at its
+  play button. The `WebPage` instead holds a page of the app's around
+  `TrailerLinks.embed(_:)`, with YouTube's
+  [IFrame Player API](https://developers.google.com/youtube/iframe_api_reference).
+  Once the API says the player is ready, the app calls its `playVideo()`
+  through `callJavaScript`, which WebKit counts as a tap. On 2026-12-27, in the
+  iOS 27.3 Simulator, that played a real video with sound, and the same call
+  from the page itself was blocked. If the API doesn't load, YouTube's play
+  button still works.
 - **Closing:** `TrailerPlayer.close()` suspends the page's media, then lets go
   of the `WebPage`. In the iOS 27.3 Simulator, a page only let go of on an open
   title page kept playing sound for the 8 seconds measured on 2026-12-26, though
@@ -2142,23 +2151,24 @@ Nothing loads before the tap.
 - **Large text:** opening the player asks `feedReveal` for it, which scrolls the
   page only when the poster, name, and status leave it off the screen.
 - **Navigation:** the page's navigation decider asks
-  `TrailerLoading.decide(_:isMainFrame:embed:)`. The embed and frames inside
-  it load, and the embed sends `TrailerLinks.referrer`, the site's origin, as
-  the web's player does, since YouTube's embedded player needs a referrer.
-  A link that would replace the player, such as YouTube's logo, opens outside
-  the app.
+  `TrailerLoading.decide(_:isMainFrame:)`. The app's page and the frames inside
+  it load. That page's address is `TrailerLinks.page`, the site's, so the embed
+  sends the site's origin as its referrer, as the web's player does, since
+  YouTube's embedded player needs one. A link that would replace the page, such
+  as YouTube's logo, opens outside the app.
 - **Full screen:** `.webViewElementFullscreenBehavior(.enabled)` lets the
   player go full screen. The app delegate keeps every screen in portrait;
   while a player is open, `TrailerOrientation` lets other windows, such as
-  full-screen video, turn to landscape. The Simulator's tests load no video,
-  so this rests on WebKit's documented behavior.
+  full-screen video, turn to landscape. The Simulator's tests load no video;
+  YouTube's button was tried by hand there on 2026-12-27.
 - **Tests:** against the fixture API, `AppServices.trailers` is
   `TrailerLoading.recording`, which writes `WEB <url>` to the request log and
   loads nothing, so `TrailerTests` checks that the embed is asked for only
   after the tap, without the network. It also checks opening and closing, the
   player's place, and a title without a trailer. `TrailerPlayerTests`, a
-  [hosted test](#hosted-tests), checks that closing ends the page's sound, frees
-  the page, and returns the app to portrait.
+  [hosted test](#hosted-tests), stands in for YouTube's API to check that the
+  trailer starts with sound from that one tap, and that closing ends the sound,
+  frees the page, and returns the app to portrait.
 
 ### Cast and crew
 
@@ -2638,9 +2648,10 @@ and its embedded extensions, for what package tests cannot reach:
 - `TitleHeadingTests` lays out a title page's poster, name, and status on
   screens 320 points wide, an iPhone's with Display Zoom, and 375, and checks
   that the poster goes above where a word doesn't fit beside it.
-- `TrailerPlayerTests` shows a trailer's player in a window and checks that
-  closing it ends its web page's sound, which is a silent file, frees the page,
-  and returns the app to portrait; see [trailers](#trailers).
+- `TrailerPlayerTests` shows a trailer's player in a window and checks that it
+  starts with sound, which is a silent file, and that closing it ends that,
+  frees the web page, and returns the app to portrait; see
+  [trailers](#trailers).
 - `EntryMenuTests` puts the friends feed in a window and checks that an open
   entry menu keeps its list as a minute starts, 5 seconds in rather than with
   the clock's, and as a read changes the feed; see

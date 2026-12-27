@@ -94,7 +94,9 @@ final class TrailerTests: XCTestCase {
     try waitForARead(in: log)
     XCTAssertEqual(try webLoads(in: log), [])
 
-    let embed = "WEB https://www.youtube.com/embed/nightCross1?autoplay=1&playsinline=1"
+    let embed =
+      "WEB https://www.youtube.com/embed/nightCross1"
+      + "?playsinline=1&enablejsapi=1&origin=https://screenr.club"
     app.buttons["Play trailer"].tap()
     let player = app.otherElements["trailer-player"]
     XCTAssertTrue(player.waitForExistence(timeout: 5))

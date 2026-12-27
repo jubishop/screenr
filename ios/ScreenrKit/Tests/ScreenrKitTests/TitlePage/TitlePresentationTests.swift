@@ -252,38 +252,40 @@ struct TitlePresentationTests {
     let trailer = Trailer(key: "nightCross1", name: "Official Trailer")
     #expect(
       TrailerLinks.embed(trailer)?.absoluteString
-        == "https://www.youtube.com/embed/nightCross1?autoplay=1&playsinline=1"
+        == "https://www.youtube.com/embed/nightCross1"
+        + "?playsinline=1&enablejsapi=1&origin=https://screenr.club"
     )
     #expect(
       TrailerLinks.watch(trailer)?.absoluteString
         == "https://www.youtube.com/watch?v=nightCross1"
     )
-    #expect(TrailerLinks.referrer == "https://screenr.club/")
+    #expect(TrailerLinks.page.absoluteString == "https://screenr.club/")
   }
 
-  @Test func loadsTheEmbedAndOpensOtherLinksOutside() throws {
-    let embed = try #require(URL(string: "https://www.youtube.com/embed/k?autoplay=1"))
+  @Test func loadsThePageAndItsFramesAndOpensOtherLinksOutside() throws {
+    let embed = try #require(URL(string: "https://www.youtube.com/embed/k"))
     let channel = try #require(URL(string: "https://www.youtube.com/@screenr"))
-    let frame = try #require(URL(string: "https://googleads.g.doubleclick.net/frame"))
     let other = try #require(URL(string: "intent://watch"))
     let loading = TrailerLoading.network
 
-    #expect(loading.decide(embed, isMainFrame: true, embed: embed) == .load)
-    #expect(loading.decide(frame, isMainFrame: false, embed: embed) == .load)
-    #expect(loading.decide(channel, isMainFrame: true, embed: embed) == .openOutside(channel))
-    #expect(loading.decide(other, isMainFrame: true, embed: embed) == .cancel)
-    #expect(loading.decide(nil, isMainFrame: true, embed: embed) == .cancel)
+    #expect(loading.decide(TrailerLinks.page, isMainFrame: true) == .load)
+    #expect(loading.decide(embed, isMainFrame: false) == .load)
+    #expect(loading.decide(channel, isMainFrame: true) == .openOutside(channel))
+    #expect(loading.decide(other, isMainFrame: true) == .cancel)
+    #expect(loading.decide(nil, isMainFrame: true) == .cancel)
   }
 
-  // Against the fixture API, the player records what it asked for and loads
-  // nothing.
+  // Against the fixture API, the player loads the app's own page, and records
+  // what that asks for without loading it.
   @Test func recordsAndCancelsEveryLoadAgainstFixtures() throws {
-    let embed = try #require(URL(string: "https://www.youtube.com/embed/k?autoplay=1"))
+    let embed = try #require(URL(string: "https://www.youtube.com/embed/k"))
     let recorded = RecordedURLs()
     let loading = TrailerLoading.recording { url in recorded.urls.withLock { $0.append(url) } }
 
-    #expect(loading.decide(embed, isMainFrame: true, embed: embed) == .cancel)
+    #expect(loading.decide(TrailerLinks.page, isMainFrame: true) == .load)
+    #expect(loading.decide(embed, isMainFrame: false) == .cancel)
     #expect(recorded.urls.withLock { $0 } == [embed])
+    #expect(loading.playerAPI.hasPrefix("data:"))
   }
 
   @Test func logsTrailerLoadsInTheFixtureRequestLog() throws {

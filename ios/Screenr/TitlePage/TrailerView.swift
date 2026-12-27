@@ -47,16 +47,23 @@ final class TrailerPlayer {
     key == trailer.key ? page : nil
   }
 
-  // Loads YouTube's embed, inline, which may then play full screen.
+  // Loads the app's page around YouTube's embed, which plays inline and may
+  // then play full screen.
   func play(_ trailer: Trailer, loading: TrailerLoading, openURL: OpenURLAction) {
     guard let embed = TrailerLinks.embed(trailer) else { return }
     var configuration = WebPage.Configuration()
     configuration.mediaPlaybackBehavior = .allowsInlinePlayback
+    let start = TrailerStart()
+    configuration.userContentController.add(start, name: TrailerStart.ready)
     let page = WebPage(
       configuration: configuration,
-      navigationDecider: TrailerNavigationDecider(loading: loading, embed: embed, openURL: openURL)
+      navigationDecider: TrailerNavigationDecider(loading: loading, openURL: openURL)
     )
-    page.load(URLRequest(url: embed))
+    start.page = page
+    page.load(
+      html: TrailerPage.html(embed: embed, playerAPI: loading.playerAPI),
+      baseURL: TrailerLinks.page
+    )
     self.page = page
     key = trailer.key
   }
@@ -79,11 +86,61 @@ final class TrailerPlayer {
   }
 }
 
-// Keeps the player on YouTube's embed: links out of it open outside the app,
-// and the embed sends the site's origin as its referrer, as the web's does.
+// The app's page around YouTube's embed, which YouTube's IFrame Player API
+// needs. It says when the embed's player is ready. Without the script, as when
+// it fails to load, the embed still plays from its own button.
+private enum TrailerPage {
+  static func html(embed: URL, playerAPI: String) -> String {
+    let source = embed.absoluteString.replacingOccurrences(of: "&", with: "&amp;")
+    return """
+      <!doctype html>
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <style>
+        html, body { height: 100%; margin: 0; background: #000; }
+        iframe { display: block; width: 100%; height: 100%; border: 0; }
+      </style>
+      <iframe id="embed" src="\(source)" allowfullscreen
+        allow="autoplay; encrypted-media; fullscreen; picture-in-picture"></iframe>
+      <script>
+        let player
+        function onYouTubeIframeAPIReady() {
+          const onReady = () => webkit.messageHandlers.\(TrailerStart.ready).postMessage(null)
+          player = new YT.Player("embed", { events: { onReady } })
+        }
+      </script>
+      <script async src="\(playerAPI)"></script>
+      """
+  }
+}
+
+// Starts the trailer once YouTube's player is ready. WebKit lets a page start
+// sound only after a tap within it, and the member's was on the app's own
+// button, so the page can't. A script the app runs counts as a tap.
+private final class TrailerStart: NSObject, WKScriptMessageHandler {
+  // The message handler's name in the page.
+  static let ready = "ready"
+
+  weak var page: WebPage?
+
+  func userContentController(
+    _ controller: WKUserContentController,
+    didReceive message: WKScriptMessage
+  ) {
+    guard let page else { return }
+    Task {
+      do {
+        try await page.callJavaScript("player.playVideo()")
+      } catch {
+        Log.app.warning("The trailer didn't start", .error(error))
+      }
+    }
+  }
+}
+
+// Keeps the player on the app's page and the embed in it: links out of the
+// embed open outside the app.
 private struct TrailerNavigationDecider: WebPage.NavigationDeciding {
   let loading: TrailerLoading
-  let embed: URL
   let openURL: OpenURLAction
 
   func decidePolicy(
@@ -91,9 +148,8 @@ private struct TrailerNavigationDecider: WebPage.NavigationDeciding {
     preferences: inout WebPage.NavigationPreferences
   ) async -> WKNavigationActionPolicy {
     let isMainFrame = action.target?.isMainFrame ?? true
-    switch loading.decide(action.request.url, isMainFrame: isMainFrame, embed: embed) {
+    switch loading.decide(action.request.url, isMainFrame: isMainFrame) {
     case .load:
-      if isMainFrame { preferences.overrideReferrer = TrailerLinks.referrer }
       return .allow
     case .openOutside(let url):
       openURL(url)
