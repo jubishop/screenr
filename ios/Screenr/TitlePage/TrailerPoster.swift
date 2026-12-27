@@ -42,19 +42,3 @@ struct TrailerPoster: View {
     PosterImage(path: header.title.posterPath, name: header.title.name, width: 110)
   }
 }
-
-// A white symbol on a dark circle, which keeps its contrast over any poster in
-// both color schemes and grows with the poster.
-private struct PosterBadge: View {
-  let symbol: String
-  @ScaledMetric private var size = 32.0
-
-  var body: some View {
-    Image(systemName: symbol)
-      .font(.system(size: size * 0.4))
-      .foregroundStyle(.white)
-      .frame(width: size, height: size)
-      .background(.black.opacity(0.8), in: .circle)
-      .padding(size * 0.2)
-  }
-}

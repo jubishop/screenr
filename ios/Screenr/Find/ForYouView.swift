@@ -40,8 +40,9 @@ struct ForYouView: View {
 
 // One waiting recommendation, which opens its title: whether it is new, the
 // agent's reason, when it was added, and the member's note, above the
-// member's status and Dismiss, with a menu in its upper corner. A swipe offers
-// Dismiss too, which acts at once either way.
+// member's status and Dismiss, with a menu in its upper corner. Its poster
+// plays the title's trailer, if it has one. A swipe offers Dismiss too, which
+// acts at once either way.
 private struct WaitingCard: View {
   let model: ForYouModel
   let item: WaitingRecommendation
@@ -50,21 +51,27 @@ private struct WaitingCard: View {
     let header = item.header
     let name = header.title.name
     Section {
-      NavigationLink(value: item.destination) {
-        TitleRow(
-          title: header.title,
-          viewing: item.title.viewing,
-          release: item.title.release,
-          matchingServiceIds: item.title.matchingServiceIds,
-          comingServices: item.title.comingServices,
-          mark: model.isMarkedNew(item) ? "New" : nil,
-          nameInset: MoreActionsLabel.width
-        ) {
-          RecommendationLines(
-            reason: item.reason,
-            day: "Added \(RecommendationDay.text(item.createdAt))",
-            note: item.note
-          )
+      TitleRowLayout {
+        if item.trailer != nil {
+          CardTrailerPoster(title: header.title) { model.playTrailer(of: item) }
+        }
+        NavigationLink(value: item.destination) {
+          TitleRow(
+            title: header.title,
+            viewing: item.title.viewing,
+            release: item.title.release,
+            matchingServiceIds: item.title.matchingServiceIds,
+            comingServices: item.title.comingServices,
+            mark: model.isMarkedNew(item) ? "New" : nil,
+            nameInset: MoreActionsLabel.width,
+            poster: item.trailer == nil ? .shown : .apart
+          ) {
+            RecommendationLines(
+              reason: item.reason,
+              day: "Added \(RecommendationDay.text(item.createdAt))",
+              note: item.note
+            )
+          }
         }
       }
       .cardMenu(model, for: item)
@@ -101,6 +108,24 @@ private struct WaitingCard: View {
       DismissButton(model: model, item: item)
         .tint(.red)
     }
+  }
+}
+
+// The poster of a card whose title has a trailer, which plays it. It is beside
+// the row's link, not in it, so a tap on it never opens the title.
+private struct CardTrailerPoster: View {
+  let title: Title
+  let play: () -> Void
+
+  var body: some View {
+    Button(action: play) {
+      PosterImage(path: title.posterPath, name: title.name, width: TitleRowPoster.width)
+        .overlay(alignment: .bottomTrailing) { PosterBadge(symbol: "play.fill", size: 24) }
+        .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .padding(.top, 4)
+    .accessibilityLabel("Play trailer, \(title.name)")
   }
 }
 

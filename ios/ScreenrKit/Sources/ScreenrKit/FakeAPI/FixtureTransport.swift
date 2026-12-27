@@ -193,7 +193,7 @@ final class FixtureRequestLog: Sendable {
   }
 
   // A page a trailer's player asked for, such as
-  // `WEB https://www.youtube.com/embed/nightCross1?autoplay=1&playsinline=1`.
+  // `WEB https://www.youtube.com/embed/nightCross1`.
   func record(webLoad url: URL) throws {
     try record("WEB " + url.absoluteString)
   }

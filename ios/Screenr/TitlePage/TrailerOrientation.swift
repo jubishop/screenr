@@ -1,9 +1,9 @@
 import UIKit
 
-// The app's screens stay in portrait. A trailer's full-screen playback, which
-// shows in a window of its own over the screens, may turn to landscape while
-// a trailer's player is on screen. The app delegate asks here for each
-// window's orientations.
+// The app's screens stay in portrait. While a trailer's player is on screen,
+// the windows over the screens may turn to landscape: its full-screen
+// playback's and a For you trailer's cover's. The app delegate asks here for
+// each window's orientations.
 final class TrailerOrientation {
   static let shared = TrailerOrientation()
 

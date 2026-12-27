@@ -28,17 +28,16 @@ struct TitleRow<Extra: View>: View {
   // such as a For you card's menu. At accessibility sizes the control is
   // beside the poster instead.
   var nameInset: CGFloat = 0
+  var poster = TitleRowPoster.shown
   // Lines after the title's own, such as who recommends it.
   @ViewBuilder var extra: () -> Extra
   @Environment(\.dynamicTypeSize) private var size
 
   var body: some View {
-    let layout =
-      size.isAccessibilitySize
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-      : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
-    layout {
-      PosterImage(path: title.posterPath, name: title.name, width: 56)
+    TitleRowLayout {
+      if poster == .shown {
+        PosterImage(path: title.posterPath, name: title.name, width: TitleRowPoster.width)
+      }
       VStack(alignment: .leading, spacing: 4) {
         Text(title.name)
           .font(.headline)
@@ -67,6 +66,29 @@ struct TitleRow<Extra: View>: View {
       }
     }
     .padding(.vertical, 4)
+  }
+}
+
+enum TitleRowPoster {
+  case shown
+  // Left out, for a control that shows the poster beside the row in a
+  // `TitleRowLayout`, such as a For you card's trailer button.
+  case apart
+
+  static let width: CGFloat = 56
+}
+
+// A row's poster beside its text, or above it at accessibility sizes.
+struct TitleRowLayout<Content: View>: View {
+  @ViewBuilder let content: () -> Content
+  @Environment(\.dynamicTypeSize) private var size
+
+  var body: some View {
+    let layout =
+      size.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+      : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+    layout(content)
   }
 }
 

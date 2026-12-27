@@ -38,25 +38,29 @@ struct TrailerPlayerTests {
     #expect(TrailerOrientation.shared.orientations(for: video) == .portrait)
   }
 
-  // A page that plays sound can outlive the player, as this test's does.
+  // The member's one tap, on the app's button, plays the trailer with sound,
+  // once YouTube's player is ready, though WebKit refuses sound that a page
+  // starts without a tap in it. Closing ends the sound, though a page that
+  // plays it can outlive the player, as this test's does.
   @Test(.timeLimit(.hang))
-  func closingEndsThePagesSound() async throws {
+  func playsWithSoundFromTheFirstTapUntilClosed() async throws {
     let player = TrailerPlayer()
-    play(trailer, on: player, loading: .recording { _ in })
+    let (sounds, sound) = AsyncStream.makeStream(of: String.self)
+    var heard = sounds.makeAsyncIterator()
+    let api = Self.playerAPI(sound: Self.silence)
+    let loading = TrailerLoading.recording(playerAPI: api) { url in
+      if url.host() == "sound.example" { sound.yield(url.lastPathComponent) }
+    }
+    play(trailer, on: player, loading: loading)
     let window = try await show(player)
     let page = try #require(player.page(for: trailer))
-    let start = """
-      const sound = new Audio(source)
-      sound.loop = true
-      window.paused = new Promise(resolve => { sound.onpause = resolve })
-      await sound.play()
-      """
-    try await page.callJavaScript(start, arguments: ["source": Self.silence])
+
+    try #require(await heard.next() == "playing")
     #expect(await page.mediaPlaybackState() == .playing)
 
     player.close()
 
-    try await page.callJavaScript("await window.paused")
+    #expect(await heard.next() == "pause")
     #expect(await page.mediaPlaybackState() != .playing)
     withExtendedLifetime(window) {}
   }
@@ -70,6 +74,30 @@ struct TrailerPlayerTests {
       player.keep(only: next)
       #expect(player.page(for: trailer) == nil)
     }
+  }
+
+  // A stand-in for YouTube's IFrame Player API whose player plays `sound`. It
+  // says what became of that by asking for a page, such as
+  // `https://sound.example/playing`, or `NotAllowedError` for a refusal.
+  private static func playerAPI(sound: String) -> String {
+    let script = """
+      const tell = what => {
+        const frame = document.createElement("iframe")
+        frame.src = "https://sound.example/" + what
+        document.body.append(frame)
+      }
+      const sound = new Audio("\(sound)")
+      sound.loop = true
+      sound.onplaying = sound.onpause = event => tell(event.type)
+      window.YT = {
+        Player: class {
+          constructor(id, { events }) { setTimeout(events.onReady) }
+          playVideo() { sound.play().catch(error => tell(error.name)) }
+        }
+      }
+      onYouTubeIframeAPIReady()
+      """
+    return "data:text/javascript;base64," + Data(script.utf8).base64EncodedString()
   }
 
   // A second of silence, as a WAV file's data URL: 8,000 samples of 8 bits.

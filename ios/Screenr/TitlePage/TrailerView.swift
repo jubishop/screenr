@@ -2,42 +2,62 @@ import ScreenrKit
 import SwiftUI
 import WebKit
 
-// A title's open trailer: YouTube's embedded player, inline, which can play
-// full screen, over a link to watch it on YouTube instead. `TrailerPoster`
-// opens and closes it.
+// A title page's open trailer: the player over what else to try.
+// `TrailerPoster` opens and closes it.
 struct TrailerView: View {
   let trailer: Trailer
   let page: WebPage
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
-      WebView(page)
-        .webViewElementFullscreenBehavior(.enabled)
-        .aspectRatio(16 / 9, contentMode: .fit)
-        .frame(minHeight: 200)
+      TrailerVideo(page: page)
         .clipShape(RoundedRectangle(cornerRadius: 12))
-        .accessibilityIdentifier("trailer-player")
-        .onAppear { TrailerOrientation.shared.playerAppeared() }
-        .onDisappear { TrailerOrientation.shared.playerDisappeared() }
         .id(TrailerPlace())
-      if let watch = TrailerLinks.watch(trailer) {
-        Link(destination: watch) {
-          Label("Watch on YouTube", systemImage: "arrow.up.right.square")
-        }
-        .buttonStyle(.feedText)
-      }
-      Text("If the trailer cannot play here, watch it on YouTube.")
-        .font(.footnote)
-        .foregroundStyle(.muted)
+      TrailerElsewhere(trailer: trailer)
     }
+  }
+}
+
+// YouTube's embedded player, inline, which can play full screen.
+struct TrailerVideo: View {
+  let page: WebPage
+
+  var body: some View {
+    WebView(page)
+      .webViewElementFullscreenBehavior(.enabled)
+      // Black, as the page is, while the page loads.
+      .webViewContentBackground(.hidden)
+      .background(.black)
+      .aspectRatio(16 / 9, contentMode: .fit)
+      .frame(minHeight: 200)
+      .accessibilityIdentifier("trailer-player")
+      .onAppear { TrailerOrientation.shared.playerAppeared() }
+      .onDisappear { TrailerOrientation.shared.playerDisappeared() }
+  }
+}
+
+// The trailer on YouTube, for when it can't play in the app.
+struct TrailerElsewhere: View {
+  let trailer: Trailer
+
+  var body: some View {
+    if let watch = TrailerLinks.watch(trailer) {
+      Link(destination: watch) {
+        Label("Watch on YouTube", systemImage: "arrow.up.right.square")
+      }
+      .buttonStyle(.feedText)
+    }
+    Text("If the trailer cannot play here, watch it on YouTube.")
+      .font(.footnote)
+      .foregroundStyle(.muted)
   }
 }
 
 // The open player's place in the page.
 struct TrailerPlace: Hashable {}
 
-// The open trailer's web page, kept by the title page so it survives reads.
-// It belongs to one trailer.
+// The open trailer's web page, which belongs to one trailer. The view that
+// opened it keeps it, so it survives reads.
 @Observable
 final class TrailerPlayer {
   private var key: String?
@@ -47,16 +67,23 @@ final class TrailerPlayer {
     key == trailer.key ? page : nil
   }
 
-  // Loads YouTube's embed, inline, which may then play full screen.
+  // Loads the app's page around YouTube's embed, which plays inline and may
+  // then play full screen.
   func play(_ trailer: Trailer, loading: TrailerLoading, openURL: OpenURLAction) {
     guard let embed = TrailerLinks.embed(trailer) else { return }
     var configuration = WebPage.Configuration()
     configuration.mediaPlaybackBehavior = .allowsInlinePlayback
+    let start = TrailerStart()
+    configuration.userContentController.add(start, name: TrailerStart.ready)
     let page = WebPage(
       configuration: configuration,
-      navigationDecider: TrailerNavigationDecider(loading: loading, embed: embed, openURL: openURL)
+      navigationDecider: TrailerNavigationDecider(loading: loading, openURL: openURL)
     )
-    page.load(URLRequest(url: embed))
+    start.page = page
+    page.load(
+      html: TrailerPage.html(embed: embed, playerAPI: loading.playerAPI),
+      baseURL: TrailerLinks.page
+    )
     self.page = page
     key = trailer.key
   }
@@ -79,11 +106,61 @@ final class TrailerPlayer {
   }
 }
 
-// Keeps the player on YouTube's embed: links out of it open outside the app,
-// and the embed sends the site's origin as its referrer, as the web's does.
+// The app's page around YouTube's embed, which YouTube's IFrame Player API
+// needs. It says when the embed's player is ready. Without the script, as when
+// it fails to load, the embed still plays from its own button.
+private enum TrailerPage {
+  static func html(embed: URL, playerAPI: String) -> String {
+    let source = embed.absoluteString.replacingOccurrences(of: "&", with: "&amp;")
+    return """
+      <!doctype html>
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <style>
+        html, body { height: 100%; margin: 0; background: #000; }
+        iframe { display: block; width: 100%; height: 100%; border: 0; }
+      </style>
+      <iframe id="embed" src="\(source)" allowfullscreen
+        allow="autoplay; encrypted-media; fullscreen; picture-in-picture"></iframe>
+      <script>
+        let player
+        function onYouTubeIframeAPIReady() {
+          const onReady = () => webkit.messageHandlers.\(TrailerStart.ready).postMessage(null)
+          player = new YT.Player("embed", { events: { onReady } })
+        }
+      </script>
+      <script async src="\(playerAPI)"></script>
+      """
+  }
+}
+
+// Starts the trailer once YouTube's player is ready. WebKit lets a page start
+// sound only after a tap within it, and the member's was on the app's own
+// button, so the page can't. A script the app runs counts as a tap.
+private final class TrailerStart: NSObject, WKScriptMessageHandler {
+  // The message handler's name in the page.
+  static let ready = "ready"
+
+  weak var page: WebPage?
+
+  func userContentController(
+    _ controller: WKUserContentController,
+    didReceive message: WKScriptMessage
+  ) {
+    guard let page else { return }
+    Task {
+      do {
+        try await page.callJavaScript("player.playVideo()")
+      } catch {
+        Log.app.warning("The trailer didn't start", .error(error))
+      }
+    }
+  }
+}
+
+// Keeps the player on the app's page and the embed in it: links out of the
+// embed open outside the app.
 private struct TrailerNavigationDecider: WebPage.NavigationDeciding {
   let loading: TrailerLoading
-  let embed: URL
   let openURL: OpenURLAction
 
   func decidePolicy(
@@ -91,9 +168,8 @@ private struct TrailerNavigationDecider: WebPage.NavigationDeciding {
     preferences: inout WebPage.NavigationPreferences
   ) async -> WKNavigationActionPolicy {
     let isMainFrame = action.target?.isMainFrame ?? true
-    switch loading.decide(action.request.url, isMainFrame: isMainFrame, embed: embed) {
+    switch loading.decide(action.request.url, isMainFrame: isMainFrame) {
     case .load:
-      if isMainFrame { preferences.overrideReferrer = TrailerLinks.referrer }
       return .allow
     case .openOutside(let url):
       openURL(url)

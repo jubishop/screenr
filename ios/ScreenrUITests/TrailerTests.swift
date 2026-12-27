@@ -92,14 +92,16 @@ final class TrailerTests: XCTestCase {
       FixtureLaunch(requestLog: log.file, outage: outage)
     )
     try waitForARead(in: log)
-    XCTAssertEqual(try webLoads(in: log), [])
+    XCTAssertEqual(try log.webLoads(), [])
 
-    let embed = "WEB https://www.youtube.com/embed/nightCross1?autoplay=1&playsinline=1"
+    let embed =
+      "WEB https://www.youtube.com/embed/nightCross1"
+      + "?playsinline=1&enablejsapi=1&origin=https://screenr.club"
     app.buttons["Play trailer"].tap()
     let player = app.otherElements["trailer-player"]
     XCTAssertTrue(player.waitForExistence(timeout: 5))
     XCTAssertTrue(player.webViews.firstMatch.exists)
-    wait(for: [webLoads([embed], in: log)], timeout: 10)
+    wait(for: [log.webLoads([embed])], timeout: 10)
 
     outage.begin()
     let failure = app.staticTexts["Screenr didn't load"]
@@ -108,7 +110,7 @@ final class TrailerTests: XCTestCase {
     XCTAssertTrue(failure.waitForNonExistence(timeout: 10))
     try waitForARead(in: log)
     XCTAssertTrue(player.exists)
-    XCTAssertEqual(try webLoads(in: log), [embed])
+    XCTAssertEqual(try log.webLoads(), [embed])
 
     app.buttons["Close trailer"].tap()
     XCTAssertTrue(player.waitForNonExistence(timeout: 5))
@@ -116,7 +118,7 @@ final class TrailerTests: XCTestCase {
     XCTAssertFalse(player.exists)
     app.buttons["Play trailer"].tap()
     XCTAssertTrue(player.waitForExistence(timeout: 5))
-    wait(for: [webLoads([embed, embed], in: log)], timeout: 10)
+    wait(for: [log.webLoads([embed, embed])], timeout: 10)
   }
 
   // The badge marks a poster that plays a trailer, on its artwork or on the
@@ -153,24 +155,6 @@ final class TrailerTests: XCTestCase {
     try app.screenshot().image.markings(in: Self.badge(poster))
   }
 
-  private func webLoads(in log: RequestLog) throws -> [String] {
-    try log.loggedLines().filter { $0.hasPrefix("WEB ") }
-  }
-
-  // Fulfilled once the players' loads so far are `expected`.
-  private func webLoads(_ expected: [String], in log: RequestLog) -> XCTestExpectation {
-    XCTNSPredicateExpectation(
-      predicate: NSPredicate { _, _ in
-        do {
-          return try log.loggedLines().filter { $0.hasPrefix("WEB ") } == expected
-        } catch {
-          return false
-        }
-      },
-      object: nil
-    )
-  }
-
   @MainActor
   private func waitForARead(in log: RequestLog) throws {
     let reads = try log.screenPaths().count
@@ -185,5 +169,27 @@ final class TrailerTests: XCTestCase {
     app.launch(with: fixtures)
     XCTAssertTrue(app.buttons["watch-status"].waitForExistence(timeout: 10))
     return app
+  }
+}
+
+extension RequestLog {
+  // What trailers' players asked for so far, such as
+  // `WEB https://www.youtube.com/embed/nightCross1`.
+  func webLoads() throws -> [String] {
+    try loggedLines().filter { $0.hasPrefix("WEB ") }
+  }
+
+  // Fulfilled once those are `expected`.
+  func webLoads(_ expected: [String]) -> XCTestExpectation {
+    XCTNSPredicateExpectation(
+      predicate: NSPredicate { _, _ in
+        do {
+          return try webLoads() == expected
+        } catch {
+          return false
+        }
+      },
+      object: nil
+    )
   }
 }
