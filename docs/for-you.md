@@ -187,6 +187,14 @@ built the server and web halves.
 
 `tests/browser/for-you-trailers.spec.ts` covers the card and player.
 
+**Implementation note:** In the iPhone app
+([issue #1108](https://github.com/jubishop/screenr/issues/1108)), a full-screen
+cover holds the player, the title's and trailer's names, Watch on YouTube, and
+the fallback text, with Close in the upper corner. It may turn to landscape,
+where the player takes the screen beside Close and the rest waits for the phone
+to turn back. As on the web, the player keeps the trailer it opened with. See
+[For you trailers](../ios/README.md#for-you-trailers).
+
 ### The agent decides what to recommend
 
 **Decision:** The API accepts any movie or show, whatever the member's status

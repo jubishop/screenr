@@ -33,6 +33,9 @@ public struct WaitingRecommendation: Recommendation {
   public let createdAt: Date
   // Whether it was added since the member last opened the tab.
   public let isNew: Bool
+  // The title's own, or nil for a title without one or a server without the
+  // field.
+  public let trailer: Trailer?
   // The member's own status for the title with its last-finished date
   // (`YYYY-MM-DD`), Recommend, top 10 rank, and review.
   public let viewerStatus: WatchStatus?

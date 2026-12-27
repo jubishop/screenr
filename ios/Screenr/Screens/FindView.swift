@@ -6,7 +6,7 @@ import SwiftUI
 // search results, or Suggestions, Friends recommend, and For you. A link's
 // search and tab arrive as the router's `findSearch`. The screen reads with
 // the filters, so changing one reads it again. The search stays usable when
-// the screen's read fails, and so do For you's sheets.
+// the screen's read fails, and so do For you's sheets and trailer.
 struct FindView: View {
   let model: ScreenModel
   let destination: Destination
@@ -79,6 +79,7 @@ private struct FindScreen: View {
     .keyboardSafeSheet(item: $forYou.form) { form in
       RecommendationFormSheet(form: form, model: forYou)
     }
+    .trailerCover($forYou.trailer)
     .alert(
       "Could not update Want to watch",
       isPresented: Binding(get: { saveFailure != nil }, set: { _ in find.dismissSaveFailure() }),

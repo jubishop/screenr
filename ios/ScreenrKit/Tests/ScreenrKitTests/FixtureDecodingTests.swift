@@ -264,6 +264,8 @@ struct FixtureDecodingTests {
     #expect(list.waiting.last?.reason == nil)
     #expect(list.waiting[1].viewerRecommended)
     #expect(list.waiting[1].viewerTopTenRank == 1)
+    let trailer = Trailer(key: "nightCross1", name: "Official Trailer")
+    #expect(list.waiting.map(\.trailer) == [nil, trailer, nil, nil])
     #expect(list.pastCount == 2)
     #expect(list.past.map(\.state) == [.withdrawn, .dismissed])
     #expect(list.past.last?.note == "Not in the mood for spooky.")

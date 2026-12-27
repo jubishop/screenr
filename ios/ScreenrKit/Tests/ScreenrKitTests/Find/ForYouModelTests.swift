@@ -54,6 +54,40 @@ struct ForYouModelTests {
     if let task = model.reportTask { await finish(task) }
   }
 
+  // MARK: - Trailers
+
+  // The player keeps the trailer it opened with, though a read then fails or
+  // the card leaves the list.
+  @Test func playsAWaitingCardsTrailer() throws {
+    let list = try FindData.page("screen/search/for-you").forYou
+    let model = model(api())
+    model.receive(list)
+    let night = try #require(list.waiting.first { $0.title.id == "movie:101" })
+    let trailer = Trailer(key: "nightCross1", name: "Official Trailer")
+
+    model.playTrailer(of: night)
+
+    let playing = CardTrailer(id: night.id, name: "Night Crossing", trailer: trailer)
+    #expect(model.trailer == playing)
+    model.receive(nil)
+    model.receive(try self.list())
+    #expect(model.trailer == playing)
+  }
+
+  // A title without a trailer has none to play, and neither does a card from a
+  // server without the field.
+  @Test func playsNothingWithoutATrailer() throws {
+    let list = try FindData.page("screen/search/for-you").forYou
+    let winter = try #require(list.waiting.first { $0.title.id == "tv:202" })
+    let earlier = try #require(try self.list(FindData.waiting("1")).waiting.first)
+    let model = model(api())
+    for card in [winter, earlier] {
+      #expect(card.trailer == nil)
+      model.playTrailer(of: card)
+      #expect(model.trailer == nil)
+    }
+  }
+
   // MARK: - Visits
 
   @Test func countsWhatIsNew() throws {

@@ -2,42 +2,62 @@ import ScreenrKit
 import SwiftUI
 import WebKit
 
-// A title's open trailer: YouTube's embedded player, inline, which can play
-// full screen, over a link to watch it on YouTube instead. `TrailerPoster`
-// opens and closes it.
+// A title page's open trailer: the player over what else to try.
+// `TrailerPoster` opens and closes it.
 struct TrailerView: View {
   let trailer: Trailer
   let page: WebPage
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
-      WebView(page)
-        .webViewElementFullscreenBehavior(.enabled)
-        .aspectRatio(16 / 9, contentMode: .fit)
-        .frame(minHeight: 200)
+      TrailerVideo(page: page)
         .clipShape(RoundedRectangle(cornerRadius: 12))
-        .accessibilityIdentifier("trailer-player")
-        .onAppear { TrailerOrientation.shared.playerAppeared() }
-        .onDisappear { TrailerOrientation.shared.playerDisappeared() }
         .id(TrailerPlace())
-      if let watch = TrailerLinks.watch(trailer) {
-        Link(destination: watch) {
-          Label("Watch on YouTube", systemImage: "arrow.up.right.square")
-        }
-        .buttonStyle(.feedText)
-      }
-      Text("If the trailer cannot play here, watch it on YouTube.")
-        .font(.footnote)
-        .foregroundStyle(.muted)
+      TrailerElsewhere(trailer: trailer)
     }
+  }
+}
+
+// YouTube's embedded player, inline, which can play full screen.
+struct TrailerVideo: View {
+  let page: WebPage
+
+  var body: some View {
+    WebView(page)
+      .webViewElementFullscreenBehavior(.enabled)
+      // Black, as the page is, while the page loads.
+      .webViewContentBackground(.hidden)
+      .background(.black)
+      .aspectRatio(16 / 9, contentMode: .fit)
+      .frame(minHeight: 200)
+      .accessibilityIdentifier("trailer-player")
+      .onAppear { TrailerOrientation.shared.playerAppeared() }
+      .onDisappear { TrailerOrientation.shared.playerDisappeared() }
+  }
+}
+
+// The trailer on YouTube, for when it can't play in the app.
+struct TrailerElsewhere: View {
+  let trailer: Trailer
+
+  var body: some View {
+    if let watch = TrailerLinks.watch(trailer) {
+      Link(destination: watch) {
+        Label("Watch on YouTube", systemImage: "arrow.up.right.square")
+      }
+      .buttonStyle(.feedText)
+    }
+    Text("If the trailer cannot play here, watch it on YouTube.")
+      .font(.footnote)
+      .foregroundStyle(.muted)
   }
 }
 
 // The open player's place in the page.
 struct TrailerPlace: Hashable {}
 
-// The open trailer's web page, kept by the title page so it survives reads.
-// It belongs to one trailer.
+// The open trailer's web page, which belongs to one trailer. The view that
+// opened it keeps it, so it survives reads.
 @Observable
 final class TrailerPlayer {
   private var key: String?

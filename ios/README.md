@@ -1994,6 +1994,8 @@ outlives a failed read:
   added, and the member's note. A waiting card's status button opens the title
   page's status choices through a `TitlePageModel` that reports the `for_you`
   surface, so a top 10 title asks first.
+- **Trailer:** the poster of a waiting title with one is a button that
+  [plays it](#for-you-trailers) over the list.
 - **Menu:** `CardMenu` is every card's **⋯**, waiting and past, level with the
   title's name: Recommend, Rate or review, and the note, which wait while
   something saves, then Share, whose link leaves out the surface. The first two
@@ -2019,7 +2021,8 @@ dismissals, and notes with their failed writes, and `FindListsTests` the
 filters and pages. `CardMenuTests`, a [hosted test](#hosted-tests), checks that
 an open menu stays open through a read. `ForYouTests` answer a recommendation
 with a note, dismiss one, use the menu on waiting and past cards, set up an
-agent, and check the lists' tiles, in one row and stacked.
+agent, and check the lists' tiles, in one row and stacked. `ForYouTrailerTests`
+play a card's trailer.
 `screen/search/for-you` has four waiting and two past ones,
 with a saved review of one of each, `for-you-past` brings the past ones too,
 and `for-you-answered` is the read after the member opens the tab and answers,
@@ -2031,7 +2034,7 @@ Views that list titles share these pieces:
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| `TitleRow` | `Screenr/Shared/Titles/` | A title's `PosterImage`, name, kind and year, any `mark` on its place in the list, such as Caught up, what the [person](#person-pages) whose page lists it did on it, as its `role`, release status, and where it streams, with optional lines after them. As on the web at phone widths, it leaves out the overview. At accessibility sizes the text moves beneath the poster. Put it in a `NavigationLink`. |
+| `TitleRow` | `Screenr/Shared/Titles/` | A title's `PosterImage`, name, kind and year, any `mark` on its place in the list, such as Caught up, what the [person](#person-pages) whose page lists it did on it, as its `role`, release status, and where it streams, with optional lines after them. As on the web at phone widths, it leaves out the overview. At accessibility sizes the text moves beneath the poster. Put it in a `NavigationLink`. With `poster: .apart`, a control beside it in a `TitleRowLayout` shows the poster instead, as on a For you card with a [trailer](#for-you-trailers). |
 | `TitleStatusLine` | `Screenr/Shared/Titles/` | The [release status](../docs/title-availability.md#release-status-implementation), such as "In theaters · Digital Nov 20", in title rows and Find a title's suggestions, or nothing without a label. |
 | `ViewingLinesView` | `Screenr/Shared/Titles/` | "On Netflix, Hulu", "Free on Tubi TV", and an upcoming show's "Coming to HBO Max" from its `comingServices`, with the title's `matchingServiceIds` marked, or why there are no options. Each line's accessibility label is `ViewingLine.label`, which names a marked service, as in "On Hulu saved service". |
 | `TitleKindPicker`, `TitleKindFilter` | `Screenr/Shared/Titles/`, ScreenrKit `Titles/` | The All, Movies, and TV filter that Watch together, profile title lists, and [people's pages](#person-pages) share. Each choice keeps the list's order. |
@@ -2169,6 +2172,34 @@ so it stays open while the page reads again. Nothing loads before the tap.
   [hosted test](#hosted-tests), stands in for YouTube's API to check that the
   trailer starts with sound from that one tap, and that closing ends the sound,
   frees the page, and returns the app to portrait.
+
+#### For you trailers
+
+A waiting [For you](#for-you) card's poster plays its title's trailer full
+screen over the list
+([decision](../docs/for-you.md#the-poster-plays-the-trailer--2026-12-26)).
+
+- **Button:** Play trailer, with the title's name, is the poster itself, beside
+  the row's `NavigationLink`, not in it or over it, so a tap on it never opens
+  the title. Without a trailer, the poster is part of the link.
+- **Player:** `ForYouModel.trailer` holds what plays, and `.trailerCover(_:)`
+  shows it, so it stays open, with the trailer it opened with, through failed
+  reads and a card that leaves the list. It holds the title page's player and
+  what that has beneath it, and starts the player as it opens. The visit to the
+  tab lasts through it, so New marks stay.
+- **Closing:** Close calls `TrailerPlayer.close()` before the cover goes, so the
+  sound ends at once.
+- **Landscape:** the cover may turn, and then the player takes the screen
+  beside Close. It shows in a window of its own over the app's, so
+  `TrailerOrientation` keeps the screens beneath in portrait. A SwiftUI
+  `fullScreenCover` would turn them too, and in iOS 27.3 a list that turned and
+  came back had moved. The window never becomes the scene's key window: once a
+  tap on Close made it key, the screens turned with it as it closed. Like
+  [every sheet](#toolchain-notes), it ends text editing as it opens.
+- **Tests:** `ForYouTrailerTests` play the trailer and close it, upright and on
+  the phone's side, back to the same place in the list, through a failed read,
+  and at the largest text size, and open the title page from the rest of the
+  card and from a poster without a trailer.
 
 ### Cast and crew
 

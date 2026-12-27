@@ -15,6 +15,7 @@ import Observation
 //   watch save reports the `for_you` surface.
 // - Notes: one form at a time, which writes the member's note.
 // - Dismissals: one at a time, sent as soon as the member asks.
+// - Trailers: a waiting card's plays over the list.
 @MainActor
 @Observable
 public final class ForYouModel {
@@ -22,6 +23,8 @@ public final class ForYouModel {
   // confirmation, for one card at a time.
   public let titleActions: TitlePageModel
   public var form: RecommendationForm?
+  // The trailer that plays over the list.
+  public var trailer: CardTrailer?
 
   // The latest list read, which a failed read keeps.
   private var list: ForYou?
@@ -204,6 +207,15 @@ public final class ForYouModel {
     titleEntry == item.id
   }
 
+  // MARK: - Trailers
+
+  // Plays a card's trailer over the list. It keeps what it opened with,
+  // whatever later reads bring.
+  public func playTrailer(of item: WaitingRecommendation) {
+    guard let trailer = item.trailer else { return }
+    self.trailer = CardTrailer(id: item.id, name: item.header.title.name, trailer: trailer)
+  }
+
   // MARK: - Notes
 
   public func openNote(_ item: some Recommendation) {
@@ -239,6 +251,14 @@ public final class ForYouModel {
 extension ForYou {
   // How many the tab counts: those added since the member last opened it.
   public var newCount: Int { waiting.count(where: \.isNew) }
+}
+
+// A waiting card's trailer, with its title's name.
+public struct CardTrailer: Identifiable, Hashable, Sendable {
+  // The recommendation's.
+  public let id: String
+  public let name: String
+  public let trailer: Trailer
 }
 
 // The form over For you: the member's note on a recommendation, which their
