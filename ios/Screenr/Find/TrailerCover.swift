@@ -67,6 +67,7 @@ private final class TrailerStage: UIViewController {
     screens.endEditing(true)
     let window = TrailerWindow(windowScene: scene)
     window.overrideUserInterfaceStyle = screens.overrideUserInterfaceStyle
+    // So a UI test's audit reads the cover, not the screens beneath it.
     window.accessibilityViewIsModal = true
     window.rootViewController = self
     window.isHidden = false
@@ -143,7 +144,6 @@ private struct TrailerCover: View {
         .scrollBounceBehavior(.basedOnSize)
       }
     }
-    .accessibilityAction(.escape, close)
     .onAppear { player.play(card.trailer, loading: loading, openURL: openURL) }
     .onDisappear { player.close() }
   }

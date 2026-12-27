@@ -55,6 +55,8 @@ private struct FindScreen: View {
     }
     .onChange(of: shell.router.findSearch, initial: true) { _, request in
       find.apply(request)
+      // A link shows its search or list, not a trailer over it.
+      forYou.trailer = nil
     }
     .onChange(of: find.screenPath, initial: true) { _, path in
       screen.change(path: path)

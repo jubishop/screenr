@@ -142,6 +142,35 @@ final class ForYouTrailerTests: XCTestCase {
     XCTAssertTrue(app.playTrailer.waitForExistence(timeout: 10))
   }
 
+  // A link closes the player over the screen it opens, even one to another of
+  // Find's own lists.
+  @MainActor
+  func testClosesForALink() throws {
+    let app = launch(FixtureLaunch())
+    app.scrollTo(app.playTrailer)
+    app.playTrailer.tap()
+    XCTAssertTrue(app.trailerPlayer.waitForExistence(timeout: 5))
+
+    let friends = try XCTUnwrap(URL(string: "screenr-dev://search?tab=friends-recommend"))
+    XCUIDevice.shared.system.open(friends)
+
+    XCTAssertTrue(app.trailerPlayer.waitForNonExistence(timeout: 10))
+    XCTAssertTrue(app.staticTexts["Recommended by Ben Ortiz (#1)"].waitForExistence(timeout: 10))
+
+    let list = try XCTUnwrap(URL(string: "screenr-dev://search?tab=for-you"))
+    XCUIDevice.shared.system.open(list)
+    XCTAssertTrue(app.playTrailer.waitForExistence(timeout: 10))
+    app.scrollTo(app.playTrailer)
+    app.playTrailer.tap()
+    XCTAssertTrue(app.trailerPlayer.waitForExistence(timeout: 5))
+
+    let title = try XCTUnwrap(URL(string: "screenr-dev://titles/movie/102"))
+    XCUIDevice.shared.system.open(title)
+
+    XCTAssertTrue(app.trailerPlayer.waitForNonExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["watch-status"].waitForExistence(timeout: 10))
+  }
+
   // At the largest text size, the poster's button stays clear of the menu
   // beside it, and the player's text shows whole.
   @MainActor
