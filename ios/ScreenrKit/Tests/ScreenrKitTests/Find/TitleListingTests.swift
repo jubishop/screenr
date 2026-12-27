@@ -53,10 +53,15 @@ struct TitleListingTests {
     let viewing = Dictionary(uniqueKeysWithValues: cam.suggestions.map { ($0.id, $0.viewing) })
     let night = try #require(try FindData.results().first).viewing
 
-    // A saved service is marked, with no line about it.
+    // A saved service is marked, with no line about it, and only the label says
+    // so in words.
     let saved = night.lines(matchingServices: ["service:netflix"])
     #expect(saved == [.offers(.subs, [ListedService(name: "Netflix", saved: true)])])
     #expect(saved.map(\.text) == ["On Netflix"])
+    #expect(saved.map(\.label) == ["On Netflix saved service"])
+    #expect(night.lines(matchingServices: []).map(\.label) == ["On Netflix"])
+    let some = viewing["movie:102"]?.lines(matchingServices: ["service:tubi-tv"])
+    #expect(some?.map(\.label) == ["Free on Pluto TV, Tubi TV saved service"])
     #expect(
       viewing["movie:102"]?.lines(matchingServices: []).map(\.text) == ["Free on Pluto TV, Tubi TV"]
     )

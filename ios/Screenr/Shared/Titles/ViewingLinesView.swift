@@ -22,12 +22,13 @@ struct ViewingLinesView: View {
         id: \.self
       ) { line in
         text(line)
+          .accessibilityLabel(line.label)
       }
     }
     .font(.footnote)
   }
 
-  private func text(_ line: ViewingLine) -> Text {
+  private func text(_ line: ViewingLine) -> some View {
     switch line {
     case .offers(let key, let services):
       return names(ViewingLine.prefix(of: key), services)
@@ -49,10 +50,7 @@ struct ViewingLinesView: View {
 
   private func name(_ service: ListedService) -> Text {
     guard service.saved else { return Text(service.name) }
-    // Named, so UI tests can tell a marked service in a row's label.
-    let mark = Text(Image(systemName: "checkmark.circle.fill"))
-      .accessibilityLabel("saved service")
-    return Text("\(service.name) \(mark)")
+    return Text("\(service.name) \(Image(systemName: "checkmark.circle.fill"))")
       .bold()
       .foregroundStyle(.tint)
   }

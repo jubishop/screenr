@@ -68,12 +68,20 @@ extension ViewingLine {
 
   // The line as the web words it. Views mark saved services in an offer or
   // the Coming line.
-  public var text: String {
+  public var text: String { words(naming: \.name) }
+
+  // `text` with each marked service named as one, such as "On Netflix saved
+  // service, Hulu", since a row's label leaves out the mark itself.
+  public var label: String {
+    words { $0.saved ? "\($0.name) saved service" : $0.name }
+  }
+
+  private func words(naming name: (ListedService) -> String) -> String {
     switch self {
     case .offers(let key, let services):
-      Self.prefix(of: key) + services.map(\.name).joined(separator: ", ")
+      Self.prefix(of: key) + services.map(name).joined(separator: ", ")
     case .coming(let services):
-      Self.comingPrefix + services.map(\.name).joined(separator: ", ")
+      Self.comingPrefix + services.map(name).joined(separator: ", ")
     case .unknown: "Viewing options unknown."
     case .noOptions: "No subscription or free options listed."
     case .stale: "Older availability. Check title details."

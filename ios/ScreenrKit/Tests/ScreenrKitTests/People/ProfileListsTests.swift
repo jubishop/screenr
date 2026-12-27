@@ -347,7 +347,7 @@ struct ProfileListsTests {
       comingServices: winter.comingServices
     )
     #expect(lines == [.coming([ListedService(name: "Hulu", saved: true)])])
-    #expect(lines.map(\.text) == ["Coming to Hulu"])
+    #expect(lines.map(\.label) == ["Coming to Hulu saved service"])
     // Every viewer sees the line; only those who saved the service see it
     // marked.
     #expect(
