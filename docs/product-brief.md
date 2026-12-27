@@ -11,18 +11,23 @@ applies to every feature.
 
 ## Confirmed requirements
 
-- The first release is a mobile-friendly web app for phone and computer browsers.
+- Screenr is a mobile-friendly web app for phone and computer browsers and a
+  [native iPhone app](#native-iphone-app--2026-10-13) with every member feature.
 - Use the [selected application stack](application-stack.md).
 - Host Screenr on a VPS and operate its core services ourselves.
   Use Resend to deliver login codes and enabled email alerts.
 - Launch is invite-only, starting with the user and a small group of friends.
   Each member can invite people they know.
 - Screenr is a non-commercial experiment for now, with no ads or paid features.
-- After sign-in, setup requires only a display name and username. A profile
+- After sign-in, a new member
+  [agrees to the terms and confirms being 18 or older](#terms-of-use-and-adults-only--2026-11-09).
+  Setup then requires only a display name and username. A profile
   photo and adding titles are optional. Completing signup automatically makes
   the new member and the invitation creator accepted friends.
-- Support Google sign-in and one-time email codes, with invitation access
-  required for both methods and no separate Screenr password.
+- Support Google sign-in and one-time email codes, plus Sign in with Apple
+  [only in the iPhone app](ios-app.md#sign-in-with-apple-stays-on-iphone--2026-10-13),
+  with invitation access required for every method and no separate Screenr
+  password.
 - Friendships require a request and acceptance, except for the automatic
   friendship created by invited signup. One-way following is not supported.
 - People can find friends through shareable profile links, exact-username
@@ -67,12 +72,17 @@ applies to every feature.
   [shared feed rules](title-feed.md) define item identity, visibility,
   and ordering by recent visible activity.
 - Notifications cover friend requests and acceptances, comments on the
-  user's posts or reviews, and replies to their comments. Watch updates,
-  ratings, and recommendations appear in the feed without alerts, except
-  from friends the member chose to
+  user's posts or reviews, replies to their comments,
+  [mentions](#mentions--2026-11-12), titles a friend
+  [saves to watch with them](watch-together.md#our-picks--2026-12-23), and
+  their own agent's
+  [For you recommendations](for-you.md#a-count-and-one-notification-per-batch).
+  Friends' watch updates, ratings, and recommendations appear in the feed
+  without alerts, except from friends the member chose to
   [follow closely](notifications.md#friend-activity-notifications--2026-11-09).
-- Deliver activity notifications through an in-app inbox and opt-in email
-  alerts. Browser push is outside the initial release.
+- Deliver activity notifications through an in-app inbox,
+  [iPhone push](ios-app.md#push-every-notification-immediately--2026-10-13),
+  and opt-in email alerts. Browser push is outside the initial release.
 - Judge initial success through usage telemetry: repeat use, choosing titles
   through friends' recommendations, and sustained conversations. Do not use
   user surveys to assess this.

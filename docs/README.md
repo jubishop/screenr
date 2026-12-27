@@ -58,9 +58,9 @@ to it from memory and issues instead of copying it. If an accepted decision
 changes, update its explanation and briefly note what it supersedes.
 
 Product work starts from the brief's
-[confirmed requirements](product-brief.md#confirmed-requirements), so when
-changes outside a decision's own topic must follow it, add a bullet there that
-links to it.
+[confirmed requirements](product-brief.md#confirmed-requirements), so correct
+any bullet there that a new decision makes wrong, and when changes outside a
+decision's own topic must follow it, add a bullet that links to it.
 
 Create GitHub issues for actionable implementation work and its acceptance
 criteria. Keep interview transcripts and temporary task progress out of
