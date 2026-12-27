@@ -287,6 +287,32 @@ content, order, and rules, with native controls: the review and note forms are
 sheets, the menu ends with Share in place of Copy link, and a swipe across a
 card offers Dismiss too.
 
+### Less text on title cards — 2026-12-26
+
+**Decision:** In every title list, on the web and in the iPhone app, title
+cards and Find a title's suggestion tiles drop two things:
+
+- **The TMDB score.** It stays on title pages,
+  [above the synopsis](title-catalog.md#score-and-rotten-tomatoes-link-above-the-synopsis--2026-12-23).
+- **The saved services line:** "Included in your saved services", and Watch
+  together's "Included in either person’s saved services". A saved service
+  keeps its mark, as in "On HBO Max ✓".
+
+This covers Find a title's results and tabs, Want to watch, Watching,
+Recommends, In theaters, Watch together, and
+[person pages](cast-and-crew.md#person-pages--2026-12-25). It supersedes the
+title card part of the
+[TMDB user score decision](title-catalog.md#tmdb-user-score--2026-10-30) and
+the line in the
+[upcoming shows decision](title-availability.md#upcoming-shows-count-on-their-networks-service--2026-12-07).
+
+**Why:** The user finds the cards noisy and crowded with both, and knows which
+services they have without being told.
+
+**Rejected alternatives:** Changing only For you cards, the most crowded since
+they also carry a note, which would leave the lists unlike each other. Keeping
+the score on person pages, whose cards show no services.
+
 ### Plain page titles — 2026-10-12
 
 **Decision:** Title each member page with its name in a smaller heading.

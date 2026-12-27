@@ -313,6 +313,8 @@ Title cards show that service on a "Coming to HBO Max" line in place of
 "No subscription or free options listed", marked with ✓ and "Included in
 your saved services" for viewers who saved it, as "On HBO Max ✓" is marked
 today. Every viewer sees the line; only those with the service see the mark.
+A decision of 2026-12-26 keeps the ✓ and
+[drops "Included in your saved services"](interface-design.md#less-text-on-title-cards--2026-12-26).
 
 **Why:** The user reported that the upcoming Harry Potter series showed
 "Premieres Dec 25 on HBO", yet Find a title said it was on none of their

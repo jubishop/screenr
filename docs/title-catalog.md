@@ -105,6 +105,9 @@ unreleased titles that TMDB reports as 0 with no votes. Take the score from
 the title details and search results Screenr already requests, so it adds no
 provider, key, or request.
 
+Title cards [lose the score](interface-design.md#less-text-on-title-cards--2026-12-26)
+by a decision of 2026-12-26, which leaves it on title pages only.
+
 **Why:** [Issue #339](https://github.com/jubishop/screenr/issues/339) asked
 for Rotten Tomatoes scores. After the findings below, the user chose TMDB's
 score instead, with the placement, format, and vote threshold above. No
