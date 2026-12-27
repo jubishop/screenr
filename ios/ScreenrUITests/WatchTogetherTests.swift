@@ -26,9 +26,12 @@ final class WatchTogetherTests: XCTestCase {
     XCTAssertTrue(app.buttons["At home"].isSelected)
     let orchard = app.buttons(starting: "The Quiet Orchard")
     XCTAssertTrue(orchard.exists)
-    XCTAssertTrue(orchard.label.contains("In theaters · Digital Nov 20, 73%,"), orchard.label)
-    XCTAssertTrue(orchard.label.contains("On Hulu"))
-    XCTAssertTrue(orchard.label.contains("Included in either person’s saved services"))
+    // It marks the service either person saved, without a line about it or the
+    // TMDB user score.
+    XCTAssertTrue(
+      orchard.label.hasSuffix("In theaters · Digital Nov 20, On Hulu saved service"),
+      orchard.label
+    )
     try app.performShellAudit()
 
     app.buttons["TV"].tap()
@@ -109,8 +112,8 @@ final class WatchTogetherTests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Both want to watch"].exists)
     let orchard = app.buttons(starting: "The Quiet Orchard")
     XCTAssertTrue(orchard.exists)
-    XCTAssertTrue(orchard.label.contains("In theaters · Digital Nov 20, 73%"), orchard.label)
-    XCTAssertFalse(orchard.label.contains("On Hulu"), orchard.label)
+    // Without the TMDB user score or viewing options.
+    XCTAssertTrue(orchard.label.hasSuffix("In theaters · Digital Nov 20"), orchard.label)
     XCTAssertTrue(app.staticTexts["Availability unknown"].exists)
     XCTAssertTrue(app.buttons(starting: "Glass Meridian").exists)
     XCTAssertFalse(app.buttons["TV"].exists)

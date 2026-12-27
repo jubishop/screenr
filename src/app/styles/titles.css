@@ -909,11 +909,11 @@
   justify-content: center;
   gap: 8px 20px;
 }
-/* A title's US release status, such as "In theaters · Digital Dec 9", and
-   its TMDB user score, side by side on title cards and suggestion tiles. A
-   title page has the status above Where to watch's sections, and the score,
-   with a Rotten Tomatoes link, above the synopsis. A part wraps beneath the one
-   before it when the line is too narrow for both. */
+/* A title's US release status, such as "In theaters · Digital Dec 9", on
+   title cards, suggestion tiles, and a title page above Where to watch's
+   sections. The title page also has its TMDB user score, with a Rotten
+   Tomatoes link, above the synopsis. The link wraps beneath the score when the
+   line is too narrow for both. */
 .title-status {
   display: flex;
   flex-wrap: wrap;
@@ -943,7 +943,7 @@
   gap: 6px;
   padding: 2px 0;
   color: var(--ink);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.5;
   white-space: nowrap;
@@ -956,7 +956,7 @@
    score. */
 .rotten-tomatoes {
   padding: 2px 0;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.5;
   white-space: nowrap;
@@ -974,9 +974,7 @@
 .title-status + .synopsis {
   margin-top: 8px;
 }
-.title-availability .release-status,
-.title-body .tmdb-score,
-.title-body .rotten-tomatoes {
+.title-availability .release-status {
   font-size: 14px;
 }
 .title-services {

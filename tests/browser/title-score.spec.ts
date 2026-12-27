@@ -1,7 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { expectTextContrast } from "./contrast";
 import { test } from "./monitored-test";
-import { db } from "./database-fixture";
 import { friend, person } from "./member-fixture";
 import { fromToday } from "./release-titles";
 import { storeTitle } from "./stored-titles";
@@ -12,8 +11,8 @@ const { updateTitleActivity } = retryBusyWrites(
 );
 
 // TMDB's user score (docs/title-catalog.md#tmdb-user-score-implementation):
-// the unmodified TMDB logo and a whole percentage, above a title page's synopsis
-// and beside a title card's release status.
+// the unmodified TMDB logo and a whole percentage, above a title page's
+// synopsis and on no title card.
 const widths = [1366, 390, 320];
 
 async function noOverflow(page: Page) {
@@ -112,47 +111,19 @@ test("title pages show the TMDB logo and score directly above the synopsis only 
   }
 });
 
-test("title cards show the TMDB score in Find a title and Watch together", async ({
+test("title cards leave the TMDB score to title pages, with no gap for it", async ({
   page,
   signIn,
 }) => {
   const viewer = await signIn(page, "scorecards");
   const other = await person("scorecardsfriend", "Sky Friend");
   await friend(viewer, other);
+  // Neither has a release status, which would show where the score was.
   await storeTitle(
     "movie:996610",
     "Scored Favorite",
     { theatrical: [fromToday(-400)], digital: [] },
     { average: 6.95, count: 58 },
-  );
-  await storeTitle(
-    "movie:996611",
-    "Unscored Share",
-    { theatrical: [fromToday(-3)], digital: [] },
-    { average: 8, count: 3 },
-  );
-  // A rental keeps the movie in theaters on Watch together's At home
-  // (docs/want-to-watch.md#movies-only-in-theaters).
-  await db.query(
-    `INSERT INTO title_availability(title_id,country,availability,fetched_at,refresh_after)
-    VALUES($1,'US',$2,now(),now()+interval '1 day')
-    ON CONFLICT(title_id,country) DO UPDATE SET availability=excluded.availability,
-      fetched_at=excluded.fetched_at,refresh_after=excluded.refresh_after`,
-    [
-      "movie:996611",
-      {
-        link: null,
-        providers: {
-          rent: [
-            {
-              provider_id: 2,
-              provider_name: "Apple TV Store",
-              logo_path: null,
-            },
-          ],
-        },
-      },
-    ],
   );
   await storeTitle(
     "movie:996612",
@@ -161,10 +132,12 @@ test("title cards show the TMDB score in Find a title and Watch together", async
     { average: 6.04, count: 40 },
   );
   await updateTitleActivity(other, "movie:996610", "recommended", true);
-  for (const id of [viewer, other]) {
-    await updateTitleActivity(id, "movie:996611", "want_to_watch", true);
+  for (const id of [viewer, other])
     await updateTitleActivity(id, "movie:996612", "want_to_watch", true);
-  }
+  const noScores = async () => {
+    await expect(page.locator(".tmdb-score")).toHaveCount(0);
+    await expect(page.locator('img[src="/tmdb.svg"]')).toHaveCount(0);
+  };
 
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
@@ -174,30 +147,24 @@ test("title cards show the TMDB score in Find a title and Watch together", async
     const tile = page
       .getByRole("region", { name: "Title suggestions" })
       .getByRole("link", { name: /Scored Favorite/ });
-    await expectScore(tile.locator(".title-status"), "70%");
-    await noOverflow(page);
+    await expect(tile.locator("h3 + .title-services")).toBeVisible();
+    await noScores();
     await page.getByLabel("Movie or show title").fill("release dates");
     await page.getByRole("button", { name: "Search", exact: true }).click();
-    const results = page.getByRole("region", { name: "Search results" });
-    const lanterns = results.getByRole("link", { name: /Lanterns at Dusk/ });
-    await expectScore(lanterns.locator(".title-status"), "71%");
-    await expect(lanterns.locator(".title-status .release-status")).toHaveText(
-      /^In theaters · Digital /,
+    // TMDB members rate it 71%.
+    const lanterns = page
+      .getByRole("region", { name: "Search results" })
+      .getByRole("link", { name: /Lanterns at Dusk/ });
+    await expect(lanterns.locator(".title-status")).toHaveText(
+      /^In theaters · Digital [^%]+$/,
     );
-    // An unreleased show TMDB members have not rated shows no score.
-    const tidewater = results.getByRole("link", { name: /Tidewater Hour/ });
-    await expect(tidewater.locator(".release-status")).toBeVisible();
-    await expect(tidewater.locator(".tmdb-score")).toHaveCount(0);
-    await noOverflow(page);
+    await noScores();
     await page.screenshot({ path: `.cache/score-search-${width}.png` });
 
     await page.goto("/watch-together?with=scorecardsfriend");
     const shared = page.getByRole("link", { name: /Scored Share/ });
-    await expectScore(shared.locator(".title-status"), "60%");
-    // Too few votes keep the release status without a score.
-    const unscored = page.getByRole("link", { name: /Unscored Share/ });
-    await expect(unscored.locator(".release-status")).toHaveText("In theaters");
-    await expect(unscored.locator(".tmdb-score")).toHaveCount(0);
-    await noOverflow(page);
+    await expect(shared).toBeVisible();
+    await expect(shared.locator(".title-status")).toHaveCount(0);
+    await noScores();
   }
 });

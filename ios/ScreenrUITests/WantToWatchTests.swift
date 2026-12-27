@@ -45,8 +45,11 @@ final class WantToWatchTests: XCTestCase {
     // The Quiet Orchard is the list's last row, so every run audits its end.
     app.swipeToEnd(showing: orchard)
     XCTAssertTrue(glass.exists)
-    // The TMDB user score follows the release status.
-    XCTAssertTrue(orchard.label.contains("In theaters · Digital Nov 20, 73%,"), orchard.label)
+    // Where it streams follows the release status, without the TMDB user score.
+    XCTAssertTrue(
+      orchard.label.hasSuffix("In theaters · Digital Nov 20, On Hulu saved service"),
+      orchard.label
+    )
     XCTAssertFalse(app.staticTexts["Availability unknown"].exists)
     try app.performShellAudit()
 
@@ -96,7 +99,7 @@ final class WantToWatchTests: XCTestCase {
     // Every run audits the list's end in the same layout.
     app.swipeToEnd(showing: garden)
     XCTAssertTrue(app.buttons(starting: "The Quiet Orchard").label.contains("In theaters"))
-    XCTAssertTrue(garden.label.contains("Included in your saved services"))
+    XCTAssertTrue(garden.label.hasSuffix("On Netflix saved service"), garden.label)
     try app.performShellAudit()
 
     garden.tap()
@@ -134,8 +137,8 @@ final class WantToWatchTests: XCTestCase {
     )
     let orchard = app.buttons(starting: "The Quiet Orchard")
     XCTAssertTrue(orchard.exists)
-    XCTAssertTrue(orchard.label.contains("In theaters · Digital Nov 20, 73%"), orchard.label)
-    XCTAssertFalse(orchard.label.contains("On Hulu"), orchard.label)
+    // Without the TMDB user score or viewing options.
+    XCTAssertTrue(orchard.label.hasSuffix("In theaters · Digital Nov 20"), orchard.label)
     XCTAssertTrue(app.staticTexts["Availability unknown"].exists)
     XCTAssertTrue(app.buttons(starting: "Glass Meridian").exists)
     // His movie that left theaters long ago is not listed.
@@ -217,10 +220,10 @@ final class WantToWatchTests: XCTestCase {
     let winter = app.buttons(starting: "The Long Winter")
     XCTAssertTrue(winter.waitForExistence(timeout: 10))
     XCTAssertTrue(app.staticTexts["2 titles"].exists)
-    XCTAssertTrue(winter.label.contains("Premieres Nov 4 on Hulu"), winter.label)
-    XCTAssertTrue(winter.label.contains("Coming to Hulu"), winter.label)
-    XCTAssertTrue(winter.label.contains("Included in your saved services"), winter.label)
-    XCTAssertFalse(winter.label.contains("No subscription"), winter.label)
+    XCTAssertTrue(
+      winter.label.hasSuffix("Premieres Nov 4 on Hulu, Coming to Hulu saved service"),
+      winter.label
+    )
     try app.performShellAudit()
 
     let myServices = app.switches["My services"]

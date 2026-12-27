@@ -14,18 +14,19 @@ final class FilmographyTests: XCTestCase {
     "The Mapmaker’s Daughter", "Understudies", "Extraordinary Weather", "Salt Road", "Quiet Hours",
     "Night Crossing", "Polar Station", "The Long Winter",
   ]
-  // Her titles, each one button. The last has no date, and Quiet Hours no role.
+  // Her titles, each one button, without their TMDB user scores. The last has
+  // no date, and Quiet Hours no role.
   private static let titles = [
     "Polar Station, TV show · 2026, as Commander Vesna Petrova (voice)",
-    "Understudies, Movie · 2025, as Elsa Brandt, Frieda Brandt, 68%",
+    "Understudies, Movie · 2025, as Elsa Brandt, Frieda Brandt",
     "Night Crossing, Movie · 2024, as Captain Astrid Lund",
-    "The Mapmaker’s Daughter, Movie · 2022, as Marta, 74%",
+    "The Mapmaker’s Daughter, Movie · 2022, as Marta",
     "The Long Winter, TV show · 2020, as Ingrid Solheim",
-    "Extraordinary Weather, Movie · 2018, as Agent Lindqvist, 61%",
-    "Harbor Patrol, TV show · 2016, as Witness, 79%",
-    "Ninety Below, Movie · 2015, as Tour Guide, 72%",
-    "Salt Road, Movie · 2013, as Young Beatrix, 66%",
-    "Quiet Hours, Movie · 2011, 59%", "Untitled Lighthouse Film, Movie, as Anneliese",
+    "Extraordinary Weather, Movie · 2018, as Agent Lindqvist",
+    "Harbor Patrol, TV show · 2016, as Witness",
+    "Ninety Below, Movie · 2015, as Tour Guide",
+    "Salt Road, Movie · 2013, as Young Beatrix",
+    "Quiet Hours, Movie · 2011", "Untitled Lighthouse Film, Movie, as Anneliese",
   ]
 
   override func setUp() {
@@ -235,7 +236,7 @@ final class FilmographyTests: XCTestCase {
       case "director":
         // A short bio shows whole, so without More.
         XCTAssertFalse(app.buttons["More"].exists)
-        XCTAssertTrue(app.buttons["Slack Tide, Movie · 2026, Director, 71%"].exists)
+        XCTAssertTrue(app.buttons["Slack Tide, Movie · 2026, Director"].exists)
         let shows = app.buttons["TV"]
         app.scrollTo(shows)
         shows.tap()

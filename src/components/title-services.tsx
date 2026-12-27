@@ -4,15 +4,14 @@ import { useInteractive } from "./client";
 
 // Where a title streams, then the services an upcoming show is coming to
 // (docs/title-availability.md#viewing-access), marking `matchingServiceIds`,
-// the saved services that the server found offer it or that it is coming to.
+// the saved services that the server found offer it or that it is coming to:
+// the viewer's, or either person's on Watch together. The mark's name is
+// "saved service".
 export function TitleServices({
   viewing,
   comingServices,
   matchingServiceIds: owned,
-  shared = false,
-}: Pick<AccessTitle, "viewing" | "comingServices" | "matchingServiceIds"> & {
-  shared?: boolean;
-}) {
+}: Pick<AccessTitle, "viewing" | "comingServices" | "matchingServiceIds">) {
   if (viewing.status === "unavailable")
     return <p className="small muted">Viewing options unknown.</p>;
   const names = (services: { id: string; name: string }[]) =>
@@ -21,7 +20,14 @@ export function TitleServices({
         {index > 0 && ", "}
         {owned.includes(service.id) ? (
           <strong>
-            {service.name} <span className="service-match">✓</span>
+            {service.name}{" "}
+            <span
+              className="service-match"
+              role="img"
+              aria-label="saved service"
+            >
+              ✓
+            </span>
           </strong>
         ) : (
           service.name
@@ -37,13 +43,6 @@ export function TitleServices({
         </p>
       ))}
       {comingServices.length > 0 && <p>Coming to {names(comingServices)}</p>}
-      {owned.length > 0 && (
-        <p className="service-match">
-          {shared
-            ? "Included in either person’s saved services"
-            : "Included in your saved services"}
-        </p>
-      )}
       {viewing.sections.length === 0 && comingServices.length === 0 && (
         <p className="muted">No subscription or free options listed.</p>
       )}

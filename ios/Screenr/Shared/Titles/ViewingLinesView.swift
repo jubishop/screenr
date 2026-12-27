@@ -11,16 +11,13 @@ struct ViewingLinesView: View {
   let matchingServiceIds: [String]
   // The services an upcoming show is coming to, which the server sent.
   let comingServices: [ComingService]
-  // Whose saved services `matchingServiceIds` are.
-  var savedBy = SavedServicesOwner.viewer
 
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
       ForEach(
         viewing.lines(
           matchingServices: matchingServiceIds,
-          comingServices: comingServices,
-          savedBy: savedBy
+          comingServices: comingServices
         ),
         id: \.self
       ) { line in
@@ -36,8 +33,6 @@ struct ViewingLinesView: View {
       return names(ViewingLine.prefix(of: key), services)
     case .coming(let services):
       return names(ViewingLine.comingPrefix, services)
-    case .includesSavedServices:
-      return Text(line.text).foregroundStyle(.tint)
     default:
       return Text(line.text).foregroundStyle(.muted)
     }
@@ -54,7 +49,10 @@ struct ViewingLinesView: View {
 
   private func name(_ service: ListedService) -> Text {
     guard service.saved else { return Text(service.name) }
-    return Text("\(service.name) \(Image(systemName: "checkmark.circle.fill"))")
+    // Named, so UI tests can tell a marked service in a row's label.
+    let mark = Text(Image(systemName: "checkmark.circle.fill"))
+      .accessibilityLabel("saved service")
+    return Text("\(service.name) \(mark)")
       .bold()
       .foregroundStyle(.tint)
   }
