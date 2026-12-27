@@ -128,7 +128,6 @@ function OurPicks({
             key={title.id}
             title={title}
             heading="h3"
-            shared
             from="watch_together"
             mark={addedBy(title)}
           />
@@ -272,7 +271,6 @@ function AtHome({
                     key={title.id}
                     title={title}
                     heading="h4"
-                    shared
                     from="watch_together"
                   />
                 ))}

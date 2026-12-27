@@ -218,8 +218,8 @@ test("an upcoming show's card names the service its network belongs to, marked o
     await expect(card.locator(".release-status")).toHaveText(premiere);
     await expect(card.locator(".title-services p")).toHaveText([
       "Coming to HBO Max ✓",
-      "Included in your saved services",
     ]);
+    await expect(card).toHaveAccessibleName(/Coming to HBO Max saved service/);
     // My services keeps it.
     const myServices = page.getByRole("button", { name: "My services" });
     await myServices.click();
@@ -232,6 +232,6 @@ test("an upcoming show's card names the service its network belongs to, marked o
   await page.goto("/watch-together?with=comingcardsfriend");
   await expect(shared.locator(".title-services p")).toHaveText([
     "Coming to HBO Max ✓",
-    "Included in either person’s saved services",
   ]);
+  await expect(shared).toHaveAccessibleName(/Coming to HBO Max saved service/);
 });

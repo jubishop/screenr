@@ -565,11 +565,13 @@ Title cards show the coming services on a "Coming to HBO Max" line after any
 listed offers, in place of "No subscription or free options listed" when
 nothing is listed, marking a saved one as an offer's is marked: `TitleServices`
 in `src/components/title-services.tsx`, and on the iPhone
-`TitleViewing.lines` in ScreenrKit, which `ViewingLinesView` shows. Title
-pages are unchanged. An iPhone build from before the line gets the show's
-`available` access and its service in `matchingServiceIds`, so it shows
-"Included in your saved services" above "No subscription or free options
-listed.", both true, and filters it as the server says.
+`TitleViewing.lines` in ScreenrKit, which `ViewingLinesView` shows. The mark
+is a ✓ named "saved service", the same on Watch together, where either person
+may have saved it. Title pages are unchanged. An iPhone build from before the
+"Coming to" line gets the show's `available` access and its service in
+`matchingServiceIds`, so it shows "Included in your saved services", which
+builds then had, above "No subscription or free options listed.", both true,
+and filters it as the server says.
 
 ## Release status implementation
 
@@ -651,8 +653,8 @@ dates. Later features read `in_theaters` and `status` from
 status again; [In theaters lists](want-to-watch.md#in-theaters) read them
 through `inTheaters` in `src/server/title-viewing.ts`. Each title screen and
 list item also carries the
-[TMDB user score](title-catalog.md#tmdb-user-score-implementation), shown
-beside the status in lists.
+[TMDB user score](title-catalog.md#tmdb-user-score-implementation), which only
+title pages show.
 
 **Lists.** `getTitleReleases` in `src/server/catalog.ts` reads a list's
 stored titles in one query and refreshes only missing or expired details, at
@@ -665,11 +667,8 @@ stored without dates, so a search refreshes each new result's details.
 **Web.** `TitleStatus` in `src/components/title-status.tsx` shows the
 status, such as "In theaters · Digital Dec 9", on title cards, Find a
 title's suggestion tiles, and at the top of Where to watch, outside its Subs
-and Free groups. A title page shows the score
-[above the synopsis](title-catalog.md#score-and-rotten-tomatoes-link-above-the-synopsis--2026-12-23)
-instead of beside the status.
-The text comes from the screen data, never the reader's clock, so server
-and hydration markup match.
+and Free groups. The text comes from the screen data, never the reader's
+clock, so server and hydration markup match.
 
 **iPhone.** ScreenrKit decodes `release` as an optional `TitleRelease` on
 title screens and on each list item, so a payload without it decodes and

@@ -308,8 +308,8 @@ async function loadContent(userId: string, route: MemberRoute) {
       title,
       trailer,
       availability,
-      // The US release status shown beside Where to watch, with the TMDB
-      // user score beside it.
+      // The US release status, which Where to watch shows, and the TMDB user
+      // score, which goes above the synopsis.
       release,
       tmdb_score,
       // The US content rating, such as PG-13, at the end of the kind-and-year

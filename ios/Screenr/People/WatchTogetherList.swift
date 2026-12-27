@@ -74,10 +74,8 @@ struct WatchTogetherList: View {
         title: title.title,
         viewing: title.viewing,
         release: title.release,
-        score: title.tmdbScore,
         matchingServiceIds: title.matchingServiceIds,
         comingServices: title.comingServices,
-        savedBy: .eitherPerson,
         mark: mark
       )
     }

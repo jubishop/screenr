@@ -36,7 +36,6 @@ struct InTheatersTests {
     #expect(showing.description == "Based on US release dates. Check local theaters for showtimes.")
     #expect(showing.titles.map(\.title.name) == ["The Quiet Orchard"])
     #expect(showing.titles.first?.release.text == "In theaters · Digital Nov 20")
-    #expect(showing.titles.first?.tmdbScore?.text == "73%")
     let unknown = try #require(list.unknown)
     #expect(unknown.heading == "Availability unknown")
     #expect(unknown.description == "We could not load release dates for these movies.")

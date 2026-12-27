@@ -110,8 +110,9 @@ export type TitleRelease = {
 // TMDB's user score (docs/title-catalog.md#tmdb-user-score-implementation),
 // the average rating TMDB members give a title as a whole percentage, such as
 // 73 for 7.3 out of 10. It is null when fewer than 20 members rated the title
-// or TMDB's votes are missing or invalid, which shows no score. Clients show
-// it beside the release status and never compute it themselves.
+// or TMDB's votes are missing or invalid, which shows no score. Clients show it
+// on title pages only and never compute it themselves. Title lists still carry
+// it for released app builds that show it on title cards.
 export type TmdbScore = number | null;
 // A title's US content rating (docs/title-catalog.md#content-rating-implementation),
 // such as PG-13 for a movie or TV-MA for a show, or null when TMDB gives no
@@ -170,8 +171,8 @@ export type ViewingTitle<T extends Title = Title> = T & {
   tmdb_score: TmdbScore;
   comingServices: ComingService[];
 };
-// A title in an In theaters list, which shows its release status and score
-// and no viewing options.
+// A title in an In theaters list, which shows its release status and no
+// viewing options.
 export type ReleaseTitle<T extends Title = Title> = T & {
   release: TitleRelease;
   tmdb_score: TmdbScore;

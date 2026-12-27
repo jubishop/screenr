@@ -440,7 +440,7 @@ async function refreshTitle(id: string, stored?: TitleRow): Promise<TitleRow> {
   return { ...title, ...score, ...saved.rows[0] };
 }
 
-// What a title page and each listed title show beside the title's details:
+// What a title page and each listed title carry beside the title's details:
 // its US release status and its TMDB user score, a whole percentage or null.
 export type TitleStatus = { release: TitleRelease; tmdb_score: TmdbScore };
 

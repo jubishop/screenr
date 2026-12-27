@@ -313,6 +313,18 @@ services they have without being told.
 they also carry a note, which would leave the lists unlike each other. Keeping
 the score on person pages, whose cards show no services.
 
+**Implementation note:** [Issue #1105](https://github.com/jubishop/screenr/issues/1105)
+built both halves, in `TitleCard`, `TitleStatus`, and `TitleServices` in
+`src/components/` and in `TitleRow`, `TitleStatusLine`, and `ViewingLinesView`
+in `ios/Screenr/Shared/Titles/`:
+
+- **Score:** a card or tile without a release status leaves no gap where the
+  score was. The server still sends `tmdb_score` with each listed title, since
+  [released app builds read it](data-and-access.md#changes-that-app-builds-depend-on).
+- **Mark:** the ✓ is named "saved service", in Watch together too, where it
+  marks the services either person saved. With the line gone, the name is what
+  says in words that a service is saved, and what tests find the mark by.
+
 ### Plain page titles — 2026-10-12
 
 **Decision:** Title each member page with its name in a smaller heading.
