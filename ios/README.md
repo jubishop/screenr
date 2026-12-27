@@ -2149,11 +2149,18 @@ so it stays open while the page reads again. Nothing loads before the tap.
   iOS 27.3 Simulator, that played a real video with sound, and the same call
   from the page itself was blocked. If the API doesn't load, YouTube's play
   button still works.
-- **Closing:** `TrailerPlayer.close()` suspends the page's media, then lets go
-  of the `WebPage`. In the iOS 27.3 Simulator, a page only let go of on an open
-  title page kept playing sound for the 8 seconds measured on 2026-12-26, though
-  leaving the title page ended it at once. `keep(only:)` also closes the player
-  when a read brings another trailer or none.
+- **Closing:** `TrailerPlayer.close()` suspends the page's media, ends full
+  screen, and lets go of the `WebPage`. In the iOS 27.3 Simulator, a page only
+  let go of on an open title page kept playing sound for the 8 seconds measured
+  on 2026-12-26, though leaving the title page ended it at once, and a trailer
+  silenced in full screen stayed there, over the screens opened beneath it.
+- **Closing unasked:** `TitleView` closes the player once no poster on screen
+  could stop it: when a read fails, which hides the page, when another screen, a
+  tab, or the [Notifications sheet](#notifications-sheet) covers it, and through
+  `keep(only:)` when a read brings another trailer or none. Scrolling past the
+  player and other reads leave it open. In full screen, which
+  `WebPage.fullscreenState` tells, video shows over a failed read's error with
+  controls of its own, so it plays on until it leaves full screen.
 - **Large text:** opening the player asks `feedReveal` for it, which scrolls the
   page only when the poster, name, and status leave it off the screen.
 - **Navigation:** the page's navigation decider asks
@@ -2171,10 +2178,11 @@ so it stays open while the page reads again. Nothing loads before the tap.
   `TrailerLoading.recording`, which writes `WEB <url>` to the request log and
   loads nothing, so `TrailerTests` checks that the embed is asked for only
   after the tap, without the network. It also checks opening and closing, the
-  player's place, and a title without a trailer. `TrailerPlayerTests`, a
-  [hosted test](#hosted-tests), stands in for YouTube's API to check that the
-  trailer starts with sound from that one tap, and that closing ends the sound,
-  frees the page, and returns the app to portrait.
+  player's place, that scrolling and reads leave it open until one fails, and a
+  title without a trailer. `TrailerPlayerTests`, a [hosted test](#hosted-tests),
+  stands in for YouTube's API to check that the trailer starts with sound from
+  that one tap, that closing ends the sound, frees the page, and returns the app
+  to portrait, and that whatever hides a title page closes its trailer.
 
 #### For you trailers
 
@@ -2192,7 +2200,8 @@ screen over the list
   tab lasts through it, so New marks stay.
 - **Closing:** Close calls `TrailerPlayer.close()` before the cover goes, so the
   sound ends at once. A link closes the cover too, over whatever screen or list
-  of Find's it opens.
+  of Find's it opens, and so does a tapped notification that opens the
+  [Notifications sheet](#notifications-sheet).
 - **Landscape:** the cover may turn, and then the player takes the screen
   beside Close. It shows in a window of its own over the app's, so
   `TrailerOrientation` keeps the screens beneath in portrait. A SwiftUI
@@ -2202,8 +2211,9 @@ screen over the list
   [every sheet](#toolchain-notes), it ends text editing as it opens.
 - **Tests:** `ForYouTrailerTests` play the trailer and close it, upright and on
   the phone's side, back to the same place in the list, through a failed read,
-  and at the largest text size, close it with links, and open the title page
-  from the rest of the card and from a poster without a trailer.
+  and at the largest text size, close it with links and a tapped notification,
+  and open the title page from the rest of the card and from a poster without a
+  trailer.
 
 ### Cast and crew
 
@@ -2684,9 +2694,9 @@ and its embedded extensions, for what package tests cannot reach:
   screens 320 points wide, an iPhone's with Display Zoom, and 375, and checks
   that the poster goes above where a word doesn't fit beside it.
 - `TrailerPlayerTests` shows a trailer's player in a window and checks that it
-  starts with sound, which is a silent file, and that closing it ends that,
-  frees the web page, and returns the app to portrait; see
-  [trailers](#trailers).
+  starts with sound, which is a silent file, that closing it ends that, frees
+  the web page, and returns the app to portrait, and that a title page closes it
+  once something hides the page; see [trailers](#trailers).
 - `EntryMenuTests` puts the friends feed in a window and checks that an open
   entry menu keeps its list as a minute starts, 5 seconds in rather than with
   the clock's, and as a read changes the feed; see

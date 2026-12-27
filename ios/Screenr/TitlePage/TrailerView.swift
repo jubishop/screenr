@@ -67,6 +67,12 @@ final class TrailerPlayer {
     key == trailer.key ? page : nil
   }
 
+  // Whether the video fills the screen, or is still leaving it.
+  var isFullScreen: Bool {
+    guard let page else { return false }
+    return page.fullscreenState != .notInFullscreen
+  }
+
   // Loads the app's page around YouTube's embed, which plays inline and may
   // then play full screen.
   func play(_ trailer: Trailer, loading: TrailerLoading, openURL: OpenURLAction) {
@@ -89,10 +95,14 @@ final class TrailerPlayer {
   }
 
   // Silences the page as well as letting go of it, since a page that plays
-  // sound can outlive this.
+  // sound can outlive this, and ends full screen, whose window would otherwise
+  // stay over the app.
   func close() {
     if let page {
-      Task { await page.setAllMediaPlaybackSuspended(true) }
+      Task {
+        await page.setAllMediaPlaybackSuspended(true)
+        await page.closeAllMediaPresentations()
+      }
     }
     page = nil
     key = nil

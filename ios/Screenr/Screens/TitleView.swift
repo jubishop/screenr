@@ -8,11 +8,14 @@ import SwiftUI
 struct TitleView: View {
   let model: ScreenModel
   let destination: Destination
+  // A test gives its own.
+  var player = TrailerPlayer()
   @Environment(\.screenrAPI) private var api
 
   var body: some View {
     TitleScreen(
       model: model,
+      player: player,
       page: TitlePageModel(api: api, surface: destination.saveSurface ?? .title) {
         await model.refresh()
       },
@@ -28,8 +31,11 @@ struct TitleView: View {
 }
 
 // The models, the trailer's player, the sheets, and the synopsis's More live
-// here, outside the screen's content, so drafts, the reader's place, an open
-// player, sheet, or synopsis survive reads, including failed ones.
+// here, outside the screen's content, so drafts, the reader's place, and an
+// open sheet or synopsis survive reads, including failed ones. An open player
+// survives reads until nothing on screen could stop it: once a failed read,
+// another screen or tab, or the bell's sheet hides the page, or a read brings
+// another trailer or none, it closes.
 private struct TitleScreen: View {
   // The space around the sections above the feed.
   private static let margin = 16.0
@@ -38,12 +44,20 @@ private struct TitleScreen: View {
   @State private var page: TitlePageModel
   @State private var feed: FeedModel
   @State private var starter: ConversationStarter
-  @State private var player = TrailerPlayer()
+  @State private var player: TrailerPlayer
   @State private var entryRequest: EntryRequest?
   @State private var isSynopsisOpen = false
+  @Environment(ShellModel.self) private var shell
 
-  init(model: ScreenModel, page: TitlePageModel, feed: FeedModel, starter: ConversationStarter) {
+  init(
+    model: ScreenModel,
+    player: TrailerPlayer,
+    page: TitlePageModel,
+    feed: FeedModel,
+    starter: ConversationStarter
+  ) {
     self.model = model
+    _player = State(initialValue: player)
     _page = State(initialValue: page)
     _feed = State(initialValue: feed)
     _starter = State(initialValue: starter)
@@ -92,6 +106,9 @@ private struct TitleScreen: View {
         }
         .onChange(of: header, initial: true) { _, header in page.reconcile(with: header) }
         .onChange(of: title.trailer, initial: true) { _, trailer in player.keep(only: trailer) }
+        .onChange(of: failureHidesPlayer) { _, hides in if hides { player.close() } }
+        .onChange(of: shell.router.sheet) { _, sheet in if sheet != nil { player.close() } }
+        .onDisappear { player.close() }
         .toolbar {
           ToolbarItem(placement: .topBarTrailing) {
             ShareButton(destination: .title(id: title.title.id), subject: title.title.name)
@@ -106,6 +123,10 @@ private struct TitleScreen: View {
     // The header names the title, so the bar's title stays small.
     .toolbarTitleDisplayMode(.inline)
   }
+
+  // Full-screen video shows over a failed read's error, and has controls of
+  // its own.
+  private var failureHidesPlayer: Bool { model.value == nil && !player.isFullScreen }
 }
 
 // Start a conversation, with its composer beneath.

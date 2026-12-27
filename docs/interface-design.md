@@ -950,8 +950,11 @@ built the web half in `src/components/title-trailer.tsx`, with its layout in
 a white symbol on a dark circle, like a top 10 poster's rank, so it shows over
 any artwork, and over the initial of a title without any. The player spans the
 page at every text size. Where large text puts it past the screen's end, the
-page scrolls to it as it opens. The player also closes when a later read of the
-page brings another trailer or none, since no poster could then stop it. See
+page scrolls to it as it opens. The player also closes once no poster on screen
+could stop it: when a read of the page fails, which hides the title, when
+another screen, tab, or the Notifications sheet covers the page, and when a read
+brings another trailer or none. It stays closed as the page returns. Full-screen
+video shows over a failed read, so it plays on until it leaves full screen. See
 [trailers](../ios/README.md#trailers).
 
 ### Start a conversation from the section heading — 2026-10-12

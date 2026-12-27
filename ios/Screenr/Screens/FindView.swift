@@ -58,6 +58,11 @@ private struct FindScreen: View {
       // A link shows its search or list, not a trailer over it.
       forYou.trailer = nil
     }
+    // Nor does a trailer cover the bell's sheet, which a tapped notification
+    // can open.
+    .onChange(of: shell.router.sheet) { _, sheet in
+      if sheet != nil { forYou.trailer = nil }
+    }
     .onChange(of: find.screenPath, initial: true) { _, path in
       screen.change(path: path)
     }
