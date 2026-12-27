@@ -127,5 +127,26 @@ Simulator at Springboard's prompt, as `allowNotifications()` in
 Simulator running UI tests at load averages of 40 to 190, the prompt came 3
 to 33 seconds after the bell in 8 runs, and later than 30 seconds, but within
 77, in 2 more, so a single short query may find no alert yet.
+
+On 2026-12-27, on one of three clones, about 15 minutes after load averages
+of 300 to 430, the prompt came 3 minutes after the bell, once the helper's
+2-minute wait had ended, and `simctl push` hung in the same minutes. Nothing
+answered the prompt, and all 96 tests that ran on that clone failed
+([#1115](https://github.com/jubishop/screenr/issues/1115)). The prompt
+belongs to SpringBoard, so it outlives relaunches and even the app's removal,
+and no app under it becomes active. Once iOS has the request, the prompt
+still comes after the app that asked is gone.
+
+So `allowNotifications()` waits 10 minutes, which ends only a hang, and then
+fails its test by naming the prompt. Every later launch first answers a
+prompt that came late, as `answerLatePrompt()` does. iOS ignores a tap on the
+prompt while it fades in, so both tap again if it stays.
+
+To hold a prompt back, stop the Simulator's `usernotificationsd` with
+`kill -STOP` once the app has read the permission, and later send
+`kill -CONT`. `xcrun simctl spawn <udid> launchctl list` gives its process
+ID. Held for 185 seconds this way, the prompt failed all 7 tests of a run with
+the old 2-minute wait.
+
 [Push content](../ios/README.md#push-content) says what runs the notification
 extension in a Simulator.

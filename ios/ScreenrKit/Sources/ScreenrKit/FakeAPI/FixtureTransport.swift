@@ -345,6 +345,12 @@ public struct FixtureTransport: HTTPTransport {
     try log?.record("AGE " + question)
   }
 
+  // Logs the notification permission iOS reported, such as `PUSH undecided`.
+  // See `LoggedPushSystem`.
+  func recordPushPermission(_ permission: PushPermission) throws {
+    try log?.record("PUSH \(permission)")
+  }
+
   public func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
     guard let url = request.url else { throw URLError(.badURL) }
     if url.host() == GoogleSignIn.tokenHost { return try googleToken(request, url: url) }

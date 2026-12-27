@@ -307,6 +307,7 @@ struct FixtureHolds {
 extension XCUIApplication {
   @MainActor
   func launch(with fixtures: FixtureLaunch) {
+    Self.answerLatePrompt()
     launchArguments += fixtures.arguments
     launch()
   }
