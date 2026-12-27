@@ -806,6 +806,38 @@ Opening the player moves focus to it. `src/components/title-trailer.tsx`
 implements the section, and
 [Title trailers](title-catalog.md#title-trailers) lists its checks.
 
+### Poster plays the trailer — 2026-12-26
+
+**Decision:** On title pages, on the web and in the iPhone app, the poster
+plays the title's trailer:
+
+- **Badge:** a poster whose title has a supported trailer carries a play badge,
+  and the whole poster is the button. Without a trailer there is no badge, and
+  the poster stays inert.
+- **Player:** it opens near the top of the page, beneath the poster and name
+  and above the actions, with Watch on YouTube under it.
+- **Closing:** the badge turns to stop while the player is open, and pressing
+  the poster again closes it.
+- **Trailer section:** the separate section lower on the page goes away, so the
+  poster is the one way to play.
+
+Still, nothing loads from YouTube until the viewer presses play. This
+supersedes the "Play trailer" row and the player's place in
+[Trailer collapsed until played](#trailer-collapsed-until-played--2026-10-12)
+and in the iPhone app's
+[inline trailers](ios-app.md#inline-trailers-in-a-swiftui-webview--2026-10-13).
+The [cast and crew row](cast-and-crew.md#cast-and-crew-row--2026-12-25) then
+follows Where to watch.
+
+**Why:** The user felt that pressing the poster should do something, and chose
+these from mockups without giving a reason. Closing was not asked about: an
+open player at the top pushes the actions down, so it needs a way to close.
+
+**Rejected alternatives:** Enlarging the poster to fill the screen, which was
+the recommendation because it works for every title with a poster. A
+full-screen gallery of the poster and stills. Keeping the Trailer section as a
+second way to play.
+
 ### Start a conversation from the section heading — 2026-10-12
 
 **Decision:** Remove the card that holds only the Start a conversation
