@@ -12,7 +12,7 @@ import { TitleCredits } from "./title-credits";
 import { TitleFriends } from "./title-friends";
 import { TitleStatus } from "./title-status";
 import { TitleSynopsis } from "./title-synopsis";
-import { TitleTrailer } from "./title-trailer";
+import { TrailerPlayer, TrailerPoster } from "./title-trailer";
 import { useActionError } from "./action-error";
 import { ActionTile, ActionTiles } from "./action-tiles";
 import { localToday, WatchStatusMenu } from "./watch-status";
@@ -92,6 +92,15 @@ export function TitleView({
   const rank = entries.find((entry) => entry.id === shown?.title.id)?.rank;
   // The title whose cut synopsis the viewer opened, which stays open.
   const [openSynopsis, setOpenSynopsis] = useState<string>();
+  // The trailer whose player the viewer opened. It closes for good once the
+  // page no longer has that trailer, such as after a failed read or on
+  // another title, so it never plays again unasked.
+  const [playing, setPlaying] = useState<string>();
+  const trailer = data?.trailer && {
+    ...data.trailer,
+    id: `${data.title.id}/${data.trailer.key}`,
+  };
+  if (playing && playing !== trailer?.id) setPlaying(undefined);
   // One in-page prompt at a time beneath the actions: confirming that
   // withdrawing Recommend, or switching to Want to watch or Not interested,
   // also leaves the top 10, or choosing an entry to remove from a full list.
@@ -124,13 +133,21 @@ export function TitleView({
       {shown && (
         <>
           <div className="title-hero">
-            {data && (
-              <Poster
-                path={data.title.poster_path}
-                name={data.title.name}
-                large
-              />
-            )}
+            {data &&
+              (trailer ? (
+                <TrailerPoster
+                  path={data.title.poster_path}
+                  name={data.title.name}
+                  open={playing === trailer.id}
+                  onOpen={(open) => setPlaying(open ? trailer.id : undefined)}
+                />
+              ) : (
+                <Poster
+                  path={data.title.poster_path}
+                  name={data.title.name}
+                  large
+                />
+              ))}
             {data && (
               <div className="title-heading">
                 <p className="eyebrow">
@@ -181,6 +198,9 @@ export function TitleView({
             <div className="title-body">
               {data && (
                 <>
+                  {trailer && playing === trailer.id && (
+                    <TrailerPlayer name={data.title.name} trailer={trailer} />
+                  )}
                   <ActionTiles>
                     <ActionTile
                       ref={recommendButton}
@@ -295,13 +315,6 @@ export function TitleView({
               availability={data.availability}
               release={data.release}
               kind={data.title.kind}
-            />
-          )}
-          {data?.trailer && (
-            <TitleTrailer
-              key={`${data.title.id}/${data.trailer.key}`}
-              name={data.title.name}
-              trailer={data.trailer}
             />
           )}
           {data && <TitleCredits key={data.title.id} people={data.credits} />}

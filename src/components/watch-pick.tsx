@@ -13,6 +13,7 @@ import { memberPath } from "../member-routes";
 import { mentionMatches } from "../mention-drafts";
 import { ActionButton } from "./action-button";
 import { Avatar } from "./avatar";
+import { useCloseOutside } from "./close-outside";
 import { Icon } from "./icons";
 import { usePanelPosition } from "./panel-position";
 import { Link } from "./pending-navigation";
@@ -139,14 +140,7 @@ export function PickButton({
   const arrow = useRef<HTMLButtonElement>(null);
   const panelId = useId();
   usePanelPosition(panel, container, view);
-  useEffect(() => {
-    if (!view) return;
-    const outside = (event: PointerEvent) => {
-      if (!container.current?.contains(event.target as Node)) setView(null);
-    };
-    document.addEventListener("pointerdown", outside);
-    return () => document.removeEventListener("pointerdown", outside);
-  }, [view]);
+  useCloseOutside(container, !!view, () => setView(null));
   if (view && (disabled || unavailable || !pick)) setView(null);
   if (!pick) return null;
   const opener = (opens: PickView) => ({

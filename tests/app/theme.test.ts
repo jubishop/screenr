@@ -22,6 +22,7 @@ const shared = new Set([
   "--poster-from",
   "--poster-to",
   "--poster-letter",
+  "--play-badge",
   "--player",
 ]);
 const colorLiteral =
@@ -132,6 +133,7 @@ test("theme colors meet the text and control contrast requirements in both theme
     ["--red", "--surface"],
     ["--red", "--paper"],
     ["--on-accent", "--accent"],
+    ["--poster-letter", "--play-badge"],
     ...Array.from({ length: 8 }, (_, tone) => ["--ink", `--avatar-${tone}`]),
   ];
   // Controls and focus rings need 3:1 against what surrounds them. Focus rings
