@@ -1,10 +1,11 @@
 # iPhone app rules
 
 These rules apply to everything under `ios/`, in addition to the root
-[`AGENTS.md`](../AGENTS.md). Read the [iPhone app guide](README.md) for the
-layout, commands, and toolchain notes, and the
-[accepted decisions](../docs/ios-app.md) before product work. They adapt
-[PodHaven](https://github.com/jubishop/podhaven)'s Swift rules.
+[`AGENTS.md`](../AGENTS.md), and adapt
+[PodHaven](https://github.com/jubishop/podhaven)'s Swift rules. Read the
+[iPhone app guide](README.md) for the layout, commands, and toolchain notes,
+and the [accepted decisions](../docs/ios-app.md) before product work, but only
+the sections a change touches, since both pages are long.
 
 ## Project
 

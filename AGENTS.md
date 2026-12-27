@@ -104,11 +104,13 @@ documentation, never an owner device check; see
 
 ## Product Context
 
-Screenr is a social app for TV and movies. Read
-[`docs/product-brief.md`](docs/product-brief.md) before product work and
-[`docs/application-stack.md`](docs/application-stack.md) for the selected
-core stack. Screenr rolls out continuously with no first-release gate; the
-user invites people when they choose.
+Screenr is a social app for TV and movies. Before product work, read the
+product brief's
+[confirmed requirements](docs/product-brief.md#confirmed-requirements), then,
+going by its headings, only the decisions that apply. See
+[application stack](docs/application-stack.md) for the core stack. Screenr
+rolls out continuously with no first-release gate; the user invites people
+when they choose.
 
 Record each accepted interview decision as
 [recording decisions](docs/README.md#recording-decisions) describes.
