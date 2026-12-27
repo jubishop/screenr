@@ -851,7 +851,9 @@ supersedes the "Play trailer" row and the player's place in
 [Trailer collapsed until played](#trailer-collapsed-until-played--2026-10-12)
 and in the iPhone app's
 [inline trailers](ios-app.md#inline-trailers-in-a-swiftui-webview--2026-10-13).
-The [cast and crew row](cast-and-crew.md#cast-and-crew-row--2026-12-25) then
+[For you cards](for-you.md#the-poster-plays-the-trailer--2026-12-26) get the
+badge too, but no other list does. The
+[cast and crew row](cast-and-crew.md#cast-and-crew-row--2026-12-25) then
 follows Where to watch.
 
 **Why:** The user felt that pressing the poster should do something, and chose
