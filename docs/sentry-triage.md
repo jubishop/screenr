@@ -19,7 +19,7 @@ production's SSH destination.
   tagged `ios-v<version>b<build>`
   ([TestFlight releases](development-workflow.md#testflight-releases)).
   Builds after 1.0 (10) also carry that commit in their `git-commit-hash`
-  tag.
+  tag. `bin/appstore --status` shows the App Store's build.
 - **Server:** each event's release is the full Git revision the sending
   release was built from.
 - **False fatal hangs:** app builds through 1.1 (12) can report a
@@ -31,9 +31,8 @@ production's SSH destination.
   Judge any other as a real hang, since a long session can push the breadcrumb
   out, and a stack without a `Shared issue` line can hold Screenr's own code.
   Close an issue of only such false reports as `track-sentry-findings` closes a
-  stale build's issue, but while the App Store's build, which
-  `bin/appstore --status` shows, lacks the fix, give `--release` that build's
-  release, so a real hang there reopens it.
+  stale build's issue, with `--release com.artisanalsoftware.Screenr@1.1.1+13`,
+  so a real hang in any build with the fix reopens it.
 
 ## Related errors and logs
 
@@ -123,8 +122,3 @@ events is no defect: record that, with their times, and close it as
   also deliver it to the journal.
 - Write the production host as `root@YOUR_SSH_HOST`, and keep launch IDs out
   of GitHub.
-
-### Closeout
-
-The [closeout decision](development-workflow.md#sentry-closeout) says why
-Screenr resolves an issue in a commit, in a release, or plainly.
