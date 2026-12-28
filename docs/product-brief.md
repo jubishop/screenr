@@ -11,8 +11,9 @@ applies to every feature.
 
 ## Confirmed requirements
 
-- Screenr is a mobile-friendly web app for phone and computer browsers and a
-  [native iPhone app](#native-iphone-app--2026-10-13) with every member feature.
+- Screenr's interface is a [native iPhone app](#native-iphone-app--2026-10-13)
+  with every member feature. The mobile-friendly web app stays only until
+  [its removal](#iphone-only-without-a-web-app--2026-12-27) lands.
 - Use the [selected application stack](application-stack.md).
 - Host Screenr on a VPS and operate its core services ourselves.
   Use Resend to deliver login codes and enabled email alerts.
@@ -498,6 +499,46 @@ questions.
 
 **Why:** The user proposed the app. They named two things it should
 deliver: real push notifications, and touch drag reordering of the top 10.
+
+### iPhone only, without a web app — 2026-12-27
+
+**Decision:** Remove the web app, so the iPhone app is Screenr's only
+interface. screenr.club keeps a landing page, its documentation, the API, and
+invitation links, with nothing to sign in to
+([issue #1127](https://github.com/jubishop/screenr/issues/1127)).
+
+- **Landing page:** one screen with the introduction, the App Store button,
+  and links to the documentation. Feature pages and guides stay on
+  [artisanalsoftware.com](#screenr-pages-on-artisanal-software--2026-12-16).
+- **Reports:** the owner handles them through a command that an agent runs,
+  which must work before the website's review page goes
+  ([issue #1126](https://github.com/jubishop/screenr/issues/1126)).
+- **Server:** a plain Node server then replaces Next.js and React, as a
+  separate step ([issue #1128](https://github.com/jubishop/screenr/issues/1128)).
+
+**Why:** The user wants to "simplify this product substantially", and "anyone
+who wants to use the first party interface just needs an iPhone." No member
+used only the website in any of the eight weeks through 2026-12-27.
+
+**Tradeoff:** Someone without an iPhone can't join or open a shared link, and
+a person whose sign-in fails in the app can't join on the web instead.
+
+**Rejected alternatives:**
+
+- The full Artisanal Software page on both sites, which would keep the same
+  text in two repositories, or moving every Screenr page there to
+  screenr.club.
+- An owner-only reports screen in the iPhone app, or keeping the review page
+  as the one signed-in web page.
+- Keeping Next.js, or replacing it in the same change as the removal.
+
+**Supersedes:** the [launch platform](#launch-platform--2026-09-04) decision,
+interface parity with the web in the
+[system look](ios-app.md#system-look-with-screenr-colors-and-logo--2026-10-13)
+decision, the website's review page in the
+[moderation decision](#reports-review-and-suspension--2026-11-09), and Next.js
+in the [core stack decision](application-stack.md#core-stack-decision--2026-09-05).
+Each stays in effect until its issue above lands.
 
 ### TestFlight only — 2026-12-04
 

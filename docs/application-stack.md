@@ -6,7 +6,8 @@ status: current
 
 Screenr uses TypeScript, Next.js, and PostgreSQL. This document records the
 choice and its tradeoffs. Product behavior remains defined in the
-[product brief](product-brief.md).
+[product brief](product-brief.md). Next.js goes once the web app is removed,
+under the [iPhone-only decision](product-brief.md#iphone-only-without-a-web-app--2026-12-27).
 
 ## Core stack decision — 2026-09-05
 
