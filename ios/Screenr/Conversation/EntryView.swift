@@ -45,6 +45,7 @@ struct EntryView: View {
           // The menu's failures show here, since a long text can put the row
           // beneath it off screen.
           WriteFailure(message: feed.titleFailure(for: item, at: .recommend))
+          WriteFailure(message: feed.titleFailure(for: item, at: .review))
           WriteFailure(message: feed.failure(for: .entry(item.id)))
           if style == .full, let title = item.title {
             NavigationLink(value: title.destination) {

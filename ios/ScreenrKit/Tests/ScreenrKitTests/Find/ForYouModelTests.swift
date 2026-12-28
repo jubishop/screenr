@@ -504,6 +504,28 @@ struct ForYouModelTests {
     #expect(refreshes.count == 1)
   }
 
+  // A review whose save fails after its form closed says so on its own card,
+  // though the actions have since acted for another.
+  @Test func showsWhyAClosedReviewFailedOnItsCard() async throws {
+    let api = GatedAPI(RecordingAPI(["review": .failure(.server(status: 503))]))
+    defer { api.open() }
+    let model = model(api)
+    let waiting = try list(FindData.waiting("1"), FindData.waiting("2")).waiting
+    model.openReview(waiting[0])
+    model.titleActions.review.rate(4)
+    let header = try #require(model.titleActions.header)
+    let saving = Task { await model.titleActions.saveReview(for: header) }
+    try await api.waitForRequests(1)
+    model.titleActions.sheet = nil
+    model.openStatus(waiting[1])
+    api.open()
+    await finish(saving)
+
+    #expect(model.failure(for: waiting[0]) == "The review failed.")
+    #expect(model.failure(for: waiting[1]) == nil)
+    #expect(model.titleActions.sheet == .status)
+  }
+
   // Until the first answers, a second tap sends nothing, on any card.
   @Test func dismissesOneAtATime() async throws {
     let api = GatedAPI(api())

@@ -34,8 +34,6 @@ public final class ForYouModel {
   // The IDs that earlier visits showed. A read from before one of those
   // visits, which shows until the next read answers, still calls them new.
   private var visited: Set<String> = []
-  // The card the title actions last acted for.
-  private var titleEntry: String?
   private var dismissal = Dismissal.idle
   // Whether the screen, and the tab on it, show. Both make a visit.
   @ObservationIgnored private var screenShows = false
@@ -92,9 +90,9 @@ public final class ForYouModel {
       return
     }
     self.list = list
-    if let item = list.waiting.first(where: { $0.id == titleEntry }) {
+    if let item = list.waiting.first(where: { $0.id == titleActions.entry }) {
       titleActions.reconcile(with: item.header)
-    } else if let item = list.past.first(where: { $0.id == titleEntry }) {
+    } else if let item = list.past.first(where: { $0.id == titleActions.entry }) {
       titleActions.reconcile(with: item.header)
     }
     if isVisiting { see(list) }
@@ -150,8 +148,8 @@ public final class ForYouModel {
   // The last title action's or dismissal's failure, on its card.
   public func failure(for item: some Recommendation) -> String? {
     if case .failed(id: item.id, message: let message) = dismissal { return message }
-    guard actsForTitle(of: item) else { return nil }
-    return titleActions.failure?.message
+    guard let failure = titleActions.failure, failure.entry == item.id else { return nil }
+    return failure.message
   }
 
   // Dismisses a card's recommendation at once, without asking, since it erases
@@ -194,8 +192,8 @@ public final class ForYouModel {
   private func act(for item: some Recommendation) -> TitleHeader? {
     guard !isSaving else { return nil }
     dismissal = .idle
-    if titleEntry != item.id { titleActions.failure = nil }
-    titleEntry = item.id
+    if titleActions.entry != item.id { titleActions.failure = nil }
+    titleActions.entry = item.id
     let header = item.header
     titleActions.reconcile(with: header)
     return header
@@ -204,7 +202,7 @@ public final class ForYouModel {
   // Whether the title actions last acted for this card, whose status button and
   // menu present their top 10 confirmation.
   public func actsForTitle(of item: some Recommendation) -> Bool {
-    titleEntry == item.id
+    titleActions.entry == item.id
   }
 
   // MARK: - Trailers
