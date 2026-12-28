@@ -41,6 +41,15 @@ public final class TitlePageModel {
     }
   }
 
+  // A review whose save or removal failed after its form closed.
+  private struct ReviewFailure {
+    let message: String
+    // The entry the form opened from.
+    let entry: String?
+    // The saved review it would have changed.
+    let saved: ReviewDraft?
+  }
+
   // What shows over the page: the status choices with the finished date, the
   // review form, the full top 10's replacement choice, or the friends the
   // title is saved with or can be.
@@ -65,14 +74,22 @@ public final class TitlePageModel {
   // reader's own feed entry. A feed sets it for each entry it acts for.
   public internal(set) var surface: SaveSurface?
   public let pickPlacement: PickPlacement
-  public let review: ReviewEditor
+  // The feed entry or card it acts for, or nil on a title page. A feed sets it.
+  // Only a review can still be saving when it acts for another.
+  var entry: String?
+  // The review form, a new one each time it opens, unless the title's last one
+  // is still saving.
+  public private(set) var review: ReviewEditor
+  // The review forms still saving, open or closed, by title.
+  @ObservationIgnored private var savingReviews: [String: ReviewEditor] = [:]
   public private(set) var write = Write.idle
   // A feed clears it once it acts for another entry.
   public internal(set) var failure: Failure?
+  // By title. The member may not have seen one, as beneath another sheet, so
+  // no other change clears it.
+  private var reviewFailures: [String: ReviewFailure] = [:]
   // Closing the review form, however it closes, ends its draft.
-  public var sheet: Sheet? {
-    didSet { if oldValue == .review, sheet != .review { review.close() } }
-  }
+  public var sheet: Sheet?
   // Withdrawing a ranked Recommend, or switching it to Want to watch or Not
   // interested, waiting for the member's confirmation.
   public var leaving: TopTenLeaving?
@@ -93,11 +110,21 @@ public final class TitlePageModel {
     self.surface = surface
     self.pickPlacement = pickPlacement
     self.refresh = refresh
-    review = ReviewEditor(api: api, refresh: refresh)
+    review = ReviewEditor(from: nil, api: api, refresh: refresh)
   }
 
   public func failure(for control: Control) -> String? {
     guard let failure, failure.control == control else { return nil }
+    return failure.message
+  }
+
+  // Why the title's review didn't change once its form had closed, on the
+  // entry it opened from, until the form opens again or the saved review does
+  // change. An open form shows its own failure.
+  public func reviewFailure(for header: TitleHeader, on entry: String? = nil) -> String? {
+    guard let failure = reviewFailures[header.title.id], failure.entry == entry,
+      failure.saved == header.review
+    else { return nil }
     return failure.message
   }
 
@@ -218,21 +245,54 @@ public final class TitlePageModel {
 
   // MARK: - Review
 
-  // Opens the review form from the saved review, or empty, unless it still
-  // holds a draft.
+  // Opens the review form from the saved review, or empty, unless it is open
+  // already. While the title's review still saves, the form opens as it was
+  // sent, since the saved review is about to change.
   public func openReview(_ header: TitleHeader) {
-    review.open(from: header.review)
+    guard sheet != .review else { return }
+    failure = nil
+    reviewFailures[header.title.id] = nil
+    review =
+      savingReviews[header.title.id]
+      ?? ReviewEditor(from: header.review, api: api, refresh: refresh)
     sheet = .review
   }
 
   public func saveReview(for header: TitleHeader) async {
-    guard await review.save(title: header.title.id), sheet == .review else { return }
-    sheet = nil
+    await send(review, for: header, failed: "Your review could not be saved.") {
+      await $0.save(title: header.title.id)
+    }
   }
 
   public func removeReview(for header: TitleHeader) async {
-    guard await review.remove(title: header.title.id), sheet == .review else { return }
-    sheet = nil
+    await send(review, for: header, failed: "Your review could not be removed.") {
+      await $0.remove(title: header.title.id)
+    }
+  }
+
+  // Closes the form once its write succeeds. A form that closed first leaves
+  // any other open, and its failure shows with the title's actions, after
+  // `outcome`, since nothing there says it was the review's.
+  private func send(
+    _ form: ReviewEditor,
+    for header: TitleHeader,
+    failed outcome: String,
+    _ write: @MainActor (ReviewEditor) async -> Bool
+  ) async {
+    guard form.state != .saving else { return }
+    let entry = self.entry
+    savingReviews[header.title.id] = form
+    let succeeded = await write(form)
+    savingReviews[header.title.id] = nil
+    if sheet == .review, review === form {
+      if succeeded { sheet = nil }
+    } else if case .failed(let message) = form.state {
+      reviewFailures[header.title.id] = ReviewFailure(
+        message: "\(outcome) \(message)",
+        entry: entry,
+        saved: header.review
+      )
+    }
   }
 
   // MARK: - Our picks
@@ -272,10 +332,10 @@ public final class TitlePageModel {
   }
 }
 
-// The review form's draft and its save and removal. The draft starts from
-// the saved review when the form opens and lasts until the form closes, so
-// closing it discards changes, and opening it again before then keeps them. A
-// failure keeps the form and its draft.
+// One opening of the review form: its draft, which starts from the saved
+// review, and its save and removal. The draft takes no changes while a save or
+// removal is pending, since its success closes the form. A failure keeps the
+// form and its draft.
 @MainActor
 @Observable
 public final class ReviewEditor {
@@ -285,22 +345,21 @@ public final class ReviewEditor {
     case confirmingRemoval
   }
 
-  private enum Form {
-    case closed
-    case open
-  }
-
   @ObservationIgnored private let api: any ScreenrAPI
   @ObservationIgnored private let refresh: @MainActor () async -> Void
-  @ObservationIgnored private var form = Form.closed
 
-  public private(set) var draft = ReviewDraft()
+  public private(set) var draft: ReviewDraft
   public private(set) var state = WriteState.idle
   public var step = Step.editing
   // The review is the member's own, so @ can mention any friend.
   public let mentions: MentionPicker
 
-  init(api: any ScreenrAPI, refresh: @escaping @MainActor () async -> Void) {
+  init(
+    from saved: ReviewDraft?,
+    api: any ScreenrAPI,
+    refresh: @escaping @MainActor () async -> Void
+  ) {
+    draft = saved ?? ReviewDraft()
     self.api = api
     self.refresh = refresh
     mentions = MentionPicker(api: api, conversation: nil)
@@ -308,24 +367,9 @@ public final class ReviewEditor {
 
   public var canSave: Bool { !draft.isEmpty && state != .saving }
 
-  // Starts the draft from `saved` unless the form is already open. The @
-  // list starts closed, whatever query a closed form left.
-  func open(from saved: ReviewDraft?) {
-    guard form == .closed else { return }
-    form = .open
-    draft = saved ?? ReviewDraft()
-    mentions.follow(draft.text, caret: nil)
-    state = .idle
-    step = .editing
-  }
-
-  // The form closed, so the next one starts from the saved review.
-  func close() {
-    form = .closed
-  }
-
   // Chooses a rating from 1 to 5 stars, or clears it with nil.
   public func rate(_ rating: Int?) {
+    guard state != .saving else { return }
     guard let rating else {
       draft.rating = nil
       return
@@ -334,12 +378,14 @@ public final class ReviewEditor {
   }
 
   public func setText(_ text: MentionDraft) {
+    guard state != .saving else { return }
     let kept = text.prefix(utf16Limit: ReviewDraft.maximumLength)
     draft.body = kept.body
     draft.mentions = kept.mentions
   }
 
   public func setSpoiler(_ spoiler: Bool) {
+    guard state != .saving else { return }
     draft.spoiler = spoiler
   }
 
@@ -357,7 +403,7 @@ public final class ReviewEditor {
     )
   }
 
-  // Erases the rating and text, after the confirmation.
+  // Erases the rating and text, after the confirmation. Returns whether it did.
   func remove(title: String) async -> Bool {
     step = .editing
     guard state != .saving else { return false }

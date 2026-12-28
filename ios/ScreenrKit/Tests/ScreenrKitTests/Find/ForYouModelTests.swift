@@ -504,6 +504,43 @@ struct ForYouModelTests {
     #expect(refreshes.count == 1)
   }
 
+  // Reviews whose saves fail after their forms closed say so on their own
+  // cards, though the actions have since acted for another, until the review
+  // opens again or a read brings another saved one.
+  @Test func showsWhyClosedReviewsFailedOnTheirCards() async throws {
+    let api = GatedAPI(RecordingAPI(["review": .failure(.server(status: 503))]))
+    defer { api.open() }
+    let model = model(api)
+    let waiting = try list(
+      FindData.waiting("1"),
+      FindData.waiting("2"),
+      FindData.waiting("3")
+    )
+    .waiting
+    var saves: [Task<Void, Never>] = []
+    for item in waiting.prefix(2) {
+      model.openReview(item)
+      model.titleActions.review.rate(4)
+      let header = try #require(model.titleActions.header)
+      saves.append(Task { await model.titleActions.saveReview(for: header) })
+      try await api.waitForRequests(saves.count)
+      model.titleActions.sheet = nil
+    }
+    model.openStatus(waiting[2])
+    api.open()
+    for save in saves { await finish(save) }
+
+    let message = "Your review could not be saved. The review failed."
+    #expect(waiting.map { model.reviewFailure(for: $0) } == [message, message, nil])
+    #expect(waiting.map { model.failure(for: $0) } == [nil, nil, nil])
+    #expect(model.titleActions.sheet == .status)
+
+    let saved = FindData.waiting("1", review: FindData.review("Quiet."))
+    #expect(model.reviewFailure(for: try list(saved).waiting[0]) == nil)
+    model.openReview(waiting[1])
+    #expect(model.reviewFailure(for: waiting[1]) == nil)
+  }
+
   // Until the first answers, a second tap sends nothing, on any card.
   @Test func dismissesOneAtATime() async throws {
     let api = GatedAPI(api())

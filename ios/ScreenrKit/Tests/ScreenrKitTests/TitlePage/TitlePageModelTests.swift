@@ -15,7 +15,7 @@ struct TitlePageModelTests {
   }
 
   private func model(
-    _ api: RecordingAPI,
+    _ api: any ScreenrAPI,
     surface: SaveSurface = .title,
     refresh: RefreshCounter
   ) -> TitlePageModel {
@@ -381,6 +381,152 @@ struct TitlePageModelTests {
     #expect(model.review.state == .failed("The review failed."))
   }
 
+  // A successful save or removal closes the form, which would lose a change made
+  // while it was pending. A failed one leaves the form open to change again.
+  @Test(arguments: [ReviewWrite.save, .removal])
+  func refusesChangesWhileAReviewSaves(write: ReviewWrite) async throws {
+    let api = GatedAPI(write.api(.failure(.rejected(status: 400))))
+    defer { api.open() }
+    let model = model(api, refresh: RefreshCounter())
+    let finished = try Self.header("finished-review")
+    model.openReview(finished)
+    let sent = model.review.draft
+
+    let saving = Task { await write.send(model, for: finished) }
+    try await api.waitForRequests(1)
+    model.review.rate(5)
+    #expect(model.review.draft == sent)
+    model.review.rate(nil)
+    #expect(model.review.draft == sent)
+    model.review.setText(MentionDraft(body: "Better the second time."))
+    #expect(model.review.draft == sent)
+    model.review.setSpoiler(true)
+    #expect(model.review.draft == sent)
+    api.open()
+    await finish(saving)
+
+    #expect(model.sheet == .review)
+    #expect(model.review.state == .failed(write.failure))
+    #expect(model.reviewFailure(for: finished) == nil)
+    model.review.rate(5)
+    model.review.setText(MentionDraft(body: "Better the second time."))
+    model.review.setSpoiler(true)
+    #expect(
+      model.review.draft
+        == ReviewDraft(rating: 5, body: "Better the second time.", spoiler: true)
+    )
+  }
+
+  // A save or removal that ends after its form closed leaves the next form,
+  // which a feed can open for another title, as it is. A failure shows with the
+  // title's actions instead, as the review's, until its form opens again.
+  @Test(arguments: [ReviewWrite.save, .removal], [true, false])
+  func leavesAnotherTitlesFormAsItIs(write: ReviewWrite, succeeds: Bool) async throws {
+    let api = GatedAPI(write.api(succeeds ? write.success : .failure(.rejected(status: 400))))
+    defer { api.open() }
+    let model = model(api, refresh: RefreshCounter())
+    let finished = try Self.header("finished-review")
+    model.openReview(finished)
+    let saving = Task { await write.send(model, for: finished) }
+    try await api.waitForRequests(1)
+
+    model.sheet = nil
+    model.openReview(try Self.header("movie"))
+    model.review.rate(4)
+    api.open()
+    await finish(saving)
+
+    #expect(model.sheet == .review)
+    #expect(model.review.draft == ReviewDraft(rating: 4))
+    #expect(model.review.state == .idle)
+    #expect(model.reviewFailure(for: finished) == (succeeds ? nil : write.lateFailure))
+  }
+
+  @Test(arguments: [ReviewWrite.save, .removal])
+  func showsAFailureThatComesAfterTheFormClosed(write: ReviewWrite) async throws {
+    let api = GatedAPI(write.api(.failure(.rejected(status: 400))))
+    defer { api.open() }
+    let model = model(api, refresh: RefreshCounter())
+    let finished = try Self.header("finished-review")
+    model.openReview(finished)
+    let saving = Task { await write.send(model, for: finished) }
+    try await api.waitForRequests(1)
+
+    model.sheet = nil
+    api.open()
+    await finish(saving)
+
+    #expect(model.sheet == nil)
+    #expect(model.reviewFailure(for: finished) == write.lateFailure)
+    model.openReview(finished)
+    #expect(model.reviewFailure(for: finished) == nil)
+    #expect(model.review.state == .idle)
+    #expect(model.review.draft == finished.review)
+  }
+
+  // A late failure replaces no other change's failure, and a later change
+  // leaves it, since the member may not have seen it beneath another sheet.
+  @Test(arguments: [ReviewWrite.save, .removal])
+  func keepsALateFailureApartFromOtherChanges(write: ReviewWrite) async throws {
+    let api = GatedAPI(
+      RecordingAPI(sequences: [
+        write.action: [.failure(.rejected(status: 400))],
+        "watch-status": [.failure(.rejected(status: 400)), .success(["id": "1"])],
+      ]),
+      holding: [1]
+    )
+    defer { api.open() }
+    let model = model(api, refresh: RefreshCounter())
+    let finished = try Self.header("finished-review")
+    model.openReview(finished)
+    let saving = Task { await write.send(model, for: finished) }
+    try await api.waitForRequests(1)
+    model.sheet = nil
+    await model.choose(.watching, for: finished, today: "2026-12-28")
+    model.sheet = .status
+    api.open()
+    await finish(saving)
+
+    #expect(model.failure(for: .status) == "The watch-status failed.")
+    #expect(model.reviewFailure(for: finished) == write.lateFailure)
+    await model.choose(.watching, for: finished, today: "2026-12-28")
+    #expect(model.failure == nil)
+    #expect(model.reviewFailure(for: finished) == write.lateFailure)
+  }
+
+  // Opening a title's review again while it saves shows the form still saving,
+  // not the review from before the save, which could then be saved over it.
+  @Test(arguments: [true, false])
+  func opensAPendingReviewAgain(succeeds: Bool) async throws {
+    let write = ReviewWrite.save
+    let api = GatedAPI(write.api(succeeds ? write.success : .failure(.rejected(status: 400))))
+    defer { api.open() }
+    let model = model(api, refresh: RefreshCounter())
+    let finished = try Self.header("finished-review")
+    model.openReview(finished)
+    model.review.rate(5)
+    let sent = model.review.draft
+    let saving = Task { await model.saveReview(for: finished) }
+    try await api.waitForRequests(1)
+
+    model.sheet = nil
+    model.openReview(try Self.header("movie"))
+    model.sheet = nil
+    model.openReview(finished)
+    #expect(model.review.draft == sent)
+    #expect(model.review.state == .saving)
+    let again = Task { await model.saveReview(for: finished) }
+    api.open()
+    await finish(saving)
+    await finish(again)
+
+    #expect(api.requests.count == 1)
+    #expect(model.sheet == (succeeds ? nil : .review))
+    #expect(model.review.draft == sent)
+    #expect(model.review.state == (succeeds ? .idle : .failed(write.failure)))
+    #expect(model.reviewFailure(for: finished) == nil)
+  }
+
   // The draft lasts until the form closes, so opening Review again before then
   // keeps it. The sheets show the page's last header, which a failed read
   // leaves in place.
@@ -432,5 +578,45 @@ struct TitlePageModelTests {
     #expect(model.review.draft.rating == 5)
     model.review.rate(nil)
     #expect(model.review.draft.rating == nil)
+  }
+}
+
+// The review form's two writes, which end the same way.
+enum ReviewWrite: Sendable {
+  case save
+  case removal
+
+  var success: RecordingAPI.Reply {
+    switch self {
+    case .save: .success(["id": "1"])
+    case .removal: .success(["ok": true])
+    }
+  }
+
+  var failure: String { "The \(action) failed." }
+
+  // What shows once the form has closed.
+  var lateFailure: String {
+    switch self {
+    case .save: "Your review could not be saved. \(failure)"
+    case .removal: "Your review could not be removed. \(failure)"
+    }
+  }
+
+  var action: String {
+    switch self {
+    case .save: "review"
+    case .removal: "remove-review"
+    }
+  }
+
+  func api(_ reply: RecordingAPI.Reply) -> RecordingAPI { RecordingAPI([action: reply]) }
+
+  @MainActor
+  func send(_ model: TitlePageModel, for header: TitleHeader) async {
+    switch self {
+    case .save: await model.saveReview(for: header)
+    case .removal: await model.removeReview(for: header)
+    }
   }
 }

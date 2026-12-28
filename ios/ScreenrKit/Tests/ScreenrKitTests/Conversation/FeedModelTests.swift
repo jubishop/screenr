@@ -33,7 +33,7 @@ struct FeedModelTests {
     return try #require(layout.entries.first { $0.id == id })
   }
 
-  private func model(_ api: RecordingAPI, _ refreshes: RefreshCounter) -> FeedModel {
+  private func model(_ api: any ScreenrAPI, _ refreshes: RefreshCounter) -> FeedModel {
     FeedModel(api: api) { await refreshes.refresh() }
   }
 
@@ -546,9 +546,9 @@ struct FeedModelTests {
     ])
     let refreshes = RefreshCounter()
     let feed = model(api, refreshes)
-    let editor = feed.titleActions.review
 
     feed.openReview(try entry(aliceCard).item, viewer: alice)
+    var editor = feed.titleActions.review
     #expect(feed.titleActions.sheet == .review)
     #expect(editor.draft == ReviewDraft(rating: 3, body: "Lovely score, slow middle."))
     editor.rate(5)
@@ -556,6 +556,7 @@ struct FeedModelTests {
     #expect(feed.titleActions.sheet == nil)
 
     feed.openReview(try entry(benWantToWatch).item, viewer: alice)
+    editor = feed.titleActions.review
     #expect(editor.draft == ReviewDraft())
     editor.setText(MentionDraft(body: "Gorgeous."))
     editor.setSpoiler(true)
@@ -608,6 +609,36 @@ struct FeedModelTests {
     await feed.toggleRecommend(winterGarden, viewer: alice)
     #expect(feed.titleFailure(for: winterGarden, at: .recommend) == "The activity failed.")
     #expect(feed.titleFailure(for: winterGarden, at: .status) == nil)
+  }
+
+  // A review whose save fails after its form closed says so on its own entry,
+  // though the actions have since acted for another.
+  @Test func showsWhyAClosedReviewFailedOnItsEntry() async throws {
+    let api = GatedAPI(RecordingAPI(["review": .failure(.server(status: 503))]))
+    defer { api.open() }
+    let feed = model(api, RefreshCounter())
+    let paperLanterns = try entry(aliceCard).item
+    let winterGarden = try entry(benWantToWatch).item
+
+    feed.openReview(paperLanterns, viewer: alice)
+    let header = try #require(feed.titleActions.header)
+    let saving = Task { await feed.titleActions.saveReview(for: header) }
+    try await api.waitForRequests(1)
+    feed.titleActions.sheet = nil
+    feed.openReview(winterGarden, viewer: alice)
+    api.open()
+    await finish(saving)
+
+    #expect(
+      feed.titleActions.reviewFailure(for: header, on: paperLanterns.id)
+        == "Your review could not be saved. The review failed."
+    )
+    #expect(feed.titleActions.reviewFailure(for: header, on: winterGarden.id) == nil)
+    #expect(feed.titleActions.sheet == .review)
+    #expect(feed.titleActions.review.state == .idle)
+    feed.titleActions.sheet = nil
+    feed.openReview(paperLanterns, viewer: alice)
+    #expect(feed.titleActions.reviewFailure(for: header, on: paperLanterns.id) == nil)
   }
 
   // An open sheet follows the reader's place for its title in each new

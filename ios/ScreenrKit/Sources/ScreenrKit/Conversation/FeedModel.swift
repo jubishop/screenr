@@ -164,10 +164,9 @@ public final class FeedModel {
   // watch it with, and the review, one write at a time. They act for the entry
   // the reader last used them on, which shows their failure beneath the
   // control that failed and presents their top 10 confirmation at the control
-  // that asked. The screen presents their sheets.
+  // that asked. A review's failure shows on the entry its form opened from. The
+  // screen presents their sheets.
   public let titleActions: TitlePageModel
-  // The entry the title actions last acted for.
-  private var titleEntry: String?
   // The friends the screen's titles can be saved to watch with.
   private var pickFriends: PickFriends?
   // The action waiting for confirmation, which the control that asked
@@ -604,7 +603,7 @@ public final class FeedModel {
   // Whether the title actions last acted for this entry, whose controls
   // present their top 10 confirmation.
   public func actsForTitle(of item: FeedItem) -> Bool {
-    titleEntry == item.id
+    titleActions.entry == item.id
   }
 
   // Points the title actions at an entry's title, unless a write is running
@@ -616,8 +615,8 @@ public final class FeedModel {
     guard titleActions.write == .idle,
       let header = TitleHeader(item, pickFriends: pickFriends)
     else { return nil }
-    if titleEntry != item.id { titleActions.failure = nil }
-    titleEntry = item.id
+    if titleActions.entry != item.id { titleActions.failure = nil }
+    titleActions.entry = item.id
     titleActions.surface =
       item.ownerId == viewer ? nil : item.recommended ? .friendRecommendation : .friendEntry
     titleActions.reconcile(with: header)

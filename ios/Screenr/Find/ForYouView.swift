@@ -97,6 +97,7 @@ private struct WaitingCard: View {
             .accessibilityLabel("Dismiss, \(name)")
         }
         WriteFailure(message: model.failure(for: item))
+        WriteFailure(message: model.reviewFailure(for: item))
       }
       .labelStyle(CardLabelStyle())
       .disabled(model.isSaving)
@@ -278,6 +279,9 @@ private struct PastCard: View {
       }
       .cardMenu(model, for: item)
       if let failure = model.failure(for: item) {
+        WriteFailure(message: failure)
+      }
+      if let failure = model.reviewFailure(for: item) {
         WriteFailure(message: failure)
       }
     }
