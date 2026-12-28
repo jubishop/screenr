@@ -148,6 +148,11 @@ selected an overlay instead of the proposed full Notifications page.
 The phone layout covers the full screen to provide enough room to read
 and select notifications.
 
+**Updated — 2026-12-27:** The desktop dropdown and the phone's full-screen panel
+went with the [web app](product-brief.md#iphone-only-without-a-web-app--2026-12-27).
+The iPhone app's bell opens a sheet over the current screen instead
+([current implementation](#current-implementation)).
+
 ## Notification read state — 2026-09-11
 
 **Decision:** Mark an individual notification read when the member selects
@@ -249,47 +254,36 @@ Resend timeout and a pause after repeated failures.
 
 ## Current implementation
 
-The bell beside the logo shows the current unread count. It opens an anchored
-dropdown on desktop and a full-screen panel on phones. Close or Escape returns
-to the underlying page without losing its scroll position or comment drafts.
-The panel has All and Unread filters and controls for earlier notifications.
-Opening it does not mark notifications read. Selecting a notification marks
-it read and opens its person or exact title reply. A reply on a
-[post without a title](title-feed.md#discussion-posts-without-a-title) opens
-on the friends feed instead. A pending friend request
-also shows Accept and Decline; Decline asks for the
-[in-page confirmation](interface-design.md#confirm-other-destructive-actions--2026-10-12)
-first. Either action marks that notification read and answers only that
-request while it is still pending, so a stale Decline cannot end a friendship.
-The answered row keeps its result in place of the buttons until the panel
-closes or changes view, and selecting it still opens the person.
-**Mark all as read** applies
-through the newest notification in the displayed snapshot, leaving later
-arrivals unread. Older pages and their refreshes keep that boundary; returning
-to **Latest notifications** displays new arrivals and updates the boundary.
-The open panel reads its page every three seconds while visible and when the
-page becomes visible again. Each poll sends the version of the page it shows,
-and an unchanged page answers 304 without a body, so the panel keeps its list,
-paging, and boundary without rendering again
-([issue #199](https://github.com/jubishop/screenr/issues/199)). Changing the
-view or a failed read clears the version, so the next read is whole. A
-failed read replaces the list with its message and Try again; one that
-passes its ten-second deadline says "Refresh timed out. Please try again.",
-as a failed screen read does. A failed selection, Accept, Decline, or Mark
-all as read keeps the list and focus, and shows its message beside the
-control: beneath the notification's buttons, in its Decline confirmation, or
-beneath the panel controls
-([issue #361](https://github.com/jubishop/screenr/issues/361)).
-
-The iPhone app's bell, at the root of every tab, opens the same panel as a
-sheet over the current screen
+The iPhone app's bell, at the root of every tab, shows the current unread count
+and opens the notifications as a sheet over the current screen
 ([bell decision](ios-app.md#bell-in-every-tab-and-find-as-the-search-tab--2026-10-13),
-[issue #235](https://github.com/jubishop/screenr/issues/235)). It has the
-same filters, pages, boundary, polling, and friend request controls, with
-the system's confirmation for Decline. Selecting a notification closes the
-sheet and opens its item on the current tab, or a feed entry on Circle; a
-failed action shows its message in an alert. The
+[issue #235](https://github.com/jubishop/screenr/issues/235)). Closing the sheet
+leaves that screen as it was, with any unsent draft. The sheet has All and
+Unread filters and controls for earlier notifications. The
 [iPhone guide](../ios/README.md#notifications-sheet) describes the code.
+
+Opening the sheet does not mark notifications read. Selecting a notification
+marks it read, closes the sheet, and opens its person or exact title reply on
+the current tab, or its feed entry on Circle, as for a reply on a
+[post without a title](title-feed.md#discussion-posts-without-a-title). A
+pending friend request also shows Accept and Decline; Decline asks for the
+system's confirmation first. Either action marks that notification read and
+answers only that request while it is still pending, so a stale Decline cannot
+end a friendship. The answered row keeps its result in place of the buttons
+until the sheet closes or changes view, and selecting it still opens the person.
+
+**Mark all as read** applies through the newest notification in the page the
+sheet shows, leaving later arrivals unread. Earlier pages and their refreshes
+keep that boundary; returning to **Latest notifications** displays new arrivals
+and updates the boundary.
+
+While it shows, the sheet reads its page every three seconds, as the app's
+[screens do](../ios/README.md#polling). Each poll sends the version of the page
+it shows, and an unchanged page answers 304 without a body
+([issue #199](https://github.com/jubishop/screenr/issues/199)). A failed read
+shows its message and Try again in the list's place. A failed selection, Accept,
+Decline, or Mark all as read shows its message in an alert, and the sheet reads
+its page again.
 
 Migration `010-notifications.sql` creates notification records and transaction
 triggers for friendship and comment events. It seeds existing pending friend
