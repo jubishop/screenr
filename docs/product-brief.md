@@ -288,8 +288,17 @@ effective date in the same change. `src/app/(documents)/privacy/page.tsx` holds
 the text. The change also checks the
 [App Privacy label](running-screenr.md#app-privacy-label) (added on 2026-12-22).
 
-- **Effective date:** the day the change deploys, in Pacific time (added
-  2026-12-21).
+- **Effective date:** the Pacific day the policy's text last changed in the
+  pull request. That date stands when the change deploys within two days of
+  it, so it can precede the policy going live by up to two days. Only a change
+  that would deploy later needs a date step before merging, which sets the
+  current Pacific day. The owner chose this on 2026-12-27, replacing the
+  2026-12-21 rule that used the day the change deploys: the author could only
+  guess that day, and each wrong guess cost an edit, a CI run, and a review.
+  Rejected: having the release fill the date in, which needs release code and
+  a different check than the hash of the policy's exact text. The
+  [terms of use](#terms-of-use-and-adults-only--2026-11-09) don't follow this
+  rule, since their date is also the version every member agrees to.
 - **Operator:** the policy names Justin Bishop as the person who runs
   Screenr, with `screenr@jubishop.com` as the contact.
 - **Account deletion:** until members could
