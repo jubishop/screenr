@@ -34,7 +34,7 @@
     "release:package": "tsx scripts/test-database.ts && tsx scripts/package.ts"
   },
   "dependencies": {
-    "better-auth": "1.7.30",
+    "better-auth": "1.7.31",
     "pg": "8.23.1",
     "tsx": "4.23.16"
   },
@@ -43,7 +43,7 @@
     "@types/node": "26.6.12",
     "@types/pg": "8.23.1",
     "prettier": "3.10.3",
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   },
   "allowScripts": {
     "esbuild": true,

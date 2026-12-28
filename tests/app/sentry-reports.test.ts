@@ -227,6 +227,41 @@ test("with a Sentry DSN, a request failure is also sent as an envelope with the 
   assertNotLogged([report.body], [...privateValues, "Private comment"]);
 });
 
+test("a Sentry report of a failure inside Better Auth names every file by its path in the release, also in frames of unnamed async functions", async () => {
+  const token = await bearerFor(await person("member"));
+  const read = () =>
+    GET(
+      new Request("http://localhost:3000/api/screenr/screen?path=/", {
+        headers: { Authorization: `Bearer ${token}` },
+      }),
+      { params: Promise.resolve({ action: "screen" }) },
+    );
+  // The first request also settles Better Auth's schema check.
+  assert.equal((await read()).status, 200);
+  const sent = acceptReports();
+  const printed = captureFailures();
+  await db.query("ALTER TABLE session RENAME TO session_hidden");
+  try {
+    assert.equal((await read()).status, 500);
+  } finally {
+    await db.query("ALTER TABLE session_hidden RENAME TO session");
+  }
+  // V8 writes such a frame as "at async file:///<path>:<line>:<column>".
+  assert.match(printed.join("\n"), /"at async file:/);
+  const report = sent().find(
+    ({ tags }) => tags.event === "auth failure caught",
+  );
+  const files: string[] = report.exception.values[0].stacktrace.frames.map(
+    (frame: Record<string, unknown>) => frame.filename,
+  );
+  assert.ok(
+    files.includes("node_modules/better-auth/dist/api/routes/session.mjs"),
+    files.join("\n"),
+  );
+  for (const file of files)
+    assert.match(file, /^(?:node:|node_modules\/|src\/|tests\/)/);
+});
+
 test("a Sentry report tags the failure's request ID, and a rejected report prints its status without reaching the caller", async () => {
   const sentry = await fakeSentry();
   const printed = captureFailures();
