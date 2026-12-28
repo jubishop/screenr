@@ -39,8 +39,11 @@ const config: NextConfig = {
   agentRules: false,
   // Agent-run builds don't stop on Next advisories; Dependabot reports them:
   // docs/development-workflow.md#dependency-updates
-  // The pages have two root layouts, so the 404 page has a file of its own.
-  experimental: { agentUpgrade: false, globalNotFound: true },
+  experimental: {
+    agentUpgrade: false,
+    // The pages have two root layouts, so the 404 page has a file of its own.
+    globalNotFound: true,
+  },
   poweredByHeader: false,
   async headers() {
     return [
