@@ -25,8 +25,8 @@ import {
   SyntaxKind,
   type Node,
   type SourceFile,
-} from "typescript/unstable/ast";
-import { API } from "typescript/unstable/sync";
+} from "typescript/ast";
+import { API } from "typescript/sync";
 import { maintenanceScripts, releasePaths } from "../../scripts/release-paths";
 
 // The specifiers of imports that load at runtime, in source order. Declarations
@@ -75,8 +75,6 @@ async function resolveLocal(importer: string, specifier: string) {
 // Follows runtime imports from the entry points with TypeScript's parser.
 // Returns each local module reached, relative to the root, with the module
 // that first imported it, and every import this check cannot verify.
-// TypeScript 7 publishes its parser only through the unstable API, so a
-// compiler upgrade may need changes here.
 async function loadedModules(root: string, entries: readonly string[]) {
   const config = join(root, "tsconfig.json");
   const { dependencies = {} } = JSON.parse(
@@ -85,8 +83,8 @@ async function loadedModules(root: string, entries: readonly string[]) {
   const api = new API({ cwd: root });
   try {
     const project = api
-      .updateSnapshot({ openProjects: [config] })
-      .getProject(config);
+      .createSnapshot({ openProjects: [config] })
+      .getConfiguredProject(config);
     assert.ok(project, `TypeScript did not load ${config}`);
     const modules = new Map(entries.map((entry) => [entry, "the entry point"]));
     const problems: string[] = [];
