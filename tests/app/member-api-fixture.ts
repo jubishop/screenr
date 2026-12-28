@@ -39,7 +39,7 @@ export async function makeKey(userId: string, token?: string) {
 }
 
 // A request to the member API at `path` after /api/v1, which may carry a
-// query, with its segments as Next.js decodes them, through the route's
+// query, with its segments as src/web/routes.ts decodes them, through the route's
 // handler for `method`. A `body` other than bytes goes as JSON.
 export function v1(
   path: string,

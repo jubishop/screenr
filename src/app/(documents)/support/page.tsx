@@ -1,5 +1,4 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import type { Metadata } from "../../head";
 
 export const metadata: Metadata = {
   title: "Support · Screenr",
@@ -23,9 +22,9 @@ export default function Support() {
       <h2>Reporting content or profiles</h2>
       <p>
         You can report any post, comment, review, or profile that breaks the{" "}
-        <Link href="/terms">Terms of Use</Link>. In the app, use the Report
-        action on a post, comment, review, or reply, or Report from a
-        profile&rsquo;s menu.
+        <a href="/terms">Terms of Use</a>. In the app, use the Report action on
+        a post, comment, review, or reply, or Report from a profile&rsquo;s
+        menu.
       </p>
       <p>
         Choose a reason and submit the report. A reported post, comment, or
@@ -82,9 +81,9 @@ export default function Support() {
 
       <h2>Policies and credits</h2>
       <p>
-        See the <Link href="/privacy">Privacy policy</Link>,{" "}
-        <Link href="/terms">Terms of Use</Link>, and{" "}
-        <Link href="/credits">Catalog credits</Link>.
+        See the <a href="/privacy">Privacy policy</a>,{" "}
+        <a href="/terms">Terms of Use</a>, and{" "}
+        <a href="/credits">Catalog credits</a>.
       </p>
     </article>
   );

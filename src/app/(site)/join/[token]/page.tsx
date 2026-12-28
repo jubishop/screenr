@@ -1,5 +1,3 @@
-import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 import {
   invitationAvailable,
   iphoneBrowser,
@@ -7,11 +5,10 @@ import {
 
 // An invitation link where Screenr isn't installed, since the app opens the
 // link itself: docs/website.md#invitation-links
-export default async function Join({
-  params,
-}: {
-  params: Promise<{ token: string }>;
-}) {
+export default async function Join(
+  request: Request,
+  { params }: { params: Promise<{ token: string }> },
+) {
   const { token } = await params;
   if (!(await invitationAvailable(token)))
     return (
@@ -24,7 +21,14 @@ export default async function Join({
         </p>
       </section>
     );
-  if (iphoneBrowser(await headers())) redirect(`/join/${token}/install`);
+  if (iphoneBrowser(request.headers))
+    return new Response(null, {
+      status: 307,
+      headers: {
+        "Cache-Control": "private, no-store",
+        Location: `/join/${token}/install`,
+      },
+    });
   return (
     <section className="container notice">
       <p className="eyebrow">You’re invited</p>

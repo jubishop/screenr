@@ -160,8 +160,8 @@ async function answer(
   });
 }
 
-// Every method goes through the same rules: Next.js would answer one the
-// route doesn't export itself, without them (issue #917).
+// Every method goes through the same rules: src/web/server.ts would answer one
+// the route doesn't export itself, without them (issue #917).
 const handler = apiRoute(answer, { appClients: false });
 export const GET = handler;
 export const HEAD = handler;

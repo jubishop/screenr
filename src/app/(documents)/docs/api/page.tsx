@@ -1,5 +1,4 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import type { Metadata } from "../../../head";
 import { v1Routes } from "../../../../server/api-v1";
 import {
   activityIdLimit,
@@ -50,7 +49,7 @@ export default function ApiDocs() {
       </p>
       <p>
         To have your AI agent recommend movies and shows to you, give it the{" "}
-        <Link href="/docs/recommendations">recommendations guide</Link>.
+        <a href="/docs/recommendations">recommendations guide</a>.
       </p>
       <nav aria-label="On this page">
         <ul>
@@ -84,7 +83,7 @@ export default function ApiDocs() {
             <a href="#reference">Reference</a>
             <ul>
               {v1Routes.map((route) => (
-                <li key={route.operationId}>
+                <li>
                   <EndpointLink id={route.operationId} />: {route.summary}
                 </li>
               ))}
@@ -147,10 +146,9 @@ export default function ApiDocs() {
           <strong>Account control stays in the app:</strong> a key can&rsquo;t
           delete your account, make, rotate, or revoke keys, sign in or out,
           change your sign-in methods, register devices for push notifications,
-          or agree to new terms. When the{" "}
-          <Link href="/terms">Terms of Use</Link> change, your key&rsquo;s
-          requests get 403 with code <code>TERMS_NOT_AGREED</code> until you
-          agree in the Screenr app.
+          or agree to new terms. When the <a href="/terms">Terms of Use</a>{" "}
+          change, your key&rsquo;s requests get 403 with code{" "}
+          <code>TERMS_NOT_AGREED</code> until you agree in the Screenr app.
         </li>
         <li>
           <strong>Your answers to your agent stay in the app:</strong> a key can{" "}
@@ -179,7 +177,7 @@ export default function ApiDocs() {
         <code>{`{"items": [...]}`}</code>, and take no <code>limit</code>,{" "}
         <code>cursor</code>, <code>since</code>, or <code>until</code>:{" "}
         {wholeLists.map((route, index) => (
-          <span key={route.operationId}>
+          <span>
             {index > 0 && (index < wholeLists.length - 1 ? ", " : ", and ")}
             <EndpointLink id={route.operationId} />
           </span>
@@ -484,9 +482,8 @@ export default function ApiDocs() {
       <p>
         Every response has a <code>Screenr-Request-Id</code> header. You may
         name a request yourself by sending one, with 1 to 64 letters, digits,
-        underscores, or hyphens. If you write to{" "}
-        <Link href="/support">support</Link> about a failed request, include its
-        ID.
+        underscores, or hyphens. If you write to <a href="/support">support</a>{" "}
+        about a failed request, include its ID.
       </p>
 
       <h2 id="reference">Reference</h2>

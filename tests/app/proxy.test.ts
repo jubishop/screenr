@@ -8,9 +8,7 @@ import { request } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { NextRequest } from "next/server";
-import config from "../../next.config";
-import { proxy } from "../../src/proxy";
+import { siteHeaders } from "../../src/web/headers";
 import { hang } from "./process-waits";
 
 const execute = promisify(execFile);
@@ -53,28 +51,11 @@ test("production proxy serves screenr.club and preserves old shared links", asyn
   });
   // Only the external application and TLS certificate are fixtures. Run the
   // actual Caddy routes, security headers, and forwarded-address configuration.
-  // The fixture sends the app's own headers: next.config.ts's, and those
-  // src/proxy.ts adds.
-  const routes = await config.headers!();
-  const app = [
-    ...routes
-      .find(({ source }) => source === "/:path*")!
-      .headers.map(({ key, value }) => [key, value]),
-  ];
-  const added = (path: string) => {
-    const { headers } = proxy(new NextRequest(`https://screenr.club${path}`));
-    return ["Content-Security-Policy", "X-Robots-Tag"].flatMap((name) => {
-      const value = headers.get(name);
-      return value === null ? [] : [[name, value]];
-    });
-  };
-  // Each request's policy has its own nonce, so the checks read this one.
-  const sent = new Map(
-    ["/", "/api/health"].map((path) => [path, [...app, ...added(path)]]),
-  );
+  // The fixture sends the app's own headers.
+  const sent = (path: string) =>
+    Object.entries(siteHeaders(new URL(`https://screenr.club${path}`)));
   const upstream = createServer((req, res) => {
-    for (const [name, value] of sent.get(req.url!) ?? app)
-      res.setHeader(name, value);
+    for (const [name, value] of sent(req.url!)) res.setHeader(name, value);
     res.setHeader("Content-Type", "application/json");
     res.end(JSON.stringify({ path: req.url, headers: req.headers }));
   });
@@ -211,7 +192,7 @@ ${configuration}`,
     async () => {
       const response = await get("screenr.club", "/api/health");
       assert.equal(response.status, 200);
-      const headers = sent.get("/api/health")!;
+      const headers = sent("/api/health");
       assert.ok(headers.some(([name]) => name === "X-Robots-Tag"));
       for (const [name, value] of headers)
         assert.deepEqual(values(response.rawHeaders, name), [value], name);

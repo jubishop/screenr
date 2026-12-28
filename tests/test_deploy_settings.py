@@ -132,15 +132,14 @@ class ApplicationTests(unittest.TestCase):
                                  ['AF_INET', 'AF_INET6', 'AF_UNIX'])
                 for key in NETWORK_LIMITS:
                     self.assertNotIn(key, service)
-        # Without HOSTNAME, Next listens on every interface, and lists them at startup, which needs the netlink sockets
-        # that the sandbox refuses.
+        # A Next.js release that a rollback returns to listens on every interface without HOSTNAME, and lists them at
+        # startup, which needs the netlink sockets that the sandbox refuses.
         self.assertIn('HOSTNAME=127.0.0.1', unit_file('screenr-web.service')['Service']['Environment'])
 
     def test_web_keeps_optimized_posters_in_one_directory_for_every_release(self):
-        # Next always writes optimized posters to .next/cache/images, and activation gives each release an empty
-        # .next/cache. The web mounts one cache directory there instead, so a deploy or rollback keeps the posters
-        # already optimized, and retained releases hold no copies (#423). Image cache keys hold only the URL, width,
-        # quality, and format, so releases can share entries; the rest of .next/cache belongs to one build.
+        # Only a Next.js release that a rollback returns to writes these. It always writes optimized posters to
+        # .next/cache/images, and activation gives each release an empty .next/cache. The web mounts one cache directory
+        # there instead, so a rollback keeps the posters already optimized, and retained releases hold no copies (#423).
         web, worker = (unit_file(name)['Service'] for name in APPLICATION)
         cache = CURRENT + '/.next/cache'
         self.assertEqual(web.get('ReadWritePaths'), [cache])
@@ -151,8 +150,9 @@ class ApplicationTests(unittest.TestCase):
         for key in ('ReadWritePaths', 'CacheDirectory', 'BindPaths'):
             self.assertNotIn(key, worker)
 
-    def test_next_stops_cleanly_on_sigterm(self):
-        # Next reports a graceful SIGTERM shutdown as exit code 143, which the crash check would otherwise report.
+    def test_a_next_release_stops_cleanly_on_sigterm(self):
+        # A Next.js release that a rollback returns to reports a graceful SIGTERM shutdown as exit code 143, which the
+        # crash check would otherwise report.
         self.assertEqual(unit_file('screenr-web.service')['Service'].get('SuccessExitStatus'), ['143'])
 
     def test_worker_restart_wait_grows_to_five_minutes(self):

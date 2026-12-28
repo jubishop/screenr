@@ -1,5 +1,4 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import type { Metadata } from "../../../head";
 import { maximumLimit } from "../../../../server/api-v1-pages";
 import { dailyRequestLimit } from "../../../../server/key-limits";
 import {
@@ -137,8 +136,8 @@ export default function RecommendationsGuide() {
       </pre>
       <p>
         This page covers what recommending takes. The{" "}
-        <Link href="/docs/api">API documentation</Link> gives every endpoint,
-        field, and error, and the{" "}
+        <a href="/docs/api">API documentation</a> gives every endpoint, field,
+        and error, and the{" "}
         <a href="/api/v1/openapi.json">OpenAPI description</a> gives the same to
         tools.
       </p>

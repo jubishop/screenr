@@ -11,9 +11,9 @@ import { origin, startSite } from "./server";
 const { createInvitation, invitationHash } =
   await import("../../src/server/invitations");
 
-// The production build's own answers for every page, link, and API that
+// The running web service's own answers for every page, link, and API that
 // screenr.club keeps, and for those it no longer has. npm run test:site runs
-// this after npm run build: docs/development-workflow.md#checks
+// this: docs/development-workflow.md#checks
 
 let site: Awaited<ReturnType<typeof startSite>>;
 useDatabase({
@@ -24,7 +24,6 @@ useDatabase({
     const failures = site.failures();
     await site.stop();
     assert.deepEqual(failures, [], "The server printed failure lines.");
-    assert.doesNotMatch(site.logs(), /metadataBase property/);
   },
 });
 
@@ -59,14 +58,9 @@ const decoded = (text: string) =>
     .replaceAll("&#x27;", "'")
     .replaceAll("&lt;", "<")
     .replaceAll("&gt;", ">");
-// The words a reader sees, without scripts, styles, or tags.
+// The words a reader sees, without tags.
 const words = (html: string) =>
-  decoded(
-    html
-      .replace(/<(script|style)\b.*?<\/\1>/gs, " ")
-      .replace(/<!--.*?-->/gs, "")
-      .replace(/<[^>]+>/g, " "),
-  )
+  decoded(html.replace(/<[^>]+>/g, " "))
     .replace(/\s+/g, " ")
     .trim();
 const body = (html: string) => /<body.*?>(.*)<\/body>/s.exec(html)![1];
@@ -125,13 +119,12 @@ test("the landing page introduces Screenr and links to the App Store, the guide,
   assert.ok(!/<(form|input)\b/.test(html), "The page has nothing to sign in.");
 });
 
-test("every stylesheet, script, and image the pages use answers", async () => {
+test("every stylesheet and image the pages use answers, and no page has a script", async () => {
   const assets = new Set<string>();
   for (const path of ["/", ...Object.keys(documents), "/account"]) {
     const { html } = await page(path);
-    for (const tag of html.match(/<(img|script|link)\b[^>]*>/g) ?? []) {
-      if (tag.startsWith("<link") && attribute(tag, "rel") === "canonical")
-        continue;
+    assert.doesNotMatch(html, /<script\b/, path);
+    for (const tag of html.match(/<(img|link)\b[^>]*>/g) ?? []) {
       const source = attribute(tag, "src") ?? attribute(tag, "href");
       if (source) assets.add(source);
       if (!tag.startsWith("<img")) continue;
@@ -358,13 +351,7 @@ test("every member link shows the same page, whoever or whatever it names", asyn
     const { html } = await page(path);
     assert.equal(heading(html), "This link opens in the iPhone app.", path);
     assert.ok(links(html).includes(appStore), path);
-    // Scripts carry Next's own copy of the requested path.
-    shown.add(
-      html
-        .replace(/<script\b.*?<\/script>/gs, "")
-        .replace(/<link rel="preload" as="script"[^>]*>/g, "")
-        .replace(/ nonce="[^"]*"/g, ""),
-    );
+    shown.add(html);
   }
   assert.equal(shown.size, 1);
 });
@@ -391,17 +378,20 @@ test("the pages and files that went with the web app are gone", async () => {
     "/api/reports/photo/1",
     "/manifest.webmanifest",
     "/icons/icon-192.png",
+    "/_next/image?url=%2Fimages%2Ffeed.webp&w=640&q=75",
   ])
     assert.equal((await site.get(path)).status, 404, path);
 });
 
-test("icons answer at every address clients ask for", async () => {
+test("icons and the link preview picture answer at every address clients ask for", async () => {
   for (const [path, type] of [
     ["/favicon.ico", "image/x-icon"],
     ["/icon.svg", "image/svg+xml"],
     ["/apple-icon.png", "image/png"],
     ["/apple-touch-icon.png", "image/png"],
     ["/apple-touch-icon-precomposed.png", "image/png"],
+    // The picture's address in previews made by a Next.js release.
+    ["/opengraph-image-12o0cb?cf974e90a4fb8d53", "image/png"],
   ]) {
     const response = await site.get(path);
     assert.equal(response.status, 200, path);
@@ -418,70 +408,36 @@ test("the old offline worker's address has the script that removes it", async ()
 
 // The decided headers: docs/deployment.md#provisioning
 const security = {
+  "content-security-policy":
+    "default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
   "referrer-policy": "no-referrer",
   "x-content-type-options": "nosniff",
   "x-frame-options": "DENY",
   "strict-transport-security": "max-age=31536000; includeSubDomains",
 };
-const policy = new RegExp(
-  `^${[
-    "default-src 'self'",
-    "script-src 'nonce-NONCE' 'strict-dynamic'",
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self'",
-    "object-src 'none'",
-    "base-uri 'none'",
-    "form-action 'self'",
-    "frame-ancestors 'none'",
-  ]
-    .join("; ")
-    .replace("NONCE", "([A-Za-z0-9+/]{22}==)")}$`,
-);
 
-test("pages, APIs, redirects, and files carry the security headers, and pages' scripts a fresh nonce", async () => {
+test("pages, APIs, redirects, and files carry the security headers", async () => {
   const { token } = await createInvitation(null);
-  const { html } = await page("/");
-  const script = /src="(\/_next\/static\/[^"]+\.js)"/.exec(html)?.[1];
-  assert.ok(script);
-  const nonces = new Set<string>();
-  const pages = [
+  for (const path of [
     "/",
     ...Object.keys(documents),
     "/account",
     "/join/unknown",
     "/login",
-  ];
-  for (const path of [
-    ...pages,
     `/join/${token}`,
     `/join/${token}/install`,
+    "/privacy/",
     "/api/health",
     "/api/v1",
     "/sw.js",
-    script,
+    "/site.css",
   ]) {
-    const response = await site.get(path, {
-      "User-Agent": agents.iPhone,
-      "Content-Security-Policy": "script-src 'nonce-chosen'",
-    });
+    const response = await site.get(path, { "User-Agent": agents.iPhone });
     for (const [name, value] of Object.entries(security))
       assert.equal(response.headers.get(name), value, `${name} on ${path}`);
     const features = response.headers.get("Permissions-Policy")!.split(", ");
     assert.ok(features.length > 20, path);
     for (const feature of features) assert.match(feature, /=\(\)$/, path);
-    const sent = response.headers.get("Content-Security-Policy");
-    if (path === script) {
-      assert.equal(sent, null);
-      continue;
-    }
-    const nonce = policy.exec(sent!)?.[1];
-    assert.ok(nonce, `${path}: ${sent}`);
-    assert.ok(!nonces.has(nonce), path);
-    nonces.add(nonce);
-    if (!pages.includes(path)) continue;
-    const scripts = (await response.text()).match(/<script\b[^>]*>/g) ?? [];
-    for (const tag of scripts)
-      assert.equal(attribute(tag, "nonce"), nonce, `${path}: ${tag}`);
   }
 });
 

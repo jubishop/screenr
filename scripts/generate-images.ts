@@ -1,18 +1,20 @@
 import { readFile, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { crc32, deflateSync, inflateSync } from "node:zlib";
-import { ImageResponse } from "next/og";
+import { initWasm, Resvg } from "@resvg/resvg-wasm";
 
-// src/app/icon.svg is the app icon's source. After editing it, run
-// `npx tsx scripts/generate-icons.tsx` and commit the regenerated images.
-// Rendering uses the resvg build bundled in Next, not system image tools.
-async function png(svg: string, size: number) {
-  const src = `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
-  const image = new ImageResponse(
-    <img src={src} width={size} height={size} alt="" />,
-    { width: size, height: size },
+// public/icon.svg is the app icon's source, and scripts/opengraph-image.svg is
+// the link preview picture's. After editing one, run
+// `npx tsx scripts/generate-images.ts` and commit the regenerated images.
+await initWasm(
+  await readFile(
+    fileURLToPath(import.meta.resolve("@resvg/resvg-wasm/index_bg.wasm")),
+  ),
+);
+const png = (svg: string, width: number) =>
+  Buffer.from(
+    new Resvg(svg, { fitTo: { mode: "width", value: width } }).render().asPng(),
   );
-  return Buffer.from(await image.arrayBuffer());
-}
 
 // An ICO file can hold PNG images directly; every current browser reads them.
 function ico(images: { size: number; data: Buffer }[]) {
@@ -105,8 +107,8 @@ function replaceOnce(svg: string, from: string, to: string) {
   return svg.replace(from, to);
 }
 
-export async function renderAppIcons() {
-  const rounded = await readFile("src/app/icon.svg", "utf8");
+async function renderImages() {
+  const rounded = await readFile("public/icon.svg", "utf8");
   if (rounded.match(/ rx="\d+"/g)?.length !== 1)
     throw new Error("icon.svg must have exactly one corner radius.");
   // iOS applies its own shape to a full square.
@@ -117,27 +119,27 @@ export async function renderAppIcons() {
     ['stroke="#f7f6f0"', 'stroke="#163c34"'],
     ['fill="#88a841"', 'fill="#163c34"'],
   ].reduce((svg, [from, to]) => replaceOnce(svg, from, to), square);
-  const favicon = await Promise.all(
-    [16, 32, 48].map(async (size) => ({
-      size,
-      data: await png(rounded, size),
-    })),
-  );
+  const favicon = [16, 32, 48].map((size) => ({
+    size,
+    data: png(rounded, size),
+  }));
   const iosAssets = "ios/Screenr/Assets.xcassets";
   return new Map([
-    ["src/app/favicon.ico", ico(favicon)],
-    ["src/app/apple-icon.png", await png(square, 180)],
+    ["public/favicon.ico", ico(favicon)],
+    ["public/apple-icon.png", png(square, 180)],
+    [
+      "public/opengraph-image.png",
+      png(await readFile("scripts/opengraph-image.svg", "utf8"), 1200),
+    ],
     [
       `${iosAssets}/AppIcon.appiconset/AppIcon.png`,
-      withoutAlpha(await png(square, 1024)),
+      withoutAlpha(png(square, 1024)),
     ],
     [
       `${iosAssets}/DevAppIcon.appiconset/DevAppIcon.png`,
-      withoutAlpha(await png(dev, 1024)),
+      withoutAlpha(png(dev, 1024)),
     ],
   ]);
 }
 
-if (process.argv[1]?.endsWith("scripts/generate-icons.tsx"))
-  for (const [path, data] of await renderAppIcons())
-    await writeFile(path, data);
+for (const [path, data] of await renderImages()) await writeFile(path, data);

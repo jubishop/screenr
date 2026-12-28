@@ -1,7 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 
 // The guide at /docs/recommendations that a member's AI agent follows to set
 // up and add recommendations
@@ -19,8 +17,8 @@ const { dailyRecommendationLimit, waitingRecommendationLimit } =
 const { limits } = await import("../../src/server/request-limits");
 const { recommendationReasonLimit } = await import("../../src/shared");
 
-const page = renderToStaticMarkup(createElement(Guide));
-const apiDocs = renderToStaticMarkup(createElement(ApiDocs));
+const page = Guide().text;
+const apiDocs = ApiDocs().text;
 // The guide's text, as an agent reads it.
 const text = page
   .replace(/<[^>]+>/g, " ")

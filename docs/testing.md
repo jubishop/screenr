@@ -22,8 +22,8 @@ need, in each new worktree too. After pulling a lockfile change, rerun
 `bin/setup-application`.
 
 `bin/check --full` preserves the repository foundation tests and adds
-formatting, TypeScript, PostgreSQL tests, a fresh production build, and the
-[site tests](#site-tests) against it. Plain `bin/check` runs only fast
+formatting, TypeScript, PostgreSQL tests, and the [site tests](#site-tests).
+Plain `bin/check` runs only fast
 repository static checks, and `bin/check --documents-only` only the Markdown
 checks, which Markdown edits pass before they are pushed and need no other
 checks. Follow the
@@ -120,15 +120,13 @@ override, removal, replacement, and these guarantees.
 
 ## Site tests
 
-`npm run test:site` starts the production build in `.next/`, as a release runs
-it, and requests it as browsers, message apps, and the iPhone app do. It answers
-for `https://screenr.club` on a free local port, and each request carries the
-headers Caddy adds in production, so its links, cookies, and rewrites are the
-ones members get. Run it after `npm run build`;
-`bin/check-application --part site` runs both. `tests/site/server.ts` starts it
-from a copy, `.next/site-test`, so packaging finds the build untouched.
+`npm run test:site` starts `server.js` in production mode, as a release runs it,
+and requests it as browsers, message apps, and the iPhone app do. It answers for
+`https://screenr.club` on a free local port, and each request carries the
+headers Caddy adds in production, so its links and cookies are the ones members
+get. The server must exit cleanly when it's stopped.
 
-`tests/site/site.test.ts` covers what only the build can show:
+`tests/site/site.test.ts` covers what only the running server can show:
 
 - Every page and documentation address, with the styles, scripts, and images
   they load, and the addresses that went with the web app, which answer 404.
@@ -136,28 +134,20 @@ from a copy, `.next/site-test`, so packaging finds the build untouched.
   Mac, Android, Windows, and message apps' previews, and each kind of
   [member link](website.md#member-links).
 - Which pages [search engines](website.md#search-engines) may index, the
-  security headers on pages, APIs, redirects, and files, and each response's new
-  nonce on every script.
+  security headers on pages, APIs, redirects, and files, and that no page has a
+  script.
 - The kept APIs with a member's bearer token, and that a session cookie signs no
   one in.
 
 It fails on any [failure line](#failure-lines) the server prints. The rest of
 the API is proved by the application tests, which call its handlers directly,
-and the build's sign-in route also runs in the
+and the sign-in route also runs in the
 [release packaging check](deployment.md#build-and-activate-a-release) and the
 deployment's public checks.
 
-`npm run build` runs `scripts/build.ts`, which fails on a build that prints a
-warning, a `⚠` line or Turbopack's `Turbopack build encountered N warnings`
-summary, and names each one
-([#815](https://github.com/jubishop/screenr/issues/815)). A warning that prints
-on every build hides a new one that matters, as the Edge Runtime warnings of
-[#809](https://github.com/jubishop/screenr/issues/809) did. Dependency warnings
-count too, so the change that brings one fixes it or allows it by name: a `⚠`
-line in `scripts/build.ts`, with its reason, and a Turbopack warning with
-`turbopack.ignoreIssue` in `next.config.ts`. The allowed lines include Next's
-`⚠ No build cache found`, which CI's builds print because no job keeps a
-`.next/cache`. `tests/app/build.test.ts` covers it.
+`tests/app/web-server.test.ts` covers the server itself: how it reads requests,
+finds routes, answers methods and addresses no route has, serves files, and
+finishes the requests in progress when it stops.
 
 ## Fixtures
 
@@ -477,8 +467,8 @@ callback and endpoint, worker, and Resend failures, and of failures Better Auth
 catches itself: a Google ID token signup whose account insert fails, a failed
 session read, and a failed OAuth state read, beside an unknown OAuth state that
 logs nothing. A write or sign-in whose client closes its connection before the
-body is read logs nothing either; those tests send it over a real connection,
-through Next's own request adapter. `tests/app/sentry-reports.test.ts` checks
+body is read logs nothing either; those tests send it over a real connection to
+the server in `src/web/server.ts`. `tests/app/sentry-reports.test.ts` checks
 the [failure reports in Sentry](deployment.md#failure-reports-in-sentry). A
 request failure's envelope carries the logged fields, frames, and request ID tag
 but no message, and the response doesn't wait for it; a failed worker pass
@@ -521,10 +511,7 @@ own tests. `tests/app/database-connections.test.ts` ends an idle pooled
 connection and a transaction's connection from another one, and checks that each
 is logged once without stopping the process, that the transaction rethrows its
 own error rather than its failed `ROLLBACK`'s, and that the broken client is
-released. It runs that transaction through another copy of `src/server/db.ts`
-too, as the production build's other server bundles and development reloads do,
-and checks in a production process that two copies share
-[one pool](deployment.md#database-connections). It holds a screen's unread count
+released. It holds a screen's unread count
 behind another connection's lock while the screen read fails, and the screen
 must not answer until the count finishes. It checks that a test's table reset
 waits for a query the previous test left running, and fails on `Promise.all` in
@@ -586,10 +573,12 @@ the slowest step, at 1 to 3 seconds, and the whole test once took 43 seconds
 during a full local run, so a shared server's checkpoint waits
 ([#447](https://github.com/jubishop/screenr/issues/447)) can slow it. Release
 packaging runs only in Linux CI, so `tests/app/release-package.test.ts` checks
-locally that the package includes every module its maintenance scripts load
-([#201](https://github.com/jubishop/screenr/issues/201)). It parses the scripts
-production runs from the release, which `maintenanceScripts` in
-`scripts/release-paths.ts` lists, with TypeScript's parser and follows their
+locally that the package includes every module that the web service and its
+maintenance scripts load
+([#201](https://github.com/jubishop/screenr/issues/201)). It parses
+`src/web/main.ts` and the scripts production runs from the release, which
+`maintenanceScripts` in `scripts/release-paths.ts` lists, with TypeScript's
+parser and follows their
 `import`, `export … from`, and literal `import()` specifiers, including
 extensionless and index paths. It skips `import type`, `export type`, comments,
 and strings. It fails when a reached local module is outside the paths in
@@ -604,15 +593,13 @@ or migration loads that package, pass once the release has it, and refuse to
 stage the release below a directory with `node_modules`
 ([#370](https://github.com/jubishop/screenr/issues/370)). It must also fail when
 the packaged `/privacy` lacks its plain `mailto:` link
-([#810](https://github.com/jubishop/screenr/issues/810)), when `/api/health` or
-`/privacy` redirects, even to a page that would pass
-([#963](https://github.com/jubishop/screenr/issues/963)), or when the packaged
-server warns that `metadataBase` is not set
-([#819](https://github.com/jubishop/screenr/issues/819)). An authentication test
+([#810](https://github.com/jubishop/screenr/issues/810)), or when `/api/health`
+or `/privacy` redirects, even to a page that would pass
+([#963](https://github.com/jubishop/screenr/issues/963)). An authentication test
 confirms that a Better Auth schema mismatch fails that session request. The
 proxy test runs the production Caddy routes on loopback with a temporary
 certificate and a fixture upstream that sends the app's security headers from
-`next.config.ts` and `src/proxy.ts`. It verifies the `screenr.club` site, client
+`src/web/headers.ts`. It verifies the `screenr.club` site, client
 IP forwarding, that each security header reaches the client exactly once, and
 old invitation/title redirects with their paths and queries intact. Run it alone
 as [one suite](#running-one-suite) shows. It does not verify public DNS,
@@ -682,8 +669,8 @@ fail on Better Auth's own unstructured lines, such as
   prints for the journal with `captureLog()` from
   `tests/app/social-fixture.ts`, which captures `console.log`; an iPhone
   fixture case lists the record in `logs`.
-- **Site tests:** they expect none, so any failure line the production build's
-  server prints fails the run.
+- **Site tests:** they expect none, so any failure line the server prints fails
+  the run.
 
 `tests/app/failure-line-checks.test.ts` covers the application guard.
 

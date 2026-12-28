@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 
 // The website's two designs, each with a light and a dark theme that follows
 // the device's appearance setting: docs/website.md#design
-const root = new URL("../../src/app/", import.meta.url);
+const root = new URL("../../", import.meta.url);
 const read = (path: string) =>
   readFileSync(new URL(path, root), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 const colorLiteral =
@@ -47,10 +47,11 @@ function contrast(a: string, b: string) {
 }
 
 // Text needs 4.5:1 against what is behind it, and focus rings 3:1.
-for (const { name, group, shared, text, rings } of [
+for (const { name, styles, layout, shared, text, rings } of [
   {
     name: "landing page and notices",
-    group: "(site)/site.css",
+    styles: "public/site.css",
+    layout: "src/app/(site)/layout.tsx",
     shared: [],
     text: [
       ...["--ink", "--copy", "--muted", "--accent"].flatMap((color) => [
@@ -71,7 +72,8 @@ for (const { name, group, shared, text, rings } of [
   },
   {
     name: "documentation",
-    group: "(documents)/documents.css",
+    styles: "public/documents.css",
+    layout: "src/app/(documents)/layout.tsx",
     // The brand mark's dot keeps its color in both themes.
     shared: ["--brand-dot"],
     text: ["--ink", "--muted"].flatMap((color) => [
@@ -84,7 +86,7 @@ for (const { name, group, shared, text, rings } of [
     ],
   },
 ]) {
-  const css = read(group);
+  const css = read(styles);
   const design = themes(css);
 
   test(`the ${name} use theme values instead of hard-coded colors`, () => {
@@ -139,17 +141,13 @@ for (const { name, group, shared, text, rings } of [
   });
 
   test(`the ${name} tint the browser with their page color`, () => {
-    const layout = read(group.replace(/[^/]+$/, "layout.tsx"));
+    const [, light, dark] =
+      /const paper = \{ light: "([^"]+)", dark: "([^"]+)" \}/.exec(
+        read(layout),
+      ) ?? [];
     assert.deepEqual(
-      [
-        ...layout.matchAll(
-          /\(prefers-color-scheme: (\w+)\)", color: "([^"]+)"/g,
-        ),
-      ].map(([, scheme, color]) => [scheme, color]),
-      [
-        ["light", design.light.get("--paper")],
-        ["dark", design.dark.get("--paper")],
-      ],
+      [light, dark],
+      [design.light.get("--paper"), design.dark.get("--paper")],
     );
   });
 }

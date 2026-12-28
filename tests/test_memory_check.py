@@ -17,11 +17,11 @@ ROOT = Path(__file__).resolve().parents[1]
 CHECK = ROOT / 'ops/host/check-memory.py'
 SERVICES = ('screenr-web.service', 'screenr-worker.service', 'screenr-db.service')
 MIB = 1 << 20
-LIMITS = {'screenr-web.service': 384 * MIB, 'screenr-worker.service': 128 * MIB,
+LIMITS = {'screenr-web.service': 256 * MIB, 'screenr-worker.service': 128 * MIB,
           'screenr-db.service': 256 * MIB, 'trading-web.service': 64 * MIB}
 # The units' MemoryHigh, where the kernel starts reclaiming their file cache;
 # the worker's is infinity.
-HIGHS = {'screenr-web.service': 320 * MIB, 'screenr-db.service': 220 * MIB}
+HIGHS = {'screenr-web.service': 224 * MIB, 'screenr-db.service': 220 * MIB}
 DAY = 86400
 NOW = 1_793_900_000
 # The journal message IDs that systemd 255 logs when a unit's run ends with its
@@ -236,13 +236,13 @@ class MemoryCheckTests(unittest.TestCase):
         # 96 MiB is exactly 75% of the worker's 128 MiB.
         host = FakeHost([run_ended(NOW - 3600, 'screenr-worker.service', 96 * MIB),
                          run_ended(NOW - 7200, 'screenr-worker.service', 55 * MIB),
-                         run_ended(NOW - 3600, 'screenr-web.service', 200 * MIB)])
+                         run_ended(NOW - 3600, 'screenr-web.service', 130 * MIB)])
         code, output, errors = self.execute(host)
         self.assertEqual(code, 0, errors)
         self.assertEqual(errors, '')
         self.assertIn('screenr-worker.service: highest peak 96.0 MiB, 75% of its 128 MiB MemoryMax, '
                       'in 2 runs that ended', output)
-        self.assertIn('screenr-web.service: highest peak 200.0 MiB, 52% of its 384 MiB MemoryMax, '
+        self.assertIn('screenr-web.service: highest peak 130.0 MiB, 51% of its 256 MiB MemoryMax, '
                       'in 1 run that ended', output)
         self.assertIn('screenr-db.service: no run that ended logged its peak', output)
         self.assertIn('no OOM kill', output)
@@ -264,7 +264,7 @@ class MemoryCheckTests(unittest.TestCase):
         # reclaims it. On 2026-12-12 the database's run peaked 16 KiB above its
         # 220 MiB MemoryHigh, with no event at MemoryMax.
         for unit, peak in [('screenr-db.service', 230_703_104), ('screenr-db.service', 224 * MIB),
-                           ('screenr-web.service', 300 * MIB), ('screenr-web.service', 324 * MIB)]:
+                           ('screenr-web.service', 210 * MIB), ('screenr-web.service', 228 * MIB)]:
             with self.subTest(unit=unit, peak=peak):
                 for path in self.state.iterdir():
                     path.unlink()
@@ -282,7 +282,7 @@ class MemoryCheckTests(unittest.TestCase):
         # the kernel cannot reclaim.
         for unit, peak, text in [('screenr-db.service', 224 * MIB + 1, '224.0 MiB, 88% of its 256 MiB'),
                                  ('screenr-db.service', 250 * MIB, '250.0 MiB, 98% of its 256 MiB'),
-                                 ('screenr-web.service', 324 * MIB + 1, '324.0 MiB, 84% of its 384 MiB')]:
+                                 ('screenr-web.service', 228 * MIB + 1, '228.0 MiB, 89% of its 256 MiB')]:
             high = HIGHS[unit] // MIB
             with self.subTest(unit=unit, peak=peak):
                 for path in self.state.iterdir():
@@ -315,12 +315,12 @@ class MemoryCheckTests(unittest.TestCase):
         # backends, grows memory the kernel cannot reclaim without swap: anon,
         # shmem, and kernel memory but for reclaimable slab. A daily sample sees
         # it pass 75% of MemoryMax while the run's peak is still under
-        # MemoryHigh. 192 MiB is 75% of the database's 256 MiB.
+        # MemoryHigh. 192 MiB is 75% of 256 MiB, the MemoryMax of both.
         for unit, stat, text in [
                 ('screenr-db.service', memory_stat(150 * MIB + 1, 50 * MIB, 40 * MIB, 3 * MIB, MIB),
                  '192.0 MiB, 75% of its 256 MiB'),
-                ('screenr-web.service', memory_stat(290 * MIB, 20 * MIB, 0, 3 * MIB, MIB // 2),
-                 '292.5 MiB, 76% of its 384 MiB')]:
+                ('screenr-web.service', memory_stat(193 * MIB, 20 * MIB, 0, 3 * MIB, MIB // 2),
+                 '195.5 MiB, 76% of its 256 MiB')]:
             high = HIGHS[unit]
             with self.subTest(unit=unit):
                 for path in self.state.iterdir():
@@ -348,8 +348,8 @@ class MemoryCheckTests(unittest.TestCase):
         for unit, stat, peak, text in [
                 ('screenr-db.service', memory_stat(150 * MIB, 70 * MIB, 40 * MIB, 3 * MIB, MIB), 224 * MIB,
                  '192.0 MiB, 75% of its 256 MiB MemoryMax: 150.0 MiB anon, 40.0 MiB shmem, 2.0 MiB kernel'),
-                ('screenr-web.service', memory_stat(270 * MIB, 30 * MIB, 0, 20 * MIB, 18 * MIB), 320 * MIB,
-                 '272.0 MiB, 71% of its 384 MiB MemoryMax: 270.0 MiB anon, 0.0 MiB shmem, 2.0 MiB kernel')]:
+                ('screenr-web.service', memory_stat(180 * MIB, 30 * MIB, 0, 20 * MIB, 18 * MIB), 224 * MIB,
+                 '182.0 MiB, 71% of its 256 MiB MemoryMax: 180.0 MiB anon, 0.0 MiB shmem, 2.0 MiB kernel')]:
             with self.subTest(unit=unit):
                 for path in self.state.iterdir():
                     path.unlink()
@@ -399,9 +399,9 @@ class MemoryCheckTests(unittest.TestCase):
             path.unlink()
         code, _, errors = self.execute(FakeHost([kernel(
             NOW - 600, 'oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=/,mems_allowed=0,'
-                       'global_oom,task_memcg=/system.slice/screenr-web.service,task=next-server,pid=77,uid=996')]))
+                       'global_oom,task_memcg=/system.slice/screenr-web.service,task=node,pid=77,uid=996')]))
         self.assertEqual(code, 1)
-        self.assertIn('screenr-web.service: the kernel OOM-killed next-server (pid 77)', errors)
+        self.assertIn('screenr-web.service: the kernel OOM-killed node (pid 77)', errors)
 
     def test_fails_when_a_current_run_has_peaked_above_75_percent_of_its_limit(self):
         # A run logs its line only when it stops, possibly weeks later, so each
@@ -461,7 +461,7 @@ class MemoryCheckTests(unittest.TestCase):
         self.assertIn('peaked at 120.0 MiB', errors)
         # The next check, run late by the timer's random delay, misses nothing
         # that happened more than a day before it, and repeats nothing.
-        between = run_ended(NOW + 300, 'screenr-web.service', 380 * MIB)
+        between = run_ended(NOW + 300, 'screenr-web.service', 250 * MIB)
         code, _, errors = self.execute(FakeHost([*late, between]), at=NOW + DAY + 600)
         self.assertEqual(code, 1)
         self.assertIn('screenr-web.service: a run that ended at 2026-11-05', errors)

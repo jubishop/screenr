@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata } from "../../head";
 
 export const metadata: Metadata = {
   title: "Catalog credits · Screenr",

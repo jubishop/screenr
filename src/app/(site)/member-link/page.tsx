@@ -1,6 +1,6 @@
 import { AppStoreButton } from "../shell";
 
-// What a member link shows wherever it doesn't open the app. src/proxy.ts
+// What a member link shows wherever it doesn't open the app. src/web/routes.ts
 // serves this one page for every member link, so it never tells whether a
 // member, title, or conversation exists: docs/website.md#member-links
 export default function MemberLink() {

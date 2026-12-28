@@ -150,18 +150,6 @@ pushes and manual runs on `main`, and the `production` environment accepts
 only `main`. Merging an update pull request pushes to `main`, which runs full
 CI and deploys.
 
-**Decision — 2026-12-03:** Agent-run builds don't stop on Next.js security
-advisories: `next.config.ts` sets `experimental.agentUpgrade: false`
-([#691](https://github.com/jubishop/screenr/issues/691)). Next's default
-`'security'` policy stops `next build` with `SecurityFatalError` whenever a
-coding agent runs it on a release with a published advisory, so every
-agent-run `bin/check --full` failed its build until the update landed,
-while hosted CI, which Next doesn't treat as an agent, passed. Dependabot
-alerts and update pull requests remain the signal for security updates.
-
-**Rejected alternative:** Keeping the default policy, which fails every
-agent's full check from an advisory's publication until its update lands.
-
 ## Dependency install scripts
 
 `allowScripts` in `package.json` records whether each dependency with an
@@ -213,10 +201,9 @@ in `bin/` and `bin/hooks/` whose shebang names `sh`, `bash`, `dash`, or `ksh`.
 checks, verifies the Python and Node runtimes and the installed packages, lints
 the POSIX shell script in `ops/`, runs the Python tests in parallel processes
 with `bin/_python_tests.py`, and then runs formatting, typechecking, application
-and PostgreSQL tests, the production build, and the
-[site tests](testing.md#site-tests) against it. Since the Python tests run at
-the same time, each keeps its files, ports, and locks to itself, such as in a
-temporary folder of its own. `tests/test_check_application.py` covers its order
+and PostgreSQL tests, and the [site tests](testing.md#site-tests). Since the
+Python tests run at the same time, each keeps its files, ports, and locks to
+itself, such as in a temporary folder of its own. `tests/test_check_application.py` covers its order
 and failure handling. On a Mac with Xcode, it then runs `bin/check-ios --reuse`
 when the [iOS files](#ios-checks-before-a-push), the check's settings, or its
 scripts differ from where the branch left `origin/main`, including uncommitted
@@ -561,10 +548,8 @@ well as fresh-cache behavior when changing discovery or cache configuration.
 Implemented in [scope validation to the active checkout, #74](https://github.com/jubishop/screenr/issues/74).
 
 TypeScript inputs are the `.ts` and `.tsx` files under `src/`, `scripts/`, and
-`tests/`, plus `next.config.ts`, `next-env.d.ts`, and Next's generated
-`.next/types/` and `.next/dev/types/` declarations. New modules and tests within
-those source areas are discovered automatically, including untracked files. Add
-an explicit input when introducing another source area or root configuration
+`tests/`. New modules and tests within those source areas are discovered
+automatically, including untracked files. Add an explicit input when introducing another source area or root configuration
 file. Keep temporary checkout copies outside these source directories. Imports
 from active source are still checked; input patterns do not make it safe to
 import code from another checkout.
@@ -572,10 +557,8 @@ import code from another checkout.
 Formatting targets the application, scripts, application and site tests, and
 named root configuration files. Application tests use `tests/app/*.test.ts`;
 site tests use `tests/site/*.test.ts`; Python tests use `tests/test_*.py`.
-Next builds routes from `src/app/` and uses this TypeScript configuration.
-Build output (`.next/`) and the incremental compiler cache
-(`tsconfig.tsbuildinfo`) remain local to each checkout. Do not copy or symlink
-these mutable outputs between checkouts.
+The incremental compiler cache (`tsconfig.tsbuildinfo`) remains local to each
+checkout. Do not copy or symlink it between checkouts.
 
 For a suspected stale compiler diagnostic, compare `npm run typecheck` with
 `npm run typecheck -- --incremental false`. If only the cached check fails,
@@ -600,7 +583,7 @@ was about the web app's browser suite, which is
 [gone](product-brief.md#iphone-only-without-a-web-app--2026-12-27), and holds
 for the suites that remain:
 
-- **Site tests** request the production build, so they cover what only it can
+- **Site tests** request the running server, so they cover what only it can
   show: that each page, link, and API answers, with its headers.
 - **UI journeys** in the iPhone app cover focus, drafts, navigation, rendering,
   and complete journeys. For example, an API test checks invalid reaction
@@ -669,7 +652,7 @@ Apple-silicon Mac.
 | --- | --- |
 | `bin/check --documents-only` | Markdown metadata, index coverage, and local links. |
 | `bin/check` | Fast repository static checks, including applicable syntax and whitespace checks. |
-| `bin/check --full` | All foundation checks and behavior tests, application formatting and typechecking, application/database tests, the production build, and site tests against it. |
+| `bin/check --full` | All foundation checks and behavior tests, application formatting and typechecking, application/database tests, and site tests. |
 
 Run relevant application checks explicitly during implementation. Neither
 routine mode should start application tooling or a package manager. CI runs
@@ -677,7 +660,7 @@ everything `bin/check --full` runs, in [parallel jobs](#ci-jobs), preserving
 the full validation gate before deployment.
 
 **Why:** Routine checks should give quick feedback without automatically
-starting the complete suites and build. Matching Project Starter's
+starting the complete suites. Matching Project Starter's
 contract also keeps these commands consistent across adopted repositories.
 
 **Tradeoff:** A successful plain `bin/check` will establish only the checks
@@ -719,7 +702,7 @@ together they run everything `bin/check --full` runs on Linux:
 | --- | --- |
 | `static` | `bin/check`, with its shell lint for `.envrc`, `bin/`, and `bin/hooks/`, then `bin/check-application --part static`: shell lint for `ops/`, Python tests in parallel processes, formatting, and typechecking. Then every Python test again, on the [host's Python](#host-python), the application's minimum. |
 | `app (I/N)` | `bin/check-application --part app --shard I/N`: one shard of the application and PostgreSQL test files, with the [pinned Caddy](#ci-caddy). |
-| `release` | Runs [`bin/deployment-decision`](#main-branch-delivery), then `bin/check-application --part site`: the production build and the [site tests](testing.md#site-tests) against it. It then packages that build and runs the [packaging check](deployment.md#build-and-activate-a-release) on every run, pull requests included. It uploads the release only when the run deploys. |
+| `release` | Runs [`bin/deployment-decision`](#main-branch-delivery), then `bin/check-application --part site`: the [site tests](testing.md#site-tests). It then packages the release and runs the [packaging check](deployment.md#build-and-activate-a-release) on every run, pull requests included. It uploads the release only when the run deploys. |
 | `check` | Passes only when every job above passed. Merging a pull request [requires it](#required-check-on-main--2026-11-01), and so does `bin/deploy-ci`. |
 | `deploy` | Waits for `check` and deploys the package from `release`, through the [`vps-service` bundle](vps-service/README.md#deployment)'s workflow. |
 | `acceptance` | After a deployment, requires the live site to answer Python's standard HTTP client, which [Cloudflare once refused](deployment.md#provisioning). |
@@ -763,7 +746,7 @@ push's run replaces one still waiting in the group, and it decides deployment
 for that run's commits too, because `bin/deployment-decision` covers every
 commit since the last successful deployment.
 
-The `release` job tests the build it packages, on its own PostgreSQL service:
+The `release` job runs on its own PostgreSQL service:
 the site tests and the packaging check each migrate an empty database there.
 Only `setup-node`'s npm cache is kept. The jobs take nothing from the Ubuntu
 mirror, as [CI dependency sources](#ci-dependency-sources) explains. Every check

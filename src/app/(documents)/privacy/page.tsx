@@ -1,5 +1,4 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import type { Metadata } from "../../head";
 
 export const metadata: Metadata = {
   title: "Privacy policy · Screenr",
@@ -22,8 +21,7 @@ export default function Privacy() {
         Bishop runs it as a non-commercial project. This policy covers the
         Screenr iPhone app and its website, screenr.club: what Screenr collects,
         who can see it, which services help run it, and how to delete it. Using
-        Screenr also means agreeing to its{" "}
-        <Link href="/terms">Terms of Use</Link>.
+        Screenr also means agreeing to its <a href="/terms">Terms of Use</a>.
       </p>
 
       <h2>What Screenr collects</h2>

@@ -1,8 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import type { Schema, V1Route } from "../../src/server/api-v1";
+import { jsx } from "../../src/web/html";
 import type { Document } from "../../src/app/(documents)/docs/api/reference";
 
 // The member API's public documentation at /docs/api
@@ -33,7 +32,7 @@ function routeSections(html: string) {
 }
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const page = renderToStaticMarkup(createElement(ApiDocs));
+const page = ApiDocs().text;
 
 test("the API reference shows every v1 route with its key, limit, fields, and errors", () => {
   const sections = routeSections(page);
@@ -470,12 +469,10 @@ test("the reference shows parameters, bodies, nested fields, and headers", () =>
       },
     },
   };
-  const html = renderToStaticMarkup(
-    createElement(ApiReference, {
-      routes: [route, photo, merged],
-      document,
-    }),
-  );
+  const html = jsx(ApiReference, {
+    routes: [route, photo, merged],
+    document,
+  }).text;
   const sections = routeSections(html);
   const section = sections.get("getThing")!;
   for (const text of [

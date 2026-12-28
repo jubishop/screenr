@@ -4,14 +4,66 @@ status: current
 
 # Application stack
 
-Screenr uses TypeScript, Next.js, and PostgreSQL. This document records the
-choice and its tradeoffs. Product behavior remains defined in the
-[product brief](product-brief.md). The web app is gone, and a plain Node server
-will replace Next.js, under the
+Screenr's server is TypeScript on Node's own `http` module, with PostgreSQL.
+This document records the choice and its tradeoffs. Product behavior remains
+defined in the [product brief](product-brief.md).
+
+## Plain Node server — 2026-12-27
+
+**Decision:** Serve the API and the [website](website.md) from a small server
+on Node's own `http` module, without Next.js, React, or another web framework.
+`better-auth`, `pg`, and `tsx` are the only runtime dependencies. This replaces
+Next.js in the [core stack decision](#core-stack-decision--2026-09-05), as part
+of the
 [iPhone-only decision](product-brief.md#iphone-only-without-a-web-app--2026-12-27)
 ([issue #1128](https://github.com/jubishop/screenr/issues/1128)).
 
+**Why:** Next.js was chosen for interactive pages that share typed components
+with the server. Those went with the web app. What remains is an API whose
+handlers take a web `Request` and answer a `Response`, and a few pages without
+scripts.
+
+**How it works:**
+
+- `server.js`, the web service's program, loads `tsx` and then
+  `src/web/main.ts`. Like the worker, the server runs from its TypeScript
+  source, so nothing is built.
+- `src/web/routes.ts` lists every address. A new page or route needs a line
+  there.
+- `src/web/server.ts` turns Node's request into a web `Request` and sends the
+  `Response`, logs an error that escapes a route, and finishes the requests in
+  progress when the service stops.
+- `src/web/headers.ts` sets every response's
+  [security headers](deployment.md#provisioning), and `src/web/files.ts` serves
+  `public/`.
+- Pages are functions that return JSX. `src/web/html.ts` turns it into escaped
+  HTML text, through `jsxImportSource` in `tsconfig.json`. It allows only the
+  attributes the pages use, and has no state, effects, or client code.
+
+**Measured** on 2026-12-27, before and after: the release went from 401 MB to
+34 MB, the build from 6.4 seconds to none, and the memory peak of the same
+2,100 requests in a container from 137 MiB to 109 MiB.
+
+**Tradeoff:** Screenr owns its routing and HTTP details, which
+`tests/app/web-server.test.ts` covers. Without a build, each start compiles the
+source, which took 0.4 seconds longer than Next.js took to start, and keeps
+`tsx`'s esbuild service in memory.
+
+**Rejected alternatives**, by the agent that built it: rewriting the pages as
+template strings, which would need each value escaped by hand, and compiling the
+server into a bundle, which would bring back a build step to save half a second
+at each start.
+
+**Development dependency:** `@resvg/resvg-wasm` renders the
+[icons and preview picture](website.md#app-icons), which Next.js's own copy of
+resvg did before. It has no dependencies or install script and stays out of
+releases.
+
 ## Core stack decision — 2026-09-05
+
+This decision and the [alternatives](#alternatives-assessed) it compared were
+for the web app. TypeScript and PostgreSQL stay; the
+[plain Node server](#plain-node-server--2026-12-27) replaced Next.js.
 
 **Decision:** Use TypeScript for browser and server code, Next.js for the
 web interface and request handling, and PostgreSQL for persistent data.
@@ -104,9 +156,8 @@ relational queries.
 
 ## Authentication library decision — 2026-09-05
 
-**Decision:** Use Better Auth inside Screenr's self-hosted Next.js
-application, with authentication records and sessions in our PostgreSQL
-database. Use it for the agreed Google and email-code sign-in methods and
+**Decision:** Use Better Auth inside Screenr's self-hosted application, with
+authentication records and sessions in our PostgreSQL database. Use it for the agreed Google and email-code sign-in methods and
 session management. This does not add a hosted authentication service.
 
 **Why:** The user accepted Better Auth after questioning whether Google
@@ -129,7 +180,7 @@ when a verified member completes the required profile. Database-backed
 sessions expire after 30 days, and email codes expire after 10 minutes.
 Available library features do not add product scope.
 
-The documented capabilities include [Next.js integration](https://better-auth.com/docs/integrations/next),
+The documented capabilities include
 [PostgreSQL storage](https://better-auth.com/docs/adapters/postgresql),
 [Google sign-in](https://better-auth.com/docs/authentication/google),
 [email codes](https://better-auth.com/docs/plugins/email-otp), and
@@ -220,9 +271,8 @@ boundaries and current refresh behavior.
   catalog metadata and artwork can have separate caching rules. No framework
   can retract content already delivered.
 - Keep domain rules and database queries outside pages and thin request
-  handlers. This limits coupling to Next.js and makes access tests
-  independent of page rendering. A future framework change would still
-  require work; it would not be a free migration.
+  handlers. This keeps them apart from the web server, so replacing Next.js
+  left them alone, and makes access tests independent of page rendering.
 - Run normal Node.js processes on the VPS. Use a durable worker for email
   and other retryable jobs. A web request handler alone does not provide
   reliable background execution.
@@ -231,7 +281,7 @@ boundaries and current refresh behavior.
   block. Exercise both reads and direct write requests, with current
   access rechecked for notification delivery.
 
-These recommendations follow Next.js's documented
+These recommendations began as Next.js's documented
 [server data-access boundary](https://nextjs.org/docs/app/guides/data-security),
 [self-hosting behavior](https://nextjs.org/docs/app/guides/self-hosting), and
 [backend scope](https://nextjs.org/docs/app/guides/backend-for-frontend).
@@ -243,7 +293,8 @@ worker and maintenance scripts using the same TypeScript source.
 
 ## What would justify revisiting the choice
 
-A requirement for a primarily native or offline client, substantially more
-backend processing, or concrete implementation evidence that framework
-complexity outweighs its benefits would change the balance. Revisit based
-on Screenr's requirements and evidence from its implementation.
+The first choice named a primarily native client as a reason to revisit it, and
+the [plain Node server](#plain-node-server--2026-12-27) followed from one.
+Interactive web pages or substantially more backend processing would change the
+balance again. Revisit based on Screenr's requirements and evidence from its
+implementation.

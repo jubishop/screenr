@@ -1,8 +1,8 @@
-import { NextResponse, type NextRequest } from "next/server";
 import {
-  invitationCookie,
   invitationFormat,
   pickupCallbackPath,
+  savedInvitation,
+  saveInvitation,
 } from "../../../server/invitation-pickup";
 
 // The iPhone app's web authentication session opens this page to pick up the
@@ -12,22 +12,18 @@ import {
 // hands the callback to the app without loading it, and only an app this
 // domain lists for its web credentials can receive it. The cookie goes, so the
 // invitation is picked up once.
-export function GET(request: NextRequest) {
-  const url = new URL(process.env.BETTER_AUTH_URL!);
-  const callback = new URL(pickupCallbackPath, url);
-  const saved = request.cookies.get(invitationCookie)?.value;
+export function GET(request: Request) {
+  const callback = new URL(pickupCallbackPath, process.env.BETTER_AUTH_URL!);
+  const saved = savedInvitation(request.headers);
   if (saved && invitationFormat.test(saved))
     callback.searchParams.set("token", saved);
-  const response = NextResponse.redirect(callback);
-  if (saved !== undefined)
-    response.cookies.set(invitationCookie, "", {
-      httpOnly: true,
-      secure: url.protocol === "https:",
-      sameSite: "lax",
-      path: "/",
-      maxAge: 0,
-    });
-  response.headers.set("Cache-Control", "private, no-store");
-  response.headers.set("Referrer-Policy", "no-referrer");
-  return response;
+  return new Response(null, {
+    status: 307,
+    headers: {
+      "Cache-Control": "private, no-store",
+      "Referrer-Policy": "no-referrer",
+      Location: callback.href,
+      ...(saved !== undefined && { "Set-Cookie": saveInvitation() }),
+    },
+  });
 }

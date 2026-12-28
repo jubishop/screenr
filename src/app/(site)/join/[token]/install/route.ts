@@ -1,8 +1,7 @@
-import { NextResponse } from "next/server";
 import { appStoreURL } from "../../../../../app-store";
 import {
   invitationAvailable,
-  invitationCookie,
+  saveInvitation,
 } from "../../../../../server/invitation-pickup";
 
 // Where /join sends an iPhone: a page can't set the cookie that saves the
@@ -17,17 +16,16 @@ export async function GET(
     "Referrer-Policy": "no-referrer",
   };
   if (!(await invitationAvailable(token)))
-    return new NextResponse(null, {
+    return new Response(null, {
       status: 307,
       headers: { ...headers, Location: `/join/${encodeURIComponent(token)}` },
     });
-  const response = NextResponse.redirect(appStoreURL, { headers });
-  response.cookies.set(invitationCookie, token, {
-    httpOnly: true,
-    secure: process.env.BETTER_AUTH_URL!.startsWith("https:"),
-    sameSite: "lax",
-    path: "/",
-    maxAge: 30 * 86400,
+  return new Response(null, {
+    status: 307,
+    headers: {
+      ...headers,
+      Location: appStoreURL,
+      "Set-Cookie": saveInvitation(token),
+    },
   });
-  return response;
 }

@@ -18,17 +18,17 @@ export const maintenanceScripts: readonly string[] = [
 ];
 
 // Repository paths that scripts/package.ts copies into the release before it
-// installs runtime packages and overlays Next's standalone output: the
-// maintenance scripts and the files they load.
-// tests/app/release-package.test.ts checks that every local module they load
-// is under one of these paths.
+// installs runtime packages: the web service's program, the maintenance
+// scripts, and the files they load. tsx reads tsconfig.json for the pages'
+// JSX. tests/app/release-package.test.ts checks that every local module they
+// load is under one of these paths.
 export const releasePaths: readonly string[] = [
-  "public",
+  "server.js",
   ...maintenanceScripts,
-  "src/server",
-  "src/shared.ts",
-  "src/member-routes.ts",
+  "src",
+  "public",
   "db",
   "package.json",
   "package-lock.json",
+  "tsconfig.json",
 ];

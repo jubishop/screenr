@@ -101,8 +101,8 @@ features are tracked as
 
 ## Stack and code map
 
-Screenr's server is one TypeScript application: Next.js and React for the
-website's pages and request handling, PostgreSQL through `pg` with owned SQL
+Screenr's server is one TypeScript application on Node's own HTTP server, run
+from source through `tsx`. It uses PostgreSQL through `pg` with owned SQL
 migrations, and Better Auth for Google, Apple, and email-code sign-in with
 database sessions. A worker process sends email through Resend, iPhone push
 notifications through APNs, and the owner's report alerts through Pushover,
@@ -116,16 +116,16 @@ in Cloudflare R2. The iPhone app is Swift and SwiftUI for iOS 27. See the
 
 | Path | Contents |
 | --- | --- |
-| `src/app/` | Next.js routes: the API handlers, the [website's](docs/website.md) pages and stylesheets, the invitation and member link pages, icons, and the iPhone app's universal-link association |
+| `src/app/` | The API handlers, the [website's](docs/website.md) pages, the invitation and member link pages, and the iPhone app's universal-link association |
 | `src/server/` | Server-only domain code: authentication, access rules, social reads and writes, profile photos, invitations, catalog and availability, suggestions, notifications, email, reports and the owner's alerts, and usage telemetry |
 | `src/shared.ts`, `src/member-routes.ts` | The API's types and constants, and the member route parser |
-| `src/proxy.ts`, `src/instrumentation.ts` | Next.js hooks: each request's content security policy, member links, and search engine rules, and logging for failures that escape a request |
-| `public/` | Static files: the TMDB logo, the landing page's screenshots, and the script that removes the web app's offline worker |
+| `server.js`, `src/web/` | The web service: its [HTTP server](docs/application-stack.md#plain-node-server--2026-12-27), the list of routes, the security headers, static files, and the pages' HTML rendering |
+| `public/` | Static files: the website's stylesheets, icons, screenshots, and link preview picture, the TMDB logo, and the script that removes the web app's offline worker |
 | `ios/` | The native iPhone app; see its [guide](ios/README.md) |
 | `app-store/` | The App Store listing's text and screenshots |
 | `db/` | Numbered SQL migrations |
-| `scripts/` | Migration, bootstrap invitation, email, push, and report alert worker, usage report, the production build, release packaging, TestFlight and App Store listing, and icon generation commands |
-| `tests/` | Application and PostgreSQL tests in `app/`, tests of the production build in `site/`, and Python tests for operations and check scripts |
+| `scripts/` | Migration, bootstrap invitation, email, push, and report alert worker, usage report, release packaging, TestFlight and App Store listing, and icon generation commands |
+| `tests/` | Application and PostgreSQL tests in `app/`, tests of the production server in `site/`, and Python tests for operations and check scripts |
 | `ops/` | Database provisioning, the Caddy configuration, the shared deploy kit in `vps-service/`, Screenr's own units and scripts for the host in `host/`, and CI's Caddy image pin in `ci-caddy/` |
 | `bin/` | Repository setup, checks, knowledge search, deployment and iPhone release helpers, Sentry triage, and Git hooks |
 | `.github/` | GitHub Actions workflows and their shared actions, and Dependabot settings |
@@ -147,12 +147,11 @@ for the API and the website at <http://localhost:3000>. Changes reload
 automatically. If the database is stopped, start its login service. The setup
 guide also
 covers [several checkouts at once](docs/running-screenr.md#several-checkouts-at-once),
-the [email worker](docs/running-screenr.md#email-worker), and the
-[production build](docs/running-screenr.md#production-build), which replaces
-`npm start`.
+the [email worker](docs/running-screenr.md#email-worker), and running the
+server in [production mode](docs/running-screenr.md#production-mode).
 
 Pushes to `main`, including merged pull requests, run full checks and normally
-build and deploy through GitHub Actions. Nonfunctional changes may skip
+package and deploy through GitHub Actions. Nonfunctional changes may skip
 deployment with a recorded reason. Production code arrives through a pull
 request. See the
 [deployment guide](docs/deployment.md#build-and-activate-a-release) for the
@@ -194,9 +193,9 @@ Complete the [app setup](docs/running-screenr.md#local-setup), as the
 [testing guide](docs/testing.md#running-checks) describes, before using
 `--full`. Full mode also runs
 `bin/check-application`: shell lint, Python tests, app formatting, TypeScript,
-PostgreSQL tests, and a production build with its site tests. GitHub Actions runs the
-same checks in [parallel jobs](docs/development-workflow.md#ci-jobs) on pull
-requests and pushes to `main`. Follow the [local and CI validation policy](docs/development-workflow.md#local-and-ci-validation)
+PostgreSQL tests, and the site tests. GitHub Actions runs the same checks in
+[parallel jobs](docs/development-workflow.md#ci-jobs) on pull requests and
+pushes to `main`. Follow the [local and CI validation policy](docs/development-workflow.md#local-and-ci-validation)
 when choosing checks during development.
 
 Use `git knowledge search "term"` from any subdirectory. Run `bin/qmd-index`
