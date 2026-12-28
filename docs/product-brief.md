@@ -538,7 +538,8 @@ interface parity with the web in the
 decision, the website's review page in the
 [moderation decision](#reports-review-and-suspension--2026-11-09), and Next.js
 in the [core stack decision](application-stack.md#core-stack-decision--2026-09-05).
-Each stays in effect until its issue above lands.
+The first three stay in effect until issue #1127 lands, and Next.js until
+issue #1128 does.
 
 ### TestFlight only — 2026-12-04
 
