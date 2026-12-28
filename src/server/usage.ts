@@ -40,7 +40,6 @@ export type UsageWeek = {
   inProgress: boolean;
   activeMembers: number;
   activePreviousWeek: number;
-  // Active members by the clients they used that week.
   saves: number;
   observedSaves: number;
   inferredSaves: number;

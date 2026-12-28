@@ -4,12 +4,14 @@ status: archived
 
 # Browser runtime measurement
 
-This completed report recorded the focused setup and two-worker measurement
-for [issue #72](https://github.com/jubishop/screenr/issues/72). Later changes
+This completed report recorded the focused setup and two-worker measurement for
+[issue #72](https://github.com/jubishop/screenr/issues/72). Later changes
 reorganized the suites, so its counts and filenames, including the deleted
-`milestone.spec.ts`, describe that time only. The current commands, fixtures,
-and [resource ownership rules](../testing.md#resource-ownership) are in the
-[testing guide](../testing.md). The report below is kept unchanged.
+`milestone.spec.ts`, describe that time only. The browser tests themselves went
+with the web app
+[in issue #1127](../product-brief.md#iphone-only-without-a-web-app--2026-12-27).
+Today's tests are in the [testing guide](../testing.md). The report below is
+kept unchanged.
 
 Measured on September 9, 2026 (PDT) for [issue #72](https://github.com/jubishop/screenr/issues/72).
 Focused setup reduced the browser median from 345.3 to 307.7 seconds with one worker.
@@ -76,7 +78,13 @@ Eight request-only assertions moved into [discussion-api.test.ts](../../tests/ap
 
 The reaction case still acts as a friend reading another member's entry. The new tests also verify that rejected writes leave the saved reaction or entry count unchanged. Browser checks for selecting/changing/removing reactions, removed entries, post-unfriend denial, focus, drafts, navigation, rendering, spoilers, and visible access changes remain intact.
 
-This is a fixture and coverage refactor, with no production behavior change. The replacement handler tests passed against the unchanged handlers before their browser copies were removed; an artificial failing production test was not added. The new [session-isolation scenario](../../tests/browser/member-fixture.spec.ts) concurrently prepares two members and a pending user, checks separate identities and permissions, establishes friendship, and proves that signing out one context leaves the other session usable.
+This is a fixture and coverage refactor, with no production behavior change. The
+replacement handler tests passed against the unchanged handlers before their
+browser copies were removed; an artificial failing production test was not
+added. The new session-isolation scenario concurrently prepares two members and
+a pending user, checks separate identities and permissions, establishes
+friendship, and proves that signing out one context leaves the other session
+usable.
 
 ## Remaining costs and parallel-execution decision
 

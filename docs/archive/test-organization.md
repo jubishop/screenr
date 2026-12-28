@@ -50,18 +50,18 @@ scheduling. Shared helpers use neither suffix.
   and a small discussion fixture. Feature-specific setup and assertions stay
   in their feature files. No suite imports another test file.
 - Extracted browser suites import `test` from
-  [monitored-test.ts](../../tests/browser/monitored-test.ts). Its automatic
+  monitored-test.ts. Its automatic
   per-test fixture resets and checks page and hydration errors in every spec.
   Explicit monitoring of extra tabs and complete signup pages is retained.
 - That fixture extends the existing
-  [member fixture](../../tests/browser/member-fixture.ts), which still owns
+  member fixture, which still owns
   real signed sessions, independent member contexts, cleanup, and member-page
-  error checks. The existing [database fixture](../../tests/browser/database-fixture.ts)
+  error checks. The existing database fixture
   still closes the shared pool only at worker shutdown. The script failure
   guard, diagnostics, timeouts, and retry policy are unchanged.
-- [Journey helpers](../../tests/browser/journey-helpers.ts) retain complete
+- Journey helpers retain complete
   email signup and browser friendship setup for scenarios that test those
-  journeys. [Refresh helpers](../../tests/browser/refresh-helpers.ts) wait for
+  journeys. Refresh helpers wait for
   the same screen responses as before. Feature-only helpers stay beside
   their tests.
 
@@ -113,41 +113,41 @@ browser title inventory also matches exactly before and after.
 
 | Original line | Test title | Feature file |
 | ---: | --- | --- |
-| 150 | account profile editing saves both names, preserves drafts, and updates profile links | [account-profile.spec.ts](../../tests/browser/account-profile.spec.ts) |
-| 351 | spoiler reveal labels have readable contrast and protect discussions and comments | [spoilers.spec.ts](../../tests/browser/spoilers.spec.ts) |
-| 488 | profile display name editing preserves drafts, saves, and updates existing authors | [account-profile.spec.ts](../../tests/browser/account-profile.spec.ts) |
-| 655 | emoji reactions persist across feeds on entries and replies, with change, removal, and retry | [reactions.spec.ts](../../tests/browser/reactions.spec.ts) |
-| 958 | invitation links copy on repeated mobile taps and keyboard activation | [invitations.spec.ts](../../tests/browser/invitations.spec.ts) |
-| 1033 | active invitation cards retain links across reloads and disappear after use, revocation, or expiry | [invitations.spec.ts](../../tests/browser/invitations.spec.ts) |
-| 1152 | invitation links remain manually copyable when clipboard access fails or is unavailable | [invitations.spec.ts](../../tests/browser/invitations.spec.ts) |
-| 1186 | invitation links share the exact URL and handle cancellation, failure, and unsupported browsers | [invitations.spec.ts](../../tests/browser/invitations.spec.ts) |
-| 1289 | title watch availability shows US categories, empty results, failures, and older data on mobile and desktop | [title-media.spec.ts](../../tests/browser/title-media.spec.ts) |
-| 1503 | title trailers fit desktop and mobile, send an origin referrer, and omit unavailable players | [title-media.spec.ts](../../tests/browser/title-media.spec.ts) |
-| 1566 | invited friends discover, save, and share inline discussions with live access enforcement | [invited-friends.spec.ts](../../tests/browser/invited-friends.spec.ts) |
-| 1812 | standalone title comments persist and share replies across all three mobile feeds | [standalone-comments.spec.ts](../../tests/browser/standalone-comments.spec.ts) |
-| 2040 | standalone deletion preserves discussions across feeds, keeps spoilers hidden, and removes empty entries | [standalone-comments.spec.ts](../../tests/browser/standalone-comments.spec.ts) |
-| 2219 | spoiler reply links reach the hidden discussion before revealing the target | [spoilers.spec.ts](../../tests/browser/spoilers.spec.ts) |
-| 2268 | standalone composition retains drafts through posting and refresh failures | [standalone-comments.spec.ts](../../tests/browser/standalone-comments.spec.ts) |
-| 2338 | profile friends support discovery and refresh accepted friendships and blocks | [people.spec.ts](../../tests/browser/people.spec.ts) |
-| 2427 | watch together opens from a friend profile, filters shared titles, and refreshes choices and access | [watch-together.spec.ts](../../tests/browser/watch-together.spec.ts) |
-| 2572 | discussion links copy from every feed without navigating or losing drafts and recover from clipboard failures | [feed-navigation.spec.ts](../../tests/browser/feed-navigation.spec.ts) |
-| 2748 | feed poster links name their titles and support keyboard navigation with and without artwork | [feed-navigation.spec.ts](../../tests/browser/feed-navigation.spec.ts) |
-| 2816 | unified feeds show separate entries and support inline replies on title, friends, and profile | [feeds.spec.ts](../../tests/browser/feeds.spec.ts) |
-| 2953 | every feed holds incoming activity, preserves drafts and position, and expands reply links safely | [feeds.spec.ts](../../tests/browser/feeds.spec.ts) |
-| 3083 | loading activity retains the visible three-reply preview and its reading anchor | [feeds.spec.ts](../../tests/browser/feeds.spec.ts) |
-| 3146 | an unavailable legacy link navigates after friendship restores access | [people.spec.ts](../../tests/browser/people.spec.ts) |
-| 3185 | server-rendered signup controls wait for their event handlers | [authentication.spec.ts](../../tests/browser/authentication.spec.ts) |
-| 3232 | Google signup preserves edited display names across email and Google sign-ins | [authentication.spec.ts](../../tests/browser/authentication.spec.ts) |
-| 3306 | email members can recover from linking failures, connect Google, and sign back into their profile | [authentication.spec.ts](../../tests/browser/authentication.spec.ts) |
-| 3386 | sign-out failures remain visible and retryable from Account | [authentication.spec.ts](../../tests/browser/authentication.spec.ts) |
-| 3386 | sign-out failures remain visible and retryable from Setup | [authentication.spec.ts](../../tests/browser/authentication.spec.ts) |
-| 3427 | slow and failed refreshes enforce access while preserving reply drafts | [feeds.spec.ts](../../tests/browser/feeds.spec.ts) |
-| 3541 | posting preserves later typing and background refresh preserves action errors | [feeds.spec.ts](../../tests/browser/feeds.spec.ts) |
-| 3608 | Google sign-in recovers from transport failure and an empty redirect | [authentication.spec.ts](../../tests/browser/authentication.spec.ts) |
-| 3634 | a signed-out pending member can finish with one visit to a replacement invitation | [authentication.spec.ts](../../tests/browser/authentication.spec.ts) |
-| 3724 | own nested replies keep their parent when another tab has not accepted new activity | [nested-discussions.spec.ts](../../tests/browser/nested-discussions.spec.ts) |
-| 3792 | nested discussions group stored replies, preview direct comments, and keep two composer destinations | [nested-discussions.spec.ts](../../tests/browser/nested-discussions.spec.ts) |
-| 4016 | nested updates preserve drafts, expansion, and position while parent access changes immediately | [nested-discussions.spec.ts](../../tests/browser/nested-discussions.spec.ts) |
+| 150 | account profile editing saves both names, preserves drafts, and updates profile links | account-profile.spec.ts |
+| 351 | spoiler reveal labels have readable contrast and protect discussions and comments | spoilers.spec.ts |
+| 488 | profile display name editing preserves drafts, saves, and updates existing authors | account-profile.spec.ts |
+| 655 | emoji reactions persist across feeds on entries and replies, with change, removal, and retry | reactions.spec.ts |
+| 958 | invitation links copy on repeated mobile taps and keyboard activation | invitations.spec.ts |
+| 1033 | active invitation cards retain links across reloads and disappear after use, revocation, or expiry | invitations.spec.ts |
+| 1152 | invitation links remain manually copyable when clipboard access fails or is unavailable | invitations.spec.ts |
+| 1186 | invitation links share the exact URL and handle cancellation, failure, and unsupported browsers | invitations.spec.ts |
+| 1289 | title watch availability shows US categories, empty results, failures, and older data on mobile and desktop | title-media.spec.ts |
+| 1503 | title trailers fit desktop and mobile, send an origin referrer, and omit unavailable players | title-media.spec.ts |
+| 1566 | invited friends discover, save, and share inline discussions with live access enforcement | invited-friends.spec.ts |
+| 1812 | standalone title comments persist and share replies across all three mobile feeds | standalone-comments.spec.ts |
+| 2040 | standalone deletion preserves discussions across feeds, keeps spoilers hidden, and removes empty entries | standalone-comments.spec.ts |
+| 2219 | spoiler reply links reach the hidden discussion before revealing the target | spoilers.spec.ts |
+| 2268 | standalone composition retains drafts through posting and refresh failures | standalone-comments.spec.ts |
+| 2338 | profile friends support discovery and refresh accepted friendships and blocks | people.spec.ts |
+| 2427 | watch together opens from a friend profile, filters shared titles, and refreshes choices and access | watch-together.spec.ts |
+| 2572 | discussion links copy from every feed without navigating or losing drafts and recover from clipboard failures | feed-navigation.spec.ts |
+| 2748 | feed poster links name their titles and support keyboard navigation with and without artwork | feed-navigation.spec.ts |
+| 2816 | unified feeds show separate entries and support inline replies on title, friends, and profile | feeds.spec.ts |
+| 2953 | every feed holds incoming activity, preserves drafts and position, and expands reply links safely | feeds.spec.ts |
+| 3083 | loading activity retains the visible three-reply preview and its reading anchor | feeds.spec.ts |
+| 3146 | an unavailable legacy link navigates after friendship restores access | people.spec.ts |
+| 3185 | server-rendered signup controls wait for their event handlers | authentication.spec.ts |
+| 3232 | Google signup preserves edited display names across email and Google sign-ins | authentication.spec.ts |
+| 3306 | email members can recover from linking failures, connect Google, and sign back into their profile | authentication.spec.ts |
+| 3386 | sign-out failures remain visible and retryable from Account | authentication.spec.ts |
+| 3386 | sign-out failures remain visible and retryable from Setup | authentication.spec.ts |
+| 3427 | slow and failed refreshes enforce access while preserving reply drafts | feeds.spec.ts |
+| 3541 | posting preserves later typing and background refresh preserves action errors | feeds.spec.ts |
+| 3608 | Google sign-in recovers from transport failure and an empty redirect | authentication.spec.ts |
+| 3634 | a signed-out pending member can finish with one visit to a replacement invitation | authentication.spec.ts |
+| 3724 | own nested replies keep their parent when another tab has not accepted new activity | nested-discussions.spec.ts |
+| 3792 | nested discussions group stored replies, preview direct comments, and keep two composer destinations | nested-discussions.spec.ts |
+| 4016 | nested updates preserve drafts, expansion, and position while parent access changes immediately | nested-discussions.spec.ts |
 
 ### Application cases
 

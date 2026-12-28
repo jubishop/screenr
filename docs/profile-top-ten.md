@@ -375,76 +375,43 @@ page friend line (`friendActivity` in `src/server/feed.ts`) lists top 10
 recommenders first by rank, then newest first.
 `src/server/friends-recommend.ts` sums the same contributions for direct
 friends, without a group weight, and names top 10 recommenders first by rank,
-then newest first; `src/components/friends-recommend.tsx` shows each rank
-beside the name.
+then newest first; the app shows each rank beside the name.
 
 ### Interface
 
-`src/components/top-ten.tsx` renders the profile section and the full-list
-prompt. The row is an ordered list of title links named like "#1 Title",
-with the rank on its own ink fill over the poster and the name clamped to two
-lines beneath. Its posters are 84px wide on phone and 104px on desktop, and
-the row scrolls sideways inside the page. Edit mode shows the same entries as
-a vertical list with Move up, Move down, and Remove icon buttons, so up and
-down match the order on screen. Focus follows a moved entry, falling back to
-its other move button at either end, and moves to the next Remove after a
-removal, or to the heading once the list is empty, which shows the empty
-state. Focus the owner has moved elsewhere meanwhile stays there. A failed
-read that hides the profile keeps edit mode open with its focus, from the last
-snapshot. Its changes wait for the next read, and Done still closes it
-([issue #1040](https://github.com/jubishop/screenr/issues/1040)).
+The profile shows the top 10 as a row of ranked posters that scrolls sideways.
+The owner edits it in a sheet with drag handles and swipe to remove
+([decision](ios-app.md#top-10-editing-in-a-list-sheet--2026-10-13),
+[iPhone app guide](../ios/README.md#top-10-editor)). A drop sends one `move`
+change with the new rank and shows the new order while it saves; a failed save
+returns the rows to the saved order with the error above them.
 
-On the owner's own profile, when the primary pointer is fine and can hover,
-the posters in the row show a grab cursor and drag with the mouse at any
-window width. A press becomes a drag after the pointer moves 6px, so a click
-still opens the title. The dragged poster follows the pointer between the
-row's ends, a bar in the gap marks where it will land, and the row scrolls
-when the pointer nears either end. A drop sends one `move` change with the
-new rank and shows the new order while the row is busy saving; a failed save
-returns the row to the saved order with the error beneath it. Escape, a drop
-outside the row, or a drop back in place changes nothing, and no drag opens
-the title. Touch input, touch-first devices, and other members' profiles keep
-plain links, and Edit mode stays for keyboard and touch. The iPhone app
-edits the list in a sheet with drag handles and swipe to remove instead
-([decision](ios-app.md#top-10-editing-in-a-list-sheet--2026-10-13)).
-
-The title header's [Top 10 tile](interface-design.md#title-page-header--2026-12-23)
-adds the title. Once listed it reads "#3 in top 10", and choosing it removes
-the title from the list.
-`src/components/title-view.tsx` and full feed entries in
-`src/components/feed.tsx` confirm with `ConfirmAction` before a top 10 title
-loses its Recommend. Cancel or a confirmed change returns focus to the
-control that opened the prompt, and a prompt closes when a change elsewhere
-makes it unnecessary. A failed read keeps an open prompt, its action waiting
-for the next read, as other
-[in-page confirmations](interface-design.md#confirm-other-destructive-actions--2026-10-12)
+The title header's
+[Top 10 tile](interface-design.md#title-page-header--2026-12-23) adds the title.
+Once listed it reads "#3 in top 10", and choosing it removes the title from the
+list. Title pages and full feed entries confirm before a top 10 title loses its
+Recommend, and a prompt closes when a change elsewhere makes it unnecessary. A
+failed read keeps an open prompt, its action waiting for the next read, as other
+[confirmations](interface-design.md#confirm-other-destructive-actions--2026-10-12)
 do.
 
 ### Tests
 
-`tests/app/top-ten.test.ts` covers adding, the full list, moves and
-removals, moving to a rank in either direction, to either end, in place, and
-refused ranks and titles, the top 10 feed entry lifecycle (added vs moved,
-unchanged shifted titles, withdrawals, and reuse), the Recommend lifecycle
-without a database trigger, the migration's constraints, who sees a list, and
-the action route. `tests/app/top-ten-entry-migration.test.ts` covers migration
-046 without backfilling existing lists, `tests/app/feed-cards.test.ts` covers
-combining top 10 entries in cards, and `tests/app/friend-activity.test.ts`
-covers friend activity notifications for additions and moves.
-`tests/app/legacy-trigger-migration.test.ts` covers the guard trigger and
-its removal by migration 026.
-`tests/app/title-suggestions.test.ts` covers the weights in both groups and
-under the minimum, `tests/app/friends-recommend.test.ts` covers the summed
-weights and ranks in Friends recommend, and `tests/app/title-page.test.ts`
-covers ranks in the friend line. `tests/browser/top-ten.spec.ts` covers the poster row, edit
-mode, adding, the full-list prompt, the confirmations, and the ranks beside
-friends' names at phone and desktop widths, auditing contrast in both color
-schemes. It keeps edit mode open through failed reads. It also drags posters
-at desktop width: the landing marker, one saved change per drop, #1 to #10 and
-back with edge scrolling, Escape, drops outside the row and in place, a failed
-save, and click-through. A touch phone and another member's profile get no
-dragging.
-
+`tests/app/top-ten.test.ts` covers adding, the full list, moves and removals,
+moving to a rank in either direction, to either end, in place, and refused ranks
+and titles, the top 10 feed entry lifecycle (added vs moved, unchanged shifted
+titles, withdrawals, and reuse), the Recommend lifecycle without a database
+trigger, the migration's constraints, who sees a list, and the action route.
+`tests/app/top-ten-entry-migration.test.ts` covers migration 046 without
+backfilling existing lists, `tests/app/feed-cards.test.ts` covers combining top
+10 entries in cards, and `tests/app/friend-activity.test.ts` covers friend
+activity notifications for additions and moves.
+`tests/app/legacy-trigger-migration.test.ts` covers the guard trigger and its
+removal by migration 026. `tests/app/title-suggestions.test.ts` covers the
+weights in both groups and under the minimum,
+`tests/app/friends-recommend.test.ts` covers the summed weights and ranks in
+Friends recommend, and `tests/app/title-page.test.ts` covers ranks in the friend
+line.
 ## Scope boundary
 
 Watch together compares Want to watch choices, and recommendations do not

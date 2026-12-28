@@ -98,16 +98,12 @@ to ordinary memory pages. Create these records only when a review needs them.
   preference to reduce third-party dependencies.
 - [Feed order in tests](feed-order-tests.md): give entries saved back to back
   distinct times before asserting their feed or friend line order.
-- [Browser test waits](browser-test-waits.md): wait for a write's saved
-  element, not its text or draft, before another page that must show it
-  loads.
 - [Process test waits](process-test-waits.md): wait for a started process's
-  ready line or exit, for a page's poll in browser expects, and for the
-  database and a test's own work, trace a browser journey that times out on
-  a starved Mac to its page loads, and set Swift tests' time limits, with a
-  bound only a hang reaches, and check production deadlines, delays, and
-  fresh timestamps without timing them, since test-database drops,
-  checkpoints, and load from parallel checks stalled them for many seconds.
+  ready line or exit, and for the database and a test's own work, and set Swift
+  tests' time limits, with a bound only a hang reaches, and check production
+  deadlines, delays, and fresh timestamps without timing them, since
+  test-database drops, checkpoints, and load from parallel checks stalled them
+  for many seconds.
 - [Parallel agent gotchas](parallel-agent-gotchas.md): handle queued iOS checks
   and audit timeouts, keep hooks current in the primary checkout, avoid broad
   process kills, check combined iOS merges, coordinate Starter syncs, and

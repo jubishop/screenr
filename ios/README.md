@@ -535,12 +535,12 @@ try await api.send(.comment(conversation: item.id, body: text, spoiler: false))
   until it answers, for as long as iOS allows, rather than failing after the
   server applied it. Reads repeat on return, so they ask for no time.
   `URLSessionTransportTests` cover it with a stand-in `URLProtocol`.
-- **Time limits:** a request fails as `.timedOut` after 15 seconds, as on the
-  web. One sent with `send(_:within:clock:)` fails at its deadline instead,
-  even one past 15 seconds, such as a [share's](#share-extension).
-  `URLSessionTransport` times each request itself, because a URLSession's
-  limits apply to all its requests, and a second session would open its own
-  connections. Once closed, it fails every request as `.cancelled`.
+- **Time limits:** a request fails as `.timedOut` after 15 seconds. One sent
+  with `send(_:within:clock:)` fails at its deadline instead, even one past 15
+  seconds, such as a [share's](#share-extension). `URLSessionTransport` times
+  each request itself, because a URLSession's limits apply to all its requests,
+  and a second session would open its own connections. Once closed, it fails
+  every request as `.cancelled`.
 - **Text limits:** comment, post, and review drafts stop at 2,000 UTF-16
   code units, as the server counts with JavaScript's `length`, so most
   emoji count as two, through `String.prefix(utf16Limit:)`. A cut never
@@ -648,12 +648,11 @@ fixture. Photos are not served, so avatars show initials.
 
 Screenr is for people 18 or older
 ([terms decision](../docs/product-brief.md#terms-of-use-and-adults-only--2026-11-09)).
-Where the law requires apps to check the age category that Apple shares, as
-in Texas, Utah, and Louisiana, the app checks it with Apple's
+Where the law requires apps to check the age category that Apple shares, as in
+Texas, Utah, and Louisiana, the app checks it with Apple's
 [Declared Age Range](https://developer.apple.com/documentation/declaredagerange)
-API at each launch, before sign-in, and refuses anyone the category doesn't
-show to be an adult. Elsewhere it never asks. The website has no such check,
-since the laws cover App Store apps and the API is Apple's.
+API at each launch, before sign-in, and refuses anyone the category doesn't show
+to be an adult. Elsewhere it never asks.
 
 | Piece | Where | What it does |
 | --- | --- | --- |
@@ -743,7 +742,7 @@ Their behavior lives in ScreenrKit's `SignIn/` folder:
 | `InvitationPickup` | Before a person without an invitation first signs in, asks Safari for the one an invitation link saved there before the app was installed. See [invitations and setup](#invitations-and-setup). |
 | `AppleNonce`, `AppleCredential` | Sign in with Apple's request gets the SHA-256 hex digest of a new nonce. The server gets the raw nonce, the identity token, the authorization code, and on the first sign-in the person's name. |
 | `GoogleSignIn` | Google's authorization code flow with PKCE (S256) for the iOS client, without Google's SDK. A `WebAuthenticator` opens Google's page; the app's is SwiftUI's web authentication session. It redeems the code at Google's token endpoint with no client secret and returns the ID token and nonce. |
-| `SignOutModel` | Signs out on the server. If the server does not confirm, the session stays and an alert says why, as on the web. |
+| `SignOutModel` | Signs out on the server. If the server does not confirm, the session stays and an alert says why. |
 
 `Config/Base.xcconfig` sets the
 [iOS OAuth client](../docs/running-screenr.md#google) for both variants, and
@@ -811,26 +810,25 @@ ScreenrApp            builds AppServices and ShellModel, opens -ScreenrOpenURL
 
 The account check reads the friends feed once after sign-in. A failed check
 reads again as a live read does: when the app returns to the foreground, and
-after a passing failure, such as a timeout, every three seconds while the app
-is active; Try again stays. A 403 with the
-code `TERMS_NOT_AGREED`, which the server sends every member who hasn't agreed
-to the current [terms](../docs/data-and-access.md#terms-agreement), shows the
-agreement, and agreeing checks again. Later, the client reports any request
-refused with that code through `SessionStore.onTermsRequired`, and
-`ShellModel.termsRequired()` replaces the tabs or setup with the agreement,
-as the web does on any page. Any other 403, which the server sends
-every member without a profile, shows setup; otherwise the
-feed's `user` is the viewer, whose opaque user ID the app gives error
-reporting, and whose username makes the You tab. When the session ends,
-`SessionStore.onEnd` resets the shell, so the next member starts at Circle.
-When the server ended it, such as after it expired, the last link `open(_:)`
-showed opens again for the next sign-in if its screen had not loaded yet,
-since the member may have followed it into the 401. Signing out and deleting
-the account forget it. [Settings](#settings) ends with `SignOutButton`.
+after a passing failure, such as a timeout, every three seconds while the app is
+active; Try again stays. A 403 with the code `TERMS_NOT_AGREED`, which the
+server sends every member who hasn't agreed to the current
+[terms](../docs/data-and-access.md#terms-agreement), shows the agreement, and
+agreeing checks again. Later, the client reports any request refused with that
+code through `SessionStore.onTermsRequired`, and `ShellModel.termsRequired()`
+replaces the tabs or setup with the agreement. Any other 403, which the server
+sends every member without a profile, shows setup; otherwise the feed's `user`
+is the viewer, whose opaque user ID the app gives error reporting, and whose
+username makes the You tab. When the session ends, `SessionStore.onEnd` resets
+the shell, so the next member starts at Circle. When the server ended it, such
+as after it expired, the last link `open(_:)` showed opens again for the next
+sign-in if its screen had not loaded yet, since the member may have followed it
+into the 401. Signing out and deleting the account forget it.
+[Settings](#settings) ends with `SignOutButton`.
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| `Destination` | ScreenrKit `Navigation/` | One case per member route, plus `join` and `notFound`. `Destination(path:)` and `path` match the web's member routes, as the [shared cases](#shared-cases) check, `Destination(url:)` reads universal links and `screenr-dev://` links, `shareURL` builds a screenr.club link, and `pageName(for:)` names the page. |
+| `Destination` | ScreenrKit `Navigation/` | One case per member route, plus `join` and `notFound`. `Destination(path:)` and `path` match the server's member routes, as the [shared cases](#shared-cases) check, `Destination(url:)` reads universal links and `screenr-dev://` links, `shareURL` builds a screenr.club link, and `pageName(for:)` names the page. |
 | `Router` | ScreenrKit `Navigation/` | `@Observable`: the selected tab, each tab's stack, and the sheet. `open(_:)` takes links from outside the app, and puts an invitation link's token in `PendingInvitation`. The last link waits until `screenLoaded(_:)` reports the screen that shows it, so `sessionEnded(_:)` can keep it across an expired session. |
 | `ShellModel` | ScreenrKit `Shell/` | `@Observable`: the account check, the viewer, the bell's unread count, the app's activity, `screenModel(for:)`, `pushArrived()`, `refreshLiveReads()`, and `onUnreadCount(_:)`, which reports each unread count, such as for the app icon's badge. Views read it with `@Environment(ShellModel.self)`. |
 | `LiveRead`, `ScreenModel` | ScreenrKit `Shell/` | A GET request's `phase` (`loading`, `loaded`, or `failed`) and its polling. `ScreenModel` is `LiveRead<Screen>`; other live reads, such as the notifications sheet's, use `LiveRead(.notifications(), api:)`. |
@@ -846,7 +844,7 @@ the account forget it. [Settings](#settings) ends with `SignOutButton`.
 
 ### Links
 
-`Router.open(_:)` places a destination the way the web's pages relate:
+`Router.open(_:)` places each destination:
 
 | Destination | Opens |
 | --- | --- |
@@ -859,7 +857,7 @@ the account forget it. [Settings](#settings) ends with `SignOutButton`.
 | `/invites`, `/watch-together` | Pushed on Friends. |
 | `/account` | Settings over You. |
 | `/titles/…`, `/filmography/…`, `/people/<other>`, and its title lists, `/conversations/…`, unknown paths | Pushed on the current tab. A conversation shows the entry it redirects to in its place. |
-| `/join/<token>` | Keeps the token in `PendingInvitation` for sign-in and setup, checks it with the server, and opens Circle's root. A member who has a profile lands there, as on the web, unless a later link took its place, and the app forgets the token. |
+| `/join/<token>` | Keeps the token in `PendingInvitation` for sign-in and setup, checks it with the server, and opens Circle's root. A member who has a profile lands there unless a later link took its place, and the app forgets the token. |
 
 A link to a profile or one of its title lists that arrives before a screen
 names the viewer, such as at launch or after the session expired, waits in
@@ -884,49 +882,47 @@ confirm the prompt. In UI tests, launch with `FixtureLaunch(link:)`, or call
 
 ### Polling
 
-`LiveRead` follows the web's
+`LiveRead` follows the
 [refresh behavior](../docs/data-and-access.md#write-lock-and-refresh-behavior).
 While its screen is visible and the app's scene is active, it reads when the
-screen appears and every three seconds after, sending the cached ETag. It
-stops in the background or when the screen disappears, and reads again when
-either returns, on pull-to-refresh, and when `ShellModel.pushArrived()` or
+screen appears and every three seconds after, sending the cached ETag. It stops
+in the background or when the screen disappears, and reads again when either
+returns, on pull-to-refresh, and when `ShellModel.pushArrived()` or
 `refreshLiveReads()` runs. Each of these, except a return, replaces a read
-already in flight, which may have started before a write or the push. A
-read that answers after its screen stopped never applies. Each read gives up
-after ten seconds. A failed read shows the error in the content's place,
-with the last loaded content kept hidden beneath it; passing failures keep
-polling, and a permanent error stops it until a read succeeds. An unchanged
-screen keeps its `phase`, so nothing renders again, and the model's `onLoad` hears it was `.unchanged`: the shell then
-passes on only its unread count, for the badge, and that a link to it
-arrived, and skips the rest, such as Spotlight's scan of the screen. Each
-read after the three-second wait is a poll, sent as
+already in flight, which may have started before a write or the push. A read
+that answers after its screen stopped never applies. Each read gives up after
+ten seconds. A failed read shows the error in the content's place, with the last
+loaded content kept hidden beneath it; passing failures keep polling, and a
+permanent error stops it until a read succeeds. An unchanged screen keeps its
+`phase`, so nothing renders again, and the model's `onLoad` hears it was
+`.unchanged`: the shell then passes on only its unread count, for the badge, and
+that a link to it arrived, and skips the rest, such as Spotlight's scan of the
+screen. Each read after the three-second wait is a poll, sent as
 `RequestTrigger.poll`, which [Telemetry](#sentry) records quietly when it
-succeeds; every other read is `.demand`. `ScreenModel.change(path:)` reads a
-new path from then on, such as Find a title's with changed
-[filters](#find-a-title): at once while the screen is live, replacing the
-read in flight, and keeping the screen shown until the new read answers. A
-read's value can also move later reads to another request through
-`LiveRead`'s `follow`, as a paged screen's window does, and `read(_:)` reads
-a new request now and waits for it, as Show older does. `ScreenModelTests`
-cover the timing with a `TestClock`.
+succeeds; every other read is `.demand`. `ScreenModel.change(path:)` reads a new
+path from then on, such as Find a title's with changed [filters](#find-a-title):
+at once while the screen is live, replacing the read in flight, and keeping the
+screen shown until the new read answers. A read's value can also move later
+reads to another request through `LiveRead`'s `follow`, as a paged screen's
+window does, and `read(_:)` reads a new request now and waits for it, as Show
+older does. `ScreenModelTests` cover the timing with a `TestClock`.
 
 ### Visits
 
 Polls never count as activity, so the app marks its visits for
 [usage telemetry](../docs/usage-telemetry.md#active-days)
 ([decision](../docs/ios-app.md#app-visits-and-client-split-in-usage-telemetry--2026-10-13)).
-`VisitTracker` in ScreenrKit's `API/` folder gives the first `screen` read
-after launch, and the first after each return from the background,
-`Screenr-Visit: 1`; the server records the member's day for it, as for a
-page load on the website. `AppRootView` reports each scene phase to
-`AppServices.visits` before the screens read again. A pause that keeps the
-app in the foreground, such as Control Center, is not a return. Only one
-read carries the visit at a time, and a visit that gets no successful
-answer, such as offline or the 403 before setup, moves to the next screen
-read. `.screen(path:)` asks for the visit with `visit: .whenDue`; no other
-request does, and a client built without a tracker, such as the share
-extension's from `AppServices(…, host: .shareExtension)`, sends none. `VisitTests` cover the rules, and the fixture API's request log
-marks the visit for `ShellTests`.
+`VisitTracker` in ScreenrKit's `API/` folder gives the first `screen` read after
+launch, and the first after each return from the background, `Screenr-Visit: 1`;
+the server records the member's day for it. `AppRootView` reports each scene
+phase to `AppServices.visits` before the screens read again. A pause that keeps
+the app in the foreground, such as Control Center, is not a return. Only one
+read carries the visit at a time, and a visit that gets no successful answer,
+such as offline or the 403 before setup, moves to the next screen read.
+`.screen(path:)` asks for the visit with `visit: .whenDue`; no other request
+does, and a client built without a tracker, such as the share extension's from
+`AppServices(…, host: .shareExtension)`, sends none. `VisitTests` cover the
+rules, and the fixture API's request log marks the visit for `ShellTests`.
 
 ### Add a feature screen
 
@@ -1088,10 +1084,9 @@ marks the visit for `ShellTests`.
 ### Notifications sheet
 
 The bell opens `NotificationsView` (`Screenr/Screens/`) in the shell's
-`NotificationsSheet`, over whatever the tab shows, as the web's
-[notification panel](../docs/notifications.md#current-implementation) opens
-over the page. Its behavior is ScreenrKit's `NotificationsModel`
-(`Notifications/`):
+`NotificationsSheet`, over whatever the tab shows
+([notifications](../docs/notifications.md#current-implementation)). Its behavior
+is ScreenrKit's `NotificationsModel` (`Notifications/`):
 
 - **List:** a page of up to 30 from `notifications`, All or Unread, with
   Earlier and Latest notifications. Each view is its own `LiveRead`, which
@@ -1391,27 +1386,25 @@ in Screenr or `screenr-dev://join/<token>` in Screenr Dev
    `status` is `checking`, `available`, `unconfirmed` when the check failed,
    such as offline, or `unavailable`, which forgets the token.
 2. **Sign-in:** `SignInView` says "You’re invited" and that Screenr is for
-   people 18 or older while a token waits, or the web's "That invitation is
-   no longer available" notice. Every sign-in request sends the token.
+   people 18 or older while a token waits, or a "That invitation is no longer
+   available" notice. Every sign-in request sends the token.
 3. **Terms:** `TermsAgreementView` asks the new member to agree to the
    [terms](../docs/data-and-access.md#terms-agreement) and confirm they're 18
-   or older, as on the web, before setup.
+   or older, before setup.
 4. **Setup:** a signed-in person without a profile gets `SetupView`, whose
    `SetupModel` starts from `setup-details`: the name the sign-in gave the
-   account, its photo, and the inviter, whom the screen names as the web's
-   does. The read sends the token, and runs again when another link
-   replaces it. Joining sends the name, username, and token to
-   `setup`, and shows the server's words for any problem. A 403 checks the
-   invitation again, so one that is gone is forgotten. Once setup succeeds,
-   `PendingInvitation.finish()` forgets the token and `shell.checkAccount()`
-   shows Circle, where the inviter is already a friend.
+   account, its photo, and the inviter, whom the screen names. The read sends
+   the token, and runs again when another link replaces it. Joining sends the
+   name, username, and token to `setup`, and shows the server's words for any
+   problem. A 403 checks the invitation again, so one that is gone is forgotten.
+   Once setup succeeds, `PendingInvitation.finish()` forgets the token and
+   `shell.checkAccount()` shows Circle, where the inviter is already a friend.
 
-A member who already has a profile and follows a link lands in Circle, and
-the app forgets the token. The web's setup can also confirm an unverified
-email address. Apple and Google report verified addresses, and an email code
-verifies its address, so the app leaves that step out; if setup ever answers
-"Verify your email before joining.", signing in again with an email code
-verifies the address.
+A member who already has a profile and follows a link lands in Circle, and the
+app forgets the token. Setup never asks to confirm an email address: Apple and
+Google report verified addresses, and an email code verifies its address. If
+setup ever answers "Verify your email before joining.", signing in again with an
+email code verifies the address.
 
 ### Invitation pickup
 
@@ -1451,8 +1444,8 @@ Setup and Settings share the member's own photo:
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| `PhotoPreparation` | ScreenrKit `Photos/` | Turns a library photo upright, crops the center square, and encodes a 512×512 JPEG under 60 KB, lowering the quality and then the size (384, then 256) as the web does. It runs off the main actor. |
-| `ProfilePhotoModel` | ScreenrKit `Photos/` | `@Observable`: the photo version, its JPEG once loaded or saved, and `upload`, `useGoogle`, and `remove`, which save at once and report the web's status messages. `show(userId:version:google:)` takes the server's latest values. |
+| `PhotoPreparation` | ScreenrKit `Photos/` | Turns a library photo upright, crops the center square, and encodes a 512×512 JPEG under 60 KB, lowering the quality and then the size (384, then 256). It runs off the main actor. |
+| `ProfilePhotoModel` | ScreenrKit `Photos/` | `@Observable`: the photo version, its JPEG once loaded or saved, and `upload`, `useGoogle`, and `remove`, which save at once and report how it went. `show(userId:version:google:)` takes the server's latest values. |
 | `ProfilePhotoEditor` | `Screenr/Shared/Photo/` | The photo or initial with Add or Replace photo (`PhotosPicker`), Use my Google photo, and Remove photo. |
 | `ProfilePhotoView` | `Screenr/Shared/Photo/` | A decorative circle with a member's photo over their initial. |
 
@@ -1493,18 +1486,17 @@ Profile photo to Sign out. Its behavior lives in ScreenrKit's `Settings/`,
 | Delete account | `AccountDeletionModel` | A sheet that confirms it's the member with a new sign-in, then deletes the account after a confirmation; see [account deletion](#account-deletion). |
 
 A new setting adds its section to `AccountView`'s list in one line, such as
-`PushSettingsSection(settings)`; Delete account stays last. A section that
-edits a draft opens its editor with
-`settings.open(_:)` after adding a case to `SettingsEditor`, and a section
-that acts in place keeps its model in `SettingsModels`, except Problem
-reports, whose choice belongs to the iPhone: `ScreenrApp` makes its model with
-`Telemetry` and puts it in the environment. `AccountView`
-keeps those models and presents those sheets and the sign-out failure alert
-outside `ScreenContent`, so a failed read, which hides the sections behind
-the error, keeps an open draft or alert, a change still saving, such as a
-photo upload or a link, and the last change's failure or confirmation, as on
-the web. Setup and the terms agreement show `SignOutButton` too and present
-the same alert; no read replaces their content.
+`PushSettingsSection(settings)`; Delete account stays last. A section that edits
+a draft opens its editor with `settings.open(_:)` after adding a case to
+`SettingsEditor`, and a section that acts in place keeps its model in
+`SettingsModels`, except Problem reports, whose choice belongs to the iPhone:
+`ScreenrApp` makes its model with `Telemetry` and puts it in the environment.
+`AccountView` keeps those models and presents those sheets and the sign-out
+failure alert outside `ScreenContent`, so a failed read, which hides the
+sections behind the error, keeps an open draft or alert, a change still saving,
+such as a photo upload or a link, and the last change's failure or confirmation.
+Setup and the terms agreement show `SignOutButton` too and present the same
+alert; no read replaces their content.
 
 Section headings use `SectionHeading`, and a setting's value `SettingRow`,
 which keep the primary color: the system's gray falls short of the contrast
@@ -1609,9 +1601,9 @@ whose behavior is ScreenrKit's `FeedbackModel`, in `Feedback/`. It follows the
 
 ### Account deletion
 
-Delete account, last in Settings, follows the web's
-[account deletion](../docs/data-and-access.md#account-deletion). The server
-deletes only from a sign-in in the last ten minutes, so
+Delete account, last in Settings, follows the
+[account deletion](../docs/data-and-access.md#account-deletion) rules. The
+server deletes only from a sign-in in the last ten minutes, so
 `AccountDeletionSheet` (`Screens/Settings/DeleteAccountSection.swift`) takes
 three steps, which `AccountDeletionModel` (ScreenrKit `Settings/`) tracks:
 
@@ -1649,11 +1641,11 @@ with the `actions/delete-account` fixtures: success, `stale-sign-in`, and
 
 ## Conversations
 
-The friends feed, title pages, and profiles share one interactive feed, as
-the web's do ([unified title feed](../docs/title-feed.md)). Its views are in
-`Screenr/Conversation/`, its behavior in ScreenrKit's `Conversation/`, and
-the avatar, poster, colors, and wrapping layout it uses in `Screenr/Shared/`. The friends feed, `Screens/FeedView.swift`, shows how a
-screen uses them:
+The friends feed, title pages, and profiles share one interactive feed
+([unified title feed](../docs/title-feed.md)). Its views are in
+`Screenr/Conversation/`, its behavior in ScreenrKit's `Conversation/`, and the
+avatar, poster, colors, and wrapping layout it uses in `Screenr/Shared/`. The
+friends feed, `Screens/FeedView.swift`, shows how a screen uses them:
 
 ```swift
 // The outer view reads @Environment(\.screenrAPI) and builds the models:
@@ -1689,37 +1681,35 @@ ScreenContent(model: model) { screen in
 | `FeedList` | `Screenr/Conversation/` | The scrolling feed beneath a header: entries in visible-activity order, New activity, the permalink's scroll and highlight, "This activity is unavailable.", and the empty message. On a title page, `mentionedIn` places its mentioned-in cards among the entries, and their New activity count joins the entries'. Its screen attaches the title actions' sheets, `feedPrompts(_:)`, outside `ScreenContent`. A removal's confirmation shows at a reply's Delete or Remove, or at the entry's menu for its own Delete, through `feedConfirmation(_:at:)`, and the title actions' top 10 confirmation at the entry's menu or status button. `style: .compact` drops the poster, title, and title actions for title pages. Changing `headerRequests` scrolls back to the header, such as when Start a conversation opens. Its `ScrollPosition` keeps the reader's place; see Reading place below. It shows a composer that takes focus whole above the keyboard; see Composers and the keyboard below. |
 | `ComposerReveal` | ScreenrKit `Conversation/` | What the feed scrolls into view as a composer takes focus or the keyboard rises: the whole composer when it fits above the keyboard, its text field when only that fits, or nothing when even the field is taller, so the system's own scroll keeps the caret in view. |
 | `FeedAnchor` | ScreenrKit `Conversation/` | What the feed's scroll position names just before New activity shows: what it already names, the first entry before the reader scrolls, or nothing beneath a header that fills the screen. |
-| `EntryView`, `ThreadView`, `CommentView` | `Screenr/Conversation/` | An entry, its discussion, and one comment, following the web's `feed.tsx` and `thread.tsx`. Beneath an entry are [three actions](../docs/interface-design.md#three-actions-under-each-post--2026-12-23): a full entry's watch status, which shows its icon alone where its name doesn't fit beside the others, React, and Comment. The ⋯ menu on its author line holds a full entry's Recommend and Rate or review, then Share, and Report or the author's Delete. React, Comment, and Reply are icons that keep their action's name as their accessibility label. At accessibility sizes an entry's poster moves above its byline and title, and the author's photo above their name and action, with the menu beside it. Each entry and comment carries the accessibility identifier `entry-<id>` or `comment-<id>`. |
+| `EntryView`, `ThreadView`, `CommentView` | `Screenr/Conversation/` | An entry, its discussion, and one comment. Beneath an entry are [three actions](../docs/interface-design.md#three-actions-under-each-post--2026-12-23): a full entry's watch status, which shows its icon alone where its name doesn't fit beside the others, React, and Comment. The ⋯ menu on its author line holds a full entry's Recommend and Rate or review, then Share, and Report or the author's Delete. React, Comment, and Reply are icons that keep their action's name as their accessibility label. At accessibility sizes an entry's poster moves above its byline and title, and the author's photo above their name and action, with the menu beside it. Each entry and comment carries the accessibility identifier `entry-<id>` or `comment-<id>`. |
 | `CommentComposer`, `DiscussionComposer`, `StartConversationComposer` | `Screenr/Conversation/` | The one composer form, bound to a reply or comment target, or to a `ConversationStarter` with Season and Episode pickers on a TV title. Its field takes focus as it opens, and not again when its screen reappears; see the [keyboard deadlock](#toolchain-notes). In a `FeedList`, it reports its focus, changes to its text and post state while focused, its IDs, and its heights through `\.composerFocus`. |
-| `ReactionControls`, `ReactionPicker`, `FeedActionStyle`, `WriteFailure` | `Screenr/Conversation/` | Reaction counts and React, which opens the seven reactions beneath its line, as on the web (a SwiftUI `Menu` label does not follow Dynamic Type); the compact actions with 44-point hit areas, whose rounded shape keeps a one-line capsule's corners around wrapped text, with `InlineTextAction` for one that takes up only its words' room among lines of text; and a failed write's message beneath its control. |
+| `ReactionControls`, `ReactionPicker`, `FeedActionStyle`, `WriteFailure` | `Screenr/Conversation/` | Reaction counts and React, which opens the seven reactions beneath its line (a SwiftUI `Menu` label does not follow Dynamic Type); the compact actions with 44-point hit areas, whose rounded shape keeps a one-line capsule's corners around wrapped text, with `InlineTextAction` for one that takes up only its words' room among lines of text; and a failed write's message beneath its control. |
 | `ActionTiles`, `TileStyle` | `Screenr/Shared/` | Equal tiles in one row, each a button or link with an icon above its label, which all stack as full-width rows with the icon beside the label where any label doesn't fit its tile on one line. The `.tile` style also draws a full-width row of its own, tints a chosen tile, and fills the current one of a choice between views, such as Find a title's lists, with the accent color. |
-| `Avatar`, `PosterImage`, `FlowLayout`, `.muted`, `.danger`, `.onAccent` | `Screenr/Shared/` | A member's photo, decoded at the avatar's size, or initial on the web's colors; a TMDB poster, or the title's initial only while no poster shows, so an audit never measures an initial beneath a poster; a row that wraps, where the first view marked `sharesFlowLine()`, such as a `ViewThatFits`, narrows before the others so marked wrap; and text colors that keep 4.5:1 contrast, which the system's secondary label and red miss at small sizes, and the system's white misses on the dark theme's lime accent. |
+| `Avatar`, `PosterImage`, `FlowLayout`, `.muted`, `.danger`, `.onAccent` | `Screenr/Shared/` | A member's photo, decoded at the avatar's size, or initial on Screenr's colors; a TMDB poster, or the title's initial only while no poster shows, so an audit never measures an initial beneath a poster; a row that wraps, where the first view marked `sharesFlowLine()`, such as a `ViewThatFits`, narrows before the others so marked wrap; and text colors that keep 4.5:1 contrast, which the system's secondary label and red miss at small sizes, and the system's white misses on the dark theme's lime accent. |
 | `.buttonStyle(.accent)` | `Screenr/Shared/AccentButtonStyle.swift` | The prominent accent-filled button, such as Accept, Send sign-in code, or Join Screenr, with its label in `.onAccent`. Use it in place of `.borderedProminent`. |
 | `FeedModel` | ScreenrKit `Conversation/` | `@Observable` page state: accepted activity (`layout(_:viewer:)`, `receive`, `showIncoming`, and `show(entry:in:viewer:)` for a title page's friend line), Show older (`showOlder(_:)`, through its `showOlder` closure), revealed spoilers, each discussion's preview and groups, composers and their drafts, with replies a notification's Reply did not post (`restoreReplies(from:in:viewer:)`), reactions, removals through `confirmation`, and a full entry's title actions through `titleActions`, the title page's own `TitlePageModel`: `toggleRecommend`, `openStatus`, whose sheet leads with [Our picks](#our-picks), and `openReview` point it at the entry's title and Want to watch save surface, and `titleFailure(for:at:)` gives its failure on the entry last used, which shows a failed Recommend beneath the author line, by the menu, as it does a failed Delete, and a failed status beneath the action line. Every write reads the screen again through its `refresh` closure. Its `reports` is the screen's [`ReportModel`](#reports). |
 | `HistoryWindow`, `HistoryPage` | ScreenrKit `Conversation/` | A paged friends feed's or profile's window in its screen path (`before=now`, `since=<time>`, or `before=<time>`), and what a paged read sent besides its entries: `since` and `older`, as `screen.historyPage`. |
-| `FeedLayout`, `ThreadLayout` | ScreenrKit `Conversation/` | The web's rules as values: which entries and replies show, their order, the New activity count, the three-comment preview, Show earlier comments, and nested groups. `SharedFeedLayoutTests` runs `FeedLayout` on the [shared cases](#shared-cases) that the web's layout runs too. |
-| `MentionCardLayout`, `MentionCardView` | ScreenrKit `Conversation/`, `Screenr/Conversation/` | A title page's [mentioned-in cards](../docs/title-feed.md#mentioned-in-cards): `MentionCardLayout` places them among the entries by when each was mentioned, as the web's `placeCards` does, and `SharedFeedLayoutTests` runs it on the shared `card_cases`. `FeedModel` accepts the first cards and those New activity shows; other people's later cards wait, and the reader's own show at once. `MentionCardView` shows the author, linked to their profile, the place, which opens the item through the router, the time, and the excerpt, behind a spoiler cover when flagged. |
-| `ConversationStarter` | ScreenrKit `Conversation/` | Start a conversation: `.post` on the friends feed, or `.title(id:kind:)`, which loads a TV show's seasons and each chosen season's episodes. As on the web, a list that could not load loads again when the composer reopens, and a season's episodes also when that season is chosen again. |
+| `FeedLayout`, `ThreadLayout` | ScreenrKit `Conversation/` | The feed's rules as values: which entries and replies show, their order, the New activity count, the three-comment preview, Show earlier comments, and nested groups. `SharedFeedLayoutTests` runs `FeedLayout` on the [shared cases](#shared-cases). |
+| `MentionCardLayout`, `MentionCardView` | ScreenrKit `Conversation/`, `Screenr/Conversation/` | A title page's [mentioned-in cards](../docs/title-feed.md#mentioned-in-cards): `MentionCardLayout` places them among the entries by when each was mentioned, and `SharedFeedLayoutTests` runs it on the shared `card_cases`. `FeedModel` accepts the first cards and those New activity shows; other people's later cards wait, and the reader's own show at once. `MentionCardView` shows the author, linked to their profile, the place, which opens the item through the router, the time, and the excerpt, behind a spoiler cover when flagged. |
+| `ConversationStarter` | ScreenrKit `Conversation/` | Start a conversation: `.post` on the friends feed, or `.title(id:kind:)`, which loads a TV show's seasons and each chosen season's episodes. A list that could not load loads again when the composer reopens, and a season's episodes also when that season is chosen again. |
 | `MentionField`, `MentionBody` | `Screenr/Conversation/` | Every composer's text field, the review's included, with [`@` and `#` mentions](../docs/title-feed.md#mentions): the friends to mention list beneath the field as tappable `PersonLabel` rows, or the titles to mention with each one's kind and year, and a picked name edits as one unit. `MentionBody` shows a comment's or entry's text with each mention as an emphasized link that opens the friend's profile or the title's page on the current tab through the router. |
-| `MentionDraft`, `MentionPicker`, `AttributedString(body:mentions:)` | ScreenrKit `Conversation/` | The web's composer rules as values: the `@` or `#` query at the caret, the later one winning, which friends or titles it matches, picking one, and how edits move or drop mentions, all in UTF-16 code units; the suggestions, which ask `mention-suggestions` or `title-mention-suggestions` once typing pauses and narrow a complete answer locally, one picker per composer; and the text with its links. |
+| `MentionDraft`, `MentionPicker`, `AttributedString(body:mentions:)` | ScreenrKit `Conversation/` | The composer's rules as values: the `@` or `#` query at the caret, the later one winning, which friends or titles it matches, picking one, and how edits move or drop mentions, all in UTF-16 code units; the suggestions, which ask `mention-suggestions` or `title-mention-suggestions` once typing pauses and narrow a complete answer locally, one picker per composer; and the text with its links. |
 | Presentation | ScreenrKit `EntryPresentation.swift` | `item.action(style:)`, `item.title`, `discussionLabel`, `removedLabel`, `link(reply:)`, `RelativeTime`, `ReviewStars`, `ReactionKind.options`, and `TopTenLeaving`. |
 | `ImageSource` | ScreenrKit | `@Environment(\.imageSource)`: TMDB poster requests, and profile photo requests with the bearer token. Against the fixture API it loads nothing, so UI tests show placeholders, unless `FixtureLaunch(posters: .solid)` (`-ScreenrFixturePosters solid`) asks for a solid gray poster from a data URL for every poster path. |
 
 - **Incoming activity:** other people's new entries, moved entries, and new
-  replies wait behind the shell's New activity control in all three feeds,
-  as on the web, whose feeds use it for replies too. The reader's own
-  entries and replies show at once, with the parents their replies need.
-  Removals, withdrawn actions, and spoiler flags apply at once.
-- **Reading place:** New activity keeps the entry at the top of the screen
-  where it is, as the web's `preservePosition` does, and the activity
-  arrives around it. Entries are the only scroll targets, so once the reader
-  scrolls, or a link or a title page's friend line scrolls the feed, the
-  scroll position names that entry, or the linked reply, and SwiftUI keeps it
-  still. Before the reader scrolls, the position names nothing, so
-  `FeedAnchor` names the first entry when it starts the screen; a header at
-  the top, such as an open composer or a title page's details, stays put on
-  its own, with new entries beneath it. `FeedTests` checks the second entry
-  stays put, against `screen/feed/incoming`, which `FixtureUpdate` sends.
+  replies wait behind the shell's New activity control in all three feeds. The
+  reader's own entries and replies show at once, with the parents their replies
+  need. Removals, withdrawn actions, and spoiler flags apply at once.
+- **Reading place:** New activity keeps the entry at the top of the screen where
+  it is, and the activity arrives around it. Entries are the only scroll
+  targets, so once the reader scrolls, or a link or a title page's friend line
+  scrolls the feed, the scroll position names that entry, or the linked reply,
+  and SwiftUI keeps it still. Before the reader scrolls, the position names
+  nothing, so `FeedAnchor` names the first entry when it starts the screen; a
+  header at the top, such as an open composer or a title page's details, stays
+  put on its own, with new entries beneath it. `FeedTests` checks the second
+  entry stays put, against `screen/feed/incoming`, which `FixtureUpdate` sends.
 - **Composers and the keyboard:** as a composer's field takes focus, the
   system scrolls only the caret's line into view, which left the rest of
   the field, Contains spoilers, and Post beneath the keyboard for a
@@ -1778,7 +1768,7 @@ ScreenContent(model: model) { screen in
   `FeedTests.testMentionsFriends` checks the audit leaves the list in place
   before tapping a mention.
 - **Paged histories:** the friends feed and profiles read a page of their
-  history at a time, as on the web
+  history at a time
   ([paged histories](../docs/title-feed.md#paged-histories)).
   `ShellModel.screenModel(for:)` makes their `ScreenModel` with
   `paged: true`, so the first read asks for the newest page, `before=now`,
@@ -1845,7 +1835,7 @@ ScreenContent(model: model) { screen in
 ### Reports
 
 Members report another member's post, standalone title comment, review,
-reply, or profile for Screenr's owner to review, as on the web
+reply, or profile for Screenr's owner to review
 ([decision](../docs/product-brief.md#reports-review-and-suspension--2026-11-09)).
 The friends feed, title pages, and profiles present the form, and the offer
 that follows it, with `.reporting(feed.reports)` outside their content, as
@@ -1859,9 +1849,8 @@ they do the title sheets, so a failed read beneath leaves them open.
 
 - **Where:** last in an entry's menu, after Share; after a live reply's Reply;
   and after Block in a profile's More actions. Each reads "Report", and the
-  form's title names what it reports, such as "Report this profile". Unlike
-  the web's heading, it leaves out the profile's name, which the bar has no
-  room for.
+  form's title names what it reports, such as "Report this profile", without
+  the profile's name, which the bar has no room for.
 - **Form:** "Why are you reporting it?" with the six reasons and none chosen,
   "Add details (optional)", and "Screenr’s owner reviews every report within
   24 hours.", which adds "You won’t see this post anymore." for a post,
@@ -1888,11 +1877,11 @@ they do the title sheets, so a failed read beneath leaves them open.
 Find a title, `Screenr/Screens/FindView.swift` with its parts in
 `Screenr/Find/`, is the search-role tab
 ([decision](../docs/ios-app.md#bell-in-every-tab-and-find-as-the-search-tab--2026-10-13)).
-Selecting the tab at its root activates the search field, which hides the
-bar's bell until the search closes. Below the field are My services, then
-search results, or Suggestions, Friends recommend, and [For you](#for-you),
-as on the
-[web](../docs/interface-design.md#friends-recommend-as-a-find-a-title-tab--2026-10-12).
+Selecting the tab at its root activates the search field, which hides the bar's
+bell until the search closes. Below the field are My services, then search
+results, or
+[Suggestions, Friends recommend](../docs/interface-design.md#friends-recommend-as-a-find-a-title-tab--2026-10-12),
+and [For you](#for-you).
 
 ScreenrKit's `FindModel` holds what the member changes, so it outlives a
 failed screen read and the search keeps working:
@@ -1901,8 +1890,8 @@ failed screen read and the search keeps working:
   `FindTiming.typingPause` (350 ms), and the keyboard's Search key runs it at
   once. A newer search or clearing the field cancels the one in flight, and a
   late response never replaces newer results. A search gives up after ten
-  seconds, as on the web. The Search key with one character asks for two;
-  typing one character shows the lists again without a request.
+  seconds. The Search key with one character asks for two; typing one character
+  shows the lists again without a request.
 - **Lists:** `FindList.suggestions`, `.friendsRecommend`, or `.forYou`. Each
   open of a `/search` link, or Open Friends recommend, sets the search and
   list once, through `apply(_:)` and `router.findSearch`, whose request ID
@@ -1921,8 +1910,8 @@ failed screen read and the search keeps working:
   words My services' notes. Friends recommend and For you share Movies/TV,
   and Friends recommend adds Show finished in the same card; finished titles
   start hidden. Edit services opens Settings over the tab.
-- **Screen read:** the filters go in the read's path, as on the
-  [web](../docs/title-suggestions.md#implementation): `services=mine`,
+- **Screen read:** the filters go in the read's
+  [path](../docs/title-suggestions.md#implementation): `services=mine`,
   `type=movie` or `type=tv`, and `finished=hidden`, so the server applies
   them before capping each list at 50 titles and a filtered list still
   fills. `Destination.search().screenPath` is Find's first read,
@@ -1938,8 +1927,7 @@ failed screen read and the search keeps working:
   the `friends_recommend` surface, then reads the screen again. Another
   status, or the viewer's own Recommend, opens the title instead.
 - **Wording:** `FindWording`, `TitleSuggestion.reasons`,
-  `FriendsRecommendation.recommendedByText`, and `.action` word everything
-  as the web does.
+  `FriendsRecommendation.recommendedByText`, and `.action` hold the words.
 
 `FindSearchTests`, `FindWantToWatchTests`, and `FindListsTests` cover the
 model with `FindAPI`, a fake that answers searches by their text, and
@@ -1962,19 +1950,18 @@ which Friends and Watch together use too, and `EmptyListMessage` in
 `Screenr/Find/` stand in for them.
 
 Every list opens title pages at its items' `destination`, so the title page's
-Want to watch reports the web's `suggestion`, `suggestion_recommendation`,
+Want to watch reports the `suggestion`, `suggestion_recommendation`,
 `friends_recommend`, or `for_you` surface. Search results open
 `Destination.title(id:)`, which reports `title`.
 
 ### For you
 
-What the member's own AI agent
-[recommends to them](../docs/for-you.md), as on the
-[web](../docs/interface-design.md#the-for-you-tab): waiting ones, oldest
+What the member's own AI agent [recommends to them](../docs/for-you.md)
+([design](../docs/interface-design.md#the-for-you-tab)): waiting ones, oldest
 first, then the past ones, or before the first, how to set an agent up.
 `ForYouView` shows it, `FindModel` filters it and pages the past ones through
-the read's `past`, and ScreenrKit's `ForYouModel` keeps the rest, which
-outlives a failed read:
+the read's `past`, and ScreenrKit's `ForYouModel` keeps the rest, which outlives
+a failed read:
 
 - **Visits:** a visit lasts while the tab shows on screen, so a title page,
   another list, a search, or another app tab ends it, and a sheet doesn't.
@@ -2037,7 +2024,7 @@ Views that list titles share these pieces:
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| `TitleRow` | `Screenr/Shared/Titles/` | A title's `PosterImage`, name, kind and year, any `mark` on its place in the list, such as Caught up, what the [person](#person-pages) whose page lists it did on it, as its `role`, release status, and where it streams, with optional lines after them. As on the web at phone widths, it leaves out the overview. At accessibility sizes the text moves beneath the poster. Put it in a `NavigationLink`. With `poster: .apart`, a control beside it in a `TitleRowLayout` shows the poster instead, as on a For you card with a [trailer](#for-you-trailers). |
+| `TitleRow` | `Screenr/Shared/Titles/` | A title's `PosterImage`, name, kind and year, any `mark` on its place in the list, such as Caught up, what the [person](#person-pages) whose page lists it did on it, as its `role`, release status, and where it streams, with optional lines after them. It leaves out the overview. At accessibility sizes the text moves beneath the poster. Put it in a `NavigationLink`. With `poster: .apart`, a control beside it in a `TitleRowLayout` shows the poster instead, as on a For you card with a [trailer](#for-you-trailers). |
 | `TitleStatusLine` | `Screenr/Shared/Titles/` | The [release status](../docs/title-availability.md#release-status-implementation), such as "In theaters · Digital Nov 20", in title rows and Find a title's suggestions, or nothing without a label. |
 | `ViewingLinesView` | `Screenr/Shared/Titles/` | "On Netflix, Hulu", "Free on Tubi TV", and an upcoming show's "Coming to HBO Max" from its `comingServices`, with the title's `matchingServiceIds` marked, or why there are no options. Each line's accessibility label is `ViewingLine.label`, which names a marked service, as in "On Hulu saved service". |
 | `TitleKindPicker`, `TitleKindFilter` | `Screenr/Shared/Titles/`, ScreenrKit `Titles/` | The All, Movies, and TV filter that Watch together, profile title lists, and [people's pages](#person-pages) share. Each choice keeps the list's order. |
@@ -2051,32 +2038,30 @@ Views that list titles share these pieces:
 ## Title pages
 
 A title page, `Screenr/Screens/TitleView.swift` with its parts in
-`Screenr/TitlePage/`, follows the web's
-[title page](../docs/interface-design.md#compact-entries-on-title-pages--2026-10-12):
+`Screenr/TitlePage/`, follows the
+[title page decisions](../docs/interface-design.md#compact-entries-on-title-pages--2026-10-12):
 the header, whose poster plays the [trailer](#trailers), Where to watch, the
 [cast and crew](#cast-and-crew), and Start a conversation, above the
-[compact feed](#conversations). Its behavior is in
-ScreenrKit's `TitlePage/`:
+[compact feed](#conversations). Its behavior is in ScreenrKit's `TitlePage/`:
 
 | Piece | Where | What it does |
 | --- | --- | --- |
 | `TitleHeader` | ScreenrKit | The viewer's place, read from the page, or from a feed entry's or a [For you](#for-you) recommendation's own viewer fields with `TitleHeader(item)`: Recommend, the title's rank in their top 10, the status and last-finished date, and the review, with the header's labels, the tiles' shorter ones, the feed's action names and symbols, the status choices, and `topTenLimit`. |
 | `TitlePageModel` | ScreenrKit | `@Observable`: one write at a time, each followed by a read. Recommend (no surface), Add to top 10 and its removal, the status sheet's choices (Finished sends today; Want to watch sends `surface`, which a feed sets for each entry), the finished date, the review, and the prompts: `leaving`, the confirmation before a ranked Recommend leaves the top 10, and `sheet` (`.status`, `.review`, `.replace`, or `.picks`). `reconcile(with:)` keeps the page's latest `header`, which the sheets show, and closes a prompt the page no longer needs. A failure shows beneath the page's actions, whichever control it came from, while a feed's entry places it by that control, through `FeedModel.titleFailure(for:at:)`. |
 | `ReviewEditor` | ScreenrKit | The review form's draft, which starts from the saved review when the form opens and lasts until it closes, its save and removal, and the removal's confirmation. |
-| `FriendActivity.lineParts`, `lineGroups`, `sentence` | ScreenrKit | The friend line in the web's words, such as "Recommended by Ben Ortiz (#1) · Cam Rivera wants to watch", as pieces that wrap between words. On a phone, each group starts its own line in place of " · ". |
-| `WatchAvailability.notice`, `emptyMessage`, `checkedLabel()` | ScreenrKit | Where to watch's messages, in the web's words. Only older options say when they were last checked. |
+| `FriendActivity.lineParts`, `lineGroups`, `sentence` | ScreenrKit | The friend line's words, such as "Recommended by Ben Ortiz (#1) · Cam Rivera wants to watch", as pieces that wrap between words. On a phone, each group starts its own line in place of " · ". |
+| `WatchAvailability.notice`, `emptyMessage`, `checkedLabel()` | ScreenrKit | Where to watch's messages. Only older options say when they were last checked. |
 | `TMDBScore.text` | ScreenrKit | The server's whole percentage, such as "73%", which `TitleScoreLine` shows beside the `TMDBLogo` asset. The app never computes a score. |
 | `CalendarDay` | ScreenrKit | `YYYY-MM-DD` days, such as today for Finished: Gregorian days in the reader's time zone, whatever calendar the phone uses. |
 | `TitleHeaderView`, `TitleHeading`, `TrailerPoster`, `TrailerView`, `TitleScoreLine`, `WatchStatusSheet`, `ReviewSheet`, `TopTenReplaceSheet`, `AvailabilitySection`, `CreditsSection` | `Screenr/TitlePage/` | The views. The [header](../docs/interface-design.md#title-page-header--2026-12-23) puts the watch status beside the poster, then Recommend, Rate or review, and Top 10 as [`ActionTiles`](#conversations), the friend to watch with on a row of its own, [the TMDB user score and Rotten Tomatoes link](../docs/title-catalog.md#score-and-rotten-tomatoes-link-above-the-synopsis--2026-12-23), and the synopsis, which `TitleSynopsis`, from `Screenr/Shared/`, cuts to three lines with More. The status button opens a sheet of choices with Last finished, since a SwiftUI `Menu` holds no date field. It ends in `MenuChevron`, from `Screenr/Shared/`, the down chevron that marks a control as opening a menu of choices. `titleSheets(_:)` presents a `TitlePageModel`'s sheets, and `leavingConfirmation(_:at:asking:)` its top 10 confirmation at Recommend, or at the status button for a switch the closed status sheet left open, for the title page and for a feed's or For you's `titleActions`. |
 
 - **Surface:** `Destination.title(id:item:reply:from:)` carries the list that
-  opened a title, as the web's `?from=` does; `destination.saveSurface` is
-  `from`, or `title`. `TitleSuggestion.destination`,
-  `FriendsRecommendation.destination`, both recommendations' `destination` in
-  [For you](#for-you), and `SharedTitle.destination` open a title with the
-  surface the web's links use: `.suggestion` or `.suggestionRecommendation`,
-  `.friendsRecommend`, `.forYou`, and `.watchTogether`. The screen read and
-  the shared link leave it out.
+  opened a title; `destination.saveSurface` is `from`, or `title`.
+  `TitleSuggestion.destination`, `FriendsRecommendation.destination`, both
+  recommendations' `destination` in [For you](#for-you), and
+  `SharedTitle.destination` open a title with its own surface: `.suggestion` or
+  `.suggestionRecommendation`, `.friendsRecommend`, `.forYou`, and
+  `.watchTogether`. The screen read and the shared link leave it out.
 - **Top 10:** Top 10 on a full list opens `TopTenReplaceSheet`, which
   lists the 10 and sends `top-ten` with `replace`. Profiles show and edit the
   top 10 themselves; `TitleHeader.topTenLimit` is the list's size.
@@ -2099,7 +2084,7 @@ ScreenrKit's `TitlePage/`:
 
 ### Our picks
 
-Saving a title to watch with one friend follows the web's
+Saving a title to watch with one friend follows
 [Our picks](../docs/watch-together.md#our-picks). The button is a row as wide
 as a title page's tiles, beneath them, and the first row of the watch status
 sheet that a full feed entry opens. The title page's own status sheet and For
@@ -2166,9 +2151,9 @@ so it stays open while the page reads again. Nothing loads before the tap.
 - **Navigation:** the page's navigation decider asks
   `TrailerLoading.decide(_:isMainFrame:)`. The app's page and the frames inside
   it load. That page's address is `TrailerLinks.page`, the site's, so the embed
-  sends the site's origin as its referrer, as the web's player does, since
-  YouTube's embedded player needs one. A link that would replace the page, such
-  as YouTube's logo, opens outside the app.
+  sends the site's origin as its referrer, since YouTube's embedded player needs
+  one. A link that would replace the page, such as YouTube's logo, opens outside
+  the app.
 - **Full screen:** `.webViewElementFullscreenBehavior(.enabled)` lets the
   player go full screen. The app delegate keeps every screen in portrait;
   while a player is open, `TrailerOrientation` lets other windows, such as
@@ -2249,7 +2234,7 @@ their order, and their roles.
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| `FilmographyScreen`, `FilmographyPerson`, `KnownForTitle`, `FilmographyTitle` | ScreenrKit `Models/` | The page as sent, `titles(_:)` for a filter's choice, and `emptyMessage(_:)`, why no title shows, in the web's words. Each `destination` names a title page without `from`, so a save there reports `title`. |
+| `FilmographyScreen`, `FilmographyPerson`, `KnownForTitle`, `FilmographyTitle` | ScreenrKit `Models/` | The page as sent, `titles(_:)` for a filter's choice, and `emptyMessage(_:)`, why no title shows. Each `destination` names a title page without `from`, so a save there reports `title`. |
 | `HeadingLayout` | `Screenr/Shared/` | A page's picture beside its name, or above it where a word doesn't fit, which the title page's header shares. |
 | `TitleSynopsis` | `Screenr/Shared/` | The title page's cut text with More, for the bio. |
 | `SidewaysRow`, `NamedPoster` | `Screenr/Shared/`, `Screenr/Shared/Titles/` | The Known for row, laid out as the [cast and crew](#cast-and-crew) row is, with a profile's top 10 posters without their ranks. |
@@ -2292,17 +2277,17 @@ which show the same titles, link to the titles' Rotten Tomatoes pages.
 
 ## Friends and profiles
 
-Friends, profiles, their title lists, and Watch together follow the web's
-People, profile, [Want to watch, Watching, and Recommends](../docs/want-to-watch.md),
-and Watch together pages. Their screens are `FriendsView`, `ProfileView`,
+The screens for friends, profiles, their
+[title lists](../docs/want-to-watch.md), and
+[Watch together](../docs/watch-together.md) are `FriendsView`, `ProfileView`,
 `WantToWatchView`, `ProfileListView`, and `WatchTogetherView` in
 `Screenr/Screens/`, with their parts in `Screenr/People/`, and their behavior
 is in ScreenrKit's `People/`.
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| `FriendsSections`, `FriendsModel` | ScreenrKit `People/` | Friends in the web's order: Requests, Friends, Sent requests, People you may know with their mutual friends, and Blocked people. Accept, Decline after a confirmation, Cancel, Send friend request, and Unblock go through `relationship`, one at a time, and the page reads again after each. `reconcile(with:)` closes Decline's confirmation once a read no longer has the request. A failed action's message stays with its person. `searchDestination` opens an exact username's profile. |
-| `Relationship`, `ProfileModel` | ScreenrKit `People/` | `Relationship(profile, viewer:)` is `own`, `friend`, `requestSent`, `requestReceived`, or `none`, and gives the visible `action`, such as Watch together or Accept friend request, and the More actions `menu`. `activityNotifications(_:_:)` gives the bell beside an accepted friend's Watch together. Unfriend and Block confirm in the web's words, and `reconcile(with:)` closes Unfriend's confirmation once a read shows the friendship ended. Report follows them in More actions; see [Reports](#reports). |
+| `FriendsSections`, `FriendsModel` | ScreenrKit `People/` | Friends in this order: Requests, Friends, Sent requests, People you may know with their mutual friends, and Blocked people. Accept, Decline after a confirmation, Cancel, Send friend request, and Unblock go through `relationship`, one at a time, and the page reads again after each. `reconcile(with:)` closes Decline's confirmation once a read no longer has the request. A failed action's message stays with its person. `searchDestination` opens an exact username's profile. |
+| `Relationship`, `ProfileModel` | ScreenrKit `People/` | `Relationship(profile, viewer:)` is `own`, `friend`, `requestSent`, `requestReceived`, or `none`, and gives the visible `action`, such as Watch together or Accept friend request, and the More actions `menu`. `activityNotifications(_:_:)` gives the bell beside an accepted friend's Watch together. Unfriend and Block ask for confirmation, and `reconcile(with:)` closes Unfriend's confirmation once a read shows the friendship ended. Report follows them in More actions; see [Reports](#reports). |
 | `WatchTogetherSection` | ScreenrKit `People/` | Under Both want to watch, beneath [Our picks](#our-picks): Ready to watch, Not on your services, and Availability unknown, filtered by [`TitleKindFilter`](#title-lists); and the count and empty states. Each shared title is a [`TitleRow`](#title-lists) that marks the services either person saved. |
 | `ProfileListPage`, `ProfileListFilters`, `ProfileTitleList` | ScreenrKit `People/`, `Screenr/People/` | A Want to watch page At home, Watching, or Recommends, from its screen: the introduction, every title that the `TitleKindFilter` and `ServiceFilter` keep, the count, the unknown-options note, and why none shows, worded for the viewer's own page or a friend's. Each title is a `TitleRow` that marks the viewer's saved services, and a Caught up show's `mark`. |
 | `ListModePicker`, `Destination.ListMode` | `Screenr/Shared/Titles/`, ScreenrKit `Navigation/` | The At home and In theaters switch between the introduction and the filter on Want to watch pages and Watch together. Each mode is its own destination, `mode=theaters` in its path, and choosing one replaces the screen on top of the tab with `Router.replace(_:with:)`, so Back leaves the page. |
@@ -2351,20 +2336,19 @@ is in ScreenrKit's `People/`.
   `/watching`, and `/recommends` as [`ActionTiles`](#conversations) above the
   Friends list, through `ProfileListLinks`; their identifiers are
   `want-to-watch`, `watching`, and `recommends`, apart from feed entries'
-  statuses. Each page lists every
-  title the server sends, and My services, off on each visit, keeps those
-  the viewer's own services and setting count. Save your streaming services opens
-  Settings over the tab, and each title opens its page through
-  `ProfileListPage.destination(of:)`, which reports the `title` surface, as
-  the web's links do. Others' pages answer "Want to watch not found.",
-  "Watching not found.", or "Recommends not found." Want to watch's In
-  theaters lists the owner's movies in US theaters now, whatever services
-  anyone saved, and each opens through
-  `WantToWatchInTheatersScreen.destination(of:)`, also with `title`.
+  statuses. Each page lists every title the server sends, and My services, off
+  on each visit, keeps those the viewer's own services and setting count. Save
+  your streaming services opens Settings over the tab, and each title opens its
+  page through `ProfileListPage.destination(of:)`, which reports the `title`
+  surface. Others' pages answer "Want to watch not found.", "Watching not
+  found.", or "Recommends not found." Want to watch's In theaters lists the
+  owner's movies in US theaters now, whatever services anyone saved, and each
+  opens through `WantToWatchInTheatersScreen.destination(of:)`, also with
+  `title`.
 - **Watch together:** a friend's profile links to
   `/watch-together?with=<username>`. Save your streaming services opens
   Settings over the tab, and each title opens its page through
-  `SharedTitle.destination`, so a Want to watch saved there reports the web's
+  `SharedTitle.destination`, so a Want to watch saved there reports the
   `watch_together` surface. In theaters lists the shared movies in US
   theaters now, and `WatchTogetherInTheatersScreen.destination(of:)` keeps
   that surface.
@@ -2402,10 +2386,11 @@ is in ScreenrKit's `People/`.
 
 ### Top 10 editor
 
-Edit on the member's own profile opens a sheet with their top 10 as a
-system list, following the
+Edit on the member's own profile opens a sheet with their top 10 as a system
+list, following the
 [decision](../docs/ios-app.md#top-10-editing-in-a-list-sheet--2026-10-13) and
-the web's [top 10 rules](../docs/profile-top-ten.md#reorder-in-an-edit-mode--2026-10-12).
+the
+[top 10 rules](../docs/profile-top-ten.md#reorder-in-an-edit-mode--2026-10-12).
 `TopTenEditorModel` holds the behavior:
 
 - **Reordering:** each row shows its reorder handle. A drop sends one
@@ -2416,10 +2401,10 @@ the web's [top 10 rules](../docs/profile-top-ten.md#reorder-in-an-edit-mode--202
 - **Saving:** one change saves at a time, and the list shows it at once. A
   failed save returns the rows to their order before the change and shows
   the reason above them. A successful one reads the profile again.
-- **Reads:** the profile beneath keeps polling. A read whose list differs
-  from the last one replaces the editor's, after any save in flight, so a
-  change on the web shows; an unchanged read, like the fixture API's after a
-  write, keeps the saved change.
+- **Reads:** the profile beneath keeps polling. A read whose list differs from
+  the last one replaces the editor's, after any save in flight, so a change made
+  elsewhere, such as through the member API, shows; an unchanged read, like the
+  fixture API's after a write, keeps the saved change.
 - **Labels:** each row's accessibility label, such as "#1 Night Crossing",
   also names its handle, "Reorder #1 Night Crossing", which UI tests find
   and drag.
@@ -2713,19 +2698,18 @@ and its embedded extensions, for what package tests cannot reach:
 
 ### Shared cases
 
-`ScreenrKit/SharedCases/` holds hand-written cases that the web's tests and
-ScreenrKit's run alike, so the two clients cannot drift apart on rules that
-both still apply. `feed-layout.json` lays out feeds after New activity
-([unified title feed](../docs/title-feed.md#new-activity)): the web's
-`tests/app/feed-layout.test.ts` and `SharedFeedLayoutTests` run every case.
+`ScreenrKit/SharedCases/` holds hand-written cases that tests run by name.
 `member-routes.json` lists member paths with their canonical paths and route
-patterns, which the web's `src/member-routes.ts`, `Destination`, and
+patterns, which the server's `src/member-routes.ts`, `Destination`, and
 `RoutePattern` must agree on: `tests/app/member-routes.test.ts`,
-`DestinationTests`, and `RoutePatternTests` run every case. The web's routes
-also hold Find a title's filters, how many past recommendations it asks for,
-and a paged history's window, which the app adds to its screen reads through
-`FindModel` and `HistoryWindow`, so those cases stay in the web's test.
-Edit the cases by hand, and run both suites after a change.
+`DestinationTests`, and `RoutePatternTests` run every case. The server's
+routes also hold Find a title's filters, how many past recommendations it asks
+for, and a paged history's window, which the app adds to its screen reads
+through `FindModel` and `HistoryWindow`, so those cases stay in the server's
+test. `feed-layout.json` lays out feeds after New activity
+([unified title feed](../docs/title-feed.md#new-activity)), which
+`SharedFeedLayoutTests` runs. Edit the cases by hand, and run both suites
+after a change.
 
 ## Logging
 
@@ -2960,10 +2944,10 @@ none.
 ## Icons
 
 `npx tsx scripts/generate-icons.tsx` renders both app icons from
-`src/app/icon.svg`, with the web icons; see
-[app icons](../docs/installation.md#app-icons). Each is one opaque 1024-pixel
+`src/app/icon.svg`, with the website's icons; see
+[app icons](../docs/website.md#app-icons). Each is one opaque 1024-pixel
 PNG, since App Store Connect rejects an icon with an alpha channel, and iOS
-applies the rounded mask. Screenr Dev swaps the deep green for the web's lime
+applies the rounded mask. Screenr Dev swaps the deep green for the lime
 accent.
 
 ## Toolchain notes

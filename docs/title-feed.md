@@ -227,7 +227,7 @@ the user requested this change because the discussion is already available
 inline and the link is useful for sharing it with other people.
 
 **Updated — 2026-10-12:** The control is now a
-[link icon button](interface-design.md#copy-link-as-an-icon-button--2026-10-12)
+[link icon button](archive/web-interface.md#copy-link-as-an-icon-button--2026-10-12)
 with the same accessible name and behavior.
 
 **Updated — 2026-12-23:** The control moves into each entry's
@@ -639,23 +639,21 @@ inaccessible replies is hidden; its stored item remains reusable.
 
 An inaccessible parent returns no author ID, username, display name, text,
 spoiler flag, or addressed-person label. Its ID and date preserve the group's
-identity and chronological position. The browser shows **Comment unavailable**.
+identity and chronological position. The app shows **Comment unavailable**.
 A removed accessible parent shows **Comment removed**. Each descendant and
 addressed-person label still passes the current access checks. A placeholder
 cannot be a reply target, and it never grants access to the feed item.
 
-`src/components/feed.tsx` and `src/components/thread.tsx` supply the shared
-interface. The iPhone app follows the same rules in its
-[conversation components](../ios/README.md#conversations)
-([issue #229](https://github.com/jubishop/screenr/issues/229)). The initial
-preview contains the latest three eligible direct
+The iPhone app's [conversation components](../ios/README.md#conversations)
+([issue #229](https://github.com/jubishop/screenr/issues/229)) supply the shared
+interface. The initial preview contains the latest three eligible direct
 comments. Nested replies do not consume preview places. Parent placeholders
 supply context without counting as live comments. **Show earlier comments**
 expands earlier groups inline. Each group's **View N replies** control expands
 or collapses one indented level with a connecting border and reads **Hide N
-replies** while the level is open. Direct comments and
-nested replies each retain timestamp and comment-ID order; nested activity
-does not move the direct parent within the discussion.
+replies** while the level is open. Direct comments and nested replies each
+retain timestamp and comment-ID order; nested activity does not move the direct
+parent within the discussion.
 
 Selecting **Reply** opens and focuses a composer immediately below that
 comment. **Replying to @name** identifies its destination. The entry's
@@ -686,59 +684,47 @@ visible reading anchor and the draft.
 
 Item links use `/titles/<kind>/<tmdb-id>?item=<item-id>`. A targeted reply adds
 `&reply=<comment-id>`. The server checks the title, item, and reply together;
-the browser exposes earlier direct comments, expands the target's parent
-group, and scrolls to an eligible target without revealing its spoilers. A
-post without a title has no title page, so its links open the friends feed as
+the app exposes earlier direct comments, expands the target's parent group, and
+scrolls to an eligible target without revealing its spoilers. A post without a
+title has no title page, so its links open the friends feed as
 `/?item=<item-id>`, with the same reply parameter and checks. Old
-`/conversations/<id>` links redirect to the preserved discussion,
-an eligible action, the title feed, or a post on the friends feed. Inaccessible targets reveal no private
-content. [Comment notifications](notifications.md#current-implementation),
-added in [#92](https://github.com/jubishop/screenr/issues/92), open their exact
-reply through these same title links.
+`/conversations/<id>` links redirect to the preserved discussion, an eligible
+action, the title feed, or a post on the friends feed. Inaccessible targets
+reveal no private content.
+[Comment notifications](notifications.md#current-implementation), added in
+[#92](https://github.com/jubishop/screenr/issues/92), open their exact reply
+through these same title links.
 
 ### New activity
 
-`src/feed-layout.ts` lays out the web's interactive feed from its latest
+The iPhone app's `FeedLayout` lays out the interactive feed from its latest
 snapshot and the activity the reader has accepted: which entries and replies
-show, in what order, and how many entries wait behind **New activity**. The
-iPhone app's `FeedLayout` makes the same decisions
-([issue #388](https://github.com/jubishop/screenr/issues/388)). Both run the
-checked-in cases in `ios/ScreenrKit/SharedCases/feed-layout.json`, through
-`tests/app/feed-layout.test.ts` and ScreenrKit's `SharedFeedLayoutTests`, so
-a change to one that the other lacks fails a test
+show, in what order, and how many entries wait behind **New activity**
+([issue #388](https://github.com/jubishop/screenr/issues/388)).
+`SharedFeedLayoutTests` runs the checked-in cases in
+`ios/ScreenrKit/SharedCases/feed-layout.json`
 ([shared cases](../ios/README.md#shared-cases)).
 
 A [combined card](#combined-title-actions)'s activity is accepted under
 each of its entries, so it stays the same card when another of its entries
 comes to hold it.
 
-On the web, an entry with nothing waiting keeps the object and
-`visible_activity` the server sent, which equal the layout's own with every
-reply accepted, so a large feed rebuilds only the entries whose activity
-waits. Ties in visible activity break by entry ID in code-unit order, as the
-server orders by UUID. On 2026-11-04, laying out a
-[synthetic](development-workflow.md#synthetic-circles) 4,800-entry feed with
-every activity accepted took 0.8 ms in Node 26 on an Apple M5 Pro, down from
-4.9 ms when every entry rebuilt its replies and visible activity
-([issue #376](https://github.com/jubishop/screenr/issues/376) measured that
-work as most of `FeedView`'s render).
+Ties in visible activity break by entry ID in code-unit order, as the server
+orders by UUID.
 
 ### Paged histories
 
-The friends feed and profiles send their history a page at a time, on the
-web and in the iPhone app
+The friends feed and profiles send their history a page at a time
 ([decision](#page-feed-and-profile-histories--2026-11-01),
 [issue #373](https://github.com/jubishop/screenr/issues/373)):
 
-- **Windows:** a paged read names its window in the screen path, which the
-  web keeps out of its address. `before=now` asks for the newest 50 entries,
-  `since=<time>` for every entry placed at or after that time, and
-  `before=<time>` for the 50 entries placed before that time with every
-  newer one. Entries tied with a page's last entry come too.
-  The response adds `since`, where the window it sent starts, and `older`,
-  whether older entries remain. A read without a window, or with a time
-  that does not parse, reads the newest page, so no read sends the whole
-  history.
+- **Windows:** a paged read names its window in the screen path. `before=now`
+  asks for the newest 50 entries, `since=<time>` for every entry placed at or
+  after that time, and `before=<time>` for the 50 entries placed before that
+  time with every newer one. Entries tied with a page's last entry come too. The
+  response adds `since`, where the window it sent starts, and `older`, whether
+  older entries remain. A read without a window, or with a time that does not
+  parse, reads the newest page, so no read sends the whole history.
 - **Polls keep the window:** each later read sends the `since` that the
   last response named, so new activity joins the list without pushing the
   oldest entry out. Windows and pages place each entry by its latest
@@ -752,9 +738,7 @@ web and in the iPhone app
   the window extended by the next page. The entries it adds show at once,
   without **New activity**: they are no newer than the old window's start,
   and every newer entry was already in that window. Other people's new
-  activity still waits for **New activity**. On the web, Show older keeps
-  keyboard focus while older entries remain; when it leaves with the last
-  of them, focus moves to the first entry it added.
+  activity still waits for **New activity**.
 - **Links:** a link to an entry, `/?item=<id>` for a post without a title,
   sends that entry after the page's own entries even when it is older, so
   permalinks and notifications open their target. The window stays the
@@ -832,7 +816,7 @@ in the iPhone app. The stored entries are unchanged, so nothing migrates.
   as "shared an update", so no minimum-build raise is needed.
   ScreenrKit decodes `combined` and the top 10 fields as optional, like every
   new field, so later builds still read an older server.
-- **Title page header:** the web and the iPhone app read the viewer's own
+- **Title page header:** the iPhone app reads the viewer's own
   Recommend from those flags and their review from `combined` when another
   entry holds the card. iPhone builds from before this change find no review
   inside such a card, so their header offered **Rate or review** with an
@@ -850,21 +834,18 @@ in the iPhone app. The stored entries are unchanged, so nothing migrates.
   card by the card, and the push extension's
   [notification read](data-and-access.md#single-notification-read) omits the
   excerpt of a reply in a card that a spoiler-flagged review covers.
-- **Web:** `src/components/feed.tsx` names a card's actions in one author
-  line, such as "finished, reviewed, and recommends" or "recommends and
-  added it to their top 10 at #3", with no finished date, followed by the
-  card's one time and Edited when its review was edited. The body shows the
-  review's stars and text, whichever entry holds the card.
-- **iPhone:** ScreenrKit's `EntryPresentation.swift` builds the same author
-  line and takes the stars, text, and Edited from the card's review, and the
-  app's `EntryView` shows them in the friends, title, and profile feeds. An
+- **iPhone:** ScreenrKit's `EntryPresentation.swift` names a card's actions in
+  one author line, such as "finished, reviewed, and recommends" or "recommends
+  and added it to their top 10 at #3", with no finished date, followed by the
+  card's one time and Edited when its review was edited. It takes the stars and
+  text from the card's review, whichever entry holds the card, and the app's
+  `EntryView` shows them in the friends, title, and profile feeds. An
   entry without `combined`, from a server without cards, shows alone.
-- **New activity:** `src/feed-layout.ts` and the iPhone `FeedLayout` accept a
-  card's activity under each of its entries. When another entry comes to hold
-  a card, such as a review joining an untouched Finished entry, the card keeps
-  the place the reader accepted and waits behind **New activity** like a
-  moved entry ([shared cases](../ios/README.md#shared-cases)). The web keeps
-  the card in the same slot, so its reply drafts and other state stay.
+- **New activity:** `FeedLayout` accepts a card's activity under each of its
+  entries. When another entry comes to hold a card, such as a review joining an
+  untouched Finished entry, the card keeps the place the reader accepted and
+  waits behind **New activity** like a moved entry
+  ([shared cases](../ios/README.md#shared-cases)).
 - **Cost:** one sorted pass of window functions groups the entries, without
   joins, and checks discussion only for entries with another within 24 hours.
   On 2026-11-08, at the one-year synthetic size in
@@ -954,7 +935,7 @@ transaction:
   activity date. Choosing the current status changes nothing. Watching,
   Caught up, and Finished also mark the member's earlier usage saves of the
   title as [followed through](usage-telemetry.md#save-follow-through).
-- Finished sets the last-finished date to the browser's local date, or the
+- Finished sets the last-finished date to the iPhone's local date, or the
   Pacific date when none is sent. Other progress statuses keep the date, as
   in a rewatch.
 - Clearing withdraws Want to watch and the progress entry. A withdrawn entry
@@ -1052,11 +1033,10 @@ entry's Rate or review opens the same form, starting from the saved review
 [Issue #103](https://github.com/jubishop/screenr/issues/103) adds discussion
 posts with no movie or show, following the
 [accepted decision](product-brief.md#discussions-without-an-attached-title--2026-09-04).
-`src/components/start-conversation.tsx` puts Start a conversation on the Your
-circle heading row and alone above the title page's feed. Both open
-the same composer: the text field, spoiler checkbox, **Cancel**, which keeps
-the draft, and the posting action. On the friends feed the field is labeled
-**Your post** and the button **Post**.
+Start a conversation sits at the top of the friends feed and above the title
+page's feed. Both open the same composer: the text field, spoiler checkbox,
+**Cancel**, which keeps the draft, and the posting action. On the friends feed
+the field is labeled **Your post** and the button **Post**.
 
 `createDiscussionPost` in `src/server/comments.ts` saves a `discussion_post`
 row with 1–2,000 characters and the spoiler flag. It has no title and no
@@ -1108,15 +1088,13 @@ posts without a title have no label.
 
 [Issue #666](https://github.com/jubishop/screenr/issues/666) adds `@`
 mentions of friends to title comments, replies, posts without a title, and
-reviews, on the web and in the iPhone app, following the
+reviews, following the
 [accepted decision](product-brief.md#mentions--2026-11-12), and
 [issue #667](https://github.com/jubishop/screenr/issues/667) adds `#`
 mentions of titles to the same composers, with
 [mentioned-in cards](#mentioned-in-cards) on the mentioned title's page.
-`src/server/mentions.ts` holds the suggestions and saving,
-`src/server/mention-text.ts` the reads, `src/mention-drafts.ts` the web
-composer's rules, and `src/components/mentions.tsx` its field and the
-rendered text.
+`src/server/mentions.ts` holds the suggestions and saving, and
+`src/server/mention-text.ts` the reads.
 
 - **Suggestions:** the `mention-suggestions` read takes `q`, the text after
   the `@`, and `conversation`, the entry a reply goes to; the writer's own
@@ -1143,21 +1121,17 @@ rendered text.
   only the reader sees their suggestions, and a mention shows no status.
 - **Composer:** typing `@` or `#` at the start of a word opens the list of
   friends or titles beneath the field; the query, after the later of the two
-  that the caret follows, ends at a new line, a leading space, or 60
-  characters, so "my #1 show" stays plain text unless a title is picked.
-  The list asks the server once typing pauses for 150 ms and narrows an
-  answer of fewer than eight as typing goes on without asking again.
-  Rows show the photo, display name, and `@username`, or a title's name with
-  its kind and year. Picking one replaces the symbol and query with the
-  friend's display name or the title's name, without the symbol, and a
-  space. A picked name edits as one unit: deleting into it removes the whole
-  name, and typing or pasting inside it turns it back into plain text. On
-  the web the field is a combobox: Up and Down move through the list, Enter
-  or Tab picks, Escape closes it until the caret leaves that `@` or `#`, and
-  a visually hidden status announces the count. The iPhone app's
-  `MentionField` lists the friends or titles beneath its text field, and
-  ScreenrKit's `MentionDraft` and `MentionPicker` hold the same rules. Text
-  typed to look like a name never becomes a mention.
+  that the caret follows, ends at a new line, a leading space, or 60 characters,
+  so "my #1 show" stays plain text unless a title is picked. The list asks the
+  server once typing pauses for 150 ms and narrows an answer of fewer than eight
+  as typing goes on without asking again. Rows show the photo, display name, and
+  `@username`, or a title's name with its kind and year. Picking one replaces
+  the symbol and query with the friend's display name or the title's name,
+  without the symbol, and a space. A picked name edits as one unit: deleting
+  into it removes the whole name, and typing or pasting inside it turns it back
+  into plain text. The iPhone app's `MentionField` lists the friends or titles
+  beneath its text field, and ScreenrKit's `MentionDraft` and `MentionPicker`
+  hold these rules. Text typed to look like a name never becomes a mention.
 - **Writes:** `title-comment`, `discussion-post`, `comment`, and `review`
   accept an optional `mentions` list of
   `{"type": "member", "start", "length", "userId"}` and
@@ -1192,21 +1166,18 @@ rendered text.
   it shows no name and no link, and keeps the text's other mentions; a text
   left empty keeps a single space, or none for a review with a rating
   ([account deletion](data-and-access.md#account-deletion)).
-- **Rendering:** the web shows each mention as a link to the friend's
-  profile or the title's page, and the app as an emphasized link that opens
-  the profile or title page on the current tab. Reports keep the text with
-  the names its reporter saw, titles' included, and lose a deleted member's
-  name as the text does
-  ([content reports](data-and-access.md#content-reports)).
+- **Rendering:** the app shows each mention as an emphasized link that opens the
+  friend's profile or the title's page on the current tab. Reports keep the text
+  with the names its reporter saw, titles' included, and lose a deleted member's
+  name as the text does ([content reports](data-and-access.md#content-reports)).
 - **Notifications:** a mention notifies the friend with the `mention` kind;
   see [mention notifications](notifications.md#mentions).
-- **Older builds:** builds and the previous web release that ignore
-  `mentions` show the stored text, which holds each name as of its save.
-  Builds with friend mentions decode a title's as an unknown type and show
-  its name as plain text. An iPhone build without mentions that edits a
-  review sends none, and one with only friend mentions sends no title's, so
-  the edit drops those mentions, their notifications, and their cards, and
-  keeps the names as plain text.
+- **Older builds:** builds that ignore `mentions` show the stored text, which
+  holds each name as of its save. Builds with friend mentions decode a title's
+  as an unknown type and show its name as plain text. An iPhone build without
+  mentions that edits a review sends none, and one with only friend mentions
+  sends no title's, so the edit drops those mentions, their notifications, and
+  their cards, and keeps the names as plain text.
 - **Rollback:** the release before title mentions joined only friends' rows,
   so it showed a title's name as plain text, and a save it made dropped the
   item's title mentions. Its account erasure would have stored a title's row
@@ -1221,10 +1192,8 @@ rendered text.
   `tests/app/legacy-trigger-migration.test.ts` covers the migration.
 
 `tests/app/mentions.test.ts` covers the suggestions, saving, reads, blocks,
-notifications, and the composer's rules, `tests/browser/mentions.spec.ts`
-the web composer and links, and ScreenrKit's `MentionTests` the app's.
-`tests/app/title-mentions.test.ts` and `tests/browser/title-mentions.spec.ts`
-cover the same for titles, with the cards.
+and notifications, and ScreenrKit's `MentionTests` the composer's rules.
+`tests/app/title-mentions.test.ts` covers the same for titles, with the cards.
 
 ### Mentioned-in cards
 
@@ -1234,7 +1203,7 @@ reply elsewhere that mentions the title with `#`
 "Maya mentioned Severance in a post", "in a comment on Harbor Lights", "in a
 reply about Harbor Lights", "in a reply to a post", or "in a review of
 Harbor Lights", with a short excerpt. `src/server/mention-cards.ts` reads
-them, and `src/components/mention-card.tsx` shows them on the web.
+them.
 
 - **Payload:** the title screen sends the cards newest first in
   `mentionedIn`, apart from `conversations`, since iPhone builds before card
@@ -1263,8 +1232,7 @@ them, and `src/components/mention-card.tsx` shows them on the web.
   writing, or the edit of a review that added the mention. A card shows
   after an entry of the same time. Other people's new cards wait behind
   **New activity** with the page's entries, and the reader's own show at
-  once. `placeCards` in `src/feed-layout.ts` and the app's
-  `MentionCardLayout` both run the card cases in
+  once. The app's `MentionCardLayout` runs the card cases in
   `ios/ScreenrKit/SharedCases/feed-layout.json`.
 - **Link:** where the item mentioned the title links to the item where it
   lives: its entry on its title page, or on the friends feed for a post

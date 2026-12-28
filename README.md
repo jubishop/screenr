@@ -2,24 +2,24 @@
 
 A social app for TV and movies, centered on people you know.
 
-Screenr is a mobile-friendly web app for phone and computer browsers, live at
-<https://screenr.club> for invited members, who can also get its native
-[iPhone app](ios/README.md) from the
-[App Store](https://apps.apple.com/app/id6822501070). The
+Screenr is a [native iPhone app](ios/README.md), live for invited members in the
+[App Store](https://apps.apple.com/app/id6822501070). <https://screenr.club>
+holds its API, a landing page, and its [documentation](docs/website.md). The
 [product brief](docs/product-brief.md) defines the agreed product. Features
 ship continuously as their issues are completed; there is
 [no release gate](docs/product-brief.md#no-release-gate--2026-10-12). Start
-with [Running Screenr](docs/running-screenr.md) for app setup and a repeatable
-test flow, and [Testing Screenr](docs/testing.md) for the automated suites.
+with [Running Screenr](docs/running-screenr.md) for server setup, the
+[iPhone app guide](ios/README.md) for the app, and
+[Testing Screenr](docs/testing.md) for the automated suites.
 
 ## What Screenr does today
 
-- **Joining:** People sign up through an invitation link with Google or an
-  emailed code, then choose a display name and username, with an optional
+- **Joining:** People sign up through an invitation link with Google, Apple, or
+  an emailed code, then choose a display name and username, with an optional
   profile photo; Google members start with a copy of their Google picture.
   Signup makes the inviter an accepted friend. Members create, share, and
   revoke their own invitation links, which show rich previews in messaging
-  apps. Signing in from a link returns to the linked page.
+  apps and lead an iPhone without the app to the App Store.
 - **Friends:** Members find people by profile link or exact username, through
   People you may know with named mutual friends, and through friend lists on
   profiles. The Friends page groups requests, friends, sent requests,
@@ -27,7 +27,7 @@ test flow, and [Testing Screenr](docs/testing.md) for the automated suites.
   or in notifications. A profile's More actions menu holds Unfriend and Block;
   Block then opens the Friends page with a notice. Declining, unfriending,
   blocking, deleting or removing a comment, and revoking an invitation each
-  ask for an in-page confirmation. Current friendship and blocking rules
+  ask for a confirmation. Current friendship and blocking rules
   decide what each person sees. Avatars mark every person with their photo
   or initial.
 - **Titles:** Find a title searches the TMDB catalog and suggests titles from
@@ -79,16 +79,14 @@ test flow, and [Testing Screenr](docs/testing.md) for the automated suites.
   and friends' profiles link to pages of that member's Want to watch,
   Watching and Caught up, and Recommend titles, newest first, marking the
   viewer's services, with a My services filter.
-- **Notifications and account:** An in-app panel covers friend requests,
+- **Notifications and settings:** The bell's sheet covers friend requests,
   acceptances, comments, replies, mentions, titles friends save to watch with
   you, and new feed entries from friends whose profile bell the member turned
-  on, with optional activity email. Account settings edit the display name,
-  username, and profile photo, connect Google, and save streaming services.
-- **Appearance:** Every page, including sign-in, setup, credits, and the
-  offline page, follows the device's light or dark appearance setting.
-- **Home screen:** Members can add Screenr to a phone's home screen and open
-  it as a standalone app. Offline page loads show a plain offline page; there
-  is no offline content.
+  on, with optional push notifications and activity email. Settings edit the display name,
+  username, and profile photo, connect Google and Apple, and save streaming
+  services.
+- **Appearance:** The app and the website follow the device's light or dark
+  appearance setting.
 - **Usage measures:** Screenr records members' active days, where Want to
   watch saves come from, and whether members later watch those titles, in its
   own database, with no third-party analytics. The owner's
@@ -103,10 +101,10 @@ features are tracked as
 
 ## Stack and code map
 
-Screenr's web app and server are one TypeScript application: Next.js and
-React for pages and request handling, PostgreSQL through `pg` with owned SQL
-migrations, and Better Auth for Google and email-code sign-in with database
-sessions. A worker process sends email through Resend, iPhone push
+Screenr's server is one TypeScript application: Next.js and React for the
+website's pages and request handling, PostgreSQL through `pg` with owned SQL
+migrations, and Better Auth for Google, Apple, and email-code sign-in with
+database sessions. A worker process sends email through Resend, iPhone push
 notifications through APNs, and the owner's report alerts through Pushover,
 from PostgreSQL job queues. TMDB supplies catalog
 data, trailers, season and episode lists, and JustWatch-backed US
@@ -118,41 +116,36 @@ in Cloudflare R2. The iPhone app is Swift and SwiftUI for iOS 27. See the
 
 | Path | Contents |
 | --- | --- |
-| `src/app/` | Next.js routes: sign-in, profile setup, invitation links, credits, the privacy, terms, and support pages, member screens, API handlers, app icons, the web manifest, the iPhone app's universal-link association, and stylesheets |
-| `src/components/` | React views and controls for feeds, titles, people, invitations, notifications, and account settings |
+| `src/app/` | Next.js routes: the API handlers, the [website's](docs/website.md) pages and stylesheets, the invitation and member link pages, icons, and the iPhone app's universal-link association |
 | `src/server/` | Server-only domain code: authentication, access rules, social reads and writes, profile photos, invitations, catalog and availability, suggestions, notifications, email, reports and the owner's alerts, and usage telemetry |
-| `src/shared.ts`, `src/member-routes.ts`, `src/mention-drafts.ts` | Types, helpers, the member route parser, and composer mention matching shared by browser and server code |
-| `src/feed-layout.ts` | The browser's New activity layout for interactive feeds |
-| `src/proxy.ts`, `src/instrumentation.ts` | Next.js hooks: each request's content security policy, and logging for failures that escape a request |
-| `public/` | Static files: the TMDB logo, manifest icons, and the offline-page service worker |
+| `src/shared.ts`, `src/member-routes.ts` | The API's types and constants, and the member route parser |
+| `src/proxy.ts`, `src/instrumentation.ts` | Next.js hooks: each request's content security policy, member links, and search engine rules, and logging for failures that escape a request |
+| `public/` | Static files: the TMDB logo, the landing page's screenshots, and the script that removes the web app's offline worker |
 | `ios/` | The native iPhone app; see its [guide](ios/README.md) |
 | `app-store/` | The App Store listing's text and screenshots |
 | `db/` | Numbered SQL migrations |
-| `scripts/` | Migration, bootstrap invitation, email, push, and report alert worker, usage report, release packaging, TestFlight and App Store listing, icon generation, and browser-test harness commands |
-| `tests/` | Application and PostgreSQL tests in `app/`, Playwright suites in `browser/`, and Python tests for operations and check scripts |
+| `scripts/` | Migration, bootstrap invitation, email, push, and report alert worker, usage report, the production build, release packaging, TestFlight and App Store listing, and icon generation commands |
+| `tests/` | Application and PostgreSQL tests in `app/`, tests of the production build in `site/`, and Python tests for operations and check scripts |
 | `ops/` | Database provisioning, the Caddy configuration, the shared deploy kit in `vps-service/`, Screenr's own units and scripts for the host in `host/`, and CI's Caddy image pin in `ci-caddy/` |
 | `bin/` | Repository setup, checks, knowledge search, deployment and iPhone release helpers, Sentry triage, and Git hooks |
 | `.github/` | GitHub Actions workflows and their shared actions, and Dependabot settings |
 | `docs/`, `memory/` | Design documents, decisions, and durable guidance |
 
-Member screens share one catch-all route in `src/app/(member)/`. It loads
-screen data through `src/server/` and renders views from `src/components/`;
-background reads and member actions go to the handler in
+The app's screen reads and member actions go to the handler in
 `src/app/api/screenr/`, which serves the actions declared in
-`src/server/actions.ts`. `src/app/api/photos/` serves profile photos, and
-`src/app/(member)/reports/` with `src/app/api/reports/` is the owner's
-[review page](docs/data-and-access.md#content-reports), which also
-[suspends members](docs/data-and-access.md#member-suspension). The page, the
-screen loader, and the browser shell all read paths through
-`src/member-routes.ts`, which names each screen and the query parameters it
-keeps. Sign-in accepts only these paths as
-[return paths](docs/data-and-access.md#sign-in-return-path).
+`src/server/actions.ts`; `src/app/api/v1/` is the
+[member API](docs/member-api.md), and `src/app/api/photos/` serves profile
+photos. The screen loader reads paths through `src/member-routes.ts`, which
+names each screen and the query parameters it keeps. The owner handles reports
+and [suspends members](docs/data-and-access.md#member-suspension) through
+[`bin/reports`](docs/data-and-access.md#the-reports-command).
 
 ## Run and deploy
 
 After [local app setup](docs/running-screenr.md#local-setup), run `npm run dev`
-and open <http://localhost:3000>. Changes reload automatically. If the database
-is stopped, start its login service. The setup guide also
+for the API and the website at <http://localhost:3000>. Changes reload
+automatically. If the database is stopped, start its login service. The setup
+guide also
 covers [several checkouts at once](docs/running-screenr.md#several-checkouts-at-once),
 the [email worker](docs/running-screenr.md#email-worker), and the
 [production build](docs/running-screenr.md#production-build), which replaces
@@ -179,8 +172,7 @@ See [required tools](docs/foundation/knowledge-search.md#required-tools).
 
 Setup activates the tracked Git hooks without displacing another hook manager,
 prepares local caches, and builds the QMD index. It then
-installs the npm packages and Playwright's Chromium through
-`bin/setup-application`, which Git also runs in each new worktree. Run
+installs the npm packages through `bin/setup-application`, which Git also runs in each new worktree. Run
 `bin/doctor` to inspect setup and search freshness.
 [Knowledge search](docs/foundation/knowledge-search.md) covers worktree
 commands, existing hook managers, and search recovery.
@@ -198,11 +190,11 @@ anchors. Plain `bin/check` adds fast syntax, shell lint, and whitespace checks.
 Install ShellCheck (`brew install shellcheck` on macOS) for the default and full
 modes. Neither routine mode starts application tooling.
 
-Complete the [app setup](docs/running-screenr.md#local-setup) and install
-Playwright Chromium, as the [testing guide](docs/testing.md#running-checks)
-describes, before using `--full`. Full mode also runs
+Complete the [app setup](docs/running-screenr.md#local-setup), as the
+[testing guide](docs/testing.md#running-checks) describes, before using
+`--full`. Full mode also runs
 `bin/check-application`: shell lint, Python tests, app formatting, TypeScript,
-PostgreSQL and browser tests, and a production build. GitHub Actions runs the
+PostgreSQL tests, and a production build with its site tests. GitHub Actions runs the
 same checks in [parallel jobs](docs/development-workflow.md#ci-jobs) on pull
 requests and pushes to `main`. Follow the [local and CI validation policy](docs/development-workflow.md#local-and-ci-validation)
 when choosing checks during development.

@@ -203,10 +203,9 @@ an irreversible change hides it, and accepting the cost.
 
 ## Unread count capped at 100 — 2026-11-09
 
-**Decision:** Count at most 100 unread notifications, for the bell and for
-every push's badge. The web's and the iPhone app's bells show "99+" past 99.
-The app icon's badge can show only a number, so it reads 100 for any backlog
-of 100 or more.
+**Decision:** Count at most 100 unread notifications, for the bell and for every
+push's badge. The bell shows "99+" past 99. The app icon's badge can show only a
+number, so it reads 100 for any backlog of 100 or more.
 
 **Why:** The user accepted the recommendation in
 [issue #582](https://github.com/jubishop/screenr/issues/582). Unread
@@ -331,8 +330,7 @@ Migration `045-friend-activity.sql` adds the storage, and
   taps, and a failure restores the saved one with its message. A save shows
   "You’ll be notified about Maya Chen’s activity." or "You won’t be notified
   about Maya Chen’s activity." beneath the actions until the next one. The
-  web's is in `src/components/profile-view.tsx`; the
-  [iPhone guide](../ios/README.md) describes the app's.
+  [iPhone guide](../ios/README.md) describes it.
 - **Trigger:** each new action calls `notifyFriendActivity` in its
   transaction: a new or changed watch status, a new or restored review,
   Recommend or Want to watch turned on, a top 10 addition or move to a new
@@ -375,9 +373,8 @@ Migration `045-friend-activity.sql` adds the storage, and
   minimum build stays as it is.
 
 `tests/app/friend-activity.test.ts` covers the setting, the trigger,
-combining, visibility, and the lifecycle, `tests/app/push-delivery.test.ts`
-and `tests/app/notification-email.test.ts` the push and email, and
-`tests/browser/notifications.spec.ts` the web toggle.
+combining, visibility, and the lifecycle, and `tests/app/push-delivery.test.ts`
+and `tests/app/notification-email.test.ts` the push and email.
 
 ### Mentions
 
@@ -425,9 +422,8 @@ notifications in the write's transaction.
   minimum build stays as it is.
 
 `tests/app/mentions.test.ts` covers the trigger, deduplication, and
-visibility, `tests/app/push-delivery.test.ts` and
-`tests/app/notification-email.test.ts` the push and email, and
-`tests/browser/mentions.spec.ts` the bell.
+visibility, and `tests/app/push-delivery.test.ts` and
+`tests/app/notification-email.test.ts` the push and email.
 
 ### New recommendations
 
@@ -458,22 +454,21 @@ notification in the write's transaction.
   Harbor Lights.", and more are counted, as in "Your agent recommended 4
   titles.". Only those still waiting count. The bell, push, and email all open
   the For you tab, `/search?tab=for-you`.
-- **Read by the tab:** the `open-recommendations` action, which clients run
+- **Read by the tab:** the `open-recommendations` action, which the app runs
   when the tab shows a new title, marks the unread notification read in its
   transaction, with a [badge-only update](#badge-only-updates)
-  ([decision](#notification-read-state--2026-09-11)). A batch opened within
-  its two minutes therefore sends no alert, and neither does one that arrives
-  while the tab is open and visible. Clients run it only while the member can
-  see the page, so a background tab, a locked phone, or an app in the
-  background reads nothing until the member returns. Its `through` names the
-  last title shown, so one that arrived since the page's read stays new. If it
-  had joined the notification, it gets another, with an alert of its own
-  unless the tab shows it within two minutes, so an unread notification never
-  tells of a title the member has seen. iPhone builds from before 2026-12-22
-  send no `through`, which marks everything added before the action read. The
-  client then reads the screen again, whose count the bell takes, and an open
-  bell panel or sheet whose page has another count reads again too, all before
-  the next poll.
+  ([decision](#notification-read-state--2026-09-11)). A batch opened within its
+  two minutes therefore sends no alert, and neither does one that arrives while
+  the tab is open and visible. The app runs it only while the member can see the
+  tab, so a locked phone or an app in the background reads nothing until the
+  member returns. Its `through` names the last title shown, so one that arrived
+  since the screen's read stays new. If it had joined the notification, it gets
+  another, with an alert of its own unless the tab shows it within two minutes,
+  so an unread notification never tells of a title the member has seen. iPhone
+  builds from before 2026-12-22 send no `through`, which marks everything added
+  before the action read. The app then reads the screen again, whose count the
+  bell takes, and an open notifications sheet whose page has another count reads
+  again too, all before the next poll.
 - **Push:** the `recommendation` push setting, on by default and called
   Recommendations from your agent in the app, decides between an alert and a
   badge-only update. The push waits two minutes, so titles added in that time
@@ -488,10 +483,9 @@ notification in the write's transaction.
   notification, and one null would fail their whole list.
 
 `tests/app/recommendation-notifications.test.ts` covers joining, opening the
-tab, the push and its setting, dismissal and withdrawal, email, the member
-API, and the fields older builds require.
-`tests/browser/for-you.spec.ts` covers the web bell, and `ForYouModelTests`
-and `NotificationsModelTests` the app's.
+tab, the push and its setting, dismissal and withdrawal, email, the member API,
+and the fields older builds require. `ForYouModelTests` and
+`NotificationsModelTests` cover the app's bell.
 
 ### Our picks
 
@@ -770,8 +764,7 @@ the member turned off, as a badge-only update. Any other change queues a
 badge-only update with `queueBadgePush(userId, client?)`, which queues one
 for each of the member's devices. Call it with the transaction client that
 makes the change, so the job commits with the change and the worker counts
-after it. These actions queue one on every client, the web and the app
-alike:
+after it. These actions queue one:
 
 - `read-notification` queues an update only when the notification was
   unread, so selecting one read earlier sends nothing.

@@ -30,11 +30,7 @@ gets its application dependencies without a manual install
 check that `bin/check-application` applies, it compares `node_modules` with
 `package-lock.json` the [same way](#checks). It runs `npm ci` only when they
 differ or nothing is installed, so rerunning setup doesn't replace
-`node_modules` under a running development server. It then runs
-`playwright install chromium` for browser tests. Checkouts share
-Playwright's browsers, so this downloads only on a new machine or after a
-Playwright update and otherwise finishes in under a second; each install also
-removes browser versions that no remaining checkout uses. A failure fails
+`node_modules` under a running development server. A failure fails
 `bin/setup` and `bin/prep-worktree`. In a new worktree, Git reports it and
 still creates the worktree; rerun `bin/setup-application` there.
 `tests/test_setup_application.py` covers it.
@@ -159,7 +155,7 @@ advisories: `next.config.ts` sets `experimental.agentUpgrade: false`
 ([#691](https://github.com/jubishop/screenr/issues/691)). Next's default
 `'security'` policy stops `next build` with `SecurityFatalError` whenever a
 coding agent runs it on a release with a published advisory, so every
-agent-run `bin/check --full` failed its browser build until the update landed,
+agent-run `bin/check --full` failed its build until the update landed,
 while hosted CI, which Next doesn't treat as an agent, passed. Dependabot
 alerts and update pull requests remain the signal for security updates.
 
@@ -210,22 +206,21 @@ every install script regardless.
 
 ## Checks
 
-Follow the [check schedule](foundation/engineering-policy.md#checks).
-The foundation checks in `bin/check` run ShellCheck on `.envrc` and on each
-script in `bin/` and `bin/hooks/` whose shebang names `sh`, `bash`, `dash`,
-or `ksh`.
+Follow the [check schedule](foundation/engineering-policy.md#checks). The
+foundation checks in `bin/check` run ShellCheck on `.envrc` and on each script
+in `bin/` and `bin/hooks/` whose shebang names `sh`, `bash`, `dash`, or `ksh`.
 `bin/check-application`, which `bin/check --full` runs after the foundation
-checks, verifies the Python and Node runtimes and the installed packages,
-lints the POSIX shell script in `ops/`, runs the Python tests in parallel
-processes with `bin/_python_tests.py`, and then runs formatting,
-typechecking, application and PostgreSQL tests, and browser tests against the
-production build. Since the Python tests run at the same time, each keeps its
-files, ports, and locks to itself, such as in a temporary folder of its own.
-`tests/test_check_application.py` covers its order and failure handling.
-On a Mac with Xcode, it then runs `bin/check-ios --reuse` when the
-[iOS files](#ios-checks-before-a-push), the check's settings, or its scripts
-differ from where the branch left `origin/main`, including uncommitted and
-untracked files; on Linux it skips the iOS checks. The
+checks, verifies the Python and Node runtimes and the installed packages, lints
+the POSIX shell script in `ops/`, runs the Python tests in parallel processes
+with `bin/_python_tests.py`, and then runs formatting, typechecking, application
+and PostgreSQL tests, the production build, and the
+[site tests](testing.md#site-tests) against it. Since the Python tests run at
+the same time, each keeps its files, ports, and locks to itself, such as in a
+temporary folder of its own. `tests/test_check_application.py` covers its order
+and failure handling. On a Mac with Xcode, it then runs `bin/check-ios --reuse`
+when the [iOS files](#ios-checks-before-a-push), the check's settings, or its
+scripts differ from where the branch left `origin/main`, including uncommitted
+and untracked files; on Linux it skips the iOS checks. The
 [iPhone app guide](../ios/README.md#checks) describes `bin/check-ios`.
 
 Before anything else, `bin/check-application` stops under a Python older than
@@ -263,45 +258,29 @@ for requirements. GitHub issues track work.
 ### Application check slots
 
 On a Mac, one `bin/check-application` run checks at a time, so parallel
-agents' checks can't starve each other's browser journeys
+agents' checks can't starve each other
 ([#831](https://github.com/jubishop/screenr/issues/831)). Once the Node
 runtime and packages pass, a run takes the one application check slot,
 `/tmp/screenr-check-application-slot-1.lock`, records its process ID, start
 time, command, and checkout in it, and holds it through its static,
-application, and browser checks, until its iOS step or its exit, however it
+application, and site checks, until its iOS step or its exit, however it
 ends, since the system releases the lock with the process. While another
 run holds it, a run prints that it is waiting, names the holder and then each
 new holder, and checks again every 2 seconds. A `--part` run takes it too.
 GitHub Actions jobs take none, since each has a runner to itself, and the iOS
 step holds none, since `bin/check-ios` has
 [validation slots](ios-app/README.md#swift-checks) of its own. npm scripts run
-directly, such as `npm run test:browser`, take no slot, so run a whole suite
+directly, such as `npm run test:site`, take no slot, so run a whole suite
 through `bin/check-application --part`. `SLOTS` in `bin/check-application`
 sets the count, and `tests/test_check_application.py` covers the wait with
 one slot and with three, a killed holder's slot, CI, and the iOS step.
 
-**Count — 2026-12-13:** The count is the most full browser runs at once,
-beside three `bin/check-ios` runs, at which the reactions journey in
-`tests/browser/reactions.spec.ts` stays within about twice its idle time.
-Each round, under `~/bin/cpu-load`, started three of Screenr's own iOS checks
-of that time on one Simulator each and that many `npm run test:browser` runs
-at once, in fresh worktrees with cold builds:
-
-| Browser runs | Reactions journey | Each run's tests | Sum of test times |
-| --- | --- | --- | --- |
-| 1, without iOS checks | 6.2 s | 261 s | 482 s |
-| 1 | 14.4 s | 369 s | 698 s |
-| 2 | 17.4 and 17.6 s | 385 and 397 s | 723 and 729 s |
-| 3 | 24.4 to 31.4 s | 439 to 444 s | 838 to 840 s |
-
-In every round, the journey ran as the three iOS checks booted their
-Simulators and started their tests, when the CPU stayed 0 to 1% idle for
-about two minutes and the load average passed 450. Beside two browser runs,
-one run's block action also failed with "Screenr is busy": a write waited
-past the 2-second lock timeout of [`transaction`](../src/server/db.ts). The
-other long journeys, which ran at other moments, took at most 1.5 times their
-idle times. One browser run beside the iOS checks, at 2.3 times, is the only
-count near twice. Measure again this way before raising `SLOTS`.
+**Count — 2026-12-13:** Measured beside three `bin/check-ios` runs, the longest
+journey of the web app's browser suite took 2.3 times its idle time in one full
+run, and up to five times in each of three at once. Beside two, a write also
+waited past the 2-second lock timeout of [`transaction`](../src/server/db.ts),
+which fails a test. That suite is gone, and the application tests still wait on
+the same locks, so measure the suites under that load before raising `SLOTS`.
 
 **Cost of an iOS start — 2026-12-16:** one start of the Simulator tests
 saturates the CPU for 26 to 40 seconds alone, and three at once for about two
@@ -581,21 +560,21 @@ well as fresh-cache behavior when changing discovery or cache configuration.
 
 Implemented in [scope validation to the active checkout, #74](https://github.com/jubishop/screenr/issues/74).
 
-TypeScript inputs are the `.ts` and `.tsx` files under `src/`, `scripts/`,
-and `tests/`, plus `next.config.ts`, `playwright.config.ts`, `next-env.d.ts`,
-and Next's generated `.next/types/` and `.next/dev/types/` declarations.
-New modules and tests within those source areas are discovered automatically,
-including untracked files. Add an explicit input when introducing another
-source area or root configuration file. Keep temporary checkout copies outside
-these source directories. Imports from active source are still checked; input
-patterns do not make it safe to import code from another checkout.
+TypeScript inputs are the `.ts` and `.tsx` files under `src/`, `scripts/`, and
+`tests/`, plus `next.config.ts`, `next-env.d.ts`, and Next's generated
+`.next/types/` and `.next/dev/types/` declarations. New modules and tests within
+those source areas are discovered automatically, including untracked files. Add
+an explicit input when introducing another source area or root configuration
+file. Keep temporary checkout copies outside these source directories. Imports
+from active source are still checked; input patterns do not make it safe to
+import code from another checkout.
 
-Formatting targets the application, scripts, application/browser tests, and
+Formatting targets the application, scripts, application and site tests, and
 named root configuration files. Application tests use `tests/app/*.test.ts`;
-Playwright uses `tests/browser/`; Python tests use `tests/test_*.py`.
+site tests use `tests/site/*.test.ts`; Python tests use `tests/test_*.py`.
 Next builds routes from `src/app/` and uses this TypeScript configuration.
-Build output (`.next/`), the incremental compiler cache (`tsconfig.tsbuildinfo`),
-and browser artifacts remain local to each checkout. Do not copy or symlink
+Build output (`.next/`) and the incremental compiler cache
+(`tsconfig.tsbuildinfo`) remain local to each checkout. Do not copy or symlink
 these mutable outputs between checkouts.
 
 For a suspected stale compiler diagnostic, compare `npm run typecheck` with
@@ -607,72 +586,37 @@ but its cause was not established. The checkout-isolation regression exercises
 fresh and warm checks as nested files are added, changed, and removed; it also
 checks that new active errors and their repairs are detected.
 
-## Screen component organization
-
-**Decision — 2026-09-08:** Extract cohesive feature views from
-`src/components/screen.tsx`, keeping shared navigation and data coordination
-in the screen shell. Track the refactor in a GitHub issue. The
-[file organization policy](foundation/engineering-policy.md#file-organization) is sufficient; no additional size
-limit or component-count target is needed.
-
-**Why:** The component combines people, profiles, invitations, account, and
-title views with shared refresh and mutation behavior. These responsibilities
-make unrelated feature changes touch the same file even below the approximate
-1,000-line review threshold.
-
-**Tradeoff:** Extraction introduces component boundaries and data flow that
-must remain clear. Choose boundaries by feature, preserve user-visible
-behavior, and retain focus, drafts, and access updates across refreshes.
-Avoid moving complexity into a replacement catch-all component or a generic
-framework created only for this refactor.
-
-Implemented in [extract cohesive Screen feature views, #75](https://github.com/jubishop/screenr/issues/75).
-
 ## Testing
 
 Shared rules are in [test-driven development](foundation/engineering-policy.md#test-driven-development).
 These decisions apply to screenr.
 
-### Browser test setup
-
-**Decision — 2026-09-08:** Browser tests whose purpose is unrelated to signup
-or friendship should start with authenticated users and relationships prepared
-through isolated fixtures or existing APIs. Dedicated signup and friendship
-tests continue to exercise those complete browser journeys. Real sessions,
-authorization, and the feature behavior under test must still run.
-
-**Why:** Repeating email-code entry, profile creation, and friendship setup in
-unrelated feature tests adds substantial work to the browser suite. Preparing
-these prerequisites directly keeps each test focused on its intended behavior.
-
-**Tradeoff:** Each feature test no longer doubles as another signup or
-friendship test. Preserve the dedicated journey coverage and isolate fixture
-data so tests cannot affect one another or require another test to run first.
-
 ### Test coverage placement
 
-**Decision — 2026-09-08:** Move repeated rule checks from browser tests to
-application or database tests when the browser adds no distinct evidence.
-Include this redistribution of coverage in the browser runtime cleanup,
-alongside faster setup. Keep real project logic running through public
-interfaces and external-system boundaries.
+**Decision — 2026-09-08:** Move repeated rule checks to application or database
+tests when a slower suite adds no distinct evidence. Keep real project logic
+running through public interfaces and external-system boundaries. The decision
+was about the web app's browser suite, which is
+[gone](product-brief.md#iphone-only-without-a-web-app--2026-12-27), and holds
+for the suites that remain:
 
-Retain browser coverage for focus, drafts, navigation, rendering, complete
-user journeys, and visible access changes after blocking or unfriending.
-For example, invalid reaction values can be checked through the API while
-browser tests verify selecting, changing, and removing a reaction.
+- **Site tests** request the production build, so they cover what only it can
+  show: that each page, link, and API answers, with its headers.
+- **UI journeys** in the iPhone app cover focus, drafts, navigation, rendering,
+  and complete journeys. For example, an API test checks invalid reaction
+  values, and a journey selecting, changing, and removing a reaction.
 
-**Why:** Repeating the same rule through the browser adds execution time
+**Why:** Repeating the same rule through a slower suite adds execution time
 without necessarily proving additional behavior.
 
 **Tradeoff:** Moving a case requires an explicit mapping to equivalent
 application or database coverage. Do not simply delete slow assertions or
-assume a server-side test proves the corresponding browser behavior.
+assume a server-side test proves the interface's behavior.
 
 ### No manual testing by the owner
 
 **Decision — 2026-11-08:** Never make the owner test by hand. Agents test
-everything they can: unit, application, browser, and Simulator UI tests,
+everything they can: unit, application, site, and Simulator UI tests,
 fixtures, and read-only production checks. What only a real device or a live
 Apple or Google service could show rests on those vendors' documentation.
 Don't add an owner device check to a plan, a done condition, or a blocker.
@@ -717,45 +661,6 @@ writes no notifications, change marks, or other rows that triggers add; a
 measurement that needs them adds them. Ten circles took about 5 seconds on an
 Apple-silicon Mac.
 
-### Browser runtime optimization sequence
-
-**Decision — 2026-09-08:** First optimize setup and redistribute coverage with
-one browser worker, then measure the result. The implementing agent may decide
-whether to add parallel execution within the same issue, without another
-approval step. Base that decision on speed, isolation work, and the risk of
-intermittent failures from tests racing or conflicting with one another.
-
-**Why:** The current suite shares a database and fixture resources. Parallel
-execution requires additional isolation work. Measurements should establish
-whether its benefit justifies that work while preserving reliable validation.
-
-**Tradeoff:** Parallelism may reduce elapsed time but adds resource ownership
-and lifecycle concerns. Account for shared mutable data and resources, validate
-test isolation, and compare repeated runs with the improved single-worker
-baseline. If unresolved races or conflicts cause intermittent failures, retain
-one worker. Do not hide interference with retries or weaker assertions.
-
-This expands the earlier same-day decision, which deferred parallel execution
-to a later proposal. The agent now owns both the decision and any justified
-implementation, with its evidence recorded in the issue or related PR.
-
-Implemented in [browser runtime improvements and measurement, #72](https://github.com/jubishop/screenr/issues/72).
-
-The archived [September 9 measurement report](archive/browser-runtime.md)
-records the implemented setup changes, coverage mapping, and evidence for two
-browser workers. Preserve the [resource ownership rules](testing.md#resource-ownership)
-when adding tests or reorganizing the suites.
-
-### Browser serving mode
-
-The standard browser command builds the current checkout and runs its generated
-production standalone server. Full validation uses this same artifact and has
-no second build step. The development server remains available through
-`npm run test:browser:dev` for development-specific diagnostics. See the
-archived [serving-mode evaluation](archive/browser-production.md) for the
-measured decision and the [browser harness](testing.md#browser-harness) for
-freshness, environment, and resource ownership requirements.
-
 ### Validation modes
 
 **Decision — 2026-09-08:** Adopt Project Starter's three check modes:
@@ -764,7 +669,7 @@ freshness, environment, and resource ownership requirements.
 | --- | --- |
 | `bin/check --documents-only` | Markdown metadata, index coverage, and local links. |
 | `bin/check` | Fast repository static checks, including applicable syntax and whitespace checks. |
-| `bin/check --full` | All foundation checks and behavior tests, application formatting and typechecking, application/database tests, browser tests, and the production build. |
+| `bin/check --full` | All foundation checks and behavior tests, application formatting and typechecking, application/database tests, the production build, and site tests against it. |
 
 Run relevant application checks explicitly during implementation. Neither
 routine mode should start application tooling or a package manager. CI runs
@@ -772,7 +677,7 @@ everything `bin/check --full` runs, in [parallel jobs](#ci-jobs), preserving
 the full validation gate before deployment.
 
 **Why:** Routine checks should give quick feedback without automatically
-starting the complete browser suite and build. Matching Project Starter's
+starting the complete suites and build. Matching Project Starter's
 contract also keeps these commands consistent across adopted repositories.
 
 **Tradeoff:** A successful plain `bin/check` will establish only the checks
@@ -788,7 +693,7 @@ or when focused checks leave material uncertainty. Documentation-only changes
 use the applicable document checks locally.
 
 **Why:** Focused local checks provide timely feedback. Mandatory full CI
-retains broad coverage without routinely running the complete browser suite
+retains broad coverage without routinely running the complete suites
 both locally and in CI for every ordinary change.
 
 **Tradeoff:** A regression outside the focused local checks may first appear
@@ -807,29 +712,27 @@ an issue at once ([#292](https://github.com/jubishop/screenr/issues/292)).
 down. One `check` job ran `bin/check --full` in sequence, and its runs on
 `main` had grown to 10 to 13 minutes, one of them 20.
 
-The check workflow runs these jobs. The first four start together, and
+The check workflow runs these jobs. The first three start together, and
 together they run everything `bin/check --full` runs on Linux:
 
 | Job | Work |
 | --- | --- |
 | `static` | `bin/check`, with its shell lint for `.envrc`, `bin/`, and `bin/hooks/`, then `bin/check-application --part static`: shell lint for `ops/`, Python tests in parallel processes, formatting, and typechecking. Then every Python test again, on the [host's Python](#host-python), the application's minimum. |
-| `app (I/N)` | `bin/check-application --part app --shard I/N`: one shard of the application and PostgreSQL test files, with the [pinned Caddy](#ci-caddy) and Playwright's headless Chromium for the browser harness tests. |
-| `browser (I/N)` | `bin/check-application --part browser --shard I/N`: one Playwright shard against a production build. |
-| `release` | Runs [`bin/deployment-decision`](#main-branch-delivery), then builds the release and runs the [packaging check](deployment.md#build-and-activate-a-release) on every run, pull requests included. It uploads the release only when the run deploys. |
+| `app (I/N)` | `bin/check-application --part app --shard I/N`: one shard of the application and PostgreSQL test files, with the [pinned Caddy](#ci-caddy). |
+| `release` | Runs [`bin/deployment-decision`](#main-branch-delivery), then `bin/check-application --part site`: the production build and the [site tests](testing.md#site-tests) against it. It then packages that build and runs the [packaging check](deployment.md#build-and-activate-a-release) on every run, pull requests included. It uploads the release only when the run deploys. |
 | `check` | Passes only when every job above passed. Merging a pull request [requires it](#required-check-on-main--2026-11-01), and so does `bin/deploy-ci`. |
 | `deploy` | Waits for `check` and deploys the package from `release`, through the [`vps-service` bundle](vps-service/README.md#deployment)'s workflow. |
 | `acceptance` | After a deployment, requires the live site to answer Python's standard HTTP client, which [Cloudflare once refused](deployment.md#provisioning). |
 
-`bin/check-application --shard I/N` passes Playwright's `--shard` to the
-browser command, and sets `SCREENR_TEST_SHARD` so `npm test` passes Node's
-`--test-shard`. The tests themselves do not inherit the variable, so a test
-that runs `npm test` gets every file. Node splits the application test files
-by their sorted position; Playwright splits browser tests evenly. Each matrix
-job uses its `strategy.job-total` as N, so adding a `shard` entry adds a shard.
-`tests/test_check_application.py` checks that the workflow runs the foundation
-checks and every part and shard, that every check job runs for every change,
-that `check` covers every other job and passes only when they all passed, and
-that every run packages the release while only a deploying run uploads it.
+`bin/check-application --part app --shard I/N` sets `SCREENR_TEST_SHARD`, so
+`npm test` passes Node's `--test-shard`. The tests themselves do not inherit the
+variable, so a test that runs `npm test` gets every file. Node splits the files
+by their sorted position. The matrix job uses its `strategy.job-total` as N, so
+adding a `shard` entry adds a shard. `tests/test_check_application.py` checks
+that the workflow runs the foundation checks and every part and shard, that
+every check job runs for every change, that `check` covers every other job and
+passes only when they all passed, and that every run packages the release while
+only a deploying run uploads it.
 
 The workflow runs every check job for every pull request, push to `main`,
 and manual run, whatever the change. Its triggers filter no paths, unlike the
@@ -860,36 +763,33 @@ push's run replaces one still waiting in the group, and it decides deployment
 for that run's commits too, because `bin/deployment-decision` covers every
 commit since the last successful deployment.
 
-Each browser shard builds its own production artifact, as the
-[browser harness](testing.md#browser-harness) requires, and the `release` job
-builds the one it packages. A build takes about 12 seconds on a runner, less than
-sharing one artifact between jobs would cost. Only `setup-node`'s npm cache is
-kept: Playwright's headless shell and FFmpeg download in about 4 seconds, so a
-browser cache would save little and add a dependency. The jobs take nothing
-from the Ubuntu mirror, as [CI dependency sources](#ci-dependency-sources)
-explains. Every check job has an 8-minute
-timeout, so a stuck job fails before the run passes 10 minutes, and
-`acceptance` has a 2-minute one.
+The `release` job tests the build it packages, on its own PostgreSQL service:
+the site tests and the packaging check each migrate an empty database there.
+Only `setup-node`'s npm cache is kept. The jobs take nothing from the Ubuntu
+mirror, as [CI dependency sources](#ci-dependency-sources) explains. Every check
+job has an 8-minute timeout, so a stuck job fails before the run passes 10
+minutes, and `acceptance` has a 2-minute one.
 
-Measured on 2026-10-14, the single job took about 11 minutes: a minute of
-setup, then 55 seconds of Python tests, 7 seconds of formatting and types,
-258 seconds of serial application tests, and 301 seconds to build and run the
-browser suite with two workers. Packaging took 25 seconds and deployment 50.
-In the split workflow, a pull request run passed `check` 3 minutes 5 seconds
-after it started. Every job started within 4 seconds; `static` took 89
-seconds, the app shards 134 and 149, the browser shards 164 to 176, and
-`release` 22 without packaging. On `main`, deployment follows `check`.
-Since [#370](https://github.com/jubishop/screenr/issues/370), `release`
-packages on every run. In a pull request run on 2026-11-01 it took 68
-seconds, 45 of them to build and package, while the slowest app shard took
-212, and the run passed `check` 3 minutes 40 seconds after it started.
-From [#372](https://github.com/jubishop/screenr/issues/372) until
-[#470](https://github.com/jubishop/screenr/issues/470), a `scope` job ran
-first. In a pull request run later that day, the check jobs started 10
-seconds after the run did, and it passed `check` 2 minutes 57 seconds after
-it started. A pull request that changed only `ios/README.md` passed `check`
-15 seconds after its run started, because `scope` skipped the check jobs;
-such a pull request now runs them all.
+Measured on 2026-10-14, the single job took about 11 minutes: a minute of setup,
+then 55 seconds of Python tests, 7 seconds of formatting and types, 258 seconds
+of serial application tests, and 301 seconds to build and run the web app's
+browser suite, which later had jobs of its own until
+[#1127](https://github.com/jubishop/screenr/issues/1127) removed it. Packaging
+took 25 seconds and deployment 50. In the split workflow, a pull request run
+passed `check` 3 minutes 5 seconds after it started. Every job started within 4
+seconds; `static` took 89 seconds, the app shards 134 and 149, and `release` 22
+without packaging. On `main`, deployment follows `check`. Since
+[#370](https://github.com/jubishop/screenr/issues/370), `release` packages on
+every run. In a pull request run on 2026-11-01 it took 68 seconds, 45 of them to
+build and package, while the slowest app shard took 212, and the run passed
+`check` 3 minutes 40 seconds after it started. From
+[#372](https://github.com/jubishop/screenr/issues/372) until
+[#470](https://github.com/jubishop/screenr/issues/470), a `scope` job ran first.
+In a pull request run later that day, the check jobs started 10 seconds after
+the run did, and it passed `check` 2 minutes 57 seconds after it started. A pull
+request that changed only `ios/README.md` passed `check` 15 seconds after its
+run started, because `scope` skipped the check jobs; such a pull request now
+runs them all.
 
 On 2026-12-10 the `app (2/2)` job of a run on `main` reached its timeout, so
 the run deployed only once it was rerun
@@ -943,7 +843,7 @@ it started. On a Mac with 18 CPUs, the 589 tests took 26 seconds instead of
 To bring a run back under budget, find the slowest job with
 `gh run view <run> --json jobs`, then add a shard to its matrix or move work
 off the longest path. Shards cost queue time: GitHub Free runs at most 20
-Linux jobs at once for the account, and each run uses up to 7.
+Linux jobs at once for the account, and each run uses up to 4 for its checks.
 
 #### Reading a job timeout
 
@@ -986,27 +886,10 @@ responds. One on the app step below the job's would also cut into the time a
 The check jobs use the libraries and tools that the runner image already
 ships, so a normal run downloads nothing from the runner's Ubuntu mirror. The
 `ubuntu-latest` image ran Ubuntu 26.04 on 2026-10-25. That day the mirror
-served packages at 50 to 125 KB/s for hours. `npx playwright install
---with-deps chromium` took up to 221 seconds instead of about 20, and one app
-job hit its 8-minute timeout
-([#320](https://github.com/jubishop/screenr/issues/320)). Even with a normal
-mirror the step took 13 to 38 seconds. Without APT, it took 3 to 7 seconds in
-two pull request runs, and both passed `check` about 3 minutes after they
-started.
+served packages at 50 to 125 KB/s for hours, and an APT install held one app
+job past its 8-minute timeout
+([#320](https://github.com/jubishop/screenr/issues/320)).
 
-- **Playwright:** the `app` and `browser` jobs run
-  `npx playwright install --only-shell chromium`, which downloads only the
-  headless shell that every test launches, and FFmpeg, from Playwright's CDN.
-  They skip `--with-deps`. The runner image includes Google Chrome, which
-  needs the same shared libraries as Playwright's Chromium, and APT found all
-  21 of them already installed. The 25 MB that `--with-deps` still fetched
-  were Xvfb, which only a headed browser needs, a few library updates, and
-  fallback fonts for Chinese, Japanese, Thai, Cyrillic, and other scripts
-  (`fonts-wqy-zenhei`, `fonts-ipafont-gothic`, `fonts-tlwg-loma-otf`,
-  `fonts-unifont`, `fonts-freefont-ttf`, and two X font sets). No test
-  compares screenshots or renders those scripts, and the layout checks also
-  pass with macOS fonts. The image already has the color emoji font that
-  test names use.
 - **ShellCheck:** the `static` job installs ShellCheck from APT only when the
   runner image lacks it, then prints its version.
 - **Host Python:** the `static` job's `actions/setup-python` takes the
@@ -1018,14 +901,10 @@ started.
   path production uses. The Ubuntu 26.04 image installs PostgreSQL 18 with
   its service disabled.
 
-The jobs use the image's library versions, which GitHub refreshes every week
-or two, and their browsers load only local test servers. If an image drops a
-library that Chromium needs, Playwright stops the first browser launch with
-"Host system is missing dependencies" and names the packages. Install those
-packages in the app and browser jobs under the source policy below, not all
-of `--with-deps`. Caching the packages would not have avoided the slow
-mirror: APT still downloads its index from the mirror, and APT's timeouts end
-only a stalled connection, not a slow one.
+If an image drops a package that a job needs, install that package under the
+source policy below. Caching packages would not have avoided the slow mirror:
+APT still downloads its index from the mirror, and APT's timeouts end only a
+stalled connection, not a slow one.
 
 The `static` job installs [.github/ci-apt.conf](../.github/ci-apt.conf)
 before any APT use. It selects only the runner's
@@ -1194,8 +1073,7 @@ table, with each reset on a migrated checkout database:
 - Migrating a fresh database: 336 to 364, held until the run's single
   transaction commits. A run on a migrated database holds 4.
 - The largest application test reset,
-  `TRUNCATE "user", verification, title RESTART IDENTITY CASCADE`: 180. The
-  browser harness's reset: 185.
+  `TRUNCATE "user", verification, title RESTART IDENTITY CASCADE`: 180.
 - The iPhone fixture suite's saved copy of the database: 136, or 310 when it
   replaces a leftover copy; restoring it: 199.
 
@@ -1209,7 +1087,7 @@ memory, room for both with more than a third to spare. The larger table cost
 
 With the server at 256 on 2026-11-04, `npm test` ran in three checkouts at
 once, one on its migrated database and two new worktrees on fresh ones,
-while other agents' browser runs migrated five more fresh databases. No test
+while other agents' runs migrated five more fresh databases. No test
 failed with `out of shared memory`; sampled every 10 milliseconds, the
 table held at most 659 objects at once.
 

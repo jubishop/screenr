@@ -55,26 +55,26 @@ Its result becomes the JSON response; an action without one responds
 
 1. A `Screenr-Client` header must name an iPhone app build at or above the
    minimum (400 or 426); see [client headers](#client-headers).
-2. A POST must come from the app's origin (403), unless it carries a
-   [bearer token](#native-client-sessions).
-3. The request needs a session (401).
-4. Each POST, `search`, `resolve-title`, `seasons`, and `episodes` request
+2. The request needs a session, which only its
+   [bearer token](#native-client-sessions) names (401). A browser never adds
+   that header on its own, so no request needs a check against cross-site
+   forgery.
+3. Each POST, `search`, `resolve-title`, `seasons`, and `episodes` request
    draws on the person's [request limits](#request-limits) (429).
-5. No query key or value may hold U+0000, which PostgreSQL text can't (400).
-6. Every action except the [terms agreement](#terms-agreement) itself,
+4. No query key or value may hold U+0000, which PostgreSQL text can't (400).
+5. Every action except the [terms agreement](#terms-agreement) itself,
    setup details, and account deletion needs an agreement to the current
-   terms (403 with code `TERMS_NOT_AGREED`), from every client and build.
-7. Every action except profile setup and its
+   terms (403 with code `TERMS_NOT_AGREED`), from every build.
+6. Every action except profile setup and its
    [details](#invitation-tokens), photo changes, the terms agreement, and
    [account deletion](#account-deletion) needs a completed profile (403).
-8. An unknown action, or a known one with another method, returns 404.
-9. Usage telemetry records the day, with the client that sent the request,
-   for member POST actions, photo changes by members, title searches, and
-   `screen` reads flagged as the app's visits
+7. An unknown action, or a known one with another method, returns 404.
+8. Usage telemetry records the day for member POST actions, photo changes by
+   members, title searches, and `screen` reads flagged as the app's visits
    ([active days](usage-telemetry.md#active-days)).
-10. A POST body must be a JSON object of at most 16,000 bytes, with no
-    U+0000 in any key or string (400 or 413). A photo upload's body is the
-    image itself, at most 200 KB.
+9. A POST body must be a JSON object of at most 16,000 bytes, with no
+   U+0000 in any key or string (400 or 413). A photo upload's body is the
+   image itself, at most 200 KB.
 
 Better Auth's endpoints refuse a body or query that holds U+0000 the same
 way (400), a member path whose segment or query value decodes to it names no
@@ -92,25 +92,10 @@ leave out. Its `run` receives the user ID, the request's session ID, and the
 request headers. Give it an
 [iPhone API fixture](testing.md#iphone-api-fixtures) case in the same change.
 
-Each entry keeps its result's type, and `ActionResult<Name>` gives it to the
-web ([issue #387](https://github.com/jubishop/screenr/issues/387)). The web
-client in `src/components/client.ts` calls actions by name: `api` sends a
-write's body, and `read` and `readChanged` send a read's query parameters.
-Each returns its action's result type, so `npm run typecheck` fails when a
-web reader expects a field that the action no longer returns. Read result
-fields by name rather than spreading a result into state, which would hide
-a renamed field from the check.
-
-Each entry's fields give `ActionInput<Name>` to the web as well
-([issue #579](https://github.com/jubishop/screenr/issues/579)): `api`,
-`read`, `readChanged`, and the screen's `mutate` accept only the action's
-fields and require each one without a `?`, so `npm run typecheck` fails when
-a web call misspells a field. A photo upload sends its image as a `Blob`.
-Values stay loose, since the services validate them. Name each field in the
-call rather than spreading another object into it: TypeScript checks a
-spread's fields only for the ones an action requires. The
+Name each field, since the
 [iPhone fixture suite](testing.md#iphone-api-fixtures) checks the app's
-requests against the same fields.
+requests against the `fields` of each action. Values stay loose, since the
+services validate them.
 
 ### Single notification read
 
@@ -192,7 +177,7 @@ member, or someone holding a stolen session, can't flood writes that wait on
 the [write lock](#write-lock-and-refresh-behavior), spend the shared TMDB
 token's rate limit on reads that send TMDB requests on demand, or buffer
 enough shared link pages to exhaust the web process's memory. Each limit is
-a token bucket for the person, across all their sessions and clients:
+a token bucket for the person, across all their sessions:
 
 | Requests | Burst | Refill |
 | --- | --- | --- |
@@ -211,15 +196,13 @@ discussion composer's [season and episode lists](title-catalog.md#season-and-epi
 have a bucket apart from it, so the pickers and type-ahead never compete,
 and a member flipping through a show's seasons stays within it.
 
-A title page limits only the TMDB fetch of a title never stored, whose
-details and availability every read requests until one stores it.
-`loadScreen` takes the token before those requests, so it covers both the
-`screen` read and the web's first page load, which reads the same screen,
-without the catalog needing the member's ID. A stored title's page, which
-both clients poll in the background, takes none: it refreshes each part at
-most daily, or every five minutes while TMDB fails. A page of someone in a
-title's cast and crew follows the same rule, with one request instead of
-two.
+A title page limits only the TMDB fetch of a title never stored, whose details
+and availability every read requests until one stores it. `loadScreen` takes the
+token before those requests, so the catalog doesn't need the member's ID. A
+stored title's page, which the app polls in the background, takes none: it
+refreshes each part at most daily, or every five minutes while TMDB fails. A
+page of someone in a title's cast and crew follows the same rule, with one
+request instead of two.
 
 A member API request with an [API key](#api-keys) draws on the same buckets
 as the member's sessions: a write on the POST bucket, and a search or
@@ -233,10 +216,9 @@ these.
 
 A request that finds its bucket empty gets 429 with `Retry-After`, the whole
 seconds until the bucket has a token, and
-`{"error":"Too many tries. Wait a moment, then try again."}`, which both
-clients show; a refused first page load shows it in the page. Both clients'
-title pages keep polling through a 429, so the page loads once a token
-returns. Other reads have no limit. The buckets live in the web
+`{"error":"Too many tries. Wait a moment, then try again."}`, which the app
+shows. Its title pages keep polling through a 429, so the page loads once a
+token returns. Other reads have no limit. The buckets live in the web
 process's memory, so a restart, such as a deploy, refills them. A test that
 sends one member's requests past a burst to check something else calls
 `refillRequestLimits()` between them, and a test that expects the refusal
@@ -303,12 +285,12 @@ requests, and `GET /api/v1/openapi.json`, which needs no key, never count.
 `/api/screenr` and `/api/photos` request, before the route's own checks
 ([issue #213](https://github.com/jubishop/screenr/issues/213)):
 
-- **`Screenr-Client: ios/<version>/<build>`:** the iPhone app sends its
-  version and its whole-number build, such as `ios/1.4.0/42`. Requests
-  without the header, such as the web's, are never gated. A value in another
-  form gets 400 with `Invalid client header.` When the server environment
-  sets `SCREENR_IOS_MINIMUM_BUILD`, an older build gets HTTP 426 before the
-  origin and session checks, with this body:
+- **`Screenr-Client: ios/<version>/<build>`:** the iPhone app sends its version
+  and its whole-number build, such as `ios/1.4.0/42`. Requests without the
+  header are never gated. A value in another form gets 400 with
+  `Invalid client header.` When the server environment sets
+  `SCREENR_IOS_MINIMUM_BUILD`, an older build gets HTTP 426 before the session
+  check, with this body:
 
   ```json
   {"error":"Update Screenr to continue.","minimumBuild":42}
@@ -335,7 +317,7 @@ header on other actions, are ignored.
 
 ### Changes that app builds depend on
 
-Installed iPhone app builds lag the continuously deployed web, so keep
+Installed iPhone app builds lag the continuously deployed server, so keep
 changes to screen payloads and action results additive
 ([decision](ios-app.md#additive-payloads-and-a-minimum-build--2026-10-13)):
 
@@ -394,7 +376,7 @@ in place, so rating from that form replaced the review's text. A forced
 TestFlight update costs the small invited circle one tap. Rejected: leaving
 older builds allowed until TestFlight updates them.
 
-**`tmdb_id` — 2026-11-09:** neither client reads a title's `tmdb_id`, but
+**`tmdb_id` — 2026-11-09:** the app reads no title's `tmdb_id`, but
 builds before 5 require it. The owner chose to drop it at this raise, so
 build 5 is the first that reads a title without it
 ([issue #594](https://github.com/jubishop/screenr/issues/594)). Rejected:
@@ -404,59 +386,45 @@ every build decoded it as optional.
 
 ## Native client sessions
 
-The iPhone app signs in with Better Auth's bearer plugin instead of the
-session cookie ([decision](ios-app.md#bearer-sessions-in-the-keychain--2026-10-13),
+The iPhone app signs in with Better Auth's bearer plugin, and nothing else
+signs in ([decision](ios-app.md#bearer-sessions-in-the-keychain--2026-10-13),
 [issue #212](https://github.com/jubishop/screenr/issues/212)).
 
-- **Receiving the token:** a response that sets the session cookie also
-  returns its signed value in the `set-auth-token` header when the request
-  has no `Origin`, no cookies, and no `Sec-Fetch-Site` header. That covers
-  the email code (`POST /api/auth/sign-in/email-otp`), ID-token sign-in
-  through `POST /api/auth/sign-in/social`, and a session read that extends a
-  session more than a day old. A browser's request carries at least one of
-  the three, even a page script's same-origin GET, which has no `Origin`,
-  so browser responses omit the header and page scripts never see a usable
-  token ([issue #587](https://github.com/jubishop/screenr/issues/587)).
+- **Receiving the token:** a response that starts or extends a session returns
+  its signed value in the `set-auth-token` header. That covers the email code
+  (`POST /api/auth/sign-in/email-otp`), ID-token sign-in through
+  `POST /api/auth/sign-in/social`, and a session read that extends a session
+  more than a day old.
 - **Sending it:** the app keeps the token in the Keychain and sends
   `Authorization: Bearer <token>` on every request, including photo fetches.
-  It sends no cookies, because Better Auth checks the `Origin` of any POST
-  that carries one.
-- **Signature required:** like the cookie, a token counts only with its
-  signature. The bare `token` field in sign-in response bodies, or a value
-  read from the `session` table, signs no one in.
-- **Origin exemption:** `/api/screenr` skips its POST `Origin` check for a
-  request whose `Authorization` scheme is `Bearer`. A browser never adds that
-  header on its own, and a cross-site page cannot add it without a CORS
-  preflight that Screenr never approves, so cross-site forgery does not
-  apply. Every other request keeps the check, including a cookie request
-  with another scheme.
-- **Token only:** a bearer request signs in only with its token.
-  `requestSession` in `src/server/auth.ts` ignores the request's cookies, so
-  a missing, invalid, or revoked token gets 401 even beside a valid cookie.
-  The API and photo routes use it.
-- **Session rows:** a token names the same Postgres `session` row as a
-  cookie, with the same 30-day lifetime. `POST /api/auth/sign-out` with the
-  bearer header deletes that row and ends only that session. Better Auth
-  deletes an expired row only when someone presents it, so the worker's
-  periodic cleanup, about once a minute, deletes every expired row with its
-  push devices. The privacy policy promises this within a day of expiry.
+- **No cookies:** Better Auth keeps a browser's session in a cookie, but the
+  server drops the cookies of every request and answer, in `src/server/auth.ts`.
+  A cookie signs no one in, even one a browser kept from the removed web app,
+  and a missing, invalid, or revoked token gets 401 whatever else the request
+  carries.
+- **Signature required:** a token counts only with its signature. The bare
+  `token` field in sign-in response bodies, or a value read from the `session`
+  table, signs no one in.
+- **Session rows:** a token names a Postgres `session` row, with a 30-day
+  lifetime. `POST /api/auth/sign-out` with the bearer header deletes that row
+  and ends only that session. Better Auth deletes an expired row only when
+  someone presents it, so the worker's periodic cleanup, about once a minute,
+  deletes every expired row with its push devices. The privacy policy promises
+  this within a day of expiry.
 - **Confirmed sign-out:** Better Auth's sign-out logs a failed session delete
   and still answers 200. Screenr checks for the row afterward: while it
   survives, or when the check itself fails, sign-out answers 500 with "Could
-  not sign out. Try again." and sets no cookie. The app keeps its token and
-  the browser its cookie, so neither leaves a live session, with its push
-  devices, behind a client that looks signed out.
+  not sign out. Try again." The app keeps its token, so it never leaves a live
+  session, with its push devices, behind a screen that looks signed out.
 
 ## API keys
 
-Each member can generate, rotate, and revoke one personal API key on
-Account on the web and in You → Settings in the iPhone app, for the
-[member API](#member-api)
+Each member can generate, rotate, and revoke one personal API key in You →
+Settings in the iPhone app, for the [member API](#member-api)
 ([decisions](member-api.md),
 [issue #900](https://github.com/jubishop/screenr/issues/900)).
 `src/server/api-keys.ts` holds the rules, migration `060-api-keys.sql` the
-`api_key` table, and `tests/app/api-keys.test.ts` and
-`tests/browser/api-keys.spec.ts` cover them.
+`api_key` table, and `tests/app/api-keys.test.ts` covers them.
 
 - **Format:** `screenr_` followed by 32 random bytes in base64url, 51
   characters in all. The server keeps only the key's SHA-256 hash, which
@@ -483,20 +451,14 @@ Account on the web and in You → Settings in the iPhone app, for the
 - **Revoking:** `POST /api/screenr/revoke-api-key` with `{}` deletes the key
   at once. It needs no recent sign-in.
 - **Settings:** the account screen's `apiKey` holds the key's `start`,
-  `createdAt`, and `lastUsedAt`, or null without a key. The web's API key
-  card and the app's API key section show the start and dates, and offer
-  Generate API key without a key, and Rotate key and Revoke key, each after
-  a confirmation, with one. When the server asks for a new sign-in, each
-  client offers the member's usual methods
-  ([decision](member-api.md#recent-sign-in-and-email-to-make-a-key)): the
-  web an emailed code, and Google when the account has it connected, and
-  the app any sign-in method the account has. The key's request follows
-  without another press. Google's sign-in on the web leaves the page, so
-  before it leaves, the card notes the member in the tab's session storage
-  for ten minutes, the life of Better Auth's sign-in state, and the Account
-  page that Google returns to takes the note and makes the key. Only the
-  tab's own press leaves a note, so no link can make or rotate a key. The
-  new key shows once, with Copy key, until Done.
+  `createdAt`, and `lastUsedAt`, or null without a key. The app's API key
+  section shows the start and dates, and offers Generate API key without a
+  key, and Rotate key and Revoke key, each after a confirmation, with one.
+  When the server asks for a new sign-in, the app offers any sign-in method
+  the account has
+  ([decision](member-api.md#recent-sign-in-and-email-to-make-a-key)), and the
+  key's request follows without another press. The new key shows once, with
+  Copy key, until Done.
 - **Last used:** a request with the key records when it was last used and
   the member's [requests that day](#api-key-limits), at most once a minute,
   so a script's requests don't each write.
@@ -525,11 +487,10 @@ applies these rules in order:
 2. Every route but the description needs `Authorization: Bearer <key>`. A
    missing, malformed, revoked, or rotated-out key gets 401 with
    `WWW-Authenticate: Bearer` and `{"error":"A valid API key is required."}`.
-   Cookies and the apps' session tokens never sign in here, so no `Origin`
-   check applies, and an API key never signs in to the apps' actions. Before
-   the server looks a well-formed key up, it must have no other request
-   running (429) and get a turn on the keys' database connections (503)
-   ([API key limits](#api-key-limits)).
+   The app's session tokens never sign in here, and an API key never signs in to
+   the app's actions. Before the server looks a well-formed key up, it must have
+   no other request running (429) and get a turn on the keys' database
+   connections (503) ([API key limits](#api-key-limits)).
 3. The request draws on the member's [daily limit](#api-key-limits) and
    [request limits](#request-limits) (429 with `Retry-After`).
 4. The member must have agreed to the current [terms](#terms-agreement)
@@ -776,36 +737,33 @@ when an app action has no row in its map of writes.
 
 ### API documentation
 
-`/docs/api` is the API's public documentation, served signed out like
-`/privacy`
+`/docs/api` is the API's public documentation, served signed out like `/privacy`
 ([decision](member-api.md#documentation-at-screenrclubdocsapi),
-[issue #904](https://github.com/jubishop/screenr/issues/904)). Account's
-API key card and the app's API key section link to it, and
+[issue #904](https://github.com/jubishop/screenr/issues/904)). The app's API key
+section links to it, and
 [universal links](ios-app.md#universal-links-for-member-routes-and-invitations--2026-10-13)
 exclude `/docs/*`, so it always opens in a browser.
 
-- **Guides:** `src/app/docs/api/page.tsx` covers getting started, keys,
-  pagination, `since` and `until`, [keeping a copy](#activity-reads),
+- **Guides:** `src/app/(documents)/docs/api/page.tsx` covers getting started,
+  keys, pagination, `since` and `until`, [keeping a copy](#activity-reads),
   changing data, request limits, and errors, from this page's rules and the
   [decisions](member-api.md). The pagination guide takes its page sizes from
-  `src/server/api-v1-pages.ts` and `src/server/api-v1-activity.ts`
-  and links every list that answers whole, the routes with a list but no
-  `cursor`, which `wholeLists` in the reference finds. The errors guide
-  explains every status the description lists, which
-  `tests/app/api-docs.test.ts` checks
+  `src/server/api-v1-pages.ts` and `src/server/api-v1-activity.ts` and links
+  every list that answers whole, the routes with a list but no `cursor`, which
+  `wholeLists` in the reference finds. The errors guide explains every status
+  the description lists, which `tests/app/api-docs.test.ts` checks
   ([issue #915](https://github.com/jubishop/screenr/issues/915)).
-- **Reference:** `src/app/docs/api/reference.tsx` renders each declared
-  route from the OpenAPI document that `/api/v1/openapi.json` serves: its
-  parameters, request body, response fields and headers, and errors, with
+- **Reference:** `src/app/(documents)/docs/api/reference.tsx` renders each
+  declared route from the OpenAPI document that `/api/v1/openapi.json` serves:
+  its parameters, request body, response fields and headers, and errors, with
   the [request limit](#request-limits) it draws on from
-  `src/server/request-limits.ts`. It shows a nullable `oneOf` as its type
-  or null with the object's fields, an `anyOf` of several objects by its
-  description alone, an `allOf` as the merged fields, a
-  value's format, range, default, pattern, and length beside its type, and
-  an image response, such as a photo's, by its media types.
-  `tests/app/api-docs.test.ts` fails when a route is missing from the page,
-  or the document uses a field, such as a schema keyword, that the reference
-  doesn't show.
+  `src/server/request-limits.ts`. It shows a nullable `oneOf` as its type or
+  null with the object's fields, an `anyOf` of several objects by its
+  description alone, an `allOf` as the merged fields, a value's format, range,
+  default, pattern, and length beside its type, and an image response, such as a
+  photo's, by its media types. `tests/app/api-docs.test.ts` fails when a route
+  is missing from the page, or the document uses a field, such as a schema
+  keyword, that the reference doesn't show.
 
 ### Recommendations guide
 
@@ -814,8 +772,8 @@ signed out beside `/docs/api`
 ([decision](for-you.md#the-guide-is-a-setup-interview-and-an-api-manual),
 [issue #937](https://github.com/jubishop/screenr/issues/937)). It opens with
 the member's steps and the prompt to copy, then has the agent interview its
-member, then explains the API. `src/app/docs/recommendations/page.tsx` holds
-it.
+member, then explains the API.
+`src/app/(documents)/docs/recommendations/page.tsx` holds it.
 
 - **No JavaScript:** the server renders the whole page, since most agents
   read only the HTML.
@@ -825,8 +783,7 @@ it.
 - **Addresses:** the prompt and examples on both pages use
   `BETTER_AUTH_URL`, so an agent given a development server's guide calls that
   server.
-- **Links:** `/docs/api`, the API key section on the website and in the
-  iPhone app, and both clients'
+- **Links:** `/docs/api`, the app's API key section, and its
   [For you tab](interface-design.md#the-for-you-tab) until its first
   recommendation, which shows the same prompt, `setupPrompt` in
   `src/server/recommendations.ts`.
@@ -836,18 +793,16 @@ it.
 Besides the email code, the iPhone app signs in with Apple or Google
 ([decision](ios-app.md#email-code-sign-in-with-apple-and-google--2026-10-13),
 issues [#215](https://github.com/jubishop/screenr/issues/215) and
-[#216](https://github.com/jubishop/screenr/issues/216)). It posts the
-provider's ID token to `POST /api/auth/sign-in/social` without an `Origin` or
-cookies, and the response returns the
+[#216](https://github.com/jubishop/screenr/issues/216)). It posts the provider's
+ID token to `POST /api/auth/sign-in/social`, and the response returns the
 [bearer token](#native-client-sessions) in `set-auth-token`.
 
-- **Same rules as the web:** a new person needs an invitation, sent in the
+- **Same rules as email:** a new person needs an invitation, sent in the
   [`Screenr-Invitation` header](#invitation-tokens), which the user-creation
-  hook that every signup shares checks. A matching email
-  address never links an existing account. A signed-in member links a
-  provider explicitly by posting the same body to `POST /api/auth/link-social`
-  with their bearer token; the provider's address must be verified and match
-  the account's.
+  hook that every signup shares checks. A matching email address never links an
+  existing account. A signed-in member links a provider explicitly by posting
+  the same body to `POST /api/auth/link-social` with their bearer token; the
+  provider's address must be verified and match the account's.
 - **Token checks:** Better Auth verifies the ID token's signature against the
   provider's published keys, and its issuer, audience, and expiry. It also
   requires an issue time within the last hour.
@@ -868,18 +823,17 @@ cookies, and the response returns the
     client secret it signs for the token's bundle ID, and requires Apple's
     reply to name the same person.
   - A Hide My Email relay address is stored like any other address.
-  - The web offers no Apple sign-in. A request for Apple without an ID token
-    returns 404, and so does Better Auth's OAuth callback for Apple,
-    `/api/auth/callback/apple`. Better Auth doesn't tie an OAuth state to its
-    provider, so anyone could otherwise bring a web Google sign-in's state
-    there and make Screenr send codes to Apple's token endpoint under its
-    bundle ID ([issue #457](https://github.com/jubishop/screenr/issues/457)).
-- **Google:** the app posts `{"provider": "google", "idToken": {"token",
-  "nonce"}}`. It gets the ID token through `ASWebAuthenticationSession` by
-  running Google's authorization code flow with PKCE for the iOS client and
-  redeeming the code at Google's token endpoint itself, so the server never
-  sees the code or verifier. The audience may be the iOS client
-  (`GOOGLE_IOS_CLIENT_ID`) or the web client. A nonce the app put in the
+- **ID tokens only:** for Google and Apple alike, a sign-in or link without an
+  ID token returns 404, and so does Better Auth's OAuth callback,
+  `/api/auth/callback/<provider>`. It would otherwise send codes to a
+  provider's token endpoint under Screenr's client ID or bundle ID
+  ([issue #457](https://github.com/jubishop/screenr/issues/457)).
+- **Google:** the app posts
+  `{"provider": "google", "idToken": {"token", "nonce"}}`. It gets the ID token
+  through `ASWebAuthenticationSession` by running Google's authorization code
+  flow with PKCE for the iOS client and redeeming the code at Google's token
+  endpoint itself, so the server never sees the code or verifier. The audience
+  must be the iOS client (`GOOGLE_IOS_CLIENT_ID`). A nonce the app put in the
   authorization request is posted as `nonce` and must match exactly.
 - **Apple tokens:** the Apple `account` row's `refreshToken` column holds the
   newest refresh token and the bundle ID it was issued to, encrypted with
@@ -921,10 +875,10 @@ session only for the `UNAUTHORIZED` code
 
 ## Invitation tokens
 
-The iPhone app joins without the web's `screenr-invite` cookie
+A new person joins with the token of the invitation link they opened
 ([decision](ios-app.md#full-parity-including-signup--2026-10-13),
-[issue #214](https://github.com/jubishop/screenr/issues/214)). It sends the
-token from the `/join/<token>` link as `Screenr-Invitation: <token>` on each
+[issue #214](https://github.com/jubishop/screenr/issues/214)). The app sends
+the token from the `/join/<token>` link as `Screenr-Invitation: <token>` on each
 request that signup checks, until setup succeeds:
 
 - `POST /api/auth/email-otp/send-verification-otp`, requesting a code.
@@ -934,16 +888,9 @@ request that signup checks, until setup succeeds:
   with Apple.
 - `POST /api/screenr/setup`.
 
-`invitationToken` in `src/server/auth.ts` supplies the invitation to every
-invite-only check. The header counts only on a native request: one with a
-bearer token or without an `Origin`. There it takes precedence over the
-cookie, and whatever it holds is the invitation. Browser requests carry an
-`Origin`, so the web keeps using only the cookie. A native request without
-the header falls back to the cookie, because Google's web sign-in callback
-also arrives without an `Origin`.
-
-The header follows the cookie's rules: the invitation must have uses
-remaining, must be neither expired nor revoked, and its creator must not be
+`invitationToken` in `src/server/auth.ts` supplies the header to every
+invite-only check. The invitation must have uses remaining, must be neither
+expired nor revoked, and its creator must not be
 [suspended](#member-suspension).
 
 - **Code request:** an address without an account gets a code only with a
@@ -964,20 +911,21 @@ remaining, must be neither expired nor revoked, and its creator must not be
   friend in one transaction ([write lock](#write-lock-and-refresh-behavior)).
 
 Because a code request answers the same either way, the app asks about each
-link it opens, as the web's `/join` route checks it
+link it opens, as the website's [`/join` page](website.md#invitation-links)
+checks it
 ([issue #228](https://github.com/jubishop/screenr/issues/228)).
 `GET /api/auth/invitation?token=<token>`, a Better Auth endpoint in
 `src/server/auth.ts`, answers `{"available": true}` or `{"available": false}`
 with `Cache-Control: private, no-store`. It needs no session, uses nothing
-up, and reveals nothing that `/join` does not: the web's join page names no
-inviter, so neither does the answer. A malformed token is unavailable. Better
+up, and reveals nothing that `/join` does not: that page names no inviter, so
+neither does the answer. A malformed token is unavailable. Better
 Auth's per-client rate limit allows ten checks a minute. The app keeps the
 token in the Keychain until setup succeeds, checks a kept token again at
 launch, and forgets one the server reports unavailable
 ([iPhone setup](../ios/README.md#invitations-and-setup)).
 
 Setup in the app starts from `GET /api/screenr/setup-details`, which works
-before the profile exists and answers what the web's setup page reads:
+before the profile exists and answers:
 `{"userId", "name", "photo", "google", "inviter"}`. `name` is the name the
 sign-in gave the account, such as Google's or Apple's, or empty; `photo` is
 the photo version, such as a Google signup's copy, or `null`; and `google`
@@ -988,25 +936,9 @@ invitation is unavailable or has no creator. The app sends its pending
 invitation's header with the read, and reads again when another link
 replaces it.
 
-Both setup screens name that inviter, so a swapped invitation shows
-([issue #587](https://github.com/jubishop/screenr/issues/587)): `/join`
-replaces the web's invitation cookie even for a link another site opened,
-so a site could send someone who is still joining to another member's link
-and make setup befriend that member instead. `/join` keeps replacing the
-cookie, because real links mostly arrive from other sites, such as a webmail
-page, and someone may switch to a second friend's link.
-
-The web's setup page names the inviter when it loads, and the cookie can
-change before the person presses Join, so the page sends the inviter it named
-as `setup`'s `inviter` field: the username, or `null` when it named none
-([issue #870](https://github.com/jubishop/screenr/issues/870)). When the
-invitation setup would use is from anyone else, setup refuses with 409,
-`{"error": "Your invitation changed. Check who it’s from, then join again.",
-"code": "INVITATION_CHANGED"}`, uses nothing up, and makes no friendship.
-The page then reads its details again, keeping what the person typed, and
-names the current inviter. The field is optional: a request without it, as the
-iPhone app sends, joins through whichever invitation is current, since the
-app sends the same invitation with `setup-details` and `setup`.
+Setup names that inviter, who becomes the person's first friend. The app sends
+the same invitation with `setup-details` and `setup`, so the one it names is
+the one it befriends.
 
 ### Invitation pickup
 
@@ -1015,12 +947,12 @@ On an iPhone without the app, an invitation link goes to install it
 and an install carries no link into the app. So the app picks up the
 invitation that `/join` saved in Safari's `screenr-invite` cookie:
 
-- **The link:** for a valid invitation and no session, `/join/<token>` sets
-  the cookie as on any device. When the request's User-Agent names an iPhone
-  and production sets `SCREENR_IPHONE_INSTALL_URL` to an https URL, it then
-  redirects there instead of to `/login`. An iPad's Safari presents itself as
-  a Mac, so it keeps the web's join, as do invalid or used-up invitations and
-  signed-in visitors.
+- **The link:** when the invitation is valid and the request's User-Agent
+  names an iPhone, `/join/<token>` goes to `/join/<token>/install`, which sets
+  the cookie for 30 days and redirects to the App Store. Other devices, and an
+  invalid or used-up invitation, get a
+  [page](website.md#invitation-links) and no cookie. An iPad's Safari presents
+  itself as a Mac, so it counts as another device.
 - **The pickup:** `GET /api/invitation-pickup`, in
   `src/app/api/invitation-pickup/route.ts`, reads the cookie and redirects to
   `/api/invitation-pickup/done?token=<token>`, or to the bare callback when
@@ -1072,9 +1004,8 @@ reads and writes.
   `mention`, and `pick` booleans.
 
 Both actions are member writes, so they need an agreement to the current
-[terms](#terms-agreement) and a completed profile, and accept the bearer
-token or the cookie. Invalid values return 400 with the usual error
-body.
+[terms](#terms-agreement) and a completed profile. Invalid values return 400
+with the usual error body.
 
 - **Register:** `push-device` with `{"action": "register", "token": "<hex>",
   "environment": "sandbox", "topic": "com.artisanalsoftware.Screenr.dev",
@@ -1089,32 +1020,15 @@ body.
 - **Save settings:** `push-settings` with one or more of `friendRequest`,
   `friendAccepted`, `comment`, `reply`, `friendActivity`, `recommendation`,
   `mention`, and `pick`, each a boolean, responds `{"pushSettings": {...}}`
-  with all eight. Kinds the body leaves out keep their values, so builds that don't
-  know one of the later kinds leave it as it is.
+  with all eight. Kinds the body leaves out keep their values, so builds that
+  don't know one of the later kinds leave it as it is.
 
 Two helpers read and clean up the records. `removePushDevice(token,
 client?)` deletes a token that APNs rejects, and `pushSettings(userId)` reads
 the settings. The worker applies the session and setting rules when it
 sends; see [push delivery](notifications.md#push-delivery).
 
-## Sign-in return path
-
-A signed-out visit to a member page redirects to `/login?next=` with that
-page's path, and a 401 API reply sends the open page there the same way, so
-links in activity email and shared discussion links survive sign-in
-([issue #134](https://github.com/jubishop/screenr/issues/134)). Email-code
-sign-in and the Google callback continue to `/setup?next=`, which sends a
-member with a profile on to the path and sends a new member there after
-signup. A failed Google attempt returns to the sign-in page with the same
-path. The sign-in page drops a one-time result, such as that failure, an
-unavailable invitation, or a deleted account, from its address once it shows
-it, keeping `next`, so a reload omits it
-([issue #362](https://github.com/jubishop/screenr/issues/362)).
-`returnPath` in `src/member-routes.ts` accepts only a root-relative path
-that names a member screen, and rewrites it in canonical form. Absolute,
-protocol-relative, backslash, control-character, and other paths, including
-`/login` and `/setup`, fall back to the friends feed. Invitation links and
-sign-out go to `/login` without a return path. Unsent drafts are not kept.
+## Record IDs
 
 Services find a record by comparing its ID with the column's own type, `uuid`
 or `bigint`, so PostgreSQL reads it through an `id` index instead of scanning
@@ -1126,14 +1040,15 @@ returns the same not-found error as a missing record
 
 ## Terms agreement
 
-Every member agrees to the public [Terms of Use](../src/app/terms/page.tsx)
-once, confirming they're 18 or older, before anything else in Screenr: a new
-member before setup, and an existing one on their next visit
+Every member agrees to the public
+[Terms of Use](../src/app/(documents)/terms/page.tsx) once, confirming they're
+18 or older, before anything else in Screenr: a new member before setup, and an
+existing one on their next visit
 ([decision](product-brief.md#terms-of-use-and-adults-only--2026-11-09),
 [issue #558](https://github.com/jubishop/screenr/issues/558)).
-`src/server/terms.ts` holds the rules, migration `044-terms-agreement.sql`
-the table, and `tests/app/terms.test.ts`, `tests/browser/terms.spec.ts`, and
-the iPhone app's `TermsAgreementTests` cover them.
+`src/server/terms.ts` holds the rules, migration `044-terms-agreement.sql` the
+table, and `tests/app/terms.test.ts` and the iPhone app's `TermsAgreementTests`
+cover them.
 
 - **Record:** `terms_agreement` keeps one row for each member: the `version`
   agreed to and `agreed_at`. The version is the terms' effective date,
@@ -1146,27 +1061,20 @@ the iPhone app's `TermsAgreementTests` cover them.
   `agree-terms`, `setup-details`, and `delete-account` work without it. The
   refusal covers the iPhone app's share extension, notification actions,
   and shortcuts, which call the same actions.
-- **Web:** `/setup` shows the agreement before setup to a member without
-  one, with links to `/terms` and `/privacy`, one checkbox, "I’m 18 or older,
-  and I agree to the Terms of Use.", Continue, which waits for it, and Sign
-  out. Agreeing reloads `/setup` with its return path, which goes on to
-  setup or the [requested page](#sign-in-return-path). Member pages send
-  anyone the route refuses to `/setup`, and the web client sends the open
-  page there when an action answers with the code, such as after the terms
-  change.
-- **iPhone app:** the account check reads the code and shows the same
-  agreement before setup or the tabs; agreeing checks the account again. Any
-  later request the server refuses with the code, such as after the terms
-  change while the app is open, replaces the tabs or setup with the
-  agreement, and like the web, loses a draft on setup, such as a typed
-  username. The share extension, notification actions, and shortcuts show
-  the server's refusal.
+- **iPhone app:** the account check reads the code and shows the agreement
+  before setup or the tabs, with links to `/terms` and `/privacy`, one checkbox,
+  "I’m 18 or older, and I agree to the Terms of Use.", Continue, which waits for
+  it, and Sign out. Agreeing checks the account again. Any later request the
+  server refuses with the code, such as after the terms change while the app is
+  open, replaces the tabs or setup with the agreement, and loses a draft on
+  setup, such as a typed username. The share extension, notification actions,
+  and shortcuts show the server's refusal.
 - **Older iPhone builds:** production has required build 7, the first with
   the agreement screen, since 2026-12-08
   ([minimum build](#changes-that-app-builds-depend-on),
   [issue #707](https://github.com/jubishop/screenr/issues/707)), so builds
-  before 7 get HTTP 426 before the terms check. The route asks every client
-  to agree whatever its build, so a server without that minimum, such as a
+  before 7 get HTTP 426 before the terms check. The route asks everyone
+  to agree whatever their build, so a server without that minimum, such as a
   local one, asks Screenr Dev, which reports build 1, too
   ([issue #755](https://github.com/jubishop/screenr/issues/755)).
 - **Changing the terms:** a material change sets a new effective date on the
@@ -1192,15 +1100,14 @@ server error instead of that message.
 
 ## Profile photos
 
-Members add, replace, or remove an optional photo during setup and on
-Account, following the
+Members add, replace, or remove an optional photo during setup and in
+Settings, following the
 [profile photos decision](product-brief.md#profile-photos--2026-10-12)
 ([issue #104](https://github.com/jubishop/screenr/issues/104)). The shared
 [avatar](interface-design.md#avatars-wherever-a-person-appears--2026-10-12)
 shows the photo over the member's initial, which remains while the photo
 loads or if it cannot load. `src/server/photos.ts` holds the rules below, and
-`tests/app/profile-photos.test.ts` and `tests/browser/profile-photos.spec.ts`
-cover them.
+`tests/app/profile-photos.test.ts` covers them.
 
 **Storage.** Migration `019-profile-photos.sql` adds `profile_photo`, which
 stores each photo as `bytea` in Screenr's PostgreSQL database under
@@ -1214,41 +1121,29 @@ without an image records that the member removed their photo. The
 hex digits of its SHA-256, which every query that returns a person includes
 as `photo`. Blocked people are listed with no photo.
 
-**Uploads.** The browser crops the center square, resizes it to 512×512, and
-encodes a JPEG, lowering the quality from 0.86 to 0.06 until it is under
-60 KB. That stays within the decided 200 KB maximum and under the 64 KB
-request body limit in `ops/Caddyfile`, so the shared Caddy configuration needs
-no change. Safari's JPEGs are about twice the size of Chromium's at each
-quality and stop shrinking below about 0.1, so a detailed camera photo can
-need a low quality. When no 512-pixel JPEG fits, the browser tries 384 and
-then 256 pixels. A failure names its step: opening the file, getting a canvas,
-or encoding the JPEG. A details line beneath the message gives the file's
-reported type and size, its decoded dimensions, the limit, and each attempt's
-JPEG size or missing image, but never the file name. Reading
-the file through `createImageBitmap` needs no `blob:` or `data:` image URL,
-which the [content security policy](deployment.md#provisioning) would block.
-The iPhone app prepares a photo the same way with ImageIO and drops its
-metadata ([profile photos](../ios/README.md#profile-photos)).
-The `photo` action receives the JPEG as the raw request body. The server
-reads at most 200 KB (413) and accepts only bytes that start with the JPEG
-signature, whatever the request's content type says (415). Photo changes
-skip the shared write lock because they change no access rules.
+**Uploads.** The iPhone app crops the center square, resizes it to 512×512, and
+encodes a JPEG under 60 KB, without the original's metadata
+([profile photos](../ios/README.md#profile-photos)). That stays within the
+decided 200 KB maximum and under the 64 KB request body limit in
+`ops/Caddyfile`, so the shared Caddy configuration needs no change. The `photo`
+action receives the JPEG as the raw request body. The server reads at most 200
+KB (413) and accepts only bytes that start with the JPEG signature, whatever the
+request's content type says (415). Photo changes skip the shared write lock
+because they change no access rules.
 
 **Serving.** `/api/photos/<user ID>/<version>` returns the photo only to a
-signed-in person viewing their own photo, including before setup, or to a
-member viewing a member whose profile they can open. A
-[bearer token](#native-client-sessions) signs in like the cookie. Blocking
-hides it in both directions. Other requests get 401 or 404 with `no-store`.
-A photo response is `Cache-Control: private, max-age=86400` with
-`Vary: Cookie, Authorization`, an `ETag` of its version, and
-`Cross-Origin-Resource-Policy: same-origin`. `private` keeps shared caches
-from storing it, `Vary` keeps a browser or the app from reusing it for
-another signed-in person, and a changed photo has a new URL, so the old one
-returns 404. A request whose `If-None-Match` names the version gets 304
-after the same access check, which reads the photo's row without its image
-([issue #375](https://github.com/jubishop/screenr/issues/375)); only a 200
-reads the image. URLs are same-origin, so the policy's `img-src 'self'`
-covers them.
+signed-in person viewing their own photo, including before setup, or to a member
+viewing a member whose profile they can open, by their
+[bearer token](#native-client-sessions). Blocking hides it in both directions.
+Other requests get 401 or 404 with `no-store`. A photo response is
+`Cache-Control: private, max-age=86400` with `Vary: Authorization`, an `ETag` of
+its version, and `Cross-Origin-Resource-Policy: same-origin`. `private` keeps
+shared caches from storing it, `Vary` keeps the app from reusing it for another
+signed-in person, and a changed photo has a new URL, so the old one returns 404.
+A request whose `If-None-Match` names the version gets 304 after the same access
+check, which reads the photo's row without its image
+([issue #375](https://github.com/jubishop/screenr/issues/375)); only a 200 reads
+the image.
 
 **Google pictures.** Screenr fetches a Google picture only from
 `lh3.googleusercontent.com` through `lh6`, over HTTPS, requests the
@@ -1293,13 +1188,13 @@ neither.
 The People page includes **People you may know**, based on two accepted
 friendships. Each suggestion lists all eligible mutual friends and links to
 their profiles. Suggestions exclude the viewer, existing friends, pending
-requests in either direction, and blocked people or paths. One query reads
-the candidates and mutual friends in one snapshot. Candidates appear once,
-ordered by most mutual friends and then username; mutual friends use username
-order. The section has an empty state when nobody qualifies. Sending a request
-moves the person to Sent requests. Polling, returning to the page,
-and relationship actions refresh the section. This discovery route does not
-grant access to private activity or change anonymous title suggestions.
+requests in either direction, and blocked people or paths. One query reads the
+candidates and mutual friends in one snapshot. Candidates appear once, ordered
+by most mutual friends and then username; mutual friends use username order. The
+section has an empty state when nobody qualifies. Sending a request moves the
+person to Sent requests. Polling, returning to the page, and relationship
+actions refresh the section. This discovery route does not grant access to
+private activity or change anonymous title suggestions.
 
 ## Friends recommend
 
@@ -1312,29 +1207,27 @@ which also excludes a block left beside a retained friendship. Pending
 requests, friends of friends, withdrawn Recommends, Want to watch, watch
 statuses, comments, and the viewer's own Recommend count for nothing.
 
-Titles sort by the sum of each recommending friend's contribution, then the
-most recent active Recommend, then the title name and ID. Contributions use
-the [integer twentieths](profile-top-ten.md#ranking): a Recommend adds 20, or
+Titles sort by the sum of each recommending friend's contribution, then the most
+recent active Recommend, then the title name and ID. Contributions use the
+[integer twentieths](profile-top-ten.md#ranking): a Recommend adds 20, or
 `40 - rank` when it is in the friend's
 [profile top 10](profile-top-ten.md#reads-and-ranking). Each title lists its
-friends' usernames, display names, and top 10 ranks, top 10 recommenders
-first by rank and then the most recent Recommend first, with the viewer's
-current status and whether the viewer recommends it. The
-response holds no scores, feed item IDs, or account IDs. Without filters, as
-iPhone builds from before
+friends' usernames, display names, and top 10 ranks, top 10 recommenders first
+by rank and then the most recent Recommend first, with the viewer's current
+status and whether the viewer recommends it. The response holds no scores, feed
+item IDs, or account IDs. Without filters, as iPhone builds from before
 [#448](https://github.com/jubishop/screenr/issues/448) read it, the viewer's
-statuses do not remove titles, except [Not interested](#not-interested),
-and the app hides titles the viewer marked
-Finished from that status for its Show finished switch
-([#172](https://github.com/jubishop/screenr/issues/172)). The web and later
-iPhone builds read with `finished=hidden` while the switch is off, so
-finished titles leave the list before the cap, and the screen adds
-`finishedRecommendations`, how many it left out, for the empty message.
-Turning the switch on reads again. The iPhone's Friends recommend shortcuts
-read the same way. Every read also adds `recommendationCount`, how many
-titles pass its filters, including those past the cap, so "What do my
-friends recommend?" can say exactly how many titles remain after the ones
-it names ([#489](https://github.com/jubishop/screenr/issues/489)).
+statuses do not remove titles, except [Not interested](#not-interested), and the
+app hides titles the viewer marked Finished from that status for its Show
+finished switch ([#172](https://github.com/jubishop/screenr/issues/172)). Later
+builds read with `finished=hidden` while the switch is off, so finished titles
+leave the list before the cap, and the screen adds `finishedRecommendations`,
+how many it left out, for the empty message. Turning the switch on reads again.
+The iPhone's Friends recommend shortcuts read the same way. Every read also adds
+`recommendationCount`, how many titles pass its filters, including those past
+the cap, so "What do my friends recommend?" can say exactly how many titles
+remain after the ones it names
+([#489](https://github.com/jubishop/screenr/issues/489)).
 
 ## Recommendations
 
@@ -1435,7 +1328,7 @@ Every read of the `/search` screen brings `forYou`, which
 - **Pages:** clients read with `past=20` once Past recommendations opens, and
   ask for 20 more with each Show more. Each read brings the whole list so
   far, so a new status, a note, or another dismissal shows at the next
-  refresh. Like the filters, `past` stays out of the web's address.
+  refresh.
 
 ## Not interested
 
@@ -1492,15 +1385,15 @@ Spotlight. So the `screen` action sends `null` instead for `watch.status`
 and every `viewer_status` to a request whose `Screenr-Client` names an
 earlier build (`showsNotInterested`, and `withoutNotInterested` in
 `src/server/screens.ts`), and the title page and feed entries show no
-status. `notInterestedBuild` and later builds read it as the web does.
+status. `notInterestedBuild` and later builds read it as it is.
 Suggestions and Friends recommend leave the titles out for every build.
 
-The app offers Not interested after Stopped watching in the status sheet,
-on title pages and from a feed entry's status icon, and asks first before a
-top 10 title switches to it, as the web does. It shows the status as
-"Not interested" on the title page's status button and as `eye.slash` on a
-feed entry's status icon, offers no Last finished date for it, and keeps
-the title out of Spotlight (`InteractedTitles` in ScreenrKit).
+The app offers Not interested after Stopped watching in the status sheet, on
+title pages and from a feed entry's status icon, and asks first before a top 10
+title switches to it. It shows the status as "Not interested" on the title
+page's status button and as `eye.slash` on a feed entry's status icon, offers no
+Last finished date for it, and keeps the title out of Spotlight
+(`InteractedTitles` in ScreenrKit).
 
 ## Our picks
 
@@ -1540,41 +1433,33 @@ the title out of Spotlight (`InteractedTitles` in ScreenrKit).
 
 All domain writes take one transaction advisory lock. This makes invitation
 capacity and permission changes ordered with content writes. It is a deliberate
-small-app simplification; measure lock waits before replacing it. A domain
-write waits at most two seconds for this lock or any other lock it needs. It
-then changes nothing and returns HTTP 503 with "Screenr is busy. Please try
-again." Waiting requests therefore release database connections before the
-pool's five-second connection timeout, which session lookups share. The email
-worker holds the lock only while it chooses an activity email and builds it
-from current data, and takes it only when one could be due. It calls Resend
-with no lock held, so a slow send never delays a write
+small-app simplification; measure lock waits before replacing it. A domain write
+waits at most two seconds for this lock or any other lock it needs. It then
+changes nothing and returns HTTP 503 with "Screenr is busy. Please try again."
+Waiting requests therefore release database connections before the pool's
+five-second connection timeout, which session lookups share. The email worker
+holds the lock only while it chooses an activity email and builds it from
+current data, and takes it only when one could be due. It calls Resend with no
+lock held, so a slow send never delays a write
 ([send without the lock](notifications.md#activity-email-sends-without-the-write-lock--2026-11-01)).
-Page loads, refreshes, and
-[usage telemetry](usage-telemetry.md#active-days) don't take the lock. Listing
-invitations takes it only to store a missing share link, for an old invitation
-or after a secret rotation
-([issue #130](https://github.com/jubishop/screenr/issues/130)). Signup
-commits the profile, invitation use, signup record, and accepted inviter
-friendship in one transaction. A replacement link connects the new member to
-the creator of the invitation actually used to finish signup. Existing accounts
-are not backfilled. Thread reads use one database snapshot. Open pages poll
-every three seconds while visible, waiting for any active refresh to finish,
-and refresh when the page becomes visible again. The page load brings the
-document's first screen; the page reads it again on load only after a failed
-load or on the not-found view. Each later screen, reached by client
-navigation, reads at once: Back and Forward restore a copy cached before
-later changes, and an unchanged screen answers 304
-([issue #362](https://github.com/jubishop/screenr/issues/362)). Successful
-API reads send a weak `ETag` of their exact
-JSON body, including the reader's own profile. Refreshes send back the
-version they hold in `If-None-Match`, and an unchanged screen answers 304
-without a body. The page then keeps its data and doesn't render again
-([issue #138](https://github.com/jubishop/screenr/issues/138)). Responses
-stay `Cache-Control: private, no-store` with `Vary: Cookie, Authorization`,
-so a version
+Page loads, refreshes, and [usage telemetry](usage-telemetry.md#active-days)
+don't take the lock. Listing invitations takes it only to store a missing share
+link, for an old invitation or after a secret rotation
+([issue #130](https://github.com/jubishop/screenr/issues/130)). Signup commits
+the profile, invitation use, signup record, and accepted inviter friendship in
+one transaction. A replacement link connects the new member to the creator of
+the invitation actually used to finish signup. Existing accounts are not
+backfilled. Thread reads use one database snapshot. The app
+[polls](../ios/README.md#polling) the open screen every three seconds while it's
+visible, and reads again when it returns. Successful API reads send a weak
+`ETag` of their exact JSON body, including the reader's own profile. Refreshes
+send back the version they hold in `If-None-Match`, and an unchanged screen
+answers 304 without a body, so the app keeps its content and doesn't render
+again ([issue #138](https://github.com/jubishop/screenr/issues/138)). Responses
+stay `Cache-Control: private, no-store` with `Vary: Authorization`, so a version
 never answers for another member and no shared cache keeps a screen. Every
-refresh still reads the database and checks access, or for an unchanged feed
-or profile, the change mark that every access change moves.
+refresh still reads the database and checks access, or for an unchanged feed or
+profile, the change mark that every access change moves.
 
 An unchanged poll of the friends feed or a profile answers 304 without
 building the screen
@@ -1592,67 +1477,46 @@ the speed, and nothing about other members' writes. A restart forgets the
 remembered versions. Other screens can change without a write, through the
 catalog or the date, so they always build. A table that a feed or profile
 read starts reading needs the trigger too; `tests/app/screen-refresh.test.ts`
-fails until it has one. Each refresh
-has a ten-second deadline; failure clears server content until a successful
-refresh. A permanent error, any 4xx response except 408 and 429, stops polling
-until a read succeeds. Until then, only Try again, returning to the page, a
-write, or navigation reads again. Timeouts, network failures, rate limits, and
-5xx responses keep polling. A missing title, person, page, conversation,
-Watch together, or [Want to watch, Watching, or Recommends page](want-to-watch.md) responds 404 from
-both the page and the screen API. The page
-keeps the member's navigation, and its first read shows the reason, such as
-"Person not found."
+fails until it has one.
+
+Each refresh has a ten-second deadline; failure hides the server's content
+until a successful refresh. A permanent error, any 4xx response except 408 and
+429, stops polling until a read succeeds. Until then, only Try again, a return
+to the screen, or a write reads again. Timeouts, network failures, rate limits,
+and 5xx responses keep polling. A missing title, person, conversation, Watch
+together, or
+[Want to watch, Watching, or Recommends page](want-to-watch.md) responds 404,
+and the screen shows the reason, such as "Person not found."
 ([issue #139](https://github.com/jubishop/screenr/issues/139)). Writes and
-other requests stop waiting after fifteen seconds, which re-enables their
-controls. Better Auth requests, such as email codes, Google sign-in and
-linking, and sign-out, share this deadline and its retry messages
-([issue #183](https://github.com/jubishop/screenr/issues/183)). While a write
-is pending, its button and the others it blocks stay focusable with
-`aria-disabled` and ignore presses, and text fields become read-only, so
-keyboard focus stays on the pressed control
-([issue #142](https://github.com/jubishop/screenr/issues/142)). An action
-that opens another page, such as sign-in, email verification, joining,
-sign-out, or account deletion, stays pending until that page loads, so a
-second press can't resend a used code or repeat the action
-([issue #362](https://github.com/jubishop/screenr/issues/362)).
-`src/components/action-button.tsx` is the shared button; `disabled` remains
-only before hydration. Focus stays there after the write, or moves to the
-control that replaced it: Watch together after accepting on a profile, the
-notification's result, More actions after a profile confirmation closes, or
-the Friends page notice after Block. Cancel in a confirmation returns focus to
-the action that opened it. Where a successful write removes its button, such
-as Delete, focus moves to what takes its place, such as the next item in the
-list ([issue #191](https://github.com/jubishop/screenr/issues/191)); see
-[removed controls](interface-design.md#confirm-other-destructive-actions--2026-10-12).
-Proxy error pages, empty bodies, and other
-unreadable replies show a message asking the member to try again instead of
-parser errors. A failed write shows its message beneath the control that
-started it, in the same entry, comment, person row, invitation, or settings
-card ([issue #141](https://github.com/jubishop/screenr/issues/141)). Refreshes
-keep it, and the next action in that place replaces it. A failed confirmed
-action keeps its confirmation open with the message until Cancel. Only refresh
-failures appear at the top of the page. Access changes clear content on the
-next refresh without waiting for the New activity button. Previously
-delivered content cannot be retracted from a user's device.
+other requests, Better Auth's included, stop waiting after fifteen seconds,
+which re-enables their controls
+([issue #183](https://github.com/jubishop/screenr/issues/183)). Proxy error
+pages, empty bodies, and other unreadable replies show a message asking the
+member to try again instead of parser errors. A failed write shows its message
+beneath the control that started it
+([issue #141](https://github.com/jubishop/screenr/issues/141)), and refreshes
+keep it. Access changes clear content on the next refresh without waiting for
+the New activity button. Previously delivered content cannot be retracted from
+a member's device.
 
 ## Comment removal
 
-Members can **Delete** their own comments in any feed where the conversation
-is accessible. Conversation hosts can also **Remove** other participants'
-comments. Both actions ask for an
-[in-page confirmation](interface-design.md#confirm-other-destructive-actions--2026-10-12),
-then erase the stored text and show a **Comment removed**
-placeholder, preserving replies and their addressed-person context. The server
-checks ownership and current conversation access on every removal request.
-Standalone comment authors can also **Delete** the top-level entry. Its text
-becomes **Comment removed** while eligible replies remain open for discussion.
-Deleting a [post without a title](title-feed.md#discussion-posts-without-a-title)
-works the same way and shows **Post removed**.
-Entries without visible, nonremoved replies disappear. The original spoiler
-flag still protects the remaining discussion. This behavior is shared across
-title, friends, and author-profile feeds, including open-page refreshes.
-A member who [deletes their account](#account-deletion) leaves the same
-placeholder, without an author, for each of their comments that has replies.
+Members can **Delete** their own comments in any feed where the conversation is
+accessible. Conversation hosts can also **Remove** other participants' comments.
+Both actions ask for a
+[confirmation](interface-design.md#confirm-other-destructive-actions--2026-10-12),
+then erase the stored text and show a **Comment removed** placeholder,
+preserving replies and their addressed-person context. The server checks
+ownership and current conversation access on every removal request. Standalone
+comment authors can also **Delete** the top-level entry. Its text becomes
+**Comment removed** while eligible replies remain open for discussion. Deleting
+a [post without a title](title-feed.md#discussion-posts-without-a-title) works
+the same way and shows **Post removed**. Entries without visible, nonremoved
+replies disappear. The original spoiler flag still protects the remaining
+discussion. This behavior is shared across title, friends, and author-profile
+feeds, including refreshes of an open one. A member who
+[deletes their account](#account-deletion) leaves the same placeholder, without
+an author, for each of their comments that has replies.
 
 **Replies after their author loses access — 2026-11-09, by the owner:** once
 a reply's author and the entry's owner stop being friends, through an
@@ -1675,14 +1539,14 @@ owner's reason wasn't recorded.
 
 ## Content reports
 
-Members report another member's post, comment, review, or profile for the
-owner to review, on the web and in the iPhone app
+Members report another member's post, comment, review, or profile for the owner
+to review
 ([decision](product-brief.md#reports-review-and-suspension--2026-11-09),
 [issue #555](https://github.com/jubishop/screenr/issues/555)).
 `src/server/reports.ts` holds the rules and `src/server/owner-alerts.ts` the
-alerts; `tests/app/reports.test.ts`, `tests/app/reports-command.test.ts`, and
-`tests/browser/reports.spec.ts` cover them. A comment is a standalone title
-comment or a reply, and a profile report covers the display name and photo.
+alerts; `tests/app/reports.test.ts` and `tests/app/reports-command.test.ts`
+cover them. A comment is a standalone title comment or a reply, and a profile
+report covers the display name and photo.
 
 - **Action:** `POST /api/screenr/report` names an entry as `item`, a reply as
   `item` and `reply`, or a profile as `person`, a user ID, with a `reason`
@@ -1723,58 +1587,43 @@ comment or a reply, and a profile report covers the display name and photo.
   notifications about the reply or about replies on the entry, and the
   reporter's badge updates. A reported profile stays visible; blocking is how
   a member hides a person.
-- **Clients:** on the web, another member's post, standalone comment, or
-  review, or a card holding a review, ends its
+- **iPhone app:** another member's post, standalone comment, or review, or a
+  card holding a review, ends its
   [More actions menu](interface-design.md#three-actions-under-each-post--2026-12-23)
-  with Report. Another member's reply shows Report after Reply, and a
-  profile's More actions adds Report after Block. Report opens a form beneath
-  the actions, with the six reasons, "Add details (optional)", and "Screenr’s
-  owner reviews every report within 24 hours." A failure keeps it open with
-  the server's message. Once sent, it offers to block the
-  author, "Thanks for reporting. Screenr’s owner will review it. Block … too?",
-  with Block and Not now; the offer stays after the report hides the item.
-  Block from a profile opens Friends as [Block](interface-design.md#profile-actions-menu-with-confirmation--2026-10-12)
-  does. The iPhone app offers the same actions, with the form in a sheet and
-  the offer in a confirmation ([iPhone app](../ios/README.md)).
-- **Owner's command:** `bin/reports` does everything the website's page below
-  does, from the owner's Mac, and stays when the page goes with the web app
+  with Report. Another member's reply shows Report after Reply, and a profile's
+  More actions adds Report after Block. Report opens a sheet with the six
+  reasons, "Add details (optional)", and "Screenr’s owner reviews every report
+  within 24 hours." A failure keeps it open with the server's message. Once
+  sent, a confirmation offers to block the author, "Thanks for reporting.
+  Screenr’s owner will review it. Block … too?", with Block and Not now
+  ([iPhone app](../ios/README.md)).
+- **Owner review:** the owner reviews reports with `bin/reports` alone
   ([decision](product-brief.md#reports-review-and-suspension--2026-11-09),
-  [issue #1126](https://github.com/jubishop/screenr/issues/1126)). See
-  [the reports command](#the-reports-command).
-- **Owner review:** the website's `/reports` page serves only the account
-  that `SCREENR_OWNER_EMAIL` names. Signed-out visitors go to sign-in, as for
-  an unknown member path, and every other member gets the member pages'
-  "Page not found." with HTTP 404. It lists open reports, newest first, with
-  the item's kind, author, reporter, reason, note, what the reporter saw, and
-  whether its author has since deleted it. **Remove** asks for an
-  [in-page confirmation](interface-design.md#confirm-other-destructive-actions--2026-10-12),
-  then hides the item from everyone, its author included, as the author's own
+  [issue #1126](https://github.com/jubishop/screenr/issues/1126)), as the
+  account that `SCREENR_OWNER_EMAIL` names. It lists open reports, newest
+  first, with the item's kind, author, reporter, reason, note, what the
+  reporter saw, and whether its author has since deleted it. **Remove** hides
+  the item from everyone, its author included, as the author's own
   removal does: a post or comment shows "Post removed" or "Comment removed"
   for any replies, a review loses its rating and text, and a profile loses its
   photo and shows its username as its display name. Removal resolves every
   open report of the item. **Dismiss** resolves only that report.
   **Suspend** [suspends the author](#member-suspension) and leaves the
   report open, marked "… is suspended.", for Remove or Dismiss. Resolved
-  reports keep their copy. The page's actions post
-  `{"report": id, "action": "remove" | "suspend" | "dismiss"}` to
-  `/api/reports`, which takes only the website's origin and the owner's
-  session and answers 404 to anyone else; the kept photo comes from
-  `/api/reports/photo/<report>`. A new action adds an entry to
-  `reviewActions` in `src/server/reports.ts` and to `actionsFor` in
-  `src/components/report-review.tsx`.
+  reports keep their copy. A new action adds an entry to `reviewActions` in
+  `src/server/reports.ts` and to [the command](#the-reports-command).
 - **Alerts:** each new report queues one email to `SCREENR_OWNER_EMAIL` and,
   with `PUSHOVER_API_KEY` and `PUSHOVER_USER_KEY`, one Pushover alert, in the
   report's transaction. Both name `bin/reports`, without a link, and say only
   that a member reported a post, comment, review, or profile, with no names or
-  member content. The email is an encrypted `email_job`, which the worker
-  sends with Resend before activity email, as it does codes, retrying until
-  it expires after a day. The worker's alert loop sends the Pushover job
-  through Pushover's [message API](https://pushover.net/api), retrying
-  failures with backoff until it expires after 24 hours; a 4xx answer other
-  than 429 is final, and each failure logs `pushover delivery failed`.
-  Without either Pushover setting the worker prints `pushover delivery off`
-  once and the web queues no Pushover jobs; without `SCREENR_OWNER_EMAIL`
-  nobody can review reports, on the page or with the command, and no email is
+  member content. The email is an encrypted `email_job`, which the worker sends
+  with Resend before activity email, as it does codes, retrying until it expires
+  after a day. The worker's alert loop sends the Pushover job through Pushover's
+  [message API](https://pushover.net/api), retrying failures with backoff until
+  it expires after 24 hours; a 4xx answer other than 429 is final, and each
+  failure logs `pushover delivery failed`. Without either Pushover setting the
+  worker prints `pushover delivery off` once and the server queues no Pushover
+  jobs; without `SCREENR_OWNER_EMAIL` nobody can review reports, and no email is
   queued. See [production settings](deployment.md#provisioning).
 
 ### The reports command
@@ -1789,17 +1638,16 @@ bin/reports lift MEMBER
 ```
 
 - **List:** without an action, it prints the open reports and the suspended
-  members, in the page's order: report and member IDs, each item's kind, the
-  reason, times, and whether the author deleted the item or is suspended.
-- **Private page:** what `/reports` also shows, meaning names, notes, reported
-  copies, and kept photos, goes only to a page that opens in the owner's
-  browser, numbered as the printed list. The command never prints any of it,
-  even in an error, because what it prints becomes model input: the privacy
-  policy doesn't disclose that, and a member's words could steer the agent. So
-  an agent never reads the page, and never runs `scripts/review-reports.ts`
-  itself, whose output holds the same words. The page escapes everything and
-  its policy lets it run and load nothing. With nothing to list, no page
-  opens.
+  members, newest first: report and member IDs, each item's kind, the reason,
+  times, and whether the author deleted the item or is suspended.
+- **Private page:** the rest, meaning names, notes, reported copies, and kept
+  photos, goes only to a page that opens in the owner's browser, numbered as the
+  printed list. The command never prints any of it, even in an error, because
+  what it prints becomes model input: the privacy policy doesn't disclose that,
+  and a member's words could steer the agent. So an agent never reads the page,
+  and never runs `scripts/review-reports.ts` itself, whose output holds the same
+  words. The page escapes everything and its policy lets it run and load
+  nothing. With nothing to list, no page opens.
 - **Deletion:** the page is in a folder of its own, readable only by the
   owner's account, in the Mac's per-user temporary folder. A background
   process deletes it 12 hours later by the clock, or right after the Mac wakes
@@ -1808,9 +1656,8 @@ bin/reports lift MEMBER
   startup: on 2026-12-27 none of its 85,458 entries was older than the last
   start, seven weeks before. Each listing also deletes pages past their time,
   as when something killed their process.
-- **Actions:** each takes an ID from the list and has the page's effect,
-  through the same functions, with the page's refusals, such as suspending the
-  owner's own account.
+- **Actions:** each takes an ID from the list. The server refuses some, such
+  as suspending the owner's own account.
 - **How it runs:** `scripts/reports.ts` runs `scripts/review-reports.ts` in
   production over SSH with the
   [release-script runner](deployment.md#release-scripts-and-jobs), at the
@@ -1821,43 +1668,36 @@ bin/reports lift MEMBER
 
 ## Member suspension
 
-The owner suspends a reported member from the review page or with
+The owner suspends a reported member with
 [`bin/reports`](#the-reports-command), and lifts the suspension there later
 ([decision](product-brief.md#reports-review-and-suspension--2026-11-09),
 [issue #556](https://github.com/jubishop/screenr/issues/556)).
 `src/server/suspensions.ts` holds the rules, migration
 `043-member-suspension.sql` the table and the access rule, and
-`tests/app/suspensions.test.ts`, `tests/app/reports-command.test.ts`, and
-`tests/browser/reports.spec.ts` cover them. A suspension is a `member_suspension` row with its start. Apart from
+`tests/app/suspensions.test.ts` and `tests/app/reports-command.test.ts` cover
+them. A suspension is a `member_suspension` row with its start. Apart from
 ending the member's sessions and their [API key](#api-keys), it deletes
 nothing, so lifting it restores everything else.
 
-- **Suspend:** Suspend on a report, which the page takes after an
-  [in-page confirmation](interface-design.md#confirm-other-destructive-actions--2026-10-12)
-  that says what it does, suspends the report's author. It ends all their
-  sessions, on the web and in the iPhone app, with the push devices those
-  sessions registered, deletes their API key, and queues badge updates for members whose unread
-  notifications it hides. The owner can't suspend their own account. The
-  report stays open, and every open report of the author shows "… is
-  suspended." with Remove and Dismiss, and their name without a link to the
-  profile, which the owner can't open either.
-- **Sign-in:** every method refuses a suspended member after it confirms
-  who they are: the email code, Google, and Sign in with Apple, on the web and
-  in the app. Better Auth's session hook in `src/server/auth.ts` answers 403
-  with `{"code": "ACCOUNT_SUSPENDED", "message": "Your Screenr account is
-  suspended. To ask about it, email screenr@jubishop.com."}`, which both
-  clients show as it is. The web's Google sign-in returns to `/login` with
-  `?error=ACCOUNT_SUSPENDED`, and the page shows the same message. A code
-  request answers as for anyone, so it never reveals a suspension, and its
-  code draws on the new addresses'
-  [budget](running-screenr.md#provider-configuration). Suspending
-  holds the account's row while it deletes the sessions, and a trigger on
-  `session` waits for it and refuses a suspended member's new session, so a
-  sign-in already past the hook's check can't keep one.
-- **Signing up again:** the address still belongs to the suspended account,
-  so an invitation to it, on either client, reaches only that account and is
-  refused. A suspended member's own invitation links can't be used by anyone
-  while the suspension lasts.
+- **Suspend:** `bin/reports suspend REPORT` suspends the report's author. It
+  ends all their sessions, with the push devices those sessions registered,
+  deletes their API key, and queues badge updates for members whose unread
+  notifications it hides. The owner can't suspend their own account. The report
+  stays open, and every open report of the author shows "… is suspended."
+- **Sign-in:** every method refuses a suspended member after it confirms who
+  they are: the email code, Google, and Sign in with Apple. Better Auth's
+  session hook in `src/server/auth.ts` answers 403 with
+  `{"code": "ACCOUNT_SUSPENDED", "message": "Your Screenr account is suspended. To ask about it, email screenr@jubishop.com."}`,
+  which the app shows as it is. A code request answers as for anyone, so it
+  never reveals a suspension, and its code draws on the new addresses'
+  [budget](running-screenr.md#provider-configuration). Suspending holds the
+  account's row while it deletes the sessions, and a trigger on `session` waits
+  for it and refuses a suspended member's new session, so a sign-in already past
+  the hook's check can't keep one.
+- **Signing up again:** the address still belongs to the suspended account, so
+  an invitation to it reaches only that account and is refused. A suspended
+  member's own invitation links can't be used by anyone while the suspension
+  lasts.
 - **Hidden from everyone:** `screenr_blocked` treats a suspended member as
   blocked by everyone, and everyone by them, so every read and write that
   checks blocks hides them: their profile and photo, feed entries of every
@@ -1867,13 +1707,10 @@ nothing, so lifting it restores everything else.
   `screenr_hidden`, the same rule, and blocked lists leave them out.
   Nobody can reply to, react to, or befriend them meanwhile. Their
   friendships, blocks, and content stay, and show again once lifted.
-- **Lift:** the review page lists suspended members, most recently
-  suspended first, with when each began and **Lift**, which posts
-  `{"member": userId, "action": "lift"}` to `/api/reports` under the same
-  owner-only rules and restores the member and their content for everyone.
-  `bin/reports` lists them the same way, and `bin/reports lift MEMBER` does
-  the same.
-  The member then signs in again, and can make a new API key.
+- **Lift:** `bin/reports` lists suspended members, most recently suspended
+  first, with when each began, and `bin/reports lift MEMBER` restores the
+  member and their content for everyone. The member then signs in again, and
+  can make a new API key.
 - **Records:** a suspension goes with its member's
   [account](#account-deletion). The member can still email the owner, which
   the refusal says.
@@ -1889,7 +1726,7 @@ such as racial, ethnic, religious, homophobic, transphobic, and ableist ones,
 and the most explicit sexual terms. Ordinary swearing, such as "fuck" and
 "shit", passes, since members are adults who talk that way about shows.
 `src/server/word-filter.ts` matches it, and `tests/app/blocked-words.test.ts`
-and `tests/browser/blocked-words.spec.ts` cover both.
+covers both.
 
 - **Matching:** whole words only, so "snigger", "spicy", and "Scunthorpe"
   pass, though digits around a word don't join it, as in a username such as
@@ -1919,21 +1756,19 @@ and `tests/browser/blocked-words.spec.ts` cover both.
   before the list changes stays as it is until its author edits it.
 - **Message:** a 400 with "Post contains a word Screenr doesn’t allow.",
   naming the field: Post, Comment, Reply, Review, Display name, or Username.
-  It doesn't repeat the word. Both clients show the server's message beneath
-  the form, as for any refused write, and keep what the member typed; the
-  iPhone app's `ScreenrUITests` cover it with the
+  It doesn't repeat the word. The app shows the server's message beneath
+  the form, as for any refused write, and keeps what the member typed;
+  `ScreenrUITests` cover it with the
   `actions/discussion-post/blocked-word`, `actions/comment/blocked-word`,
   and `actions/profile/blocked-word` fixtures.
 
 ## Account deletion
 
-Members delete their own account from Account on the web, and the iPhone
-app uses the same action
+Members delete their own account in the iPhone app
 ([decision](product-brief.md#account-deletion--2026-10-13),
 [issue #236](https://github.com/jubishop/screenr/issues/236)).
-`src/server/account-deletion.ts` holds the rules;
-`tests/app/account-deletion.test.ts` and
-`tests/browser/account-deletion.spec.ts` cover them.
+`src/server/account-deletion.ts` holds the rules, and
+`tests/app/account-deletion.test.ts` covers them.
 
 - **Fresh sign-in:** `POST /api/screenr/delete-account` with `{}` needs a
   session created in the last ten minutes, the same window as Better Auth's
@@ -1941,19 +1776,6 @@ app uses the same action
   confirm it’s you again with a new sign-in." and nothing changes. The
   action works with or without a completed profile, records no usage, and
   responds `{"ok": true}`.
-- **Web:** Delete account on Account emails a sign-in code to the address
-  the account screen reports as `email`. Entering it signs this browser in
-  again, which starts the fresh session; an
-  [in-page confirmation](interface-design.md#confirm-other-destructive-actions--2026-10-12)
-  then asks before deleting. Code requests count toward the usual
-  [login-code limits](running-screenr.md#provider-configuration). A failed
-  account read keeps the step in progress with the last known address, and
-  its actions wait for the next read, so a confirmed code is never lost. The
-  confirmed deletion stops the page's refreshes before it is sent, since a
-  read answered after it would open sign-in without the result, and its
-  action stays pending until the sign-in page loads with "Your Screenr
-  account was deleted." That page then drops the result from its address,
-  so a reload omits it.
 - **iPhone app:** Delete account in You → Settings signs in again with an
   email code to the account's address or a sign-in method connected to the
   account, without an invitation. The app keeps the new bearer token only
@@ -2038,7 +1860,7 @@ previous demo accounts with the same erasure.
 
 Migration `030-account-deletion.sql` lets a removed comment have no author.
 Feeds show such a placeholder with `author_id`, `username`, `display_name`,
-and `photo` null, `removed` true, and `unavailable` false, and the web
+and `photo` null, `removed` true, and `unavailable` false, and the app
 labels it "Comment removed". The previous release leaves it out of
 conversations, as if it had no replies.
 
@@ -2104,18 +1926,18 @@ orders. Before changing anything, the command fails the release when:
   migrates, since an older release has no pending file.
 - An applied file no longer matches its recorded checksum.
 
-When another branch lands a migration first, rebase and renumber yours after
-the latest one on `main`. Otherwise a shared number fails every migration run,
-and production rejects a pending file numbered below one it already applied.
-Restore an edited, renamed, or removed applied file, and put any change in a
-new migration. A disposable development or test database that ran an outdated
-migration can be dropped instead; `npm test` and the browser harness create
-missing databases and replace a checkout's own database that applied a file
-no longer in `db/` or since changed.
-Files applied before checksums existed receive checksums from their current
-contents on the next run, without running again. The checksum column stays
-nullable so an older release's migration command can still record files; the
-next run fills in their checksums. Back up before deploying schema changes.
+When another branch lands a migration first, rebase and renumber yours after the
+latest one on `main`. Otherwise a shared number fails every migration run, and
+production rejects a pending file numbered below one it already applied. Restore
+an edited, renamed, or removed applied file, and put any change in a new
+migration. A disposable development or test database that ran an outdated
+migration can be dropped instead; `npm test` and the site tests create missing
+databases and replace a checkout's own database that applied a file no longer in
+`db/` or since changed. Files applied before checksums existed receive checksums
+from their current contents on the next run, without running again. The checksum
+column stays nullable so an older release's migration command can still record
+files; the next run fills in their checksums. Back up before deploying schema
+changes.
 
 Activation runs migrations while it holds the deploy lock, so each run bounds
 its waits ([issue #119](https://github.com/jubishop/screenr/issues/119)). It

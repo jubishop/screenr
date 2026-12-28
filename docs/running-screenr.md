@@ -9,8 +9,7 @@ This guide covers local setup and provider configuration. The
 today and links the features that are not built yet. Related guides cover
 [testing](testing.md), [notifications](notifications.md),
 [data and access rules](data-and-access.md), the
-[title catalog](title-catalog.md), and
-[installation and the offline page](installation.md).
+[title catalog](title-catalog.md), and [the website](website.md).
 
 ## Local setup
 
@@ -75,9 +74,8 @@ openssl rand -base64 32
 ```
 
 `bin/setup` runs `bin/setup-application`, which runs `npm ci` unless
-`node_modules` already holds the packages that `package-lock.json` names, then
-installs Playwright's Chromium for browser tests. Git runs it in each new
-worktree too, and `bin/prep-worktree` reruns it; see
+`node_modules` already holds the packages that `package-lock.json` names. Git
+runs it in each new worktree too, and `bin/prep-worktree` reruns it; see
 [setup](development-workflow.md#setup).
 
 Put the generated random value in `BETTER_AUTH_SECRET` in `.env`. Keep that
@@ -97,26 +95,29 @@ npm run bootstrap
 npm run dev
 ```
 
-Open the invitation URL printed by `bootstrap`. It permits one completed
-signup and expires after 30 days. It has no inviter and does not create a
+Members use Screenr only in the iPhone app, so run it in a simulator against
+this server, as the [iPhone app guide](../ios/README.md) describes.
+`bootstrap` prints an invitation link. Screenr Dev opens it with
+`xcrun simctl openurl <udid> 'screenr-dev://join/<token>'`, using the token
+from the end of the link. The invitation permits one completed signup and
+expires after 30 days. It has no inviter and does not create a
 friendship. Keep the link private. Repeat bootstrap only when another
-administrative invitation is needed; members can create ordinary invitations
-in the app.
+administrative invitation is needed; members create ordinary invitations in
+the app.
 
-The invitation page shows active links with copy and share controls. Links
-remain available after reload; revoked, expired, and fully used invitations
-disappear on the next refresh. Their database records remain intact.
+After requesting an email code in the app, read it with:
 
-Shared invitation URLs redirect to the login page, which provides a generic
-Screenr title, description, and public PNG through Open Graph and Twitter card
-metadata. Preview clients can read these tags in the initial HTML without
-JavaScript or cookies. In production, the image URL uses `BETTER_AUTH_URL`.
-The preview does not include invitation tokens or member details. Fetching a
-preview does not consume an invitation. This follows Apple's
-[Messages preview guidance](https://developer.apple.com/documentation/technotes/tn3156-create-rich-previews-for-messages),
-including support for server redirects. After deployment, share a fresh invite
-in Messages to check its presentation; an existing message may retain an older
-preview.
+```sh
+npm run dev:code -- you@example.test
+```
+
+Someone who opens an invitation without the app gets the
+[website's invitation page](website.md#invitation-links). A preview client, such
+as Messages, reads the picture and introduction in its initial HTML, without the
+token or any member's details, and fetching a preview does not consume an
+invitation. This follows Apple's
+[Messages preview guidance](https://developer.apple.com/documentation/technotes/tn3156-create-rich-previews-for-messages).
+In production, the image URL uses `BETTER_AUTH_URL`.
 
 Migration `004-invitation-links.sql` adds an optional second token hash. Old
 invitations stored only a one-way hash, so their original URLs cannot be
@@ -127,25 +128,10 @@ working. New invitations use their original URL in the list.
 
 Share tokens use HMAC-SHA-256 with `BETTER_AUTH_SECRET` and an
 invitation-specific input. The database stores hashes, not reusable tokens.
-Keep this secret stable across releases. Rotating it changes the displayed
-URLs on the next invitation-page refresh and replaces any previous secondary
-URL; the original creation URLs retain their normal lifetime. No additional
-secret or manual backfill is required.
-
-After requesting an email code in the browser, read it with:
-
-```sh
-npm run dev:code -- you@example.test
-```
-
-Complete the display name and username. Create another invitation from
-**Invite friends** on the Friends page, and open it in a separate browser
-profile for a second member. Completing signup automatically makes the new
-member and inviter accepted friends. Find a movie or show, recommend it, and
-open its conversation from the other member's feed.
-Save it as Want to watch and post a reply inline. The title page, friends
-feed, and profile show the same item and its replies. Recommend and Want to
-watch each have a separate discussion.
+Keep this secret stable across releases. Rotating it changes the URLs the
+invitation list shows and replaces any previous secondary URL; the original
+creation URLs retain their normal lifetime. No additional secret or manual
+backfill is required.
 
 The code capture files are private, ignored files under `.cache/mail`.
 Production explicitly rejects this transport. Restart Next after changing
@@ -155,8 +141,8 @@ tests use a fictional catalog served only on loopback.
 ### Several checkouts at once
 
 Checkouts that run the app at the same time each need their own development
-database and development port. Test commands derive their own databases, and
-the browser harness its ports, from the checkout path; see
+database and development port. Test commands derive their own databases from
+the checkout path; see
 [checkout test databases](testing.md#checkout-test-databases).
 
 Checkouts share the local PostgreSQL server. `npm run db:migrate` does not
@@ -179,36 +165,31 @@ npm run dev -- --port 3001
 ```
 
 Sign-in and member actions reject requests from any other origin, and
-bootstrap and invitation links use `BETTER_AUTH_URL`. The registered local
-Google callback uses port 3000, so use email codes on other ports, or leave
-the Google credentials empty to hide Google sign-in. Each checkout captures
+bootstrap and invitation links use `BETTER_AUTH_URL`. Each checkout captures
 codes in its own `.cache/mail`; run `npm run dev:code` in that checkout.
 
 ### Email worker
 
-Production runs `scripts/worker.ts` as `screenr-worker.service`. It sends
-queued sign-in codes and grouped activity emails through Resend and retries
-failed sends. About once a minute it also deletes expired jobs and
+Production runs `scripts/worker.ts` as `screenr-worker.service`. It sends queued
+sign-in codes and grouped activity emails through Resend and retries failed
+sends. About once a minute it also deletes expired jobs and
 [sessions](data-and-access.md#native-client-sessions),
-[usage telemetry](usage-telemetry.md#retention-and-tests) older than 12
-months, [notifications](notifications.md#notification-retention--2026-11-01)
-more than a year old that are read or hidden from their recipient, and
-[unused catalog data](title-catalog.md#catalog-retention). At most once an
-hour, it also erases
-[accounts that never finished setup](data-and-access.md#unfinished-signups)
-once they are 30 days old and, with `GOOGLE_CLIENT_ID` and
-`GOOGLE_CLIENT_SECRET` set,
-[checks that Google accepts the web client](deployment.md#google-client-check).
-`src/server/worker-pass.ts` lists these cleanup steps. Each runs on its own:
-one that fails logs `worker cleanup failed` and the rest still run
-([worker outages](deployment.md#worker-outages)). An exception that nothing
-catches ends the worker after it logs `worker crashed` and sends that line to
-Sentry; systemd restarts it, and the
-[crash check](deployment.md#crash-check) emails the owner.
-Local development does not need it.
-With `EMAIL_TRANSPORT=file`, Next writes sign-in codes directly to
-`.cache/mail` without queueing them, and `npm run worker` refuses to start
-unless `EMAIL_TRANSPORT=resend`, `RESEND_API_KEY`, and `EMAIL_FROM` are set.
+[usage telemetry](usage-telemetry.md#retention-and-tests) older than 12 months,
+[notifications](notifications.md#notification-retention--2026-11-01) more than a
+year old that are read or hidden from their recipient, and
+[unused catalog data](title-catalog.md#catalog-retention). At most once an hour,
+it also erases
+[accounts that never finished setup](data-and-access.md#unfinished-signups) once
+they are 30 days old. `src/server/worker-pass.ts` lists these cleanup steps.
+Each runs on its own: one that fails logs `worker cleanup failed` and the rest
+still run ([worker outages](deployment.md#worker-outages)). An exception that
+nothing catches ends the worker after it logs `worker crashed` and sends that
+line to Sentry; systemd restarts it, and the
+[crash check](deployment.md#crash-check) emails the owner. Local development
+does not need it. With `EMAIL_TRANSPORT=file`, Next writes sign-in codes
+directly to `.cache/mail` without queueing them, and `npm run worker` refuses to
+start unless `EMAIL_TRANSPORT=resend`, `RESEND_API_KEY`, and `EMAIL_FROM` are
+set.
 
 Locally, the activity email setting and [notifications](notifications.md)
 work, but no activity email is sent. `tests/app/email.test.ts` and
@@ -227,12 +208,12 @@ fake APNs servers on loopback.
 It also sends the owner's alerts about members'
 [reports](data-and-access.md#content-reports): the email, whatever
 `EMAIL_TRANSPORT` is, since Next always queues it for the worker, and the
-Pushover alert when `PUSHOVER_API_KEY` and `PUSHOVER_USER_KEY` are set.
-Leave those empty locally: the worker then prints `pushover delivery off`.
-Locally, set `SCREENR_OWNER_EMAIL` to your own account's address to open
-`/reports`, since `bin/reports` reaches only production; without a worker, its alert emails stay unsent in `email_job`
-until a worker runs, which deletes them once they expire after a day.
-`tests/app/reports.test.ts` covers both alerts with Resend and Pushover
+Pushover alert when `PUSHOVER_API_KEY` and `PUSHOVER_USER_KEY` are set. Leave
+those empty locally: the worker then prints `pushover delivery off`.
+`bin/reports` reaches only production, so locally nothing reviews a report. With
+`SCREENR_OWNER_EMAIL` set and no worker, the alert emails stay unsent in
+`email_job` until a worker runs, which deletes them once they expire after a
+day. `tests/app/reports.test.ts` covers both alerts with Resend and Pushover
 replaced.
 
 ### Production build
@@ -240,7 +221,7 @@ replaced.
 There is no `npm start` script. `next start` does not support the
 `standalone` output set in `next.config.ts`: Next warns and points to the
 generated `server.js` instead. Production, release packaging, and
-`npm run test:browser` all run that server. To run it locally, use the port in
+`npm run test:site` all run that server. To run it locally, use the port in
 `BETTER_AUTH_URL`:
 
 ```sh
@@ -256,9 +237,8 @@ in production mode from `.next/standalone` and reads the copy of `.env` that
 the build placed there; rebuild after changing `.env`, or set variables in the
 shell, which take precedence. Production mode rejects the file transport, so
 email-code sign-in reports success but writes no code. Use this server to
-inspect the production artifact. `npm run test:browser` exercises sign-in and
-the complete app against the same artifact with local fixtures. Do not build
-in a checkout while its browser suite owns `.next/`.
+inspect the production artifact. `npm run test:site` checks a copy of the same
+artifact.
 
 ## Provider configuration
 
@@ -267,34 +247,21 @@ credentials. The user created this dedicated project on 2026-09-06 to keep
 Screenr's sign-in configuration separate from other projects. Hosting remains
 on the shared VPS.
 
-Google's OAuth client must be a **Web application**. Configure these exact
-authorized redirect URIs for the environments used:
-
-```text
-http://localhost:3000/api/auth/callback/google
-https://screenr.club/api/auth/callback/google
-```
-
 For production, set `BETTER_AUTH_URL=https://screenr.club` in the private
-server environment. The old `https://screenr.jubishop.com/api/auth/callback/google`
-registration stays in place but is unused: the old host
-[redirects](deployment.md#old-hostname-redirect) before requests reach Screenr.
-Google's callback must match the registered URL exactly; see its
-[redirect URI requirements](https://developers.google.com/identity/protocols/oauth2/web-server#creatingcred).
+server environment.
 
-Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` on the server. Google sign-in
-appears when configured. An account created through Google can later use an
-email code. An account created through email must sign in first and select
-**Connect Google** in Account. Linking requires a verified matching email and
-an existing Screenr session; a matching provider email alone cannot attach
-an identity. Verify Google's consent flow with the actual OAuth client in each
-deployed environment. Automated tests replace Google's external identity
-response while retaining the real auth library, hooks, sessions and database.
-Account shows **Google connected** after signup or linking. A connected account
-can also sign in with an email code. Connection failures and canceled consent
-show a message that remains visible while the account page refreshes. The
-page then drops the `?error=` that reported it from the address, so a reload
-omits it ([issue #362](https://github.com/jubishop/screenr/issues/362)).
+Google and Apple sign-in happen in the iPhone app, which sends their ID token to
+the server; see [Google](#google) and [Apple](#apple-developer). An account
+created through Google can later use an email code. An account created through
+email must sign in first and connect Google in the app's Settings. Linking
+requires a verified matching email and an existing Screenr session; a matching
+provider email alone cannot attach an identity. Automated tests replace Google's
+external identity response while retaining the real auth library, hooks,
+sessions and database.
+
+The Google project also holds the web client that the
+[removed web app](archive/web-interface.md) signed in with. The server no
+longer reads its settings, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
 
 For production email, use `EMAIL_TRANSPORT=resend`, the existing sending-only
 `RESEND_API_KEY`, and an `EMAIL_FROM` address under a verified Resend domain.
@@ -435,17 +402,16 @@ and Apple sign-in returns 404; activation does not require them.
 | `APPLE_PRIVATE_KEY` | That key in the [single-line form](#apple-key-files) |
 
 The server accepts ID tokens for both App IDs. For each code exchange and
-revocation, it signs a five-minute client secret naming the app's bundle ID,
-so no secret needs renewal. Each account's newest refresh token is stored
-encrypted for account deletion to revoke. Better Auth's token routes,
+revocation, it signs a five-minute client secret naming the app's bundle ID, so
+no secret needs renewal. Each account's newest refresh token is stored encrypted
+for account deletion to revoke. Better Auth's token routes,
 `/api/auth/refresh-token`, `/api/auth/get-access-token`, and
 `/api/auth/account-info`, return 404: Screenr calls none of them, and the
 refresh route would post the stored token to Apple's token endpoint without a
-client secret. Changing `BETTER_AUTH_SECRET` makes
-the stored tokens unreadable, like queued email, until each member's next
-Apple sign-in stores a new one; deleting an account meanwhile skips its
-unreadable token. Apple sign-in has no web button, return URL,
-or domain to register.
+client secret. Changing `BETTER_AUTH_SECRET` makes the stored tokens unreadable,
+like queued email, until each member's next Apple sign-in stores a new one;
+deleting an account meanwhile skips its unreadable token. Apple sign-in has no
+return URL or domain to register.
 
 Never remove these settings while any account holds an Apple token. Account
 deletion needs them to revoke the token, as Apple requires, so without them
@@ -504,21 +470,10 @@ ten minutes, so a change shows there only after that. The link has no tester
 limit of its own, and anyone who installs from it still needs an invitation
 to join Screenr.
 
-**Install link for invitations:** production's `SCREENR_IPHONE_INSTALL_URL`
-in `app.env` holds the App Store listing,
-`https://apps.apple.com/app/id6822501070`, so an invitation link opened on an
-iPhone without Screenr goes straight to the App Store
-([invitation pickup](data-and-access.md#invitation-pickup)). It held
-TestFlight's public link from 2026-11-08
-([#540](https://github.com/jubishop/screenr/issues/540)) until 2026-12-17.
-Like any `app.env` change, update its
-[off-server copies](restore-and-patching.md#production-secrets).
-
 ### Google
 
 The iOS OAuth client "Screenr iOS" is in Google Cloud project
-`screenr-69420`, beside the [web client](#provider-configuration). An iOS
-client has no secret, and its client ID is public:
+`screenr-69420`. An iOS client has no secret, and its client ID is public:
 
 ```text
 1083033132977-i7pofqgq76lrnahd4l5q6bht51uhtc3o.apps.googleusercontent.com
@@ -526,14 +481,13 @@ client has no secret, and its client ID is public:
 
 The app requests Google ID tokens with it, and the server accepts it as their
 audience through `GOOGLE_IOS_CLIENT_ID`
-([#216](https://github.com/jubishop/screenr/issues/216)). With that setting,
-the server accepts ID tokens issued to either the iOS or the
-[web client](#provider-configuration), so
-[native Google sign-in](data-and-access.md#native-sign-in) needs no Google
-SDK or client secret in the app. The app redeems Google's authorization code
-itself with PKCE, so the server registers no redirect URI for it. The setting
-is optional: without it, tokens issued to the iOS client fail and web sign-in
-is unchanged. The app's `ios/Config/Base.xcconfig` holds the same client ID
+([#216](https://github.com/jubishop/screenr/issues/216)). The server accepts ID
+tokens issued to that client alone, so
+[native Google sign-in](data-and-access.md#native-sign-in) needs no Google SDK
+or client secret in the app. The app redeems Google's authorization code itself
+with PKCE, so the server registers no redirect URI for it. Production requires
+the setting; without it, as in development, tokens fail and the app hides
+connecting Google. The app's `ios/Config/Base.xcconfig` holds the same client ID
 for both variants, and `ios/Screenr/Info.plist` registers its reversed form,
 `com.googleusercontent.apps.<client>`, as the redirect scheme.
 

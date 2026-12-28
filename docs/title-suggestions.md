@@ -302,9 +302,8 @@ behavior. It describes engineering choices, not additional interview answers.
   latest-action tie-break, and the returned counts, so a second-degree count
   is either zero or at least three.
 - Do not widen `screenr_can_read` or load second-degree private feed entries
-  into browser data to calculate anonymous counts. Existing activity and
-  discussion endpoints keep their access rules. Apply the same restriction
-  to initial rendered data and subsequent screen API responses.
+  into a response to calculate anonymous counts. Existing activity and
+  discussion endpoints keep their access rules.
 - Unfriending, blocking, and action changes affect subsequent reads. A former
   direct friend can contribute anonymously only if an eligible two-edge
   connection remains; a blocked person cannot contribute through another
@@ -362,80 +361,59 @@ not returned. `src/server/screens.ts` includes these suggestions for `/search`
 with the [Friends recommend](interface-design.md#friends-recommend-as-a-find-a-title-tab--2026-10-12)
 list, and adds viewing options and the viewer's saved service identities.
 
-`src/components/title-search.tsx` owns the search input, results, the tabs, and
-tiled suggestions. The read also brings the [For you
-tab](data-and-access.md#recommendations-in-find-a-title), whose titles share
-its viewing-option read and which clients filter themselves. Results use the
-title card in `src/components/title-card.tsx`, shared with Friends recommend
-and Watch together; a title without a release date shows only its kind.
-`src/components/screen.tsx` keeps search mounted when suggestion reads fail,
-clearing social data through the existing screen refresh logic while preserving
-search text and submitted results. Search requests have a timeout and an abort
-controller. Clearing, submitting a newer query, or leaving the page cancels the
-old request; only the current request can publish results or errors. The
-existing Poster component accepts responsive image sizes for the grid. The
-optional **My services** filter includes the titles that the viewer's saved
-services and [Count free services](title-availability.md#viewing-access)
-setting make available, as the server's filter below describes. It starts off
-and preserves the existing social order.
+The read also brings the
+[For you tab](data-and-access.md#recommendations-in-find-a-title), whose titles
+share its viewing-option read and which the app filters itself. The optional
+**My services** filter includes the titles that the viewer's saved services and
+[Count free services](title-availability.md#viewing-access) setting make
+available, as the server's filter below describes. It starts off and preserves
+the existing social order. The
+[iPhone app guide](../ios/README.md#find-a-title) describes the search field,
+the lists, and how a failed read leaves a search in place.
 
 Find a title lists the 50 highest-ranked titles of each list
 ([superseded decision](#show-all-eligible-titles--2026-09-07),
-[issue #375](https://github.com/jubishop/screenr/issues/375)). Its filters
-apply on the server before the cap, so a filtered list still fills to 50:
-My services narrows both lists, and the Movies/TV filter and hiding finished
-titles narrow Friends recommend. The screen read names them in its path as
-`services=mine`, `type=movie` or `type=tv`, and `finished=hidden`, which
-`src/member-routes.ts` parses with the route. The web keeps them out of its
-address: `src/components/screen.tsx` holds them for the visit, starting with
-finished titles hidden, and `screenPath` adds them to each read, including
-the page load's, so changing one reads the screen again. The lists already
-shown stay filtered in the browser until that read arrives. The iPhone app
-sends the same filters from its `FindModel`, starting with finished titles
-hidden, and its Siri shortcuts read with finished titles hidden
+[issue #375](https://github.com/jubishop/screenr/issues/375)). Its filters apply
+on the server before the cap, so a filtered list still fills to 50: My services
+narrows both lists, and the Movies/TV filter and hiding finished titles narrow
+Friends recommend. The screen read names them in its path as `services=mine`,
+`type=movie` or `type=tv`, and `finished=hidden`, which `src/member-routes.ts`
+parses with the route. The app sends them from its `FindModel`, starting with
+finished titles hidden, and changing one reads the screen again; the lists
+already shown stay filtered on the iPhone until that read arrives. Its Siri
+shortcuts read with finished titles hidden
 ([iPhone guide](../ios/README.md#find-a-title),
 [issue #448](https://github.com/jubishop/screenr/issues/448)). A read without
-filters lists every title, finished ones included, as iPhone builds from
-before #448 expect; they filter the capped lists themselves. On the server, My
-services leaves out titles whose stored viewing options, current or stale,
-list no subscription or free option from one of the viewer's services, nor,
-while the viewer's Count free services setting is on, any free option,
-unless they are upcoming shows coming to one of those services, the
-[viewing access](title-availability.md#viewing-access) rule; titles with
-unknown options stay in, and clients leave them out with their notice. Every
-listed title and search result carries its `access`, `matchingServiceIds`,
-and `comingServices`, which the web and the iPhone app filter and mark by. Both
-queries score every eligible title, then read title details, gather direct
-friends' names, and build JSON only for the listed ones. Viewing options are
-read and refreshed only for listed titles, so titles below the cap are not
-refreshed from Find. In a
+filters lists every title, finished ones included, as iPhone builds from before
+#448 expect; they filter the capped lists themselves. On the server, My services
+leaves out titles whose stored viewing options, current or stale, list no
+subscription or free option from one of the viewer's services, nor, while the
+viewer's Count free services setting is on, any free option, unless they are
+upcoming shows coming to one of those services, the
+[viewing access](title-availability.md#viewing-access) rule; titles with unknown
+options stay in, and the app leaves them out with its notice. Every listed title
+and search result carries its `access`, `matchingServiceIds`, and
+`comingServices`, which the app filters and marks by. Both queries score every
+eligible title, then read title details, gather direct friends' names, and build
+JSON only for the listed ones. Viewing options are read and refreshed only for
+listed titles, so titles below the cap are not refreshed from Find. In a
 [synthetic one-year circle](development-workflow.md#synthetic-circles), the
 screen went from 1,617 suggestions and 920 recommendations in 1.4 MB to 50 of
-each in 60 KB. Service notes use broad names, such as AMC+, without
-plan or reseller suffixes. Failed availability remains visible with the filter
-off; when it is on, a notice explains how to see titles with unknown options.
-These additions follow the
+each in 60 KB. Service notes use broad names, such as AMC+, without plan or
+reseller suffixes. Failed availability remains visible with the filter off; when
+it is on, a notice explains how to see titles with unknown options. These
+additions follow the
 [saved-service decision](product-brief.md#saved-streaming-services-and-discovery--2026-09-10).
 
-The submitted query is the `q` parameter of `/search`, which
-`src/member-routes.ts` parses and builds like other member parameters. A
-new query adds a history entry, resubmitting the current one retries it, and
-clearing the box replaces the current entry with `/search`. Draft edits stay
-out of the URL. Reloading, Back, and Forward run the URL's search again, so
-returning from a result restores its query and results
-([#135](https://github.com/jubishop/screenr/issues/135)).
+A `/search` link's `q` parameter, which `src/member-routes.ts` parses like other
+member parameters, opens Find a title with that search.
 
-`tests/app/title-suggestions.test.ts` exercises the public screen loader
-against PostgreSQL, including weighting, top 10 weights, unique connections, current choices,
-blocking, the second-degree minimum, preserved discussions, the 50-title
-cap and My services before it, and watch statuses as sources, exclusions,
-and a ranking tier. `tests/app/friends-recommend.test.ts` covers Friends
-recommend's cap and each filter before it.
-Browser coverage in `tests/browser/title-suggestions.spec.ts` uses the real
-app and the local catalog fixture to check identity privacy in initial page
-data and API responses, Watching explanations, tile layout/navigation, search
-transitions, the search URL through history and reloads, delayed responses,
-and recovery from network failures. The issue owns the acceptance checklist.
+`tests/app/title-suggestions.test.ts` exercises the public screen loader against
+PostgreSQL, including weighting, top 10 weights, unique connections, current
+choices, blocking, the second-degree minimum, preserved discussions, the
+50-title cap and My services before it, and watch statuses as sources,
+exclusions, and a ranking tier. `tests/app/friends-recommend.test.ts` covers
+Friends recommend's cap and each filter before it.
 
 ## Scope boundary
 
