@@ -2,7 +2,6 @@ import { eraseUnfinishedSignups } from "./account-deletion";
 import { pruneCatalog } from "./catalog-retention";
 import { db } from "./db";
 import { deliverOne } from "./email";
-import { checkGoogleClient } from "./google-client";
 import { pruneNotifications } from "./notifications";
 import { pruneUsage } from "./usage";
 import { runCleanup } from "./worker-loop";
@@ -13,7 +12,7 @@ import { runCleanup } from "./worker-loop";
 // The periodic cleanup's steps, by the name a failure logs (see runCleanup):
 // it deletes expired jobs and sessions, old usage telemetry, old read or
 // hidden notifications, and unused catalog data, and at most once an hour
-// erases signups that never finished setup and checks Google's web client.
+// erases signups that never finished setup.
 const cleanup = {
   "email jobs": () =>
     db.query("DELETE FROM email_job WHERE expires_at < now()"),
@@ -24,7 +23,6 @@ const cleanup = {
   "unfinished signups": eraseUnfinishedSignups,
   notifications: pruneNotifications,
   catalog: pruneCatalog,
-  "google client": checkGoogleClient,
 };
 
 // One pass of screenr-worker's email loop: send at most one due email. The

@@ -1,7 +1,7 @@
 import { AppError } from "./db";
 
 // Per-member request limits, so one member, or a stolen session, can't take
-// the domain lock, TMDB quota, or the web process's memory from everyone else
+// the domain lock, TMDB quota, or the server process's memory from everyone else
 // (docs/data-and-access.md#request-limits, issues #588 and #829).
 // Each limit is a token bucket: a member starts with `burst` requests and
 // regains one every `every` milliseconds, up to `burst`. Every POST to

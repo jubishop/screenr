@@ -18,7 +18,7 @@ import {
 
 // The member API (docs/data-and-access.md#member-api). It serves only the
 // routes src/server/api-v1.ts declares, and signs in only with a member's API
-// key: cookies and the apps' session tokens never count, so no Origin check
+// key: cookies and the app's session tokens never count, so no Origin check
 // applies. In order, a request:
 //
 // 1. names a declared route (404) with its method (405);
@@ -28,7 +28,7 @@ import {
 // 3. draws on the member's requests for the day (429,
 //    `DAILY_LIMIT_REACHED`) and their request limits (429);
 // 4. needs the current terms agreement (403, `TERMS_NOT_AGREED`) and a
-//    completed profile (403), as the apps' actions do;
+//    completed profile (403), as the app's actions do;
 // 5. holds no U+0000 in its query (400), and for a write, a body the route
 //    can read (400 or 413).
 //

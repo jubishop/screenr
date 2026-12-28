@@ -103,10 +103,6 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/node-lts
       - run: npm ci
-      # The browser harness tests run Playwright's headless Chromium. The runner
-      # image already has its libraries, so the install skips --with-deps and APT.
-      # See docs/development-workflow.md#ci-dependency-sources.
-      - run: npx playwright install --only-shell chromium
       - name: Install Caddy
         # Production's Caddy release, from the image ops/ci-caddy/Dockerfile pins.
         # bin/ci-caddy retries a failed pull; tests/test_ci_caddy.py runs this step.
@@ -116,48 +112,6 @@ jobs:
           caddy version
       - name: Run application and database tests
         run: bin/check-application --part app --shard ${{ matrix.shard }}/${{ strategy.job-total }}
-
-  browser:
-    name: browser (${{ matrix.shard }}/${{ strategy.job-total }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
-    services:
-      postgres:
-        # Production's PostgreSQL major; the tag follows its minor releases.
-        # JIT stays off. See docs/development-workflow.md#ci-postgresql.
-        image: postgres:18
-        command: postgres -c jit=off
-        env:
-          POSTGRES_USER: screenr
-          POSTGRES_PASSWORD: screenr-ci-only
-          POSTGRES_DB: screenr_test
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U screenr -d screenr_test"
-          --health-interval 2s --health-timeout 3s --health-retries 20
-    env:
-      TEST_DATABASE_URL: postgresql://screenr:screenr-ci-only@127.0.0.1:5432/screenr_test
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/node-lts
-      - run: npm ci
-      # Headless Chromium without --with-deps, as in the app job.
-      - run: npx playwright install --only-shell chromium
-      - name: Build and run browser tests
-        run: bin/check-application --part browser --shard ${{ matrix.shard }}/${{ strategy.job-total }}
-      - uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: browser-failure-${{ github.run_id }}-${{ matrix.shard }}
-          path: test-results/
-          retention-days: 7
-          if-no-files-found: ignore
 
   release:
     runs-on: ubuntu-latest
@@ -169,8 +123,8 @@ jobs:
       deploy: ${{ steps.decision.outputs.deploy }}
     services:
       postgres:
-        # Packaging migrates this database and starts the packaged server.
-        # JIT stays off. See docs/development-workflow.md#ci-postgresql.
+        # The site tests and packaging each migrate a database here and start a
+        # server on it. JIT stays off. See docs/development-workflow.md#ci-postgresql.
         image: postgres:18
         command: postgres -c jit=off
         env:
@@ -197,13 +151,17 @@ jobs:
           REVISION: ${{ github.sha }}
         run: bin/deployment-decision "$EVENT_NAME" "$REF" "$REVISION" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/node-lts
-      # Every run packages and smoke-tests the release, so a pull request that
-      # breaks it fails here. Only a deploying run uploads it.
-      - name: Build and package Linux release
-        run: |
-          npm ci
-          npm run build
-          npm run release:package
+      - run: npm ci
+      - name: Build and run site tests
+        run: bin/check-application --part site
+      # Every run packages and smoke-tests that build, so a pull request that
+      # breaks the release fails here. Only a deploying run uploads it.
+      - name: Package Linux release
+        env:
+          # The package's own migrations start from an empty database, as the
+          # site tests' did.
+          TEST_DATABASE_URL: postgresql://screenr:screenr-ci-only@127.0.0.1:5432/screenr_release_test
+        run: npm run release:package
       - uses: actions/upload-artifact@v7
         if: steps.decision.outputs.deploy == 'true' && github.repository == 'jubishop/screenr'
         with:
@@ -219,7 +177,7 @@ jobs:
     # The one result that merging a pull request and bin/deploy-ci require:
     # every job above passed. It runs after a failure so that it reports the
     # failure. See docs/development-workflow.md#required-check-on-main--2026-11-01.
-    needs: [static, app, browser, release]
+    needs: [static, app, release]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 2

@@ -35,8 +35,6 @@ for (const name of [
   "EMAIL_TRANSPORT",
   "RESEND_API_KEY",
   "EMAIL_FROM",
-  "GOOGLE_CLIENT_ID",
-  "GOOGLE_CLIENT_SECRET",
   "GOOGLE_IOS_CLIENT_ID",
   "APPLE_TEAM_ID",
   "APPLE_KEY_ID",
@@ -44,7 +42,6 @@ for (const name of [
   "APNS_KEY_ID",
   "APNS_PRIVATE_KEY",
   "SENTRY_DSN",
-  "SCREENR_IPHONE_INSTALL_URL",
   "SCREENR_OWNER_EMAIL",
   "PUSHOVER_API_KEY",
   "PUSHOVER_USER_KEY",
@@ -280,9 +277,12 @@ export async function members(ids: readonly string[]) {
   return ids;
 }
 
-// Signs in an existing verified user through email OTP for route tests. The
-// web sends its Origin; the iPhone app sends none.
-export async function signIn(userId: string, headers: Record<string, string>) {
+// Signs in an existing verified user through email OTP for route tests, as the
+// iPhone app does, with its current token when it signs in again.
+export async function signIn(
+  userId: string,
+  headers: Record<string, string> = {},
+) {
   const { email } = (
     await db.query('SELECT email FROM "user" WHERE id=$1', [userId])
   ).rows[0];
@@ -311,18 +311,10 @@ export async function signIn(userId: string, headers: Record<string, string>) {
   return response;
 }
 
-export async function cookieFor(userId: string) {
-  const response = await signIn(userId, { Origin: "http://localhost:3000" });
-  return response.headers
-    .getSetCookie()
-    .map((value) => value.split(";", 1)[0])
-    .join("; ");
-}
-
-// The session token that sign-in returns in `set-auth-token`, which a native
-// client keeps and sends as `Authorization: Bearer <token>`.
+// The session token that sign-in returns in `set-auth-token`, which the app
+// keeps and sends as `Authorization: Bearer <token>`.
 export async function bearerFor(userId: string) {
-  const token = (await signIn(userId, {})).headers.get("set-auth-token");
+  const token = (await signIn(userId)).headers.get("set-auth-token");
   assert.ok(token, "Sign-in returns a set-auth-token header.");
   return token;
 }
@@ -353,11 +345,6 @@ export const denied = {
     status: 403,
     message: "This invitation is no longer available. Ask for a new link.",
   },
-  changedInvitation: {
-    status: 409,
-    message: "Your invitation changed. Check who it’s from, then join again.",
-    code: "INVITATION_CHANGED",
-  },
   unverified: { status: 403, message: "Verify your email before joining." },
   incompleteProfile: { status: 403, message: "Complete your profile first." },
   terms: {
@@ -365,7 +352,6 @@ export const denied = {
     message: "Agree to the Terms of Use to continue.",
     code: "TERMS_NOT_AGREED",
   },
-  origin: { status: 403, message: "Invalid request origin." },
   signedOut: { status: 401, message: "Sign in to continue." },
 } as const;
 

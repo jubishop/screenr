@@ -6,19 +6,13 @@ import { DatabaseError } from "pg";
 
 // The request a failure happens in, and the events logFailureOnce has logged
 // for it.
-const request = new AsyncLocalStorage<{ id?: string; logged: Set<string> }>();
+const request = new AsyncLocalStorage<{ id: string; logged: Set<string> }>();
 
 // Runs an API request. Failures logged while it runs name its request ID,
 // which the response also carries, so a client's error report and the
 // server's line can be matched: docs/data-and-access.md#client-headers
 export function withRequestId<T>(requestId: string, run: () => T) {
   return request.run({ id: requestId, logged: new Set() }, run);
-}
-
-// Runs a request that has no ID, such as a server-rendered page, as one
-// request for logFailureOnce.
-export function withRequest<T>(run: () => T) {
-  return request.run({ logged: new Set() }, run);
 }
 
 // Logs a failure that one request can meet many times, such as each TMDB

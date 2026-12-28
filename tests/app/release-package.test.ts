@@ -153,7 +153,7 @@ test("the release leaves out ops/, which runs only from the root-installed deplo
 });
 
 test("the release takes only the maintenance scripts from scripts/", () => {
-  // Development scripts, such as the browser harness and the App Store
+  // Development scripts, such as the production build and the App Store
   // Connect and TestFlight tools, never reach the host.
   assert.deepEqual(
     releasePaths.filter(
@@ -280,7 +280,7 @@ type Entry = "server" | "migration";
 
 // Writes a checkout for scripts/package.ts with a stand-in build: a server
 // that answers the smoke test's requests, serving `privacy` as /privacy,
-// printing `loginWarning` to its error output as it serves /login, and
+// printing `homeWarning` to its error output as it serves /, and
 // redirecting `moved` to a page with the same text, and a migration that does
 // nothing.
 // Each entry point in `loading` first loads the package `screenr-runtime`.
@@ -293,7 +293,7 @@ async function packagingCheckout(
   loading: readonly Entry[],
   released: boolean,
   privacy = '<a href="mailto:screenr@jubishop.com">screenr@jubishop.com</a>',
-  loginWarning = "",
+  homeWarning = "",
   moved = "",
 ) {
   const root = await realpath(
@@ -313,17 +313,17 @@ async function packagingCheckout(
     "scripts/migrate.ts": load("migration"),
     ".next/standalone/server.js": `${load("server")}const pages = {
   "/api/health": '{"ok":true}',
-  "/login": "Send sign-in code",
+  "/": "Download on the App Store",
   "/api/auth/get-session": "null",
   "/privacy": ${JSON.stringify(privacy)},
 };
-const loginWarning = ${JSON.stringify(loginWarning)};
+const homeWarning = ${JSON.stringify(homeWarning)};
 const moved = ${JSON.stringify(moved)};
 if (moved) pages["/moved"] = pages[moved];
 let redirected = false;
 require("node:http")
   .createServer((request, response) => {
-    if (request.url === "/login" && loginWarning) console.warn(loginWarning);
+    if (request.url === "/" && homeWarning) console.warn(homeWarning);
     if (moved && request.url === moved) {
       // Only the health check asks again, for 15 seconds or until the server
       // exits. Exiting saves the wait.

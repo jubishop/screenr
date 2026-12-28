@@ -13,7 +13,7 @@ import { hang, testTimeout } from "./process-waits";
 
 // Bounds that a test checks on purpose, as "file: name". Each file says beside
 // its bound why it must stay tight.
-const deliberate = new Set(["email.test.ts: stopBound"]);
+const deliberate = new Set(["tests/app/email.test.ts: stopBound"]);
 
 // node:child_process functions that start a process and take a timeout.
 const starts = new Set([
@@ -85,7 +85,7 @@ async function waits(source: string) {
       if (/^(node:)?child_process$/.test(from)) {
         if (imported === undefined) modules.add(specifier.local.name);
         else if (starts.has(imported)) starters.add(specifier.local.name);
-      } else if (from === "./process-waits" && imported === "hang")
+      } else if (/\/process-waits$/.test(from) && imported === "hang")
         shared.add(specifier.local.name);
       else if (
         from === "node:test" &&
@@ -159,8 +159,6 @@ async function waits(source: string) {
       (method !== undefined && runners.has(method))
     )
       option("test timeout", node);
-    // Playwright's request context.
-    else if (method === "newContext") option("request timeout", node);
     else if (
       method === "race" &&
       on.type === "Identifier" &&
@@ -192,15 +190,16 @@ async function waits(source: string) {
 
 test("every bound on a wait in the application tests is the shared hang bound", async () => {
   // A bound sized for an idle Mac fails its test when parallel checks load it.
-  const files = (await readdir("tests/app"))
-    .filter((file) => file.endsWith(".ts"))
-    .sort();
+  const files = [];
+  for (const folder of ["tests/app", "tests/site"])
+    for (const file of (await readdir(folder)).sort())
+      if (file.endsWith(".ts")) files.push(join(folder, file));
   let count = 0;
   const others: string[] = [];
   const kept = new Set<string>();
   for (const file of files)
     for (const { line, kind, bound, shared } of await waits(
-      await readFile(join("tests/app", file), "utf8"),
+      await readFile(file, "utf8"),
     )) {
       count++;
       if (deliberate.has(`${file}: ${bound}`)) kept.add(`${file}: ${bound}`);
@@ -254,7 +253,6 @@ execFile("node", [], { timeout: hang });
 test("the check finds the bounds of tests, raced timers, and requests", async () => {
   const source = `import { test, before as setup } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { request } from "@playwright/test";
 import { hang as bound } from "./process-waits";
 test("name", { timeout: 10_000 }, async (t) => {
   await t.test("part", { timeout: bound }, () => {});
@@ -267,7 +265,6 @@ await sleep(2_500);
 setTimeout(() => {}, 1000);
 get(url).setTimeout(2000, () => {});
 await fetch(url, { signal: AbortSignal.timeout(limit) });
-const api = await request.newContext({ baseURL, timeout: 10_000 });
 /ready/.test(output);
 const waiting = { sleep, timeout: 5 * 60_000 };
 `;
@@ -278,29 +275,27 @@ const waiting = { sleep, timeout: 5 * 60_000 };
     shared,
   });
   assert.deepEqual(await waits(source), [
-    wait(5, "test timeout", "10_000"),
-    wait(6, "test timeout", "bound", true),
-    wait(8, "test timeout", "5000"),
-    wait(9, "raced timer", "1000"),
-    wait(10, "raced timer", "2_000"),
-    wait(11, "raced timer", "bound", true),
-    wait(14, "request timeout", "2000"),
-    wait(15, "request timeout", "limit"),
-    wait(16, "request timeout", "10_000"),
+    wait(4, "test timeout", "10_000"),
+    wait(5, "test timeout", "bound", true),
+    wait(7, "test timeout", "5000"),
+    wait(8, "raced timer", "1000"),
+    wait(9, "raced timer", "2_000"),
+    wait(10, "raced timer", "bound", true),
+    wait(13, "request timeout", "2000"),
+    wait(14, "request timeout", "limit"),
   ]);
 });
 
-test("npm test and test:coverage give each test and hook the shared test timeout", async () => {
+test("each command that runs tests gives each test and hook the shared test timeout", async () => {
   // node:test has no default timeout, so without one a test that awaits
   // something with no bound never fails.
   assert.ok(testTimeout > hang);
   const scripts = JSON.parse(await readFile("package.json", "utf8")).scripts;
   const flag = `--test-timeout=${testTimeout}`;
-  assert.ok(scripts.test.split(" ").includes(flag), scripts.test);
-  assert.ok(
-    scripts.test.includes("--import ./tests/app/exit-guard.ts"),
-    scripts.test,
-  );
+  for (const script of [scripts.test, scripts["test:site"]]) {
+    assert.ok(script.split(" ").includes(flag), script);
+    assert.ok(script.includes("--import ./tests/app/exit-guard.ts"), script);
+  }
   const coverage = await readFile("scripts/test-coverage.ts", "utf8");
   assert.match(coverage, /`--test-timeout=\$\{testTimeout\}`/);
   assert.match(coverage, /"--import",\s*"\.\/tests\/app\/exit-guard\.ts"/);

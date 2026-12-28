@@ -10,8 +10,8 @@ decisions below were accepted in the owner's interview on 2026-12-21, unless
 a heading gives a later date. The
 [API and stored data](data-and-access.md#recommendations), the
 [activity reads](data-and-access.md#activity-reads), the
-[guide](data-and-access.md#recommendations-guide), the tab on the
-[website](interface-design.md#the-for-you-tab) and in the
+[guide](data-and-access.md#recommendations-guide), the
+[tab](interface-design.md#the-for-you-tab) in the
 [iPhone app](../ios/README.md#for-you), and the
 [notifications](notifications.md#new-recommendations) are built.
 
@@ -131,10 +131,11 @@ every card, and so a title dismissed and watched later can be reviewed there.
 and Rate or review in the menu, which was the recommendation. Leaving past
 cards with only their note button.
 
-**Implementation note:** [Issue #1080](https://github.com/jubishop/screenr/issues/1080)
-built it, on the [website](interface-design.md#the-for-you-tab) and in the
-[iPhone app](../ios/README.md#for-you). The link leaves out where the card is,
-since only the member may know that their agent recommended the title.
+**Implementation note:**
+[Issue #1080](https://github.com/jubishop/screenr/issues/1080) built it, in the
+[iPhone app](../ios/README.md#for-you) and on the web. The link leaves out where
+the card is, since only the member may know that their agent recommended the
+title.
 
 ### The poster plays the trailer — 2026-12-26
 
@@ -164,35 +165,23 @@ player full screen.
 accidental plays where a tap means to open the title. Only the badge as the
 button, which is small and easy to miss. Trailers on title pages only.
 
-**Implementation note:** [Issue #1107](https://github.com/jubishop/screenr/issues/1107)
-built the server and web halves.
+**Implementation note:**
+[Issue #1107](https://github.com/jubishop/screenr/issues/1107) built the server
+half, and a web half that went with the
+[web app](product-brief.md#iphone-only-without-a-web-app--2026-12-27).
 
 - **Server:** each waiting recommendation carries `trailer`, its title's last
   [stored trailer](title-catalog.md#title-trailers), or null. The read never
   asks TMDB for one, and shows one past its day until the next arrives with
   the title's details.
-- **Card:** the poster is a button named "Play trailer for" and the title's
-  name, over the space the card's link keeps for it, since a link can't hold a
-  button. Without artwork, the badge sits on the title's initial.
-- **Player:** `TrailerDialog` in `src/components/title-trailer.tsx` is a modal
-  dialog with the title page's player, link, and fallback text, at 16:9. It
-  spans a phone's width. On a wide window, it's as large as the height allows
-  beneath Close.
-- **Closing:** Close or Escape removes the player, which stops the sound, and
-  focus returns to the poster, or to the nearest card if the list has since
-  lost that one. Close starts with focus, since YouTube's page hears Escape
-  while the player has it.
-- **Refreshes:** the player keeps the trailer it opened with, whatever the
-  list's reads bring, even a failed one.
-
-`tests/browser/for-you-trailers.spec.ts` covers the card and player.
 
 **Implementation note:** In the iPhone app
 ([issue #1108](https://github.com/jubishop/screenr/issues/1108)), a full-screen
 cover holds the player, the title's and trailer's names, Watch on YouTube, and
 the fallback text, with Close in the upper corner. It may turn to landscape,
 where the player takes the screen beside Close and the rest waits for the phone
-to turn back. As on the web, the player keeps the trailer it opened with. See
+to turn back. The player keeps the trailer it opened with, whatever the list's
+reads bring, even a failed one. See
 [For you trailers](../ios/README.md#for-you-trailers).
 
 ### The agent decides what to recommend

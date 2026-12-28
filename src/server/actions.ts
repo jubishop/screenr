@@ -59,8 +59,8 @@ import type { Person } from "../shared";
 
 // The actions served at /api/screenr/[action]. Each one is declared once,
 // with its method, how it reads its input, and what it does. The route
-// applies the shared rules: request origin, session, request limits, terms
-// agreement, profile, usage telemetry, body limits, and error responses.
+// applies the shared rules: session, request limits, terms agreement,
+// profile, usage telemetry, body limits, and error responses.
 
 type Query = URLSearchParams;
 type Body = Record<string, unknown>;
@@ -69,8 +69,8 @@ type SignedIn = { userId: string; sessionId: string; headers: Headers };
 type Member = SignedIn & { user: Person };
 
 // Each action declares the fields it reads from its query or JSON body by
-// name. A name ending in `?` is one that a request may leave out; the web's
-// calls name every other one, even when it has no value.
+// name. A name ending in `?` is one that a request may leave out; the app
+// sends every other one, even when it has no value.
 type FieldName<Field extends string> = Field extends `${infer Name}?`
   ? Name
   : Field;
@@ -81,15 +81,15 @@ type Fields<Field extends string, Value> = {
   [Name in FieldName<Field>]: Value;
 };
 
-type Definition<Field extends string, Value, Input, Context, Output> = {
-  // The fields this action reads, which ActionInput gives clients.
+type Definition<Field extends string, Value, Input, Context> = {
+  // The fields this action reads.
   fields: readonly Field[];
   // Reads this action's input from its fields. The services validate each
   // value and own the error messages.
   input: (fields: Fields<Field, Value>) => Input;
   // Its result is the JSON response; actions without one respond
   // `{ ok: true }`.
-  run: (input: Input, context: Context) => Promise<Output>;
+  run: (input: Input, context: Context) => Promise<unknown>;
 };
 // Reads an action's input from its declared fields alone, each taken from the
 // query or body by `value`.
@@ -97,7 +97,7 @@ function parser<Source, Field extends string, Value, Input>(
   {
     fields,
     input,
-  }: Pick<Definition<Field, Value, Input, never, never>, "fields" | "input">,
+  }: Pick<Definition<Field, Value, Input, never>, "fields" | "input">,
   value: (source: Source, name: string) => Value,
 ) {
   const names = fields.map(fieldName);
@@ -108,9 +108,9 @@ function parser<Source, Field extends string, Value, Input>(
       ) as Fields<Field, Value>,
     );
 }
-// A read's fields and response, from its query.
-function reads<Field extends string, Input, Context, Output>(
-  definition: Definition<Field, string | null, Input, Context, Output>,
+// A read's fields, input, and response, from its query.
+function reads<Field extends string, Input, Context>(
+  definition: Definition<Field, string | null, Input, Context>,
 ) {
   const parse = parser(definition, (query: Query, name) => query.get(name));
   return {
@@ -121,8 +121,8 @@ function reads<Field extends string, Input, Context, Output>(
   };
 }
 // A write's fields and response, from its JSON body.
-function writes<Field extends string, Input, Context, Output>(
-  definition: Definition<Field, unknown, Input, Context, Output>,
+function writes<Field extends string, Input, Context>(
+  definition: Definition<Field, unknown, Input, Context>,
 ) {
   const parse = parser(definition, (body: Body, name) => body[name]);
   return {
@@ -132,93 +132,93 @@ function writes<Field extends string, Input, Context, Output>(
   };
 }
 
-// Each kind of action keeps its fields, which ActionInput gives clients, and
-// its result's type, which ActionResult gives them.
-type MemberRead<Field extends string, Output> = {
+// Each kind of action keeps its fields, which the iPhone fixture suite checks
+// the app's requests against.
+type MemberRead = {
   method: "GET";
+  fields: readonly string[];
   profile: true;
   usage: boolean;
   // Records the day when the request carries `Screenr-Visit: 1`.
   visits: boolean;
-  fields: readonly Field[];
   // The key that this read's unchanged versions are remembered under, for a
   // read that changes only with the database (screen-versions.ts).
   remembers?: (query: Query, userId: string) => string | undefined;
-  respond: (query: Query, context: Member) => Promise<Output>;
+  respond: (query: Query, context: Member) => Promise<unknown>;
 };
-type MemberWrite<Field extends string, Output> = {
+type MemberWrite = {
   method: "POST";
+  fields: readonly string[];
   profile: true;
   usage: true;
-  fields: readonly Field[];
-  respond: (body: Body, context: Member) => Promise<Output>;
+  respond: (body: Body, context: Member) => Promise<unknown>;
 };
 // A member read or write needs the current terms agreement as well as a
 // profile. An action that runs without a profile declares with `terms`
 // whether it needs the agreement.
-type SignupRead<Field extends string, Output> = {
+type SignupRead = {
   method: "GET";
+  fields: readonly string[];
   profile: false;
   usage: false;
   terms: false;
-  fields: readonly Field[];
-  respond: (query: Query, context: SignedIn) => Promise<Output>;
+  respond: (query: Query, context: SignedIn) => Promise<unknown>;
 };
-type SignupWrite<Field extends string, Output> = {
+type SignupWrite = {
   method: "POST";
+  fields: readonly string[];
   profile: false;
   // Records the day only once the person has a profile.
   usage: boolean;
   terms: boolean;
-  fields: readonly Field[];
   // Reads the raw request body, up to this many bytes, as `upload`.
   upload?: number;
-  respond: (body: Body, context: SignedIn) => Promise<Output>;
+  respond: (body: Body, context: SignedIn) => Promise<unknown>;
 };
-// A write whose request body is a file, which clients send as a Blob.
-type Upload<Output> = SignupWrite<never, Output> & { upload: number };
-export type Action<Output = unknown> =
-  | MemberRead<string, Output>
-  | MemberWrite<string, Output>
-  | SignupRead<string, Output>
-  | SignupWrite<string, Output>;
+type Action = MemberRead | MemberWrite | SignupRead | SignupWrite;
 
 // Member reads count toward usage telemetry only when `usage` is set. Screen
 // and notification reads, which clients repeat in the background, do not,
 // except a read with `visits` set that the client flags as a visit.
-function read<const Field extends string, Input, Output>({
+function read<const Field extends string, Input>({
   usage = false,
   visits = false,
   remembers,
   ...definition
-}: Definition<Field, string | null, Input, Member, Output> & {
+}: Definition<Field, string | null, Input, Member> & {
   usage?: boolean;
   visits?: boolean;
   remembers?: (input: Input, userId: string) => string | undefined;
-}): MemberRead<Field, Output> {
-  const { parse, ...action } = reads(definition);
+}): MemberRead {
+  const { fields, parse, respond } = reads(definition);
   return {
     method: "GET",
+    fields,
     profile: true,
     usage,
     visits,
     remembers:
       remembers && ((query, userId) => remembers(parse(query), userId)),
-    ...action,
+    respond,
   };
 }
 // Every member write within the request limits counts toward usage
 // telemetry, even when rejected.
-function write<const Field extends string, Input, Output>(
-  definition: Definition<Field, unknown, Input, Member, Output>,
-): MemberWrite<Field, Output> {
-  return { method: "POST", profile: true, usage: true, ...writes(definition) };
+function write<const Field extends string, Input>(
+  definition: Definition<Field, unknown, Input, Member>,
+): MemberWrite {
+  return {
+    method: "POST",
+    profile: true,
+    usage: true,
+    ...writes(definition),
+  };
 }
 // Runs before the signed-in person has a profile, once they agree to the
 // terms, and records no usage.
-function signup<const Field extends string, Input, Output>(
-  definition: Definition<Field, unknown, Input, SignedIn, Output>,
-): SignupWrite<Field, Output> {
+function signup<const Field extends string, Input>(
+  definition: Definition<Field, unknown, Input, SignedIn>,
+): SignupWrite {
   return {
     method: "POST",
     profile: false,
@@ -230,25 +230,24 @@ function signup<const Field extends string, Input, Output>(
 
 // A read that runs before the signed-in person has a profile or agrees to
 // the terms, and records no usage.
-function signupRead<const Field extends string, Input, Output>(
-  definition: Definition<Field, string | null, Input, SignedIn, Output>,
-): SignupRead<Field, Output> {
-  const { fields, respond } = reads(definition);
+function signupRead<const Field extends string, Input>(
+  definition: Definition<Field, string | null, Input, SignedIn>,
+): SignupRead {
   return {
     method: "GET",
     profile: false,
     usage: false,
     terms: false,
-    fields,
-    respond,
+    fields: definition.fields,
+    respond: reads(definition).respond,
   };
 }
 
 // A write that works with or without a profile or the terms agreement, and
 // records no usage. Each action that uses it says why.
-function ungated<const Field extends string, Input, Output>(
-  definition: Definition<Field, unknown, Input, SignedIn, Output>,
-): SignupWrite<Field, Output> {
+function ungated<const Field extends string, Input>(
+  definition: Definition<Field, unknown, Input, SignedIn>,
+): SignupWrite {
   return {
     method: "POST",
     profile: false,
@@ -258,12 +257,12 @@ function ungated<const Field extends string, Input, Output>(
   };
 }
 
-// Photo changes work during setup, before the profile exists, and later on
-// Account, once the person agrees to the terms. They count toward usage
+// Photo changes work during setup, before the profile exists, and later in
+// Settings, once the person agrees to the terms. They count toward usage
 // telemetry once the profile exists.
-function photo<const Field extends string, Input, Output>(
-  definition: Definition<Field, unknown, Input, SignedIn, Output>,
-): SignupWrite<Field, Output> {
+function photo<const Field extends string, Input>(
+  definition: Definition<Field, unknown, Input, SignedIn>,
+): SignupWrite {
   return {
     method: "POST",
     profile: false,
@@ -274,19 +273,19 @@ function photo<const Field extends string, Input, Output>(
 }
 // A photo change whose request body is the image itself, at most `upload`
 // bytes.
-function photoUpload<Output>({
+function photoUpload({
   upload,
   run,
 }: {
   upload: number;
-  run: (image: unknown, context: SignedIn) => Promise<Output>;
-}): Upload<Output> {
+  run: (image: unknown, context: SignedIn) => Promise<unknown>;
+}): SignupWrite {
   return {
     method: "POST",
     profile: false,
+    fields: [],
     usage: true,
     terms: true,
-    fields: [],
     upload,
     respond: (body, context) => run(body.upload, context),
   };
@@ -306,17 +305,14 @@ const actions = {
     input: () => undefined,
     run: (_, { userId }) => agreeToTerms(userId),
   }),
-  // `inviter` is the username of the inviter the setup screen named, or null
-  // for none; setup refuses an invitation from anyone else.
   setup: signup({
-    fields: ["name", "username", "inviter?"],
-    input: ({ name, username, inviter }) => ({ name, username, inviter }),
-    run: ({ name, username, inviter }, { userId, headers }) =>
-      completeSignup(userId, name, username, invitationToken(headers), inviter),
+    fields: ["name", "username"],
+    input: ({ name, username }) => ({ name, username }),
+    run: ({ name, username }, { userId, headers }) =>
+      completeSignup(userId, name, username, invitationToken(headers)),
   }),
-  // What the iPhone app's setup starts from, as the web's setup page reads
-  // it: the account's name, its photo, whether Google can supply one, and
-  // the member whose invitation setup would use.
+  // What setup starts from: the account's name, its photo, whether Google
+  // can supply one, and the member whose invitation setup would use.
   "setup-details": signupRead({
     fields: [],
     input: () => undefined,
@@ -496,7 +492,7 @@ const actions = {
     run: ({ name, username }, { userId }) =>
       updateProfile(userId, name, username),
   }),
-  // The browser sends a 512×512 JPEG as the request body.
+  // The app sends a 512×512 JPEG as the request body.
   photo: photoUpload({
     upload: photoLimit,
     run: (image, { userId }) => uploadPhoto(userId, image),
@@ -771,56 +767,12 @@ const actions = {
 
 // Each action's name. The iPhone fixture suite needs a case for every one.
 export type ActionName = keyof typeof actions;
-// The actions that clients read with GET, and the rest, which they send with
-// POST.
-export type ReadAction = {
-  [Name in ActionName]: (typeof actions)[Name]["method"] extends "GET"
+// The actions that clients send with POST; they read the rest with GET.
+export type WriteAction = {
+  [Name in ActionName]: (typeof actions)[Name]["method"] extends "POST"
     ? Name
     : never;
 }[ActionName];
-export type WriteAction = Exclude<ActionName, ReadAction>;
-// What a client sends to the action `Name`: a file upload's Blob, a read's
-// query, or a write's JSON body. A query or body may name only the action's
-// fields and must name each one without a `?`. Values stay loose: the services
-// validate them.
-export type ActionInput<Name extends ActionName> = Name extends unknown
-  ? (typeof actions)[Name] extends Upload<unknown>
-    ? Blob
-    : Sent<
-        (typeof actions)[Name]["fields"][number],
-        (typeof actions)[Name]["method"] extends "GET" ? string : unknown
-      >
-  : never;
-// An action that reads no fields accepts an empty object. Otherwise its
-// required and optional fields form one object type: an intersection with an
-// empty one would accept any object, such as URLSearchParams, for an action
-// whose fields are all optional.
-type Sent<Field extends string, Value> = [Field] extends [never]
-  ? Record<string, never>
-  : Flat<
-      { [Name in Field as Name extends `${string}?` ? never : Name]: Value } & {
-        [
-          Name in Field as Name extends `${string}?` ? FieldName<Name> : never
-        ]?: Value;
-      }
-    >;
-type Flat<Type> = { [Key in keyof Type]: Type[Key] };
-// The JSON response of the action `Name`. An action whose result is null or
-// undefined responds `{ ok: true }`.
-export type ActionResult<Name extends ActionName> = Reply<
-  Awaited<ReturnType<(typeof actions)[Name]["respond"]>>
->;
-type Reply<Output> =
-  | Exclude<Output, void | null | undefined>
-  | (undefined extends Output ? { ok: true } : never)
-  | (null extends Output ? { ok: true } : never);
-// A result typed `any` or `unknown` would let every web reader type-check,
-// so the type check fails while an action's result has no type of its own.
-type UntypedResult = {
-  [Name in ActionName]: unknown extends ActionResult<Name> ? Name : never;
-}[ActionName];
-type Typed<Untyped extends never> = Untyped;
-type EveryResultTyped = Typed<UntypedResult>;
 
 export function findAction(name: string, method: string) {
   const action: Action | undefined = Object.hasOwn(actions, name)

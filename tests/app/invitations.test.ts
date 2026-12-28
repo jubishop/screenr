@@ -10,7 +10,7 @@ import {
   person,
   friend,
   setup,
-  cookieFor,
+  bearerFor,
 } from "./social-fixture";
 import { hang } from "./process-waits";
 const {
@@ -59,22 +59,21 @@ async function whileLocked<T>(work: () => Promise<T>) {
   }
 }
 
-const invitesScreen = (cookie: string) =>
+const invitesScreen = (bearer: string) =>
   GET(
     new Request("http://localhost:3000/api/screenr/screen?path=/invites", {
-      headers: { Cookie: cookie },
+      headers: { Authorization: `Bearer ${bearer}` },
     }),
     { params: Promise.resolve({ action: "screen" }) },
   );
 
-const revoke = (cookie: string, id: string) =>
+const revoke = (bearer: string, id: string) =>
   POST(
     new Request("http://localhost:3000/api/screenr/revoke-invite", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Origin: "http://localhost:3000",
-        Cookie: cookie,
+        Authorization: `Bearer ${bearer}`,
       },
       body: JSON.stringify({ id }),
     }),
@@ -84,8 +83,8 @@ const revoke = (cookie: string, id: string) =>
 test("Invites refreshes do not wait for the shared write lock", async () => {
   const owner = await person("owner");
   const invitation = await createInvitation(owner, 2);
-  const cookie = await cookieFor(owner);
-  const outcome = await whileLocked(() => invitesScreen(cookie));
+  const bearer = await bearerFor(owner);
+  const outcome = await whileLocked(() => invitesScreen(bearer));
   assert.ok(outcome !== "still waiting" && "value" in outcome);
   assert.equal(outcome.value.status, 200);
   const screen = await outcome.value.json();
@@ -98,8 +97,8 @@ test("Invites refreshes do not wait for the shared write lock", async () => {
 test("shared write lock waits end with a retryable error that changes nothing", async () => {
   const owner = await person("owner");
   const invitation = await createInvitation(owner);
-  const cookie = await cookieFor(owner);
-  const outcome = await whileLocked(() => revoke(cookie, invitation.id));
+  const bearer = await bearerFor(owner);
+  const outcome = await whileLocked(() => revoke(bearer, invitation.id));
   assert.ok(outcome !== "still waiting" && "value" in outcome);
   assert.equal(outcome.value.status, 503);
   assert.deepEqual(await outcome.value.json(), {
@@ -131,7 +130,7 @@ test("shared write lock waits end with a retryable error that changes nothing", 
     (await listInvitations(owner)).map((item) => item.id),
     [invitation.id],
   );
-  assert.equal((await revoke(cookie, invitation.id)).status, 200);
+  assert.equal((await revoke(bearer, invitation.id)).status, 200);
   assert.deepEqual(await listInvitations(owner), []);
 });
 

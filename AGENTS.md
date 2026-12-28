@@ -35,7 +35,7 @@ descriptions define them:
 
 - Exactly one type: `bug`, `feature`, `improvement`, `documentation`, or
   `investigation`.
-- Each affected area: `area: ui` (web client), `area: ios`, `area: server`,
+- Each affected area: `area: ios`, `area: server`, which covers the website,
   `area: ops`, or `area: tooling`. Documentation-only issues may omit one.
 - `security`, `privacy`, `accessibility`, or `performance` when that concern
   is central.
@@ -47,9 +47,9 @@ The native iPhone app lives in `ios/`. For work there, also follow
 triage, and Sentry start-up come from Project Starter's
 [`ios-app` bundle](docs/ios-app/README.md), so improve them there.
 
-Keep the web and iPhone interfaces at parity: carry an interface change on
-either one to the other unless a native iOS interaction works better. See
-[interface parity](docs/ios-app.md#system-look-with-screenr-colors-and-logo--2026-10-13).
+The iPhone app is Screenr's only interface. screenr.club serves the API, a
+landing page, documentation, and link pages, with nothing to sign in to; see
+[the website](docs/website.md).
 
 ## Checks and Deployment
 
@@ -89,15 +89,10 @@ and reruns a deploy job refused for lack of it.
 
 ## Testing
 
-Browser tests unrelated to signup or friendship prepare authenticated users
-and relationships through isolated fixtures or existing APIs. Repeated rule
-checks go in application or database tests when the browser adds no distinct
-evidence, preserving coverage for each moved case. Keep browser-specific
-behavior and complete user journeys in browser tests, with dedicated tests for
-signup and friendship. See the
-[browser setup](docs/development-workflow.md#browser-test-setup) and
-[coverage placement](docs/development-workflow.md#test-coverage-placement)
-decisions.
+Rule checks go in application or database tests. Site tests, which request the
+production build, and the iPhone app's UI journeys cover only what those can't
+show. See
+[coverage placement](docs/development-workflow.md#test-coverage-placement).
 
 What only a real device shows rests on Apple's and other vendors'
 documentation, never an owner device check; see

@@ -815,7 +815,7 @@ test("My services keeps suggestions on the viewer's services, free, or unknown, 
     ["netflix-other", netflix, { flatrate: [{ provider_id: 1796 }] }],
     ["free", ["available", []], { free: [{ provider_id: 73 }] }],
     ["ads", ["available", []], { ads: [{ provider_id: 300 }] }],
-    // Options checked days ago still count, as they do in the browser.
+    // Options checked days ago still count, as they do in the app.
     ["stale-netflix", netflix, { flatrate: [{ provider_id: 8 }] }, "3 days"],
     ["unknown", ["unknown", []], null],
     ["hulu", ["unmatched", []], { flatrate: [{ provider_id: 15 }] }],

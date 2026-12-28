@@ -6,7 +6,6 @@ import {
   assertRouteError,
   person,
   bearerFor,
-  cookieFor,
   clientAddress,
   databaseTime,
 } from "./social-fixture";
@@ -26,7 +25,7 @@ const release = "com.artisanalsoftware.Screenr";
 const tokenA = "a1".repeat(32);
 const tokenB = "b2".repeat(32);
 
-// The iPhone app's POST: a bearer token, and no cookie or Origin.
+// The iPhone app's POST.
 function post(action: string, token: string, body: unknown) {
   return POST(
     new Request(`${origin}/api/screenr/${action}`, {
@@ -95,26 +94,13 @@ test("registering stores the device for the member's session", async () => {
       seen: true,
     },
   ]);
-  // The web's cookie session registers the same way.
-  const web = await POST(
-    new Request(`${origin}/api/screenr/push-device`, {
-      method: "POST",
-      headers: {
-        Cookie: await cookieFor(alice),
-        Origin: origin,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        action: "register",
-        token: tokenB,
-        environment: "production",
-        topic: release,
-        build: 7,
-      }),
-    }),
-    { params: Promise.resolve({ action: "push-device" }) },
-  );
-  assert.equal(web.status, 200);
+  // A Release build on another phone registers a production token.
+  const phone = await register(await bearerFor(alice), tokenB, {
+    environment: "production",
+    topic: release,
+    build: 7,
+  });
+  assert.equal(phone.status, 200);
   assert.deepEqual(
     (await stored()).map(({ token, user_id, environment }) => ({
       token,

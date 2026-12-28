@@ -6,7 +6,7 @@ status: archived
 
 This completed evaluation adopted production browser serving for
 [issue #84](https://github.com/jubishop/screenr/issues/84). The current
-harness behavior is in the [testing guide](../testing.md#browser-harness).
+harness behavior is in the testing guide.
 The report below is kept unchanged, except that its link to the former
 Verification section now points to the testing guide.
 
@@ -193,7 +193,7 @@ not evidence that the historical declaration corruption was fixed.
 
 ## Commands
 
-See [the browser harness](../testing.md#browser-harness) for environment and
+See the browser harness for environment and
 ownership details. `npm run test:browser` and `bin/check --full` build before
 browser execution. `npm run test:browser:dev` retains development diagnostics.
 `npm run test:browser:isolation -- --warm` checks concurrent fresh and warm

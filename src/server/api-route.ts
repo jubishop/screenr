@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { withRequestId } from "./log";
-import type { UsageClient } from "./usage";
 
 // The client headers of /api/screenr and /api/photos requests:
 // docs/data-and-access.md#client-headers
@@ -9,7 +8,7 @@ const requestIdFormat = /^[\w-]{1,64}$/;
 
 // Wraps a route handler. A request whose Screenr-Client header names an
 // iPhone app build below SCREENR_IOS_MINIMUM_BUILD gets 426 before any other
-// check; requests without that header, such as the web's, are never gated.
+// check; requests without that header are never gated.
 // The member API at /api/v1 skips that gate, since its callers are members'
 // own scripts, never app builds. Every response carries the request's
 // Screenr-Request-Id.
@@ -28,17 +27,10 @@ export function apiRoute<Context>(
   };
 }
 
-// The client that sent a request, for usage telemetry: the iPhone app names
-// itself in Screenr-Client, and the website sends no such header.
-export function requestClient(headers: Headers): UsageClient {
-  return iosClient.test(headers.get("Screenr-Client") ?? "") ? "ios" : "web";
-}
-
 // The first iPhone app build that shows the private Not interested status
 // (docs/data-and-access.md#not-interested-and-iphone-builds). Older builds
 // read it as an unknown status and mishandle it, so a request that names
-// one reads it as none. The web and other requests without the header read
-// it.
+// one reads it as none. Requests without the header read it.
 export const notInterestedBuild = 8;
 export function showsNotInterested(headers: Headers) {
   const build = iosClient.exec(headers.get("Screenr-Client") ?? "")?.[1];

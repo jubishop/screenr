@@ -76,8 +76,7 @@ hooks of every agent's pushes.
 - **Scratch files:** keep scratch files in the agent's own worktree.
   Agents that shared an orchestrator scratch directory overwrote each other's
   `pr-body.md`.
-- **Test databases:** each checkout derives its own application and browser
-  test databases
+- **Test databases:** each checkout derives its own test databases
   ([#345](https://github.com/jubishop/screenr/issues/345)). Leave
   `TEST_DATABASE_URL` unset: one shared between agents' checkouts makes their
   test files reset each other's tables. On 2026-10-31 that caused a
@@ -94,12 +93,10 @@ hooks of every agent's pushes.
 
 ## CI and merging
 
-Remote CI is the Linux split workflow in
-`.github/workflows/check.yml`: `static`, `app`, `browser`, and `release`,
-with the `check` job as their one result. A normal run takes a few
-minutes, well under the 10-minute limit
-([CI jobs](../docs/development-workflow.md#ci-jobs)). There is
-no iOS CI
+Remote CI is the Linux split workflow in `.github/workflows/check.yml`:
+`static`, `app`, and `release`, with the `check` job as their one result. A
+normal run takes a few minutes, well under the 10-minute limit
+([CI jobs](../docs/development-workflow.md#ci-jobs)). There is no iOS CI
 ([decision](../docs/ios-app.md#local-ios-checks-instead-of-ios-ci--2026-10-14)).
 
 A repository ruleset on `main` blocks merging a pull request until `check`

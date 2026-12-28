@@ -241,8 +241,8 @@
           "equals": "null"
         },
         {
-          "path": "/login",
-          "contains": "Send sign-in code"
+          "path": "/",
+          "contains": "Download on the App Store"
         },
         {
           "path": "/privacy",

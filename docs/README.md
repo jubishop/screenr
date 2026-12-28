@@ -84,7 +84,9 @@ both memory and design documents.
   with the My services filter, from issues #313 and #742, and their screen
   payloads.
 - [Interface design](interface-design.md): accepted layout and presentation
-  decisions from the 2026-10-12 design review, and the supported browsers.
+  decisions that the iPhone app follows.
+- [The website](website.md): screenr.club's landing page and documentation, its
+  pages for invitations and member links, search engines, and app icons.
 - [Title availability](title-availability.md): accepted US viewing options,
   data acquisition, cache behavior, and title-page scope for issue #7, and
   theatrical and upcoming release status for issue #310.
@@ -109,14 +111,12 @@ both memory and design documents.
   tradeoffs, and implementation conventions.
 - [Development workflow](development-workflow.md): repository setup, the
   Node runtime and dependency update decisions, checks, local iOS checks and
-  TestFlight releases, TypeScript checkout isolation, Screen component
-  organization, testing and validation decisions, CI APT sources, main-branch
-  delivery, and Project Starter updates.
+  TestFlight releases, TypeScript checkout isolation, testing and validation
+  decisions, CI APT sources, main-branch delivery, and Project Starter updates.
 - [Running Screenr](running-screenr.md): local setup, invitations, several
   checkouts, the email worker, production builds, and provider configuration.
-- [Testing Screenr](testing.md): test commands, running one suite, the browser
-  harness, fixtures, iPhone API fixtures, resource ownership rules, coverage,
-  and the failed script load guard.
+- [Testing Screenr](testing.md): test commands, running one suite, the site
+  tests, fixtures, iPhone API fixtures, and resource ownership rules.
 - [Notifications](notifications.md): accepted trigger, delivery, panel, read
   state, and activity email decisions, with their implementation.
 - [Member API](member-api.md): accepted decisions for personal API keys and
@@ -130,8 +130,6 @@ both memory and design documents.
   cache, attribution, and trailers.
 - [Cast and crew](cast-and-crew.md): the title page's row of people, and the
   page that lists a person's movies and shows.
-- [Installation and offline page](installation.md): home-screen manifest, app
-  icon generation, and the service worker's offline page.
 - [Shared VPS deployment](deployment.md): host layout and isolated services,
   Screenr's host files, the Node runtime, the service sandbox, provisioning,
   drift checks and failure alerts, release packaging and activation,

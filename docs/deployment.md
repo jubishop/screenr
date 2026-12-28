@@ -25,7 +25,7 @@ The old hostname now only [redirects](#old-hostname-redirect) to the new one.
 | Active release | `/opt/screenr/current` symlink |
 | Node runtime | The host's shared `/opt/node/current/bin/node` |
 | Web process | `screenr-web.service`, loopback port 3060, 384 MB memory limit |
-| Optimized poster cache | `/var/cache/screenr/images`, shared by every release, 512 MiB limit |
+| Next's image cache | `/var/cache/screenr/images`, shared by every release and [no longer written](#service-sandbox) |
 | Email and push worker | `screenr-worker.service`, 128 MB memory limit |
 | PostgreSQL 18 | `screenr-db.service`, loopback port 5439, 256 MB memory limit |
 | Database files | `/var/lib/screenr/postgres`, owned by `screenr-db` |
@@ -179,21 +179,12 @@ The other applications' paths they can't read come from the host's
 hosted-apps list, which vps-infra installs, rather than from each unit
 ([#930](https://github.com/jubishop/screenr/pull/930) was the last hand edit).
 
-Only the web writes files, and only Next's caches. Next always keeps
-optimized TMDB posters and people's photos in `.next/cache/images` and has no
-setting to move them, so the web's `cache` setting mounts one directory there
-that every release shares, `/var/cache/screenr/images`
-([issue #423](https://github.com/jubishop/screenr/issues/423)). The rest of
-`.next/cache` belongs to one build and stays in the release, writable through
-the `writable` setting.
-
-A deploy or rollback therefore keeps the posters already optimized. Image
-cache keys hold only the URL, width, quality, and format, so releases can
-share entries. `images.maximumDiskCacheSize` in `next.config.ts` bounds the
-shared directory at 512 MiB: at the first image request after each start,
-Next reads the entries already there, and it deletes the least recently used
-past the limit. Without it, Next would allow half the shared host's free
-disk.
+Only the web may write files, and only Next's caches, through the `writable`
+setting. No page has used Next's image optimizer since the web app went, so
+nothing writes the `cache` setting's shared `/var/cache/screenr/images`. Both
+settings stay while a rollback could still serve the web app, whose posters
+that directory holds, up to 512 MiB
+([issue #423](https://github.com/jubishop/screenr/issues/423)).
 
 `MemoryDenyWriteExecute` stays off because V8's JIT writes executable
 memory. In the sandbox, `os.cpus()` returns an empty list and
@@ -285,9 +276,9 @@ in with `Wants=`, so systemd starts that target and waits for the network.
 Build the app outside the VPS; do not run Next's production build on this host.
 
 Populate `app.env` using `.env.example`. Set production HTTPS and Resend values,
-Google credentials, and the TMDB read token. The activation command checks all
-required values without printing them. The provider setup and callback URLs
-are in [Running Screenr](running-screenr.md#provider-configuration).
+the Google iOS client ID, and the TMDB read token. The activation command checks
+all required values without printing them. The provider setup is in
+[Running Screenr](running-screenr.md#provider-configuration).
 
 The iPhone app and later features add these `app.env` settings. Each takes
 effect once the issue in its row ships;
@@ -302,10 +293,9 @@ describes the records behind them.
 | `APPLE_PRIVATE_KEY` | Sign in with Apple key, which signs the client secret for Apple's token and revoke endpoints | [#215](https://github.com/jubishop/screenr/issues/215) |
 | `APNS_KEY_ID` | Key ID of the APNs auth key | [#240](https://github.com/jubishop/screenr/issues/240) |
 | `APNS_PRIVATE_KEY` | APNs auth key, which signs the provider tokens for push requests | [#240](https://github.com/jubishop/screenr/issues/240) |
-| `GOOGLE_IOS_CLIENT_ID` | iOS OAuth client ID, accepted as the audience of the app's Google ID tokens | [#216](https://github.com/jubishop/screenr/issues/216) |
+| `GOOGLE_IOS_CLIENT_ID` | iOS OAuth client ID, accepted as the audience of the app's Google ID tokens. Required: activation rejects a release without it | [#216](https://github.com/jubishop/screenr/issues/216) |
 | `REVIEW_SIGN_IN_CODE` | Fixed six-digit sign-in code for the [demo circle](running-screenr.md#demo-circle-for-apple-review)'s reviewer, given in App Store Connect's review notes | [#247](https://github.com/jubishop/screenr/issues/247) |
-| `SCREENR_IPHONE_INSTALL_URL` | Optional https link where an iPhone installs the app: the App Store listing since 2026-12-17, and TestFlight's public link before ([install link](running-screenr.md#app-store-connect)). Invitation links opened on an iPhone without a session go there after saving the invitation; without it they open the web's sign-in. Activation rejects a value that is not an https URL | [#539](https://github.com/jubishop/screenr/issues/539), [#540](https://github.com/jubishop/screenr/issues/540) |
-| `SCREENR_OWNER_EMAIL` | Optional email address of the account that reviews members' [reports](data-and-access.md#content-reports), at `/reports` or with [`bin/reports`](data-and-access.md#the-reports-command), where it can also [suspend members](data-and-access.md#member-suspension), and receives an email for each new one. Without it no one can review reports. Activation rejects a value that is not an email address | [#555](https://github.com/jubishop/screenr/issues/555) |
+| `SCREENR_OWNER_EMAIL` | Optional email address of the account that reviews members' [reports](data-and-access.md#content-reports) with [`bin/reports`](data-and-access.md#the-reports-command), which can also [suspend members](data-and-access.md#member-suspension), and receives an email for each new one. Without it no one can review reports. Activation rejects a value that is not an email address | [#555](https://github.com/jubishop/screenr/issues/555) |
 | `PUSHOVER_API_KEY` | Optional token of the Pushover application the owner's alerts share through the Mac's `~/.env`, for a Pushover alert about each new report. Set it with `PUSHOVER_USER_KEY` or not at all; activation rejects one without the other. Change it only in `~/.env`, which vps-infra's [alert settings sync](https://github.com/jubishop/vps-infra/blob/main/docs/alert-env-sync.md) copies here and into the [working copy](#encrypted-backups-and-restore-check), then restarts `screenr-web` and `screenr-worker` | [#555](https://github.com/jubishop/screenr/issues/555) |
 | `PUSHOVER_USER_KEY` | Optional Pushover user key of the owner, who receives the alerts. Change it only in `~/.env`, which the sync copies as it does `PUSHOVER_API_KEY` | [#555](https://github.com/jubishop/screenr/issues/555) |
 | `SCREENR_IOS_MINIMUM_BUILD` | Optional lowest app build served; older builds get HTTP 426. Raise it only when a breaking payload change needs it, or when the owner chooses to, such as for data at risk on older builds (build 5 on 2026-11-09, [#554](https://github.com/jubishop/screenr/issues/554)) or to require the [terms agreement](data-and-access.md#terms-agreement) (build 7 on 2026-12-08, [#707](https://github.com/jubishop/screenr/issues/707)); [changes that app builds depend on](data-and-access.md#changes-that-app-builds-depend-on) records the current value and why. Activation rejects a value that is not a whole number | [#213](https://github.com/jubishop/screenr/issues/213), [#502](https://github.com/jubishop/screenr/issues/502), [#554](https://github.com/jubishop/screenr/issues/554), [#707](https://github.com/jubishop/screenr/issues/707) |
@@ -355,10 +345,10 @@ record and its certificate for the [old hostname redirect](#old-hostname-redirec
 Preserve the existing firewall rules limiting public HTTP(S) access to
 Cloudflare.
 
-Screenr supplies its own invited-member authentication. Do not put a second
-Cloudflare Access login in front of its public login or OAuth callback.
-The proxy overwrites forwarded client IP headers from Cloudflare's trusted
-header so authentication rate limits apply to the actual client.
+Screenr supplies its own invited-member authentication, and the website is
+public. Do not put a Cloudflare Access login in front of either. The proxy
+overwrites forwarded client IP headers from Cloudflare's trusted header so
+authentication rate limits apply to the actual client.
 
 **Decision — 2026-10-12:** Add three response headers:
 
@@ -366,13 +356,11 @@ header so authentication rate limits apply to the actual client.
   the browser preload list.
 - A `Permissions-Policy` that denies browser features Screenr does not use.
 - An enforced, nonce-based `Content-Security-Policy`. Scripts run only with a
-  per-request nonce. Images load only from Screenr and TMDB, frames only from
-  YouTube for trailers, and workers only from Screenr, for the
-  [offline page](product-brief.md#launch-platform--2026-09-04). Framing,
-  `<base>` changes, and plugins are blocked.
+  per-request nonce, and images load only from Screenr. Framing, `<base>`
+  changes, and plugins are blocked. While the web app ran, the policy also
+  allowed its images from TMDB, trailers from YouTube, and offline worker.
 
-Browser tests must pass under the enforced policy.
-[Issue #109](https://github.com/jubishop/screenr/issues/109) tracks the work.
+[Issue #109](https://github.com/jubishop/screenr/issues/109) added them.
 
 **Why:** The user chose an enforced full policy as defense in depth. Every
 page already renders per request, so per-request nonces add no cost.
@@ -386,20 +374,16 @@ The app sends these headers itself. `next.config.ts` adds
 sent no HSTS header on 2026-10-12; keep its HSTS setting off so that it
 cannot send a conflicting value.
 
-Keep the `screenr.club` zone's **Email Address Obfuscation** off too, as it
-has been since 2026-12-13
-([#655](https://github.com/jubishop/screenr/issues/655)). When on, Cloudflare
-rewrites each address in served HTML into a `__cf_email__` placeholder and
-injects its `email-decode.min.js`, which the CSP blocks, so the HTML no longer
-matches what React renders and hydration fails on every server-rendered page
-that shows an address, including any member-written one. The setting hid
-nothing: the React Server Components payload, which Cloudflare leaves alone,
-already shows each address in plain text. Changing the app to hide addresses
-from Cloudflare was rejected, because it covers only the addresses Screenr
-writes. The settings' `healthChecks` fail a deployment when `/privacy` lacks
-its plain `mailto:` link or contains Cloudflare's placeholder, and the
-[packaging check](#build-and-activate-a-release) fails first when the
-packaged page lacks the link.
+Keep the `screenr.club` zone's **Email Address Obfuscation** off too, as it has
+been since 2026-12-13 ([#655](https://github.com/jubishop/screenr/issues/655)).
+When on, Cloudflare rewrites each address in served HTML into a `__cf_email__`
+placeholder and injects its `email-decode.min.js`, which the CSP blocks, so a
+reader sees no address. The setting hid nothing: the React Server Components
+payload, which Cloudflare leaves alone, already shows each address in plain
+text. The settings' `healthChecks` fail a deployment when `/privacy` lacks its
+plain `mailto:` link or contains Cloudflare's placeholder, and the
+[packaging check](#build-and-activate-a-release) fails first when the packaged
+page lacks the link.
 
 Keep the zone's **Browser Integrity Check** off as well, as it has been since
 2026-12-21 ([#958](https://github.com/jubishop/screenr/issues/958)). When on,
@@ -422,34 +406,28 @@ for `/api/v1` and `/docs`, which needs a token that can edit the zone's rules
 to keep a check of little value on the other pages, and telling agents to set
 a `User-Agent`, which leaves every other script failing.
 
-The permissions policy lets trailers use
-autoplay, encrypted media, fullscreen, and picture-in-picture from
-`https://www.youtube.com`, and denies camera, microphone, location, payment,
-sensors, device access, and similar features. It lists only features that
-every supported browser build recognizes; Linux Chromium reports `bluetooth`
-as unrecognized, and Chromium 159 reports `browsing-topics`, so both are left
-out. Clipboard access and sharing,
-which Screenr uses, keep browser defaults; browsers already ask before a page
-reads the clipboard.
+The permissions policy denies camera, microphone, location, payment, sensors,
+device access, autoplay, fullscreen, and similar features. It lists only
+features that every supported browser build recognizes; Linux Chromium reports
+`bluetooth` as unrecognized, and Chromium 159 reports `browsing-topics`, so both
+are left out.
 
 `src/proxy.ts` sets the `Content-Security-Policy` on every response except
-build assets and optimized images, with a new 128-bit nonce for each request.
-Next adds that nonce to the scripts it renders, so the root layout renders
-every page per request. Resources the decision does not name load only from
-Screenr, and forms submit only to Screenr. Styles also allow the inline style
-attributes that Next's image layout and React use. Profile photos load from
-Screenr's own `/api/photos/` URLs, and the photo editor reads files without a
-`blob:` or `data:` image URL, so `img-src` needs no addition. Development serving adds `'unsafe-eval'` for React's error stacks. The
-[testing guide](testing.md#security-policy-reports) describes the checks.
+build assets, with a new 128-bit nonce for each request. Next adds that nonce to
+the scripts it renders, so the layouts render every page per request. Resources
+the decision does not name load only from Screenr, and forms submit only to
+Screenr. Styles also allow inline ones, since Next's own error page styles
+itself. Development serving adds `'unsafe-eval'` for React's error stacks. The
+[site tests](testing.md#site-tests) check every header on the production build.
 
-The app is the only source of its security headers. `next.config.ts` also
-sends `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, and
-`X-Frame-Options: DENY`, so the `screenr.club` Caddy site adds only
-`X-Robots-Tag`; a Caddy copy would repeat the app's header
-([#194](https://github.com/jubishop/screenr/issues/194)). Browser tests,
-which reach the app directly, therefore run under every production security
-header. The old hostname's redirect site sets its own `Referrer-Policy`,
-because no app response passes through it.
+The app is the only source of its security headers. `next.config.ts` also sends
+`Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, and
+`X-Frame-Options: DENY`, and `src/proxy.ts` the `X-Robots-Tag` that keeps most
+addresses [out of search engines](website.md#search-engines). The `screenr.club`
+Caddy site adds none, since a Caddy copy would repeat the app's
+([#194](https://github.com/jubishop/screenr/issues/194)). The old hostname's
+redirect site sets its own `Referrer-Policy`, because no app response passes
+through it.
 
 ### Database connections
 
@@ -468,7 +446,7 @@ pages and the route handlers each opened their own pool: under a burst of
 requests a local production server held 16 connections, and with the worker
 the pools could ask for 24, more than the role can open. It now holds 8.
 Members' API keys together use at most 2 of those
-([API key limits](data-and-access.md#api-key-limits)), which leaves the apps
+([API key limits](data-and-access.md#api-key-limits)), which leaves the app
 at least 6.
 
 A request's queries end before it answers. Server code runs independent
@@ -1018,8 +996,7 @@ host keeps. A complete Screenr release takes about 418 MB, so three take about
 For Screenr, activation checks the settings with `scripts/validate-config.ts`
 and applies migrations, which reject files that are out of order, share a
 number, or changed after they ran, before changing the database
-([migration rules](data-and-access.md#schema-migrations)). Its
-[Google client check](#google-client-check) stays in the worker. Activation
+([migration rules](data-and-access.md#schema-migrations)). Activation
 and the public checks after it also require three pages, from the
 `healthChecks` setting:
 
@@ -1028,7 +1005,7 @@ and the public checks after it also require three pages, from the
   schema cannot hold what Better Auth writes, every auth request fails, while
   the health endpoint's `SELECT 1` still passes
   ([issue #186](https://github.com/jubishop/screenr/issues/186)).
-- **`/login`** must offer the sign-in code.
+- **`/`**, the landing page, must offer the App Store download.
 - **`/privacy`** must show its contact address unrewritten by
   [Cloudflare's email obfuscation](#provisioning).
 
@@ -1091,26 +1068,24 @@ server ([#370](https://github.com/jubishop/screenr/issues/370)). Packaging
 therefore stops when any directory above the staging directory has a
 `node_modules`; set `TMPDIR` to a directory outside any checkout.
 
-It then verifies the package against a disposable database, which it creates
-if needed: the checkout's own
+It then verifies the package against a disposable database, which it creates if
+needed: the checkout's own
 [application test database](testing.md#checkout-test-databases), or
-`TEST_DATABASE_URL`, whose name must end in `_test`. Like activation,
-packaging first applies migrations with the packaged migration command. It
-then starts the packaged server on loopback port 3057 and checks database
-health and the settings' `healthChecks` pages, so a change that breaks one
-fails CI before it merges instead of failing every deployment
-([#810](https://github.com/jubishop/screenr/issues/810)). Like a deployment,
-it refuses a redirect from any of them. The login page renders without the
-auth handler, and browser tests send auth requests to a separate fixture, so
-only the session request runs the built sign-in route.
-It also verifies that Next's generated dependency aliases are present.
-Packaging also fails if the server printed Next's warning that `metadataBase`
-is not set: a social image URL then falls back to localhost, and the warning
-adds noise to the journal that [independent
-acceptance](#independent-acceptance) reads
-([#819](https://github.com/jubishop/screenr/issues/819)). The root layout
-sets it from `BETTER_AUTH_URL`. The bundle's `bin/package-release` then writes
-the archive to `.cache/screenr-REVISION.tar.gz` in the checkout, where CI
+`TEST_DATABASE_URL`, whose name must end in `_test`. Like activation, packaging
+first applies migrations with the packaged migration command. It then starts the
+packaged server on loopback port 3057 and checks database health and the
+settings' `healthChecks` pages, so a change that breaks one fails CI before it
+merges instead of failing every deployment
+([#810](https://github.com/jubishop/screenr/issues/810)). Like a deployment, it
+refuses a redirect from any of them. The pages render without the auth handler,
+so only the session request proves that the packaged sign-in route loads. It
+also verifies that Next's generated dependency aliases are present. Packaging
+also fails if the server printed Next's warning that `metadataBase` is not set:
+a social image URL then falls back to localhost, and the warning adds noise to
+the journal that [independent acceptance](#independent-acceptance) reads
+([#819](https://github.com/jubishop/screenr/issues/819)). The landing page's
+layout sets it from `BETTER_AUTH_URL`. The bundle's `bin/package-release` then
+writes the archive to `.cache/screenr-REVISION.tar.gz` in the checkout, where CI
 uploads it, and packaging removes earlier archives there.
 
 ### First release on a new host
@@ -1227,22 +1202,22 @@ the other production secrets, so update their
 
 ## Independent acceptance
 
-After deployment, check the public `/api/health` and `/login` responses,
-service status and restart counts, and logs. Verify the relevant changed
-behavior in production: public pages and responses directly, and what a
-signed-in member sees through the [screen read](#signed-in-screens) below,
-while the rendered interface rests on CI's browser tests of the merged tree.
-An after-merge pass or merge handoff never asks the owner to sign in or
-relies on the owner's browser session, which would be
+After deployment, check the public `/api/health` and `/` responses, service
+status and restart counts, and logs. Verify the relevant changed behavior in
+production: public pages and responses directly, and what a signed-in member
+sees through the [screen read](#signed-in-screens) below, while the app's
+interface rests on its [UI tests](../ios/README.md#checks). An after-merge pass
+or merge handoff never asks the owner to sign in or relies on the owner's
+signed-in app, which would be
 [manual testing by the owner](development-workflow.md#no-manual-testing-by-the-owner),
-so a handoff item for a member-only page plans the screen read instead of
-opening the page. Verify that the shared-host applications still respond and
-retain their running services. Inspect memory after these operations. Script
-success alone is not deployment acceptance.
+so a handoff item for a member-only screen plans the screen read instead of
+opening it. Verify that the shared-host applications still respond and retain
+their running services. Inspect memory after these operations. Script success
+alone is not deployment acceptance.
 
-For initial setup or relevant provider configuration changes, also verify
-real email-code delivery and sign-in, Google sign-in or explicit linking,
-and real TMDB search. Run these checks after deployment of the checked main revision.
+For initial setup or relevant provider configuration changes, also verify real
+email-code delivery and sign-in, Google and Apple sign-in, and real TMDB search.
+Run these checks after deployment of the checked main revision.
 
 Useful read-only commands:
 
@@ -1256,7 +1231,7 @@ curl --fail https://screenr.club/api/health
 ### Signed-in screens
 
 `scripts/read-screen.ts` prints the screen read's payload for each member
-path it is given, such as `/titles/movie/603`, as the web receives it: one
+path it is given, such as `/titles/movie/603`, as the app receives it: one
 JSON line per path, `{"path", "screen"}`, or `{"path", "status", "error"}`
 for a refused path, which also fails the run. Run it on the host:
 
@@ -1290,7 +1265,6 @@ journalctl --namespace=+screenr-web -u screenr-worker --since '1 day ago' --no-p
 | `event` | Service | Fields |
 | --- | --- | --- |
 | `request failed` | web | `action` (known names only), or a [member API](data-and-access.md#member-api) request's declared `route`, `method`, and `status` 500 |
-| `page failed` | web | `route`, the member route kind, such as `search` or `profile` |
 | `route failed` | web | `route`, Next's route pattern, such as `/api/photos/[user]/[version]`; `type` (`render`, `route`, `action`, or `proxy`); and `method`, for an error no handler caught |
 | `catalog token rejected` | web | `status` 401 or 403: TMDB rejected `TMDB_READ_TOKEN`, so every catalog lookup fails until it is replaced |
 | `catalog request failed` | web | `status` for another TMDB reply other than 404, or error fields for a timeout, network failure, or malformed JSON |
@@ -1300,9 +1274,8 @@ journalctl --namespace=+screenr-web -u screenr-worker --since '1 day ago' --no-p
 | `shared page failed` | web | `site` (`justwatch` or `netflix`) and `reason`, never the link's path or the shared text, when a [shared link](title-catalog.md#shared-links)'s title page gives no title, so the share extension gets a search: `status` with the reply's `status`; `error` with error fields, for a timeout or network failure; `redirect off site`; `too many redirects`; `too large`, over 5 MB; `no IMDb ID` or `several IMDb IDs`, for a JustWatch page; or `no heading`, for a Netflix page without a heading that names a title |
 | `catalog cache failed` | web | `cache` (`title`, `trailer`, or `availability`) for a failed read or write of that catalog cache |
 | `auth callback failed` | web | `callback`, the Better Auth callback, such as `sendVerificationOTP` or `user.create.before` |
-| `auth endpoint failed` | web | `endpoint`, Better Auth's route pattern, such as `/sign-in/email-otp` or `/callback/:id`, when known, for an unexpected error from Better Auth's handler, such as a database error in its adapter or rate limit or a schema mismatch, which Screenr answers with a bare 500 |
+| `auth endpoint failed` | web | `endpoint`, Better Auth's route pattern, such as `/sign-in/email-otp` or `/sign-in/social`, when known, for an unexpected error from Better Auth's handler, such as a database error in its adapter or rate limit or a schema mismatch, which Screenr answers with a bare 500 |
 | `auth failure caught` | web | `endpoint`, as for `auth endpoint failed`, when known, for an unexpected error that Better Auth caught and answered itself, such as a database error while Google or Apple sign-in creates the account or while it reads a session |
-| `google client rejected` | web, worker | `status` and Google's `reason`, `invalid_client` or `unauthorized_client`: Google's token endpoint rejected Screenr's web client when a web Google sign-in exchanged its code, or in the worker's [hourly check](#google-client-check), as after `GOOGLE_CLIENT_SECRET` is rotated or deleted, so every web Google sign-in fails until `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are fixed |
 | `code email cap reached` | web | `budget`, `members` or `new addresses`: that daily budget of [code emails](running-screenr.md#provider-configuration) was used up, so a code request was refused or, for new addresses, answered without sending a code |
 | `apple_token_failed` | web | `status` and Apple's `reason` for an HTTP reply from Apple's token endpoint, or error fields |
 | `apple token unreadable` | web | Error fields only: account deletion skipped a Sign in with Apple token sealed under an earlier `BETTER_AUTH_SECRET` |
@@ -1310,13 +1283,12 @@ journalctl --namespace=+screenr-web -u screenr-worker --since '1 day ago' --no-p
 | `apple settings missing` | web | No fields: account deletion found a Sign in with Apple token but the [Apple settings](running-screenr.md#iphone-app-accounts-and-keys) are missing, so the account was not deleted |
 | `apple token replaced` | web | No fields: Apple sign-ins kept storing new tokens through three rounds of revocation, so the account was not deleted |
 | `worker failed` | worker | `failures`, the loop's failed passes in a row; see [worker outages](#worker-outages) |
-| `worker cleanup failed` | worker | `step`, the periodic cleanup step that failed: `email jobs`, `usage`, `sessions`, `notifications`, `catalog`, `google client`, `push jobs`, or `pushover jobs`; the other steps still run ([worker outages](#worker-outages)) |
+| `worker cleanup failed` | worker | `step`, the periodic cleanup step that failed: `email jobs`, `usage`, `sessions`, `notifications`, `catalog`, `push jobs`, or `pushover jobs`; the other steps still run ([worker outages](#worker-outages)) |
 | `email delivery failed` | worker | `job` ID, `kind` (`code`, `activity`, `notice` for a member's [new API key](data-and-access.md#api-keys) email, or `alert` for an owner's report alert), `attempt`, `final`, and `stale` when a block or opt-out committed during the send ([stale sends](notifications.md#activity-email)) |
 | `push delivery failed` | worker | `job` ID, `kind` (`alert` or `badge`), `environment` (`sandbox` or `production`), `attempt`, `final`, and `status` and `reason` for an APNs reply |
 | `push delivery off` | worker | `missing` setting names, or `reason` `invalid key` with error fields; see [push settings](#provisioning) |
 | `pushover delivery failed` | worker | `job` ID, `attempt`, `final`, and `status` for a Pushover reply or error fields: an owner's [report alert](data-and-access.md#content-reports) was not sent, and is retried unless `final` |
 | `pushover delivery off` | worker | `missing`, the one Pushover setting that is not set, so no report alert goes to Pushover |
-| `review action failed` | web | `status` 500, for an unexpected error in an owner's [review action](data-and-access.md#content-reports) |
 | `google photo copy failed` | web | `user` ID, `trigger` (`account` or `choice`), `reason`, and `status` for an HTTP reply |
 | `api key use not saved` | web | Error fields only: a member API request was answered, but the [key's last use and daily count](data-and-access.md#api-key-limits) weren't saved, so the next request saves them |
 | `database connection failed` | web, worker | Error fields only, once per connection that PostgreSQL ended, such as in a restart |
@@ -1347,10 +1319,9 @@ whole body, as when a member closes a page during a write, logs neither
 client left and no one receives the answer
 ([issue #859](https://github.com/jubishop/screenr/issues/859)).
 
-The `catalog` events print at most once per request: one API request or
-member page load that meets the same catalog failure many times, such as a
-title page's details, trailer, and availability lookups during a TMDB outage,
-prints one line. TMDB 404s are not failures. A `catalog token rejected` line
+The `catalog` events print at most once per request: one API request that meets
+the same catalog failure many times, such as a title page's details, trailer,
+and availability lookups during a TMDB outage, prints one line. TMDB 404s are not failures. A `catalog token rejected` line
 means the token was revoked, expired, or suspended: replace `TMDB_READ_TOKEN`
 in `app.env` and restart `screenr-web`. A `catalog response invalid` line
 means TMDB answered without the fields Screenr reads, for one title or, after
@@ -1383,69 +1354,32 @@ callback failure it catches. Screenr's `logger.log` prints only Better Auth's
 message, never the error passed with it. A few messages name a value from
 the request, such as an untrusted origin or callback URL.
 
-An error that Better Auth catches and answers itself logs `auth failure
-caught` ([issue #414](https://github.com/jubishop/screenr/issues/414)).
-Better Auth passes the error to `logger.log` at `error` level, beside its
-message, and Screenr logs the error's fields as for any failure. A database
-error while a Google or Apple sign-in finds or creates the account ends an
-OAuth callback in a redirect with `?error=` and an ID token sign-in in an
-error answer, such as 401 `OAUTH_LINK_ERROR`. A failed session read answers
-500 `FAILED_TO_GET_SESSION`, or 401 in `/link-social`'s session check, and a
-failed sign-out still answers success. When Screenr itself reads the session,
-as `/api/screenr` and `/api/photos` requests and member pages do, the line
-names no `endpoint`, and the request's own `request failed` or `route failed`
-line follows with an `APIError` whose `cause` names the same error, which
-Better Auth keeps there since 1.7.12. In an `/api/screenr` request, both lines
-carry its `requestId`. A callback failure that Better Auth catches logs only
-`auth callback failed`. A hook matcher that throws, which ends in a 500 that
-Better Auth's router answers without `auth endpoint failed`, logs `auth
-failure caught` with the matcher's error.
+An error that Better Auth catches and answers itself logs `auth failure caught`
+([issue #414](https://github.com/jubishop/screenr/issues/414)). Better Auth
+passes the error to `logger.log` at `error` level, beside its message, and
+Screenr logs the error's fields as for any failure. A database error while a
+Google or Apple sign-in finds or creates the account ends in an error answer,
+such as 401 `OAUTH_LINK_ERROR`. A failed session read answers 500
+`FAILED_TO_GET_SESSION`, or 401 in `/link-social`'s session check, and a failed
+sign-out still answers success. When Screenr itself reads the session, as
+`/api/screenr` and `/api/photos` requests do, the line names no `endpoint`, and
+the request's own `request failed` or `route failed` line follows with an
+`APIError` whose `cause` names the same error, which Better Auth keeps there
+since 1.7.12. In an `/api/screenr` request, both lines carry its `requestId`. A
+callback failure that Better Auth catches logs only `auth callback failed`. A
+hook matcher that throws, which ends in a 500 that Better Auth's router answers
+without `auth endpoint failed`, logs `auth failure caught` with the matcher's
+error.
 
 `auth failure caught` covers every error Better Auth logs at `error` level
-except three: an `APIError`, which is Better Auth's deliberate answer; a
-callback failure already logged; and the error Better Auth raises when an
-OAuth callback brings a state it can't use, because it is unknown, already
-used, expired, or from another browser. A client causes that one, as a
-repeated callback or a bot does, so it prints only Better Auth's
-`Failed to parse state` line. Issue #414 left this choice to its
-implementation, which settled it on 2026-11-01 from Better Auth 1.7.10's code:
-
-- **Client errors:** the state error is the only client-caused error that
-  reaches `error` level with an error object. `State not found` passes the
-  callback's `error` parameter, a rejected authorization code passes Google's
-  reply as a plain object (see `google client rejected` below), and Better
-  Auth's router answers a malformed callback query with 400 before
-  `INVALID_CALLBACK_REQUEST` can log a parse error.
-- **Server failures:** they arrive in more classes than `DatabaseError` and
-  Node system errors, such as pg's own `Error` for a lost connection or the
-  five-second connection timeout, Better Auth's `BetterAuthError` for
-  duplicate account identities, and a `TypeError` for a failed fetch to
-  Google's token endpoint.
-- **Rejected alternatives:** logging only `DatabaseError` and Node system
-  errors would miss those, and matching Better Auth's messages would break
-  when it rewords one. Screenr recognizes the state error by its
-  `BetterAuthError` name and its code, such as `state_mismatch`, which the
-  production build keeps; the build renames Better Auth's classes.
-
-A web Google sign-in returns to Better Auth's OAuth callback, which exchanges
-the code at Google's token endpoint. When Google rejects the exchange, Better
-Auth logs Google's JSON reply, with the HTTP status and status text added, as
-a plain object, then redirects with `?error=invalid_code`
-([issue #441](https://github.com/jubishop/screenr/issues/441)). Most
-rejections come from the client, such as an expired or already used code
-(`invalid_grant`), and log nothing. `invalid_client` or `unauthorized_client`
-(RFC 6749) means Google refused Screenr's own web client, as for a wrong,
-rotated, or deleted `GOOGLE_CLIENT_SECRET`, and logs `google client rejected`
-with the status and that code, never Google's `error_description` or anything
-else from the reply. The iPhone app's ID token sign-in uses no secret and
-keeps working, so it can hide this outage; the worker's
-[hourly check](#google-client-check) logs the same line without waiting for
-a sign-in. A deleted client fails earlier: Google shows `deleted_client` on
-its own authorization page, which never returns to Screenr, so the sign-in
-logs nothing. Screenr reads the
-reply only at the callback for Google. Apple's callback answers 404 before it
-exchanges anything
-([data and access](data-and-access.md#native-sign-in)).
+except an `APIError`, which is Better Auth's deliberate answer, and a callback
+failure already logged. The errors it reports arrive in more classes than
+`DatabaseError` and Node system errors, such as pg's own `Error` for a lost
+connection or the five-second connection timeout, and Better Auth's
+`BetterAuthError` for duplicate account identities, so logging only the first
+two would miss some. The OAuth callbacks answer 404 before they read anything
+([data and access](data-and-access.md#native-sign-in)), so no client can cause
+one with a bad state.
 
 For a Resend reply, `email delivery failed` adds the HTTP `status` and the
 `provider` error name, such as `daily_quota_exceeded` or `invalid_api_key`.
@@ -1494,61 +1428,6 @@ object once, so one failed render prints one `route failed` line and sends
 one Sentry report
 ([issue #453](https://github.com/jubishop/screenr/issues/453)). Another
 failure, even with the same fields, prints its own line.
-
-#### Google client check
-
-The worker checks Screenr's web Google client at most once an hour, so a
-broken `GOOGLE_CLIENT_SECRET` raises `google client rejected` before a
-member's web Google sign-in fails
-([issue #458](https://github.com/jubishop/screenr/issues/458)). Its
-periodic cleanup, which runs on its first pass after each start and about
-once a minute after that, exchanges a dummy code at Google's token endpoint
-with `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and the registered callback,
-`BETTER_AUTH_URL` followed by `/api/auth/callback/google`. Each deploy
-restarts the worker, so the first check covers the settings it starts with.
-Google authenticates the client before it reads the code:
-
-- **`invalid_grant`:** the client works, and nothing is logged.
-- **`invalid_client` or `unauthorized_client`:** `screenr-worker` logs
-  `google client rejected` with the HTTP `status` and that code as `reason`,
-  never Google's `error_description` or anything else from the reply. Sentry
-  gets it as it gets other failure lines.
-- **Anything else:** another reply, a timeout after 10 seconds, or a network
-  failure says nothing about the client, logs nothing, and waits for the
-  next hour's check, as a failed check also does.
-
-Without `GOOGLE_CLIENT_ID` or `GOOGLE_CLIENT_SECRET`, the web has no Google
-sign-in and the worker checks nothing. On 2026-11-01 a wrong secret for
-Screenr's web client and an unknown client ID each answered
-`401 invalid_client` for a dummy code at Screenr's callback, while a redirect
-URI that breaks Google's policy, such as one on `example.test`, answered
-`400 invalid_request` before Google checked the client. Whether Google's
-token endpoint answers `invalid_client` for a deleted client is unverified.
-
-When the line appears, put the web client's current ID and secret from
-Google Cloud project `screenr-69420` in `app.env` and its
-[working copy](#encrypted-backups-and-restore-check), then restart
-`screenr-web` and `screenr-worker`. The worker's first pass checks the new
-settings. To find the line:
-
-```sh
-journalctl --namespace=+screenr-web -u screenr-web -u screenr-worker --since '1 day ago' --no-pager | grep '"event":"google client rejected"'
-```
-
-**Decision — 2026-11-01:** check from the worker's periodic cleanup, at most
-once an hour, and not from activation. Settled by the coordinator of
-an agent issue run as routine in
-[#458](https://github.com/jubishop/screenr/issues/458); the user may
-override it.
-
-**Why:** the worker already runs periodic cleanup and restarts with each
-deploy, so it checks a newly deployed configuration at once and also catches
-a secret rotated or deleted in Google Cloud between deploys. Activation
-belongs to the deploy kit, and changing it blocks deploys until the kit is
-installed over SSH.
-
-**Tradeoff:** a broken client is noticed up to an hour after it breaks, and
-each worker start adds a check, at one request each.
 
 #### Worker outages
 
@@ -1711,10 +1590,8 @@ so browsers do not cache it.
 
 Keep the old proxied DNS record and its origin certificate at
 `/etc/caddy/certs/screenr.pem` and `/etc/caddy/certs/screenr.key`; TLS must
-succeed before a browser can follow the redirect. The old Google callback
-registration also stays in place, unused. No cleanup is scheduled. Production
-sets `BETTER_AUTH_URL=https://screenr.club`; the registered callbacks are in
-[provider configuration](running-screenr.md#provider-configuration).
+succeed before a browser can follow the redirect. No cleanup is scheduled.
+Production sets `BETTER_AUTH_URL=https://screenr.club`.
 
 The one-time move finished when issue #9 closed on 2026-09-07. Its
 [cutover procedure and decision](archive/domain-cutover.md) are archived.
@@ -1734,10 +1611,10 @@ production secrets off the VPS in two places:
 
 - **Working copy:** `~/.config/screenr/` on the owner's Mac, in two files.
   `production.env` mirrors `/etc/screenr/app.env`, including
-  `BETTER_AUTH_SECRET`, the Resend and TMDB keys, the Google client secret,
-  and the Apple keys, including the APNs key in `APNS_PRIVATE_KEY`.
-  `backup.env` mirrors `/etc/screenr/backup.env`, including the restic
-  repository, `RESTIC_PASSWORD`, and the R2 keys. Both files are mode 0600.
+  `BETTER_AUTH_SECRET`, the Resend and TMDB keys, and the Apple keys, including
+  the APNs key in `APNS_PRIVATE_KEY`. `backup.env` mirrors
+  `/etc/screenr/backup.env`, including the restic repository, `RESTIC_PASSWORD`,
+  and the R2 keys. Both files are mode 0600.
 - **Home repository:** the owner's private home repository already tracks
   `~/.config/screenr/`, so its GitHub remote also holds both files.
 

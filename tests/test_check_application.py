@@ -33,7 +33,7 @@ SLOTS = script_constant("SLOTS")
 PYTHON_MINIMUM = script_constant("PYTHON_MINIMUM")
 # macOS's /usr/bin/python3, the oldest Python a developer would plausibly run the checks with.
 SYSTEM_PYTHON = (3, 9)
-SCRIPTS = ("format:check", "typecheck", "test", "test:browser")
+SCRIPTS = ("format:check", "typecheck", "test", "build", "test:site")
 # A recorded pass for the same iOS files lets bin/check-ios skip itself.
 IOS_CHECK = ["check-ios", "--reuse"]
 NEXT = {"version": "16.4.2", "resolved": "https://registry.npmjs.org/next/-/next-16.4.2.tgz",
@@ -47,7 +47,7 @@ LOCKED = {"node_modules/next": NEXT, "node_modules/react": REACT, "node_modules/
 # What npm ci installs from LOCKED on a Mac, recorded in its hidden lockfile.
 INSTALLED = {"node_modules/next": NEXT, "node_modules/react": REACT}
 # The workflow's jobs that the check job requires.
-CHECK_JOBS = ("app", "browser", "release", "static")
+CHECK_JOBS = ("app", "release", "static")
 # What the two probe Python tests record. They run in parallel, so they may record in either order.
 PROBES = (["first"], ["second"])
 
@@ -129,7 +129,7 @@ class CheckApplicationTests(unittest.TestCase):
         (self.repo / "node_modules/.package-lock.json").write_text(json.dumps(self.lockfile(packages, root)))
 
     def assert_stops_for_packages(self, *details):
-        for args in ([], ["--part", "static"], ["--part", "app"], ["--part", "browser", "--shard", "1/2"]):
+        for args in ([], ["--part", "static"], ["--part", "app", "--shard", "1/2"], ["--part", "site"]):
             with self.subTest(args=args):
                 self.events.unlink(missing_ok=True)
                 result = self.check(*args)
@@ -383,8 +383,7 @@ class CheckApplicationTests(unittest.TestCase):
                 (["--part", "static"], static),
                 (["--part", "app"], [["npm", "run", "test"]]),
                 (["--part", "app", "--shard", "2/3"], [["npm", "run", "test", "SCREENR_TEST_SHARD=2/3"]]),
-                (["--part", "browser"], [["npm", "run", "test:browser"]]),
-                (["--part", "browser", "--shard", "3/3"], [["npm", "run", "test:browser", "--", "--shard=3/3"]])):
+                (["--part", "site"], [["npm", "run", "build"], ["npm", "run", "test:site"]])):
             with self.subTest(args=args):
                 self.events.unlink(missing_ok=True)
                 result = self.check(*args, SCREENR_TEST_SHARD="1/2")
@@ -395,7 +394,7 @@ class CheckApplicationTests(unittest.TestCase):
     def test_ci_parts_never_run_ios_checks(self):
         self.on_mac_with_main()
         self.edit_app()
-        for part in ("static", "app", "browser"):
+        for part in ("static", "app", "site"):
             with self.subTest(part=part):
                 result = self.check("--part", part)
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -404,7 +403,8 @@ class CheckApplicationTests(unittest.TestCase):
     def test_invalid_parts_and_shards_stop_before_any_check(self):
         for args in (["--part", "ios"], ["--shard", "1/2"], ["--part", "static", "--shard", "1/2"],
                      ["--part", "app", "--shard", "0/2"], ["--part", "app", "--shard", "3/2"],
-                     ["--part", "browser", "--shard", "1"], ["--part", "browser", "--shard", "a/b"]):
+                     ["--part", "app", "--shard", "1"], ["--part", "app", "--shard", "a/b"],
+                     ["--part", "site", "--shard", "1/2"]):
             with self.subTest(args=args):
                 result = self.check(*args)
                 self.assertNotEqual(result.returncode, 0)
@@ -415,9 +415,11 @@ class CheckApplicationTests(unittest.TestCase):
         result = self.check("--part", "static", FAIL_APPLICATION="typecheck")
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn("Application static checks passed", result.stdout)
-        result = self.check("--part", "browser", "--shard", "1/2", FAIL_APPLICATION="--shard=1/2")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("application check failed: --shard=1/2", result.stderr)
+        for script in ("build", "test:site"):
+            with self.subTest(script=script):
+                result = self.check("--part", "site", FAIL_APPLICATION=script)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("application check failed: " + script, result.stderr)
 
     def test_skips_ios_checks_without_xcode(self):
         (self.repo / "ios").mkdir()
@@ -747,11 +749,14 @@ class WorkflowTests(unittest.TestCase):
         parts = next(ast.literal_eval(node.value) for node in script.body
                      if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) == "PARTS")
         self.assertIn("        run: ./bin/check\n", self.jobs["static"])
+        # The release job packages the build that the site tests request.
+        jobs = {"static": "static", "app": "app", "site": "release"}
+        self.assertEqual(sorted(jobs), sorted(parts))
         for part in parts:
             with self.subTest(part=part):
-                job = self.jobs[part]
-                if part == "static":
-                    self.assertIn("        run: bin/check-application --part static\n", job)
+                job = self.jobs[jobs[part]]
+                if part != "app":
+                    self.assertIn(f"        run: bin/check-application --part {part}\n", job)
                     continue
                 self.assertIn(f"run: bin/check-application --part {part} "
                               "--shard ${{ matrix.shard }}/${{ strategy.job-total }}\n", job)
@@ -796,25 +801,26 @@ class WorkflowTests(unittest.TestCase):
         steps = re.split(r"^      - ", self.jobs["release"], flags=re.M)[1:]
         find = lambda text: next(step for step in steps if text in step)
         package = find("npm run release:package\n")
-        for text in ("uses: ./.github/actions/node-lts\n", "npm run release:package\n"):
-            with self.subTest(step=text):
-                self.assertNotRegex(find(text), r"(?m)^(        )?if:")
-        self.assertLess(package.index("npm ci\n"), package.index("npm run build\n"))
-        self.assertLess(package.index("npm run build\n"), package.index("npm run release:package\n"))
+        order = [find(text) for text in ("uses: ./.github/actions/node-lts\n", "run: npm ci\n", "--part site\n")]
+        order.append(package)
+        for step in order:
+            with self.subTest(step=step):
+                self.assertNotRegex(step, r"(?m)^(        )?if:")
+        self.assertEqual(sorted(order, key=steps.index), order)
+        # The site tests migrated the job's own database, and the package must migrate an empty one.
+        self.assertRegex(package, r"(?m)^          TEST_DATABASE_URL: .*/screenr_release_test$")
         deploying = "steps.decision.outputs.deploy == 'true' && github.repository == 'jubishop/screenr'"
         self.assertIn(f"        if: {deploying}\n", find("uses: actions/upload-artifact@"))
         self.assertIn("    if: needs.release.outputs.deploy == 'true' && github.repository == 'jubishop/screenr'\n",
                       self.jobs["deploy"])
 
     def test_check_jobs_use_the_ubuntu_mirror_only_for_missing_tools(self):
-        # A slow mirror held Playwright's --with-deps past a job's timeout (#320).
-        # The runner image already has Chromium's libraries and ShellCheck.
-        for name in ("app", "browser"):
+        # A slow mirror held an APT install past a job's timeout (#320), and the
+        # runner image already has ShellCheck.
+        for name in ("app", "release"):
             with self.subTest(job=name):
-                job = re.sub(r"^ *#.*\n", "", self.jobs[name], flags=re.M)
-                self.assertIn("      - run: npx playwright install --only-shell chromium\n", job)
-                for apt in ("--with-deps", "install-deps", "apt-get", "ci-apt.conf"):
-                    self.assertNotIn(apt, job)
+                for apt in ("apt-get", "ci-apt.conf"):
+                    self.assertNotIn(apt, self.jobs[name])
         static = self.jobs["static"]
         guard = static.index("if ! command -v shellcheck >/dev/null; then\n")
         end = static.index("fi\n", guard)

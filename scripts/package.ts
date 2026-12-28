@@ -152,9 +152,9 @@ try {
   if (!healthy || finished)
     throw new Error(`Packaged server health check failed.\n${logs}`);
   // Activation requires these pages too, and rolls back without them, so a
-  // change that breaks one would fail every deployment (#810). The login page
-  // renders without the auth handler. A signed-out session request proves the
-  // sign-in route and its traced dependencies load.
+  // change that breaks one would fail every deployment (#810). The pages render
+  // without the auth handler. A signed-out session request proves the sign-in
+  // route and its traced dependencies load.
   for (const { path, equals, contains, excludes } of healthChecks) {
     const response = await fetch(`http://127.0.0.1:3057${path}`, {
       redirect: "manual",
@@ -182,7 +182,7 @@ try {
 // pages above has arrived.
 if (metadataBaseWarned)
   throw new Error(
-    `Packaged server warned that metadataBase is not set, so its social image URLs would use localhost. Set metadataBase in src/app/layout.tsx.\n${logs}`,
+    `Packaged server warned that metadataBase is not set, so its social image URLs would use localhost. Set metadataBase in the layout that renders the page.\n${logs}`,
   );
 console.log(
   "Packaged production server, its deployment health checks, and database passed.",

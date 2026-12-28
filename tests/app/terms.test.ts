@@ -1,12 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  bearerFor,
   useDatabase,
   db,
   assertRouteError,
-  bearerFor,
   captureLog,
-  cookieFor,
   databaseTime,
   denied,
   pending,
@@ -73,24 +72,21 @@ const agreement = async (userId: string) =>
 
 test("a member who hasn't agreed is refused every member read and write until they agree", async () => {
   const userId = await existingMember();
-  const web = { Cookie: await cookieFor(userId), Origin: origin };
   const app = { Authorization: `Bearer ${await bearerFor(userId)}` };
-  for (const headers of [web, app]) {
-    await assertRouteError(await screen(headers), denied.terms);
-    await assertRouteError(await read("notifications", headers), denied.terms);
-    await assertRouteError(
-      await write(
-        "discussion-post",
-        headers,
-        JSON.stringify({ body: "Hi", spoiler: false }),
-      ),
-      denied.terms,
-    );
-    await assertRouteError(
-      await write("invite", headers, JSON.stringify({ limit: 1 })),
-      denied.terms,
-    );
-  }
+  await assertRouteError(await screen(app), denied.terms);
+  await assertRouteError(await read("notifications", app), denied.terms);
+  await assertRouteError(
+    await write(
+      "discussion-post",
+      app,
+      JSON.stringify({ body: "Hi", spoiler: false }),
+    ),
+    denied.terms,
+  );
+  await assertRouteError(
+    await write("invite", app, JSON.stringify({ limit: 1 })),
+    denied.terms,
+  );
   assert.equal(
     (await db.query("SELECT count(*)::int AS n FROM discussion_post")).rows[0]
       .n,
@@ -99,8 +95,7 @@ test("a member who hasn't agreed is refused every member read and write until th
   const agreed = await write("agree-terms", app);
   assert.equal(agreed.status, 200);
   assert.deepEqual(await agreed.json(), { ok: true });
-  for (const headers of [web, app])
-    assert.equal((await screen(headers)).status, 200);
+  assert.equal((await screen(app)).status, 200);
 });
 
 test("a new member agrees before setup, and setup details and account deletion need no agreement", async (t) => {

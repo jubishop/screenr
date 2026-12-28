@@ -6,8 +6,8 @@ import {
   useDatabase,
   db,
   assertRouteError,
+  bearerFor,
   captureFailures,
-  cookieFor,
   databaseTime,
   failureEvents,
   friend,
@@ -20,9 +20,6 @@ import { hang } from "./process-waits";
 
 const { POST: action } =
   await import("../../src/app/api/screenr/[action]/route");
-const { POST: review } = await import("../../src/app/api/reports/route");
-const { GET: photo } =
-  await import("../../src/app/api/reports/photo/[report]/route");
 const { conversations, feedPage } = await import("../../src/server/feed");
 const { profileFor, updateDisplayName } =
   await import("../../src/server/profiles");
@@ -41,6 +38,7 @@ const {
   isOwner,
   pendingReports,
   reportContent,
+  reportPhoto,
   reviewReport,
 } = await import("../../src/server/reports");
 const { deliverOne } = await import("../../src/server/email");
@@ -53,7 +51,6 @@ afterEach(() => mock.restoreAll());
 // Members' reports and the owner's review
 // (docs/data-and-access.md#content-reports).
 
-const origin = "http://localhost:3000";
 const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
 
 // Names the owner and turns on both alerts for one test.
@@ -92,23 +89,18 @@ async function reports() {
   ).rows;
 }
 
-function post(path: string, data: unknown, cookie: string, from = origin) {
-  return new Request(`${origin}${path}`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Cookie: cookie,
-      Origin: from,
-    },
-    body: JSON.stringify(data),
-  });
-}
-const send = (cookie: string, data: unknown) =>
-  action(post("/api/screenr/report", data, cookie), {
-    params: Promise.resolve({ action: "report" }),
-  });
-const act = (cookie: string, data: unknown, from?: string) =>
-  review(post("/api/reports", data, cookie, from), {});
+const send = (token: string, data: unknown) =>
+  action(
+    new Request("http://localhost:3000/api/screenr/report", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(data),
+    }),
+    { params: Promise.resolve({ action: "report" }) },
+  );
 
 test("members report posts, comments, reviews, and replies, which then leave only the reporter's feeds", async () => {
   const { alice, ben, cam } = await setup();
@@ -457,7 +449,7 @@ test("reporting a reply hides its notification from the reporter and updates the
 });
 
 async function sessionOf(userId: string) {
-  await cookieFor(userId);
+  await bearerFor(userId);
   return (
     await db.query<{ id: string }>(
       'SELECT id FROM session WHERE "userId"=$1 LIMIT 1',
@@ -625,49 +617,25 @@ test("only the owner reviews reports, and removal hides each kind from everyone"
   });
   assert.equal(profileReport.photo, true);
 
-  // Other members, and requests from other sites, get nothing.
-  const memberCookie = await cookieFor(alice);
-  const ownerCookie = await cookieFor(ownerId);
-  await assertRouteError(
-    await act(memberCookie, { report: profileReport.id, action: "remove" }),
-    { status: 404, message: "Page not found." },
-  );
-  await assertRouteError(
-    await act(
-      ownerCookie,
-      { report: profileReport.id, action: "remove" },
-      "https://evil.example",
-    ),
-    { status: 403, message: "Invalid request origin." },
-  );
-  await assertRouteError(
-    await act(ownerCookie, { report: profileReport.id, action: "explode" }),
-    { status: 400, message: "Unknown review action." },
-  );
-  await assertRouteError(
-    await act(ownerCookie, { report: "missing", action: "dismiss" }),
-    { status: 404, message: "Report not found." },
-  );
-  const photoRequest = (cookie: string) =>
-    photo(
-      new Request(`${origin}/api/reports/photo/${profileReport.id}`, {
-        headers: { Cookie: cookie },
-      }),
-      { params: Promise.resolve({ report: profileReport.id }) },
-    );
-  assert.equal((await photoRequest(memberCookie)).status, 404);
-  const served = await photoRequest(ownerCookie);
-  assert.equal(served.status, 200);
-  assert.equal(served.headers.get("Content-Type"), "image/jpeg");
-  assert.deepEqual(Buffer.from(await served.arrayBuffer()), jpeg);
+  await assert.rejects(reviewReport(alice, profileReport.id, "remove"), {
+    status: 404,
+    message: "Page not found.",
+  });
+  await assert.rejects(reviewReport(ownerId, profileReport.id, "explode"), {
+    status: 400,
+    message: "Unknown review action.",
+  });
+  await assert.rejects(reviewReport(ownerId, "missing", "dismiss"), {
+    status: 404,
+    message: "Report not found.",
+  });
+  // The report keeps the photo its reporter saw.
+  assert.deepEqual((await reportPhoto(profileReport.id))?.photo, jpeg);
 
   for (const report of pending.filter(
     (report) => report.reporter.username === "alice",
   ))
-    assert.equal(
-      (await act(ownerCookie, { report: report.id, action: "remove" })).status,
-      200,
-    );
+    await reviewReport(ownerId, report.id, "remove");
   assert.deepEqual(await pendingReports(), []);
   assert.deepEqual(
     (await reports()).map((row) => row.resolution),
@@ -724,13 +692,13 @@ test("removing a profile resets a display name that differs from the username, a
   });
 });
 
-test("the report action answers the iPhone app and the web alike", async () => {
+test("the report action answers whether it took the report", async () => {
   const { alice, ben } = await setup();
-  const cookie = await cookieFor(alice);
-  const response = await send(cookie, { person: ben, reason: "spam" });
+  const token = await bearerFor(alice);
+  const response = await send(token, { person: ben, reason: "spam" });
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { ok: true });
-  await assertRouteError(await send(cookie, { person: ben }), {
+  await assertRouteError(await send(token, { person: ben }), {
     status: 400,
     message: "Choose why you’re reporting it.",
   });
@@ -751,8 +719,7 @@ test("deployment accepts the owner and Pushover settings only when well formed a
   const env = {
     ...process.env,
     BETTER_AUTH_URL: "https://screenr.example",
-    GOOGLE_CLIENT_ID: "client",
-    GOOGLE_CLIENT_SECRET: "secret",
+    GOOGLE_IOS_CLIENT_ID: "client",
     TMDB_READ_TOKEN: "token",
     EMAIL_TRANSPORT: "resend",
     EMAIL_FROM: "Screenr <screenr@example.test>",

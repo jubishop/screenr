@@ -7,7 +7,7 @@ import {
   assertRouteError,
   pending,
   person,
-  cookieFor,
+  bearerFor,
 } from "./social-fixture";
 const { loadScreen } = await import("../../src/server/screens");
 const { createInvitation, completeSignup, listInvitations } =
@@ -19,12 +19,7 @@ const { refillRequestLimits } = await import("../../src/server/request-limits");
 
 useDatabase();
 
-async function rename(
-  cookie: string,
-  data: unknown,
-  origin = "http://localhost:3000",
-  action = "display-name",
-) {
+async function rename(bearer: string, data: unknown, action = "display-name") {
   const { POST } = await import("../../src/app/api/screenr/[action]/route");
   // Name checks send more edits than a burst allows.
   refillRequestLimits();
@@ -33,8 +28,7 @@ async function rename(
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Origin: origin,
-        Cookie: cookie,
+        Authorization: `Bearer ${bearer}`,
       },
       body: JSON.stringify(data),
     }),
@@ -42,8 +36,8 @@ async function rename(
   );
 }
 
-const editProfile = (cookie: string, data: unknown, origin?: string) =>
-  rename(cookie, data, origin, "profile");
+const editProfile = (bearer: string, data: unknown) =>
+  rename(bearer, data, "profile");
 
 test("account profile edits update both names across existing social views and preserve identity", async () => {
   const ben = await person("ben");
@@ -64,8 +58,8 @@ test("account profile edits update both names across existing social views and p
   );
   await updateTitleActivity(alice, "movie:1", "want_to_watch", true);
   await updateTitleActivity(ben, "movie:1", "want_to_watch", true);
-  const cookie = await cookieFor(alice);
-  const response = await editProfile(cookie, {
+  const bearer = await bearerFor(alice);
+  const response = await editProfile(bearer, {
     name: "  Renée Movie Fan 🎬  ",
     username: "  Alice_New  ",
   });
@@ -109,10 +103,10 @@ test("account profile edits update both names across existing social views and p
   );
   // An existing session and a fresh email sign-in still reach the same member.
   assert.equal(
-    (await editProfile(cookie, { name: "ben", username: "ALICE_NEW" })).status,
+    (await editProfile(bearer, { name: "ben", username: "ALICE_NEW" })).status,
     200,
   );
-  const signedInAgain = await cookieFor(alice);
+  const signedInAgain = await bearerFor(alice);
   assert.equal(
     (await editProfile(signedInAgain, { name: "ben", username: "alice_new" }))
       .status,
@@ -124,7 +118,7 @@ test("account profile edits update both names across existing social views and p
 test("account profile edits validate signup rules and roll back both fields on conflicts", async () => {
   const alice = await person("alice");
   await person("taken");
-  const cookie = await cookieFor(alice);
+  const bearer = await bearerFor(alice);
   for (const username of [
     "",
     "  ",
@@ -137,18 +131,18 @@ test("account profile edits validate signup rules and roll back both fields on c
     42,
     {},
   ]) {
-    const response = await editProfile(cookie, { name: "Changed", username });
+    const response = await editProfile(bearer, { name: "Changed", username });
     assert.equal(response.status, 400);
     assert.match((await response.json()).error, /[Uu]sername/);
     assert.equal((await profileFor(alice, "alice")).display_name, "alice");
   }
   for (const name of ["", " \n ", "x".repeat(61), null, 42, {}]) {
-    const response = await editProfile(cookie, { name, username: "new_name" });
+    const response = await editProfile(bearer, { name, username: "new_name" });
     assert.equal(response.status, 400);
     assert.match((await response.json()).error, /Display name/);
     assert.equal((await profileFor(alice, "alice")).display_name, "alice");
   }
-  const conflict = await editProfile(cookie, {
+  const conflict = await editProfile(bearer, {
     name: "Changed",
     username: " TAKEN ",
   });
@@ -162,7 +156,7 @@ test("account profile edits validate signup rules and roll back both fields on c
     ["x", "abc"],
     ["x".repeat(60), "x".repeat(24)],
   ]) {
-    assert.equal((await editProfile(cookie, { name, username })).status, 200);
+    assert.equal((await editProfile(bearer, { name, username })).status, 200);
     assert.equal((await profileFor(alice, username)).display_name, name);
   }
 });
@@ -170,7 +164,7 @@ test("account profile edits validate signup rules and roll back both fields on c
 test("account profile edits require membership and only update the signed-in member", async () => {
   const alice = await person("alice"),
     ben = await person("ben");
-  const cookie = await cookieFor(alice);
+  const bearer = await bearerFor(alice);
   const data = {
     name: "Changed",
     username: "changed",
@@ -178,17 +172,13 @@ test("account profile edits require membership and only update the signed-in mem
     target: ben,
   };
   await assertRouteError(await editProfile("", data), denied.signedOut);
-  await assertRouteError(
-    await editProfile(cookie, data, "https://other.example"),
-    denied.origin,
-  );
   const invite = await createInvitation(null);
   const incomplete = await pending("incomplete", invite.token);
   await assertRouteError(
-    await editProfile(await cookieFor(incomplete), data),
+    await editProfile(await bearerFor(incomplete), data),
     denied.incompleteProfile,
   );
-  assert.equal((await editProfile(cookie, data)).status, 200);
+  assert.equal((await editProfile(bearer, data)).status, 200);
   assert.equal((await profileFor(alice, "changed")).user_id, alice);
   assert.equal((await profileFor(alice, "ben")).display_name, "ben");
 });
@@ -196,10 +186,10 @@ test("account profile edits require membership and only update the signed-in mem
 test("account profile edits cannot claim the same username concurrently", async () => {
   const alice = await person("alice"),
     ben = await person("ben");
-  const cookies = [await cookieFor(alice), await cookieFor(ben)];
+  const bearers = [await bearerFor(alice), await bearerFor(ben)];
   const responses = await Promise.all(
-    cookies.map((cookie) =>
-      editProfile(cookie, { name: "Updated", username: "shared_handle" }),
+    bearers.map((bearer) =>
+      editProfile(bearer, { name: "Updated", username: "shared_handle" }),
     ),
   );
   assert.deepEqual(
@@ -228,7 +218,7 @@ test("display name edits update existing social views without changing identity"
   const comment = await addComment(alice, item, "An existing reply", false);
   await updateTitleActivity(alice, "movie:1", "want_to_watch", true);
   await updateTitleActivity(ben, "movie:1", "want_to_watch", true);
-  const response = await rename(await cookieFor(alice), {
+  const response = await rename(await bearerFor(alice), {
     name: "  Renée Movie Fan 🎬  ",
   });
   assert.equal(response.status, 200, await response.clone().text());
@@ -267,7 +257,7 @@ test("display name edits update existing social views without changing identity"
     together.participants.find((p) => p.user_id === alice)?.display_name,
     "Renée Movie Fan 🎬",
   );
-  await cookieFor(alice);
+  await bearerFor(alice);
   assert.equal(
     (await profileFor(alice, "alice")).display_name,
     "Renée Movie Fan 🎬",
@@ -277,9 +267,9 @@ test("display name edits update existing social views without changing identity"
 test("display name edits validate input and allow duplicate names", async () => {
   const alice = await person("alice"),
     ben = await person("ben");
-  const cookie = await cookieFor(alice);
+  const bearer = await bearerFor(alice);
   for (const name of ["", " \n ", "x".repeat(61), null, 42, {}]) {
-    const response = await rename(cookie, { name });
+    const response = await rename(bearer, { name });
     assert.equal(response.status, 400);
     assert.match(
       (await response.json()).error,
@@ -288,7 +278,7 @@ test("display name edits validate input and allow duplicate names", async () => 
     assert.equal((await profileFor(alice, "alice")).display_name, "alice");
   }
   for (const name of ["x", "x".repeat(60), " ben "]) {
-    assert.equal((await rename(cookie, { name })).status, 200);
+    assert.equal((await rename(bearer, { name })).status, 200);
     assert.equal((await profileFor(alice, "alice")).display_name, name.trim());
   }
   assert.equal((await profileFor(alice, "ben")).display_name, "ben");
@@ -323,14 +313,14 @@ const hiddenCharacterError =
 
 test("display names reject control and bidirectional override characters in every form", async () => {
   const alice = await person("alice");
-  const cookie = await cookieFor(alice);
+  const bearer = await bearerFor(alice);
   const { token } = await createInvitation(null);
   const newcomer = await pending("newcomer", token);
   for (const character of hiddenCharacters) {
     const name = `Sam${character}Verify your account`;
     for (const response of [
-      await rename(cookie, { name }),
-      await editProfile(cookie, { name, username: "new_name" }),
+      await rename(bearer, { name }),
+      await editProfile(bearer, { name, username: "new_name" }),
     ]) {
       assert.equal(response.status, 400);
       // The API refuses U+0000 anywhere in a body before reading the name.
@@ -350,10 +340,10 @@ test("display names reject control and bidirectional override characters in ever
     0,
   );
   for (const name of legitimateNames) {
-    assert.equal((await rename(cookie, { name })).status, 200);
+    assert.equal((await rename(bearer, { name })).status, 200);
     assert.equal((await profileFor(alice, "alice")).display_name, name);
     assert.equal(
-      (await editProfile(cookie, { name, username: "alice" })).status,
+      (await editProfile(bearer, { name, username: "alice" })).status,
       200,
     );
     assert.equal((await profileFor(alice, "alice")).display_name, name);
@@ -389,22 +379,18 @@ test("the database rejects stored display names with hidden characters", async (
 test("display name edits require membership and only update the signed-in member", async () => {
   const alice = await person("alice"),
     ben = await person("ben");
-  const cookie = await cookieFor(alice);
+  const bearer = await bearerFor(alice);
   await assertRouteError(
     await rename("", { name: "Changed" }),
     denied.signedOut,
   );
-  await assertRouteError(
-    await rename(cookie, { name: "Changed" }, "https://other.example"),
-    denied.origin,
-  );
   const invite = await createInvitation(null);
   const incomplete = await pending("incomplete", invite.token);
   await assertRouteError(
-    await rename(await cookieFor(incomplete), { name: "Changed" }),
+    await rename(await bearerFor(incomplete), { name: "Changed" }),
     denied.incompleteProfile,
   );
-  const response = await rename(cookie, {
+  const response = await rename(bearer, {
     name: "Changed",
     user_id: ben,
     target: ben,

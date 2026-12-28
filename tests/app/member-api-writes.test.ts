@@ -17,7 +17,7 @@ import type { WriteAction } from "../../src/server/actions";
 // The member API's writes (docs/data-and-access.md#member-api-writes, issue
 // #902): each one changes the database exactly as the app action it stands
 // for does, answers with what it changed in the reads' shapes, refuses as
-// the apps do, and shares the apps' write limit and write lock. The apps'
+// the app does, and shares the app's write limit and write lock. The app's
 // account control has no write. An agent's recommendations, which no app
 // makes, and the member's answers to them, which no key makes, are in
 // recommendations.test.ts.
@@ -595,7 +595,7 @@ const changes: Record<string, Change> = {
     api: () => ["PUT", "/people/cam/friendship"],
   },
   // The bell's Accept also marks the request's notification read, which
-  // the apps hide once the request is answered either way.
+  // the app hides once the request is answered either way.
   "accepting a friend request from its notification": {
     prepare: async ({ users, ids }) => {
       await changeRelationship(users.cam, users.alice, "request");
@@ -795,7 +795,7 @@ for (const [name, change] of Object.entries(changes))
     await sameChange(change);
   });
 
-// The writes that stand for no change in the apps: an agent's own
+// The writes that stand for no change in the app: an agent's own
 // (docs/data-and-access.md#recommendations).
 const agentWrites = [
   "addRecommendations",
@@ -817,7 +817,7 @@ test("every write has a case above, apart from an agent's own", () => {
   );
 });
 
-// Each change a member makes in the apps, by its action, with the writes
+// Each change a member makes in the app, by its action, with the writes
 // that make it with a key. Account control has none
 // (docs/member-api.md#account-control-stays-in-the-apps), and neither do the
 // member's answers to their agent's recommendations, which the agent reads
@@ -874,7 +874,7 @@ const writesFor: Record<WriteAction, string[]> = {
   pick: [],
 };
 
-test("each change a member makes in the apps has a write, apart from account control, answers to their agent, and picks", () => {
+test("each change a member makes in the app has a write, apart from account control, answers to their agent, and picks", () => {
   const writes = new Map(
     v1Routes
       .filter((route) => route.method !== "GET")
@@ -1204,7 +1204,7 @@ test("a write's body is a JSON object of at most 16,000 bytes, or a JPEG of at m
   await send(key, "PUT", "/me/photo", jpeg(200 * 1024), 204);
   // A route without a body ignores one.
   await send(key, "PUT", "/titles/movie:1/recommend", { value: false });
-  // A U+0000 in the query is refused, as the apps refuse it.
+  // A U+0000 in the query is refused, as the app refuses it.
   await assertRouteError(
     await v1("/titles/movie:1/recommend?x=%00", withKey(key), "PUT"),
     invalid,
@@ -1216,7 +1216,7 @@ function v1Route(path: string, method: string, body: BodyInit, key: string) {
   return v1(path, withKey(key), method, new TextEncoder().encode(String(body)));
 }
 
-test("writes draw on the limit the apps' changes share, and record no active day", async (t) => {
+test("writes draw on the limit the app's changes share, and record no active day", async (t) => {
   const { key, token, users } = await world();
   await db.query("DELETE FROM member_active_day");
   // The clock stands still, so the limit regains nothing.
@@ -1256,8 +1256,8 @@ test("writes draw on the limit the apps' changes share, and record no active day
 
 // docs/usage-telemetry.md#save-attribution: a script's saves would swamp
 // the measure, so they record none, though a status still marks saves made
-// in the apps followed through.
-test("a Want to watch save records no save, and a status follows the apps' saves through", async () => {
+// in the app followed through.
+test("a Want to watch save records no save, and a status follows the app's saves through", async () => {
   const { key, token, users } = await world();
   // Ben recommends both, so a recorded save would count as inferred.
   for (const id of ["movie:1", "movie:2"])
@@ -1285,7 +1285,7 @@ test("a Want to watch save records no save, and a status follows the apps' saves
   ]);
 });
 
-test("a write waits on the shared write lock and then changes nothing, as the apps' do", async () => {
+test("a write waits on the shared write lock and then changes nothing, as the app's do", async () => {
   const { key, users } = await world();
   const bens = await keyFor(users.ben);
   const settings = await send(bens, "GET", "/me/settings");

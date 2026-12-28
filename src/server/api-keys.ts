@@ -29,7 +29,7 @@ export const keySource = { bytes: () => randomBytes(32) };
 const hash = (key: string) => createHash("sha256").update(key).digest("hex");
 
 // What Settings shows of a member's key.
-export type ApiKey = {
+type ApiKey = {
   start: string;
   createdAt: string;
   lastUsedAt: string | null;
@@ -95,7 +95,7 @@ export async function createApiKey(userId: string, sessionId: string) {
       await queueNotice(client, userId, {
         to: email,
         subject: "A new Screenr API key was made",
-        text: `A new API key starting with ${start} was just made for your Screenr account. It can read and change your Screenr data. If you didn’t make it, revoke it in Account on the Screenr website or in Settings in the Screenr iPhone app.`,
+        text: `A new API key starting with ${start} was just made for your Screenr account. It can read and change your Screenr data. If you didn’t make it, revoke it in You → Settings in the Screenr iPhone app.`,
       });
     return { key, apiKey: shown(saved.rows[0]) };
   });
@@ -107,7 +107,7 @@ export async function revokeApiKey(userId: string) {
 }
 
 // The hash of the key that an /api/v1 request's `Authorization: Bearer <key>`
-// carries, or null for a missing or malformed one. Cookies and the apps'
+// carries, or null for a missing or malformed one. Cookies and the app's
 // session tokens never sign in here.
 export function requestKeyHash(headers: Headers) {
   const [scheme, key, ...rest] = (headers.get("authorization") ?? "").split(

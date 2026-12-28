@@ -12,7 +12,7 @@ import {
   useDatabase,
   db,
   setup,
-  cookieFor,
+  bearerFor,
   captureFailures,
   assertNotLogged,
   clientAddress,
@@ -39,7 +39,6 @@ import {
 // sentry-reports.test.ts covers how failures reach Sentry.
 
 const { GET, POST } = await import("../../src/app/api/screenr/[action]/route");
-const { initialScreen } = await import("../../src/server/screens");
 const { createAuth } = await import("../../src/server/auth");
 const { createInvitation, invitationHash } =
   await import("../../src/server/invitations");
@@ -80,7 +79,19 @@ test("an unexpected database failure in a request logs its action, error class, 
   assertNotLogged(printed, privateValues);
 });
 
-test("an unexpected page failure logs its route kind, error class, code, and stack without the path", async () => {
+// The iPhone app's read of the screen at `path`.
+async function readScreen(user: string, path: string) {
+  const token = await bearerFor(user);
+  return GET(
+    new Request(
+      `http://localhost:3000/api/screenr/screen?${new URLSearchParams({ path })}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    ),
+    { params: Promise.resolve({ action: "screen" }) },
+  );
+}
+
+test("an unexpected screen failure logs its action, error class, code, and stack without the path", async () => {
   const { alice } = await setup();
   const query = "private search words";
   // The search screen reads saved services last, after its other queries.
@@ -89,18 +100,21 @@ test("an unexpected page failure logs its route kind, error class, code, and sta
   );
   try {
     const printed = captureFailures();
-    assert.deepEqual(
-      await initialScreen(alice, `/search?q=${encodeURIComponent(query)}`),
-      {
-        data: null,
-        error: "This page could not load. Please try again.",
-        status: 500,
-      },
+    const response = await readScreen(
+      alice,
+      `/search?q=${encodeURIComponent(query)}`,
     );
+    assert.equal(response.status, 500);
+    assert.deepEqual(await response.json(), {
+      error: "Something went wrong. Please try again.",
+    });
     const { fields, stack } = logged(printed);
     assert.deepEqual(fields, {
-      event: "page failed",
-      route: "search",
+      event: "request failed",
+      action: "screen",
+      method: "GET",
+      status: 500,
+      requestId: response.headers.get("Screenr-Request-Id"),
       error: "DatabaseError",
       code: "42P01",
     });
@@ -120,30 +134,18 @@ test("an unexpected page failure logs its route kind, error class, code, and sta
   }
 });
 
-test("expected page errors show their message and log nothing", async () => {
+test("expected screen errors send their message and log nothing", async () => {
   const { alice } = await setup();
   const printed = captureFailures();
-  assert.deepEqual(await initialScreen(alice, "/watch-together"), {
-    data: null,
-    error: "Choose one friend from their profile.",
-    status: 400,
-  });
-  assert.deepEqual(printed, []);
-});
-
-test("an unparseable screen path is not found and logs nothing", async () => {
-  const { alice } = await setup();
-  const cookie = await cookieFor(alice);
-  const printed = captureFailures();
-  const response = await GET(
-    new Request(
-      `http://localhost:3000/api/screenr/screen?${new URLSearchParams({ path: "//[" })}`,
-      { headers: { Cookie: cookie } },
-    ),
-    { params: Promise.resolve({ action: "screen" }) },
-  );
-  assert.equal(response.status, 404);
-  assert.deepEqual(await response.json(), { error: "Page not found." });
+  // The second is a path that no URL parses.
+  for (const [path, status, error] of [
+    ["/watch-together", 400, "Choose one friend from their profile."],
+    ["//[", 404, "Page not found."],
+  ] as const) {
+    const response = await readScreen(alice, path);
+    assert.equal(response.status, status);
+    assert.deepEqual(await response.json(), { error });
+  }
   assert.deepEqual(printed, []);
 });
 
@@ -189,13 +191,13 @@ async function closeMidBody(
 }
 
 test("a write whose client closes the connection before its body is read logs no failure", async () => {
-  const cookie = await cookieFor(await person("member"));
+  const token = await bearerFor(await person("member"));
   const printed = captureFailures();
   const response = await closeMidBody(
     (request) =>
       POST(request, { params: Promise.resolve({ action: "activity-email" }) }),
     "http://localhost:3000/api/screenr/activity-email",
-    { Cookie: cookie, Origin: "http://localhost:3000" },
+    { Authorization: `Bearer ${token}` },
   );
   assert.equal(response.status, 500);
   assert.deepEqual(printed, []);
@@ -231,10 +233,7 @@ test("a sign-in code request whose email cannot be queued logs the callback and 
       "http://localhost:3000/api/auth/email-otp/send-verification-otp",
       {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Origin: "http://localhost:3000",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: "member@example.test", type: "sign-in" }),
       },
     ),
@@ -251,10 +250,9 @@ test("a sign-in code request whose email cannot be queued logs the callback and 
   assertNotLogged(printed, [message, "member@example.test"]);
 });
 
-// Requests a sign-in code for an address, as the web does, and returns the
-// code with a sign-in that posts it. A cookie names a new address's
-// invitation.
-async function emailSignIn(email: string, cookie?: string) {
+// Requests a sign-in code for an address, as the app does, and returns the
+// code with a sign-in that posts it. A new address names its invitation.
+async function emailSignIn(email: string, invitation?: string) {
   let code = "";
   const auth = createAuth({
     rateLimit: false,
@@ -268,8 +266,7 @@ async function emailSignIn(email: string, cookie?: string) {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Origin: "http://localhost:3000",
-          ...(cookie && { Cookie: cookie }),
+          ...(invitation && { "Screenr-Invitation": invitation }),
         },
         body: JSON.stringify(body),
       }),
@@ -292,7 +289,7 @@ test("a sign-in whose client closes the connection before Better Auth reads its 
   const response = await closeMidBody(
     (request) => auth.handler(request),
     "http://localhost:3000/api/auth/sign-in/email-otp",
-    { Origin: "http://localhost:3000" },
+    {},
   );
   assert.equal(response.status, 500);
   assert.deepEqual(printed, []);
@@ -323,10 +320,7 @@ test("a database failure inside Better Auth during an email code sign-in logs it
 
 test("a Screenr callback failure that fails a sign-in logs only the callback, not the endpoint as well", async () => {
   const { token } = await createInvitation(null);
-  const { signIn } = await emailSignIn(
-    "new@example.test",
-    `screenr-invite=${token}`,
-  );
+  const { signIn } = await emailSignIn("new@example.test", token);
   // Creating an account for a new address checks its invitation.
   await db.query("ALTER TABLE invitation RENAME TO invitation_hidden");
   try {
@@ -349,7 +343,7 @@ test("a Screenr callback failure that fails a sign-in logs only the callback, no
 test("a constraint that fails an invited email code signup logs the endpoint, constraint, and table, and nothing printed quotes the failing row", async () => {
   const email = "probe.person@example.test";
   const { token } = await createInvitation(null);
-  const { code, signIn } = await emailSignIn(email, `screenr-invite=${token}`);
+  const { code, signIn } = await emailSignIn(email, token);
   // A probe check constraint rejects the new user row. PostgreSQL's detail
   // repeats the whole row, with the address and the invitation hash.
   await db.query(
@@ -411,8 +405,7 @@ test("a database failure in Better Auth's rate limit answers a bare 500 and logs
 });
 
 // The iPhone app's Google sign-in with an ID token from a fake Google, which
-// Better Auth verifies for real. The app sends no Origin and names a new
-// member's invitation in a header.
+// Better Auth verifies for real.
 async function googleIdTokenSignIn(t: TestContext, email: string) {
   const google = fakeGoogle();
   process.env.GOOGLE_IOS_CLIENT_ID = "ios-client.apps.googleusercontent.com";
@@ -515,12 +508,12 @@ test("a Screenr callback failure in a Google ID token signup logs only the callb
 });
 
 test("a database failure while Better Auth reads a session logs it once with the endpoint, and Better Auth still answers 500", async () => {
-  const cookie = await cookieFor(await person("member"));
+  const token = await bearerFor(await person("member"));
   const auth = createAuth({ rateLimit: false });
   const session = () =>
     auth.handler(
       new Request("http://localhost:3000/api/auth/get-session", {
-        headers: { Cookie: cookie },
+        headers: { Authorization: `Bearer ${token}` },
       }),
     );
   // The first request also settles Better Auth's schema check.
@@ -538,7 +531,8 @@ test("a database failure while Better Auth reads a session logs it once with the
       code: "42P01",
     });
     assertNotLogged(printed, [
-      ...cookie.split("; ").map((pair) => pair.split("=")[1]),
+      token,
+      ...decodeURIComponent(token).split("."),
       "member@example.test",
       "exist",
     ]);
@@ -548,11 +542,14 @@ test("a database failure while Better Auth reads a session logs it once with the
 });
 
 test("a session read that fails in an API request logs Better Auth's caught error beside the request's failure, under the same request ID", async () => {
-  const cookie = await cookieFor(await person("member"));
+  const token = await bearerFor(await person("member"));
   const request = () =>
     GET(
       new Request("http://localhost:3000/api/screenr/screen?path=/", {
-        headers: { Cookie: cookie, "Screenr-Request-Id": "session-probe" },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Screenr-Request-Id": "session-probe",
+        },
       }),
       { params: Promise.resolve({ action: "screen" }) },
     );
@@ -583,7 +580,8 @@ test("a session read that fails in an API request logs Better Auth's caught erro
       },
     ]);
     assertNotLogged(printed, [
-      ...cookie.split("; ").map((pair) => pair.split("=")[1]),
+      token,
+      ...decodeURIComponent(token).split("."),
       "member@example.test",
       "exist",
     ]);
@@ -592,147 +590,19 @@ test("a session read that fails in an API request logs Better Auth's caught erro
   }
 });
 
-test("an OAuth callback with an unknown or used state logs no failure, while a database failure reading the state does", async (t) => {
-  Object.assign(process.env, {
-    GOOGLE_CLIENT_ID: "web-client.apps.googleusercontent.com",
-    GOOGLE_CLIENT_SECRET: "web-secret",
-  });
-  t.after(() => {
-    delete process.env.GOOGLE_CLIENT_ID;
-    delete process.env.GOOGLE_CLIENT_SECRET;
-  });
-  const auth = createAuth({ rateLimit: false });
-  const state = "unknown-state-6626070";
-  const callback = () =>
-    auth.handler(
-      new Request(
-        `http://localhost:3000/api/auth/callback/google?state=${state}&code=private-code`,
-      ),
-    );
-  // A client causes this one: the state is unknown, as a forged or already
-  // used state is. Better Auth prints its line and redirects with ?error=.
-  let printed = captureOutput();
-  let response = await callback();
-  assert.equal(response.status, 302);
-  assert.equal(
-    new URL(response.headers.get("location")!).searchParams.get("error"),
-    "state_mismatch",
-  );
-  assert.deepEqual(structured(printed), []);
-  assert.deepEqual(printed, ["ERROR [Better Auth]: Failed to parse state"]);
-
-  mock.restoreAll();
-  await db.query("ALTER TABLE verification RENAME TO verification_hidden");
-  try {
-    printed = captureOutput();
-    response = await callback();
-    assert.equal(response.status, 302);
-    assert.equal(
-      new URL(response.headers.get("location")!).searchParams.get("error"),
-      "internal_server_error",
-    );
-    const { fields } = logged(structured(printed));
-    assert.deepEqual(fields, {
-      event: "auth failure caught",
-      endpoint: "/callback/:id",
-      error: "DatabaseError",
-      code: "42P01",
-    });
-    assertNotLogged(printed, [state, "private-code", "exist"]);
-  } finally {
-    await db.query("ALTER TABLE verification_hidden RENAME TO verification");
-  }
-});
-
-test("a Google code exchange that Google rejects for Screenr's web client logs Google's error code and status, while one rejected for the code logs nothing", async (t) => {
-  const google = fakeGoogle();
-  process.env.GOOGLE_CLIENT_ID = google.webClient.id;
-  t.after(() => {
-    delete process.env.GOOGLE_CLIENT_ID;
-    delete process.env.GOOGLE_CLIENT_SECRET;
-  });
-  const origin = "http://localhost:3000";
-  // Starts a web Google sign-in with Screenr's secret, then returns to
-  // Google's callback with a code, as the browser does. Better Auth keeps the
-  // state and exchanges the code at the fake token endpoint for real.
-  async function returnWithCode(secret: string) {
-    mock.restoreAll();
-    serve(google);
-    process.env.GOOGLE_CLIENT_SECRET = secret;
-    const auth = createAuth({ rateLimit: false });
-    const started = await auth.handler(
-      new Request(`${origin}/api/auth/sign-in/social`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Origin: origin },
-        body: JSON.stringify({ provider: "google", callbackURL: "/" }),
-      }),
-    );
-    assert.equal(started.status, 200, await started.clone().text());
-    const state = new URL((await started.json()).url).searchParams.get(
-      "state",
-    )!;
-    const cookie = started.headers
-      .getSetCookie()
-      .map((value) => value.split(";")[0])
-      .join("; ");
-    const printed = captureOutput();
-    const response = await auth.handler(
-      new Request(
-        `${origin}/api/auth/callback/google?state=${state}&code=private-code`,
-        { headers: { Cookie: cookie } },
-      ),
-    );
-    assert.equal(response.status, 302);
-    assert.equal(
-      new URL(response.headers.get("location")!).searchParams.get("error"),
-      "invalid_code",
-    );
-    assertNotLogged(printed, [
-      state,
-      "private-code",
-      secret,
-      google.webClient.secret,
-      "Unauthorized",
-      "Bad Request",
-    ]);
-    return printed;
-  }
-
-  // An expired or already used code: a client causes it, so Better Auth
-  // prints only its own line.
-  let printed = await returnWithCode(google.webClient.secret);
-  assert.deepEqual(printed, [
-    "ERROR [Better Auth]: Failed to validate authorization code",
-  ]);
-
-  // A rotated or deleted secret: every web Google sign-in fails until
-  // GOOGLE_CLIENT_SECRET is replaced.
-  printed = await returnWithCode("rotated-secret");
-  assert.deepEqual(
-    structured(printed).map((line) => JSON.parse(line)),
-    [
-      {
-        event: "google client rejected",
-        status: 401,
-        reason: "invalid_client",
-      },
-    ],
-  );
-});
-
 test("a request error that reaches Next logs the route pattern, its type, and the method without the path or headers", async () => {
   const printed = captureFailures();
   const message = "Private detail 602214";
   await onRequestError(
     new TypeError(message),
     {
-      path: "/people/alice?q=private",
+      path: "/join/private-token?q=private",
       method: "GET",
       headers: { cookie: "session=private-cookie" },
     },
     {
       routerKind: "App Router",
-      routePath: "/[[...path]]",
+      routePath: "/join/[token]",
       routeType: "render",
       renderSource: "server-rendering",
       revalidateReason: undefined,
@@ -741,12 +611,12 @@ test("a request error that reaches Next logs the route pattern, its type, and th
   const { fields } = logged(printed);
   assert.deepEqual(fields, {
     event: "route failed",
-    route: "/[[...path]]",
+    route: "/join/[token]",
     type: "render",
     method: "GET",
     error: "TypeError",
   });
-  assertNotLogged(printed, [message, "alice", "private"]);
+  assertNotLogged(printed, [message, "private"]);
 });
 
 test("in production, the line Next prints for an error before onRequestError shows only its class, code, and stack, without the message or PostgreSQL detail", async () => {
@@ -813,13 +683,13 @@ async function inProduction(run: () => unknown) {
   }
 }
 
-// What Next's production server does with an error that escapes a member page
+// What Next's production server does with an error that escapes a page's
 // render: its React server error handler records the error under a digest and
 // hands it to the hook. When the error crosses a React server boundary
 // carrying that digest, the handler finds the recorded error and hands it to
 // the hook again. Each request renders with its own handler. Resolves once
 // both hook calls finish.
-async function failMemberPage(error: Error) {
+async function failPage(error: Error) {
   const calls: unknown[] = [];
   const handle = createReactServerErrorHandler(
     false,
@@ -832,7 +702,7 @@ async function failMemberPage(error: Error) {
           { path: "/", method: "GET", headers: {} },
           {
             routerKind: "App Router",
-            routePath: "/[[...path]]",
+            routePath: "/join/[token]",
             routeType: "render",
             renderSource: "react-server-components",
             revalidateReason: undefined,
@@ -849,7 +719,7 @@ async function failMemberPage(error: Error) {
   });
 }
 
-test("a member page render failure that Next hands to the hook twice logs one line and one Sentry report, while a separate failure with the same fields logs its own", async (t) => {
+test("a page render failure that Next hands to the hook twice logs one line and one Sentry report, while a separate failure with the same fields logs its own", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const hour = 60 * 60 * 1000;
   const sent = acceptReports();
@@ -858,21 +728,21 @@ test("a member page render failure that Next hands to the hook twice logs one li
   const [first, second] = Array.from({ length: 2 }, () =>
     Object.assign(new Error("Private detail 662607"), { code: "57014" }),
   );
-  await failMemberPage(first);
+  await failPage(first);
   // A repeat of a kind within the hour would reach Sentry when the hour ends,
   // as a second report with `folded`.
   t.mock.timers.tick(hour);
   const { fields } = logged(printed);
   assert.deepEqual(fields, {
     event: "route failed",
-    route: "/[[...path]]",
+    route: "/join/[token]",
     type: "render",
     method: "GET",
     error: "Error",
     code: "57014",
   });
   assert.equal(sent().length, 1);
-  await failMemberPage(second);
+  await failPage(second);
   t.mock.timers.tick(hour);
   assert.equal(printed.length, 2, printed.join("\n"));
   assert.equal(printed[1], printed[0]);

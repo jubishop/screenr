@@ -18,11 +18,11 @@ import {
 
 // Members' reports of posts, reviews, comments, and profiles, and the owner's
 // review of them (docs/data-and-access.md#content-reports). A report hides
-// its item from the reporter, keeps what they saw for the review page, and
+// its item from the reporter, keeps what they saw for the review, and
 // alerts the owner by email and Pushover. The owner can also suspend a
 // reported author and lift a suspension
-// (docs/data-and-access.md#member-suspension). The website's review page and
-// bin/reports, through scripts/review-reports.ts, share these rules.
+// (docs/data-and-access.md#member-suspension). bin/reports reviews them,
+// through scripts/review-reports.ts.
 
 // A member's reports a day, which bounds the owner's alerts.
 export const dailyReportLimit = 10;
@@ -458,7 +458,7 @@ async function removeContent(
 // resolves none: their content is hidden while suspended, and each report
 // still waits for Remove or Dismiss, for when the suspension is lifted. Each
 // action runs in the domain write transaction with the report locked.
-export const reviewActions = {
+const reviewActions = {
   remove: async (client: PoolClient, report: ReportRow) => {
     await removeItem(client, report);
     await client.query(
@@ -492,9 +492,8 @@ export const reviewActions = {
 >;
 export type ReviewAction = keyof typeof reviewActions;
 
-// Applies one of the owner's review actions to an open report. Only the owner
-// reaches this, and anyone else gets the same not-found answer as a missing
-// report.
+// Applies one of the owner's review actions to an open report, for
+// bin/reports. Anyone but the owner gets a not-found answer.
 export async function reviewReport(
   userId: string,
   reportId: unknown,
@@ -517,8 +516,8 @@ export async function reviewReport(
   });
 }
 
-// Lifts a member's suspension from the review page's list of suspended
-// members. Only the owner reaches this, as for review actions.
+// Lifts a member's suspension, for bin/reports. Only the owner can, as for
+// review actions.
 export async function liftSuspension(userId: string, member: unknown) {
   if (!(await isOwner(userId))) throw new AppError("Page not found.", 404);
   if (typeof member !== "string" || member.length > 255)

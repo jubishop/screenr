@@ -38,7 +38,7 @@ import { sharedWantToWatch } from "./watch-together";
 import { watchStatuses } from "../shared";
 
 // The member API's reads (docs/data-and-access.md#member-api-reads, issue #901):
-// one resource for each kind of data the web and iPhone apps read, built on
+// one resource for each kind of data the iPhone app reads, built on
 // the same services and access rules. Lists take pageParameters and answer a
 // page of items; the member's own lists live under /me, and the same lists
 // of another member they can see under /people/{username}.
@@ -119,7 +119,7 @@ export const topTenPlaceSchema = object({
   },
 });
 const wholeForOthers = (order: string) =>
-  `Anyone else who can see the profile gets it whole, ${order}, as the apps show it: without \`createdAt\` or \`updatedAt\`, with \`nextCursor\` null, and refusing \`cursor\`, \`since\`, and \`until\` with 400.`;
+  `Anyone else who can see the profile gets it whole, ${order}, as the app shows it: without \`createdAt\` or \`updatedAt\`, with \`nextCursor\` null, and refusing \`cursor\`, \`since\`, and \`until\` with 400.`;
 const personLists: PersonList[] = [
   {
     path: "entries",
@@ -318,7 +318,7 @@ export const notificationSchema = object({
   message: {
     type: "string",
     description:
-      "The notification as the apps show it, such as “Maya replied to your comment about Severance.”",
+      "The notification as the app shows it, such as “Maya replied to your comment about Severance.”",
   },
   title: nullable(ref("Title")),
   entryId: {
@@ -363,7 +363,7 @@ const ownRoutes: MemberRoute[] = [
     operationId: "getMySettings",
     summary: "Your settings",
     description:
-      "Your email address and notification and streaming service settings, as Account shows them. Sign-in methods and API keys stay in the apps.",
+      "Your email address and notification and streaming service settings, as Settings shows them. Sign-in methods and API keys stay in the app.",
     key: true,
     limit: "key-reads",
     response: settingsSchema,
@@ -413,7 +413,7 @@ const ownRoutes: MemberRoute[] = [
     "/me/notifications",
     "listMyNotifications",
     "Your notifications",
-    "Each notification you can still see, as the apps' bell shows it. Reading this list marks nothing read.",
+    "Each notification you can still see, as the app's bell shows it. Reading this list marks nothing read.",
     notificationSchema,
     ownNotifications,
   ),
@@ -448,7 +448,7 @@ const ownRoutes: MemberRoute[] = [
 ];
 
 const seasonsLimit =
-  "Draws on the member's season and episode limit, which the apps' discussion composer shares.";
+  "Draws on the member's season and episode limit, which the app's discussion composer shares.";
 const catalogList = (item: Schema) =>
   object({ items: { type: "array", items: item } });
 const numbered = object({
@@ -726,7 +726,7 @@ const rankedOf = (row: {
 const rankedNote =
   "It ranks what the lists hold rather than listing dated items, so it holds at most 50 and takes no page or dates.";
 
-// The rankings the apps compute from what friends save.
+// The rankings the app computes from what friends save.
 const rankingRoutes: MemberRoute[] = [
   {
     method: "GET",

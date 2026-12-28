@@ -48,7 +48,7 @@ import { watchStatus } from "./title-actions";
 // The member API's reads of members' data (docs/data-and-access.md#member-api-reads),
 // and of what a write changed, in the same shapes
 // (docs/data-and-access.md#member-api-writes).
-// Each applies the apps' access rules for the key's member, $1, when it runs,
+// Each applies the app's access rules for the key's member, $1, when it runs,
 // through the feed's `access` (src/server/feed.ts): an entry shows while its
 // author is the member or their friend and the member hasn't reported it; a
 // reply, while it isn't removed, its author takes part in the entry's
@@ -67,7 +67,7 @@ const shownMentions = (where: string) =>
 export const readableReply = (cm: string) =>
   `${cm}.removed_at IS NULL AND ${takesPart(`${cm}.author_id`)} AND NOT ${cm}.id=ANY(h.replies)`;
 // Whether entry c is one the member can open: live, or withdrawn or removed
-// with replies they can read, as the apps keep it for its discussion.
+// with replies they can read, as the app keeps it for its discussion.
 const openable = `(c.active OR EXISTS (SELECT 1 FROM comment cm
   WHERE ${entryOf("cm")}=c.id AND ${readableReply("cm")}))`;
 // The entry, by ID, that reply or reaction `row` belongs to.
@@ -241,7 +241,7 @@ export async function isReplyTo(entry: string, comment: string) {
 // The member's reactions r to entries c they can still open and replies cm
 // they can still read, as a FROM list and the start of its WHERE. An entry
 // shows reactions while live, or while withdrawn with replies unless removal
-// erased it, as the apps' counts do.
+// erased it, as the app's counts do.
 export const ownReactionRows = `reaction r LEFT JOIN comment cm ON cm.id=r.comment_id
   CROSS JOIN LATERAL ${entryFor(`coalesce(${entryOf("r")},${entryOf("cm")})`)} c
   JOIN audience a ON a.owner_id=c.owner_id CROSS JOIN hidden h
@@ -446,7 +446,7 @@ export async function blockTarget(
 }
 
 // A list that someone who isn't the owner's friend reads whole, without
-// times, as the apps show it: it takes a valid `limit` but neither a cursor
+// times, as the app shows it: it takes a valid `limit` but neither a cursor
 // nor `since` or `until`.
 function wholeList(page: Page) {
   if (page.after || page.since || page.until)
@@ -529,7 +529,7 @@ export const friendTime = ms("f.accepted_at");
 
 // A member's friends whom the key's member can see: by when each friendship
 // began for the member and their friends, and to anyone else whole, by
-// username, as profiles list them, since the apps show no one else when two
+// username, as profiles list them, since the app shows no one else when two
 // members became friends.
 export async function friends(
   viewer: string,
@@ -582,7 +582,7 @@ export async function friendRequests(viewer: string, page: Page) {
 }
 
 // The people the member blocked, apart from suspended members, whom the
-// apps hide until the suspension is lifted.
+// app hides until the suspension is lifted.
 export async function blocks(viewer: string, page: Page) {
   const at = ms("b.created_at");
   const window = pageSql(page, at, "p.user_id", 2);
@@ -837,7 +837,7 @@ export async function titleWithViewer(viewer: string, id: string) {
 }
 
 // The member's email address and notification and streaming service
-// settings, as Account shows them.
+// settings, as the app's Settings shows them.
 export async function memberSettings(viewer: string) {
   const [email, activity, push, services] = await settleAll([
     db.query<{ email: string }>('SELECT email FROM "user" WHERE id=$1', [

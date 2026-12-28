@@ -6,7 +6,7 @@ import {
   friend,
   person,
   db,
-  cookieFor,
+  bearerFor,
 } from "./social-fixture";
 import { changeRelationship } from "../../src/server/relationships";
 import { updateDisplayName } from "../../src/server/profiles";
@@ -32,13 +32,6 @@ import { conversations, feedPage, thread } from "../../src/server/feed";
 import { changePushDevice } from "../../src/server/push";
 import { GET, POST } from "../../src/app/api/screenr/[action]/route";
 import { entryPath } from "../../src/member-routes";
-import {
-  editMentions,
-  mentionQuery,
-  pickMention,
-  sentMentions,
-  type MentionDraft,
-} from "../../src/mention-drafts";
 import type { FeedItem, Mention } from "../../src/shared";
 
 // Friend mentions with @ (docs/title-feed.md#mentions).
@@ -167,7 +160,7 @@ test("@ suggests the writer's friends who can read the conversation, matching wo
   const response = await GET(
     new Request(
       `http://localhost:3000/api/screenr/mention-suggestions?${new URLSearchParams({ conversation, q: "ali" })}`,
-      { headers: { Cookie: await cookieFor(ben) } },
+      { headers: { Authorization: `Bearer ${await bearerFor(ben)}` } },
     ),
     { params: Promise.resolve({ action: "mention-suggestions" }) },
   );
@@ -614,8 +607,7 @@ test("the comment action saves the mentions the composer sends", async () => {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Cookie: await cookieFor(ben),
-        Origin: "http://localhost:3000",
+        Authorization: `Bearer ${await bearerFor(ben)}`,
       },
       body: JSON.stringify({
         conversation,
@@ -628,128 +620,4 @@ test("the comment action saves the mentions the composer sends", async () => {
   );
   assert.equal(response.status, 200);
   assert.equal((await mentionNotifications(cam)).length, 1);
-});
-
-test("a composer's @ query, pick, and edits keep each mention as one unit", () => {
-  const ben = { user_id: "ben", username: "ben", display_name: "Ben Ortiz" };
-  const cam = { user_id: "cam", username: "cam", display_name: "Cam Rivera" };
-  const mention = (start: number, length: number, userId: string) => ({
-    type: "member" as const,
-    start,
-    length,
-    userId,
-    username: userId,
-  });
-  // The query follows an @ that starts a word, on the caret's line.
-  const draft = (body: string): MentionDraft => ({ body, mentions: [] });
-  assert.deepEqual(mentionQuery(draft("Hi @be"), 6), {
-    trigger: "@",
-    start: 3,
-    query: "be",
-  });
-  assert.deepEqual(mentionQuery(draft("@"), 1), {
-    trigger: "@",
-    start: 0,
-    query: "",
-  });
-  assert.deepEqual(mentionQuery(draft("(@Ben Or"), 8), {
-    trigger: "@",
-    start: 1,
-    query: "Ben Or",
-  });
-  for (const [body, caret] of [
-    ["mail me@home", 12],
-    ["@ ben", 5],
-    ["@ben\nhi", 7],
-    ["no at", 5],
-    [`@${"x".repeat(61)}`, 62],
-  ] as const)
-    assert.equal(mentionQuery(draft(body), caret), null, body);
-
-  // Picking puts the friend's name and a space where the @ query was, and
-  // moves the mentions after it.
-  const picked = pickMention(
-    { body: "@b and Cam Rivera", mentions: [mention(7, 10, "cam")] },
-    { start: 0, query: "b" },
-    ben,
-  );
-  assert.deepEqual(picked, {
-    body: "Ben Ortiz and Cam Rivera",
-    mentions: [mention(0, 9, "ben"), mention(14, 10, "cam")],
-    caret: 9,
-  });
-  assert.equal(mentionQuery(picked, picked.caret), null);
-  assert.deepEqual(pickMention(draft("Hi @c"), { start: 3, query: "c" }, cam), {
-    body: "Hi Cam Rivera ",
-    mentions: [mention(3, 10, "cam")],
-    caret: 14,
-  });
-  // A query that would cover a mention isn't one.
-  assert.equal(mentionQuery(picked, 12), null);
-
-  const both: MentionDraft = {
-    body: "Ben Ortiz and Cam Rivera",
-    mentions: [mention(0, 9, "ben"), mention(14, 10, "cam")],
-  };
-  // Typing outside a mention moves it; typing at either edge keeps it.
-  assert.deepEqual(editMentions(both, "Hi Ben Ortiz and Cam Rivera", 3), {
-    body: "Hi Ben Ortiz and Cam Rivera",
-    mentions: [mention(3, 9, "ben"), mention(17, 10, "cam")],
-  });
-  assert.deepEqual(editMentions(both, "Ben Ortiz, and Cam Rivera", 10), {
-    body: "Ben Ortiz, and Cam Rivera",
-    mentions: [mention(0, 9, "ben"), mention(15, 10, "cam")],
-  });
-  // Deleting into a mention removes all of it, and says where the caret
-  // goes; a deletion beside it leaves it.
-  assert.deepEqual(editMentions(both, "Ben Ortiz and Cam River", 23), {
-    body: "Ben Ortiz and ",
-    mentions: [mention(0, 9, "ben")],
-    caret: 14,
-  });
-  assert.deepEqual(editMentions(both, "Ben Ortizand Cam Rivera", 9), {
-    body: "Ben Ortizand Cam Rivera",
-    mentions: [mention(0, 9, "ben"), mention(13, 10, "cam")],
-  });
-  assert.deepEqual(editMentions(both, "en Ortiz and Cam Rivera", 0), {
-    body: " and Cam Rivera",
-    mentions: [mention(5, 10, "cam")],
-    caret: 0,
-  });
-  // A selection deleted across both takes them whole.
-  assert.deepEqual(editMentions(both, "Beera", 2), {
-    body: "",
-    mentions: [],
-    caret: 0,
-  });
-  // Typing inside a mention, or replacing part of it, makes it plain text.
-  assert.deepEqual(editMentions(both, "Ben X. Ortiz and Cam Rivera", 7), {
-    body: "Ben X. Ortiz and Cam Rivera",
-    mentions: [mention(17, 10, "cam")],
-  });
-  assert.deepEqual(editMentions(both, "Ben Ortiz and Cam R.", 20), {
-    body: "Ben Ortiz and Cam R.",
-    mentions: [mention(0, 9, "ben")],
-  });
-  // Typing over a selection keeps what was typed, even when it starts as the
-  // selection did, and makes the mentions the selection reached plain text.
-  assert.deepEqual(editMentions(both, "B and Cam Rivera", 1, true), {
-    body: "B and Cam Rivera",
-    mentions: [mention(6, 10, "cam")],
-  });
-  // The caret settles which of repeated letters changed: deleting the
-  // second "a" of "aa" before a mention leaves the mention whole.
-  const repeated: MentionDraft = {
-    body: "aaBen Ortiz",
-    mentions: [mention(2, 9, "ben")],
-  };
-  assert.deepEqual(editMentions(repeated, "aBen Ortiz", 1), {
-    body: "aBen Ortiz",
-    mentions: [mention(1, 9, "ben")],
-  });
-  // A write sends each mention's place and friend.
-  assert.deepEqual(sentMentions(both.mentions), [
-    { type: "member", start: 0, length: 9, userId: "ben" },
-    { type: "member", start: 14, length: 10, userId: "cam" },
-  ]);
 });

@@ -389,7 +389,7 @@ the saved-service discovery and comparison views from issue #93. It uses the
 existing server-side `TMDB_READ_TOKEN`; no additional provider account is
 needed.
 
-Account includes optional **Your streaming services** settings. Members can
+Settings include optional **Your streaming services**. Members can
 search the grouped service list, select services, save, cancel, or clear their
 choices. Signup does not require selections. These preferences belong to the
 signed-in member and are not exposed on public profiles.
@@ -438,29 +438,25 @@ fallbacks use eligible member ID, reported name, then safe logo path in
 deterministic order.
 
 Title screens load availability alongside the title's details.
-`src/components/title-availability.tsx`, and
-`ios/Screenr/TitlePage/AvailabilitySection.swift` on the iPhone, show Subs and
-Free, the US region, and a show's season line. They distinguish empty, failed,
-and older cached data, including older empty results, and date the last check
-only for older data.
+`ios/Screenr/TitlePage/AvailabilitySection.swift` shows Subs and Free, the US
+region, and a show's season line. It distinguishes empty, failed, and older
+cached data, including older empty results, and dates the last check only for
+older data.
 
-Neither credits the data
-([decision](#data-credits-in-settings--2026-12-23)). The About section of
-Settings does, with links to JustWatch and TMDB and TMDB's notice, beneath
-links to the privacy policy, terms, support, and Catalog credits pages. On
-the web, `src/components/data-credits.tsx` holds the credits' text for
-Account's About section and the Catalog credits page, `/credits`; phones reach
-that page from About, since they hide the sidebar's links. On the iPhone, the
-text is in `ios/Screenr/Screens/Settings/AboutSection.swift`.
+It doesn't credit the data ([decision](#data-credits-in-settings--2026-12-23)).
+The About section of Settings,
+`ios/Screenr/Screens/Settings/AboutSection.swift`, does, with links to JustWatch
+and TMDB and TMDB's notice, beneath links to the privacy policy, terms, support,
+and Catalog credits pages. The Catalog credits page is the website's `/credits`.
 
-A title screen's `availability`, typed `WatchAvailability` in
-`src/shared.ts`, holds what clients show, the status, last-checked time, and
-sections, and the watch-page `link`, which only iPhone builds from before the
-credits moved still show. Remove it only under the
+A title screen's `availability`, typed `WatchAvailability` in `src/shared.ts`,
+holds what the app shows, the status, last-checked time, and sections, and the
+watch-page `link`, which only iPhone builds from before the credits moved still
+show. Remove it only under the
 [minimum build rule](ios-app.md#additive-payloads-and-a-minimum-build--2026-10-13).
-TMDB's raw provider lists, rentals and purchases included, stay in the cache
-for the server to build the sections from, and the screen sends no country,
-since every result is for the US
+TMDB's raw provider lists, rentals and purchases included, stay in the cache for
+the server to build the sections from, and the screen sends no country, since
+every result is for the US
 ([issue #510](https://github.com/jubishop/screenr/issues/510)).
 
 `src/server/title-viewing.ts` adds this same availability to catalog results,
@@ -469,27 +465,27 @@ list reads its cache rows in one query, then requests only missing or expired
 entries from TMDB. It allows four concurrent provider requests and stops
 starting them after three seconds. Catalog search also stops starting provider
 requests seven seconds after the search began, leaving room within the
-browser's ten-second deadline. In-flight requests retain the two-second
+app's ten-second deadline. In-flight requests retain the two-second
 timeout. Remaining titles use cached data or an explicit unknown state; they
 are not dropped. Search summaries create only missing title identities for the
 cache and never overwrite richer details.
 
 `db/009-streaming-services.sql` stores each member's selected stable service
 identities. `src/server/streaming-services.ts` validates selections against the
-registry and replaces them atomically. Account exposes only the signed-in
-member's settings. Watch together returns matching services for shared titles,
-without disclosing a participant's complete service list or ownership.
+registry and replaces them atomically. The account screen exposes only the
+signed-in member's settings. Watch together returns matching services for shared
+titles, without disclosing a participant's complete service list or ownership.
 
-`src/components/title-services.tsx` supplies service notes and match indicators
-for discovery and Watch together. Free options qualify without a saved
-selection while Count free services is on. Paid rental and purchase offers do
-not qualify. Older results keep
-an age warning, and failed lookups stay distinct from known unmatched titles.
+Find a title, the profile title lists, and Watch together show service notes and
+match indicators. Free options qualify without a saved selection while Count
+free services is on. Paid rental and purchase offers do not qualify. Older
+results keep an age warning, and failed lookups stay distinct from known
+unmatched titles.
 
 ### Viewing access
 
-The server decides whether a viewer can watch each listed title, and clients
-only show it ([issue #388](https://github.com/jubishop/screenr/issues/388)).
+The server decides whether a viewer can watch each listed title, and the app
+only shows it ([issue #388](https://github.com/jubishop/screenr/issues/388)).
 Every list that shows viewing options sends these fields with each title:
 Find a title's screen and `search` action, Want to watch, Watching, and
 Recommends pages, and Watch together.
@@ -500,7 +496,7 @@ Recommends pages, and Watch together.
   option, or when it is coming to one of the saved services; `unmatched`
   when none holds; and `unknown` when its options could not be loaded.
 - `matchingServiceIds`: the saved services that offer it by subscription or
-  free, then those it is coming to, each once, which clients mark in either
+  free, then those it is coming to, each once, which the app marks in either
   setting. A list that combines several people's services names only the
   ones that offer the title, never anyone's full list.
 - `comingServices`: a list of `{ id, name }`, empty unless the
@@ -514,47 +510,45 @@ Recommends pages, and Watch together.
   `networkServices` in `src/server/watch-sources.ts` maps.
 
 `withAccess` in `src/server/title-viewing.ts` applies the rule. Its
-`myServicesFilter` applies the same rule in SQL to stored options and the
-stored release, so Find a title's My services can narrow each list before
-its cap; titles with unknown options stay in for clients to leave out with
-their notice. It keeps a coming show without reading its options, since a
-saved service listed under Subs would make it available too. Both read the
-provider categories behind each viewing section from `sectionCategories` in
-`src/server/watch-sources.ts`, and `tests/app/title-suggestions.test.ts`
-checks that the filter keeps exactly the titles whose access is not
-`unmatched`. `tests/app/title-release.test.ts` checks the coming rule's
-window, its access, and its payload through Find a title's search, both
-lists with My services, a Want to watch page, and Watch together. The web and the iPhone app filter and mark titles by these fields
-and keep no copy of the rule, so a rule change reaches installed iPhone
-builds without an update. A search's fields are the server's for the services
-saved and the Count free services setting when it ran, so when a screen read
-brings other saved services or the other setting, as after a change in
-another tab or in the app's Settings over Find, both clients search again,
-keeping the shown results until the new ones arrive. Builds from before #388
-still compute Find's access themselves from `serviceIds`, which the search
+`myServicesFilter` applies the same rule in SQL to stored options and the stored
+release, so Find a title's My services can narrow each list before its cap;
+titles with unknown options stay in for the app to leave out with its notice. It
+keeps a coming show without reading its options, since a saved service listed
+under Subs would make it available too. Both read the provider categories behind
+each viewing section from `sectionCategories` in `src/server/watch-sources.ts`,
+and `tests/app/title-suggestions.test.ts` checks that the filter keeps exactly
+the titles whose access is not `unmatched`. `tests/app/title-release.test.ts`
+checks the coming rule's window, its access, and its payload through Find a
+title's search, both lists with My services, a Want to watch page, and Watch
+together. The app filters and marks titles by these fields and keeps no copy of
+the rule, so a rule change reaches installed iPhone builds without an update. A
+search's fields are the server's for the services saved and the Count free
+services setting when it ran, so when a screen read brings other saved services
+or the other setting, as after a change in Settings over Find, the app searches
+again, keeping the shown results until the new ones arrive. Builds from before
+#388 still compute Find's access themselves from `serviceIds`, which the search
 screen keeps sending.
 
 **Count free services**, from the
 [optional free services decision](product-brief.md#optional-free-services--2026-12-04),
-is a private switch beside the member's streaming services, on Account on the
-web and in Settings in the iPhone app. Migration `052-count-free-services.sql`
-stores it as `profile.count_free_services`, on by default, so results change
-only once a member turns it off. `serviceSettings` in
-`src/server/streaming-services.ts` reads it with the saved services, and both
-`withAccess` and `myServicesFilter` take the pair. Off, free and
-ad-supported options, both TMDB categories, count only from a saved service,
-such as an ad-free Kanopy; TMDB's split doesn't reliably say which free
-offers show ads. A coming show counts through its saved service in either
-setting. In Watch together, either participant's saved services count, and
-the viewer's own setting decides whether other free options do. Title cards
-and title pages keep listing every free option.
+is a private switch beside the member's streaming services in Settings.
+Migration `052-count-free-services.sql` stores it as
+`profile.count_free_services`, on by default, so results change only once a
+member turns it off. `serviceSettings` in `src/server/streaming-services.ts`
+reads it with the saved services, and both `withAccess` and `myServicesFilter`
+take the pair. Off, free and ad-supported options, both TMDB categories, count
+only from a saved service, such as an ad-free Kanopy; TMDB's split doesn't
+reliably say which free offers show ads. A coming show counts through its saved
+service in either setting. In Watch together, either participant's saved
+services count, and the viewer's own setting decides whether other free options
+do. Title cards and title pages keep listing every free option.
 
 The `streaming-services` action takes optional `serviceIds` and
 `countFreeServices`, saves only what a request names, and answers with both,
 so installed iPhone builds, which send only `serviceIds`, leave the setting
-alone. The switch saves on its own when flipped. Account, Find a title,
-profile title lists, and Watch together send `countFreeServices` with
-`serviceIds` or `viewerHasServices`, and clients word their notes by it:
+alone. The switch saves on its own when flipped. The account screen, Find a
+title, profile title lists, and Watch together send `countFreeServices` with
+`serviceIds` or `viewerHasServices`, and the app words its notes by it:
 with it off, "on your services or free" becomes "on your services", My
 services, while on, says "Showing only titles on your saved services.", and
 Watch together drops its mentions of free options. Installed iPhone builds
@@ -563,8 +557,7 @@ keeping their free-options wording until they update.
 
 Title cards show the coming services on a "Coming to HBO Max" line after any
 listed offers, in place of "No subscription or free options listed" when
-nothing is listed, marking a saved one as an offer's is marked: `TitleServices`
-in `src/components/title-services.tsx`, and on the iPhone
+nothing is listed, marking a saved one as an offer's is marked, through
 `TitleViewing.lines` in ScreenrKit, which `ViewingLinesView` shows. The mark
 is a ✓ named "saved service", the same on Watch together, where either person
 may have saved it. Title pages are unchanged. An iPhone build from before the
@@ -577,7 +570,7 @@ and filters it as the server says.
 
 This implements the
 [release status decisions](#release-status-on-title-pages-and-cards--2026-10-16)
-for the server, the web app, and the iPhone app.
+for the server and the iPhone app.
 
 **Source.** Movie details ask TMDB for
 [release dates](https://developer.themoviedb.org/reference/movie-release-dates)
@@ -646,8 +639,8 @@ list item that carries `viewing`, from the Find a title screen's
 
 `status` is `unavailable` when the release data could not be loaded, which
 shows no label. `upcoming` kinds are `theatrical`, `digital`, `premiere`, and
-`season_premiere`, in date order. Clients show "In theaters" when
-`in_theaters` is set, then each `label`, and never derive either from the
+`season_premiere`, in date order. The app shows "In theaters" when
+`in_theaters` is set, then each `label`, and never derives either from the
 dates. Later features read `in_theaters` and `status` from
 `withViewingOptions` or `getTitleReleases` instead of computing theatrical
 status again; [In theaters lists](want-to-watch.md#in-theaters) read them
@@ -664,22 +657,15 @@ seven seconds after a search began. A title left unrefreshed keeps its stored
 dates, or an unavailable status, and stays listed. Search summaries are
 stored without dates, so a search refreshes each new result's details.
 
-**Web.** `TitleStatus` in `src/components/title-status.tsx` shows the
-status, such as "In theaters · Digital Dec 9", on title cards, Find a
-title's suggestion tiles, and at the top of Where to watch, outside its Subs
-and Free groups. The text comes from the screen data, never the reader's
-clock, so server and hydration markup match.
-
-**iPhone.** ScreenrKit decodes `release` as an optional `TitleRelease` on
-title screens and on each list item, so a payload without it decodes and
-shows no label, and an unknown status or date kind decodes as `unknown`.
-`TitleRelease.text` joins "In theaters" and the labels, as the web does, and
-is nil unless the status is `ok`. `TitleStatusLine` shows it under the kind
-and year in `TitleRow`, which search results, Friends recommend, and Watch
-together use, and under the name in Find a title's suggestions.
-`AvailabilitySection` shows it at the top of the title page's Where to watch,
-outside its Subs and Free groups, and goes straight from the heading to the
-services or message without one.
+**iPhone.** ScreenrKit decodes `release` as an optional `TitleRelease` on title
+screens and on each list item, so a payload without it decodes and shows no
+label, and an unknown status or date kind decodes as `unknown`.
+`TitleRelease.text` joins "In theaters" and the labels, and is nil unless the
+status is `ok`. `TitleStatusLine` shows it under the kind and year in
+`TitleRow`, which search results, Friends recommend, and Watch together use, and
+under the name in Find a title's suggestions. `AvailabilitySection` shows it at
+the top of the title page's Where to watch, outside its Subs and Free groups,
+and goes straight from the heading to the services or message without one.
 
 ## Provider registry and maintenance
 
@@ -804,42 +790,28 @@ products, unknown IDs, eligible logo fallback, the absence of route notes,
 and deterministic sorting. Include fresh and stale pre-existing cache rows
 with all five original categories. Verify that successful data survives a
 failed refresh and that failure does not break the title or its conversations.
-Browser coverage should verify
-the title-page presentation, sections, and data states, including that current
-data shows nothing below its services but a show's season line.
-`tests/browser/about.spec.ts` checks the credits and links in Account's About
-section on a phone and the credits on `/credits`; on the iPhone,
-`SettingsTests` checks them in Settings.
-Check desktop, mobile, and 320px width with long names and grouped services.
-Assert that plan and reseller suffixes are absent from rendered service names.
+On the iPhone, `SettingsTests` checks the credits and links in Settings.
 The registry test checks the full union rather than a fixed provider count.
 
 `tests/app/streaming-services.test.ts` covers authenticated writes, isolation,
-validation, free access, either participant's services, and blocked access,
-and Count free services: its default, partial writes, Find a title's lists,
-profile title lists, Watch together by the viewer's own setting, and the
-web's wording. `tests/app/title-suggestions.test.ts` checks that
-`myServicesFilter` agrees with `withAccess` in either setting, and
-`tests/app/title-viewing.test.ts` covers search results.
-`tests/app/title-viewing.test.ts` covers enrichment, cache reuse, failure
-recovery, bounded cold-list requests, and single-query cache reads for the
-suggestion and Watch together screens through the public API.
-`tests/browser/streaming-services.spec.ts` covers saving, cancelling, clearing,
-failed saves, filters, background preference changes, Count free services,
-and responsive grouping.
+validation, free access, either participant's services, and blocked access, and
+Count free services: its default, partial writes, Find a title's lists, profile
+title lists, and Watch together by the viewer's own setting.
+`tests/app/title-suggestions.test.ts` checks that `myServicesFilter` agrees with
+`withAccess` in either setting, and `tests/app/title-viewing.test.ts` covers
+search results, enrichment, cache reuse, failure recovery, bounded cold-list
+requests, and single-query cache reads for the suggestion and Watch together
+screens through the public API.
 
 `tests/app/title-release.test.ts` covers release status through title pages,
-Find a title, the Find a title screen, Want to watch, and Watch together, with a fake TMDB
-service, the real database, and a fixed US date: both edges of the
+Find a title, the Find a title screen, Want to watch, and Watch together, with a
+fake TMDB service, the real database, and a fixed US date: both edges of the
 theatrical window, limited releases and re-releases, upcoming theatrical and
 digital dates, digital-only movies, past dates, missing US data and other
-countries' dates, series and season premieres, shows with no announcement
-or only weekly episodes, cache reuse and expiry, failed and unusable
-responses, one stored-title read per list, and bounded requests within the
-search deadline. `tests/browser/title-release.spec.ts` checks the title page
-and the cards in Find a title, Friends recommend, Want to watch, and Watch
-together at desktop, mobile, and 320px widths. On the iPhone,
-ScreenrKit's `TitleReleaseTests` read the fixtures' statuses and cover
-unavailable, unknown, and missing release data, and the UI tests check the
+countries' dates, series and season premieres, shows with no announcement or
+only weekly episodes, cache reuse and expiry, failed and unusable responses, one
+stored-title read per list, and bounded requests within the search deadline. On
+the iPhone, ScreenrKit's `TitleReleaseTests` read the fixtures' statuses and
+cover unavailable, unknown, and missing release data, and the UI tests check the
 status on a Find a title suggestion, a Watch together row, and the
 `screen/title/in-theaters` title page.

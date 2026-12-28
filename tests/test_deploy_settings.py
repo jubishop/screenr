@@ -182,7 +182,7 @@ class ApplicationTests(unittest.TestCase):
         # its script, so the public page must keep the plain link (#655).
         self.assertEqual(checks['/privacy'].get('contains'), 'href="mailto:screenr@jubishop.com"')
         self.assertEqual(checks['/privacy'].get('excludes'), '__cf_email__')
-        self.assertIn('/login', checks)
+        self.assertEqual(checks['/'].get('contains'), 'Download on the App Store')
 
 
 class JobTests(unittest.TestCase):

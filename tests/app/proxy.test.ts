@@ -53,22 +53,28 @@ test("production proxy serves screenr.club and preserves old shared links", asyn
   });
   // Only the external application and TLS certificate are fixtures. Run the
   // actual Caddy routes, security headers, and forwarded-address configuration.
-  // The fixture sends the app's own security headers: next.config.ts and the
-  // policy src/proxy.ts adds.
+  // The fixture sends the app's own headers: next.config.ts's, and those
+  // src/proxy.ts adds.
   const routes = await config.headers!();
   const app = [
     ...routes
       .find(({ source }) => source === "/:path*")!
       .headers.map(({ key, value }) => [key, value]),
-    [
-      "Content-Security-Policy",
-      proxy(new NextRequest("https://screenr.club/login")).headers.get(
-        "Content-Security-Policy",
-      )!,
-    ],
   ];
+  const added = (path: string) => {
+    const { headers } = proxy(new NextRequest(`https://screenr.club${path}`));
+    return ["Content-Security-Policy", "X-Robots-Tag"].flatMap((name) => {
+      const value = headers.get(name);
+      return value === null ? [] : [[name, value]];
+    });
+  };
+  // Each request's policy has its own nonce, so the checks read this one.
+  const sent = new Map(
+    ["/", "/api/health"].map((path) => [path, [...app, ...added(path)]]),
+  );
   const upstream = createServer((req, res) => {
-    for (const [name, value] of app) res.setHeader(name, value);
+    for (const [name, value] of sent.get(req.url!) ?? app)
+      res.setHeader(name, value);
     res.setHeader("Content-Type", "application/json");
     res.end(JSON.stringify({ path: req.url, headers: req.headers }));
   });
@@ -201,20 +207,22 @@ ${configuration}`,
   }
 
   await t.test(
-    "new host reaches the app with each security header once and client IP headers",
+    "new host reaches the app with each of the app's headers once and client IP headers",
     async () => {
       const response = await get("screenr.club", "/api/health");
       assert.equal(response.status, 200);
-      for (const [name, value] of [
-        ...app,
-        ["X-Robots-Tag", "noindex, nofollow, noarchive"],
-      ])
+      const headers = sent.get("/api/health")!;
+      assert.ok(headers.some(([name]) => name === "X-Robots-Tag"));
+      for (const [name, value] of headers)
         assert.deepEqual(values(response.rawHeaders, name), [value], name);
       const body = JSON.parse(response.body);
       assert.equal(body.path, "/api/health");
       assert.equal(body.headers.host, "screenr.club");
       assert.equal(body.headers["x-forwarded-for"], "192.0.2.10");
       assert.equal(body.headers["x-real-ip"], "192.0.2.10");
+      // Caddy leaves the landing page to search engines, as the app does.
+      const landing = await get("screenr.club", "/");
+      assert.deepEqual(values(landing.rawHeaders, "X-Robots-Tag"), []);
     },
   );
   await t.test(

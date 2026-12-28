@@ -40,24 +40,19 @@ export type PickFriends = { friends: Person[]; lastId: string | null };
 export const codeLimitMessage =
   "Too many codes requested. Try again later, or continue with Google.";
 // Every sign-in method refuses a suspended member with this message and
-// code (docs/data-and-access.md#member-suspension). A refused web Google
-// sign-in returns to the sign-in page with the code as `error`.
+// code (docs/data-and-access.md#member-suspension).
 export const suspendedMessage =
   "Your Screenr account is suspended. To ask about it, email screenr@jubishop.com.";
 export const suspendedCode = "ACCOUNT_SUSPENDED";
 // The terms of use's version, which is their effective date, shown on the
-// terms page (src/app/terms/page.tsx). Every member agrees to this version
-// and confirms they're 18 or older before using Screenr; changing it asks
-// every member to agree again (docs/data-and-access.md#terms-agreement).
+// terms page (src/app/(documents)/terms/page.tsx). Every member agrees to this
+// version and confirms they're 18 or older before using Screenr; changing it
+// asks every member to agree again (docs/data-and-access.md#terms-agreement).
 export const termsVersion = "2026-12-04";
 // The server refuses a member who hasn't agreed to the current terms with
 // this message and code, which sends the clients to the agreement screen.
 export const termsMessage = "Agree to the Terms of Use to continue.";
 export const termsCode = "TERMS_NOT_AGREED";
-// Setup refuses with this code when the invitation it would use isn't from
-// the member the setup screen named, so the web's page reads the inviter
-// again (docs/data-and-access.md#invitation-tokens).
-export const invitationChangedCode = "INVITATION_CHANGED";
 // Making an API key needs a sign-in in the last ten minutes. The server
 // refuses an older session with this code, so the clients ask the member to
 // sign in again and then make the key (docs/data-and-access.md#api-keys).
@@ -127,10 +122,8 @@ export type ComingService = { id: string; name: string };
 // A title's Rotten Tomatoes ID (docs/title-catalog.md#rotten-tomatoes-link-implementation),
 // the path of its page on Rotten Tomatoes, such as m/fight_club or
 // tv/severance, or null when Wikidata records none. Only title pages carry
-// it, and clients link to rottenTomatoesURL of it.
+// it, and clients link to that page.
 export type RottenTomatoesId = string | null;
-export const rottenTomatoesURL = (id: string) =>
-  `https://www.rottentomatoes.com/${id}`;
 // Someone in a title page's cast and crew row
 // (docs/cast-and-crew.md#cast-and-crew-row-implementation), by their TMDB
 // person ID, with what they did, such as "Director, Mr. Skip". The role is
@@ -242,16 +235,16 @@ export type PastRecommendation = Pick<
   | "viewerTopTenRank"
   | "viewerReview"
 > & { title: Title; state: "dismissed" | "withdrawn"; endedAt: string };
-export const reactionOptions = [
-  { kind: "like", label: "Like", emoji: "👍" },
-  { kind: "love", label: "Love", emoji: "❤️" },
-  { kind: "care", label: "Care", emoji: "🥰" },
-  { kind: "haha", label: "Haha", emoji: "😆" },
-  { kind: "wow", label: "Wow", emoji: "😮" },
-  { kind: "sad", label: "Sad", emoji: "😢" },
-  { kind: "angry", label: "Angry", emoji: "😡" },
+export const reactionKinds = [
+  "like",
+  "love",
+  "care",
+  "haha",
+  "wow",
+  "sad",
+  "angry",
 ] as const;
-export type ReactionKind = (typeof reactionOptions)[number]["kind"];
+type ReactionKind = (typeof reactionKinds)[number];
 // Why a member reports a post, review, comment, or profile
 // (docs/data-and-access.md#content-reports). db/042-content-reports.sql
 // enforces the same reasons, and the iPhone app checks its list against
@@ -276,15 +269,13 @@ export const recommendationNoteLimit = 500;
 // The most characters a member's text may hold once trimmed: a post,
 // comment, reply, or review; a display name; and a username, which also
 // needs at least 3 letters, numbers, or underscores and is saved in
-// lowercase. src/server/db.ts enforces them, the web's inputs share them,
-// and the database's checks repeat them.
+// lowercase. src/server/db.ts enforces them, and the database's checks repeat
+// them.
 export const writingLimit = 2000;
 export const displayNameLimit = 60;
 export const usernameLimit = 24;
-// A username in any case, as an input's pattern attribute takes it, and as
-// a whole-text match.
-export const usernamePattern = `[a-zA-Z0-9_]{3,${usernameLimit}}`;
-export const usernameFormat = new RegExp(`^${usernamePattern}$`);
+// A username in any case.
+export const usernameFormat = new RegExp(`^[a-zA-Z0-9_]{3,${usernameLimit}}$`);
 // Where a member saved a title to Want to watch, for usage telemetry.
 // db/064-for-you-save-surface.sql enforces the same list.
 export const saveSurfaces = [
@@ -365,19 +356,6 @@ export type MentionCard = {
   spoiler: boolean;
   mentionedAt: string;
 };
-// Where a card's item mentioned the title, after "Maya mentioned Severance":
-// "in a post", "in a comment on Harbor Lights", "in a reply about Harbor
-// Lights", "in a reply to a post", or "in a review of Harbor Lights".
-export function mentionPlace(
-  card: Pick<MentionCard, "itemType" | "titleName">,
-) {
-  const title = card.titleName;
-  if (card.itemType === "post") return "in a post";
-  if (card.itemType === "reply")
-    return title ? `in a reply about ${title}` : "in a reply to a post";
-  if (card.itemType === "review") return `in a review of ${title}`;
-  return `in a comment on ${title}`;
-}
 // A member's current review of a title: a whole-star rating, text, or both.
 export type ViewerReview = {
   rating: number | null;
@@ -385,7 +363,7 @@ export type ViewerReview = {
   spoiler: boolean;
   mentions: Mention[];
 };
-export type ReactionSummary = {
+type ReactionSummary = {
   kind: ReactionKind;
   count: number;
   reacted: boolean;
@@ -476,47 +454,6 @@ export type CombinedEntry = Pick<
   | "top_ten_added"
 >;
 
-// The author line of a progress entry, such as "Theo Park is watching" or
-// "Theo Park finished". The entry shows only its own time, never the
-// last-finished date. A cleared entry kept for its replies says the status is
-// no longer current.
-export function progressPhrase(status: ProgressStatus, active: boolean) {
-  if (!active) return "removed their watch status";
-  return status === "watching"
-    ? "is watching"
-    : status === "caught_up"
-      ? "is caught up"
-      : status === "finished"
-        ? "finished"
-        : "stopped watching";
-}
-
-// The author line of a review entry: "reviewed" with text, "rated" with only
-// stars. A removed review kept for its replies says so.
-export function reviewPhrase(item: Pick<Conversation, "active" | "body">) {
-  return !item.active
-    ? "removed their review"
-    : item.body
-      ? "reviewed"
-      : "rated";
-}
-
-// The author line of a top 10 entry, such as "added it to their top 10 at #3"
-// or "moved it to #1 in their top 10". Notifications name the title in place
-// of "it". A withdrawn entry kept for its replies says it was removed.
-export function topTenPhrase(
-  rank: number | null,
-  added: boolean,
-  active: boolean,
-  target = "it",
-) {
-  if (!active) return `removed ${target} from their top 10`;
-  if (rank === null) return "shared an update";
-  return added
-    ? `added ${target} to their top 10 at #${rank}`
-    : `moved ${target} to #${rank} in their top 10`;
-}
-
 // The order a card names its actions in: status, review, Recommend or Want to
 // watch, then top 10. The server lists a card's entries in this order too.
 export const cardOrder: Partial<Record<Conversation["item_type"], number>> = {
@@ -527,6 +464,37 @@ export const cardOrder: Partial<Record<Conversation["item_type"], number>> = {
   top_ten: 3,
 };
 
+// What one active entry in a card says its person did, with `target` for the
+// title. It never gives a last-finished date or a rating.
+function actionPhrase(
+  entry: Pick<
+    CombinedEntry,
+    "item_type" | "status" | "body" | "top_ten_rank" | "top_ten_added"
+  >,
+  target: string,
+) {
+  switch (entry.item_type) {
+    case "progress":
+      return {
+        watching: "is watching",
+        caught_up: "is caught up",
+        finished: "finished",
+        stopped: "stopped watching",
+      }[entry.status!];
+    case "review":
+      return entry.body ? "reviewed" : "rated";
+    case "recommended":
+      return "recommends";
+    case "top_ten":
+      if (entry.top_ten_rank === null) return "shared an update";
+      return entry.top_ten_added
+        ? `added ${target} to their top 10 at #${entry.top_ten_rank}`
+        : `moved ${target} to #${entry.top_ten_rank} in their top 10`;
+    default:
+      return "wants to watch";
+  }
+}
+
 // The actions of a card that combines one person's close-together active
 // entries for a title, joined like a sentence in the card's order, such as
 // "finished, reviewed, and recommends" or "recommends and added it to their
@@ -534,30 +502,12 @@ export const cardOrder: Partial<Record<Conversation["item_type"], number>> = {
 // notifications pass `title` so a top 10 phrase names the title in place of
 // "it".
 export function actionsPhrase(
-  entries: Pick<
-    CombinedEntry,
-    "item_type" | "status" | "body" | "top_ten_rank" | "top_ten_added"
-  >[],
+  entries: Parameters<typeof actionPhrase>[0][],
   title?: string | null,
 ) {
   const phrases = [...entries]
     .sort((a, b) => cardOrder[a.item_type]! - cardOrder[b.item_type]!)
-    .map((entry) =>
-      entry.item_type === "progress"
-        ? progressPhrase(entry.status!, true)
-        : entry.item_type === "review"
-          ? reviewPhrase({ active: true, body: entry.body })
-          : entry.item_type === "recommended"
-            ? "recommends"
-            : entry.item_type === "top_ten"
-              ? topTenPhrase(
-                  entry.top_ten_rank,
-                  entry.top_ten_added,
-                  true,
-                  title || "it",
-                )
-              : "wants to watch",
-    );
+    .map((entry) => actionPhrase(entry, title || "it"));
   return phrases.length > 2
     ? `${phrases.slice(0, -1).join(", ")}, and ${phrases.at(-1)}`
     : phrases.join(" and ");

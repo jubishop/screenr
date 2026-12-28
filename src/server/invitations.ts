@@ -8,7 +8,6 @@ import {
   usernameText,
 } from "./db";
 import { photoSetup } from "./photos";
-import { invitationChangedCode } from "../shared";
 
 export const invitationHash = (token: string) =>
   createHash("sha256").update(token).digest("hex");
@@ -65,24 +64,14 @@ export async function createInvitation(
   return { id, token };
 }
 
-// `shownInviter` is the username of the inviter the setup screen named, or
-// null when it named none. Left out, as the iPhone app leaves it, setup joins
-// through whichever invitation is current.
 export async function completeSignup(
   userId: string,
   name: unknown,
   username: unknown,
   currentToken?: string,
-  shownInviter?: unknown,
 ) {
   const displayName = displayNameText(name);
   const handle = usernameText(username);
-  if (
-    shownInviter !== undefined &&
-    shownInviter !== null &&
-    typeof shownInviter !== "string"
-  )
-    throw new AppError("Invalid request.");
   return transaction(async (client) => {
     if (
       (await client.query("SELECT 1 FROM profile WHERE user_id=$1", [userId]))
@@ -102,8 +91,7 @@ export async function completeSignup(
       : user.invitationHash;
     const invite = (
       await client.query(
-        `UPDATE invitation SET uses=uses+1 WHERE ${usable} RETURNING id,creator_id,
-          (SELECT username FROM profile WHERE user_id=invitation.creator_id) AS inviter`,
+        `UPDATE invitation SET uses=uses+1 WHERE ${usable} RETURNING id,creator_id`,
         [hash],
       )
     ).rows[0];
@@ -111,15 +99,6 @@ export async function completeSignup(
       throw new AppError(
         "This invitation is no longer available. Ask for a new link.",
         403,
-      );
-    // /join can replace the web's invitation cookie after the setup page
-    // named its inviter, so a swap refuses rather than befriend someone the
-    // person never saw (docs/data-and-access.md#invitation-tokens).
-    if (shownInviter !== undefined && invite.inviter !== shownInviter)
-      throw new AppError(
-        "Your invitation changed. Check who it’s from, then join again.",
-        409,
-        invitationChangedCode,
       );
     try {
       // Joining through a demo member's invitation joins the closed demo
@@ -173,9 +152,6 @@ export async function setupDetails(userId: string, currentToken?: string) {
 
 // The creator of the invitation setup would use, which completeSignup makes
 // the new member's friend, or null when it can't be used or has no creator.
-// Another site can send a person who is still joining to another member's
-// /join link, which replaces the web's invitation cookie, so setup names
-// this member to make such a swap visible.
 async function inviter(hash?: string | null) {
   if (!hash) return null;
   const { rows } = await db.query<{ username: string; displayName: string }>(

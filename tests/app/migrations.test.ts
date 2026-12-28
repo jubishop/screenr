@@ -528,7 +528,7 @@ test("a migration run prints no Better Auth schema line for a database it alread
 });
 
 test("a migration run that creates Better Auth's missing tables prints no schema mismatch", async (t) => {
-  // A fresh database, such as the browser harness's, has none of them.
+  // A fresh database, such as a new checkout's, has none of them.
   await db.query('DROP TABLE "rateLimit"');
   assert.doesNotMatch(await printedDuring(t, migrate), /\[Better Auth\]/);
   assert.equal(

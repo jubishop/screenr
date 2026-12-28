@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { useDatabase, db, cookieFor, pending, setup } from "./social-fixture";
+import { useDatabase, db, bearerFor, pending, setup } from "./social-fixture";
 const { blockedWords } = await import("../../src/server/blocked-words");
 const { hasBlockedWord } = await import("../../src/server/word-filter");
 const { createInvitation } = await import("../../src/server/invitations");
@@ -119,15 +119,14 @@ const refusal = (label: string) => ({
   error: `${label} contains a word Screenr doesn’t allow.`,
 });
 
-function sender(cookie: string) {
+function sender(bearer: string) {
   return async (action: string, data: unknown) => {
     const response = await POST(
       new Request(`http://localhost:3000/api/screenr/${action}`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Origin: "http://localhost:3000",
-          Cookie: cookie,
+          Authorization: `Bearer ${bearer}`,
         },
         body: JSON.stringify(data),
       }),
@@ -149,7 +148,7 @@ const count = async (table: string, column: string, value: string) =>
 
 test("posts, title comments, replies, and reviews refuse a blocked word, store nothing, and accept ordinary text", async () => {
   const { alice, conversation } = await setup();
-  const send = sender(await cookieFor(alice));
+  const send = sender(await bearerFor(alice));
 
   const post = { body: refused, spoiler: false };
   assert.deepEqual(await send("discussion-post", post), {
@@ -217,7 +216,7 @@ test("posts, title comments, replies, and reviews refuse a blocked word, store n
 
 test("display name and username changes refuse a blocked word, change nothing, and accept ordinary names", async () => {
   const { alice } = await setup();
-  const send = sender(await cookieFor(alice));
+  const send = sender(await bearerFor(alice));
   const names = async () =>
     (
       await db.query(
@@ -258,7 +257,7 @@ test("display name and username changes refuse a blocked word, change nothing, a
 test("signup refuses a blocked word in the display name or username without using the invitation", async () => {
   const { token } = await createInvitation(null);
   const pat = await pending("pat", token);
-  const send = sender(await cookieFor(pat));
+  const send = sender(await bearerFor(pat));
   const uses = async () =>
     (await db.query("SELECT uses FROM invitation")).rows[0].uses;
 

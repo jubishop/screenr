@@ -31,33 +31,16 @@ import {
   type WatchAvailability,
 } from "../shared";
 
-function isolatedBrowserTest() {
-  try {
-    const database = new URL(process.env.DATABASE_URL ?? "");
-    return (
-      process.env.SCREENR_BROWSER_TEST === "1" &&
-      /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.BETTER_AUTH_URL ?? "") &&
-      ["postgres:", "postgresql:"].includes(database.protocol) &&
-      ["127.0.0.1", "localhost", "[::1]"].includes(database.hostname) &&
-      database.search === "" &&
-      /^\/screenr_browser_[a-z0-9_]+_test$/.test(database.pathname) &&
-      database.pathname.length <= 64
-    );
-  } catch {
-    return false;
-  }
-}
-
 function catalogConfig() {
   const base =
     process.env.SCREENR_TEST_TMDB_URL ?? "https://api.themoviedb.org/3";
   if (
     process.env.SCREENR_TEST_TMDB_URL &&
-    ((process.env.NODE_ENV === "production" && !isolatedBrowserTest()) ||
+    (process.env.NODE_ENV === "production" ||
       !/^http:\/\/127\.0\.0\.1:\d+$/.test(base))
   ) {
     throw new Error(
-      "The catalog test server requires loopback and, in production mode, an isolated browser-test environment.",
+      "The catalog test server requires loopback and never runs in production.",
     );
   }
   if (!process.env.TMDB_READ_TOKEN && !process.env.SCREENR_TEST_TMDB_URL)
@@ -134,11 +117,11 @@ function wikidataBase() {
   const test = process.env.SCREENR_TEST_WIKIDATA_URL;
   if (test) {
     if (
-      (process.env.NODE_ENV === "production" && !isolatedBrowserTest()) ||
+      process.env.NODE_ENV === "production" ||
       !/^http:\/\/127\.0\.0\.1:\d+$/.test(test)
     )
       throw new Error(
-        "The Wikidata test server requires loopback and, in production mode, an isolated browser-test environment.",
+        "The Wikidata test server requires loopback and never runs in production.",
       );
     return test;
   }
@@ -456,7 +439,7 @@ async function refreshTitle(id: string, stored?: TitleRow): Promise<TitleRow> {
 
 // What a title page and each listed title carry beside the title's details:
 // its US release status and its TMDB user score, a whole percentage or null.
-export type TitleStatus = { release: TitleRelease; tmdb_score: TmdbScore };
+type TitleStatus = { release: TitleRelease; tmdb_score: TmdbScore };
 
 // A title's stored row, refreshed when its details are a day old, and when
 // its details could have taken until (detailsTimeout), from the read's start.

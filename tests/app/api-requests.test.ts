@@ -11,9 +11,7 @@ import {
   captureFailures,
   clientAddress,
   person,
-  cookieFor,
   bearerFor,
-  signIn,
 } from "./social-fixture";
 import { hang } from "./process-waits";
 
@@ -21,25 +19,27 @@ const { POST, GET } = await import("../../src/app/api/screenr/[action]/route");
 const { auth } = await import("../../src/server/auth");
 const { GET: photoRoute } =
   await import("../../src/app/api/photos/[user]/[version]/route");
-const { initialScreen } = await import("../../src/server/screens");
 const { requestWait } = await import("../../src/server/request-limits");
 useDatabase();
 
 const origin = "http://localhost:3000";
 
+// The iPhone app authenticates with `Authorization: Bearer <token>` and sends
+// neither a token nor an Origin. An empty token sends no authorization.
+const authorized = (token: string): Record<string, string> =>
+  token ? { Authorization: `Bearer ${token}` } : {};
+
 function send(
   action: string,
-  cookie: string,
+  token: string,
   body?: BodyInit,
-  requestOrigin: string | null = origin,
   extra: Record<string, string> = {},
 ) {
   const headers = new Headers({
     "Content-Type": "application/json",
-    Cookie: cookie,
+    ...authorized(token),
     ...extra,
   });
-  if (requestOrigin) headers.set("Origin", requestOrigin);
   // Node requires half duplex for streamed bodies; the DOM types omit it.
   const init: RequestInit & { duplex: "half" } = {
     method: "POST",
@@ -54,23 +54,23 @@ function send(
 
 function get(
   action: string,
-  cookie: string,
+  token: string,
   query = "",
   extra: Record<string, string> = {},
 ) {
   return GET(
     new Request(`${origin}/api/screenr/${action}${query}`, {
-      headers: { Cookie: cookie, ...extra },
+      headers: { ...authorized(token), ...extra },
     }),
     { params: Promise.resolve({ action }) },
   );
 }
 
-function photo(cookie: string, extra: Record<string, string> = {}) {
+function photo(token: string, extra: Record<string, string> = {}) {
   const params = { user: "someone", version: "v1" };
   return photoRoute(
     new Request(`${origin}/api/photos/${params.user}/${params.version}`, {
-      headers: { Cookie: cookie, ...extra },
+      headers: { ...authorized(token), ...extra },
     }),
     { params: Promise.resolve(params) },
   );
@@ -95,13 +95,13 @@ async function activityEmail(user: string) {
 }
 
 test("API route rejects missing, malformed, and non-object JSON bodies", async () => {
-  const cookie = await cookieFor(await person("alice"));
-  await assertRouteError(await send("activity-email", cookie), {
+  const token = await bearerFor(await person("alice"));
+  await assertRouteError(await send("activity-email", token), {
     status: 400,
     message: "A request body is required.",
   });
   for (const body of ["", "{", "enabled=true", "[]", "null", '"on"', "1"])
-    await assertRouteError(await send("activity-email", cookie, body), {
+    await assertRouteError(await send("activity-email", token, body), {
       status: 400,
       message: "Invalid request.",
     });
@@ -109,9 +109,9 @@ test("API route rejects missing, malformed, and non-object JSON bodies", async (
 
 // PostgreSQL text can't hold U+0000, so requests that carry it are refused
 // where they enter instead of failing a query with a logged 500.
-test("API requests and member pages refuse U+0000 in bodies, query values, and path segments", async () => {
+test("API requests refuse U+0000 in bodies, query values, and path segments", async () => {
   const alice = await person("alice");
-  const cookie = await cookieFor(alice);
+  const token = await bearerFor(alice);
   const invalid = { status: 400, message: "Invalid request." };
   for (const [action, body] of [
     ["discussion-post", { body: "Hi\u0000there", spoiler: false }],
@@ -119,7 +119,7 @@ test("API requests and member pages refuse U+0000 in bodies, query values, and p
     ["relationship", { target: "al\u0000ice", action: "request" }],
   ] as const)
     await assertRouteError(
-      await send(action, cookie, JSON.stringify(body)),
+      await send(action, token, JSON.stringify(body)),
       invalid,
     );
   for (const [action, query] of [
@@ -128,27 +128,22 @@ test("API requests and member pages refuse U+0000 in bodies, query values, and p
     ["seasons", "?title=tv%3A1%00"],
     ["screen", "?path=%2Fpeople%2Fal%00ice"],
   ])
-    await assertRouteError(await get(action, cookie, query), invalid);
+    await assertRouteError(await get(action, token, query), invalid);
   // A member path whose segment or query value decodes to U+0000 names no
-  // page.
+  // screen.
   for (const path of [
     "/people/al%00ice",
     "/titles/movie/1%00",
     "/watch-together?with=al%00ice",
   ]) {
     await assertRouteError(
-      await get("screen", cookie, `?path=${encodeURIComponent(path)}`),
+      await get("screen", token, `?path=${encodeURIComponent(path)}`),
       { status: 404, message: "Page not found." },
     );
-    assert.deepEqual(await initialScreen(alice, path), {
-      data: null,
-      error: "Page not found.",
-      status: 404,
-    });
   }
   const response = await photoRoute(
     new Request(`${origin}/api/photos/al%00ice/0123456789abcdef`, {
-      headers: { Cookie: cookie },
+      headers: authorized(token),
     }),
     {
       params: Promise.resolve({
@@ -162,23 +157,20 @@ test("API requests and member pages refuse U+0000 in bodies, query values, and p
 
 test("API route accepts 16,000-byte bodies and rejects larger ones with 413", async () => {
   const alice = await person("alice");
-  const cookie = await cookieFor(alice);
-  const accepted = await send("activity-email", cookie, sized(16_000, false));
+  const token = await bearerFor(alice);
+  const accepted = await send("activity-email", token, sized(16_000, false));
   assert.equal(accepted.status, 200);
   assert.deepEqual(await accepted.json(), { activityEmail: false });
 
   const multibyte = JSON.stringify({ enabled: true, pad: "é".repeat(8_000) });
   assert.ok(multibyte.length < 16_000);
   for (const body of [sized(16_001, true), multibyte])
-    await assertRouteError(
-      await send("activity-email", cookie, body),
-      tooLarge,
-    );
+    await assertRouteError(await send("activity-email", token, body), tooLarge);
   assert.equal(await activityEmail(alice), false);
 });
 
 test("API route stops reading a streamed body once it passes the limit", async () => {
-  const cookie = await cookieFor(await person("alice"));
+  const token = await bearerFor(await person("alice"));
   let sent = 0;
   let cancelled = false;
   const body = new ReadableStream<Uint8Array>({
@@ -191,18 +183,18 @@ test("API route stops reading a streamed body once it passes the limit", async (
       cancelled = true;
     },
   });
-  await assertRouteError(await send("activity-email", cookie, body), tooLarge);
+  await assertRouteError(await send("activity-email", token, body), tooLarge);
   assert.equal(cancelled, true);
   assert.ok(sent <= 18_000, `read ${sent} bytes`);
 });
 
 test("API route returns 404 for unknown actions and for actions sent with the wrong method", async () => {
-  const cookie = await cookieFor(await person("alice"));
+  const token = await bearerFor(await person("alice"));
   for (const response of [
-    await get("unknown", cookie),
-    await send("unknown", cookie, "{}"),
-    await get("reaction", cookie),
-    await send("search", cookie, "{}"),
+    await get("unknown", token),
+    await send("unknown", token, "{}"),
+    await get("reaction", token),
+    await send("search", token, "{}"),
   ])
     await assertRouteError(response, {
       status: 404,
@@ -247,29 +239,25 @@ function stubCatalog(t: TestContext) {
   );
 }
 type Limited = { action: string; body?: string; query?: string };
-// The web sends its session cookie; the iPhone app, its bearer token.
-type Session = { cookie: string } | { bearer: string };
-function limitedRequest({ action, body, query }: Limited, session: Session) {
-  if ("bearer" in session)
-    return native(action, `Bearer ${session.bearer}`, { body, query });
+function limitedRequest({ action, body, query }: Limited, token: string) {
   return body === undefined
-    ? get(action, session.cookie, query)
-    : send(action, session.cookie, body);
+    ? get(action, token, query)
+    : send(action, token, body);
 }
 
 for (const limit of requestLimits)
   test(`API route answers a member's ${limit.name} past a burst of ${limit.burst} with 429 until a token returns`, async (t) => {
     stubCatalog(t);
     const alice = await person("alice");
-    const web = { cookie: await cookieFor(alice) };
-    const app = { bearer: await bearerFor(alice) };
-    const bob = { cookie: await cookieFor(await person("bob")) };
+    const phone = await bearerFor(alice);
+    const other = await bearerFor(alice);
+    const bob = await bearerFor(await person("bob"));
     // The clock stands still unless the test moves it.
     const start = Date.now();
     let elapsed = 0;
     t.mock.method(Date, "now", () => start + elapsed);
-    const status = async (session: Session, request: Limited = limit) =>
-      (await limitedRequest(request, session)).status;
+    const status = async (token: string, request: Limited = limit) =>
+      (await limitedRequest(request, token)).status;
     // Requests that share the bucket take turns spending it.
     const turns: Limited[] = limit.alongside
       ? [limit, limit.alongside]
@@ -277,12 +265,12 @@ for (const limit of requestLimits)
 
     for (let sent = 1; sent <= limit.burst; sent++)
       assert.equal(
-        await status(web, turns[sent % turns.length]),
+        await status(phone, turns[sent % turns.length]),
         200,
         `request ${sent}`,
       );
-    // The bucket is the member's, whichever session or client sends.
-    for (const session of [web, app])
+    // The bucket is the member's, whichever session sends.
+    for (const session of [phone, other])
       for (const request of turns) {
         const refused = await limitedRequest(request, session);
         await assertRouteError(refused, {
@@ -294,15 +282,15 @@ for (const limit of requestLimits)
       }
     assert.equal(await status(bob), 200);
     // Her other limits, and reads without one, still serve her.
-    for (const other of requestLimits)
-      if (other !== limit) assert.equal(await status(web, other), 200);
-    assert.equal(await status(web, { action: "notifications" }), 200);
+    for (const another of requestLimits)
+      if (another !== limit) assert.equal(await status(phone, another), 200);
+    assert.equal(await status(phone, { action: "notifications" }), 200);
 
     elapsed = limit.refill * 1000 - 1;
-    assert.equal(await status(web), 429);
+    assert.equal(await status(phone), 429);
     elapsed = limit.refill * 1000;
-    assert.equal(await status(app), 200);
-    assert.equal(await status(web), 429);
+    assert.equal(await status(other), 200);
+    assert.equal(await status(phone), 429);
   });
 
 // The iPhone app's Find a title searches once typing pauses for 350 ms
@@ -320,77 +308,37 @@ test("Search limit serves each iPhone type-ahead search of a 25-character title 
     );
 });
 
-test("API route checks origin and session before reading request bodies", async () => {
-  const cookie = await cookieFor(await person("alice"));
-  for (const body of [sized(16_001, true), "{"]) {
+test("API route checks the session before reading request bodies", async () => {
+  for (const body of [sized(16_001, true), "{"])
     await assertRouteError(
-      await send("activity-email", cookie, body, "https://outside.example"),
-      denied.origin,
-    );
-    await assertRouteError(
-      await send("activity-email", cookie, body, null),
-      denied.origin,
-    );
-    await assertRouteError(
-      await send("activity-email", "", body),
+      await send("activity-email", "not-a-token", body),
       denied.signedOut,
     );
-  }
 });
 
-// The member page responds 404 when its loader reports one, so open tabs on a
-// missing page get the same status from the page and from each refresh.
-test("missing member pages return 404 from the screen API and the page loader", async () => {
-  const alice = await person("alice");
-  const cookie = await cookieFor(alice);
+test("the screen API returns 404 for missing titles, people, and screens", async () => {
+  const token = await bearerFor(await person("alice"));
   for (const [path, message] of [
     ["/titles/movie/not-a-title", "Title not found."],
     ["/people/nobody", "Person not found."],
     ["/nothing/here", "Page not found."],
-  ]) {
+  ])
     await assertRouteError(
-      await get("screen", cookie, `?path=${encodeURIComponent(path)}`),
+      await get("screen", token, `?path=${encodeURIComponent(path)}`),
       { status: 404, message },
     );
-    assert.deepEqual(await initialScreen(alice, path), {
-      data: null,
-      error: message,
-      status: 404,
-    });
-  }
-  const found = await initialScreen(alice, "/people/alice");
+  const found = await get("screen", token, profilePath);
   assert.equal(found.status, 200);
-  assert.equal(found.data?.kind, "profile");
+  assert.equal((await found.json()).kind, "profile");
 });
-
-// The iPhone app authenticates with `Authorization: Bearer <token>` and sends
-// neither a cookie nor an Origin.
-function native(
-  action: string,
-  authorization: string,
-  options: { body?: string; query?: string; cookie?: string } = {},
-) {
-  const { body, query = "", cookie } = options;
-  const headers = new Headers({ Authorization: authorization });
-  if (cookie) headers.set("Cookie", cookie);
-  if (body !== undefined) headers.set("Content-Type", "application/json");
-  const request = new Request(`${origin}/api/screenr/${action}${query}`, {
-    method: body === undefined ? "GET" : "POST",
-    headers,
-    body,
-  });
-  return (body === undefined ? GET : POST)(request, {
-    params: Promise.resolve({ action }),
-  });
-}
 
 const profilePath = `?path=${encodeURIComponent("/people/alice")}`;
 
-function signOut(authorization: string) {
+function signOut(token: string) {
   return auth().handler(
     new Request(`${origin}/api/auth/sign-out`, {
       method: "POST",
-      headers: { Authorization: authorization, ...clientAddress },
+      headers: { ...authorized(token), ...clientAddress },
     }),
   );
 }
@@ -407,90 +355,30 @@ async function sessionRow(token: string) {
   ).rows[0];
 }
 
-test("a bearer session reads screens and runs POST actions without a cookie or Origin", async () => {
+test("a bearer session reads screens and runs POST actions without a token or Origin", async () => {
   const alice = await person("alice");
   const token = await bearerFor(alice);
 
-  const screen = await native("screen", `Bearer ${token}`, {
-    query: profilePath,
-  });
+  const screen = await get("screen", token, profilePath);
   assert.equal(screen.status, 200);
   assert.equal((await screen.json()).kind, "profile");
 
-  const saved = await native("activity-email", `Bearer ${token}`, {
-    body: JSON.stringify({ enabled: true }),
-  });
+  const saved = await send(
+    "activity-email",
+    token,
+    JSON.stringify({ enabled: true }),
+  );
   assert.equal(saved.status, 200);
   assert.deepEqual(await saved.json(), { activityEmail: true });
   assert.equal(await activityEmail(alice), true);
 });
 
-test("only a sign-in without an Origin returns its session token in set-auth-token", async () => {
-  const alice = await person("alice");
-  const web = await signIn(alice, { Origin: origin });
-  assert.equal(web.headers.get("set-auth-token"), null);
-  assert.ok(web.headers.getSetCookie().length > 0);
-  const native = await signIn(alice, {});
-  assert.match(native.headers.get("set-auth-token") ?? "", /^[\w-]+\./);
-});
-
-// A browser sends no Origin with a same-origin GET, so a page script's
-// session read, which extends a session more than a day old and sets its
-// cookie again, gets no token: it sends the cookie, and Fetch Metadata such
-// as Sec-Fetch-Site with every request. The app sends neither.
-test("a browser request that refreshes the session gets no session token", async () => {
-  const alice = await person("alice");
-  const cookie = await cookieFor(alice);
-  const bearer = { Authorization: `Bearer ${await bearerFor(alice)}` };
-  for (const [headers, returned] of [
-    [{ Cookie: cookie }, false],
-    [{ ...bearer, "Sec-Fetch-Site": "same-origin" }, false],
-    [bearer, true],
-  ] as const) {
-    await db.query(
-      `UPDATE session SET "expiresAt"=now()+interval '28 days' WHERE "userId"=$1`,
-      [alice],
-    );
-    const response = await auth().handler(
-      new Request(`${origin}/api/auth/get-session`, {
-        headers: { ...headers, ...clientAddress },
-      }),
-    );
-    assert.equal(response.status, 200);
-    assert.equal((await response.json()).user.id, alice);
-    assert.ok(response.headers.getSetCookie().length > 0, "refreshed");
-    assert.equal(Boolean(response.headers.get("set-auth-token")), returned);
-  }
-});
-
-test("bearer sessions are the web's session rows, with the same 30-day lifetime", async () => {
+test("a bearer token names a stored session that lasts 30 days", async () => {
   const alice = await person("alice");
   const row = await sessionRow(await bearerFor(alice));
   assert.equal(row.userId, alice);
   const days = row.seconds / 86_400;
   assert.ok(days > 29.99 && days <= 30, `expires in ${days} days`);
-});
-
-test("cookie requests keep the Origin check, and a bearer request never signs in with its cookie", async () => {
-  const alice = await person("alice");
-  const cookie = await cookieFor(alice);
-  const body = JSON.stringify({ enabled: true });
-  for (const authorization of ["Basic YWxpY2U6c2VjcmV0", "Bearerish token"])
-    await assertRouteError(
-      await native("activity-email", authorization, { body, cookie }),
-      denied.origin,
-    );
-  for (const authorization of ["Bearer not-a-token", "Bearer"]) {
-    await assertRouteError(
-      await native("activity-email", authorization, { body, cookie }),
-      denied.signedOut,
-    );
-    await assertRouteError(
-      await native("screen", authorization, { query: profilePath, cookie }),
-      denied.signedOut,
-    );
-  }
-  assert.equal(await activityEmail(alice), false);
 });
 
 test("invalid, unsigned, and signed-out bearer tokens get 401", async () => {
@@ -501,19 +389,17 @@ test("invalid, unsigned, and signed-out bearer tokens get 401", async () => {
   const unsigned = decodeURIComponent(other).split(".")[0];
   const tampered = `${unsigned}.${"A".repeat(43)}`;
 
-  const signedOut = await signOut(`Bearer ${token}`);
+  const signedOut = await signOut(token);
   assert.equal(signedOut.status, 200);
   assert.equal(await sessionRow(token), undefined);
 
   for (const bad of ["not-a-token", tampered, unsigned, token]) {
     await assertRouteError(
-      await native("screen", `Bearer ${bad}`, { query: profilePath }),
+      await get("screen", bad, profilePath),
       denied.signedOut,
     );
     await assertRouteError(
-      await native("activity-email", `Bearer ${bad}`, {
-        body: JSON.stringify({ enabled: true }),
-      }),
+      await send("activity-email", bad, JSON.stringify({ enabled: true })),
       denied.signedOut,
     );
   }
@@ -521,10 +407,57 @@ test("invalid, unsigned, and signed-out bearer tokens get 401", async () => {
 
   // Signing out ends only that session, and the other one's signed token
   // still works.
-  const remaining = await native("screen", `Bearer ${other}`, {
-    query: profilePath,
-  });
+  const remaining = await get("screen", other, profilePath);
   assert.equal(remaining.status, 200);
+});
+
+// Better Auth keeps a browser's session in a cookie, and reads one that a
+// request brings. The website had such sessions; now only a bearer token
+// names one (docs/data-and-access.md#native-client-sessions).
+test("a session cookie signs no one in or out, and no response sets one", async () => {
+  const alice = await person("alice");
+  const token = await bearerFor(alice);
+  const cookie = {
+    Cookie: `better-auth.session_token=${token}`,
+    Origin: origin,
+  };
+  for (const response of [
+    await get("screen", "", profilePath, cookie),
+    await send("activity-email", "", '{"enabled":true}', cookie),
+    // A bearer token that names no session ignores the cookie beside it.
+    await get("screen", "not-a-token", profilePath, cookie),
+  ])
+    await assertRouteError(response, denied.signedOut);
+  assert.equal((await photo("", cookie)).status, 401);
+  assert.equal(await activityEmail(alice), false);
+
+  const authRequest = (
+    path: string,
+    headers: Record<string, string>,
+    method = "GET",
+  ) =>
+    auth().handler(
+      new Request(`${origin}/api/auth/${path}`, {
+        method,
+        headers: { ...clientAddress, ...headers },
+      }),
+    );
+  const read = await authRequest("get-session", cookie);
+  assert.equal(await read.json(), null);
+  await authRequest("sign-out", cookie, "POST");
+  assert.ok(await sessionRow(token), "Only the token signs its session out.");
+
+  // A session read that extends the session returns its token, never a cookie.
+  await db.query(
+    `UPDATE session SET "expiresAt"=now() + interval '20 days' WHERE "userId"=$1`,
+    [alice],
+  );
+  const extended = await authRequest("get-session", authorized(token));
+  assert.equal((await extended.json()).user.id, alice);
+  assert.equal(extended.headers.get("set-auth-token"), token);
+  assert.deepEqual(extended.headers.getSetCookie(), []);
+  assert.deepEqual((await signOut(token)).headers.getSetCookie(), []);
+  assert.equal(await sessionRow(token), undefined);
 });
 
 // Better Auth logs a failed session delete and still answers success, so a
@@ -532,7 +465,6 @@ test("invalid, unsigned, and signed-out bearer tokens get 401", async () => {
 test("a sign-out whose session delete fails keeps the session and says so", async (t) => {
   const alice = await person("alice");
   const token = await bearerFor(alice);
-  const cookie = await cookieFor(alice);
   const allowDeletes = () =>
     db.query(
       "DROP TRIGGER IF EXISTS keep_session ON session; DROP FUNCTION IF EXISTS keep_session()",
@@ -546,34 +478,18 @@ test("a sign-out whose session delete fails keeps the session and says so", asyn
   const failures = captureFailures();
   t.after(() => mock.restoreAll());
 
-  for (const headers of [
-    { Authorization: `Bearer ${token}` },
-    { Cookie: cookie, Origin: origin },
-  ] as Record<string, string>[]) {
-    const response = await auth().handler(
-      new Request(`${origin}/api/auth/sign-out`, {
-        method: "POST",
-        headers: { ...headers, ...clientAddress },
-      }),
-    );
-    await assertAuthError(response, 500, {
-      message: "Could not sign out. Try again.",
-    });
-    // The browser keeps its cookie, so either client can try again.
-    assert.deepEqual(response.headers.getSetCookie(), []);
-  }
-  assert.ok(await sessionRow(token));
-  const screen = await native("screen", `Bearer ${token}`, {
-    query: profilePath,
+  await assertAuthError(await signOut(token), 500, {
+    message: "Could not sign out. Try again.",
   });
+  assert.ok(await sessionRow(token));
+  const screen = await get("screen", token, profilePath);
   assert.equal(screen.status, 200);
-  assert.equal((await get("notifications", cookie)).status, 200);
   // A database that cannot say whether the session survived fails too.
   const showSessions = () =>
     db.query("ALTER TABLE IF EXISTS session_hidden RENAME TO session");
   t.after(showSessions);
   await db.query("ALTER TABLE session RENAME TO session_hidden");
-  await assertAuthError(await signOut(`Bearer ${token}`), 500, {
+  await assertAuthError(await signOut(token), 500, {
     message: "Could not sign out. Try again.",
   });
   await showSessions();
@@ -586,13 +502,12 @@ test("a sign-out whose session delete fails keeps the session and says so", asyn
       .map(({ error, code }) => [error, code]),
     [
       [undefined, undefined],
-      [undefined, undefined],
       ["DatabaseError", "42P01"],
     ],
   );
 
   await allowDeletes();
-  const retried = await signOut(`Bearer ${token}`);
+  const retried = await signOut(token);
   assert.equal(retried.status, 200);
   assert.equal(await sessionRow(token), undefined);
 });
@@ -612,12 +527,11 @@ const app = (build: string) => ({ "Screenr-Client": `ios/1.4.0/${build}` });
 
 test("iPhone app builds below the minimum get 426 before any other check", async (t) => {
   minimumBuild(t)("42");
-  // Signed out, without an origin, and with an invalid body: the build check
-  // answers first.
+  // Signed out and with an invalid body: the build check answers first.
   for (const response of [
     await get("screen", "", "?path=%2F", app("41")),
-    await send("activity-email", "", "{", null, app("41")),
-    await send("unknown", "", "{", null, app("7")),
+    await send("activity-email", "", "{", app("41")),
+    await send("unknown", "", "{", app("7")),
     await photo("", app("41")),
   ]) {
     assert.equal(response.status, 426);
@@ -631,7 +545,7 @@ test("iPhone app builds below the minimum get 426 before any other check", async
 
 test("iPhone app builds at or above the minimum, and requests without the client header, are served as before", async (t) => {
   const setMinimum = minimumBuild(t);
-  const cookie = await cookieFor(await person("alice"));
+  const token = await bearerFor(await person("alice"));
   const enable = JSON.stringify({ enabled: true });
   for (const [minimum, clients] of [
     ["42", [{}, app("42"), app("43"), app("100000")]],
@@ -643,15 +557,9 @@ test("iPhone app builds at or above the minimum, and requests without the client
     setMinimum(minimum);
     for (const client of clients) {
       const label = `${minimum} ${JSON.stringify(client)}`;
-      const read = await get("notifications", cookie, "", client);
+      const read = await get("notifications", token, "", client);
       assert.equal(read.status, 200, label);
-      const saved = await send(
-        "activity-email",
-        cookie,
-        enable,
-        origin,
-        client,
-      );
+      const saved = await send("activity-email", token, enable, client);
       assert.equal(saved.status, 200, label);
       assert.deepEqual(await saved.json(), { activityEmail: true });
       // A signed-out photo request reaches the session check.
@@ -661,7 +569,7 @@ test("iPhone app builds at or above the minimum, and requests without the client
 });
 
 test("a client header that does not name an iPhone app build gets 400", async () => {
-  const cookie = await cookieFor(await person("alice"));
+  const token = await bearerFor(await person("alice"));
   for (const client of [
     "",
     "ios",
@@ -676,8 +584,8 @@ test("a client header that does not name an iPhone app build gets 400", async ()
   ]) {
     const headers = { "Screenr-Client": client };
     for (const response of [
-      await get("notifications", cookie, "", headers),
-      await photo(cookie, headers),
+      await get("notifications", token, "", headers),
+      await photo(token, headers),
     ])
       await assertRouteError(response, {
         status: 400,
@@ -691,17 +599,17 @@ const generatedId =
 
 test("API responses echo the client's request ID, or carry a new one", async (t) => {
   minimumBuild(t)("42");
-  const cookie = await cookieFor(await person("alice"));
+  const token = await bearerFor(await person("alice"));
   // Successes, expected errors, and the client header checks.
   const responses = async (id: Record<string, string>) => [
-    await get("notifications", cookie, "", id),
-    await send("activity-email", cookie, '{"enabled":true}', origin, id),
-    await send("activity-email", cookie, "{", origin, id),
-    await get("unknown", cookie, "", id),
-    await photo(cookie, id),
+    await get("notifications", token, "", id),
+    await send("activity-email", token, '{"enabled":true}', id),
+    await send("activity-email", token, "{", id),
+    await get("unknown", token, "", id),
+    await photo(token, id),
     await photo("", id),
     await get("notifications", "", "", { ...id, ...app("41") }),
-    await get("notifications", cookie, "", { ...id, "Screenr-Client": "ios" }),
+    await get("notifications", token, "", { ...id, "Screenr-Client": "ios" }),
   ];
   for (const sent of ["6F9619FF-8B86-D011-B42D-00C04FC964FF", "a", "A_b-9"])
     for (const response of await responses({ "Screenr-Request-Id": sent }))
@@ -732,8 +640,7 @@ test("deployment rejects a minimum iPhone build that is not a whole number", asy
   const env = {
     ...process.env,
     BETTER_AUTH_URL: "https://screenr.example",
-    GOOGLE_CLIENT_ID: "client",
-    GOOGLE_CLIENT_SECRET: "secret",
+    GOOGLE_IOS_CLIENT_ID: "client",
     TMDB_READ_TOKEN: "token",
     EMAIL_TRANSPORT: "resend",
     EMAIL_FROM: "Screenr <screenr@example.test>",

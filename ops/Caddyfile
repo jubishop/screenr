@@ -6,10 +6,8 @@ screenr.club {
     request_body {
         max_size 64KB
     }
-    # The app sends its own security headers; adding them here repeats them.
-    header {
-        X-Robots-Tag "noindex, nofollow, noarchive"
-    }
+    # The app sends its own security and X-Robots-Tag headers; adding them here
+    # repeats them.
     reverse_proxy 127.0.0.1:3060 {
         # The existing firewall accepts HTTP(S) only from Cloudflare.
         # Overwrite the address used by Better Auth's rate limiter.

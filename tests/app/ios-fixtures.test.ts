@@ -32,7 +32,6 @@ import {
   recordAuthRead,
 } from "./ios-fixture-auth";
 import { pushCases, recordPush } from "./ios-fixture-pushes";
-import type { Action } from "../../src/server/actions";
 import { reportReasons } from "../../src/shared";
 
 // Checks the iPhone app's API fixtures (docs/testing.md#iphone-api-fixtures)
@@ -44,6 +43,7 @@ import { reportReasons } from "../../src/shared";
 // with what they share in ios-fixture-cases.ts.
 
 const { findAction } = await import("../../src/server/actions");
+type Action = NonNullable<ReturnType<typeof findAction>>;
 const { readVersion } = await import("../../src/server/screens");
 const { parseMemberRoute } = await import("../../src/member-routes");
 const { refillRequestLimits } = await import("../../src/server/request-limits");
@@ -114,8 +114,7 @@ const cases: [string, Case][] = [
           assert.equal(request.action, action);
           const declared = findAction(action, item.method);
           assert.ok(declared);
-          // The app names only the fields that the action declares, as the
-          // web's type check requires of the web.
+          // The app names only the fields that the action declares.
           const fields = declared.fields.map((field) =>
             field.replace(/\?$/, ""),
           );

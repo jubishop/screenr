@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { useDatabase, setup, friend, db, cookieFor } from "./social-fixture";
+import { useDatabase, setup, friend, db, bearerFor } from "./social-fixture";
 import { changeRelationship } from "../../src/server/relationships";
 import {
   updateTitleActivity,
@@ -78,14 +78,13 @@ test("a member turns notifications on and off for an accepted friend's activity,
   await changeRelationship(alice, cam, "request");
   assert.equal(await setting(alice, "ben"), false);
 
-  // The web toggles it through the action, as the iPhone app does.
+  // The iPhone app toggles it through the action.
   const response = await POST(
     new Request("http://localhost:3000/api/screenr/activity-notifications", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Cookie: await cookieFor(alice),
-        Origin: "http://localhost:3000",
+        Authorization: `Bearer ${await bearerFor(alice)}`,
       },
       body: JSON.stringify({ target: ben, enabled: true }),
     }),

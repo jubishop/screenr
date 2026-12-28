@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { bearerFor } from "./social-fixture";
 
-// Requests to the apps' actions and the member API at /api/v1, for suites
+// Requests to the app's actions and the member API at /api/v1, for suites
 // that make and use members' API keys (docs/data-and-access.md#api-keys,
 // docs/data-and-access.md#member-api). Import social-fixture first.
 

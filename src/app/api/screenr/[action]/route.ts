@@ -1,6 +1,6 @@
-import { bearerRequest, requestSession } from "../../../../server/auth";
+import { requestSession } from "../../../../server/auth";
 import { findAction } from "../../../../server/actions";
-import { apiRoute, requestClient } from "../../../../server/api-route";
+import { apiRoute } from "../../../../server/api-route";
 import { AppError, holdsNul } from "../../../../server/db";
 import { clientClosed, logFailure } from "../../../../server/log";
 import { member } from "../../../../server/profiles";
@@ -18,7 +18,7 @@ import { recordActiveDay } from "../../../../server/usage";
 // Responses depend on the session, and no cache may store them.
 const headers = {
   "Cache-Control": "private, no-store",
-  Vary: "Cookie, Authorization",
+  Vary: "Authorization",
 };
 const json = (data: unknown, status = 200, extra?: HeadersInit) =>
   Response.json(data, { status, headers: { ...headers, ...extra } });
@@ -48,15 +48,8 @@ async function handle(
   const { action: name } = await params;
   const action = findAction(name, request.method);
   try {
-    // A browser never adds a bearer token on its own, so only cookie
-    // requests need the Origin check against cross-site forgery.
-    if (
-      request.method === "POST" &&
-      !bearerRequest(request.headers) &&
-      request.headers.get("origin") !==
-        new URL(process.env.BETTER_AUTH_URL!).origin
-    )
-      throw new AppError("Invalid request origin.", 403);
+    // Only a bearer token signs a request in, and a browser never adds one on
+    // its own, so no request needs a check against cross-site forgery.
     const session = await requestSession(request.headers);
     if (!session) throw new AppError("Sign in to continue.", 401);
     // Before the work a flood would repeat: the terms, profile, and usage
@@ -68,13 +61,12 @@ async function handle(
       sessionId: session.session.id,
       headers: request.headers,
     };
-    const client = requestClient(request.headers);
     const query = readQuery(request);
     if (action && !action.profile) {
       if (action.terms) await requireAgreement(context.userId);
       if (action.method === "GET")
         return json((await action.respond(query, context)) ?? { ok: true });
-      if (action.usage) await recordActiveDay(context.userId, client);
+      if (action.usage) await recordActiveDay(context.userId);
       const input = action.upload
         ? { upload: await readBody(request, action.upload) }
         : await jsonBody(request);
@@ -97,7 +89,7 @@ async function handle(
         action.visits &&
         request.headers.get("Screenr-Visit") === "1")
     )
-      await recordActiveDay(context.userId, client);
+      await recordActiveDay(context.userId);
     if (action.method === "GET") {
       const unchanged = remembered && rememberedVersion(remembered);
       if (unchanged && holds(request, unchanged)) return notModified(unchanged);

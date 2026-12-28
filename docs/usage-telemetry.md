@@ -52,6 +52,11 @@ also records which clients the member used that day: web, iOS, or both. This
 supersedes "holding only the member and the Pacific date." The report shows
 app adoption.
 
+**Updated — 2026-12-27:** With the iPhone app as the
+[only client](product-brief.md#iphone-only-without-a-web-app--2026-12-27), each
+row again says only that the member was active that day, and the report has no
+client split.
+
 ### Save attribution, observed and inferred — 2026-10-12
 
 **Decision:** Record each Want to watch save with the member, title, date,
@@ -89,7 +94,7 @@ key's other requests record no active day
 members, one script that imports a watchlist could swamp a week's saves and
 add inferred saves for titles that friends happen to recommend. A status set
 with a key still marks the member's earlier saves followed through, since it
-reports real viewing of a title saved in the apps. Rejected: counting a
+reports real viewing of a title saved in the app. Rejected: counting a
 key's saves with no surface, and recording them under a surface of their own
 counted apart.
 
@@ -149,59 +154,47 @@ for 90 days.
 ## Implementation
 
 Migration `db/015-usage-telemetry.sql` adds the two tables below,
-`db/021-save-follow-through.sql` adds the
-[follow-through](#save-follow-through) flag to saves,
-`db/031-active-day-clients.sql` adds the [clients](#active-days) to active
-days, and `db/064-for-you-save-surface.sql` holds the current list of
-[surfaces](#save-attribution). The previous release ignores them, so
-activation and rollback stay
-compatible. `src/server/usage.ts` records active days, prunes old rows, and
-builds the report.
+`db/021-save-follow-through.sql` adds the [follow-through](#save-follow-through)
+flag to saves, `db/031-active-day-clients.sql` adds the
+[client columns](#active-days) to active days, and
+`db/064-for-you-save-surface.sql` holds the current list of
+[surfaces](#save-attribution). The previous release ignores them, so activation
+and rollback stay compatible. `src/server/usage.ts` records active days, prunes
+old rows, and builds the report.
 
 ### Active days
 
-`member_active_day` holds one row per member and Pacific date, with two
-other columns: `web` and `ios`, whether the member used the website or the
-iPhone app that day. A day used on both has both. Recording inserts the row
-when it is missing, and otherwise sets the client only when the row lacks it,
-outside the shared domain lock. Migration 031 marks the days recorded before
-it as website days. Its column defaults let the previous release, which
-inserts only the member, keep recording during a rollback; those days count
-as website days too.
+`member_active_day` holds one row per member and Pacific date. Recording
+inserts the row when it is missing, outside the shared domain lock. Its other
+columns, `web` and `ios`, say which clients a member used while Screenr also had
+a web app. Nothing reads them now, and each new row is marked `ios`, so the
+previous release still reads it right after a rollback.
 
-Each member page render records a website day through `currentMember` in
-`src/server/session.ts`. That covers loading a signed-in page and client
-navigation, which renders the page on the server. The action route in
-`src/app/api/screenr/[action]/route.ts` records the day for every member POST
-action declared in `src/server/actions.ts`, including rejected ones, and for
-title searches. A request over the member's
-[request limits](data-and-access.md#request-limits) records nothing, except
-a page of a title or person never stored: its page render, or a `screen`
-read that counts as a visit, records the day before the limit refuses it. A
-request with a valid iPhone
-[`Screenr-Client` header](data-and-access.md#client-headers) records an
-iPhone app day; any other records a website day.
+The action route in `src/app/api/screenr/[action]/route.ts` records the day for
+every member POST action declared in `src/server/actions.ts`, including rejected
+ones, and for title searches. A request over the member's
+[request limits](data-and-access.md#request-limits) records nothing, except a
+`screen` read of a title or person never stored that counts as a visit, which
+records the day before the limit refuses it.
 
 [Member API](data-and-access.md#member-api) requests with a member's API
 key record no active day and no [save](#save-attribution), so a scheduled
 script doesn't count as a visit or swamp the save measures. A status set
 with a key still marks [follow-through](#save-follow-through).
 
-Screen and notification reads, which clients repeat in the background while
-a page, an app screen, or the notification panel stays open, record nothing,
-with one exception: a `screen` read that carries `Screenr-Visit: 1`. The
-iPhone app sends that header on its first screen read after launch and after
-each return to the foreground, and nowhere else
-([app visits](../ios/README.md#visits)). Its
-[Siri and Shortcuts actions](../ios/README.md#siri-shortcuts-and-spotlight)
-read screens without it; their searches and saves record the day as any
-search or save does. The route records the day before
-reading, so a 304 for an unchanged screen records it too. Any other value of
-the header, or the header on another read, records nothing. Profile setup
-records nothing; the member page that follows it does, and so does the app's
-next screen read, since a visit that gets no successful answer, such as the
-403 before setup, moves to the next one. Photo changes record the day once
-the person has a profile, so a photo added during setup records nothing.
+Screen and notification reads, which the app repeats in the background while a
+screen or the notification sheet stays open, record nothing, with one exception:
+a `screen` read that carries `Screenr-Visit: 1`. The iPhone app sends that
+header on its first screen read after launch and after each return to the
+foreground, and nowhere else ([app visits](../ios/README.md#visits)). Its
+[Siri and Shortcuts actions](../ios/README.md#siri-shortcuts-and-spotlight) read
+screens without it; their searches and saves record the day as any search or
+save does. The route records the day before reading, so a 304 for an unchanged
+screen records it too. Any other value of the header, or the header on another
+read, records nothing. Profile setup records nothing; the app's next screen
+read does, since a visit that gets no successful answer, such as the 403 before
+setup, moves to the next one. Photo changes record the day once the person has a
+profile, so a photo added during setup records nothing.
 
 ### Save attribution
 
@@ -250,7 +243,7 @@ is rejected.
 ### Save follow-through
 
 Each save row also holds `followed_through`, false when saved. When a member
-chooses Watching, Caught up, or Finished for a title, in the apps or with an
+chooses Watching, Caught up, or Finished for a title, in the app or with an
 API key, `updateWatchStatus` sets it, in the same transaction, on every
 earlier save of that title by the same member. A status chosen before a save never counts for it, because the
 save comes later. Stopped watching and Not interested alone set nothing, but
@@ -281,17 +274,13 @@ python3 -I /usr/local/lib/screenr-deploy/run-release-script /opt/screenr/current
 
 The report only reads data. Every figure leaves out the
 [demo circle for Apple review](running-screenr.md#demo-circle-for-apple-review):
-demo accounts' active days and saves, and entries and comments they posted.
-It prints a table for each measure, a second one for saves, and one for app
-adoption, with one row per week and an asterisk on the week in progress:
+demo accounts' active days and saves, and entries and comments they posted. It
+prints a table for each measure and a second one for saves, with one row per
+week and an asterisk on the week in progress:
 
 - **Members who return each week:** members with an active day that week, and
   how many of them also had one the week before, even when that week falls
   outside the range shown.
-- **Where active members used Screenr:** those members split by the clients
-  they used that week: the website only, the iPhone app only, or both, on
-  the same day or on different days. The three add up to the week's active
-  members.
 - **Want to watch saves:** saves that week, observed saves (the surfaces
   marked Observed above), and inferred saves (`friend_recommending`). Each
   counts a member and title once per week, so turning Want to watch off and on
@@ -321,28 +310,20 @@ adoption, with one row per week and an asterisk on the week in progress:
 
 About once a minute, the worker's existing cleanup in `scripts/worker.ts`
 deletes expired email jobs and then active days and saves dated before the
-Pacific date 12 months earlier. A day's clients and a save's follow-through
-flag go with them.
+Pacific date 12 months earlier. A save's follow-through flag goes with it.
 
 `tests/app/usage-telemetry.test.ts` covers the recording rules through the
-action route, including background reads, the app's visits and polls, a
-visit answered with 304, the client of each day and a day used on both, row
-contents, and save attribution for friends, pending requests, and inactive
-or own Recommends. It covers follow-through recorded by the status write,
-including statuses chosen before the save, other members' statuses, Stopped
-watching, and Watching then Stopped watching, and migration 021's marking of
-earlier saves. It covers each report figure at Monday boundaries, including
-a week that ends after daylight saving time ends and the client split,
-back-and-forth among posts made at the same instant, an authorless comment
-with and without demo members, the printed command output without member
-identities, and 12-month cleanup.
-`tests/app/member-api-writes.test.ts` checks that a key's requests record no
-active day or save, and that a key's status marks an app save followed
-through.
-`tests/browser/usage-telemetry.spec.ts` checks that page loads record a
-website day, that client navigation records a day while background refreshes
-do not, and the feed and title page surfaces.
-`tests/browser/title-suggestions.spec.ts` checks the suggestion tile surface.
-In the app, ScreenrKit's `VisitTests` cover which screen reads carry the
-visit, and `ShellTests` checks it across a launch and a return from the
-background.
+action route, including background reads, the app's visits and polls, a visit
+answered with 304, row contents, and save attribution for friends, pending
+requests, and inactive or own Recommends. It covers follow-through recorded by
+the status write, including statuses chosen before the save, other members'
+statuses, Stopped watching, and Watching then Stopped watching, and migration
+021's marking of earlier saves. It covers each report figure at Monday
+boundaries, including a week that ends after daylight saving time ends,
+back-and-forth among posts made at the same instant, an authorless comment with
+and without demo members, the printed command output without member identities,
+and 12-month cleanup. `tests/app/member-api-writes.test.ts` checks that a key's
+requests record no active day or save, and that a key's status marks an app save
+followed through. In the app, ScreenrKit's `VisitTests` cover which screen reads
+carry the visit, and `ShellTests` checks it across a launch and a return from
+the background.

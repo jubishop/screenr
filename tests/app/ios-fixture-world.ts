@@ -14,8 +14,7 @@ import { people, type PersonDetails } from "./ios-fixture-people";
 // the account screen offers them. No request reaches Google or Apple. Apple's
 // key is a real P-256 key, so a case can sign a request to Apple that a
 // stand-in answers.
-process.env.GOOGLE_CLIENT_ID = "fixture-google-client";
-process.env.GOOGLE_CLIENT_SECRET = "fixture-google-secret";
+process.env.GOOGLE_IOS_CLIENT_ID = "fixture-google-client";
 process.env.APPLE_TEAM_ID = "fixture-team";
 process.env.APPLE_KEY_ID = "fixture-key";
 process.env.APPLE_PRIVATE_KEY = generateKeyPairSync("ec", {

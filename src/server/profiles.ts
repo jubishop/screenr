@@ -26,12 +26,6 @@ export async function member(userId: string): Promise<Person> {
   if (!profile.user_id) throw new AppError("Complete your profile first.", 403);
   return profile as Person;
 }
-// Whether the person has set up a profile, which sends a signed-in member on
-// from setup and from an invitation link.
-export async function hasProfile(userId: string) {
-  return !!(await db.query("SELECT 1 FROM profile WHERE user_id=$1", [userId]))
-    .rowCount;
-}
 export async function updateDisplayName(
   userId: string,
   name: unknown,

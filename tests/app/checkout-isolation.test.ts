@@ -49,16 +49,12 @@ async function fixture(t: TestContext) {
     "package.json",
     "tsconfig.json",
     "next.config.ts",
-    "playwright.config.ts",
     "scripts/test-database.ts",
     "scripts/checkout.ts",
-    "scripts/browser-config.ts",
     "scripts/failure-lines.ts",
     "tests/app/failure-guard.ts",
     "tests/app/exit-guard.ts",
     "tests/app/process-waits.ts",
-    "tests/browser/failure-line-reporter.ts",
-    "tests/browser/expected-failure-lines.ts",
   ])
     await write(path, await readFile(path, "utf8"));
   // Dependencies are read-only shared inputs. The fixture owns its config,
@@ -70,13 +66,13 @@ async function fixture(t: TestContext) {
     ".next/dev/types/routes.d.ts": 'type FixtureDevRoute = "/dev";\n',
     "src/active.ts":
       'export const environment: FixtureEnvironment = "next";\nexport const build: FixtureBuildRoute = "/build";\nexport const dev: FixtureDevRoute = "/dev";\n',
-    "src/components/new/view.tsx":
+    "src/new/view.tsx":
       "export const View = () => <div>Active checkout</div>;\n",
     "scripts/new/tool.ts": "export const active: number = 1;\n",
     "tests/app/active.test.ts":
       'import { test } from "node:test";\ntest("active application test", () => {});\n',
-    "tests/browser/active.spec.ts":
-      'import { test } from "@playwright/test";\ntest("active browser test", async () => {});\n',
+    "tests/site/active.test.ts":
+      'import { test } from "node:test";\ntest("active site test", () => {});\n',
     "tests/fixtures/new/component.tsx":
       "export const Fixture = () => <div>Fixture</div>;\n",
   };
@@ -108,10 +104,10 @@ const unrelated = [
   "worktrees/other/src/broken.ts",
   "worktrees/other/scripts/validate-config.ts",
   "worktrees/other/tests/app/broken.test.ts",
-  "worktrees/other/tests/browser/broken.spec.ts",
+  "worktrees/other/tests/site/broken.test.ts",
   "temporary-copy/src/broken.tsx",
   "temporary-copy/tests/app/broken.test.ts",
-  "temporary-copy/tests/browser/broken.spec.ts",
+  "temporary-copy/tests/site/broken.test.ts",
   ".cache/copied-checkout/src/broken.ts",
   ".next/cache/unrelated.ts",
 ];
@@ -135,7 +131,6 @@ test("TypeScript isolates checkout inputs with fresh and warm caches", async (t)
   for (const path of [
     ...Object.keys(project.sources),
     "next.config.ts",
-    "playwright.config.ts",
     "scripts/test-database.ts",
   ])
     assert.ok(
@@ -165,10 +160,9 @@ test("TypeScript isolates checkout inputs with fresh and warm caches", async (t)
     "src/new/component.tsx",
     "scripts/new/another-tool.ts",
     "tests/app/new.test.ts",
-    "tests/browser/new.spec.ts",
+    "tests/site/new.test.ts",
     "tests/fixtures/new/helper.tsx",
     "next.config.ts",
-    "playwright.config.ts",
     ".next/types/validator.ts",
     ".next/dev/types/validator.ts",
   ]) {
@@ -220,38 +214,30 @@ test("formatting and test commands stay within their source directories", async 
   await project.npm("format:check");
   const application = await project.npm("test");
   assert.match(application.stdout, /active application test/);
-  const browser = await project.npm(
-    "test:browser",
-    "--list",
-    "--reporter=list",
-  );
-  assert.match(browser.stdout, /active browser test/);
-  assert.match(browser.stdout, /Total: 1 test in 1 file/);
+  const site = await project.npm("test:site");
+  assert.match(site.stdout, /active site test/);
 
   await project.write("src/new/unformatted.ts", "export const active=1\n");
   await assert.rejects(project.npm("format:check"), (error: Error) => {
     assert.match(error.message, /src\/new\/unformatted.ts/);
     return true;
   });
-  await project.write(
-    "tests/app/new.test.ts",
-    'throw new Error("active application failure");\n',
-  );
-  await assert.rejects(
-    project.npm("test"),
-    (error: Error & { stdout?: string }) => {
-      assert.match(error.stdout ?? "", /active application failure/);
-      return true;
-    },
-  );
-  await project.write("tests/browser/new.spec.ts", "export const broken = ;\n");
-  await assert.rejects(
-    project.npm("test:browser", "--list", "--reporter=list"),
-    (error: Error) => {
-      assert.match(error.message, /new.spec.ts/);
-      return true;
-    },
-  );
+  for (const [suite, script] of [
+    ["app", "test"],
+    ["site", "test:site"],
+  ]) {
+    await project.write(
+      `tests/${suite}/new.test.ts`,
+      `throw new Error("active ${suite} failure");\n`,
+    );
+    await assert.rejects(
+      project.npm(script),
+      (error: Error & { stdout?: string }) => {
+        assert.ok(error.stdout?.includes(`active ${suite} failure`));
+        return true;
+      },
+    );
+  }
 });
 
 // Loads the module every database suite imports first, from the given checkout
@@ -376,24 +362,14 @@ test("preparing a checkout's database records the checkout and drops the databas
   ];
   const busyDatabase = checkoutDatabase("app", busy);
   await prepare(checkoutDatabase("app", removed), removed);
-  await prepare(checkoutDatabase("browser", removed), removed);
   await prepare(checkoutDatabase("perf", removed), removed);
   await prepare(busyDatabase, busy);
-  await prepare(checkoutDatabase("browser", live), live);
   await prepare(checkoutDatabase("perf", live), live);
   // A database named by an override is created but not recorded.
   const chosen = `screenr_chosen_${randomBytes(6).toString("hex")}_test`;
   await prepare(chosen, live);
-  // An interrupted preparation leaves an unrecorded application database.
-  // Browser runs created theirs without a record before checkouts were
-  // recorded, and such a run may still be building, holding only its lock.
+  // An interrupted preparation leaves an unrecorded database.
   const interrupted = `screenr_app_${randomBytes(6).toString("hex")}_test`;
-  const unrecordedBrowser = `screenr_browser_${randomBytes(6).toString("hex")}_test`;
-  const building = `screenr_browser_${randomBytes(6).toString("hex")}_test`;
-  const browserRun = await connect();
-  await browserRun.query("SELECT pg_advisory_lock(hashtextextended($1, 0))", [
-    `screenr-browser:database:${building}`,
-  ]);
   // A drop that stopped before it finished left its claim unlocked. A claim
   // that another process is dropping stays until that process drops it.
   const abandoned = `screenr_dropping_${randomBytes(6).toString("hex")}`;
@@ -402,13 +378,7 @@ test("preparing a checkout's database records the checkout and drops the databas
   await claimant.query("SELECT pg_advisory_lock(hashtextextended($1, 0))", [
     `screenr-test-databases:${claimed}`,
   ]);
-  for (const name of [
-    interrupted,
-    unrecordedBrowser,
-    building,
-    abandoned,
-    claimed,
-  ]) {
+  for (const name of [interrupted, abandoned, claimed]) {
     databases.add(name);
     await admin.query(`CREATE DATABASE "${name}"`);
   }
@@ -420,10 +390,8 @@ test("preparing a checkout's database records the checkout and drops the databas
     [
       [
         checkoutDatabase("app", removed),
-        checkoutDatabase("browser", removed),
         checkoutDatabase("perf", removed),
         interrupted,
-        unrecordedBrowser,
         abandoned,
       ],
     ],
@@ -443,12 +411,9 @@ test("preparing a checkout's database records the checkout and drops the databas
     Object.fromEntries(rows.map(({ name, checkout }) => [name, checkout])),
     {
       [checkoutDatabase("app", live)]: live,
-      [checkoutDatabase("browser", live)]: live,
       [checkoutDatabase("perf", live)]: live,
       // A removed checkout's database stays while a process is connected.
       [busyDatabase]: busy,
-      // A browser run's lock keeps its database without a connection.
-      [building]: null,
       [chosen]: null,
       [claimed]: null,
     },

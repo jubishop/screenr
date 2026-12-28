@@ -12,13 +12,13 @@ import { eraseMentions } from "./mentions";
 import { trackErasureBadges } from "./push";
 import { eraseReportMentions } from "./reports";
 
-// Members delete their own account from Account on the web and from the
-// iPhone app (docs/data-and-access.md#account-deletion), under the account
-// deletion decision in docs/product-brief.md.
+// Members delete their own account in the iPhone app's Settings
+// (docs/data-and-access.md#account-deletion), under the account deletion
+// decision in docs/product-brief.md.
 
-// Deletion needs a session created in the last ten minutes: the web signs in
-// again with an email code on Account, and the app with any sign-in method.
-// Better Auth's freshAge uses the same window.
+// Deletion needs a session created in the last ten minutes, so the app signs
+// in again first, with any sign-in method. Better Auth's freshAge uses the
+// same window.
 export const freshSignInSeconds = 10 * 60;
 
 // Rounds of revocation that deletion tries while Apple sign-ins keep storing
@@ -210,18 +210,12 @@ export async function eraseAccounts(client: PoolClient, ids: string[]) {
     await client.query(statement, [ids]);
   // Better Auth's pending codes name the address in their identifier, which
   // matches exactly, so another address that contains this one keeps its
-  // code. Its sign-in states, such as a Google link in progress, name the
-  // user ID in their value.
-  await client.query(
-    `DELETE FROM verification WHERE identifier=ANY($1)
-      OR EXISTS (SELECT 1 FROM unnest($2::text[]) id WHERE strpos(value,id)>0)`,
-    [
-      emails.flatMap((email) =>
-        otpTypes.map((type) => `${type}-otp-${email.toLowerCase()}`),
-      ),
-      ids,
-    ],
-  );
+  // code.
+  await client.query("DELETE FROM verification WHERE identifier=ANY($1)", [
+    emails.flatMap((email) =>
+      otpTypes.map((type) => `${type}-otp-${email.toLowerCase()}`),
+    ),
+  ]);
   // Queued code emails name their recipient only by a hash of the address.
   await client.query("DELETE FROM email_job WHERE recipient_hash=ANY($1)", [
     emails.flatMap((email) =>

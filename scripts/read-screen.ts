@@ -1,6 +1,6 @@
 // Prints what a signed-in member sees on each member path given, such as
 // /titles/movie/603, as one JSON line per path: the screen read's payload, as
-// the web receives it, or the read's refusal. It reads as the demo circle's
+// the app receives it, or the read's refusal. It reads as the demo circle's
 // reviewer through the screen loader, so it signs in no one, needs no terms
 // agreement, records no usage, and changes no member's data, though a title
 // read may refresh the title's stored catalog details, as any read does. The

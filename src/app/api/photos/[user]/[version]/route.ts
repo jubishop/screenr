@@ -2,14 +2,13 @@ import { apiRoute } from "../../../../../server/api-route";
 import { requestSession } from "../../../../../server/auth";
 import { viewablePhoto } from "../../../../../server/photos";
 
-// Serves a profile photo to signed-in people who may see that profile, by
-// cookie or by a native client's bearer token. The URL names the photo's
-// version, so a client may keep its own copy for a day. `private` keeps
-// shared caches from storing it, and `Vary` stops another person signed in
-// to the same browser or app from reusing that copy. A client that already
+// Serves a profile photo to signed-in people who may see that profile. The
+// URL names the photo's version, so the app may keep its own copy for a day.
+// `private` keeps shared caches from storing it, and `Vary` stops another
+// person signed in to the same app from reusing that copy. A client that already
 // holds the version gets 304 after the access check, without the image
 // being read.
-const vary = "Cookie, Authorization";
+const vary = "Authorization";
 const unavailable = (status: number) =>
   new Response(null, {
     status,

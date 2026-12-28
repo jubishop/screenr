@@ -16,7 +16,6 @@ import {
   friend,
   db,
   bearerFor,
-  cookieFor,
   captureFailures,
   assertNotLogged,
   captureLog,
@@ -126,18 +125,15 @@ afterEach(async () => {
   await Promise.all([sandbox.close(), production.close()]);
 });
 
-// An action from the web, with its session cookie and Origin, or from the
-// iPhone app, with its bearer token.
-type Client = { cookie: string } | { bearer: string };
+// An action from an iPhone app signed in with this bearer token.
+type Client = { bearer: string };
 const act = (client: Client, action: string, body: unknown) =>
   POST(
     new Request(`http://localhost:3000/api/screenr/${action}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        ...("cookie" in client
-          ? { Cookie: client.cookie, Origin: "http://localhost:3000" }
-          : { Authorization: `Bearer ${client.bearer}` }),
+        Authorization: `Bearer ${client.bearer}`,
       },
       body: JSON.stringify(body),
     }),
@@ -698,7 +694,7 @@ test("pushes go only to notifications still visible and unread when sent, on the
   await changeRelationship(alice, ben, "block");
   const removed = await addComment(cam, conversation, "Removed", false);
   await removeComment(alice, removed);
-  await addComment(outsider, conversation, "Read on the web", false);
+  await addComment(outsider, conversation, "Read on a phone", false);
   await readNotification(alice, await latest(alice));
   await deliverPushes(apns);
   // Only one badge update goes, for the block, the removal, and the read:
@@ -851,11 +847,11 @@ test("badges count at most 100 unread notifications, so a change past 100 sends 
       WHERE id=$1 ORDER BY n`,
       [conversation, author],
     );
-  const web = { cookie: await cookieFor(alice) };
+  const other = { bearer: await bearerFor(alice) };
   await device(alice, tokenA);
   const remove = async (target: string) =>
     assert.equal(
-      (await act(web, "relationship", { target, action: "remove" })).status,
+      (await act(other, "relationship", { target, action: "remove" })).status,
       200,
     );
 
@@ -876,7 +872,7 @@ test("reads on any client send the member's devices a badge-only update with the
   await friend(alice, ben);
   const app = { bearer: await device(alice, tokenA) };
   await device(alice, tokenB, "production", release);
-  const web = { cookie: await cookieFor(alice) };
+  const other = { bearer: await bearerFor(alice) };
   await addComment(ben, conversation, "One", false);
   await addComment(ben, conversation, "Two", false);
   await changeRelationship(cam, alice, "request");
@@ -906,7 +902,10 @@ test("reads on any client send the member's devices a badge-only update with the
   };
   const badge = (count: number) => ({ aps: { badge: count } });
   // Of 5 unread: ben's acceptance, two comments, and two requests.
-  assert.deepEqual(await read(web, "read-notification", { id: one }), badge(4));
+  assert.deepEqual(
+    await read(other, "read-notification", { id: one }),
+    badge(4),
+  );
   assert.deepEqual(
     await read(app, "respond-friend-request", {
       id: camRequest,
@@ -915,7 +914,7 @@ test("reads on any client send the member's devices a badge-only update with the
     badge(3),
   );
   assert.deepEqual(
-    await read(web, "respond-friend-request", {
+    await read(other, "respond-friend-request", {
       id: outsiderRequest,
       action: "decline",
     }),
@@ -930,7 +929,10 @@ test("reads on any client send the member's devices a badge-only update with the
   // Reads that leave the count alone, and failed reads, queue nothing.
   const sent = sandbox.received.length;
   assert.equal((await act(app, "read-notification", { id: one })).status, 200);
-  assert.equal((await act(web, "read-notifications", { through })).status, 200);
+  assert.equal(
+    (await act(other, "read-notifications", { through })).status,
+    200,
+  );
   assert.equal(
     (
       await act(app, "respond-friend-request", {
@@ -952,7 +954,7 @@ test("reads on any client send the member's devices a badge-only update with the
   await deliverPushes(apns);
   const request = await latest(alice);
   assert.deepEqual(
-    await read(web, "read-notification", { id: request }),
+    await read(other, "read-notification", { id: request }),
     badge(0),
   );
   assert.deepEqual(
@@ -966,7 +968,7 @@ test("reads on any client send the member's devices a badge-only update with the
 
 test("friendship changes on any client update the badge of each member whose count they change", async () => {
   const { alice, ben, cam, conversation } = await setup();
-  const web = { cookie: await cookieFor(alice) };
+  const other = { bearer: await bearerFor(alice) };
   const app = { bearer: await device(alice, tokenA) };
   const benApp = { bearer: await device(ben, tokenB) };
   const camApp = { bearer: await device(cam, tokenC) };
@@ -986,7 +988,7 @@ test("friendship changes on any client update the badge of each member whose cou
   sandbox.received.length = 0;
 
   // Unfriending hides ben's comment and reply, and alice's acceptance.
-  await relationship(web, ben, "remove");
+  await relationship(other, ben, "remove");
   assert.deepEqual(await pushed(), {
     updates: { alice: 1, ben: 0, cam: 1 },
     alerts: {},
@@ -999,7 +1001,7 @@ test("friendship changes on any client update the badge of each member whose cou
   // Accepting from his profile swaps the request for ben's restored comment,
   // so alice's count stays 2. Ben's acceptance alert carries his count, and
   // cam's restored reply updates hers.
-  await relationship(web, ben, "accept");
+  await relationship(other, ben, "accept");
   assert.deepEqual(await pushed(), {
     updates: { cam: 2 },
     alerts: { ben: 1 },
@@ -1013,18 +1015,18 @@ test("friendship changes on any client update the badge of each member whose cou
 
   // Blocking a friend hides what unfriending does. Unblocking restores no
   // friendship, so nothing returns and no count changes.
-  await relationship(web, ben, "block");
+  await relationship(other, ben, "block");
   assert.deepEqual(await pushed(), {
     updates: { alice: 1, ben: 0, cam: 1 },
     alerts: {},
   });
-  await relationship(web, ben, "unblock");
+  await relationship(other, ben, "unblock");
   assert.deepEqual(await pushed(), { updates: {}, alerts: {} });
 
   // Declining from his profile removes the unread request.
   await relationship(benApp, alice, "request");
   assert.deepEqual(await pushed(), { updates: {}, alerts: { alice: 2 } });
-  await relationship(web, ben, "remove");
+  await relationship(other, ben, "remove");
   assert.deepEqual(await pushed(), { updates: { alice: 1 }, alerts: {} });
 
   // Accepting from the bell also restores cam's reply.
@@ -1043,21 +1045,21 @@ test("friendship changes on any client update the badge of each member whose cou
 
   // A request back accepts the pending request as Accept does, with the
   // same badges.
-  await relationship(web, ben, "remove");
+  await relationship(other, ben, "remove");
   assert.deepEqual(await pushed(), {
     updates: { alice: 1, ben: 0, cam: 1 },
     alerts: {},
   });
   await relationship(benApp, alice, "request");
   assert.deepEqual(await pushed(), { updates: {}, alerts: { alice: 2 } });
-  await relationship(web, ben, "request");
+  await relationship(other, ben, "request");
   assert.deepEqual(await pushed(), {
     updates: { cam: 2 },
     alerts: { ben: 1 },
   });
 
   // A failed change rolls back and queues nothing.
-  const failed = await act(web, "relationship", {
+  const failed = await act(other, "relationship", {
     target: cam,
     action: "accept",
   });
@@ -1067,7 +1069,7 @@ test("friendship changes on any client update the badge of each member whose cou
 
 test("removing a reply updates the badge of each member whose count it lowers", async () => {
   const { alice, ben, cam, conversation } = await setup();
-  const web = { cookie: await cookieFor(alice) };
+  const other = { bearer: await bearerFor(alice) };
   await device(alice, tokenA);
   const benApp = { bearer: await device(ben, tokenB) };
   await device(cam, tokenC);
@@ -1100,11 +1102,11 @@ test("removing a reply updates the badge of each member whose count it lowers", 
   // A comment alice already read leaves her badge as it is.
   await readNotification(alice, await latest(alice));
   assert.deepEqual(await pushed(), { updates: { alice: 1 }, alerts: {} });
-  await remove(web, benComment);
+  await remove(other, benComment);
   assert.deepEqual(await pushed(), { updates: {}, alerts: {} });
 
-  // The entry's owner removes cam's comment from the web.
-  await remove(web, camComment);
+  // The entry's owner removes cam's comment.
+  await remove(other, camComment);
   assert.deepEqual(await pushed(), { updates: { alice: 0 }, alerts: {} });
 
   // A reply whose notification cam's block already hid leaves her badge as it
@@ -1139,10 +1141,10 @@ test("deleting an account updates the badge of each member whose unread notifica
   sandbox.received.length = 0;
 
   // Unread: alice has ben's comment; cam has both acceptances and alice's
-  // reply on ben's entry. Ben deletes his account on the web.
+  // reply on ben's entry. Ben deletes his account.
   const printed = captureLog(t);
   const response = await act(
-    { cookie: await cookieFor(ben) },
+    { bearer: await bearerFor(ben) },
     "delete-account",
     {},
   );

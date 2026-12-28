@@ -72,7 +72,7 @@ const googleToken = (google: Google, claims: Record<string, string> = {}) => ({
     token: google.idToken({
       sub: "fixture-google-subject",
       email: "alice@example.test",
-      aud: process.env.GOOGLE_CLIENT_ID,
+      aud: process.env.GOOGLE_IOS_CLIENT_ID,
       nonce: "fixture-nonce",
       ...claims,
     }),

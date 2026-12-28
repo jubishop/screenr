@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   useDatabase,
   db,
-  cookieFor,
+  bearerFor,
   denied,
   friend,
   setup,
@@ -86,8 +86,7 @@ test("posts without a title reach the author and current friends on the friends 
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Origin: "http://localhost:3000",
-        Cookie: await cookieFor(alice),
+        Authorization: `Bearer ${await bearerFor(alice)}`,
       },
       body: JSON.stringify({ body: "From the route", spoiler: true }),
     }),

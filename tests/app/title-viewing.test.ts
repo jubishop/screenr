@@ -275,7 +275,7 @@ test("a cold list bounds concurrent provider requests and returns every title du
   );
 });
 
-test("slow catalog search leaves time to return titles within the browser search deadline", async (t) => {
+test("slow catalog search leaves time to return titles within the app's search deadline", async (t) => {
   // Each timed-out provider request logs a failure line, which this test
   // reads.
   const printed = captureFailures(t);

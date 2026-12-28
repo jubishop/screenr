@@ -10,7 +10,7 @@ import { useDatabase, db, captureFailures, person } from "./social-fixture";
 import { hang } from "./process-waits";
 
 const { transaction } = await import("../../src/server/db");
-const { initialScreen } = await import("../../src/server/screens");
+const { loadScreen } = await import("../../src/server/screens");
 // The production build copies src/server/db.ts into each server bundle that
 // imports it, such as the pages' and the route handlers', and each copy runs
 // in the same process. A development reload also runs the module again. A
@@ -122,10 +122,13 @@ test("a screen read that fails answers only after the unread count beside it fin
   const holder = await db.connect();
   await holder.query("BEGIN");
   await holder.query("LOCK TABLE notification IN ACCESS EXCLUSIVE MODE");
-  const screen = initialScreen(alice, "/watch-together");
   let answered = false;
-  void screen.then(() => {
+  const screen = loadScreen(alice, "/watch-together").finally(() => {
     answered = true;
+  });
+  const refused = assert.rejects(screen, {
+    status: 400,
+    message: "Choose one friend from their profile.",
   });
   try {
     const pid = await backend(holder);
@@ -149,11 +152,7 @@ test("a screen read that fails answers only after the unread count beside it fin
     await holder.query("ROLLBACK");
     holder.release();
   }
-  assert.deepEqual(await screen, {
-    data: null,
-    error: "Choose one friend from their profile.",
-    status: 400,
-  });
+  await refused;
   assert.equal(db.idleCount, db.totalCount, "No query outlives the answer");
 });
 

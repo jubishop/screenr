@@ -12,7 +12,6 @@ import {
   friend,
   person,
   setup,
-  cookieFor,
   bearerFor,
   pending,
 } from "./social-fixture";
@@ -36,30 +35,7 @@ const pacificToday = () =>
     new Date(),
   );
 
-function post(action: string, cookie: string, data: unknown) {
-  return POST(
-    new Request(`http://localhost:3000/api/screenr/${action}`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Origin: "http://localhost:3000",
-        Cookie: cookie,
-      },
-      body: JSON.stringify(data),
-    }),
-    { params: Promise.resolve({ action }) },
-  );
-}
-function get(cookie: string, action: string, query = "") {
-  return GET(
-    new Request(`http://localhost:3000/api/screenr/${action}${query}`, {
-      headers: { Cookie: cookie },
-    }),
-    { params: Promise.resolve({ action }) },
-  );
-}
-// The iPhone app's requests: a bearer token and its client header, with no
-// cookie or Origin.
+// The iPhone app's requests: a bearer token and its client header.
 function app(token: string) {
   const sent = {
     Authorization: `Bearer ${token}`,
@@ -87,11 +63,13 @@ function app(token: string) {
 // The flag on the app's first screen read after launch or a return to the
 // foreground.
 const visit = { "Screenr-Visit": "1" };
-const webDay = (user_id: string) => ({
+// The table keeps a column for the website, which had members until issue
+// #1127, so every new day is the iPhone app's.
+const activeDay = (user_id: string) => ({
   user_id,
   day: pacificToday(),
-  web: true,
-  ios: false,
+  web: false,
+  ios: true,
 });
 async function activeDays() {
   return (
@@ -118,24 +96,23 @@ async function titles(...ids: number[]) {
 test("actions record one Pacific day per member with no page or time; background reads do not", async () => {
   const { alice, ben, conversation } = await setup();
   await friend(alice, ben);
-  const cookie = await cookieFor(ben);
+  const phone = app(await bearerFor(ben));
   for (const [action, query] of [
     ["screen", "?path=%2F"],
     ["screen", "?path=%2Ftitles%2Fmovie%2F1"],
     ["notifications", ""],
     ["notifications", "?unread=true"],
   ])
-    assert.equal((await get(cookie, action, query)).status, 200);
+    assert.equal((await phone.get(action, query)).status, 200);
   assert.deepEqual(await activeDays(), []);
 
   assert.equal(
-    (await post("reaction", cookie, { item: conversation, kind: "like" }))
-      .status,
+    (await phone.post("reaction", { item: conversation, kind: "like" })).status,
     200,
   );
   assert.equal(
     (
-      await post("activity", cookie, {
+      await phone.post("activity", {
         title: "movie:1",
         field: "recommended",
         value: true,
@@ -145,32 +122,30 @@ test("actions record one Pacific day per member with no page or time; background
   );
   // A rejected action still shows the member was active.
   assert.equal(
-    (await post("comment", cookie, { conversation, body: "", spoiler: false }))
+    (await phone.post("comment", { conversation, body: "", spoiler: false }))
       .status,
     400,
   );
-  assert.deepEqual(await activeDays(), [webDay(ben)]);
+  assert.deepEqual(await activeDays(), [activeDay(ben)]);
 
   // Submitting a title search is a member action.
   await db.query("DELETE FROM member_active_day");
-  assert.equal((await get(cookie, "search", "?q=x")).status, 200);
-  assert.deepEqual(await activeDays(), [webDay(ben)]);
+  assert.equal((await phone.get("search", "?q=x")).status, 200);
+  assert.deepEqual(await activeDays(), [activeDay(ben)]);
 
   // Requests without a member session record nothing.
   await db.query("DELETE FROM member_active_day");
   await assertRouteError(
-    await post("reaction", "", { item: conversation }),
+    await app("not-a-token").post("reaction", { item: conversation }),
     denied.signedOut,
   );
   assert.deepEqual(await activeDays(), []);
 });
 
-test("app visits and actions record the day and the client used; app polls record nothing", async () => {
-  const { alice, ben, conversation } = await setup();
+test("app visits record the day; app polls record nothing", async () => {
+  const { alice, ben } = await setup();
   await friend(alice, ben);
   const phone = app(await bearerFor(ben));
-  const appDay = { user_id: ben, day: pacificToday(), web: false, ios: true };
-  const bothDay = { ...appDay, web: true };
 
   // Background polls, and a visit flag on any other read or with another
   // value, record nothing.
@@ -184,7 +159,7 @@ test("app visits and actions record the day and the client used; app polls recor
 
   const first = await phone.get("screen", "?path=%2F", visit);
   assert.equal(first.status, 200);
-  assert.deepEqual(await activeDays(), [appDay]);
+  assert.deepEqual(await activeDays(), [activeDay(ben)]);
 
   // A visit to an unchanged screen gets 304 and still records the day.
   await db.query("DELETE FROM member_active_day");
@@ -193,30 +168,7 @@ test("app visits and actions record the day and the client used; app polls recor
     "If-None-Match": first.headers.get("ETag")!,
   });
   assert.equal(unchanged.status, 304);
-  assert.deepEqual(await activeDays(), [appDay]);
-
-  // App actions count as the app, and a day used on both clients shows both,
-  // whichever came first.
-  await db.query("DELETE FROM member_active_day");
-  assert.equal(
-    (await phone.post("reaction", { item: conversation, kind: "like" })).status,
-    200,
-  );
-  assert.deepEqual(await activeDays(), [appDay]);
-  const cookie = await cookieFor(ben);
-  assert.equal(
-    (await post("reaction", cookie, { item: conversation, kind: "like" }))
-      .status,
-    200,
-  );
-  assert.deepEqual(await activeDays(), [bothDay]);
-  assert.equal((await phone.get("screen", "?path=%2F", visit)).status, 200);
-  assert.deepEqual(await activeDays(), [bothDay]);
-  await db.query("DELETE FROM member_active_day");
-  assert.equal((await get(cookie, "search", "?q=x")).status, 200);
-  assert.deepEqual(await activeDays(), [webDay(ben)]);
-  assert.equal((await phone.get("screen", "?path=%2F", visit)).status, 200);
-  assert.deepEqual(await activeDays(), [bothDay]);
+  assert.deepEqual(await activeDays(), [activeDay(ben)]);
 
   // Someone who has not finished setup records nothing.
   await db.query("DELETE FROM member_active_day");
@@ -233,15 +185,15 @@ test("Want to watch saves record the surface and whether a direct friend recomme
   await friend(alice, ben);
   await friend(alice, dana);
   await changeRelationship(alice, cam, "request");
-  const cookies = new Map<string, string>();
+  const phones = new Map<string, ReturnType<typeof app>>();
   const save = async (
     member: string,
     title: string,
     value: boolean,
     surface?: unknown,
   ) => {
-    if (!cookies.has(member)) cookies.set(member, await cookieFor(member));
-    return post("activity", cookies.get(member)!, {
+    if (!phones.has(member)) phones.set(member, app(await bearerFor(member)));
+    return phones.get(member)!.post("activity", {
       title,
       field: "want_to_watch",
       value,
@@ -294,7 +246,7 @@ test("Want to watch saves record the surface and whether a direct friend recomme
   assert.equal((await save(ben, "movie:2", true, "not-a-surface")).status, 400);
   assert.equal(
     (
-      await post("activity", cookies.get(ben)!, {
+      await phones.get(ben)!.post("activity", {
         title: "movie:3",
         field: "recommended",
         value: true,
@@ -391,16 +343,6 @@ test("weekly returns use Monday-to-Sunday Pacific weeks and count the week befor
       ["2025-10-20", false, 2, 1],
       ["2025-10-27", false, 3, 1],
       ["2025-11-03", false, 2, 2],
-    ],
-  );
-  // A member who used the website and the app in the same week, on one day
-  // or on different days, counts as both.
-  assert.deepEqual(
-    weeks.map((w) => [w.week, w.webOnly, w.appOnly, w.webAndApp]),
-    [
-      ["2025-10-20", 1, 1, 0],
-      ["2025-10-27", 1, 0, 2],
-      ["2025-11-03", 0, 2, 0],
     ],
   );
   // Any day selects its whole week; the current week is marked in progress.
@@ -728,19 +670,15 @@ test("npm run report:usage prints weekly totals without identifying members", as
     "UPDATE feed_item SET created_at='2025-10-21T12:00:00Z' WHERE id=$1",
     [recommendation],
   );
-  // A day recorded without a client, as before the client split, is a
-  // website day.
-  await db.query("INSERT INTO member_active_day(user_id,day) VALUES($1,$2)", [
-    alice,
-    "2025-10-29",
-  ]);
+  // Days from when Screenr had a website count like any other.
   for (const [user, day, web] of [
+    [alice, "2025-10-29", true],
     [ben, "2025-10-29", false],
-    [ben, "2025-11-04", true],
+    [ben, "2025-11-04", false],
   ] as const)
     await db.query(
-      "INSERT INTO member_active_day(user_id,day,web,ios) VALUES($1,$2,$3,true)",
-      [user, day, web],
+      "INSERT INTO member_active_day(user_id,day,web,ios) VALUES($1,$2,$3,$4)",
+      [user, day, web, !web],
     );
   await db.query(
     `INSERT INTO want_to_watch_save(user_id,title_id,saved_on,surface,friend_recommending,followed_through)
@@ -779,12 +717,6 @@ Members who return each week
 Week of     Active members  Also active the week before
 2025-10-27               2                            0
 2025-11-03               1                            1
-
-Where active members used Screenr
-Week of     Website only  iPhone app only  Both
-2025-10-27             1                1     0
-2025-11-03             0                0     1
-Both: the website and the iPhone app in the same week.
 
 Want to watch saves from friends' recommendations
 Week of     Saves  Observed  Inferred

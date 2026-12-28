@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import {
   useDatabase,
   db,
-  cookieFor,
+  bearerFor,
   denied,
   friend,
   setup,
@@ -92,15 +92,14 @@ test("members set and clear each status, with Caught up only for TV shows", asyn
 test("status actions validate their input through the action route", async () => {
   const { alice } = await setup();
   await show();
-  const cookie = await cookieFor(alice);
+  const token = await bearerFor(alice);
   const post = (action: string, data: unknown) =>
     POST(
       new Request(`http://localhost:3000/api/screenr/${action}`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Origin: "http://localhost:3000",
-          Cookie: cookie,
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(data),
       }),

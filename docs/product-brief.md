@@ -12,8 +12,9 @@ applies to every feature.
 ## Confirmed requirements
 
 - Screenr's interface is a [native iPhone app](#native-iphone-app--2026-10-13)
-  with every member feature. The mobile-friendly web app stays only until
-  [its removal](#iphone-only-without-a-web-app--2026-12-27) lands.
+  with every member feature, and there is
+  [no web app](#iphone-only-without-a-web-app--2026-12-27). screenr.club is
+  [a website](website.md) with a landing page and documentation, beside the API.
 - Use the [selected application stack](application-stack.md).
 - Host Screenr on a VPS and operate its core services ourselves.
   Use Resend to deliver login codes and enabled email alerts.
@@ -25,9 +26,8 @@ applies to every feature.
   Setup then requires only a display name and username. A profile
   photo and adding titles are optional. Completing signup automatically makes
   the new member and the invitation creator accepted friends.
-- Support Google sign-in and one-time email codes, plus Sign in with Apple
-  [only in the iPhone app](ios-app.md#sign-in-with-apple-stays-on-iphone--2026-10-13),
-  with invitation access required for every method and no separate Screenr
+- Support Google sign-in, Sign in with Apple, and one-time email codes, with
+  invitation access required for every method and no separate Screenr
   password.
 - Friendships require a request and acceptance, except for the automatic
   friendship created by invited signup. One-way following is not supported.
@@ -83,7 +83,7 @@ applies to every feature.
   [follow closely](notifications.md#friend-activity-notifications--2026-11-09).
 - Deliver activity notifications through an in-app inbox,
   [iPhone push](ios-app.md#push-every-notification-immediately--2026-10-13),
-  and opt-in email alerts. Browser push is outside the initial release.
+  and opt-in email alerts.
 - Judge initial success through usage telemetry: repeat use, choosing titles
   through friends' recommendations, and sustained conversations. Do not use
   user surveys to assess this.
@@ -140,11 +140,10 @@ applies to every feature.
 - Post and review authors can remove comments from conversations they host.
   Replies remain under a Comment removed placeholder when their parent
   comment is removed.
-- Members can report posts, reviews, comments, and profiles. The owner,
-  alerted by email and Pushover, reviews reports with a command run from their
-  Mac, or on a private page on the website until the web app goes, and can
-  remove the content, suspend its author, or dismiss the report, following the
-  [moderation decision](#reports-review-and-suspension--2026-11-09) and its
+- Members can report posts, reviews, comments, and profiles. The owner, alerted
+  by email and Pushover, reviews reports with a command run from their Mac, and
+  can remove the content, suspend its author, or dismiss the report, following
+  the [moderation decision](#reports-review-and-suspension--2026-11-09) and its
   implementation: [content reports](data-and-access.md#content-reports) and
   [member suspension](data-and-access.md#member-suspension).
 - Ratings use whole stars from 1 to 5. Ratings and written review text are
@@ -190,8 +189,8 @@ applies to every feature.
   it, or how long it is kept updates the
   [public privacy policy](#public-privacy-policy--2026-10-13) and its
   effective date in the same change.
-- Support contrast, Dynamic Type, unclipped text, tap target size, and web
-  keyboard focus, but [not screen readers](#no-screen-reader-support--2026-10-27).
+- Support contrast, Dynamic Type, unclipped text, and tap target size, but
+  [not screen readers](#no-screen-reader-support--2026-10-27).
 
 ## Accepted decisions
 
@@ -281,14 +280,13 @@ audience for private activity.
 
 **Decision:** The public privacy policy at
 [`/privacy`](https://screenr.club/privacy) is the member-facing statement of
-Screenr's data practices. It is served signed out, like the credits page,
-and the sign-in page and sidebar link to it. The owner approved its wording
-on 2026-10-13. A change to what Screenr collects, who can see it, which
+Screenr's data practices. It is served signed out, like the credits page, and
+the app's terms agreement and Settings link to it. The owner approved its
+wording on 2026-10-13. A change to what Screenr collects, who can see it, which
 services receive it, or how long it is kept must update the policy and its
-effective date in the same change. `src/app/privacy/page.tsx` holds the text.
-The change also checks the
-[App Privacy label](running-screenr.md#app-privacy-label) (added on
-2026-12-22).
+effective date in the same change. `src/app/(documents)/privacy/page.tsx` holds
+the text. The change also checks the
+[App Privacy label](running-screenr.md#app-privacy-label) (added on 2026-12-22).
 
 - **Effective date:** the day the change deploys, in Pacific time (added
   2026-12-21).
@@ -465,8 +463,9 @@ their phones or computers through a browser.
 link across different devices. Bringing a whole friend group into the app
 is central to its purpose.
 
-The [application stack](application-stack.md) is selected. Features such as
-installation or offline support remain open.
+**Superseded — 2026-12-27:** Screenr is
+[iPhone only](#iphone-only-without-a-web-app--2026-12-27), without the web app,
+its home-screen installation, or its offline page.
 
 **Updated — 2026-10-12:** Screenr is installable to the home screen
 through a web manifest and app icons. It has no offline mode. When a page
@@ -485,17 +484,19 @@ iOS home screen, and Android, including a maskable version that keeps the
 mark inside the safe zone. The user chose this over a lime dot alone and over
 a green "s" on cream.
 
-**Implementation note:** [Issue #145](https://github.com/jubishop/screenr/issues/145)
-added the manifest, icons, and offline page; see
-[installation and offline page](installation.md).
+**Implementation note:**
+[Issue #145](https://github.com/jubishop/screenr/issues/145) added the manifest,
+icons, and offline page, which are [archived](archive/installation.md). The
+website and the iPhone app still use [the icon](website.md#app-icons).
 
 ### Native iPhone app — 2026-10-13
 
-**Decision:** Screenr will add a native iPhone app written in Swift and
-SwiftUI, alongside the web app. It will cover every member feature,
-including joining through an invitation. The
-[native iPhone app plan](ios-app.md) records its accepted decisions and open
-questions.
+**Decision:** Screenr will add a native iPhone app written in Swift and SwiftUI,
+alongside the web app. It will cover every member feature, including joining
+through an invitation. The [native iPhone app plan](ios-app.md) records its
+accepted decisions and open questions. The
+[iPhone-only decision](#iphone-only-without-a-web-app--2026-12-27) later removed
+the web app.
 
 **Why:** The user proposed the app. They named two things it should
 deliver: real push notifications, and touch drag reordering of the top 10.
@@ -537,9 +538,14 @@ interface parity with the web in the
 [system look](ios-app.md#system-look-with-screenr-colors-and-logo--2026-10-13)
 decision, the website's review page in the
 [moderation decision](#reports-review-and-suspension--2026-11-09), and Next.js
-in the [core stack decision](application-stack.md#core-stack-decision--2026-09-05).
-The first three stay in effect until issue #1127 lands, and Next.js until
-issue #1128 does.
+in the
+[core stack decision](application-stack.md#core-stack-decision--2026-09-05).
+Next.js stays until issue #1128 lands.
+
+**Implementation:** issue #1127 replaced the web app with
+[the website](website.md), which also covers invitation and member links opened
+without the app. The web app's own decisions are
+[archived](archive/web-interface.md).
 
 ### TestFlight only — 2026-12-04
 
@@ -622,15 +628,14 @@ presentation changes accepted after the 2026-10-12 design review.
 
 ### No screen-reader support — 2026-10-27
 
-**Decision:** Screenr does not support VoiceOver or other screen readers, in
-the iPhone app or on the web. Code, tests, tooling, guidance, and docs that
-exist only for screen readers are removed. Screen-reader behavior that native
-controls and semantic HTML provide for free may remain, but nothing tests it
-or keeps it working. Other accessibility stays: contrast, Dynamic Type, text
-clipping, tap target size, and web keyboard focus. Accessible names and roles
-that tests use to find controls also stay, as test hooks.
-[Issue #337](https://github.com/jubishop/screenr/issues/337) tracks the
-removal.
+**Decision:** Screenr does not support VoiceOver or other screen readers, in the
+iPhone app or on the web. Code, tests, tooling, guidance, and docs that exist
+only for screen readers are removed. Screen-reader behavior that native controls
+and semantic HTML provide for free may remain, but nothing tests it or keeps it
+working. Other accessibility stays: contrast, Dynamic Type, text clipping, tap
+target size, and, while there was a web app, its keyboard focus. Accessible
+names and roles that tests use to find controls also stay, as test hooks.
+[Issue #337](https://github.com/jubishop/screenr/issues/337) tracks the removal.
 
 **Why:** The user said: "its too much work for this hobby app."
 
@@ -1156,8 +1161,8 @@ out unreleased titles as well, which would then appear in neither mode.
 [Issue #907](https://github.com/jubishop/screenr/issues/907) tracks the
 change.
 
-[In theaters](want-to-watch.md#in-theaters) describes the web implementation
-from [issue #311](https://github.com/jubishop/screenr/issues/311).
+[In theaters](want-to-watch.md#in-theaters) describes the implementation from
+[issue #311](https://github.com/jubishop/screenr/issues/311).
 [Issue #312](https://github.com/jubishop/screenr/issues/312) brought it to
 the [iPhone app](want-to-watch.md#iphone-app).
 
@@ -1204,7 +1209,7 @@ tiles take about half its height. The user accepted that they look like the
 title page's action tiles, though these open lists.
 
 [Watching and Recommends](want-to-watch.md#watching-and-recommends)
-describes the web implementation from
+describes the implementation from
 [issue #742](https://github.com/jubishop/screenr/issues/742).
 [Issue #743](https://github.com/jubishop/screenr/issues/743) brought it to
 the [iPhone app](want-to-watch.md#iphone-app).
@@ -1486,8 +1491,8 @@ report's details on a private page on their Mac, deleted within a day, and
 picks each action, while the agent sees only IDs, kinds, reasons, times, and
 states. That keeps members' words out of model input, which the privacy policy
 doesn't disclose, and keeps text a member wrote from steering an agent. The
-alerts name the command. The website's page stays until the web app's removal
-deletes it.
+alerts name the command. The website's page stayed until the web app's removal
+deleted it.
 
 The user chose the command because guideline 1.2 needs timely action on
 reports, so a replacement must work before the page goes, and the iPhone app

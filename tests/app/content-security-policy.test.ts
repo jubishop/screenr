@@ -8,9 +8,7 @@ const policy = (script: string) =>
     "default-src 'self'",
     `script-src ${script}`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' https://image.tmdb.org",
-    "frame-src https://www.youtube.com",
-    "worker-src 'self'",
+    "img-src 'self'",
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
@@ -27,9 +25,9 @@ function nonce(header: string | null) {
 test("each request gets an enforced policy with a fresh nonce", () => {
   const nonces = new Set<string>();
   for (let index = 0; index < 3; index++) {
-    const header = proxy(new NextRequest("http://127.0.0.1/login")).headers.get(
-      "Content-Security-Policy",
-    );
+    const header = proxy(
+      new NextRequest("http://127.0.0.1/support"),
+    ).headers.get("Content-Security-Policy");
     const value = nonce(header);
     assert.equal(header, policy(`'nonce-${value}' 'strict-dynamic'`));
     nonces.add(value);
@@ -51,4 +49,33 @@ test("only development serving allows React's eval-based debugging", (t) => {
     );
     assert.equal(header, policy(`'nonce-${nonce(header)}' ${script}`));
   }
+});
+
+// Search engines read the header on every response, API answers included
+// (docs/website.md#search-engines).
+test("only the landing and documentation pages may be indexed", () => {
+  const robots = (path: string) =>
+    proxy(new NextRequest(`https://screenr.club${path}`)).headers.get(
+      "X-Robots-Tag",
+    );
+  for (const path of [
+    "/",
+    "/?utm_source=guide",
+    "/privacy",
+    "/terms",
+    "/support",
+    "/credits",
+    "/docs/api",
+    "/docs/recommendations",
+  ])
+    assert.equal(robots(path), null, path);
+  for (const path of [
+    "/?item=post",
+    `/join/${"a".repeat(43)}`,
+    "/people/alice",
+    "/privacy/more",
+    "/login",
+    "/api/v1/openapi.json",
+  ])
+    assert.equal(robots(path), "noindex, nofollow, noarchive", path);
 });

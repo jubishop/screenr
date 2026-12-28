@@ -53,7 +53,7 @@ const save = (userId: string, now: number, requests: number) =>
 // Makes the key's use due to be saved again, as a minute does.
 const passMinute = () =>
   db.query("UPDATE api_key SET last_used_at=now()-interval '61 seconds'");
-// The apps' feed, as the iPhone app reads it with its session token.
+// The friends feed, as the iPhone app reads it with its session token.
 const feed = (token: string) =>
   actionRoute.GET(
     new Request("http://localhost:3000/api/screenr/screen?path=%2F", {
@@ -131,7 +131,7 @@ test("a key makes 1,000 requests a day, and its answers count down to midnight U
   const missing = await v1("/people/nobody", withKey(key));
   assert.equal(missing.status, 404);
   assert.equal(remaining(missing), "997");
-  // The apps' requests don't.
+  // The app's requests don't.
   assert.equal((await feed(token)).status, 200);
   assert.equal(remaining(await v1("/me", withKey(key))), "996");
 
@@ -152,7 +152,7 @@ test("a key makes 1,000 requests a day, and its answers count down to midnight U
   assert.deepEqual(journal, [
     { event: "api key daily limit reached", userId: alice },
   ]);
-  // Another member's key has its own day, and the apps still answer.
+  // Another member's key has its own day, and the app still answers.
   assert.equal((await feed(token)).status, 200);
   assert.equal((await v1("/me", withKey(bens))).status, 200);
 
@@ -292,7 +292,7 @@ test("reaching the daily limit logs once, though an abandoned request ends after
 const keyConnection = (open = keyConnections()) =>
   withConnections(open, () => db.connect());
 
-test("keys share two connections, so the apps answer while keys use both", async () => {
+test("keys share two connections, so the app answers while keys use both", async () => {
   const alice = await person("alice");
   const token = await bearerFor(alice);
   const { key } = await makeKey(alice);
@@ -336,7 +336,7 @@ test("keys share two connections, so the apps answer while keys use both", async
   }
 });
 
-test("a key's query stops after three seconds, and the apps' queries have no limit", async () => {
+test("a key's query stops after three seconds, and the app's queries have no limit", async () => {
   const alice = await person("alice");
   const { key } = await makeKey(alice);
   const limit = async (client: PoolClient) =>
@@ -366,7 +366,7 @@ test("a key's query stops after three seconds, and the apps' queries have no lim
   assert.equal(fields.code, "57014");
   assert.equal((await v1("/me", withKey(key))).status, 200);
 
-  // Every connection the keys used is back to the apps' setting.
+  // Every connection the keys used is back to the app's setting.
   const apps = await Promise.all(
     Array.from({ length: db.options.max! }, () => db.connect()),
   );

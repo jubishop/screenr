@@ -29,9 +29,9 @@ does the public reference at `/docs/api`
 **Decision:** API keys call a new, stable `/api/v1` that has one resource per
 kind of data, such as watch statuses, reviews, comments, friends, and
 notifications. It runs on the same services and
-[access rules](data-and-access.md) as the apps. The web and iPhone apps keep
-using [`/api/screenr/[action]`](data-and-access.md#api-actions). Changes to
-v1 only add things; a breaking change needs a new version.
+[access rules](data-and-access.md) as the iPhone app, which keeps using
+[`/api/screenr/[action]`](data-and-access.md#api-actions). Changes to v1 only
+add things; a breaking change needs a new version.
 
 **Why:** The existing actions' reads return whole screens, such as
 `screen?path=/`, change whenever the interface changes, and have neither
@@ -42,12 +42,11 @@ which would break scripts whenever a screen's layout changes.
 
 ### One key per member, shown once
 
-**Decision:** Each member has at most one key. Settings on the web and in the
-iPhone app can generate it, rotate it, which ends the old key at once, and
-revoke it. The full key appears only right after it is generated, and the
-server stores only a hash. After that, Settings shows the key's prefix and
-when it was created and last used. A member who loses the key rotates it.
-Keys don't expire.
+**Decision:** Each member has at most one key. Settings can generate it, rotate
+it, which ends the old key at once, and revoke it. The full key appears only
+right after it is generated, and the server stores only a hash. After that,
+Settings shows the key's prefix and when it was created and last used. A member
+who loses the key rotates it. Keys don't expire.
 
 **Why:** If the server could show a key again, it would have to store keys
 it can decrypt, so a leaked database or backup would expose every member's

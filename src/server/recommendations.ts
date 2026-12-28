@@ -8,7 +8,7 @@ import { recommendationNoteLimit, recommendationReasonLimit } from "../shared";
 // The titles a member's own AI agent recommends to them (docs/for-you.md,
 // docs/data-and-access.md#recommendations). The agent adds, edits, and
 // withdraws them through the member API with the member's key, and the member
-// dismisses them and writes their notes in the apps. Only the member's
+// dismisses them and writes their notes in the app. Only the member's
 // Dismiss or the agent's withdrawal takes one out of the waiting list, which
 // keeps it as a past one. Every query names the member, so no one else's
 // request finds one.

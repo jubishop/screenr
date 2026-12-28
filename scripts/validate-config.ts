@@ -2,8 +2,7 @@ const required = [
   "DATABASE_URL",
   "BETTER_AUTH_URL",
   "BETTER_AUTH_SECRET",
-  "GOOGLE_CLIENT_ID",
-  "GOOGLE_CLIENT_SECRET",
+  "GOOGLE_IOS_CLIENT_ID",
   "TMDB_READ_TOKEN",
   "EMAIL_FROM",
   "RESEND_API_KEY",
@@ -25,13 +24,6 @@ if (minimumBuild && !/^\d{1,15}$/.test(minimumBuild))
   throw new Error(
     "SCREENR_IOS_MINIMUM_BUILD must be a whole number of at most 15 digits.",
   );
-// Optional: docs/deployment.md#provisioning
-const install = process.env.SCREENR_IPHONE_INSTALL_URL?.trim();
-if (
-  install &&
-  !(URL.canParse(install) && new URL(install).protocol === "https:")
-)
-  throw new Error("SCREENR_IPHONE_INSTALL_URL must be an https URL.");
 // Optional: docs/data-and-access.md#content-reports
 const owner = process.env.SCREENR_OWNER_EMAIL?.trim();
 if (owner && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(owner))

@@ -4,11 +4,6 @@ import { feedEntries } from "./feed";
 import { personColumns } from "./profiles";
 import { trackBadges } from "./push";
 import type { MentionTitle, Person } from "../shared";
-import {
-  mentionMatches,
-  mentionQueryLimit,
-  titleMentionMatches,
-} from "../mention-drafts";
 
 // Friend mentions with @ and title mentions with #
 // (docs/product-brief.md#mentions--2026-11-12, docs/title-feed.md#mentions):
@@ -35,10 +30,46 @@ export type PlacedMention =
   | { start: number; length: number; userId: string }
   | { start: number; length: number; titleId: string };
 
-// The suggestions list shows at most this many friends.
-export const suggestionLimit = 8;
+// The suggestions list shows at most this many friends or titles.
+const suggestionLimit = 8;
 // A body names at most this many mentions.
 const mentionLimit = 50;
+
+// Whether `query` starts a word of `text`, ignoring case. A word starts with
+// a letter or digit that follows anything else.
+function startsWord(text: string, query: string) {
+  const name = text.toLocaleLowerCase();
+  const wordy = /[\p{L}\p{N}]/u;
+  for (let at = 0; at < name.length; at++)
+    if (
+      wordy.test(name[at]) &&
+      (at === 0 || !wordy.test(name[at - 1])) &&
+      name.startsWith(query, at)
+    )
+      return true;
+  return false;
+}
+
+// Whether `query` starts a word of the person's display name, or their
+// username, ignoring case.
+function mentionMatches(
+  person: Pick<Person, "username" | "display_name">,
+  query: string,
+) {
+  const wanted = query.toLocaleLowerCase();
+  if (!wanted) return true;
+  if (person.username.toLocaleLowerCase().startsWith(wanted)) return true;
+  return startsWord(person.display_name, wanted);
+}
+
+// Whether `query` starts a word of the title's name, ignoring case.
+function titleMentionMatches(title: Pick<MentionTitle, "name">, query: string) {
+  const wanted = query.toLocaleLowerCase();
+  return !wanted || startsWord(title.name, wanted);
+}
+
+// The longest query the suggestions answer.
+const mentionQueryLimit = 60;
 
 // The friends who can be mentioned in a conversation `owner` owns: `writer`'s
 // friends who can read it. On the writer's own content that is every friend;

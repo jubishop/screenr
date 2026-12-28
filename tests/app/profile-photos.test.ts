@@ -9,7 +9,6 @@ import {
   pending,
   person,
   friend,
-  cookieFor,
   bearerFor,
   captureFailures,
 } from "./social-fixture";
@@ -49,14 +48,13 @@ const png = () =>
     Buffer.alloc(500, 3),
   ]);
 
-function upload(cookie: string, body: BodyInit, requestOrigin = origin) {
+function upload(token: string, body: BodyInit) {
   return POST(
     new Request(`${origin}/api/screenr/photo`, {
       method: "POST",
       headers: {
         "Content-Type": "image/jpeg",
-        Origin: requestOrigin,
-        Cookie: cookie,
+        Authorization: `Bearer ${token}`,
       },
       body,
     }),
@@ -64,7 +62,7 @@ function upload(cookie: string, body: BodyInit, requestOrigin = origin) {
   );
 }
 function change(
-  cookie: string,
+  token: string,
   action: "remove-photo" | "google-photo",
   headers: Record<string, string> = {},
 ) {
@@ -73,8 +71,7 @@ function change(
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Origin: origin,
-        Cookie: cookie,
+        Authorization: `Bearer ${token}`,
         ...headers,
       },
       body: "{}",
@@ -83,14 +80,14 @@ function change(
   );
 }
 function fetchPhoto(
-  cookie: string,
+  token: string,
   user: string,
   version: string,
   headers: Record<string, string> = {},
 ) {
   return photoRoute(
     new Request(`${origin}/api/photos/${user}/${version}`, {
-      headers: { Cookie: cookie, ...headers },
+      headers: { Authorization: `Bearer ${token}`, ...headers },
     }),
     { params: Promise.resolve({ user, version }) },
   );
@@ -159,10 +156,10 @@ const lh3 = (id: string) => `https://lh3.googleusercontent.com/a/${id}`;
 
 test("photo uploads accept JPEG bytes up to 200 KB before and after setup, and reject other types and sizes", async () => {
   const alice = await person("alice");
-  const cookie = await cookieFor(alice);
+  const session = await bearerFor(alice);
   await db.query("DELETE FROM member_active_day");
 
-  const added = await upload(cookie, jpeg());
+  const added = await upload(session, jpeg());
   assert.equal(added.status, 200);
   const { photo } = await added.json();
   assert.match(photo, /^[0-9a-f]{16}$/);
@@ -176,7 +173,7 @@ test("photo uploads accept JPEG bytes up to 200 KB before and after setup, and r
   assert.equal(await activeDays(alice), 1);
 
   const largest = jpeg(200 * 1024, 9);
-  const replaced = await upload(cookie, largest);
+  const replaced = await upload(session, largest);
   assert.equal(replaced.status, 200);
   const replacement = (await replaced.json()).photo;
   assert.notEqual(replacement, photo, "a new photo needs a new avatar URL");
@@ -192,20 +189,16 @@ test("photo uploads accept JPEG bytes up to 200 KB before and after setup, and r
     [Buffer.alloc(0), { status: 400, message: "Choose a photo to upload." }],
   ] as const;
   for (const [body, error] of rejected)
-    await assertRouteError(await upload(cookie, body), error);
-  await assertRouteError(
-    await upload(cookie, jpeg(), "https://outside.example"),
-    denied.origin,
-  );
-  await assertRouteError(await upload("", jpeg()), denied.signedOut);
+    await assertRouteError(await upload(session, body), error);
+  await assertRouteError(await upload("not-a-token", jpeg()), denied.signedOut);
   assert.equal((await stored(alice)).version, replacement);
 
   // During setup the person has no profile yet. The photo is kept for the
   // profile they create, and no active day is recorded.
   const { token } = await createInvitation(null);
   const newcomer = await pending("newcomer", token);
-  const newcomerCookie = await cookieFor(newcomer);
-  const early = await upload(newcomerCookie, jpeg(3000, 4));
+  const newcomerToken = await bearerFor(newcomer);
+  const early = await upload(newcomerToken, jpeg(3000, 4));
   assert.equal(early.status, 200);
   const early_photo = (await early.json()).photo;
   assert.equal(await activeDays(newcomer), 0);
@@ -220,18 +213,18 @@ test("photos are served only to signed-in members who can see that profile, with
   const blocker = await person("blocker");
   const blocked = await person("blocked");
   await friend(owner, pal);
-  const ownerCookie = await cookieFor(owner);
-  const { photo } = await (await upload(ownerCookie, jpeg())).json();
+  const ownerToken = await bearerFor(owner);
+  const { photo } = await (await upload(ownerToken, jpeg())).json();
 
   for (const viewer of [owner, pal, stranger]) {
-    const response = await fetchPhoto(await cookieFor(viewer), owner, photo);
+    const response = await fetchPhoto(await bearerFor(viewer), owner, photo);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("content-type"), "image/jpeg");
     assert.equal(
       response.headers.get("cache-control"),
       "private, max-age=86400",
     );
-    assert.equal(response.headers.get("vary"), "Cookie, Authorization");
+    assert.equal(response.headers.get("vary"), "Authorization");
     assert.equal(response.headers.get("etag"), `"${photo}"`);
     assert.equal(
       response.headers.get("cross-origin-resource-policy"),
@@ -239,7 +232,7 @@ test("photos are served only to signed-in members who can see that profile, with
     );
     assert.deepEqual(Buffer.from(await response.arrayBuffer()), jpeg());
   }
-  const revalidated = await fetchPhoto(await cookieFor(pal), owner, photo, {
+  const revalidated = await fetchPhoto(await bearerFor(pal), owner, photo, {
     "If-None-Match": `"${photo}"`,
   });
   assert.equal(revalidated.status, 304);
@@ -252,14 +245,14 @@ test("photos are served only to signed-in members who can see that profile, with
   await changeRelationship(blocker, owner, "block");
   await changeRelationship(owner, blocked, "block");
   const denials: [string, string, number][] = [
-    ["", photo, 401],
-    [await cookieFor(blocker), photo, 404],
-    [await cookieFor(blocked), photo, 404],
-    [await cookieFor(pal), "0123456789abcdef", 404],
-    [await cookieFor(pal), "../../../etc", 404],
+    ["not-a-token", photo, 401],
+    [await bearerFor(blocker), photo, 404],
+    [await bearerFor(blocked), photo, 404],
+    [await bearerFor(pal), "0123456789abcdef", 404],
+    [await bearerFor(pal), "../../../etc", 404],
   ];
-  for (const [cookie, version, status] of denials) {
-    const response = await fetchPhoto(cookie, owner, version);
+  for (const [session, version, status] of denials) {
+    const response = await fetchPhoto(session, owner, version);
     assert.equal(response.status, status);
     assert.equal(response.headers.get("cache-control"), "private, no-store");
     assert.equal((await response.arrayBuffer()).byteLength, 0);
@@ -269,20 +262,20 @@ test("photos are served only to signed-in members who can see that profile, with
   // cannot see members' photos until they have a profile.
   const { token } = await createInvitation(null);
   const newcomer = await pending("newcomer", token);
-  const newcomerCookie = await cookieFor(newcomer);
-  const early = (await (await upload(newcomerCookie, jpeg(900))).json()).photo;
-  assert.equal((await fetchPhoto(newcomerCookie, newcomer, early)).status, 200);
+  const newcomerToken = await bearerFor(newcomer);
+  const early = (await (await upload(newcomerToken, jpeg(900))).json()).photo;
+  assert.equal((await fetchPhoto(newcomerToken, newcomer, early)).status, 200);
   assert.equal(
-    (await fetchPhoto(await cookieFor(pal), newcomer, early)).status,
+    (await fetchPhoto(await bearerFor(pal), newcomer, early)).status,
     404,
   );
-  assert.equal((await fetchPhoto(newcomerCookie, owner, photo)).status, 404);
+  assert.equal((await fetchPhoto(newcomerToken, owner, photo)).status, 404);
 
   // A removed photo is no longer served and the profile shows the initial.
-  const removed = await change(ownerCookie, "remove-photo");
+  const removed = await change(ownerToken, "remove-photo");
   assert.deepEqual(await removed.json(), { photo: null });
   assert.equal(
-    (await fetchPhoto(await cookieFor(pal), owner, photo)).status,
+    (await fetchPhoto(await bearerFor(pal), owner, photo)).status,
     404,
   );
   assert.equal((await member(owner)).photo, null);
@@ -302,10 +295,10 @@ test("revalidating a photo answers 304 without reading the image, after checking
   const pal = await person("pal");
   const blocker = await person("blocker");
   await friend(owner, pal);
-  const ownerCookie = await cookieFor(owner);
-  const { photo } = await (await upload(ownerCookie, jpeg())).json();
-  const palCookie = await cookieFor(pal);
-  const blockerCookie = await cookieFor(blocker);
+  const ownerToken = await bearerFor(owner);
+  const { photo } = await (await upload(ownerToken, jpeg())).json();
+  const palToken = await bearerFor(pal);
+  const blockerToken = await bearerFor(blocker);
   await changeRelationship(blocker, owner, "block");
   const held = { "If-None-Match": `"${photo}"` };
   // Each request, with how many database results carried image bytes.
@@ -329,66 +322,22 @@ test("revalidating a photo answers 304 without reading the image, after checking
     }
   }
 
-  const unchanged = await fetched(palCookie, owner, photo, held);
+  const unchanged = await fetched(palToken, owner, photo, held);
   assert.equal(unchanged.response.status, 304);
   assert.equal(unchanged.response.headers.get("etag"), `"${photo}"`);
   assert.equal(unchanged.images, 0);
-  const full = await fetched(palCookie, owner, photo);
+  const full = await fetched(palToken, owner, photo);
   assert.equal(full.response.status, 200);
   assert.deepEqual(Buffer.from(await full.response.arrayBuffer()), jpeg());
   assert.equal(full.images, 1);
   // A held version still needs access to the profile and a current photo.
-  const hidden = await fetched(blockerCookie, owner, photo, held);
+  const hidden = await fetched(blockerToken, owner, photo, held);
   assert.equal(hidden.response.status, 404);
   assert.equal(hidden.images, 0);
-  await upload(ownerCookie, jpeg(900));
-  const replaced = await fetched(palCookie, owner, photo, held);
+  await upload(ownerToken, jpeg(900));
+  const replaced = await fetched(palToken, owner, photo, held);
   assert.equal(replaced.response.status, 404);
   assert.equal(replaced.images, 0);
-});
-
-// The iPhone app sends `Authorization: Bearer <token>` without a cookie or
-// Origin, for uploads and for photo fetches.
-test("bearer sessions upload and fetch photos, and invalid tokens get 401", async () => {
-  const owner = await person("owner");
-  const pal = await person("pal");
-  await friend(owner, pal);
-  const uploaded = await POST(
-    new Request(`${origin}/api/screenr/photo`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "image/jpeg",
-        Authorization: `Bearer ${await bearerFor(owner)}`,
-      },
-      body: jpeg(),
-    }),
-    { params: Promise.resolve({ action: "photo" }) },
-  );
-  assert.equal(uploaded.status, 200);
-  const { photo } = await uploaded.json();
-
-  const viewed = (authorization: string, cookie = "") =>
-    photoRoute(
-      new Request(`${origin}/api/photos/${owner}/${photo}`, {
-        headers: { Authorization: authorization, Cookie: cookie },
-      }),
-      { params: Promise.resolve({ user: owner, version: photo }) },
-    );
-  const token = await bearerFor(pal);
-  const response = await viewed(`Bearer ${token}`);
-  assert.equal(response.status, 200);
-  assert.equal(response.headers.get("cache-control"), "private, max-age=86400");
-  assert.equal(response.headers.get("vary"), "Cookie, Authorization");
-  assert.deepEqual(Buffer.from(await response.arrayBuffer()), jpeg());
-
-  // A bad token fails even beside a valid cookie.
-  const cookie = await cookieFor(pal);
-  for (const bad of ["Bearer not-a-token", "Bearer"]) {
-    const denial = await viewed(bad, cookie);
-    assert.equal(denial.status, 401);
-    assert.equal(denial.headers.get("cache-control"), "private, no-store");
-    assert.equal(denial.headers.get("vary"), "Cookie, Authorization");
-  }
 });
 
 test("every place a member appears carries their photo, and blocked people show initials", async () => {
@@ -406,7 +355,7 @@ test("every place a member appears carries their photo, and blocked people show 
     [dana, 4],
   ] as const)
     photos[user] = (
-      await (await upload(await cookieFor(user), jpeg(1000, fill))).json()
+      await (await upload(await bearerFor(user), jpeg(1000, fill))).json()
     ).photo;
 
   await db.query(
@@ -473,8 +422,7 @@ test("Google picture URLs stay on Google's image hosts and request a 512-pixel s
 // Better Auth's HTTP handlers run with only Google's identity response and
 // image servers replaced, as in authentication.test.ts.
 async function googleAuth(fetcher: typeof fetch) {
-  process.env.GOOGLE_CLIENT_ID = "test-google-client";
-  process.env.GOOGLE_CLIENT_SECRET = "test-google-secret";
+  process.env.GOOGLE_IOS_CLIENT_ID = "test-google-client";
   const codes = new Map<string, string>();
   const auth = createAuth({
     rateLimit: false,
@@ -483,8 +431,7 @@ async function googleAuth(fetcher: typeof fetch) {
       codes.set(email, otp);
     },
   });
-  delete process.env.GOOGLE_CLIENT_ID;
-  delete process.env.GOOGLE_CLIENT_SECRET;
+  delete process.env.GOOGLE_IOS_CLIENT_ID;
   const provider = (await auth.$context).socialProviders[0];
   assert.ok(provider);
   const identity = {
@@ -502,37 +449,32 @@ async function googleAuth(fetcher: typeof fetch) {
     },
     data: { sub: identity.id },
   });
-  const post = (path: string, body: unknown, cookie = "") =>
+  const post = (
+    path: string,
+    body: unknown,
+    headers: Record<string, string> = {},
+  ) =>
     auth.handler(
       new Request(`${origin}/api/auth/${path}`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Origin: origin,
-          Cookie: cookie,
-        },
+        headers: { "Content-Type": "application/json", ...headers },
         body: JSON.stringify(body),
       }),
     );
-  const sessionCookie = (response: Response) =>
-    response.headers
-      .getSetCookie()
-      .map((value) => value.split(";")[0])
-      .join("; ");
-  return { codes, identity, post, sessionCookie };
+  return { codes, identity, post };
 }
 
 test("a Google signup copies the 512-pixel picture once, and a removed photo is never copied again", async () => {
   const image = jpeg(5000, 5);
   const fetcher = google({ [`${lh3("signup")}=s512-c`]: picture(image) });
-  const { identity, post, sessionCookie } = await googleAuth(fetcher);
+  const { identity, post } = await googleAuth(fetcher);
   const inviter = await person("inviter");
   const { token } = await createInvitation(inviter, 2);
   identity.image = `${lh3("signup")}=s96-c`;
   const signup = await post(
     "sign-in/social",
     { provider: "google", idToken: { token: idToken({}) } },
-    `screenr-invite=${token}`,
+    { "Screenr-Invitation": token },
   );
   assert.equal(signup.status, 200, await signup.clone().text());
   const user = (await signup.json()).user.id;
@@ -541,8 +483,8 @@ test("a Google signup copies the 512-pixel picture once, and a removed photo is 
   assert.deepEqual(copied.image, image);
   assert.equal(copied.source, "google");
   // The copy exists during setup, and Screenr serves it, not Google.
-  const cookie = sessionCookie(signup);
-  assert.equal((await fetchPhoto(cookie, user, copied.version)).status, 200);
+  const session = signup.headers.get("set-auth-token")!;
+  assert.equal((await fetchPhoto(session, user, copied.version)).status, 200);
   await agreeToTerms(user);
   await completeSignup(user, "Google member", "googler");
   assert.equal((await member(user)).photo, copied.version);
@@ -554,7 +496,7 @@ test("a Google signup copies the 512-pixel picture once, and a removed photo is 
   });
   assert.equal(fetcher.requests.length, 1);
 
-  await change(cookie, "remove-photo");
+  await change(session, "remove-photo");
   assert.equal((await member(user)).photo, null);
   await post("sign-in/social", {
     provider: "google",
@@ -572,39 +514,39 @@ test("a Google signup copies the 512-pixel picture once, and a removed photo is 
 test("linking Google after an email-code signup copies the ID token picture unless a photo was chosen or removed", async () => {
   const image = jpeg(6000, 6);
   const fetcher = google({ [`${lh3("linked")}=s512-c`]: picture(image) });
-  const { codes, identity, post, sessionCookie } = await googleAuth(fetcher);
+  const { codes, identity, post } = await googleAuth(fetcher);
   const { token } = await createInvitation(null, 3);
   async function emailMember(email: string, username: string) {
     await post(
       "email-otp/send-verification-otp",
       { email, type: "sign-in" },
-      `screenr-invite=${token}`,
+      { "Screenr-Invitation": token },
     );
     const signup = await post(
       "sign-in/email-otp",
       { email, otp: codes.get(email) },
-      `screenr-invite=${token}`,
+      { "Screenr-Invitation": token },
     );
     const user = (await signup.json()).user.id;
     await agreeToTerms(user);
     await completeSignup(user, username, username);
-    return { user, cookie: sessionCookie(signup) };
+    return { user, session: signup.headers.get("set-auth-token")! };
   }
-  const link = (cookie: string) =>
+  const link = (session: string) =>
     post(
       "link-social",
       {
         provider: "google",
         idToken: { token: idToken({ picture: `${lh3("linked")}=s96-c` }) },
       },
-      cookie,
+      { Authorization: `Bearer ${session}` },
     );
 
   const plain = await emailMember("plain@example.test", "plain");
   assert.equal((await member(plain.user)).photo, null);
   identity.id = "plain-google";
   identity.email = "plain@example.test";
-  assert.equal((await link(plain.cookie)).status, 200);
+  assert.equal((await link(plain.session)).status, 200);
   const copied = await stored(plain.user);
   assert.deepEqual(copied.image, image);
   assert.equal(copied.source, "google");
@@ -616,32 +558,32 @@ test("linking Google after an email-code signup copies the ID token picture unle
   );
 
   const chooser = await emailMember("chooser@example.test", "chooser");
-  const chosen = (await (await upload(chooser.cookie, jpeg(800, 8))).json())
+  const chosen = (await (await upload(chooser.session, jpeg(800, 8))).json())
     .photo;
   identity.id = "chooser-google";
   identity.email = "chooser@example.test";
-  assert.equal((await link(chooser.cookie)).status, 200);
+  assert.equal((await link(chooser.session)).status, 200);
   assert.equal(fetcher.requests.length, 1, "a chosen photo needs no fetch");
   assert.equal((await member(chooser.user)).photo, chosen);
 
   const remover = await emailMember("remover@example.test", "remover");
-  await change(remover.cookie, "remove-photo");
+  await change(remover.session, "remove-photo");
   identity.id = "remover-google";
   identity.email = "remover@example.test";
-  assert.equal((await link(remover.cookie)).status, 200);
+  assert.equal((await link(remover.session)).status, 200);
   assert.equal(fetcher.requests.length, 1, "a removed photo needs no fetch");
   assert.equal((await stored(remover.user)).image, null);
 });
 
 test("Use my Google photo replaces an upload, needs a Google picture, and reports failed copies", async () => {
   const alice = await person("alice");
-  const cookie = await cookieFor(alice);
-  await assertRouteError(await change(cookie, "google-photo"), {
+  const session = await bearerFor(alice);
+  await assertRouteError(await change(session, "google-photo"), {
     status: 400,
-    message: "Connect Google on Account to use your Google photo.",
+    message: "Connect Google in Settings to use your Google photo.",
   });
   await googleAccount(alice);
-  await assertRouteError(await change(cookie, "google-photo"), {
+  await assertRouteError(await change(session, "google-photo"), {
     status: 400,
     message: "Your Google account has no photo to use.",
   });
@@ -651,7 +593,7 @@ test("Use my Google photo replaces an upload, needs a Google picture, and report
     image: "http://127.0.0.1:5439/private",
     picture: lh3("alice"),
   });
-  const uploaded = (await (await upload(cookie, jpeg())).json()).photo;
+  const uploaded = (await (await upload(session, jpeg())).json()).photo;
 
   const printed = captureFailures();
   await assert.rejects(
@@ -683,7 +625,7 @@ test("Use my Google photo replaces an upload, needs a Google picture, and report
     "fetch",
     async () => new Response(null, { status: 404 }),
   );
-  const failed = await change(cookie, "google-photo", {
+  const failed = await change(session, "google-photo", {
     "Screenr-Request-Id": "photo-request-1",
   });
   assert.equal(failed.headers.get("Screenr-Request-Id"), "photo-request-1");
@@ -740,7 +682,7 @@ test("a failed automatic copy keeps the initial and logs why without failing the
     const signup = await post(
       "sign-in/social",
       { provider: "google", idToken: { token: idToken({}) } },
-      `screenr-invite=${token}`,
+      { "Screenr-Invitation": token },
     );
     assert.equal(signup.status, 200, await signup.clone().text());
     const user = (await signup.json()).user.id;

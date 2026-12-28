@@ -136,8 +136,7 @@ Scraping rottentomatoes.com would break its terms of use.
 
 ### TMDB user score implementation
 
-This implements the decision above for the server, the web app, and the
-iPhone app.
+This implements the decision above for the server and the iPhone app.
 
 **Source.** TMDB's `vote_average`, out of 10, and `vote_count` arrive in the
 movie and TV details and the multi search results Screenr already requests,
@@ -164,46 +163,36 @@ halves rounding up, such as 73 for 7.3 or 7.25 and 72 for 7.249. It is null
 when fewer than 20 members (`minimumVotes`) rated the title or either value
 is unusable, which also covers unreleased titles at 0 with no votes.
 
-**Payload.** Title screens send `tmdb_score` beside `release`, and every
-title list item that carries `release`, including
-[In theaters](want-to-watch.md#in-theaters) lists, carries `tmdb_score` too.
-Its type is `TmdbScore` in `src/shared.ts`: the whole percentage from 0 to
-100, or null for no score. Clients never compute it, and show it only on title
-pages. List items [still carry it](interface-design.md#less-text-on-title-cards--2026-12-26)
-for released iPhone builds that show it on title cards. It was a new optional
-field, so older iPhone builds ignore it and `SCREENR_IOS_MINIMUM_BUILD` stayed
+**Payload.** Title screens send `tmdb_score` beside `release`, and every title
+list item that carries `release`, including
+[In theaters](want-to-watch.md#in-theaters) lists, carries `tmdb_score` too. Its
+type is `TmdbScore` in `src/shared.ts`: the whole percentage from 0 to 100, or
+null for no score. The app never computes it, and shows it only on title pages.
+List items
+[still carry it](interface-design.md#less-text-on-title-cards--2026-12-26) for
+released iPhone builds that show it on title cards. It was a new optional field,
+so older iPhone builds ignore it and `SCREENR_IOS_MINIMUM_BUILD` stayed
 unchanged
 ([additive payloads](data-and-access.md#changes-that-app-builds-depend-on)).
 `getTitleReleases` and `withViewingOptions` return it beside each title's
 release status.
 
-**Web.** `TitleStatus` in `src/components/title-status.tsx` shows the
-unmodified `public/tmdb.svg`, with the alt text "TMDB", followed by the
-percentage, such as 73%. The logo is about as tall as the capitals beside it.
-`src/components/title-view.tsx` draws it, without a release status, for the
-score's line
-[above the synopsis](#score-and-rotten-tomatoes-link-above-the-synopsis--2026-12-23).
-The Credits page's TMDB notice covers attribution.
-
-**iPhone.** ScreenrKit decodes `tmdb_score` as an optional `TMDBScore` on
-title screens, so a payload without it decodes and shows no score, and skips
-it on list items. `TMDBScore.text` is the percentage, such as "73%". The app's
-`TMDBLogo` asset is the same unmodified SVG, kept as a vector. The title
-page's `TitleScoreLine` shows the logo, scaled with Dynamic Type, and the score
+**iPhone.** ScreenrKit decodes `tmdb_score` as an optional `TMDBScore` on title
+screens, so a payload without it decodes and shows no score, and skips it on
+list items. `TMDBScore.text` is the percentage, such as "73%". The app's
+`TMDBLogo` asset is TMDB's unmodified SVG, kept as a vector, and
+[Credits](../src/app/(documents)/credits/page.tsx) covers its attribution. The
+title page's `TitleScoreLine` shows the logo, scaled with Dynamic Type, and the
+score
 [above the synopsis](#score-and-rotten-tomatoes-link-above-the-synopsis--2026-12-23).
 
-**Tests.** `tests/app/title-score.test.ts` covers rounding, the 19- and
-20-vote boundary, missing and invalid values, the cache and a failed
-refresh, the title lists, and search summaries, against a fake TMDB and the
-real database, and checks that no request is added.
-`tests/browser/title-score.spec.ts` checks the logo and score directly above
-a title page's synopsis at desktop, mobile, and 320px widths, that fewer than
-20 votes show none and leave no gap, and that Find a title and Watch together
-cards never show one.
-`tests/app/ios-assets.test.ts` checks that the app's logo is the web's file.
-On the iPhone, ScreenrKit's `TMDBScoreTests` read a title page's score and
-cover missing and null ones, and the UI tests check the score on the
-`screen/title/in-theaters` title page and its absence from title rows.
+**Tests.** `tests/app/title-score.test.ts` covers rounding, the 19- and 20-vote
+boundary, missing and invalid values, the cache and a failed refresh, the title
+lists, and search summaries, against a fake TMDB and the real database, and
+checks that no request is added. On the iPhone, ScreenrKit's `TMDBScoreTests`
+read a title page's score and cover missing and null ones, and the UI tests
+check the score on the `screen/title/in-theaters` title page and its absence
+from title rows.
 
 ## Rotten Tomatoes link — 2026-12-04
 
@@ -236,8 +225,7 @@ logos need permission, so the link is text.
 
 ### Rotten Tomatoes link implementation
 
-This implements the decision above for the server, the web app, and the
-iPhone app.
+This implements the decision above for the server and the iPhone app.
 
 **Wikidata item.** Movie and TV details append `external_ids` to the
 request Screenr already makes, such as
@@ -293,42 +281,30 @@ it. It is a new optional field, so installed iPhone builds ignore it and
 `SCREENR_IOS_MINIMUM_BUILD` stays unchanged
 ([additive payloads](data-and-access.md#changes-that-app-builds-depend-on)).
 
-**Web.** `TitleStatus` in `src/components/title-status.tsx` takes the ID
-only on the title page, where a plain "Rotten Tomatoes" text link, with no
-logo, follows the TMDB user score
-[above the synopsis](#score-and-rotten-tomatoes-link-above-the-synopsis--2026-12-23),
-goes beneath it where the line is too narrow for both, or stands alone without
-a score. It opens in a new tab.
-
 **iPhone.** ScreenrKit decodes `rotten_tomatoes_id` as the optional
-`TitleScreen.rottenTomatoesId`, so a payload without it decodes with none,
-and `rottenTomatoesURL` gives the page. `TitleScoreLine` in
-`ios/Screenr/TitlePage/` shows a "Rotten Tomatoes" `Link` after the score,
+`TitleScreen.rottenTomatoesId`, so a payload without it decodes with none, and
+`rottenTomatoesURL` gives the page. `TitleScoreLine` in `ios/Screenr/TitlePage/`
+shows a plain "Rotten Tomatoes" `Link`, with no logo, after the score,
 [above the synopsis](#score-and-rotten-tomatoes-link-above-the-synopsis--2026-12-23),
-or beneath it where the line is too narrow for both, which opens in the
-browser. The link's hit area is 44 points tall, but only its words take up
-room, so the line sits as near the actions and the synopsis as the score
+beneath it where the line is too narrow for both, or alone without a score. It
+opens in the browser. The link's hit area is 44 points tall, but only its words
+take up room, so the line sits as near the actions and the synopsis as the score
 alone would.
 
 **Tests.** `tests/app/title-rotten-tomatoes.test.ts` covers a movie's and a
-show's ID, titles without an item, items without a valid ID for the kind,
-rank order, a merged item, failed, invalid, and unanswered lookups that keep
-the stored ID and their log lines, the lookup's time limit, a refresh that
-changes or drops the item or brings malformed external IDs, and title lists
-and search that store the item without asking Wikidata, against a fake TMDB,
-a fake Wikidata, and the real database, and checks that no TMDB request is
-added. Tests reach Wikidata only through `SCREENR_TEST_WIKIDATA_URL`, a
-loopback server; with the test catalog and without it, a lookup fails
-without leaving the machine. `tests/browser/title-rotten-tomatoes.spec.ts`
-checks the link's address, new tab, place after the score and above the
-synopsis, and contrast on a movie and a show page, through the browser
-catalog's fake Wikidata, at desktop, mobile, and 320px widths, the link without
-a score, its place beneath the score at 200% text size, and no link without an
-item. In the iPhone fixtures, Night Crossing links to `m/night_crossing` and
-Harbor Lights to `tv/harbor_lights`. ScreenrKit's `TitlePresentationTests`
-decode them, a title without one, and a payload without the field, and the UI
-tests' `TitleTests` check the link and its place on every `screen/title`
-fixture. `screen/title/long-synopsis`, where The Quiet Orchard links to
+show's ID, titles without an item, items without a valid ID for the kind, rank
+order, a merged item, failed, invalid, and unanswered lookups that keep the
+stored ID and their log lines, the lookup's time limit, a refresh that changes
+or drops the item or brings malformed external IDs, and title lists and search
+that store the item without asking Wikidata, against a fake TMDB, a fake
+Wikidata, and the real database, and checks that no TMDB request is added. Tests
+reach Wikidata only through `SCREENR_TEST_WIKIDATA_URL`, a loopback server; with
+the test catalog and without it, a lookup fails without leaving the machine. In
+the iPhone fixtures, Night Crossing links to `m/night_crossing` and Harbor
+Lights to `tv/harbor_lights`. ScreenrKit's `TitlePresentationTests` decode them,
+a title without one, and a payload without the field, and the UI tests'
+`TitleTests` check the link and its place on every `screen/title` fixture.
+`screen/title/long-synopsis`, where The Quiet Orchard links to
 `m/quiet_orchard`, has a score too, and `TitleHeaderTests` checks their line
 there at the default text size, xxLarge, and the largest.
 
@@ -375,8 +351,7 @@ details, so the rating adds no TMDB request.
 
 ### Content rating implementation
 
-This implements the decision above for the server, the web app, and the
-iPhone app.
+This implements the decision above for the server and the iPhone app.
 
 **Source.** A movie's rating is a `certification` in the US result of the
 `release_dates` that movie details already append. A show's is the US
@@ -415,12 +390,6 @@ lists don't carry it. It is a new optional field, so installed iPhone builds
 ignore it and `SCREENR_IOS_MINIMUM_BUILD` stays unchanged
 ([additive payloads](data-and-access.md#changes-that-app-builds-depend-on)).
 
-**Web.** `TitleView` in `src/components/title-view.tsx` ends the hero's
-kind-and-year line with " · " and the rating in a `.content-rating` span: a
-1-pixel outline in the line's own color, at its size and letter spacing,
-that never breaks inside, so the line wraps before the badge at narrow
-widths.
-
 **iPhone.** ScreenrKit decodes `content_rating` as the optional
 `TitleScreen.contentRating`, so a payload without it decodes with none.
 `TitleHeaderView`'s `DetailsLine` shows the kind and year, such as
@@ -429,17 +398,14 @@ muted color, in its Dynamic Type font with an inset that scales with it. Its
 `FlowLayout` moves the badge beneath when the line is too narrow.
 
 **Tests.** `tests/app/title-content-rating.test.ts` covers a movie's choice
-among US release types, a show's US rating, titles without a US entry,
-blank, NR, and off-list values, the cache with a failed refresh, missing and
-malformed parts and their log lines, and title lists and search results
-without the rating, against a fake TMDB and the real database, and checks
-that no request is added. `tests/browser/title-content-rating.spec.ts`
-checks the badge's text, outline, color, size, and contrast on a movie and a
-show title page at desktop and 320px widths, and the unchanged line without
-a rating. In the iPhone fixtures, Night Crossing is rated PG-13 and Harbor
-Lights TV-MA. ScreenrKit's `TitlePresentationTests` decode them, an unrated
-title, and a payload without the field, and the UI tests' `TitleTests`
-check the badge on every `screen/title` fixture.
+among US release types, a show's US rating, titles without a US entry, blank,
+NR, and off-list values, the cache with a failed refresh, missing and malformed
+parts and their log lines, and title lists and search results without the
+rating, against a fake TMDB and the real database, and checks that no request is
+added. In the iPhone fixtures, Night Crossing is rated PG-13 and Harbor Lights
+TV-MA. ScreenrKit's `TitlePresentationTests` decode them, an unrated title, and
+a payload without the field, and the UI tests' `TitleTests` check the badge on
+every `screen/title` fixture.
 
 ## Title trailers
 
@@ -468,60 +434,39 @@ minutes, and the title details and conversations stay available. Lists never
 ask, so a title without a stored trailer has none there. TMDB credentials stay
 on the server.
 
-On the web, a title page's poster is the button that plays the trailer, and
-nothing loads from YouTube until the viewer presses it
+A title page's poster is the button that plays the trailer, and nothing loads
+from YouTube until the member presses it
 ([poster decision](interface-design.md#poster-plays-the-trailer--2026-12-26)).
-Pressing it opens the responsive 16:9 player near the top of the page, moves
-focus to it, and requests autoplay, which some browsers block until the viewer
-presses play in the player. The player stays open through background refreshes,
-until the viewer presses the poster again. Under it, a direct YouTube link and
-fallback text serve restricted, removed, or otherwise unavailable embeds.
-
-The player uses the `www.youtube.com` embed domain,
-[YouTube's inline playback parameters](https://developers.google.com/youtube/player_parameters),
-and a minimum height of 200 pixels. It delegates autoplay, encrypted media,
-fullscreen, and picture-in-picture to that frame, so a page
-`Content-Security-Policy` must allow `https://www.youtube.com` frames and a
-`Permissions-Policy` must not deny those features to it. Its iframe
-explicitly uses `strict-origin-when-cross-origin` to satisfy
-[YouTube's referrer requirement](https://developers.google.com/youtube/terms/required-minimum-functionality#embedded-youtube-player-and-player-api-clients).
-This sends the site origin without the title path. The site's default
-`no-referrer` policy still applies to other requests.
+The [iPhone app guide](../ios/README.md#trailers) describes the player, which
+follows YouTube's
+[inline playback parameters](https://developers.google.com/youtube/player_parameters)
+and
+[referrer requirement](https://developers.google.com/youtube/terms/required-minimum-functionality#embedded-youtube-player-and-player-api-clients).
 
 The catalog tests exercise real HTTP and PostgreSQL boundaries.
 `tests/app/title-trailer.test.ts` covers trailers that arrive with the details,
 missing and malformed videos, a title page that needs no request of its own,
-and the requests a For you read makes. Browser tests
-replace YouTube at the network boundary. They check that a title page sends
-no YouTube request before the poster is pressed, opening and closing by mouse,
-touch, and keyboard, focus on the opened player and then the poster, the
-player's delegated features under the page's policy, a plain poster without a
-trailer, the badge with and without artwork, the player's place at desktop,
-390px, and 320px widths, in both themes and at twice the text size, the actual
-outgoing referrer, and that background refreshes keep the iframe without
-reloading it (`tests/browser/title-media.spec.ts`).
-Also verify an available real trailer in a local browser before release:
-confirm in the network panel that the title page contacts no YouTube domain
-before the poster is pressed, press it, check advancing playback on desktop
-and mobile, and check the provider link.
-Automated provider fixtures do not establish live YouTube availability.
+and the requests a For you read makes. Automated provider fixtures do not
+establish live YouTube availability.
 
 ## Season and episode lists
 
 The TV discussion composer's
 [Season and Episode pickers](title-feed.md#season-and-episode-labels) read
-TMDB's [TV series details](https://developer.themoviedb.org/reference/tv-series-details)
-and [TV season details](https://developer.themoviedb.org/reference/tv-season-details)
+TMDB's
+[TV series details](https://developer.themoviedb.org/reference/tv-series-details)
+and
+[TV season details](https://developer.themoviedb.org/reference/tv-season-details)
 through the `seasons` and `episodes` actions. `titleSeasons` and
 `seasonEpisodes` in `src/server/catalog.ts` request them only when a member
-opens the composer or chooses a season, with a five-second timeout, within
-the member's [request limits](data-and-access.md#request-limits). The
-browser keeps them for that page; the server caches nothing. Seasons and
-episodes need positive whole numbers. Specials, TMDB's season 0, are left out
-because a label reads "Season N". A season without a name shows "Season N",
-and an episode without one shows only its number. A movie ID returns not
-found, a TMDB 404 returns not found, and other TMDB failures or malformed
-lists return a 502 catalog error, so the post has no label.
+opens the composer or chooses a season, with a five-second timeout, within the
+member's [request limits](data-and-access.md#request-limits). The app keeps them
+for that composer; the server caches nothing. Seasons and episodes need positive
+whole numbers. Specials, TMDB's season 0, are left out because a label reads
+"Season N". A season without a name shows "Season N", and an episode without one
+shows only its number. A movie ID returns not found, a TMDB 404 returns not
+found, and other TMDB failures or malformed lists return a 502 catalog error, so
+the post has no label.
 
 ## Shared links
 

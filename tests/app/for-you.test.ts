@@ -1,12 +1,8 @@
 import { afterEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { useDatabase, db, friend as befriend, person } from "./social-fixture";
-import type { TitleKindFilter } from "../../src/components/title-kind-filter";
-import { screenPath, type FindFilters } from "../../src/member-routes";
+import { memberPath, type FindFilters } from "../../src/member-routes";
 const { loadScreen } = await import("../../src/server/screens");
-const { ForYou } = await import("../../src/components/for-you");
 const {
   addRecommendations,
   dismissRecommendation,
@@ -21,7 +17,7 @@ const { saveServices } = await import("../../src/server/streaming-services");
 const { updateTopTen, updateWatchStatus } =
   await import("../../src/server/title-actions");
 
-// Find a title's For you tab, as the web reads and shows it
+// Find a title's For you tab, as the app reads it
 // (docs/data-and-access.md#recommendations-in-find-a-title).
 // tests/app/recommendations.test.ts covers what the agent and the member's
 // answers change.
@@ -54,9 +50,12 @@ async function recommend(id: string, ...titles: string[]) {
   }
 }
 async function forYou(id: string, filters: FindFilters = {}) {
-  const read = await loadScreen(id, screenPath("/search?tab=for-you", filters));
+  const read = await loadScreen(
+    id,
+    memberPath({ kind: "search", tab: "for-you", ...filters }),
+  );
   assert.ok(read.kind === "search");
-  // As the response's JSON gives it to the page.
+  // As the response's JSON gives it to the app.
   return JSON.parse(JSON.stringify(read.forYou)) as typeof read.forYou;
 }
 // The ID of the viewer's waiting recommendation of `title`.
@@ -265,118 +264,4 @@ test("waiting and past recommendations bring the member's own review of the titl
     null,
     { rating: null, body: "Too long.", spoiler: false, mentions: [] },
   ]);
-});
-
-// The tab as the web shows it with these filters: the listed title IDs, how
-// many carry a New mark, and what it says beside or instead of them.
-async function view(
-  id: string,
-  {
-    kind = "all",
-    myServices = false,
-  }: { kind?: TitleKindFilter; myServices?: boolean } = {},
-) {
-  const markup = renderToStaticMarkup(
-    createElement(ForYou, {
-      data: await forYou(id, {
-        services: myServices ? "mine" : undefined,
-        type: kind === "all" ? undefined : kind,
-      }),
-      kind,
-      setKind: () => {},
-      included: (title) => !myServices || title.access === "available",
-      myServices,
-      setPast: () => {},
-      changes: {
-        busy: false,
-        refresh: async () => {},
-        activity: async () => {},
-        watchStatus: async () => {},
-        finishedDate: async () => {},
-        mutate: async () => {},
-      },
-    }),
-  );
-  return {
-    ids: [
-      ...markup.matchAll(
-        /class="search-result" href="\/titles\/(\w+)\/(\d+)\?from=for_you"/g,
-      ),
-    ].map(([, kind, id]) => `${kind}:${id}`),
-    marked: markup.match(/class="title-mark">New</g)?.length ?? 0,
-    says: /(Your filters hide[^<]*)</.exec(markup)?.[1],
-    card: /<div class="empty-card[^>]*><h2>([^<]*)</.exec(markup)?.[1],
-    past: /(Past recommendations \(\d+\))/.exec(
-      markup.replaceAll("<!-- -->", ""),
-    )?.[1],
-  };
-}
-
-test("the tab says how many recommendations its filters hide", async () => {
-  const id = await viewer(3);
-  const nothing = { ids: [], marked: 0, says: undefined, past: undefined };
-  assert.deepEqual(await view(id), {
-    ...nothing,
-    card: "Recommendations from your AI agent",
-  });
-  await saveServices(id, { serviceIds: ["service:netflix"] });
-  // Movie 1 and Show 1 stream on Netflix, Movie 2 streams nowhere, and Movie
-  // 3's options are unknown.
-  for (const [title, providers] of [
-    ["movie:1", { flatrate: [{ provider_id: 8, provider_name: "Netflix" }] }],
-    ["tv:1", { flatrate: [{ provider_id: 8, provider_name: "Netflix" }] }],
-    ["movie:2", {}],
-  ] as const)
-    await db.query(
-      `INSERT INTO title_availability(title_id,country,availability,fetched_at,refresh_after)
-      VALUES($1,'US',$2,now(),now()+interval '1 day')`,
-      [title, { link: null, providers }],
-    );
-  await recommend(id, "movie:1", "movie:2", "tv:1", "movie:3");
-  await openRecommendations(id);
-  await recommend(id, "tv:3");
-  const says = async (filters: Parameters<typeof view>[1]) => {
-    const { ids, says } = await view(id, filters);
-    return [ids, says];
-  };
-  assert.deepEqual(await view(id), {
-    ...nothing,
-    ids: ["movie:1", "movie:2", "tv:1", "movie:3", "tv:3"],
-    marked: 1,
-    card: undefined,
-  });
-  assert.deepEqual(await says({ kind: "movie" }), [
-    ["movie:1", "movie:2", "movie:3"],
-    "Your filters hide 2 of 5 recommendations. Choose All to see them.",
-  ]);
-  assert.deepEqual(await says({ myServices: true }), [
-    ["movie:1", "tv:1"],
-    "Your filters hide 3 of 5 recommendations. Turn off My services to see them.",
-  ]);
-  assert.deepEqual(await says({ kind: "tv", myServices: true }), [
-    ["tv:1"],
-    "Your filters hide 4 of 5 recommendations. Turn off My services and choose All to see them.",
-  ]);
-
-  // With every match dismissed, the empty list still says what it hides.
-  for (const title of ["tv:1", "tv:3"])
-    await dismissRecommendation(id, await waiting(id, title));
-  assert.deepEqual(await view(id, { kind: "tv" }), {
-    ...nothing,
-    says: "Your filters hide all 3 recommendations. Choose All to see them.",
-    card: undefined,
-    past: "Past recommendations (2)",
-  });
-  for (const title of ["movie:1", "movie:2"])
-    await dismissRecommendation(id, await waiting(id, title));
-  assert.equal(
-    (await view(id, { kind: "tv" })).says,
-    "Your filters hide your only recommendation. Choose All to see it.",
-  );
-  await withdrawRecommendation(id, await waiting(id, "movie:3"));
-  assert.deepEqual(await view(id, { kind: "tv" }), {
-    ...nothing,
-    card: "Nothing waiting.",
-    past: "Past recommendations (5)",
-  });
 });

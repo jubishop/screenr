@@ -10,6 +10,10 @@ earlier iOS versions. It keeps third-party dependencies to a minimum.
 [PodHaven](https://github.com/jubishop/podhaven) is the model for its
 architecture and guidance where they fit.
 
+It has been Screenr's only interface since the web app's
+[removal](product-brief.md#iphone-only-without-a-web-app--2026-12-27), which
+these decisions from before it mention.
+
 This page records the accepted decisions from the planning interview on
 2026-10-13. [Issue #206](https://github.com/jubishop/screenr/issues/206) tracks
 the implementation through its phase sub-issues.
@@ -67,13 +71,12 @@ API, not only through the `screenr-invite` browser cookie
 ([invitation tokens](data-and-access.md#invitation-tokens)). Invitation links
 must also open the app as universal links.
 
-**Implementation:** The app keeps an opened link's token in the Keychain
-until setup succeeds. A code request answers the same whether or not the
-invitation counts, so the app checks each link with
-`GET /api/auth/invitation`, which answers only whether it is available, and
-shows the web's notice for one that is not. Setup starts from
-`setup-details` and sends the token to `setup`, which makes the new member
-the inviter's friend
+**Implementation:** The app keeps an opened link's token in the Keychain until
+setup succeeds. A code request answers the same whether or not the invitation
+counts, so the app checks each link with `GET /api/auth/invitation`, which
+answers only whether it is available, and shows a notice for one that is not.
+Setup starts from `setup-details` and sends the token to `setup`, which makes
+the new member the inviter's friend
 ([issue #228](https://github.com/jubishop/screenr/issues/228); see
 [invitations and setup](../ios/README.md#invitations-and-setup)).
 
@@ -157,6 +160,10 @@ give a reason.
 - Adding web Apple sign-in later.
 - Launching it on both clients together.
 
+**Moot — 2026-12-27:** the web app is
+[gone](product-brief.md#iphone-only-without-a-web-app--2026-12-27), so every
+sign-in happens on the iPhone.
+
 ### Bearer sessions in the Keychain — 2026-10-13
 
 **Decision:** The server turns on Better Auth's bearer plugin.
@@ -178,6 +185,11 @@ the Keychain, and the native client should not pose as the browser.
 **Rejected alternative:** A URLSession cookie jar that sends a fixed `Origin`
 header. It needs no server change, but it keeps the credential in the app's
 cookie storage.
+
+**Updated — 2026-12-27:** With the web app
+[gone](product-brief.md#iphone-only-without-a-web-app--2026-12-27), the token is
+the only way to sign in: the server accepts no session cookie, so the `Origin`
+check went too ([sessions](data-and-access.md#native-client-sessions)).
 
 ### Reuse the screen and action API — 2026-10-13
 
@@ -279,12 +291,16 @@ records the current value and why.
 - **Incoming activity:** it shows the same "New activity" and "New replies"
   controls without moving the reader.
 
+The web app is
+[gone](product-brief.md#iphone-only-without-a-web-app--2026-12-27), and the app
+keeps this behavior.
+
 **Implementation note:** ScreenrKit's `ScreenModel` polls each visible
 screen, and a feed's `AcceptedActivity` and `FeedLayout` hold other people's
 new activity behind the shell's New activity control. Showing it keeps the
-entry at the top of the screen where it is, as the web's `preservePosition` does; the
-[conversations](../ios/README.md#conversations) section describes how. Each read also has the web's ten-second deadline and the
-same rules for passing and permanent errors. The
+entry at the top of the screen where it is; the
+[conversations](../ios/README.md#conversations) section describes how. Each read
+also has a ten-second deadline and rules for passing and permanent errors. The
 [app shell](../ios/README.md#polling) section describes them.
 
 **Why:** The user accepted the recommendation. It needs no new server
@@ -456,35 +472,39 @@ stale count after reading on another device.
 **Decision:** `https://screenr.club/.well-known/apple-app-site-association`
 claims these paths:
 
-- Every member route: `/`, `/search`, `/titles/*`, `/filmography/*`,
-  `/people/*`, `/invites`, `/account`, `/watch-together`, `/conversations/*`,
-  and item permalinks.
+- Every member route: `/` with an `item`, `/search`, `/titles/*`,
+  `/filmography/*`, `/people/*`, `/invites`, `/account`, `/watch-together`,
+  `/conversations/*`, and item permalinks.
 - Invitation links: `/join/*`.
 
-It excludes `/api/*`, `/login`, `/setup`, `/credits`, `/terms`, `/privacy`,
-`/support`, and `/docs/*`.
+It excludes `/api/*`, `/credits`, `/terms`, `/privacy`, `/support`, `/docs/*`,
+and `/join/*/install`.
 
 When the app is installed, a shared link or a group-chat invitation opens in
-the app. Without the app, the link opens the web as it does today.
+the app. Without the app, the link opens a page of
+[the website](website.md#member-links).
+
+**Updated — 2026-12-27:** `/` was claimed whatever its query until the web
+app's [removal](product-brief.md#iphone-only-without-a-web-app--2026-12-27) made
+it the landing page, which opens in the browser. The same change added
+`/join/<token>/install`, the browser's step from an invitation to the App Store,
+which the app can't read.
 
 **Implementation:** The route handler
 `src/app/.well-known/apple-app-site-association/route.ts` serves the file as
-`application/json`, without the sign-in redirect that member routes use. It
-lists the exclusions before the claimed paths because Apple applies the first
-match. The claimed paths also include `/people`, the Friends page, because
-`/people/*` does not match the bare path. Item permalinks match as title and
-feed paths with query parameters. `/filmography/*`, a
+`application/json`. It lists the exclusions before the claimed paths because
+Apple applies the first match. The claimed paths also include `/people`, the
+Friends page, because `/people/*` does not match the bare path. Item permalinks
+match as title and feed paths with query parameters. `/filmography/*`, a
 [person's page](cast-and-crew.md#person-page-implementation), was added on
 2026-12-25 with the page in the app
 ([issue #1084](https://github.com/jubishop/screenr/issues/1084)); a build from
 before it shows its "Page not found" screen for such a link.
-`tests/app/universal-links.test.ts` checks the list against every member
-route. The file names only the Release app,
-`34TKMKM889.com.artisanalsoftware.Screenr`. Screenr Dev uses its
-`screenr-dev://` scheme instead. In the app, ScreenrKit's `Destination`
-reads both kinds of link with the web's member route rules, and `Router`
-opens each destination in its tab; see
-[links](../ios/README.md#links).
+`tests/app/universal-links.test.ts` checks the list against every member route.
+The file names only the Release app, `34TKMKM889.com.artisanalsoftware.Screenr`.
+Screenr Dev uses its `screenr-dev://` scheme instead. In the app, ScreenrKit's
+`Destination` reads both kinds of link with the server's member route rules, and
+`Router` opens each destination in its tab; see [links](../ios/README.md#links).
 
 **Why:** The user accepted the recommendation. Invitation links that open the
 app follow from [full parity](#full-parity-including-signup--2026-10-13), and
@@ -499,22 +519,22 @@ member paths map directly onto app destinations.
 
 **Decision:** On an iPhone without Screenr, an invitation link saves the
 invitation in Safari and goes straight to Screenr's install link: TestFlight
-until the launch, and the App Store since 2026-12-17. When a person with no pending invitation first
-signs in, the app picks up the invitation Safari saved, through iOS's
-"wants to use screenr.club to sign in" prompt, and continues as if they had
-followed the link. If nothing turns up, such as when the link opened in
-another app's built-in browser, the app tells them to tap their invitation
-link again, which then opens the app. With the app installed, the
+until the launch, and the App Store since 2026-12-17. When a person with no
+pending invitation first signs in, the app picks up the invitation Safari saved,
+through iOS's "wants to use screenr.club to sign in" prompt, and continues as if
+they had followed the link. If nothing turns up, such as when the link opened in
+another app's built-in browser, the app tells them to tap their invitation link
+again, which then opens the app. With the app installed, the
 [universal link](#universal-links-for-member-routes-and-invitations--2026-10-13)
-opens it directly, as before. Other devices keep the web's join.
+opens it directly, as before. Other devices kept the web's join until
+2026-12-27, and now get [a page](website.md#invitation-links) that asks for an
+iPhone.
 
 **Implementation:** [#539](https://github.com/jubishop/screenr/issues/539)
 built it:
 
-- **The link:** `/join/<token>` keeps setting the `screenr-invite` cookie.
-  For an iPhone browser without a session and a valid invitation, it
-  redirects to `SCREENR_IPHONE_INSTALL_URL` instead of `/login`. Without that
-  production setting, every device keeps the web's join.
+- **The link:** on an iPhone, `/join/<token>` saves a valid invitation in the
+  `screenr-invite` cookie and redirects to the App Store.
 - **The pickup:** before a person without an invitation first signs in, the
   app opens `/api/invitation-pickup` in a shared web authentication session,
   which sees Safari's persistent cookies. The page redirects to an https
@@ -530,9 +550,10 @@ built it:
   you’re new, tap your invitation link again to open it here."
 
 The app side is in the [iPhone app guide](../ios/README.md#invitation-pickup).
-Production has set it since 2026-11-08. The user chose to rely on the pickup
-without first checking it on a real iPhone, and to file an issue if it fails
-in use ([#540](https://github.com/jubishop/screenr/issues/540)).
+Production has sent iPhones to the install link since 2026-11-08. The user chose
+to rely on the pickup without first checking it on a real iPhone, and to file an
+issue if it fails in use
+([#540](https://github.com/jubishop/screenr/issues/540)).
 
 **Why:** The user wants a new member to tap the invitation link and go
 straight to the TestFlight build, without ever having to sign up or use a
@@ -590,6 +611,10 @@ where theres some cool native iOS interface action that is better because we
 have taps and swipes or iOS design paradigms etc." They said it while
 deciding on [icon actions on feed entries](interface-design.md#icon-actions-on-feed-entries--2026-11-09).
 
+**Superseded in part — 2026-12-27:** Parity ended with the web app's
+[removal](product-brief.md#iphone-only-without-a-web-app--2026-12-27). The
+system look stays.
+
 ### A You tab instead of Account — 2026-10-13
 
 **Decision:** The app's fourth tab is You. It shows the member's own profile,
@@ -606,12 +631,12 @@ reason.
 - Four tabs that match the web, with the profile behind an avatar button.
 - Five tabs that include Notifications.
 
-**Implementation note:** [Issue #234](https://github.com/jubishop/screenr/issues/234)
-built Settings behind the gear, with the web Account page's profile, photo,
-activity email, streaming services, and sign-in methods, plus Invite friends
-and Sign out. It also links Sign in with Apple, which only the app offers.
-Photos are cropped and compressed as on the web. See
-[Settings](../ios/README.md#settings).
+**Implementation note:**
+[Issue #234](https://github.com/jubishop/screenr/issues/234) built Settings
+behind the gear, with the profile, photo, activity email, streaming services,
+and sign-in methods, plus Invite friends and Sign out. It also links Sign in
+with Apple, which only the app offers. Photos are cropped and compressed on the
+iPhone. See [Settings](../ios/README.md#settings).
 [Issue #237](https://github.com/jubishop/screenr/issues/237) added Delete
 account, last in Settings, under the
 [account deletion decision](product-brief.md#account-deletion--2026-10-13).
@@ -1392,6 +1417,10 @@ only the app and never posts would never count as active.
 - Counting app visits without recording the client.
 - Recording additional app-specific events, such as push opens.
 
+**Updated — 2026-12-27:** With the iPhone app as the
+[only client](product-brief.md#iphone-only-without-a-web-app--2026-12-27),
+active days no longer record which client, and the report has no client split.
+
 ### iPhone only, in portrait — 2026-10-13
 
 **Decision:** The app supports iPhone only, and its screens stay in portrait.
@@ -1631,6 +1660,9 @@ its own area labels. An issue that spans both gets both.
 from web client work.
 
 **Rejected alternative:** Widening `area: ui` to cover both clients.
+
+**Updated — 2026-12-27:** `area: ui`, the web client's label, went with the
+[web app](product-brief.md#iphone-only-without-a-web-app--2026-12-27).
 
 ### Isolated demo circle for Apple review — 2026-10-13
 

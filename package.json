@@ -15,17 +15,15 @@
   },
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1",
-    "build": "next build",
+    "build": "tsx scripts/build.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx scripts/test-database.ts && env -u SCREENR_TEST_SHARD tsx --import ./tests/app/failure-guard.ts --import ./tests/app/exit-guard.ts --test --test-concurrency=1 --test-timeout=210000 ${SCREENR_TEST_SHARD:+--test-shard=$SCREENR_TEST_SHARD} tests/app/*.test.ts",
     "test:coverage": "tsx scripts/test-database.ts && tsx scripts/test-coverage.ts",
     "fixtures:ios": "tsx scripts/test-database.ts && SCREENR_WRITE_IOS_FIXTURES=1 tsx --test tests/app/ios-fixtures.test.ts",
     "db:migrate": "tsx --env-file=.env scripts/migrate.ts",
     "bootstrap": "tsx --env-file=.env scripts/bootstrap.ts",
-    "test:browser": "SCREENR_BROWSER_MODE=production playwright test",
-    "test:browser:dev": "SCREENR_BROWSER_MODE=development playwright test",
-    "test:browser:isolation": "tsx scripts/check-browser-isolation.ts",
-    "format:check": "prettier --check src scripts tests/app tests/browser package.json tsconfig.json next.config.ts playwright.config.ts",
+    "test:site": "tsx scripts/test-database.ts && tsx --import ./tests/app/failure-guard.ts --import ./tests/app/exit-guard.ts --test --test-concurrency=1 --test-timeout=210000 tests/site/*.test.ts",
+    "format:check": "prettier --check src scripts tests/app tests/site package.json tsconfig.json next.config.ts",
     "dev:code": "tsx scripts/dev-code.ts",
     "worker": "tsx --env-file=.env scripts/worker.ts",
     "report:usage": "tsx scripts/report-usage.ts",
@@ -42,7 +40,6 @@
     "tsx": "4.23.16"
   },
   "devDependencies": {
-    "@playwright/test": "1.66.0",
     "@types/node": "26.6.12",
     "@types/pg": "8.23.1",
     "@types/react": "19.3.4",

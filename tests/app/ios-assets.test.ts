@@ -46,11 +46,16 @@ test("each variant has its own opaque 1024-pixel app icon", () => {
   assert.notDeepEqual(header(icons.dev).png, header(icons.release).png);
 });
 
-test("the app tint and wordmark dot use the web's brand colors", () => {
-  const css = readFileSync(new URL("src/app/style.css", root), "utf8");
-  const light = css.match(/^:root\s*\{([^}]*)\}/m)?.[1] ?? "";
-  const token = (name: string) =>
-    light.match(new RegExp(`${name}:\\s*(#[\\da-f]{6});`))?.[1];
+test("the app tint and wordmark dot use the website's brand colors", () => {
+  const css = (path: string) =>
+    readFileSync(new URL(`src/app/${path}`, root), "utf8");
+  // A color's light and dark values, or its one value for both.
+  const colors = (path: string, name: string) =>
+    [
+      ...css(path).matchAll(
+        new RegExp(`^\\s*${name}:\\s*(#[\\da-f]{6});`, "gm"),
+      ),
+    ].map(([, value]) => value);
   const colorset = (name: string) =>
     JSON.parse(
       readFileSync(
@@ -70,17 +75,19 @@ test("the app tint and wordmark dot use the web's brand colors", () => {
       },
     );
   // Deep green on light backgrounds; the lime accent on dark ones.
+  const [light, dark] = colors("(site)/site.css", "--accent");
   assert.deepEqual(colorset("AccentColor"), [
-    ["any", token("--ink")],
-    ["dark", token("--accent")],
+    ["any", light],
+    ["dark", dark],
   ]);
-  assert.deepEqual(colorset("BrandDot"), [["any", token("--brand-dot")]]);
+  const [dot] = colors("(documents)/documents.css", "--brand-dot");
+  assert.deepEqual(colorset("BrandDot"), [["any", dot]]);
 });
 
 // The TMDB user score's logo (docs/title-catalog.md#tmdb-user-score-implementation)
-// is the web's unmodified file, kept as a vector so it stays sharp at every
+// is the website's unmodified file, kept as a vector so it stays sharp at every
 // text size.
-test("the app's TMDB logo is the web's unmodified logo", () => {
+test("the app's TMDB logo is the website's unmodified logo", () => {
   const imageset = `${assets}/TMDBLogo.imageset`;
   assert.deepEqual(
     readFileSync(new URL(`${imageset}/tmdb.svg`, root)),

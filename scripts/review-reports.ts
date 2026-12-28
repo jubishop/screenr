@@ -1,9 +1,9 @@
 // Production's side of bin/reports (docs/data-and-access.md#the-reports-command):
 // lists the open reports and suspended members as one JSON line, or takes one
-// of the owner's review actions, as the website's /reports page does. The
-// list holds what members wrote, their names, and their photos, which only
-// the owner reads, so run bin/reports, never this: that command shows them on
-// a private page and prints none of them.
+// of the owner's review actions. The list holds what members wrote, their
+// names, and their photos, which only the owner reads, so run bin/reports,
+// never this: that command shows them on a private page and prints none of
+// them.
 // Usage: tsx scripts/review-reports.ts list
 //        tsx scripts/review-reports.ts remove|dismiss|suspend REPORT
 //        tsx scripts/review-reports.ts lift MEMBER

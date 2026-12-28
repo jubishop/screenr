@@ -6,8 +6,10 @@ status: current
 
 Screenr uses TypeScript, Next.js, and PostgreSQL. This document records the
 choice and its tradeoffs. Product behavior remains defined in the
-[product brief](product-brief.md). Next.js goes once the web app is removed,
-under the [iPhone-only decision](product-brief.md#iphone-only-without-a-web-app--2026-12-27).
+[product brief](product-brief.md). The web app is gone, and a plain Node server
+will replace Next.js, under the
+[iPhone-only decision](product-brief.md#iphone-only-without-a-web-app--2026-12-27)
+([issue #1128](https://github.com/jubishop/screenr/issues/1128)).
 
 ## Core stack decision — 2026-09-05
 
@@ -215,11 +217,10 @@ boundaries and current refresh behavior.
   Enforce them before returning data; hidden buttons are not access control.
 - Read current access state for private content. Initially avoid persistent
   shared caches of private feeds, threads, and permission results. Public
-  catalog metadata and artwork can have separate caching rules. Browser
-  navigation and prefetched views need explicit refresh behavior after
-  access changes. No framework can retract content already delivered.
-- Keep domain rules and database queries outside UI components and thin
-  request handlers. This limits coupling to Next.js and makes access tests
+  catalog metadata and artwork can have separate caching rules. No framework
+  can retract content already delivered.
+- Keep domain rules and database queries outside pages and thin request
+  handlers. This limits coupling to Next.js and makes access tests
   independent of page rendering. A future framework change would still
   require work; it would not be a free migration.
 - Run normal Node.js processes on the VPS. Use a durable worker for email
@@ -227,7 +228,7 @@ boundaries and current refresh behavior.
   reliable background execution.
 - Test the access matrix against PostgreSQL: owner, accepted friend,
   pending request, nonfriend, mutual-thread participant, unfriend, and
-  block. Exercise both page reads and direct write requests, with current
+  block. Exercise both reads and direct write requests, with current
   access rechecked for notification delivery.
 
 These recommendations follow Next.js's documented

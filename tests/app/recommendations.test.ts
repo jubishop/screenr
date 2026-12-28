@@ -23,7 +23,7 @@ import {
 // The titles a member's own AI agent recommends to them
 // (docs/data-and-access.md#recommendations, issue #935): the agent adds,
 // edits, withdraws, and reads them with the member's key alone, and the
-// member dismisses them and writes notes on them in the apps.
+// member dismisses them and writes notes on them in the app.
 
 const { refillRequestLimits } = await import("../../src/server/request-limits");
 const { settleAll } = await import("../../src/server/db");

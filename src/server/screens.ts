@@ -31,7 +31,6 @@ import { pushSettings } from "./push";
 import { appleConfigured } from "./apple";
 import { apiKey } from "./api-keys";
 import { googleLinked } from "./photos";
-import { logFailure, withRequest } from "./log";
 import { watchStatus } from "./title-actions";
 import { topTen, topTenRanks } from "./top-ten";
 import { mentionCards } from "./mention-cards";
@@ -84,41 +83,11 @@ export function withoutNotInterested(screen: ScreenData): ScreenData {
 
 // Successful API reads send this weak ETag of their exact JSON body. It covers
 // everything the reader receives, including their own profile, so a reader
-// that holds the same version already holds the same body. The member page
-// sends its first screen's version, and screen refreshes send back the
-// version they hold, so an unchanged screen answers 304 without a body.
+// that holds the same version already holds the same body. Screen refreshes
+// send back the version they hold, so an unchanged screen answers 304 without
+// a body.
 export function readVersion(body: string) {
   return `W/"${createHash("sha256").update(body).digest("base64url")}"`;
-}
-
-// The member page loads its first screen on the server. A failure shows its
-// message in the page instead of an error page, and its status tells the page
-// to respond 404 and the browser whether to keep polling. Unexpected failures
-// are logged with the route kind, not the path, which can name people or
-// search terms. The page load counts as one request for failures logged once.
-export function initialScreen(userId: string, requestedPath: string) {
-  return withRequest(async () => {
-    try {
-      return {
-        data: await loadScreen(userId, requestedPath),
-        error: "",
-        status: 200,
-      };
-    } catch (error) {
-      if (error instanceof AppError)
-        return { data: null, error: error.message, status: error.status };
-      logFailure(
-        "page failed",
-        { route: parseMemberRoute(requestedPath).kind },
-        error,
-      );
-      return {
-        data: null,
-        error: "This page could not load. Please try again.",
-        status: 500,
-      };
-    }
-  });
 }
 
 // The window a feed or profile read names. A read without one, or with a
@@ -245,16 +214,13 @@ async function loadContent(userId: string, route: MemberRoute) {
         )
       ).rows[0].email,
       activityEmail: await activityEmail(userId),
-      // The iPhone app's per-kind push settings.
+      // The per-kind push settings.
       pushSettings: await pushSettings(userId),
       services: streamingServices,
       // The viewer's saved services and whether free services count.
       ...(await serviceSettings(userId)),
-      googleEnabled: !!(
-        process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
-      ),
+      googleEnabled: !!process.env.GOOGLE_IOS_CLIENT_ID,
       googleConnected: await googleLinked(userId),
-      // Sign in with Apple, which only the iPhone app offers and links.
       appleEnabled: appleConfigured(),
       appleConnected: !!(
         await db.query(
@@ -384,4 +350,4 @@ async function loadContent(userId: string, route: MemberRoute) {
     };
   throw new AppError("Page not found.", 404);
 }
-export type ScreenData = Awaited<ReturnType<typeof loadScreen>>;
+type ScreenData = Awaited<ReturnType<typeof loadScreen>>;
