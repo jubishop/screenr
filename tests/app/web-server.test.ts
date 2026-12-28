@@ -78,6 +78,17 @@ test("a request's URL has the site's origin whatever its Host header names", asy
   assert.equal(url, "https://screenr.club/one?q=1");
 });
 
+test("a request that names no client address, as one past the proxy does, gets its connection's", async (t) => {
+  const { get } = await serve(t, {
+    "/one": {
+      GET: ({ headers }) => new Response(headers.get("X-Forwarded-For")),
+    },
+  });
+  assert.equal(await (await get("/one")).text(), "127.0.0.1");
+  const proxied = { headers: { "X-Forwarded-For": "192.0.2.1" } };
+  assert.equal(await (await get("/one", proxied)).text(), "192.0.2.1");
+});
+
 test("an address with repeated or trailing slashes redirects to its one form on this site", async (t) => {
   const { port } = await serve(t, { "/one": { GET: echo } });
   // Sent as they are: fetch would read `//` as a host.
@@ -137,6 +148,10 @@ test("a route that refuses a body partway or never reads it still answers, and i
       },
     },
     "/ignore": { POST: () => new Response("ignored") },
+    // Copying a request, as src/server/auth.ts does, begins to read its body.
+    "/copy": {
+      POST: (request) => new Response(new Request(request).method),
+    },
   });
   const agent = new Agent({ keepAlive: true, maxSockets: 1 });
   t.after(() => agent.destroy());
@@ -144,6 +159,7 @@ test("a route that refuses a body partway or never reads it still answers, and i
   for (const [path, status, body] of [
     ["/refuse", 413, "Request too large."],
     ["/ignore", 200, "ignored"],
+    ["/copy", 200, "POST"],
     ["/refuse", 413, "Request too large."],
   ] as const) {
     const sent = request({
@@ -200,7 +216,7 @@ test("a file keeps its bytes and type, and a browser may hold one version for go
     "public, max-age=0, must-revalidate",
   );
   const etag = file.headers.get("ETag")!;
-  // Caddy marks the tag weak when it compresses the answer.
+  // A proxy that compresses the answer may mark the tag weak.
   for (const held of [etag, `W/${etag}`, `"other", ${etag}`]) {
     const again = await get("/icon.svg", {
       headers: { "If-None-Match": held },

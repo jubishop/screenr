@@ -131,7 +131,9 @@ async function respond(
 }
 
 // The request as handlers read it. Its signal aborts when the connection
-// closes before the answer is sent.
+// closes before the answer is sent. One that came past the proxy, as a
+// deployment's health checks do, names its own address, or Better Auth warns
+// that it can't tell clients apart.
 function webRequest(
   url: URL,
   incoming: IncomingMessage,
@@ -140,6 +142,8 @@ function webRequest(
   const headers = new Headers();
   for (const [name, value] of Object.entries(incoming.headers))
     for (const each of [value ?? []].flat()) headers.append(name, each);
+  if (!headers.has("X-Forwarded-For") && incoming.socket.remoteAddress)
+    headers.set("X-Forwarded-For", incoming.socket.remoteAddress);
   const connection = new AbortController();
   outgoing.once("close", () => {
     if (!outgoing.writableFinished) connection.abort();
@@ -150,15 +154,26 @@ function webRequest(
     headers,
     signal: connection.signal,
     ...(method !== "GET" &&
-      method !== "HEAD" && { body: bodyOf(incoming), duplex: "half" }),
+      method !== "HEAD" && {
+        body: bodyOf(incoming, outgoing),
+        duplex: "half",
+      }),
   });
 }
 
 // Reads the body only as a handler asks for it. Readable.toWeb would start at
 // once, and would close the connection when a handler refuses the rest of a
 // body, before its answer is sent.
-function bodyOf(incoming: IncomingMessage) {
+function bodyOf(incoming: IncomingMessage, outgoing: ServerResponse) {
   const chunks = incoming.iterator({ destroyOnReturn: false });
+  // Drops what no handler read, which would hold up the connection's next
+  // request. Node does so itself only for a body that nothing began to read,
+  // and copying a Request, as src/server/auth.ts does, begins to.
+  async function drop() {
+    await chunks.return?.();
+    incoming.resume();
+  }
+  outgoing.once("finish", drop);
   return new ReadableStream<Uint8Array>(
     {
       async pull(controller) {
@@ -166,10 +181,7 @@ function bodyOf(incoming: IncomingMessage) {
         if (done) controller.close();
         else controller.enqueue(value);
       },
-      async cancel() {
-        await chunks.return?.();
-        incoming.resume();
-      },
+      cancel: drop,
     },
     { highWaterMark: 0 },
   );
