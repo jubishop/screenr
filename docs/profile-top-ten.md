@@ -150,6 +150,11 @@ deferred touch dragging to a native app after reviewing a press-and-hold
 design for the browser. Rejected alternative: press-and-hold dragging on
 phones in the browser.
 
+**Updated — 2026-12-27:** Move up, Move down, and dragging on desktop went with
+the [web app](product-brief.md#iphone-only-without-a-web-app--2026-12-27). The
+iPhone app's Edit opens a
+[sheet with drag handles](ios-app.md#top-10-editing-in-a-list-sheet--2026-10-13).
+
 ### Poster row at the top of the profile — 2026-10-12
 
 **Decision:** Show the top 10 beneath the profile header and above the
@@ -412,6 +417,7 @@ weights in both groups and under the minimum,
 `tests/app/friends-recommend.test.ts` covers the summed weights and ranks in
 Friends recommend, and `tests/app/title-page.test.ts` covers ranks in the friend
 line.
+
 ## Scope boundary
 
 Watch together compares Want to watch choices, and recommendations do not

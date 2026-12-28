@@ -164,9 +164,12 @@ open that URL:
 PORT=3001 npm run dev
 ```
 
-Sign-in and member actions reject requests from any other origin, and
-bootstrap and invitation links use `BETTER_AUTH_URL`. Each checkout captures
-codes in its own `.cache/mail`; run `npm run dev:code` in that checkout.
+Bootstrap and invitation links use `BETTER_AUTH_URL`, and Better Auth refuses a
+browser's request for a sign-in code from any other origin. Member actions check
+no origin, since only a
+[bearer token](data-and-access.md#native-client-sessions) signs a member in.
+Each checkout captures codes in its own `.cache/mail`; run `npm run dev:code` in
+that checkout.
 
 ### Email worker
 

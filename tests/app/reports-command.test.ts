@@ -146,7 +146,7 @@ async function until(met: () => Promise<boolean>) {
 const lines = (printed: string, start: RegExp) =>
   printed.split("\n").filter((line) => start.test(line));
 
-test("bin/reports shows the owner what /reports lists and prints no member's words", async (t) => {
+test("bin/reports shows the owner each open report and suspended member and prints no member's words", async (t) => {
   const { file, now, pages, pagesGone, run, setClock } = await command(t);
   const { alice, ben, cam } = await setup();
   await person("owner");
@@ -217,9 +217,12 @@ test("bin/reports shows the owner what /reports lists and prints no member's wor
   for (const value of words)
     assert.ok(page.includes(value), `the page lacks ${value}`);
   for (const report of pending) assert.ok(page.includes(report.id));
-  assert.ok(page.includes("Awful &#60;script&#62;insult()&#60;/script&#62;"));
+  assert.ok(page.includes("Awful &lt;script&gt;insult()&lt;/script&gt;"));
   assert.ok(!page.includes("<script"));
-  assert.match(page, /default-src 'none'; img-src data:;/);
+  assert.match(
+    page,
+    /<meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; img-src data:;/,
+  );
   assert.match(page, /★★☆☆☆ 2 of 5/);
 
   // Only the owner's account can read the page, and it is gone in a day.
@@ -239,7 +242,7 @@ test("bin/reports shows the owner what /reports lists and prints no member's wor
   );
 });
 
-test("each action of bin/reports has the review page's effect", async (t) => {
+test("each action of bin/reports changes only what it names, and the server's refusals reach the owner", async (t) => {
   const { refused, run } = await command(t);
   const { alice, ben, cam } = await setup();
   const ownerId = await person("owner");
@@ -304,7 +307,7 @@ test("each action of bin/reports has the review page's effect", async (t) => {
   await succeeds(["lift", ben], "Lifted the member's suspension.");
   assert.equal(await isSuspended(ben), false);
 
-  // The page's refusals hold too.
+  // What the server refuses fails with its reason.
   await refused(["suspend", owners], /^You can’t suspend your own account\.$/m);
   await refused(["dismiss", camKept], /^Report not found\.$/m);
   await refused(["lift", ben], /^Suspension not found\.$/m);

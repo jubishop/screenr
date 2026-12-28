@@ -1,8 +1,8 @@
-// Renders the website's JSX to HTML on the server. TypeScript and tsx compile
-// JSX to calls of `jsx`, which they import from the `jsxImportSource` in
-// tsconfig.json; package.json's `imports` points that name here. Elements
-// become text as soon as they are created, so there is nothing to hydrate and
-// no page sends a script.
+// Renders JSX to HTML, for the website and for bin/reports' private page.
+// TypeScript and tsx compile JSX to calls of `jsx`, which they import from the
+// `jsxImportSource` in tsconfig.json; package.json's `imports` points that name
+// here. Elements become text as soon as they are created, so there is nothing
+// to hydrate and no page sends a script.
 
 /** HTML that is ready to send. Any other text is escaped. */
 export class Html {
@@ -65,6 +65,7 @@ type Attribute =
   | "dateTime"
   | "height"
   | "href"
+  | "http-equiv"
   | "id"
   | "lang"
   | "media"

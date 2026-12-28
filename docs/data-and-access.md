@@ -1609,8 +1609,9 @@ report covers the display name and photo.
   photo and shows its username as its display name. Removal resolves every
   open report of the item. **Dismiss** resolves only that report.
   **Suspend** [suspends the author](#member-suspension) and leaves the
-  report open, marked "… is suspended.", for Remove or Dismiss. Resolved
-  reports keep their copy. A new action adds an entry to `reviewActions` in
+  report open for Remove or Dismiss, marked `author suspended` in the printed
+  list and "The author is suspended." on the private page. Resolved reports
+  keep their copy. A new action adds an entry to `reviewActions` in
   `src/server/reports.ts` and to [the command](#the-reports-command).
 - **Alerts:** each new report queues one email to `SCREENR_OWNER_EMAIL` and,
   with `PUSHOVER_API_KEY` and `PUSHOVER_USER_KEY`, one Pushover alert, in the
@@ -1683,7 +1684,8 @@ nothing, so lifting it restores everything else.
   ends all their sessions, with the push devices those sessions registered,
   deletes their API key, and queues badge updates for members whose unread
   notifications it hides. The owner can't suspend their own account. The report
-  stays open, and every open report of the author shows "… is suspended."
+  stays open, and every open report of the author is marked as
+  [suspended](#content-reports).
 - **Sign-in:** every method refuses a suspended member after it confirms who
   they are: the email code, Google, and Sign in with Apple. Better Auth's
   session hook in `src/server/auth.ts` answers 403 with
