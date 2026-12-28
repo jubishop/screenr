@@ -59,7 +59,10 @@ Where the app is installed, iOS opens `/join/<token>` in it. Anywhere else,
 
 - **On an iPhone:** it saves the invitation in the `screenr-invite` cookie and
   goes to the App Store, so the app can
-  [pick it up](data-and-access.md#invitation-pickup) after the install.
+  [pick it up](data-and-access.md#invitation-pickup) after the install. A page
+  can't set a cookie, so it goes through `/join/<token>/install`, which the
+  app's [links](ios-app.md#universal-links-for-member-routes-and-invitations--2026-10-13)
+  leave to the browser.
 - **On any other device:** it says that Screenr needs an iPhone, and to open
   the link there. An iPad's Safari presents itself as a Mac, so it gets this
   too.
@@ -85,8 +88,10 @@ app claims it only then, so the landing page itself opens in the browser.
 
 Search engines may index the landing page and the documentation. Every other
 response, from invitations and member links to the API and images, carries
-`X-Robots-Tag: noindex, nofollow, noarchive`. `src/proxy.ts` lists the indexed
-pages, and `tests/app/content-security-policy.test.ts` checks both groups.
+`X-Robots-Tag: noindex, nofollow, noarchive`, apart from build assets under
+`/_next/static/` and the redirects that drop a trailing slash. `src/proxy.ts`
+lists the indexed pages, and `tests/app/content-security-policy.test.ts` checks
+both groups.
 
 ## Offline worker
 
