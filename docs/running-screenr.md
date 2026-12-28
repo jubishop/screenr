@@ -230,7 +230,7 @@ It also sends the owner's alerts about members'
 Pushover alert when `PUSHOVER_API_KEY` and `PUSHOVER_USER_KEY` are set.
 Leave those empty locally: the worker then prints `pushover delivery off`.
 Locally, set `SCREENR_OWNER_EMAIL` to your own account's address to open
-`/reports`; without a worker, its alert emails stay unsent in `email_job`
+`/reports`, since `bin/reports` reaches only production; without a worker, its alert emails stay unsent in `email_job`
 until a worker runs, which deletes them once they expire after a day.
 `tests/app/reports.test.ts` covers both alerts with Resend and Pushover
 replaced.

@@ -6,7 +6,8 @@ import { trackErasureBadges } from "./push";
 // A suspended member's sessions end and sign-in refuses them, and the shared
 // access rule, screenr_blocked, hides them and everything they wrote from
 // everyone. Their data stays, so lifting the suspension restores all of it.
-// The owner's review page reaches these through src/server/reports.ts.
+// The owner's review page and bin/reports reach these through
+// src/server/reports.ts.
 
 export async function isSuspended(userId: string) {
   return !!(

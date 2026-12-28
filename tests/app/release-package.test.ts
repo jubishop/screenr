@@ -195,6 +195,7 @@ test("the maintenance script list includes every script the deploy settings run 
     "scripts/worker.ts",
     "scripts/report-usage.ts",
     "scripts/review-details.ts",
+    "scripts/review-reports.ts",
   ])
     assert.ok(run.has(path), path);
   assert.deepEqual(

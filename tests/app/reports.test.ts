@@ -496,7 +496,7 @@ test("a new report sends the owner one email and one Pushover alert without memb
     {
       to: ["owner@example.test"],
       subject: "New report on Screenr",
-      text: "A member reported a post on Screenr. Review it within 24 hours at http://localhost:3000/reports",
+      text: "A member reported a post on Screenr. Review it within 24 hours: ask an agent in the screenr checkout to run bin/reports.",
     },
   );
   assert.equal(alerts.length, 1);
@@ -504,9 +504,8 @@ test("a new report sends the owner one email and one Pushover alert without memb
     token: "test-pushover-app-token",
     user: "test-pushover-user-key",
     title: "Screenr report",
-    message: "A member reported a post on Screenr. Review it within 24 hours.",
-    url: "http://localhost:3000/reports",
-    url_title: "Review reports",
+    message:
+      "A member reported a post on Screenr. Review it within 24 hours: ask an agent in the screenr checkout to run bin/reports.",
   });
   for (const text of [JSON.stringify(emails), String(alerts[0])])
     for (const value of ["Secret insult", "Private note", "ben", "alice"])

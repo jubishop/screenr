@@ -139,10 +139,10 @@ applies to every feature.
 - Post and review authors can remove comments from conversations they host.
   Replies remain under a Comment removed placeholder when their parent
   comment is removed.
-- Members can report posts, reviews, comments, and profiles. The owner
-  reviews reports on a private page on the website, alerted by email and
-  Pushover, and can remove the content, suspend its author, or dismiss the
-  report, following the
+- Members can report posts, reviews, comments, and profiles. The owner,
+  alerted by email and Pushover, reviews reports with a command run from their
+  Mac, or on a private page on the website until the web app goes, and can
+  remove the content, suspend its author, or dismiss the report, following the
   [moderation decision](#reports-review-and-suspension--2026-11-09) and its
   implementation: [content reports](data-and-access.md#content-reports) and
   [member suspension](data-and-access.md#member-suspension).
@@ -1436,6 +1436,24 @@ email and Pushover alerts; see
 and Lift; see [member suspension](data-and-access.md#member-suspension).
 [Issue #557](https://github.com/jubishop/screenr/issues/557) added the
 blocked-word filter; see [blocked words](data-and-access.md#blocked-words).
+
+**Changed — 2026-12-27:** A command, which an agent runs from the owner's Mac,
+replaces the review page, since the page goes with the web app. It lists open
+reports and suspended members and has the same actions. The owner reads each
+report's details on a private page on their Mac, deleted within a day, and
+picks each action, while the agent sees only IDs, kinds, reasons, times, and
+states. That keeps members' words out of model input, which the privacy policy
+doesn't disclose, and keeps text a member wrote from steering an agent. The
+alerts name the command. The website's page stays until the web app's removal
+deletes it.
+
+The user chose the command because guideline 1.2 needs timely action on
+reports, so a replacement must work before the page goes, and the iPhone app
+has no counterpart. Rejected: an owner-only iPhone screen, which would add a
+screen, its tests, and an app release for something rarely used, and keeping
+one signed-in web page, which would keep web sign-in and sessions alive.
+[Issue #1126](https://github.com/jubishop/screenr/issues/1126) added it; see
+[the reports command](data-and-access.md#the-reports-command).
 
 **Why:** The user wants Screenr on the App Store ("first we have to get it
 released in the app store", 2026-11-08), and guideline 1.2 requires

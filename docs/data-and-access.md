@@ -1680,9 +1680,9 @@ owner to review, on the web and in the iPhone app
 ([decision](product-brief.md#reports-review-and-suspension--2026-11-09),
 [issue #555](https://github.com/jubishop/screenr/issues/555)).
 `src/server/reports.ts` holds the rules and `src/server/owner-alerts.ts` the
-alerts; `tests/app/reports.test.ts` and `tests/browser/reports.spec.ts` cover
-them. A comment is a standalone title comment or a reply, and a profile
-report covers the display name and photo.
+alerts; `tests/app/reports.test.ts`, `tests/app/reports-command.test.ts`, and
+`tests/browser/reports.spec.ts` cover them. A comment is a standalone title
+comment or a reply, and a profile report covers the display name and photo.
 
 - **Action:** `POST /api/screenr/report` names an entry as `item`, a reply as
   `item` and `reply`, or a profile as `person`, a user ID, with a `reason`
@@ -1701,8 +1701,8 @@ report covers the display name and photo.
 - **What a report keeps:** the reporter, the author, the reason, the note,
   and what the reporter saw: an entry's or reply's text, with each mention's
   name as the reporter saw it, a review's rating, the title it is about, or
-  a profile's display name and photo. The review
-  page shows that copy even after the author edits or deletes the item. A
+  a profile's display name and photo. The owner's
+  review shows that copy even after the author edits or deletes the item. A
   report goes with either member's [account](#account-deletion), and with its
   item when erasure deletes the item.
 - **Mentioned members:** the copy's `mentions` holds where it shows each
@@ -1736,6 +1736,11 @@ report covers the display name and photo.
   Block from a profile opens Friends as [Block](interface-design.md#profile-actions-menu-with-confirmation--2026-10-12)
   does. The iPhone app offers the same actions, with the form in a sheet and
   the offer in a confirmation ([iPhone app](../ios/README.md)).
+- **Owner's command:** `bin/reports` does everything the website's page below
+  does, from the owner's Mac, and stays when the page goes with the web app
+  ([decision](product-brief.md#reports-review-and-suspension--2026-11-09),
+  [issue #1126](https://github.com/jubishop/screenr/issues/1126)). See
+  [the reports command](#the-reports-command).
 - **Owner review:** the website's `/reports` page serves only the account
   that `SCREENR_OWNER_EMAIL` names. Signed-out visitors go to sign-in, as for
   an unknown member path, and every other member gets the member pages'
@@ -1759,8 +1764,8 @@ report covers the display name and photo.
   `src/components/report-review.tsx`.
 - **Alerts:** each new report queues one email to `SCREENR_OWNER_EMAIL` and,
   with `PUSHOVER_API_KEY` and `PUSHOVER_USER_KEY`, one Pushover alert, in the
-  report's transaction. Both link to the review page and say only that a
-  member reported a post, comment, review, or profile, with no names or
+  report's transaction. Both name `bin/reports`, without a link, and say only
+  that a member reported a post, comment, review, or profile, with no names or
   member content. The email is an encrypted `email_job`, which the worker
   sends with Resend before activity email, as it does codes, retrying until
   it expires after a day. The worker's alert loop sends the Pushover job
@@ -1769,23 +1774,65 @@ report covers the display name and photo.
   than 429 is final, and each failure logs `pushover delivery failed`.
   Without either Pushover setting the worker prints `pushover delivery off`
   once and the web queues no Pushover jobs; without `SCREENR_OWNER_EMAIL`
-  nobody can open the review page and no email is queued. See
-  [production settings](deployment.md#provisioning).
+  nobody can review reports, on the page or with the command, and no email is
+  queued. See [production settings](deployment.md#provisioning).
+
+### The reports command
+
+An agent runs `bin/reports` on the owner's Mac. The owner reads and picks each
+action, and the agent runs it:
+
+```sh
+bin/reports
+bin/reports remove|dismiss|suspend REPORT
+bin/reports lift MEMBER
+```
+
+- **List:** without an action, it prints the open reports and the suspended
+  members, in the page's order: report and member IDs, each item's kind, the
+  reason, times, and whether the author deleted the item or is suspended.
+- **Private page:** what `/reports` also shows, meaning names, notes, reported
+  copies, and kept photos, goes only to a page that opens in the owner's
+  browser, numbered as the printed list. The command never prints any of it,
+  even in an error, because what it prints becomes model input: the privacy
+  policy doesn't disclose that, and a member's words could steer the agent. So
+  an agent never reads the page, and never runs `scripts/review-reports.ts`
+  itself, whose output holds the same words. The page escapes everything and
+  its policy lets it run and load nothing. With nothing to list, no page
+  opens.
+- **Deletion:** the page is in a folder of its own, readable only by the
+  owner's account, in the Mac's per-user temporary folder. A background
+  process deletes it 12 hours later by the clock, or right after the Mac wakes
+  if it slept past then, and at once when a logout or shutdown ends that
+  process. A power cut leaves the page to macOS, which empties that folder at
+  startup: on 2026-12-27 none of its 85,458 entries was older than the last
+  start, seven weeks before. Each listing also deletes pages past their time,
+  as when something killed their process.
+- **Actions:** each takes an ID from the list and has the page's effect,
+  through the same functions, with the page's refusals, such as suspending the
+  owner's own account.
+- **How it runs:** `scripts/reports.ts` runs `scripts/review-reports.ts` in
+  production over SSH with the
+  [release-script runner](deployment.md#release-scripts-and-jobs), at the
+  destination in the Git config key `screenr.productionHost`, which
+  [App Store updates](development-workflow.md#app-store-updates) also use. It
+  acts as the account that `SCREENR_OWNER_EMAIL` names, and stops when there
+  is none.
 
 ## Member suspension
 
-The owner suspends a reported member from the review page and lifts the
-suspension there later
+The owner suspends a reported member from the review page or with
+[`bin/reports`](#the-reports-command), and lifts the suspension there later
 ([decision](product-brief.md#reports-review-and-suspension--2026-11-09),
 [issue #556](https://github.com/jubishop/screenr/issues/556)).
 `src/server/suspensions.ts` holds the rules, migration
 `043-member-suspension.sql` the table and the access rule, and
-`tests/app/suspensions.test.ts` and `tests/browser/reports.spec.ts` cover
-them. A suspension is a `member_suspension` row with its start. Apart from
+`tests/app/suspensions.test.ts`, `tests/app/reports-command.test.ts`, and
+`tests/browser/reports.spec.ts` cover them. A suspension is a `member_suspension` row with its start. Apart from
 ending the member's sessions and their [API key](#api-keys), it deletes
 nothing, so lifting it restores everything else.
 
-- **Suspend:** Suspend on a report, after an
+- **Suspend:** Suspend on a report, which the page takes after an
   [in-page confirmation](interface-design.md#confirm-other-destructive-actions--2026-10-12)
   that says what it does, suspends the report's author. It ends all their
   sessions, on the web and in the iPhone app, with the push devices those
@@ -1824,6 +1871,8 @@ nothing, so lifting it restores everything else.
   suspended first, with when each began and **Lift**, which posts
   `{"member": userId, "action": "lift"}` to `/api/reports` under the same
   owner-only rules and restores the member and their content for everyone.
+  `bin/reports` lists them the same way, and `bin/reports lift MEMBER` does
+  the same.
   The member then signs in again, and can make a new API key.
 - **Records:** a suspension goes with its member's
   [account](#account-deletion). The member can still email the owner, which
