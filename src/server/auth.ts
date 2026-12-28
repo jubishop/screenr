@@ -591,14 +591,7 @@ export function createAuth(
       try {
         const response = await betterAuthInstance.handler(
           request.headers.has("cookie")
-            ? // Next's request can't be copied whole, only part by part.
-              new Request(request.url, {
-                method: request.method,
-                headers: withoutCookies(request.headers),
-                body: request.body,
-                signal: request.signal,
-                duplex: "half",
-              } as RequestInit)
+            ? new Request(request, { headers: withoutCookies(request.headers) })
             : request,
         );
         response.headers.delete("set-cookie");

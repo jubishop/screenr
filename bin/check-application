@@ -41,7 +41,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PARTS = ("static", "app", "site")
 # Parallel agents' checks starved the Mac's CPU on 2026-12-13 (#826), and two or
 # three at once each ran two to three times slower than one alone (#831). A slot
-# covers the whole run, since its build and every suite load the Mac.
+# covers the whole run, since every suite loads the Mac.
 SLOTS = 1
 SLOT_DIRECTORY = Path(os.environ.get("SCREENR_CHECK_APPLICATION_SLOT_DIR", "/tmp"))
 SLOT_POLL_SECONDS = 2
@@ -194,9 +194,8 @@ def main():
     if args.part in (None, "app"):
         run("npm", "run", "test", env=os.environ | {"SCREENR_TEST_SHARD": args.shard} if args.shard else None)
     if args.part in (None, "site"):
-        # The site tests request the production build's own pages, links, and APIs.
-        for script in ("build", "test:site"):
-            run("npm", "run", script)
+        # The site tests request the running web service's own pages, links, and APIs.
+        run("npm", "run", "test:site")
     if args.part:
         print(f"Application {args.part} checks passed" + (f" (shard {args.shard})." if args.shard else "."),
               flush=True)

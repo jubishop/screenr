@@ -46,24 +46,10 @@ for (let parent = dirname(output); ; parent = dirname(parent)) {
 for (const path of releasePaths) {
   await cp(path, join(output, path), { recursive: true });
 }
-// Maintenance scripts need complete runtime packages. Install them before
-// overlaying Next's traced output, which also contains generated external-module
-// aliases under nested node_modules directories.
 execFileSync("npm", ["ci", "--omit=dev", "--ignore-scripts"], {
   cwd: output,
   stdio: "inherit",
 });
-await cp(".next/standalone", output, {
-  recursive: true,
-  verbatimSymlinks: true,
-  filter: (source) =>
-    !source
-      .split("/")
-      .some(
-        (part) => [".cache", ".git"].includes(part) || part.startsWith(".env"),
-      ),
-});
-await cp(".next/static", join(output, ".next/static"), { recursive: true });
 async function check(directory: string): Promise<void> {
   for (const item of await readdir(directory, { withFileTypes: true })) {
     const path = join(directory, item.name);
@@ -91,15 +77,14 @@ if (!new URL(testDatabaseURL).pathname.endsWith("_test"))
 const releaseEnvironment: NodeJS.ProcessEnv = {
   PATH: process.env.PATH,
   NODE_ENV: "production",
-  NODE_OPTIONS: "--max-old-space-size=256",
-  HOSTNAME: "127.0.0.1",
+  NODE_OPTIONS: "--max-old-space-size=128",
+  HOST: "127.0.0.1",
   PORT: "3057",
   TZ: "UTC",
   DATABASE_URL: testDatabaseURL,
   BETTER_AUTH_URL: "http://localhost:3057",
   BETTER_AUTH_SECRET: "release-smoke-test-only-never-used-in-production",
   EMAIL_TRANSPORT: "file",
-  NEXT_TELEMETRY_DISABLED: "1",
 };
 // Like activation, migrate with the packaged command before starting. The
 // sign-in route needs the auth tables, even in a fresh disposable database.
@@ -114,15 +99,10 @@ const server = spawn(process.execPath, ["server.js"], {
   stdio: ["ignore", "pipe", "pipe"],
 });
 let logs = "",
-  finished = false,
-  metadataBaseWarned = false;
+  finished = false;
 for (const stream of [server.stdout, server.stderr])
   stream.on("data", (data) => {
     logs = (logs + data).slice(-8000);
-    // Next prints this once per process when a page's social image URL has
-    // no metadataBase, and resolves it against localhost instead (#819).
-    if (String(data).includes("metadataBase property in metadata export"))
-      metadataBaseWarned = true;
   });
 const closed = new Promise<void>((resolve) =>
   server.on("exit", () => {
@@ -154,7 +134,7 @@ try {
   // Activation requires these pages too, and rolls back without them, so a
   // change that breaks one would fail every deployment (#810). The pages render
   // without the auth handler. A signed-out session request proves the sign-in
-  // route and its traced dependencies load.
+  // route works.
   for (const { path, equals, contains, excludes } of healthChecks) {
     const response = await fetch(`http://127.0.0.1:3057${path}`, {
       redirect: "manual",
@@ -178,12 +158,6 @@ try {
     await closed;
   }
 }
-// Checked after the server stops, so what it printed while rendering the
-// pages above has arrived.
-if (metadataBaseWarned)
-  throw new Error(
-    `Packaged server warned that metadataBase is not set, so its social image URLs would use localhost. Set metadataBase in the layout that renders the page.\n${logs}`,
-  );
 console.log(
   "Packaged production server, its deployment health checks, and database passed.",
 );

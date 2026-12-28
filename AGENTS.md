@@ -90,7 +90,7 @@ and reruns a deploy job refused for lack of it.
 ## Testing
 
 Rule checks go in application or database tests. Site tests, which request the
-production build, and the iPhone app's UI journeys cover only what those can't
+running server, and the iPhone app's UI journeys cover only what those can't
 show. See
 [coverage placement](docs/development-workflow.md#test-coverage-placement).
 

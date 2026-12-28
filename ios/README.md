@@ -2943,8 +2943,8 @@ none.
 
 ## Icons
 
-`npx tsx scripts/generate-icons.tsx` renders both app icons from
-`src/app/icon.svg`, with the website's icons; see
+`npx tsx scripts/generate-images.ts` renders both app icons from
+`public/icon.svg`, with the website's images; see
 [app icons](../docs/website.md#app-icons). Each is one opaque 1024-pixel
 PNG, since App Store Connect rejects an icon with an alpha channel, and iOS
 applies the rounded mask. Screenr Dev swaps the deep green for the lime

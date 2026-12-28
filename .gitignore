@@ -1,6 +1,7 @@
 node_modules/
-.next/
 *.tsbuildinfo
+# What a checkout that built a Next.js release still holds.
+.next/
 next-env.d.ts
 
 # project-starter:begin

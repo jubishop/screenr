@@ -367,7 +367,7 @@ test("the OpenAPI description needs no key and describes every v1 route", async 
   assert.equal(post.headers.get("Allow"), "GET, PATCH");
 });
 
-// Next.js answers a method the route doesn't export itself, with an empty
+// The server answers a method the route doesn't export itself, with an empty
 // 405 and none of the member API's headers (issue #917), so the route
 // exports every method through the one handler.
 test("every method follows the member API's rules for paths and methods", async () => {

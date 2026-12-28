@@ -1,5 +1,4 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import type { Metadata } from "../../head";
 import { termsVersion } from "../../../shared";
 
 export const metadata: Metadata = {
@@ -29,9 +28,8 @@ export default function Terms() {
         Screenr is a private, invite-only social app for TV and movies. Justin
         Bishop runs it as a non-commercial project. These terms cover the
         Screenr iPhone app and its website, screenr.club. You agree to them
-        before you use Screenr, and the{" "}
-        <Link href="/privacy">privacy policy</Link> describes what Screenr does
-        with your information.
+        before you use Screenr, and the <a href="/privacy">privacy policy</a>{" "}
+        describes what Screenr does with your information.
       </p>
 
       <h2>Adults only</h2>
@@ -90,7 +88,7 @@ export default function Terms() {
       <p>
         Title details, artwork, and streaming availability come from TMDB and
         JustWatch, and may be incomplete or out of date. See the{" "}
-        <Link href="/credits">catalog credits</Link>.
+        <a href="/credits">catalog credits</a>.
       </p>
 
       <h2>No warranty</h2>

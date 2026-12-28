@@ -3,8 +3,6 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 
 // The record of the App Store's App Privacy label, which has no API
 // (docs/running-screenr.md#app-privacy-label). Recording the policy's text
@@ -25,8 +23,8 @@ const record = JSON.parse(
 
 test("the App Privacy label was checked against the privacy policy's current text", () => {
   // What a reader sees, so a change to the page's markup alone doesn't count.
-  const text = renderToStaticMarkup(createElement(Privacy))
-    .replace(/<[^>]+>/g, "")
+  const text = Privacy()
+    .text.replace(/<[^>]+>/g, "")
     .replace(/\s+/g, " ")
     .trim();
   const sha256 = createHash("sha256").update(text).digest("hex");

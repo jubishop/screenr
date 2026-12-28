@@ -48,7 +48,7 @@ test("each variant has its own opaque 1024-pixel app icon", () => {
 
 test("the app tint and wordmark dot use the website's brand colors", () => {
   const css = (path: string) =>
-    readFileSync(new URL(`src/app/${path}`, root), "utf8");
+    readFileSync(new URL(`public/${path}`, root), "utf8");
   // A color's light and dark values, or its one value for both.
   const colors = (path: string, name: string) =>
     [
@@ -75,12 +75,12 @@ test("the app tint and wordmark dot use the website's brand colors", () => {
       },
     );
   // Deep green on light backgrounds; the lime accent on dark ones.
-  const [light, dark] = colors("(site)/site.css", "--accent");
+  const [light, dark] = colors("site.css", "--accent");
   assert.deepEqual(colorset("AccentColor"), [
     ["any", light],
     ["dark", dark],
   ]);
-  const [dot] = colors("(documents)/documents.css", "--brand-dot");
+  const [dot] = colors("documents.css", "--brand-dot");
   assert.deepEqual(colorset("BrandDot"), [["any", dot]]);
 });
 

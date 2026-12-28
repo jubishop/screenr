@@ -1,4 +1,3 @@
-import { Fragment } from "react";
 import {
   openApiDocument,
   v1Routes,
@@ -118,7 +117,7 @@ export function limitText(name: LimitName) {
 function Inline({ text = "" }: { text?: string }) {
   return text
     .split("`")
-    .map((part, index) => (index % 2 ? <code key={index}>{part}</code> : part));
+    .map((part, index) => (index % 2 ? <code>{part}</code> : part));
 }
 
 // A schema with its reference followed, and an allOf merged into one
@@ -212,7 +211,7 @@ function Fields({ schemas, schema }: { schemas: Schemas; schema?: Schema }) {
           const nested =
             value.properties ?? shape(schemas, value.items).properties;
           return (
-            <div key={name}>
+            <div>
               <dt>
                 <code>{name}</code>{" "}
                 <span className="muted">
@@ -239,7 +238,7 @@ function Fields({ schemas, schema }: { schemas: Schemas; schema?: Schema }) {
 // A response's headers, after its description.
 function ResponseHeaders({ schemas, body }: { schemas: Schemas; body: Body }) {
   return Object.entries(body.headers ?? {}).map(([name, header]) => (
-    <span key={name}>
+    <span>
       {" "}
       <code>{name}</code> ({typeText(schemas, header.schema)}):{" "}
       <Inline text={header.description} />
@@ -253,11 +252,11 @@ const json = (body?: Body) => body?.content?.["application/json"]?.schema;
 function MediaTypes({ body }: { body: Body }) {
   const types = Object.keys(body.content ?? {});
   const named = types.map((type, index) => (
-    <Fragment key={type}>
+    <>
       {index > 0 &&
         (index < types.length - 1 ? ", " : types.length > 2 ? ", or " : " or ")}
       <code>{type}</code>
-    </Fragment>
+    </>
   ));
   return (
     <p>
@@ -287,7 +286,6 @@ export function ApiReference({
     );
     return (
       <section
-        key={route.operationId}
         id={route.operationId}
         className="api-route"
         aria-labelledby={`${route.operationId}-heading`}
@@ -319,7 +317,7 @@ export function ApiReference({
             <h4>Parameters</h4>
             <dl className="api-fields">
               {operation.parameters.map((parameter) => (
-                <div key={`${parameter.in} ${parameter.name}`}>
+                <div>
                   <dt>
                     <code>{parameter.name}</code>{" "}
                     <span className="muted">
@@ -378,7 +376,7 @@ export function ApiReference({
             </p>
             <dl className="api-fields">
               {errors.map(([code, error]) => (
-                <div key={code}>
+                <div>
                   <dt>
                     <code>{code}</code>
                   </dt>

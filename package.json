@@ -13,9 +13,11 @@
       "onFail": "error"
     }
   },
+  "imports": {
+    "#html/jsx-runtime": "./src/web/html.ts"
+  },
   "scripts": {
-    "dev": "next dev --hostname 127.0.0.1",
-    "build": "tsx scripts/build.ts",
+    "dev": "NODE_ENV=development tsx watch --env-file=.env --include 'public/**' src/web/main.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx scripts/test-database.ts && env -u SCREENR_TEST_SHARD tsx --import ./tests/app/failure-guard.ts --import ./tests/app/exit-guard.ts --test --test-concurrency=1 --test-timeout=210000 ${SCREENR_TEST_SHARD:+--test-shard=$SCREENR_TEST_SHARD} tests/app/*.test.ts",
     "test:coverage": "tsx scripts/test-database.ts && tsx scripts/test-coverage.ts",
@@ -23,7 +25,7 @@
     "db:migrate": "tsx --env-file=.env scripts/migrate.ts",
     "bootstrap": "tsx --env-file=.env scripts/bootstrap.ts",
     "test:site": "tsx scripts/test-database.ts && tsx --import ./tests/app/failure-guard.ts --import ./tests/app/exit-guard.ts --test --test-concurrency=1 --test-timeout=210000 tests/site/*.test.ts",
-    "format:check": "prettier --check src scripts tests/app tests/site package.json tsconfig.json next.config.ts",
+    "format:check": "prettier --check src scripts tests/app tests/site server.js package.json tsconfig.json",
     "dev:code": "tsx scripts/dev-code.ts",
     "worker": "tsx --env-file=.env scripts/worker.ts",
     "report:usage": "tsx scripts/report-usage.ts",
@@ -33,17 +35,13 @@
   },
   "dependencies": {
     "better-auth": "1.7.30",
-    "next": "16.5.2",
     "pg": "8.23.1",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
     "tsx": "4.23.16"
   },
   "devDependencies": {
+    "@resvg/resvg-wasm": "2.6.2",
     "@types/node": "26.6.12",
     "@types/pg": "8.23.1",
-    "@types/react": "19.3.4",
-    "@types/react-dom": "19.3.0",
     "prettier": "3.10.3",
     "typescript": "7.0.2"
   },

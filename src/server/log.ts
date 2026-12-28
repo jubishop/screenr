@@ -27,9 +27,10 @@ export function logFailureOnce(...failure: Parameters<typeof logFailure>) {
 
 // Whether a request failed because its client closed the connection before
 // the server read the whole body, as when a member closes a page during a
-// write: Node fails the body's read with ECONNRESET, and Next aborts the
-// request's signal. The client left, so the failure is not the server's and
-// no one receives the answer; handlers log nothing for it (issue #859).
+// write: Node fails the body's read with ECONNRESET, and src/web/server.ts
+// aborts the request's signal. The client left, so the failure is not the
+// server's and no one receives the answer; handlers log nothing for it (issue
+// #859).
 export function clientClosed({ signal }: Request, error: unknown) {
   return (
     signal.aborted &&
@@ -45,7 +46,8 @@ export function clientClosed({ signal }: Request, error: unknown) {
 // failure without them. With SENTRY_DSN set, the same record also goes to
 // Sentry, folded by kind (see folded) unless `fold` is false, for a caller
 // that bounds its own repeats. Its requestId, from withRequestId or the fields,
-// becomes the report's request_id tag.
+// becomes the report's request_id tag. Development, which `npm run dev` names,
+// prints the whole error too, for debugging.
 export function logFailure(
   event: string,
   fields: Record<string, string | number | boolean | undefined>,
@@ -59,6 +61,8 @@ export function logFailure(
     ...(error === undefined ? {} : describe(error, true)),
   };
   print(record);
+  if (process.env.NODE_ENV === "development" && error !== undefined)
+    console.error(error);
   const target = sentry();
   if (target && !(fold && folded(record))) report(target, record);
 }
@@ -67,11 +71,20 @@ function print(record: Record<string, unknown>) {
   console.error(JSON.stringify(record));
 }
 
-// The fields a failure line keeps for an error, as JSON, for an error that
-// other code prints, such as Next's own line for an error that escapes a
-// route (see register in src/instrumentation.ts).
-export function errorFields(error: Error) {
-  return JSON.stringify(describe(error, true));
+// Makes console.error print an Error argument as only the fields a failure
+// line keeps, as JSON, for a library that prints an error object with its
+// message and properties, such as PostgreSQL's detail. Text, such as a message
+// passed as a string, still prints as it is. The web server does this in
+// production; development keeps whole errors for debugging.
+export function printOnlyErrorFields() {
+  const print = console.error;
+  console.error = (...args: unknown[]) =>
+    print.apply(
+      console,
+      args.map((arg) =>
+        arg instanceof Error ? JSON.stringify(describe(arg, true)) : arg,
+      ),
+    );
 }
 
 function describe(error: unknown, withStack: boolean): Record<string, unknown> {
@@ -130,16 +143,9 @@ function frames(error: Error) {
 // docs/deployment.md#failure-reports-in-sentry
 const foldWindow = 60 * 60 * 1000;
 type Fold = { count: number; latest?: Record<string, unknown> };
-// The production build copies this module into several server bundles, such
-// as the route handlers', the pages', and instrumentation's, so the process
-// keeps one map for them all.
-const shared = globalThis as unknown as {
-  screenrFolds?: Map<string, Fold>;
-  screenrSends?: Set<Promise<void>>;
-};
-const folds = (shared.screenrFolds ??= new Map<string, Fold>());
+const folds = new Map<string, Fold>();
 // Reports still on their way to Sentry.
-const sends = (shared.screenrSends ??= new Set<Promise<void>>());
+const sends = new Set<Promise<void>>();
 
 // Folds the record into its kind's open hour and returns true, or opens an
 // hour for the kind and returns false.
