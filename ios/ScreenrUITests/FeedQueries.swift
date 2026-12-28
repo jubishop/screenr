@@ -331,6 +331,20 @@ func waitUntil(_ condition: @escaping @MainActor () -> Bool) -> Bool {
 }
 
 extension XCUIElement {
+  // Taps a control that an earlier change may still hold off. Controls that
+  // wait while a change saves are off until the read after it answers, and the
+  // request log has that read's line before then. A tap meanwhile does nothing.
+  @MainActor
+  func tapOnceEnabled(file: StaticString = #filePath, line: UInt = #line) {
+    XCTAssertTrue(
+      waitUntil { self.exists && self.isEnabled },
+      "Missing or still off: \(self)",
+      file: file,
+      line: line
+    )
+    tap()
+  }
+
   // The first button within whose label starts with `prefix`.
   func buttons(starting prefix: String) -> XCUIElement {
     buttons.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
@@ -344,10 +358,12 @@ extension RequestLog {
     try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map(String.init)
   }
 
-  // Fulfilled once the app sent this write and then read a screen. `body` is
-  // the JSON the fixture API logs, with sorted keys. A poll counts too, even
+  // Fulfilled once the app sent this write and then asked for a screen. `body`
+  // is the JSON the fixture API logs, with sorted keys. A poll counts too, even
   // one logged before the write answers, so a test whose write may answer
-  // late waits for what its answer shows instead.
+  // late waits for what its answer shows instead. The app may not have the
+  // screen yet, so the next tap on a control that waits while a change saves
+  // is a `tapOnceEnabled()`.
   func wrote(_ action: String, _ body: String) -> XCTestExpectation {
     let write = "POST /api/screenr/\(action) \(body)"
     return XCTNSPredicateExpectation(

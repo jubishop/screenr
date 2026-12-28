@@ -632,7 +632,9 @@ fixtures, whose path names a window, such as `screen/feed/newest-page` and
 path names `since`, gets the fixture that last answered its path, as the
 server keeps the window the app read. A matching ETag gets 304. Apart from setup, writes
 change nothing, so later reads answer as before; a UI test checks what a
-write sent in the request log.
+write sent in the request log. The log has the read after a write before the
+app has its answer, so a test taps a control that waits while a change saves
+with `tapOnceEnabled()`.
 
 Better Auth's routes answer with their recorded `auth/` fixtures: requesting
 a code, signing in, which returns `FixtureTransport.token` in

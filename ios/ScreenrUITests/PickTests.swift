@@ -50,7 +50,8 @@ final class PickTests: XCTestCase {
   func testSavesWithTheOfferedFriendInOneTap() throws {
     let log = RequestLog.temporary()
     let saved = FixtureUpdate("screen/title/pick-saved")
-    let app = launch("screen/title/pick-offered", log: log, update: saved)
+    let holds = FixtureHolds()
+    let app = launch("screen/title/pick-offered", log: log, update: saved, holds: holds)
     let pick = app.buttons["pick"]
     XCTAssertEqual(pick.label, "Watch with Ben Ortiz")
     try app.performShellAudit()
@@ -64,10 +65,9 @@ final class PickTests: XCTestCase {
     XCTAssertTrue(app.buttons["pick-hana"].waitForExistence(timeout: 5))
     app.buttons["pick-hana"].tap()
     wait(for: [log.wrote("pick", Self.change("save", "hana"))], timeout: 10)
+    XCTAssertTrue(app.navigationBars["Watch together"].waitForNonExistence(timeout: 5))
 
-    saved.send()
-    pick.tap()
-    wait(for: [log.wrote("pick", Self.change("save", "ben"))], timeout: 10)
+    saveWithOffered("ben", tapping: pick, log: log, holds: holds, update: saved)
     XCTAssertTrue(waitUntil { pick.label == "With Ben Ortiz" })
     XCTAssertTrue(pick.images["checkmark"].exists)
     XCTAssertFalse(app.buttons[Self.another].exists)
@@ -94,7 +94,7 @@ final class PickTests: XCTestCase {
     wait(for: [log.wrote("pick", Self.change("remove", "hana"))], timeout: 10)
     XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
 
-    pick.tap()
+    pick.tapOnceEnabled()
     let watched = app.buttons["Watched together, Ben Ortiz"]
     XCTAssertTrue(watched.waitForExistence(timeout: 5))
     let today = Date.now.formatted(
@@ -110,9 +110,10 @@ final class PickTests: XCTestCase {
       ],
       timeout: 10
     )
+    XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
 
     // Only Cam is left to pick.
-    pick.tap()
+    pick.tapOnceEnabled()
     let another = app.buttons["Save with another friend"]
     XCTAssertTrue(another.waitForExistence(timeout: 5))
     app.scrollTo(another)
@@ -121,8 +122,9 @@ final class PickTests: XCTestCase {
     XCTAssertFalse(app.buttons["pick-ben"].exists)
     app.buttons["pick-cam"].tap()
     wait(for: [log.wrote("pick", Self.change("save", "cam"))], timeout: 10)
+    XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
 
-    pick.tap()
+    pick.tapOnceEnabled()
     let list = app.buttons["See our list, Hana Ito"]
     XCTAssertTrue(list.waitForExistence(timeout: 5))
     list.tap()
@@ -148,12 +150,11 @@ final class PickTests: XCTestCase {
     let name = "Alexandria Montgomery-Fitzgerald"
     let log = RequestLog.temporary()
     let saved = FixtureUpdate("screen/title/pick-namesakes-saved")
-    let app = launch("screen/title/pick-namesakes", log: log, update: saved)
+    let holds = FixtureHolds()
+    let app = launch("screen/title/pick-namesakes", log: log, update: saved, holds: holds)
     let pick = app.buttons["pick"]
     XCTAssertEqual(pick.label, "Watch with \(name) @cam")
-    saved.send()
-    pick.tap()
-    wait(for: [log.wrote("pick", Self.change("save", "cam"))], timeout: 10)
+    saveWithOffered("cam", tapping: pick, log: log, holds: holds, update: saved)
     XCTAssertTrue(waitUntil { pick.label == "With \(name) @cam" })
     app.terminate()
 
@@ -202,7 +203,7 @@ final class PickTests: XCTestCase {
     let orchard = app.entry(FeedFixture.aliceOrchard)
     let status = orchard.buttons["Want to watch"]
     app.scrollTo(status)
-    status.tap()
+    status.tapOnceEnabled()
     XCTAssertTrue(pick.waitForExistence(timeout: 5))
     XCTAssertEqual(pick.label, "Watch with Cam Rivera")
     try app.performShellAudit()
@@ -213,7 +214,7 @@ final class PickTests: XCTestCase {
     )
     XCTAssertTrue(pick.waitForNonExistence(timeout: 5))
 
-    status.tap()
+    status.tapOnceEnabled()
     XCTAssertTrue(app.buttons[Self.another].waitForExistence(timeout: 5))
     app.buttons[Self.another].tap()
     let ben = app.buttons["pick-ben"]
@@ -277,6 +278,26 @@ final class PickTests: XCTestCase {
     try app.performShellAudit(measuringNamesIn: names.map { app.collectionViews.staticTexts[$0] })
   }
 
+  // Taps the button that saves the title with the friend it offers, and has
+  // the read after the save bring `saved`. A poll would bring it before the
+  // tap, and the button would then open the friends the title is saved with,
+  // so the update waits for the save, held on its way.
+  @MainActor
+  private func saveWithOffered(
+    _ friend: String,
+    tapping pick: XCUIElement,
+    log: RequestLog,
+    holds: FixtureHolds,
+    update saved: FixtureUpdate
+  ) {
+    let write = "/api/screenr/pick"
+    holds.hold(write)
+    pick.tapOnceEnabled()
+    wait(for: [log.logged("POST \(write) \(Self.change("save", friend))")], timeout: 10)
+    saved.send()
+    holds.release(write)
+  }
+
   // Opens Winter Garden's page from a fixture, with the pick button on
   // screen.
   @MainActor
@@ -284,6 +305,7 @@ final class PickTests: XCTestCase {
     _ fixture: String,
     log: RequestLog,
     update: FixtureUpdate? = nil,
+    holds: FixtureHolds? = nil,
     textSize: String? = nil,
     appearance: FixtureLaunch.Appearance? = nil
   ) -> XCUIApplication {
@@ -295,7 +317,8 @@ final class PickTests: XCTestCase {
         requestLog: log.file,
         textSize: textSize,
         appearance: appearance,
-        update: update
+        update: update,
+        holds: holds
       )
     )
     XCTAssertTrue(app.buttons["watch-status"].waitForExistence(timeout: 10))

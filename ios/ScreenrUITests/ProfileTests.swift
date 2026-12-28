@@ -221,7 +221,7 @@ final class ProfileTests: XCTestCase {
 
     let menu = app.buttons["More actions for Erin Walsh"]
     let asked = menu.frame
-    menu.tap()
+    menu.tapOnceEnabled()
     XCTAssertFalse(app.buttons["Unfriend"].exists)
     app.buttons["Block"].tap()
     XCTAssertTrue(app.staticTexts["Block Erin Walsh?"].waitForExistence(timeout: 10))

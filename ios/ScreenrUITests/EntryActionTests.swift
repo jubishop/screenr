@@ -73,7 +73,7 @@ final class EntryActionTests: XCTestCase {
 
     // Want to watch withdraws the Recommend, so a top 10 title asks first.
     // Ben's entry is a Recommend, which the save reports.
-    status.tap()
+    status.tapOnceEnabled()
     app.buttons["status-want_to_watch"].tap()
     XCTAssertTrue(
       app.staticTexts[
@@ -93,7 +93,7 @@ final class EntryActionTests: XCTestCase {
     )
 
     // Not interested asks the same way and reports no surface.
-    status.tap()
+    status.tapOnceEnabled()
     app.buttons["status-not_interested"].tap()
     XCTAssertTrue(
       app.staticTexts[
@@ -108,7 +108,7 @@ final class EntryActionTests: XCTestCase {
     )
 
     app.openMenu(of: entry)
-    app.menuItem("Rate or review").tap()
+    app.menuItem("Rate or review").tapOnceEnabled()
     let four = app.buttons["4 stars"]
     XCTAssertTrue(four.waitForExistence(timeout: 5))
     XCTAssertTrue(app.navigationBars["Rate or review"].exists)
@@ -121,6 +121,7 @@ final class EntryActionTests: XCTestCase {
       ],
       timeout: 10
     )
+    XCTAssertTrue(app.navigationBars["Rate or review"].waitForNonExistence(timeout: 10))
 
     // Alice's own card shows her Finished status, last-finished date, and
     // review.
@@ -137,7 +138,7 @@ final class EntryActionTests: XCTestCase {
 
     app.openMenu(of: own)
     XCTAssertEqual(app.menuLabels(), ["Recommended", "Edit your review", "Share"])
-    app.menuItem("Edit your review").tap()
+    app.menuItem("Edit your review").tapOnceEnabled()
     let field = app.textFields["review-text"]
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     XCTAssertEqual(field.value as? String, "Lovely score, slow middle.")

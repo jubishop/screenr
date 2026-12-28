@@ -81,7 +81,7 @@ final class ShareExtensionTests: XCTestCase {
       ],
       timeout: 10
     )
-    sheet.buttons["Close"].tap()
+    sheet.buttons["Close"].tapOnceEnabled()
     XCTAssertTrue(sheet.waitForNonExistence(timeout: 10))
     XCTAssertTrue(app.navigationBars["Night Crossing"].exists)
     wait(for: [log.logged("SHARE completed")], timeout: 10)

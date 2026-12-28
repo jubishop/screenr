@@ -30,7 +30,7 @@ final class TitleTests: XCTestCase {
     wait(for: [log.wrote("finished-date", #"{"date":null,"title":"movie:102"}"#)], timeout: 10)
 
     // Want to watch withdraws the Recommend, so a top 10 title asks first.
-    status.tap()
+    status.tapOnceEnabled()
     app.buttons["status-want_to_watch"].tap()
     XCTAssertTrue(
       app.staticTexts[
@@ -49,7 +49,7 @@ final class TitleTests: XCTestCase {
       timeout: 10
     )
 
-    status.tap()
+    status.tapOnceEnabled()
     app.buttons["status-watching"].tap()
     wait(
       for: [log.wrote("watch-status", #"{"status":"watching","title":"movie:102"}"#)],
@@ -57,7 +57,7 @@ final class TitleTests: XCTestCase {
     )
 
     // Not interested withdraws the Recommend too, and reports no surface.
-    status.tap()
+    status.tapOnceEnabled()
     app.buttons["status-not_interested"].tap()
     XCTAssertTrue(
       app.staticTexts[
@@ -275,6 +275,7 @@ final class TitleTests: XCTestCase {
       ],
       timeout: 10
     )
+    XCTAssertTrue(app.navigationBars["Edit your review"].waitForNonExistence(timeout: 10))
 
     app.buttons["Edit review"].tap()
     app.buttons["Remove review"].tap()

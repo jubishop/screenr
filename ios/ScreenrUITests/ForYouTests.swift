@@ -219,7 +219,7 @@ final class ForYouTests: XCTestCase {
     app.swipeToEnd(showing: last)
     let asked = app.openCardMenu("Night Crossing")
     XCTAssertTrue(app.menuItem("Recommended").isSelected)
-    app.menuItem("Recommended").tap()
+    app.menuItem("Recommended").tapOnceEnabled()
     XCTAssertTrue(
       app.staticTexts[
         "Remove your recommendation? Night Crossing also leaves your top 10 at #1."
@@ -237,7 +237,7 @@ final class ForYouTests: XCTestCase {
 
     app.openCardMenu("The Long Winter")
     XCTAssertEqual(app.cardMenuLabels(), ["Recommend", "Edit your review", "Edit note", "Share"])
-    app.menuItem("Edit your review").tap()
+    app.menuItem("Edit your review").tapOnceEnabled()
     expectReview("Ben Ortiz was right: the snow is a character.", spoiler: true, in: app)
     try app.performScreenrAudit()
     app.buttons["5 stars"].tap()
@@ -285,7 +285,7 @@ final class ForYouTests: XCTestCase {
 
     app.openCardMenu("The Quiet Orchard")
     XCTAssertEqual(app.cardMenuLabels(), ["Recommend", "Edit your review", "Edit note", "Share"])
-    app.menuItem("Edit your review").tap()
+    app.menuItem("Edit your review").tapOnceEnabled()
     expectReview("One for Ben Ortiz, not for me.", spoiler: false, in: app)
     app.buttons["Close"].firstMatch.tap()
     XCTAssertTrue(app.navigationBars["Edit your review"].waitForNonExistence(timeout: 10))

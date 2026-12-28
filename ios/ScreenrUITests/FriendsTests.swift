@@ -33,7 +33,7 @@ final class FriendsTests: XCTestCase {
     fay.buttons["Accept"].tap()
     wait(for: [log.wrote("relationship", #"{"action":"accept","target":"user-fay"}"#)], timeout: 10)
 
-    fay.buttons["Decline"].tap()
+    fay.buttons["Decline"].tapOnceEnabled()
     XCTAssertTrue(question.waitForExistence(timeout: 10))
     app.confirmationButton("Decline").tap()
     wait(for: [log.wrote("relationship", #"{"action":"remove","target":"user-fay"}"#)], timeout: 10)
@@ -41,14 +41,14 @@ final class FriendsTests: XCTestCase {
     let gus = app.person("gus")
     app.scrollTo(gus)
     XCTAssertTrue(gus.staticTexts["Request sent"].exists)
-    gus.buttons["Cancel"].tap()
+    gus.buttons["Cancel"].tapOnceEnabled()
     wait(for: [log.wrote("relationship", #"{"action":"remove","target":"user-gus"}"#)], timeout: 10)
 
     let erin = app.person("erin")
     app.scrollTo(erin)
     XCTAssertTrue(app.staticTexts["People you may know"].exists)
     XCTAssertTrue(erin.buttons["Ben Ortiz (@ben)"].exists)
-    erin.buttons["Send friend request"].tap()
+    erin.buttons["Send friend request"].tapOnceEnabled()
     wait(
       for: [log.wrote("relationship", #"{"action":"request","target":"user-erin"}"#)],
       timeout: 10
@@ -58,7 +58,7 @@ final class FriendsTests: XCTestCase {
     let dana = app.person("dana")
     app.scrollTo(dana)
     XCTAssertFalse(dana.staticTexts["@dana"].exists)
-    dana.buttons["Unblock"].tap()
+    dana.buttons["Unblock"].tapOnceEnabled()
     wait(
       for: [log.wrote("relationship", #"{"action":"unblock","target":"user-dana"}"#)],
       timeout: 10
