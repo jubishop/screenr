@@ -15,7 +15,7 @@ export default function Privacy() {
     <article className="document">
       <h1>Privacy policy</h1>
       <p className="muted">
-        Effective <time dateTime="2026-12-28">December 28, 2026</time>
+        Effective <time dateTime="2026-12-27">December 27, 2026</time>
       </p>
       <p>
         Screenr is a private, invite-only social app for TV and movies. Justin
