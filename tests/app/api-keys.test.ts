@@ -206,7 +206,7 @@ test("only a valid key signs in: never an app session token, as a cookie or a be
   );
 });
 
-test("a key's requests pass the apps' terms and profile checks", async () => {
+test("a key's requests pass the app's terms and profile checks", async () => {
   const alice = await person("alice");
   const { key } = await makeKey(alice);
   await db.query("DELETE FROM terms_agreement WHERE user_id=$1", [alice]);

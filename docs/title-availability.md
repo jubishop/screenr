@@ -389,7 +389,7 @@ the saved-service discovery and comparison views from issue #93. It uses the
 existing server-side `TMDB_READ_TOKEN`; no additional provider account is
 needed.
 
-Account includes optional **Your streaming services** settings. Members can
+Settings include optional **Your streaming services**. Members can
 search the grouped service list, select services, save, cancel, or clear their
 choices. Signup does not require selections. These preferences belong to the
 signed-in member and are not exposed on public profiles.

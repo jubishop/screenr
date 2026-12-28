@@ -94,7 +94,7 @@ key's other requests record no active day
 members, one script that imports a watchlist could swamp a week's saves and
 add inferred saves for titles that friends happen to recommend. A status set
 with a key still marks the member's earlier saves followed through, since it
-reports real viewing of a title saved in the apps. Rejected: counting a
+reports real viewing of a title saved in the app. Rejected: counting a
 key's saves with no surface, and recording them under a surface of their own
 counted apart.
 
@@ -243,7 +243,7 @@ is rejected.
 ### Save follow-through
 
 Each save row also holds `followed_through`, false when saved. When a member
-chooses Watching, Caught up, or Finished for a title, in the apps or with an
+chooses Watching, Caught up, or Finished for a title, in the app or with an
 API key, `updateWatchStatus` sets it, in the same transaction, on every
 earlier save of that title by the same member. A status chosen before a save never counts for it, because the
 save comes later. Stopped watching and Not interested alone set nothing, but

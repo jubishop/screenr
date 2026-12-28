@@ -207,7 +207,7 @@ request instead of two.
 A member API request with an [API key](#api-keys) draws on the same buckets
 as the member's sessions: a write on the POST bucket, and a search or
 another read the table names on its own. A key's other reads, which the
-apps' reads leave unlimited, draw on a bucket of their own, so a script
+app's reads leave unlimited, draw on a bucket of their own, so a script
 that loops can't flood the database
 ([issue #900](https://github.com/jubishop/screenr/issues/900)). It holds a
 minute of steady reading at one request a second, which pages through a
@@ -229,9 +229,9 @@ holds `Date.now` still, since load can stretch a burst past its refill
 
 `src/server/key-limits.ts` adds hard limits to every
 [member API](#member-api) request made with an [API key](#api-keys), so
-scripts that call it constantly can't slow the apps down
+scripts that call it constantly can't slow the app down
 ([decision](member-api.md#hard-limits-for-api-keys--2026-12-21),
-[issue #941](https://github.com/jubishop/screenr/issues/941)). The apps' own
+[issue #941](https://github.com/jubishop/screenr/issues/941)). The app's own
 requests, and `GET /api/v1/openapi.json`, which needs no key, never count.
 
 | Limit | Refusal |
@@ -254,7 +254,7 @@ requests, and `GET /api/v1/openapi.json`, which needs no key, never count.
   `REQUEST_IN_PROGRESS`, and 503 for the connections.
 - **One at a time:** the key's hash holds its place until its request
   answers or fails, or its client disconnects. The server still finishes a
-  request whose client left, as it does the apps', so that work can overlap
+  request whose client left, as it does the app's, so that work can overlap
   the key's next request, within the two connections.
 - **Connections:** every query and transaction of a key's request takes one
   of the two in turn, however deep in a service it runs, through
@@ -470,7 +470,7 @@ Settings in the iPhone app, for the [member API](#member-api)
 
 `/api/v1` is the member API, which members' own scripts and tools call with
 their [API key](#api-keys) ([decisions](member-api.md),
-[issue #899](https://github.com/jubishop/screenr/issues/899)). The apps keep
+[issue #899](https://github.com/jubishop/screenr/issues/899)). The app keeps
 using [the actions](#api-actions). `src/server/api-v1.ts` declares each route
 once, with its method, path, documentation, request limit, and response, and
 `src/app/api/v1/[[...path]]/route.ts` serves those routes alone. The same
@@ -495,7 +495,7 @@ applies these rules in order:
    [request limits](#request-limits) (429 with `Retry-After`).
 4. The member must have agreed to the current [terms](#terms-agreement)
    (403 with code `TERMS_NOT_AGREED`) and have a completed profile (403), as
-   for the apps' actions.
+   for the app's actions.
 5. No query key or value may hold U+0000 (400). A
    [write](#member-api-writes) that takes details reads a JSON object of at
    most 16,000 bytes, or the `bodyLimit` its route declares, with no U+0000
@@ -506,11 +506,11 @@ A key's requests record no [active days](usage-telemetry.md#active-days)
 or [Want to watch saves](usage-telemetry.md#save-attribution), so a
 scheduled script doesn't count as a visit or swamp the save measures.
 Responses are JSON with `Cache-Control: private, no-store`, and carry
-`Screenr-Request-Id` as the apps' do, without the
+`Screenr-Request-Id` as the app's do, without the
 [`Screenr-Client`](#client-headers) gate. A failure log names only the
 declared route, never the requested path, the key, or its header.
 
-A key can do what a member can in the apps apart from
+A key can do what a member can in the app apart from
 [account control](member-api.md#account-control-stays-in-the-apps) and
 answering their agent's [recommendations](#recommendations). Routes
 receive only the member, never a session, so nothing that needs one, such as
@@ -524,8 +524,8 @@ session.
 
 ### Member API reads
 
-`src/server/api-v1-reads.ts` declares a read for each kind of data the apps
-read ([issue #901](https://github.com/jubishop/screenr/issues/901)),
+`src/server/api-v1-reads.ts` declares a read for each kind of data the app
+reads ([issue #901](https://github.com/jubishop/screenr/issues/901)),
 `src/server/api-v1-data.ts` reads them, and `src/server/api-v1-items.ts`
 holds each item's shape beside its schema. A route's path may name
 parameters in braces, such as `/people/{username}`, and its `run` receives
@@ -546,7 +546,7 @@ dates, and access, and reads every route.
   comment, post, or top 10 entry, apart rather than combined into cards.
   Lists hold live entries; `/entries/{entry}` also opens a withdrawn or
   removed one, with `active` false, while it has replies the member can
-  read, as the apps keep its discussion.
+  read, as the app keeps its discussion.
 - **Access:** each read applies the feed's `access` for the key's member
   when it runs, as the [shared feeds](#shared-feeds-and-access-checks) do:
   an entry shows while its author is the member or their friend and the
@@ -557,7 +557,7 @@ dates, and access, and reads every route.
   owner's friend, the top 10 and friends come whole, in rank order and by
   username, as profiles show them, without `createdAt` or `updatedAt`,
   with `nextCursor` null, and with 400 for a `cursor`, `since`, or `until`,
-  since the apps show only friends when a title joined or moved or a
+  since the app shows only friends when a title joined or moved or a
   friendship began
   ([issue #916](https://github.com/jubishop/screenr/issues/916)). Reporting an entry hides only
   that entry, not the rest of a card it is in.
@@ -579,7 +579,7 @@ dates, and access, and reads every route.
   outside a later window; an exact copy reads the whole list, or everything
   through the [activity reads](#activity-reads). Lists read a
   page's keys first and build only the items they send. Invitations and a
-  title's mentions, which the apps read whole, page in memory the same way.
+  title's mentions, which the app reads whole, page in memory the same way.
 - **Edit times:** migration `061-edit-times.sql` adds `updated_at` to
   `watch_progress`, `review`, `top_ten`, and `reaction`, which a
   `screenr_touch` trigger moves whenever a status or finished date, a
@@ -599,7 +599,7 @@ dates, and access, and reads every route.
   suggestions, People suggestions, Watch together, search, seasons, and
   episodes rank or list what they compute rather than dated items, so each
   answers `{"items": [...]}` whole, without pages or dates; Find a title's
-  lists hold at most 50, as in the apps. Watch
+  lists hold at most 50, as in the app. Watch
   together holds every shared title, at home or in theaters, since the API
   passes on no availability, and no [picks](#our-picks).
 - **Photos:** `/people/{username}/photo` answers the image itself, which a
@@ -609,7 +609,7 @@ dates, and access, and reads every route.
   `seasons`, and a title page of a title never stored on `new-title` too;
   every other read draws on `key-reads`.
 - **Not read:** the composers' mention suggestions and the share
-  extension's link lookup, which serve the apps' interfaces; setup details,
+  extension's link lookup, which serve the app's interfaces; setup details,
   which come before a profile; and the push extension's single
   notification, which `/me/notifications` lists.
 
@@ -636,7 +636,7 @@ scripts how to use them together.
 | --- | --- | --- |
 | `entry` | The entry's | `/feed`, live entries only |
 | `reply` | The reply's | `/entries/{entry}/comments`, on every entry the member can open |
-| `reaction` | The reply's or else the entry's it is to | `/me/reactions`, the member's own, since the apps show others' only as counts |
+| `reaction` | The reply's or else the entry's it is to | `/me/reactions`, the member's own, since the app shows others' only as counts |
 | `friendship` | The friend's user ID | `/me/friends`, the member's own |
 | `not_interested` | The title's | `/me/not-interested` |
 | `recommendation` | The recommendation's | `/me/recommendations`, with the member's note |
@@ -671,7 +671,7 @@ covers a change that commits during a read.
 ### Member API writes
 
 `src/server/api-v1-writes.ts` declares a write for each change a member
-makes in the apps, apart from
+makes in the app, apart from
 [account control](member-api.md#account-control-stays-in-the-apps) and their
 answers to their agent's [recommendations](#recommendations), whose own
 writes have no app action
@@ -700,7 +700,7 @@ after changing nothing. Every write draws on the actions' POST
 | `display-name`, `profile` | `PATCH /me` |
 | `photo`, `remove-photo`, `google-photo` | `PUT` and `DELETE /me/photo`, `POST /me/photo/google` |
 | `dismiss-recommendation`, `recommendation-note`, `open-recommendations` | None: the member's own [answers](#recommendations) |
-| `pick` | None: [picks](#our-picks) are the apps' alone |
+| `pick` | None: [picks](#our-picks) are the app's alone |
 | `agree-terms`, `setup`, `delete-account`, `api-key`, `revoke-api-key`, `push-device` | None: account control |
 
 - **Answers:** a write answers what it changed in its read's shape: 201
@@ -713,8 +713,8 @@ after changing nothing. Every write draws on the actions' POST
   display name read before the write lock.
 - **Paths:** a path names what changes, so a reply's ID is no entry
   (`DELETE /entries/{entry}` 404), and a reply goes with its own entry. A
-  reaction or reply to an entry that the apps combine into a card goes to
-  the entry that holds it, as the apps' do, and its answer names that
+  reaction or reply to an entry that the app combines into a card goes to
+  the entry that holds it, as the app's do, and its answer names that
   entry.
 - **Friend requests:** `PUT /people/{username}/friendship` sends a request
   or accepts theirs, and `DELETE` withdraws, declines, or unfriends, as the

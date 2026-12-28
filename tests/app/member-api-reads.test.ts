@@ -10,7 +10,7 @@ import {
 import { makeKey, read, readAll, v1, withKey } from "./member-api-fixture";
 
 // The member API's reads (docs/data-and-access.md#member-api-reads, issue #901):
-// pages and cursors, `since` and `until` by each item's last edit, the apps'
+// pages and cursors, `since` and `until` by each item's last edit, the app's
 // access rules, and a read for every route the API declares.
 
 const { v1Routes } = await import("../../src/server/api-v1");
@@ -248,7 +248,7 @@ test("since and until select items by their last edit, including edits to older 
   );
 });
 
-test("reads follow the apps' access rules as they run: blocks, unfriending, removal, and reports", async () => {
+test("reads follow the app's access rules as they run: blocks, unfriending, removal, and reports", async () => {
   await movies(2);
   const alice = await person("alice");
   const ben = await person("ben");
@@ -402,7 +402,7 @@ test("another member's top 10 and friends carry times only to their friends", as
     ["eve"],
   );
 
-  // Anyone else reads them whole, in the apps' order, without times.
+  // Anyone else reads them whole, in the app's order, without times.
   const movie = (n: number) => ({
     id: `movie:${n}`,
     name: `Movie ${n}`,
@@ -480,7 +480,7 @@ test("a reaction stays in the member's list only while they can open its entry",
   for (const title of ["movie:1", "movie:2"])
     await updateTitleActivity(ben, title, "recommended", false);
 
-  // A withdrawn Recommend without replies opens for no one, as in the apps;
+  // A withdrawn Recommend without replies opens for no one, as in the app;
   // one with a reply stays open with its reactions.
   await assertRouteError(await v1(`/entries/${quiet}`, withKey(key)), {
     status: 404,
@@ -699,7 +699,7 @@ test("title reads name each title by its TMDB details and draw on the catalog's 
   assert.equal((await v1("/titles/movie:1", withKey(key))).status, 200);
 });
 
-test("rankings, Watch together, and photos read as the apps do", async () => {
+test("rankings, Watch together, and photos read as the app does", async () => {
   await movies(3);
   const alice = await person("alice");
   const ben = await person("ben");

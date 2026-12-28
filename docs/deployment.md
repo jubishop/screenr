@@ -446,7 +446,7 @@ pages and the route handlers each opened their own pool: under a burst of
 requests a local production server held 16 connections, and with the worker
 the pools could ask for 24, more than the role can open. It now holds 8.
 Members' API keys together use at most 2 of those
-([API key limits](data-and-access.md#api-key-limits)), which leaves the apps
+([API key limits](data-and-access.md#api-key-limits)), which leaves the app
 at least 6.
 
 A request's queries end before it answers. Server code runs independent

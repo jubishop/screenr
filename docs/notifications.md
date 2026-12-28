@@ -567,7 +567,7 @@ took about 75 ms on a development Mac.
 
 ### Activity email
 
-Members enable **Email me about new activity** in Account. The setting is off
+Members enable **Email me about new activity** in Settings. The setting is off
 by default. Only events created while it is on enter the email queue. After
 the first pending event is 10 minutes old, the existing worker groups pending
 events into one job. It sends only events still unread and accessible, using
