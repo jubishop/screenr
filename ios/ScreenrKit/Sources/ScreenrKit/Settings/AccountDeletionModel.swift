@@ -26,11 +26,11 @@ public struct MemberConfirmation: Hashable, Sendable {
   }
 }
 
-// Deleting the account from Settings, as the web's Account page does. The
-// server deletes only from a sign-in in the last ten minutes, so the member
-// first confirms it's them with a new sign-in, by any method their account
-// has, and then confirms the deletion. Deleting ends the session, so the app
-// returns to sign-in, which says the account was deleted.
+// Deleting the account from Settings. The server deletes only from a sign-in
+// in the last ten minutes, so the member first confirms it's them with a new
+// sign-in, by any method their account has, and then confirms the deletion.
+// Deleting ends the session, so the app returns to sign-in, which says the
+// account was deleted.
 @MainActor
 @Observable
 public final class AccountDeletionModel {

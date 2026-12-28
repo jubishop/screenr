@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 @testable import ScreenrKit
 
 // A library photo becomes the center square as a JPEG that fits the upload
-// limit, as on the web.
+// limit.
 struct PhotoPreparationTests {
   @Test func cropsTheCenterSquareTo512Pixels() async throws {
     // Red bands on both sides of a blue square, which the crop keeps.

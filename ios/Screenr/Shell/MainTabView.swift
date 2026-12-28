@@ -31,8 +31,8 @@ struct MainTabView: View {
       }
     }
     // A member with a profile has no use for an invitation link, so the app
-    // forgets it. The router already opened Circle for the link, as on the
-    // web, unless a later link took its place.
+    // forgets it. The router already opened Circle for the link, unless a
+    // later link took its place.
     .onChange(of: router.invitation.token, initial: true) {
       router.invitation.finish()
     }

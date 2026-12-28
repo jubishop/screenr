@@ -1,10 +1,10 @@
 import Foundation
 import Observation
 
-// The signed-in member's own profile photo, during setup and in Settings, as
-// on the web: add or replace it with a photo from the library, use Google's
-// picture, or remove it. Each change saves at once. Until a photo loads, or
-// when there is none, the member's initial shows.
+// The signed-in member's own profile photo, during setup and in Settings: add
+// or replace it with a photo from the library, use Google's picture, or remove
+// it. Each change saves at once. Until a photo loads, or when there is none,
+// the member's initial shows.
 @MainActor
 @Observable
 public final class ProfilePhotoModel {
@@ -47,7 +47,7 @@ public final class ProfilePhotoModel {
   }
 
   // Downloads the current photo, unless it is already here. A photo that
-  // cannot load leaves the initial, as on the web.
+  // cannot load leaves the initial.
   public func loadPhoto() async {
     guard jpeg == nil, let userId, let version else { return }
     do throws(APIError) {

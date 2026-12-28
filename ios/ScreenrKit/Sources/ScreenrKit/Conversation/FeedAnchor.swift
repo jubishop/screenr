@@ -7,13 +7,12 @@ public enum FeedStart: Hashable, Sendable {
   case header
 }
 
-// How New activity keeps the reader's place, as the web keeps the first entry
-// on screen where it is while entries arrive above it. The scroll view keeps
-// still whatever its scroll position names. Once the reader scrolls, that is
-// the entry at the top of the screen; before, it names nothing and the scroll
-// view keeps its offset. A title page's mentioned-in card counts as an entry
-// here. Just before the activity shows, this decides what the position should
-// name.
+// How New activity keeps the reader's place while entries arrive above it. The
+// scroll view keeps still whatever its scroll position names. Once the reader
+// scrolls, that is the entry at the top of the screen; before, it names
+// nothing and the scroll view keeps its offset. A title page's mentioned-in
+// card counts as an entry here. Just before the activity shows, this decides
+// what the position should name.
 public enum FeedAnchor: Hashable, Sendable {
   // The position already names the reader's place, or the reader is in the
   // header, which stays put on its own.

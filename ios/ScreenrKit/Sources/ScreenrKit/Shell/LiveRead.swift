@@ -4,7 +4,7 @@ import Observation
 // A member screen's model: its `screen` read, kept current while it shows.
 public typealias ScreenModel = LiveRead<Screen>
 
-// A GET request's result, kept current as the web keeps an open page:
+// A GET request's result, kept current while it shows:
 //
 // - While its view is visible and the app is active, it reads when the view
 //   appears and every three seconds after. The client sends the cached
@@ -241,7 +241,7 @@ public enum ReadChange: Hashable, Sendable {
   case unchanged
 }
 
-// How often a live read polls, and how long each read waits, as on the web.
+// How often a live read polls, and how long each read waits.
 public enum LiveReadTiming {
   public static let interval: Duration = .seconds(3)
   public static let deadline: Duration = .seconds(10)

@@ -1,6 +1,6 @@
 import Foundation
 
-// How feed entries, comments, reactions, and times read, in the web's words.
+// How feed entries, comments, reactions, and times read.
 
 // Friends and profile feeds show full entries; title pages show compact ones,
 // without the title's poster, name, and actions, which the page header holds.

@@ -3,10 +3,10 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-// Turns a photo from the library into the profile photo the server stores, as
-// the web does: the center square, upright, as a 512×512 JPEG under 60 KB,
-// which fits Caddy's 64 KB request limit. It lowers the quality, and then the
-// size, until the JPEG fits, so the server needs no image library.
+// Turns a photo from the library into the profile photo the server stores: the
+// center square, upright, as a 512×512 JPEG under 60 KB, which fits Caddy's
+// 64 KB request limit. It lowers the quality, and then the size, until the
+// JPEG fits, so the server needs no image library.
 public enum PhotoPreparation {
   public static let limit = 60 * 1024
   static let sides = [512, 384, 256]

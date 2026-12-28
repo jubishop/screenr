@@ -3,7 +3,7 @@ import Testing
 
 @testable import ScreenrKit
 
-// The words and labels an entry shows, as the web words them.
+// The words and labels an entry shows.
 struct EntryPresentationTests {
   let entries: [FeedItem]
 
@@ -266,7 +266,7 @@ struct EntryPresentationTests {
     #expect(comment.activityLine(style: .compact, time: "now") == "commented · now")
   }
 
-  @Test func showsRelativeTimesLikeTheWeb() throws {
+  @Test func showsRelativeTimes() throws {
     // Noon in Los Angeles, whose midnight was 07:00 UTC.
     let now = try Self.date("2026-10-13T19:00:00.000Z")
     func label(_ text: String) throws -> String {

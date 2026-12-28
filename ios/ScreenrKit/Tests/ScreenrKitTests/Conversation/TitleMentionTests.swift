@@ -3,11 +3,11 @@ import Testing
 
 @testable import ScreenrKit
 
-// # mentions of titles, as on the web: which # query the caret is in, which
-// titles it matches, picking one, editing a picked name, the suggestions the
-// server gives, sending title mentions with a write, showing them as links
-// to each title's page, and the mentioned-in cards a mentioned title's page
-// shows among its entries.
+// # mentions of titles: which # query the caret is in, which titles it
+// matches, picking one, editing a picked name, the suggestions the server
+// gives, sending title mentions with a write, showing them as links to each
+// title's page, and the mentioned-in cards a mentioned title's page shows
+// among its entries.
 @MainActor
 @Suite(.timeLimit(.hang))
 struct TitleMentionTests {
@@ -202,8 +202,8 @@ struct TitleMentionTests {
     #expect(links.map(\.1) == ["/titles/movie/101"])
   }
 
-  // Each card names where it mentioned the title, as the web does, and opens
-  // the item where it lives.
+  // Each card names where it mentioned the title, and opens the item where it
+  // lives.
   @Test func namesAndOpensEachCardsPlace() throws {
     let cards = try #require(try titleScreen().mentionedIn)
 

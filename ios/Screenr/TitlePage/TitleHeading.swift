@@ -37,8 +37,8 @@ struct TitleHeading: View {
 }
 
 // The kind and year, then the US content rating, if any, in a thin outline of
-// the line's own color and size, as on the web: "Movie · 2024 · PG-13". The
-// rating moves beneath when the line is too narrow for it.
+// the line's own color and size: "Movie · 2024 · PG-13". The rating moves
+// beneath when the line is too narrow for it.
 private struct DetailsLine: View {
   let details: String
   let rating: String?

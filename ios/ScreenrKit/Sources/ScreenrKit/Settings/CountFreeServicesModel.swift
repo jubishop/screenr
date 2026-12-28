@@ -5,7 +5,7 @@ import Observation
 // and ad-supported options from services the member hasn't saved count toward
 // what they can watch. It saves on its own when flipped, apart from the
 // services' Save. While a change saves, the switch shows the new choice and
-// ignores further changes, as on the web.
+// ignores further changes.
 @MainActor
 @Observable
 public final class CountFreeServicesModel {

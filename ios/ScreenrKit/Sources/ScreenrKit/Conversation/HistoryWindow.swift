@@ -1,9 +1,8 @@
 import Foundation
 
-// Which entries a paged read of the friends feed or a profile asks for, as
-// on the web: the newest page, every entry whose latest activity is at or
-// after the time a paged response named, or that window extended by the
-// page before it.
+// Which entries a paged read of the friends feed or a profile asks for: the
+// newest page, every entry whose latest activity is at or after the time a
+// paged response named, or that window extended by the page before it.
 public enum HistoryWindow: Hashable, Sendable {
   case newest
   case since(String)

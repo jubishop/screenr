@@ -165,8 +165,8 @@ struct ProfileListLinks: View {
   }
 }
 
-// The person's friends, collapsed beneath a count as on the web, each
-// opening their profile. Pending requests stay private.
+// The person's friends, collapsed beneath a count, each opening their profile.
+// Pending requests stay private.
 struct ProfileFriends: View {
   let friends: [Person]
   @State private var expanded = false

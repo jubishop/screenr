@@ -5,7 +5,7 @@ import Testing
 
 // In theaters on Want to watch pages and Watch together: the movies in US
 // theaters now, then those whose release data could not be loaded, with the
-// count and empty states in the web's words, from the checked-in fixtures.
+// count and empty states, from the checked-in fixtures.
 struct InTheatersTests {
   private func wanted(_ fixture: String) throws -> (WantToWatchInTheatersScreen, viewer: String) {
     let screen = try screen(fixture)

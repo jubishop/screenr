@@ -255,7 +255,7 @@ struct RouterTests {
   }
 
   // A member who already has a profile lands in Circle from an invitation
-  // link, as on the web, unless a later link takes them elsewhere.
+  // link, unless a later link takes them elsewhere.
   @Test func opensCircleForAnInvitationUntilALaterLink() {
     let router = Router()
     router.selectedTab = .friends

@@ -46,7 +46,7 @@ public final class URLSessionTransport: HTTPTransport {
     var isFinished: Bool { phase == .closed && sending == 0 }
   }
 
-  // How long a request without a deadline may take, as on the web.
+  // How long a request without a deadline may take.
   static let limit = Duration.seconds(15)
 
   private let session: URLSession

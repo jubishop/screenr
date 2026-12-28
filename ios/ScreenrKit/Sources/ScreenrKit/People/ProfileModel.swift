@@ -86,7 +86,7 @@ public enum ProfileMenuItem: Hashable, Sendable {
   }
 }
 
-// Unfriend or Block, waiting for the viewer to confirm, in the web's words.
+// Unfriend or Block, waiting for the viewer to confirm.
 public enum ProfileConfirmation: Hashable, Sendable, Identifiable {
   case unfriend(Person)
   // Block also ends a friendship or removes a pending request.
@@ -131,7 +131,7 @@ public enum ProfileConfirmation: Hashable, Sendable, Identifiable {
   public var action: String { item.label }
 }
 
-// A profile's relationship actions, as on the web:
+// A profile's relationship actions:
 //
 // - Watch together and the friend request's next step stay visible.
 // - Beside Watch together, a friend's bell turns notifications about all of

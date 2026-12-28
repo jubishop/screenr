@@ -3,7 +3,7 @@ import Testing
 
 @testable import ScreenrKit
 
-// The windows a paged friends feed or profile reads, as the web names them.
+// The windows a paged friends feed or profile reads, as its path names them.
 struct HistoryWindowTests {
   private let instant = "2026-10-13T12:00:00.000Z"
 

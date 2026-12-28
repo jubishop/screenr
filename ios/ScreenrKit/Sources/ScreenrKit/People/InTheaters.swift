@@ -29,8 +29,8 @@ public struct InTheatersEmpty: Hashable, Sendable {
   public let offersFind: Bool
 }
 
-// An In theaters list on a Want to watch page or Watch together, in the web's
-// words and order: Watch together's Our picks, the count, then the movies in
+// An In theaters list on a Want to watch page or Watch together, in the order
+// it shows them: Watch together's Our picks, the count, then the movies in
 // theaters or why there are none, then Availability unknown, which follows
 // either.
 public struct InTheatersSections: Hashable, Sendable {
@@ -85,8 +85,8 @@ public struct InTheatersSections: Hashable, Sendable {
   }
 }
 
-// A Want to watch page In theaters, in the web's words. `viewer` is the
-// signed-in member's user ID, which tells their own page from a friend's.
+// A Want to watch page In theaters. `viewer` is the signed-in member's user
+// ID, which tells their own page from a friend's.
 extension WantToWatchInTheatersScreen {
   public func introduction(viewer: String) -> String {
     let wants = owner.userId == viewer ? "you want" : "\(owner.displayName) wants"
@@ -122,7 +122,7 @@ extension WantToWatchInTheatersScreen {
   }
 }
 
-// Watch together In theaters, in the web's words.
+// Watch together In theaters.
 extension WatchTogetherInTheatersScreen {
   public static let introduction =
     "Movies in US theaters now that you saved for the two of you or both want to watch, newest "

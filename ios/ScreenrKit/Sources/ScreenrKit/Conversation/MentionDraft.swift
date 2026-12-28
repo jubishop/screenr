@@ -1,9 +1,9 @@
 import Foundation
 
-// A composer's text and the friends mentioned in it with @ and titles with #,
-// as on the web: which friends an @ query and which titles a # query match,
-// and how picking one and editing the text move the mentions. Places count
-// UTF-16 code units, as the API does.
+// A composer's text and the friends mentioned in it with @ and titles with #:
+// which friends an @ query and which titles a # query match, and how picking
+// one and editing the text move the mentions. Places count UTF-16 code units,
+// as the API does.
 public struct MentionDraft: Hashable, Sendable {
   public var body: String
   public var mentions: [Mention]

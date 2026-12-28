@@ -1,12 +1,12 @@
 import Foundation
 
-// A screen the app can show. Destinations match the web's member routes one
-// to one: `Destination(path:)` reads a member path as the web does, and `path`
-// is the web's canonical path, keeping only the parameters a screen uses.
-// Universal links, the Dev `screenr-dev://` scheme, notification links, and
-// the screen API all use the same paths. The web's routes also hold Find a
-// title's filters and a paged history's window for its screen reads, which
-// `FindModel` and `HistoryWindow` add to the app's.
+// A screen the app can show. Destinations match the server's member routes one
+// to one: `Destination(path:)` reads a member path as the server does, and
+// `path` is the server's canonical path, keeping only the parameters a screen
+// uses. Universal links, the Dev `screenr-dev://` scheme, notification links,
+// and the screen API all use the same paths. The server's routes also hold
+// Find a title's filters and a paged history's window, which `FindModel` and
+// `HistoryWindow` add to the app's screen reads.
 public enum Destination: Hashable, Sendable {
   // The friends feed, `/`, optionally at an entry and one of its replies.
   case feed(item: String? = nil, reply: String? = nil)
@@ -24,7 +24,7 @@ public enum Destination: Hashable, Sendable {
   // A title page, `/titles/<kind>/<TMDB ID>`, optionally at an entry and one
   // of its replies. `id` is the API's title ID, such as `tv:201`. `from` is
   // the list that opened it, such as a suggestion, which its Want to watch
-  // save reports, as the web's `?from=` does.
+  // save reports and its path names as `?from=`.
   case title(id: String, item: String? = nil, reply: String? = nil, from: SaveSurface? = nil)
   // The page of someone in a title's cast and crew, with their movies and
   // shows, `/filmography/<TMDB person ID>`. A member's page is a `profile`.
@@ -219,9 +219,10 @@ extension Destination {
     }
   }
 
-  // A link to this destination on screenr.club, for sharing. It opens the
-  // app as a universal link where the app is installed, and the web elsewhere.
-  // It leaves out a title's origin, which was the sharer's.
+  // A link to this destination on screenr.club, for sharing. It opens the app
+  // as a universal link where the app is installed, and elsewhere a page that
+  // says the link opens in the app. It leaves out a title's origin, which was
+  // the sharer's.
   public var shareURL: URL {
     guard let url = URL(string: withoutOrigin.path, relativeTo: Self.site) else {
       return Self.site
@@ -264,7 +265,7 @@ extension Destination {
     var pairs: [String] = []
     for (key, value) in parameters {
       guard let value else { continue }
-      // The web keeps an empty `with` but drops other empty values.
+      // The server's paths keep an empty `with` but drop other empty values.
       guard !value.isEmpty || key == "with" else { continue }
       pairs.append(PathEncoding.form(key) + "=" + PathEncoding.form(value))
     }
@@ -331,7 +332,7 @@ extension Destination {
     case (.search, _): "Find a title"
     case (.people, _): "Friends"
     case (.invites, _): "Invite friends"
-    // The web titles it Account; in the app, the gear opens it as Settings.
+    // Its path is `/account`, but the gear opens it as Settings.
     case (.account, _): "Settings"
     case (.watchTogether, _): "Watch together"
     case (.wantToWatch, _): "Want to watch"
@@ -351,7 +352,7 @@ extension Destination {
 }
 
 // Title pages opened from lists report the list with their Want to watch
-// saves, as the web's links do with `?from=`.
+// saves.
 extension TitleSuggestion {
   // A suggestion that names a recommending friend reports that it did.
   public var destination: Destination {
@@ -371,8 +372,8 @@ extension Recommendation {
   public var destination: Destination { .title(id: header.title.id, from: .forYou) }
 }
 
-// The web's URL encodings: `encodeURIComponent` for path segments, and
-// URLSearchParams' form encoding for queries.
+// The URL encodings of the server's member paths: `encodeURIComponent` for
+// path segments, and URLSearchParams' form encoding for queries.
 enum PathEncoding {
   private static let alphanumerics = CharacterSet(
     charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"

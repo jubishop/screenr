@@ -3,8 +3,8 @@ import Testing
 
 @testable import ScreenrKit
 
-// Watch together's filter, sections, count, and empty states, in the web's
-// words, from the checked-in fixtures.
+// Watch together's filter, sections, count, and empty states, from the
+// checked-in fixtures.
 struct WatchTogetherTests {
   private func page(_ fixture: String) throws -> WatchTogetherScreen {
     guard case .watchTogether(let page) = try screen(fixture).content else {

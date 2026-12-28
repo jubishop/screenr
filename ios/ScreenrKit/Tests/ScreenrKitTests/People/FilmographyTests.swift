@@ -4,7 +4,7 @@ import Testing
 @testable import ScreenrKit
 
 // The page that lists a person's movies and shows, as the server sends it,
-// with the All, Movies, and TV filter and the web's words where it shows no
+// with the All, Movies, and TV filter and what it says where it shows no
 // titles.
 struct FilmographyTests {
   private static func page(_ name: String) throws -> FilmographyScreen {

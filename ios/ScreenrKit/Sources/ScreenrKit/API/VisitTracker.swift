@@ -4,8 +4,8 @@ import Synchronization
 
 // Marks the app's visits for usage telemetry. The first `screen` read after
 // launch, and the first after each return from the background, sends
-// `Screenr-Visit: 1`, and the server records the member's day for it as it
-// does for a page load on the website. Polls and other reads send nothing.
+// `Screenr-Visit: 1`, and the server records the member's day for it. Polls
+// and other reads send nothing.
 //
 // One read carries the visit at a time. When the server does not answer it,
 // such as offline or before setup, the next screen read carries it instead.

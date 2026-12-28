@@ -1,7 +1,7 @@
 import ScreenrKit
 import Testing
 
-// The web's messages for failed requests.
+// What the app says about failed requests.
 struct ErrorExplanationTests {
   @Test(
     arguments: [

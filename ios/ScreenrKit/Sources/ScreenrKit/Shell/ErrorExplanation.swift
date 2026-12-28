@@ -1,7 +1,7 @@
 import Foundation
 
-// What to tell the member about a failed request, in the web's words: the
-// server's explanation when it sent one, or one for the kind of failure.
+// What to tell the member about a failed request: the server's explanation
+// when it sent one, or one for the kind of failure.
 extension APIError {
   public var explanation: String {
     if let message, !message.isEmpty { return message }

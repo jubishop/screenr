@@ -5,9 +5,9 @@ import SwiftUI
 // together: its poster, name, kind and year, any mark on its place in the
 // list, what the person whose page lists it did on it, release status, and
 // where it streams, which In theaters lists and people's pages leave out with
-// a nil `viewing`. As on the web at phone widths, the overview waits for the
-// title page. At accessibility sizes the text moves beneath the poster, which
-// would otherwise leave it a few letters per line. Put it in a
+// a nil `viewing`. The overview waits for the title page. At accessibility
+// sizes the text moves beneath the poster, which would otherwise leave it a
+// few letters per line. Put it in a
 // `NavigationLink(value: Destination.title(id:))` to open the title.
 struct TitleRow<Extra: View>: View {
   let title: Title

@@ -101,7 +101,7 @@ public final class SessionStore {
 
   // Runs `handler` each time the server refuses a request until the member
   // agrees to the current terms, such as after the terms changed while the
-  // app was open, so the app can show the agreement at once, as the web does.
+  // app was open, so the app can show the agreement at once.
   public func onTermsRequired(_ handler: @escaping @MainActor () -> Void) {
     termsHandlers.append(handler)
   }

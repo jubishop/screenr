@@ -1,11 +1,10 @@
 import ScreenrKit
 import SwiftUI
 
-// First-time setup, for a signed-in person without a profile, as on the web:
-// a display name and a username, and an optional photo. Joining sends the
-// pending invitation, which makes the new member its creator's friend, whom
-// setup names, and once it succeeds, `shell.checkAccount()` shows the tabs at
-// Circle.
+// First-time setup, for a signed-in person without a profile: a display name
+// and a username, and an optional photo. Joining sends the pending invitation,
+// which makes the new member its creator's friend, whom setup names, and once
+// it succeeds, `shell.checkAccount()` shows the tabs at Circle.
 struct SetupView: View {
   @Environment(\.screenrAPI) private var api
   @Environment(PendingInvitation.self) private var invitation
@@ -75,8 +74,8 @@ private struct SetupForm: View {
     .multilineTextAlignment(.center)
   }
 
-  // Names the inviter, as the web does, so that a link opened in place of the
-  // member's own shows.
+  // Names the inviter, so that a link opened in place of the member's own
+  // shows.
   private var welcome: String {
     guard let inviter = model.inviter else {
       return

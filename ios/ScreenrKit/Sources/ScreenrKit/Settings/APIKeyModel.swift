@@ -1,9 +1,8 @@
 import Foundation
 import Observation
 
-// The member's personal API key in Settings, as the web's Account page
-// offers it. Revoke ends the key at once; Generate and Rotate open a
-// `NewAPIKeyModel` sheet.
+// The member's personal API key in Settings. Revoke ends the key at once;
+// Generate and Rotate open a `NewAPIKeyModel` sheet.
 @MainActor
 @Observable
 public final class APIKeyModel {

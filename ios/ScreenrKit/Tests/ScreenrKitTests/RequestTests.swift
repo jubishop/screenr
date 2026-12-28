@@ -323,7 +323,7 @@ struct RequestTests {
   }
 
   // Clear date sends a null date, and a review with only text a null
-  // rating, as the web's do.
+  // rating.
   @Test func sendsNullForAClearedDateAndAMissingRating() {
     #expect(
       APIRequest.finishedDate(title: "movie:102", date: nil).body

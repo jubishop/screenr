@@ -1,8 +1,8 @@
 import XCTest
 
 // An existing member who hasn't agreed to the current terms of use meets the
-// agreement before anything else, as on the web: Continue waits for the
-// checkbox, and signing out is the only other way on. Agreeing opens Circle.
+// agreement before anything else: Continue waits for the checkbox, and signing
+// out is the only other way on. Agreeing opens Circle.
 final class TermsAgreementTests: XCTestCase {
   private static let agreement = "I’m 18 or older, and I agree to the Terms of Use."
 

@@ -1,9 +1,9 @@
 import ScreenrKit
 import SwiftUI
 
-// Text with a time such as "2h", which follows the clock as the web's do.
-// Each keeps its own minute, so a new one renders this text alone: rendering
-// a feed entry again replaces its open menu, which loses a tap in progress.
+// Text with a time such as "2h", which follows the clock. Each keeps its own
+// minute, so a new one renders this text alone: rendering a feed entry again
+// replaces its open menu, which loses a tap in progress.
 struct RelativeTimeText: View {
   @Environment(\.minutes) private var minutes
   private let date: Date

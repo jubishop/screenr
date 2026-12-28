@@ -5,8 +5,7 @@ import Foundation
 // holds YouTube's embed.
 public enum TrailerLinks {
   // The address of the app's own page: the site's, so the embed's referrer is
-  // the site's origin, as from the web's player. YouTube's embedded player
-  // needs one.
+  // the site's origin. YouTube's embedded player needs one.
   public static let page = Destination.site.appending(path: "/")
 
   // The embed on `www.youtube.com`, which plays inline and which the page

@@ -1,6 +1,6 @@
 import Foundation
 
-// How a title page's friend line and viewing options read, in the web's words.
+// How a title page's friend line and viewing options read.
 
 // A piece of the friend line: its words, or a friend's name, which shows that
 // friend's entry in the feed below.
@@ -29,8 +29,8 @@ extension FriendActivity {
     Self.merged(Array(groups.joined(separator: [.text(" · ")])))
   }
 
-  // Each group as pieces that wrap between words, as text does. On a phone
-  // each group starts its own line, in place of the web's " · ".
+  // Each group as pieces that wrap between words, as text does. Each group
+  // starts its own line, in place of the " · " that joins `lineParts`.
   public var lineGroups: [[FriendLineToken]] {
     groups.map { Self.tokens(Self.merged($0)) }
   }

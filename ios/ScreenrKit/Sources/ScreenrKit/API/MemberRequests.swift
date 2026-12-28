@@ -442,7 +442,8 @@ extension APIRequest where Response == Person {
 }
 
 extension APIRequest where Response == PhotoVersion {
-  // A square JPEG of at most 200 KB; the web sends 512×512.
+  // A square JPEG, which `PhotoPreparation` keeps under 60 KB. The server takes
+  // up to 200 KB.
   public static func uploadPhoto(jpeg: Data) -> Self {
     APIRequest(
       method: .post,

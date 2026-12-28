@@ -1,9 +1,9 @@
 import Foundation
 import Observation
 
-// Friends, `/people`, in the web's order: requests to the viewer, their
-// friends, the requests they sent, People you may know, and the people they
-// blocked.
+// Friends, `/people`, in the order it shows them: requests to the viewer,
+// their friends, the requests they sent, People you may know, and the people
+// they blocked.
 public struct FriendsSections: Hashable, Sendable {
   public let requests: [Person]
   public let friends: [Person]
@@ -33,12 +33,11 @@ extension PersonSuggestion {
 }
 
 extension Person {
-  // "Ben Ortiz (@ben)", as the web names a mutual friend.
+  // "Ben Ortiz (@ben)", as People you may know names a mutual friend.
   public var nameAndUsername: String { "\(displayName) (@\(username))" }
 }
 
-// The Friends page's actions, as the web's People page sends them through
-// `relationship`:
+// The Friends page's actions, which it sends through `relationship`:
 //
 // - Accept and Decline answer a request; Decline asks first.
 // - Cancel withdraws a request the viewer sent.
