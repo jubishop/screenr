@@ -2,7 +2,7 @@
 # Handle members' reports in production: list the open reports and suspended
 # members, with their details on a private page for the owner, or take an
 # action the owner picked. scripts/reports.ts does the work; see
-# docs/data-and-access.md#content-reports. Run with --help for usage.
+# docs/data-and-access.md#the-reports-command. Run with --help for usage.
 set -eu
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"

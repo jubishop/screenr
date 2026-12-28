@@ -1681,8 +1681,8 @@ owner to review, on the web and in the iPhone app
 [issue #555](https://github.com/jubishop/screenr/issues/555)).
 `src/server/reports.ts` holds the rules and `src/server/owner-alerts.ts` the
 alerts; `tests/app/reports.test.ts`, `tests/app/reports-command.test.ts`, and
-`tests/browser/reports.spec.ts` cover them. A comment is a standalone title comment or a reply, and a profile
-report covers the display name and photo.
+`tests/browser/reports.spec.ts` cover them. A comment is a standalone title
+comment or a reply, and a profile report covers the display name and photo.
 
 - **Action:** `POST /api/screenr/report` names an entry as `item`, a reply as
   `item` and `reply`, or a profile as `person`, a user ID, with a `reason`
@@ -1806,8 +1806,8 @@ bin/reports lift MEMBER
   if it slept past then, and at once when a logout or shutdown ends that
   process. A power cut leaves the page to macOS, which empties that folder at
   startup: on 2026-12-27 none of its 85,458 entries was older than the last
-  start, seven weeks before. Each run also deletes pages past their time, as
-  when something killed their process.
+  start, seven weeks before. Each listing also deletes pages past their time,
+  as when something killed their process.
 - **Actions:** each takes an ID from the list and has the page's effect,
   through the same functions, with the page's refusals, such as suspending the
   owner's own account.

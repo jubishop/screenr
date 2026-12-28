@@ -1,4 +1,4 @@
-// Production's side of bin/reports (docs/data-and-access.md#content-reports):
+// Production's side of bin/reports (docs/data-and-access.md#the-reports-command):
 // lists the open reports and suspended members as one JSON line, or takes one
 // of the owner's review actions, as the website's /reports page does. The
 // list holds what members wrote, their names, and their photos, which only

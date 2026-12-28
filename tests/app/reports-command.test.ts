@@ -41,7 +41,7 @@ const { isSuspended, suspendedMembers } =
 useDatabase();
 
 // bin/reports, the owner's command for members' reports
-// (docs/data-and-access.md#content-reports), run whole: its SSH stand-in runs
+// (docs/data-and-access.md#the-reports-command), run whole: its SSH stand-in runs
 // the release script it names on the test database.
 
 const root = resolve(import.meta.dirname, "../..");
@@ -360,7 +360,7 @@ test("bin/reports stops with no member's words when something fails", async (t) 
   await refused([], /^Permission denied \(publickey\)\.$/m);
 });
 
-test("a page of bin/reports goes at logout, and the next run deletes one left past its time", async (t) => {
+test("a page of bin/reports goes at logout, and the next list deletes one left past its time", async (t) => {
   const { file, now, pages, pagesGone, run } = await command(t);
   const { alice, ben } = await setup();
   await person("owner");

@@ -14,7 +14,7 @@ import {
 } from "./reports-page";
 
 // bin/reports: the owner's review of members' reports, run on their Mac by an
-// agent (docs/data-and-access.md#content-reports). Production's side is
+// agent (docs/data-and-access.md#the-reports-command). Production's side is
 // scripts/review-reports.ts. The owner reads and the agent acts: names, notes,
 // reported text, and photos go only to a private page that opens in the
 // owner's browser, and this prints none of them, since what it prints becomes
@@ -109,8 +109,8 @@ function parsedList(printed: string): ReviewList {
 // Each page is in a private folder of its own in the user's temporary folder,
 // which macOS empties at startup. A process that outlives this one deletes it
 // after `pageLife`, by the clock so that sleep doesn't extend it, or when a
-// logout or shutdown ends that process. Each run also deletes what an earlier
-// one left past that time, as when something killed its process.
+// logout or shutdown ends that process. Each listing also deletes what an
+// earlier one left past that time, as when something killed its process.
 const pageLife = 12 * 60 * 60_000;
 const pagePrefix = "screenr-reports-";
 const holder = `trap 'rm -rf -- "$1"' EXIT
