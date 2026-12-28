@@ -296,11 +296,12 @@ function sentryEvent(id: string, record: Record<string, unknown>) {
   };
 }
 
-// Frames read "at <function> (<location>:<line>:<column>)" or
-// "at <location>:<line>:<column>". Paths inside the release become relative,
-// so the same frame matches across releases.
+// Frames read "at <function> (<location>:<line>:<column>)" or, in a function
+// without a name, "at <location>:<line>:<column>", with "async " before the
+// location after an await. Paths inside the release become relative, so the
+// same frame matches across releases.
 function sentryFrame(line: string) {
-  const match = /^at (?:(.+?) \()?(.+?):(\d+):(\d+)\)?$/.exec(line);
+  const match = /^at (?:(.+?) \()?(?:async )?(.+?):(\d+):(\d+)\)?$/.exec(line);
   if (!match) return { function: line.slice(3), in_app: false };
   const [, name, location, lineno, colno] = match;
   const path = location.startsWith("file:")
