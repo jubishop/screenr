@@ -1,8 +1,8 @@
 // The scripts production runs from the unpacked release with
 // `node --import tsx`: the activation commands and the worker unit that the
 // vps-service settings in .project-starter.json name, and the one-off scripts
-// that the runbooks in docs/ and bin/app-store-listing run through the deploy
-// kit's run-release-script. tests/app/release-package.test.ts checks that this
+// that the runbooks in docs/, bin/app-store-listing, and bin/reports run through
+// the deploy kit's run-release-script. tests/app/release-package.test.ts checks that this
 // lists each one.
 export const maintenanceScripts: readonly string[] = [
   "scripts/validate-config.ts",
@@ -12,6 +12,7 @@ export const maintenanceScripts: readonly string[] = [
   "scripts/report-usage.ts",
   "scripts/seed-review.ts",
   "scripts/review-details.ts",
+  "scripts/review-reports.ts",
   "scripts/read-screen.ts",
   "scripts/delete-accounts.ts",
 ];

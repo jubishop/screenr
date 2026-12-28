@@ -19,9 +19,10 @@ import {
 // Members' reports of posts, reviews, comments, and profiles, and the owner's
 // review of them (docs/data-and-access.md#content-reports). A report hides
 // its item from the reporter, keeps what they saw for the review page, and
-// alerts the owner by email and Pushover. From the review page the owner can
-// also suspend a reported author and lift a suspension
-// (docs/data-and-access.md#member-suspension).
+// alerts the owner by email and Pushover. The owner can also suspend a
+// reported author and lift a suspension
+// (docs/data-and-access.md#member-suspension). The website's review page and
+// bin/reports, through scripts/review-reports.ts, share these rules.
 
 // A member's reports a day, which bounds the owner's alerts.
 export const dailyReportLimit = 10;
@@ -333,6 +334,16 @@ export async function isOwner(
   ).rowCount;
 }
 
+// The owner's user ID, for bin/reports, which acts as the owner. Null while
+// SCREENR_OWNER_EMAIL is unset or names no account.
+export async function ownerId() {
+  const { rows } = await db.query<{ id: string }>(
+    'SELECT id FROM "user" WHERE lower(email)=lower($1)',
+    [ownerEmail()],
+  );
+  return rows[0]?.id ?? null;
+}
+
 export type PendingReport = {
   id: string;
   kind: ReportKind;
@@ -384,7 +395,7 @@ export async function pendingReports(): Promise<PendingReport[]> {
   }));
 }
 
-// The photo a profile report kept, for the review page.
+// The photo a profile report kept.
 export async function reportPhoto(reportId: string) {
   if (!isUuid(reportId)) return null;
   return (

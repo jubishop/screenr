@@ -7,8 +7,8 @@ import type { ReportKind } from "../shared";
 
 // The owner's email and Pushover alert for each new report
 // (docs/data-and-access.md#content-reports). Alerts carry no member content,
-// only that a report arrived, what kind of item it covers, and a link to the
-// review page.
+// only that a report arrived, what kind of item it covers, and the command
+// that handles it.
 
 type Queryable = Pick<PoolClient, "query">;
 
@@ -18,10 +18,8 @@ const kinds: Record<ReportKind, string> = {
   review: "a review",
   profile: "a profile",
 };
-export const reviewPage = () =>
-  new URL("/reports", process.env.BETTER_AUTH_URL).href;
-export const alertMessage = (kind: ReportKind) =>
-  `A member reported ${kinds[kind]} on Screenr.`;
+const alertMessage = (kind: ReportKind) =>
+  `A member reported ${kinds[kind]} on Screenr. Review it within 24 hours: ask an agent in the screenr checkout to run bin/reports.`;
 
 // Both Pushover settings, or null without them.
 export function pushoverSettings(
@@ -46,7 +44,7 @@ export async function queueOwnerAlerts(
     await queueOwnerEmail(client, {
       to,
       subject: "New report on Screenr",
-      text: `${alertMessage(kind)} Review it within 24 hours at ${reviewPage()}`,
+      text: alertMessage(kind),
     });
   if (pushoverSettings())
     await client.query("INSERT INTO pushover_job(report_id) VALUES($1)", [
@@ -109,9 +107,7 @@ export async function deliverPushover(
         token: pushover.token,
         user: pushover.user,
         title: "Screenr report",
-        message: `${alertMessage(job.kind)} Review it within 24 hours.`,
-        url: reviewPage(),
-        url_title: "Review reports",
+        message: alertMessage(job.kind),
       }),
     });
     await response.body?.cancel();
