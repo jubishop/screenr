@@ -51,7 +51,8 @@ const day = 24 * 60 * 60;
 // The programs the command starts. `ssh` records its arguments, then answers
 // with the file `reply`, fails with the file `refusal`, or runs the release
 // script. `open` keeps a copy of the page and its permissions. The process
-// that deletes the page reads the time from `clock` and records its ID.
+// that deletes the page reads the time from `clock` and records its ID and
+// working folder.
 const standIns = {
   ssh: `printf '%s\\n' "$@" >> "$STAND_INS/ssh-calls"
 if [ -e "$STAND_INS/refusal" ]; then cat "$STAND_INS/refusal" >&2; exit 255; fi
@@ -62,7 +63,8 @@ exec node \${command#* /opt/screenr/current }`,
 cp "$1" "$STAND_INS/opened.html"
 printf '%s' "$1" > "$STAND_INS/opened-path"`,
   date: 'cat "$STAND_INS/clock"',
-  sleep: 'echo "$PPID" > "$STAND_INS/keeper"; exec /bin/sleep 0.1',
+  sleep: `pwd > "$STAND_INS/keeper-folder"
+echo "$PPID" > "$STAND_INS/keeper"; exec /bin/sleep 0.1`,
 };
 
 async function command(t: TestContext) {
@@ -84,6 +86,16 @@ async function command(t: TestContext) {
       name.startsWith("screenr-reports-"),
     );
   const pagesGone = () => until(async () => !(await pages()).length);
+  // Each process that deletes a page names its folder.
+  const keepersGone = () =>
+    until(async () => {
+      const { stdout } = await promisify(execFile)(
+        "ps",
+        ["-A", "-ww", "-o", "args="],
+        { maxBuffer: Infinity },
+      );
+      return !stdout.includes(file("tmp/screenr-reports-"));
+    });
   t.after(async () => {
     delete process.env.SCREENR_OWNER_EMAIL;
     // Ends each page's process before its stand-ins go.
@@ -119,7 +131,7 @@ async function command(t: TestContext) {
     assert.equal(stdout, "");
     assert.match(stderr, message);
   };
-  return { file, now, pages, pagesGone, refused, run, setClock };
+  return { file, keepersGone, now, pages, pagesGone, refused, run, setClock };
 }
 
 // Waits for the process that deletes a page, which reports nothing itself.
@@ -302,7 +314,7 @@ test("each action of bin/reports has the review page's effect", async (t) => {
 });
 
 test("bin/reports stops with no member's words when something fails", async (t) => {
-  const { file, pages, refused, run } = await command(t);
+  const { file, keepersGone, pages, refused, run } = await command(t);
   await setup();
   await person("owner");
   // Nothing to handle opens no page.
@@ -344,7 +356,7 @@ test("bin/reports stops with no member's words when something fails", async (t) 
   }
   assert.deepEqual(await pages(), []);
 
-  // A page that no browser opened doesn't stay.
+  // A page that no browser opened doesn't stay, nor does its process.
   await writeFile(
     file("reply"),
     JSON.stringify({ reports: [report], suspended: [] }),
@@ -355,6 +367,7 @@ test("bin/reports stops with no member's words when something fails", async (t) 
   assert.match(unopened.stderr, /^Could not open the page/);
   assertNotLogged([unopened.stdout, unopened.stderr], ["Secret"]);
   assert.deepEqual(await pages(), []);
+  await keepersGone();
 
   await writeFile(file("refusal"), "Permission denied (publickey).\n");
   await refused([], /^Permission denied \(publickey\)\.$/m);
@@ -371,6 +384,8 @@ test("a page of bin/reports goes at logout, and the next list deletes one left p
     keeper = await readFile(file("keeper"), "utf8").catch(() => "");
     return keeper.endsWith("\n");
   });
+  // It works outside the checkout, which cleanup would otherwise find in use.
+  assert.equal(await readFile(file("keeper-folder"), "utf8"), "/\n");
   const [left] = await pages();
   await cp(file(`tmp/${left}`), file("tmp/screenr-reports-left"), {
     recursive: true,

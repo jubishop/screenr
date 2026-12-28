@@ -2,7 +2,7 @@ import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import type { ReviewAction } from "../src/server/reports";
 import type { ReviewList } from "./review-reports";
@@ -109,13 +109,15 @@ function parsedList(printed: string): ReviewList {
 // Each page is in a private folder of its own in the user's temporary folder,
 // which macOS empties at startup. A process that outlives this one deletes it
 // after `pageLife`, by the clock so that sleep doesn't extend it, or when a
-// logout or shutdown ends that process. Each listing also deletes what an
-// earlier one left past that time, as when something killed its process.
+// logout or shutdown ends that process. It ends within a minute of a page
+// deleted sooner, and works outside the checkout, which would otherwise look in
+// use to cleanup. Each listing also deletes what an earlier one left past that
+// time, as when something killed its process.
 const pageLife = 12 * 60 * 60_000;
 const pagePrefix = "screenr-reports-";
 const holder = `trap 'rm -rf -- "$1"' EXIT
 trap 'exit 0' HUP INT TERM
-while [ "$(date +%s)" -lt "$2" ]; do sleep 60 & wait $!; done`;
+while [ -e "$1" ] && [ "$(date +%s)" -lt "$2" ]; do sleep 60 & wait $!; done`;
 
 async function deleteOldPages() {
   for (const name of await readdir(tmpdir())) {
@@ -129,13 +131,14 @@ async function deleteOldPages() {
 
 async function openPage(list: ReviewList) {
   const deleted = new Date(Date.now() + pageLife);
-  const folder = await mkdtemp(join(tmpdir(), pagePrefix));
+  const folder = await mkdtemp(resolve(tmpdir(), pagePrefix));
   try {
     const seconds = Math.floor(deleted.getTime() / 1000);
     const keeper = spawn(
       "/bin/sh",
       ["-c", holder, "sh", folder, `${seconds}`],
       {
+        cwd: "/",
         detached: true,
         stdio: "ignore",
       },
