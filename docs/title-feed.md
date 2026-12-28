@@ -987,23 +987,21 @@ trimming outer whitespace, and a spoiler flag. A current review needs a
 rating, text, or both; the database checks this.
 
 The title header's **Rate or review** tile, which reads **Edit review** once a
-review exists, opens a form beneath the header's actions. The form has five
-star radio buttons with **Clear rating**, an optional text field, **Contains
-spoilers**, **Cancel**, and **Save review**. Opening focuses the chosen star
-or the first one. The form starts from the saved review, and
-Cancel discards changes. Save stays unavailable without a rating or text, and
-a failed save keeps the form and its draft with the error. While a save is
-pending, the text is read-only and the stars, Clear rating, and Contains
-spoilers keep focus but ignore changes, so the saved review is the one the
-form showed ([issue #362](https://github.com/jubishop/screenr/issues/362)).
+review exists, opens a sheet, `ReviewSheet` in the
+[iPhone app](../ios/README.md#title-pages). It has five star buttons with
+**Clear rating**, an optional text field, **Contains spoilers**, **Save
+review**, and a Close button, and focuses nothing as it opens. It starts from
+the saved review, and closing it discards changes. Save stays unavailable
+without a rating or text, and a failed save keeps the sheet and its draft with
+the error.
 
 `saveReview` in `src/server/reviews.ts` creates the entry or updates it in
 place. Changing the rating, text, or spoiler flag moves the entry up with a
 new activity date and marks it **Edited**; saving the same review changes
 nothing. Replies and reactions stay with the entry through edits.
 
-**Remove review** asks for the
-[in-page confirmation](interface-design.md#confirm-other-destructive-actions--2026-10-12)
+**Remove review** asks for
+[confirmation](interface-design.md#confirm-other-destructive-actions--2026-10-12)
 "Remove your review? Its rating and text will be erased." `removeReview`
 erases both and withdraws the entry under the
 [removal rule](#removing-an-action-does-not-move-it-up--2026-09-06): it is

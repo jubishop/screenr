@@ -57,10 +57,11 @@ the limits were five minutes, all 821 tests passed with the same stop.
 a checkpoint that synced 73,941 files. Holding each harness start for 11
 seconds reproduced #427's failure, with its empty logs. Holding only the
 failed build's start for 6 seconds made the old test report a failed build
-that kept serving. The test now waits for the harness's `Browser fixture:`
-line and the fake Next's ready line, then fetches `/login` once. It passed
-with every start held for 20 seconds, in 25 separate runs at load averages
-from 28 to 411, and in 18 runs six at a time at load averages from 5 to 7.
+that kept serving. Once the test waited for the ready lines of the harness and
+its fake Next, then fetched `/login` once, it passed with every start held for
+20 seconds, in 25 separate runs at load averages from 28 to 411, and in 18 runs
+six at a time at load averages from 5 to 7. The test and its harness went with
+the web app in [#1127](https://github.com/jubishop/screenr/issues/1127).
 
 The application tests' waits on the database and their own work used bounds
 of 1 to 10 seconds until

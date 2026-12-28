@@ -128,8 +128,8 @@ get. The server must exit cleanly when it's stopped.
 
 `tests/site/site.test.ts` covers what only the running server can show:
 
-- Every page and documentation address, with the styles, scripts, and images
-  they load, and the addresses that went with the web app, which answer 404.
+- Every page and documentation address, with the styles and images they load,
+  and the addresses that went with the web app, which answer 404.
 - Each kind of [invitation link](website.md#invitation-links) on an iPhone, a
   Mac, Android, Windows, and message apps' previews, and each kind of
   [member link](website.md#member-links).
