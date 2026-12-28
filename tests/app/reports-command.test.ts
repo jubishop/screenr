@@ -217,9 +217,12 @@ test("bin/reports shows the owner what /reports lists and prints no member's wor
   for (const value of words)
     assert.ok(page.includes(value), `the page lacks ${value}`);
   for (const report of pending) assert.ok(page.includes(report.id));
-  assert.ok(page.includes("Awful &#60;script&#62;insult()&#60;/script&#62;"));
+  assert.ok(page.includes("Awful &lt;script&gt;insult()&lt;/script&gt;"));
   assert.ok(!page.includes("<script"));
-  assert.match(page, /default-src 'none'; img-src data:;/);
+  assert.match(
+    page,
+    /<meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; img-src data:;/,
+  );
   assert.match(page, /★★☆☆☆ 2 of 5/);
 
   // Only the owner's account can read the page, and it is gone in a day.
