@@ -153,7 +153,7 @@ test("the release leaves out ops/, which runs only from the root-installed deplo
 });
 
 test("the release takes only the maintenance scripts from scripts/", () => {
-  // Development scripts, such as the browser harness and the App Store
+  // Development scripts, such as the production build and the App Store
   // Connect and TestFlight tools, never reach the host.
   assert.deepEqual(
     releasePaths.filter(

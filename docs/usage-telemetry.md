@@ -191,11 +191,10 @@ foreground, and nowhere else ([app visits](../ios/README.md#visits)). Its
 screens without it; their searches and saves record the day as any search or
 save does. The route records the day before reading, so a 304 for an unchanged
 screen records it too. Any other value of the header, or the header on another
-read, records nothing. Profile setup records nothing; the member page that
-follows it does, and so does the app's next screen read, since a visit that gets
-no successful answer, such as the 403 before setup, moves to the next one. Photo
-changes record the day once the person has a profile, so a photo added during
-setup records nothing.
+read, records nothing. Profile setup records nothing; the app's next screen
+read does, since a visit that gets no successful answer, such as the 403 before
+setup, moves to the next one. Photo changes record the day once the person has a
+profile, so a photo added during setup records nothing.
 
 ### Save attribution
 

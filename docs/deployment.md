@@ -1319,10 +1319,9 @@ whole body, as when a member closes a page during a write, logs neither
 client left and no one receives the answer
 ([issue #859](https://github.com/jubishop/screenr/issues/859)).
 
-The `catalog` events print at most once per request: one API request or
-member page load that meets the same catalog failure many times, such as a
-title page's details, trailer, and availability lookups during a TMDB outage,
-prints one line. TMDB 404s are not failures. A `catalog token rejected` line
+The `catalog` events print at most once per request: one API request that meets
+the same catalog failure many times, such as a title page's details, trailer,
+and availability lookups during a TMDB outage, prints one line. TMDB 404s are not failures. A `catalog token rejected` line
 means the token was revoked, expired, or suspended: replace `TMDB_READ_TOKEN`
 in `app.env` and restart `screenr-web`. A `catalog response invalid` line
 means TMDB answered without the fields Screenr reads, for one title or, after

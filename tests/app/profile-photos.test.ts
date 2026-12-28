@@ -580,7 +580,7 @@ test("Use my Google photo replaces an upload, needs a Google picture, and report
   const session = await bearerFor(alice);
   await assertRouteError(await change(session, "google-photo"), {
     status: 400,
-    message: "Connect Google on Account to use your Google photo.",
+    message: "Connect Google in Settings to use your Google photo.",
   });
   await googleAccount(alice);
   await assertRouteError(await change(session, "google-photo"), {

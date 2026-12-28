@@ -257,8 +257,8 @@ function ungated<const Field extends string, Input>(
   };
 }
 
-// Photo changes work during setup, before the profile exists, and later on
-// Account, once the person agrees to the terms. They count toward usage
+// Photo changes work during setup, before the profile exists, and later in
+// Settings, once the person agrees to the terms. They count toward usage
 // telemetry once the profile exists.
 function photo<const Field extends string, Input>(
   definition: Definition<Field, unknown, Input, SignedIn>,

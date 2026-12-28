@@ -281,12 +281,12 @@ audience for private activity.
 **Decision:** The public privacy policy at
 [`/privacy`](https://screenr.club/privacy) is the member-facing statement of
 Screenr's data practices. It is served signed out, like the credits page, and
-the sign-in page and sidebar link to it. The owner approved its wording on
-2026-10-13. A change to what Screenr collects, who can see it, which services
-receive it, or how long it is kept must update the policy and its effective date
-in the same change. `src/app/(documents)/privacy/page.tsx` holds the text. The
-change also checks the [App Privacy label](running-screenr.md#app-privacy-label)
-(added on 2026-12-22).
+the app's terms agreement and Settings link to it. The owner approved its
+wording on 2026-10-13. A change to what Screenr collects, who can see it, which
+services receive it, or how long it is kept must update the policy and its
+effective date in the same change. `src/app/(documents)/privacy/page.tsx` holds
+the text. The change also checks the
+[App Privacy label](running-screenr.md#app-privacy-label) (added on 2026-12-22).
 
 - **Effective date:** the day the change deploys, in Pacific time (added
   2026-12-21).

@@ -237,7 +237,7 @@ export async function chooseGooglePhoto(
 ) {
   const { google, url } = await googlePicture(userId);
   if (!google)
-    throw new AppError("Connect Google on Account to use your Google photo.");
+    throw new AppError("Connect Google in Settings to use your Google photo.");
   if (!url) throw new AppError("Your Google account has no photo to use.");
   let picture;
   try {
@@ -281,7 +281,7 @@ export async function viewablePhoto(
 }
 
 // Whether the person signed in with Google or linked it, so Google can
-// supply a photo and Account shows Google connected.
+// supply a photo and Settings shows Google connected.
 export async function googleLinked(userId: string) {
   return !!(
     await db.query(
@@ -291,7 +291,7 @@ export async function googleLinked(userId: string) {
   ).rowCount;
 }
 
-// The setup page's photo state, before the profile exists.
+// What setup shows of the photo, before the profile exists.
 export async function photoSetup(userId: string) {
   const { rows } = await db.query<{ photo: string | null }>(
     "SELECT screenr_photo($1) AS photo",
