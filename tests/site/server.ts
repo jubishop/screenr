@@ -67,9 +67,9 @@ export async function startSite() {
       logs += chunk;
     });
 
-  // Requests one path without following a redirect. The address belongs to
-  // one test at a time, as Caddy forwards each client's, so rate limits don't
-  // carry from one test to the next.
+  // Requests one path without following a redirect, with the headers Caddy
+  // sends for a request to the public origin. Next builds its own URLs from
+  // them, so a rewrite can work without them and fail in production.
   const request = (
     path: string,
     headers: Record<string, string>,
@@ -77,7 +77,13 @@ export async function startSite() {
   ) =>
     fetch(`http://127.0.0.1:${port}${path}`, {
       redirect: "manual",
-      headers: { "X-Forwarded-For": "192.0.2.1", ...headers },
+      headers: {
+        Host: new URL(origin).host,
+        "X-Forwarded-Host": new URL(origin).host,
+        "X-Forwarded-Proto": "https",
+        "X-Forwarded-For": "192.0.2.1",
+        ...headers,
+      },
       signal: AbortSignal.timeout(hang),
       ...init,
     });

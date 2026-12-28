@@ -122,8 +122,9 @@ override, removal, replacement, and these guarantees.
 
 `npm run test:site` starts the production build in `.next/`, as a release runs
 it, and requests it as browsers, message apps, and the iPhone app do. It answers
-for `https://screenr.club` on a free local port, so its links and cookies are
-the ones members get. Run it after `npm run build`;
+for `https://screenr.club` on a free local port, and each request carries the
+headers Caddy adds in production, so its links, cookies, and rewrites are the
+ones members get. Run it after `npm run build`;
 `bin/check-application --part site` runs both. `tests/site/server.ts` starts it
 from a copy, `.next/site-test`, so packaging finds the build untouched.
 

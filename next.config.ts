@@ -45,6 +45,11 @@ const config: NextConfig = {
     globalNotFound: true,
   },
   poweredByHeader: false,
+  // Production listens on 127.0.0.1, which Next otherwise changes to localhost
+  // in the URL that src/proxy.ts gets. The member link rewrite then looks like
+  // another site's, so Next requests it over the HTTPS that Caddy reports,
+  // which its own port doesn't speak, and answers 500.
+  skipProxyUrlNormalize: true,
   async headers() {
     return [
       {
