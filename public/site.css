@@ -231,6 +231,7 @@ a:hover {
 .footer nav a:hover {
   color: var(--ink);
   text-decoration-line: underline;
+  text-decoration-color: var(--accent);
 }
 .colophon {
   padding-block: var(--space-5);
