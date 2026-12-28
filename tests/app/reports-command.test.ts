@@ -20,7 +20,7 @@ import { promisify } from "node:util";
 import {
   useDatabase,
   assertNotLogged,
-  cookieFor,
+  bearerFor,
   db,
   friend,
   person,
@@ -290,7 +290,7 @@ test("each action of bin/reports has the review page's effect", async (t) => {
   assert.equal(await removal("title_comment", kept), false);
 
   // Suspend ends the author's sessions and leaves the report open.
-  await cookieFor(ben);
+  await bearerFor(ben);
   await succeeds(
     ["suspend", aliceKept],
     "Suspended the report's author. The report stays open.",

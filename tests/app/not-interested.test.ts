@@ -4,7 +4,6 @@ import {
   useDatabase,
   db,
   bearerFor,
-  cookieFor,
   friend,
   person,
   setup,
@@ -379,7 +378,7 @@ test("iPhone builds before the first that shows Not interested read it as no sta
   await updateWatchStatus(ben, "tv:8", "watching");
   await updateWatchStatus(alice, "movie:2", "not_interested");
   await updateWatchStatus(alice, "movie:3", "not_interested");
-  const web = { Cookie: await cookieFor(alice) };
+  const web = { Authorization: `Bearer ${await bearerFor(alice)}` };
   const bearer = `Bearer ${await bearerFor(alice)}`;
   const build = (number: number) => ({
     Authorization: bearer,

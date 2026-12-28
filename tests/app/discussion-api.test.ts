@@ -2,7 +2,7 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import {
   db,
-  cookieFor,
+  bearerFor,
   denied,
   assertRouteError,
   friend,
@@ -24,21 +24,15 @@ beforeEach(async () => {
 
 async function member(username = "member") {
   const id = await person(username);
-  return { id, cookie: await cookieFor(id) };
+  return { id, token: await bearerFor(id) };
 }
-function post(
-  action: string,
-  cookie: string,
-  data: unknown,
-  origin = "http://localhost:3000",
-) {
+function post(action: string, token: string, data: unknown) {
   return POST(
     new Request(`http://localhost:3000/api/screenr/${action}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Origin: origin,
-        Cookie: cookie,
+        Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify(data),
     }),
@@ -46,70 +40,61 @@ function post(
   );
 }
 
-test("notification API enforces authentication, origin, ownership, read actions, and email preferences", async () => {
+test("notification API enforces authentication, ownership, read actions, and email preferences", async () => {
   const owner = await member("noticeowner");
   const actor = await member("noticeactor");
   const stranger = await member("noticestranger");
   await changeRelationship(actor.id, owner.id, "request");
-  const get = (cookie: string, query = "") =>
+  const get = (token: string, query = "") =>
     GET(
       new Request(`http://localhost:3000/api/screenr/notifications${query}`, {
-        headers: { Cookie: cookie },
+        headers: { Authorization: `Bearer ${token}` },
       }),
       { params: Promise.resolve({ action: "notifications" }) },
     );
   await assertRouteError(await get(""), denied.signedOut);
-  const listed = await get(owner.cookie);
+  const listed = await get(owner.token);
   assert.equal(listed.status, 200);
   assert.match(listed.headers.get("Cache-Control")!, /no-store/);
   const page = await listed.json();
   assert.equal(page.items.length, 1);
-  assert.equal((await get(owner.cookie, "?before=bad")).status, 400);
-  assert.equal((await get(owner.cookie, "?through=bad")).status, 400);
+  assert.equal((await get(owner.token, "?before=bad")).status, 400);
+  assert.equal((await get(owner.token, "?through=bad")).status, 400);
   await assertRouteError(
-    await post("read-notification", stranger.cookie, { id: page.items[0].id }),
+    await post("read-notification", stranger.token, { id: page.items[0].id }),
     denied.notification,
   );
-  await assertRouteError(
-    await post(
-      "read-notification",
-      owner.cookie,
-      { id: page.items[0].id },
-      "https://outside.example",
-    ),
-    denied.origin,
-  );
-  const selected = await post("read-notification", owner.cookie, {
+  const selected = await post("read-notification", owner.token, {
     id: page.items[0].id,
   });
   assert.equal(selected.status, 200);
   assert.deepEqual(await selected.json(), { href: "/people/noticeactor" });
   assert.equal(
-    (await (await get(owner.cookie, "?unread=true")).json()).items.length,
+    (await (await get(owner.token, "?unread=true")).json()).items.length,
     0,
   );
   assert.equal(
-    (await post("read-notifications", owner.cookie, { through: page.through }))
+    (await post("read-notifications", owner.token, { through: page.through }))
       .status,
     200,
   );
   assert.equal(
-    (await post("activity-email", owner.cookie, { enabled: "yes" })).status,
+    (await post("activity-email", owner.token, { enabled: "yes" })).status,
     400,
   );
   assert.equal(
-    (await post("activity-email", owner.cookie, { enabled: true })).status,
+    (await post("activity-email", owner.token, { enabled: true })).status,
     200,
   );
   assert.equal(
-    (await post("activity-email", owner.cookie, { enabled: false })).status,
+    (await post("activity-email", owner.token, { enabled: false })).status,
     200,
   );
 });
 
-test("reaction API rejects anonymous, cross-origin, and invalid requests without changing a saved reaction", async () => {
+test("reaction API rejects anonymous and invalid requests without changing a saved reaction", async () => {
   const owner = await member("owner");
-  const { id, cookie } = await member("reader");
+  const { id, token } = await member("reader");
   await friend(owner.id, id);
   const item = await updateTitleActivity(
     owner.id,
@@ -118,14 +103,10 @@ test("reaction API rejects anonymous, cross-origin, and invalid requests without
     true,
   );
   const data = { item, kind: "like" };
-  assert.equal((await post("reaction", cookie, data)).status, 200);
+  assert.equal((await post("reaction", token, data)).status, 200);
   await assertRouteError(await post("reaction", "", data), denied.signedOut);
-  await assertRouteError(
-    await post("reaction", cookie, data, "https://untrusted.example"),
-    denied.origin,
-  );
   assert.equal(
-    (await post("reaction", cookie, { ...data, kind: "invalid" })).status,
+    (await post("reaction", token, { ...data, kind: "invalid" })).status,
     400,
   );
   assert.deepEqual((await thread(id, item)).conversation.reactions, [
@@ -133,28 +114,24 @@ test("reaction API rejects anonymous, cross-origin, and invalid requests without
   ]);
 });
 
-test("title-comment API rejects anonymous and cross-origin writes without creating entries", async () => {
-  const { cookie } = await member();
+test("title-comment API rejects anonymous writes without creating entries", async () => {
+  const { token } = await member();
   const data = { title: "movie:1", body: "A thought", spoiler: false };
   await assertRouteError(
     await post("title-comment", "", data),
     denied.signedOut,
   );
-  await assertRouteError(
-    await post("title-comment", cookie, data, "http://untrusted.example.test"),
-    denied.origin,
-  );
   assert.equal((await db.query("SELECT * FROM feed_item")).rowCount, 0);
-  assert.equal((await post("title-comment", cookie, data)).status, 200);
+  assert.equal((await post("title-comment", token, data)).status, 200);
 });
 
 test("title-comment API rejects empty text, nonboolean spoiler flags, and missing titles without creating entries", async () => {
-  const { cookie } = await member();
+  const { token } = await member();
   for (const [data, status] of [
     [{ title: "movie:1", body: " ", spoiler: false }, 400],
     [{ title: "movie:1", body: "Valid", spoiler: "false" }, 400],
     [{ body: "Titleless", spoiler: false }, 404],
   ] as const)
-    assert.equal((await post("title-comment", cookie, data)).status, status);
+    assert.equal((await post("title-comment", token, data)).status, status);
   assert.equal((await db.query("SELECT * FROM feed_item")).rowCount, 0);
 });

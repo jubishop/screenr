@@ -6,7 +6,7 @@ import {
   friend,
   person,
   db,
-  cookieFor,
+  bearerFor,
 } from "./social-fixture";
 import { changeRelationship } from "../../src/server/relationships";
 import { updateDisplayName } from "../../src/server/profiles";
@@ -236,8 +236,7 @@ test("the comment action saves the title mentions the composer sends", async () 
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Cookie: await cookieFor(ben),
-        Origin: "http://localhost:3000",
+        Authorization: `Bearer ${await bearerFor(ben)}`,
       },
       body: JSON.stringify({
         conversation,
@@ -257,7 +256,7 @@ test("the comment action saves the title mentions the composer sends", async () 
   const suggestions = await GET(
     new Request(
       "http://localhost:3000/api/screenr/title-mention-suggestions?q=sev",
-      { headers: { Cookie: await cookieFor(ben) } },
+      { headers: { Authorization: `Bearer ${await bearerFor(ben)}` } },
     ),
     { params: Promise.resolve({ action: "title-mention-suggestions" }) },
   );

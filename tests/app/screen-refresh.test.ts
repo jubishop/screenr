@@ -5,7 +5,7 @@ import {
   useDatabase,
   db,
   assertRouteError,
-  cookieFor,
+  bearerFor,
   denied,
   friend,
   setup,
@@ -30,8 +30,8 @@ const { createInvitation } = await import("../../src/server/invitations");
 
 useDatabase();
 
-function read(cookie: string, path: string, held?: string) {
-  const headers = new Headers({ Cookie: cookie });
+function read(token: string, path: string, held?: string) {
+  const headers = new Headers({ Authorization: `Bearer ${token}` });
   if (held) headers.set("If-None-Match", held);
   return GET(
     new Request(
@@ -48,8 +48,8 @@ function assertPrivate(response: Response) {
 }
 
 // A full screen, whose version is a weak ETag of its exact body.
-async function changed(cookie: string, path: string, held?: string) {
-  const response = await read(cookie, path, held);
+async function changed(token: string, path: string, held?: string) {
+  const response = await read(token, path, held);
   assert.equal(response.status, 200);
   assertPrivate(response);
   const body = await response.text();
@@ -61,12 +61,12 @@ async function changed(cookie: string, path: string, held?: string) {
 }
 
 async function unchanged(
-  cookie: string,
+  token: string,
   path: string,
   version: string,
   held = version,
 ) {
-  const response = await read(cookie, path, held);
+  const response = await read(token, path, held);
   assert.equal(response.status, 304);
   assertPrivate(response);
   assert.equal(response.headers.get("ETag"), version);
@@ -77,7 +77,7 @@ test("unchanged screens of every kind answer 304 without a body, matching the ve
   const { alice, ben } = await setup();
   await friend(alice, ben);
   await createInvitation(alice, 2);
-  const cookie = await cookieFor(alice);
+  const token = await bearerFor(alice);
   const user = await member(alice);
   for (const path of [
     "/",
@@ -93,10 +93,10 @@ test("unchanged screens of every kind answer 304 without a body, matching the ve
     "/invites",
     "/account",
   ]) {
-    const { version } = await changed(cookie, path);
-    await unchanged(cookie, path, version);
+    const { version } = await changed(token, path);
+    await unchanged(token, path, version);
     // Any listed version that matches counts, weak or strong.
-    await unchanged(cookie, path, version, `W/"other", ${version.slice(2)}`);
+    await unchanged(token, path, version, `W/"other", ${version.slice(2)}`);
     const screen = await initialScreen(alice, path);
     assert.ok(screen.data, path);
     assert.equal(
@@ -110,15 +110,15 @@ test("unchanged screens of every kind answer 304 without a body, matching the ve
 test("each change the viewer can see answers with the full screen", async () => {
   const { alice, ben, cam, conversation } = await setup();
   await friend(alice, ben);
-  const cookie = await cookieFor(ben);
-  let { version } = await changed(cookie, "/");
+  const token = await bearerFor(ben);
+  let { version } = await changed(token, "/");
   const next = async (path = "/") => {
-    const result = await changed(cookie, path, version);
+    const result = await changed(token, path, version);
     version = result.version;
-    await unchanged(cookie, path, version);
+    await unchanged(token, path, version);
     return result.data;
   };
-  await unchanged(cookie, "/", version);
+  await unchanged(token, "/", version);
 
   const reply = await addComment(alice, conversation, "A new reply", false);
   const replied = await next();
@@ -147,12 +147,12 @@ test("each change the viewer can see answers with the full screen", async () => 
 
   // Saved services and the title's cached availability each reach the
   // screens that show them.
-  ({ version } = await changed(cookie, "/search"));
+  ({ version } = await changed(token, "/search"));
   await saveServices(ben, { serviceIds: [streamingServices[0].id] });
   assert.deepEqual((await next("/search")).serviceIds, [
     streamingServices[0].id,
   ]);
-  ({ version } = await changed(cookie, "/titles/movie/1"));
+  ({ version } = await changed(token, "/titles/movie/1"));
   await db.query(
     `INSERT INTO title_availability(title_id,country,availability,fetched_at,refresh_after)
     VALUES('movie:1','US','{"link":"https://example.test/watch","providers":{}}',now(),now()+interval '1 day')
@@ -168,20 +168,20 @@ test("each change the viewer can see answers with the full screen", async () => 
 test("a version never answers for another member or an unreadable screen", async () => {
   const { alice, ben, outsider } = await setup();
   await friend(alice, ben);
-  const aliceCookie = await cookieFor(alice);
-  const benCookie = await cookieFor(ben);
+  const aliceToken = await bearerFor(alice);
+  const benToken = await bearerFor(ben);
   const path = "/titles/movie/1";
   // Friends see the same title page, but each body names its own reader.
-  const { version } = await changed(aliceCookie, path);
-  const { data } = await changed(benCookie, path, version);
+  const { version } = await changed(aliceToken, path);
+  const { data } = await changed(benToken, path, version);
   assert.equal(data.user.user_id, ben);
   await assertRouteError(await read("", path, version), denied.signedOut);
-  const outsiderCookie = await cookieFor(outsider);
+  const outsiderToken = await bearerFor(outsider);
   await changeRelationship(alice, outsider, "block");
-  const blocked = await read(outsiderCookie, "/people/alice", version);
+  const blocked = await read(outsiderToken, "/people/alice", version);
   assert.equal(blocked.status, 404);
   assert.equal(blocked.headers.get("ETag"), null);
-  const missing = await read(aliceCookie, "/nothing/here", version);
+  const missing = await read(aliceToken, "/nothing/here", version);
   assert.equal(missing.status, 404);
   assert.equal(missing.headers.get("ETag"), null);
 });
@@ -190,7 +190,7 @@ test("an unchanged feed or profile poll answers without building the screen", as
   const { alice, ben, conversation } = await setup();
   await friend(alice, ben);
   await addComment(ben, conversation, "A reply", false);
-  const cookie = await cookieFor(alice);
+  const token = await bearerFor(alice);
   const query = db.query.bind(db);
   for (const path of [
     "/",
@@ -198,7 +198,7 @@ test("an unchanged feed or profile poll answers without building the screen", as
     "/people/ben",
     "/people/ben?before=now",
   ]) {
-    const { version } = await changed(cookie, path);
+    const { version } = await changed(token, path);
     const queries: string[] = [];
     const spy = t.mock.method(db, "query", (...args: unknown[]) => {
       const [text] = args;
@@ -209,7 +209,7 @@ test("an unchanged feed or profile poll answers without building the screen", as
       );
       return (query as (...values: unknown[]) => unknown)(...args);
     });
-    await unchanged(cookie, path, version);
+    await unchanged(token, path, version);
     spy.mock.restore();
     assert.ok(queries.length, path);
     for (const text of queries)
@@ -282,16 +282,16 @@ test("each change that a paged feed or profile shows reaches a reader holding it
   await friend(alice, cam);
   const reply = await addComment(cam, conversation, "Cam's reply", false);
   await updateWatchStatus(ben, "movie:1", "watching");
-  const cookie = await cookieFor(ben);
+  const token = await bearerFor(ben);
   for (const [index, path] of [
     "/?before=now",
     "/people/alice?before=now",
   ].entries()) {
-    let { version } = await changed(cookie, path);
+    let { version } = await changed(token, path);
     const next = async () => {
-      const result = await changed(cookie, path, version);
+      const result = await changed(token, path, version);
       version = result.version;
-      await unchanged(cookie, path, version);
+      await unchanged(token, path, version);
       return result.data.conversations.find(
         (c: { id: string }) => c.id === conversation,
       );
@@ -300,7 +300,7 @@ test("each change that a paged feed or profile shows reaches a reader holding it
     await db.query(
       "UPDATE title SET fetched_at=now(),vote_count=7 WHERE id='movie:1'",
     );
-    await unchanged(cookie, path, version);
+    await unchanged(token, path, version);
     // Titles outlast each test's members, so the name is new each time.
     const name = `${path} ${randomUUID()}`;
     await db.query("UPDATE title SET name=$1 WHERE id='movie:1'", [name]);
@@ -343,19 +343,19 @@ test("each change that a paged feed or profile shows reaches a reader holding it
   }
   // Notifications change every screen's unread count; the email worker's
   // own bookkeeping on them does not.
-  let { version } = await changed(cookie, "/?before=now");
+  let { version } = await changed(token, "/?before=now");
   await db.query(
     "UPDATE notification SET email_pending=false WHERE recipient_id=$1",
     [alice],
   );
-  await unchanged(cookie, "/?before=now", version);
+  await unchanged(token, "/?before=now", version);
   await changeRelationship(cam, ben, "remove");
   await changeRelationship(cam, ben, "request");
-  ({ version } = await changed(cookie, "/?before=now", version));
+  ({ version } = await changed(token, "/?before=now", version));
   const [{ id }] = (await notifications(ben)).items;
   await readNotification(ben, id);
   assert.equal(
-    (await changed(cookie, "/?before=now", version)).data.unreadNotifications,
+    (await changed(token, "/?before=now", version)).data.unreadNotifications,
     0,
   );
 });

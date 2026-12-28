@@ -1,7 +1,7 @@
 import { mock } from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
-import { db, setup, cookieFor } from "./social-fixture";
+import { db, setup, bearerFor } from "./social-fixture";
 import { hang } from "./process-waits";
 
 // What failure-logs.test.ts and sentry-reports.test.ts share: reading a
@@ -50,7 +50,7 @@ export async function failWorkerPass(printed: string[]) {
 // repeats the whole failing row. Returns the private values the request held.
 export async function postRejectedComment() {
   const { alice, conversation } = await setup();
-  const cookie = await cookieFor(alice);
+  const token = await bearerFor(alice);
   const comment = "Private comment text 4815162342";
   await db.query(
     `ALTER TABLE comment ADD CONSTRAINT failure_log_probe CHECK (body <> '${comment}') NOT VALID`,
@@ -61,8 +61,7 @@ export async function postRejectedComment() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Origin: "http://localhost:3000",
-          Cookie: cookie,
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ conversation, body: comment, spoiler: false }),
       }),
@@ -73,7 +72,8 @@ export async function postRejectedComment() {
       alice,
       conversation,
       "alice@example.test",
-      ...cookie.split("; ").map((pair) => pair.split("=")[1]),
+      token,
+      ...decodeURIComponent(token).split("."),
       "violates",
       "Failing row",
     ];

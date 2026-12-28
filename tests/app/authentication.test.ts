@@ -42,8 +42,7 @@ test("Better Auth requires an invite for a new email identity and preserves the 
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Origin: "http://localhost:3000",
-          ...(token ? { Cookie: `screenr-invite=${token}` } : {}),
+          ...(token && { "Screenr-Invitation": token }),
         },
         body: JSON.stringify(body),
       }),
@@ -88,7 +87,7 @@ test("Better Auth requires an invite for a new email identity and preserves the 
   );
   assert.equal(signup.status, 200, await signup.clone().text());
   const data = await signup.json();
-  assert.ok(signup.headers.get("set-cookie")?.includes("HttpOnly"));
+  assert.ok(signup.headers.get("set-auth-token"));
   assert.equal(
     (await db.query("SELECT uses FROM invitation WHERE id=$1", [id])).rows[0]
       .uses,
@@ -131,13 +130,12 @@ function codeRequests(auth: ReturnType<typeof createAuth>) {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Origin: "http://localhost:3000",
             // A new client address per request isolates the per-recipient
             // limits and the daily budgets from the per-IP ones.
             "X-Forwarded-For":
               ip ??
               `10.0.${Math.floor(requests / 250)}.${(requests % 250) + 1}`,
-            ...(token ? { Cookie: `screenr-invite=${token}` } : {}),
+            ...(token && { "Screenr-Invitation": token }),
           },
           body: JSON.stringify({ email, type: "sign-in" }),
         },
@@ -412,7 +410,6 @@ test("a suspended member's codes draw on the new addresses' budget, and sign-in 
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Origin: "http://localhost:3000",
         "X-Forwarded-For": ip,
       },
       body: JSON.stringify({ email: "suspended@example.test", otp: code }),
@@ -459,7 +456,6 @@ test("Better Auth password, code-check, and token routes are disabled", async ()
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Origin: "http://localhost:3000",
         },
         body: JSON.stringify(data),
       }),
@@ -506,12 +502,10 @@ test("Better Auth password, code-check, and token routes are disabled", async ()
 // or query that carries it before a query fails on it, as the API route does.
 test("Better Auth refuses U+0000 in a body or query with 400", async (t) => {
   Object.assign(process.env, {
-    GOOGLE_CLIENT_ID: "web-client.apps.googleusercontent.com",
-    GOOGLE_CLIENT_SECRET: "web-secret",
+    GOOGLE_IOS_CLIENT_ID: "ios-client.apps.googleusercontent.com",
   });
   t.after(() => {
-    delete process.env.GOOGLE_CLIENT_ID;
-    delete process.env.GOOGLE_CLIENT_SECRET;
+    delete process.env.GOOGLE_IOS_CLIENT_ID;
   });
   const sent: string[] = [];
   const auth = createAuth({
@@ -525,7 +519,6 @@ test("Better Auth refuses U+0000 in a body or query with 400", async (t) => {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Origin: "http://localhost:3000",
       },
       body: JSON.stringify(data),
     });
@@ -585,8 +578,7 @@ test("a signed-out session request fails while Better Auth cannot use the databa
 });
 
 test("Google and email retain one account; linking requires the existing account session and a verified matching email", async () => {
-  process.env.GOOGLE_CLIENT_ID = "test-google-client";
-  process.env.GOOGLE_CLIENT_SECRET = "test-google-secret";
+  process.env.GOOGLE_IOS_CLIENT_ID = "test-google-client";
   const codes = new Map<string, string>();
   const auth = createAuth({
     rateLimit: false,
@@ -594,8 +586,7 @@ test("Google and email retain one account; linking requires the existing account
       codes.set(email, otp);
     },
   });
-  delete process.env.GOOGLE_CLIENT_ID;
-  delete process.env.GOOGLE_CLIENT_SECRET;
+  delete process.env.GOOGLE_IOS_CLIENT_ID;
   const context = await auth.$context;
   const provider = context.socialProviders[0];
   assert.ok(provider);
@@ -618,14 +609,17 @@ test("Google and email retain one account; linking requires the existing account
     },
     data: { sub: identity.id },
   });
-  async function post(path: string, body: unknown, cookie = "") {
+  async function post(
+    path: string,
+    body: unknown,
+    headers: Record<string, string> = {},
+  ) {
     return auth.handler(
       new Request(`http://localhost:3000/api/auth/${path}`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Origin: "http://localhost:3000",
-          Cookie: cookie,
+          ...headers,
         },
         body: JSON.stringify(body),
       }),
@@ -642,8 +636,8 @@ test("Google and email retain one account; linking requires the existing account
   );
   const inviter = await person("inviter");
   const { token } = await createInvitation(inviter, 2);
-  const inviteCookie = `screenr-invite=${token}`;
-  const googleSignup = await post("sign-in/social", social, inviteCookie);
+  const invited = { "Screenr-Invitation": token };
+  const googleSignup = await post("sign-in/social", social, invited);
   assert.equal(googleSignup.status, 200, await googleSignup.clone().text());
   const googleId = (await googleSignup.json()).user.id;
   await completeSignup(googleId, "Google", "google");
@@ -668,22 +662,21 @@ test("Google and email retain one account; linking requires the existing account
   await post(
     "email-otp/send-verification-otp",
     { email, type: "sign-in" },
-    inviteCookie,
+    invited,
   );
   const emailSignup = await post(
     "sign-in/email-otp",
     { email, otp: codes.get(email) },
-    inviteCookie,
+    invited,
   );
   const emailId = (await emailSignup.json()).user.id;
   await completeSignup(emailId, "Email", "emailfirst");
   assert.ok((await profileFor(emailId, "inviter")).accepted_at);
   assert.equal((await profileFor(inviter, "emailfirst")).can_read, true);
   assert.equal((await accountScreen(emailId)).googleConnected, false);
-  const sessionCookie = emailSignup.headers
-    .getSetCookie()
-    .map((value) => value.split(";")[0])
-    .join("; ");
+  const session = {
+    Authorization: `Bearer ${emailSignup.headers.get("set-auth-token")}`,
+  };
   identity = {
     id: "email-first-google",
     email,
@@ -698,16 +691,16 @@ test("Google and email retain one account; linking requires the existing account
     code: "UNAUTHORIZED",
   });
   identity.emailVerified = false;
-  await assertAuthError(await post("link-social", social, sessionCookie), 401, {
+  await assertAuthError(await post("link-social", social, session), 401, {
     code: "LINKING_NOT_ALLOWED",
   });
   identity.emailVerified = true;
   identity.email = "different@example.test";
-  await assertAuthError(await post("link-social", social, sessionCookie), 401, {
+  await assertAuthError(await post("link-social", social, session), 401, {
     code: "LINKING_DIFFERENT_EMAILS_NOT_ALLOWED",
   });
   identity.email = email;
-  const linked = await post("link-social", social, sessionCookie);
+  const linked = await post("link-social", social, session);
   assert.equal(linked.status, 200, await linked.clone().text());
   assert.equal((await accountScreen(emailId)).googleConnected, true);
   const googleLogin = await post("sign-in/social", social);

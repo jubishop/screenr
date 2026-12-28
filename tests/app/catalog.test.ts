@@ -4,7 +4,7 @@ import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
   db,
-  cookieFor,
+  bearerFor,
   captureFailures,
   assertNotLogged,
   databaseTime,
@@ -506,12 +506,12 @@ for (const [failure, [reply, logged]] of Object.entries(failures)) {
 
 test("a rejected TMDB token logs one failure for each request, with its status", async (t) => {
   const printed = captureFailures(t);
-  const cookie = await cookieFor(viewer);
+  const bearer = await bearerFor(viewer);
   const get = (action: string, query: Record<string, string>) =>
     GET(
       new Request(
         `http://localhost:3000/api/screenr/${action}?${new URLSearchParams(query)}`,
-        { headers: { Cookie: cookie } },
+        { headers: { Authorization: `Bearer ${bearer}` } },
       ),
       { params: Promise.resolve({ action }) },
     );
@@ -546,12 +546,12 @@ test("a rejected TMDB token logs one failure for each request, with its status",
 
 test("invalid TMDB answers log one failure for each request, without their values", async (t) => {
   const printed = captureFailures(t);
-  const cookie = await cookieFor(viewer);
+  const bearer = await bearerFor(viewer);
   const get = (action: string, query: Record<string, string>) =>
     GET(
       new Request(
         `http://localhost:3000/api/screenr/${action}?${new URLSearchParams(query)}`,
-        { headers: { Cookie: cookie } },
+        { headers: { Authorization: `Bearer ${bearer}` } },
       ),
       { params: Promise.resolve({ action }) },
     );
@@ -590,12 +590,12 @@ test("invalid TMDB answers log one failure for each request, without their value
 
 test("movie details without usable release dates are stored and log one failure for each request, without their values", async (t) => {
   const printed = captureFailures(t);
-  const cookie = await cookieFor(viewer);
+  const bearer = await bearerFor(viewer);
   const page = async () => {
     const response = await GET(
       new Request(
         `http://localhost:3000/api/screenr/screen?${new URLSearchParams({ path: "/titles/movie/42" })}`,
-        { headers: { Cookie: cookie } },
+        { headers: { Authorization: `Bearer ${bearer}` } },
       ),
       { params: Promise.resolve({ action: "screen" }) },
     );
@@ -934,12 +934,12 @@ test("search rejects and logs an invalid movie or TV result", async (t) => {
 
 test("the search API returns catalog errors with their statuses", async (t) => {
   const printed = captureFailures(t);
-  const cookie = await cookieFor(viewer);
+  const bearer = await bearerFor(viewer);
   const find = async (q: string) => {
     const response = await GET(
       new Request(
         `http://localhost:3000/api/screenr/search?${new URLSearchParams({ q })}`,
-        { headers: { Cookie: cookie } },
+        { headers: { Authorization: `Bearer ${bearer}` } },
       ),
       { params: Promise.resolve({ action: "search" }) },
     );
@@ -1028,12 +1028,12 @@ test("a member's pages of titles never stored past a burst of 10 get 429 before 
   // Date.now reads the catalog clock, which stands still unless the test
   // moves it. Each test's viewer is a new member, whose bucket starts full.
   const other = await person("other");
-  const viewerCookie = await cookieFor(viewer);
-  const page = async (path: string, cookie = viewerCookie) =>
+  const viewerBearer = await bearerFor(viewer);
+  const page = async (path: string, bearer = viewerBearer) =>
     GET(
       new Request(
         `http://localhost:3000/api/screenr/screen?${new URLSearchParams({ path })}`,
-        { headers: { Cookie: cookie } },
+        { headers: { Authorization: `Bearer ${bearer}` } },
       ),
       { params: Promise.resolve({ action: "screen" }) },
     );
@@ -1058,7 +1058,7 @@ test("a member's pages of titles never stored past a burst of 10 get 429 before 
   // A stored title's page, and another member's, take no token from her.
   assert.equal((await page("/titles/movie/42")).status, 200);
   assert.equal(
-    (await page("/titles/movie/43", await cookieFor(other))).status,
+    (await page("/titles/movie/43", await bearerFor(other))).status,
     404,
   );
 
@@ -1071,15 +1071,14 @@ test("a member's pages of titles never stored past a burst of 10 get 429 before 
 test("actions and comments on a stored title skip the catalog after TMDB drops it", async () => {
   await db.query("UPDATE title SET fetched_at=now()-interval '2 days'");
   details.status = 404;
-  const cookie = await cookieFor(viewer);
+  const bearer = await bearerFor(viewer);
   const post = (action: string, data: unknown) =>
     POST(
       new Request(`http://localhost:3000/api/screenr/${action}`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Origin: "http://localhost:3000",
-          Cookie: cookie,
+          Authorization: `Bearer ${bearer}`,
         },
         body: JSON.stringify(data),
       }),

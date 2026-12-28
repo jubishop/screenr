@@ -9,7 +9,6 @@ import {
   pending,
   person,
   bearerFor,
-  cookieFor,
 } from "./social-fixture";
 const { createAuth } = await import("../../src/server/auth");
 const { createInvitation, completeSignup, revokeInvitation } =
@@ -20,14 +19,12 @@ const { GET, POST } = await import("../../src/app/api/screenr/[action]/route");
 
 useDatabase();
 
-// The iPhone app joins through the API without the web's `screenr-invite`
-// cookie (docs/data-and-access.md#invitation-tokens). It sends no Origin and
-// no cookies, and names the invitation in the `Screenr-Invitation` header.
+// The iPhone app joins through the API
+// (docs/data-and-access.md#invitation-tokens), and names the invitation in the
+// `Screenr-Invitation` header.
 
 const origin = "http://localhost:3000";
-const web = { Origin: origin };
 const invited = (token: string) => ({ "Screenr-Invitation": token });
-const inviteCookie = (token: string) => ({ Cookie: `screenr-invite=${token}` });
 type Fields = Record<string, string>;
 
 const invitationRequired = {
@@ -48,8 +45,7 @@ const uses = async (id: string) =>
 // Better Auth with its code email and Google's identity response replaced.
 // Screenr's hooks, sessions, and database remain real.
 async function signInMethods() {
-  process.env.GOOGLE_CLIENT_ID = "test-google-client";
-  process.env.GOOGLE_CLIENT_SECRET = "test-google-secret";
+  process.env.GOOGLE_IOS_CLIENT_ID = "test-google-client";
   const codes = new Map<string, string>();
   const auth = createAuth({
     rateLimit: false,
@@ -57,8 +53,7 @@ async function signInMethods() {
       codes.set(email, otp);
     },
   });
-  delete process.env.GOOGLE_CLIENT_ID;
-  delete process.env.GOOGLE_CLIENT_SECRET;
+  delete process.env.GOOGLE_IOS_CLIENT_ID;
   const provider = (await auth.$context).socialProviders.find(
     ({ id }) => id === "google",
   );
@@ -114,16 +109,12 @@ async function sessionToken(response: Response) {
   return { token, userId: (await response.json()).user.id as string };
 }
 
-function setup(
-  username: string,
-  headers: Fields,
-  fields: Record<string, unknown> = {},
-) {
+function setup(username: string, headers: Fields) {
   return POST(
     new Request(`${origin}/api/screenr/setup`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...headers },
-      body: JSON.stringify({ name: username, username, ...fields }),
+      body: JSON.stringify({ name: username, username }),
     }),
     { params: Promise.resolve({ action: "setup" }) },
   );
@@ -304,9 +295,8 @@ test("setup starts from the account's name, its photo, and whether Google can su
   await assertRouteError(await setupDetails({}), denied.signedOut);
 });
 
-// Another site can send a person who is still joining to another member's
-// /join link, which replaces the web's invitation cookie, so setup names the
-// member whose invitation it would use.
+// Opening another member's link replaces the invitation the app keeps, so
+// setup names the member whose invitation it would use.
 test("setup names the member whose invitation it would use", async () => {
   const friend = await person("friend");
   const other = await person("other");
@@ -316,7 +306,6 @@ test("setup names the member whose invitation it would use", async () => {
   await revokeInvitation(other, revoked.id);
   const userId = await pending("pat", original.token);
   const bearer = { Authorization: `Bearer ${await bearerFor(userId)}` };
-  const cookie = await cookieFor(userId);
   const inviter = async (headers: Fields) => {
     const response = await setupDetails(headers);
     assert.equal(response.status, 200);
@@ -324,15 +313,8 @@ test("setup names the member whose invitation it would use", async () => {
   };
   const named = (username: string) => ({ username, displayName: username });
   assert.deepEqual(await inviter(bearer), named("friend"));
-  assert.deepEqual(await inviter({ Cookie: cookie }), named("friend"));
   assert.deepEqual(
     await inviter({ ...bearer, ...invited(replacement.token) }),
-    named("other"),
-  );
-  assert.deepEqual(
-    await inviter({
-      Cookie: `${cookie}; ${inviteCookie(replacement.token).Cookie}`,
-    }),
     named("other"),
   );
   // An invitation setup would refuse, or one without a creator, names no one.
@@ -343,78 +325,8 @@ test("setup names the member whose invitation it would use", async () => {
   assert.equal(await inviter(bearer), null);
 });
 
-// The web's setup page names the inviter when it loads, but /join can replace
-// the invitation cookie before the person presses Join, so setup refuses an
-// invitation from anyone but the member the page named.
-test("setup refuses an invitation from a member other than the one the screen named", async () => {
-  const friend = await person("friend");
-  const other = await person("other");
-  const original = await createInvitation(friend);
-  const replacement = await createInvitation(other);
-  const unnamed = await createInvitation(null);
-  const userId = await pending("pat", original.token);
-  const signedIn = { ...web, Cookie: await cookieFor(userId) };
-  const swapped = {
-    ...signedIn,
-    Cookie: `${signedIn.Cookie}; ${inviteCookie(replacement.token).Cookie}`,
-  };
-  const friends = async () =>
-    (
-      await db.query(
-        "SELECT count(*)::int AS n FROM friendship WHERE $1 IN (low_id,high_id)",
-        [userId],
-      )
-    ).rows[0].n;
-  const profiles = async () =>
-    (await db.query("SELECT 1 FROM profile WHERE user_id=$1", [userId]))
-      .rowCount;
-  for (const named of ["friend", null, "nobody"])
-    await assertRouteError(
-      await setup("pat", swapped, { inviter: named }),
-      denied.changedInvitation,
-    );
-  await assertRouteError(
-    await setup(
-      "pat",
-      {
-        ...signedIn,
-        Cookie: `${signedIn.Cookie}; ${inviteCookie(unnamed.token).Cookie}`,
-      },
-      { inviter: "friend" },
-    ),
-    denied.changedInvitation,
-  );
-  await assertRouteError(await setup("pat", swapped, { inviter: 7 }), {
-    status: 400,
-    message: "Invalid request.",
-  });
-  assert.equal(await profiles(), 0);
-  assert.equal(await friends(), 0);
-  assert.equal(await uses(replacement.id), 0);
-  assert.equal(await uses(original.id), 0);
-  // Once the screen names the member whose invitation setup would use, the
-  // person joins and becomes that member's friend alone.
-  const joined = await setup("pat", swapped, { inviter: "other" });
-  assert.equal(joined.status, 200);
-  assert.equal(await uses(replacement.id), 1);
-  assert.ok((await profileFor(userId, "other")).accepted_at);
-  assert.equal(await friends(), 1);
-});
-
-test("setup through an invitation without a creator joins when the screen named no one", async () => {
-  const { token, id } = await createInvitation(null);
-  const userId = await pending("pat", token);
-  const joined = await setup(
-    "pat",
-    { ...web, Cookie: await cookieFor(userId) },
-    { inviter: null },
-  );
-  assert.equal(joined.status, 200);
-  assert.equal(await uses(id), 1);
-});
-
 // A code request never says whether its invitation counts, so the app asks
-// before sign-in, as the web's /join link does.
+// before sign-in.
 function checkInvitation(
   auth: ReturnType<typeof createAuth>,
   token: string,
@@ -476,69 +388,4 @@ test("invitation checks are limited to ten per client each minute", async (t) =>
     200,
     "Another client has its own limit",
   );
-});
-
-test("web requests keep the invitation cookie and ignore the Screenr-Invitation header", async () => {
-  const methods = await signInMethods();
-  const inviter = await person("inviter");
-  const valid = await createInvitation(inviter);
-  const revoked = await createInvitation(inviter);
-  await revokeInvitation(inviter, revoked.id);
-  const email = "web@example.test";
-  // Browsers send an Origin, so only the cookie counts.
-  assert.equal(
-    await methods.code(email, { ...web, ...invited(valid.token) }),
-    undefined,
-  );
-  await assertSignupDenied(
-    await methods.google("webgoogle@example.test", {
-      ...web,
-      ...invited(valid.token),
-    }),
-  );
-  assert.ok(
-    await methods.code(email, {
-      ...web,
-      ...inviteCookie(valid.token),
-      ...invited(revoked.token),
-    }),
-  );
-  // Web setup reads the cookie, not the header.
-  const userId = await pending("webuser", revoked.token);
-  const cookie = await cookieFor(userId);
-  await assertRouteError(
-    await setup("webuser", { ...web, Cookie: cookie, ...invited(valid.token) }),
-    denied.unavailableInvitation,
-  );
-  const joined = await setup("webuser", {
-    ...web,
-    Cookie: `${cookie}; ${inviteCookie(valid.token).Cookie}`,
-  });
-  assert.equal(joined.status, 200);
-  await assertJoined(userId, valid.id);
-});
-
-test("a native request's header takes precedence over an invitation cookie, which still counts without one", async () => {
-  const inviter = await person("inviter");
-  const valid = await createInvitation(inviter);
-  const revoked = await createInvitation(inviter);
-  await revokeInvitation(inviter, revoked.id);
-  const userId = await pending("pat", revoked.token);
-  const session = { Authorization: `Bearer ${await bearerFor(userId)}` };
-  await assertRouteError(
-    await setup("pat", {
-      ...session,
-      ...inviteCookie(valid.token),
-      ...invited(revoked.token),
-    }),
-    denied.unavailableInvitation,
-  );
-  // Google's web sign-in callback also arrives without an Origin, carrying
-  // only the cookie.
-  const joined = await setup("pat", {
-    ...session,
-    ...inviteCookie(valid.token),
-  });
-  assert.equal(joined.status, 200);
-  await assertJoined(userId, valid.id);
 });

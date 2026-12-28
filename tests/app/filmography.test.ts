@@ -7,7 +7,7 @@ import {
   db,
   person,
   captureFailures,
-  cookieFor,
+  bearerFor,
   failureEvents,
 } from "./social-fixture";
 import { failureRecord } from "../../scripts/failure-lines";
@@ -119,13 +119,13 @@ const expire = () =>
     "UPDATE filmography SET fetched_at=now()-interval '2 days',retry_after=NULL",
   );
 // A read of the screen through the API, as the browser's refreshes send it.
-async function read(path: string, cookie: string, held?: string) {
+async function read(path: string, bearer: string, held?: string) {
   return GET(
     new Request(
       `http://localhost:3000/api/screenr/screen?${new URLSearchParams({ path })}`,
       {
         headers: {
-          Cookie: cookie,
+          Authorization: `Bearer ${bearer}`,
           ...(held ? { "If-None-Match": held } : {}),
         },
       },
@@ -193,14 +193,14 @@ test("a person's page shows who they are and their titles, from one TMDB request
 
   // The next read sends nothing to TMDB, and the first read's version already
   // answers it.
-  const cookie = await cookieFor(viewer);
+  const bearer = await bearerFor(viewer);
   await db.query("DELETE FROM filmography");
-  const first = await read("/filmography/31", cookie);
+  const first = await read("/filmography/31", bearer);
   assert.equal(first.status, 200);
   requests = [];
   const again = await read(
     "/filmography/31",
-    cookie,
+    bearer,
     first.headers.get("ETag")!,
   );
   assert.equal(again.status, 304);
@@ -595,26 +595,26 @@ test("pages of people never stored share the limit for titles never stored", asy
   people[44] = tmdbPerson(44, { cast: [part(1, "Greg")] });
   await personPage(44);
   refillRequestLimits();
-  const cookie = await cookieFor(viewer);
+  const bearer = await bearerFor(viewer);
   // Movies and people TMDB lacks, which each read looks up again.
   for (let visit = 1; visit <= 10; visit++) {
     const path = visit % 2 ? "/filmography/45" : "/titles/movie/45";
-    assert.equal((await read(path, cookie)).status, 404, `visit ${visit}`);
+    assert.equal((await read(path, bearer)).status, 404, `visit ${visit}`);
   }
   requests = [];
-  const refused = await read("/filmography/45", cookie);
+  const refused = await read("/filmography/45", bearer);
   assert.equal(refused.status, 429);
   assert.equal(refused.headers.get("Retry-After"), "2");
   assert.deepEqual(requests, [], "a refused page asks TMDB for nothing");
   // A stored person's page takes no token, due for a refresh or not, and
   // neither does a malformed ID.
-  assert.equal((await read("/filmography/44", cookie)).status, 200);
+  assert.equal((await read("/filmography/44", bearer)).status, 200);
   await expire();
-  assert.equal((await read("/filmography/44", cookie)).status, 200);
+  assert.equal((await read("/filmography/44", bearer)).status, 200);
   assert.equal(requests.length, 1);
-  assert.equal((await read("/filmography/none", cookie)).status, 404);
+  assert.equal((await read("/filmography/none", bearer)).status, 404);
   // Another member has a limit of their own.
-  const other = await cookieFor(await person("other"));
+  const other = await bearerFor(await person("other"));
   assert.equal((await read("/filmography/45", other)).status, 404);
 });
 

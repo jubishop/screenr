@@ -9,7 +9,7 @@ import {
   assertRouteError,
   person,
   friend,
-  cookieFor,
+  bearerFor,
 } from "./social-fixture";
 
 const { loadScreen } = await import("../../src/server/screens");
@@ -26,19 +26,13 @@ const { StreamingServicesEditor } =
   await import("../../src/components/streaming-services-editor");
 useDatabase();
 
-async function save(
-  cookie: string,
-  serviceIds: unknown,
-  extra = {},
-  origin = "http://localhost:3000",
-) {
+async function save(token: string, serviceIds: unknown, extra = {}) {
   return POST(
     new Request("http://localhost:3000/api/screenr/streaming-services", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Origin: origin,
-        Cookie: cookie,
+        Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({ serviceIds, ...extra }),
     }),
@@ -81,9 +75,9 @@ const offer = (id: number, name: string) => ({
 test("members save grouped services through the authenticated API and reload or clear their choices", async () => {
   const alice = await person("alice"),
     ben = await person("ben");
-  const cookie = await cookieFor(alice);
+  const token = await bearerFor(alice);
   assert.equal(
-    (await save(cookie, ["service:netflix", "service:amc-plus"])).status,
+    (await save(token, ["service:netflix", "service:amc-plus"])).status,
     200,
   );
   assert.deepEqual((await account(alice)).serviceIds, [
@@ -98,20 +92,20 @@ test("members save grouped services through the authenticated API and reload or 
     catalog.some((s) => /via Amazon|Netflix with ads/.test(s.name)),
     false,
   );
-  assert.equal((await save(cookie, [])).status, 200);
+  assert.equal((await save(token, [])).status, 200);
   assert.deepEqual((await account(alice)).serviceIds, []);
 });
 
 test("Count free services starts on and saves on its own, and each write changes only what it names", async () => {
   const alice = await person("alice"),
     ben = await person("ben");
-  const cookie = await cookieFor(alice);
+  const token = await bearerFor(alice);
   assert.equal((await account(alice)).countFreeServices, true);
   assert.equal(
-    (await save(cookie, ["service:netflix", "service:kanopy"])).status,
+    (await save(token, ["service:netflix", "service:kanopy"])).status,
     200,
   );
-  const turnedOff = await save(cookie, undefined, {
+  const turnedOff = await save(token, undefined, {
     countFreeServices: false,
   });
   assert.equal(turnedOff.status, 200);
@@ -120,7 +114,7 @@ test("Count free services starts on and saves on its own, and each write changes
     countFreeServices: false,
   });
   // Installed iPhone builds send only the services, which keep the setting.
-  assert.equal((await save(cookie, ["service:hulu"])).status, 200);
+  assert.equal((await save(token, ["service:hulu"])).status, 200);
   const saved = await account(alice);
   assert.deepEqual(
     [saved.serviceIds, saved.countFreeServices],
@@ -132,13 +126,13 @@ test("Count free services starts on and saves on its own, and each write changes
     { countFreeServices: null },
     {},
   ])
-    assert.equal((await save(cookie, undefined, invalid)).status, 400);
+    assert.equal((await save(token, undefined, invalid)).status, 400);
   assert.equal(
-    (await save(cookie, ["service:unknown"], { countFreeServices: true }))
+    (await save(token, ["service:unknown"], { countFreeServices: true }))
       .status,
     400,
   );
-  const both = await save(cookie, ["service:netflix"], {
+  const both = await save(token, ["service:netflix"], {
     countFreeServices: true,
   });
   assert.deepEqual(await both.json(), {
@@ -167,9 +161,9 @@ test("Count free services decides whether free options from unsaved services cou
     await updateWatchStatus(cam, id, "watching");
     await updateTitleActivity(dan, id, "recommended", true);
   }
-  const cookie = await cookieFor(alice);
+  const token = await bearerFor(alice);
   assert.equal(
-    (await save(cookie, ["service:netflix", "service:kanopy"])).status,
+    (await save(token, ["service:netflix", "service:kanopy"])).status,
     200,
   );
   type Listed = { id: string; access: string; matchingServiceIds: string[] };
@@ -214,7 +208,7 @@ test("Count free services decides whether free options from unsaved services cou
     assert.deepEqual(page, { ...marked, [tubi]: ["available", []] });
 
   assert.equal(
-    (await save(cookie, undefined, { countFreeServices: false })).status,
+    (await save(token, undefined, { countFreeServices: false })).status,
     200,
   );
   const off = await lists();
@@ -227,7 +221,7 @@ test("Count free services decides whether free options from unsaved services cou
   // A free service the viewer saves counts again.
   assert.equal(
     (
-      await save(cookie, [
+      await save(token, [
         "service:netflix",
         "service:kanopy",
         "service:tubi-tv",
@@ -257,11 +251,11 @@ test("Watch together counts other free options by the viewer's own Count free se
   for (const user of [alice, ben])
     for (const id of [tubi, pluto, hulu])
       await updateTitleActivity(user, id, "want_to_watch", true);
-  const aliceCookie = await cookieFor(alice),
-    benCookie = await cookieFor(ben);
-  assert.equal((await save(benCookie, ["service:tubi-tv"])).status, 200);
+  const aliceToken = await bearerFor(alice),
+    benToken = await bearerFor(ben);
+  assert.equal((await save(benToken, ["service:tubi-tv"])).status, 200);
   assert.equal(
-    (await save(aliceCookie, undefined, { countFreeServices: false })).status,
+    (await save(aliceToken, undefined, { countFreeServices: false })).status,
     200,
   );
   const read = async (viewer: string, other: string) => {
@@ -291,7 +285,7 @@ test("Watch together counts other free options by the viewer's own Count free se
       [hulu]: ["unmatched", []],
     },
   });
-  assert.equal((await save(benCookie, [])).status, 200);
+  assert.equal((await save(benToken, [])).status, 200);
   assert.deepEqual((await read(alice, "ben")).titles[tubi], ["unmatched", []]);
 });
 
@@ -397,12 +391,12 @@ test("Watch together identifies free shared titles without saved subscriptions",
   assert.equal(screen.titles.length, 2);
 });
 
-test("invalid, cross-origin, and signed-out preference writes preserve both members' services", async () => {
+test("invalid and signed-out preference writes preserve both members' services", async () => {
   const alice = await person("alice"),
     ben = await person("ben");
-  const cookie = await cookieFor(alice);
+  const token = await bearerFor(alice);
   assert.equal(
-    (await save(cookie, ["service:netflix"], { userId: ben })).status,
+    (await save(token, ["service:netflix"], { userId: ben })).status,
     200,
   );
   assert.deepEqual((await account(alice)).serviceIds, ["service:netflix"]);
@@ -415,11 +409,7 @@ test("invalid, cross-origin, and signed-out preference writes preserve both memb
     ["service:hulu", false],
     Array(300).fill("service:netflix"),
   ])
-    assert.equal((await save(cookie, invalid)).status, 400);
-  await assertRouteError(
-    await save(cookie, [], {}, "https://untrusted.example"),
-    denied.origin,
-  );
+    assert.equal((await save(token, invalid)).status, 400);
   await assertRouteError(await save("", []), denied.signedOut);
   const read = await GET(
     new Request("http://localhost:3000/api/screenr/screen?path=/account"),
@@ -434,11 +424,11 @@ test("Watch together combines either member's services, preserves other picks, a
   const alice = await person("alice"),
     ben = await person("ben");
   await friend(alice, ben);
-  const aliceCookie = await cookieFor(alice),
-    benCookie = await cookieFor(ben);
-  assert.equal((await save(aliceCookie, ["service:netflix"])).status, 200);
+  const aliceToken = await bearerFor(alice),
+    benToken = await bearerFor(ben);
+  assert.equal((await save(aliceToken, ["service:netflix"])).status, 200);
   assert.equal(
-    (await save(benCookie, ["service:amc-plus", "service:hulu"])).status,
+    (await save(benToken, ["service:amc-plus", "service:hulu"])).status,
     200,
   );
   const netflix = await title(9311, {
@@ -501,7 +491,7 @@ test("Watch together combines either member's services, preserves other picks, a
   assert.equal(JSON.stringify(screen).includes("service:hulu"), false);
   // Only the viewer's own saved services decide the prompt to save some.
   assert.equal(screen.viewerHasServices, true);
-  assert.equal((await save(aliceCookie, [])).status, 200);
+  assert.equal((await save(aliceToken, [])).status, 200);
   const unsaved = await read();
   assert.equal(unsaved.viewerHasServices, false);
   assert.equal((await read(ben, "alice")).viewerHasServices, true);
@@ -513,7 +503,7 @@ test("Watch together combines either member's services, preserves other picks, a
     unsaved.titles.find((t) => t.id === netflix)?.access,
     "unmatched",
   );
-  assert.equal((await save(benCookie, [])).status, 200);
+  assert.equal((await save(benToken, [])).status, 200);
   assert.equal(
     (await read()).titles.find((t) => t.id === channel)?.access,
     "unmatched",

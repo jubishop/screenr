@@ -11,7 +11,6 @@ import {
   pending,
   friend,
   bearerFor,
-  cookieFor,
   signIn,
   assertRouteError,
   captureFailures,
@@ -471,7 +470,7 @@ async function departingMember(t: TestContext) {
     const sent = await auth.handler(
       new Request(`${origin}/api/auth/email-otp/send-verification-otp`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Origin: origin },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, type }),
       }),
     );
@@ -646,7 +645,7 @@ test("deleting an account erases every row that refers to the member, keeping re
   }).handler(
     new Request(`${origin}/api/auth/email-otp/send-verification-otp`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Origin: origin },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, type: "sign-in" }),
     }),
   );
@@ -654,20 +653,11 @@ test("deleting an account erases every row that refers to the member, keeping re
   assert.equal(codes, 0);
 });
 
-test("deletion leaves another member's pending code and sign-in state, even when their address contains the member's", async (t) => {
-  // A Google link started on the web keeps a sign-in state that names the
-  // member's ID and address until Google returns.
-  Object.assign(process.env, {
-    GOOGLE_CLIENT_ID: "test-google-client",
-    GOOGLE_CLIENT_SECRET: "test-google-secret",
-  });
-  t.after(() => {
-    delete process.env.GOOGLE_CLIENT_ID;
-    delete process.env.GOOGLE_CLIENT_SECRET;
-  });
+test("deletion leaves another member's pending code, even when their address contains the member's", async (t) => {
   const departing = await person("bob");
   const other = await person("abob");
   const otherEmail = "abob@example.test";
+  const session = await bearer(departing);
   const codes = new Map<string, string>();
   const auth = createAuth({
     rateLimit: false,
@@ -675,30 +665,15 @@ test("deletion leaves another member's pending code and sign-in state, even when
       codes.set(email, otp);
     },
   });
-  const post = (path: string, body: unknown, headers = {}) =>
+  const post = (path: string, body: unknown) =>
     auth.handler(
       new Request(`${origin}/api/auth/${path}`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Origin: origin,
-          ...headers,
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       }),
     );
-  const cookies: Record<string, string> = {};
-  for (const [id, email] of [
-    [departing, "bob@example.test"],
-    [other, otherEmail],
-  ]) {
-    cookies[id] = await cookieFor(id);
-    const linking = await post(
-      "link-social",
-      { provider: "google", callbackURL: "/account" },
-      { Cookie: cookies[id] },
-    );
-    assert.equal(linking.status, 200, await linking.clone().text());
+  for (const email of ["bob@example.test", otherEmail]) {
     const sent = await post("email-otp/send-verification-otp", {
       email,
       type: "sign-in",
@@ -707,43 +682,27 @@ test("deletion leaves another member's pending code and sign-in state, even when
   }
   const verifications = async () =>
     (
-      await db.query<{ identifier: string; value: string }>(
-        "SELECT identifier,value FROM verification",
+      await db.query<{ identifier: string }>(
+        "SELECT identifier FROM verification ORDER BY identifier",
       )
-    ).rows
-      .map(({ identifier, value }) =>
-        identifier === `sign-in-otp-${otherEmail}`
-          ? "other's code"
-          : value.includes(other)
-            ? "other's state"
-            : identifier === "sign-in-otp-bob@example.test"
-              ? "member's code"
-              : value.includes(departing)
-                ? "member's state"
-                : identifier,
-      )
-      .sort();
+    ).rows.map(({ identifier }) => identifier);
   assert.deepEqual(await verifications(), [
-    "member's code",
-    "member's state",
-    "other's code",
-    "other's state",
+    `sign-in-otp-${otherEmail}`,
+    "sign-in-otp-bob@example.test",
   ]);
 
   const printed = captureLog(t);
-  const response = await deleteAccount({
-    Cookie: cookies[departing],
-    Origin: origin,
-  });
+  const response = await deleteAccount(session);
   assert.equal(response.status, 200, await response.clone().text());
   assert.deepEqual(printed, [journaled(departing)]);
-  assert.deepEqual(await verifications(), ["other's code", "other's state"]);
+  assert.deepEqual(await verifications(), [`sign-in-otp-${otherEmail}`]);
   // The other member's code still signs them in.
   const signedIn = await post("sign-in/email-otp", {
     email: otherEmail,
     otp: codes.get(otherEmail),
   });
   assert.equal(signedIn.status, 200, await signedIn.clone().text());
+  assert.equal((await signedIn.json()).user.id, other);
 });
 
 test("friends' feeds, title pages, profiles, and notifications still render after a member deletes their account", async (t) => {
@@ -885,33 +844,24 @@ test("erasing an account reads comments and the tables that refer to them only t
 test("deletion needs a sign-in from the last ten minutes", async (t) => {
   const departing = await person("departing");
   const printed = captureLog(t);
-  const cookie = await cookieFor(departing);
+  const stale = await bearer(departing);
   await db.query(
     `UPDATE session SET "createdAt"=now()-interval '11 minutes' WHERE "userId"=$1`,
     [departing],
   );
-  const web = { Cookie: cookie, Origin: origin };
-  await assertRouteError(await deleteAccount(web), {
+  await assertRouteError(await deleteAccount(stale), {
     status: 403,
     message:
       "To delete your account, confirm it’s you again with a new sign-in.",
   });
-  // Cross-site requests are refused before anything else.
-  await assertRouteError(
-    await deleteAccount({ Cookie: cookie }),
-    denied.origin,
-  );
   assert.equal(
     (await db.query("SELECT 1 FROM profile WHERE user_id=$1", [departing]))
       .rowCount,
     1,
   );
 
-  // A fresh sign-in, from the web's email code, deletes the account.
-  const response = await deleteAccount({
-    Cookie: await cookieFor(departing),
-    Origin: origin,
-  });
+  // A fresh sign-in deletes the account.
+  const response = await deleteAccount(await bearer(departing));
   assert.equal(response.status, 200, await response.clone().text());
   assert.deepEqual(await references(departing), []);
   assert.deepEqual(printed, [journaled(departing)]);
@@ -931,7 +881,7 @@ test("the iPhone app signs in again while signed in, then deletes with the new t
       "To delete your account, confirm it’s you again with a new sign-in.",
   });
 
-  // The app sends its bearer token, and no Origin, with the new sign-in. The
+  // The app sends its bearer token with the new sign-in. The
   // response names the member, which the app checks before keeping the new
   // token, so a sign-in to another account can never delete that one.
   const confirmed = await signIn(departing, stale);

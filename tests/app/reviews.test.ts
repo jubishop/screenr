@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import {
   useDatabase,
   db,
-  cookieFor,
+  bearerFor,
   friend,
   setup,
   denied,
@@ -30,15 +30,14 @@ const reviewOf = async (viewer: string, id: string) =>
 
 test("members add a rating, text, or both, and the action route validates them", async () => {
   const { alice } = await setup();
-  const cookie = await cookieFor(alice);
+  const token = await bearerFor(alice);
   const post = (action: string, data: unknown) =>
     POST(
       new Request(`http://localhost:3000/api/screenr/${action}`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Origin: "http://localhost:3000",
-          Cookie: cookie,
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(data),
       }),

@@ -39,8 +39,7 @@ function configure(t: TestContext, settings: Record<string, string>) {
   });
 }
 
-// The iPhone app sends neither an Origin nor cookies. A signup names its
-// invitation in the Screenr-Invitation header
+// A signup names its invitation in the Screenr-Invitation header
 // (docs/data-and-access.md#invitation-tokens).
 function client(auth: ReturnType<typeof createAuth>) {
   return (path: string, body: unknown, headers: Record<string, string> = {}) =>
@@ -150,7 +149,7 @@ test("Sign in with Apple joins only with an invitation, returns a bearer token n
     "The refresh token is stored encrypted",
   );
 
-  // Later sign-ins come from the app without an Origin and without the name.
+  // Later sign-ins come without the name.
   // Each one returns a bearer token and keeps the newest refresh token.
   const signin = await post(
     "sign-in/social",
@@ -314,13 +313,6 @@ test("Sign in with Apple rejects other apps, expired tokens, wrong nonces, and c
     [{ event: "apple_token_failed", status: 503 }],
   );
   assert.equal(await userCount(), 1, "Only the inviter has an account");
-
-  // The web has no Sign in with Apple.
-  await assertAuthError(
-    await post("sign-in/social", { provider: "apple" }, { Origin: origin }),
-    404,
-    { message: "Sign in with Apple is available only in the iPhone app." },
-  );
 });
 
 test("Better Auth's OAuth callback for Apple answers not found and reaches no Apple endpoint, even with a valid state and code", async (t) => {
@@ -474,13 +466,8 @@ test("Without Apple settings, Apple sign-in is unavailable and revocation has no
 
 test("Google ID tokens for the iPhone app's client sign in natively; other audiences and expired tokens are rejected", async (t) => {
   const google = fakeGoogle();
-  const web = "web-client.apps.googleusercontent.com";
   const ios = "ios-client.apps.googleusercontent.com";
-  configure(t, {
-    GOOGLE_CLIENT_ID: web,
-    GOOGLE_CLIENT_SECRET: "web-secret",
-    GOOGLE_IOS_CLIENT_ID: ios,
-  });
+  configure(t, { GOOGLE_IOS_CLIENT_ID: ios });
   serve(google);
   const post = client(createAuth({ rateLimit: false }));
   const email = "phone@example.test";
@@ -520,11 +507,6 @@ test("Google ID tokens for the iPhone app's client sign in natively; other audie
   assert.equal(native.status, 200, await native.clone().text());
   assert.equal((await native.json()).user.id, user.id);
   assert.ok(native.headers.get("set-auth-token"));
-  const fromWeb = await post("sign-in/social", googleSignIn({ aud: web }), {
-    Origin: origin,
-  });
-  assert.equal(fromWeb.status, 200, await fromWeb.clone().text());
-  assert.equal(fromWeb.headers.get("set-auth-token"), null);
 
   // Better Auth warns about each token it rejects.
   const failures = captureFailures();
@@ -539,25 +521,5 @@ test("Google ID tokens for the iPhone app's client sign in natively; other audie
       401,
       { code: "INVALID_TOKEN" },
     );
-
-  // Each client ID enables its own audience.
-  delete process.env.GOOGLE_IOS_CLIENT_ID;
-  await assertAuthError(
-    await client(createAuth({ rateLimit: false }))(
-      "sign-in/social",
-      googleSignIn(),
-    ),
-    401,
-    { code: "INVALID_TOKEN" },
-  );
-  process.env.GOOGLE_IOS_CLIENT_ID = ios;
-  delete process.env.GOOGLE_CLIENT_ID;
-  delete process.env.GOOGLE_CLIENT_SECRET;
-  const iosOnly = await client(createAuth({ rateLimit: false }))(
-    "sign-in/social",
-    googleSignIn(),
-  );
-  assert.equal(iosOnly.status, 200, await iosOnly.clone().text());
-  assert.equal((await iosOnly.json()).user.id, user.id);
-  assert.deepEqual(failures, Array(5).fill(invalidToken));
+  assert.deepEqual(failures, Array(4).fill(invalidToken));
 });

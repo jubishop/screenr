@@ -8,7 +8,6 @@ import {
   person,
   pending,
   bearerFor,
-  cookieFor,
   assertRouteError,
   captureFailures,
   assertNotLogged,
@@ -167,11 +166,11 @@ test("a member makes at most 10 keys a day, since each one emails them", async (
   await makeKey(alice);
 });
 
-test("only a valid key signs in: never a cookie, an app session token, or another scheme", async () => {
+test("only a valid key signs in: never an app session token, as a cookie or a bearer token, or another scheme", async () => {
   const alice = await person("alice");
   const { key } = await makeKey(alice);
   const token = await bearerFor(alice);
-  const cookie = await cookieFor(alice);
+  const cookie = `better-auth.session_token=${token}`;
   for (const headers of [
     {} as Record<string, string>,
     { Cookie: cookie },

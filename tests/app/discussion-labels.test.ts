@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import {
   useDatabase,
   db,
-  cookieFor,
+  bearerFor,
   friend,
   setup,
   assertRouteError,
@@ -166,8 +166,7 @@ test("TV comments take an optional season or episode label shown in every feed",
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Origin: "http://localhost:3000",
-        Cookie: await cookieFor(alice),
+        Authorization: `Bearer ${await bearerFor(alice)}`,
       },
       body: JSON.stringify({
         title: "tv:8",
@@ -210,11 +209,11 @@ test("season and episode pickers read TMDB's lists for TV titles", async (t) => 
     });
   await assert.rejects(titleSeasons("tv:9"), { status: 502 });
 
-  const cookie = await cookieFor(alice);
+  const bearer = await bearerFor(alice);
   const get = (path: string, action: string) =>
     GET(
       new Request(`http://localhost:3000/api/screenr/${path}`, {
-        headers: { Cookie: cookie },
+        headers: { Authorization: `Bearer ${bearer}` },
       }),
       { params: Promise.resolve({ action }) },
     );

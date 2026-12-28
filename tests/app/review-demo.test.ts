@@ -136,7 +136,6 @@ function emailCodes(code: string | undefined) {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Origin: "http://localhost:3000",
           "X-Forwarded-For":
             ip ??
             `10.2.${Math.floor(requests / 250)}.${(requests++ % 250) + 1}`,

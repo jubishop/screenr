@@ -6,7 +6,7 @@ import {
   friend,
   person,
   db,
-  cookieFor,
+  bearerFor,
 } from "./social-fixture";
 import { changeRelationship } from "../../src/server/relationships";
 import { updateDisplayName } from "../../src/server/profiles";
@@ -167,7 +167,7 @@ test("@ suggests the writer's friends who can read the conversation, matching wo
   const response = await GET(
     new Request(
       `http://localhost:3000/api/screenr/mention-suggestions?${new URLSearchParams({ conversation, q: "ali" })}`,
-      { headers: { Cookie: await cookieFor(ben) } },
+      { headers: { Authorization: `Bearer ${await bearerFor(ben)}` } },
     ),
     { params: Promise.resolve({ action: "mention-suggestions" }) },
   );
@@ -614,8 +614,7 @@ test("the comment action saves the mentions the composer sends", async () => {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Cookie: await cookieFor(ben),
-        Origin: "http://localhost:3000",
+        Authorization: `Bearer ${await bearerFor(ben)}`,
       },
       body: JSON.stringify({
         conversation,

@@ -12,7 +12,7 @@ import {
   useDatabase,
   db,
   setup,
-  cookieFor,
+  bearerFor,
   captureFailures,
   assertNotLogged,
   clientAddress,
@@ -133,12 +133,12 @@ test("expected page errors show their message and log nothing", async () => {
 
 test("an unparseable screen path is not found and logs nothing", async () => {
   const { alice } = await setup();
-  const cookie = await cookieFor(alice);
+  const token = await bearerFor(alice);
   const printed = captureFailures();
   const response = await GET(
     new Request(
       `http://localhost:3000/api/screenr/screen?${new URLSearchParams({ path: "//[" })}`,
-      { headers: { Cookie: cookie } },
+      { headers: { Authorization: `Bearer ${token}` } },
     ),
     { params: Promise.resolve({ action: "screen" }) },
   );
@@ -189,13 +189,13 @@ async function closeMidBody(
 }
 
 test("a write whose client closes the connection before its body is read logs no failure", async () => {
-  const cookie = await cookieFor(await person("member"));
+  const token = await bearerFor(await person("member"));
   const printed = captureFailures();
   const response = await closeMidBody(
     (request) =>
       POST(request, { params: Promise.resolve({ action: "activity-email" }) }),
     "http://localhost:3000/api/screenr/activity-email",
-    { Cookie: cookie, Origin: "http://localhost:3000" },
+    { Authorization: `Bearer ${token}` },
   );
   assert.equal(response.status, 500);
   assert.deepEqual(printed, []);
@@ -231,10 +231,7 @@ test("a sign-in code request whose email cannot be queued logs the callback and 
       "http://localhost:3000/api/auth/email-otp/send-verification-otp",
       {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Origin: "http://localhost:3000",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: "member@example.test", type: "sign-in" }),
       },
     ),
@@ -251,10 +248,9 @@ test("a sign-in code request whose email cannot be queued logs the callback and 
   assertNotLogged(printed, [message, "member@example.test"]);
 });
 
-// Requests a sign-in code for an address, as the web does, and returns the
-// code with a sign-in that posts it. A cookie names a new address's
-// invitation.
-async function emailSignIn(email: string, cookie?: string) {
+// Requests a sign-in code for an address, as the app does, and returns the
+// code with a sign-in that posts it. A new address names its invitation.
+async function emailSignIn(email: string, invitation?: string) {
   let code = "";
   const auth = createAuth({
     rateLimit: false,
@@ -268,8 +264,7 @@ async function emailSignIn(email: string, cookie?: string) {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Origin: "http://localhost:3000",
-          ...(cookie && { Cookie: cookie }),
+          ...(invitation && { "Screenr-Invitation": invitation }),
         },
         body: JSON.stringify(body),
       }),
@@ -292,7 +287,7 @@ test("a sign-in whose client closes the connection before Better Auth reads its 
   const response = await closeMidBody(
     (request) => auth.handler(request),
     "http://localhost:3000/api/auth/sign-in/email-otp",
-    { Origin: "http://localhost:3000" },
+    {},
   );
   assert.equal(response.status, 500);
   assert.deepEqual(printed, []);
@@ -323,10 +318,7 @@ test("a database failure inside Better Auth during an email code sign-in logs it
 
 test("a Screenr callback failure that fails a sign-in logs only the callback, not the endpoint as well", async () => {
   const { token } = await createInvitation(null);
-  const { signIn } = await emailSignIn(
-    "new@example.test",
-    `screenr-invite=${token}`,
-  );
+  const { signIn } = await emailSignIn("new@example.test", token);
   // Creating an account for a new address checks its invitation.
   await db.query("ALTER TABLE invitation RENAME TO invitation_hidden");
   try {
@@ -349,7 +341,7 @@ test("a Screenr callback failure that fails a sign-in logs only the callback, no
 test("a constraint that fails an invited email code signup logs the endpoint, constraint, and table, and nothing printed quotes the failing row", async () => {
   const email = "probe.person@example.test";
   const { token } = await createInvitation(null);
-  const { code, signIn } = await emailSignIn(email, `screenr-invite=${token}`);
+  const { code, signIn } = await emailSignIn(email, token);
   // A probe check constraint rejects the new user row. PostgreSQL's detail
   // repeats the whole row, with the address and the invitation hash.
   await db.query(
@@ -411,8 +403,7 @@ test("a database failure in Better Auth's rate limit answers a bare 500 and logs
 });
 
 // The iPhone app's Google sign-in with an ID token from a fake Google, which
-// Better Auth verifies for real. The app sends no Origin and names a new
-// member's invitation in a header.
+// Better Auth verifies for real.
 async function googleIdTokenSignIn(t: TestContext, email: string) {
   const google = fakeGoogle();
   process.env.GOOGLE_IOS_CLIENT_ID = "ios-client.apps.googleusercontent.com";
@@ -515,12 +506,12 @@ test("a Screenr callback failure in a Google ID token signup logs only the callb
 });
 
 test("a database failure while Better Auth reads a session logs it once with the endpoint, and Better Auth still answers 500", async () => {
-  const cookie = await cookieFor(await person("member"));
+  const token = await bearerFor(await person("member"));
   const auth = createAuth({ rateLimit: false });
   const session = () =>
     auth.handler(
       new Request("http://localhost:3000/api/auth/get-session", {
-        headers: { Cookie: cookie },
+        headers: { Authorization: `Bearer ${token}` },
       }),
     );
   // The first request also settles Better Auth's schema check.
@@ -538,7 +529,8 @@ test("a database failure while Better Auth reads a session logs it once with the
       code: "42P01",
     });
     assertNotLogged(printed, [
-      ...cookie.split("; ").map((pair) => pair.split("=")[1]),
+      token,
+      ...decodeURIComponent(token).split("."),
       "member@example.test",
       "exist",
     ]);
@@ -548,11 +540,14 @@ test("a database failure while Better Auth reads a session logs it once with the
 });
 
 test("a session read that fails in an API request logs Better Auth's caught error beside the request's failure, under the same request ID", async () => {
-  const cookie = await cookieFor(await person("member"));
+  const token = await bearerFor(await person("member"));
   const request = () =>
     GET(
       new Request("http://localhost:3000/api/screenr/screen?path=/", {
-        headers: { Cookie: cookie, "Screenr-Request-Id": "session-probe" },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Screenr-Request-Id": "session-probe",
+        },
       }),
       { params: Promise.resolve({ action: "screen" }) },
     );
@@ -583,7 +578,8 @@ test("a session read that fails in an API request logs Better Auth's caught erro
       },
     ]);
     assertNotLogged(printed, [
-      ...cookie.split("; ").map((pair) => pair.split("=")[1]),
+      token,
+      ...decodeURIComponent(token).split("."),
       "member@example.test",
       "exist",
     ]);

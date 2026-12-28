@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   useDatabase,
   db,
-  cookieFor,
+  bearerFor,
   denied,
   friend,
   person,
@@ -469,15 +469,14 @@ test("title pages and feed entries carry the reader's own top 10", async () => {
 test("top 10 changes validate their input through the action route", async () => {
   await titles();
   const alice = await person("alice");
-  const cookie = await cookieFor(alice);
+  const token = await bearerFor(alice);
   const post = (data: unknown) =>
     POST(
       new Request("http://localhost:3000/api/screenr/top-ten", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Origin: "http://localhost:3000",
-          Cookie: cookie,
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(data),
       }),

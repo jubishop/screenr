@@ -9,7 +9,6 @@ import {
   bearerFor,
   captureFailures,
   clientAddress,
-  cookieFor,
   denied,
   friend,
   invitationRequired,
@@ -29,7 +28,6 @@ import { suspendedCode, suspendedMessage } from "../../src/shared";
 
 const { POST: action } =
   await import("../../src/app/api/screenr/[action]/route");
-const { POST: review } = await import("../../src/app/api/reports/route");
 const { createAuth } = await import("../../src/server/auth");
 const { loadScreen } = await import("../../src/server/screens");
 const { profileFor } = await import("../../src/server/profiles");
@@ -89,15 +87,10 @@ function post(path: string, data: unknown, headers: Record<string, string>) {
     body: JSON.stringify(data),
   });
 }
-const act = (cookie: string, data: unknown, from = origin) =>
-  review(post("/api/reports", data, { Cookie: cookie, Origin: from }), {});
-// An action from the web, with a cookie, or from the iPhone app, with a
-// bearer token and no Origin.
 const send = (headers: Record<string, string>, name: string, data: unknown) =>
   action(post(`/api/screenr/${name}`, data, headers), {
     params: Promise.resolve({ action: name }),
   });
-const web = (cookie: string) => ({ Cookie: cookie, Origin: origin });
 const native = (token: string) => ({ Authorization: `Bearer ${token}` });
 
 const count = async (sql: string, values: unknown[] = []) =>
@@ -127,8 +120,7 @@ async function registerDevice(userId: string, tag: string) {
   });
 }
 
-// An auth instance that emails codes to `codes`, as the app and the web
-// reach it.
+// An auth instance that emails codes to `codes`, as the app reaches it.
 function authClient(codes: Map<string, string>) {
   const auth = createAuth({
     rateLimit: false,
@@ -141,7 +133,7 @@ function authClient(codes: Map<string, string>) {
     body: unknown,
     headers: Record<string, string> = {},
   ) => auth.handler(post(`/api/auth/${path}`, body, headers));
-  return { auth, request };
+  return { request };
 }
 
 // Requests a code for `email` and signs in with it.
@@ -166,18 +158,18 @@ async function signInWithCode(
   );
 }
 
-test("suspending a member ends every session, on the web and in the app, with its push devices", async (t) => {
+test("suspending a member ends every session, with its push devices", async (t) => {
   const { alice, ben, cam } = await setup();
   const ownerId = await owner(t);
-  const cookie = await cookieFor(ben);
-  const token = await bearerFor(ben);
+  const tokens = [await bearerFor(ben), await bearerFor(ben)];
   await registerDevice(ben, "cd");
-  const aliceCookie = await cookieFor(alice);
+  const aliceToken = await bearerFor(alice);
   assert.equal(await sessions(ben), 2);
   assert.equal(await devices(ben), 1);
-  for (const headers of [web(cookie), native(token)])
+  for (const token of tokens)
     assert.equal(
-      (await send(headers, "report", { person: alice, reason: "spam" })).status,
+      (await send(native(token), "report", { person: alice, reason: "spam" }))
+        .status,
       200,
     );
 
@@ -185,16 +177,16 @@ test("suspending a member ends every session, on the web and in the app, with it
 
   assert.equal(await sessions(ben), 0);
   assert.equal(await devices(ben), 0);
-  for (const headers of [web(cookie), native(token)])
+  for (const token of tokens)
     await assertRouteError(
-      await send(headers, "report", { person: alice, reason: "other" }),
+      await send(native(token), "report", { person: alice, reason: "other" }),
       denied.signedOut,
     );
   // Other members stay signed in, and the report stays open for Remove or
   // Dismiss.
   assert.equal(await sessions(alice), 1);
   assert.equal(
-    (await send(web(aliceCookie), "report", { person: cam, reason: "spam" }))
+    (await send(native(aliceToken), "report", { person: cam, reason: "spam" }))
       .status,
     200,
   );
@@ -212,59 +204,47 @@ test("suspending a member ends every session, on the web and in the app, with it
   );
 });
 
-test("a suspended member's email code sign-in is refused on the web and in the app, until the suspension is lifted", async (t) => {
+test("a suspended member's email code sign-in is refused until the suspension is lifted", async (t) => {
   const { alice, ben } = await setup();
   const ownerId = await owner(t);
   await suspendFromReport(ownerId, alice, ben);
   const codes = new Map<string, string>();
   const { request } = authClient(codes);
 
-  const clients: Record<string, string>[] = [{ Origin: origin }, {}];
-  for (const headers of clients) {
-    const response = await signInWithCode(
-      request,
-      codes,
-      "ben@example.test",
-      headers,
-    );
-    await assertAuthError(response, 403, refused);
-    assert.equal(response.headers.get("set-auth-token"), null);
-    assert.deepEqual(response.headers.getSetCookie(), []);
-  }
+  const response = await signInWithCode(request, codes, "ben@example.test");
+  await assertAuthError(response, 403, refused);
+  assert.equal(response.headers.get("set-auth-token"), null);
+  assert.deepEqual(response.headers.getSetCookie(), []);
   assert.equal(await sessions(ben), 0);
 
   await liftSuspension(ownerId, ben);
-  assert.equal((await signIn(ben, { Origin: origin })).status, 200);
+  assert.equal((await signIn(ben, {})).status, 200);
   assert.equal(await sessions(ben), 1);
 });
 
-test("a suspended member's Google and Apple sign-ins are refused in the app and on the web", async (t) => {
+test("a suspended member's Google and Apple sign-ins are refused", async (t) => {
   const google = fakeGoogle();
+  const ios = "ios-client.apps.googleusercontent.com";
   const apple = fakeApple();
   Object.assign(process.env, {
-    GOOGLE_CLIENT_ID: google.webClient.id,
-    GOOGLE_CLIENT_SECRET: google.webClient.secret,
+    GOOGLE_IOS_CLIENT_ID: ios,
     ...apple.env(),
   });
   t.after(() => {
-    for (const name of [
-      "GOOGLE_CLIENT_ID",
-      "GOOGLE_CLIENT_SECRET",
-      ...Object.keys(apple.env()),
-    ])
+    for (const name of ["GOOGLE_IOS_CLIENT_ID", ...Object.keys(apple.env())])
       delete process.env[name];
   });
   serve(google, apple);
   const { alice, ben } = await setup();
   const ownerId = await owner(t);
-  const { auth, request } = authClient(new Map());
+  const { request } = authClient(new Map());
   const googleToken = () => ({
     provider: "google",
     idToken: {
       token: google.idToken({
         sub: "ben-google",
         email: "ben@example.test",
-        aud: google.webClient.id,
+        aud: ios,
       }),
     },
   });
@@ -297,54 +277,6 @@ test("a suspended member's Google and Apple sign-ins are refused in the app and 
     assert.equal(response.headers.get("set-auth-token"), null);
   }
 
-  // The web's Google sign-in returns to the sign-in page with the code,
-  // which shows the message. Google's side is replaced; Better Auth's state,
-  // callback, and session creation are real.
-  const provider = (await auth.$context).socialProviders.find(
-    (item) => item.id === "google",
-  )!;
-  provider.validateAuthorizationCode = async () => ({
-    accessToken: "google-access",
-  });
-  provider.getUserInfo = async () => ({
-    user: {
-      email: "ben@example.test",
-      name: "Ben",
-      emailVerified: true,
-    },
-    data: { sub: "ben-google" },
-  });
-  const started = await request(
-    "sign-in/social",
-    {
-      provider: "google",
-      callbackURL: "/setup",
-      errorCallbackURL: "/login",
-      disableRedirect: true,
-    },
-    { Origin: origin },
-  );
-  assert.equal(started.status, 200, await started.clone().text());
-  const state = new URL((await started.json()).url).searchParams.get("state");
-  const cookie = started.headers
-    .getSetCookie()
-    .map((value) => value.split(";")[0])
-    .join("; ");
-  const callback = await auth.handler(
-    new Request(
-      `${origin}/api/auth/callback/google?state=${state}&code=google-code`,
-      { headers: { Cookie: cookie } },
-    ),
-  );
-  assert.equal(callback.status, 302);
-  const location = new URL(callback.headers.get("location")!, origin);
-  assert.equal(location.pathname, "/login");
-  assert.equal(location.searchParams.get("error"), suspendedCode);
-  assert.ok(
-    !callback.headers
-      .getSetCookie()
-      .some((value) => value.startsWith("better-auth.session_token=")),
-  );
   assert.equal(await sessions(ben), 0);
 });
 
@@ -420,18 +352,15 @@ test("a suspended member's email can't sign up again through an invitation, and 
   const { request } = authClient(codes);
   const before = await users();
 
-  // With a valid invitation, from the web and from the app, the address
-  // still reaches only Ben's account, which is refused.
-  const invited: Record<string, string>[] = [
-    { Origin: origin, Cookie: `screenr-invite=${alices}` },
-    { "Screenr-Invitation": alices },
-  ];
-  for (const headers of invited)
-    await assertAuthError(
-      await signInWithCode(request, codes, "ben@example.test", headers),
-      403,
-      refused,
-    );
+  // With a valid invitation, the address still reaches only Ben's account,
+  // which is refused.
+  await assertAuthError(
+    await signInWithCode(request, codes, "ben@example.test", {
+      "Screenr-Invitation": alices,
+    }),
+    403,
+    refused,
+  );
   assert.equal(await users(), before);
 
   // Ben's own invitation stops working for anyone new.
@@ -618,63 +547,32 @@ test("suspension keeps a member's blocks, friendships, and data, and hides them 
   assert.ok((await profileFor(cam, "ben")).accepted_at);
 });
 
-test("only the owner suspends and lifts, never their own account, through the review route", async (t) => {
+test("only the owner suspends and lifts, and never their own account", async (t) => {
   const { alice, ben } = await setup();
   const ownerId = await owner(t);
   await reportContent(alice, { person: ben, reason: "spam" });
   await reportContent(alice, { person: ownerId, reason: "spam" });
   const [ownReport, benReport] = await pendingReports();
   assert.equal(ownReport.author.user_id, ownerId);
-  const ownerCookie = await cookieFor(ownerId);
-  const memberCookie = await cookieFor(alice);
 
-  // Other members, and requests from other sites, get nothing.
-  for (const data of [
-    { report: benReport.id, action: "suspend" },
-    { member: ben, action: "lift" },
-  ])
-    await assertRouteError(await act(memberCookie, data), {
-      status: 404,
-      message: "Page not found.",
-    });
-  await assertRouteError(
-    await act(
-      ownerCookie,
-      { report: benReport.id, action: "suspend" },
-      "https://evil.example",
-    ),
-    denied.origin,
-  );
-  await assertRouteError(
-    await act(ownerCookie, { report: ownReport.id, action: "suspend" }),
-    { status: 400, message: "You can’t suspend your own account." },
-  );
-  await assertRouteError(
-    await act(ownerCookie, { member: ben, action: "lift" }),
-    { status: 404, message: "Suspension not found." },
-  );
+  const notFound = { status: 404, message: "Page not found." };
+  await assert.rejects(reviewReport(alice, benReport.id, "suspend"), notFound);
+  await assert.rejects(liftSuspension(alice, ben), notFound);
+  await assert.rejects(reviewReport(ownerId, ownReport.id, "suspend"), {
+    status: 400,
+    message: "You can’t suspend your own account.",
+  });
+  const notSuspended = { status: 404, message: "Suspension not found." };
+  await assert.rejects(liftSuspension(ownerId, ben), notSuspended);
   assert.deepEqual(await suspendedMembers(), []);
 
-  assert.equal(
-    (await act(ownerCookie, { report: benReport.id, action: "suspend" }))
-      .status,
-    200,
-  );
   // Suspending again changes nothing.
-  assert.equal(
-    (await act(ownerCookie, { report: benReport.id, action: "suspend" }))
-      .status,
-    200,
-  );
+  for (let time = 0; time < 2; time++)
+    await reviewReport(ownerId, benReport.id, "suspend");
   assert.equal((await suspendedMembers()).length, 1);
-  const lifted = await act(ownerCookie, { member: ben, action: "lift" });
-  assert.equal(lifted.status, 200);
-  assert.deepEqual(await lifted.json(), { ok: true });
+  await liftSuspension(ownerId, ben);
   assert.deepEqual(await suspendedMembers(), []);
-  await assertRouteError(
-    await act(ownerCookie, { member: ben, action: "lift" }),
-    { status: 404, message: "Suspension not found." },
-  );
+  await assert.rejects(liftSuspension(ownerId, ben), notSuspended);
   // The report is still open for Remove or Dismiss.
   await reviewReport(ownerId, benReport.id, "dismiss");
   assert.deepEqual(

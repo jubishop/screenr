@@ -12,7 +12,7 @@ import { promisify } from "node:util";
 import {
   useDatabase,
   db,
-  cookieFor,
+  bearerFor,
   captureFailures,
   assertNotLogged,
   person,
@@ -367,13 +367,13 @@ test("a failed email worker pass is also reported to Sentry", async () => {
 
 test("polls that fail the same way, as in a database outage, each log a line with their request ID, but only the first goes to Sentry, while another action's failure goes at once", async () => {
   const alice = await person("alice");
-  const cookie = await cookieFor(alice);
+  const token = await bearerFor(alice);
   const sent = acceptReports();
   const printed = captureFailures();
   async function poll(action: string) {
     const response = await GET(
       new Request(`http://localhost:3000/api/screenr/${action}`, {
-        headers: { Cookie: cookie },
+        headers: { Authorization: `Bearer ${token}` },
       }),
       { params: Promise.resolve({ action }) },
     );

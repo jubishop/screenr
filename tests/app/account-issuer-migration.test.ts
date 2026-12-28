@@ -101,8 +101,7 @@ test("sign-in, sessions, and Google linking work after migrating a database crea
     [],
   );
 
-  process.env.GOOGLE_CLIENT_ID = "test-google-client";
-  process.env.GOOGLE_CLIENT_SECRET = "test-google-secret";
+  process.env.GOOGLE_IOS_CLIENT_ID = "test-google-client";
   const codes = new Map<string, string>();
   const auth = createAuth({
     rateLimit: false,
@@ -110,8 +109,7 @@ test("sign-in, sessions, and Google linking work after migrating a database crea
       codes.set(email, otp);
     },
   });
-  delete process.env.GOOGLE_CLIENT_ID;
-  delete process.env.GOOGLE_CLIENT_SECRET;
+  delete process.env.GOOGLE_IOS_CLIENT_ID;
   const provider = (await auth.$context).socialProviders[0];
   assert.ok(provider);
   // Replace only Google's external identity response, as in the
@@ -124,15 +122,15 @@ test("sign-in, sessions, and Google linking work after migrating a database crea
     user: { email: identity.email, name: "Google", emailVerified: true },
     data: { sub: identity.id },
   });
-  async function request(path: string, body?: unknown, cookie = "") {
+  async function request(
+    path: string,
+    body?: unknown,
+    headers: Record<string, string> = {},
+  ) {
     const response = await auth.handler(
       new Request(`http://localhost:3000/api/auth/${path}`, {
         method: body ? "POST" : "GET",
-        headers: {
-          "Content-Type": "application/json",
-          Origin: "http://localhost:3000",
-          Cookie: cookie,
-        },
+        headers: { "Content-Type": "application/json", ...headers },
         body: body ? JSON.stringify(body) : undefined,
       }),
     );
@@ -147,7 +145,7 @@ test("sign-in, sessions, and Google linking work after migrating a database crea
   assert.equal((await existingLogin.json()).user.id, existingId);
 
   const { token } = await createInvitation(null, 2);
-  const invite = `screenr-invite=${token}`;
+  const invite = { "Screenr-Invitation": token };
   identity = { id: "google-signup", email: "google@example.test" };
   const googleSignup = await request("sign-in/social", social, invite);
   const googleId = (await googleSignup.json()).user.id;
@@ -166,10 +164,9 @@ test("sign-in, sessions, and Google linking work after migrating a database crea
   );
   const emailId = (await emailSignup.json()).user.id;
   await completeSignup(emailId, "Email", "email");
-  const session = emailSignup.headers
-    .getSetCookie()
-    .map((value) => value.split(";")[0])
-    .join("; ");
+  const session = {
+    Authorization: `Bearer ${emailSignup.headers.get("set-auth-token")}`,
+  };
 
   // Better Auth 1.7.3 and later link accounts by provider and account ID.
   identity = { id: "email-google", email };
