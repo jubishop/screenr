@@ -99,8 +99,8 @@ Simulator (`DidShowContinuousPathIntroduction` in
 `com.apple.keyboard.preferences`). A Simulator shows the introduction once,
 over the keyboard, at an early keyboard appearance, and the test that meets
 it depends on every earlier test's keyboard. On 2026-11-05 it covered the
-Post button of a push's reply field in `PushTests`; see
-[run one test](#run-one-test) for a Simulator of your own.
+Post button of a push's reply field in `PushTests`. A
+[Simulator of your own](#run-the-dev-app) has the mark too.
 
 When a UI test fails because the app crashed, what the app last wrote, such
 as a Swift fatal error, is in the run's `Tests-iPhone.validation/diagnostics/`,
@@ -410,7 +410,8 @@ bin/ios-packages swift test --package-path ios/ScreenrKit \
 
 In the Simulator, name the target and suite with `-only-testing`, such as
 `ScreenrKitTests/AppConfigurationTests`, `ScreenrAppTests`, or
-`ScreenrUITests/LaunchTests`:
+`ScreenrUITests/LaunchTests`, with `udid` set as in
+[run the Dev app](#run-the-dev-app):
 
 ```sh
 bin/ios-packages xcodebuild test -project ios/Screenr.xcodeproj \
@@ -427,20 +428,13 @@ Don't run a test in a checkout where `bin/check-ios` is running tests: it
 takes over the checkout's `bin/simulator-relay`, so the check's push and text
 size tests fail.
 
-On a new Simulator, first mark the keyboard's slide-to-type introduction as
-shown, as `bin/check-ios` does, so it never covers what a UI test taps:
-
-```sh
-xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences \
-  DidShowContinuousPathIntroduction -bool true
-```
-
 ## Run the Dev app
 
-Use a Simulator of your own rather than one another checkout may have booted:
+Use a [muted Simulator of your own](../docs/ios-app/README.md#simulators-of-your-own)
+rather than one another checkout may have booted:
 
 ```sh
-udid=$(xcrun simctl create screenr-dev "iPhone 18 Pro")
+udid=$(bin/new-simulator screenr-dev)
 xcrun simctl boot "$udid"
 open -a Simulator
 bin/ios-packages xcodebuild build -project ios/Screenr.xcodeproj \
