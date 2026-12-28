@@ -10,6 +10,8 @@ const excluded = [
   "/privacy",
   "/support",
   "/docs/*",
+  // The browser's step from /join to the App Store, which the app can't read.
+  "/join/*/install",
 ];
 // Member routes, as src/member-routes.ts parses them, and invitations. Title
 // permalinks are title paths with query parameters, which match too.

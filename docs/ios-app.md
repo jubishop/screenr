@@ -477,8 +477,8 @@ claims these paths:
   `/conversations/*`, and item permalinks.
 - Invitation links: `/join/*`.
 
-It excludes `/api/*`, `/credits`, `/terms`, `/privacy`, `/support`, and
-`/docs/*`.
+It excludes `/api/*`, `/credits`, `/terms`, `/privacy`, `/support`, `/docs/*`,
+and `/join/*/install`.
 
 When the app is installed, a shared link or a group-chat invitation opens in
 the app. Without the app, the link opens a page of
@@ -486,7 +486,9 @@ the app. Without the app, the link opens a page of
 
 **Updated — 2026-12-27:** `/` was claimed whatever its query until the web
 app's [removal](product-brief.md#iphone-only-without-a-web-app--2026-12-27) made
-it the landing page, which opens in the browser.
+it the landing page, which opens in the browser. The same change added
+`/join/<token>/install`, the browser's step from an invitation to the App Store,
+which the app can't read.
 
 **Implementation:** The route handler
 `src/app/.well-known/apple-app-site-association/route.ts` serves the file as

@@ -59,6 +59,7 @@ test("the association claims member routes and invitations for the Release app",
           { "/": "/privacy", exclude: true },
           { "/": "/support", exclude: true },
           { "/": "/docs/*", exclude: true },
+          { "/": "/join/*/install", exclude: true },
           { "/": "/", "?": { item: "?*" } },
           { "/": "/search" },
           { "/": "/titles/*" },
@@ -123,6 +124,7 @@ test("every member screen, item permalink, and invitation opens in the app, and 
     "/support",
     "/docs/api",
     "/docs/recommendations",
+    `/join/${"a".repeat(43)}/install`,
     "/.well-known/apple-app-site-association",
   ])
     assert.ok(!claims(components, path), path);
