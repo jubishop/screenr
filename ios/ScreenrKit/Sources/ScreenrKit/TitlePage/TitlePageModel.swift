@@ -274,8 +274,9 @@ public final class TitlePageModel {
 
 // The review form's draft and its save and removal. The draft starts from
 // the saved review when the form opens and lasts until the form closes, so
-// closing it discards changes, and opening it again before then keeps them. A
-// failure keeps the form and its draft.
+// closing it discards changes, and opening it again before then keeps them. The
+// draft takes no changes while a save or removal is pending, since its success
+// closes the form. A failure keeps the form and its draft.
 @MainActor
 @Observable
 public final class ReviewEditor {
@@ -285,9 +286,11 @@ public final class ReviewEditor {
     case confirmingRemoval
   }
 
-  private enum Form {
+  private enum Form: Equatable {
     case closed
-    case open
+    // Each opening is a new one, so a write that ends after its form closed can
+    // tell that another has opened.
+    case open(UUID)
   }
 
   @ObservationIgnored private let api: any ScreenrAPI
@@ -312,7 +315,7 @@ public final class ReviewEditor {
   // list starts closed, whatever query a closed form left.
   func open(from saved: ReviewDraft?) {
     guard form == .closed else { return }
-    form = .open
+    form = .open(UUID())
     draft = saved ?? ReviewDraft()
     mentions.follow(draft.text, caret: nil)
     state = .idle
@@ -326,6 +329,7 @@ public final class ReviewEditor {
 
   // Chooses a rating from 1 to 5 stars, or clears it with nil.
   public func rate(_ rating: Int?) {
+    guard state != .saving else { return }
     guard let rating else {
       draft.rating = nil
       return
@@ -334,16 +338,19 @@ public final class ReviewEditor {
   }
 
   public func setText(_ text: MentionDraft) {
+    guard state != .saving else { return }
     let kept = text.prefix(utf16Limit: ReviewDraft.maximumLength)
     draft.body = kept.body
     draft.mentions = kept.mentions
   }
 
   public func setSpoiler(_ spoiler: Bool) {
+    guard state != .saving else { return }
     draft.spoiler = spoiler
   }
 
-  // Saves the draft and reads the page again. Returns whether it saved.
+  // Saves the draft and reads the page again. Returns whether it saved with its
+  // form still open.
   func save(title: String) async -> Bool {
     guard canSave else { return false }
     return await send(
@@ -357,7 +364,8 @@ public final class ReviewEditor {
     )
   }
 
-  // Erases the rating and text, after the confirmation.
+  // Erases the rating and text, after the confirmation. Returns whether it did
+  // with its form still open.
   func remove(title: String) async -> Bool {
     step = .editing
     guard state != .saving else { return false }
@@ -365,14 +373,16 @@ public final class ReviewEditor {
   }
 
   private func send<Response>(_ request: APIRequest<Response>) async -> Bool {
+    let sending = form
     state = .saving
     do throws(APIError) {
       _ = try await api.send(request)
     } catch {
-      state = .failed(error.explanation)
+      if form == sending { state = .failed(error.explanation) }
       return false
     }
     await refresh()
+    guard form == sending else { return false }
     state = .idle
     return true
   }

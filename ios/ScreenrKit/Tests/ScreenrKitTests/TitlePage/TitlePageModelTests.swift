@@ -15,7 +15,7 @@ struct TitlePageModelTests {
   }
 
   private func model(
-    _ api: RecordingAPI,
+    _ api: any ScreenrAPI,
     surface: SaveSurface = .title,
     refresh: RefreshCounter
   ) -> TitlePageModel {
@@ -379,6 +379,62 @@ struct TitlePageModelTests {
     #expect(model.sheet == .review)
     #expect(model.review.draft.rating == 4)
     #expect(model.review.state == .failed("The review failed."))
+  }
+
+  // A successful save closes the form, which would lose a change made while it
+  // was pending. A failed one leaves the form open to change again.
+  @Test func refusesChangesWhileAReviewSaves() async throws {
+    let api = GatedAPI(RecordingAPI(["review": .failure(.rejected(status: 400))]))
+    defer { api.open() }
+    let model = model(api, refresh: RefreshCounter())
+    let finished = try Self.header("finished-review")
+    model.openReview(finished)
+    let sent = model.review.draft
+
+    let saving = Task { await model.saveReview(for: finished) }
+    try await api.waitForRequests(1)
+    model.review.rate(5)
+    #expect(model.review.draft == sent)
+    model.review.rate(nil)
+    #expect(model.review.draft == sent)
+    model.review.setText(MentionDraft(body: "Better the second time."))
+    #expect(model.review.draft == sent)
+    model.review.setSpoiler(true)
+    #expect(model.review.draft == sent)
+    api.open()
+    await finish(saving)
+
+    #expect(model.review.state == .failed("The review failed."))
+    model.review.rate(5)
+    model.review.setText(MentionDraft(body: "Better the second time."))
+    model.review.setSpoiler(true)
+    #expect(
+      model.review.draft
+        == ReviewDraft(rating: 5, body: "Better the second time.", spoiler: true)
+    )
+  }
+
+  // A save that ends after its form closed leaves the next form, which a feed
+  // can open for another title, as it is.
+  @Test(arguments: [RecordingAPI.Reply.success(["id": "1"]), .failure(.rejected(status: 400))])
+  func keepsAFormOpenedWhileTheLastOneSaves(reply: RecordingAPI.Reply) async throws {
+    let api = GatedAPI(RecordingAPI(["review": reply]))
+    defer { api.open() }
+    let model = model(api, refresh: RefreshCounter())
+    let finished = try Self.header("finished-review")
+    model.openReview(finished)
+    let saving = Task { await model.saveReview(for: finished) }
+    try await api.waitForRequests(1)
+
+    model.sheet = nil
+    model.openReview(try Self.header("movie"))
+    model.review.rate(4)
+    api.open()
+    await finish(saving)
+
+    #expect(model.sheet == .review)
+    #expect(model.review.draft == ReviewDraft(rating: 4))
+    #expect(model.review.state == .idle)
   }
 
   // The draft lasts until the form closes, so opening Review again before then

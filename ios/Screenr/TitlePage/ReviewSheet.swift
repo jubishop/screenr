@@ -4,14 +4,15 @@ import SwiftUI
 // Rate or review: five stars with Clear rating, optional text, Contains
 // spoilers, and Save review, which needs a rating or text. It starts from the
 // saved review, and closing it discards changes. Remove review erases the
-// rating and text after a confirmation. A failure, or a failed read beneath,
-// keeps the form and draft.
+// rating and text after a confirmation. The form takes no changes while it
+// saves. A failure, or a failed read beneath, keeps the form and draft.
 struct ReviewSheet: View {
   let header: TitleHeader
   let model: TitlePageModel
   @FocusState private var textFocused: Bool
 
   private var editor: ReviewEditor { model.review }
+  private var saving: Bool { editor.state == .saving }
 
   var body: some View {
     NavigationStack {
@@ -40,7 +41,7 @@ struct ReviewSheet: View {
             Button {
               Task { await model.saveReview(for: header) }
             } label: {
-              Text(editor.state == .saving ? "Saving…" : "Save review")
+              Text(saving ? "Saving…" : "Save review")
             }
             .buttonStyle(.feedAction)
             .disabled(!editor.canSave)
@@ -49,7 +50,6 @@ struct ReviewSheet: View {
                 editor.step = .confirmingRemoval
               }
               .buttonStyle(.feedAction)
-              .disabled(editor.state == .saving)
               .confirmationDialog(
                 "Remove your review? Its rating and text will be erased.",
                 isPresented: Binding(
@@ -68,6 +68,7 @@ struct ReviewSheet: View {
           WriteFailure(message: editor.state.failure)
         }
         .padding()
+        .disabled(saving)
       }
       .scrollDismissesKeyboard(.interactively)
       .navigationTitle(header.review == nil ? "Rate or review" : "Edit your review")
