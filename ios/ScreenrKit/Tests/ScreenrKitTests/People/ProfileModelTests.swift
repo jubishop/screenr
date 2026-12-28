@@ -3,8 +3,8 @@ import Testing
 
 @testable import ScreenrKit
 
-// A profile's relationship actions, as on the web: the visible action, More
-// actions with their confirmations, and Block, which leaves for Friends.
+// A profile's relationship actions: the visible action, More actions with
+// their confirmations, and Block, which leaves for Friends.
 @MainActor
 @Suite(.timeLimit(.hang))
 struct ProfileModelTests {

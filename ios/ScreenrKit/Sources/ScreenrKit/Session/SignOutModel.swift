@@ -3,8 +3,8 @@ import Observation
 
 // Signing this device out. The server ends the session, and the client then
 // removes the token and its screen cache; `SessionStore.onEnd` handlers
-// forget the rest, such as cached images. As on the web, a sign-out the
-// server never confirmed keeps the session and says so.
+// forget the rest, such as cached images. A sign-out the server never
+// confirmed keeps the session and says so.
 @MainActor
 @Observable
 public final class SignOutModel {

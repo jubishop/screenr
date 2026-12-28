@@ -186,7 +186,7 @@ private struct SentFromShare: ScreenrAPI {
 }
 
 // A title in the share extension: its title page's read, for the viewer's
-// Recommend and status, and the title page's actions, which keep the web's
+// Recommend and status, and the title page's actions, which keep that page's
 // rules, such as asking before a top 10 title's Recommend is withdrawn.
 @MainActor
 @Observable

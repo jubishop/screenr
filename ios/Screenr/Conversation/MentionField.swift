@@ -1,13 +1,13 @@
 import ScreenrKit
 import SwiftUI
 
-// A composer's text field with @ and # mentions, as on the web: typing @
-// lists the friends who can be mentioned beneath the field, those whose name
-// or username starts with what follows it, and # lists the titles the member
-// has interacted with whose name does, with each one's kind and year.
-// Tapping one puts the friend's current name, or the title's, in the text. A
-// picked name edits as one unit: deleting into it removes all of it, and
-// typing inside it turns it back into plain text.
+// A composer's text field with @ and # mentions: typing @ lists the friends
+// who can be mentioned beneath the field, those whose name or username starts
+// with what follows it, and # lists the titles the member has interacted with
+// whose name does, with each one's kind and year. Tapping one puts the
+// friend's current name, or the title's, in the text. A picked name edits as
+// one unit: deleting into it removes all of it, and typing inside it turns it
+// back into plain text.
 struct MentionField: View {
   let label: String
   let prompt: String
@@ -72,8 +72,8 @@ struct MentionField: View {
     .onChange(of: selection) { follow() }
     .onChange(of: text) { follow() }
     .onChange(of: focused.wrappedValue) { follow() }
-    // VoiceOver says how many friends or titles the list holds, as the web's
-    // status does, since the list opens without moving focus from the field.
+    // VoiceOver says how many friends or titles the list holds, since the list
+    // opens without moving focus from the field.
     .onChange(of: picker.suggestions) { _, suggestions in
       guard let first = suggestions.first else { return }
       let count = suggestions.count

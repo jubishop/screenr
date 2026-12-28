@@ -1,10 +1,10 @@
 import ScreenrKit
 import SwiftUI
 
-// The Friends page's list. Sections follow the web's People page: Requests,
-// Friends, Sent requests, People you may know, and Blocked people, beneath
-// the exact username search and Invite friends. A result that Block leaves
-// for Friends shows first until it is dismissed or the page is left.
+// The Friends page's list. Its sections are Requests, Friends, Sent requests,
+// People you may know, and Blocked people, beneath the exact username search
+// and Invite friends. A result that Block leaves for Friends shows first until
+// it is dismissed or the page is left.
 struct FriendsList: View {
   let friends: FriendsModel
   let sections: FriendsSections
@@ -88,9 +88,8 @@ struct FriendsList: View {
   }
 }
 
-// Opens the profile of an exact username, as the web's search does, or says
-// what a username is. The Find button moves beneath the field at
-// accessibility sizes.
+// Opens the profile of an exact username, or says what a username is. The Find
+// button moves beneath the field at accessibility sizes.
 private struct UsernameSearch: View {
   @Bindable var friends: FriendsModel
   @Environment(ShellModel.self) private var shell

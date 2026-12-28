@@ -1,9 +1,8 @@
 import Foundation
 
-// What a title list shows for each title, in the web's words: its kind and
-// year, its release status, and where it streams, with the saved services that
-// the server found offer it marked. A title page alone shows its TMDB user
-// score.
+// What a title list shows for each title: its kind and year, its release
+// status, and where it streams, with the saved services that the server found
+// offer it marked. A title page alone shows its TMDB user score.
 
 extension Title {
   // The kind and release year, such as "TV show · 2022", or only the kind
@@ -66,8 +65,8 @@ extension ViewingLine {
   // The words before the services an upcoming show is coming to.
   public static let comingPrefix = "Coming to "
 
-  // The line as the web words it. Views mark saved services in an offer or
-  // the Coming line.
+  // The line's words. Views mark saved services in an offer or the Coming
+  // line.
   public var text: String { words(naming: \.name) }
 
   // `text` with each marked service named as one, such as "On Netflix saved

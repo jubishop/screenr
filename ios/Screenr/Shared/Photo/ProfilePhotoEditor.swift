@@ -4,10 +4,9 @@ import SwiftUI
 
 // The signed-in member's own photo, which setup and Settings share: the photo
 // or initial, and controls to add or replace it from the photo library, use
-// the Google account's picture, or remove it, as on the web. Each change
-// saves at once, and its result shows beneath the controls. Against the
-// fixture API, Add and Replace photo choose `FixturePhoto` instead of opening
-// the library.
+// the Google account's picture, or remove it. Each change saves at once, and
+// its result shows beneath the controls. Against the fixture API, Add and
+// Replace photo choose `FixturePhoto` instead of opening the library.
 struct ProfilePhotoEditor: View {
   let model: ProfilePhotoModel
   // The name whose initial shows without a photo.

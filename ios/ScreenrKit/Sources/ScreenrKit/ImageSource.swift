@@ -2,11 +2,11 @@ import Foundation
 
 // Where posters and profile photos load from, for `AsyncImage(request:)`
 // through `AppServices.imageSession`. Posters, and the photos of a title's
-// cast and crew, are TMDB's, at the size the web shows. Members' photos are
-// the server's `/api/photos/<user ID>/<version>`, which needs the session's
-// bearer token. Against the fixture API, nothing loads, so every image shows
-// its placeholder, unless the scenario asks for solid posters. Views read it
-// with `@Environment(\.imageSource)`.
+// cast and crew, are TMDB's. Members' photos are the server's
+// `/api/photos/<user ID>/<version>`, which needs the session's bearer token.
+// Against the fixture API, nothing loads, so every image shows its
+// placeholder, unless the scenario asks for solid posters. Views read it with
+// `@Environment(\.imageSource)`.
 public struct ImageSource: Sendable {
   private enum Origin: Sendable {
     case none

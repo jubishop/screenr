@@ -5,9 +5,8 @@ import Testing
 
 @testable import ScreenrKit
 
-// The visible screen polls every three seconds while the app is active, as the
-// web's open pages do while visible. A wait the clock never reaches fails the
-// test at its time limit instead of hanging.
+// The visible screen polls every three seconds while the app is active. A wait
+// the clock never reaches fails the test at its time limit instead of hanging.
 @MainActor
 @Suite(.timeLimit(.hang))
 struct ScreenModelTests {

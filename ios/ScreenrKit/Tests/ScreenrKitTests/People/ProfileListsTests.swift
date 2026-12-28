@@ -5,8 +5,7 @@ import Testing
 
 // A profile's Want to watch page At home, Watching, and Recommends: every
 // title in one list, the All, Movies, and TV and My services filters, the
-// count, and the empty states, in the web's words, from the checked-in
-// fixtures.
+// count, and the empty states, from the checked-in fixtures.
 struct ProfileListsTests {
   private func page(_ fixture: String) throws -> (ProfileListPage, viewer: String) {
     let screen = try screen(fixture)
@@ -303,7 +302,7 @@ struct ProfileListsTests {
   }
 
   // A title opens its page without a list's surface, so a Want to watch save
-  // there reports `title`, as on the web.
+  // there reports `title`.
   @Test(arguments: ["screen/want-to-watch/friend", "screen/watching/friend"])
   func opensTitlesWithTheTitleSurface(fixture: String) throws {
     let (page, _) = try page(fixture)

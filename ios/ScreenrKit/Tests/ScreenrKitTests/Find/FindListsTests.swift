@@ -5,7 +5,7 @@ import Testing
 
 // What Find a title lists: My services across search results and both lists,
 // Friends recommend's own filters and actions, the screen read's filters, and
-// the web's wording.
+// the wording.
 @MainActor
 struct FindListsTests {
   private func model() -> FindModel {
@@ -216,9 +216,9 @@ struct FindListsTests {
     #expect(model.friendsRecommend(try FindData.page()) == .nothingYet)
   }
 
-  // Each filter goes in the screen read's path, in the web's order, so the
-  // server applies it before capping the lists. Finished titles start hidden,
-  // as in Find's first read.
+  // Each filter goes in the screen read's path, in the order of the server's
+  // canonical paths, so the server applies it before capping the lists.
+  // Finished titles start hidden, as in Find's first read.
   @Test func readsTheListsWithTheirFilters() {
     let model = model()
     #expect(model.screenPath == "/search?finished=hidden")
@@ -266,7 +266,7 @@ struct FindListsTests {
   }
 
   // A filtered read can list nothing while other titles exist, so an empty
-  // list keeps its filters and explains them, as on the web.
+  // list keeps its filters and explains them.
   @Test func keepsTheFiltersWhenAFilteredReadIsEmpty() throws {
     let empty = try FindData.page()
     let model = model()
@@ -431,7 +431,7 @@ struct FindListsTests {
         "Stopped watching",
       ]
     )
-    // Another status wins over the viewer's Recommend, as on the web.
+    // Another status wins over the viewer's Recommend.
     let page = try FindData.page(recommendations: [
       FindData.recommendation("movie:1", "One", status: "watching", recommended: true)
     ])

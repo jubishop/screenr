@@ -4,7 +4,7 @@ import Testing
 @testable import ScreenrKit
 
 // Which entries and replies a feed shows, in what order, and what waits
-// behind New activity, as the web's interactive feed decides.
+// behind New activity.
 struct FeedLayoutTests {
   private let alice = "user-alice"
   private let benRecommend = "0601645c-005d-450f-8b22-ae05a508119d"

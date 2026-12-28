@@ -3,11 +3,11 @@ import Testing
 
 @testable import ScreenrKit
 
-// The top 10 editor, as on the web: a drag sends one move with the new rank,
-// removing sends `remove`, one change saves at a time, the list shows a
-// change while it saves, and a failed save returns the list to its order
-// before the change with the reason. Alice's list is Night Crossing, Paper
-// Lanterns, and Harbor Lights.
+// The top 10 editor: a drag sends one move with the new rank, removing sends
+// `remove`, one change saves at a time, the list shows a change while it
+// saves, and a failed save returns the list to its order before the change
+// with the reason. Alice's list is Night Crossing, Paper Lanterns, and Harbor
+// Lights.
 @MainActor
 @Suite(.timeLimit(.hang))
 struct TopTenEditorModelTests {
@@ -213,8 +213,8 @@ struct TopTenEditorModelTests {
     )
   }
 
-  // A change elsewhere, such as on the web, replaces the list, at once while
-  // nothing saves and otherwise once the save ends, even a failed one.
+  // A change on another device replaces the list, at once while nothing saves
+  // and otherwise once the save ends, even a failed one.
   @Test func followsChangesFromOtherDevices() async throws {
     let entries = try Self.aliceTopTen()
     let elsewhere = [

@@ -3,9 +3,9 @@ import Testing
 
 @testable import ScreenrKit
 
-// Reporting another member's post, comment, review, or profile, as on the
-// web: what each place offers to report, the form's reason and note, the
-// report it sends, and the offer to block the author once the form closes.
+// Reporting another member's post, comment, review, or profile: what each
+// place offers to report, the form's reason and note, the report it sends, and
+// the offer to block the author once the form closes.
 @MainActor
 @Suite(.timeLimit(.hang))
 struct ReportModelTests {

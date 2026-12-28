@@ -1,14 +1,14 @@
 import Foundation
 import Observation
 
-// The title page's own actions, as on the web: Recommend, the top 10 with
-// its replacement when the list is full, the watch status and last-finished
-// date, the review, and the friends to watch it with. One write runs at a
-// time. A write that would take the title out of the viewer's top 10 asks
-// first, and each write reads the page again. The screen's `ScreenModel`
-// supplies the page; this model keeps what the reader is doing, which outlives
-// a failed read. A feed's full entries offer the same actions, without the top
-// 10, through `FeedModel.titleActions`.
+// The title page's own actions: Recommend, the top 10 with its replacement
+// when the list is full, the watch status and last-finished date, the review,
+// and the friends to watch it with. One write runs at a time. A write that
+// would take the title out of the viewer's top 10 asks first, and each write
+// reads the page again. The screen's `ScreenModel` supplies the page; this
+// model keeps what the reader is doing, which outlives a failed read. A feed's
+// full entries offer the same actions, without the top 10, through
+// `FeedModel.titleActions`.
 @MainActor
 @Observable
 public final class TitlePageModel {
@@ -101,10 +101,10 @@ public final class TitlePageModel {
     return failure.message
   }
 
-  // Takes each header the page reads. A prompt closes once the page no
-  // longer needs it, such as after a change in another app or on the web:
-  // the replacement once the title is listed, the picks once the member has
-  // no friends, and a confirmation once the title has no ranked Recommend to
+  // Takes each header the page reads. A prompt closes once the page no longer
+  // needs it, such as after a change on another device or through the API: the
+  // replacement once the title is listed, the picks once the member has no
+  // friends, and a confirmation once the title has no ranked Recommend to
   // lose.
   public func reconcile(with header: TitleHeader) {
     self.header = header
@@ -274,8 +274,8 @@ public final class TitlePageModel {
 
 // The review form's draft and its save and removal. The draft starts from
 // the saved review when the form opens and lasts until the form closes, so
-// closing it discards changes, as on the web, and opening it again before
-// then keeps them. A failure keeps the form and its draft.
+// closing it discards changes, and opening it again before then keeps them. A
+// failure keeps the form and its draft.
 @MainActor
 @Observable
 public final class ReviewEditor {

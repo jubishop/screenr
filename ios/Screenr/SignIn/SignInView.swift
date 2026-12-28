@@ -4,9 +4,9 @@ import SwiftUI
 
 // The signed-out screen: Sign in with Apple, Google, and an email code. A
 // sign-in that succeeds moves the session to signed in, and the app shell
-// replaces this screen. After the member deletes their account, it says so,
-// as the web's sign-in page does. The web authentication session also picks
-// up a new person's invitation from Safari before their first sign-in.
+// replaces this screen. After the member deletes their account, it says so.
+// The web authentication session also picks up a new person's invitation from
+// Safari before their first sign-in.
 struct SignInView: View {
   @Environment(\.screenrAPI) private var api
   @Environment(PendingInvitation.self) private var invitation

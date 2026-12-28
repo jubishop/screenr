@@ -1,11 +1,10 @@
 import Foundation
 import Observation
 
-// Editing the display name and username together, as the web's Account page
-// does. Both save at once, and a rejected change leaves both as they were.
-// The fields follow signup's rules: a display name of 1 to 60 characters, and
-// a username of 3 to 24 letters, numbers, or underscores, which the server
-// saves in lowercase.
+// Editing the display name and username together. Both save at once, and a
+// rejected change leaves both as they were. The fields follow signup's rules:
+// a display name of 1 to 60 characters, and a username of 3 to 24 letters,
+// numbers, or underscores, which the server saves in lowercase.
 @MainActor
 @Observable
 public final class ProfileEditorModel {
@@ -59,7 +58,7 @@ public final class ProfileEditorModel {
     }
   }
 
-  // The web counts characters as JavaScript does, in UTF-16 code units.
+  // The server counts characters as JavaScript does, in UTF-16 code units.
   static func isValid(name: String, username: String) -> Bool {
     let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
     let trimmedUsername = username.trimmingCharacters(in: .whitespacesAndNewlines)

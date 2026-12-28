@@ -1,6 +1,6 @@
 import Foundation
 
-// Find a title's sentences, worded as on the web.
+// Find a title's sentences.
 public enum FindWording {
   public static let tooShort = "Enter at least two characters to search."
   public static let servicesUnavailable = "Your services could not be loaded. Try refreshing."

@@ -82,7 +82,7 @@ public struct WatchTogetherEmpty: Hashable, Sendable {
   )
 }
 
-// Watch together, in the web's words and order.
+// Watch together's words, sections, and count.
 extension WatchTogetherScreen {
   public var introduction: String {
     "Titles you saved for the two of you, then everything you both want to watch. Your services"

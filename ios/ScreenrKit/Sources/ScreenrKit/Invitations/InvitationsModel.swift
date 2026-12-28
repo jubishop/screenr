@@ -1,10 +1,10 @@
 import Foundation
 import Observation
 
-// Creating and revoking invitation links, under the web's rules: a link
-// allows 1 to 12 signups, 1 by default, and works for 30 days. Signing up
-// through it makes the new member the creator's friend. The list shows only
-// links that still work, so a revoked link leaves it.
+// Creating and revoking invitation links. A link allows 1 to 12 signups, 1 by
+// default, and works for 30 days. Signing up through it makes the new member
+// the creator's friend. The list shows only links that still work, so a
+// revoked link leaves it.
 @MainActor
 @Observable
 public final class InvitationsModel {

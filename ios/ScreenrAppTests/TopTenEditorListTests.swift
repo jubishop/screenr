@@ -41,9 +41,10 @@ struct TopTenEditorListTests {
     )
   }
 
-  // A read that changes the rows mid-drag, as after a change on the web,
-  // shows at once, and the drop saves nothing. Beneath a drag, UIKit can move
-  // another row when rows trade places, and crashes when few enough stay.
+  // A read that changes the rows mid-drag, as after a change on another
+  // device, shows at once, and the drop saves nothing. Beneath a drag, UIKit
+  // can move another row when rows trade places, and crashes when few enough
+  // stay.
   @Test(arguments: [["movie:102", "movie:101", "tv:201"], ["movie:101"]])
   func aChangeToTheRowsEndsTheDrag(read: [String]) async throws {
     let editor = try await HostedEditor()

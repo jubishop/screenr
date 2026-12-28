@@ -2,13 +2,12 @@ import Foundation
 import ScreenrKit
 import Testing
 
-// The shared member paths, which the web's routes read too, and the same
-// cases as the web's member route tests, so a destination and the web's route
-// agree on every path.
+// The shared member paths, which the server's member route tests read too, so
+// a destination and the server's route agree on every path.
 struct DestinationTests {
-  // Each shared path reads as the web reads it: the same canonical path, which
-  // reads back as the same destination, and the same route.
-  @Test func readsTheSharedMemberPathsAsTheWebDoes() throws {
+  // Each shared path reads as the server reads it: the same canonical path,
+  // which reads back as the same destination, and the same route.
+  @Test func readsTheSharedMemberPathsAsTheServerDoes() throws {
     let cases = try SharedMemberRoutes.cases()
     #expect(!cases.isEmpty)
     for example in cases {
@@ -226,7 +225,7 @@ struct DestinationTests {
     #expect(Destination.feed().saveSurface == nil)
   }
 
-  // Find's and Watch together's lists open title pages with the web's
+  // Find's and Watch together's lists open title pages with their surface in
   // `?from=`: a suggestion naming a recommending friend, another suggestion,
   // Friends recommend, For you, and Watch together.
   @Test func opensTitlesFromListsWithTheirSurface() throws {

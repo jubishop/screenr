@@ -275,7 +275,7 @@ struct ShellModelTests {
   }
 
   // The server counts at most 100 unread notifications, which the bell shows
-  // as "99+", as the web's does.
+  // as "99+".
   @Test func labelsTheBellsBadgeWithTheUnreadCountUpTo99() throws {
     let (shell, _) = try shell()
     for (count, badge) in [(0, nil), (1, "1"), (99, "99"), (100, "99+"), (101, "99+")] {

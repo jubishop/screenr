@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 // The activity email setting. While a change saves, the switch shows the new
-// choice and ignores further changes, as on the web.
+// choice and ignores further changes.
 @MainActor
 @Observable
 public final class ActivityEmailModel {

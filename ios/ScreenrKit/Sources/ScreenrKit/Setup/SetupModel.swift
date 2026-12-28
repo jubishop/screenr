@@ -1,11 +1,11 @@
 import Foundation
 import Observation
 
-// First-time setup, as on the web: a display name and a username, which every
-// member needs, and an optional photo. Joining sends the pending invitation,
-// which the server uses up as it makes the new member its creator's friend,
-// whom setup names. The server words every problem with the name, username,
-// or invitation.
+// First-time setup: a display name and a username, which every member needs,
+// and an optional photo. Joining sends the pending invitation, which the
+// server uses up as it makes the new member its creator's friend, whom setup
+// names. The server words every problem with the name, username, or
+// invitation.
 @MainActor
 @Observable
 public final class SetupModel {

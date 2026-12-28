@@ -3,8 +3,8 @@ import Foundation
 // A profile's title lists: the Want to watch page At home, Watching, and
 // Recommends. Each lists every one of the owner's titles in its status, in
 // the server's newest-first order, marking the viewer's matching services,
-// with the All, Movies, and TV and My services filters, in the web's words.
-// At home leaves out the movies only in theaters.
+// with the All, Movies, and TV and My services filters. At home leaves out the
+// movies only in theaters.
 public enum ProfileList: Hashable, Sendable {
   case wantToWatch
   case watching
@@ -166,7 +166,7 @@ public struct ProfileListPage: Hashable, Sendable {
   }
 
   // The title page a title opens. Its Want to watch save reports the `title`
-  // surface, as the web's links from these pages do.
+  // surface, since these lists have none of their own.
   public static func destination(of title: ProfileListTitle) -> Destination {
     .title(id: title.id)
   }

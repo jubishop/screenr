@@ -131,7 +131,7 @@ struct TopTenEditorList: UIViewRepresentable {
       }
       snapshot.reconfigureItems(kept.map { .entry($0.id) })
       // When rows come, go, or trade places beneath a drag, such as after a
-      // change on the web, UIKit can crash or drop another row.
+      // change on another device, UIKit can crash or drop another row.
       if snapshot.itemIdentifiers != dataSource.snapshot().itemIdentifiers { cancelDrag() }
       dataSource.apply(snapshot, animatingDifferences: previous != nil)
     }

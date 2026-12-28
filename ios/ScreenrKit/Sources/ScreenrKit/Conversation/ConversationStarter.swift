@@ -80,9 +80,9 @@ public final class ConversationStarter {
     !draft.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && state != .saving
   }
 
-  // Opens the composer. A TV show's seasons load the first time it opens,
-  // and as on the web, the seasons or the chosen season's episodes load
-  // again when it reopens after they could not load.
+  // Opens the composer. A TV show's seasons load the first time it opens, and
+  // the seasons or the chosen season's episodes load again when it reopens
+  // after they could not load.
   public func open() async {
     guard visibility == .closed else { return }
     visibility = .open

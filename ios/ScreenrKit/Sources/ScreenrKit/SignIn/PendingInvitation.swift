@@ -5,8 +5,7 @@ import Observation
 // succeeds, including across launches. Requesting a code, signing in, and
 // setup send its token as `Screenr-Invitation`, which a new person needs to
 // join. Requesting a code answers the same whether or not the invitation
-// counts, so the app asks the server about each link it opens, as the web's
-// `/join` route does.
+// counts, so the app asks the server about each link it opens.
 @MainActor
 @Observable
 public final class PendingInvitation {

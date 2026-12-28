@@ -1,10 +1,10 @@
 import Foundation
 import Observation
 
-// The terms agreement, as on the web, which every member gives once before
-// anything else, so a new member before setup: one checkbox confirming
-// they're 18 or older and agree to the terms of use, and Continue, which waits
-// for it. The server records the agreement and words any problem.
+// The terms agreement, which every member gives once before anything else, so
+// a new member before setup: one checkbox confirming they're 18 or older and
+// agree to the terms of use, and Continue, which waits for it. The server
+// records the agreement and words any problem.
 @MainActor
 @Observable
 public final class TermsAgreementModel {

@@ -1,12 +1,11 @@
 import ScreenrKit
 import SwiftUI
 
-// The terms agreement, as on the web, for a signed-in member who hasn't
-// agreed to the current terms of use, new or existing: one checkbox
-// confirming they're 18 or older and agree, with links to the terms and the
-// privacy policy, and Continue, which waits for it. Signing out is the only
-// other way on. Once the server records the agreement,
-// `shell.checkAccount()` goes on to setup or the tabs.
+// The terms agreement, for a signed-in member who hasn't agreed to the current
+// terms of use, new or existing: one checkbox confirming they're 18 or older
+// and agree, with links to the terms and the privacy policy, and Continue,
+// which waits for it. Signing out is the only other way on. Once the server
+// records the agreement, `shell.checkAccount()` goes on to setup or the tabs.
 struct TermsAgreementView: View {
   @Environment(\.screenrAPI) private var api
   @Environment(ShellModel.self) private var shell

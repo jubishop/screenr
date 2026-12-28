@@ -135,8 +135,8 @@ struct ConversationStarterTests {
     )
   }
 
-  // As on the web, seasons that could not load load again when the composer
-  // reopens, and stay once they load.
+  // Seasons that could not load load again when the composer reopens, and stay
+  // once they load.
   @Test func loadsUnavailableSeasonsAgainWhenTheComposerReopens() async {
     let api = RecordingAPI(sequences: [
       "seasons": [.failure(.offline), .success(["seasons": [["number": 1, "name": "Season 1"]]])]
@@ -157,8 +157,8 @@ struct ConversationStarterTests {
     #expect(api.requests.map(\.action) == ["seasons", "seasons"])
   }
 
-  // As on the web, a season's episodes that could not load load again when
-  // that season is chosen again or the composer reopens on it.
+  // A season's episodes that could not load load again when that season is
+  // chosen again or the composer reopens on it.
   @Test func loadsUnavailableEpisodesAgainWhenTheirSeasonReturns() async {
     let api = RecordingAPI(sequences: [
       "seasons": [.success(["seasons": [["number": 2, "name": "Season 2"]]])],

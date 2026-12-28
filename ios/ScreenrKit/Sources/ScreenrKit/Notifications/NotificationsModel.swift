@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-// The bell's sheet, as the web's notification panel behaves:
+// The bell's sheet:
 //
 // - It shows one page of up to 30 notifications, all or only unread ones,
 //   and polls it while the sheet shows. Opening it marks nothing read.

@@ -115,8 +115,8 @@ public final class SignInModel {
   }
   // Whether the person opened an invitation link that may still be used.
   public var isInvited: Bool { invitationToken != nil }
-  // The web's words for an invitation link the server no longer accepts, or
-  // what to do when Safari had no invitation to pick up.
+  // What to say about an invitation link the server no longer accepts, or when
+  // Safari had no invitation to pick up.
   public var invitationNotice: String? {
     guard case .signIn(let invitation, _) = purpose else { return nil }
     switch invitation.status {

@@ -6,7 +6,7 @@ import SwiftUI
 // relationship actions, their top 10, and their friends; only the person and
 // their friends get the person's activity and links to their Want to watch,
 // Watching, and Recommends pages, which the server leaves out for anyone
-// else, as on the web.
+// else.
 struct ProfileView: View {
   let model: ScreenModel
   let destination: Destination

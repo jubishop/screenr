@@ -21,13 +21,13 @@ public enum MentionSuggestion: Hashable, Sendable, Identifiable {
   }
 }
 
-// A composer's @ and # suggestions, as on the web: after an @, the friends
-// who can be mentioned whose display name has a word, or whose username,
-// starting with the text after it; after a #, the titles the member has
-// interacted with whose name has a word starting with it, most recent
-// first. It asks the server once typing pauses, and narrows an answer that
-// held every match as typing goes on. `conversation` is the entry a reply
-// goes to, or nil for the member's own title comment, post, or review.
+// A composer's @ and # suggestions: after an @, the friends who can be
+// mentioned whose display name has a word, or whose username, starting with
+// the text after it; after a #, the titles the member has interacted with
+// whose name has a word starting with it, most recent first. It asks the
+// server once typing pauses, and narrows an answer that held every match as
+// typing goes on. `conversation` is the entry a reply goes to, or nil for the
+// member's own title comment, post, or review.
 @MainActor
 @Observable
 public final class MentionPicker {
@@ -125,7 +125,7 @@ public final class MentionPicker {
       }
       answer = Answer(query: query, suggestions: suggestions)
     } catch {
-      // A list that fails to load leaves the field as it is, as on the web.
+      // A list that fails to load leaves the field as it is.
       return
     }
   }

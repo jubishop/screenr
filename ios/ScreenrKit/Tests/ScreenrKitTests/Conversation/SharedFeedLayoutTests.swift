@@ -3,10 +3,9 @@ import Testing
 
 @testable import ScreenrKit
 
-// The New activity cases that the web's feed layout runs too, so the two
-// clients lay out the same feed the same way.
+// The New activity cases in `SharedCases/feed-layout.json`.
 struct SharedFeedLayoutTests {
-  @Test func laysOutEveryCaseAsTheWebDoes() throws {
+  @Test func laysOutEveryCase() throws {
     let file = try SharedFeedLayoutCases.load()
     #expect(!file.cases.isEmpty)
     for example in file.cases {
@@ -38,7 +37,7 @@ struct SharedFeedLayoutTests {
   }
 
   // A title page's mentioned-in cards among its entries.
-  @Test func placesCardsAsTheWebDoes() throws {
+  @Test func placesCardsInEveryCase() throws {
     let file = try SharedFeedLayoutCases.load()
     #expect(!file.cardCases.isEmpty)
     for example in file.cardCases {

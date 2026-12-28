@@ -8,14 +8,14 @@ struct MentionedIn: Hashable {
   let cards: [MentionCard]
 }
 
-// A mentioned-in card on the page of the title named `title`, as on the web:
-// the author's photo and their name, which opens their profile, then
-// "mentioned Winter Garden in a post" and the time, which open the item where
-// it lives, and the item's excerpt beneath. The photo stays outside the link,
-// as on the web: beside a name alone, its color would outweigh the name's in
-// the link's contrast. A spoiler flag covers the excerpt until the reader
-// reveals it. It has no replies or reactions of its own. At accessibility
-// sizes the photo moves above the name.
+// A mentioned-in card on the page of the title named `title`: the author's
+// photo and their name, which opens their profile, then "mentioned Winter
+// Garden in a post" and the time, which open the item where it lives, and the
+// item's excerpt beneath. The photo stays outside the link: beside a name
+// alone, its color would outweigh the name's in the link's contrast. A
+// spoiler flag covers the excerpt until the reader reveals it. It has no
+// replies or reactions of its own. At accessibility sizes the photo moves
+// above the name.
 struct MentionCardView: View {
   let feed: FeedModel
   let card: MentionCard
@@ -46,7 +46,7 @@ struct MentionCardView: View {
         shell.router.open(card.destination)
       } label: {
         // One wrapping line, such as "mentioned Winter Garden in a post · 2h",
-        // whose place is tinted as the web's link is.
+        // whose place is tinted as a link is.
         let place = Text(card.place).foregroundStyle(.tint)
         RelativeTimeText(card.mentionedAt) { time in
           Text("mentioned \(title) \(place) · \(time)")

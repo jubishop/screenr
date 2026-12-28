@@ -3,8 +3,8 @@ import Testing
 
 @testable import ScreenrKit
 
-// Posters come from TMDB, as the web shows them, and profile photos from the
-// server with the session's bearer token.
+// Posters come from TMDB, and profile photos from the server with the
+// session's bearer token.
 @MainActor
 struct ImageSourceTests {
   private func source(token: String?) throws -> ImageSource {

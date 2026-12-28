@@ -3,7 +3,7 @@ import Testing
 
 @testable import ScreenrKit
 
-// The Friends page, as the web's People page sorts it and sends its actions.
+// How the Friends page sorts its sections and sends its actions.
 @MainActor
 @Suite(.timeLimit(.hang))
 struct FriendsModelTests {
@@ -25,7 +25,7 @@ struct FriendsModelTests {
     )
   }
 
-  @Test func sortsConnectionsLikeTheWeb() throws {
+  @Test func sortsConnections() throws {
     let (page, viewer) = try people()
     let sections = FriendsSections(page, viewer: viewer)
 
@@ -130,7 +130,7 @@ struct FriendsModelTests {
     #expect(refreshes.count == 1)
   }
 
-  // The page stays busy until it has read again, as on the web.
+  // The page stays busy until it has read again.
   @Test func runsOneActionAtATime() async {
     let api = RecordingAPI(["relationship": .success(["ok": true])])
     var model: FriendsModel?

@@ -2,8 +2,8 @@ import Foundation
 import ScreenrKit
 import Testing
 
-// The title page's header actions against scripted writes: each sends what
-// the web sends, asks first where the web does, and reads the page again.
+// The title page's header actions against scripted writes: what each sends,
+// which ask first, and that each reads the page again.
 @MainActor
 struct TitlePageModelTests {
   // Alice's header on a title fixture.
@@ -381,9 +381,9 @@ struct TitlePageModelTests {
     #expect(model.review.state == .failed("The review failed."))
   }
 
-  // The draft lasts until the form closes, as the web's lasts until Cancel,
-  // so opening Review again before then keeps it. The sheets show the page's
-  // last header, which a failed read leaves in place.
+  // The draft lasts until the form closes, so opening Review again before then
+  // keeps it. The sheets show the page's last header, which a failed read
+  // leaves in place.
   @Test func keepsTheDraftUntilTheFormCloses() async throws {
     let model = model(RecordingAPI(), refresh: RefreshCounter())
     let finished = try Self.header("finished-review")

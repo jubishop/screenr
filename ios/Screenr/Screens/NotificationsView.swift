@@ -226,7 +226,7 @@ private struct NotificationRow: View {
   }
 }
 
-// An empty list, in the web's words.
+// What an empty list says.
 private struct EmptyNotifications: View {
   let filter: NotificationFilter
   let page: NotificationsModel.Page

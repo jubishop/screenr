@@ -4,10 +4,10 @@ import Testing
 
 @testable import ScreenrKit
 
-// The bell's sheet, against the real client and the fixture API, as the web's
-// notification panel behaves: opening reads without marking anything read,
-// selecting reads one and opens its item, Mark all as read stops at the
-// shown page's boundary, and friend requests are answered in place.
+// The bell's sheet, against the real client and the fixture API: opening reads
+// without marking anything read, selecting reads one and opens its item, Mark
+// all as read stops at the shown page's boundary, and friend requests are
+// answered in place.
 @MainActor
 @Suite(.timeLimit(.hang))
 struct NotificationsModelTests {

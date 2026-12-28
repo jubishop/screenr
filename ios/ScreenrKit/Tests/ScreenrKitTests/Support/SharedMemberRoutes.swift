@@ -1,7 +1,7 @@
 import Foundation
 
 // `SharedCases/member-routes.json`, beside the server fixtures: member paths
-// that the web's member routes, `Destination`, and `RoutePattern` all read,
+// that the server's member routes, `Destination`, and `RoutePattern` all read,
 // so the three cannot drift apart.
 enum SharedMemberRoutes {
   struct Case: Decodable {

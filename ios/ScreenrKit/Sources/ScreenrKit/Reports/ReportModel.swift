@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 // Reporting another member's post, comment, review, or profile for Screenr's
-// owner to review, as on the web:
+// owner to review:
 //
 // - The form needs one of the reasons, and takes an optional note of up to
 //   500 characters, as the server counts them.

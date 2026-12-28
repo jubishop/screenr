@@ -57,7 +57,7 @@ struct RoutePatternTests {
   }
 
   // Each shared member path, and its canonical path, reduces to the route that
-  // the web's routes and Destination read it as. A path that names no member
+  // the server's routes and Destination read it as. A path that names no member
   // screen keeps none of its segments.
   @Test func reducesEverySharedMemberPathToItsRoute() throws {
     let cases = try SharedMemberRoutes.cases()

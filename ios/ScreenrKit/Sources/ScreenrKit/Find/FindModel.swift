@@ -23,13 +23,13 @@ public enum FindList: Hashable, Sendable, CaseIterable {
 //   replaces newer results. Clearing the field shows the lists again.
 // - Lists: Suggestions, Friends recommend, or For you, as a link's `tab`
 //   chooses.
-// - Filters: My services applies to search results and every list, as on the
-//   web; Friends recommend and For you share a Movies/TV filter, and Friends
-//   recommend adds Show finished. Finished titles start hidden. The screen
-//   read sends them in its path, so the server applies them before capping
-//   each list, and changing one reads the screen again. Until that read
-//   answers, the lists shown are filtered here. For you arrives unfiltered,
-//   so its filters apply only here.
+// - Filters: My services applies to search results and every list; Friends
+//   recommend and For you share a Movies/TV filter, and Friends recommend
+//   adds Show finished. Finished titles start hidden. The screen read sends
+//   them in its path, so the server applies them before capping each list,
+//   and changing one reads the screen again. Until that read answers, the
+//   lists shown are filtered here. For you arrives unfiltered, so its filters
+//   apply only here.
 // - Past recommendations: For you's dismissed and withdrawn ones, which the
 //   screen read brings a page at a time once the member opens them.
 // - Want to watch: Friends recommend's one-tap save, which reports the
@@ -83,7 +83,8 @@ public final class FindModel {
   public var countsFreeServices: Bool { savedServices?.countsFreeServices ?? true }
 
   // The screen read's path: `/search` with the filters, such as
-  // `/search?services=mine&type=movie&finished=hidden`, in the web's order.
+  // `/search?services=mine&type=movie&finished=hidden`, in the order of the
+  // server's canonical paths.
   public var screenPath: String {
     Self.screenPath(
       services: serviceFilter,
@@ -450,8 +451,8 @@ extension FindModel.FinishedFilter {
 public enum FindTiming {
   // How long typing pauses before it searches.
   public static let typingPause: Duration = .milliseconds(350)
-  // How long a search waits for TMDB, as on the web.
+  // How long a search waits for TMDB.
   public static let deadline: Duration = .seconds(10)
-  // The longest search the server accepts, in UTF-16 code units as on the web.
+  // The longest search the server accepts, in UTF-16 code units.
   public static let maximumLength = 120
 }

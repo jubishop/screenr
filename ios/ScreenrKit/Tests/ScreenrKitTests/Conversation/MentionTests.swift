@@ -3,10 +3,10 @@ import Testing
 
 @testable import ScreenrKit
 
-// @ mentions of friends, as on the web: which @ query the caret is in, which
-// friends it matches, picking one, editing a picked name as one unit, the
-// suggestions the server gives, sending mentions with a write, and showing
-// them as links to each friend's profile.
+// @ mentions of friends: which @ query the caret is in, which friends it
+// matches, picking one, editing a picked name as one unit, the suggestions the
+// server gives, sending mentions with a write, and showing them as links to
+// each friend's profile.
 @MainActor
 @Suite(.timeLimit(.hang))
 struct MentionTests {

@@ -4,8 +4,8 @@ import Testing
 
 @testable import ScreenrKit
 
-// The friend line, viewing options, finished dates, and trailers read and
-// behave as on the web.
+// How the friend line, viewing options, finished dates, and trailers read and
+// behave.
 struct TitlePresentationTests {
   private static func friend(_ name: String, rank: Int? = nil) -> FriendAction {
     FriendAction(userId: "user-\(name)", displayName: name, item: "item-\(name)", rank: rank)

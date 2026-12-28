@@ -129,7 +129,7 @@ public final class Router {
   // - Titles, other profiles, conversations, and unknown paths open on the
   //   current tab.
   // - An invitation link keeps its token for signup and opens Circle, where a
-  //   member who already has a profile lands, as on the web.
+  //   member who already has a profile lands.
   //
   // A sheet over the tabs closes, except for Settings. The link waits until
   // its screen loads; see `sessionEnded(_:)`. Until a screen names the

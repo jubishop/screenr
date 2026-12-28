@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 // The member's own top 10 in the editor sheet that Edit opens on their
-// profile, with the web's rules:
+// profile:
 //
 // - A drag sends one `top-ten` `move` with the entry's new rank.
 // - Removing sends `remove`, which keeps the title's Recommend.
@@ -10,8 +10,8 @@ import Observation
 // - The list shows a change while it saves. A failed save returns the list to
 //   its order before the change and shows why.
 //
-// The profile's reads keep the list current, such as after a change on the
-// web: a list that differs from the last one read replaces the editor's
+// The profile's reads keep the list current, such as after a change on another
+// device: a list that differs from the last one read replaces the editor's
 // once no change is saving. Each sheet that opens gets its own editor, which
 // identifies it.
 @MainActor

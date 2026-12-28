@@ -96,7 +96,7 @@ struct Avatar: View {
       .background(Self.tones[Self.tone(member.userId)])
   }
 
-  // The web's palette, light and dark, so a person's color matches there.
+  // Background colors, light and dark. A person's user ID picks theirs.
   private static let tones: [Color] = [
     (0xDCE6CF, 0x35503F), (0xE9DFC9, 0x55492F), (0xD3E4E3, 0x2E4F4E), (0xECD9D3, 0x5A3C36),
     (0xDFDBEC, 0x463F5E), (0xE4E8C4, 0x4B532D), (0xD6E0EC, 0x34495F), (0xEEDCC0, 0x5E4429),
@@ -109,7 +109,8 @@ struct Avatar: View {
     )
   }
 
-  // The web's hash: a 31-multiplier over UTF-16 code units, kept to 32 bits.
+  // A 31-multiplier hash over UTF-16 code units, kept to 32 bits. Unlike
+  // Swift's `Hasher`, it gives a person the same color at every launch.
   static func tone(_ userId: String) -> Int {
     var hash: UInt32 = 0
     for unit in userId.utf16 { hash = hash &* 31 &+ UInt32(unit) }

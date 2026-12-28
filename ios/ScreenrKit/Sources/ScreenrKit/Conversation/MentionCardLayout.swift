@@ -14,14 +14,14 @@ public enum FeedRow: Hashable, Sendable, Identifiable {
   }
 }
 
-// A title page's rows, as the web's `placeCards` lays them out: its laid-out
-// entries, newest visible activity first, with the mentioned-in cards placed
-// among them by when each was mentioned, and how many cards wait behind New
-// activity. The reader accepts the first snapshot's cards as a whole, and
-// New activity accepts every card again; other people's cards since then
-// wait, while the reader's own show at once and a card the snapshot lacks
-// leaves. A card shows before every entry older than it, and after an entry
-// of the same time; cards keep the server's order, newest first, then by ID.
+// A title page's rows: its laid-out entries, newest visible activity first,
+// with the mentioned-in cards placed among them by when each was mentioned,
+// and how many cards wait behind New activity. The reader accepts the first
+// snapshot's cards as a whole, and New activity accepts every card again;
+// other people's cards since then wait, while the reader's own show at once
+// and a card the snapshot lacks leaves. A card shows before every entry older
+// than it, and after an entry of the same time; cards keep the server's order,
+// newest first, then by ID.
 public struct MentionCardLayout: Hashable, Sendable {
   public let rows: [FeedRow]
   public let incoming: Int
