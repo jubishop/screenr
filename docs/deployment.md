@@ -1274,7 +1274,7 @@ journalctl --namespace=+screenr-web -u screenr-worker --since '1 day ago' --no-p
 | `shared page failed` | web | `site` (`justwatch` or `netflix`) and `reason`, never the link's path or the shared text, when a [shared link](title-catalog.md#shared-links)'s title page gives no title, so the share extension gets a search: `status` with the reply's `status`; `error` with error fields, for a timeout or network failure; `redirect off site`; `too many redirects`; `too large`, over 5 MB; `no IMDb ID` or `several IMDb IDs`, for a JustWatch page; or `no heading`, for a Netflix page without a heading that names a title |
 | `catalog cache failed` | web | `cache` (`title`, `trailer`, or `availability`) for a failed read or write of that catalog cache |
 | `auth callback failed` | web | `callback`, the Better Auth callback, such as `sendVerificationOTP` or `user.create.before` |
-| `auth endpoint failed` | web | `endpoint`, Better Auth's route pattern, such as `/sign-in/email-otp` or `/callback/:id`, when known, for an unexpected error from Better Auth's handler, such as a database error in its adapter or rate limit or a schema mismatch, which Screenr answers with a bare 500 |
+| `auth endpoint failed` | web | `endpoint`, Better Auth's route pattern, such as `/sign-in/email-otp` or `/sign-in/social`, when known, for an unexpected error from Better Auth's handler, such as a database error in its adapter or rate limit or a schema mismatch, which Screenr answers with a bare 500 |
 | `auth failure caught` | web | `endpoint`, as for `auth endpoint failed`, when known, for an unexpected error that Better Auth caught and answered itself, such as a database error while Google or Apple sign-in creates the account or while it reads a session |
 | `code email cap reached` | web | `budget`, `members` or `new addresses`: that daily budget of [code emails](running-screenr.md#provider-configuration) was used up, so a code request was refused or, for new addresses, answered without sending a code |
 | `apple_token_failed` | web | `status` and Apple's `reason` for an HTTP reply from Apple's token endpoint, or error fields |
@@ -1358,18 +1358,18 @@ An error that Better Auth catches and answers itself logs `auth failure caught`
 ([issue #414](https://github.com/jubishop/screenr/issues/414)). Better Auth
 passes the error to `logger.log` at `error` level, beside its message, and
 Screenr logs the error's fields as for any failure. A database error while a
-Google or Apple sign-in finds or creates the account ends an OAuth callback in a
-redirect with `?error=` and an ID token sign-in in an error answer, such as 401
-`OAUTH_LINK_ERROR`. A failed session read answers 500 `FAILED_TO_GET_SESSION`,
-or 401 in `/link-social`'s session check, and a failed sign-out still answers
-success. When Screenr itself reads the session, as `/api/screenr` and
-`/api/photos` requests do, the line names no `endpoint`, and the request's own
-`request failed` or `route failed` line follows with an `APIError` whose `cause`
-names the same error, which Better Auth keeps there since 1.7.12. In an
-`/api/screenr` request, both lines carry its `requestId`. A callback failure
-that Better Auth catches logs only `auth callback failed`. A hook matcher that
-throws, which ends in a 500 that Better Auth's router answers without
-`auth endpoint failed`, logs `auth failure caught` with the matcher's error.
+Google or Apple sign-in finds or creates the account ends in an error answer,
+such as 401 `OAUTH_LINK_ERROR`. A failed session read answers 500
+`FAILED_TO_GET_SESSION`, or 401 in `/link-social`'s session check, and a failed
+sign-out still answers success. When Screenr itself reads the session, as
+`/api/screenr` and `/api/photos` requests do, the line names no `endpoint`, and
+the request's own `request failed` or `route failed` line follows with an
+`APIError` whose `cause` names the same error, which Better Auth keeps there
+since 1.7.12. In an `/api/screenr` request, both lines carry its `requestId`. A
+callback failure that Better Auth catches logs only `auth callback failed`. A
+hook matcher that throws, which ends in a 500 that Better Auth's router answers
+without `auth endpoint failed`, logs `auth failure caught` with the matcher's
+error.
 
 `auth failure caught` covers every error Better Auth logs at `error` level
 except an `APIError`, which is Better Auth's deliberate answer, and a callback

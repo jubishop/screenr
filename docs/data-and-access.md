@@ -709,7 +709,7 @@ after changing nothing. Every write draws on the actions' POST
   nothing to show, such as most removals, a report, or a photo change,
   answers 204 without a body. `PATCH /me` answers the `Person` that
   `GET /me` does and takes its field names. With only `username`, which the
-  apps never send, it saves the username alone, so it can't write back a
+  app never sends, it saves the username alone, so it can't write back a
   display name read before the write lock.
 - **Paths:** a path names what changes, so a reply's ID is no entry
   (`DELETE /entries/{entry}` 404), and a reply goes with its own entry. A

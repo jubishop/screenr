@@ -167,7 +167,7 @@ old rows, and builds the report.
 `member_active_day` holds one row per member and Pacific date. Recording
 inserts the row when it is missing, outside the shared domain lock. Its other
 columns, `web` and `ios`, say which clients a member used while Screenr also had
-a website. Nothing reads them now, and each new row is marked `ios`, so the
+a web app. Nothing reads them now, and each new row is marked `ios`, so the
 previous release still reads it right after a rollback.
 
 The action route in `src/app/api/screenr/[action]/route.ts` records the day for

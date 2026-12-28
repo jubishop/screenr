@@ -17,7 +17,7 @@ const observedSurfaces: SaveSurface[] = [
 // notification refreshes do not. Rows hold only the member and the date.
 // Someone who has not finished setup has no profile, so no day is recorded.
 // The table's `web` and `ios` columns say which clients a member used, from
-// when Screenr had a website; every day since is the iPhone app's.
+// when Screenr had a web app; every day since is the iPhone app's.
 export async function recordActiveDay(userId: string) {
   await db.query(
     `INSERT INTO member_active_day(user_id,web,ios)
