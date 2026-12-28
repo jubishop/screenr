@@ -629,13 +629,16 @@ struct FeedModelTests {
     api.open()
     await finish(saving)
 
-    #expect(feed.titleFailure(for: paperLanterns, at: .review) == "The review failed.")
-    #expect(feed.titleFailure(for: winterGarden, at: .review) == nil)
+    #expect(
+      feed.titleActions.reviewFailure(for: header, on: paperLanterns.id)
+        == "Your review could not be saved. The review failed."
+    )
+    #expect(feed.titleActions.reviewFailure(for: header, on: winterGarden.id) == nil)
     #expect(feed.titleActions.sheet == .review)
     #expect(feed.titleActions.review.state == .idle)
     feed.titleActions.sheet = nil
     feed.openReview(paperLanterns, viewer: alice)
-    #expect(feed.titleFailure(for: paperLanterns, at: .review) == nil)
+    #expect(feed.titleActions.reviewFailure(for: header, on: paperLanterns.id) == nil)
   }
 
   // An open sheet follows the reader's place for its title in each new

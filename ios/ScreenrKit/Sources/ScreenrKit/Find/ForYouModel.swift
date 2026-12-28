@@ -148,8 +148,13 @@ public final class ForYouModel {
   // The last title action's or dismissal's failure, on its card.
   public func failure(for item: some Recommendation) -> String? {
     if case .failed(id: item.id, message: let message) = dismissal { return message }
-    guard let failure = titleActions.failure, failure.entry == item.id else { return nil }
-    return failure.message
+    guard actsForTitle(of: item) else { return nil }
+    return titleActions.failure?.message
+  }
+
+  // Why a card's review didn't change once its form had closed, on its card.
+  public func reviewFailure(for item: some Recommendation) -> String? {
+    titleActions.reviewFailure(for: item.header, on: item.id)
   }
 
   // Dismisses a card's recommendation at once, without asking, since it erases

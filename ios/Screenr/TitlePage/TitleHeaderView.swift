@@ -52,6 +52,8 @@ private struct TitleActions: View {
   let model: TitlePageModel
   @Environment(\.feedReveal) private var reveal
 
+  private var reviewFailure: String? { model.reviewFailure(for: header) }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       Group {
@@ -86,16 +88,25 @@ private struct TitleActions: View {
       }
       .disabled(model.write == .saving)
       WriteFailure(message: model.failure?.message)
-        .id(ActionFailure())
+        .id(ActionFailure.change)
+      WriteFailure(message: reviewFailure)
+        .id(ActionFailure.review)
     }
     .onChange(of: model.failure) { _, failure in
-      if failure != nil { reveal?.show(ActionFailure()) }
+      if failure != nil { reveal?.show(ActionFailure.change) }
+    }
+    .onChange(of: reviewFailure) { _, failure in
+      if failure != nil { reveal?.show(ActionFailure.review) }
     }
   }
 }
 
-// The place of a failed change's message in the page.
-private struct ActionFailure: Hashable {}
+// The place of a failed change's message in the page, and of the message of a
+// review that failed after its form closed.
+private enum ActionFailure: Hashable {
+  case change
+  case review
+}
 
 extension View {
   // The confirmation before a top 10 title's Recommend is withdrawn, or

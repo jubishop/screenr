@@ -19,8 +19,6 @@ public final class TitlePageModel {
     case topTen
     case status
     case pick
-    // The review, once its form has closed. An open form shows its own failure.
-    case review
   }
 
   // Where the title's pick button shows: among a title page's buttons, or at
@@ -35,15 +33,21 @@ public final class TitlePageModel {
   public struct Failure: Hashable, Sendable {
     public let control: Control
     public let message: String
-    // The entry the change was for.
-    let entry: String?
     private let attempt = UUID()
 
-    init(control: Control, message: String, entry: String?) {
+    init(control: Control, message: String) {
       self.control = control
       self.message = message
-      self.entry = entry
     }
+  }
+
+  // A review whose save or removal failed after its form closed.
+  private struct ReviewFailure {
+    let message: String
+    // The entry the form opened from.
+    let entry: String?
+    // The saved review it would have changed.
+    let saved: ReviewDraft?
   }
 
   // What shows over the page: the status choices with the finished date, the
@@ -81,6 +85,9 @@ public final class TitlePageModel {
   public private(set) var write = Write.idle
   // A feed clears it once it acts for another entry.
   public internal(set) var failure: Failure?
+  // By title. The member may not have seen one, as beneath another sheet, so
+  // no other change clears it.
+  private var reviewFailures: [String: ReviewFailure] = [:]
   // Closing the review form, however it closes, ends its draft.
   public var sheet: Sheet?
   // Withdrawing a ranked Recommend, or switching it to Want to watch or Not
@@ -108,6 +115,16 @@ public final class TitlePageModel {
 
   public func failure(for control: Control) -> String? {
     guard let failure, failure.control == control else { return nil }
+    return failure.message
+  }
+
+  // Why the title's review didn't change once its form had closed, on the
+  // entry it opened from, until the form opens again or the saved review does
+  // change. An open form shows its own failure.
+  public func reviewFailure(for header: TitleHeader, on entry: String? = nil) -> String? {
+    guard let failure = reviewFailures[header.title.id], failure.entry == entry,
+      failure.saved == header.review
+    else { return nil }
     return failure.message
   }
 
@@ -234,6 +251,7 @@ public final class TitlePageModel {
   public func openReview(_ header: TitleHeader) {
     guard sheet != .review else { return }
     failure = nil
+    reviewFailures[header.title.id] = nil
     review =
       savingReviews[header.title.id]
       ?? ReviewEditor(from: header.review, api: api, refresh: refresh)
@@ -241,18 +259,24 @@ public final class TitlePageModel {
   }
 
   public func saveReview(for header: TitleHeader) async {
-    await send(review, for: header) { await $0.save(title: header.title.id) }
+    await send(review, for: header, failed: "Your review could not be saved.") {
+      await $0.save(title: header.title.id)
+    }
   }
 
   public func removeReview(for header: TitleHeader) async {
-    await send(review, for: header) { await $0.remove(title: header.title.id) }
+    await send(review, for: header, failed: "Your review could not be removed.") {
+      await $0.remove(title: header.title.id)
+    }
   }
 
   // Closes the form once its write succeeds. A form that closed first leaves
-  // any other open, and its failure shows with the title's actions.
+  // any other open, and its failure shows with the title's actions, after
+  // `outcome`, since nothing there says it was the review's.
   private func send(
     _ form: ReviewEditor,
     for header: TitleHeader,
+    failed outcome: String,
     _ write: @MainActor (ReviewEditor) async -> Bool
   ) async {
     guard form.state != .saving else { return }
@@ -263,7 +287,11 @@ public final class TitlePageModel {
     if sheet == .review, review === form {
       if succeeded { sheet = nil }
     } else if case .failed(let message) = form.state {
-      failure = Failure(control: .review, message: message, entry: entry)
+      reviewFailures[header.title.id] = ReviewFailure(
+        message: "\(outcome) \(message)",
+        entry: entry,
+        saved: header.review
+      )
     }
   }
 
@@ -297,7 +325,7 @@ public final class TitlePageModel {
     do throws(APIError) {
       _ = try await api.send(request)
     } catch {
-      failure = Failure(control: control, message: error.explanation, entry: entry)
+      failure = Failure(control: control, message: error.explanation)
       return
     }
     await refresh()

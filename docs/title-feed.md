@@ -997,8 +997,10 @@ no changes but can still close, which doesn't cancel it. A successful one
 closes the sheet, and a failed one keeps it and its draft, open to changes
 again, with the error. Opening the same title's sheet again before then shows
 it still saving. One that ends after its sheet closed leaves another title's
-sheet as it is, and its failure shows with the title page's actions, or on the
-feed entry or For you card it came from.
+sheet as it is. Its failure shows with the title page's actions, or on the feed
+entry or For you card it came from, and says that the review could not be saved
+or removed. It stays there through other changes and their failures, until that
+title's sheet opens again or the saved review changes.
 
 `saveReview` in `src/server/reviews.ts` creates the entry or updates it in
 place. Changing the rating, text, or spoiler flag moves the entry up with a
