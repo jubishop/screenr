@@ -8,6 +8,12 @@ import { DatabaseError } from "pg";
 // for it.
 const request = new AsyncLocalStorage<{ id: string; logged: Set<string> }>();
 
+// The stack frames a failure line keeps. V8 records only 10 by default, which
+// pg and Kysely fill for a query that Better Auth makes, so the line wouldn't
+// show which Better Auth step failed.
+const frameLimit = 20;
+Error.stackTraceLimit = frameLimit;
+
 // Runs an API request. Failures logged while it runs name its request ID,
 // which the response also carries, so a client's error report and the
 // server's line can be matched: docs/data-and-access.md#client-headers
@@ -125,7 +131,7 @@ function frames(error: Error) {
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line.startsWith("at "))
-    .slice(0, 12);
+    .slice(0, frameLimit);
   return lines.length ? lines : undefined;
 }
 

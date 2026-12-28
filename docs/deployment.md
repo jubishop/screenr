@@ -1413,7 +1413,7 @@ events, add error fields:
   code, such as `ECONNREFUSED`. Look up SQLSTATEs in the
   [PostgreSQL error codes](https://www.postgresql.org/docs/current/errcodes-appendix.html).
 - `constraint`, `table`, and `column` when PostgreSQL reports them.
-- `stack`: up to 12 frames, which name the TypeScript source and its lines.
+- `stack`: up to 20 frames, which name the TypeScript source and its lines.
   Fetch failures have none.
 - `cause`: the class and code of the underlying error, such as the network
   error behind a failed fetch.
