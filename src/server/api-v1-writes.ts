@@ -63,7 +63,7 @@ import {
 } from "./title-actions";
 import {
   displayNameLimit,
-  reactionOptions,
+  reactionKinds,
   reportNoteLimit,
   reportReasons,
   usernameLimit,
@@ -72,12 +72,12 @@ import {
 } from "../shared";
 
 // The member API's writes (docs/data-and-access.md#member-api-writes, issue
-// #902): one for each change a member makes in the web and iPhone apps,
-// apart from the account control that stays in the apps
+// #902): one for each change a member makes in the iPhone app,
+// apart from the account control that stays in the app
 // (docs/member-api.md#account-control-stays-in-the-apps). Each runs through
-// the services the apps' actions do, with the same arguments, so the same
+// the services the app's actions do, with the same arguments, so the same
 // checks, write lock, notifications, emails, and pushes follow, and draws on
-// the `writes` limit the apps' changes share. Only a Want to watch save's
+// the `writes` limit the app's changes share. Only a Want to watch save's
 // surface differs: `unrecordedSave`, so it records no save in usage
 // telemetry (docs/usage-telemetry.md#save-attribution). Each answers with
 // what it changed, in the shape the reads use, or 204 when nothing is left
@@ -95,7 +95,7 @@ export const fields = (
   ...(required.length && { required }),
   properties,
 });
-// A write a member's key makes, which draws on the limit the apps' changes
+// A write a member's key makes, which draws on the limit the app's changes
 // share.
 export const write = (
   route: Omit<MemberRoute, "key" | "limit">,
@@ -116,7 +116,7 @@ const characters = (limit: number) =>
   `1 to ${limit.toLocaleString("en-US")} characters`;
 
 // The title a route's path names, stored first if it never was, as the
-// apps' changes store it.
+// app's changes store it.
 const storedTitle = ({ path }: MemberRequest) =>
   ensureTitle(titleId(path.title));
 
@@ -152,7 +152,7 @@ const finishedOn = {
     "The date you finished it, from 1900 through today, or null for none.",
 };
 const kind = {
-  enum: reactionOptions.map((option) => option.kind),
+  enum: reactionKinds,
   description: "The reaction, which replaces any you gave before.",
 };
 
@@ -494,7 +494,7 @@ const discussionRoutes: MemberRoute[] = [
     operationId: "addComment",
     summary: "Reply to an entry",
     description:
-      "Replies to an entry you can read, or with `replyTo`, to one of its replies, addressing its author. A reply to an entry in one of the apps' combined cards goes to the entry that holds the card's discussion, which the reply's `entryId` names. It answers with the new reply.",
+      "Replies to an entry you can read, or with `replyTo`, to one of its replies, addressing its author. A reply to an entry in one of the app's combined cards goes to the entry that holds the card's discussion, which the reply's `entryId` names. It answers with the new reply.",
     body: fields(
       {
         body: text("The reply"),
@@ -558,7 +558,7 @@ const discussionRoutes: MemberRoute[] = [
         path,
         operationId: `reactTo${noun}`,
         summary: `React to ${what}`,
-        description: `Sets your reaction to ${what} you can read. A reaction to an entry in one of the apps' combined cards goes to the entry that holds the card's discussion, which the answer's \`entryId\` names.`,
+        description: `Sets your reaction to ${what} you can read. A reaction to an entry in one of the app's combined cards goes to the entry that holds the card's discussion, which the answer's \`entryId\` names.`,
         body: fields({ kind }, ["kind"]),
         errors: { "400": "The reaction isn't one of these.", "404": missing },
         response: ref("Reaction"),
@@ -720,7 +720,7 @@ const peopleRoutes: MemberRoute[] = [
     operationId: "block",
     summary: "Block a member",
     description:
-      "Blocks a member, ending any friendship or request between you. Each of you then can't see the other's profile or content, as in the apps. Blocking someone you blocked already changes nothing.",
+      "Blocks a member, ending any friendship or request between you. Each of you then can't see the other's profile or content, as in the app. Blocking someone you blocked already changes nothing.",
     body: fields({ username: { type: "string" } }, ["username"]),
     errors: { "400": "The username is yours.", "404": personMissing },
     status: 201,
@@ -758,7 +758,7 @@ const ownRoutes: MemberRoute[] = [
     operationId: "readNotification",
     summary: "Mark a notification read",
     description:
-      "Marks a notification you can see read, as opening it in the apps does. Notifications can't be marked unread.",
+      "Marks a notification you can see read, as opening it in the app does. Notifications can't be marked unread.",
     body: fields({ read: { enum: [true] } }, ["read"]),
     errors: {
       "400": "`read` isn't true, or the ID isn't a notification's.",
@@ -778,7 +778,7 @@ const ownRoutes: MemberRoute[] = [
     operationId: "readNotifications",
     summary: "Mark notifications read",
     description:
-      "Marks every notification you can see read, up to and including `readThrough`, as Mark all as read does in the apps. Naming the newest one you've read leaves any that arrive later unread.",
+      "Marks every notification you can see read, up to and including `readThrough`, as Mark all as read does in the app. Naming the newest one you've read leaves any that arrive later unread.",
     body: fields(
       {
         readThrough: {
@@ -948,7 +948,7 @@ const ownRoutes: MemberRoute[] = [
     path: "/me/photo",
     operationId: "uploadMyPhoto",
     summary: "Upload your photo",
-    description: `Replaces your profile photo with a JPEG image of at most ${photoLimit / 1024} KB, sent as the body itself. The apps send a 512 by 512 pixel square.`,
+    description: `Replaces your profile photo with a JPEG image of at most ${photoLimit / 1024} KB, sent as the body itself. The app sends a 512 by 512 pixel square.`,
     upload: photoLimit,
     errors: {
       "400": "The body is empty.",

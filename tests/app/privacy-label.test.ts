@@ -11,7 +11,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 // makes each change to it check the label too, and bin/app-store-prepare stops
 // for a data type that isn't on App Store Connect's website yet.
 
-const { default: Privacy } = await import("../../src/app/privacy/page");
+const { default: Privacy } =
+  await import("../../src/app/(documents)/privacy/page");
 const record = JSON.parse(
   await readFile(
     join(import.meta.dirname, "../../app-store/privacy-label.json"),

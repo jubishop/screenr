@@ -218,7 +218,7 @@ test("a suspended member's email code sign-in is refused until the suspension is
   assert.equal(await sessions(ben), 0);
 
   await liftSuspension(ownerId, ben);
-  assert.equal((await signIn(ben, {})).status, 200);
+  assert.equal((await signIn(ben)).status, 200);
   assert.equal(await sessions(ben), 1);
 });
 
@@ -339,7 +339,7 @@ test("a new session for a suspended member is refused even when sign-in checked 
   await assert.rejects(insert("later-session"), { code: "42501" });
   assert.equal(await sessions(ben), 0);
   // Others still sign in.
-  assert.equal((await signIn(alice, {})).status, 200);
+  assert.equal((await signIn(alice)).status, 200);
 });
 
 test("a suspended member's email can't sign up again through an invitation, and their own invitations can't be used", async (t) => {

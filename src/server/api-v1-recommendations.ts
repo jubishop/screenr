@@ -18,8 +18,8 @@ import { recommendationReasonLimit } from "../shared";
 
 // The member API's writes for the titles a member's own AI agent recommends
 // to them (docs/data-and-access.md#recommendations, issue #935), which have
-// no action in the apps. The member's answers, dismissing one and writing a
-// note on it, are made only in the apps, so what the agent reads back is
+// no action in the app. The member's answers, dismissing one and writing a
+// note on it, are made only in the app, so what the agent reads back is
 // always the member's own. GET /me/recommendations is with the other reads.
 
 const missing = "You have no recommendation with that ID.";

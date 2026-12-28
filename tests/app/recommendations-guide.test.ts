@@ -9,8 +9,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 // renders without JavaScript, as these tests read it.
 
 const { default: Guide } =
-  await import("../../src/app/docs/recommendations/page");
-const { default: ApiDocs } = await import("../../src/app/docs/api/page");
+  await import("../../src/app/(documents)/docs/recommendations/page");
+const { default: ApiDocs } =
+  await import("../../src/app/(documents)/docs/api/page");
 const { findV1Route, v1Routes } = await import("../../src/server/api-v1");
 const { dailyRequestLimit } = await import("../../src/server/key-limits");
 const { dailyRecommendationLimit, waitingRecommendationLimit } =
@@ -76,7 +77,7 @@ test("the guide opens with the member's prompt, then the interview, before the A
   const headings = [...page.matchAll(/<h2 id="([^"]+)">/g)].map(([, id]) => id);
   assert.deepEqual(headings, ["start", "interview", "api"]);
   assert.ok(
-    section("start", "interview").includes('href="/account"'),
+    section("start", "interview").includes("You → Settings"),
     "The member learns where to make a key",
   );
 });

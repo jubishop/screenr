@@ -3,7 +3,7 @@ import { AppError, db } from "./db";
 import { logFailure } from "./log";
 
 // Profile photos (docs/data-and-access.md#profile-photos). PostgreSQL stores
-// each photo, so the database backups cover them. The browser uploads a
+// each photo, so the database backups cover them. The app uploads a
 // 512×512 JPEG; Google copies arrive in the format Google serves.
 export const photoLimit = 200 * 1024;
 type PhotoType = "image/jpeg" | "image/png" | "image/webp";

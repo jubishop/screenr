@@ -77,7 +77,7 @@ test("a new key answers GET /api/v1/me, emails the member, and shows only its st
     {
       to: "alice@example.test",
       subject: "A new Screenr API key was made",
-      text: `A new API key starting with ${apiKey.start} was just made for your Screenr account. It can read and change your Screenr data. If you didn’t make it, revoke it in Account on the Screenr website or in Settings in the Screenr iPhone app.`,
+      text: `A new API key starting with ${apiKey.start} was just made for your Screenr account. It can read and change your Screenr data. If you didn’t make it, revoke it in You → Settings in the Screenr iPhone app.`,
     },
   ]);
 

@@ -224,7 +224,7 @@ test("photos are served only to signed-in members who can see that profile, with
       response.headers.get("cache-control"),
       "private, max-age=86400",
     );
-    assert.equal(response.headers.get("vary"), "Cookie, Authorization");
+    assert.equal(response.headers.get("vary"), "Authorization");
     assert.equal(response.headers.get("etag"), `"${photo}"`);
     assert.equal(
       response.headers.get("cross-origin-resource-policy"),

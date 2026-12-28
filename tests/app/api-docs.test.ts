@@ -3,20 +3,21 @@ import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Schema, V1Route } from "../../src/server/api-v1";
-import type { Document } from "../../src/app/docs/api/reference";
+import type { Document } from "../../src/app/(documents)/docs/api/reference";
 
 // The member API's public documentation at /docs/api
 // (docs/data-and-access.md#member-api): its guides, and a reference that
 // renders every v1 route from the declarations that build
 // /api/v1/openapi.json.
 
-const { default: ApiDocs } = await import("../../src/app/docs/api/page");
+const { default: ApiDocs } =
+  await import("../../src/app/(documents)/docs/api/page");
 const { defaultLimit, maximumLimit } =
   await import("../../src/server/api-v1-pages");
 const { activityIdLimit, activityOverlap } =
   await import("../../src/server/api-v1-activity");
 const { ApiReference, wholeLists } =
-  await import("../../src/app/docs/api/reference");
+  await import("../../src/app/(documents)/docs/api/reference");
 const { openApiDocument, v1Routes } = await import("../../src/server/api-v1");
 const { limits } = await import("../../src/server/request-limits");
 

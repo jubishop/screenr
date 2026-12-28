@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { useDatabase, db, denied, friend, setup } from "./social-fixture";
-import type { FeedItem } from "../../src/shared";
+import { actionsPhrase, type FeedItem } from "../../src/shared";
 const { loadScreen } = await import("../../src/server/screens");
 const { conversations, conversationURL, thread } =
   await import("../../src/server/feed");
@@ -455,28 +455,17 @@ test("the title page friend line names a friend's action inside a card by the ca
   assert.ok(!screen.conversations.some((entry) => entry.id === recommend));
 });
 
-test("a card's author line names its actions in a fixed order, joined like a sentence", async () => {
-  const { cardPhrase } = await import("../../src/components/feed");
+test("a card's actions are named in a fixed order, joined like a sentence", async () => {
   const entry = (
     item_type: FeedItem["item_type"],
     fields: Partial<FeedItem> = {},
-  ) =>
-    ({
-      id: item_type,
-      item_type,
-      status: null,
-      rating: 4,
-      body: null,
-      spoiler: false,
-      edited: false,
-      top_ten_rank: null,
-      top_ten_added: false,
-      combined: [],
-      ...fields,
-    }) as unknown as FeedItem;
-  const card = (holder: FeedItem, ...others: FeedItem[]) => ({
-    ...holder,
-    combined: others,
+  ) => ({
+    item_type,
+    status: null,
+    body: null,
+    top_ten_rank: null,
+    top_ten_added: false,
+    ...fields,
   });
   const finished = entry("progress", { status: "finished" });
   const reviewed = entry("review", { body: "Loved it." });
@@ -491,36 +480,30 @@ test("a card's author line names its actions in a fixed order, joined like a sen
     top_ten_added: false,
   });
   for (const [shown, phrase] of [
-    [card(reviewed, finished), "finished and reviewed"],
+    [[reviewed, finished], "finished and reviewed"],
+    [[reviewed, recommends, finished], "finished, reviewed, and recommends"],
     [
-      card(reviewed, recommends, finished),
-      "finished, reviewed, and recommends",
-    ],
-    [
-      card(recommends, entry("progress", { status: "watching" })),
+      [recommends, entry("progress", { status: "watching" })],
       "is watching and recommends",
     ],
-    [card(rated, entry("want_to_watch")), "rated and wants to watch"],
+    [[rated, entry("want_to_watch")], "rated and wants to watch"],
     [
-      card(entry("progress", { status: "caught_up" }), rated),
+      [entry("progress", { status: "caught_up" }), rated],
       "is caught up and rated",
     ],
     [
-      card(rated, entry("progress", { status: "stopped" })),
+      [rated, entry("progress", { status: "stopped" })],
       "stopped watching and rated",
     ],
+    [[recommends, addedTop3], "recommends and added it to their top 10 at #3"],
     [
-      card(recommends, addedTop3),
-      "recommends and added it to their top 10 at #3",
-    ],
-    [
-      card(reviewed, finished, recommends, addedTop3),
+      [reviewed, finished, recommends, addedTop3],
       "finished, reviewed, recommends, and added it to their top 10 at #3",
     ],
-    [card(reviewed, movedTop1), "reviewed and moved it to #1 in their top 10"],
-    [card(movedTop1, finished), "finished and moved it to #1 in their top 10"],
-  ] as const)
-    assert.equal(cardPhrase(shown), phrase);
+    [[reviewed, movedTop1], "reviewed and moved it to #1 in their top 10"],
+    [[movedTop1, finished], "finished and moved it to #1 in their top 10"],
+  ] as [ReturnType<typeof entry>[], string][])
+    assert.equal(actionsPhrase(shown), phrase);
 });
 
 test("top 10 entries join four-entry cards after Recommend, and hold the card only with discussion", async () => {

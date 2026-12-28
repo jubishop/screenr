@@ -1,27 +1,26 @@
 import type { SaveSurface } from "./shared";
 
-// Member pages share one catch-all route. The page, the screen loader, and the
-// browser shell read requested paths through this parser, so they agree on
-// which screen a URL names and which of its query parameters matter, and every
-// member link is built with memberPath. Sign-in accepts only these paths as
-// return paths. The iPhone app's Destination and RoutePattern read the same
-// paths, and all three run the cases in
+// The member screens' paths. The iPhone app reads each screen by its path, and
+// member links name it by the same path on screenr.club, where they open the
+// app. The screen loader reads requested paths through this parser, the
+// website uses it to tell a member link from a page that doesn't exist, and
+// every member link is built with memberPath. The app's Destination and
+// RoutePattern read the same paths, and both run the cases in
 // ios/ScreenrKit/SharedCases/member-routes.json.
 type ItemTarget = { item?: string; reply?: string };
 // Find a title's tabs. Suggestions is the default, so only the others appear
-// in the URL.
+// in the path.
 const searchTabs = ["friends-recommend", "for-you"] as const;
-export type SearchTab = (typeof searchTabs)[number];
+type SearchTab = (typeof searchTabs)[number];
 // Find a title's list filters, which the server applies before capping each
 // list at 50 titles, so a filtered list still fills
 // (docs/title-suggestions.md#implementation). My services narrows both
 // lists; the title type and hiding finished titles narrow Friends recommend.
 // A read without them lists every title, which installed iPhone builds then
-// filter themselves. For you's whole list comes with every read, so clients
-// filter it; `past` asks for that many of its past recommendations, newest
+// filter themselves. For you's whole list comes with every read, so the app
+// filters it; `past` asks for that many of its past recommendations, newest
 // first, and a read without it brings none
-// (docs/data-and-access.md#recommendations-in-find-a-title). The web keeps
-// all of these out of its address; see screenPath.
+// (docs/data-and-access.md#recommendations-in-find-a-title).
 export type FindFilters = {
   services?: "mine";
   type?: "movie" | "tv";
@@ -29,7 +28,7 @@ export type FindFilters = {
   past?: number;
 };
 // Want to watch pages' and Watch together's lists. At home is the default, so
-// only In theaters appears in the URL, as `mode=theaters`.
+// only In theaters appears in the path, as `mode=theaters`.
 export type ListMode = "theaters";
 // A profile's other title lists beside Want to watch, each at
 // `/people/<username>/<list>` (docs/want-to-watch.md#watching-and-recommends).
@@ -40,10 +39,7 @@ export type ProfileList = (typeof profileLists)[number];
 // entries older than a time, or than `now` for the newest page, with every
 // newer entry; `since` asks for every entry at or after the time that a
 // paged read's response named. A read with neither reads the newest page.
-// The web keeps them out of its address; see screenPath.
 export type HistoryWindow = { since?: string; before?: string };
-// The newest page, which each visit starts from.
-export const newestHistory: HistoryWindow = { before: "now" };
 // The lists that open title pages with `from`, so a Want to watch save there
 // reports where the member found the title (docs/usage-telemetry.md). A
 // title page ignores any other value.
@@ -54,7 +50,7 @@ const titleOrigins = [
   "watch_together",
   "for_you",
 ] as const satisfies readonly SaveSurface[];
-export type TitleOrigin = (typeof titleOrigins)[number];
+type TitleOrigin = (typeof titleOrigins)[number];
 export type MemberRoute =
   | ({ kind: "feed" } & ItemTarget & HistoryWindow)
   | ({ kind: "search"; q?: string; tab?: SearchTab } & FindFilters)
@@ -179,39 +175,6 @@ export function memberPath(route: MemberRoute): string {
   }
 }
 
-// Each visit to the web's Find a title starts with these filters: finished
-// titles hidden, as the Show finished switch starts off.
-export const initialFindFilters: FindFilters = { finished: "hidden" };
-
-/**
- * The path the web reads for the member screen at `path`: Find a title's
- * with `filters`, and the friends feed's or a profile's with `history`, in
- * place of any in the address, a title's without the list that opened it,
- * which doesn't change its screen, and any other screen's own path.
- */
-export function screenPath(
-  path: string,
-  filters: FindFilters,
-  history: HistoryWindow = {},
-) {
-  const route = parseMemberRoute(path);
-  if (route.kind === "search")
-    return memberPath({
-      kind: "search",
-      q: route.q,
-      tab: route.tab,
-      ...filters,
-    });
-  if (route.kind === "feed" || route.kind === "profile")
-    return memberPath({
-      ...route,
-      since: history.since,
-      before: history.before,
-    });
-  if (route.kind === "title") return memberPath({ ...route, from: undefined });
-  return path;
-}
-
 /**
  * A feed entry's permalink: its title page, or the friends feed for a post
  * without a title, optionally at one of its replies.
@@ -267,104 +230,9 @@ function withQuery(
   if (past) query.set("past", String(past));
   if (since) query.set("since", since);
   if (before) query.set("before", before);
-  // Safari before 17, a supported browser, has no URLSearchParams size.
-  const search = query.toString();
-  return search ? `${path}?${search}` : path;
+  return query.size ? `${path}?${query}` : path;
 }
 
 function segments(...parts: string[]) {
   return parts.map(encodeURIComponent).join("/");
-}
-
-/**
- * Returns the canonical member path for a requested return path, or undefined
- * unless it is a root-relative path naming a member screen. Rejecting
- * protocol-relative, backslash, control-character, and unknown paths keeps
- * sign-in redirects on Screenr.
- */
-export function returnPath(next: unknown): string | undefined {
-  if (
-    typeof next !== "string" ||
-    !next.startsWith("/") ||
-    /^\/\/|[\\\u0000-\u001f\u007f]/.test(next)
-  )
-    return undefined;
-  const url = new URL(next, origin);
-  if (url.origin !== origin) return undefined;
-  const route = parseMemberRoute(url.pathname + url.search);
-  return route.kind === "not-found" ? undefined : memberPath(route);
-}
-
-/** The sign-in page, returning to a valid member path other than the feed. */
-export function loginPath(next?: string) {
-  return withReturn("/login", next);
-}
-
-/** The setup page, which continues to a valid member path afterward. */
-export function setupPath(next?: string) {
-  return withReturn("/setup", next);
-}
-
-function withReturn(page: string, next?: string) {
-  const path = returnPath(next);
-  return path && path !== "/"
-    ? `${page}?next=${encodeURIComponent(path)}`
-    : page;
-}
-
-// Screen data that can name its page: a loaded title, person in its cast and
-// crew, profile, or profile title list's owner.
-type NamedScreen = {
-  kind: string;
-  title?: { name: string };
-  person?: { name: string };
-  profile?: { display_name: string };
-  owner?: { display_name: string };
-};
-// Each profile title list, named with its owner.
-const listNames = {
-  "want-to-watch": "Want to watch",
-  watching: "Watching",
-  recommends: "Recommends",
-};
-const pageNames = {
-  feed: "Your circle",
-  search: "Find a title",
-  people: "Friends",
-  invites: "Invite friends",
-  account: "Account",
-  "watch-together": "Watch together",
-  conversation: "Conversation",
-  "not-found": "Page not found",
-};
-
-/**
- * Returns a member page's document title, such as "Find a title · Screenr".
- * Pages about a title or a person use the loaded name, or the route until it
- * loads.
- */
-export function memberTitle(route: MemberRoute, data?: NamedScreen | null) {
-  let name: string;
-  if (route.kind === "title")
-    name =
-      (data?.kind === "title" && data.title?.name) ||
-      (route.id.startsWith("tv:") ? "TV show" : "Movie");
-  else if (route.kind === "filmography")
-    name =
-      (data?.kind === "filmography" && data.person?.name) || "Movies and shows";
-  else if (route.kind === "profile")
-    name =
-      (data?.kind === "profile" && data.profile?.display_name) ||
-      `@${route.username}`;
-  else if (
-    route.kind === "want-to-watch" ||
-    route.kind === "watching" ||
-    route.kind === "recommends"
-  )
-    name = `${listNames[route.kind]} · ${
-      (data?.kind === route.kind && data.owner?.display_name) ||
-      `@${route.username}`
-    }`;
-  else name = pageNames[route.kind];
-  return `${name} · Screenr`;
 }

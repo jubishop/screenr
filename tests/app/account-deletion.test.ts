@@ -420,7 +420,7 @@ async function departingMember(t: TestContext) {
       build: 1,
     },
   );
-  await recordActiveDay(departing, "ios");
+  await recordActiveDay(departing);
   // Titles saved to watch with a friend, by them and by the friend, whose
   // last friend picked they are, each with its notification.
   await changePick(departing, "movie:2", alice, "save");

@@ -1,11 +1,11 @@
 import { renderMentions, type MentionRef } from "./mention-text";
-import { reactionOptions, watchStatuses } from "../shared";
+import { reactionKinds, watchStatuses } from "../shared";
 
 // The shapes of the member API's items (docs/data-and-access.md#member-api-reads):
 // each one's JSON Schema, which the OpenAPI description shares as a
 // component, beside the function that builds it from a database row, so the
 // two change together. Names are camelCase; values, such as statuses and
-// kinds, are the apps'.
+// kinds, are the app's.
 
 type Schema = Record<string, unknown>;
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
@@ -64,7 +64,7 @@ export const optionalTitle = (row: TitleRow | null) => row && title(row);
 export const titleJson = (table: string) =>
   `CASE WHEN ${table}.id IS NULL THEN NULL ELSE jsonb_build_object('id',${table}.id,'name',${table}.name,'kind',${table}.kind,'release_date',${table}.release_date) END`;
 
-// Text with its mentions, as the apps show it to the member: a friend's
+// Text with its mentions, as the app shows it to the member: a friend's
 // current display name, or a title's name, at each mention they can follow.
 const text = (body: string, refs: MentionRef[]) => renderMentions(body, refs);
 
@@ -265,7 +265,7 @@ const reactions = {
     type: "object",
     required: ["kind", "count", "reacted"],
     properties: {
-      kind: { enum: reactionOptions.map((option) => option.kind) },
+      kind: { enum: reactionKinds },
       count: { type: "integer" },
       reacted: { type: "boolean" },
     },
@@ -291,7 +291,7 @@ export const titleAnswer = {
     },
   },
 };
-const reactionKind = { enum: reactionOptions.map((option) => option.kind) };
+const reactionKind = { enum: reactionKinds };
 export const itemSchemas: Record<string, Schema> = {
   Person: person_,
   Title: {
@@ -323,7 +323,7 @@ export const itemSchemas: Record<string, Schema> = {
       "createdAt",
     ],
     description:
-      "One of a member's entries, which the friends feed, profiles, and title pages show: `recommended`, `want_to_watch`, `progress` (a watch status), `review`, `comment` (a comment on a title), `post` (a post without a title), or `top_ten` (a place in their top 10 as it entered or last moved). The apps combine an author's close-together entries for a title into one card; the API lists each apart.",
+      "One of a member's entries, which the friends feed, profiles, and title pages show: `recommended`, `want_to_watch`, `progress` (a watch status), `review`, `comment` (a comment on a title), `post` (a post without a title), or `top_ten` (a place in their top 10 as it entered or last moved). The app combines an author's close-together entries for a title into one card; the API lists each apart.",
     properties: {
       id: id("The entry's ID."),
       type: {

@@ -17,32 +17,16 @@ import { db, holdsNul, transaction } from "./db";
 import { activeInvitation, invitationHash } from "./invitations";
 import { invitationFormat } from "./invitation-pickup";
 import { queueCode } from "./email";
-import { googleClientRejections } from "./google-client";
 import { clientClosed, logFailure } from "./log";
 import { copyGooglePhoto } from "./photos";
 import { isSuspended } from "./suspensions";
 
 // The invitation a signup request names, which every invite-only check reads:
 // code delivery, account creation for each sign-in method, and setup
-// (docs/data-and-access.md#invitation-tokens). The web keeps it in the
-// `screenr-invite` cookie that /join sets. The iPhone app sends it in the
-// `Screenr-Invitation` header, which counts only on native requests: bearer
-// requests and those without an Origin. There it takes precedence, and any
-// value it holds is the invitation. A native request without it falls back
-// to the cookie, because Google's web sign-in callback also arrives without
-// an Origin.
+// (docs/data-and-access.md#invitation-tokens). The iPhone app sends it in the
+// `Screenr-Invitation` header, and any value it holds is the invitation.
 export function invitationToken(headers?: Headers) {
-  if (!headers) return undefined;
-  const header = headers.get("screenr-invitation");
-  if (header && (bearerRequest(headers) || !headers.has("origin")))
-    return header;
-  const token = headers
-    .get("cookie")
-    ?.split(";")
-    .map((value) => value.trim())
-    .find((value) => value.startsWith("screenr-invite="))
-    ?.slice(15);
-  return token && invitationFormat.test(token) ? token : undefined;
+  return headers?.get("screenr-invitation") || undefined;
 }
 
 // Apple's beta review signs in to this seeded demo account
@@ -202,12 +186,8 @@ async function logCallbackFailure<T>(callback: string, run: () => Promise<T>) {
 
 // The Better Auth endpoint that each request through the handler reached, as
 // its route pattern, such as /callback/:id, never the requested path, which
-// can hold a token, and the provider an OAuth callback names. Better Auth's
-// before hook records them.
-const endpointReached = new AsyncLocalStorage<{
-  path?: string;
-  provider?: string;
-}>();
+// can hold a token. Better Auth's before hook records it.
+const endpointReached = new AsyncLocalStorage<{ path?: string }>();
 
 // Better Auth's router rethrows, under onAPIError.throw, an error that its
 // endpoints, hooks, or adapter throw, such as a database error while it checks
@@ -216,8 +196,7 @@ const endpointReached = new AsyncLocalStorage<{
 // handler logs it here, as it does an error the router never catches, such as
 // a failed rate-limit read, and answers the bare 500 that better-call would
 // have. The router still answers an APIError itself, and errors that Better
-// Auth catches itself never reach this, such as those that end an OAuth
-// callback in a redirect with ?error=; logCaughtFailure logs those.
+// Auth catches itself never reach this; logCaughtFailure logs those.
 function logEndpointFailure(error: unknown) {
   if (loggedCallbackFailure(error)) return;
   logFailure(
@@ -227,71 +206,16 @@ function logEndpointFailure(error: unknown) {
   );
 }
 
-// The codes of the errors Better Auth logs when an OAuth callback brings a
-// state it can't use: unknown, already used, expired, or from another browser.
-// A client causes these, not a server failure. Better Auth's StateError keeps
-// the BetterAuthError name, and the production build renames its class.
-const clientStateCodes = new Set([
-  "state_not_found",
-  "state_mismatch",
-  "state_security_mismatch",
-  "state_invalid",
-]);
-const clientStateError = (error: Error) => {
-  const code = (error as { code?: unknown }).code;
-  return (
-    error.name === "BetterAuthError" &&
-    typeof code === "string" &&
-    clientStateCodes.has(code)
-  );
-};
-
-// When Google's token endpoint rejects a web Google sign-in's code, Better
-// Auth logs Google's JSON reply, with the HTTP status and status text added,
-// as a plain object, not an Error. Only the status and an error code that
-// names Screenr's own client (googleClientRejections) are read from it, never
-// Google's description.
-function googleClientRejection(args: unknown[]) {
-  const reached = endpointReached.getStore();
-  if (reached?.path !== "/callback/:id" || reached.provider !== "google")
-    return undefined;
-  for (const arg of args) {
-    if (typeof arg !== "object" || arg === null || arg instanceof Error)
-      continue;
-    const { error, status } = arg as { error?: unknown; status?: unknown };
-    if (
-      typeof error === "string" &&
-      googleClientRejections.has(error) &&
-      typeof status === "number"
-    )
-      return { status, reason: error };
-  }
-  return undefined;
-}
-
 // Better Auth catches some failures, answers them itself, and logs the error
 // at error level among its arguments: a database error while Google or Apple
-// sign-in finds or creates the account ends in an error redirect or answer, a
-// failed session read in a 500, and a failed sign-out still succeeds. Each
-// such error is logged here, except an APIError, which is a deliberate
-// answer; a failure logCallbackFailure already logged; and a bad OAuth state,
-// which a client causes (docs/deployment.md#failure-logs).
-// Google's rejection of Screenr's own web client in a code exchange, which
-// arrives as a plain object, is logged here too.
+// sign-in finds or creates the account ends in an error answer, a failed
+// session read in a 500, and a failed sign-out still succeeds. Each such
+// error is logged here, except an APIError, which is a deliberate answer, and
+// a failure logCallbackFailure already logged
+// (docs/deployment.md#failure-logs).
 function logCaughtFailure(args: unknown[]) {
-  const rejection = googleClientRejection(args);
-  if (rejection) {
-    logFailure("google client rejected", rejection);
-    return;
-  }
   const error = args.find((arg) => arg instanceof Error);
-  if (
-    !error ||
-    isAPIError(error) ||
-    loggedCallbackFailure(error) ||
-    clientStateError(error)
-  )
-    return;
+  if (!error || isAPIError(error) || loggedCallbackFailure(error)) return;
   logFailure(
     "auth failure caught",
     { endpoint: endpointReached.getStore()?.path },
@@ -320,40 +244,11 @@ function betterAuthLog(level: string, message: unknown, ...args: unknown[]) {
   else console.log(line);
 }
 
-// The bearer plugin returns the session token in `set-auth-token` whenever a
-// response sets the session cookie, which a session read does as it extends a
-// session more than a day old. Browsers keep the session in the HttpOnly
-// cookie, so their responses drop the header and page scripts never see the
-// token. A browser's request carries an Origin, its cookies, or Fetch
-// Metadata such as Sec-Fetch-Site: a page script's same-origin GET sends no
-// Origin, but sends the other two. The iPhone app sends none of them. This
-// must follow the bearer plugin, whose hook adds the header. That plugin adds
-// a bearer token to its copy of the headers as a cookie, so this reads the
-// request as the client sent it.
-const browserHeaders = ["origin", "cookie", "sec-fetch-site"];
-const nativeTokenOnly = {
-  id: "native-token-only",
-  hooks: {
-    after: [
-      {
-        matcher: (context) => {
-          const headers = context.request?.headers ?? context.headers;
-          return browserHeaders.some((name) => headers?.has(name));
-        },
-        handler: createAuthMiddleware(async (ctx) => {
-          ctx.context.responseHeaders?.delete("set-auth-token");
-        }),
-      },
-    ],
-  },
-} satisfies BetterAuthPlugin;
-
 // Better Auth's sign-out logs a failed session delete and still answers
-// success. The client would then drop a session that stays live, and an
-// iPhone's push devices with it would keep receiving alerts. While the
-// session row survives, or the check cannot tell, sign-out fails instead and
-// keeps the browser's cookie, so either client keeps its session and can try
-// again (docs/data-and-access.md#native-client-sessions).
+// success. The app would then drop a session that stays live, and its push
+// devices would keep receiving alerts. While the session row survives, or the
+// check cannot tell, sign-out fails instead, so the app keeps its session and
+// can try again (docs/data-and-access.md#native-client-sessions).
 const confirmedSignOut = {
   id: "confirmed-sign-out",
   hooks: {
@@ -376,7 +271,6 @@ const confirmedSignOut = {
           } catch (error) {
             logFailure("sign out failed", {}, error);
           }
-          ctx.context.responseHeaders?.delete("set-cookie");
           throw new APIError("INTERNAL_SERVER_ERROR", {
             message: "Could not sign out. Try again.",
           });
@@ -389,7 +283,7 @@ const confirmedSignOut = {
 // Whether an invitation link can still be used to join: GET
 // /api/auth/invitation?token=<token> answers `{ "available": true|false }`
 // (docs/data-and-access.md#invitation-tokens). The iPhone app asks when it
-// opens a /join link, as the web's /join route checks, because a code request
+// opens a /join link, as the /join page checks, because a code request
 // answers the same with or without a valid invitation. It reveals nothing
 // about the invitation beyond what /join does, uses nothing up, and counts
 // toward Better Auth's per-client rate limit.
@@ -413,20 +307,10 @@ const invitationCheck = {
   },
 } satisfies BetterAuthPlugin;
 
-// Google accepts ID tokens issued to the web client, whose secret also runs
-// the web's redirect sign-in, and to the iPhone app's client. Each configured
-// client ID adds its audience.
+// Google accepts ID tokens issued to the iPhone app's client.
 function googleProvider() {
-  const {
-    GOOGLE_CLIENT_ID: web,
-    GOOGLE_CLIENT_SECRET: secret,
-    GOOGLE_IOS_CLIENT_ID: ios,
-  } = process.env;
-  const clientId = [web && secret ? web : "", ios ?? ""].filter(Boolean);
-  if (!clientId.length) return {};
-  return {
-    google: { clientId, clientSecret: web && secret ? secret : undefined },
-  };
+  const clientId = process.env.GOOGLE_IOS_CLIENT_ID;
+  return clientId ? { google: { clientId } } : {};
 }
 
 // Sign in with Apple accepts ID tokens from both iPhone apps. Better Auth
@@ -436,8 +320,7 @@ function appleProvider() {
   return { apple: { clientId: appleBundleIds } };
 }
 
-const appleOnlyInApp =
-  "Sign in with Apple is available only in the iPhone app.";
+const signInOnlyInApp = "Google and Apple sign-in work only in the iPhone app.";
 
 // The sign-in that creates or updates an Apple account row also exchanges its
 // authorization code, which the app posts as
@@ -542,25 +425,20 @@ export function createAuth(
       before: createAuthMiddleware((ctx) => {
         // Better Auth runs this hook for every endpoint a request reaches.
         const reached = endpointReached.getStore();
-        if (reached && !reached.path) {
-          reached.path = ctx.path;
-          reached.provider = ctx.params?.id;
-        }
+        if (reached) reached.path ??= ctx.path;
         return logCallbackFailure("hooks.before", async () => {
           if (holdsNul(ctx.body) || holdsNul(ctx.query))
             throw new APIError("BAD_REQUEST", { message: "Invalid request." });
-          // The web has no Sign in with Apple; its redirect sign-in would
-          // otherwise fail for want of a client secret. Its OAuth callback is
-          // refused too: Better Auth doesn't tie a state to its provider, so
-          // anyone could bring a Google sign-in's state there and make Screenr
-          // send codes to Apple's token endpoint under its bundle ID.
+          // Google and Apple sign in only with an ID token from the app. A
+          // redirect sign-in would fail for want of a client secret. Better
+          // Auth's OAuth callback is refused too: it could make Screenr send
+          // codes to a provider's token endpoint under its client ID.
           if (
             ((ctx.path === "/sign-in/social" || ctx.path === "/link-social") &&
-              ctx.body?.provider === "apple" &&
               !ctx.body?.idToken) ||
-            (ctx.path === "/callback/:id" && ctx.params?.id === "apple")
+            ctx.path === "/callback/:id"
           )
-            throw new APIError("NOT_FOUND", { message: appleOnlyInApp });
+            throw new APIError("NOT_FOUND", { message: signInOnlyInApp });
           // Runs before Better Auth replaces the address's current code, so a
           // limited request leaves an already delivered code usable.
           const email = ctx.body?.email;
@@ -577,11 +455,10 @@ export function createAuth(
       }),
     },
     plugins: [
-      // Native clients: docs/data-and-access.md#native-client-sessions. Like
-      // the session cookie, a token counts only with its signature, so a
-      // session row's stored token alone never signs anyone in.
+      // docs/data-and-access.md#native-client-sessions. A token counts only
+      // with its signature, so a session row's stored token alone never signs
+      // anyone in.
       bearer({ requireSignature: true }),
-      nativeTokenOnly,
       confirmedSignOut,
       invitationCheck,
       emailOTP({
@@ -643,11 +520,9 @@ export function createAuth(
     databaseHooks: {
       session: {
         create: {
-          // Every sign-in method creates its session here: email codes,
-          // Google and Apple ID tokens, and the web's Google callback, which
-          // returns to the sign-in page with the code as `error`. A
-          // suspended member gets the plain message instead
-          // (docs/data-and-access.md#member-suspension).
+          // Every sign-in method creates its session here: email codes, and
+          // Google and Apple ID tokens. A suspended member gets the plain
+          // message instead (docs/data-and-access.md#member-suspension).
           before: (session) =>
             logCallbackFailure("session.create.before", async () => {
               if (await isSuspended(session.userId))
@@ -703,13 +578,31 @@ export function createAuth(
       },
     },
   });
+  // Better Auth keeps a browser's session in a cookie. Screenr's only
+  // sessions are the app's, which its bearer token names, so the cookies a
+  // request brings and those an answer would set are both dropped. The bearer
+  // plugin has by then copied the answer's session to `set-auth-token`.
+  //
   // Each request records the endpoint it reaches for logEndpointFailure, which
   // logs any error Better Auth throws before the handler answers 500, unless
   // the client closed the connection before Better Auth read the body.
   const handler = (request: Request) =>
     endpointReached.run({}, async () => {
       try {
-        return await betterAuthInstance.handler(request);
+        const response = await betterAuthInstance.handler(
+          request.headers.has("cookie")
+            ? // Next's request can't be copied whole, only part by part.
+              new Request(request.url, {
+                method: request.method,
+                headers: withoutCookies(request.headers),
+                body: request.body,
+                signal: request.signal,
+                duplex: "half",
+              } as RequestInit)
+            : request,
+        );
+        response.headers.delete("set-cookie");
+        return response;
       } catch (error) {
         if (!clientClosed(request, error)) logEndpointFailure(error);
         return new Response(null, {
@@ -726,19 +619,15 @@ export function auth() {
   return (instance ??= createAuth());
 }
 
-// A native client's request, which names its session with
-// `Authorization: Bearer <token>` instead of a cookie.
-export function bearerRequest(headers: Headers) {
-  const scheme = headers.get("authorization")?.split(" ", 1)[0];
-  return scheme?.toLowerCase() === "bearer";
+function withoutCookies(headers: Headers) {
+  const kept = new Headers(headers);
+  kept.delete("cookie");
+  return kept;
 }
 
-// The session of an API request. A bearer request skips the Origin check, so
-// only its token signs it in: a cookie it also carries is ignored, and a
-// missing, invalid, or revoked token finds no session.
+// The session of an API request, which names it with
+// `Authorization: Bearer <token>`. A missing, invalid, or revoked token finds
+// none, and a cookie never counts.
 export function requestSession(headers: Headers) {
-  if (!bearerRequest(headers)) return auth().api.getSession({ headers });
-  const tokenOnly = new Headers(headers);
-  tokenOnly.delete("cookie");
-  return auth().api.getSession({ headers: tokenOnly });
+  return auth().api.getSession({ headers: withoutCookies(headers) });
 }

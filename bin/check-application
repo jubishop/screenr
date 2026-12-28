@@ -2,7 +2,7 @@
 """Run screenr's application checks; bin/check --full calls this after the foundation checks.
 
 With --part, run one of the parts that CI runs as parallel jobs, optionally
-one --shard of the application or browser tests. Together the parts run every
+one --shard of the application tests. Together the parts run every
 check that a full run does, except the iOS checks, which only run locally.
 
 Outside GitHub Actions, at most SLOTS runs check at once on the Mac, one for
@@ -38,13 +38,10 @@ import _npm_packages as packages  # noqa: E402
 from _checks import run_with_cleanup  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-PARTS = ("static", "app", "browser")
-# Parallel agents' checks starved the Mac's CPU on 2026-12-13, and a browser
-# journey's page loads took 11 to 14 seconds instead of about 0.1 (#826).
-# Beside three bin/check-ios runs starting their Simulator tests, the reactions
-# journey took 14.4 seconds in the only browser run, about twice its idle 6.2,
-# and 17.4 to 31.4 seconds in each of two or three at once (#831). A slot
-# covers the whole run, since its builds and other suites load the Mac too.
+PARTS = ("static", "app", "site")
+# Parallel agents' checks starved the Mac's CPU on 2026-12-13 (#826), and two or
+# three at once each ran two to three times slower than one alone (#831). A slot
+# covers the whole run, since its build and every suite load the Mac.
 SLOTS = 1
 SLOT_DIRECTORY = Path(os.environ.get("SCREENR_CHECK_APPLICATION_SLOT_DIR", "/tmp"))
 SLOT_POLL_SECONDS = 2
@@ -68,10 +65,10 @@ def arguments():
     parser = argparse.ArgumentParser(prog="check-application", description=__doc__.splitlines()[0])
     parser.add_argument("--part", choices=PARTS, help="run only this part of the checks")
     parser.add_argument("--shard", type=shard, metavar="I/N",
-                        help="run only shard I of N of the app or browser part")
+                        help="run only shard I of N of the app part")
     args = parser.parse_args()
-    if args.shard and args.part not in ("app", "browser"):
-        parser.error("--shard needs --part app or --part browser")
+    if args.shard and args.part != "app":
+        parser.error("--shard needs --part app")
     return args
 
 
@@ -196,9 +193,10 @@ def main():
             run("npm", "run", script)
     if args.part in (None, "app"):
         run("npm", "run", "test", env=os.environ | {"SCREENR_TEST_SHARD": args.shard} if args.shard else None)
-    if args.part in (None, "browser"):
-        # Browser validation builds and tests the current production artifact.
-        run("npm", "run", "test:browser", *(["--", "--shard=" + args.shard] if args.shard else []))
+    if args.part in (None, "site"):
+        # The site tests request the production build's own pages, links, and APIs.
+        for script in ("build", "test:site"):
+            run("npm", "run", script)
     if args.part:
         print(f"Application {args.part} checks passed" + (f" (shard {args.shard})." if args.shard else "."),
               flush=True)

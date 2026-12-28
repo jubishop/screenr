@@ -1,7 +1,7 @@
 import { AppError, isUuid, transaction } from "./db";
 import { entryColumn, erasable, itemQuery } from "./feed";
 import type { FeedItem } from "../shared";
-import { reactionOptions } from "../shared";
+import { reactionKinds } from "../shared";
 
 // Sets or, with a null `kind`, removes the viewer's reaction to entry
 // `itemId`, or to its reply `replyId`. Returns the entry that took it.
@@ -11,7 +11,7 @@ export async function setReaction(
   replyId: unknown,
   kind: unknown,
 ) {
-  if (kind !== null && !reactionOptions.some((option) => option.kind === kind))
+  if (kind !== null && !reactionKinds.some((known) => known === kind))
     throw new AppError("Invalid reaction.");
   if (
     replyId != null &&

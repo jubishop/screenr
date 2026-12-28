@@ -719,8 +719,7 @@ test("deployment accepts the owner and Pushover settings only when well formed a
   const env = {
     ...process.env,
     BETTER_AUTH_URL: "https://screenr.example",
-    GOOGLE_CLIENT_ID: "client",
-    GOOGLE_CLIENT_SECRET: "secret",
+    GOOGLE_IOS_CLIENT_ID: "client",
     TMDB_READ_TOKEN: "token",
     EMAIL_TRANSPORT: "resend",
     EMAIL_FROM: "Screenr <screenr@example.test>",

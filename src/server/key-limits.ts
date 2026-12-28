@@ -6,14 +6,14 @@ import { RequestLimited } from "./request-limits";
 
 // Hard limits for API keys, beside the per-second limits in
 // request-limits.ts, so scripts that call the member API constantly can't
-// slow the apps down (docs/data-and-access.md#api-key-limits, issue #941):
+// slow the app down (docs/data-and-access.md#api-key-limits, issue #941):
 //
 // 1. A key runs one request at a time.
 // 2. A member's key makes at most `dailyRequestLimit` requests a UTC day.
 // 3. All keys together use at most `keyConnectionLimit` of the pool's
 //    connections, and no query of theirs runs past `keyQueryLimit`.
 //
-// Only /api/v1 applies them, so the apps' own requests never count.
+// Only /api/v1 applies them, so the app's own requests never count.
 
 export const dailyRequestLimit = 1000;
 export const keyConnectionLimit = 2;

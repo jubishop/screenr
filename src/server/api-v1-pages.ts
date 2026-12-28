@@ -145,7 +145,7 @@ export function pageOf<Row extends { at: Date; key: string }, Item>(
   };
 }
 
-// A page of a list read whole, for lists the apps read whole, such as
+// A page of a list read whole, for lists the app reads whole, such as
 // invitations and a title's mentions, with the same window, order, and
 // cursor as pageSql.
 export function pagedItems<Row extends { at: Date; key: string }>(

@@ -14,7 +14,7 @@ import {
 import { hang } from "./process-waits";
 import { catalogClock } from "./catalog-clock";
 
-const { initialScreen, loadScreen } = await import("../../src/server/screens");
+const { loadScreen } = await import("../../src/server/screens");
 const { GET, POST } = await import("../../src/app/api/screenr/[action]/route");
 const {
   getTitle,
@@ -525,21 +525,17 @@ test("a rejected TMDB token logs one failure for each request, with its status",
   assert.equal(page.status, 200);
   assert.ok(requests.some(({ path }) => path === detailPath("movie:42")));
   assert.ok(requests.some(({ path }) => path === "/movie/42/videos"));
-  // A server-rendered page counts as one request too.
-  assert.equal((await initialScreen(viewer, "/titles/tv/42")).status, 200);
-  assert.ok(requests.some(({ path }) => path === "/tv/42/videos"));
   // A cold title fails only once its availability request finishes (#469), so
   // it prints nothing after this test ends. The title it would be stored under
   // never was.
   const cold = await get("screen", { path: "/titles/movie/43" });
   assert.equal(cold.status, 502);
-  assert.equal(providerRequests, 3);
+  assert.equal(providerRequests, 2);
   const requestId = (response: Response) =>
     response.headers.get("Screenr-Request-Id");
   assert.deepEqual(failureLines(printed), [
     { event: rejected, requestId: requestId(searched), status: 401 },
     { event: rejected, requestId: requestId(page), status: 401 },
-    { event: rejected, status: 401 },
     { event: rejected, requestId: requestId(cold), status: 401 },
   ]);
 });
@@ -1048,12 +1044,6 @@ test("a member's pages of titles never stored past a burst of 10 get 429 before 
   assert.equal(refused.status, 429);
   assert.deepEqual(await refused.json(), { error: tooMany });
   assert.equal(refused.headers.get("Retry-After"), "2");
-  // The web's first page load reads the same screen.
-  assert.deepEqual(await initialScreen(viewer, "/titles/tv/43"), {
-    data: null,
-    error: tooMany,
-    status: 429,
-  });
   assert.equal(sent(), before, "No catalog request was sent");
   // A stored title's page, and another member's, take no token from her.
   assert.equal((await page("/titles/movie/42")).status, 200);
@@ -1116,4 +1106,15 @@ test("actions and comments on a stored title skip the catalog after TMDB drops i
     requests.map((request) => request.path),
     [detailPath("movie:43")],
   );
+});
+
+test("production never reads a test catalog", async () => {
+  const { NODE_ENV } = process.env;
+  Object.assign(process.env, { NODE_ENV: "production" });
+  try {
+    await assert.rejects(searchTitles("night"), /never runs in production/);
+    assert.deepEqual(lookups(), []);
+  } finally {
+    Object.assign(process.env, { NODE_ENV });
+  }
 });

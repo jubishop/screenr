@@ -12,7 +12,7 @@ import {
 } from "./social-fixture";
 import { failureRecord } from "../../scripts/failure-lines";
 import { catalogClock } from "./catalog-clock";
-const { initialScreen, loadScreen } = await import("../../src/server/screens");
+const { loadScreen } = await import("../../src/server/screens");
 const { refillRequestLimits } = await import("../../src/server/request-limits");
 const { pruneCatalog } = await import("../../src/server/catalog-retention");
 const { GET } = await import("../../src/app/api/screenr/[action]/route");
@@ -118,7 +118,7 @@ const expire = () =>
   db.query(
     "UPDATE filmography SET fetched_at=now()-interval '2 days',retry_after=NULL",
   );
-// A read of the screen through the API, as the browser's refreshes send it.
+// A read of the screen through the API, as the app's refreshes send it.
 async function read(path: string, bearer: string, held?: string) {
   return GET(
     new Request(
@@ -519,6 +519,7 @@ test("a person is refreshed after a day within two seconds, kept through a faile
 });
 
 test("a malformed ID or a person TMDB lacks is not found, and only the latter asks TMDB", async () => {
+  const notFound = { status: 404, message: "Person not found." };
   for (const id of [
     "0",
     "031",
@@ -528,17 +529,9 @@ test("a malformed ID or a person TMDB lacks is not found, and only the latter as
     "movie:31",
     "1".repeat(20),
   ])
-    assert.deepEqual(
-      await initialScreen(viewer, `/filmography/${id}`),
-      { data: null, error: "Person not found.", status: 404 },
-      id,
-    );
+    await assert.rejects(loadScreen(viewer, `/filmography/${id}`), notFound);
   assert.deepEqual(requests, []);
-  assert.deepEqual(await initialScreen(viewer, "/filmography/42"), {
-    data: null,
-    error: "Person not found.",
-    status: 404,
-  });
+  await assert.rejects(loadScreen(viewer, "/filmography/42"), notFound);
   assert.equal(requests.length, 1);
   assert.equal((await db.query("SELECT 1 FROM filmography")).rowCount, 0);
 });
@@ -546,10 +539,9 @@ test("a malformed ID or a person TMDB lacks is not found, and only the latter as
 test("a person never stored shows an error when TMDB fails or answers with an invalid person, logged without its values", async (t) => {
   const printed = captureFailures(t);
   status = 503;
-  assert.deepEqual(await initialScreen(viewer, "/filmography/43"), {
-    data: null,
-    error: "The movie catalog is temporarily unavailable. Please try again.",
+  await assert.rejects(loadScreen(viewer, "/filmography/43"), {
     status: 502,
+    message: "The movie catalog is temporarily unavailable. Please try again.",
   });
   assert.deepEqual(failureEvents(printed), ["catalog request failed"]);
   status = 200;
@@ -571,9 +563,9 @@ test("a person never stored shows an error when TMDB fails or answers with an in
   for (const [index, answer] of invalid.entries()) {
     people[43] = answer;
     refillRequestLimits();
-    assert.equal(
-      (await initialScreen(viewer, "/filmography/43")).status,
-      502,
+    await assert.rejects(
+      loadScreen(viewer, "/filmography/43"),
+      { status: 502 },
       `answer ${index}`,
     );
   }

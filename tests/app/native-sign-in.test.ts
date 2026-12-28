@@ -315,76 +315,52 @@ test("Sign in with Apple rejects other apps, expired tokens, wrong nonces, and c
   assert.equal(await userCount(), 1, "Only the inviter has an account");
 });
 
-test("Better Auth's OAuth callback for Apple answers not found and reaches no Apple endpoint, even with a valid state and code", async (t) => {
-  const apple = fakeApple();
-  const google = fakeGoogle();
+// Both providers sign in only with an ID token from the app. A redirect
+// sign-in, which only a website could finish, never starts, and the callback
+// that would finish one never reads what it was sent.
+test("Better Auth's redirect sign-in and OAuth callbacks answer not found and reach no provider", async (t) => {
   configure(t, {
-    ...apple.env(),
-    GOOGLE_CLIENT_ID: google.webClient.id,
-    GOOGLE_CLIENT_SECRET: google.webClient.secret,
+    ...fakeApple().env(),
+    GOOGLE_IOS_CLIENT_ID: "ios-client.apps.googleusercontent.com",
   });
-  // Records each request for Apple's servers before the fake answers it.
-  const appleRequests: string[] = [];
-  serve(
-    {
-      async handle(url) {
-        if (url.origin === "https://appleid.apple.com")
-          appleRequests.push(url.pathname);
-        return undefined;
-      },
-    },
-    apple,
-    google,
-  );
+  // With no server to answer, any request to a provider throws.
+  serve();
   const auth = createAuth({ rateLimit: false });
-
-  // Better Auth doesn't tie an OAuth state to its provider, so a web Google
-  // sign-in's state and cookie would pass the Apple callback's checks.
-  const started = await auth.handler(
-    new Request(`${origin}/api/auth/sign-in/social`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Origin: origin },
-      body: JSON.stringify({ provider: "google", callbackURL: "/" }),
-    }),
-  );
-  assert.equal(started.status, 200);
-  const state = new URL((await started.json()).url).searchParams.get("state")!;
-  const cookie = started.headers
-    .getSetCookie()
-    .map((value) => value.split(";")[0])
-    .join("; ");
-  const callback = (provider: string) =>
-    auth.handler(
-      new Request(
-        `${origin}/api/auth/callback/${provider}?state=${state}&code=c.any`,
-        { headers: { Cookie: cookie } },
-      ),
-    );
-
-  // Apple returns to a web sign-in with a form post, which Better Auth
-  // redirects to the same callback by GET.
+  const post = client(auth);
+  const session = {
+    Authorization: `Bearer ${await bearerFor(await person("member"))}`,
+  };
   const failures = captureFailures();
-  const applePost = await auth.handler(
-    new Request(`${origin}/api/auth/callback/apple`, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ state, code: "c.any" }),
-    }),
-  );
-  for (const response of [await callback("apple"), applePost])
-    await assertAuthError(response, 404, {
-      message: "Sign in with Apple is available only in the iPhone app.",
-    });
-  assert.deepEqual(appleRequests, []);
+  const refused = {
+    message: "Google and Apple sign-in work only in the iPhone app.",
+  };
+  for (const provider of ["google", "apple"]) {
+    for (const path of ["sign-in/social", "link-social"])
+      await assertAuthError(
+        await post(path, { provider, callbackURL: "/" }, session),
+        404,
+        refused,
+      );
+    const callback = `${origin}/api/auth/callback/${provider}`;
+    const returned = new URLSearchParams({ state: "any", code: "c.any" });
+    await assertAuthError(
+      await auth.handler(new Request(`${callback}?${returned}`)),
+      404,
+      refused,
+    );
+    // Apple returns by a form post.
+    await assertAuthError(
+      await auth.handler(
+        new Request(callback, { method: "POST", body: returned }),
+      ),
+      404,
+      refused,
+    );
+  }
   assert.deepEqual(failures, []);
-
-  // The refusal leaves the state unused: Google's callback still takes it and
-  // exchanges the code with Google, which issued no such code.
-  const response = await callback("google");
-  assert.equal(response.status, 302);
   assert.equal(
-    new URL(response.headers.get("location")!).searchParams.get("error"),
-    "invalid_code",
+    (await db.query("SELECT count(*)::int AS n FROM verification")).rows[0].n,
+    0,
   );
 });
 

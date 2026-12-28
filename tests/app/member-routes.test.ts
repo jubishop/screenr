@@ -2,13 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  loginPath,
   memberPath,
-  memberTitle,
   parseMemberRoute,
-  returnPath,
-  screenPath,
-  setupPath,
   type MemberRoute,
 } from "../../src/member-routes";
 
@@ -189,7 +184,7 @@ test("member routes reject unknown paths and extra segments", () => {
 });
 
 // The member paths that the iPhone app's Destination and RoutePattern read
-// too, so the clients name the same screen for every path.
+// too, so the server and the app name the same screen for every path.
 const shared: {
   cases: { path: string; canonical: string; route: string | null }[];
 } = JSON.parse(
@@ -229,8 +224,8 @@ test("member routes read the paths the iPhone app shares as the app does", () =>
 
 // Requested paths and their canonical member paths: the shared cases, and
 // Find a title's filters, how many past recommendations it asks for, and a
-// paged history's window, which only the web's routes hold. The app adds them
-// to its screen reads itself.
+// paged history's window, which only the server's routes hold. The app adds
+// them to its screen reads itself.
 const canonicalPaths = [
   ...shared.cases.map(({ path, canonical }) => [path, canonical]),
   [
@@ -246,7 +241,7 @@ const canonicalPaths = [
   ["/?before=now&reply=a&item=b", "/?item=b&reply=a&before=now"],
 ];
 
-function assertCanonicalPaths() {
+test("member paths keep only each screen's parameters and round-trip", () => {
   for (const [path, canonical] of canonicalPaths) {
     assert.equal(memberPath(parseMemberRoute(path)), canonical, path);
     assert.deepEqual(
@@ -255,247 +250,4 @@ function assertCanonicalPaths() {
       canonical,
     );
   }
-}
-
-test("member paths keep only each screen's parameters and round-trip", () => {
-  assertCanonicalPaths();
-});
-
-// Safari before 17, a supported browser, has no URLSearchParams size
-// (docs/interface-design.md#supported-browsers--2026-11-01).
-test("member paths keep their parameters without URLSearchParams size", (t) => {
-  const size = Object.getOwnPropertyDescriptor(
-    URLSearchParams.prototype,
-    "size",
-  )!;
-  Reflect.deleteProperty(URLSearchParams.prototype, "size");
-  t.after(() => Object.defineProperty(URLSearchParams.prototype, "size", size));
-  assert.equal("size" in URLSearchParams.prototype, false);
-  assertCanonicalPaths();
-});
-
-// The web keeps Find a title's filters out of its address and adds them to
-// the path its screen reads, so the server applies them before capping each
-// list (docs/title-suggestions.md#implementation).
-test("Find a title reads with its current filters, and other screens read their own path", () => {
-  for (const [path, filters, read] of [
-    ["/search", {}, "/search"],
-    ["/search", { finished: "hidden" }, "/search?finished=hidden"],
-    [
-      "/search?q=Lost&tab=friends-recommend",
-      { services: "mine", type: "tv", finished: "hidden" },
-      "/search?tab=friends-recommend&q=Lost&services=mine&type=tv&finished=hidden",
-    ],
-    [
-      "/search?tab=for-you",
-      { finished: "hidden", past: 40 },
-      "/search?tab=for-you&finished=hidden&past=40",
-    ],
-    // The current filters replace any in the address.
-    ["/search?type=tv&services=mine", { type: "movie" }, "/search?type=movie"],
-    ["/people", { finished: "hidden" }, "/people"],
-    [
-      "/titles/movie/42?item=post",
-      { type: "tv" },
-      "/titles/movie/42?item=post",
-    ],
-    // The list that opened a title doesn't change its screen.
-    [
-      "/titles/movie/42?item=post&from=suggestion",
-      {},
-      "/titles/movie/42?item=post",
-    ],
-  ] as const)
-    assert.equal(screenPath(path, filters), read, `${path} ${read}`);
-});
-
-// The web keeps a paged feed's or profile's window out of its address too
-// (docs/title-feed.md#paged-histories).
-test("the friends feed and profiles read with their current window, and other screens ignore it", () => {
-  for (const [path, history, read] of [
-    ["/", {}, "/"],
-    ["/", { before: "now" }, "/?before=now"],
-    ["/?item=post&before=x", { since: "y" }, "/?item=post&since=y"],
-    ["/people/alice?since=x", { before: "y" }, "/people/alice?before=y"],
-    ["/people/alice", {}, "/people/alice"],
-    [
-      "/people/alice/want-to-watch",
-      { since: "y" },
-      "/people/alice/want-to-watch",
-    ],
-    ["/titles/movie/42", { before: "now" }, "/titles/movie/42"],
-    ["/search", { before: "now" }, "/search"],
-  ] as const)
-    assert.equal(screenPath(path, {}, history), read, `${path} ${read}`);
-});
-
-test("return paths keep same-origin member pages in canonical form", () => {
-  for (const [next, path] of [
-    ["/", "/"],
-    ["/?item=post&reply=answer", "/?item=post&reply=answer"],
-    [
-      "/titles/movie/42?item=post&reply=answer&utm=x",
-      "/titles/movie/42?item=post&reply=answer",
-    ],
-    ["/titles/tv/7?from=suggestion&utm=x", "/titles/tv/7?from=suggestion"],
-    ["/search?q=The%20Office", "/search?q=The+Office"],
-    ["/search?tab=friends-recommend", "/search?tab=friends-recommend"],
-    ["/filmography/31?utm=x", "/filmography/31"],
-    ["/people/alice#friends", "/people/alice"],
-    ["/people/%2F%2Fevil.example", "/people/%2F%2Fevil.example"],
-    ["/conversations/legacy?reply=old", "/conversations/legacy?reply=old"],
-    ["/watch-together?with=ben", "/watch-together?with=ben"],
-    [
-      "/watch-together?with=ben&mode=theaters",
-      "/watch-together?with=ben&mode=theaters",
-    ],
-    ["/people/ben/want-to-watch", "/people/ben/want-to-watch"],
-    [
-      "/people/ben/want-to-watch?mode=theaters",
-      "/people/ben/want-to-watch?mode=theaters",
-    ],
-    ["/people/ben/watching", "/people/ben/watching"],
-    ["/people/ben/recommends?utm=x", "/people/ben/recommends"],
-    ["/account?error=access_denied", "/account"],
-  ])
-    assert.equal(returnPath(next), path, next);
-});
-
-test("return paths ignore external, ambiguous, and non-member values", () => {
-  for (const next of [
-    undefined,
-    null,
-    "",
-    ["/people"],
-    "people",
-    "https://evil.example/people",
-    "http://screenr.local/people",
-    "//evil.example/people",
-    "///evil.example/people",
-    "/\\evil.example/people",
-    "\\/evil.example/people",
-    "/\tevil.example",
-    "/\t/evil.example/people",
-    "/\n/evil.example/people",
-    "javascript:alert(1)",
-    "%2F%2Fevil.example",
-    "/%2F%2Fevil.example",
-    "/%5Cevil.example",
-    "/login",
-    "/login?next=%2Fpeople",
-    "/setup",
-    "/join/token",
-    "/api/screenr/screen",
-    "/credits",
-    "/privacy",
-    "/terms",
-    "/support",
-    "/titles/movie",
-    "/unknown",
-    "/%E0%A4%A",
-  ])
-    assert.equal(returnPath(next), undefined, JSON.stringify(next));
-});
-
-test("sign-in and setup links carry only a valid return path", () => {
-  const reply = "/titles/movie/42?item=post&reply=answer";
-  const encoded = "%2Ftitles%2Fmovie%2F42%3Fitem%3Dpost%26reply%3Danswer";
-  assert.equal(loginPath(reply), `/login?next=${encoded}`);
-  assert.equal(setupPath(reply), `/setup?next=${encoded}`);
-  assert.equal(
-    new URL(loginPath(reply), "http://screenr.local").searchParams.get("next"),
-    reply,
-  );
-  for (const next of [undefined, "/", "//evil.example/", "/login"]) {
-    assert.equal(loginPath(next), "/login", String(next));
-    assert.equal(setupPath(next), "/setup", String(next));
-  }
-});
-
-test("member page titles name each screen, title, or person", () => {
-  const title = (path: string, data?: Parameters<typeof memberTitle>[1]) =>
-    memberTitle(parseMemberRoute(path), data);
-  for (const [path, name] of [
-    ["/", "Your circle"],
-    ["/?item=post&reply=answer", "Your circle"],
-    ["/search", "Find a title"],
-    ["/search?q=Severance", "Find a title"],
-    ["/people", "Friends"],
-    ["/invites", "Invite friends"],
-    ["/account?error=access_denied", "Account"],
-    ["/watch-together?with=ben", "Watch together"],
-    ["/conversations/legacy", "Conversation"],
-    ["/unknown", "Page not found"],
-    ["/titles/movie/42/extra", "Page not found"],
-  ])
-    assert.equal(title(path), `${name} · Screenr`, path);
-  assert.equal(
-    title("/titles/movie/42?item=post", {
-      kind: "title",
-      title: { name: "The Lantern Room" },
-    }),
-    "The Lantern Room · Screenr",
-  );
-  assert.equal(
-    title("/people/alice", {
-      kind: "profile",
-      profile: { display_name: "Alice Smith" },
-    }),
-    "Alice Smith · Screenr",
-  );
-  assert.equal(
-    title("/filmography/31", {
-      kind: "filmography",
-      person: { name: "Dee Director" },
-    }),
-    "Dee Director · Screenr",
-  );
-  assert.equal(title("/filmography/31"), "Movies and shows · Screenr");
-  // Before a title or profile loads, or after it fails, the route names it.
-  // Another screen's data never names the page.
-  assert.equal(title("/titles/movie/42"), "Movie · Screenr");
-  assert.equal(title("/titles/tv/7", null), "TV show · Screenr");
-  assert.equal(
-    title("/titles/tv/7", { kind: "profile", profile: { display_name: "A" } }),
-    "TV show · Screenr",
-  );
-  assert.equal(title("/people/a%20b"), "@a b · Screenr");
-  assert.equal(
-    title("/people/alice", { kind: "title", title: { name: "Lost" } }),
-    "@alice · Screenr",
-  );
-  // A Want to watch page names its owner once their profile loads.
-  assert.equal(
-    title("/people/ben/want-to-watch", {
-      kind: "want-to-watch",
-      owner: { display_name: "Ben Rivera" },
-    }),
-    "Want to watch · Ben Rivera · Screenr",
-  );
-  assert.equal(
-    title("/people/ben/want-to-watch"),
-    "Want to watch · @ben · Screenr",
-  );
-  assert.equal(
-    title("/people/ben/want-to-watch", {
-      kind: "profile",
-      profile: { display_name: "Ben Rivera" },
-    }),
-    "Want to watch · @ben · Screenr",
-  );
-  // So do Watching and Recommends pages, and only their own data does.
-  const owner = { display_name: "Ben Rivera" };
-  assert.equal(
-    title("/people/ben/watching", { kind: "watching", owner }),
-    "Watching · Ben Rivera · Screenr",
-  );
-  assert.equal(title("/people/ben/watching"), "Watching · @ben · Screenr");
-  assert.equal(
-    title("/people/ben/recommends", { kind: "recommends", owner }),
-    "Recommends · Ben Rivera · Screenr",
-  );
-  assert.equal(
-    title("/people/ben/recommends", { kind: "watching", owner }),
-    "Recommends · @ben · Screenr",
-  );
 });

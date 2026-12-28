@@ -225,7 +225,7 @@ export async function inTheaters<T extends Title>(
 // options and the viewer's access to each.
 export async function findTitles(query: string, viewer: string) {
   // Reserve the last two seconds for in-flight provider requests and leave a
-  // margin before the browser's ten-second search deadline.
+  // margin before the app's search deadline.
   const refreshDeadline = Date.now() + 7000;
   const [results, services] = await settleAll([
     searchTitles(query),

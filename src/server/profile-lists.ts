@@ -22,7 +22,7 @@ import {
 // in US theaters now instead, whatever services anyone saved.
 
 // Both statuses mean the owner still follows the title.
-export type WatchingStatus = Extract<ProgressStatus, "watching" | "caught_up">;
+type WatchingStatus = Extract<ProgressStatus, "watching" | "caught_up">;
 
 // The owner's titles in one list. `entries` selects each title's columns and
 // the `activity_at` that orders it from the accessible owner `o`. Access and

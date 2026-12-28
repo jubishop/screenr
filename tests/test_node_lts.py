@@ -252,7 +252,7 @@ class WorkflowNodeTests(unittest.TestCase):
                     self.assertNotEqual(setup, -1)
                     self.assertLess(setup, node.start())
                     using.append(f"{workflow.name}:{name}")
-        self.assertEqual(using, [f"check.yml:{name}" for name in ("static", "app", "browser", "release")])
+        self.assertEqual(using, [f"check.yml:{name}" for name in ("static", "app", "release")])
 
 
 if __name__ == "__main__":

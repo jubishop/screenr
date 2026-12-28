@@ -1,6 +1,6 @@
 import { AppError, holdsNul } from "./db";
 
-// Request bodies for the apps' actions (docs/data-and-access.md#api-actions)
+// Request bodies for the app's actions (docs/data-and-access.md#api-actions)
 // and the member API's writes (docs/data-and-access.md#member-api-writes).
 
 // The most bytes a JSON request body may hold, unless its route takes more.

@@ -6,23 +6,21 @@ import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "pg";
 
-// Every process in a checkout, including harness processes and Playwright
-// workers, derives the same identity from the checkout's canonical path, even
-// when the checkout is reached through a symlink. Concurrent checkouts on one
-// machine therefore select separate ports and test databases.
-export const checkoutRoot = realpathSync(process.cwd());
-const identity = (root: string) =>
-  createHash("sha256").update(root).digest("hex");
-export const checkoutIdentity = identity(checkoutRoot);
+// Every process in a checkout derives the same identity from the checkout's
+// canonical path, even when the checkout is reached through a symlink.
+// Concurrent checkouts on one machine therefore select separate test
+// databases.
+const checkoutRoot = realpathSync(process.cwd());
 
-// The application tests', the browser tests', and the synthetic circles'
+// The application tests' and the synthetic circles'
 // (scripts/synthetic-circles.ts) databases.
-const kinds = ["app", "browser", "perf"] as const;
+const kinds = ["app", "perf"] as const;
 export function checkoutDatabase(
   kind: (typeof kinds)[number],
   root = checkoutRoot,
 ) {
-  return `screenr_${kind}_${identity(root).slice(0, 12)}_test`;
+  const identity = createHash("sha256").update(root).digest("hex");
+  return `screenr_${kind}_${identity.slice(0, 12)}_test`;
 }
 
 // The application tests' database: this checkout's own database on the local
@@ -188,29 +186,20 @@ async function startDroppingClaims(admin: Client) {
 }
 
 async function claimRemovedCheckoutDatabases(admin: Client) {
-  // A browser run holds its database's advisory lock, which
-  // scripts/browser-server.ts takes, from before it creates the database until
-  // it stops, including while no connection is open, such as during the build.
   const { rows } = await admin.query<{
     name: string;
     checkout: string | null;
     used: boolean;
   }>(
     `SELECT datname AS name, shobj_description(oid, 'pg_database') AS checkout,
-      EXISTS (SELECT 1 FROM pg_stat_activity WHERE datid = pg_database.oid)
-      OR EXISTS (
-        SELECT 1 FROM pg_locks, hashtextextended('screenr-browser:database:' || datname, 0) AS key
-        WHERE locktype = 'advisory' AND granted AND objsubid = 1
-          AND classid::bigint = ((key >> 32) & 4294967295)
-          AND objid::bigint = (key & 4294967295)
-      ) AS used
+      EXISTS (SELECT 1 FROM pg_stat_activity WHERE datid = pg_database.oid) AS used
     FROM pg_database WHERE datname ~ '^screenr_(${kinds.join("|")})_[0-9a-f]{12}_test$'`,
   );
   for (const { name, checkout, used } of rows) {
     // Test databases are disposable; a checkout's next run recreates its own.
     // A recorded database is stale once its checkout is gone. An unrecorded
-    // one was left by an interrupted preparation or made by a browser run
-    // before checkouts were recorded, so it is stale once nothing uses it.
+    // one was left by an interrupted preparation, so it is stale once nothing
+    // uses it.
     const live = checkout && (!isAbsolute(checkout) || existsSync(checkout));
     // Renaming a connected database would also wait several seconds.
     if (!used && !live) await claim(admin, name);

@@ -7,7 +7,11 @@ import {
   type MemberRoute,
 } from "../../src/member-routes";
 
-type Component = { "/": string; exclude?: boolean };
+type Component = {
+  "/": string;
+  "?"?: Record<string, string>;
+  exclude?: boolean;
+};
 
 async function association() {
   const response = await GET();
@@ -19,17 +23,25 @@ async function association() {
   };
 }
 
-// Apple's matching: the first component whose path pattern matches decides,
-// `*` matches any run of characters, and queries are ignored.
+// Apple's matching: the first component whose path pattern matches, and whose
+// pattern for each query item it names does too, decides. `*` matches any run
+// of characters, `?` one, and a query item that is missing counts as empty.
+// https://developer.apple.com/documentation/bundleresources/applinks/details-swift.dictionary/components-swift.dictionary
+const matches = (pattern: string, text: string) =>
+  new RegExp(
+    `^${pattern
+      .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+      .replace(/\*/g, ".*")
+      .replace(/\?/g, ".")}$`,
+  ).test(text);
 function claims(components: Component[], url: string) {
-  const path = new URL(url, "https://screenr.club").pathname;
-  const match = components.find((component) =>
-    new RegExp(
-      `^${component["/"]
-        .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-        .replace(/\*/g, ".*")
-        .replace(/\?/g, ".")}$`,
-    ).test(path),
+  const { pathname, searchParams } = new URL(url, "https://screenr.club");
+  const match = components.find(
+    (component) =>
+      matches(component["/"], pathname) &&
+      Object.entries(component["?"] ?? {}).every(([name, pattern]) =>
+        matches(pattern, searchParams.get(name) ?? ""),
+      ),
   );
   return Boolean(match && !match.exclude);
 }
@@ -42,14 +54,12 @@ test("the association claims member routes and invitations for the Release app",
         appIDs: ["34TKMKM889.com.artisanalsoftware.Screenr"],
         components: [
           { "/": "/api/*", exclude: true },
-          { "/": "/login", exclude: true },
-          { "/": "/setup", exclude: true },
           { "/": "/credits", exclude: true },
           { "/": "/terms", exclude: true },
           { "/": "/privacy", exclude: true },
           { "/": "/support", exclude: true },
           { "/": "/docs/*", exclude: true },
-          { "/": "/" },
+          { "/": "/", "?": { item: "?*" } },
           { "/": "/search" },
           { "/": "/titles/*" },
           { "/": "/filmography/*" },
@@ -75,11 +85,11 @@ test("the association lists only the Release app for web credentials", async () 
   });
 });
 
-test("every member screen, item permalink, and invitation opens in the app", async () => {
+test("every member screen, item permalink, and invitation opens in the app, and the website stays in the browser", async () => {
   const [{ components }] = (await association()).applinks.details;
   // Typed by route kind, so a new member screen must be added here.
   const screens: Record<Exclude<MemberRoute["kind"], "not-found">, string> = {
-    feed: memberPath({ kind: "feed" }),
+    feed: memberPath({ kind: "feed", item: "post", reply: "answer" }),
     search: memberPath({ kind: "search", q: "Severance" }),
     people: memberPath({ kind: "people" }),
     invites: memberPath({ kind: "invites" }),
@@ -103,9 +113,10 @@ test("every member screen, item permalink, and invitation opens in the app", asy
   for (const path of [
     "/api/health",
     "/api/screenr/feed",
-    "/api/auth/callback/google",
-    "/login?next=%2Faccount",
-    "/setup",
+    "/",
+    "/?item=",
+    "/?utm_source=guide",
+    "/login",
     "/credits",
     "/terms",
     "/privacy",
@@ -113,7 +124,6 @@ test("every member screen, item permalink, and invitation opens in the app", asy
     "/docs/api",
     "/docs/recommendations",
     "/.well-known/apple-app-site-association",
-    "/manifest.webmanifest",
   ])
     assert.ok(!claims(components, path), path);
 });

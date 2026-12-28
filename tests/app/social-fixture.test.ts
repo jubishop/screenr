@@ -11,8 +11,6 @@ const inherited = {
   EMAIL_TRANSPORT: "resend",
   RESEND_API_KEY: "inherited-resend-key",
   EMAIL_FROM: "Inherited <inherited@example.test>",
-  GOOGLE_CLIENT_ID: "inherited-google-client",
-  GOOGLE_CLIENT_SECRET: "inherited-google-secret",
   GOOGLE_IOS_CLIENT_ID: "inherited-google-ios-client",
   APPLE_TEAM_ID: "INHERITED1",
   APPLE_KEY_ID: "INHERITED2",

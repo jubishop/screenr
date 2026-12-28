@@ -1,7 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import {
   useDatabase,
   db,
@@ -16,14 +14,7 @@ const { loadScreen } = await import("../../src/server/screens");
 const { changeRelationship } = await import("../../src/server/relationships");
 const { updateTitleActivity, updateWatchStatus } =
   await import("../../src/server/title-actions");
-const { saveServices } = await import("../../src/server/streaming-services");
 const { POST, GET } = await import("../../src/app/api/screenr/[action]/route");
-const { WatchTogether } = await import("../../src/components/watch-together");
-const { Watching } = await import("../../src/components/profile-lists");
-const { MyServicesFilter } =
-  await import("../../src/components/title-services");
-const { StreamingServicesEditor } =
-  await import("../../src/components/streaming-services-editor");
 useDatabase();
 
 async function save(token: string, serviceIds: unknown, extra = {}) {
@@ -287,90 +278,6 @@ test("Watch together counts other free options by the viewer's own Count free se
   });
   assert.equal((await save(benToken, [])).status, 200);
   assert.deepEqual((await read(alice, "ben")).titles[tubi], ["unmatched", []]);
-});
-
-// The web names free options only while they count: the services note and
-// switch, My services once it is on, and Watch together. Off, as profile lists
-// start, My services shows every title either way.
-test("the web's wording names free options only while the viewer's setting counts them", async () => {
-  const alice = await person("alice"),
-    ben = await person("ben");
-  await friend(alice, ben);
-  const tubi = await title(9341, { ads: [offer(73, "Tubi TV")] });
-  for (const user of [alice, ben])
-    await updateTitleActivity(user, tubi, "want_to_watch", true);
-  const pluto = await title(9342, { free: [offer(300, "Pluto TV")] }, "tv");
-  await updateWatchStatus(ben, pluto, "watching");
-  const user = {
-    user_id: alice,
-    username: "alice",
-    display_name: "alice",
-    photo: null,
-  };
-  const text = (element: ReturnType<typeof createElement>) =>
-    renderToStaticMarkup(element)
-      .replace(/<[^>]+>/g, " ")
-      .replace(/\s+/g, " ");
-  const pages = async () => {
-    const together = await loadScreen(alice, "/watch-together?with=ben");
-    const watching = await loadScreen(alice, "/people/ben/watching");
-    const settings = await account(alice);
-    if (
-      together.kind !== "watch-together" ||
-      "mode" in together ||
-      watching.kind !== "watching"
-    )
-      throw new Error("Expected Watch together and Watching");
-    return [
-      text(
-        createElement(WatchTogether, {
-          data: together,
-          route: { kind: "watch-together", with: ["ben"] },
-        }),
-      ),
-      text(createElement(Watching, { data: watching, user })),
-      text(
-        createElement(MyServicesFilter, {
-          on: true,
-          onChange: () => {},
-          countFreeServices: watching.countFreeServices,
-        }),
-      ),
-      text(
-        createElement(StreamingServicesEditor, {
-          services: settings.services,
-          serviceIds: settings.serviceIds,
-          countFreeServices: settings.countFreeServices,
-          save: async () => {},
-        }),
-      ),
-    ].join("\n");
-  };
-
-  const on = await pages();
-  for (const words of [
-    "Your services and free options first, then your other shared titles.",
-    "On a service either of you has, or free. Newest shared matches first.",
-    "Showing all titles. Edit services",
-    "Showing only titles that are free or on your saved services. Edit services",
-    "Choose the services you have. ",
-    "Count free services",
-    "Free services usually show ads. Your saved services always count.",
-  ])
-    assert.ok(on.includes(words), words);
-  assert.equal(on.includes("Free options are always included"), false);
-
-  await saveServices(alice, { countFreeServices: false });
-  const off = await pages();
-  for (const words of [
-    "then everything you both want to watch. Your services first, then your other shared titles.",
-    "No listed options match your saved services. ",
-    "Showing all titles. Edit services",
-    "Showing only titles on your saved services. Edit services",
-  ])
-    assert.ok(off.includes(words), words);
-  for (const words of ["or free", "free options", "offer free viewing"])
-    assert.equal(off.includes(words), false, words);
 });
 
 test("Watch together identifies free shared titles without saved subscriptions", async () => {

@@ -12,8 +12,7 @@ import {
 } from "./social-fixture";
 
 const { GET } = await import("../../src/app/api/screenr/[action]/route");
-const { initialScreen, loadScreen, readVersion, screenResponse } =
-  await import("../../src/server/screens");
+const { loadScreen, readVersion } = await import("../../src/server/screens");
 const { member, updateDisplayName } = await import("../../src/server/profiles");
 const { addComment, removeComment } = await import("../../src/server/comments");
 const { updateTopTen, updateWatchStatus, setFinishedDate } =
@@ -44,7 +43,7 @@ function read(token: string, path: string, held?: string) {
 
 function assertPrivate(response: Response) {
   assert.equal(response.headers.get("Cache-Control"), "private, no-store");
-  assert.equal(response.headers.get("Vary"), "Cookie, Authorization");
+  assert.equal(response.headers.get("Vary"), "Authorization");
 }
 
 // A full screen, whose version is a weak ETag of its exact body.
@@ -73,12 +72,11 @@ async function unchanged(
   assert.equal(await response.text(), "");
 }
 
-test("unchanged screens of every kind answer 304 without a body, matching the version the page sends", async () => {
+test("unchanged screens of every kind answer 304 without a body", async () => {
   const { alice, ben } = await setup();
   await friend(alice, ben);
   await createInvitation(alice, 2);
   const token = await bearerFor(alice);
-  const user = await member(alice);
   for (const path of [
     "/",
     "/search",
@@ -97,13 +95,6 @@ test("unchanged screens of every kind answer 304 without a body, matching the ve
     await unchanged(token, path, version);
     // Any listed version that matches counts, weak or strong.
     await unchanged(token, path, version, `W/"other", ${version.slice(2)}`);
-    const screen = await initialScreen(alice, path);
-    assert.ok(screen.data, path);
-    assert.equal(
-      readVersion(JSON.stringify(screenResponse(screen.data, user))),
-      version,
-      path,
-    );
   }
 });
 

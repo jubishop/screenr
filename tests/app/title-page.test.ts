@@ -1,15 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { useDatabase, db, friend, person } from "./social-fixture";
-import type { FriendAction, FriendActivity } from "../../src/shared";
+import type { FriendAction } from "../../src/shared";
 const { loadScreen } = await import("../../src/server/screens");
 const { changeRelationship } = await import("../../src/server/relationships");
 const { updateTitleActivity, updateTopTen } =
   await import("../../src/server/title-actions");
 const { createTitleComment } = await import("../../src/server/comments");
-const { TitleFriends } = await import("../../src/components/title-friends");
 
 useDatabase();
 
@@ -190,69 +187,4 @@ test("the title friend line shows top 10 ranks, best first, then the rest newest
   line = await friendLine(viewer);
   assert.deepEqual(line.recommended, ["sam", "ana", "theo", "maya"]);
   assert.deepEqual(ranks(line.data.friends.recommended), [1, null, null, null]);
-});
-
-const friendsNamed = (prefix: string, count: number): FriendAction[] =>
-  Array.from({ length: count }, (_, index) => ({
-    item: `${prefix}-${index}`,
-    user_id: `${prefix}-user-${index}`,
-    display_name: `${prefix.toUpperCase()}${index + 1}`,
-    rank: null,
-  }));
-function render(activity: FriendActivity) {
-  return renderToStaticMarkup(
-    createElement(TitleFriends, { friends: activity, showEntry: () => {} }),
-  );
-}
-const text = (markup: string) =>
-  markup.replace(/<[^>]+>/g, "").replaceAll("\u00a0", " ");
-
-test("the title friend line names up to three friends per group, then counts the rest", () => {
-  assert.equal(render({ recommended: [], want_to_watch: [] }), "");
-  for (const [recommended, wanted, expected] of [
-    [1, 0, "Recommended by R1"],
-    [2, 0, "Recommended by R1 and R2"],
-    [3, 0, "Recommended by R1, R2, and R3"],
-    [4, 0, "Recommended by R1, R2, R3, and 1 more"],
-    [6, 0, "Recommended by R1, R2, R3, and 3 more"],
-    [0, 1, "W1 wants to watch"],
-    [0, 2, "W1 and W2 want to watch"],
-    [0, 5, "W1, W2, W3, and 2 more want to watch"],
-    [2, 1, "Recommended by R1 and R2 · W1 wants to watch"],
-    [
-      5,
-      4,
-      "Recommended by R1, R2, R3, and 2 more · W1, W2, W3, and 1 more want to watch",
-    ],
-  ] as const) {
-    const markup = render({
-      recommended: friendsNamed("r", recommended),
-      want_to_watch: friendsNamed("w", wanted),
-    });
-    assert.equal(text(markup), expected);
-    // Each named friend links to their entry; counted friends are plain text.
-    const links = [...markup.matchAll(/<a href="#item-([^"]+)">/g)].map(
-      (match) => match[1],
-    );
-    assert.deepEqual(links, [
-      ...friendsNamed("r", Math.min(recommended, 3)).map((f) => f.item),
-      ...friendsNamed("w", Math.min(wanted, 3)).map((f) => f.item),
-    ]);
-  }
-});
-
-test("the title friend line shows each recommender's top 10 rank beside their name", () => {
-  const markup = render({
-    recommended: [
-      { item: "a", user_id: "maya", display_name: "Maya Chen", rank: 1 },
-      { item: "b", user_id: "sam", display_name: "Sam Okafor", rank: null },
-    ],
-    want_to_watch: friendsNamed("w", 1),
-  });
-  assert.equal(
-    text(markup),
-    "Recommended by Maya Chen (#1) and Sam Okafor · W1 wants to watch",
-  );
-  // The link names the friend; the rank follows it.
-  assert.match(markup, /<a href="#item-a">Maya Chen<\/a> \(#1\)/);
 });

@@ -1,14 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { useDatabase, db, friend, person } from "./social-fixture";
-import type { TitleKindFilter } from "../../src/components/title-kind-filter";
-import { screenPath, type FindFilters } from "../../src/member-routes";
+import { memberPath, type FindFilters } from "../../src/member-routes";
 const { loadScreen } = await import("../../src/server/screens");
-const { FriendsRecommend } =
-  await import("../../src/components/friends-recommend");
-const { myServicesPlace } = await import("../../src/components/title-services");
 const { changeRelationship } = await import("../../src/server/relationships");
 const { saveServices } = await import("../../src/server/streaming-services");
 const { updateTitleActivity, updateWatchStatus, updateTopTen } =
@@ -46,12 +40,12 @@ async function recommend(owner: string, title: string, at?: string) {
     ]);
   return item;
 }
-// The viewer's Friends recommend tab on Find a title, read with `filters`
-// as the web reads it, or with none, as installed iPhone builds do.
+// The viewer's Friends recommend tab on Find a title, read with `filters`, or
+// with none, as older iPhone builds do.
 async function screen(viewer: string, filters: FindFilters = {}) {
   const read = await loadScreen(
     viewer,
-    screenPath("/search?tab=friends-recommend", filters),
+    memberPath({ kind: "search", tab: "friends-recommend", ...filters }),
   );
   assert.ok(read.kind === "search");
   return read;
@@ -345,48 +339,14 @@ test("each title carries the viewer's own status and Recommend, and none hides i
   );
 });
 
-// The viewer's Friends recommend view as the web shows it with the Finished
-// switch off, its default, or on, after reading the screen with the same
-// filters: the listed title IDs and any empty-list message.
-async function view(
-  viewer: string,
-  {
-    showFinished = false,
-    kind = "all",
-    myServices = false,
-  }: {
-    showFinished?: boolean;
-    kind?: TitleKindFilter;
-    myServices?: boolean;
-  } = {},
-) {
-  const read = await screen(viewer, {
-    services: myServices ? "mine" : undefined,
-    type: kind === "all" ? undefined : kind,
-    finished: showFinished ? undefined : "hidden",
-  });
-  const markup = renderToStaticMarkup(
-    createElement(FriendsRecommend, {
-      recommendations: read.recommendations,
-      hiddenFinished: read.finishedRecommendations ?? 0,
-      kind,
-      setKind: () => {},
-      showFinished,
-      setShowFinished: () => {},
-      included: (title) => !myServices || title.access === "available",
-      myServices,
-      place: myServicesPlace(read.countFreeServices),
-      activity: async () => {},
-      busy: false,
-    }),
-  );
-  return {
-    ids: [
-      ...markup.matchAll(/class="search-result" href="\/titles\/(\w+)\/(\d+)/g),
-    ].map(([, kind, id]) => `${kind}:${id}`),
-    empty: /<p class="empty">([^<]*)<\/p>/.exec(markup)?.[1],
-    card: /<h2>(No recommendations yet\.)<\/h2>/.exec(markup)?.[1],
-  };
+// The IDs of the titles that Friends recommend lists with `filters`, and how
+// many more that pass the others are hidden as Finished.
+async function filtered(viewer: string, filters: FindFilters) {
+  const read = await screen(viewer, filters);
+  return [
+    read.recommendations.map((title) => title.id),
+    read.finishedRecommendations,
+  ];
 }
 // Stores current viewing options for `title`: free, a Netflix subscription,
 // or neither.
@@ -405,7 +365,7 @@ async function viewing(title: string, offer: "free" | "netflix" | "none") {
   );
 }
 
-test("the view hides titles the viewer marked Finished until its switch shows them", async () => {
+test("the finished filter hides titles the viewer marked Finished and counts them", async () => {
   await titles(3);
   const [viewer, maya, sam] = await people("viewer", "maya", "sam");
   for (const id of [maya, sam]) await friend(viewer, id);
@@ -429,73 +389,50 @@ test("the view hides titles the viewer marked Finished until its switch shows th
   for (const [title] of statuses)
     await viewing(title, title === "movie:2" ? "free" : "none");
 
-  assert.deepEqual(await view(viewer), {
-    ids: ["tv:1", "movie:2", "tv:2", "tv:3"],
-    empty: undefined,
-    card: undefined,
-  });
-  assert.deepEqual((await view(viewer, { showFinished: true })).ids, [
-    "movie:1",
-    "tv:1",
-    "movie:2",
-    "tv:2",
-    "movie:3",
-    "tv:3",
+  const hidden = { finished: "hidden" } as const;
+  assert.deepEqual(await filtered(viewer, hidden), [
+    ["tv:1", "movie:2", "tv:2", "tv:3"],
+    2,
   ]);
-  assert.deepEqual((await view(viewer, { kind: "movie" })).ids, ["movie:2"]);
+  assert.deepEqual(await filtered(viewer, {}), [
+    ["movie:1", "tv:1", "movie:2", "tv:2", "movie:3", "tv:3"],
+    undefined,
+  ]);
+  assert.deepEqual(await filtered(viewer, { ...hidden, type: "movie" }), [
+    ["movie:2"],
+    2,
+  ]);
 
-  // An empty list says how many titles the switch would show.
+  // An empty list still counts what it hides, among the titles that pass its
+  // other filters.
   await updateWatchStatus(viewer, "movie:2", "finished");
-  assert.deepEqual(await view(viewer, { kind: "movie" }), {
-    ids: [],
-    empty:
-      "You finished all 3 movie recommendations. Turn on Show finished to see them.",
-    card: undefined,
-  });
-  assert.deepEqual(await view(viewer, { kind: "movie", myServices: true }), {
-    ids: [],
-    empty:
-      "You finished the only movie recommendation on your services or free. Turn on Show finished to see it.",
-    card: undefined,
-  });
+  assert.deepEqual(await filtered(viewer, { ...hidden, type: "movie" }), [
+    [],
+    3,
+  ]);
   assert.deepEqual(
-    (await view(viewer, { kind: "movie", showFinished: true })).ids,
-    ["movie:1", "movie:2", "movie:3"],
+    await filtered(viewer, { ...hidden, type: "movie", services: "mine" }),
+    [[], 1],
   );
-  // A filter that leaves nothing keeps the filters on screen.
   await updateWatchStatus(viewer, "movie:2", null);
-  assert.deepEqual(await view(viewer, { kind: "tv", myServices: true }), {
-    ids: [],
-    empty:
-      "No TV recommendations on your services or free. Turn off My services to see all TV recommendations.",
-    card: undefined,
-  });
-  // With free services left out, Tubi's free movie:2 no longer counts, and
-  // the message names only the viewer's services.
-  assert.deepEqual((await view(viewer, { myServices: true })).ids, ["movie:2"]);
+  assert.deepEqual(
+    await filtered(viewer, { ...hidden, type: "tv", services: "mine" }),
+    [[], 0],
+  );
+
+  // With free services left out, Tubi's free movie:2 no longer counts.
+  const mine = { ...hidden, services: "mine" } as const;
+  assert.deepEqual(await filtered(viewer, mine), [["movie:2"], 0]);
   await saveServices(viewer, { countFreeServices: false });
-  assert.deepEqual(await view(viewer, { myServices: true }), {
-    ids: [],
-    empty:
-      "No recommendations on your services. Turn off My services to see all recommendations.",
-    card: undefined,
-  });
+  assert.deepEqual(await filtered(viewer, mine), [[], 0]);
   await saveServices(viewer, { countFreeServices: true });
 
   // Clearing Finished lists the title again.
   await updateWatchStatus(viewer, "movie:1", null);
-  assert.deepEqual((await view(viewer, { kind: "movie" })).ids, [
-    "movie:1",
-    "movie:2",
+  assert.deepEqual(await filtered(viewer, { ...hidden, type: "movie" }), [
+    ["movie:1", "movie:2"],
+    1,
   ]);
-  // Without any recommendations, the view says so instead.
-  for (const [title] of statuses)
-    await updateTitleActivity(maya, title, "recommended", false);
-  assert.deepEqual(await view(viewer), {
-    ids: [],
-    empty: undefined,
-    card: "No recommendations yet.",
-  });
 });
 
 // Find a title lists the top 50 of each list, filtered first
@@ -539,7 +476,7 @@ test("Friends recommend lists the 50 highest-ranked titles that pass its filters
       (_, n) => from + n * step,
     );
 
-  // Installed iPhone builds read without filters: the top 50 of all 120,
+  // Older iPhone builds read without filters: the top 50 of all 120,
   // finished titles included, and no finished count.
   const unfiltered = await screen(viewer);
   assert.deepEqual(

@@ -63,8 +63,8 @@ function app(token: string) {
 // The flag on the app's first screen read after launch or a return to the
 // foreground.
 const visit = { "Screenr-Visit": "1" };
-// Every recorded day is an iPhone app day; the table still has a column for
-// each client.
+// The table keeps a column for the website, which had members until issue
+// #1127, so every new day is the iPhone app's.
 const activeDay = (user_id: string) => ({
   user_id,
   day: pacificToday(),
@@ -343,16 +343,6 @@ test("weekly returns use Monday-to-Sunday Pacific weeks and count the week befor
       ["2025-10-20", false, 2, 1],
       ["2025-10-27", false, 3, 1],
       ["2025-11-03", false, 2, 2],
-    ],
-  );
-  // A member who used the website and the app in the same week, on one day
-  // or on different days, counts as both.
-  assert.deepEqual(
-    weeks.map((w) => [w.week, w.webOnly, w.appOnly, w.webAndApp]),
-    [
-      ["2025-10-20", 1, 1, 0],
-      ["2025-10-27", 1, 0, 2],
-      ["2025-11-03", 0, 2, 0],
     ],
   );
   // Any day selects its whole week; the current week is marked in progress.
@@ -680,19 +670,15 @@ test("npm run report:usage prints weekly totals without identifying members", as
     "UPDATE feed_item SET created_at='2025-10-21T12:00:00Z' WHERE id=$1",
     [recommendation],
   );
-  // A day recorded without a client, as before the client split, is a
-  // website day.
-  await db.query("INSERT INTO member_active_day(user_id,day) VALUES($1,$2)", [
-    alice,
-    "2025-10-29",
-  ]);
+  // Days from when Screenr had a website count like any other.
   for (const [user, day, web] of [
+    [alice, "2025-10-29", true],
     [ben, "2025-10-29", false],
-    [ben, "2025-11-04", true],
+    [ben, "2025-11-04", false],
   ] as const)
     await db.query(
-      "INSERT INTO member_active_day(user_id,day,web,ios) VALUES($1,$2,$3,true)",
-      [user, day, web],
+      "INSERT INTO member_active_day(user_id,day,web,ios) VALUES($1,$2,$3,$4)",
+      [user, day, web, !web],
     );
   await db.query(
     `INSERT INTO want_to_watch_save(user_id,title_id,saved_on,surface,friend_recommending,followed_through)
@@ -731,12 +717,6 @@ Members who return each week
 Week of     Active members  Also active the week before
 2025-10-27               2                            0
 2025-11-03               1                            1
-
-Where active members used Screenr
-Week of     Website only  iPhone app only  Both
-2025-10-27             1                1     0
-2025-11-03             0                0     1
-Both: the website and the iPhone app in the same week.
 
 Want to watch saves from friends' recommendations
 Week of     Saves  Observed  Inferred

@@ -16,8 +16,8 @@ export async function isSuspended(userId: string) {
 }
 
 // Suspends `userId` in the caller's domain write transaction and ends every
-// session they have, on the web and in the iPhone app, with the push devices
-// those sessions registered, and their API key. It holds the account's row
+// session they have, with the push devices those sessions registered, and
+// their API key. It holds the account's row
 // until it commits, which a new session waits for
 // (db/043-member-suspension.sql), so a sign-in already past its check can't
 // keep a session. A new key waits for the domain lock. Suspending again

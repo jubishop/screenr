@@ -19,7 +19,6 @@ const { POST, GET } = await import("../../src/app/api/screenr/[action]/route");
 const { auth } = await import("../../src/server/auth");
 const { GET: photoRoute } =
   await import("../../src/app/api/photos/[user]/[version]/route");
-const { initialScreen } = await import("../../src/server/screens");
 const { requestWait } = await import("../../src/server/request-limits");
 useDatabase();
 
@@ -110,7 +109,7 @@ test("API route rejects missing, malformed, and non-object JSON bodies", async (
 
 // PostgreSQL text can't hold U+0000, so requests that carry it are refused
 // where they enter instead of failing a query with a logged 500.
-test("API requests and member pages refuse U+0000 in bodies, query values, and path segments", async () => {
+test("API requests refuse U+0000 in bodies, query values, and path segments", async () => {
   const alice = await person("alice");
   const token = await bearerFor(alice);
   const invalid = { status: 400, message: "Invalid request." };
@@ -131,7 +130,7 @@ test("API requests and member pages refuse U+0000 in bodies, query values, and p
   ])
     await assertRouteError(await get(action, token, query), invalid);
   // A member path whose segment or query value decodes to U+0000 names no
-  // page.
+  // screen.
   for (const path of [
     "/people/al%00ice",
     "/titles/movie/1%00",
@@ -141,11 +140,6 @@ test("API requests and member pages refuse U+0000 in bodies, query values, and p
       await get("screen", token, `?path=${encodeURIComponent(path)}`),
       { status: 404, message: "Page not found." },
     );
-    assert.deepEqual(await initialScreen(alice, path), {
-      data: null,
-      error: "Page not found.",
-      status: 404,
-    });
   }
   const response = await photoRoute(
     new Request(`${origin}/api/photos/al%00ice/0123456789abcdef`, {
@@ -322,29 +316,20 @@ test("API route checks the session before reading request bodies", async () => {
     );
 });
 
-// The member page responds 404 when its loader reports one, so open tabs on a
-// missing page get the same status from the page and from each refresh.
-test("missing member pages return 404 from the screen API and the page loader", async () => {
-  const alice = await person("alice");
-  const token = await bearerFor(alice);
+test("the screen API returns 404 for missing titles, people, and screens", async () => {
+  const token = await bearerFor(await person("alice"));
   for (const [path, message] of [
     ["/titles/movie/not-a-title", "Title not found."],
     ["/people/nobody", "Person not found."],
     ["/nothing/here", "Page not found."],
-  ]) {
+  ])
     await assertRouteError(
       await get("screen", token, `?path=${encodeURIComponent(path)}`),
       { status: 404, message },
     );
-    assert.deepEqual(await initialScreen(alice, path), {
-      data: null,
-      error: message,
-      status: 404,
-    });
-  }
-  const found = await initialScreen(alice, "/people/alice");
+  const found = await get("screen", token, profilePath);
   assert.equal(found.status, 200);
-  assert.equal(found.data?.kind, "profile");
+  assert.equal((await found.json()).kind, "profile");
 });
 
 const profilePath = `?path=${encodeURIComponent("/people/alice")}`;
@@ -424,6 +409,55 @@ test("invalid, unsigned, and signed-out bearer tokens get 401", async () => {
   // still works.
   const remaining = await get("screen", other, profilePath);
   assert.equal(remaining.status, 200);
+});
+
+// Better Auth keeps a browser's session in a cookie, and reads one that a
+// request brings. The website had such sessions; now only a bearer token
+// names one (docs/data-and-access.md#native-client-sessions).
+test("a session cookie signs no one in or out, and no response sets one", async () => {
+  const alice = await person("alice");
+  const token = await bearerFor(alice);
+  const cookie = {
+    Cookie: `better-auth.session_token=${token}`,
+    Origin: origin,
+  };
+  for (const response of [
+    await get("screen", "", profilePath, cookie),
+    await send("activity-email", "", '{"enabled":true}', cookie),
+    // A bearer token that names no session ignores the cookie beside it.
+    await get("screen", "not-a-token", profilePath, cookie),
+  ])
+    await assertRouteError(response, denied.signedOut);
+  assert.equal((await photo("", cookie)).status, 401);
+  assert.equal(await activityEmail(alice), false);
+
+  const authRequest = (
+    path: string,
+    headers: Record<string, string>,
+    method = "GET",
+  ) =>
+    auth().handler(
+      new Request(`${origin}/api/auth/${path}`, {
+        method,
+        headers: { ...clientAddress, ...headers },
+      }),
+    );
+  const read = await authRequest("get-session", cookie);
+  assert.equal(await read.json(), null);
+  await authRequest("sign-out", cookie, "POST");
+  assert.ok(await sessionRow(token), "Only the token signs its session out.");
+
+  // A session read that extends the session returns its token, never a cookie.
+  await db.query(
+    `UPDATE session SET "expiresAt"=now() + interval '20 days' WHERE "userId"=$1`,
+    [alice],
+  );
+  const extended = await authRequest("get-session", authorized(token));
+  assert.equal((await extended.json()).user.id, alice);
+  assert.equal(extended.headers.get("set-auth-token"), token);
+  assert.deepEqual(extended.headers.getSetCookie(), []);
+  assert.deepEqual((await signOut(token)).headers.getSetCookie(), []);
+  assert.equal(await sessionRow(token), undefined);
 });
 
 // Better Auth logs a failed session delete and still answers success, so a
@@ -606,8 +640,7 @@ test("deployment rejects a minimum iPhone build that is not a whole number", asy
   const env = {
     ...process.env,
     BETTER_AUTH_URL: "https://screenr.example",
-    GOOGLE_CLIENT_ID: "client",
-    GOOGLE_CLIENT_SECRET: "secret",
+    GOOGLE_IOS_CLIENT_ID: "client",
     TMDB_READ_TOKEN: "token",
     EMAIL_TRANSPORT: "resend",
     EMAIL_FROM: "Screenr <screenr@example.test>",

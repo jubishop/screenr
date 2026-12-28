@@ -109,7 +109,7 @@ export async function renderAppIcons() {
   const rounded = await readFile("src/app/icon.svg", "utf8");
   if (rounded.match(/ rx="\d+"/g)?.length !== 1)
     throw new Error("icon.svg must have exactly one corner radius.");
-  // iOS and Android maskable icons apply their own shape to a full square.
+  // iOS applies its own shape to a full square.
   const square = rounded.replace(/ rx="\d+"/, "");
   // Screenr Dev swaps to the lime accent so the two apps differ at a glance.
   const dev = [
@@ -127,9 +127,6 @@ export async function renderAppIcons() {
   return new Map([
     ["src/app/favicon.ico", ico(favicon)],
     ["src/app/apple-icon.png", await png(square, 180)],
-    ["public/icons/icon-192.png", await png(rounded, 192)],
-    ["public/icons/icon-512.png", await png(rounded, 512)],
-    ["public/icons/maskable-512.png", await png(square, 512)],
     [
       `${iosAssets}/AppIcon.appiconset/AppIcon.png`,
       withoutAlpha(await png(square, 1024)),

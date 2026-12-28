@@ -18,7 +18,7 @@ import {
 
 // The member API (docs/data-and-access.md#member-api). It serves only the
 // routes src/server/api-v1.ts declares, and signs in only with a member's API
-// key: cookies and the apps' session tokens never count, so no Origin check
+// key: cookies and the app's session tokens never count, so no Origin check
 // applies. In order, a request:
 //
 // 1. names a declared route (404) with its method (405);

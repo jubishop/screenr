@@ -29,15 +29,7 @@ import { thread } from "../../src/server/feed";
 import { loadScreen } from "../../src/server/screens";
 import { transaction } from "../../src/server/db";
 import { GET, POST } from "../../src/app/api/screenr/[action]/route";
-import {
-  editMentions,
-  mentionQuery,
-  pickMention,
-  sentMentions,
-  titleMentionMatches,
-  type MentionDraft,
-} from "../../src/mention-drafts";
-import { mentionPlace, type Mention } from "../../src/shared";
+import type { Mention } from "../../src/shared";
 
 // Title mentions with # and the mentioned-in cards on the mentioned title's
 // page (docs/title-feed.md#mentions, docs/title-feed.md#mentioned-in-cards).
@@ -79,10 +71,11 @@ const suggested = async (viewer: string, q = "") =>
   (await titleMentionSuggestions(viewer, q)).suggestions.map(
     (title) => title.name,
   );
-// The cards `viewer` sees on a title's page, by kind, ID, and wording.
+// The cards `viewer` sees on a title's page, by kind, ID, and the title each
+// item is about.
 const cards = async (viewer: string, titleId: string) =>
   (await mentionCards(viewer, titleId)).map(
-    (card) => `${card.itemType} ${card.id} ${mentionPlace(card)}`,
+    (card) => `${card.itemType} ${card.id} ${card.titleName}`,
   );
 // What a reader sees of a body: its text and each mention's name and target.
 const shown = (body: string | null, mentions: Mention[]) => ({
@@ -334,11 +327,11 @@ test("a title page shows a card for each post, comment, reply, and review elsewh
     mentioning(own),
   );
   const all = [
-    `reply ${postReply} in a reply to a post`,
-    `reply ${reply} in a reply about Test Movie`,
-    `review ${review} in a review of Harbor Lights`,
-    `comment ${comment} in a comment on Harbor Lights`,
-    `post ${post} in a post`,
+    `reply ${postReply} null`,
+    `reply ${reply} Test Movie`,
+    `review ${review} Harbor Lights`,
+    `comment ${comment} Harbor Lights`,
+    `post ${post} null`,
   ];
   // Alice and Ben read every item; Ben writes them.
   assert.deepEqual(await cards(alice, "tv:3"), all);
@@ -433,7 +426,7 @@ test("cards follow unfriending, blocks, reports, spoilers, and removal", async (
   assert.equal((await cards(ben, "tv:3")).length, 2);
   await db.query("DELETE FROM content_report");
   await reportContent(alice, { item: comment, reply, reason: "other" });
-  assert.deepEqual(await cards(alice, "tv:3"), [`post ${post} in a post`]);
+  assert.deepEqual(await cards(alice, "tv:3"), [`post ${post} null`]);
   await db.query("DELETE FROM content_report");
   // A reply on a status held in a card with a spoiler-flagged review takes
   // the review's flag.
@@ -590,85 +583,5 @@ test("a mention row with neither a friend nor a title is refused", async () => {
       ])
     ).rowCount,
     0,
-  );
-});
-
-test("a composer's # query, pick, and edits keep each title mention as one unit", () => {
-  const draft = (body: string): MentionDraft => ({ body, mentions: [] });
-  // # starts a query like @, and the later one the caret follows wins.
-  assert.deepEqual(mentionQuery(draft("Watch #sev"), 10), {
-    trigger: "#",
-    start: 6,
-    query: "sev",
-  });
-  assert.deepEqual(mentionQuery(draft("#Night Sh"), 9), {
-    trigger: "#",
-    start: 0,
-    query: "Night Sh",
-  });
-  assert.deepEqual(mentionQuery(draft("#sev @be"), 8), {
-    trigger: "@",
-    start: 5,
-    query: "be",
-  });
-  assert.deepEqual(mentionQuery(draft("@Bob#1"), 6), {
-    trigger: "@",
-    start: 0,
-    query: "Bob#1",
-  });
-  for (const [body, caret] of [
-    ["my#1 show", 4],
-    ["# one", 5],
-    ["#one\ntwo", 8],
-  ] as const)
-    assert.equal(mentionQuery(draft(body), caret), null, body);
-  // Picking puts the title's name and a space where the query was.
-  const picked = pickMention(
-    draft("Watch #sev tonight"),
-    { start: 6, query: "sev" },
-    { id: "tv:3", name: "Severance" },
-  );
-  assert.deepEqual(picked, {
-    body: "Watch Severance tonight",
-    mentions: [{ type: "title", start: 6, length: 9, titleId: "tv:3" }],
-    caret: 15,
-  });
-  assert.deepEqual(sentMentions(picked.mentions), [
-    { type: "title", start: 6, length: 9, titleId: "tv:3" },
-  ]);
-  // Deleting into it removes the whole name; typing inside it makes it
-  // plain text.
-  assert.deepEqual(
-    editMentions(picked, "Watch Severanc tonight", 14).body,
-    "Watch  tonight",
-  );
-  assert.deepEqual(
-    editMentions(picked, "Watch Severxance tonight", 12, true).mentions,
-    [],
-  );
-  // A title matches by the start of any word of its name.
-  assert.ok(titleMentionMatches({ name: "The Night Shift" }, "night"));
-  assert.ok(titleMentionMatches({ name: "The Night Shift" }, "THE N"));
-  assert.ok(!titleMentionMatches({ name: "The Night Shift" }, "ight"));
-});
-
-test("a card says where its item mentioned the title", () => {
-  const place = (
-    itemType: "comment" | "post" | "review" | "reply",
-    titleName: string | null,
-  ) => mentionPlace({ itemType, titleName });
-  assert.equal(place("post", null), "in a post");
-  assert.equal(
-    place("comment", "Harbor Lights"),
-    "in a comment on Harbor Lights",
-  );
-  assert.equal(
-    place("reply", "Harbor Lights"),
-    "in a reply about Harbor Lights",
-  );
-  assert.equal(place("reply", null), "in a reply to a post");
-  assert.equal(
-    place("review", "Harbor Lights"),
-    "in a review of Harbor Lights",
   );
 });
