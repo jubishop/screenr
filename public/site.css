@@ -230,7 +230,7 @@ a:hover {
 }
 .footer nav a:hover {
   color: var(--ink);
-  text-decoration: underline var(--accent);
+  text-decoration-line: underline;
 }
 .colophon {
   padding-block: var(--space-5);
@@ -277,7 +277,7 @@ a:hover {
   min-height: 44px;
   font-size: var(--text-sm);
   font-weight: 600;
-  text-decoration: underline 2px var(--accent);
+  text-decoration-thickness: 2px;
   text-underline-offset: 0.3em;
 }
 .text-link:hover {

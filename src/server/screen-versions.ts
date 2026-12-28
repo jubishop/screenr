@@ -13,12 +13,8 @@ import { parseMemberRoute } from "../member-routes";
 //
 // A version is remembered only with a mark read before anything in its body,
 // so a write that lands during the build moves the mark past it, and the next
-// read builds again. Every bundle copy of this module shares one map, as
-// db.ts shares its pool, and a restart forgets it.
-const shared = globalThis as unknown as {
-  screenrScreenVersions?: Map<string, { mark: string; version: string }>;
-};
-const remembered = (shared.screenrScreenVersions ??= new Map());
+// read builds again. A restart forgets them all.
+const remembered = new Map<string, { mark: string; version: string }>();
 // The least recently used drop out past this many reader and path pairs.
 const limit = 1000;
 

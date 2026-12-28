@@ -24,8 +24,8 @@ The old hostname now only [redirects](#old-hostname-redirect) to the new one.
 | Releases | `/opt/screenr/releases/<Git revision>` |
 | Active release | `/opt/screenr/current` symlink |
 | Node runtime | The host's shared `/opt/node/current/bin/node` |
-| Web process | `screenr-web.service`, loopback port 3060, 384 MB memory limit |
-| Next's image cache | `/var/cache/screenr/images`, shared by every release and [no longer written](#service-sandbox) |
+| Web process | `screenr-web.service`, loopback port 3060, 256 MB [memory limit](#web-memory-limit) |
+| Old image cache | `/var/cache/screenr/images`, kept only for [rollbacks](#rollbacks-to-a-nextjs-release) |
 | Email and push worker | `screenr-worker.service`, 128 MB memory limit |
 | PostgreSQL 18 | `screenr-db.service`, loopback port 5439, 256 MB memory limit |
 | Database files | `/var/lib/screenr/postgres`, owned by `screenr-db` |
@@ -113,7 +113,8 @@ checks on the host found:
   ended at that deploy, peaked between 45 and 71 MiB. The journal keeps 14
   days, back to 2026-10-22, and has no OOM kill, `code=killed` line, or
   abnormal exit for the unit; the kernel log has no OOM kill. For
-  comparison, `screenr-web` peaked at most at 200 MiB of its 384 MiB limit.
+  comparison, `screenr-web`, then on Next.js, peaked at most at 200 MiB of its
+  384 MiB limit.
 
 Those logged peaks are lower bounds. Trials on the host on 2026-11-05
 ([#486](https://github.com/jubishop/screenr/issues/486)) showed that
@@ -157,6 +158,21 @@ journalctl --namespace=+screenr-web -u screenr-worker --no-pager | grep -iE 'oom
 journalctl _TRANSPORT=kernel --no-pager | grep -i 'out of memory'
 ```
 
+### Web memory limit
+
+**Decision — 2026-12-27:** `screenr-web` gets a `MemoryMax` of 256 MB, a
+`MemoryHigh` of 224 MB, and a 128 MB JavaScript heap, down from 384, 320, and
+256 for Next.js. Decided from evidence by the agent that replaced it
+([#1128](https://github.com/jubishop/screenr/issues/1128)).
+
+**Why:** Under the same 2,100 requests in a container, the new server peaked at
+112 MiB with these limits, and the last Next.js release at 135 MiB, so a
+[rollback to it](#rollbacks-to-a-nextjs-release) fits too. In production that
+release's runs had peaked between 80 and 124 MB.
+
+**Revisit when:** the [daily memory check](#daily-memory-check) alerts for the
+web.
+
 ## Node runtime
 
 Production follows the latest Node LTS release, under the
@@ -179,18 +195,16 @@ The other applications' paths they can't read come from the host's
 hosted-apps list, which vps-infra installs, rather than from each unit
 ([#930](https://github.com/jubishop/screenr/pull/930) was the last hand edit).
 
-Only the web may write files, and only Next's caches, through the `writable`
-setting. No page has used Next's image optimizer since the web app went, so
-nothing writes the `cache` setting's shared `/var/cache/screenr/images`. Both
-settings stay while a rollback could still serve the web app, whose posters
-that directory holds, up to 512 MiB
-([issue #423](https://github.com/jubishop/screenr/issues/423)).
+Neither service writes a file in its release. The web's `writable` and `cache`
+settings, which let it, are only for
+[rollbacks to a Next.js release](#rollbacks-to-a-nextjs-release). `tsx` caches
+the source it compiles in each service's own `/tmp`, which goes when the service
+stops.
 
 `MemoryDenyWriteExecute` stays off because V8's JIT writes executable
 memory. In the sandbox, `os.cpus()` returns an empty list and
-`os.networkInterfaces()` fails. Next calls the latter at startup when
-`HOSTNAME` is unset, so the web's `environment` sets `HOSTNAME=127.0.0.1`.
-`tests/test_deploy_settings.py` checks these settings.
+`os.networkInterfaces()` fails. `tests/test_deploy_settings.py` checks these
+settings.
 
 `systemd-analyze security` rated both units 8.3 (exposed) before the sandbox
 and 1.5 (OK) after, on the host's systemd 255. Network access, visibility of
@@ -205,6 +219,27 @@ releasing it in Project Starter: pass each `[Service]` setting except
 `ExecStart` and the restart settings to `systemd-run` with `-p`, and set
 `Environment=PORT=` to a free loopback port for the web. Leave out `[Unit]`,
 so a failure starts no alert, and stop the transient units afterwards.
+
+### Rollbacks to a Next.js release
+
+The host keeps recent releases, and those from before
+[#1128](https://github.com/jubishop/screenr/issues/1128) run Next.js. A failed
+activation restores the old units with the old release, but
+[recovery by hand](vps-service/README.md#recovery) starts an old release under
+the current unit. The web's unit therefore still runs either: both have a
+`server.js` at the release's root, and these settings remain only for Next.js:
+
+- `HOSTNAME=127.0.0.1`: without it, Next.js listens on every interface and
+  lists them as it starts, which the sandbox refuses. The new server reads the
+  kit's `HOST`.
+- `successExitStatus` 143, which is how Next.js reports a clean stop. The new
+  server exits with 0.
+- `writable` and `cache`, for `.next/cache` and the posters the web app
+  optimized, up to 512 MiB in `/var/cache/screenr/images`
+  ([#423](https://github.com/jubishop/screenr/issues/423)).
+
+[Issue #1134](https://github.com/jubishop/screenr/issues/1134) removes them once
+no such release is worth returning to.
 
 ### Release scripts and jobs
 
@@ -273,7 +308,7 @@ to the postmaster (`KillMode=mixed`), which stops its child processes in order
 and writes a shutdown checkpoint. systemd kills any process that remains after
 two minutes. Units ordered after `network-online.target` also pull it
 in with `Wants=`, so systemd starts that target and waits for the network.
-Build the app outside the VPS; do not run Next's production build on this host.
+Package releases outside the VPS; do not run `npm ci` or packaging on this host.
 
 Populate `app.env` using `.env.example`. Set production HTTPS and Resend values,
 the Google iOS client ID, and the TMDB read token. The activation command checks
@@ -359,6 +394,8 @@ authentication rate limits apply to the actual client.
   per-request nonce, and images load only from Screenr. Framing, `<base>`
   changes, and plugins are blocked. While the web app ran, the policy also
   allowed its images from TMDB, trailers from YouTube, and offline worker.
+  Since 2026-12-27 no page has a script, so the policy forbids them all, with
+  no nonce.
 
 [Issue #109](https://github.com/jubishop/screenr/issues/109) added them.
 
@@ -368,19 +405,16 @@ page already renders per request, so per-request nonces add no cost.
 **Rejected alternatives:** Only the CSP rules that need no nonces, and a
 report-only rollout that needs a report endpoint and a later step to enforce.
 
-The app sends these headers itself. `next.config.ts` adds
-`Strict-Transport-Security: max-age=31536000; includeSubDomains` and the
-`Permissions-Policy` to every response. Cloudflare
-sent no HSTS header on 2026-10-12; keep its HSTS setting off so that it
-cannot send a conflicting value.
+The app sends these headers itself: `src/web/headers.ts` has the headers that
+every response carries. HSTS is `max-age=31536000; includeSubDomains`.
+Cloudflare sent no HSTS header on 2026-10-12; keep its HSTS setting off so that
+it cannot send a conflicting value.
 
 Keep the `screenr.club` zone's **Email Address Obfuscation** off too, as it has
 been since 2026-12-13 ([#655](https://github.com/jubishop/screenr/issues/655)).
 When on, Cloudflare rewrites each address in served HTML into a `__cf_email__`
 placeholder and injects its `email-decode.min.js`, which the CSP blocks, so a
-reader sees no address. The setting hid nothing: the React Server Components
-payload, which Cloudflare leaves alone, already shows each address in plain
-text. The settings' `healthChecks` fail a deployment when `/privacy` lacks its
+reader sees no address. The settings' `healthChecks` fail a deployment when `/privacy` lacks its
 plain `mailto:` link or contains Cloudflare's placeholder, and the
 [packaging check](#build-and-activate-a-release) fails first when the packaged
 page lacks the link.
@@ -412,18 +446,15 @@ features that every supported browser build recognizes; Linux Chromium reports
 `bluetooth` as unrecognized, and Chromium 159 reports `browsing-topics`, so both
 are left out.
 
-`src/proxy.ts` sets the `Content-Security-Policy` on every response except
-build assets, with a new 128-bit nonce for each request. Next adds that nonce to
-the scripts it renders, so the layouts render every page per request. Resources
-the decision does not name load only from Screenr, and forms submit only to
-Screenr. Styles also allow inline ones, since Next's own error page styles
-itself. Development serving adds `'unsafe-eval'` for React's error stacks. The
-[site tests](testing.md#site-tests) check every header on the production build.
+Resources the decision does not name load only from Screenr, and forms submit
+only to Screenr. Styles also allow inline ones, since TMDB's logo,
+`public/tmdb.svg`, styles itself. The [site tests](testing.md#site-tests) check
+every header on the running server.
 
-The app is the only source of its security headers. `next.config.ts` also sends
-`Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, and
-`X-Frame-Options: DENY`, and `src/proxy.ts` the `X-Robots-Tag` that keeps most
-addresses [out of search engines](website.md#search-engines). The `screenr.club`
+The app is the only source of its security headers. It also sends
+`Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`,
+`X-Frame-Options: DENY`, and the `X-Robots-Tag` that keeps most addresses
+[out of search engines](website.md#search-engines). The `screenr.club`
 Caddy site adds none, since a Caddy copy would repeat the app's
 ([#194](https://github.com/jubishop/screenr/issues/194)). The old hostname's
 redirect site sets its own `Referrer-Policy`, because no app response passes
@@ -435,17 +466,7 @@ through it.
 them for superusers, so the non-superuser `screenr` role can open 22. The web
 process and the worker each keep one pool of at most 8 (`src/server/db.ts`),
 16 in all, which leaves 6 for the rest, such as activation's migrations,
-backups, and administration.
-
-The production build copies `src/server/db.ts` into each server bundle that
-imports it, such as the pages' and the route handlers', and runs every copy
-in the one web process. The copies share one pool on `globalThis`, as they do
-across development reloads
-([#435](https://github.com/jubishop/screenr/issues/435)). Before that, the
-pages and the route handlers each opened their own pool: under a burst of
-requests a local production server held 16 connections, and with the worker
-the pools could ask for 24, more than the role can open. It now holds 8.
-Members' API keys together use at most 2 of those
+backups, and administration. Members' API keys together use at most 2 of those
 ([API key limits](data-and-access.md#api-key-limits)), which leaves the app
 at least 6.
 
@@ -455,7 +476,7 @@ for every part before it rejects. `Promise.all` rejects at the first failure
 while the other parts run on, so a failed screen read once answered while its
 unread count still ran, and a test's table reset deadlocked with that query
 ([#469](https://github.com/jubishop/screenr/issues/469)).
-`tests/app/database-connections.test.ts` fails when `src/server` or
+`tests/app/database-connections.test.ts` fails when `src/server`, `src/web`, or
 `src/app` calls `Promise.all`.
 
 ### Host configuration drift
@@ -633,7 +654,7 @@ service's result is `oom-kill`, even while it restarts. It misses a rising
 peak.
 
 **Decision — 2026-12-12:** Where a unit's `MemoryHigh` sits above 75% of its
-`MemoryMax`, as the web's (83%) and database's (86%) do, its run counts only
+`MemoryMax`, as the web's (now 88%) and database's (86%) do, its run counts only
 once the peak passes `MemoryHigh` by more than 4 MiB. The worker, with no
 `MemoryHigh`, keeps the 75% line. Decided from evidence by an agent after the
 check's first alert.
@@ -1052,12 +1073,14 @@ owner's Mac has done since 2026-12-26, and an operator did before.
 
 ### Package a release
 
-`npm run release:package` packages the build that `npm run build` left, on
-Linux x64. It copies the repository paths in `scripts/release-paths.ts`: the
-maintenance scripts that production runs, which it lists, and the modules
-they load, never the development scripts beside them. An
+`npm run release:package` packages a release, on Linux x64. There is nothing to
+build: a release is TypeScript source, which `tsx` runs, and its runtime
+packages. It copies the repository paths in `scripts/release-paths.ts`: the web
+service's `server.js`, `src/`, and `public/`, and the maintenance scripts that
+production runs, which it lists, never the development scripts beside them. An
 [application test](testing.md#coverage) checks that those paths cover every
-module the maintenance scripts load.
+module that the web service and those scripts load. A release is about 34 MB, 32
+of them packages; one with Next.js was 401 MB.
 Packaging excludes local environment files and generated caches. It stages
 the release in a new directory under the system temporary directory and
 removes it afterward. Node finds a package by walking up from the file that
@@ -1078,13 +1101,8 @@ settings' `healthChecks` pages, so a change that breaks one fails CI before it
 merges instead of failing every deployment
 ([#810](https://github.com/jubishop/screenr/issues/810)). Like a deployment, it
 refuses a redirect from any of them. The pages render without the auth handler,
-so only the session request proves that the packaged sign-in route loads. It
-also verifies that Next's generated dependency aliases are present. Packaging
-also fails if the server printed Next's warning that `metadataBase` is not set:
-a social image URL then falls back to localhost, and the warning adds noise to
-the journal that [independent acceptance](#independent-acceptance) reads
-([#819](https://github.com/jubishop/screenr/issues/819)). The landing page's
-layout sets it from `BETTER_AUTH_URL`. The bundle's `bin/package-release` then
+so only the session request proves that the packaged sign-in route loads. The
+bundle's `bin/package-release` then
 writes the archive to `.cache/screenr-REVISION.tar.gz` in the checkout, where CI
 uploads it, and packaging removes earlier archives there.
 
@@ -1265,7 +1283,8 @@ journalctl --namespace=+screenr-web -u screenr-worker --since '1 day ago' --no-p
 | `event` | Service | Fields |
 | --- | --- | --- |
 | `request failed` | web | `action` (known names only), or a [member API](data-and-access.md#member-api) request's declared `route`, `method`, and `status` 500 |
-| `route failed` | web | `route`, Next's route pattern, such as `/api/photos/[user]/[version]`; `type` (`render`, `route`, `action`, or `proxy`); and `method`, for an error no handler caught |
+| `route failed` | web | `route`, the route's pattern in `src/web/routes.ts`, such as `/api/photos/[user]/[version]`, and `method`, for an error no handler caught |
+| `web error uncaught` | web | `origin` (`uncaughtException` or `unhandledRejection`), for an error outside any request's own work, after which the service keeps running |
 | `catalog token rejected` | web | `status` 401 or 403: TMDB rejected `TMDB_READ_TOKEN`, so every catalog lookup fails until it is replaced |
 | `catalog request failed` | web | `status` for another TMDB reply other than 404, or error fields for a timeout, network failure, or malformed JSON |
 | `catalog response invalid` | web | `lookup` (`details`, `search`, `seasons`, `episodes`, `find`, `videos`, `providers`, or `person`) and error fields, for a TMDB answer without the shape Screenr reads, such as after TMDB renames or retypes a field; or `lookup` `details` and `part`, without error fields, for details stored without a part Screenr couldn't read: a movie's `release_dates`, a show's `content_ratings`, `external_ids`, `credits`, which for a show includes its `created_by`, or `videos` |
@@ -1315,8 +1334,8 @@ most once an hour.
 A request whose client closes its connection before the server reads its
 whole body, as when a member closes a page during a write, logs neither
 `request failed` nor `auth endpoint failed`. Node fails the body's read with
-`ECONNRESET`, and Next aborts the request's signal, so the server knows the
-client left and no one receives the answer
+`ECONNRESET`, and `src/web/server.ts` aborts the request's signal, so the server
+knows the client left and no one receives the answer
 ([issue #859](https://github.com/jubishop/screenr/issues/859)).
 
 The `catalog` events print at most once per request: one API request that meets
@@ -1346,9 +1365,9 @@ it logs only `auth callback failed`, not `auth endpoint failed` as well. An
 `auth endpoint failed` line reports an error from Better Auth's own code, such
 as a database error in its adapter while it checks a sign-in code
 ([issue #415](https://github.com/jubishop/screenr/issues/415)). Better Auth's
-router rethrows it (`onAPIError.throw`), so neither its router library,
-better-call, nor Next prints the error itself, whose message and PostgreSQL
-detail can quote the failing row. Beside these lines, Better Auth prints its
+router rethrows it (`onAPIError.throw`), so its router library, better-call,
+doesn't print the error itself, whose message and PostgreSQL detail can quote
+the failing row. Beside these lines, Better Auth prints its
 own line, such as `ERROR [Better Auth]: Failed to run background task:` for a
 callback failure it catches. Screenr's `logger.log` prints only Better Auth's
 message, never the error passed with it. A few messages name a value from
@@ -1394,8 +1413,8 @@ events, add error fields:
   code, such as `ECONNREFUSED`. Look up SQLSTATEs in the
   [PostgreSQL error codes](https://www.postgresql.org/docs/current/errcodes-appendix.html).
 - `constraint`, `table`, and `column` when PostgreSQL reports them.
-- `stack`: up to 12 frames. Web frames point into the release's compiled
-  `.next/server` files. Fetch failures have none.
+- `stack`: up to 12 frames, which name the TypeScript source and its lines.
+  Fetch failures have none.
 - `cause`: the class and code of the underlying error, such as the network
   error behind a failed fetch.
 
@@ -1411,23 +1430,12 @@ keeps a short message until cleanup deletes the expired job, and
 `push_job.last_error` keeps the APNs status and reason or the error code
 until the push is sent or expires.
 
-Next prints its own line for an error that reaches `route failed`, just
-before that line, and its standalone server has no setting that stops it. In
-production, `register` in `src/instrumentation.ts` makes `console.error`
-print any error object as the error fields above, so Next's line reads `⨯`
-and the same fields as JSON, without the message or PostgreSQL detail
-([issue #428](https://github.com/jubishop/screenr/issues/428)). That covers
-any library that prints an error object. Text printed as a string, such as
-Better Auth's own lines, prints as it is. To read a message, reproduce the
-failure locally, where development prints whole errors.
-
-In production, Next hands a failed page render's error to `onRequestError`
-twice, once as the render throws it and again as it crosses a React server
-boundary, though it prints its own line only once. The hook logs each error
-object once, so one failed render prints one `route failed` line and sends
-one Sentry report
-([issue #453](https://github.com/jubishop/screenr/issues/453)). Another
-failure, even with the same fields, prints its own line.
+In production, `src/web/main.ts` makes `console.error` print any error object
+as the error fields above, without the message or PostgreSQL detail, in case a
+library prints one ([issue #428](https://github.com/jubishop/screenr/issues/428)).
+Text printed as a string, such as Better Auth's own lines, prints as it is. To
+read a message, reproduce the failure locally, where `npm run dev` prints each
+failure's whole error after its line.
 
 #### Worker outages
 

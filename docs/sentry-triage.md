@@ -86,7 +86,7 @@ python3 -I .agents/scripts/sentry-cli/fetch_server_journal.py \
 
 Use a window of 10 minutes on either side of the event, or the whole hour
 before a folded report. The output file also holds the lines around a
-failure, such as Next's `⨯` line or Better Auth's own, and the
+failure, such as Better Auth's own, and the
 [failure logs](deployment.md#failure-logs) describe each event and its
 fields.
 

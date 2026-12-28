@@ -126,11 +126,11 @@ async function loadedModules(root: string, entries: readonly string[]) {
   }
 }
 
-test("the release package includes every local module the maintenance scripts load", async () => {
-  const { modules, problems } = await loadedModules(
-    process.cwd(),
-    maintenanceScripts,
-  );
+test("the release package includes every local module the web service and the maintenance scripts load", async () => {
+  const { modules, problems } = await loadedModules(process.cwd(), [
+    "src/web/main.ts",
+    ...maintenanceScripts,
+  ]);
   assert.deepEqual(problems, []);
   const outside = [...modules]
     .filter(
@@ -153,8 +153,8 @@ test("the release leaves out ops/, which runs only from the root-installed deplo
 });
 
 test("the release takes only the maintenance scripts from scripts/", () => {
-  // Development scripts, such as the production build and the App Store
-  // Connect and TestFlight tools, never reach the host.
+  // Development scripts, such as packaging and the App Store Connect and
+  // TestFlight tools, never reach the host.
   assert.deepEqual(
     releasePaths.filter(
       (path) => path === "scripts" || path.startsWith("scripts/"),
@@ -278,22 +278,19 @@ const packaging =
 
 type Entry = "server" | "migration";
 
-// Writes a checkout for scripts/package.ts with a stand-in build: a server
-// that answers the smoke test's requests, serving `privacy` as /privacy,
-// printing `homeWarning` to its error output as it serves /, and
-// redirecting `moved` to a page with the same text, and a migration that does
-// nothing.
+// Writes a checkout for scripts/package.ts with a stand-in server that answers
+// the smoke test's requests, serving `privacy` as /privacy and redirecting
+// `moved` to a page with the same text, and a migration that does nothing.
 // Each entry point in `loading` first loads the package `screenr-runtime`.
 // Like a development checkout after `npm ci`, the checkout's node_modules has
-// that package; the release has it only when `released` is set. The deploy
-// settings, whose pages the smoke test checks, and the bundle's packager are
-// this checkout's.
+// that package; the release has it only when `released` is set, which locks it
+// as a runtime package. The deploy settings, whose pages the smoke test checks,
+// and the bundle's packager are this checkout's.
 async function packagingCheckout(
   t: TestContext,
   loading: readonly Entry[],
   released: boolean,
   privacy = '<a href="mailto:screenr@jubishop.com">screenr@jubishop.com</a>',
-  homeWarning = "",
   moved = "",
 ) {
   const root = await realpath(
@@ -302,28 +299,62 @@ async function packagingCheckout(
   t.after(() => rm(root, { recursive: true, force: true }));
   const load = (entry: Entry) =>
     loading.includes(entry) ? 'require("screenr-runtime");\n' : "";
+  // The packages that npm installs in the release, from archives in public/.
+  // The migration command imports the release's tsx. This one loads nothing,
+  // since Node strips the stand-in migration's types itself.
+  const packages: Record<string, Record<string, string>> = {
+    tsx: {
+      "package.json": JSON.stringify({
+        name: "tsx",
+        version: "1.0.0",
+        exports: "./loader.mjs",
+      }),
+      "loader.mjs": "",
+    },
+    "screenr-runtime": {
+      "package.json": JSON.stringify({
+        name: "screenr-runtime",
+        version: "1.0.0",
+      }),
+      "index.js": "",
+    },
+  };
+  const locked = ["tsx", ...(released ? ["screenr-runtime"] : [])];
+  const dependencies = Object.fromEntries(
+    locked.map((name) => [name, `file:public/${name}.tgz`]),
+  );
   const files: Record<string, string> = {
-    "package.json": JSON.stringify({ name: "fixture", private: true }),
+    "package.json": JSON.stringify({
+      name: "fixture",
+      private: true,
+      dependencies,
+    }),
     "package-lock.json": JSON.stringify({
       name: "fixture",
       lockfileVersion: 3,
       requires: true,
-      packages: { "": { name: "fixture" } },
+      packages: {
+        "": { name: "fixture", dependencies },
+        ...Object.fromEntries(
+          locked.map((name) => [
+            `node_modules/${name}`,
+            { version: "1.0.0", resolved: dependencies[name] },
+          ]),
+        ),
+      },
     }),
     "scripts/migrate.ts": load("migration"),
-    ".next/standalone/server.js": `${load("server")}const pages = {
+    "server.js": `${load("server")}const pages = {
   "/api/health": '{"ok":true}',
   "/": "Download on the App Store",
   "/api/auth/get-session": "null",
   "/privacy": ${JSON.stringify(privacy)},
 };
-const homeWarning = ${JSON.stringify(homeWarning)};
 const moved = ${JSON.stringify(moved)};
 if (moved) pages["/moved"] = pages[moved];
 let redirected = false;
 require("node:http")
   .createServer((request, response) => {
-    if (request.url === "/" && homeWarning) console.warn(homeWarning);
     if (moved && request.url === moved) {
       // Only the health check asks again, for 15 seconds or until the server
       // exits. Exiting saves the wait.
@@ -334,26 +365,14 @@ require("node:http")
     response.statusCode = request.url in pages ? 200 : 404;
     response.end(pages[request.url]);
   })
-  .listen(Number(process.env.PORT), process.env.HOSTNAME);
+  .listen(Number(process.env.PORT), process.env.HOST);
 `,
-    // The migration command imports the release's tsx. This one loads
-    // nothing, since Node strips the stand-in migration's types itself.
-    ".next/standalone/node_modules/tsx/package.json": JSON.stringify({
-      name: "tsx",
-      exports: "./loader.mjs",
-    }),
-    ".next/standalone/node_modules/tsx/loader.mjs": "",
-    ".next/static/chunk.js": "",
   };
-  for (const modules of [
-    "node_modules",
-    ...(released ? [".next/standalone/node_modules"] : []),
-  ]) {
-    files[`${modules}/screenr-runtime/package.json`] = JSON.stringify({
-      name: "screenr-runtime",
-    });
-    files[`${modules}/screenr-runtime/index.js`] = "";
-  }
+  for (const [path, content] of Object.entries(packages["screenr-runtime"]))
+    files[`node_modules/screenr-runtime/${path}`] = content;
+  for (const [name, contents] of Object.entries(packages))
+    for (const [path, content] of Object.entries(contents))
+      files[`packed/${name}/package/${path}`] = content;
   for (const path of releasePaths)
     if (
       !Object.keys(files).some(
@@ -365,6 +384,12 @@ require("node:http")
     await mkdir(dirname(join(root, path)), { recursive: true });
     await writeFile(join(root, path), content);
   }
+  await mkdir(join(root, "public"), { recursive: true });
+  for (const name of locked)
+    await execute("tar", [
+      ...["-czf", join(root, `public/${name}.tgz`)],
+      ...["-C", join(root, "packed", name), "package"],
+    ]);
   for (const path of [".project-starter.json", "bin", "ops/vps-service"])
     await cp(path, join(root, path), { recursive: true });
   // scripts/package.ts names the archive after the checkout's revision.
@@ -472,7 +497,6 @@ for (const [path, error] of [
         ["server", "migration"],
         true,
         undefined,
-        undefined,
         path,
       );
       const { failed, stderr, staged, archives } = await packageRelease(
@@ -485,27 +509,6 @@ for (const [path, error] of [
       assert.deepEqual(archives, []);
     },
   );
-
-test(
-  "the release smoke test fails when the packaged server warns that metadataBase is not set",
-  packaging,
-  async (t) => {
-    // Next then resolves social image URLs against localhost, and the warning
-    // is noise in the journal that deployment acceptance reads (#819).
-    const root = await packagingCheckout(
-      t,
-      ["server", "migration"],
-      true,
-      undefined,
-      '⚠ metadataBase property in metadata export is not set for resolving social open graph or twitter images, using "http://localhost:3057".',
-    );
-    const { failed, stderr, staged, archives } = await packageRelease(t, root);
-    assert.ok(failed, stderr);
-    assert.match(stderr, /Packaged server warned that metadataBase is not set/);
-    assert.deepEqual(staged, []);
-    assert.deepEqual(archives, []);
-  },
-);
 
 test(
   "packaging archives a release that has its runtime packages, keeping only that archive",

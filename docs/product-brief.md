@@ -540,10 +540,10 @@ decision, the website's review page in the
 [moderation decision](#reports-review-and-suspension--2026-11-09), and Next.js
 in the
 [core stack decision](application-stack.md#core-stack-decision--2026-09-05).
-Next.js stays until issue #1128 lands.
 
-**Implementation:** issue #1127 replaced the web app with
-[the website](website.md), which also covers invitation and member links opened
+**Implementation:** issue #1128 replaced Next.js with the
+[plain Node server](application-stack.md#plain-node-server--2026-12-27), and
+issue #1127 replaced the web app with [the website](website.md), which also covers invitation and member links opened
 without the app. The web app's own decisions are
 [archived](archive/web-interface.md).
 

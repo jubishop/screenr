@@ -1,25 +1,21 @@
-import type { Viewport } from "next";
-import "./documents.css";
+import type { Child } from "../../web/html";
+import { Head, type Metadata } from "../head";
 
-// Render every page per request, as in (site)/layout.tsx.
-export const dynamic = "force-dynamic";
-// Each theme color matches that theme's --paper in documents.css.
-export const viewport: Viewport = {
-  viewportFit: "cover",
-  colorScheme: "light dark",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f7f6f0" },
-    { media: "(prefers-color-scheme: dark)", color: "#0f1a17" },
-  ],
-};
+const paper = { light: "#f7f6f0", dark: "#0f1a17" };
 
-export default function DocumentLayout({
+export function DocumentLayout({
+  title,
+  description,
   children,
-}: {
-  children: React.ReactNode;
-}) {
+}: Metadata & { children: Child }) {
   return (
     <html lang="en">
+      <Head
+        title={title}
+        description={description}
+        styles="/documents.css"
+        paper={paper}
+      />
       <body>
         <main>
           <a href="/" className="brand">

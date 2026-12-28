@@ -48,7 +48,8 @@ async function fixture(t: TestContext) {
   for (const path of [
     "package.json",
     "tsconfig.json",
-    "next.config.ts",
+    "server.js",
+    "src/web/html.ts",
     "scripts/test-database.ts",
     "scripts/checkout.ts",
     "scripts/failure-lines.ts",
@@ -61,11 +62,7 @@ async function fixture(t: TestContext) {
   // generated declarations, compiler cache, and all other mutable output.
   await symlink(resolve("node_modules"), join(root, "node_modules"), "dir");
   const sources = {
-    "next-env.d.ts": 'type FixtureEnvironment = "next";\n',
-    ".next/types/routes.d.ts": 'type FixtureBuildRoute = "/build";\n',
-    ".next/dev/types/routes.d.ts": 'type FixtureDevRoute = "/dev";\n',
-    "src/active.ts":
-      'export const environment: FixtureEnvironment = "next";\nexport const build: FixtureBuildRoute = "/build";\nexport const dev: FixtureDevRoute = "/dev";\n',
+    "src/active.ts": "export const active: number = 1;\n",
     "src/new/view.tsx":
       "export const View = () => <div>Active checkout</div>;\n",
     "scripts/new/tool.ts": "export const active: number = 1;\n",
@@ -109,7 +106,6 @@ const unrelated = [
   "temporary-copy/tests/app/broken.test.ts",
   "temporary-copy/tests/site/broken.test.ts",
   ".cache/copied-checkout/src/broken.ts",
-  ".next/cache/unrelated.ts",
 ];
 
 test("TypeScript isolates checkout inputs with fresh and warm caches", async (t) => {
@@ -130,7 +126,6 @@ test("TypeScript isolates checkout inputs with fresh and warm caches", async (t)
   const inputs = await project.files();
   for (const path of [
     ...Object.keys(project.sources),
-    "next.config.ts",
     "scripts/test-database.ts",
   ])
     assert.ok(
@@ -162,9 +157,6 @@ test("TypeScript isolates checkout inputs with fresh and warm caches", async (t)
     "tests/app/new.test.ts",
     "tests/site/new.test.ts",
     "tests/fixtures/new/helper.tsx",
-    "next.config.ts",
-    ".next/types/validator.ts",
-    ".next/dev/types/validator.ts",
   ]) {
     const previous = await readFile(join(project.root, path), "utf8").catch(
       () => "",

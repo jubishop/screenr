@@ -22,9 +22,6 @@ concurrency:
   # Cancel superseded PR checks, but let a production deployment finish.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-env:
-  NEXT_TELEMETRY_DISABLED: "1"
-
 # Parallel jobs run what bin/check --full runs locally, so checks and
 # deployment stay under 10 minutes. See docs/development-workflow.md#ci-jobs.
 jobs:
@@ -152,10 +149,10 @@ jobs:
         run: bin/deployment-decision "$EVENT_NAME" "$REF" "$REVISION" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/node-lts
       - run: npm ci
-      - name: Build and run site tests
+      - name: Run site tests
         run: bin/check-application --part site
-      # Every run packages and smoke-tests that build, so a pull request that
-      # breaks the release fails here. Only a deploying run uploads it.
+      # Every run packages and smoke-tests the release, so a pull request that
+      # breaks it fails here. Only a deploying run uploads it.
       - name: Package Linux release
         env:
           # The package's own migrations start from an empty database, as the

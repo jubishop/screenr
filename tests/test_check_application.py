@@ -33,7 +33,7 @@ SLOTS = script_constant("SLOTS")
 PYTHON_MINIMUM = script_constant("PYTHON_MINIMUM")
 # macOS's /usr/bin/python3, the oldest Python a developer would plausibly run the checks with.
 SYSTEM_PYTHON = (3, 9)
-SCRIPTS = ("format:check", "typecheck", "test", "build", "test:site")
+SCRIPTS = ("format:check", "typecheck", "test", "test:site")
 # A recorded pass for the same iOS files lets bin/check-ios skip itself.
 IOS_CHECK = ["check-ios", "--reuse"]
 NEXT = {"version": "16.4.2", "resolved": "https://registry.npmjs.org/next/-/next-16.4.2.tgz",
@@ -383,7 +383,7 @@ class CheckApplicationTests(unittest.TestCase):
                 (["--part", "static"], static),
                 (["--part", "app"], [["npm", "run", "test"]]),
                 (["--part", "app", "--shard", "2/3"], [["npm", "run", "test", "SCREENR_TEST_SHARD=2/3"]]),
-                (["--part", "site"], [["npm", "run", "build"], ["npm", "run", "test:site"]])):
+                (["--part", "site"], [["npm", "run", "test:site"]])):
             with self.subTest(args=args):
                 self.events.unlink(missing_ok=True)
                 result = self.check(*args, SCREENR_TEST_SHARD="1/2")
@@ -415,11 +415,9 @@ class CheckApplicationTests(unittest.TestCase):
         result = self.check("--part", "static", FAIL_APPLICATION="typecheck")
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn("Application static checks passed", result.stdout)
-        for script in ("build", "test:site"):
-            with self.subTest(script=script):
-                result = self.check("--part", "site", FAIL_APPLICATION=script)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn("application check failed: " + script, result.stderr)
+        result = self.check("--part", "site", FAIL_APPLICATION="test:site")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("application check failed: test:site", result.stderr)
 
     def test_skips_ios_checks_without_xcode(self):
         (self.repo / "ios").mkdir()
@@ -749,7 +747,7 @@ class WorkflowTests(unittest.TestCase):
         parts = next(ast.literal_eval(node.value) for node in script.body
                      if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) == "PARTS")
         self.assertIn("        run: ./bin/check\n", self.jobs["static"])
-        # The release job packages the build that the site tests request.
+        # The release job runs the site tests before it packages the release.
         jobs = {"static": "static", "app": "app", "site": "release"}
         self.assertEqual(sorted(jobs), sorted(parts))
         for part in parts:

@@ -165,12 +165,12 @@
           "command": [
             "server.js"
           ],
-          "memoryHigh": "320M",
-          "memoryMax": "384M",
+          "memoryHigh": "224M",
+          "memoryMax": "256M",
           "cpuQuota": "100%",
           "environment": {
             "HOSTNAME": "127.0.0.1",
-            "NODE_OPTIONS": "--max-old-space-size=256"
+            "NODE_OPTIONS": "--max-old-space-size=128"
           },
           "successExitStatus": [
             143

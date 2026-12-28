@@ -1,13 +1,7 @@
-// Next's server loads this before anything else, so its render storage, which
-// the React server error handler below reports through, is a real
-// AsyncLocalStorage rather than a stand-in that throws.
-import "next/dist/server/node-environment-baseline";
 import { test, afterEach, mock, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { once } from "node:events";
-import { createServer } from "node:http";
-import { connect, type AddressInfo } from "node:net";
-import { format, stripVTControlCharacters } from "node:util";
+import { connect } from "node:net";
+import { format } from "node:util";
 import {
   useDatabase,
   db,
@@ -19,30 +13,20 @@ import {
   person,
   assertAuthError,
 } from "./social-fixture";
-import {
-  logged,
-  failWorkerPass,
-  postRejectedComment,
-  acceptReports,
-} from "./failure-fixture";
+import { logged, failWorkerPass, postRejectedComment } from "./failure-fixture";
 import { fakeGoogle, serve } from "./identity-providers";
-import { error as logNextError } from "next/dist/build/output/log";
-import { createReactServerErrorHandler } from "next/dist/server/app-render/create-error-handler";
-import { NodeNextRequest } from "next/dist/server/base-http/node";
-import {
-  NextRequestAdapter,
-  signalFromNodeResponse,
-} from "next/dist/server/web/spec-extension/adapters/next-request";
 
-// What each failure prints, for request, page, Better Auth, Next
-// onRequestError, and worker failures (docs/deployment.md#failure-logs).
+// What each failure prints, for request, page, Better Auth, route, and worker
+// failures (docs/deployment.md#failure-logs).
 // sentry-reports.test.ts covers how failures reach Sentry.
 
 const { GET, POST } = await import("../../src/app/api/screenr/[action]/route");
 const { createAuth } = await import("../../src/server/auth");
 const { createInvitation, invitationHash } =
   await import("../../src/server/invitations");
-const { onRequestError, register } = await import("../../src/instrumentation");
+const { logFailure, printOnlyErrorFields } =
+  await import("../../src/server/log");
+const { startServer } = await import("../../src/web/server");
 useDatabase();
 afterEach(() => {
   mock.restoreAll();
@@ -149,44 +133,47 @@ test("expected screen errors send their message and log nothing", async () => {
   assert.deepEqual(printed, []);
 });
 
-// Sends a POST over a real connection to a server that hands it to `route`
-// as Next's production server does, with a signal that aborts when the
-// connection closes before the answer. The client sends its headers and the
-// start of its body, then closes the connection while the route waits for
-// the rest, so Node fails the body's read with ECONNRESET, as for a page
-// closed during a write. Returns the route's answer, a 500 that reaches no
-// one, which shows the request got past the route's other checks.
+// Sends a POST over a real connection to the web server, whose route at
+// `pattern` is `route`. The client sends its headers and the start of its body,
+// then closes the connection while the route waits for the rest, as for an app
+// closed during a write. Returns the route's answer, a 500 that reaches no one,
+// which shows the request got past the route's other checks.
 async function closeMidBody(
-  route: (request: Request) => Promise<Response>,
-  url: string,
+  pattern: string,
+  route: (request: Request, context: any) => Promise<Response>,
+  path: string,
   headers: Record<string, string>,
 ) {
-  let answer: Promise<Response> | undefined;
-  const server = createServer((request, response) => {
-    answer = route(
-      NextRequestAdapter.fromNodeNextRequest(
-        new NodeNextRequest(request),
-        signalFromNodeResponse(response),
-      ),
-    );
+  const answer = Promise.withResolvers<Response>();
+  const reached = Promise.withResolvers<void>();
+  const server = await startServer({
+    host: "127.0.0.1",
+    port: 0,
+    routes: {
+      [pattern]: {
+        POST(request, context) {
+          reached.resolve();
+          const answered = route(request, context);
+          answered.then(answer.resolve, answer.reject);
+          return answered;
+        },
+      },
+    },
   });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
   try {
-    const socket = connect((server.address() as AddressInfo).port, "127.0.0.1");
+    const socket = connect(server.port, "127.0.0.1");
     const lines = Object.entries({
-      Host: new URL(url).host,
+      Host: "localhost",
       "Content-Type": "application/json",
       "Content-Length": "100",
       ...headers,
     }).map(([name, value]) => `${name}: ${value}\r\n`);
-    socket.write(`POST ${url} HTTP/1.1\r\n${lines.join("")}\r\n{"enabled":`);
-    await once(server, "request");
+    socket.write(`POST ${path} HTTP/1.1\r\n${lines.join("")}\r\n{"enabled":`);
+    await reached.promise;
     socket.destroy();
-    return await answer!;
+    return await answer.promise;
   } finally {
-    server.closeAllConnections();
-    server.close();
+    await server.stop();
   }
 }
 
@@ -194,9 +181,9 @@ test("a write whose client closes the connection before its body is read logs no
   const token = await bearerFor(await person("member"));
   const printed = captureFailures();
   const response = await closeMidBody(
-    (request) =>
-      POST(request, { params: Promise.resolve({ action: "activity-email" }) }),
-    "http://localhost:3000/api/screenr/activity-email",
+    "/api/screenr/[action]",
+    POST,
+    "/api/screenr/activity-email",
     { Authorization: `Bearer ${token}` },
   );
   assert.equal(response.status, 500);
@@ -287,8 +274,9 @@ test("a sign-in whose client closes the connection before Better Auth reads its 
   const auth = createAuth({ rateLimit: false });
   const printed = captureOutput();
   const response = await closeMidBody(
+    "/api/auth/[...all]",
     (request) => auth.handler(request),
-    "http://localhost:3000/api/auth/sign-in/email-otp",
+    "/api/auth/sign-in/email-otp",
     {},
   );
   assert.equal(response.status, 500);
@@ -376,7 +364,7 @@ test("a constraint that fails an invited email code signup logs the endpoint, co
   }
 });
 
-test("a database failure in Better Auth's rate limit answers a bare 500 and logs the error instead of throwing it to Next", async () => {
+test("a database failure in Better Auth's rate limit answers a bare 500 and logs the error instead of throwing it to the server", async () => {
   const auth = createAuth();
   const ok = () =>
     auth.handler(
@@ -590,36 +578,78 @@ test("a session read that fails in an API request logs Better Auth's caught erro
   }
 });
 
-test("a request error that reaches Next logs the route pattern, its type, and the method without the path or headers", async () => {
+// Requests paths from the web server while the database lacks a table that the
+// routes read.
+async function requestWithoutTable(
+  table: string,
+  requests: { path: string; headers?: Record<string, string> }[],
+) {
+  const server = await startServer({ host: "127.0.0.1", port: 0 });
+  await db.query(`ALTER TABLE "${table}" RENAME TO table_hidden`);
+  try {
+    const answers = [];
+    for (const { path, headers } of requests) {
+      const response = await fetch(`http://127.0.0.1:${server.port}${path}`, {
+        headers,
+      });
+      answers.push({ response, body: await response.text() });
+    }
+    return answers;
+  } finally {
+    await db.query(`ALTER TABLE table_hidden RENAME TO "${table}"`);
+    await server.stop();
+  }
+}
+
+test("a page that fails logs its route pattern, method, and error without the path, and says to try again", async () => {
   const printed = captureFailures();
-  const message = "Private detail 602214";
-  await onRequestError(
-    new TypeError(message),
-    {
-      path: "/join/private-token?q=private",
-      method: "GET",
-      headers: { cookie: "session=private-cookie" },
-    },
-    {
-      routerKind: "App Router",
-      routePath: "/join/[token]",
-      routeType: "render",
-      renderSource: "server-rendering",
-      revalidateReason: undefined,
-    },
+  const token = "p".repeat(43);
+  const [{ response, body }] = await requestWithoutTable("invitation", [
+    { path: `/join/${token}?q=private-search` },
+  ]);
+  assert.equal(response.status, 500);
+  assert.match(response.headers.get("Content-Type")!, /^text\/html/);
+  assert.equal(
+    response.headers.get("X-Robots-Tag"),
+    "noindex, nofollow, noarchive",
   );
-  const { fields } = logged(printed);
+  assert.match(body, /This page couldn’t load/);
+  const { fields, stack } = logged(printed);
   assert.deepEqual(fields, {
     event: "route failed",
     route: "/join/[token]",
-    type: "render",
     method: "GET",
-    error: "TypeError",
+    error: "DatabaseError",
+    code: "42P01",
   });
-  assertNotLogged(printed, [message, "private"]);
+  assert.ok(stack.some((frame) => frame.includes("src/server/invitations.ts")));
+  assertNotLogged([...printed, body], [token, "private-search", "exist"]);
 });
 
-test("in production, the line Next prints for an error before onRequestError shows only its class, code, and stack, without the message or PostgreSQL detail", async () => {
+test("an API route that lets an error escape logs its route pattern and answers a bare 500", async () => {
+  const { alice } = await setup();
+  const token = await bearerFor(alice);
+  const printed = captureOutput();
+  const [{ response, body }] = await requestWithoutTable("profile", [
+    {
+      path: `/api/photos/${alice}/0123456789abcdef`,
+      headers: { Authorization: `Bearer ${token}` },
+    },
+  ]);
+  assert.equal(response.status, 500);
+  assert.equal(body, "");
+  const { fields } = logged(printed);
+  assert.deepEqual(fields, {
+    event: "route failed",
+    route: "/api/photos/[user]/[version]",
+    method: "GET",
+    error: "DatabaseError",
+    code: "42P01",
+  });
+  assertNotLogged(printed, [alice, token, "0123456789abcdef", "exist"]);
+});
+
+test("in production, an error that a library prints shows only its class, code, and stack, without the message or PostgreSQL detail", async () => {
   const printed = captureFailures();
   const value = "Private value 271828";
   const error = await db
@@ -630,39 +660,18 @@ test("in production, the line Next prints for an error before onRequestError sho
     )
     .catch((error: unknown) => error);
   assert.ok(error instanceof Error && error.message.includes(value));
-  // Next calls register once at startup. Outside production, whole errors
-  // still print, for debugging.
-  const unchanged = console.error;
-  await register();
-  assert.equal(console.error, unchanged);
-  await inProduction(register);
-  // What Next's production server does with an error that escapes a route
-  // handler or a page render: print it with its own logger, as `⨯` and the
-  // error, then call the hook.
-  logNextError(error);
-  await onRequestError(
-    error,
-    { path: "/api/photos/alice/0123456789abcdef", method: "GET", headers: {} },
-    {
-      routerKind: "App Router",
-      routePath: "/api/photos/[user]/[version]",
-      routeType: "route",
-      revalidateReason: undefined,
-    },
-  );
+  printOnlyErrorFields();
+  console.error("Library failed:", error);
+  logFailure("probe", {}, error);
   assert.equal(printed.length, 2, printed.join("\n"));
-  const next = stripVTControlCharacters(printed[0]);
-  assert.ok(next.startsWith("⨯ {"), next);
   const { fields, stack } = logged(printed.slice(1));
   assert.deepEqual(fields, {
-    event: "route failed",
-    route: "/api/photos/[user]/[version]",
-    type: "route",
-    method: "GET",
+    event: "probe",
     error: "DatabaseError",
     code: "23514",
   });
-  assert.deepEqual(JSON.parse(next.slice(2)), {
+  assert.ok(printed[0].startsWith("Library failed: {"), printed[0]);
+  assert.deepEqual(JSON.parse(printed[0].slice("Library failed: ".length)), {
     error: "DatabaseError",
     code: "23514",
     stack,
@@ -670,90 +679,22 @@ test("in production, the line Next prints for an error before onRequestError sho
   assertNotLogged(printed, [value, "Probe rejected", "Failing row"]);
 });
 
-// Runs code as Next's production server does, with NODE_ENV production.
-async function inProduction(run: () => unknown) {
-  const env = process.env as Record<string, string | undefined>;
-  const mode = env.NODE_ENV;
-  env.NODE_ENV = "production";
+test("only in development, a failure prints its whole error after its line", () => {
+  const { NODE_ENV } = process.env;
+  const printed = captureFailures();
   try {
-    await run();
+    for (const mode of ["production", "development"]) {
+      Object.assign(process.env, { NODE_ENV: mode });
+      logFailure("probe", {}, new Error("Probe message"));
+    }
   } finally {
-    if (mode === undefined) delete env.NODE_ENV;
-    else env.NODE_ENV = mode;
+    if (NODE_ENV === undefined)
+      delete (process.env as Record<string, unknown>).NODE_ENV;
+    else Object.assign(process.env, { NODE_ENV });
   }
-}
-
-// What Next's production server does with an error that escapes a page's
-// render: its React server error handler records the error under a digest and
-// hands it to the hook. When the error crosses a React server boundary
-// carrying that digest, the handler finds the recorded error and hands it to
-// the hook again. Each request renders with its own handler. Resolves once
-// both hook calls finish.
-async function failPage(error: Error) {
-  const calls: unknown[] = [];
-  const handle = createReactServerErrorHandler(
-    false,
-    false,
-    new Map(),
-    (err) => {
-      calls.push(
-        onRequestError(
-          err,
-          { path: "/", method: "GET", headers: {} },
-          {
-            routerKind: "App Router",
-            routePath: "/join/[token]",
-            routeType: "render",
-            renderSource: "react-server-components",
-            revalidateReason: undefined,
-          },
-        ),
-      );
-    },
-  );
-  await inProduction(async () => {
-    const digest = handle(error);
-    handle(Object.assign(new Error(error.message), { digest }));
-    assert.equal(calls.length, 2);
-    await Promise.all(calls);
-  });
-}
-
-test("a page render failure that Next hands to the hook twice logs one line and one Sentry report, while a separate failure with the same fields logs its own", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const hour = 60 * 60 * 1000;
-  const sent = acceptReports();
-  const printed = captureFailures(t);
-  // Made at the same place, so the two failures log identical lines.
-  const [first, second] = Array.from({ length: 2 }, () =>
-    Object.assign(new Error("Private detail 662607"), { code: "57014" }),
-  );
-  await failPage(first);
-  // A repeat of a kind within the hour would reach Sentry when the hour ends,
-  // as a second report with `folded`.
-  t.mock.timers.tick(hour);
-  const { fields } = logged(printed);
-  assert.deepEqual(fields, {
-    event: "route failed",
-    route: "/join/[token]",
-    type: "render",
-    method: "GET",
-    error: "Error",
-    code: "57014",
-  });
-  assert.equal(sent().length, 1);
-  await failPage(second);
-  t.mock.timers.tick(hour);
-  assert.equal(printed.length, 2, printed.join("\n"));
-  assert.equal(printed[1], printed[0]);
-  assert.deepEqual(
-    sent().map(({ contexts }) => contexts.failure),
-    [fields, fields],
-  );
-  assertNotLogged(
-    [...printed, ...sent().map((event) => JSON.stringify(event))],
-    ["Private detail"],
-  );
+  assert.equal(printed.length, 3, printed.join("\n"));
+  assertNotLogged(printed.slice(0, 2), ["Probe message"]);
+  assert.match(printed[2], /Probe message/);
 });
 
 test("a failed email worker pass logs its error class, code, and stack", async () => {

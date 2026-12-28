@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { NextRequest } from "next/server";
 import * as pickup from "../../src/app/api/invitation-pickup/route";
 import * as pickupDone from "../../src/app/api/invitation-pickup/done/route";
 
@@ -15,7 +14,7 @@ process.env.BETTER_AUTH_URL = origin;
 
 function pickUp(cookie?: string) {
   return pickup.GET(
-    new NextRequest(`${origin}/api/invitation-pickup`, {
+    new Request(`${origin}/api/invitation-pickup`, {
       headers: cookie ? { Cookie: cookie } : {},
     }),
   );

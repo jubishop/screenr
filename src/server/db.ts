@@ -9,19 +9,6 @@ import {
   writingLimit,
 } from "../shared";
 
-// The production build copies this module into each server bundle that
-// imports it, such as the pages' and the route handlers', and runs every copy
-// in the one web process; a development reload runs it again. Every copy uses
-// one pool, kept on globalThis, so the process holds at most its `max`
-// connections (docs/deployment.md#database-connections). Only the copy that
-// opens the pool adds its listeners, and they record broken connections in a
-// set that the copies also share.
-const shared = globalThis as unknown as {
-  screenrPool?: Pool;
-  screenrBrokenConnections?: WeakSet<PoolClient>;
-  screenrConnectionOpeners?: AsyncLocalStorage<OpenConnection>;
-};
-
 // pg emits an `error` event when PostgreSQL ends a connection outside a query,
 // as a restart or crash recovery does. The pool forwards an idle connection's
 // event; a checked-out one, such as one between a transaction's queries,
@@ -29,8 +16,7 @@ const shared = globalThis as unknown as {
 // connection is logged once. The pool then drops it, and the next query on a
 // checked-out one fails for its caller to handle. Another pool, such as the
 // one the migration command gives Better Auth, is watched the same way.
-const brokenConnections = (shared.screenrBrokenConnections ??=
-  new WeakSet<PoolClient>());
+const brokenConnections = new WeakSet<PoolClient>();
 function connectionFailed(error: Error, client: PoolClient) {
   if (brokenConnections.has(client)) return;
   brokenConnections.add(client);
@@ -55,8 +41,7 @@ export function watchConnections(pool: Pool) {
 export type OpenConnection = (
   connect: () => Promise<PoolClient>,
 ) => Promise<PoolClient>;
-const openers = (shared.screenrConnectionOpeners ??=
-  new AsyncLocalStorage<OpenConnection>());
+const openers = new AsyncLocalStorage<OpenConnection>();
 
 // Runs `work` with `open` taking each pool connection it uses, for a query
 // or a transaction, however deep in a service. The member API holds its keys
@@ -87,7 +72,9 @@ class SharedPool extends Pool {
   }
 }
 
-export const db = (shared.screenrPool ??= watchConnections(
+// The process's one pool, which holds at most `max` connections
+// (docs/deployment.md#database-connections).
+export const db = watchConnections(
   new SharedPool({
     connectionString: process.env.DATABASE_URL,
     max: 8,
@@ -110,7 +97,7 @@ export const db = (shared.screenrPool ??= watchConnections(
       },
     },
   }),
-));
+);
 
 // All domain mutations share this lock. This small invite-only app favors a
 // clear ordering between permission changes and content writes.

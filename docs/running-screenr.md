@@ -134,7 +134,7 @@ creation URLs retain their normal lifetime. No additional secret or manual
 backfill is required.
 
 The code capture files are private, ignored files under `.cache/mail`.
-Production explicitly rejects this transport. Restart Next after changing
+Production explicitly rejects this transport. Restart the server after changing
 provider credentials. The local catalog needs a real TMDB token; automated
 tests use a fictional catalog served only on loopback.
 
@@ -156,12 +156,12 @@ In the additional checkout, set `DATABASE_URL` in `.env` to
 `postgresql://screenr:screenr-local-only@127.0.0.1:5439/screenr_feature`.
 Test commands do not read `.env`.
 
-The development server uses port 3000 unless you pass another one. Match it
+The development server uses port 3000 unless `PORT` names another one. Match it
 in that checkout's `BETTER_AUTH_URL`, such as `http://localhost:3001`, and
 open that URL:
 
 ```sh
-npm run dev -- --port 3001
+PORT=3001 npm run dev
 ```
 
 Sign-in and member actions reject requests from any other origin, and
@@ -186,7 +186,7 @@ still run ([worker outages](deployment.md#worker-outages)). An exception that
 nothing catches ends the worker after it logs `worker crashed` and sends that
 line to Sentry; systemd restarts it, and the
 [crash check](deployment.md#crash-check) emails the owner. Local development
-does not need it. With `EMAIL_TRANSPORT=file`, Next writes sign-in codes
+does not need it. With `EMAIL_TRANSPORT=file`, the server writes sign-in codes
 directly to `.cache/mail` without queueing them, and `npm run worker` refuses to
 start unless `EMAIL_TRANSPORT=resend`, `RESEND_API_KEY`, and `EMAIL_FROM` are
 set.
@@ -195,7 +195,7 @@ Locally, the activity email setting and [notifications](notifications.md)
 work, but no activity email is sent. `tests/app/email.test.ts` and
 `tests/app/notification-email.test.ts` cover worker delivery with the Resend
 request replaced. A local worker with the real Resend key would send real
-email and use the shared Resend free allowance. Switching Next to the
+email and use the shared Resend free allowance. Switching the server to the
 `resend` transport also queues codes for the worker, so `npm run dev:code`
 no longer finds them.
 
@@ -207,7 +207,7 @@ fake APNs servers on loopback.
 
 It also sends the owner's alerts about members'
 [reports](data-and-access.md#content-reports): the email, whatever
-`EMAIL_TRANSPORT` is, since Next always queues it for the worker, and the
+`EMAIL_TRANSPORT` is, since the server always queues it for the worker, and the
 Pushover alert when `PUSHOVER_API_KEY` and `PUSHOVER_USER_KEY` are set. Leave
 those empty locally: the worker then prints `pushover delivery off`.
 `bin/reports` reaches only production, so locally nothing reviews a report. With
@@ -216,29 +216,20 @@ those empty locally: the worker then prints `pushover delivery off`.
 day. `tests/app/reports.test.ts` covers both alerts with Resend and Pushover
 replaced.
 
-### Production build
+### Production mode
 
-There is no `npm start` script. `next start` does not support the
-`standalone` output set in `next.config.ts`: Next warns and points to the
-generated `server.js` instead. Production, release packaging, and
-`npm run test:site` all run that server. To run it locally, use the port in
-`BETTER_AUTH_URL`:
+Production, release packaging, and `npm run test:site` all run `server.js`: the
+same server as `npm run dev`, without its reloading. To run it as production
+does, use the port in `BETTER_AUTH_URL`:
 
 ```sh
-npm run build
-cp -R public .next/standalone/
-cp -R .next/static .next/standalone/.next/
-PORT=3000 HOSTNAME=127.0.0.1 node .next/standalone/server.js
+NODE_ENV=production PORT=3000 node --env-file=.env server.js
 ```
 
-The standalone output omits `public/` and `.next/static/`, so copy them after
-each build. Without `HOSTNAME`, the server listens on every interface. It runs
-in production mode from `.next/standalone` and reads the copy of `.env` that
-the build placed there; rebuild after changing `.env`, or set variables in the
-shell, which take precedence. Production mode rejects the file transport, so
-email-code sign-in reports success but writes no code. Use this server to
-inspect the production artifact. `npm run test:site` checks a copy of the same
-artifact.
+Production mode rejects the file transport, so email-code sign-in reports
+success but writes no code. It prints only the
+[logged fields](deployment.md#failure-logs) of a failure, where development
+prints the whole error too.
 
 ## Provider configuration
 

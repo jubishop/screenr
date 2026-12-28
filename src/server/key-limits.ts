@@ -25,20 +25,8 @@ const connectionWait = 1000;
 // The Retry-After of an answer that Screenr is busy, in seconds.
 export const busyWait = 5;
 
-// The production build can copy this module into several server bundles, so
-// the process keeps one of each of these, as request-limits.ts does.
-const shared = globalThis as unknown as {
-  screenrKeysRunning?: Set<string>;
-  screenrKeyDay?: { date: string; used: Map<string, number> };
-  screenrKeyConnections?: {
-    open: number;
-    running: (() => void)[];
-    starting: (() => void)[];
-  };
-};
-
 // The hashes of the keys with a request running.
-const running = (shared.screenrKeysRunning ??= new Set<string>());
+const running = new Set<string>();
 
 // Starts a request with the key, or refuses it while another runs. Call the
 // function it returns when the request ends. A client that disconnects ends
@@ -63,11 +51,11 @@ export function startKeyRequest(hash: string, { signal }: Request) {
 
 // The current UTC day and each member's requests in it so far. A member it
 // lacks, as after a restart, continues from the saved count.
+let keyDays: { date: string; used: Map<string, number> } | undefined;
 function today() {
   const date = new Date().toISOString().slice(0, 10);
-  if (shared.screenrKeyDay?.date !== date)
-    shared.screenrKeyDay = { date, used: new Map() };
-  return shared.screenrKeyDay;
+  if (keyDays?.date !== date) keyDays = { date, used: new Map() };
+  return keyDays;
 }
 const secondsLeftToday = () =>
   Math.ceil((86_400_000 - (Date.now() % 86_400_000)) / 1000);
@@ -124,16 +112,16 @@ export function keyDay({ hash, userId, saved, due }: KeyHolder) {
 
 // Forgets the day's counts, as a restart does, for tests.
 export function forgetKeyDay() {
-  delete shared.screenrKeyDay;
+  keyDays = undefined;
 }
 
 // The connections that keys' requests hold, and the requests waiting for
 // one: those already running, whose turns come first, and those starting.
-const connections = (shared.screenrKeyConnections ??= {
-  open: 0,
-  running: [],
-  starting: [],
-});
+const connections: {
+  open: number;
+  running: (() => void)[];
+  starting: (() => void)[];
+} = { open: 0, running: [], starting: [] };
 
 // Waits for one of the keys' connections. Only a request's first wait is
 // refused, before it has done anything: refusing a later one could report a

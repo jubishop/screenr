@@ -38,14 +38,10 @@ const limited = (action: string, method: string): LimitName | undefined =>
         ? "seasons"
         : undefined;
 
-// The production build copies this module into each server bundle that
-// imports it, so the process keeps one map for them all, as log.ts does; a
-// restart forgets it. A bucket holds its tokens as of `at`, a Date.now().
+// A bucket holds its tokens as of `at`, a Date.now(). A restart forgets them
+// all.
 type Bucket = { limit: Limit; tokens: number; at: number };
-const shared = globalThis as unknown as {
-  screenrRequestBuckets?: Map<string, Bucket>;
-};
-const buckets = (shared.screenrRequestBuckets ??= new Map<string, Bucket>());
+const buckets = new Map<string, Bucket>();
 // Past this many buckets, those full again are dropped, since a missing
 // bucket counts as full.
 const kept = 1000;
