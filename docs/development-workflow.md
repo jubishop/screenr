@@ -294,9 +294,9 @@ the check when a recorded pass, such as one from `bin/check --full`, already doe
 Never bypass the hook with `git push --no-verify`.
 
 [`ios/ui-tests.json`](../ios/ui-tests.json) maps each UI test class to the files
-it exercises, as [landing checks](ios-app/README.md#landing-checks) describes. A
-new class needs its entry there. A TestFlight release first runs `bin/check-ios`
-alone, which runs every UI test.
+it tests most directly, as [landing checks](ios-app/README.md#landing-checks)
+describes. A new class needs its entry there. A TestFlight release first runs
+`bin/check-ios` alone, which runs every UI test.
 
 Project Starter's [`ios-app` bundle](ios-app/README.md) provides the check and
 the gate since 2026-12-22
