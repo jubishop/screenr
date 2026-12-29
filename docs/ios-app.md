@@ -1155,6 +1155,10 @@ Mac before iOS changes leave it:
   `bin/check-ios` before pushing iOS changes and never bypass the hook with
   `--no-verify`.
 - **Remote CI:** only the Linux check job, which must stay under 10 minutes.
+- **UI tests, since 2026-12-29:** a landing runs only the UI tests that its
+  change could affect, `bin/check-ios --landing`, and a release runs them all.
+  The user chose this because a full check took about 50 minutes for any iOS
+  change ([Project Starter #317](https://github.com/jubishop/project-starter/issues/317)).
 - **Releases:** `bin/testflight` runs `bin/check-ios` on the clean
   `main` commit before archiving instead of looking for a CI run.
 

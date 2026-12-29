@@ -1,0 +1,301 @@
+{
+  "target": "ScreenrUITests",
+  "folder": "ios/ScreenrUITests",
+  "smoke": [
+    "LaunchTests",
+    "ShellTests"
+  ],
+  "covers": {
+    "APIKeyTests": [
+      "ios/Screenr/Screens/Settings/APIKeySection.swift",
+      "ios/ScreenrKit/Fixtures/actions/api-key/*",
+      "ios/ScreenrKit/Fixtures/actions/revoke-api-key/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/Settings/APIKeyModel.swift"
+    ],
+    "AccountDeletionTests": [
+      "ios/Screenr/Screens/Settings/DeleteAccountSection.swift",
+      "ios/ScreenrKit/Fixtures/actions/delete-account/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/Settings/AccountDeletionModel.swift"
+    ],
+    "AgeCheckTests": [
+      "ios/Screenr/Shell/AgeCheckView.swift",
+      "ios/Screenr/Shell/SystemAgeAssurance.swift",
+      "ios/ScreenrKit/Sources/ScreenrKit/AgeCheck/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/FakeAPI/FixtureAgeAssurance.swift"
+    ],
+    "AppStoreScreenshotTests": [],
+    "CreditsTests": [
+      "ios/Screenr/Shared/PersonPhoto.swift",
+      "ios/Screenr/Shared/SidewaysRow.swift",
+      "ios/Screenr/TitlePage/CreditsSection.swift"
+    ],
+    "EntryActionTests": [
+      "ios/Screenr/Conversation/Entry*",
+      "ios/Screenr/Conversation/FeedActionStyle.swift",
+      "ios/Screenr/Conversation/ReactionControls.swift",
+      "ios/Screenr/Shell/ShareButton.swift",
+      "ios/ScreenrKit/Sources/ScreenrKit/Conversation/EntryPresentation.swift",
+      "ios/ScreenrUITests/FeedQueries.swift"
+    ],
+    "FeedTests": [
+      "ios/Screenr/Conversation/*",
+      "ios/Screenr/Screens/FeedView.swift",
+      "ios/ScreenrKit/Fixtures/actions/comment/*",
+      "ios/ScreenrKit/Fixtures/actions/discussion-post/*",
+      "ios/ScreenrKit/Fixtures/actions/mention-suggestions/*",
+      "ios/ScreenrKit/Fixtures/actions/reaction/*",
+      "ios/ScreenrKit/Fixtures/actions/remove-comment/*",
+      "ios/ScreenrKit/Fixtures/actions/title-mention-suggestions/*",
+      "ios/ScreenrKit/Fixtures/screen/conversation/*",
+      "ios/ScreenrKit/Fixtures/screen/feed/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/Conversation/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/Models/Feed.swift",
+      "ios/ScreenrKit/Sources/ScreenrKit/Models/MentionCard.swift",
+      "ios/ScreenrUITests/FeedQueries.swift"
+    ],
+    "FilmographyTests": [
+      "ios/Screenr/Screens/FilmographyView.swift",
+      "ios/Screenr/Shared/PersonPhoto.swift",
+      "ios/ScreenrKit/Fixtures/screen/filmography/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/Models/Filmography.swift",
+      "ios/ScreenrKit/Sources/ScreenrKit/Titles/TitleKindFilter.swift"
+    ],
+    "FindTests": [
+      "ios/Screenr/Find/Find*",
+      "ios/Screenr/Find/FriendsRecommendView.swift",
+      "ios/Screenr/Find/KindFilterPicker.swift",
+      "ios/Screenr/Screens/FindView.swift",
+      "ios/Screenr/Shared/PosterImage.swift",
+      "ios/Screenr/Shared/Titles/*",
+      "ios/ScreenrKit/Fixtures/actions/search/*",
+      "ios/ScreenrKit/Fixtures/screen/search/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/Find/Find*",
+      "ios/ScreenrKit/Sources/ScreenrKit/Titles/*",
+      "ios/ScreenrUITests/FindQueries.swift"
+    ],
+    "ForYouTests": [
+      "ios/Screenr/Find/ForYouView.swift",
+      "ios/Screenr/Find/RecommendationFormSheet.swift",
+      "ios/Screenr/Shared/ActionTiles.swift",
+      "ios/ScreenrKit/Fixtures/actions/dismiss-recommendation/*",
+      "ios/ScreenrKit/Fixtures/actions/open-recommendations/*",
+      "ios/ScreenrKit/Fixtures/actions/recommendation-note/*",
+      "ios/ScreenrKit/Fixtures/screen/search/for-you*",
+      "ios/ScreenrKit/Sources/ScreenrKit/Find/ForYouModel.swift",
+      "ios/ScreenrKit/Sources/ScreenrKit/Models/Recommendations.swift",
+      "ios/ScreenrUITests/TileQueries.swift"
+    ],
+    "ForYouTrailerTests": [
+      "ios/Screenr/Find/ForYouView.swift",
+      "ios/Screenr/Find/TrailerCover.swift",
+      "ios/Screenr/TitlePage/Trailer*",
+      "ios/ScreenrKit/Sources/ScreenrKit/TitlePage/Trailers.swift"
+    ],
+    "FriendsTests": [
+      "ios/Screenr/People/FriendsList.swift",
+      "ios/Screenr/Screens/FriendsView.swift",
+      "ios/Screenr/Shared/PersonLabel.swift",
+      "ios/ScreenrKit/Fixtures/actions/relationship/*",
+      "ios/ScreenrKit/Fixtures/actions/respond-friend-request/*",
+      "ios/ScreenrKit/Fixtures/screen/people/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/Models/People.swift",
+      "ios/ScreenrKit/Sources/ScreenrKit/People/FriendsModel.swift"
+    ],
+    "InvitationTests": [
+      "ios/Screenr/Screens/InvitesView.swift",
+      "ios/Screenr/Screens/SetupView.swift",
+      "ios/ScreenrKit/Fixtures/actions/setup*",
+      "ios/ScreenrKit/Fixtures/auth/invitation/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/Setup/SetupModel.swift",
+      "ios/ScreenrKit/Sources/ScreenrKit/SignIn/*Invitation*"
+    ],
+    "LaunchTests": [
+      "ios/Screenr/ScreenrApp.swift",
+      "ios/Screenr/Shell/AuditProbeView.swift",
+      "ios/Screenr/Shell/Wordmark.swift",
+      "ios/ScreenrKit/Sources/ScreenrKit/App*",
+      "ios/ScreenrKit/Sources/ScreenrKit/AuditProbe.swift",
+      "ios/ScreenrKit/Sources/ScreenrKit/Launch*"
+    ],
+    "NotificationsTests": [
+      "ios/Screenr/Screens/NotificationsView.swift",
+      "ios/Screenr/Shell/IncomingActivityButton.swift",
+      "ios/Screenr/Shell/ShellSheets.swift",
+      "ios/ScreenrKit/Fixtures/actions/notifications/*",
+      "ios/ScreenrKit/Fixtures/actions/read-notification*",
+      "ios/ScreenrKit/Sources/ScreenrKit/Notifications/*"
+    ],
+    "PickTests": [
+      "ios/Screenr/TitlePage/Pick*",
+      "ios/Screenr/TitlePage/WatchStatusSheet.swift",
+      "ios/ScreenrKit/Fixtures/actions/pick/*",
+      "ios/ScreenrKit/Fixtures/screen/title/pick*",
+      "ios/ScreenrKit/Sources/ScreenrKit/TitlePage/TitlePicks.swift"
+    ],
+    "ProblemReportsTests": [
+      "Packages/AppTelemetry/Sources/*",
+      "ios/Screenr/Screens/Settings/ProblemReportsSection.swift",
+      "ios/ScreenrKit/Sources/ScreenrKit/Settings/ProblemReportsModel.swift",
+      "ios/ScreenrKit/Sources/ScreenrKit/Telemetry/*"
+    ],
+    "ProfileTests": [
+      "ios/Screenr/People/Profile*",
+      "ios/Screenr/Screens/ProfileView.swift",
+      "ios/Screenr/Shared/ActionTiles.swift",
+      "ios/Screenr/Shared/TopTen/TopTenSection.swift",
+      "ios/ScreenrKit/Fixtures/actions/activity-notifications/*",
+      "ios/ScreenrKit/Fixtures/actions/relationship/*",
+      "ios/ScreenrKit/Fixtures/screen/profile/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/People/Profile*",
+      "ios/ScreenrUITests/TileQueries.swift"
+    ],
+    "PushTests": [
+      "ios/Screenr/Push/*",
+      "ios/Screenr/Shell/AppDelegate.swift",
+      "ios/ScreenrKit/Fixtures/actions/notification/*",
+      "ios/ScreenrKit/Fixtures/actions/push-device/*",
+      "ios/ScreenrKit/Fixtures/push/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/FakeAPI/FixturePushSystem.swift",
+      "ios/ScreenrKit/Sources/ScreenrKit/Push/*",
+      "ios/ScreenrNotificationService/*",
+      "ios/ScreenrUITests/PushQueries.swift",
+      "ios/ScreenrUITests/SimulatorRelay.swift",
+      "ios/ScreenrUITests/SpringBoardWaits.swift"
+    ],
+    "ReportTests": [
+      "ios/Screenr/Shared/ReportSheet.swift",
+      "ios/ScreenrKit/Fixtures/actions/report/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/Reports/*"
+    ],
+    "SettingsTests": [
+      "ios/Screenr/Screens/AccountView.swift",
+      "ios/Screenr/Screens/Settings/*",
+      "ios/Screenr/Shared/FormNoteBar.swift",
+      "ios/Screenr/Shared/Photo/*",
+      "ios/Screenr/Shared/Titles/MyServicesSection.swift",
+      "ios/ScreenrKit/Fixtures/actions/*photo/*",
+      "ios/ScreenrKit/Fixtures/actions/activity-email/*",
+      "ios/ScreenrKit/Fixtures/actions/invite/*",
+      "ios/ScreenrKit/Fixtures/actions/profile/*",
+      "ios/ScreenrKit/Fixtures/actions/push-settings/*",
+      "ios/ScreenrKit/Fixtures/actions/revoke-invite/*",
+      "ios/ScreenrKit/Fixtures/actions/streaming-services/*",
+      "ios/ScreenrKit/Fixtures/screen/account/*",
+      "ios/ScreenrKit/Fixtures/screen/invites/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/Feedback/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/Invitations/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/Photos/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/Settings/*"
+    ],
+    "ShareExtensionTests": [
+      "ios/ScreenrKit/Fixtures/actions/resolve-title/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/ExtensionServices.swift",
+      "ios/ScreenrKit/Sources/ScreenrKit/FakeAPI/FixtureHandoff.swift",
+      "ios/ScreenrKit/Sources/ScreenrKit/Share/*",
+      "ios/ScreenrShare/*"
+    ],
+    "ShellTests": [
+      "ios/Screenr/Screens/NotFoundView.swift",
+      "ios/Screenr/Shell/*",
+      "ios/Screenr/Shortcuts/*",
+      "ios/ScreenrKit/Fixtures/screen/not-found/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/API/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/Caching/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/Navigation/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/Shell/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/Shortcuts/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/Spotlight/*"
+    ],
+    "SignInTests": [
+      "ios/Screenr/Screens/Settings/SignOutSection.swift",
+      "ios/Screenr/SignIn/*",
+      "ios/ScreenrKit/Fixtures/auth/email-otp/*",
+      "ios/ScreenrKit/Fixtures/auth/sign-in/*",
+      "ios/ScreenrKit/Fixtures/auth/sign-out/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/FakeAPI/FixtureIdentity.swift",
+      "ios/ScreenrKit/Sources/ScreenrKit/Session/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/SignIn/*"
+    ],
+    "TermsAgreementTests": [
+      "ios/Screenr/Screens/TermsAgreementView.swift",
+      "ios/Screenr/SignIn/SignOutButton.swift",
+      "ios/ScreenrKit/Fixtures/actions/agree-terms/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/Setup/TermsAgreementModel.swift"
+    ],
+    "TextSizeTests": [
+      "ios/Screenr/Conversation/CommentComposer.swift",
+      "ios/Screenr/Conversation/MentionField.swift",
+      "ios/ScreenrUITests/SimulatorRelay.swift"
+    ],
+    "TitleHeaderTests": [
+      "ios/Screenr/Shared/ActionTiles.swift",
+      "ios/Screenr/Shared/TitleSynopsis.swift",
+      "ios/Screenr/TitlePage/TitleHeaderView.swift",
+      "ios/Screenr/TitlePage/TitleHeading.swift",
+      "ios/Screenr/TitlePage/TitleScoreLine.swift",
+      "ios/ScreenrKit/Fixtures/screen/title/long-synopsis.json",
+      "ios/ScreenrKit/Sources/ScreenrKit/TitlePage/TitleHeader.swift"
+    ],
+    "TitleTests": [
+      "ios/Screenr/Screens/TitleView.swift",
+      "ios/Screenr/TitlePage/AvailabilitySection.swift",
+      "ios/Screenr/TitlePage/Review*",
+      "ios/Screenr/TitlePage/TopTen*",
+      "ios/Screenr/TitlePage/WatchStatus*",
+      "ios/ScreenrKit/Fixtures/actions/episodes/*",
+      "ios/ScreenrKit/Fixtures/actions/finished-date/*",
+      "ios/ScreenrKit/Fixtures/actions/remove-review/*",
+      "ios/ScreenrKit/Fixtures/actions/review/*",
+      "ios/ScreenrKit/Fixtures/actions/seasons/*",
+      "ios/ScreenrKit/Fixtures/actions/title-comment/*",
+      "ios/ScreenrKit/Fixtures/actions/watch-status/*",
+      "ios/ScreenrKit/Fixtures/screen/title/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/Models/Titles.swift",
+      "ios/ScreenrKit/Sources/ScreenrKit/TitlePage/Title*"
+    ],
+    "TopTenEditorTests": [
+      "ios/Screenr/Shared/TopTen/*",
+      "ios/ScreenrKit/Fixtures/actions/top-ten/*",
+      "ios/ScreenrKit/Fixtures/screen/profile/*top-ten.json",
+      "ios/ScreenrKit/Sources/ScreenrKit/People/TopTenEditorModel.swift"
+    ],
+    "TrailerTests": [
+      "ios/Screenr/TitlePage/Trailer*",
+      "ios/ScreenrKit/Sources/ScreenrKit/TitlePage/Trailers.swift"
+    ],
+    "WantToWatchTests": [
+      "ios/Screenr/People/InTheatersList.swift",
+      "ios/Screenr/Screens/ProfileListView.swift",
+      "ios/Screenr/Screens/WantToWatchView.swift",
+      "ios/Screenr/Shared/Titles/*",
+      "ios/ScreenrKit/Fixtures/screen/want-to-watch/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/People/InTheaters.swift",
+      "ios/ScreenrKit/Sources/ScreenrKit/People/ProfileLists.swift"
+    ],
+    "WatchTogetherTests": [
+      "ios/Screenr/People/InTheatersList.swift",
+      "ios/Screenr/People/WatchTogetherList.swift",
+      "ios/Screenr/Screens/WatchTogetherView.swift",
+      "ios/ScreenrKit/Fixtures/screen/watch-together/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/People/InTheaters.swift",
+      "ios/ScreenrKit/Sources/ScreenrKit/People/WatchTogether.swift"
+    ],
+    "WatchingAndRecommendsTests": [
+      "ios/Screenr/People/ProfileTitleList.swift",
+      "ios/Screenr/Screens/ProfileListView.swift",
+      "ios/Screenr/Shared/Titles/*",
+      "ios/ScreenrKit/Fixtures/screen/recommends/*",
+      "ios/ScreenrKit/Fixtures/screen/watching/*",
+      "ios/ScreenrKit/Sources/ScreenrKit/People/ProfileLists.swift"
+    ]
+  },
+  "none": [
+    ".swift-format",
+    "bin/simulator-relay",
+    "ios/Config/Version.xcconfig",
+    "ios/ScreenrAppTests/*",
+    "ios/ScreenrKit/SharedCases/*",
+    "ios/ScreenrKit/Tests/*",
+    "ios/ui-tests.json"
+  ]
+}

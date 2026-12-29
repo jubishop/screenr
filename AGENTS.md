@@ -55,14 +55,14 @@ landing page, documentation, and link pages, with nothing to sign in to; see
 
 `bin/check --full` runs
 [`bin/check-application`](docs/development-workflow.md#checks), which on a
-Mac also runs `bin/check-ios --reuse` when the iOS files changed. CI runs the
-same checks, except iOS, in parallel jobs. Require successful full CI before
+Mac also runs `bin/check-ios --landing --reuse` when the iOS files changed. CI
+runs the same checks, except iOS, in parallel jobs. Require successful full CI before
 merge and deployment, and follow the
 [validation policy](docs/development-workflow.md#local-and-ci-validation).
 
-Commit, then run `bin/check-ios --reuse`, before every push that changes the
-[iOS files](docs/development-workflow.md#ios-checks-before-a-push): `ios/`,
-except Markdown directly in it, and `bin/simulator-relay`. A pre-push hook
+Commit, then run `bin/check-ios --landing --reuse`, before every push that
+changes the [iOS files](docs/development-workflow.md#ios-checks-before-a-push):
+`ios/`, except Markdown directly in it, and `bin/simulator-relay`. A pre-push hook
 enforces it, so never use `--no-verify`.
 
 Keep remote CI under 10 minutes of wall-clock time, both for pull request

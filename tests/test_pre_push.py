@@ -3,6 +3,7 @@
 The bundle's own tests cover its gate; these cover the files that Screenr's checkedPaths names.
 """
 
+import json
 import os
 from pathlib import Path
 import shutil
@@ -40,11 +41,15 @@ class PrePushTests(unittest.TestCase):
         self.env.update(PATH=f"{tools}:{Path(shutil.which('git')).parent}:/usr/bin:/bin", PYTHONDONTWRITEBYTECODE="1",
                         GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
         self.repo, remote = base / "checkout", base / "remote.git"
-        for name in (".project-starter.json", "bin/_checks.py", "bin/_ios_app.py", "bin/_knowledge.py",
-                     "bin/check-ios", "bin/check-swift-results", "bin/format-swift", "bin/pre-push-application",
-                     "bin/pre-push-ios", "bin/simulator-relay"):
+        modules = [str(path.relative_to(SOURCE)) for path in (SOURCE / "bin").glob("_*.py")]
+        for name in (*modules, "bin/check-ios", "bin/check-swift-results", "bin/format-swift",
+                     "bin/pre-push-application", "bin/pre-push-ios", "bin/simulator-relay"):
             (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(SOURCE / name, self.repo / name)
+        # Without a map of UI tests, the gate asks for a pass that ran them all, and the checkout needs no tests here.
+        manifest = json.loads((SOURCE / ".project-starter.json").read_text())
+        manifest["bundles"]["ios-app"]["uiTestMap"] = ""
+        self.write(".project-starter.json", json.dumps(manifest))
         self.write("ios/Screenr/ScreenrApp.swift", "struct ScreenrApp {}\n")
         self.git("init", "--quiet", "--initial-branch=main")
         self.git("init", "--quiet", "--bare", str(remote))
@@ -83,7 +88,7 @@ class PrePushTests(unittest.TestCase):
             with self.subTest(file=name):
                 result = self.push(name)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("Run bin/check-ios in this checkout", result.stderr)
+                self.assertIn("Run bin/check-ios --landing in this checkout", result.stderr)
                 subprocess.run([sys.executable, "-c", RECORD], cwd=self.repo, env=self.env, check=True,
                                timeout=HANG_SECONDS)
                 result = self.git("push", "--force", "origin", "change", check=False)

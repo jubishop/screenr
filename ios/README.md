@@ -75,6 +75,8 @@ reads. Xcode preprocesses these files, so Dev-only keys sit in an
    [clones of the Simulator](../docs/development-workflow.md#parallel-simulator-tests)
    at once. `AppStoreScreenshotTests` attaches the
    [App Store listing's screenshots](../docs/running-screenr.md#app-store-listing).
+   With `--landing`, only the UI tests run that [`ui-tests.json`](ui-tests.json)
+   ties to the change since `origin/main`.
 
 It fails on any failed or skipped test, on any warning from the compiler,
 linker, or tools, and on any runtime diagnostic, such as a main thread
@@ -86,13 +88,13 @@ of `.build/xcode/check/`, which keeps the newest three. Stop a check by
 signaling `bin/check-ios` itself, never by killing `xcodebuild`, so that it
 deletes its Simulator.
 
-There is no iOS CI. Commit, then run `bin/check-ios --reuse` before every push
-that changes the iOS files, `ios/`, except Markdown directly in it, and
+There is no iOS CI. Commit, then run `bin/check-ios --landing --reuse` before
+every push that changes the iOS files, `ios/`, except Markdown directly in it, and
 `bin/simulator-relay`. The `pre-push` hook refuses such a push at once unless
 a recorded pass covers the pushed files; never bypass it with `--no-verify`.
 See [iOS checks before a push](../docs/development-workflow.md#ios-checks-before-a-push).
-On a Mac, `bin/check --full` runs `bin/check-ios --reuse` when those files, or
-the check itself, differ from where the branch left `origin/main`.
+On a Mac, `bin/check --full` runs `bin/check-ios --landing --reuse` when those
+files, or the check itself, differ from where the branch left `origin/main`.
 
 The check marks the keyboard's slide-to-type introduction as shown on its
 Simulator (`DidShowContinuousPathIntroduction` in

@@ -35,7 +35,7 @@ PYTHON_MINIMUM = script_constant("PYTHON_MINIMUM")
 SYSTEM_PYTHON = (3, 9)
 SCRIPTS = ("format:check", "typecheck", "test", "test:site")
 # A recorded pass for the same iOS files lets bin/check-ios skip itself.
-IOS_CHECK = ["check-ios", "--reuse"]
+IOS_CHECK = ["check-ios", "--landing", "--reuse"]
 NEXT = {"version": "16.4.2", "resolved": "https://registry.npmjs.org/next/-/next-16.4.2.tgz",
         "integrity": "sha512-next-16.4.2"}
 REACT = {"version": "19.3.1", "resolved": "https://registry.npmjs.org/react/-/react-19.3.1.tgz",
@@ -732,7 +732,7 @@ class CheckApplicationTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(f"Took application check slot {SLOTS} of {SLOTS}.", result.stdout)
         steps = [event for event in self.recorded() if event[0] in ("npm", "check-ios")]
-        self.assertEqual(steps, [*[["npm", script, []] for script in SCRIPTS], ["check-ios", "--reuse", [SLOTS]]])
+        self.assertEqual(steps, [*[["npm", script, []] for script in SCRIPTS], ["check-ios", IOS_CHECK[-1], [SLOTS]]])
 
 
 class WorkflowTests(unittest.TestCase):

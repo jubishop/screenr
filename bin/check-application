@@ -163,9 +163,9 @@ def ios_checks_needed():
 
 
 def check_ios():
-    """Run bin/check-ios. A recent pass for these exact iOS files counts, and this run's pass satisfies the pre-push
-    hook."""
-    run(str(ROOT / "bin/check-ios"), "--reuse")
+    """Run bin/check-ios with only the UI tests this branch could affect. A recent pass for these exact iOS files
+    counts, and this run's pass satisfies the pre-push hook."""
+    run(str(ROOT / "bin/check-ios"), "--landing", "--reuse")
     # The check built with its own copy of the packages. Sharing their files only saves disk space.
     subprocess.run([str(ROOT / "bin/ios-packages"), "share"], cwd=ROOT)
 

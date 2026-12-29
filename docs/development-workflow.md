@@ -127,7 +127,7 @@ No entry updates the iPhone app's one Swift package, `sentry-cocoa`, since
 2026-12-22: Project Starter's managed
 [AppTelemetry](../Packages/AppTelemetry/README.md) pins it exactly, so a new
 version arrives with a sync, like `vps-ssh`'s pin. Such a sync changes the
-iOS files, so run `bin/check-ios --reuse` before pushing it
+iOS files, so run `bin/check-ios --landing --reuse` before pushing it
 ([iOS checks](#ios-checks-before-a-push)).
 
 Every entry waits seven days after a release before proposing it,
@@ -204,10 +204,11 @@ with `bin/_python_tests.py`, and then runs formatting, typechecking, application
 and PostgreSQL tests, and the [site tests](testing.md#site-tests). Since the
 Python tests run at the same time, each keeps its files, ports, and locks to
 itself, such as in a temporary folder of its own. `tests/test_check_application.py` covers its order
-and failure handling. On a Mac with Xcode, it then runs `bin/check-ios --reuse`
-when the [iOS files](#ios-checks-before-a-push), the check's settings, or its
-scripts differ from where the branch left `origin/main`, including uncommitted
-and untracked files; on Linux it skips the iOS checks. The
+and failure handling. On a Mac with Xcode, it then runs
+`bin/check-ios --landing --reuse` when the
+[iOS files](#ios-checks-before-a-push), the check's settings, or its scripts
+differ from where the branch left `origin/main`, including uncommitted and
+untracked files; on Linux it skips the iOS checks. The
 [iPhone app guide](../ios/README.md#checks) describes `bin/check-ios`.
 
 Before anything else, `bin/check-application` stops under a Python older than
@@ -288,9 +289,14 @@ GitHub Actions runs no iOS checks
 Instead, a push from the Mac that changes the iOS files needs a recorded
 pass of `bin/check-ios`, which the pre-push hook looks for through
 [`bin/pre-push-application`](../bin/pre-push-application). Commit, then run
-`bin/check-ios --reuse`, so the pass covers what you push; it skips the check
-when a recorded pass, such as one from `bin/check --full`, already does. Never
-bypass the hook with `git push --no-verify`.
+`bin/check-ios --landing --reuse`, so the pass covers what you push; it skips
+the check when a recorded pass, such as one from `bin/check --full`, already does.
+Never bypass the hook with `git push --no-verify`.
+
+[`ios/ui-tests.json`](../ios/ui-tests.json) maps each UI test class to the files
+it exercises, as [landing checks](ios-app/README.md#landing-checks) describes. A
+new class needs its entry there. A TestFlight release first runs `bin/check-ios`
+alone, which runs every UI test.
 
 Project Starter's [`ios-app` bundle](ios-app/README.md) provides the check and
 the gate since 2026-12-22
