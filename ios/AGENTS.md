@@ -1,50 +1,41 @@
 # iPhone app rules
 
-These rules apply to everything under `ios/`, in addition to the root
-[`AGENTS.md`](../AGENTS.md), and adapt
-[PodHaven](https://github.com/jubishop/podhaven)'s Swift rules. Read the
-[iPhone app guide](README.md) for the layout, commands, and toolchain notes,
-and the [accepted decisions](../docs/ios-app.md) before product work, but only
-the sections a change touches, since both pages are long.
+<!-- project-starter:begin -->
+Project Starter's `ios-app` bundle gives every iOS app these rules, so improve
+them there. After this block, add only the app's own rules and each deliberate
+exception, with its reason; those win.
 
 ## Project
 
 - **No Xcode:** work from the command line and the Simulator. Write no
   `#Preview` blocks or preview content.
-- **Synchronized folders:** `Screenr/`, `ScreenrShare/`,
-  `ScreenrNotificationService/`, `ScreenrAppTests/`, and `ScreenrUITests/`
-  are synchronized folder groups. Add, move, or delete files on disk; never edit
-  `project.pbxproj` to register a file. Change it only for a new target,
+- **Synchronized folders:** add, move, or delete files on disk, and never edit
+  `project.pbxproj` to register one. Change it only for a new target,
   capability, or setting that cannot live in an `.xcconfig` file.
-- **Settings:** build settings live in `Config/*.xcconfig`. Put a standard
-  `Info.plist` key in `Config/Screenr.xcconfig` as an `INFOPLIST_KEY_`
-  setting when Xcode supports one, and a variant value in `Dev.xcconfig` or
-  `Release.xcconfig`.
-- **Code placement:** `ScreenrKit` holds the API models and client, session
-  and Keychain storage, logging, push content, and `@Observable` view models.
-  The app target holds SwiftUI views and the app lifecycle, the
-  `ScreenrShare` extension target its own views, and the
-  `ScreenrNotificationService` extension target only its entry point.
-- **Dependencies:** `sentry-cocoa` is the only third-party package, started
-  by Project Starter's `Packages/AppTelemetry`. Use the platform or small
-  in-house code for everything else.
-- **Fixtures:** `ScreenrKit/Fixtures/` holds JSON that server tests write.
-  Regenerate it with the server's fixture tooling; never edit it by hand.
+- **Settings:** build settings live in `Config/*.xcconfig`, a variant's in
+  `Dev.xcconfig` or `Release.xcconfig`. Set a standard `Info.plist` key there
+  as an `INFOPLIST_KEY_` setting when Xcode supports one.
+- **Code placement:** a local Swift package, `<App>Kit`, holds the app's
+  logic, `@Observable` view models included. It also builds for macOS, for
+  `swift test` on the Mac, so it imports UIKit only behind
+  `#if canImport(UIKit)`. The app target holds the app lifecycle and
+  declarative SwiftUI views.
+- **Database:** change a schema only with a new migration. Never change a
+  migration once a build that ran it has shipped.
 
 ## Swift
 
 - **Language:** Swift 6 mode, with complete strict concurrency and strict
-  memory safety. Default actor isolation is MainActor in the app and share
-  extension targets, and nonisolated in ScreenrKit, the notification
-  extension, and the UI tests.
-- **Warnings:** warnings are errors. Every build and test run ends with zero
-  warnings; `bin/check-ios` enforces it.
-- **Formatting:** run `bin/format-swift`, which formats every Swift file in
-  `ios/`. The app's build phase fails on unformatted Swift: 2-space indents
-  and 100-column lines.
+  memory safety. Default actor isolation is MainActor in targets that show an
+  interface and nonisolated in every other, packages and tests included.
+- **Warnings:** warnings are errors, and every build and test run ends with
+  none. Fix a warning, and silence one only when nothing can fix it.
+- **Formatting:** run `bin/format-swift`. The app's build phase fails on
+  unformatted Swift: 2-space indents and 100-column lines.
 - **Errors:** no `try?`; use `do`/`catch`. Catch where the code can recover or
   report the failure, and otherwise propagate. Never turn an error into a
-  value that looks like success.
+  value that looks like success. Use `fatalError()` only for states a correct
+  build never reaches, with no personal data in its message.
 - **Safety:** no force unwraps or `try!`; use `guard` or handle the error. Do
   not use `map` or `flatMap` to unwrap optionals. Avoid `@unchecked`,
   `@retroactive`, and `unsafe` unless they are necessary.
@@ -54,54 +45,76 @@ the sections a change touches, since both pages are long.
 - **Types:** model state as enums rather than Bool flags. Prefer `struct`;
   use a `class` only for reference identity or shared mutable state. Put
   protocol conformances on the main declaration.
-- **Size:** keep each file under 1,000 lines.
 - **Comments:** use `//`, not doc comments, and only when needed. Do not cite
   issues, pull requests, or repository docs in code comments.
 
 ## Interface
 
-- **Look:** use standard iOS 27 components, system fonts with Dynamic Type,
-  and the `AccentColor` tint.
+- **Look:** use standard iOS components, system fonts with Dynamic Type, and
+  the `AccentColor` tint.
 - **Icons:** SF Symbols only, through `Image(systemName:)` or
-  `Label(_:systemImage:)`. Add no icon images or icon catalogs.
-- **Accessibility:** required for every UI change. Keep text contrast,
-  support Dynamic Type without clipping text, and keep hit regions large
-  enough to tap. UI tests audit the screens they reach for those four, with
-  `performScreenrAudit()` or the helpers that use it, never
-  `performAccessibilityAudit` directly. Add
-  no hints, values, traits, actions, announcements, or groupings that only
-  change what assistive technology says; add an accessibility label or
-  identifier only for a UI test to find a control. See
-  [no screen-reader support](../docs/product-brief.md#no-screen-reader-support--2026-10-27).
-- **Views:** keep views declarative. Put behavior in ScreenrKit view models.
-- **Sheets:** present every sheet with `.keyboardSafeSheet(item:content:)`,
-  never `.sheet`, `.fullScreenCover`, or `.popover` directly, so closing one
-  never brings back a keyboard. `tests/test_ios_sheets.py` enforces it; see
-  the [keyboard deadlock](README.md#toolchain-notes).
-- **Navigation and focus:** give a navigation stack with a path
-  `.keyboardSafeNavigation(_:)`, and give a text field focus as it opens,
-  never each time its screen appears, so no push, pop, or tab switch brings
-  back a keyboard; see the [keyboard deadlock](README.md#toolchain-notes).
+  `Label(_:systemImage:)`. Add no icon images or catalogs besides the app
+  icons.
+- **Accessibility:** every UI change keeps text contrast, supports Dynamic
+  Type without clipping text, and keeps hit regions large enough to tap. UI
+  tests audit each screen they reach with the app's `perform<App>Audit()`,
+  never `performAccessibilityAudit` directly. The system's secondary and red
+  text, section headers, and text toolbar buttons fail it, so use the colors
+  in `TextColors.swift` and give toolbar buttons an SF Symbol.
+- **Keyboards:** iOS can deadlock when a keyboard comes back during a
+  transition, so end editing before a sheet opens or a screen is pushed, and
+  give a text field focus as it opens, never each time its screen appears.
 
 ## Tests
 
-- **Red-green:** a behavior change needs a test that fails before the change
-  and passes after it.
-- **ScreenrKit:** Swift Testing, run with `swift test`. Fake the network,
-  Keychain, and other system boundaries behind protocols so ScreenrKit's own
-  logic runs. Package tests have no host app or entitlements.
-- **Hosted tests:** Swift Testing in `ScreenrAppTests`, which runs inside
-  Screenr Dev, only for what package tests cannot reach: the app's
-  entitlements, embedded extensions, and app-target types, such as the system
-  Keychain, the built extensions, and the App Intents. See
-  [hosted tests](README.md#hosted-tests).
-- **UI journeys:** XCUITest in `ScreenrUITests`, against in-process fakes
-  rather than a server. Mark test methods that drive the app `@MainActor`.
-  A push or a text size change comes from `SimulatorRelay`, which
-  `bin/simulator-relay` carries out.
+- **Unit tests:** Swift Testing in the package. Give each database test its
+  own database.
+- **Hosted tests:** Swift Testing in `<App>AppTests`, which runs inside the
+  app, only for what package tests cannot reach, such as the built app's
+  settings and extensions.
+- **UI tests:** an app with a real interface has XCUITest journeys in
+  `<App>UITests`, against in-process fakes rather than a server. Mark test
+  methods that drive the app `@MainActor`.
+- **Waits:** a wait in a test or its doubles ends once its task is cancelled,
+  and runs under a `.timeLimit`, so broken behavior fails its own test rather
+  than hang the run. A bare continuation and `Task.value` ignore cancellation;
+  wait on an `AsyncStream`.
+- **Simulators:** never use a shared booted Simulator. `bin/check-ios` makes
+  its own; for anything else, make one with `bin/new-simulator`, and delete it
+  after.
+<!-- project-starter:end -->
+
+These rules apply to everything under `ios/`, in addition to the root
+[`AGENTS.md`](../AGENTS.md). Read the [iPhone app guide](README.md) for the
+layout, commands, and toolchain notes, and the
+[accepted decisions](../docs/ios-app.md) before product work, but only the
+sections a change touches, since both pages are long.
+
+## Screenr
+
+- **Extensions:** the `ScreenrShare` target holds its own views, and
+  `ScreenrNotificationService` only its entry point. Their logic goes in
+  `ScreenrKit`.
+- **Dependencies:** `sentry-cocoa` is the only third-party package, started
+  by Project Starter's `Packages/AppTelemetry`. Use the platform or small
+  in-house code for everything else.
+- **Fixtures:** `ScreenrKit/Fixtures/` holds JSON that server tests write.
+  Regenerate it with the server's fixture tooling; never edit it by hand.
+- **Size:** keep each file under 1,000 lines.
+- **Accessibility:** add no hints, values, traits, actions, announcements, or
+  groupings that only change what assistive technology says; add an
+  accessibility label or identifier only for a UI test to find a control. See
+  [no screen-reader support](../docs/product-brief.md#no-screen-reader-support--2026-10-27).
+- **Sheets:** present every sheet with `.keyboardSafeSheet(item:content:)`,
+  never `.sheet`, `.fullScreenCover`, or `.popover` directly.
+  `tests/test_ios_sheets.py` enforces it; see the
+  [keyboard deadlock](README.md#toolchain-notes).
+- **Navigation:** give a navigation stack with a path
+  `.keyboardSafeNavigation(_:)`.
+- **Hosted tests:** they also cover the system Keychain and the App Intents;
+  see [hosted tests](README.md#hosted-tests).
+- **UI tests:** a push or a text size change comes from `SimulatorRelay`,
+  which `bin/simulator-relay` carries out.
 - **iPad:** only the journeys in `iPad.xctestplan` also run
   [on an iPad](README.md#on-an-ipad), before each App Store update. Write every
   other UI test for an iPhone, with no allowance for an iPad.
-- **Simulators:** never use a shared booted Simulator. `bin/check-ios`
-  creates its own; for direct `xcodebuild` runs, create and delete one as the
-  [guide](README.md#run-the-dev-app) shows.
