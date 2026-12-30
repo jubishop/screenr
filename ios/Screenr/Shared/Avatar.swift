@@ -101,13 +101,7 @@ struct Avatar: View {
     (0xDCE6CF, 0x35503F), (0xE9DFC9, 0x55492F), (0xD3E4E3, 0x2E4F4E), (0xECD9D3, 0x5A3C36),
     (0xDFDBEC, 0x463F5E), (0xE4E8C4, 0x4B532D), (0xD6E0EC, 0x34495F), (0xEEDCC0, 0x5E4429),
   ]
-  .map { light, dark in
-    Color(
-      uiColor: UIColor { traits in
-        UIColor(hex: traits.userInterfaceStyle == .dark ? dark : light)
-      }
-    )
-  }
+  .map { light, dark in Color(light: UIColor(hex: light), dark: UIColor(hex: dark)) }
 
   // A 31-multiplier hash over UTF-16 code units, kept to 32 bits. Unlike
   // Swift's `Hasher`, it gives a person the same color at every launch.
