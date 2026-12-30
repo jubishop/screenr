@@ -41,12 +41,9 @@ final class ShellTests: XCTestCase {
     try app.performSettingsAudit()
     app.buttons["Close"].tap()
 
-    // Find a title opens with its search active, which hides the bar's
-    // buttons until the search closes.
     app.tab("Find a title").tap()
     XCTAssertTrue(app.navigationBars["Find a title"].waitForExistence(timeout: 10))
-    app.buttons["Close"].tap()
-    XCTAssertTrue(app.buttons["bell"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["bell"].exists)
     try app.performShellAudit()
 
     app.buttons["bell"].tap()
@@ -197,6 +194,7 @@ final class ShellTests: XCTestCase {
       tab: "Find a title"
     )
     XCTAssertEqual(app.searchFields.firstMatch.value as? String, "Lost")
+    XCTAssertFalse(app.keyboards.firstMatch.exists)
     try open(app, "people", reads: "/people", log: log, title: "Friends", tab: "Friends")
     try open(app, "people/alice", reads: "/people/alice", log: log, title: "Alice Park", tab: "You")
     try open(

@@ -1875,9 +1875,10 @@ they do the title sheets, so a failed read beneath leaves them open.
 Find a title, `Screenr/Screens/FindView.swift` with its parts in
 `Screenr/Find/`, is the search-role tab
 ([decision](../docs/ios-app.md#bell-in-every-tab-and-find-as-the-search-tab--2026-10-13)).
-Selecting the tab at its root activates the search field, which hides the bar's
-bell until the search closes. Below the field are My services, then search
-results, or
+It opens with the keyboard down
+([decision](../docs/ios-app.md#find-a-title-opens-without-the-keyboard--2026-12-30)),
+and tapping the search field activates the search, which hides the bar's bell
+until it closes. Below the field are My services, then search results, or
 [Suggestions, Friends recommend](../docs/interface-design.md#friends-recommend-as-a-find-a-title-tab--2026-10-12),
 and [For you](#for-you).
 
@@ -1890,6 +1891,13 @@ failed screen read and the search keeps working:
   late response never replaces newer results. A search gives up after ten
   seconds. The Search key with one character asks for two; typing one character
   shows the lists again without a request.
+- **Search field:** `FindView` keeps it in the bar's drawer at all times, since
+  iOS otherwise hides an inactive one until the member pulls the list down.
+  iOS 27.3 also collapses a large title above it on the tab's first visit but
+  not on later ones, so the title is inline. Selecting another tab or opening a
+  link takes the field's focus, or UIKit brings the keyboard back with the
+  search. The search itself stays, except that a link without a search text
+  closes it. `FindTests.testKeepsTheKeyboardDownOnReturnsAndLinks` covers them.
 - **Lists:** `FindList.suggestions`, `.friendsRecommend`, or `.forYou`. Each
   open of a `/search` link, or Open Friends recommend, sets the search and
   list once, through `apply(_:)` and `router.findSearch`, whose request ID

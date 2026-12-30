@@ -105,6 +105,7 @@ final class NotificationsTests: XCTestCase {
     XCTAssertTrue(app.findList("For you (3)").waitForExistence(timeout: 10))
     XCTAssertTrue(app.findList("For you (3)").isOn)
     XCTAssertTrue(app.tab("Find a title").isSelected)
+    XCTAssertFalse(app.keyboards.firstMatch.exists)
     wait(for: [log.wrote("read-notification", #"{"id":"28"}"#)], timeout: 10)
   }
 

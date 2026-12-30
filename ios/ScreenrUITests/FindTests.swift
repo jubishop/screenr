@@ -18,11 +18,14 @@ final class FindTests: XCTestCase {
     let log = RequestLog.temporary()
     let app = try openFind(FixtureLaunch(requestLog: log.file))
 
-    // The tab opens with the search field active above the suggestions.
+    // The tab opens on the suggestions, with the whole search field and the
+    // bell above them, and the keyboard down.
     let field = app.searchFields["Search movies and TV shows"]
-    XCTAssertTrue(field.waitForExistence(timeout: 10))
-    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
     XCTAssertTrue(row(app, "Winter Garden").waitForExistence(timeout: 10))
+    XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 2))
+    XCTAssertTrue(field.isHittable)
+    XCTAssertGreaterThan(field.frame.height, 43.5)
+    XCTAssertTrue(app.buttons["bell"].isHittable)
     XCTAssertTrue(
       row(app, "Winter Garden").label
         .contains(
@@ -35,8 +38,10 @@ final class FindTests: XCTestCase {
     XCTAssertTrue(signal.contains("Season 2 premieres Nov 4, On Hulu saved service,"), signal)
     try app.performFindAudit()
 
-    // Typing searches once it pauses, and the results replace the lists.
+    // Tapping the field brings up the keyboard. Typing searches once it
+    // pauses, and the results replace the lists.
     field.tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
     field.typeText("night")
     XCTAssertTrue(row(app, "Night Harbor").waitForExistence(timeout: 10))
     wait(for: [log.sent("GET /api/screenr/search?q=night")], timeout: 10)
@@ -82,6 +87,61 @@ final class FindTests: XCTestCase {
     save.tap()
     wait(for: [log.sent("POST /api/screenr/activity")], timeout: 10)
     try app.performFindAudit()
+  }
+
+  // A member who leaves during a search, by a tab or by a link while they
+  // type, comes back to its text and results with the keyboard down. So does
+  // a link, which shows its own search or list.
+  @MainActor
+  func testKeepsTheKeyboardDownOnReturnsAndLinks() throws {
+    let app = try openFind(FixtureLaunch(overrides: ["screen/search/for-you"]))
+    let field = app.searchFields["Search movies and TV shows"]
+    let keyboard = app.keyboards.firstMatch
+    let tab = app.tab("Find a title")
+    field.tap()
+    field.typeText("night")
+    XCTAssertTrue(row(app, "Night Harbor").waitForExistence(timeout: 10))
+    try open("people")
+    XCTAssertTrue(app.navigationBars["Friends"].waitForExistence(timeout: 10))
+    tab.tap()
+    XCTAssertTrue(row(app, "Night Harbor").waitForExistence(timeout: 10))
+    XCTAssertFalse(keyboard.waitForExistence(timeout: 2))
+    XCTAssertEqual(field.value as? String, "night")
+
+    app.tab("Circle").tap()
+    XCTAssertTrue(app.navigationBars["Your circle"].waitForExistence(timeout: 10))
+    tab.tap()
+    XCTAssertTrue(row(app, "Night Harbor").waitForExistence(timeout: 10))
+    XCTAssertFalse(keyboard.waitForExistence(timeout: 2))
+    XCTAssertEqual(field.value as? String, "night")
+
+    // A link's search replaces the member's.
+    field.tap()
+    XCTAssertTrue(keyboard.waitForExistence(timeout: 10))
+    try open("search?q=Lost")
+    XCTAssertTrue(waitUntil { field.value as? String == "Lost" })
+    XCTAssertTrue(row(app, "Night Harbor").waitForExistence(timeout: 10))
+    XCTAssertTrue(keyboard.waitForNonExistence(timeout: 10))
+
+    // A link to a list closes the search, which brings back the bell.
+    field.tap()
+    XCTAssertTrue(keyboard.waitForExistence(timeout: 10))
+    try open("search?tab=for-you")
+    XCTAssertTrue(app.findList("For you (3)").waitForExistence(timeout: 10))
+    XCTAssertTrue(app.findList("For you (3)").isOn)
+    XCTAssertTrue(app.buttons["bell"].waitForExistence(timeout: 10))
+    XCTAssertFalse(keyboard.waitForExistence(timeout: 2))
+
+    // A link's search shows with the bell, and closes as the member's does.
+    try open("search?q=night")
+    XCTAssertTrue(row(app, "Night Harbor").waitForExistence(timeout: 10))
+    XCTAssertFalse(keyboard.waitForExistence(timeout: 2))
+    XCTAssertEqual(field.value as? String, "night")
+    XCTAssertTrue(app.buttons["bell"].isHittable)
+    field.tap()
+    app.buttons["Close"].tap()
+    XCTAssertTrue(app.findList("Suggestions").waitForExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["bell"].waitForExistence(timeout: 10))
   }
 
   // The Find fixtures the journey above leaves out: Nora without friends
@@ -199,6 +259,13 @@ final class FindTests: XCTestCase {
     app.tab("Find a title").tap()
     XCTAssertTrue(app.navigationBars["Find a title"].waitForExistence(timeout: 10))
     return app
+  }
+
+  // Opens a screenr-dev:// link in the running app, as a notification's tap
+  // does.
+  @MainActor
+  private func open(_ link: String) throws {
+    XCUIDevice.shared.system.open(try XCTUnwrap(URL(string: "screenr-dev://" + link)))
   }
 
   // A title's row, whose label starts with its name.
