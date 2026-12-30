@@ -4,6 +4,7 @@ bin/check-ios, the listing's upload, SSH, and Xcode are stand-ins that record th
 the real bin/app-store-listing.
 """
 
+import ast
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -75,6 +76,20 @@ for shot in sorted(bundle.iterdir()):
     (folder / shot.name).write_bytes(shot.read_bytes())
     attachments.append({"exportedFileName": shot.name, "suggestedHumanReadableName": f"{shot.stem}_0_A1.png"})
 (folder / "manifest.json").write_text(json.dumps([{"attachments": attachments}]))
+'''
+# Runs a script and sends it a SIGTERM just before run_checks() runs a line, a moment too short to hit from outside.
+STOP_AT = '''
+import runpy, signal, sys
+line, sys.argv = int(sys.argv[1]), sys.argv[2:]
+def enter(frame, _event, _argument):
+    return follow if frame.f_code.co_name == "run_checks" else None
+def follow(frame, event, _argument):
+    if event == "line" and frame.f_lineno == line:
+        sys.settrace(None)
+        signal.raise_signal(signal.SIGTERM)
+    return follow
+sys.settrace(enter)
+runpy.run_path(sys.argv[0], run_name="__main__")
 '''
 LIVE = ("1.0", "READY_FOR_DISTRIBUTION")
 # Each device's check, with the test plan it runs: every test on the iPhone, and the smoke test on the iPad.
@@ -230,9 +245,10 @@ class AppStorePrepareTests(unittest.TestCase):
         self.git("push", "--quiet", "origin", "HEAD:main", root=root)
         return self.git("rev-parse", "HEAD", root=root)
 
-    def prepare(self, *args, code=0, fails=""):
+    def prepare(self, *args, code=0, fails="", stop_at=None):
         self.calls.unlink(missing_ok=True)
-        result = subprocess.run([sys.executable, str(self.repo / "bin/app-store-prepare"), *args],
+        stop = ["-c", STOP_AT, str(stop_at)] if stop_at else []
+        result = subprocess.run([sys.executable, *stop, str(self.repo / "bin/app-store-prepare"), *args],
                                 capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=HANG_SECONDS,
                                 env={**self.env, "FAILS": fails})
         self.assertEqual(result.returncode, code, result.stdout + result.stderr)
@@ -364,6 +380,18 @@ class AppStorePrepareTests(unittest.TestCase):
         self.asc.checked = lambda device, pid: os.kill(pid, signal.SIGTERM)
         self.assertIn("stopped before the command finished", self.prepare(code=130))
         self.assertEqual((self.ran(), self.pushed()), ([IPHONE], []))
+
+    def test_a_stop_as_a_cleanup_begins_leaves_it_whole(self):
+        [run_checks] = [node for node in ast.parse((SOURCE / "bin/app-store-prepare").read_text()).body
+                        if isinstance(node, ast.FunctionDef) and node.name == "run_checks"]
+        keep_evidence, remove_worktree = sorted(node.finalbody[0].lineno for node in ast.walk(run_checks)
+                                                if isinstance(node, ast.Try) and node.finalbody)
+        # Each run goes on from the pass whose evidence the one before it kept.
+        for line, ran in ((keep_evidence, [IPHONE]), (remove_worktree, [IPAD])):
+            self.assertIn("stopped before the command finished", self.prepare(code=130, stop_at=line))
+            self.assertEqual((self.ran(), self.pushed()), (ran, []))
+        self.prepare()
+        self.assertEqual(self.ran(), [SEED, self.listed()])
 
     def test_an_older_version_still_being_prepared_gets_the_listing(self):
         self.asc.versions = [LIVE, ("1.1", "REJECTED")]
