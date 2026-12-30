@@ -135,10 +135,20 @@ belongs to SpringBoard, so it outlives relaunches and even the app's removal,
 and no app under it becomes active. Once iOS has the request, the prompt
 still comes after the app that asked is gone.
 
-So `allowNotifications()` waits 10 minutes, which ends only a hang, and then
+So `allowNotifications()` waits 8 minutes, which ends only a hang, and then
 fails its test by naming the prompt. Every later launch first answers a
 prompt that came late, as `answerLatePrompt()` does. iOS ignores a tap on the
 prompt while it fades in, so both tap again if it stays.
+
+On 2026-12-29, iOS never reported the permission to an app that otherwise ran
+well, and the test waited 10 minutes
+([#1146](https://github.com/jubishop/screenr/issues/1146)). iOS's log was
+gone, but a stopped `usernotificationsd` looks the same: the app launches, asks,
+and gets no answer, and neither does the next launch. An answer came 2 seconds
+after the service was killed, since launchd starts it again. So a launch with
+iOS's own push side waits a minute for the report, then restarts the service
+and launches again, as `awaitPermission(log:)` does. On a Simulator that just
+started, the first report took 22 seconds, and later ones 1.
 
 To hold a prompt back, stop the Simulator's `usernotificationsd` with
 `kill -STOP` once the app has read the permission, and later send

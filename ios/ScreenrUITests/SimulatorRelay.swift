@@ -2,9 +2,10 @@ import Foundation
 import XCTest
 
 // What bin/simulator-relay does to this Simulator for a UI test, which cannot
-// run `xcrun simctl` itself: it delivers pushes with `xcrun simctl push` and
-// sets the text size with `xcrun simctl ui content_size`. The scheme's test
-// action starts it before the tests, in every run of them. iOS shows a push
+// run `xcrun simctl` itself: it delivers pushes with `xcrun simctl push`, sets
+// the text size with `xcrun simctl ui content_size`, and restarts iOS's
+// notification service with `launchctl` there. The scheme's test action
+// starts it before the tests, in every run of them. iOS shows a push
 // that `simctl` sends without running the notification extension, so its
 // alert stays generic, and it reaches the app delegate as a real push does. A
 // text size changes the Simulator's preferred text size, which an open app
@@ -60,6 +61,12 @@ struct SimulatorRelay {
       answered: "set",
       by: "xcrun simctl ui content_size"
     )
+  }
+
+  // Restarts iOS's notification service, and returns its log and Screenr Dev's
+  // requests to it from the 5 minutes before, which may show why it hung.
+  func restartNotifications() throws -> String {
+    try ask(Data(), as: "notifications", answered: "restarted", by: "launchctl kickstart")
   }
 
   // Writes a request with the `kind` extension and returns the relay's

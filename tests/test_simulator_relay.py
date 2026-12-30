@@ -47,7 +47,11 @@ elif arguments[:3] == ["ui", device, "content_size"]:
         print(size.read_text() if size.exists() else "large")
     elif arguments[3] != "gigantic":
         size.write_text(arguments[3])
-else:
+elif arguments[:4] == ["spawn", device, "log", "show"]:
+    if os.environ.get("RELAY_LOG") == "refuse":
+        sys.exit("log: no store")
+    print("usernotificationsd hung")
+elif arguments[:3] != ["spawn", device, "launchctl"]:
     sys.exit(f"unexpected {arguments}")
 """
 
@@ -114,7 +118,7 @@ class SimulatorRelayTests(unittest.TestCase):
         """Wait for a request's answer, and return its extension and text."""
         found = []
         self.wait(lambda: found.extend(path for path in request.parent.glob(f"{request.stem}.*")
-                                       if path.suffix in (".sent", ".set", ".failed")) or found)
+                                       if path.suffix in (".sent", ".set", ".restarted", ".failed")) or found)
         self.assertFalse(request.exists())
         return found[0].suffix, found[0].read_text()
 
@@ -179,6 +183,17 @@ class SimulatorRelayTests(unittest.TestCase):
         calls = self.calls()
         self.end(tests)
         self.assertEqual(self.calls(), calls)
+
+    def test_restarts_the_notification_service_and_answers_with_its_log(self):
+        for log, answer in (("", "usernotificationsd hung\n"),
+                            ("refuse", "no log: Using the testing device set\nlog: no store\n")):
+            with self.subTest(log=log):
+                tests = self.run_tests(RELAY_LOG=log)
+                self.assertEqual(self.ask(CLONE, ".notifications", ""), (".restarted", answer))
+                self.assertEqual(self.calls()[-1],
+                                 ["--set", "testing", "spawn", CLONE, "launchctl", "kickstart", "-k",
+                                  "user/foreground/com.apple.usernotificationsd"])
+                self.end(tests)
 
     def test_stops_a_push_that_never_returns_and_says_so(self):
         self.run_tests(SCREENR_SIMULATOR_RELAY_PUSH_SECONDS="2")
