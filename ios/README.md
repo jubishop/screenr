@@ -1907,7 +1907,8 @@ failed screen read and the search keeps working:
   open of a `/search` link, or Open Friends recommend, sets the search and
   list once, through `apply(_:)` and `router.findSearch`, whose request ID
   tells a new open of the same link from the screen showing again. A link to
-  another list opens it at its top. The lists are toggles that look like a title page's tiles
+  another list opens it at its top. The lists are toggles that look like a
+  title page's tiles
   ([decision](../docs/interface-design.md#find-a-titles-lists-as-tiles--2026-12-26)),
   in [`ActionTiles`](#conversations), with the open one solid. Friends
   recommend's reads "Friends", which fits a tile.
@@ -1937,10 +1938,10 @@ failed screen read and the search keeps working:
 - **Failed read:** `FindView` shows the error itself, beneath My services and
   the lists' tiles, instead of through `ScreenContent`, so that the search
   keeps working. Like `ScreenContent`, it keeps the last loaded lists mounted
-  beneath the error, so they stay where the member scrolled them, but one
-  chosen from the tiles above the error opens at its top. A search shows its
-  results in place of the error. The search field is attached
-  outside both, since the hidden list is disabled.
+  beneath the error, so they stay where the member scrolled them. Choosing
+  another list or turning off My services above the error starts them at their
+  top. A search shows its results in place of the error. The search field is
+  attached outside both, since the hidden list is disabled.
 - **Want to watch:** Friends recommend's one-tap save sends `activity` with
   the `friends_recommend` surface, then reads the screen again. Another
   status, or the viewer's own Recommend, opens the title instead.
@@ -1951,8 +1952,9 @@ failed screen read and the search keeps working:
 model with `FindAPI`, a fake that answers searches by their text, and
 `TestClock`. `FindTests` drives the tab: searching, opening a result,
 Friends recommend, the reads each filter sends, a list's place and a search
-through a failed read, another list opening at its top, every `screen/search` and `actions/search` fixture,
-and a loaded poster in place of its title's initial.
+through a failed read, a changed list opening at its top, every
+`screen/search` and `actions/search` fixture, and a loaded poster in place of
+its title's initial.
 `screen/search/viewer-statuses` shows Cam's own statuses, free options,
 unknown availability, and no saved services. `screen/search/finished-hidden`
 and `finished-shown` read Alice's Movies after she finishes both movies her

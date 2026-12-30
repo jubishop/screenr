@@ -184,25 +184,36 @@ final class FindTests: XCTestCase {
     XCTAssertTrue(waitUntil { self.row(app, "Night Harbor").isHittable })
   }
 
-  // Another list opens at its top, though the member had scrolled the one
-  // before it, from the tiles above a failed read's error and from a link.
+  // A list opens at its top, though the member had scrolled the one before it,
+  // after they turn off My services or choose another list above a failed
+  // read's error, and from a link to another.
   @MainActor
-  func testOpensAnotherListAtItsTop() throws {
+  func testOpensAChangedListAtItsTop() throws {
     let outage = FixtureOutage()
-    let app = try openFind(FixtureLaunch(viewer: "cam", outage: outage))
+    let app = try openFind(FixtureLaunch(overrides: ["screen/search/for-you"], outage: outage))
     let retry = app.buttons["Try again"]
+    let forYou = app.findList("For you (3)")
     let friends = app.findList("Friends")
     let suggestions = app.findList("Suggestions")
-    XCTAssertTrue(row(app, "Copper Coast").waitForExistence(timeout: 10))
-    for _ in 0..<3 { app.swipeUp() }
-    XCTAssertFalse(suggestions.exists && suggestions.isHittable)
-    outage.begin()
-    XCTAssertTrue(retry.waitForExistence(timeout: 15))
-    // The hidden list has tiles too, disabled.
-    app.switches.matching(NSPredicate(format: "label == 'Friends' AND enabled == true"))
-      .firstMatch.tap()
-    outage.end()
-    XCTAssertTrue(retry.waitForNonExistence(timeout: 15))
+    app.switches["My services"].switches.firstMatch.tap()
+    forYou.tap()
+    XCTAssertTrue(waitUntil { forYou.isOn })
+
+    // Scrolls the list's tiles away, then changes it above the error with a
+    // switch, which the hidden list has too, disabled.
+    func change(_ list: XCUIElement, with control: (XCUIElement) -> XCUIElement, _ name: String) {
+      for _ in 0..<3 { app.swipeUp() }
+      XCTAssertFalse(list.exists && list.isHittable, name)
+      outage.begin()
+      XCTAssertTrue(retry.waitForExistence(timeout: 15), name)
+      let enabled = NSPredicate(format: "label == %@ AND enabled == true", name)
+      control(app.switches.matching(enabled).firstMatch).tap()
+      outage.end()
+      XCTAssertTrue(retry.waitForNonExistence(timeout: 15), name)
+    }
+    change(forYou, with: { $0.switches.firstMatch }, "My services")
+    XCTAssertTrue(waitUntil { forYou.isHittable && forYou.isOn }, "My services turned off")
+    change(forYou, with: { $0 }, "Friends")
     XCTAssertTrue(waitUntil { friends.isHittable && friends.isOn }, "chosen above the error")
 
     for _ in 0..<3 { app.swipeUp() }

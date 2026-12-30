@@ -81,11 +81,11 @@ private struct FindScreen: View {
     .onChange(of: shell.router.sheet) { _, sheet in
       if sheet != nil { forYou.trailer = nil }
     }
-    // A list chosen above a failed read's error opens at its top, as one from
-    // a link does, not where the member had scrolled the list before it.
-    .onChange(of: find.list) {
-      if listsFailure != nil { listsID += 1 }
-    }
+    // A list chosen above a failed read's error, or My services turned off
+    // there, shows from its top, as a link's list does, not where the member
+    // had scrolled before it.
+    .onChange(of: find.list) { restartHiddenLists() }
+    .onChange(of: find.serviceFilter) { restartHiddenLists() }
     .onChange(of: find.screenPath, initial: true) { _, path in
       screen.change(path: path)
     }
@@ -141,6 +141,11 @@ private struct FindScreen: View {
     case .none, .tooShort: return error
     case .searching, .found, .failed: return nil
     }
+  }
+
+  // Starts the lists at their top while a failed read's error covers them.
+  private func restartHiddenLists() {
+    if listsFailure != nil { listsID += 1 }
   }
 
   private var saveFailure: String? {
