@@ -207,24 +207,25 @@ def keep_evidence(phone):
 
 def run_checks(phone, needed, version):
     remove_worktree()
-    try:
-        for check in needed:
-            if not WORKTREE.exists():
-                rel.git(*NO_HOOKS, "worktree", "add", "--quiet", "--detach", str(WORKTREE), check.commit)
-            rel.git(*NO_HOOKS, "-C", str(WORKTREE), "checkout", "--quiet", "--detach", check.commit)
-            log(f"==> Checking {version} on an {check.device}")
-            try:
-                rel.run_tool([str(WORKTREE / "bin/check-ios")],
-                             f"bin/check-ios failed for {version} on an {check.device}; the evidence it names is in "
-                             f"{RUNS}. Fix what it found on {rel.BRANCH}, then run this again")
-            finally:
-                with stops.held():
+    with stops.held():
+        try:
+            for check in needed:
+                with stops.released():
+                    if not WORKTREE.exists():
+                        rel.git(*NO_HOOKS, "worktree", "add", "--quiet", "--detach", str(WORKTREE), check.commit)
+                    rel.git(*NO_HOOKS, "-C", str(WORKTREE), "checkout", "--quiet", "--detach", check.commit)
+                    log(f"==> Checking {version} on an {check.device}")
+                try:
+                    with stops.released():
+                        rel.run_tool([str(WORKTREE / "bin/check-ios")],
+                                     f"bin/check-ios failed for {version} on an {check.device}; the evidence it names "
+                                     f"is in {RUNS}. Fix what it found on {rel.BRANCH}, then run this again")
+                finally:
                     keep_evidence(phone)
-            if check.needed():
-                raise asc.Failure(f"bin/check-ios passed for {version} on an {check.device} but recorded no pass with "
-                                  "evidence for its code.")
-    finally:
-        with stops.held():
+                if check.needed():
+                    raise asc.Failure(f"bin/check-ios passed for {version} on an {check.device} but recorded no pass "
+                                      "with evidence for its code.")
+        finally:
             remove_worktree()
 
 
