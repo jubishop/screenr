@@ -19,11 +19,8 @@ struct AvatarImagesTests {
     private let loads = Mutex(0)
     private let jpeg: Data
 
-    init(width: Int = 512, height: Int = 512) throws {
-      jpeg = try FixturePhoto.encode(
-        FixturePhoto.image(width: width, height: height, noise: 0),
-        quality: 0.8
-      )
+    init(width: Int = 512, height: Int = 512) async throws {
+      jpeg = try await imageFile(width: width, height: height)
     }
 
     var count: Int { loads.withLock { $0 } }
@@ -37,7 +34,7 @@ struct AvatarImagesTests {
   }
 
   @Test func decodesAPhotoOnceAtTheAvatarsSize() async throws {
-    let photos = try Photos()
+    let photos = try await Photos()
     let avatars = photos.images()
     #expect(avatars.cached(Self.photo, pixels: 96) == nil)
 
@@ -58,7 +55,7 @@ struct AvatarImagesTests {
 
   // An avatar fills its circle, so a photo that is not square covers it.
   @Test func coversTheCircleWithAPhotoThatIsNotSquare() async throws {
-    let avatars = try Photos(width: 400, height: 200).images()
+    let avatars = try await Photos(width: 400, height: 200).images()
 
     let image = try #require(await avatars.image(Self.photo, pixels: 50))
 
@@ -67,7 +64,7 @@ struct AvatarImagesTests {
   }
 
   @Test func forgetsEveryPhotoWhenMemoryRunsLow() async throws {
-    let photos = try Photos()
+    let photos = try await Photos()
     let avatars = photos.images()
     _ = await avatars.image(Self.photo, pixels: 96)
 
@@ -99,10 +96,7 @@ struct AvatarImagesTests {
         )
       )
     )
-    let jpeg = try FixturePhoto.encode(
-      FixturePhoto.image(width: 512, height: 512, noise: 0),
-      quality: 0.8
-    )
+    let jpeg = try await imageFile(width: 512, height: 512)
     let photo = URLRequest(
       url: try #require(URL(string: "data:image/jpeg;base64,\(jpeg.base64EncodedString())"))
     )

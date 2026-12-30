@@ -42,8 +42,8 @@ struct FeedbackTests {
     let model = FeedbackModel(service: FeedbackService(sender: sender, logFile: app))
     model.message = "\n Search misses some shows "
     await model.attach([
-      { try Self.screenshot(width: 600, height: 1200) },
-      { try Self.screenshot(width: 800, height: 400) },
+      { try await imageFile(width: 600, height: 1200, as: .png) },
+      { try await imageFile(width: 800, height: 400, as: .png) },
     ])
 
     await model.send()
@@ -154,7 +154,7 @@ struct FeedbackTests {
   @Test func downscalesScreenshotsAndAttachesAtMostThree() async throws {
     let model = FeedbackModel(service: FeedbackService(sender: nil, logFile: nil))
     let load: @Sendable () async throws -> Data? = {
-      try Self.screenshot(width: 1320, height: 2868)
+      try await imageFile(width: 1320, height: 2868, as: .png)
     }
 
     await model.attach([load, load, load, load])
@@ -184,11 +184,7 @@ struct FeedbackTests {
 
   // Noise compresses poorly, so the first attempts are over the limit.
   @Test func lowersTheSizeOrQualityUntilTheScreenshotFits() async throws {
-    let noisy = try FixturePhoto.encode(
-      FixturePhoto.image(width: 1500, height: 3000, noise: 120),
-      quality: 1,
-      type: .png
-    )
+    let noisy = try await imageFile(width: 1500, height: 3000, noise: 120, as: .png)
 
     let jpeg = try await ScreenshotPreparation.jpeg(from: noisy)
 
@@ -196,18 +192,7 @@ struct FeedbackTests {
   }
 
   @Test func dropsTheImagesMetadata() async throws {
-    let located = try FixturePhoto.encode(
-      FixturePhoto.image(width: 400, height: 800, noise: 0),
-      quality: 0.9,
-      properties: [
-        kCGImagePropertyGPSDictionary: [
-          kCGImagePropertyGPSLatitude: 37.77,
-          kCGImagePropertyGPSLatitudeRef: "N",
-          kCGImagePropertyGPSLongitude: 122.42,
-          kCGImagePropertyGPSLongitudeRef: "W",
-        ]
-      ]
-    )
+    let located = try await imageFile(width: 400, height: 800, located: true)
     #expect(Self.properties(of: located)[kCGImagePropertyGPSDictionary as String] != nil)
 
     let jpeg = try await ScreenshotPreparation.jpeg(from: located)
@@ -225,7 +210,7 @@ struct FeedbackTests {
 
     await model.attach([
       { Data("not an image".utf8) },
-      { try Self.screenshot(width: 300, height: 600) },
+      { try await imageFile(width: 300, height: 600, as: .png) },
     ])
 
     #expect(model.screenshots.count == 1)
@@ -253,15 +238,6 @@ struct FeedbackTests {
     #expect(
       try String(contentsOf: file, encoding: .utf8)
         == #"FEEDBACK {"logs":["app"],"message":"Posters load slowly","screenshots":1}"# + "\n"
-    )
-  }
-
-  // A screenshot-like PNG.
-  fileprivate nonisolated static func screenshot(width: Int, height: Int) throws -> Data {
-    try FixturePhoto.encode(
-      FixturePhoto.image(width: width, height: height, noise: 0),
-      quality: 1,
-      type: .png
     )
   }
 
@@ -321,7 +297,7 @@ extension TelemetryTests {
       let sender: any FeedbackSender = try #require(telemetry.feedback)
       let model = FeedbackModel(service: FeedbackService(sender: sender, logFile: logFile))
       model.message = "  The poster on the title page is cut off.\n"
-      await model.attach([{ try FeedbackTests.screenshot(width: 1206, height: 2622) }])
+      await model.attach([{ try await imageFile(width: 1206, height: 2622, as: .png) }])
       let screenshot = try #require(model.screenshots.only).jpeg
 
       await model.send()
