@@ -48,10 +48,10 @@ def calls(root, pattern, allowed):
 
 
 def minutes(name):
-    """The default of a bin/check-ios limit in minutes, such as QUIET_MINUTES."""
+    """The default of a limit in minutes in bin/_ios_tests.py, such as QUIET_MINUTES."""
     pattern = rf'^{name} = float\(os\.environ\.get\("\w+", (\d+)\)\)$'
-    match = re.search(pattern, (ROOT / "bin/check-ios").read_text(), re.M)
-    assert match, f"Expected {name} in bin/check-ios"
+    match = re.search(pattern, (ROOT / "bin/_ios_tests.py").read_text(), re.M)
+    assert match, f"Expected {name} in bin/_ios_tests.py"
     return float(match[1])
 
 

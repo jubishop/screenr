@@ -412,23 +412,20 @@ bin/ios-packages swift test --package-path ios/ScreenrKit \
 
 In the Simulator, name the target and suite with `-only-testing`, such as
 `ScreenrKitTests/AppConfigurationTests`, `ScreenrAppTests`, or
-`ScreenrUITests/LaunchTests`, with `udid` set as in
-[run the Dev app](#run-the-dev-app):
+`ScreenrUITests/LaunchTests`:
 
 ```sh
-bin/ios-packages xcodebuild test -project ios/Screenr.xcodeproj \
-  -scheme Screenr -configuration Debug \
-  -destination "platform=iOS Simulator,id=$udid" \
-  -derivedDataPath .build/xcode/dev \
-  -only-testing:ScreenrUITests/LaunchTests
+bin/test-ios -only-testing:ScreenrUITests/LaunchTests
 ```
 
-These builds keep their own output in `.build/xcode/dev`, since they use the
-[package cache](#package-cache) and the check doesn't.
+It makes and deletes its own Simulator, on the second Mac when a lane there is
+free. On this Mac, it first waits for any check that is using this checkout. See
+[focused runs](../docs/ios-app/README.md#focused-runs) for its other options,
+such as testing an older revision or repeating a test.
 
-Don't run a test in a checkout where `bin/check-ios` is running tests: it
-takes over the checkout's `bin/simulator-relay`, so the check's push and text
-size tests fail.
+Don't run a test from Xcode in a checkout where `bin/check-ios` or
+`bin/test-ios` is running tests: it takes over the checkout's
+`bin/simulator-relay`, so their push and text size tests fail.
 
 ## Run the Dev app
 
@@ -447,6 +444,9 @@ xcrun simctl install "$udid" \
   .build/xcode/dev/Build/Products/Debug-iphonesimulator/Screenr.app
 xcrun simctl launch "$udid" com.artisanalsoftware.Screenr.dev
 ```
+
+This build keeps its own output in `.build/xcode/dev`, since it uses the
+[package cache](#package-cache) and the check doesn't.
 
 `xcrun simctl launch --console-pty` shows the app's output instead. Run
 `xcrun simctl delete "$udid"` when you are done. The Dev app talks to the
