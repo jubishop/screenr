@@ -162,7 +162,8 @@ final class ForYouTrailerTests: XCTestCase {
 
     let list = try XCTUnwrap(URL(string: "screenr-dev://search?tab=for-you"))
     XCUIDevice.shared.system.open(list)
-    XCTAssertTrue(app.playTrailer.waitForExistence(timeout: 10))
+    let forYou = app.findList("For you (3)")
+    XCTAssertTrue(waitUntil { forYou.exists && forYou.isOn })
     app.scrollTo(app.playTrailer)
     app.playTrailer.tap()
     XCTAssertTrue(app.trailerPlayer.waitForExistence(timeout: 5))

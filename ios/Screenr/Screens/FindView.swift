@@ -28,6 +28,8 @@ private struct FindScreen: View {
   @State private var find: FindModel
   @State private var forYou: ForYouModel
   @State private var searchPresented = false
+  // The lists' identity: a new one starts them at their top.
+  @State private var listsID = 0
   @FocusState private var searchFocused: Bool
   @Environment(ShellModel.self) private var shell
 
@@ -44,6 +46,7 @@ private struct FindScreen: View {
     // neither, since the hidden one is disabled.
     ZStack {
       list(page: listsFailure == nil ? page : lastPage)
+        .id(listsID)
         .keptBeneathFailure(hidden: listsFailure != nil)
       if let listsFailure {
         list(page: nil, failure: listsFailure)
@@ -64,7 +67,9 @@ private struct FindScreen: View {
     // UIKit would bring the keyboard back on a return to a search.
     .onChange(of: shell.router.selectedTab) { searchFocused = false }
     .onChange(of: shell.router.findSearch, initial: true) { _, request in
+      let list = find.list
       find.apply(request)
+      if find.list != list { listsID += 1 }
       // Closing the search would clear a link's text, so only a list does.
       if find.query.isEmpty { searchPresented = false }
       searchFocused = false
@@ -75,6 +80,11 @@ private struct FindScreen: View {
     // can open.
     .onChange(of: shell.router.sheet) { _, sheet in
       if sheet != nil { forYou.trailer = nil }
+    }
+    // A list chosen above a failed read's error opens at its top, as one from
+    // a link does, not where the member had scrolled the list before it.
+    .onChange(of: find.list) {
+      if listsFailure != nil { listsID += 1 }
     }
     .onChange(of: find.screenPath, initial: true) { _, path in
       screen.change(path: path)

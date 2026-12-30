@@ -184,6 +184,33 @@ final class FindTests: XCTestCase {
     XCTAssertTrue(waitUntil { self.row(app, "Night Harbor").isHittable })
   }
 
+  // Another list opens at its top, though the member had scrolled the one
+  // before it, from the tiles above a failed read's error and from a link.
+  @MainActor
+  func testOpensAnotherListAtItsTop() throws {
+    let outage = FixtureOutage()
+    let app = try openFind(FixtureLaunch(viewer: "cam", outage: outage))
+    let retry = app.buttons["Try again"]
+    let friends = app.findList("Friends")
+    let suggestions = app.findList("Suggestions")
+    XCTAssertTrue(row(app, "Copper Coast").waitForExistence(timeout: 10))
+    for _ in 0..<3 { app.swipeUp() }
+    XCTAssertFalse(suggestions.exists && suggestions.isHittable)
+    outage.begin()
+    XCTAssertTrue(retry.waitForExistence(timeout: 15))
+    // The hidden list has tiles too, disabled.
+    app.switches.matching(NSPredicate(format: "label == 'Friends' AND enabled == true"))
+      .firstMatch.tap()
+    outage.end()
+    XCTAssertTrue(retry.waitForNonExistence(timeout: 15))
+    XCTAssertTrue(waitUntil { friends.isHittable && friends.isOn }, "chosen above the error")
+
+    for _ in 0..<3 { app.swipeUp() }
+    XCTAssertFalse(friends.exists && friends.isHittable)
+    try open("search")
+    XCTAssertTrue(waitUntil { suggestions.isHittable && suggestions.isOn }, "from a link")
+  }
+
   // The Find fixtures the journeys above leave out: Nora without friends
   // (screen/search/empty); Cam with his own statuses, free options, unknown
   // availability, and no saved services (screen/search/viewer-statuses); and
