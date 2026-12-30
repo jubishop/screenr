@@ -75,7 +75,7 @@ QMD search.
 
 Link every active page from the index below or a linked README index.
 
-Home's nightly guidance review, the
+Home's nightly audit engine, through the
 [memory audit](../docs/development-workflow.md#scheduled-memory-audit),
 checks active pages against the code and GitHub when they come due, and
 updates and archives stale ones. When it archives a page, it removes that

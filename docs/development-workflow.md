@@ -1370,14 +1370,14 @@ locally it needs an authenticated `gh` and a `SENTRY_AUTH_TOKEN`, such as
 
 ## Scheduled memory audit
 
-Home's nightly guidance review, `~/docs/guidance-review.md`, audits Screenr's
+Home's nightly audit engine, `~/docs/nightly-audit.md`, audits Screenr's
 [memory](../memory/README.md) notes against the code and GitHub evidence when
 they come due, in place of Project Starter's weekly memory audit
 ([#309](https://github.com/jubishop/screenr/issues/309)), which 4.0.0
 retired. That page covers when it runs, its model and billing, how its
 changes land, and its failures. For Screenr:
 
-- **Deployment:** the review adds `Screenr-Deploy: skip` trailers to each
+- **Deployment:** the engine adds `Screenr-Deploy: skip` trailers to each
   audit commit, from its `ADOPTER_SETTINGS`, so an audit that changes only
   memory notes, guidance, or development tooling never forces a
   [deployment](#main-branch-delivery). The audit files any production code
@@ -1389,7 +1389,7 @@ changes land, and its failures. For Screenr:
   `.env`, leaves it out. The key stays out of production's `app.env`.
 
 The records below predate 4.0.0, which moved the audit from Project
-Starter's memory-audit feature to the guidance review.
+Starter's memory-audit feature to the nightly audits.
 
 ### Audit decisions — 2026-10-25
 
