@@ -592,7 +592,7 @@ uses it when launched with these arguments; Release builds ignore them:
 | `-ScreenrFixtureFailure` | A fixture that answers every `/api/screenr` request, such as `errors/update-required`. |
 | `-ScreenrFixtureOutageSignal` | A file whose existence fails every `/api/screenr` request with a 502 and no body, as from the proxy during a deploy, so the app's next reads, such as a poll, fail until the file is removed. |
 | `-ScreenrFixtureHolds` | A directory where a file at a request's path holds the app's requests to that path, such as `api/screenr/photo` for a photo upload or `api/auth/link-social` for a link, until the file is removed, so a change stays in flight, such as through a failed read. A request the file releases then answers as any other. |
-| `-ScreenrFixtureLog` | A file that gets a line per `/api/screenr` and `/api/auth` request, such as `GET /api/screenr/screen?path=%2F`, with ` visit` after the app's [visit](#visits) and a write's JSON body, keys sorted, after the write: `POST /api/screenr/read-notification {"id":"19"}`. An upload has its type and size instead: `POST /api/screenr/photo image/jpeg 41250 bytes`. Sent [feedback](#feedback) adds a `FEEDBACK` line. A [trailer](#trailers)'s player adds `WEB <url>` for each page it asks for. The [share extension](#share-extension) adds `SHARE completed` or `SHARE cancelled` as it ends each request. The [age check](#age-check) adds `AGE required` and, where the scenario's law requires it, `AGE range 18`. With `-ScreenrFixturePush system`, each permission iOS reports adds a line, such as `PUSH undecided`. The app's launch starts the file empty; the share and [notification](#push-content) extensions add their requests to it. |
+| `-ScreenrFixtureLog` | A file that gets a line per `/api/screenr` and `/api/auth` request, such as `GET /api/screenr/screen?path=%2F`, with ` visit` after the app's [visit](#visits) and a write's JSON body, keys sorted, after the write: `POST /api/screenr/read-notification {"id":"19"}`. An upload has its type and size instead: `POST /api/screenr/photo image/jpeg 41250 bytes`. Sent [feedback](#feedback) adds a `FEEDBACK` line. A [trailer](#trailers)'s player adds `WEB <url>` for each page it asks for. The [share extension](#share-extension) adds `SHARE completed` or `SHARE cancelled` as it ends each request. The [age check](#age-check) adds `AGE required` and, where the scenario's law requires it, `AGE range 18`. With `-ScreenrFixturePush system`, the app adds `PUSH asking` as it asks iOS for the notification permission, and a line for each permission iOS reports, such as `PUSH undecided`. The app's launch starts the file empty; the share and [notification](#push-content) extensions add their requests to it. |
 | `-ScreenrFixtureAge` | What the [age check](#age-check) finds: `notRequired` (default), where the law doesn't require it, or where it does, `adult`, `minor`, `declined`, or `failing`. |
 | `-ScreenrFixtureInstall` | Which install source `RequiredUpdateView` sees: `appStore` or `testFlight`. Omitted, it reads StoreKit's `AppTransaction`. |
 | `-ScreenrFixturePush` | The notification permission the app finds: `undecided` (default), `allowed`, or `denied`; or `system` for iOS's own permission and APNs registration. See [push notifications](#push-notifications). |
@@ -1304,20 +1304,25 @@ the alerts use the categories the app registers.
 while the test waits. The scheme's test action starts the relay before the
 tests, however they run, and the relay ends with the `xcodebuild` or Xcode
 that ran them. It carries out requests from several Simulators at the same
-time, and logs each in `.build/xcode/simulator-relay.log`. It also sets the
+time, and logs each in `.build/xcode/simulator-relay.log`. It also restarts
+iOS's notification service, as the launch below may need, and sets the
 text size for a test, whose teardown puts it back. If the test's runner ends
 first, as in a crash or when someone stops the tests, the relay does, so later
 tests never meet the change.
-The app launches with `FixtureLaunch(push: .system)`, and
-`allowNotifications(log:)` answers iOS's prompt when the bell first opens. It
-reads what iOS reports from the request log's `PUSH` lines, so it asks only
-where the member is `undecided`, and returns at once on a Simulator that
-already allows notifications. On a new Simulator the prompt has taken 3
-minutes, so the test waits for up to 10, then fails and names the prompt. A
-prompt that comes later still would cover every app, so each later launch
-first answers it. Tapping the banner opens the item, and pressing and holding it offers
-Accept and Decline on a friend request and the Reply field on a comment, whose
-requests the request log shows. A tap that launches the app follows
+The app launches with `FixtureLaunch(push: .system)`, and the launch waits
+until the request log's `PUSH` lines show the permission iOS reports. iOS's
+notification service can hang and never answer, so after a minute the launch
+has the relay restart it, keeps the service's log with the test, launches the
+app again, and waits 2 more minutes before it fails. If the app never asked,
+the test fails after the first minute and says so. `allowNotifications(log:)`
+then answers iOS's prompt when the bell first opens. It asks only where the
+member is `undecided`, and returns at once on a Simulator that already allows
+notifications. On a new Simulator the prompt has taken 3 minutes, so the test
+waits for up to 8, then fails and names the prompt. A prompt that comes later
+still would cover every app, so each later launch first answers it. Tapping
+the banner opens the item, and pressing and holding it offers Accept and
+Decline on a friend request and the Reply field on a comment, whose requests
+the request log shows. A tap that launches the app follows
 `FixtureLaunch(pushTap: "19")`, which passes `-ScreenrPushTap`.
 
 `PushContentTests`, `PushContentLoaderTests`, and `NotificationServicesTests`

@@ -30,20 +30,22 @@ public final class FixturePushSystem: PushSystem {
 }
 
 // iOS's own push side for fixture launches with the `system` permission.
-// `record` sees each permission iOS reports, for the request log, so a UI test
-// knows whether iOS's prompt is still to come.
+// `record` sees `asking` as the app asks for the permission, and each permission
+// iOS reports, for the request log, so a UI test knows whether iOS answered and
+// whether its prompt is still to come.
 @MainActor
 public final class LoggedPushSystem: PushSystem {
   private let system: any PushSystem
-  private let record: (PushPermission) throws -> Void
+  private let record: (String) throws -> Void
 
-  public init(_ system: any PushSystem, record: @escaping (PushPermission) throws -> Void) {
+  public init(_ system: any PushSystem, record: @escaping (String) throws -> Void) {
     self.system = system
     self.record = record
   }
 
   public func permission() async -> PushPermission {
-    logged(await system.permission())
+    log("asking")
+    return logged(await system.permission())
   }
 
   public func requestPermission() async throws -> PushPermission {
@@ -59,12 +61,16 @@ public final class LoggedPushSystem: PushSystem {
   public func post(_ alert: FailedActionAlert) async throws { try await system.post(alert) }
 
   private func logged(_ permission: PushPermission) -> PushPermission {
+    log("\(permission)")
+    return permission
+  }
+
+  private func log(_ event: String) {
     do {
-      try record(permission)
+      try record(event)
     } catch {
       Log.push.warning("Logging the notification permission failed", .error(error))
     }
-    return permission
   }
 }
 

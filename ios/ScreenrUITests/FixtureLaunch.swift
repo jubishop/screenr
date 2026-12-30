@@ -310,5 +310,8 @@ extension XCUIApplication {
     Self.answerLatePrompt()
     launchArguments += fixtures.arguments
     launch()
+    if fixtures.push == .system, let requestLog = fixtures.requestLog {
+      awaitPermission(log: RequestLog(file: requestLog))
+    }
   }
 }

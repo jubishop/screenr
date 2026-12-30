@@ -345,10 +345,11 @@ public struct FixtureTransport: HTTPTransport {
     try log?.record("AGE " + question)
   }
 
-  // Logs the notification permission iOS reported, such as `PUSH undecided`.
-  // See `LoggedPushSystem`.
-  func recordPushPermission(_ permission: PushPermission) throws {
-    try log?.record("PUSH \(permission)")
+  // Logs that the app asks iOS for the notification permission, as
+  // `PUSH asking`, or what iOS reported, such as `PUSH undecided`. See
+  // `LoggedPushSystem`.
+  func recordPushPermission(_ event: String) throws {
+    try log?.record("PUSH " + event)
   }
 
   public func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {

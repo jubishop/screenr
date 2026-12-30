@@ -17,11 +17,12 @@ extension XCUIApplication {
       .buttons["Allow"]
   }
 
-  // How long iOS gets in all to report the notification permission and to show
-  // its prompt. Only a hang takes this long: on a Simulator that just started,
-  // the prompt has taken 3 minutes. No test waits it out twice, so each stays
-  // under the 15 minutes that bin/check-ios lets the tests go without output.
-  private static let permissionTimeout: TimeInterval = 600
+  // How long iOS gets to show its prompt. Only a hang takes this long: on a
+  // Simulator that just started, the prompt has taken 3 minutes. No test waits
+  // it out twice, so with `awaitPermission(log:)`, which takes up to 5 minutes,
+  // each stays under the 15 minutes that bin/check-ios lets the tests go
+  // without output.
+  private static let promptTimeout: TimeInterval = 480
 
   // The notification prompt a test asked for and didn't answer. iOS still
   // shows it once it can, whatever became of the app that asked, and it then
@@ -35,6 +36,38 @@ extension XCUIApplication {
 
   @MainActor private static var latePrompt = LatePrompt.none
 
+  // Waits until iOS reports the notification permission to the app, which
+  // `launch(with:)` just launched with iOS's own push side. The report takes a
+  // second, or 22 on a Simulator that just started. iOS's notification service
+  // can hang, and then no launch gets an answer, so after a minute this
+  // restarts the service, keeps its log with the test, and launches the app
+  // again, before the test has done anything a new launch would undo.
+  @MainActor
+  func awaitPermission(log: RequestLog) {
+    // `allowNotifications(log:)` fails a test after an overdue prompt.
+    guard Self.latePrompt == .none, !log.reportsPermission(within: 60) else { return }
+    do {
+      guard try log.loggedLines().contains(RequestLog.permissionRequest) else {
+        XCTFail("Screenr Dev never asked iOS for the notification permission")
+        return
+      }
+      let serviceLog = XCTAttachment(string: try SimulatorRelay().restartNotifications())
+      serviceLog.name = "Notification service log"
+      serviceLog.lifetime = .keepAlways
+      XCTContext.runActivity(named: "Restarted iOS's notification service, which hung") {
+        $0.add(serviceLog)
+      }
+    } catch {
+      XCTFail("iOS didn't report the notification permission in time: \(error)")
+      return
+    }
+    launch()
+    XCTAssertTrue(
+      log.reportsPermission(within: 120),
+      "iOS didn't report the notification permission, even once its service restarted"
+    )
+  }
+
   // Lets Screenr Dev, launched with `FixtureLaunch(push: .system)`, show
   // notifications: opens the bell and answers iOS's prompt with Allow. iOS
   // asks once, so on a Simulator that already allows them, as after an earlier
@@ -46,13 +79,7 @@ extension XCUIApplication {
       XCTFail("iOS never showed the notification permission prompt an earlier test asked for")
       return
     }
-    let deadline = Date(timeIntervalSinceNow: Self.permissionTimeout)
-    let reported = log.logged { $0.hasPrefix("PUSH ") }
-    guard XCTWaiter().wait(for: [reported], timeout: Self.permissionTimeout) == .completed else {
-      XCTFail("iOS didn't report the notification permission in time")
-      return
-    }
-    switch try log.loggedLines().last(where: { $0.hasPrefix("PUSH ") }) {
+    switch try log.loggedLines().last(where: RequestLog.isPermissionReport) {
     case "PUSH allowed": return
     case "PUSH undecided": break
     default:
@@ -64,7 +91,7 @@ extension XCUIApplication {
     Self.latePrompt = .expected
     let sheet = navigationBars["Notifications"]
     XCTAssertTrue(sheet.waitForExistence(timeout: 10))
-    guard Self.answerPrompt(within: max(0, deadline.timeIntervalSinceNow)) else {
+    guard Self.answerPrompt(within: Self.promptTimeout) else {
       XCTFail("iOS didn't show the notification permission prompt in time")
       return
     }
@@ -79,7 +106,7 @@ extension XCUIApplication {
   static func answerLatePrompt() {
     switch latePrompt {
     case .none: break
-    case .expected: latePrompt = answerPrompt(within: permissionTimeout) ? .none : .overdue
+    case .expected: latePrompt = answerPrompt(within: promptTimeout) ? .none : .overdue
     case .overdue: if answerPrompt(within: 0) { latePrompt = .none }
     }
   }
@@ -96,5 +123,20 @@ extension XCUIApplication {
     let answered = !allowButton.exists
     XCTAssertTrue(answered, "The notification permission prompt stayed after a tap on Allow")
     return answered
+  }
+}
+
+extension RequestLog {
+  // The line the app logs as it asks iOS for the notification permission.
+  fileprivate static let permissionRequest = "PUSH asking"
+
+  // Whether a line is iOS's answer, such as `PUSH undecided`.
+  @Sendable
+  fileprivate static func isPermissionReport(_ line: String) -> Bool {
+    line.hasPrefix("PUSH ") && line != permissionRequest
+  }
+
+  fileprivate func reportsPermission(within timeout: TimeInterval) -> Bool {
+    XCTWaiter().wait(for: [logged(where: Self.isPermissionReport)], timeout: timeout) == .completed
   }
 }
