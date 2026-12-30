@@ -9,18 +9,11 @@ import UniformTypeIdentifiers
 // client and canned replies.
 @MainActor
 struct ProfilePhotoModelTests {
-  private static func libraryPhoto() throws -> Data {
-    try PhotoPreparationTests.encode(
-      PhotoPreparationTests.image(width: 800, height: 600) { _, _ in .blue },
-      as: .png
-    )
-  }
-
   @Test func addsAPhotoFromTheLibrary() async throws {
     let test = try TestClient(token: "session", replies: [try .json(200, ["photo": "v1"])])
     let model = ProfilePhotoModel(api: test.client)
 
-    await model.upload(try Self.libraryPhoto())
+    await model.upload(try await imageFile(width: 800, height: 600, as: .png))
 
     #expect(model.version == "v1")
     #expect(model.status == "Photo added.")
@@ -44,7 +37,7 @@ struct ProfilePhotoModelTests {
     let model = ProfilePhotoModel(api: test.client)
     model.show(userId: "user-pat", version: "v1", google: false)
 
-    await model.upload(try Self.libraryPhoto())
+    await model.upload(try await imageFile(width: 800, height: 600, as: .png))
 
     #expect(model.version == "v2")
     #expect(model.status == "Photo replaced.")
@@ -65,7 +58,7 @@ struct ProfilePhotoModelTests {
   @Test func savesAPhotoOnceTheLibraryHandsItOver() async throws {
     let test = try TestClient(token: "session", replies: [try .json(200, ["photo": "v1"])])
     let model = ProfilePhotoModel(api: test.client)
-    let photo = try Self.libraryPhoto()
+    let photo = try await imageFile(width: 800, height: 600, as: .png)
 
     await model.upload { photo }
 
@@ -94,7 +87,7 @@ struct ProfilePhotoModelTests {
     let model = ProfilePhotoModel(api: test.client)
     model.show(userId: "user-pat", version: "v1", google: false)
 
-    await model.upload(try Self.libraryPhoto())
+    await model.upload(try await imageFile(width: 800, height: 600, as: .png))
 
     #expect(model.failure == "Photos must be 200 KB or smaller.")
     #expect(model.version == "v1")
