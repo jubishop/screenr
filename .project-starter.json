@@ -1,7 +1,7 @@
 {
-  "version": "4.58.0",
+  "version": "4.59.0",
   "source": "https://github.com/jubishop/project-starter",
-  "ref": "v4.58.0",
+  "ref": "v4.59.0",
   "managed": {
     ".agents/scripts/sentry-cli/README.md": "9d6d4a9be11105d27ffa128533a1b070c3e47edc56ad11607dfe5ad70a30d978",
     ".agents/scripts/sentry-cli/close_sentry_issue.py": "fd762e6a3dc23eb004f805aadbdf9af3996c795367d24aee859e4ad197c98634",
@@ -86,7 +86,7 @@
     "docs/vps-service/README.md": "e618e1d0d90d58011b2ce3cf9899bf6ecb763288cf9a8c80e1526212f7cdf4bb",
     "ops/vps-service/_vps_kit.py": "12d94f0fcc8f56d2e5a9f4a98328e60d391f553b3d7c04f8c509a0f60e4bd37e",
     "ops/vps-service/deploy-release": "2a4365a298e5266ebee834638ecccfe1923b7d75f1ae2f4a2c7f02fcf034e495",
-    "ops/vps-service/host-job": "4e3fce91ca36ed57637b432a932e2af6949f1eed344b1c36e674abe7f061c9be",
+    "ops/vps-service/host-job": "53354f8e3a19e09067eafbbb86d2052a5b27417da31ef78e4295d6e0c6282439",
     "ops/vps-service/isolation-generator": "080bdcaba11f88993c411f0a430b6b1c3aafe29020f3c78a958329f4ed6c8003",
     "ops/vps-service/prune-releases": "135b0ffd1744054eecc44b52fa4db4cd7caf0f47d2ba9cd6cf70328d0ae4bac3",
     "ops/vps-service/receive-release": "ec26240608e9cb83b5ba4760655889fe6adeeefe70a614aa32533771df00a618",
