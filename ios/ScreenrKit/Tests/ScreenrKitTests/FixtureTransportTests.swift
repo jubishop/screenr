@@ -45,8 +45,9 @@ struct FixtureTransportTests {
     #expect(page.title.name == "Harbor Lights")
   }
 
-  // With `system`, the request log says what iOS reports, so a UI test knows
-  // whether iOS's prompt is still to come.
+  // With `system`, the request log says when the app asks for the permission
+  // and what iOS reports, so a UI test knows whether iOS answered and whether
+  // its prompt is still to come.
   @Test func logsThePermissionTheSystemReports() async throws {
     let log = FileManager.default.temporaryDirectory
       .appending(path: "push-permission-\(UUID().uuidString).log")
@@ -64,7 +65,10 @@ struct FixtureTransportTests {
     #expect(await push.permission() == .undecided)
     #expect(try await push.requestPermission() == .allowed)
 
-    #expect(try String(contentsOf: log, encoding: .utf8) == "PUSH undecided\nPUSH allowed\n")
+    #expect(
+      try String(contentsOf: log, encoding: .utf8)
+        == "PUSH asking\nPUSH undecided\nPUSH allowed\n"
+    )
   }
 
   @Test func answersAnUnchangedScreenWith304() async throws {
