@@ -651,8 +651,10 @@ account, last in Settings, under the
   opens Notifications as a sheet over the current screen, matching the web's
   in-place [notification panel](notifications.md#notification-panel--2026-09-11).
 - **Find a title:** this is the iOS 27 search-role tab. It sits apart in the
-  Liquid Glass tab bar and opens with the search field active. Suggestions
-  and Friends recommend appear below the field.
+  Liquid Glass tab bar, with its lists below the search field. It opened with
+  the field active until
+  [a later decision](#find-a-title-opens-without-the-keyboard--2026-12-30)
+  superseded that on 2026-12-30.
 
 **Why:** The user accepted the recommendation.
 
@@ -669,6 +671,19 @@ web, where typing alone does not search
 ([decision](title-suggestions.md#switching-between-suggestions-and-search--2026-09-07)),
 typing searches once the member pauses, and the keyboard's Search key
 searches at once. Clearing the field shows the lists again, as on the web.
+
+### Find a title opens without the keyboard — 2026-12-30
+
+**Decision:** Find a title opens on its lists, with the search field visible
+but not active. The keyboard comes up only when the member taps the field.
+This supersedes opening with the field active, from
+[2026-10-13](#bell-in-every-tab-and-find-as-the-search-tab--2026-10-13).
+
+**Why:** The user finds that the tab now offers far more than search, such as
+For you's AI recommendations, and doesn't want the keyboard already up there.
+
+[Issue #1149](https://github.com/jubishop/screenr/issues/1149) tracks
+implementation; until it lands, the app still opens with the field active.
 
 ### Find a title's lists in one scrolling row — 2026-12-22
 
