@@ -144,7 +144,47 @@ final class FindTests: XCTestCase {
     XCTAssertTrue(app.buttons["bell"].waitForExistence(timeout: 10))
   }
 
-  // The Find fixtures the journey above leaves out: Nora without friends
+  // A failed read's error covers the list, which is where the member left it
+  // once reads succeed. A read that fails while the search field has the
+  // keyboard leaves it there, and a search still runs.
+  @MainActor
+  func testKeepsTheListsPlaceAndTheSearchThroughAFailedRead() throws {
+    let outage = FixtureOutage()
+    let app = try openFind(FixtureLaunch(overrides: ["screen/search/for-you"], outage: outage))
+    app.findList("For you (3)").tap()
+    let card = row(app, "Winter Garden")
+    app.scrollTo(card)
+    let place = card.frame
+    let retry = app.buttons["Try again"]
+
+    outage.begin()
+    XCTAssertTrue(retry.waitForExistence(timeout: 15))
+    XCTAssertTrue(retry.isHittable)
+    XCTAssertFalse(card.exists && card.isEnabled)
+    outage.end()
+    XCTAssertTrue(retry.waitForNonExistence(timeout: 15))
+    XCTAssertTrue(waitUntil { card.isHittable && card.frame == place })
+
+    let field = app.searchFields["Search movies and TV shows"]
+    field.tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+    outage.begin()
+    XCTAssertTrue(retry.waitForExistence(timeout: 15))
+    XCTAssertTrue(app.keyboards.firstMatch.exists)
+    // The outage fails the search too, whose own message replaces the error.
+    app.typeText("night")
+    XCTAssertTrue(retry.waitForNonExistence(timeout: 10))
+    let failure = app.staticTexts[
+      "Screenr is temporarily unavailable. Please try again in a moment."
+    ]
+    XCTAssertTrue(failure.waitForExistence(timeout: 10))
+    outage.end()
+    app.typeText("\n")
+    // A list left hidden would still have the row, but not to tap.
+    XCTAssertTrue(waitUntil { self.row(app, "Night Harbor").isHittable })
+  }
+
+  // The Find fixtures the journeys above leave out: Nora without friends
   // (screen/search/empty); Cam with his own statuses, free options, unknown
   // availability, and no saved services (screen/search/viewer-statuses); and
   // a search with no titles (actions/search/short-query).

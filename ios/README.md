@@ -1934,6 +1934,12 @@ failed screen read and the search keeps working:
   the phone hides. An empty list that a filter narrows keeps its filters and
   explains them; only an unnarrowed one shows "No suggestions yet." or "No
   recommendations yet."
+- **Failed read:** `FindView` shows the error itself, beneath My services and
+  the lists' tiles, instead of through `ScreenContent`, so that the search
+  keeps working. Like `ScreenContent`, it keeps the last loaded lists mounted
+  beneath the error, so they stay where the member scrolled them. A search
+  shows its results in place of the error. The search field is attached
+  outside both, since the hidden list is disabled.
 - **Want to watch:** Friends recommend's one-tap save sends `activity` with
   the `friends_recommend` surface, then reads the screen again. Another
   status, or the viewer's own Recommend, opens the title instead.
@@ -1943,14 +1949,14 @@ failed screen read and the search keeps working:
 `FindSearchTests`, `FindWantToWatchTests`, and `FindListsTests` cover the
 model with `FindAPI`, a fake that answers searches by their text, and
 `TestClock`. `FindTests` drives the tab: searching, opening a result,
-Friends recommend, the reads each filter sends, every `screen/search` and
-`actions/search` fixture, and a loaded poster in place of its title's
-initial. `screen/search/viewer-statuses` shows Cam's own statuses, free
-options, unknown availability, and no saved services.
-`screen/search/finished-hidden` and `finished-shown` read Alice's Movies
-after she finishes both movies her friends recommend, with finished titles
-hidden and shown. Other filtered reads get the viewer's `screen/search`
-fixture, which the phone filters.
+Friends recommend, the reads each filter sends, a list's place and a search
+through a failed read, every `screen/search` and `actions/search` fixture,
+and a loaded poster in place of its title's initial.
+`screen/search/viewer-statuses` shows Cam's own statuses, free options,
+unknown availability, and no saved services. `screen/search/finished-hidden`
+and `finished-shown` read Alice's Movies after she finishes both movies her
+friends recommend, with finished titles hidden and shown. Other filtered reads
+get the viewer's `screen/search` fixture, which the phone filters.
 
 The audit flags some standard list parts, so Find avoids them: section
 headers and footers, subtitles, and secondary text are too faint at their

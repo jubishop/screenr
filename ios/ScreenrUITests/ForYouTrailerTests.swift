@@ -117,14 +117,17 @@ final class ForYouTrailerTests: XCTestCase {
     XCTAssertFalse(app.trailerPlayer.exists)
   }
 
-  // A read that fails beneath the player leaves it playing.
+  // A read that fails beneath the player leaves it playing, and its card in
+  // place.
   @MainActor
   func testStaysOpenThroughAFailedRead() throws {
     let log = RequestLog.temporary()
     let outage = FixtureOutage()
     let app = launch(FixtureLaunch(requestLog: log.file, outage: outage))
-    app.scrollTo(app.playTrailer)
-    app.playTrailer.tap()
+    let play = app.playTrailer
+    app.scrollTo(play)
+    let place = play.frame
+    play.tap()
     XCTAssertTrue(app.trailerPlayer.waitForExistence(timeout: 5))
     wait(for: [log.webLoads([Self.embed])], timeout: 10)
 
@@ -139,8 +142,7 @@ final class ForYouTrailerTests: XCTestCase {
 
     app.buttons["Close"].tap()
     XCTAssertTrue(app.trailerPlayer.waitForNonExistence(timeout: 5))
-    // The failed read sent the list back to its top.
-    app.scrollTo(app.playTrailer)
+    XCTAssertTrue(waitUntil { play.isHittable && play.frame == place })
   }
 
   // A link closes the player over the screen it opens, even one to another of

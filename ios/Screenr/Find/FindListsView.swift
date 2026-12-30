@@ -2,13 +2,14 @@ import ScreenrKit
 import SwiftUI
 
 // Suggestions, Friends recommend, and For you, while no search shows: a choice
-// between them, and the chosen list from the screen's read, or its loading or
-// failure.
+// between them, and the chosen list from `page`, or the read's `failure` in its
+// place, or its loading.
 struct FindListsView: View {
   @Bindable var find: FindModel
   let forYou: ForYouModel
   let screen: ScreenModel
   let page: SearchScreen?
+  let failure: APIError?
 
   var body: some View {
     Section {
@@ -17,30 +18,27 @@ struct FindListsView: View {
     // The row reaches the screen's edges, since the list rounds its corners
     // like a card's, which would cut into the outer tiles'.
     .listSectionMargins(.horizontal, 0)
-    switch screen.phase {
-    case .loading:
+    if let failure {
       Section {
-        ProgressView("Loading")
-          .frame(maxWidth: .infinity)
-      }
-    case .failed(let error):
-      Section {
-        Label(error.readExplanation, systemImage: "exclamationmark.triangle")
+        Label(failure.readExplanation, systemImage: "exclamationmark.triangle")
         Button("Try again") {
           Task { await screen.refresh() }
         }
       }
-    case .loaded:
-      if let page {
-        switch find.list {
-        case .suggestions: SuggestionsView(find: find, page: page)
-        case .friendsRecommend: FriendsRecommendView(find: find, page: page, screen: screen)
-        case .forYou: ForYouView(find: find, model: forYou, list: page.forYou)
-        }
-      } else {
-        Section {
-          Label("This page needs a newer version of Screenr.", systemImage: "arrow.down.app")
-        }
+    } else if let page {
+      switch find.list {
+      case .suggestions: SuggestionsView(find: find, page: page)
+      case .friendsRecommend: FriendsRecommendView(find: find, page: page, screen: screen)
+      case .forYou: ForYouView(find: find, model: forYou, list: page.forYou)
+      }
+    } else if screen.screen == nil {
+      Section {
+        ProgressView("Loading")
+          .frame(maxWidth: .infinity)
+      }
+    } else {
+      Section {
+        Label("This page needs a newer version of Screenr.", systemImage: "arrow.down.app")
       }
     }
   }

@@ -6,8 +6,9 @@ import SwiftUI
 // taps it. Below it are the My services filter, then search results, or
 // Suggestions, Friends recommend, and For you. A link's search and tab arrive
 // as the router's `findSearch`. The screen reads with the filters, so changing
-// one reads it again. The search stays usable when the screen's read fails,
-// and so do For you's sheets and trailer.
+// one reads it again. When the screen's read fails, the lists keep their place
+// beneath the error, and the search stays usable, as do For you's sheets and
+// trailer.
 struct FindView: View {
   let model: ScreenModel
   let destination: Destination
@@ -37,10 +38,16 @@ private struct FindScreen: View {
   }
 
   var body: some View {
-    List {
-      FindServicesSection(find: find, page: page)
-      results
-      ViewingAttribution()
+    // As in `ScreenContent`, the lists stay mounted beneath a failed read's
+    // error, unchanged, so they keep their place. The error's own list also
+    // has My services and the lists' tiles. The search field belongs to
+    // neither, since the hidden one is disabled.
+    ZStack {
+      list(page: listsFailure == nil ? page : lastPage)
+        .keptBeneathFailure(hidden: listsFailure != nil)
+      if let listsFailure {
+        list(page: nil, failure: listsFailure)
+      }
     }
     .searchable(
       text: Binding(get: { find.query }, set: { find.edit($0) }),
@@ -106,9 +113,24 @@ private struct FindScreen: View {
 
   // The loaded Find a title screen, or nil while it loads or after a failed
   // read.
-  private var page: SearchScreen? {
-    guard case .search(let page)? = screen.screen?.content else { return nil }
+  private var page: SearchScreen? { searchScreen(screen.screen) }
+
+  // The last one loaded, which a failed read keeps.
+  private var lastPage: SearchScreen? { searchScreen(screen.lastLoaded) }
+
+  private func searchScreen(_ screen: Screen?) -> SearchScreen? {
+    guard case .search(let page)? = screen?.content else { return nil }
     return page
+  }
+
+  // Why the read failed, while the lists show. A search's results don't need
+  // the read, so they show without it.
+  private var listsFailure: APIError? {
+    guard case .failed(let error) = screen.phase else { return nil }
+    switch find.search {
+    case .none, .tooShort: return error
+    case .searching, .found, .failed: return nil
+    }
   }
 
   private var saveFailure: String? {
@@ -116,7 +138,16 @@ private struct FindScreen: View {
     return message
   }
 
-  @ViewBuilder private var results: some View {
+  private func list(page: SearchScreen?, failure: APIError? = nil) -> some View {
+    List {
+      FindServicesSection(find: find, page: page)
+      results(page: page, failure: failure)
+      ViewingAttribution()
+    }
+  }
+
+  @ViewBuilder
+  private func results(page: SearchScreen?, failure: APIError?) -> some View {
     switch find.search {
     case .none, .tooShort:
       if find.search == .tooShort {
@@ -124,7 +155,7 @@ private struct FindScreen: View {
           Label(FindWording.tooShort, systemImage: "exclamationmark.circle")
         }
       }
-      FindListsView(find: find, forYou: forYou, screen: screen, page: page)
+      FindListsView(find: find, forYou: forYou, screen: screen, page: page, failure: failure)
     case .searching:
       Section {
         ProgressView("Searching…")
