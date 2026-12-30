@@ -89,7 +89,8 @@
       "ios/Screenr/Find/ForYouView.swift",
       "ios/Screenr/Find/TrailerCover.swift",
       "ios/Screenr/TitlePage/Trailer*",
-      "ios/ScreenrKit/Sources/ScreenrKit/TitlePage/Trailers.swift"
+      "ios/ScreenrKit/Sources/ScreenrKit/TitlePage/Trailers.swift",
+      "ios/ScreenrUITests/PushQueries.swift"
     ],
     "FriendsTests": [
       "ios/Screenr/People/FriendsList.swift",
