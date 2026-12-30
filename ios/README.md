@@ -1688,7 +1688,7 @@ ScreenContent(model: model) { screen in
 | `CommentComposer`, `DiscussionComposer`, `StartConversationComposer` | `Screenr/Conversation/` | The one composer form, bound to a reply or comment target, or to a `ConversationStarter` with Season and Episode pickers on a TV title. Its field takes focus as it opens, and not again when its screen reappears; see the [keyboard deadlock](#toolchain-notes). In a `FeedList`, it reports its focus, changes to its text and post state while focused, its IDs, and its heights through `\.composerFocus`. |
 | `ReactionControls`, `ReactionPicker`, `FeedActionStyle`, `WriteFailure` | `Screenr/Conversation/` | Reaction counts and React, which opens the seven reactions beneath its line (a SwiftUI `Menu` label does not follow Dynamic Type); the compact actions with 44-point hit areas, whose rounded shape keeps a one-line capsule's corners around wrapped text, with `InlineTextAction` for one that takes up only its words' room among lines of text; and a failed write's message beneath its control. |
 | `ActionTiles`, `TileStyle` | `Screenr/Shared/` | Equal tiles in one row, each a button or link with an icon above its label, which all stack as full-width rows with the icon beside the label where any label doesn't fit its tile on one line. The `.tile` style also draws a full-width row of its own, tints a chosen tile, and fills the current one of a choice between views, such as Find a title's lists, with the accent color. |
-| `Avatar`, `PosterImage`, `FlowLayout`, `.muted`, `.danger`, `.onAccent` | `Screenr/Shared/` | A member's photo, decoded at the avatar's size, or initial on Screenr's colors; a TMDB poster, or the title's initial only while no poster shows, so an audit never measures an initial beneath a poster; a row that wraps, where the first view marked `sharesFlowLine()`, such as a `ViewThatFits`, narrows before the others so marked wrap; and text colors that keep 4.5:1 contrast, which the system's secondary label and red miss at small sizes, and the system's white misses on the dark theme's lime accent. |
+| `Avatar`, `PosterImage`, `FlowLayout`, `.muted`, `.danger`, `.onAccent` | `Screenr/Shared/` | A member's photo, decoded at the avatar's size, or initial on Screenr's colors; a TMDB poster, or the title's initial only while no poster shows, so an audit never measures an initial beneath a poster; a row that wraps, where the first view marked `sharesFlowLine()`, such as a `ViewThatFits`, narrows before the others so marked wrap; and text colors that keep 4.5:1 contrast, which the system's secondary label and red miss at small sizes, and the system's white misses on the dark theme's lime accent. Make any other color that differs by theme with `Color(light:dark:)`, which SwiftUI can resolve off the main actor. |
 | `.buttonStyle(.accent)` | `Screenr/Shared/AccentButtonStyle.swift` | The prominent accent-filled button, such as Accept, Send sign-in code, or Join Screenr, with its label in `.onAccent`. Use it in place of `.borderedProminent`. |
 | `FeedModel` | ScreenrKit `Conversation/` | `@Observable` page state: accepted activity (`layout(_:viewer:)`, `receive`, `showIncoming`, and `show(entry:in:viewer:)` for a title page's friend line), Show older (`showOlder(_:)`, through its `showOlder` closure), revealed spoilers, each discussion's preview and groups, composers and their drafts, with replies a notification's Reply did not post (`restoreReplies(from:in:viewer:)`), reactions, removals through `confirmation`, and a full entry's title actions through `titleActions`, the title page's own `TitlePageModel`: `toggleRecommend`, `openStatus`, whose sheet leads with [Our picks](#our-picks), and `openReview` point it at the entry's title and Want to watch save surface, and `titleFailure(for:at:)` gives its failure on the entry last used, which shows a failed Recommend beneath the author line, by the menu, as it does a failed Delete, and a failed status beneath the action line. Every write reads the screen again through its `refresh` closure. Its `reports` is the screen's [`ReportModel`](#reports). |
 | `HistoryWindow`, `HistoryPage` | ScreenrKit `Conversation/` | A paged friends feed's or profile's window in its screen path (`before=now`, `since=<time>`, or `before=<time>`), and what a paged read sent besides its entries: `since` and `older`, as `screen.historyPage`. |
@@ -1880,9 +1880,10 @@ they do the title sheets, so a failed read beneath leaves them open.
 Find a title, `Screenr/Screens/FindView.swift` with its parts in
 `Screenr/Find/`, is the search-role tab
 ([decision](../docs/ios-app.md#bell-in-every-tab-and-find-as-the-search-tab--2026-10-13)).
-Selecting the tab at its root activates the search field, which hides the bar's
-bell until the search closes. Below the field are My services, then search
-results, or
+It opens with the keyboard down
+([decision](../docs/ios-app.md#find-a-title-opens-without-the-keyboard--2026-12-30)),
+and tapping the search field activates the search, which hides the bar's bell
+until it closes. Below the field are My services, then search results, or
 [Suggestions, Friends recommend](../docs/interface-design.md#friends-recommend-as-a-find-a-title-tab--2026-10-12),
 and [For you](#for-you).
 
@@ -1895,6 +1896,13 @@ failed screen read and the search keeps working:
   late response never replaces newer results. A search gives up after ten
   seconds. The Search key with one character asks for two; typing one character
   shows the lists again without a request.
+- **Search field:** `FindView` keeps it in the bar's drawer at all times, since
+  iOS otherwise hides an inactive one until the member pulls the list down.
+  iOS 27.3 also collapses a large title above it on the tab's first visit but
+  not on later ones, so the title is inline. Selecting another tab or opening a
+  link takes the field's focus, or UIKit brings the keyboard back with the
+  search. The search itself stays, except that a link without a search text
+  closes it. `FindTests.testKeepsTheKeyboardDownOnReturnsAndLinks` covers them.
 - **Lists:** `FindList.suggestions`, `.friendsRecommend`, or `.forYou`. Each
   open of a `/search` link, or Open Friends recommend, sets the search and
   list once, through `apply(_:)` and `router.findSearch`, whose request ID

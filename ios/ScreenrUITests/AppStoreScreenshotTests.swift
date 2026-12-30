@@ -36,15 +36,6 @@ final class AppStoreScreenshotTests: XCTestCase {
 
     app = launch(link: "search")
     XCTAssertTrue(app.buttons(starting: "Paddington 2").waitForExistence(timeout: 10))
-    // Find focuses its search field; a short pull puts the keyboard away and
-    // leaves the list at its top.
-    let list = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
-    list.press(forDuration: 0.1, thenDragTo: list.withOffset(CGVector(dx: 0, dy: 120)))
-    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10))
-    // The list bounces back to its top.
-    let settled = XCTestExpectation(description: "The list settles")
-    settled.isInverted = true
-    _ = XCTWaiter.wait(for: [settled], timeout: 1)
     try capture("4-find")
     try app.performShellAudit()
   }

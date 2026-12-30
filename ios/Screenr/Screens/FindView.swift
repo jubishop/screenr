@@ -1,12 +1,13 @@
 import ScreenrKit
 import SwiftUI
 
-// Find a title, `/search`, at the root of the search-role tab. Selecting the
-// tab activates the search field. Below it are the My services filter, then
-// search results, or Suggestions, Friends recommend, and For you. A link's
-// search and tab arrive as the router's `findSearch`. The screen reads with
-// the filters, so changing one reads it again. The search stays usable when
-// the screen's read fails, and so do For you's sheets and trailer.
+// Find a title, `/search`, at the root of the search-role tab. The search
+// field is always at the top, and the keyboard comes up only when the member
+// taps it. Below it are the My services filter, then search results, or
+// Suggestions, Friends recommend, and For you. A link's search and tab arrive
+// as the router's `findSearch`. The screen reads with the filters, so changing
+// one reads it again. The search stays usable when the screen's read fails,
+// and so do For you's sheets and trailer.
 struct FindView: View {
   let model: ScreenModel
   let destination: Destination
@@ -26,6 +27,7 @@ private struct FindScreen: View {
   @State private var find: FindModel
   @State private var forYou: ForYouModel
   @State private var searchPresented = false
+  @FocusState private var searchFocused: Bool
   @Environment(ShellModel.self) private var shell
 
   init(screen: ScreenModel, find: FindModel, forYou: ForYouModel) {
@@ -43,18 +45,22 @@ private struct FindScreen: View {
     .searchable(
       text: Binding(get: { find.query }, set: { find.edit($0) }),
       isPresented: $searchPresented,
+      placement: .navigationBarDrawer(displayMode: .always),
       prompt: "Search movies and TV shows"
     )
+    .searchFocused($searchFocused)
     .autocorrectionDisabled()
     .onSubmit(of: .search) { find.submit() }
     // Scrolling the lists or results puts the keyboard away; the search
     // stays.
     .scrollDismissesKeyboard(.immediately)
-    .onChange(of: shell.router.selectedTab, initial: true) { _, tab in
-      if tab == .find, shell.router[stack: .find].isEmpty { searchPresented = true }
-    }
+    // UIKit would bring the keyboard back on a return to a search.
+    .onChange(of: shell.router.selectedTab) { searchFocused = false }
     .onChange(of: shell.router.findSearch, initial: true) { _, request in
       find.apply(request)
+      // Closing the search would clear a link's text, so only a list does.
+      if find.query.isEmpty { searchPresented = false }
+      searchFocused = false
       // A link shows its search or list, not a trailer over it.
       forYou.trailer = nil
     }

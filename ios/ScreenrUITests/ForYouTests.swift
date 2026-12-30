@@ -313,7 +313,6 @@ final class ForYouTests: XCTestCase {
       )
     )
     XCTAssertTrue(app.findList("For you (3)").waitForExistence(timeout: 10))
-    app.buttons["Close"].tap()
     let menu = app.buttons["More actions, The Long Winter"]
     app.scrollTo(menu)
     // A 44-point side can read as 43.99999999999994, depending on where the
@@ -371,8 +370,7 @@ final class ForYouTests: XCTestCase {
       XCTAssertTrue(tiles[2].waitForExistence(timeout: 10), context)
       XCTAssertTrue(tiles[2].isOn, context)
 
-      // The search field's keyboard covers the tiles at the largest size.
-      app.buttons["Close"].tap()
+      // The tab bar covers the last tile at the largest size.
       if size == largest { app.place(tiles[1], atY: app.frame.midY) }
       expectTiles(tiles, textSize: size, context)
       if size != largest {
@@ -385,7 +383,10 @@ final class ForYouTests: XCTestCase {
         XCTAssertTrue(waitUntil { tile.isOn }, context)
         XCTAssertEqual(tiles.filter(\.isOn).count, 1, context)
       }
-      // The audit can scroll the list, so it goes last.
+      // The Dynamic Type check can call text that the tab bar cuts off a fixed
+      // size, so the list moves up to show its first title whole. The audit can
+      // scroll the list too, so it goes last.
+      if size != largest { app.place(tiles[1], atY: 330) }
       try app.performShellAudit()
     }
   }

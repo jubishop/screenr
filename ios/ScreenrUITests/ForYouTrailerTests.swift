@@ -139,7 +139,8 @@ final class ForYouTrailerTests: XCTestCase {
 
     app.buttons["Close"].tap()
     XCTAssertTrue(app.trailerPlayer.waitForNonExistence(timeout: 5))
-    XCTAssertTrue(app.playTrailer.waitForExistence(timeout: 10))
+    // The failed read sent the list back to its top.
+    app.scrollTo(app.playTrailer)
   }
 
   // A link closes the player over the screen it opens, even one to another of
@@ -215,7 +216,7 @@ final class ForYouTrailerTests: XCTestCase {
     XCTAssertTrue(app.trailerPlayer.waitForNonExistence(timeout: 5))
   }
 
-  // Opens the tab and closes the search field, whose keyboard covers the list.
+  // Opens the tab at the list.
   @MainActor
   private func launch(_ fixtures: FixtureLaunch) -> XCUIApplication {
     var fixtures = fixtures
@@ -224,7 +225,6 @@ final class ForYouTrailerTests: XCTestCase {
     let app = XCUIApplication()
     app.launch(with: fixtures)
     XCTAssertTrue(app.findList("For you (3)").waitForExistence(timeout: 10))
-    app.buttons["Close"].tap()
     return app
   }
 }

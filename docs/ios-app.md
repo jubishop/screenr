@@ -665,9 +665,8 @@ account, last in Settings, under the
 
 **Implementation note:** [Issue #231](https://github.com/jubishop/screenr/issues/231)
 built Find a title; [Find a title](../ios/README.md#find-a-title) in the
-iPhone guide describes it. Selecting the tab at its root activates the search
-field, and the active search hides the bar's bell until it closes. Unlike the
-web, where typing alone does not search
+iPhone guide describes it. An active search hides the bar's bell until it
+closes. Unlike the web, where typing alone does not search
 ([decision](title-suggestions.md#switching-between-suggestions-and-search--2026-09-07)),
 typing searches once the member pauses, and the keyboard's Search key
 searches at once. Clearing the field shows the lists again, as on the web.
@@ -682,8 +681,11 @@ This supersedes opening with the field active, from
 **Why:** The user finds that the tab now offers far more than search, such as
 For you's AI recommendations, and doesn't want the keyboard already up there.
 
-[Issue #1149](https://github.com/jubishop/screenr/issues/1149) tracks
-implementation; until it lands, the app still opens with the field active.
+**Implementation note:** [Issue #1149](https://github.com/jubishop/screenr/issues/1149)
+built it. Opening the tab, returning to it during a search, and opening it from
+a link or a notification all leave the keyboard down. The search field stays at
+the top as the lists scroll, under a small title like Circle's.
+[Find a title](../ios/README.md#find-a-title) in the iPhone guide says why.
 
 ### Find a title's lists in one scrolling row — 2026-12-22
 

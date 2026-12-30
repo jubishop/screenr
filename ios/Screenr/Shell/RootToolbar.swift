@@ -17,7 +17,9 @@ private struct RootToolbar: ViewModifier {
 
   func body(content: Content) -> some View {
     content
-      .toolbarTitleDisplayMode(tab == .circle ? .inline : .automatic)
+      // Find's search field is always there, and iOS first opens a list under
+      // one with a large title collapsed, so its title stays small.
+      .toolbarTitleDisplayMode(tab == .circle || tab == .find ? .inline : .automatic)
       .toolbar {
         if tab == .circle {
           // Bars keep their size, so the large content viewer shows the
