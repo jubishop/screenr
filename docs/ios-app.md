@@ -1136,6 +1136,9 @@ TestFlight releases stand.
 and the `bin/appstore` planned for App Store releases. Tags keep the
 `ios-v<version>b<build>` form, so build numbers keep counting.
 
+**Updated — 2026-12-26:** The user picks each release, to TestFlight or the App
+Store, so merging an app change calls for none.
+
 **Decision:**
 
 - **CI:** a path-filtered GitHub Actions job builds and tests `ios/**` on a
