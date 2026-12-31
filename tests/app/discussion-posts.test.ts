@@ -7,6 +7,7 @@ import {
   denied,
   friend,
   setup,
+  tallies,
 } from "./social-fixture";
 const { loadScreen } = await import("../../src/server/screens");
 const { changeRelationship } = await import("../../src/server/relationships");
@@ -141,10 +142,10 @@ test("post replies, reactions, ordering, removal, and access changes follow the 
   await setReaction(cam, post, null, "haha");
   await setReaction(alice, post, parent, "like");
   const reacted = await thread(ben, post);
-  assert.deepEqual(reacted.conversation.reactions, [
+  assert.deepEqual(tallies(reacted.conversation.reactions), [
     { kind: "haha", count: 2, reacted: true },
   ]);
-  assert.deepEqual(reacted.comments[0].reactions, [
+  assert.deepEqual(tallies(reacted.comments[0].reactions), [
     { kind: "like", count: 1, reacted: false },
   ]);
   await assert.rejects(
@@ -158,7 +159,7 @@ test("post replies, reactions, ordering, removal, and access changes follow the 
     blocked.comments.map((c) => c.id),
     [parent],
   );
-  assert.deepEqual(blocked.conversation.reactions, [
+  assert.deepEqual(tallies(blocked.conversation.reactions), [
     { kind: "haha", count: 1, reacted: true },
   ]);
   await assert.rejects(

@@ -405,3 +405,12 @@ export async function setup() {
   );
   return { alice, ben, cam, outsider, conversation };
 }
+
+// Each reaction's count, after checking that it names that many people.
+export const tallies = <Tally extends { count: number; people: unknown[] }>(
+  reactions: Tally[],
+) =>
+  reactions.map(({ people, ...tally }) => {
+    assert.equal(people.length, tally.count);
+    return tally;
+  });

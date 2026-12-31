@@ -248,6 +248,12 @@ This supersedes the earlier prohibition on named second-degree discovery
 for these routes only. It does not expose private activity or change title
 suggestion explanations.
 
+**Reactions update — 2026-12-30:** People who can see how many reacted to a
+shared friend's post, or to a comment on it, also see
+[who reacted](interface-design.md#who-reacted--2026-12-30), friends of friends
+included, as they see who comments there. It exposes none of their other
+activity.
+
 **Explicit activity exception:** Find a title can use the
 [anonymous second-degree counts and ranking signals](title-suggestions.md)
 agreed for issue #39. These signals never name the people, show their

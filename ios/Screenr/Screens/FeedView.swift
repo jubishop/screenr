@@ -72,7 +72,7 @@ private struct FeedScreen: View {
       }
     }
     .circleScreen()
-    .feedPrompts(feed)
+    .feedPrompts(feed, look: .circle)
     .reporting(feed.reports)
   }
 }

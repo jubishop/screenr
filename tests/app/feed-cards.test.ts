@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { useDatabase, db, denied, friend, setup } from "./social-fixture";
+import {
+  useDatabase,
+  db,
+  denied,
+  friend,
+  setup,
+  tallies,
+} from "./social-fixture";
 import { actionsPhrase, type FeedItem } from "../../src/shared";
 const { loadScreen } = await import("../../src/server/screens");
 const { conversations, conversationURL, thread } =
@@ -184,7 +191,7 @@ test("one entry holds the card's discussion, and two discussions stay separate",
     card.comments.map((comment) => comment.id),
     [reply],
   );
-  assert.deepEqual(card.reactions, [
+  assert.deepEqual(tallies(card.reactions), [
     { kind: "love", count: 1, reacted: false },
   ]);
   for (const id of [progress, recommend])
@@ -363,7 +370,7 @@ test("an entry alone beside the person's card for the title reads, and takes rep
     lone.comments.map((entry) => entry.id),
     [reply],
   );
-  assert.deepEqual(lone.reactions, [
+  assert.deepEqual(tallies(lone.reactions), [
     { kind: "like", count: 1, reacted: false },
   ]);
   const own = shown.find((entry) => entry.id === comment)!;
@@ -371,7 +378,9 @@ test("an entry alone beside the person's card for the title reads, and takes rep
     own.comments.map((entry) => entry.id),
     [note],
   );
-  assert.deepEqual(own.reactions, [{ kind: "wow", count: 1, reacted: false }]);
+  assert.deepEqual(tallies(own.reactions), [
+    { kind: "wow", count: 1, reacted: false },
+  ]);
   assert.equal(
     (
       await db.query(
@@ -528,7 +537,7 @@ test("top 10 entries join four-entry cards after Recommend, and hold the card on
   await setReaction(cam, topTen, null, "love");
   let [card] = await conversations(ben, { owner: alice });
   assert.equal(card.id, review);
-  assert.deepEqual(card.reactions, [
+  assert.deepEqual(tallies(card.reactions), [
     { kind: "love", count: 1, reacted: false },
   ]);
 

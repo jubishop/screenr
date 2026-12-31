@@ -12,12 +12,14 @@ struct PersonLabel: View {
   }
 
   let person: Person
+  // What to call them, such as "You", or nil for their display name.
+  var name: String?
   var detail = Detail.username
 
   var body: some View {
     HStack(spacing: 12) {
       Avatar(person, size: 40)
-      PersonName(person: person, detail: detail)
+      PersonName(person: person, name: name, detail: detail)
     }
   }
 }
@@ -25,11 +27,12 @@ struct PersonLabel: View {
 // The words of a `PersonLabel`.
 struct PersonName: View {
   let person: Person
+  var name: String?
   var detail = PersonLabel.Detail.username
 
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
-      Text(person.displayName)
+      Text(name ?? person.displayName)
         .font(.body.weight(.semibold))
       if detail == .username {
         Text("@" + person.username)

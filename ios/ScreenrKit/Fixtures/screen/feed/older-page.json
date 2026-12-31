@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"oG9d1m3XygYW4QbBYL5FsI413VmTDVY9uZid1rTQzQo\"",
+    "etag": "W/\"ae64cAzfmRtgG6vzMhC_5dXWQFOtLloXJSb8BAK96j0\"",
     "body": {
       "kind": "feed",
       "conversations": [
@@ -2281,6 +2281,14 @@
                 {
                   "kind": "haha",
                   "count": 1,
+                  "people": [
+                    {
+                      "photo": "486e0212c15728ee",
+                      "userId": "user-alice",
+                      "username": "alice",
+                      "displayName": "Alice Park"
+                    }
+                  ],
                   "reacted": false
                 }
               ],
@@ -2294,11 +2302,27 @@
             {
               "kind": "like",
               "count": 1,
+              "people": [
+                {
+                  "photo": null,
+                  "userId": "user-cam",
+                  "username": "cam",
+                  "displayName": "Cam Rivera"
+                }
+              ],
               "reacted": false
             },
             {
               "kind": "love",
               "count": 1,
+              "people": [
+                {
+                  "photo": "486e0212c15728ee",
+                  "userId": "user-alice",
+                  "username": "alice",
+                  "displayName": "Alice Park"
+                }
+              ],
               "reacted": false
             }
           ]

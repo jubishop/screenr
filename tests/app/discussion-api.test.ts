@@ -7,6 +7,7 @@ import {
   assertRouteError,
   friend,
   person,
+  tallies,
   useDatabase,
 } from "./social-fixture";
 
@@ -109,7 +110,7 @@ test("reaction API rejects anonymous and invalid requests without changing a sav
     (await post("reaction", token, { ...data, kind: "invalid" })).status,
     400,
   );
-  assert.deepEqual((await thread(id, item)).conversation.reactions, [
+  assert.deepEqual(tallies((await thread(id, item)).conversation.reactions), [
     { kind: "like", count: 1, reacted: true },
   ]);
 });

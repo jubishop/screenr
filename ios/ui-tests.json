@@ -296,6 +296,14 @@
       "ios/ScreenrKit/Fixtures/screen/recommends/*",
       "ios/ScreenrKit/Fixtures/screen/watching/*",
       "ios/ScreenrKit/Sources/ScreenrKit/People/ProfileLists.swift"
+    ],
+    "WhoReactedTests": [
+      "ios/Screenr/Conversation/Circle/CircleReactions.swift",
+      "ios/Screenr/Conversation/ReactionControls.swift",
+      "ios/Screenr/Conversation/WhoReacted.swift",
+      "ios/Screenr/Shared/PersonLabel.swift",
+      "ios/ScreenrKit/Fixtures/screen/feed/posts.json",
+      "ios/ScreenrKit/Sources/ScreenrKit/Conversation/Reactors.swift"
     ]
   },
   "none": [

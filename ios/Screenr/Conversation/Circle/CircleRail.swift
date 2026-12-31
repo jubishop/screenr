@@ -47,15 +47,15 @@ struct CircleRail: View {
       .accessibilityLabel(header.statusShortName)
       .leavingConfirmation(feed.titleActions, at: .status, asking: feed.actsForTitle(of: item))
     }
+    if feed.showsReactions(of: item) {
+      ReactionTallyButton(
+        feed: feed,
+        target: ReactionTarget(entry: item.id),
+        summary: item.reactions,
+        arrangement: arrangement
+      )
+    }
     if !feed.isHidden(item) {
-      if !item.isErased {
-        ReactionTallyButton(
-          feed: feed,
-          target: ReactionTarget(entry: item.id),
-          summary: item.reactions,
-          arrangement: arrangement
-        )
-      }
       // Opens the composer beneath the discussion.
       Button {
         feed.open(.entry(item.id))

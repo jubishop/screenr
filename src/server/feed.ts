@@ -358,14 +358,20 @@ export const takesPart = (person: string) =>
 // (docs/title-feed.md#mentions).
 const mentionsWhere = (where: string) =>
   mentionRefs(where, "mn.member_id=ANY(h.users)");
-// Counts include only current participants visible to this reader. A reaction
-// to a reply also requires that its author can still see the reply's author,
-// whom screenr_hidden doesn't hide from them. Erased entries have no content,
-// so they show no reactions.
+// Each kind of reaction, with its count and the people it counts, whose names
+// come from the counted rows, so the two always agree. They include only
+// current participants visible to this reader. A reaction to a reply also
+// requires that its author can still see the reply's author, whom
+// screenr_hidden doesn't hide from them. Erased entries have no content, so
+// they show no reactions.
 export const reactionSummary = (
   reply: boolean,
 ) => `(SELECT coalesce(jsonb_agg(summary ORDER BY kind),'[]') FROM (
-  SELECT r.kind,count(*)::int AS count,bool_or(r.user_id=$1) AS reacted FROM reaction r
+  SELECT r.kind,count(*)::int AS count,bool_or(r.user_id=$1) AS reacted,
+    jsonb_agg(jsonb_build_object('userId',rp.user_id,'username',rp.username,
+      'displayName',rp.display_name,'photo',screenr_photo(rp.user_id))
+      ORDER BY r.updated_at DESC,r.user_id) AS people
+  FROM reaction r JOIN profile rp ON rp.user_id=r.user_id
   WHERE ${
     reply
       ? `r.comment_id=cm.id AND cm.accessible AND cm.removed_at IS NULL AND NOT EXISTS (

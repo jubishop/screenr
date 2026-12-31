@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"ls2vwd6K-Du0po-cZ5nxUS7WT-QDHRQhxDWmV3HNva4\"",
+    "etag": "W/\"ShA2-jIFMujGrQRRqWQD_3uIwHZiWM1Gc9SoREyM1Rg\"",
     "body": {
       "kind": "feed",
       "conversations": [
@@ -57,11 +57,27 @@
             {
               "kind": "haha",
               "count": 1,
+              "people": [
+                {
+                  "photo": "8fc275dfeaca5cf8",
+                  "userId": "user-ben",
+                  "username": "ben",
+                  "displayName": "Ben Ortiz"
+                }
+              ],
               "reacted": false
             },
             {
               "kind": "love",
               "count": 1,
+              "people": [
+                {
+                  "photo": null,
+                  "userId": "user-erin",
+                  "username": "erin",
+                  "displayName": "Erin Walsh"
+                }
+              ],
               "reacted": false
             }
           ]
@@ -144,7 +160,21 @@
           "viewer_picks": [],
           "visible_activity": "2026-10-13T12:00:00.000Z",
           "comments": [],
-          "reactions": []
+          "reactions": [
+            {
+              "kind": "care",
+              "count": 1,
+              "people": [
+                {
+                  "photo": null,
+                  "userId": "user-bartholomew",
+                  "username": "bartholomew",
+                  "displayName": "Bartholomew Featherstonehaugh-Winterbottom"
+                }
+              ],
+              "reacted": false
+            }
+          ]
         },
         {
           "id": "00000000-0000-4000-8000-000000000004",
@@ -269,7 +299,187 @@
           "viewer_picks": [],
           "visible_activity": "2026-10-13T12:00:00.000Z",
           "comments": [],
-          "reactions": []
+          "reactions": [
+            {
+              "kind": "haha",
+              "count": 13,
+              "people": [
+                {
+                  "photo": null,
+                  "userId": "user-priya",
+                  "username": "priya",
+                  "displayName": "Priya"
+                },
+                {
+                  "photo": null,
+                  "userId": "user-kai",
+                  "username": "kai",
+                  "displayName": "Kai"
+                },
+                {
+                  "photo": null,
+                  "userId": "user-sam",
+                  "username": "sam",
+                  "displayName": "Sam Achterberg"
+                },
+                {
+                  "photo": null,
+                  "userId": "user-paolo",
+                  "username": "paolo",
+                  "displayName": "Paolo Conti"
+                },
+                {
+                  "photo": null,
+                  "userId": "user-mina",
+                  "username": "mina",
+                  "displayName": "Mina Sato"
+                },
+                {
+                  "photo": null,
+                  "userId": "user-hugo",
+                  "username": "hugo",
+                  "displayName": "Hugo Marsh"
+                },
+                {
+                  "photo": null,
+                  "userId": "user-lena",
+                  "username": "lena",
+                  "displayName": "Lena Fischer"
+                },
+                {
+                  "photo": null,
+                  "userId": "user-dev",
+                  "username": "dev",
+                  "displayName": "Dev Kapoor"
+                },
+                {
+                  "photo": null,
+                  "userId": "user-amara",
+                  "username": "amara",
+                  "displayName": "Amara Obi"
+                },
+                {
+                  "photo": null,
+                  "userId": "user-felix",
+                  "username": "felix",
+                  "displayName": "Felix Brandt"
+                },
+                {
+                  "photo": null,
+                  "userId": "user-rosa",
+                  "username": "rosa",
+                  "displayName": "Rosa Quill"
+                },
+                {
+                  "photo": null,
+                  "userId": "user-bartholomew",
+                  "username": "bartholomew",
+                  "displayName": "Bartholomew Featherstonehaugh-Winterbottom"
+                },
+                {
+                  "photo": "486e0212c15728ee",
+                  "userId": "user-alice",
+                  "username": "alice",
+                  "displayName": "Alice Park"
+                }
+              ],
+              "reacted": true
+            },
+            {
+              "kind": "like",
+              "count": 3,
+              "people": [
+                {
+                  "photo": null,
+                  "userId": "user-lucia",
+                  "username": "lucia",
+                  "displayName": "Lucía Ferrer"
+                },
+                {
+                  "photo": null,
+                  "userId": "user-owen",
+                  "username": "owen",
+                  "displayName": "Owen Park"
+                },
+                {
+                  "photo": null,
+                  "userId": "user-marguerite",
+                  "username": "marguerite",
+                  "displayName": "Marguerite Delacroix"
+                }
+              ],
+              "reacted": false
+            },
+            {
+              "kind": "love",
+              "count": 4,
+              "people": [
+                {
+                  "photo": null,
+                  "userId": "user-joan",
+                  "username": "joan",
+                  "displayName": "Joan Whitfield"
+                },
+                {
+                  "photo": null,
+                  "userId": "user-sana",
+                  "username": "sana",
+                  "displayName": "Sana Malik"
+                },
+                {
+                  "photo": null,
+                  "userId": "user-theo",
+                  "username": "theo",
+                  "displayName": "Theo Lindqvist"
+                },
+                {
+                  "photo": "8fc275dfeaca5cf8",
+                  "userId": "user-ben",
+                  "username": "ben",
+                  "displayName": "Ben Ortiz"
+                }
+              ],
+              "reacted": false
+            },
+            {
+              "kind": "sad",
+              "count": 1,
+              "people": [
+                {
+                  "photo": null,
+                  "userId": "user-kwame",
+                  "username": "kwame",
+                  "displayName": "Kwame Asante"
+                }
+              ],
+              "reacted": false
+            },
+            {
+              "kind": "wow",
+              "count": 3,
+              "people": [
+                {
+                  "photo": null,
+                  "userId": "user-yuki",
+                  "username": "yuki",
+                  "displayName": "Yuki Tanabe"
+                },
+                {
+                  "photo": null,
+                  "userId": "user-tom",
+                  "username": "tom",
+                  "displayName": "Tom Hale"
+                },
+                {
+                  "photo": null,
+                  "userId": "user-ines",
+                  "username": "ines",
+                  "displayName": "Ines Duarte"
+                }
+              ],
+              "reacted": false
+            }
+          ]
         },
         {
           "id": "d96511cd-0569-4f0c-8c20-402a2422ce98",
@@ -568,6 +778,14 @@
             {
               "kind": "like",
               "count": 1,
+              "people": [
+                {
+                  "photo": "8fc275dfeaca5cf8",
+                  "userId": "user-ben",
+                  "username": "ben",
+                  "displayName": "Ben Ortiz"
+                }
+              ],
               "reacted": false
             }
           ]
@@ -781,6 +999,14 @@
             {
               "kind": "wow",
               "count": 1,
+              "people": [
+                {
+                  "photo": "486e0212c15728ee",
+                  "userId": "user-alice",
+                  "username": "alice",
+                  "displayName": "Alice Park"
+                }
+              ],
               "reacted": true
             }
           ]
@@ -1100,6 +1326,14 @@
                 {
                   "kind": "haha",
                   "count": 1,
+                  "people": [
+                    {
+                      "photo": "486e0212c15728ee",
+                      "userId": "user-alice",
+                      "username": "alice",
+                      "displayName": "Alice Park"
+                    }
+                  ],
                   "reacted": true
                 }
               ],
@@ -1113,11 +1347,27 @@
             {
               "kind": "like",
               "count": 1,
+              "people": [
+                {
+                  "photo": null,
+                  "userId": "user-cam",
+                  "username": "cam",
+                  "displayName": "Cam Rivera"
+                }
+              ],
               "reacted": false
             },
             {
               "kind": "love",
               "count": 1,
+              "people": [
+                {
+                  "photo": "486e0212c15728ee",
+                  "userId": "user-alice",
+                  "username": "alice",
+                  "displayName": "Alice Park"
+                }
+              ],
               "reacted": true
             }
           ]

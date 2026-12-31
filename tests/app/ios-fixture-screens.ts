@@ -1,4 +1,4 @@
-import { db } from "./social-fixture";
+import { db, friend } from "./social-fixture";
 import {
   mention,
   seedDemo,
@@ -178,15 +178,64 @@ async function longFeed(world: World) {
   );
 }
 
+// Cam's friends beyond the world's, by their reactions to his rating, in the
+// order they react. One has a name too long for a line.
+const camsFriends = {
+  love: ["Theo Lindqvist", "Sana Malik", "Joan Whitfield"],
+  like: ["Marguerite Delacroix", "Owen Park", "Lucía Ferrer"],
+  sad: ["Kwame Asante"],
+  wow: ["Ines Duarte", "Tom Hale", "Yuki Tanabe"],
+  haha: [
+    "Bartholomew Featherstonehaugh-Winterbottom",
+    "Rosa Quill",
+    "Felix Brandt",
+    "Amara Obi",
+    "Dev Kapoor",
+    "Lena Fischer",
+    "Hugo Marsh",
+    "Mina Sato",
+    "Paolo Conti",
+    "Sam Achterberg",
+    "Kai",
+    "Priya",
+  ],
+} as const;
+const usernameOf = (name: string) =>
+  name
+    .split(" ")[0]
+    .normalize("NFD")
+    .replace(/[^A-Za-z]/g, "")
+    .toLowerCase();
+
+// Adds Cam's further friends straight to the database, each with the ID that
+// the fixtures give their username.
+async function addCamsFriends(cam: string) {
+  const names = Object.values(camsFriends).flat();
+  const usernames = names.map(usernameOf);
+  await db.query(
+    `INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt")
+    SELECT 'user-'||u,u,u||'@example.test',true,now(),now() FROM unnest($1::text[]) u`,
+    [usernames],
+  );
+  await db.query(
+    `INSERT INTO profile(user_id,username,display_name)
+    SELECT 'user-'||u,u,name FROM unnest($1::text[],$2::text[]) t(u,name)`,
+    [usernames, names],
+  );
+  for (const username of usernames) await friend(cam, `user-${username}`);
+}
+
 // One of each of Circle's posts that the world lacks
 // (docs/interface-design.md#poster-led-circle-feed--2026-12-30), from the
 // newest: Cam's short review of The Long Winter, on which Love and Haha tie;
 // Ben's long review of Signal Fire; Cam's review of Glass Meridian, which has
-// no poster; Ben's long post without a title; Cam's long comment on an
-// episode; and Cam's rating of Paper Lanterns, without words.
+// no poster, and one reaction, from someone with a very long name; Ben's long
+// post without a title; Cam's long comment on an episode; and Cam's rating of
+// Paper Lanterns, without words, to which 24 people reacted, Alice among them.
 async function circlePosts(world: World) {
   const { alice, ben, cam, erin } = world.users;
-  await saveReview(cam, "movie:102", 4, null, false);
+  await addCamsFriends(cam);
+  const rating = await saveReview(cam, "movie:102", 4, null, false);
   await pause();
   await createTitleComment(
     cam,
@@ -203,7 +252,13 @@ async function circlePosts(world: World) {
     false,
   );
   await pause();
-  await saveReview(cam, "movie:104", 3, "Pretty, and a bit cold.", false);
+  const cold = await saveReview(
+    cam,
+    "movie:104",
+    3,
+    "Pretty, and a bit cold.",
+    false,
+  );
   await pause();
   await saveReview(
     ben,
@@ -227,6 +282,12 @@ async function circlePosts(world: World) {
     await setReaction(friend, review!, null, kind);
   await pause();
   await setReaction(alice, world.ids.alicePost, null, "wow");
+  await setReaction("user-bartholomew", cold!, null, "care");
+  await setReaction(alice, rating!, null, "haha");
+  await setReaction(ben, rating!, null, "love");
+  for (const [kind, names] of Object.entries(camsFriends))
+    for (const name of names)
+      await setReaction(`user-${usernameOf(name)}`, rating!, null, kind);
 }
 
 // Copper Coast is in US theaters now, and TMDB lists no way to watch it at
