@@ -180,7 +180,9 @@ private struct EmojiPicture: View {
 
   var body: some View {
     let side = Self.side(at: size)
-    Image(size: CGSize(width: side, height: side)) { context in
+    // SwiftUI can draw it on its rendering thread, where a closure on the main
+    // actor crashes the app.
+    Image(size: CGSize(width: side, height: side)) { @Sendable [emoji, size] context in
       context.draw(
         Text(emoji).font(.system(size: size)),
         at: CGPoint(x: side / 2, y: side / 2)
