@@ -1137,7 +1137,9 @@ and the `bin/appstore` planned for App Store releases. Tags keep the
 `ios-v<version>b<build>` form, so build numbers keep counting.
 
 **Updated — 2026-12-26:** The user picks each release, to TestFlight or the App
-Store, so merging an app change calls for none.
+Store, so merging an app change calls for none. Until then,
+[one command](#app-store-update-preparation--2026-12-22) released all the user's
+iOS apps.
 
 **Decision:**
 
