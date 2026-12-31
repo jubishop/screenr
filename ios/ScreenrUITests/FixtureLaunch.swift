@@ -201,6 +201,83 @@ struct FixtureLaunch {
     return copy
   }
 
+  // A copy of the fixtures where Ben has no top 10 or friends, so his profile's
+  // first entry shows its Comment without a scroll, and where he also replies
+  // to that entry in `screen/profile/incoming`. The caller removes it.
+  static func directoryWithShortProfile() throws -> URL {
+    let copy = try copyOfFixtures()
+    for name in ["profile/friend", "profile/incoming"] {
+      try edit(name, in: copy) { body in
+        guard var profile = body["profile"] as? [String: Any],
+          var entries = body["conversations"] as? [[String: Any]],
+          let index = entries.firstIndex(where: { $0["id"] as? String == FeedFixture.benRecommend }
+          ),
+          var comments = entries[index]["comments"] as? [[String: Any]],
+          var reply = comments.last
+        else { throw CocoaError(.fileReadCorruptFile) }
+        profile["friends"] = [Any]()
+        body["profile"] = profile
+        body["topTen"] = [Any]()
+        guard name == "profile/incoming" else { return }
+        reply["id"] = "100"
+        reply["root_id"] = NSNull()
+        comments.append(reply)
+        entries[index]["comments"] = comments
+        body["conversations"] = entries
+      }
+    }
+    return copy
+  }
+
+  // A copy of the fixtures whose `screen/title/incoming` is the movie page,
+  // `screen/title/movie`, after Ben comments on the movie. With `linked`, a
+  // link opened both at that entry. The caller removes it.
+  static func directoryWithTitleActivity(linked: String? = nil) throws -> URL {
+    let copy = try copyOfFixtures()
+    if let linked {
+      try edit("title/movie", in: copy) { body in
+        body["target"] = ["item": linked, "reply": NSNull()]
+      }
+    }
+    var comment: [String: Any]?
+    try edit("profile/incoming", in: copy) { body in
+      comment = (body["conversations"] as? [[String: Any]])?.first
+    }
+    try edit("title/movie", as: "title/incoming", in: copy) { body in
+      guard var entries = body["conversations"] as? [[String: Any]], var comment else {
+        throw CocoaError(.fileReadCorruptFile)
+      }
+      comment["item_type"] = "comment"
+      comment["title_id"] = "movie:101"
+      entries.insert(comment, at: 0)
+      body["conversations"] = entries
+    }
+    return copy
+  }
+
+  // Changes what a screen's fixture in a copy answers, or writes the changed
+  // one as another fixture.
+  private static func edit(
+    _ name: String,
+    as other: String? = nil,
+    in copy: URL,
+    change: (inout [String: Any]) throws -> Void
+  ) throws {
+    let screens = copy.appending(path: "screen", directoryHint: .isDirectory)
+    let data = try Data(contentsOf: screens.appending(path: "\(name).json"))
+    guard var fixture = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+      var response = fixture["response"] as? [String: Any],
+      var body = response["body"] as? [String: Any]
+    else { throw CocoaError(.fileReadCorruptFile) }
+    try change(&body)
+    response["body"] = body
+    // Its own, since the app keeps the page it has when the ETag is the same.
+    response["etag"] = "\"\(UUID().uuidString)\""
+    fixture["response"] = response
+    try JSONSerialization.data(withJSONObject: fixture)
+      .write(to: screens.appending(path: "\(other ?? name).json"))
+  }
+
   private static func copyOfFixtures() throws -> URL {
     let copy = FileManager.default.temporaryDirectory
       .appending(path: "fixtures-\(UUID().uuidString)", directoryHint: .isDirectory)

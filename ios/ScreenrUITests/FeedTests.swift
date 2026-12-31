@@ -774,6 +774,115 @@ final class FeedTests: XCTestCase {
     XCTAssertEqual(post.frame.minY, place.minY, accuracy: 1)
   }
 
+  // Ben posts, and replies to his first entry, while the reader has a comment
+  // on that entry open. Only the feed itself has scrolled, to show the composer
+  // above the keyboard. New activity leaves the composer there, with the post
+  // and the reply above it.
+  @MainActor
+  func testKeepsAComposerStillAtNewActivity() throws {
+    let fixtures = try FixtureLaunch.directoryWithShortProfile()
+    defer { try? FileManager.default.removeItem(at: fixtures) }
+    let update = FixtureUpdate("screen/profile/incoming")
+    let app = XCUIApplication()
+    app.launch(
+      with: FixtureLaunch(fixtures: fixtures, link: "screenr-dev://people/ben", update: update)
+    )
+    let entry = app.entry(FeedFixture.benRecommend)
+    XCTAssertTrue(entry.waitForExistence(timeout: 10))
+    let comment = entry.buttons["Comment"]
+    // A tap scrolls a hidden button into view first.
+    XCTAssertTrue(comment.isHittable)
+    comment.tap()
+    let field = app.composerField("Add your reply")
+    app.expectAboveTheKeyboard(field, entry.buttons["Post reply"])
+
+    update.send()
+    let newActivity = app.buttons["New activity"]
+    XCTAssertTrue(newActivity.waitForExistence(timeout: 10))
+    let place = field.frame
+    newActivity.tap()
+
+    XCTAssertTrue(newActivity.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(app.comment("100").exists)
+    XCTAssertEqual(field.frame.minY, place.minY, accuracy: 1)
+    XCTAssertTrue(app.keyboards.firstMatch.exists)
+  }
+
+  // Ben comments on a movie while the reader writes about it too, with the
+  // first entry showing beneath their composer. New activity leaves the
+  // composer where it is, and his comment shows between the two.
+  @MainActor
+  func testKeepsATitlesComposerStillAtNewActivity() throws {
+    let fixtures = try FixtureLaunch.directoryWithTitleActivity()
+    defer { try? FileManager.default.removeItem(at: fixtures) }
+    let update = FixtureUpdate("screen/title/incoming")
+    let app = XCUIApplication()
+    app.launch(
+      with: FixtureLaunch(
+        fixtures: fixtures,
+        overrides: ["screen/title/movie"],
+        link: "screenr-dev://titles/movie/101",
+        update: update
+      )
+    )
+    XCTAssertTrue(app.navigationBars["Night Crossing"].waitForExistence(timeout: 10))
+    let start = app.buttons["Start a conversation"]
+    app.scrollTo(start)
+    start.tap()
+    let field = app.composerField("Your comment")
+    app.expectAboveTheKeyboard(field, app.buttons["Post comment"])
+    app.drag(field, toY: app.navigationBars.firstMatch.frame.maxY + 80)
+    let first = app.entry(FeedFixture.benRecommend)
+    XCTAssertLessThan(first.frame.minY, app.otherElements["inputView"].frame.minY)
+
+    update.send()
+    let newActivity = app.buttons["New activity"]
+    XCTAssertTrue(newActivity.waitForExistence(timeout: 10))
+    let place = field.frame
+    let entryPlace = first.frame
+    newActivity.tap()
+
+    XCTAssertTrue(newActivity.waitForNonExistence(timeout: 5))
+    XCTAssertEqual(field.frame.minY, place.minY, accuracy: 1)
+    XCTAssertEqual(
+      app.entry(FeedFixture.benNewPost).frame.minY,
+      entryPlace.minY,
+      accuracy: 20
+    )
+  }
+
+  // Ben comments on a movie after a link opened the reader at its first entry.
+  // The page is too short to scroll that far, so SwiftUI holds it past its end,
+  // and New activity still leaves the entry where it is.
+  @MainActor
+  func testKeepsALinkedEntryStillAtNewActivity() throws {
+    let fixtures = try FixtureLaunch.directoryWithTitleActivity(linked: FeedFixture.benRecommend)
+    defer { try? FileManager.default.removeItem(at: fixtures) }
+    let update = FixtureUpdate("screen/title/incoming")
+    let app = XCUIApplication()
+    app.launch(
+      with: FixtureLaunch(
+        fixtures: fixtures,
+        overrides: ["screen/title/movie"],
+        link: "screenr-dev://titles/movie/101?item=\(FeedFixture.benRecommend)",
+        update: update
+      )
+    )
+    let bar = app.navigationBars["Night Crossing"]
+    XCTAssertTrue(bar.waitForExistence(timeout: 10))
+    let entry = app.entry(FeedFixture.benRecommend)
+    XCTAssertTrue(waitUntil { entry.exists && abs(entry.frame.minY - bar.frame.maxY) <= 1 })
+
+    update.send()
+    let newActivity = app.buttons["New activity"]
+    XCTAssertTrue(newActivity.waitForExistence(timeout: 10))
+    let place = entry.frame
+    newActivity.tap()
+
+    XCTAssertTrue(newActivity.waitForNonExistence(timeout: 5))
+    XCTAssertEqual(entry.frame.minY, place.minY, accuracy: 1)
+  }
+
   // Each friends feed fixture loads and shows its entries, its empty
   // message, its linked reply, or that its link is unavailable, without an
   // error.

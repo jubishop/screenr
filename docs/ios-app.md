@@ -297,8 +297,8 @@ keeps this behavior.
 
 **Implementation note:** ScreenrKit's `ScreenModel` polls each visible
 screen, and a feed's `AcceptedActivity` and `FeedLayout` hold other people's
-new activity behind the shell's New activity control. Showing it keeps the
-entry at the top of the screen where it is; the
+new activity behind the shell's New activity control. Showing it keeps an open
+composer, or else the entry at the top of the screen, where it is; the
 [conversations](../ios/README.md#conversations) section describes how. Each read
 also has a ten-second deadline and rules for passing and permanent errors. The
 [app shell](../ios/README.md#polling) section describes them.

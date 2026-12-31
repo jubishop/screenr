@@ -618,7 +618,9 @@ requests and `holds.release(_:)` lets them answer.
 `fixtures: FixtureLaunch.directory(unread: 120)` reads a copy of the fixtures
 with that many unread notifications on every screen, and
 `FixtureLaunch.directoryWithFiveServices()` one with only five streaming
-services in Settings. The fixture API keeps the session in memory.
+services in Settings; the other `directoryWith…` helpers there say what theirs
+hold. An edited fixture needs its own ETag, since a matching one gets 304. The
+fixture API keeps the session in memory.
 A request gets the fixture with the same action and
 query or body, then falls back to the screen's path or to a successful
 fixture for the action, and otherwise gets the server's recorded 404,
@@ -1692,10 +1694,10 @@ ScreenContent(model: model) { screen in
 | --- | --- | --- |
 | `FeedList` | `Screenr/Conversation/` | The scrolling feed beneath a header: entries in visible-activity order, New activity, the permalink's scroll and highlight, "This activity is unavailable.", and the empty message. On a title page, `mentionedIn` places its mentioned-in cards among the entries, and their New activity count joins the entries'. Its screen attaches the title actions' sheets, `feedPrompts(_:)`, outside `ScreenContent`. A removal's confirmation shows at a reply's Delete or Remove, or at the entry's menu for its own Delete, through `feedConfirmation(_:at:)`, and the title actions' top 10 confirmation at the entry's menu or status button. `style: .compact` drops the poster, title, and title actions for title pages. Changing `headerRequests` scrolls back to the header, such as when Start a conversation opens. Its `ScrollPosition` keeps the reader's place; see Reading place below. It shows a composer that takes focus whole above the keyboard; see Composers and the keyboard below. |
 | `ComposerReveal` | ScreenrKit `Conversation/` | What the feed scrolls into view as a composer takes focus or the keyboard rises: the whole composer when it fits above the keyboard, its text field when only that fits, or nothing when even the field is taller, so the system's own scroll keeps the caret in view. |
-| `FeedAnchor` | ScreenrKit `Conversation/` | What the feed's scroll position names just before a new read or New activity shows: what it already names, the first entry before the reader scrolls, or nothing while the header above the entries is the reader's place. |
+| `FeedAnchor` | ScreenrKit `Conversation/` | What the feed's scroll position names just before a new read or New activity shows: what it already names, for New activity the reader's row, pinned (`FeedPin`), when it names nothing, or nothing while the header above the entries is the reader's place. `FeedWindow`, the part of the feed that shows, works out the pin and how far to scroll back what still moved. |
 | `CirclePost` | `Screenr/Conversation/Circle/` | An entry in Circle, for `style: .circle`; see [Circle's posts](#circles-posts). |
 | `EntryView`, `ThreadView`, `CommentView` | `Screenr/Conversation/` | An entry on a profile or title page, its discussion, and one comment, the last two in Circle too. Beneath an entry are [three actions](../docs/interface-design.md#three-actions-under-each-post--2026-12-23): a full entry's watch status, which shows its icon alone where its name doesn't fit beside the others, React, and Comment. The ⋯ menu on its author line holds a full entry's Recommend and Rate or review, then Share, and Report or the author's Delete. React, Comment, and Reply are icons that keep their action's name as their accessibility label. At accessibility sizes an entry's poster moves above its byline and title, and the author's photo above their name and action, with the menu beside it. Each entry and comment carries the accessibility identifier `entry-<id>` or `comment-<id>`. |
-| `CommentComposer`, `DiscussionComposer`, `StartConversationComposer` | `Screenr/Conversation/` | The one composer form, bound to a reply or comment target, or to a `ConversationStarter` with Season and Episode pickers on a TV title. Its field takes focus as it opens, and not again when its screen reappears; see the [keyboard deadlock](#toolchain-notes). In a `FeedList`, it reports its focus, changes to its text and post state while focused, its IDs, and its heights through `\.composerFocus`. |
+| `CommentComposer`, `DiscussionComposer`, `StartConversationComposer` | `Screenr/Conversation/` | The one composer form, bound to a reply or comment target, or to a `ConversationStarter` with Season and Episode pickers on a TV title. Its field takes focus as it opens, and not again when its screen reappears; see the [keyboard deadlock](#toolchain-notes). In a `FeedList`, it reports that it opened or closed, its focus, changes to its text and post state while focused, its IDs, and its place in the feed's content through `\.composerFocus`. |
 | `ReactionControls`, `ReactionPicker`, `FeedActionStyle`, `WriteFailure` | `Screenr/Conversation/` | Reaction counts and React, which opens the seven reactions beneath its line (a SwiftUI `Menu` label does not follow Dynamic Type), over `WhoReacted`; the compact actions with 44-point hit areas, whose rounded shape keeps a one-line capsule's corners around wrapped text, with `InlineTextAction` for one that takes up only its words' room among lines of text; and a failed write's message beneath its control. |
 | `ActionTiles`, `TileStyle` | `Screenr/Shared/` | Equal tiles in one row, each a button or link with an icon above its label, which all stack as full-width rows with the icon beside the label where any label doesn't fit its tile on one line. The `.tile` style also draws a full-width row of its own, tints a chosen tile, and fills the current one of a choice between views, such as Find a title's lists, with the accent color. |
 | `Avatar`, `PosterImage`, `FlowLayout`, `.muted`, `.danger`, `.onAccent` | `Screenr/Shared/` | A member's photo, decoded at the avatar's size, or initial on Screenr's colors; a TMDB poster, or the title's initial only while no poster shows, so an audit never measures an initial beneath a poster; a row that wraps, where the first view marked `sharesFlowLine()`, such as a `ViewThatFits`, narrows before the others so marked wrap; and text colors that keep 4.5:1 contrast, which the system's secondary label and red miss at small sizes, and the system's white misses on the dark theme's lime accent. Make any other color that differs by theme with `Color(light:dark:)`, which SwiftUI can resolve off the main actor. |
@@ -1715,28 +1717,59 @@ ScreenContent(model: model) { screen in
   replies wait behind the shell's New activity control in all three feeds. The
   reader's own entries and replies show at once, with the parents their replies
   need. Removals, withdrawn actions, and spoiler flags apply at once.
-- **Reading place:** New activity keeps the entry at the top of the screen where
-  it is, and the activity arrives around it. Entries are the only scroll
-  targets, so once the reader scrolls, or a link or a title page's friend line
-  scrolls the feed, the scroll position names that entry, or the linked reply,
-  and SwiftUI keeps it still. Before the reader scrolls, the position names
-  nothing, so `FeedAnchor` names the first entry when it starts the screen; a
-  header at the top, such as an open composer or a title page's details, stays
-  put on its own, with new entries beneath it. Once the reader has scrolled, the
-  position names the first entry even back at the top, so `FeedAnchor` drops the
-  name while the page rests at its top beneath a header, or the header fills the
-  screen. It does so just before New activity shows, and before each new read
-  does, since the reader's own entries show at once: `FeedList` holds a new
-  read back until the position is set. The feed coming to rest is no cue, since
-  a tap on the status bar scrolls it to the top without a scroll phase.
-  `FeedShowing` reads which of these the screen shows from the entries'
-  geometry, since on iOS 27.3
-  `onScrollTargetVisibilityChange` can name entries off screen after the text
-  size changes without a scroll. `FeedTests` checks the second entry stays put
-  after such a change, against `screen/feed/incoming`, and a profile's header
-  after a scroll down and back, against `screen/profile/incoming`, as New
-  activity and, after a tap on the status bar, as the reader's own post;
-  `FixtureUpdate` sends both.
+- **Reading place:** New activity keeps an open composer that shows where it is,
+  or else the entry at the top of the screen, and the activity arrives around
+  it. Entries are the only scroll targets, so once the reader scrolls, or a link
+  or a title page's friend line scrolls the feed, the scroll position names that
+  entry, or the linked reply, and SwiftUI keeps it still. Otherwise the position
+  names nothing, though the feed may have scrolled itself, as to show a composer
+  above the keyboard, so `FeedAnchor` then pins the reader's row: it names the
+  row at the unit point the row and the screen already have in common, which
+  moves nothing, or at the nearest point inside both. Only rows can be pinned:
+  with 12 new posts above it, a pinned composer's row wasn't loaded, so the
+  composer closed. A header at the top, such as a title page's details or its
+  Start a conversation, stays put on its own, with new entries beneath it.
+  - **Dropping the name:** once the reader has scrolled, the position names the
+    first entry even back at the top, so `FeedAnchor` drops the name while the
+    page rests at its top beneath a header, the header fills the screen, or the
+    composer that shows is in the header. It does so just before New activity
+    shows, and before each new read does, since the reader's own entries show at
+    once: `FeedList` holds a new read back until the position is set. The feed
+    coming to rest is no cue, since a tap on the status bar scrolls it to the
+    top without a scroll phase.
+  - **Putting it back:** a named row isn't enough where a reply arrives above a
+    composer in the same entry, or where a link left a short page scrolled past
+    its end. So `FeedList` lays out the new rows at once and scrolls back what
+    still moved, all in one turn of the main actor, so nothing draws between.
+    When a later task did the second step, 13 of 16 runs with animations on drew
+    a frame with the composer 24 or 91 points out of place. The turn is a task's
+    own, since within the button's action, SwiftUI reports the rows' new places
+    only once the action ends. On iOS 27.3, SwiftUI put a linked entry at
+    the top of the screen by scrolling the page 132 points past its end, then
+    allowed only 83 once New activity had made it longer, which moved the entry
+    49 points. `ScrollPosition` can't scroll past the end, so `FeedList` sets
+    the `UIScrollView`'s offset. A row pinned in the same turn is pinned again
+    instead, since SwiftUI scrolls to a new pin after any offset set before it.
+  - **Holding the row on screen:** the first pin applies to the row's new
+    height, so its point stays between 0 and 1 (`FeedWindow.hold`), where the
+    row shows whatever its height. The exact point of a row almost as tall as
+    the screen is far outside: at 10.8, a reply that made the row 140 points
+    taller scrolled it 1,300 points away, so SwiftUI unloaded it, and its
+    composer opened anew 234 points higher.
+  - **Where the feed is:** `FeedList` reads its offset from the `UIScrollView`
+    when it needs it, since SwiftUI's reports can go stale: as the keyboard rose
+    on iOS 27.3, the offset went from 257 to 12 and back within one update, and
+    `onScrollGeometryChange` and frames in `.scrollView` kept 12. Rows, the
+    header, and composers report their places in the feed's content, which
+    scrolling doesn't change. `onScrollTargetVisibilityChange` is no source
+    either: it can name entries off screen after the text size changes without a
+    scroll.
+  - **Tests:** `FeedTests` checks that the second entry stays put after such a
+    change, against `screen/feed/incoming`; a profile's header after a scroll
+    down and back, against `screen/profile/incoming`, as New activity and, after
+    a tap on the status bar, as the reader's own post; an open composer on a
+    profile, with a post and a reply arriving above it, and on a title page; and
+    a linked entry on a title page. `FixtureUpdate` sends each.
 - **Composers and the keyboard:** as a composer's field takes focus, the
   system scrolls only the caret's line into view, which left the rest of
   the field, Contains spoilers, and Post beneath the keyboard for a
