@@ -641,10 +641,20 @@ final class FeedTests: XCTestCase {
 
     // Unlike typing, tapping the keyboard's return key keeps the keyboard's
     // view up, so only the field's own growth can scroll the grown composer
-    // into view.
+    // into view. The keyboard adds each tap's line once iOS's text service
+    // answers, which can take seconds on a busy Mac, and keeps later taps
+    // until then. So wait for the lines, since tapping again would add more.
     let newLine = app.keyboards.buttons["Return"]
+    let height = field.frame.height
     for _ in 0..<5 { newLine.tap() }
-    XCTAssertEqual(field.value as? String, "One\n\n\n\n\n")
+    let grew = waitUntil {
+      field.value as? String == "One\n\n\n\n\n" && field.frame.height > height + 20
+    }
+    XCTAssertTrue(
+      grew,
+      "The field holds \(String(describing: field.value)) and is \(field.frame.height) points "
+        + "tall, from \(height)"
+    )
     app.expectAboveTheKeyboard(field, post, refusal)
 
     update.send()

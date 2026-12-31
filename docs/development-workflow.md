@@ -293,6 +293,13 @@ pass of `bin/check-ios`, which the pre-push hook looks for through
 the check when a recorded pass, such as one from `bin/check --full`, already does.
 Never bypass the hook with `git push --no-verify`.
 
+[`.agents/test-suites.json`](../.agents/test-suites.json) declares that same
+command and those files, except all Markdown, as the
+[whole check](https://github.com/jubishop/zshrc/issues/1284) that automated
+merge preparation runs on the merged code before its agent starts. It declares
+nothing more, since [CI](#ci-jobs) runs the rest of `bin/check --full` before a
+merge.
+
 [`ios/ui-tests.json`](../ios/ui-tests.json) maps each UI test class to the files
 it tests most directly, as [landing checks](ios-app/README.md#landing-checks)
 describes. A new class needs its entry there. A TestFlight release first runs
