@@ -728,11 +728,7 @@ final class FeedTests: XCTestCase {
     let first = app.entry(FeedFixture.benRecommend)
     XCTAssertTrue(first.waitForExistence(timeout: 10))
     let top = header.frame.minY
-    app.swipeUp()
-    XCTAssertFalse(header.isHittable)
-    app.swipeDown()
-    app.swipeDown()
-    XCTAssertTrue(waitUntil { abs(header.frame.minY - top) <= 1 })
+    app.readDownAndBack(to: header)
 
     update.send()
     let newActivity = app.buttons["New activity"]
@@ -744,6 +740,33 @@ final class FeedTests: XCTestCase {
     XCTAssertTrue(newActivity.waitForNonExistence(timeout: 5))
     XCTAssertEqual(header.frame.minY, top, accuracy: 1)
     XCTAssertEqual(app.entry(FeedFixture.benNewPost).frame.minY, place.minY, accuracy: 1)
+  }
+
+  // The reader's own post shows beneath the header at once, without New
+  // activity, and leaves the header where it is too.
+  @MainActor
+  func testShowsTheReadersOwnPostBeneathAProfilesHeader() throws {
+    let fixtures = try FixtureLaunch.directoryWithOwnPost()
+    defer { try? FileManager.default.removeItem(at: fixtures) }
+    let update = FixtureUpdate("screen/profile/incoming")
+    let app = XCUIApplication()
+    app.launch(
+      with: FixtureLaunch(fixtures: fixtures, link: "screenr-dev://people/ben", update: update)
+    )
+    let header = app.staticTexts["@ben"]
+    XCTAssertTrue(header.waitForExistence(timeout: 10))
+    let first = app.entry(FeedFixture.benRecommend)
+    XCTAssertTrue(first.waitForExistence(timeout: 10))
+    let top = header.frame.minY
+    let place = first.frame
+    app.readDownAndBack(to: header)
+
+    update.send()
+    let post = app.entry(FeedFixture.benNewPost)
+    XCTAssertTrue(post.waitForExistence(timeout: 10))
+    XCTAssertFalse(app.buttons["New activity"].exists)
+    XCTAssertEqual(header.frame.minY, top, accuracy: 1)
+    XCTAssertEqual(post.frame.minY, place.minY, accuracy: 1)
   }
 
   // Each friends feed fixture loads and shows its entries, its empty

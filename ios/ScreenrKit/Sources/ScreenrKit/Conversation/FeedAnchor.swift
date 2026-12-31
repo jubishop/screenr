@@ -25,12 +25,13 @@ public enum FeedShowing: Hashable, Sendable {
   }
 }
 
-// How New activity keeps the reader's place while entries arrive above it. The
+// How the feed keeps the reader's place while entries arrive above it. The
 // scroll view keeps still whatever its scroll position names. Once the reader
 // scrolls, that is the entry at the top of the screen; before, it names
 // nothing and the scroll view keeps its offset. A title page's mentioned-in
-// card counts as an entry here. Just before the activity shows, this decides
-// what the position should name.
+// card counts as an entry here. This decides what the position should name as
+// the feed comes to rest, since the reader's own entries show at once, and
+// again just before New activity shows.
 public enum FeedAnchor: Hashable, Sendable {
   // The position already names the reader's place, or the scroll view keeps
   // still on its own: in the header, or at a composer that the feed showed
@@ -43,8 +44,9 @@ public enum FeedAnchor: Hashable, Sendable {
   // the header is the reader's place.
   case release
 
-  // `named` is what the scroll position names, `first` the feed's first
-  // entry, and `showing` what the screen shows as the activity arrives.
+  // `named` is what the scroll position names; `first` is the feed's first
+  // entry as New activity shows, or nil as the feed comes to rest; and
+  // `showing` is what the screen shows then.
   public init(named: FeedScrollTarget?, first: FeedScrollTarget?, showing: FeedShowing) {
     switch named {
     // A reply that a link scrolled to, which stays where the link showed it.

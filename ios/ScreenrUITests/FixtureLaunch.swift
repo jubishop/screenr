@@ -185,6 +185,22 @@ struct FixtureLaunch {
     return copy
   }
 
+  // A copy of the fixtures whose new post in `screen/profile/incoming` is
+  // Alice's own, which shows without New activity. The caller removes it.
+  static func directoryWithOwnPost() throws -> URL {
+    let copy = try copyOfFixtures()
+    let file = copy.appending(path: "screen/profile/incoming.json")
+    let screen = try String(contentsOf: file, encoding: .utf8)
+    let own = screen.replacing(
+      "\"owner_id\": \"user-ben\"",
+      with: "\"owner_id\": \"user-alice\"",
+      maxReplacements: 1
+    )
+    guard own != screen else { throw CocoaError(.fileReadCorruptFile) }
+    try own.write(to: file, atomically: true, encoding: .utf8)
+    return copy
+  }
+
   private static func copyOfFixtures() throws -> URL {
     let copy = FileManager.default.temporaryDirectory
       .appending(path: "fixtures-\(UUID().uuidString)", directoryHint: .isDirectory)

@@ -148,7 +148,10 @@ struct FeedList<Header: View>: View {
       .onScrollPhaseChange { _, phase in
         report.phase = phase
         switch phase {
-        case .idle: if report.reveal == .waiting { report.revealComposer(proxy) }
+        case .idle:
+          // The reader's own entries show at once, without New activity.
+          keepPlace()
+          if report.reveal == .waiting { report.revealComposer(proxy) }
         // The reader's own scroll goes where they take it.
         case .tracking, .interacting: report.reveal = .done
         default: break
@@ -198,10 +201,11 @@ struct FeedList<Header: View>: View {
     }
   }
 
-  // Names the reader's place in `position` just before New activity shows.
-  private func keepPlace(in rows: MentionCardLayout) {
+  // Names the reader's place in `position` as the feed comes to rest, and just
+  // before New activity shows in `rows`.
+  private func keepPlace(in rows: MentionCardLayout? = nil) {
     var first: FeedScrollTarget?
-    switch rows.rows.first {
+    switch rows?.rows.first {
     case .entry(let entry): first = .entry(entry.id)
     case .card(let card): first = .card(card.id)
     case nil: break
