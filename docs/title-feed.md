@@ -840,8 +840,10 @@ in the iPhone app. The stored entries are unchanged, so nothing migrates.
   and added it to their top 10 at #3", with no finished date, followed by the
   card's one time and Edited when its review was edited. It takes the stars and
   text from the card's review, whichever entry holds the card, and the app's
-  `EntryView` shows them in the friends, title, and profile feeds. An
-  entry without `combined`, from a server without cards, shows alone.
+  `EntryView` shows them in the title and profile feeds. In Circle, `CirclePost`
+  shows them, and the author line leaves out what the post already shows
+  ([poster-led feed](interface-design.md#poster-led-circle-feed--2026-12-30)).
+  An entry without `combined`, from a server without cards, shows alone.
 - **New activity:** `FeedLayout` accepts a card's activity under each of its
   entries. When another entry comes to hold a card, such as a review joining an
   untouched Finished entry, the card keeps the place the reader accepted and
