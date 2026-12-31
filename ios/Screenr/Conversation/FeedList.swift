@@ -106,10 +106,8 @@ struct FeedList<Header: View>: View {
             }
           }
           .scrollTargetLayout()
-          .onGeometryChange(for: FeedStart.self) { proxy in
-            proxy.frame(in: .named(FeedContent())).minY < 1 ? .entries : .header
-          } action: {
-            report.start = $0
+          .onGeometryChange(for: FeedShowing.self, of: FeedShowing.init) {
+            report.showing = $0
           }
           if let history, history.older {
             Button {
@@ -141,10 +139,6 @@ struct FeedList<Header: View>: View {
         if isEmpty { top.clear() }
       }
       .scrollPosition($position, anchor: .top)
-      // Any part of an entry on screen counts.
-      .onScrollTargetVisibilityChange(idType: FeedScrollTarget.self, threshold: 0.001) {
-        report.visible = Set($0)
-      }
       .scrollDismissesKeyboard(.interactively)
       .onScrollGeometryChange(for: FeedRoom.self, of: FeedRoom.init) { old, new in
         report.room = new.height
@@ -214,9 +208,8 @@ struct FeedList<Header: View>: View {
     }
     let anchor = FeedAnchor(
       named: position.viewID(type: FeedScrollTarget.self),
-      visible: report.visible,
       first: first,
-      start: report.start
+      showing: report.showing
     )
     switch anchor {
     case .kept: break
@@ -309,12 +302,25 @@ private struct Top: Hashable {}
 // The coordinate space of the feed's content, header and all.
 private nonisolated struct FeedContent: Hashable, Sendable {}
 
+extension FeedShowing {
+  // Reads the place of the feed's entries, all of them together.
+  fileprivate nonisolated init(_ entries: GeometryProxy) {
+    let height: CGFloat = entries.bounds(of: .scrollView)?.height ?? .infinity
+    self.init(
+      entriesTop: entries.frame(in: .scrollView).minY,
+      height: height,
+      hasHeader: entries.frame(in: .named(FeedContent())).minY >= 1
+    )
+  }
+}
+
 // What the scroll view reports as the reader scrolls, held outside the view's
 // state so that scrolling does not render the feed again, and the composer
-// with focus.
+// with focus. What the screen shows comes from the entries' geometry, which
+// follows every change of layout. `onScrollTargetVisibilityChange` can name
+// entries off screen after the text size changes without a scroll.
 private final class ScrollReport {
-  var visible: Set<FeedScrollTarget> = []
-  var start = FeedStart.entries
+  var showing = FeedShowing.start
   var phase = ScrollPhase.idle
   // The height between the bars and the keyboard.
   var room = 0.0
