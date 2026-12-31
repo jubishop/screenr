@@ -42,7 +42,8 @@
       "ios/Screenr/Conversation/ReactionControls.swift",
       "ios/Screenr/Shell/ShareButton.swift",
       "ios/ScreenrKit/Sources/ScreenrKit/Conversation/EntryPresentation.swift",
-      "ios/ScreenrUITests/FeedQueries.swift"
+      "ios/ScreenrUITests/FeedQueries.swift",
+      "ios/ScreenrUITests/SimulatorRelay.swift"
     ],
     "FeedTests": [
       "ios/Screenr/Conversation/*",
@@ -90,6 +91,7 @@
       "ios/ScreenrKit/Fixtures/screen/search/for-you*",
       "ios/ScreenrKit/Sources/ScreenrKit/Find/ForYouModel.swift",
       "ios/ScreenrKit/Sources/ScreenrKit/Models/Recommendations.swift",
+      "ios/ScreenrUITests/SimulatorRelay.swift",
       "ios/ScreenrUITests/TileQueries.swift"
     ],
     "ForYouTrailerTests": [
@@ -200,7 +202,8 @@
       "ios/ScreenrKit/Sources/ScreenrKit/ExtensionServices.swift",
       "ios/ScreenrKit/Sources/ScreenrKit/FakeAPI/FixtureHandoff.swift",
       "ios/ScreenrKit/Sources/ScreenrKit/Share/*",
-      "ios/ScreenrShare/*"
+      "ios/ScreenrShare/*",
+      "ios/ScreenrUITests/SimulatorRelay.swift"
     ],
     "ShellTests": [
       "ios/Screenr/Screens/NotFoundView.swift",

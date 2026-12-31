@@ -296,6 +296,7 @@ final class ForYouTests: XCTestCase {
       ["More actions, Glass Meridian"]
     )
     XCTAssertTrue(app.navigationBars["Find a title"].exists)
+    try SimulatorRelay().restartSharing()
     app.openCardMenu("Glass Meridian")
     app.menuItem("Share").tap()
     XCTAssertTrue(app.cells["Screenr Dev"].waitForExistence(timeout: 20))

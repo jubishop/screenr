@@ -47,6 +47,15 @@ elif arguments[:3] == ["ui", device, "content_size"]:
         print(size.read_text() if size.exists() else "large")
     elif arguments[3] != "gigantic":
         size.write_text(arguments[3])
+elif arguments[:4] == ["spawn", device, "log", "show"] and "processIdentifier == 4321 " in arguments[-1]:
+    # The restarted sharing service, which lists the share extensions only by the second look.
+    print("Timestamp               Ty Process[PID:TID]")
+    looked = state / "looked"
+    if looked.exists() and os.environ.get("RELAY_LOG") != "unlisted":
+        print("sharingd[4321:1] ExtensionsCache: received extensions update with 14 extensions")
+    looked.touch()
+elif arguments[2:] == ["launchctl", "kickstart", "-kp", "user/foreground/com.apple.sharingd"]:
+    print(4321)
 elif arguments[:4] == ["spawn", device, "log", "show"]:
     if os.environ.get("RELAY_LOG") == "refuse":
         sys.exit("log: no store")
@@ -76,7 +85,8 @@ class SimulatorRelayTests(unittest.TestCase):
         self.env = {**os.environ, "PATH": f"{tools}:{Path(sys.executable).parent}:/usr/bin:/bin",
                     "RELAY_STATE": str(self.state), "RELAY_DEVICE": DEVICE, "RELAY_CLONE": CLONE,
                     "SCREENR_SIMULATOR_RELAY_CALL_SECONDS": str(HANG_SECONDS),
-                    "SCREENR_SIMULATOR_RELAY_PUSH_SECONDS": str(HANG_SECONDS)}
+                    "SCREENR_SIMULATOR_RELAY_PUSH_SECONDS": str(HANG_SECONDS),
+                    "SCREENR_SIMULATOR_RELAY_SHARING_SECONDS": str(HANG_SECONDS)}
         self.folder = self.repo / ".build/xcode/simulator-relay"
 
     def run_tests(self, **environment):
@@ -194,6 +204,19 @@ class SimulatorRelayTests(unittest.TestCase):
                                  ["--set", "testing", "spawn", CLONE, "launchctl", "kickstart", "-k",
                                   "user/foreground/com.apple.usernotificationsd"])
                 self.end(tests)
+
+    def test_restarts_the_sharing_service_and_answers_once_it_lists_the_share_extensions(self):
+        self.run_tests()
+        outcome, logged = self.ask(CLONE, ".sharing", "")
+        self.assertEqual(outcome, ".restarted")
+        self.assertIn("received extensions update with 14 extensions", logged)
+        spawned = [call[4:6] for call in self.calls() if call[:4] == ["--set", "testing", "spawn", CLONE]]
+        self.assertEqual(spawned, [["launchctl", "kickstart"], ["log", "show"], ["log", "show"]])
+
+    def test_says_when_the_restarted_sharing_service_never_lists_the_share_extensions(self):
+        self.run_tests(RELAY_LOG="unlisted", SCREENR_SIMULATOR_RELAY_SHARING_SECONDS="1")
+        self.assertEqual(self.ask(DEVICE, ".sharing", ""),
+                         (".failed", "the restarted sharing service listed no share extensions within 1 seconds\n"))
 
     def test_stops_a_push_that_never_returns_and_says_so(self):
         self.run_tests(SCREENR_SIMULATOR_RELAY_PUSH_SECONDS="2")

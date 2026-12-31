@@ -24,6 +24,7 @@ final class ShareExtensionTests: XCTestCase {
     app.launch(with: FixtureLaunch(link: "screenr-dev://titles/movie/101", requestLog: log.file))
     XCTAssertTrue(app.navigationBars["Night Crossing"].waitForExistence(timeout: 10))
 
+    try SimulatorRelay().restartSharing()
     app.buttons["Share"].firstMatch.tap()
     let screenr = app.cells["Screenr Dev"]
     XCTAssertTrue(screenr.waitForExistence(timeout: 20))
