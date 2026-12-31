@@ -53,6 +53,26 @@ struct ReaderPlaceTests {
     #expect(place(top: 1050) == .row(second))
   }
 
+  // Ben's answer to an earlier comment shows above the one that the reader is at.
+  @Test func keepsTheCommentThatTheReaderIsAtInAnEntry() {
+    let (one, two) = (FeedScrollTarget.comment("1"), FeedScrollTarget.comment("2"))
+    func comment(top: Double, entry: ClosedRange<Double> = 0...1500) -> FeedScrollTarget? {
+      ReaderPlace.comment(
+        in: entry,
+        among: [one: 600...700, two: 750...1450, .comment("other entry's"): 1600...1700],
+        window: FeedWindow(top: top, height: 700, contentHeight: 3000)
+      )
+    }
+    // The post fills the top of the screen.
+    #expect(comment(top: 0) == nil)
+    #expect(comment(top: 300) == nil)
+    #expect(comment(top: 500) == one)
+    #expect(comment(top: 690) == two)
+    // It is taller than the rest of the screen.
+    #expect(comment(top: 1200) == two)
+    #expect(comment(top: 500, entry: 0...550) == nil)
+  }
+
   // Were the row's own top kept where it is, above the screen, smaller text
   // could take the whole row there.
   @Test func keepsThePartOfTheRowAtTheTopOfTheScreenAsItsTextResizes() {

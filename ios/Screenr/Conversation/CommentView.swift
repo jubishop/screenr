@@ -44,6 +44,7 @@ struct CommentView: View {
     }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("comment-\(comment.id)")
+    .modifier(RowMeasure(row: .comment(comment.id)))
     .id(FeedScrollTarget.comment(comment.id))
     .onAppear {
       if let pendingScroll, pendingScroll.comment == comment.id { pendingScroll.scroll(comment.id) }

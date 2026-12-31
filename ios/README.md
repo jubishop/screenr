@@ -1694,7 +1694,7 @@ ScreenContent(model: model) { screen in
 | --- | --- | --- |
 | `FeedList` | `Screenr/Conversation/` | The scrolling feed beneath a header: entries in visible-activity order, New activity, the permalink's scroll and highlight, "This activity is unavailable.", and the empty message. On a title page, `mentionedIn` places its mentioned-in cards among the entries, and their New activity count joins the entries'. Its screen attaches the title actions' sheets, `feedPrompts(_:)`, outside `ScreenContent`. A removal's confirmation shows at a reply's Delete or Remove, or at the entry's menu for its own Delete, through `feedConfirmation(_:at:)`, and the title actions' top 10 confirmation at the entry's menu or status button. `style: .compact` drops the poster, title, and title actions for title pages. Changing `headerRequests` scrolls back to the header, such as when Start a conversation opens. It keeps the reader's place as its rows change; see Reading place below. It shows a composer that takes focus whole above the keyboard; see Composers and the keyboard below. |
 | `ComposerReveal` | ScreenrKit `Conversation/` | What the feed scrolls into view as a composer takes focus or the keyboard rises: the whole composer when it fits above the keyboard, its text field when only that fits, or nothing when even the field is taller, so the system's own scroll keeps the caret in view. |
-| `ReaderPlace` | ScreenrKit `Conversation/` | What a feed without an open composer keeps where it is on the screen as its rows change: a row, or the top of the page. `FeedWindow`, the part of the feed that shows, works out where to scroll to bring it back. |
+| `ReaderPlace` | ScreenrKit `Conversation/` | What a feed without an open composer keeps where it is on the screen as its rows change: a row, a comment in it, or the top of the page. `FeedWindow`, the part of the feed that shows, works out where to scroll to bring it back. |
 | `CirclePost` | `Screenr/Conversation/Circle/` | An entry in Circle, for `style: .circle`; see [Circle's posts](#circles-posts). |
 | `EntryView`, `ThreadView`, `CommentView` | `Screenr/Conversation/` | An entry on a profile or title page, its discussion, and one comment, the last two in Circle too. Beneath an entry are [three actions](../docs/interface-design.md#three-actions-under-each-post--2026-12-23): a full entry's watch status, which shows its icon alone where its name doesn't fit beside the others, React, and Comment. The ⋯ menu on its author line holds a full entry's Recommend and Rate or review, then Share, and Report or the author's Delete. React, Comment, and Reply are icons that keep their action's name as their accessibility label. At accessibility sizes an entry's poster moves above its byline and title, and the author's photo above their name and action, with the menu beside it. Each entry and comment carries the accessibility identifier `entry-<id>` or `comment-<id>`. |
 | `CommentComposer`, `DiscussionComposer`, `StartConversationComposer` | `Screenr/Conversation/` | The one composer form, bound to a reply or comment target, or to a `ConversationStarter` with Season and Episode pickers on a TV title. Its field takes focus as it opens, and not again when its screen reappears; see the [keyboard deadlock](#toolchain-notes). In a `FeedList`, it reports that it opened or closed, its focus, changes to its text and post state while focused, its IDs, and its place in the feed's content through `\.composerFocus`. |
@@ -1757,14 +1757,20 @@ ScreenContent(model: model) { screen in
     is deep in. Keeping the next entry instead moved what they were reading 234
     points up, off the screen, at the default text size on 2026-12-31. The
     reader's own activity also moves entries to the top of the feed
-    (`FeedModel.change(from:to:viewer:)`). A read then keeps the entry they acted
-    on, if it shows: the one they replied to, or whose title actions they used.
-    Otherwise it passes over the entries it moves, since a Recommend, status, or
-    review moves the reader's own entry for that title from wherever they gave
-    it. Keeping one that barely showed at the screen's bottom moved a title page
-    400 points. A new text size resizes the row too, so a resize keeps the one
-    that starts nearest, and the part of it at the top of the screen, since
-    smaller text could take a row held by a start above the screen out of view.
+    (`FeedModel.change(from:to:viewer:)`). A read then keeps the entry they
+    acted on, if it shows: the one they replied to, or whose title actions they
+    used. Otherwise it passes over the entries it moves, since a Recommend,
+    status, or review moves the reader's own entry for that title from wherever
+    they gave it. Keeping one that barely showed at the screen's bottom moved a
+    title page 400 points. In an entry that starts above the screen, a read or
+    New activity keeps the comment that the reader is at, by the same rule
+    (`ReaderPlace.comment(in:among:window:)`), or the entry's own top while they
+    are at its post. A nested reply can arrive above that comment, and keeping
+    the entry's top moved what they were reading down by the reply's height, 142
+    points at the default text size. A new text size resizes the row too, so a
+    resize keeps the one that starts nearest, and the part of it at the top of
+    the screen, since smaller text could take a row held by a start above the
+    screen out of view.
   - **The top of the page:** what shows above the entries, such as a title page's
     details, stays put while the page rests at its top or it fills the screen,
     with new entries beneath it. A resize keeps the feed's offset while any of it
@@ -1776,6 +1782,12 @@ ScreenContent(model: model) { screen in
     the composer stays about where it shows (`FeedWindow.top(closing:height:at:)`).
     Otherwise its whole entry could end above the screen, where a read wouldn't
     keep it, and the reply just posted wouldn't show.
+  - **Links:** SwiftUI's scroll to a row that the list hasn't loaded can end far
+    from it. On 2026-12-31, a link to an entry far down Circle ended 551 points
+    short of it at the default text size, and without it on the screen at
+    Accessibility M. So once the scroll for a link, or for a title page's friend
+    line, stands still, `FeedList.bring(_:_:)` puts the entry at the top of the
+    screen, unless the reader has scrolled.
   - **What shows above the entries:** SwiftUI can take a feed at its top to its
     end when that shrinks after the text changed size and back, as when Start a
     conversation closes. It did so on 2026-12-31 in most runs, on `main` too.
@@ -1797,12 +1809,13 @@ ScreenContent(model: model) { screen in
     header, and composers report their places in the feed's content, which
     scrolling doesn't change.
   - **Tests:** `ReaderPlaceTests` covers which place the feed keeps, and the
-    hosted `FeedPlaceTests` two changes in one turn. In
-    `ReadingPlaceTests`, `FixtureUpdate` sends New activity to a scrolled feed
-    after a text size change, beneath a profile's header, and around an open
-    composer and a linked entry; and the reader's own reply, at the default and
-    the largest text size, and post, one of them as a finger rests on the feed.
-    `CirclePostTests` opens reactions at the largest text size, and
+    hosted `FeedPlaceTests` two changes in one turn. In `ReadingPlaceTests`,
+    `FixtureUpdate` sends New activity to a scrolled feed after a text size
+    change, beneath a profile's header, and around an open composer, a linked
+    entry, and a comment that a reply arrives above; and the reader's own reply,
+    at the default and the largest text size, and post, one of them as a finger
+    rests on the feed. It also opens a link far down Circle. `CirclePostTests`
+    opens reactions at the largest text size, and
     `FeedTests.testMentionsFriends` closes Start a conversation after an audit
     changed the text's size.
 - **Composers and the keyboard:** as a composer's field takes focus, the

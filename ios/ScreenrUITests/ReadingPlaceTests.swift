@@ -231,6 +231,57 @@ final class ReadingPlaceTests: XCTestCase {
     XCTAssertEqual(entry.frame.minY, place.minY, accuracy: 1)
   }
 
+  // Ben answers a comment that the reader has scrolled past, in the entry whose last
+  // comment they are at. New activity shows his reply above that comment without
+  // moving it.
+  @MainActor
+  func testKeepsACommentStillAsAReplyArrivesAboveIt() throws {
+    let fixtures = try FixtureLaunch.directoryWithNestedReply()
+    defer { try? FileManager.default.removeItem(at: fixtures) }
+    let update = FixtureUpdate("screen/feed/incoming")
+    let app = XCUIApplication()
+    app.launch(with: FixtureLaunch(fixtures: fixtures, update: update, posters: .solid))
+    XCTAssertTrue(app.navigationBars["Your circle"].waitForExistence(timeout: 10))
+    let entry = app.entry(FeedFixture.aliceComment)
+    for replies in ["View 2 replies", "View 1 reply"] {
+      let show = entry.buttons[replies]
+      app.scrollTo(show)
+      show.tap()
+    }
+    // The replies to comment 3 end near the top of the screen, and what follows
+    // the entry is tall enough to scroll them there.
+    let last = app.comment("7")
+    let top = app.navigationBars["Your circle"].frame.maxY + 140
+    app.place(last, atY: top)
+    XCTAssertEqual(last.frame.midY, top, accuracy: 1)
+
+    update.send()
+    let newActivity = app.buttons["New activity"]
+    XCTAssertTrue(newActivity.waitForExistence(timeout: 10))
+    let place = last.frame.minY
+    newActivity.tap()
+
+    XCTAssertTrue(newActivity.waitForNonExistence(timeout: 5))
+    let reply = app.comment("101")
+    XCTAssertTrue(reply.exists)
+    XCTAssertLessThan(reply.frame.maxY, place)
+    XCTAssertEqual(last.frame.minY, place, accuracy: 1)
+  }
+
+  // A link opens an entry so far down the feed that the list hasn't loaded it as
+  // the scroll there starts. It ends at the top of the screen.
+  @MainActor
+  func testShowsALinkedEntryFarDownTheFeed() throws {
+    let fixtures = try FixtureLaunch.directoryWithFeed(linked: FeedFixture.aliceComment)
+    defer { try? FileManager.default.removeItem(at: fixtures) }
+    let app = XCUIApplication()
+    app.launch(with: FixtureLaunch(fixtures: fixtures))
+    let bar = app.navigationBars["Your circle"]
+    XCTAssertTrue(bar.waitForExistence(timeout: 10))
+    let entry = app.entry(FeedFixture.aliceComment)
+    XCTAssertTrue(waitUntil { entry.exists && abs(entry.frame.minY - bar.frame.maxY) <= 1 })
+  }
+
   // The reader replies to the second entry after a scroll too short to bring it
   // near the top of the screen, and to one far down the feed. Their reply moves
   // each to the top of the feed. It stays where it was, or as near as the page's

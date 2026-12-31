@@ -106,14 +106,14 @@ struct FeedList<Header: View>: View {
                     Divider()
                   }
                 }
-                .modifier(RowMeasure(row: .entry(entry.id), report: report))
+                .modifier(RowMeasure(row: .entry(entry.id)))
                 .id(FeedScrollTarget.entry(entry.id))
               case .card(let card):
                 VStack(alignment: .leading, spacing: 0) {
                   MentionCardView(feed: feed, card: card, title: mentionedIn?.title ?? "")
                   Divider()
                 }
-                .modifier(RowMeasure(row: .card(card.id), report: report))
+                .modifier(RowMeasure(row: .card(card.id)))
                 .id(FeedScrollTarget.card(card.id))
               }
             }
@@ -162,7 +162,9 @@ struct FeedList<Header: View>: View {
         switch phase {
         case .idle: if old == .animating { letGo() }
         // The reader's own scroll goes where they take it.
-        case .tracking, .interacting: report.revealing?.cancel()
+        case .tracking, .interacting:
+          report.revealing?.cancel()
+          report.bringing?.cancel()
         default: break
         }
       }
@@ -192,11 +194,7 @@ struct FeedList<Header: View>: View {
         receive(latest)
         feed.show(entry: request.entry, in: snapshot, viewer: viewer.userId)
         // The entry may join the list only as it renders again.
-        Task {
-          withAnimation {
-            proxy.scrollTo(FeedScrollTarget.entry(request.entry), anchor: .top)
-          }
-        }
+        Task { bring(.entry(request.entry), proxy) }
       }
     }
   }
@@ -282,6 +280,20 @@ struct FeedList<Header: View>: View {
     if let top = report.top { position.scrollTo(y: top) }
   }
 
+  // Scrolls a row to the top of the screen, unless the reader scrolls meanwhile.
+  // SwiftUI's scroll to a row that the list hasn't loaded can end far from it, so
+  // this then puts the row there.
+  private func bring(_ row: FeedScrollTarget, _ proxy: ScrollViewProxy) {
+    withAnimation { proxy.scrollTo(row, anchor: .top) }
+    report.bringing?.cancel()
+    report.bringing = Task {
+      // SwiftUI starts the scroll as it lays out the feed.
+      report.layOut()
+      await report.standStill()
+      if !Task.isCancelled { putBack(report.hold(atTop: row)) }
+    }
+  }
+
   // Moves to a permalink's entry once, and then to its reply when the reply
   // shows, such as after the reader reveals a spoiler discussion. A reply in
   // an entry the list has not loaded yet scrolls once its row appears.
@@ -294,8 +306,7 @@ struct FeedList<Header: View>: View {
     let first = scrolled == nil
     scrolled = target
     switch target {
-    case .entry, .card:
-      withAnimation { proxy.scrollTo(target, anchor: .top) }
+    case .entry, .card: bring(target, proxy)
     case .comment(let comment):
       if first,
         let entry = layout.entries.first(where: { $0.comments.contains { $0.id == comment } })
@@ -385,25 +396,32 @@ private struct KeptPlace {
   }
 
   // Each with how far down the screen it starts, from beneath the bar. The feed
-  // keeps the first that it still shows, since the change can close a composer.
+  // keeps the first that it still shows, since the change can close a composer or
+  // remove a comment.
   let kept: [(Kept, distance: Double)]
   // The first one's row, or nil above the entries.
   let row: FeedScrollTarget?
 }
 
-// Tells the feed where a row is in its content while the list has it loaded.
-private struct RowMeasure: ViewModifier {
+// Tells the feed where a row, or a comment in one, is in its content while the
+// list has it loaded.
+struct RowMeasure: ViewModifier {
   let row: FeedScrollTarget
-  let report: ScrollReport
+  @Environment(\.feedRows) private var rows
 
   func body(content: Content) -> some View {
     content
       .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(FeedContent())) }) {
-        report.rows[row] = $0
+        rows?.report.rows[row] = $0
       }
-      .onAppear { report.loaded.insert(row) }
-      .onDisappear { report.loaded.remove(row) }
+      .onAppear { rows?.report.loaded.insert(row) }
+      .onDisappear { rows?.report.loaded.remove(row) }
   }
+}
+
+// Where the feed's rows and their comments note their places.
+struct FeedRows {
+  fileprivate let report: ScrollReport
 }
 
 // An empty view in the feed's content, which finds the feed's scroll view.
@@ -429,6 +447,7 @@ private struct ScrollMarker: UIViewRepresentable {
 private final class ScrollReport {
   weak var marker: UIView?
   var headerHeight = 0.0
+  // Where the rows, and the comments in them, were last.
   var rows: [FeedScrollTarget: CGRect] = [:]
   var loaded: Set<FeedScrollTarget> = []
   var openComposers: [ComposerPlace] = []
@@ -443,9 +462,11 @@ private final class ScrollReport {
   // The height between the bars and the keyboard.
   var room = 0.0
   var composer: ComposerPlace?
-  // The new read, and the composer, that wait for the feed to stand still.
+  // The new read, the composer, and the row a scroll goes to, that wait for the
+  // feed to stand still.
   var showing: Task<Void, Never>?
   var revealing: Task<Void, Never>?
+  var bringing: Task<Void, Never>?
 
   private var scrollView: UIScrollView? {
     sequence(first: marker, next: \.?.superview).lazy.compactMap { $0 as? UIScrollView }.first
@@ -512,6 +533,14 @@ private final class ScrollReport {
     return place
   }
 
+  // The place of a row that starts at the top of the screen, wherever it is now.
+  func hold(atTop row: FeedScrollTarget) -> KeptPlace {
+    let place = KeptPlace(kept: [(.place(.row(row)), distance: 0)], row: row)
+    held = place
+    holds += 1
+    return place
+  }
+
   func letGo() {
     holds -= 1
     if holds == 0 { held = nil }
@@ -526,19 +555,29 @@ private final class ScrollReport {
   // An open composer that shows, or else what `ReaderPlace` says.
   private func place(during change: FeedChange) -> KeptPlace? {
     guard let window else { return nil }
-    let rows = rows.filter { loaded.contains($0.key) }
+    var rows: [FeedScrollTarget: ClosedRange<Double>] = [:]
+    var comments = rows
+    for (row, frame) in self.rows where loaded.contains(row) {
+      let place: ClosedRange<Double> = frame.minY...frame.maxY
+      if case .comment = row { comments[row] = place } else { rows[row] = place }
+    }
     let place = ReaderPlace(
       during: change,
-      rows: rows.mapValues { $0.minY...$0.maxY },
+      rows: rows,
       headerHeight: headerHeight,
       window: window
     )
     var kept = [KeptPlace.Kept.place(place)]
     var row: FeedScrollTarget? = if case .row(let row, _) = place { row } else { nil }
+    if change != .resize, let entry = row.flatMap({ rows[$0] }),
+      let comment = ReaderPlace.comment(in: entry, among: comments, window: window)
+    {
+      kept.insert(.place(.row(comment)), at: 0)
+    }
     if let composer = shownComposer(in: window) {
       let start = composer.frame.minY
       kept.insert(.composer(composer), at: 0)
-      row = rows.first { $0.value.minY <= start && $0.value.maxY > start }?.key
+      row = rows.first { $0.value.lowerBound <= start && $0.value.upperBound > start }?.key
     }
     return KeptPlace(
       kept: kept.compactMap { kept in start(of: kept).map { (kept, $0 - window.top) } },
@@ -673,6 +712,7 @@ private struct FeedScrolling: ViewModifier {
           }
         )
       )
+      .environment(\.feedRows, FeedRows(report: report))
       .environment(
         \.feedReveal,
         FeedReveal { id in
@@ -743,4 +783,5 @@ extension EnvironmentValues {
   @Entry var pendingReplyScroll: PendingReplyScroll?
   @Entry var composerFocus: ComposerFocus?
   @Entry var feedReveal: FeedReveal?
+  @Entry var feedRows: FeedRows?
 }

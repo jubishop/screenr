@@ -81,21 +81,8 @@ public enum ReaderPlace: Hashable, Sendable {
     case .resize:
       keepsTop = atTop || headerHeight >= window.top + 1
     }
-    // The one that starts nearest the top of the screen.
-    var row = candidates.min {
-      abs($0.value.lowerBound - window.top) < abs($1.value.lowerBound - window.top)
-    }
-    // Or a taller one, begun far above, whose end the reader is in. Its new
-    // replies show there, and would push what they read off the screen were the
-    // next row kept. Less than a quarter of the screen is too little to be in.
-    if change != .resize,
-      let tall = candidates.first(where: {
-        $0.value.lowerBound <= window.top
-          && $0.value.upperBound >= window.top + window.height / 4
-      })
-    {
-      row = tall
-    }
+    // A new size resizes a tall row too, so its end could leave the screen.
+    let row = Self.nearest(candidates, in: window, countsTall: change != .resize)
     guard !keepsTop, let row else {
       self = .top
       return
@@ -108,5 +95,46 @@ public enum ReaderPlace: Hashable, Sendable {
       return
     }
     self = .row(row.key, part: hidden / (row.value.upperBound - row.value.lowerBound))
+  }
+
+  // The comment that the reader is at in an entry, `entry`, that starts above the
+  // screen, or nil while they are at its post. New replies can arrive above it in
+  // the same entry, which keeping the entry's own top would push it down by.
+  // `comments` are where the feed's loaded comments are in its content.
+  public static func comment(
+    in entry: ClosedRange<Double>,
+    among comments: [FeedScrollTarget: ClosedRange<Double>],
+    window: FeedWindow
+  ) -> FeedScrollTarget? {
+    let own = comments.filter { entry.contains($0.value.lowerBound) }
+    guard entry.lowerBound < window.top, let first = own.values.map(\.lowerBound).min() else {
+      return nil
+    }
+    // The post, under nil, ends where its first comment starts.
+    var parts: [FeedScrollTarget?: ClosedRange<Double>] = [nil: entry.lowerBound...first]
+    for (comment, place) in own { parts[comment] = place }
+    let shown = parts.filter {
+      $0.value.upperBound > window.top && $0.value.lowerBound < window.bottom
+    }
+    return nearest(shown, in: window, countsTall: true)?.key
+  }
+
+  // The one that starts nearest the top of the screen. With `countsTall`, or a
+  // taller one, begun far above, whose end the reader is in: what arrives after it
+  // would push what they read off the screen were the next one kept. Less than a
+  // quarter of the screen is too little to be in.
+  private static func nearest<Key>(
+    _ rows: [Key: ClosedRange<Double>],
+    in window: FeedWindow,
+    countsTall: Bool
+  ) -> (key: Key, value: ClosedRange<Double>)? {
+    let tall = rows.first {
+      $0.value.lowerBound <= window.top
+        && $0.value.upperBound >= window.top + window.height / 4
+    }
+    if countsTall, let tall { return tall }
+    return rows.min {
+      abs($0.value.lowerBound - window.top) < abs($1.value.lowerBound - window.top)
+    }
   }
 }

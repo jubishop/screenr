@@ -34,7 +34,7 @@ extension View {
   // Floats the control over the top of a scrolling screen while `count` is
   // above zero, so it never moves the content beneath it. `show` applies the
   // waiting activity; keep the reader's place when it changes the content,
-  // as `FeedList` does with `scrollPosition(_:anchor:)`.
+  // as `FeedList.keepPlace(during:through:)` does.
   func incomingActivity(
     _ kind: IncomingActivityKind,
     count: Int,

@@ -285,6 +285,35 @@ struct FixtureLaunch {
     return copy
   }
 
+  // A copy of the fixtures whose friends feed a link opened at `entry`. The caller
+  // removes it.
+  static func directoryWithFeed(linked entry: String) throws -> URL {
+    let copy = try copyOfFixtures()
+    try edit("feed/default", in: copy) { body in
+      body["target"] = ["item": entry, "reply": NSNull()]
+    }
+    return copy
+  }
+
+  // A copy of the fixtures whose `screen/feed/incoming` is the friends feed after
+  // Ben answers his own comment 3 beneath `FeedFixture.aliceComment` once more,
+  // as 101. The caller removes it.
+  static func directoryWithNestedReply() throws -> URL {
+    let copy = try copyOfFixtures()
+    try edit("feed/default", as: "feed/incoming", in: copy) { body in
+      guard var entries = body["conversations"] as? [[String: Any]],
+        let index = entries.firstIndex(where: { $0["id"] as? String == FeedFixture.aliceComment }),
+        var comments = entries[index]["comments"] as? [[String: Any]],
+        var reply = comments.first(where: { $0["id"] as? String == "5" })
+      else { throw CocoaError(.fileReadCorruptFile) }
+      reply["id"] = "101"
+      comments.append(reply)
+      entries[index]["comments"] = comments
+      body["conversations"] = entries
+    }
+    return copy
+  }
+
   // Changes what a screen's fixture in a copy answers, or writes the changed
   // one as another fixture.
   private static func edit(

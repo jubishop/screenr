@@ -178,6 +178,7 @@
     ],
     "ReadingPlaceTests": [
       "ios/Screenr/Conversation/CommentComposer.swift",
+      "ios/Screenr/Conversation/CommentView.swift",
       "ios/Screenr/Conversation/FeedList.swift",
       "ios/ScreenrKit/Fixtures/screen/feed/incoming.json",
       "ios/ScreenrKit/Fixtures/screen/profile/incoming.json",
