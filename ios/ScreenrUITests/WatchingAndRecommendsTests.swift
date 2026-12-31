@@ -162,7 +162,7 @@ final class WatchingAndRecommendsTests: XCTestCase {
     // yet. Edit services follows the note, so nothing covers the note from the
     // audit. Here the first title's poster stays below the screen: with only
     // its top edge showing, the audit sometimes fails its initial.
-    app.place(app.buttons["Edit services"], atY: 495)
+    app.place(app.buttons["Edit services"], atY: 505)
     XCTAssertTrue(
       app.staticTexts["Showing only titles that are free or on your saved services."].exists
     )

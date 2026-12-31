@@ -31,7 +31,6 @@ final class CirclePostTests: XCTestCase {
     XCTAssertTrue(review.buttons(starting: "Cam Rivera reviewed · ").exists)
     try app.performShellAudit()
 
-    reopen(app)
     let bare = app.entry(PostFixture.reviewWithoutPoster)
     app.place(bare, atY: app.frame.midY)
     let bareWords = bare.staticTexts["Pretty, and a bit cold."]
@@ -39,7 +38,6 @@ final class CirclePostTests: XCTestCase {
     XCTAssertTrue(bare.buttons(starting: "Glass Meridian").exists)
     try app.performShellAudit()
 
-    reopen(app)
     let rating = app.entry(PostFixture.rating)
     app.place(rating, atY: app.frame.midY)
     let row = rating.buttons(starting: "Paper Lanterns")
@@ -50,8 +48,16 @@ final class CirclePostTests: XCTestCase {
     )
     try app.performShellAudit()
 
+    // From below, from above, and from close by, a post stops at the same
+    // place, so an audit there always sees the same layout.
+    let middle = app.frame.midY
+    for start: CGFloat in [150, -150, 8] {
+      app.place(rating, atY: middle + start)
+      app.place(rating, atY: middle)
+      XCTAssertEqual(rating.frame.midY, middle, accuracy: 1.0 / 3, "from \(start) points away")
+    }
+
     // The poster fills the row's leading edge.
-    app.place(rating, atY: app.frame.midY)
     rating.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).tap()
     XCTAssertTrue(app.navigationBars["Paper Lanterns"].waitForExistence(timeout: 10))
   }
@@ -216,16 +222,6 @@ final class CirclePostTests: XCTestCase {
     post.buttons(starting: "Glass Meridian").tap()
     XCTAssertTrue(app.navigationBars["Glass Meridian"].waitForExistence(timeout: 10))
     XCTAssertGreaterThan(try app.brightness(), 0.6)
-  }
-
-  // Opens Circle anew, at its top, before the audit of another post. An audit's
-  // Dynamic Type check sends the feed back to its top in some runs and leaves it
-  // in others, and the contrast check never finishes at some layouts, so a post
-  // placed after an audit could hang the next one now and then.
-  @MainActor
-  private func reopen(_ app: XCUIApplication) {
-    app.launch()
-    XCTAssertTrue(app.entry(PostFixture.review).waitForExistence(timeout: 10))
   }
 
   @MainActor

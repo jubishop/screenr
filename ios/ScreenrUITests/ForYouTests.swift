@@ -387,7 +387,7 @@ final class ForYouTests: XCTestCase {
       // The Dynamic Type check can call text that the tab bar cuts off a fixed
       // size, so the list moves up to show its first title whole. The audit can
       // scroll the list too, so it goes last.
-      if size != largest { app.place(tiles[1], atY: 330) }
+      if size != largest { app.place(tiles[1], atY: 340) }
       try app.performShellAudit()
     }
   }

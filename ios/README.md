@@ -990,15 +990,18 @@ rules, and the fixture API's request log marks the visit for `ShellTests`.
    wherever its fling runs out, so audit a scrolled screen where every run
    stops the same way: at a list's end, as `app.performFindAudit()` does and
    `app.swipeToEnd(showing:)` does for any feed or list, or with
-   `app.place(_:atY:)`, which drags from where a screen opens without a
-   fling. Open the screen anew before you place it for a second audit, as
-   `CirclePostTests` does. On 2026-12-30, an audit's Dynamic Type check sent
-   Circle back to its top in some runs and left it scrolled in others, so the
-   last drag to a post went down in some and up in others and stopped at a
-   different place. A change of 8 points in Circle's text width then put one
-   of the two places where the contrast check hangs, in 4 runs of 5. A busy
-   Mac can still fling a drag; `place` then drags back, but only to within 20
-   points, so that run may audit another layout.
+   `app.place(_:atY:)`, which drags without a fling. An audit's Dynamic Type
+   check sends a screen back to its top in some runs and leaves it scrolled in
+   others, so place an element again before a second audit of the screen, as
+   `CirclePostTests` does. `place` then brings it to within a third of a point
+   of the same place from above or below, unless the screen's content ends
+   first, so the audit needs no new launch. On 2026-12-31, in the iOS 27.3
+   Simulator, a drag moved Circle, a title page, and a list 10 points less than
+   it went, up or down, which `place` and `app.drag(_:toY:)` make up for. A
+   drag that moves a screen less than 20 points often flings it about 120
+   points farther, and a busy Mac can fling a longer one, so both measure where
+   the element stopped and drag again. `app.drag(_:toY:)` stops within 20
+   points, so its layout can differ between runs.
    `performShellAudit()` passes over
    what the audit cannot measure in a scrolling screen, as
    [Conversations](#conversations) describes. While a list row or control

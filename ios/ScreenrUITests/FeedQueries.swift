@@ -231,24 +231,27 @@ extension XCUIApplication {
   }
 
   // Drags the feed without a fling until the element rests with its middle
-  // near `y`. On a busy Mac, one drag can still fling: on 2026-12-24, the app
-  // took a drag's moves late and all at once, and a title page went about 100
-  // points too far. So this measures after each drag and drags back.
+  // within `slack` points of `y`. The feed starts to move only once a drag has
+  // gone 10 points, either way, so each drag goes that much farther. A drag can
+  // still fling about 120 points too far, on a busy Mac or when it moves the
+  // feed less than 20 points. So this measures after each drag and drags back,
+  // and goes 60 points past a place that near to come back to it.
   @MainActor
-  func drag(_ element: XCUIElement, toY y: CGFloat) {
-    for _ in 0..<3 {
-      let distance = y - element.frame.midY
-      guard abs(distance) > 20 else { return }
-      dragFeed(by: distance)
+  func drag(_ element: XCUIElement, toY y: CGFloat, within slack: CGFloat = 20) {
+    for _ in 0..<5 {
+      var distance = y - element.frame.midY
+      guard abs(distance) > slack else { return }
+      if abs(distance) < 20 { distance += copysign(60, distance) }
+      dragFeed(by: distance + copysign(10, distance))
     }
   }
 
-  // Drags the feed up without a fling until the element shows, then until
-  // its middle rests near `y`. A drag without a fling moves the feed the
-  // same distance in every run, so from the same start, such as a screen's
-  // top as it opens, every run reaches the same layout, while a swipe stops
-  // wherever its fling runs out. Audit a scrolled screen at such a layout:
-  // in the iOS 27 Simulator, the contrast check never finishes at some.
+  // Drags the feed without a fling until the element shows, up unless it is
+  // already loaded above the screen, and then until its middle rests within a
+  // third of a point of `y`, unless the feed ends first. So every run reaches
+  // the same layout, wherever an earlier audit left the feed, while a swipe
+  // stops wherever its fling runs out. Audit a scrolled screen at such a
+  // layout: in the iOS 27 Simulator, the contrast check never finishes at some.
   @MainActor
   func place(
     _ element: XCUIElement,
@@ -258,14 +261,15 @@ extension XCUIApplication {
   ) {
     var drags = 0
     while !(element.exists && element.isHittable) && drags < 25 {
-      dragFeed(by: -frame.height)
+      let isAbove = element.exists && element.frame.midY < frame.midY
+      dragFeed(by: isAbove ? frame.height : -frame.height)
       drags += 1
     }
     guard element.isHittable else {
       XCTFail("Could not drag to \(element)", file: file, line: line)
       return
     }
-    drag(element, toY: y)
+    drag(element, toY: y, within: 1.0 / 3)
   }
 
   // Swipes up until the element, one at the end of a feed or list, stops
