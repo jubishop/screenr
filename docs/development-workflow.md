@@ -294,7 +294,7 @@ the check when a recorded pass, such as one from `bin/check --full`, already doe
 Never bypass the hook with `git push --no-verify`.
 
 [`.agents/test-suites.json`](../.agents/test-suites.json) declares that same
-command and those files as the
+command and those files, except all Markdown, as the
 [whole check](https://github.com/jubishop/zshrc/issues/1284) that automated
 merge preparation runs on the merged code before its agent starts. It declares
 nothing more, since [CI](#ci-jobs) runs the rest of `bin/check --full` before a
