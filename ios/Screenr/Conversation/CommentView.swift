@@ -193,7 +193,13 @@ struct CommentView: View {
       if !feed.isHidden(comment) {
         switch look {
         case .standard: ReactionControls(feed: feed, target: target, summary: comment.reactions)
-        case .circle: ReactionTallyButton(feed: feed, target: target, summary: comment.reactions)
+        case .circle:
+          ReactionTallyButton(
+            feed: feed,
+            target: target,
+            summary: comment.reactions,
+            emptyColor: Color(palette.soft)
+          )
         }
       }
     }

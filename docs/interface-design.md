@@ -492,7 +492,10 @@ the pieces.
 - **Linked post or reply:** an outline in the accent color, since a tint would
   hide behind a poster and cost contrast.
 - **Comments:** the author and time share one line without the @username, and
-  the actions are plain icons, to match the post above them.
+  the actions are plain icons, to match the post above them. Until someone
+  reacts, a comment's heart has the soft color of Reply and Report, since the
+  user found that a white one on every comment stood out too much
+  ([#1160](https://github.com/jubishop/screenr/issues/1160)).
 - **Accessibility sizes:** the poster goes above the text, and the icons on a
   line beneath it, which ⋯ ends. A title without a poster has no stand-in there.
 

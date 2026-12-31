@@ -171,9 +171,12 @@ private nonisolated enum CircleEdge {
   static let side: CGFloat = 16
   // Beneath the author and Comment, whose hit areas reach past what shows.
   static let foot: CGFloat = 6
+  // Between the text and the actions, whose counts can fill their width.
+  private static let gap: CGFloat = 8
 
+  // What the text leaves free at its trailing edge.
   static func width(of actions: LayoutSubview) -> CGFloat {
-    max(actions.sizeThatFits(.unspecified).width, 44) + side
+    gap + max(actions.sizeThatFits(.unspecified).width, 44) + side
   }
 
   static func place(actions: LayoutSubview, menu: LayoutSubview, in bounds: CGRect) {
