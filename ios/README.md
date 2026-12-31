@@ -3179,11 +3179,12 @@ accent.
 - **Late taps on the keyboard's keys:** UIKit sends each tap on a software
   key to `kbd`, iOS's text service, and changes the text only once
   `kbd` answers. Later taps wait in the keyboard's queue, showing no press,
-  and none is lost. A busy Mac can hold `kbd` up for seconds while the app
-  itself still answers XCTest. On 2026-12-31 five taps on Return had added no
-  line about 2.5 seconds after the first
-  ([#1179](https://github.com/jubishop/screenr/issues/1179)), and pausing
-  `kbd` with `kill -STOP` in the iOS 27.3 Simulator did the same until it
+  and none is lost, while the app itself still answers XCTest. On
+  2026-12-31, on a busy Mac, a test read the text just after five taps on
+  Return and found no line added. The app's log shows the keyboard taking up
+  the last four taps 0.3 seconds later, 2.6 seconds after the first one ended
+  ([#1179](https://github.com/jubishop/screenr/issues/1179)). Pausing `kbd`
+  with `kill -STOP` in the iOS 27.3 Simulator held taps the same way until it
   resumed, when all five lines came within half a second. So after tapping
   keys, wait for the text with `waitUntil`, and never tap again for a missing
   character, which would add one too many.

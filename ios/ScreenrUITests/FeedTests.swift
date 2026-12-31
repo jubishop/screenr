@@ -631,9 +631,16 @@ final class FeedTests: XCTestCase {
     // answers, which can take seconds on a busy Mac, and keeps later taps
     // until then. So wait for the lines, since tapping again would add more.
     let newLine = app.keyboards.buttons["Return"]
+    let height = field.frame.height
     for _ in 0..<5 { newLine.tap() }
-    let grew = waitUntil { field.value as? String == "One\n\n\n\n\n" }
-    XCTAssertTrue(grew, "The field holds \(String(describing: field.value))")
+    let grew = waitUntil {
+      field.value as? String == "One\n\n\n\n\n" && field.frame.height > height + 20
+    }
+    XCTAssertTrue(
+      grew,
+      "The field holds \(String(describing: field.value)) and is \(field.frame.height) points "
+        + "tall, from \(height)"
+    )
     app.expectAboveTheKeyboard(field, post, refusal)
 
     update.send()
