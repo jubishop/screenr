@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"vKqMwhYMm-p6JengHJpBw953SGE6g3YkSmcsFWBQan4\"",
+    "etag": "W/\"I5c896CsGln_HXUSi-uygmVI9CRTO4Eqg1bEWZPBYF4\"",
     "body": {
       "kind": "profile",
       "profile": {
@@ -104,6 +104,7 @@
           "poster_path": "/paddington-2.jpg",
           "kind": "movie",
           "release_date": "2018-01-12",
+          "overview": "Paddington takes on odd jobs to buy the perfect birthday present for his aunt.",
           "recommended": true,
           "want_to_watch": false,
           "viewer_want_to_watch": false,
@@ -208,6 +209,7 @@
           "poster_path": "/planet-earth-ii.jpg",
           "kind": "tv",
           "release_date": "2016-11-06",
+          "overview": "Wildlife on islands, mountains, jungles, deserts, grasslands, and in cities.",
           "recommended": false,
           "want_to_watch": true,
           "viewer_want_to_watch": false,

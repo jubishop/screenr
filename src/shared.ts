@@ -427,6 +427,8 @@ export type Conversation = {
   poster_path: string | null;
   kind: "movie" | "tv" | null;
   release_date: string | null;
+  // The title's synopsis, or empty when TMDB has none.
+  overview: string | null;
   activity_at: string;
   visible_activity: string;
   reactions: ReactionSummary[];

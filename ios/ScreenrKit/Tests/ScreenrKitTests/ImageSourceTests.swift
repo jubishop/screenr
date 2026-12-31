@@ -24,6 +24,12 @@ struct ImageSourceTests {
     )
     #expect(source.poster(nil) == nil)
     #expect(source.poster("") == nil)
+    // Circle's can fill the screen's width.
+    #expect(
+      source.largePoster("/harbor-lights.jpg")?.url?.absoluteString
+        == "https://image.tmdb.org/t/p/w780/harbor-lights.jpg"
+    )
+    #expect(source.largePoster("") == nil)
   }
 
   @Test func loadsPeoplesPhotosFromTMDB() throws {
@@ -65,6 +71,10 @@ struct ImageSourceTests {
     #expect(url.scheme == "data")
     let image = try Data(contentsOf: url)
     #expect(image.starts(with: [0x89, 0x50, 0x4E, 0x47]))
+    #expect(ImageSource.solidPosters.largePoster("/harbor-lights.jpg")?.url == url)
+    let white = try #require(ImageSource.whitePosters.poster("/harbor-lights.jpg")?.url)
+    #expect(white != url)
+    #expect(Thumbnail.image(try Data(contentsOf: white), filling: 2) != nil)
     #expect(ImageSource.solidPosters.poster(nil) == nil)
     #expect(ImageSource.solidPosters.poster("") == nil)
     #expect(ImageSource.solidPosters.person("/ines-calloway.jpg")?.url == url)

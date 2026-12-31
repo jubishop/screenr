@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"55P34zKTFoZYv7Jhm21TPXi1LSQF3-BZbj6Vzxzj1iI\"",
+    "etag": "W/\"ON5GSlJst9dsKhPsD5gBk7NexFicZV2Na0ZLS0QnkxI\"",
     "body": {
       "kind": "title",
       "title": {
@@ -107,6 +107,7 @@
           "poster_path": "/signal-fire.jpg",
           "kind": "tv",
           "release_date": "2025-02-14",
+          "overview": "Radio operators on a remote island hear a distress call.",
           "recommended": false,
           "want_to_watch": false,
           "viewer_want_to_watch": false,

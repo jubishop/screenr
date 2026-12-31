@@ -2,11 +2,12 @@ import Foundation
 import SwiftUI
 
 // The protocol-typed clients the app's views use, which tests replace with
-// fakes. The app builds them once and injects them with `.screenrServices(_:)`;
-// views read `@Environment(\.screenrAPI)`, `@Environment(SessionStore.self)`,
-// `@Environment(PendingInvitation.self)`, `@Environment(\.identityProviders)`,
-// `@Environment(\.visitTracker)`, `@Environment(\.imageSource)`,
-// `@Environment(\.avatarImages)`, `@Environment(\.photoLibrary)`,
+// fakes. The app builds them once and injects them with
+// `.screenrServices(_:)`; views read `@Environment(\.screenrAPI)`,
+// `@Environment(SessionStore.self)`, `@Environment(PendingInvitation.self)`,
+// `@Environment(\.identityProviders)`, `@Environment(\.visitTracker)`,
+// `@Environment(\.imageSource)`, `@Environment(\.avatarImages)`,
+// `@Environment(\.posterImages)`, `@Environment(\.photoLibrary)`,
 // `@Environment(\.feedbackService)`, `@Environment(\.trailerLoading)`,
 // `@Environment(AgeCheck.self)`, and `@Environment(\.installSource)`.
 public struct AppServices: Sendable {
@@ -23,11 +24,12 @@ public struct AppServices: Sendable {
   public let identity: IdentityProviders
   public let photoLibrary: PhotoLibrary
   // Posters and profile photos load through `imageSession`, which keeps them
-  // in `imageCache`, and avatars keep their decoded photos in `avatars`.
-  // Both empty when the session ends.
+  // in `imageCache`. Avatars keep their decoded photos in `avatars`, and
+  // Circle its posters in `posters`. All empty when the session ends.
   public let imageCache: URLCache
   public let imageSession: URLSession
   public let avatars: AvatarImages
+  public let posters: PosterImages
   // The app reports its scene phase here, for the visits the client marks.
   public let visits: VisitTracker
   // The poster and profile photo requests for `AsyncImage`.
@@ -87,9 +89,12 @@ public struct AppServices: Sendable {
     self.imageSession = imageSession
     let avatars = AvatarImages.network(session: imageSession)
     self.avatars = avatars
+    let posters = PosterImages.network(session: imageSession)
+    self.posters = posters
     session.onEnd { _ in
       imageCache.removeAllCachedResponses()
       avatars.removeAll()
+      posters.removeAll()
     }
     // An extension that got 401 removed the token and ran no end handler
     // here, so a launch without a session empties the cache too.
@@ -243,6 +248,7 @@ public struct AppServices: Sendable {
         switch scenario.posters {
         case .placeholders: .none
         case .solid: .solidPosters
+        case .white: .whitePosters
         }
       }
     self.init(
@@ -309,7 +315,7 @@ public struct AppServices: Sendable {
 //   -ScreenrFixtureOutageSignal <file whose existence fails every request>
 //   -ScreenrFixtureHolds <directory where a file at a request's path holds it>
 //   -ScreenrFixturePush undecided|allowed|denied|system (default undecided)
-//   -ScreenrFixturePosters placeholders|solid (default placeholders)
+//   -ScreenrFixturePosters placeholders|solid|white (default placeholders)
 //   -ScreenrFixturePickup found|missing|declined (default: no pickup)
 //   -ScreenrFixtureAge notRequired|adult|minor|declined|failing
 //                                             (default notRequired)
@@ -413,6 +419,7 @@ extension EnvironmentValues {
   @Entry public var visitTracker: VisitTracker?
   @Entry public var imageSource = ImageSource.none
   @Entry public var avatarImages = AvatarImages.none
+  @Entry public var posterImages = PosterImages.none
   @Entry public var photoLibrary: PhotoLibrary = .system
   @Entry public var feedbackService = FeedbackService.none
   @Entry public var trailerLoading = TrailerLoading.network
@@ -428,6 +435,7 @@ extension View {
       .environment(\.visitTracker, services.visits)
       .environment(\.imageSource, services.images)
       .environment(\.avatarImages, services.avatars)
+      .environment(\.posterImages, services.posters)
       .environment(\.photoLibrary, services.photoLibrary)
       .environment(\.feedbackService, services.feedback)
       .environment(\.trailerLoading, services.trailers)

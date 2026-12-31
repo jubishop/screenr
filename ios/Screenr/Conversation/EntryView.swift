@@ -1,16 +1,16 @@
 import ScreenrKit
 import SwiftUI
 
-// One feed entry: its poster and title, the author's action and time with the
-// entry's menu, any season label, rating, and text, then its three actions and
-// its discussion. A card of one person's close-together actions names them all
-// in its author line and shows its review's rating and text. A spoiler hides
-// the text, reactions, and discussion until the reader reveals them; the label
-// and rating stay outside the cover. Compact entries, on title pages, leave
-// the title's details and actions to the page header. At accessibility sizes
-// the poster moves above the byline and title, and the author's photo above
-// their name and action, so the text gets the entry's full width rather than
-// a few letters per line.
+// One feed entry on a profile or title page: its poster and title, the
+// author's action and time with the entry's menu, any season label, rating,
+// and text, then its three actions and its discussion. A card of one person's
+// close-together actions names them all in its author line and shows its
+// review's rating and text. A spoiler hides the text, reactions, and
+// discussion until the reader reveals them; the label and rating stay outside
+// the cover. Compact entries, on title pages, leave the title's details and
+// actions to the page header. At accessibility sizes the poster moves above
+// the byline and title, and the author's photo above their name and action, so
+// the text gets the entry's full width rather than a few letters per line.
 struct EntryView: View {
   let feed: FeedModel
   let entry: FeedEntry
@@ -235,7 +235,7 @@ private struct EntryStatusButton: View {
 // it again replaces its open list, which loses a tap in progress, so it's equal
 // while what it shows and acts on is, whatever else changes in the entry, such
 // as a reaction or a reply.
-private struct EntryMenu: View, Equatable {
+struct EntryMenu: View, Equatable {
   let feed: FeedModel
   let item: FeedItem
   let viewer: String

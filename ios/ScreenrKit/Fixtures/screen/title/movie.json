@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"7QTpSS87MTrVuJSWyCghlHePNR8neWVkYSM2V_3TiRQ\"",
+    "etag": "W/\"w2chg-Zq0FwfLYjkaeN_EwmptORPpQtDOwGKi9CD7QA\"",
     "body": {
       "kind": "title",
       "title": {
@@ -160,6 +160,7 @@
           "poster_path": "/night-crossing.jpg",
           "kind": "movie",
           "release_date": "2024-03-08",
+          "overview": "Two strangers share the last ferry across a frozen strait.",
           "recommended": true,
           "want_to_watch": false,
           "viewer_want_to_watch": false,
@@ -212,6 +213,7 @@
           "poster_path": "/night-crossing.jpg",
           "kind": "movie",
           "release_date": "2024-03-08",
+          "overview": "Two strangers share the last ferry across a frozen strait.",
           "recommended": true,
           "want_to_watch": false,
           "viewer_want_to_watch": false,
@@ -301,6 +303,7 @@
           "poster_path": "/night-crossing.jpg",
           "kind": "movie",
           "release_date": "2024-03-08",
+          "overview": "Two strangers share the last ferry across a frozen strait.",
           "recommended": false,
           "want_to_watch": true,
           "viewer_want_to_watch": false,

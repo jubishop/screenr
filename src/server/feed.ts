@@ -416,7 +416,7 @@ const items = (
   c.status,c.finished_on,c.rating,c.edited,c.season,c.episode,
   c.top_ten_rank,coalesce(c.added_at>=greatest(c.activity_at,card.activity)-interval '24 hours',false) AS top_ten_added,
   coalesce(card.entries,'[]') AS combined,
-  p.username,p.display_name,screenr_photo(p.user_id) AS photo,t.name AS title_name,t.poster_path,t.kind,t.release_date,
+  p.username,p.display_name,screenr_photo(p.user_id) AS photo,t.name AS title_name,t.poster_path,t.kind,t.release_date,t.overview,
   (c.item_type='recommended' AND c.active) OR coalesce(card.recommended,false) AS recommended,
   (c.item_type='want_to_watch' AND c.active) OR coalesce(card.want_to_watch,false) AS want_to_watch,
   EXISTS (SELECT 1 FROM feed_item own WHERE own.owner_id=$1 AND own.title_id=c.title_id

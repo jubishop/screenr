@@ -4,10 +4,11 @@ import XCTest
 // The Circle feed and its conversations against the fixture API: reading
 // entries and discussions, combined cards, posting, reacting, revealing
 // spoilers, removing a comment, permalinks, and every feed fixture.
-// `EntryActionTests` covers an entry's own actions. Writes are checked in the
-// fixture API's request log, which records each write's body. Entries with the
-// same time sort by ID, so tests that reach Alice's later entries start from
-// Hana's permalink to Alice's post, part way down, to scroll less.
+// `CirclePostTests` covers how a post looks, and `EntryActionTests` an entry's
+// own actions. Writes are checked in the fixture API's request log, which
+// records each write's body. Entries with the same time sort by ID, so tests
+// that reach Alice's later entries start from Hana's permalink to Alice's post,
+// part way down, to scroll less.
 final class FeedTests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
@@ -20,16 +21,18 @@ final class FeedTests: XCTestCase {
 
     let recommend = app.entry(FeedFixture.benRecommend)
     XCTAssertTrue(recommend.waitForExistence(timeout: 10))
-    // The author's link names what they did and when.
+    // The author's link names what they did and when, but not their top 10,
+    // which the title shows.
+    XCTAssertTrue(recommend.buttons(starting: "Ben Ortiz recommends · ").exists)
+    let title = recommend.buttons(starting: "Night Crossing")
+    XCTAssertTrue(title.label.contains("Movie · 2024"))
+    XCTAssertTrue(title.label.contains("No. 1 in their top 10"))
     XCTAssertTrue(
-      recommend.buttons(starting: "Ben Ortiz, recommends and added it to their top 10 at #1 · ")
-        .exists
+      recommend.staticTexts["Two strangers share the last ferry across a frozen strait."].exists
     )
-    XCTAssertTrue(recommend.buttons(starting: "Night Crossing").exists)
-    XCTAssertTrue(recommend.buttons(starting: "Night Crossing").label.contains("Movie · 2024"))
-    XCTAssertTrue(recommend.buttons["Like"].exists)
-    XCTAssertTrue(recommend.buttons["Love"].exists)
-    XCTAssertTrue(recommend.staticTexts["1 reply"].exists)
+    // Alice's Love stands for everyone's reactions, Ben's Like included.
+    XCTAssertTrue(recommend.buttons["React, 2, yours Love"].exists)
+    XCTAssertTrue(recommend.buttons["Comment, 1"].exists)
     XCTAssertTrue(recommend.staticTexts["Comment unavailable"].exists)
     XCTAssertFalse(app.comment("2").exists)
     recommend.buttons["View 1 reply"].tap()
@@ -55,10 +58,9 @@ final class FeedTests: XCTestCase {
     app.launch(with: FixtureLaunch(textSize: "UICTContentSizeCategoryAccessibilityXXXL"))
     XCTAssertTrue(app.entry(FeedFixture.benRecommend).waitForExistence(timeout: 10))
     try app.performShellAudit()
-    let card = "Alice Park, finished, reviewed, recommends, and added it to their top 10 at #2 · "
     let bylines = [
-      (FeedFixture.benWantToWatch, "Ben Ortiz, wants to watch · "),
-      (FeedFixture.aliceCard, card),
+      (FeedFixture.benWantToWatch, "Ben Ortiz wants to watch · "),
+      (FeedFixture.aliceCard, "Alice Park finished and recommends · "),
     ]
     // Dragging from the feed's top, where it opens, brings each byline to the
     // same layout in every run, the audits between them included.
@@ -73,7 +75,11 @@ final class FeedTests: XCTestCase {
     // A title page's compact entries have no poster.
     XCUIDevice.shared.system.open(try XCTUnwrap(URL(string: "screenr-dev://titles/movie/102")))
     XCTAssertTrue(app.navigationBars["Paper Lanterns"].waitForExistence(timeout: 10))
-    let compact = app.entry(FeedFixture.aliceCard).buttons(starting: card)
+    let compact = app.entry(FeedFixture.aliceCard)
+      .buttons(
+        starting:
+          "Alice Park, finished, reviewed, recommends, and added it to their top 10 at #2 · "
+      )
     app.place(compact, atY: app.frame.midY)
     try app.performShellAudit()
   }
@@ -156,8 +162,9 @@ final class FeedTests: XCTestCase {
 
     // A spoiler comment on the entry itself. Keeping the reply's composer
     // above the keyboard can scroll the entry's Comment beneath the bars.
-    app.scrollTo(entry.buttons["Comment"])
-    entry.buttons["Comment"].tap()
+    let open = entry.buttons(starting: "Comment")
+    app.scrollTo(open)
+    open.tap()
     let comment = app.composerField("Add your reply")
     XCTAssertTrue(comment.waitForExistence(timeout: 5))
     comment.typeText("Saw it twice.")
@@ -260,7 +267,7 @@ final class FeedTests: XCTestCase {
     XCTAssertTrue(field.waitForNonExistence(timeout: 10))
 
     // Hana can't read Ben's entry, so a reply there doesn't list her.
-    entry.buttons["Comment"].tap()
+    entry.buttons(starting: "Comment").tap()
     let reply = app.composerField("Add your reply")
     XCTAssertTrue(reply.waitForExistence(timeout: 5))
     reply.typeText("@")
@@ -386,14 +393,18 @@ final class FeedTests: XCTestCase {
   func testRevealsSpoilers() throws {
     let app = launchAtHanasLink()
 
-    // A spoiler entry hides its text and discussion, but not its label.
+    // A spoiler entry hides its words, reactions, and discussion, but not its
+    // title, label, or author.
     let spoiler = app.entry(FeedFixture.aliceSpoiler)
     app.scrollTo(spoiler)
-    XCTAssertTrue(spoiler.staticTexts["Season 2"].exists)
+    XCTAssertTrue(spoiler.buttons(starting: "Harbor Lights").label.contains("Season 2"))
+    XCTAssertTrue(spoiler.buttons(starting: "Alice Park commented · ").exists)
     XCTAssertFalse(spoiler.staticTexts["The season 2 opener had me shouting."].exists)
+    XCTAssertFalse(spoiler.buttons["React"].exists)
     XCTAssertFalse(spoiler.buttons["Comment"].exists)
-    spoiler.buttons["Contains spoilers · Reveal discussion"].tap()
+    spoiler.buttons["Spoilers · Reveal"].tap()
     XCTAssertTrue(spoiler.staticTexts["The season 2 opener had me shouting."].exists)
+    XCTAssertTrue(spoiler.buttons["React"].exists)
     XCTAssertTrue(spoiler.buttons["Comment"].exists)
 
     // A reply's own flag hides its text and reactions.
@@ -412,7 +423,8 @@ final class FeedTests: XCTestCase {
   // One person's close-together actions for a title read as one card in the
   // friends feed, on the title page, and on their profile: one author line,
   // the card's one time, Edited from its review, and the review's stars and
-  // text, which a spoiler review covers.
+  // text, which a spoiler review covers. In the friends feed, the author line
+  // leaves out what the post itself shows.
   @MainActor
   func testShowsCloseTogetherActionsAsOneCard() throws {
     let app = XCUIApplication()
@@ -422,12 +434,12 @@ final class FeedTests: XCTestCase {
     // The feed opens at its top, so dragging from there brings the card to
     // the same layout in every run for the audit.
     app.place(alice, atY: app.frame.midY)
-    let line = alice.buttons(
-      starting: "Alice Park, finished, reviewed, recommends, and added it to their top 10 at #2 · "
-    )
+    let line = alice.buttons(starting: "Alice Park finished and recommends · ")
     XCTAssertTrue(line.exists)
     XCTAssertFalse(line.label.contains("Edited"))
-    XCTAssertTrue(alice.staticTexts["★★★☆☆"].exists)
+    let title = alice.buttons(starting: "Paper Lanterns")
+    XCTAssertTrue(title.label.contains("★★★☆☆"))
+    XCTAssertTrue(title.label.contains("No. 2 in their top 10"))
     XCTAssertTrue(alice.staticTexts["Lovely score, slow middle."].exists)
     try app.performShellAudit()
 
@@ -477,8 +489,10 @@ final class FeedTests: XCTestCase {
     app.launch(with: FixtureLaunch(requestLog: log.file))
     let comment = app.entry(FeedFixture.aliceComment)
     app.scrollTo(comment)
-    XCTAssertTrue(comment.staticTexts["Season 1, Episode 3"].exists)
-    XCTAssertTrue(comment.staticTexts["4 replies"].exists)
+    XCTAssertTrue(
+      comment.buttons(starting: "Harbor Lights").label.contains("Season 1, Episode 3")
+    )
+    XCTAssertTrue(comment.buttons["Comment, 4"].exists)
     // Cam's removed comment stays as the placeholder for Alice's reply.
     XCTAssertTrue(app.comment("6").staticTexts["Comment removed"].exists)
     comment.buttons["View 2 replies"].tap()
@@ -543,7 +557,7 @@ final class FeedTests: XCTestCase {
     app.launch(with: FixtureLaunch(animations: .on))
     let entry = app.entry(FeedFixture.benRecommend)
     XCTAssertTrue(entry.waitForExistence(timeout: 10))
-    entry.buttons["Comment"].tap()
+    entry.buttons(starting: "Comment").tap()
     let field = app.composerField("Add your reply")
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     field.typeText("Saw it twice.")
@@ -673,15 +687,16 @@ final class FeedTests: XCTestCase {
     app.launch(with: FixtureLaunch(update: update))
     let reading = app.entry(FeedFixture.aliceOrchard)
     XCTAssertTrue(reading.waitForExistence(timeout: 10))
-    // The entry rests just below the navigation bar.
     let bar = app.navigationBars["Your circle"].frame.maxY
-    app.drag(reading, toY: bar + 40 + reading.frame.height / 2)
 
     update.send()
     let newActivity = app.buttons["New activity"]
     XCTAssertTrue(newActivity.waitForExistence(timeout: 10))
+    // The audit's Dynamic Type check can scroll the feed, so it comes first.
     try app.performShellAudit()
     XCTAssertGreaterThanOrEqual(try newActivity.labelContrast(), 4.5)
+    // The entry rests just below the navigation bar.
+    app.drag(reading, toY: bar + 40 + reading.frame.height / 2)
     let place = reading.frame
     XCTAssertGreaterThan(place.minY, bar)
     newActivity.tap()
@@ -713,7 +728,7 @@ final class FeedTests: XCTestCase {
       names,
       [
         "default", "demo", "empty", "incoming", "joined", "linked-reply", "newest-page",
-        "older-page", "page", "pick", "unavailable-link",
+        "older-page", "page", "pick", "posts", "unavailable-link",
       ]
     )
     for name in names {

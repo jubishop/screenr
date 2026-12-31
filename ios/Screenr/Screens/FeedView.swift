@@ -4,7 +4,8 @@ import SwiftUI
 // The friends feed, `/`, at the root of Circle: the viewer's and friends'
 // entries with their discussions, and Start a conversation for a post
 // without a title. Its destination can name an entry and reply to show, which
-// the screen's `target` confirms.
+// the screen's `target` confirms. The screen is dark whatever the system's
+// setting, and its sheets are not.
 struct FeedView: View {
   let model: ScreenModel
   let destination: Destination
@@ -46,6 +47,7 @@ private struct FeedScreen: View {
           viewer: screen.user,
           target: page.target,
           targetUnavailable: page.targetUnavailable,
+          style: .circle,
           emptyMessage: "Your entries and friends’ discussions will appear here.",
           headerRequests: composing,
           history: screen.historyPage,
@@ -64,10 +66,12 @@ private struct FeedScreen: View {
             } label: {
               Label("Start a conversation", systemImage: "square.and.pencil")
             }
+            .tint(.white)
           }
         }
       }
     }
+    .circleScreen()
     .feedPrompts(feed)
     .reporting(feed.reports)
   }

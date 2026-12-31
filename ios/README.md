@@ -600,7 +600,7 @@ uses it when launched with these arguments; Release builds ignore them:
 | `-ScreenrAppearance` | `dark` or `light`, in place of the system's appearance, which a Simulator changes for its apps only after it restarts. |
 | `-ScreenrAnimations` | `off` turns UIKit's animations off, as UI tests do unless they need them; see [lost animation stops](#toolchain-notes). |
 | `-ScreenrPushTap` | A notification ID the app opens at launch, as if the member had tapped its push, such as `19`. |
-| `-ScreenrFixturePosters` | `placeholders` (default), so every poster shows its title's initial, or `solid` for a solid gray poster, from a data URL, for every poster path. Photos of the people in a [cast and crew](#cast-and-crew) follow it too. |
+| `-ScreenrFixturePosters` | `placeholders` (default), so every poster shows its title's initial, or `solid` for a solid gray poster, from a data URL, for every poster path, or `white` for a white one, over which white words are hardest to read. Photos of the people in a [cast and crew](#cast-and-crew) follow it too. |
 | `-ScreenrAuditProbe` | Where to show one line of faint, cut-off text, which the accessibility audit must fail: `everyScreen`, `findResults` for a row of Find's search results, or `notificationsBottom` for the bottom of the Notifications sheet, over the tab bar's place. |
 
 In UI tests, `app.launch(with: FixtureLaunch(viewer: "nora"))` passes them,
@@ -761,6 +761,8 @@ Avatars decode profile photos through `AppServices.avatars`, an
 `AvatarImages`, which loads them through the same session and decodes each
 at the avatar's size with ImageIO. It keeps up to 8 MB of decoded photos,
 which it forgets when the session ends or iOS warns that memory is low.
+Circle's posters load the same way through `AppServices.posters`, a
+`PosterImages`, which keeps up to 48 MB of them and their colors.
 
 Against the fixture API, which only Screenr Dev runs,
 `IdentityProviders.authorization` is `.fixture`, so UI tests reach the
@@ -1684,7 +1686,8 @@ ScreenContent(model: model) { screen in
 | `FeedList` | `Screenr/Conversation/` | The scrolling feed beneath a header: entries in visible-activity order, New activity, the permalink's scroll and highlight, "This activity is unavailable.", and the empty message. On a title page, `mentionedIn` places its mentioned-in cards among the entries, and their New activity count joins the entries'. Its screen attaches the title actions' sheets, `feedPrompts(_:)`, outside `ScreenContent`. A removal's confirmation shows at a reply's Delete or Remove, or at the entry's menu for its own Delete, through `feedConfirmation(_:at:)`, and the title actions' top 10 confirmation at the entry's menu or status button. `style: .compact` drops the poster, title, and title actions for title pages. Changing `headerRequests` scrolls back to the header, such as when Start a conversation opens. Its `ScrollPosition` keeps the reader's place; see Reading place below. It shows a composer that takes focus whole above the keyboard; see Composers and the keyboard below. |
 | `ComposerReveal` | ScreenrKit `Conversation/` | What the feed scrolls into view as a composer takes focus or the keyboard rises: the whole composer when it fits above the keyboard, its text field when only that fits, or nothing when even the field is taller, so the system's own scroll keeps the caret in view. |
 | `FeedAnchor` | ScreenrKit `Conversation/` | What the feed's scroll position names just before New activity shows: what it already names, the first entry before the reader scrolls, or nothing beneath a header that fills the screen. |
-| `EntryView`, `ThreadView`, `CommentView` | `Screenr/Conversation/` | An entry, its discussion, and one comment. Beneath an entry are [three actions](../docs/interface-design.md#three-actions-under-each-post--2026-12-23): a full entry's watch status, which shows its icon alone where its name doesn't fit beside the others, React, and Comment. The ⋯ menu on its author line holds a full entry's Recommend and Rate or review, then Share, and Report or the author's Delete. React, Comment, and Reply are icons that keep their action's name as their accessibility label. At accessibility sizes an entry's poster moves above its byline and title, and the author's photo above their name and action, with the menu beside it. Each entry and comment carries the accessibility identifier `entry-<id>` or `comment-<id>`. |
+| `CirclePost` | `Screenr/Conversation/Circle/` | An entry in Circle, for `style: .circle`; see [Circle's posts](#circles-posts). |
+| `EntryView`, `ThreadView`, `CommentView` | `Screenr/Conversation/` | An entry on a profile or title page, its discussion, and one comment, the last two in Circle too. Beneath an entry are [three actions](../docs/interface-design.md#three-actions-under-each-post--2026-12-23): a full entry's watch status, which shows its icon alone where its name doesn't fit beside the others, React, and Comment. The ⋯ menu on its author line holds a full entry's Recommend and Rate or review, then Share, and Report or the author's Delete. React, Comment, and Reply are icons that keep their action's name as their accessibility label. At accessibility sizes an entry's poster moves above its byline and title, and the author's photo above their name and action, with the menu beside it. Each entry and comment carries the accessibility identifier `entry-<id>` or `comment-<id>`. |
 | `CommentComposer`, `DiscussionComposer`, `StartConversationComposer` | `Screenr/Conversation/` | The one composer form, bound to a reply or comment target, or to a `ConversationStarter` with Season and Episode pickers on a TV title. Its field takes focus as it opens, and not again when its screen reappears; see the [keyboard deadlock](#toolchain-notes). In a `FeedList`, it reports its focus, changes to its text and post state while focused, its IDs, and its heights through `\.composerFocus`. |
 | `ReactionControls`, `ReactionPicker`, `FeedActionStyle`, `WriteFailure` | `Screenr/Conversation/` | Reaction counts and React, which opens the seven reactions beneath its line (a SwiftUI `Menu` label does not follow Dynamic Type); the compact actions with 44-point hit areas, whose rounded shape keeps a one-line capsule's corners around wrapped text, with `InlineTextAction` for one that takes up only its words' room among lines of text; and a failed write's message beneath its control. |
 | `ActionTiles`, `TileStyle` | `Screenr/Shared/` | Equal tiles in one row, each a button or link with an icon above its label, which all stack as full-width rows with the icon beside the label where any label doesn't fit its tile on one line. The `.tile` style also draws a full-width row of its own, tints a chosen tile, and fills the current one of a choice between views, such as Find a title's lists, with the accent color. |
@@ -1698,7 +1701,7 @@ ScreenContent(model: model) { screen in
 | `MentionField`, `MentionBody` | `Screenr/Conversation/` | Every composer's text field, the review's included, with [`@` and `#` mentions](../docs/title-feed.md#mentions): the friends to mention list beneath the field as tappable `PersonLabel` rows, or the titles to mention with each one's kind and year, and a picked name edits as one unit. `MentionBody` shows a comment's or entry's text with each mention as an emphasized link that opens the friend's profile or the title's page on the current tab through the router. |
 | `MentionDraft`, `MentionPicker`, `AttributedString(body:mentions:)` | ScreenrKit `Conversation/` | The composer's rules as values: the `@` or `#` query at the caret, the later one winning, which friends or titles it matches, picking one, and how edits move or drop mentions, all in UTF-16 code units; the suggestions, which ask `mention-suggestions` or `title-mention-suggestions` once typing pauses and narrow a complete answer locally, one picker per composer; and the text with its links. |
 | Presentation | ScreenrKit `EntryPresentation.swift` | `item.action(style:)`, `item.title`, `discussionLabel`, `removedLabel`, `link(reply:)`, `RelativeTime`, `ReviewStars`, `ReactionKind.options`, and `TopTenLeaving`. |
-| `ImageSource` | ScreenrKit | `@Environment(\.imageSource)`: TMDB poster requests, and profile photo requests with the bearer token. Against the fixture API it loads nothing, so UI tests show placeholders, unless `FixtureLaunch(posters: .solid)` (`-ScreenrFixturePosters solid`) asks for a solid gray poster from a data URL for every poster path. |
+| `ImageSource` | ScreenrKit | `@Environment(\.imageSource)`: TMDB poster requests, and profile photo requests with the bearer token. Against the fixture API it loads nothing, so UI tests show placeholders, unless `FixtureLaunch(posters: .solid)` (`-ScreenrFixturePosters solid`) asks for a solid gray poster from a data URL for every poster path, or `.white` for a white one. |
 
 - **Incoming activity:** other people's new entries, moved entries, and new
   replies wait behind the shell's New activity control in all three feeds. The
@@ -1834,6 +1837,29 @@ ScreenContent(model: model) { screen in
   keyboard has settled. ScreenrKit's `Support/FeedSupport.swift` has
   `FeedFixtures.entry(_:changing:)` for entries with changed fields and
   `RecordingAPI` for scripted writes.
+
+### Circle's posts
+
+Circle builds each post around its title's poster
+([decision](../docs/interface-design.md#poster-led-circle-feed--2026-12-30)),
+and shares everything else with the other feeds: `FeedModel`, `EntryMenu`, the
+title sheets, and `ThreadView`. `FeedItem.circleForm` picks the post's form:
+`.review` for a written review, `.words` for a post without a title, and `.row`
+for the rest.
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| `CirclePost`, `CircleRow`, `CircleReview`, `LargePost` | `Screenr/Conversation/Circle/` | A post, which loads its poster and picks a layout: a row; a written review, or a post without a title; or, at accessibility sizes, the poster above everything else. |
+| `CircleTitle`, `CircleWords`, `CircleByline`, `CircleRail` | `Screenr/Conversation/Circle/` | The title, which shrinks to one line, then wraps, then shrinks until its longest word fits; the entry's words, cut off until More, or a spoiler's cover; the author's line; and the icons. |
+| `ReactionTallyButton`, `ReactionStrip`, `ReactionIcon` | `Screenr/Conversation/Circle/` | The one reaction icon, the open seven, and the icons, which SF Symbols has only two of, so the app draws the other five. ScreenrKit's `ReactionTally` picks what the icon shows. |
+| `CircleBar`, `TopPost`, `.circleScreen()` | `Screenr/Conversation/Circle/CircleGround.swift` | The bar behind the navigation bar's items, in the colors of the post beneath it, as the wordmark's dot is through a preference; and the dark screen, inside the sheets' modifiers, so the sheets follow the system's setting. |
+| `\.conversationLook`, `\.posterPalette` | `Screenr/Conversation/Circle/CircleGround.swift` | Tell the shared `CommentView`, `ThreadView`, and `FeedActionStyle` that they're in Circle, and the colors of the post around them. |
+| `PosterImages`, `PosterPalette`, `PosterFade` | ScreenrKit `Posters/` | Posters decoded at the width a post draws them, with their colors, worked out off the main actor from a 48 by 72 copy; the colors, whose lightness is fixed in OKLab; and how a poster fades beneath a review's words. |
+
+`PosterPaletteTests` and `PosterImagesTests` check 4.5:1 contrast for very
+bright, very dark, gray, and missing posters. `CirclePostTests` takes each form,
+the strip, More, Reveal, the largest text size, and light mode through the
+fixture feed `screen/feed/posts`, over white posters.
 
 ### Reports
 

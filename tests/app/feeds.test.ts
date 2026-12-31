@@ -287,6 +287,7 @@ const entryFields = Object.keys({
   poster_path: field,
   kind: field,
   release_date: field,
+  overview: field,
   activity_at: field,
   visible_activity: field,
   reactions: field,
@@ -330,13 +331,17 @@ test("feed reads send only the declared entry and reply fields", async () => {
   }
 });
 
-test("feed entries carry their title's release date for the year beside its kind", async () => {
+test("feed entries carry their title's release date and synopsis", async () => {
   const { alice, ben, conversation } = await setup();
   await friend(alice, ben);
   await db.query(
-    `INSERT INTO title(id,kind,tmdb_id,name,release_date) VALUES('tv:2022','tv',2022,'Dated Show','2022-03-04')
-    ON CONFLICT(id) DO UPDATE SET release_date=excluded.release_date`,
+    `INSERT INTO title(id,kind,tmdb_id,name,release_date,overview)
+    VALUES('tv:2022','tv',2022,'Dated Show','2022-03-04','A show with a date.')
+    ON CONFLICT(id) DO UPDATE SET release_date=excluded.release_date,overview=excluded.overview`,
   );
+  // Titles outlast each test's members, and another test gives this one a
+  // synopsis.
+  await db.query("UPDATE title SET overview='' WHERE id='movie:1'");
   const dated = await updateTitleActivity(
     alice,
     "tv:2022",
@@ -349,26 +354,35 @@ test("feed entries carry their title's release date for the year beside its kind
     "Standalone",
     false,
   );
-  const releases = async (filter = {}) =>
+  const post = await createDiscussionPost(alice, "A post", false);
+  const details = (c: Pick<FeedItem, "release_date" | "overview">) => [
+    c.release_date,
+    c.overview,
+  ];
+  const all = async (filter = {}) =>
     Object.fromEntries(
-      (await conversations(ben, filter)).map((c) => [c.id, c.release_date]),
+      (await conversations(ben, filter)).map((c) => [c.id, details(c)]),
     );
-  const all = {
-    [conversation]: "",
-    [dated]: "2022-03-04",
-    [comment]: "2022-03-04",
+  const show = ["2022-03-04", "A show with a date."];
+  // A title that TMDB gives neither has empty text, and a post without a
+  // title has none.
+  const every = {
+    [conversation]: ["", ""],
+    [dated]: show,
+    [comment]: show,
+    [post]: [null, null],
   };
-  assert.deepEqual(await releases(), all);
-  assert.deepEqual(await releases({ owner: alice }), all);
-  assert.deepEqual(await releases({ title: "tv:2022" }), {
-    [dated]: "2022-03-04",
-    [comment]: "2022-03-04",
+  assert.deepEqual(await all(), every);
+  assert.deepEqual(await all({ owner: alice }), every);
+  assert.deepEqual(await all({ title: "tv:2022" }), {
+    [dated]: show,
+    [comment]: show,
   });
-  assert.equal(
-    (await thread(ben, dated)).conversation.release_date,
-    "2022-03-04",
-  );
-  assert.equal((await thread(ben, conversation)).conversation.release_date, "");
+  assert.deepEqual(details((await thread(ben, dated)).conversation), show);
+  assert.deepEqual(details((await thread(ben, conversation)).conversation), [
+    "",
+    "",
+  ]);
 });
 
 test("clearing activity hides empty items while preserving eligible discussions", async () => {

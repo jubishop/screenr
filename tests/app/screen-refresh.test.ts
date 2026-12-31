@@ -296,6 +296,8 @@ test("each change that a paged feed or profile shows reaches a reader holding it
     const name = `${path} ${randomUUID()}`;
     await db.query("UPDATE title SET name=$1 WHERE id='movie:1'", [name]);
     assert.equal((await next()).title_name, name);
+    await db.query("UPDATE title SET overview=$1 WHERE id='movie:1'", [name]);
+    assert.equal((await next()).overview, name);
     await db.query(
       `INSERT INTO profile_photo(user_id,image,content_type,version,source)
       VALUES($1,'\\x01','image/jpeg',$2,'upload') ON CONFLICT (user_id) DO UPDATE

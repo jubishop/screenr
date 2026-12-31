@@ -453,9 +453,9 @@ look, to start:
 - **Reaction icons** are drawn in one line style. Five have no SF Symbol, so the
   app draws them itself, an exception to its rule of SF Symbols only.
 
-[Issue #1155](https://github.com/jubishop/screenr/issues/1155) tracks it, with
-the mockups and the details decided while filing. In Circle, once built, it
-supersedes the row's layout and the watch status text in
+[Issue #1155](https://github.com/jubishop/screenr/issues/1155) holds the mockups
+and the details decided while filing. In Circle, it supersedes the row's layout
+and the watch status text in
 [three actions under each post](#three-actions-under-each-post--2026-12-23), the
 separate count for each [emoji reaction](title-feed.md#emoji-reactions), and
 following the
@@ -470,6 +470,31 @@ than one. They chose Circle only as a place to start.
 the recommendation: it shows the split without a tap and joins a reaction in
 one, but takes more room. Changing profiles, which show the same posts beneath
 a light header, at the same time.
+
+**Implementation note:**
+[Issue #1155](https://github.com/jubishop/screenr/issues/1155) built it in
+`ios/Screenr/Conversation/Circle/`, where `CirclePost` replaces `EntryView` for
+`style: .circle`. The [iPhone app guide](../ios/README.md#circles-posts) names
+the pieces.
+
+- **Contrast:** a poster picks only the hues of its post's colors. Each color's
+  lightness is fixed, so white, quiet, and accent text keeps 4.5:1 on any post,
+  gray and missing posters included. The poster behind it is blurred and held
+  to a narrow range of dark lightness. A review's words start where the poster
+  has faded enough for white text over a white one, and its title beneath it.
+- **Colors on the phone:** they come from the poster file itself, off the main
+  actor, and are cached apart from the decoded posters, so scrolling back shows
+  a post in its colors at once. While a poster loads, its post has the app's
+  green, and nothing moves as it arrives or fails to.
+- **Title without a poster:** its ID picks one of 12 hues.
+- **Action line:** it leaves out the review, the rating, and the top 10, which
+  the post shows, unless that would leave nothing.
+- **Linked post or reply:** an outline in the accent color, since a tint would
+  hide behind a poster and cost contrast.
+- **Comments:** the author and time share one line without the @username, and
+  the actions are plain icons, to match the post above them.
+- **Accessibility sizes:** the poster goes above the text, and the icons on a
+  line beneath it, which ⋯ ends. A title without a poster has no stand-in there.
 
 ### Title page header — 2026-12-23
 

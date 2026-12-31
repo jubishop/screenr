@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"X_fcx1RdsalfaIxh8CLkcrXu_eeIQw5UQvPSqqJtulQ\"",
+    "etag": "W/\"yOuGy4-zAGjYaI6QINNgitbn6vf7EwxL58Y7zRWGfzI\"",
     "body": {
       "kind": "title",
       "title": {
@@ -107,6 +107,7 @@
           "poster_path": "/quiet-orchard.jpg",
           "kind": "movie",
           "release_date": "2025-05-02",
+          "overview": "An orchard keeper hears the trees whispering.",
           "recommended": false,
           "want_to_watch": true,
           "viewer_want_to_watch": true,
@@ -146,6 +147,7 @@
           "poster_path": "/quiet-orchard.jpg",
           "kind": "movie",
           "release_date": "2025-05-02",
+          "overview": "An orchard keeper hears the trees whispering.",
           "recommended": false,
           "want_to_watch": true,
           "viewer_want_to_watch": true,

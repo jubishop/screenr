@@ -107,6 +107,9 @@ sections a change touches, since both pages are long.
   groupings that only change what assistive technology says; add an
   accessibility label or identifier only for a UI test to find a control. See
   [no screen-reader support](../docs/product-brief.md#no-screen-reader-support--2026-10-27).
+- **Icons:** `ReactionIcon` draws the five reactions that SF Symbols lacks in
+  SwiftUI, the one exception to SF Symbols only; see the
+  [poster-led Circle feed](../docs/interface-design.md#poster-led-circle-feed--2026-12-30).
 - **Sheets:** present every sheet with `.keyboardSafeSheet(item:content:)`,
   never `.sheet`, `.fullScreenCover`, or `.popover` directly.
   `tests/test_ios_sheets.py` enforces it; see the

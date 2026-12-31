@@ -1,3 +1,4 @@
+import ScreenrKit
 import SwiftUI
 
 // The feed's small actions, such as Reply, reaction counts, and View 2 replies:
@@ -5,7 +6,7 @@ import SwiftUI
 // sits in a capsule, tinted when it shows the reader's choice; a text action
 // has none. A label of several lines keeps the corners of a one-line capsule,
 // since a taller capsule's would cut into its words. Destructive actions are
-// red.
+// red. In Circle, a filled action takes its post's colors.
 struct FeedActionStyle: ButtonStyle {
   enum Kind {
     case filled
@@ -48,6 +49,8 @@ struct FeedActionLabel<Label: View>: View {
   var isPressed = false
   @ViewBuilder let label: () -> Label
   @Environment(\.isEnabled) private var isEnabled
+  @Environment(\.conversationLook) private var look
+  @Environment(\.posterPalette) private var palette
   // Half the height of a line of the label's text.
   @ScaledMetric(relativeTo: .subheadline) private var halfLine: CGFloat = 10
   private let verticalPadding: CGFloat = 6
@@ -59,16 +62,21 @@ struct FeedActionLabel<Label: View>: View {
       .foregroundStyle(foreground)
       .padding(.horizontal, kind == .text ? 0 : 12)
       .padding(.vertical, verticalPadding)
-      .background(kind.fill, in: shape)
+      .background(isRaised ? Color(palette.raised) : kind.fill, in: shape)
       .frame(minHeight: 44)
       .contentShape(Rectangle())
       .opacity(isPressed ? 0.6 : 1)
   }
 
+  // The accent would lose its contrast on a fill in Circle, where the text is
+  // white instead.
+  private var isRaised: Bool { look == .circle && kind == .filled }
+
   // An unavailable action reads as muted text, which keeps its contrast.
   private var foreground: AnyShapeStyle {
     if !isEnabled { return AnyShapeStyle(.muted) }
-    return role == .destructive ? AnyShapeStyle(.danger) : AnyShapeStyle(.tint)
+    if role == .destructive { return AnyShapeStyle(.danger) }
+    return isRaised ? AnyShapeStyle(.white) : AnyShapeStyle(.tint)
   }
 }
 

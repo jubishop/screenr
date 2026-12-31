@@ -45,7 +45,8 @@ struct MainTabView: View {
 }
 
 // One tab's navigation stack: its root screen, with the bell and the tab's
-// other toolbar buttons, and the destinations pushed above it.
+// other toolbar buttons, and the destinations pushed above it. The tab bar is
+// dark over Circle, and follows the system's setting over every other screen.
 private struct TabStack: View {
   let tab: AppTab
   @Environment(ShellModel.self) private var shell
@@ -64,5 +65,13 @@ private struct TabStack: View {
       }
     }
     .keyboardSafeNavigation(router[stack: tab])
+    .toolbarColorScheme(showsCircle ? .dark : nil, for: .tabBar)
+  }
+
+  private var showsCircle: Bool {
+    switch shell.router[stack: tab].last ?? shell.router.root(of: tab) {
+    case .feed: true
+    default: false
+    }
   }
 }

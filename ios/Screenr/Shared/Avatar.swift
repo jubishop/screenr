@@ -93,7 +93,7 @@ struct Avatar: View {
       .font(size >= 40 ? .title3.weight(.semibold) : .subheadline.weight(.semibold))
       .foregroundStyle(.primary)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .background(Self.tones[Self.tone(member.userId)])
+      .background(Self.tones[Int(member.userId.stableHash % UInt32(Self.tones.count))])
   }
 
   // Background colors, light and dark. A person's user ID picks theirs.
@@ -102,14 +102,6 @@ struct Avatar: View {
     (0xDFDBEC, 0x463F5E), (0xE4E8C4, 0x4B532D), (0xD6E0EC, 0x34495F), (0xEEDCC0, 0x5E4429),
   ]
   .map { light, dark in Color(light: UIColor(hex: light), dark: UIColor(hex: dark)) }
-
-  // A 31-multiplier hash over UTF-16 code units, kept to 32 bits. Unlike
-  // Swift's `Hasher`, it gives a person the same color at every launch.
-  static func tone(_ userId: String) -> Int {
-    var hash: UInt32 = 0
-    for unit in userId.utf16 { hash = hash &* 31 &+ UInt32(unit) }
-    return Int(hash % UInt32(tones.count))
-  }
 }
 
 extension Avatar.Member {

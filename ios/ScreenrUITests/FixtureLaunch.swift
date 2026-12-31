@@ -59,6 +59,8 @@ struct FixtureLaunch {
     case placeholders
     // Every title with a poster path shows a solid gray poster.
     case solid
+    // The same in white, on which white text is hardest to read.
+    case white
   }
 
   // What asking Safari for a saved invitation finds before the first

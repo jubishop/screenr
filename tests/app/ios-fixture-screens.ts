@@ -27,6 +27,7 @@ const { updateTitleActivity, updateTopTen, updateWatchStatus } =
 const { addComment, createDiscussionPost, createTitleComment } =
   await import("../../src/server/comments");
 const { saveReview } = await import("../../src/server/reviews");
+const { setReaction } = await import("../../src/server/reactions");
 const { changePick } = await import("../../src/server/picks");
 const { updateDisplayName } = await import("../../src/server/profiles");
 const { completeSignup } = await import("../../src/server/invitations");
@@ -165,6 +166,57 @@ async function longFeed(world: World) {
   );
 }
 
+// One of each of Circle's posts that the world lacks
+// (docs/interface-design.md#poster-led-circle-feed--2026-12-30), from the
+// newest: Cam's short review of The Long Winter, on which Love and Haha tie;
+// Ben's long review of Signal Fire; Cam's review of Glass Meridian, which has
+// no poster; Ben's long post without a title; Cam's long comment on an
+// episode; and Cam's rating of Paper Lanterns, without words.
+async function circlePosts(world: World) {
+  const { alice, ben, cam, erin } = world.users;
+  await saveReview(cam, "movie:102", 4, null, false);
+  await pause();
+  await createTitleComment(
+    cam,
+    "tv:201",
+    "The scene on the breakwater is the best thing this show has done. Nobody says a word for four minutes, the foghorn keeps time, and by the end you know exactly who moved the lamp. I went back and watched it again with the sound off, and it still works. Whoever cut this episode deserves a prize and a long holiday.",
+    false,
+    1,
+    2,
+  );
+  await pause();
+  await createDiscussionPost(
+    ben,
+    "I have been keeping a list of every movie we argued about this year, and it turns out we agree far more than we admit. We all loved the quiet ones. We all gave up on the same two shows in the same week. Nobody finished the documentary about bridges, whatever they told Cam. So here is my idea for January: each of us picks one title the others would never choose, we all watch it to the end, and nobody is allowed to complain until the credits roll. I will go first, and I promise that it is not about bridges. Reply with yours before the weekend, and we can draw names for the order at dinner. The loser cooks, and the winner picks the snacks for the whole month.",
+    false,
+  );
+  await pause();
+  await saveReview(cam, "movie:104", 3, "Pretty, and a bit cold.", false);
+  await pause();
+  await saveReview(
+    ben,
+    "tv:204",
+    4,
+    "Three radio operators sit in a hut at the edge of the world, and for most of an hour nothing answers them. I have never been so tense. The show trusts you to listen: a hum changes pitch, a needle moves, someone puts down a cup, and you know before they do that the voice on the other end has gone. It takes its time with the island too, the wind and the tins of peaches and the one good chair. When the storm comes it has earned it. I did not love the detective, who seems to have come from a louder show, and the last scene explains what the silence had already said. Still, I would follow these three anywhere, and I keep hearing that hum at night.",
+    false,
+  );
+  await pause();
+  const review = await saveReview(
+    cam,
+    "tv:202",
+    5,
+    "The snow is a character.",
+    false,
+  );
+  for (const [friend, kind] of [
+    [ben, "haha"],
+    [erin, "love"],
+  ] as const)
+    await setReaction(friend, review!, null, kind);
+  await pause();
+  await setReaction(alice, world.ids.alicePost, null, "wow");
+}
+
 // Copper Coast is in US theaters now, and TMDB lists no way to watch it at
 // home. Each of `owners` wants to watch it, so At home on Want to watch pages
 // and Watch together leaves it out
@@ -239,6 +291,14 @@ export const screens: Record<MemberRoute["kind"], Record<string, Case>> = {
         return { action: "screen", query: { path: "/" } };
       },
     },
+    posts: changed(
+      screen(
+        "alice",
+        "/",
+        "Alice's feed after Cam and Ben write short and long reviews, one of a title without a poster, a long post, and a long comment, and rate a title.",
+      ),
+      circlePosts,
+    ),
     joined: afterPatJoins(
       screen(
         "pat",

@@ -24,6 +24,13 @@
       "ios/ScreenrKit/Sources/ScreenrKit/FakeAPI/FixtureAgeAssurance.swift"
     ],
     "AppStoreScreenshotTests": [],
+    "CirclePostTests": [
+      "ios/Screenr/Conversation/Circle/*",
+      "ios/ScreenrKit/Fixtures/screen/feed/posts.json",
+      "ios/ScreenrKit/Sources/ScreenrKit/Conversation/EntryPresentation.swift",
+      "ios/ScreenrKit/Sources/ScreenrKit/ImageSource.swift",
+      "ios/ScreenrKit/Sources/ScreenrKit/Posters/*"
+    ],
     "CreditsTests": [
       "ios/Screenr/Shared/PersonPhoto.swift",
       "ios/Screenr/Shared/SidewaysRow.swift",

@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"1oOwoR7UwSCRmgck6CtWoYqTif9BeiEW02-6lndCdUM\"",
+    "etag": "W/\"IgjEhGFykJ7Zly_XAoNwzfTY2yNLVK4uKtyikrFf6KI\"",
     "body": {
       "kind": "title",
       "title": {
@@ -101,6 +101,7 @@
           "poster_path": null,
           "kind": "movie",
           "release_date": "2022-08-19",
+          "overview": "",
           "recommended": false,
           "want_to_watch": true,
           "viewer_want_to_watch": true,
@@ -140,6 +141,7 @@
           "poster_path": null,
           "kind": "movie",
           "release_date": "2022-08-19",
+          "overview": "",
           "recommended": false,
           "want_to_watch": true,
           "viewer_want_to_watch": true,

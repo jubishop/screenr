@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"Q3VfNkOwF4KZk7tsvESKDEb7j0dxvssj1bHhL_Qtw_Q\"",
+    "etag": "W/\"u7QTJcIp1h5UKcCkSWzdKgx5RFGAvKqgT84TYPghTx8\"",
     "body": {
       "kind": "title",
       "title": {
@@ -146,6 +146,7 @@
           "poster_path": "/harbor-lights.jpg",
           "kind": "tv",
           "release_date": "2021-09-30",
+          "overview": "A lighthouse town keeps its secrets through the fog.",
           "recommended": true,
           "want_to_watch": false,
           "viewer_want_to_watch": false,
@@ -185,6 +186,7 @@
           "poster_path": "/harbor-lights.jpg",
           "kind": "tv",
           "release_date": "2021-09-30",
+          "overview": "A lighthouse town keeps its secrets through the fog.",
           "recommended": false,
           "want_to_watch": false,
           "viewer_want_to_watch": false,
@@ -224,6 +226,7 @@
           "poster_path": "/harbor-lights.jpg",
           "kind": "tv",
           "release_date": "2021-09-30",
+          "overview": "A lighthouse town keeps its secrets through the fog.",
           "recommended": false,
           "want_to_watch": false,
           "viewer_want_to_watch": false,

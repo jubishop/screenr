@@ -5,20 +5,22 @@ import SwiftUI
 // comments, each with its group of nested replies behind View N replies, and
 // the composer for the entry itself, which the entry's Comment opens. Reply
 // opens a composer beneath its comment. An entry without comments shows no
-// discussion until its composer opens.
+// discussion until its composer opens. In Circle, the count is beside the
+// post's Comment instead.
 struct ThreadView: View {
   let feed: FeedModel
   let entry: FeedEntry
   let viewer: String
   // The reply a permalink names, which shows its whole discussion.
   let targetReply: String?
+  @Environment(\.conversationLook) private var look
 
   var body: some View {
     let thread = feed.thread(entry, targetReply: targetReply)
     let orphan = orphanedReply(in: thread)
     if !entry.comments.isEmpty || orphan != nil || feed.isOpen(.entry(entry.id)) {
       VStack(alignment: .leading, spacing: 8) {
-        if !entry.comments.isEmpty {
+        if !entry.comments.isEmpty, look == .standard {
           Text(thread.replyCount == 1 ? "1 reply" : "\(thread.replyCount) replies")
             .font(.footnote)
             .foregroundStyle(.muted)

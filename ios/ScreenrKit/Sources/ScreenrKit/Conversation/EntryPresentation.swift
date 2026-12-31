@@ -2,11 +2,23 @@ import Foundation
 
 // How feed entries, comments, reactions, and times read.
 
-// Friends and profile feeds show full entries; title pages show compact ones,
-// without the title's poster, name, and actions, which the page header holds.
+// Profiles show full entries; title pages show compact ones, without the
+// title's poster, name, and actions, which the page header holds; and Circle
+// builds each around the title's poster.
 public enum EntryStyle: Hashable, Sendable {
   case full
   case compact
+  case circle
+}
+
+// What one of Circle's posts is built around.
+public enum CirclePostForm: Hashable, Sendable {
+  // The author's words alone, for a post without a title.
+  case words
+  // A written review: the poster across the screen, beneath the words.
+  case review
+  // Everything else: a row beside the poster.
+  case row
 }
 
 // A feed entry's movie or show.
@@ -43,12 +55,13 @@ extension FeedItem {
   // What the author did, after their name: "recommends", "is watching",
   // "finished", or "removed their review" for a withdrawn entry kept for its
   // replies. An entry holding a card names every action in it, such as
-  // "finished, reviewed, and recommends". Only the entry's or card's one time
-  // follows, never the last-finished date.
+  // "finished, reviewed, and recommends", and in Circle, only those its post
+  // doesn't already show. Only the entry's or card's one time follows, never
+  // the last-finished date.
   public func action(style: EntryStyle) -> String {
-    if let combined, !combined.isEmpty { return cardAction(combined) }
+    if let combined, !combined.isEmpty { return cardAction(combined, style: style) }
     switch itemType {
-    case .comment: return style == .compact ? "commented" : "commented on"
+    case .comment: return style == .full ? "commented on" : "commented"
     case .post: return "posted"
     case .earlier: return "Earlier discussion"
     case .review: return active ? Self.reviewAction(body: body) : "removed their review"
@@ -83,10 +96,28 @@ extension FeedItem {
     ([action(style: style), time] + (content.edited ? ["Edited"] : [])).joined(separator: " · ")
   }
 
+  // The form of the entry's post in Circle.
+  public var circleForm: CirclePostForm {
+    guard title != nil else { return .words }
+    let words = content.body ?? ""
+    return words.isEmpty || itemType == .comment ? .row : .review
+  }
+
+  // The title's place in the author's top 10, which Circle shows under the
+  // title, or nil without one among the entry's or card's actions.
+  public var topTenLine: String? {
+    let own = itemType == .topTen && active ? topTenRank : nil
+    guard let rank = own ?? combined?.first(where: { $0.itemType == .topTen })?.topTenRank else {
+      return nil
+    }
+    return "No. \(rank) in their top 10"
+  }
+
   // A card's actions in a fixed order, status first, then the review, then
   // Recommend or Want to watch, then top 10, joined like a sentence. Every
-  // entry in a card is active.
-  private func cardAction(_ others: [CombinedEntry]) -> String {
+  // entry in a card is active. Circle's stars and words stand for the review,
+  // and its line under the title for the top 10, unless that leaves nothing.
+  private func cardAction(_ others: [CombinedEntry], style: EntryStyle) -> String {
     let own = CombinedEntry(
       id: id,
       itemType: itemType,
@@ -99,8 +130,12 @@ extension FeedItem {
       topTenRank: topTenRank,
       topTenAdded: topTenAdded
     )
-    let actions = ([own] + others)
+    let all = ([own] + others)
       .sorted { Self.cardOrder($0.itemType) < Self.cardOrder($1.itemType) }
+    let unseen = all.filter { entry in
+      entry.itemType != .review && (entry.itemType != .topTen || entry.topTenRank == nil)
+    }
+    let actions = (style == .circle && !unseen.isEmpty ? unseen : all)
       .map { entry in
         switch entry.itemType {
         case .progress: Self.statusAction(entry.status)
@@ -229,6 +264,54 @@ extension ReactionKind {
     case .sad: "😢"
     case .angry: "😡"
     case .unknown: "❔"
+    }
+  }
+}
+
+// Circle's one reaction icon on an entry or reply: everyone's total beside the
+// reader's own reaction, or else the most common one, or a heart for none.
+public struct ReactionTally: Hashable, Sendable {
+  public enum Choice: Hashable, Sendable {
+    case none
+    // The most common, and of two alike, the first in the strip.
+    case others(ReactionKind)
+    case own(ReactionKind)
+  }
+
+  public let choice: Choice
+  public let total: Int
+
+  // A kind this build doesn't know has no icon and no place in the strip, so
+  // the total leaves it out too.
+  public init(_ summary: [ReactionSummary]) {
+    let known = ReactionKind.options.compactMap { kind in
+      summary.first { $0.kind == kind && $0.count > 0 }
+    }
+    total = known.map(\.count).reduce(0, +)
+    if let own = known.first(where: \.reacted) {
+      choice = .own(own.kind)
+    } else if let most = known.map(\.count).max(),
+      let common = known.first(where: { $0.count == most })
+    {
+      choice = .others(common.kind)
+    } else {
+      choice = .none
+    }
+  }
+
+  public var kind: ReactionKind {
+    switch choice {
+    case .none: .love
+    case .others(let kind), .own(let kind): kind
+    }
+  }
+
+  // The icon's name, such as "React" or "React, 4, yours Love".
+  public var label: String {
+    switch choice {
+    case .none: "React"
+    case .others(let kind): "React, \(total), \(kind.label)"
+    case .own(let kind): "React, \(total), yours \(kind.label)"
     }
   }
 }

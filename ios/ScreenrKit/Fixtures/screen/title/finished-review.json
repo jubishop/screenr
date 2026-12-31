@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"6pZegiA-isaeF6ecgkD69JKqXBH7apuxMCtWGtOLJf0\"",
+    "etag": "W/\"phUAU6olAv4Ha3aEv0Cr1pTOGggN-iGwIOB1O83EspI\"",
     "body": {
       "kind": "title",
       "title": {
@@ -143,6 +143,7 @@
           "poster_path": "/paper-lanterns.jpg",
           "kind": "movie",
           "release_date": "2023-11-17",
+          "overview": "A festival of lights brings a scattered family home.",
           "recommended": true,
           "want_to_watch": false,
           "viewer_want_to_watch": false,

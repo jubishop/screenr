@@ -10,7 +10,7 @@ import Foundation
 public struct ImageSource: Sendable {
   private enum Origin: Sendable {
     case none
-    case solidPosters
+    case solidPosters(URL?)
     case network(serverURL: URL, clientHeader: String, session: SessionStore)
   }
 
@@ -22,12 +22,24 @@ public struct ImageSource: Sendable {
   // Loads a solid gray image for every title with a poster path and everyone
   // in a cast and crew with a photo path, without the network, so UI tests can
   // see loaded ones. Logos and members' photos load nothing.
-  public static let solidPosters = ImageSource(origin: .solidPosters)
+  public static let solidPosters = ImageSource(
+    origin: .solidPosters(
+      URL(
+        string: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAADklEQVR4"
+          + "2mNIAAMGFAoARvUGwYxH0SMAAAAASUVORK5CYII="
+      )
+    )
+  )
 
-  // A 2 by 3 opaque gray PNG.
-  private static let solidPoster = URL(
-    string: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAADklEQVR4"
-      + "2mNIAAMGFAoARvUGwYxH0SMAAAAASUVORK5CYII="
+  // The same in white, on which white text is hardest to read.
+  public static let whitePosters = ImageSource(
+    origin: .solidPosters(
+      URL(
+        string:
+          "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAADklEQVR42mP4DwYM"
+          + "KBQAvFgR706hsM4AAAAASUVORK5CYII="
+      )
+    )
   )
 
   private init(origin: Origin) {
@@ -42,27 +54,37 @@ public struct ImageSource: Sendable {
 
   // A title's TMDB poster, such as `/abc.jpg`, or nil without one.
   public func poster(_ path: String?) -> URLRequest? {
-    tmdb(path, size: "w342", solid: Self.solidPoster)
+    tmdb(path, size: "w342", solid: .poster)
+  }
+
+  // The same poster for a post in Circle, which can fill the screen's width.
+  public func largePoster(_ path: String?) -> URLRequest? {
+    tmdb(path, size: "w780", solid: .poster)
   }
 
   // The TMDB photo of someone in a title's cast and crew, or nil without one.
   // TMDB's next size down, 185 pixels wide, is smaller than the row shows.
   public func person(_ path: String?) -> URLRequest? {
-    tmdb(path, size: "h632", solid: Self.solidPoster)
+    tmdb(path, size: "h632", solid: .poster)
   }
 
   // A streaming service's TMDB logo, or nil without one.
   public func logo(_ path: String?) -> URLRequest? {
-    tmdb(path, size: "w92")
+    tmdb(path, size: "w92", solid: .nothing)
   }
 
-  // `solid` is what stands in for the image where every poster is solid.
-  private func tmdb(_ path: String?, size: String, solid: URL? = nil) -> URLRequest? {
+  // What stands in for an image where every poster is solid.
+  private enum Solid {
+    case poster
+    case nothing
+  }
+
+  private func tmdb(_ path: String?, size: String, solid: Solid) -> URLRequest? {
     guard let path, !path.isEmpty else { return nil }
     let url: URL? =
       switch origin {
       case .none: nil
-      case .solidPosters: solid
+      case .solidPosters(let poster): solid == .poster ? poster : nil
       case .network: URL(string: "https://image.tmdb.org/t/p/\(size)" + path)
       }
     guard let url else { return nil }

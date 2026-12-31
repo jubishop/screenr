@@ -678,6 +678,19 @@ struct FeedModelTests {
     #expect(!feed.isHidden(spoilerReply))
   }
 
+  // More stays open for its own entry as the feed reads again.
+  @Test func showsAllOfAnEntrysWordsAfterMore() throws {
+    let feed = model(RecordingAPI(), RefreshCounter())
+    let comment = try entry(aliceComment).item
+    #expect(!feed.showsAllWords(of: comment))
+
+    feed.showAllWords(of: comment)
+    feed.receive(snapshot, viewer: alice)
+
+    #expect(feed.showsAllWords(of: comment))
+    #expect(!feed.showsAllWords(of: try entry(alicePost).item))
+  }
+
   @Test func showsIncomingActivityWhenTheReaderAsks() throws {
     let feed = model(RecordingAPI(), RefreshCounter())
     let review = "f0a222c0-d2f9-45e6-8f45-53413b726eed"
