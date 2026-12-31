@@ -3176,6 +3176,17 @@ accent.
   tests, leaves SpringBoard's animations out of XCTest's wait, through a
   private method. If an Xcode changes that method, the test runner stops with
   a message that names the class.
+- **Late taps on the keyboard's keys:** UIKit sends each tap on a software
+  key to `kbd`, iOS's text service, and changes the text only once
+  `kbd` answers. Later taps wait in the keyboard's queue, showing no press,
+  and none is lost. A busy Mac can hold `kbd` up for seconds while the app
+  itself still answers XCTest. On 2026-12-31 five taps on Return had added no
+  line about 2.5 seconds after the first
+  ([#1179](https://github.com/jubishop/screenr/issues/1179)), and pausing
+  `kbd` with `kill -STOP` in the iOS 27.3 Simulator did the same until it
+  resumed, when all five lines came within half a second. So after tapping
+  keys, wait for the text with `waitUntil`, and never tap again for a missing
+  character, which would add one too many.
 - **Taps lost in the share sheet:** a system process, `SharingUIService`,
   draws what the share sheet shows. When it answers late, as it can on a busy
   Mac at a Simulator's first share since it booted, iOS opens the sheet blank
