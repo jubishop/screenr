@@ -122,7 +122,7 @@ struct EntryView: View {
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(.primary)
           // One wrapping line, such as "finished and reviewed · 2h · Edited".
-          RelativeTimeText(entry.visibleActivity) { time in
+          RelativeTimeText(entry.visibleActivity) { [item, style] time in
             Text(item.activityLine(style: style, time: time))
           }
           .font(.subheadline)

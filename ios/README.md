@@ -1811,7 +1811,12 @@ ScreenContent(model: model) { screen in
 - **Times:** each "2h" is a `RelativeTimeText`, in `Screenr/Shared/`, which
   keeps its own minute timeline, so a new minute renders only the times. Its
   minutes come from `\.minutes`, which a test can have start sooner than the
-  clock's.
+  clock's. The closure that places a time among other words is `@Sendable`, so
+  it can't use main-actor state: SwiftUI can render on a thread of its own while
+  something animates, where a closure on the main actor crashes the app. In iOS
+  27.3, SwiftUI calls a `TimelineView`'s closure on the main actor when a view's
+  `body` made it, but not when it is straight in a hosting controller, as a
+  test's can be.
 - **Open menus:** when SwiftUI renders a `Menu` again, it replaces an open
   one's list, and a tap in progress does nothing
   ([#1061](https://github.com/jubishop/screenr/issues/1061)). It does so

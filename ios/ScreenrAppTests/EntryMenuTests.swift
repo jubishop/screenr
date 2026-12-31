@@ -101,7 +101,9 @@ private struct HostedFeed {
           // Within the stack, so it updates together with the feed's times. The
           // stack's screens update apart from what is around it.
           .overlay {
-            TimelineView(schedule) { context in
+            // Straight in the host, it can start a minute off the main thread,
+            // where a closure on the main actor crashes the tests.
+            TimelineView(schedule) { @Sendable context in
               Color.clear.onChange(of: context.date) { minute.yield() }
             }
           }

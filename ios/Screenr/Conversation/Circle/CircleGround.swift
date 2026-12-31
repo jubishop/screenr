@@ -2,7 +2,7 @@ import ScreenrKit
 import SwiftUI
 
 extension Color {
-  init(_ color: RGBColor) {
+  nonisolated init(_ color: RGBColor) {
     self.init(.sRGB, red: color.red, green: color.green, blue: color.blue)
   }
 }
