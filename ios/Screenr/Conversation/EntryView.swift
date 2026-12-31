@@ -69,12 +69,14 @@ struct EntryView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
       }
       if header != nil || !feed.isHidden(item) { actions(header) }
-      ReactionPicker(
-        feed: feed,
-        target: ReactionTarget(entry: item.id),
-        summary: item.reactions,
-        viewer: viewer
-      )
+      if feed.showsReactions(of: item) {
+        ReactionPicker(
+          feed: feed,
+          target: ReactionTarget(entry: item.id),
+          summary: item.reactions,
+          viewer: viewer
+        )
+      }
       WriteFailure(message: feed.titleFailure(for: item, at: .status))
       WriteFailure(message: feed.titleFailure(for: item, at: .pick))
       WriteFailure(message: feed.state(of: ReactionTarget(entry: item.id)).failure)
@@ -173,7 +175,7 @@ struct EntryView: View {
         EntryStatusButton(feed: feed, item: item, viewer: viewer, header: header)
           .sharesFlowLine()
       }
-      if !feed.isHidden(item), !item.isErased {
+      if feed.showsReactions(of: item) {
         ReactionControls(
           feed: feed,
           target: ReactionTarget(entry: item.id),

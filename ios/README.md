@@ -2736,6 +2736,9 @@ and its embedded extensions, for what package tests cannot reach:
   two, and three digits, and checks that full lines of words keep 8 points from
   them, and lose no room to the gap without a count. It also checks that a
   comment's heart has Reply's soft color until someone reacts, then white.
+- `OpenReactionsTests` measures an entry in each look and checks that its open
+  reactions go with the icon that opened them once a read brings a spoiler's
+  cover or a removal.
 - `TrailerPlayerTests` shows a trailer's player in a window and checks that it
   starts with sound, which is a silent file, that closing it ends that, frees
   the web page, and returns the app to portrait, and that a title page closes it

@@ -306,6 +306,12 @@ public final class FeedModel {
     revealedEntries.insert(item.id)
   }
 
+  // Whether an entry's reactions show, open or not, with the icon that opens
+  // them. A read can bring a cover or a removal while they are open.
+  public func showsReactions(of item: FeedItem) -> Bool {
+    !isHidden(item) && !item.isErased
+  }
+
   // A reply's own spoiler flag hides its text and reactions.
   public func isHidden(_ comment: Comment) -> Bool {
     comment.spoiler && !revealedComments.contains(comment.id)
