@@ -363,10 +363,19 @@ export type ViewerReview = {
   spoiler: boolean;
   mentions: Mention[];
 };
-type ReactionSummary = {
+// Someone who reacted, as their photo and profile link need them.
+type Reactor = {
+  userId: string;
+  username: string;
+  displayName: string;
+  photo: string | null;
+};
+export type ReactionSummary = {
   kind: ReactionKind;
   count: number;
   reacted: boolean;
+  // Everyone counted, from the latest to choose this reaction.
+  people: Reactor[];
 };
 // A feed entry. Posts without a title have no title fields; every other
 // entry belongs to a movie or show.

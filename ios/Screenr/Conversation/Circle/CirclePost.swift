@@ -48,7 +48,8 @@ struct CirclePost: View {
       ReactionStrip(
         feed: feed,
         target: ReactionTarget(entry: item.id),
-        summary: item.reactions
+        summary: item.reactions,
+        viewer: viewer
       )
       if !rowFailures.isEmpty {
         Failures(messages: rowFailures)

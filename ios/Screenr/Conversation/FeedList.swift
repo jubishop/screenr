@@ -275,9 +275,11 @@ extension FeedList where Header == EmptyView {
 }
 
 extension View {
-  // A full entry's title sheets. A screen presents them outside its content.
-  func feedPrompts(_ feed: FeedModel) -> some View {
+  // A full entry's title sheets, and the one of everyone who reacted, in the
+  // screen's look. A screen presents them outside its content.
+  func feedPrompts(_ feed: FeedModel, look: ConversationLook = .standard) -> some View {
     titleSheets(feed.titleActions)
+      .reactorSheet(feed, look: look)
   }
 
   // The confirmation of a destructive action, at the control that asked,

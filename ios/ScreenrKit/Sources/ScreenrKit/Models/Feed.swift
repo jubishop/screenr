@@ -32,6 +32,9 @@ public struct ReactionSummary: Codable, Hashable, Sendable {
   public let count: Int
   // Whether the viewer chose this reaction.
   public let reacted: Bool
+  // Everyone it counts, from the latest to choose it. Nil from a server
+  // without names.
+  public let people: [Person]?
 }
 
 public enum MentionType: String, ServerEnum {

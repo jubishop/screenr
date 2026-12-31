@@ -770,6 +770,10 @@ where it took as long as a full read. One load of the friends feed peaked the
 web process at 161 MB, against about 400 MB for the whole history and the
 service's 384 MB limit.
 
+Naming [who reacted](interface-design.md#who-reacted--2026-12-30) added 18 KB to
+that page, or 0.8 KB compressed, and about 1 ms on 2026-12-30, so the names come
+with it rather than when its reactions open.
+
 Placing entries reads their replies through `comment_entry`, an index on the
 entry each reply belongs to, and checks a card's discussion through each
 entry's own index, so the read grows with the reader's circle rather than
@@ -896,7 +900,8 @@ everyone's total instead, and drawn icons in place of emoji
 reader's own reaction, filled in; or else the most common, outlined, with a tie
 going to the first in the order above; or an outlined heart for none. It opens
 and closes a strip beneath the entry or reply with all seven and their counts,
-and choosing one closes the strip.
+and choosing one closes the strip. Beneath the seven, in every feed, one line
+names [who reacted](interface-design.md#who-reacted--2026-12-30).
 
 The implementation uses one reaction per person per entry or reply. Choosing
 another reaction replaces it; choosing the selected reaction removes it.
@@ -908,7 +913,8 @@ touch and keyboard input. Count buttons show the reader's selected reaction
 and also permit changing or removing it. A failed save shows an error and
 allows retry.
 
-Reaction reads and writes use the existing conversation audience. Counts
+Reaction reads and writes use the existing conversation audience. Counts and
+names, which `reactionSummary` in `src/server/feed.ts` reads from the same rows,
 exclude people who are no longer friends with the entry owner and people
 blocked by the reader. Reactions to a reply also require access between
 the reacting person and the reply author. Restoring access restores stored

@@ -636,7 +636,7 @@ scripts how to use them together.
 | --- | --- | --- |
 | `entry` | The entry's | `/feed`, live entries only |
 | `reply` | The reply's | `/entries/{entry}/comments`, on every entry the member can open |
-| `reaction` | The reply's or else the entry's it is to | `/me/reactions`, the member's own, since the app shows others' only as counts |
+| `reaction` | The reply's or else the entry's it is to | `/me/reactions`, the member's own, since each entry and reply names who reacted to it |
 | `friendship` | The friend's user ID | `/me/friends`, the member's own |
 | `not_interested` | The title's | `/me/not-interested` |
 | `recommendation` | The recommendation's | `/me/recommendations`, with the member's note |

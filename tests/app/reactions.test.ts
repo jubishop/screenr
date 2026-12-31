@@ -1,11 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { useDatabase, db, denied, friend, setup } from "./social-fixture";
+import {
+  useDatabase,
+  db,
+  denied,
+  friend,
+  setup,
+  tallies,
+} from "./social-fixture";
 const { changeRelationship } = await import("../../src/server/relationships");
 const { thread, conversations } = await import("../../src/server/feed");
 const { updateTitleActivity } = await import("../../src/server/title-actions");
-const { addComment, createTitleComment, removeComment } =
+const { addComment, createDiscussionPost, createTitleComment, removeComment } =
   await import("../../src/server/comments");
 const { setReaction } = await import("../../src/server/reactions");
 
@@ -44,9 +51,11 @@ test("reactions support all seven kinds and one replaceable response per person 
   ] as const) {
     const read = async (viewer = ben) => {
       const result = await thread(viewer, item);
-      return reply
-        ? result.comments.find((c) => c.id === reply)!.reactions
-        : result.conversation.reactions;
+      return tallies(
+        reply
+          ? result.comments.find((c) => c.id === reply)!.reactions
+          : result.conversation.reactions,
+      );
     };
     assert.deepEqual(await read(), []);
     for (const kind of [
@@ -107,21 +116,24 @@ test("reaction reads and writes enforce current friendship, blocks, target membe
     );
     await setReaction(ben, conversation, target, "love");
   }
-  assert.deepEqual((await thread(cam, conversation)).conversation.reactions, [
-    { kind: "love", count: 1, reacted: false },
-  ]);
-  assert.deepEqual((await thread(cam, conversation)).comments[0].reactions, [
-    { kind: "love", count: 1, reacted: false },
-  ]);
+  assert.deepEqual(
+    tallies((await thread(cam, conversation)).conversation.reactions),
+    [{ kind: "love", count: 1, reacted: false }],
+  );
+  assert.deepEqual(
+    tallies((await thread(cam, conversation)).comments[0].reactions),
+    [{ kind: "love", count: 1, reacted: false }],
+  );
   await changeRelationship(cam, ben, "block");
   assert.deepEqual(
     (await thread(cam, conversation)).conversation.reactions,
     [],
   );
   assert.deepEqual((await thread(cam, conversation)).comments[0].reactions, []);
-  assert.deepEqual((await thread(alice, conversation)).conversation.reactions, [
-    { kind: "love", count: 1, reacted: false },
-  ]);
+  assert.deepEqual(
+    tallies((await thread(alice, conversation)).conversation.reactions),
+    [{ kind: "love", count: 1, reacted: false }],
+  );
   await assert.rejects(
     setReaction(ben, conversation, reply, "haha"),
     denied.replyTarget,
@@ -169,6 +181,79 @@ test("reaction reads and writes enforce current friendship, blocks, target membe
   );
 });
 
+test("each reaction names the people it counts, to everyone who sees the count", async () => {
+  const { alice, ben, cam, outsider: dana } = await setup();
+  await friend(alice, ben);
+  await friend(alice, cam);
+  await friend(alice, dana);
+  await friend(ben, cam);
+  const post = await createDiscussionPost(alice, "Movie night?", false);
+  const reply = await addComment(alice, post, "Friday works.", false);
+  await db.query(
+    `INSERT INTO profile_photo(user_id,image,content_type,version,source)
+    VALUES($1,'x','image/jpeg','0123456789abcdef','upload')`,
+    [cam],
+  );
+  for (const target of [undefined, reply]) {
+    await setReaction(ben, post, target, "love");
+    await setReaction(cam, post, target, "love");
+    await setReaction(alice, post, target, "haha");
+    // The latest to choose a reaction comes first, however long ago they
+    // first reacted.
+    await setReaction(ben, post, target, "wow");
+    await setReaction(ben, post, target, "love");
+  }
+  const named = async (viewer: string) => {
+    const { conversation, comments } = await thread(viewer, post);
+    return [conversation.reactions, comments[0].reactions].map((reactions) => {
+      tallies(reactions);
+      return reactions.map(({ kind, people }) => [
+        kind,
+        ...people.map((person) => person.username),
+      ]);
+    });
+  };
+  // The author, a friend of everyone, and a friend of only the author.
+  const everyone = [
+    ["haha", "alice"],
+    ["love", "ben", "cam"],
+  ];
+  for (const viewer of [alice, ben, dana])
+    assert.deepEqual(await named(viewer), [everyone, everyone]);
+  assert.deepEqual(
+    (await thread(dana, post)).conversation.reactions[1].people[1],
+    {
+      userId: cam,
+      username: "cam",
+      displayName: "cam",
+      photo: "0123456789abcdef",
+    },
+  );
+
+  // Someone the reader blocked leaves only that reader's names and counts.
+  await changeRelationship(dana, ben, "block");
+  const withoutBen = [
+    ["haha", "alice"],
+    ["love", "cam"],
+  ];
+  assert.deepEqual(await named(dana), [withoutBen, withoutBen]);
+  assert.deepEqual(await named(alice), [everyone, everyone]);
+  // Someone who is no longer the author's friend leaves everyone's.
+  await changeRelationship(alice, cam, "remove");
+  const withoutCam = [
+    ["haha", "alice"],
+    ["love", "ben"],
+  ];
+  assert.deepEqual(await named(alice), [withoutCam, withoutCam]);
+
+  // A removed reply or post names no one.
+  await addComment(ben, post, "See you then.", false, reply);
+  await removeComment(alice, reply);
+  assert.deepEqual(await named(ben), [withoutCam, []]);
+  await removeComment(alice, post);
+  assert.deepEqual(await named(ben), [[], []]);
+});
+
 test("reactions exclude deleted standalone entries while preserving their live replies", async () => {
   const { alice, ben } = await setup();
   await friend(alice, ben);
@@ -189,7 +274,7 @@ test("reactions exclude deleted standalone entries while preserving their live r
     assert.equal(entry.active, false);
     assert.equal(entry.body, "");
     assert.deepEqual(entry.reactions, []);
-    assert.deepEqual(entry.comments[0].reactions, [
+    assert.deepEqual(tallies(entry.comments[0].reactions), [
       { kind: "care", count: 1, reacted: false },
     ]);
   }
@@ -202,7 +287,7 @@ test("reactions exclude deleted standalone entries while preserving their live r
     }
   }
   await setReaction(ben, item, reply, "love");
-  assert.deepEqual((await thread(ben, item)).comments[0].reactions, [
+  assert.deepEqual(tallies((await thread(ben, item)).comments[0].reactions), [
     { kind: "care", count: 1, reacted: false },
     { kind: "love", count: 1, reacted: true },
   ]);
@@ -241,17 +326,21 @@ test("reactions exclude unavailable parent placeholders while keeping eligible c
       );
     await setReaction(ben, conversation, child, "care");
     assert.deepEqual(
-      (await thread(ben, conversation)).comments.find(
-        (comment) => comment.id === child,
-      )!.reactions,
+      tallies(
+        (await thread(ben, conversation)).comments.find(
+          (comment) => comment.id === child,
+        )!.reactions,
+      ),
       [{ kind: "care", count: 1, reacted: true }],
     );
     if (hide === "block") await changeRelationship(ben, cam, "unblock");
     else await friend(alice, cam);
     assert.deepEqual(
-      (await thread(ben, conversation)).comments.find(
-        (comment) => comment.id === parent,
-      )!.reactions,
+      tallies(
+        (await thread(ben, conversation)).comments.find(
+          (comment) => comment.id === parent,
+        )!.reactions,
+      ),
       [{ kind: "love", count: 1, reacted: false }],
     );
   }
@@ -267,7 +356,7 @@ test("reactions share feed snapshots without changing activity, notifications, o
   await setReaction(ben, conversation, undefined, "care");
   for (const filter of [{}, { title: "movie:1" }, { owner: alice }]) {
     const items = await conversations(ben, filter);
-    assert.deepEqual(items[0].reactions, [
+    assert.deepEqual(tallies(items[0].reactions), [
       { kind: "care", count: 1, reacted: true },
     ]);
     assert.deepEqual(
@@ -286,9 +375,10 @@ test("reactions share feed snapshots without changing activity, notifications, o
     denied.conversation,
   );
   await updateTitleActivity(alice, "movie:1", "recommended", true);
-  assert.deepEqual((await thread(ben, conversation)).conversation.reactions, [
-    { kind: "care", count: 1, reacted: true },
-  ]);
+  assert.deepEqual(
+    tallies((await thread(ben, conversation)).conversation.reactions),
+    [{ kind: "care", count: 1, reacted: true }],
+  );
 });
 
 test("reactions reject unsupported values and invalid or missing targets without changing the saved response", async () => {
@@ -312,9 +402,10 @@ test("reactions reject unsupported values and invalid or missing targets without
     setReaction(alice, conversation, "9999999999999999999999999", "like"),
     denied.replyTarget,
   );
-  assert.deepEqual((await thread(alice, conversation)).conversation.reactions, [
-    { kind: "like", count: 1, reacted: true },
-  ]);
+  assert.deepEqual(
+    tallies((await thread(alice, conversation)).conversation.reactions),
+    [{ kind: "like", count: 1, reacted: true }],
+  );
 });
 
 test("earlier discussions and retained withdrawn actions support independent reactions", async () => {
@@ -340,10 +431,10 @@ test("earlier discussions and retained withdrawn actions support independent rea
   await setReaction(alice, legacy, reply, "care");
   const result = await thread(ben, legacy);
   assert.equal(result.conversation.item_type, "earlier");
-  assert.deepEqual(result.conversation.reactions, [
+  assert.deepEqual(tallies(result.conversation.reactions), [
     { kind: "wow", count: 1, reacted: true },
   ]);
-  assert.deepEqual(result.comments[0].reactions, [
+  assert.deepEqual(tallies(result.comments[0].reactions), [
     { kind: "care", count: 1, reacted: false },
   ]);
   await addComment(ben, conversation, "Keep this discussion", false);

@@ -34,33 +34,41 @@ struct ReactionTallyButton: View {
 }
 
 // The seven reactions while their icon is open, each with its count, and the
-// reader's own filled in. Tapping one reacts, switches the reader's reaction,
-// or removes it. They share one line where they fit, and wrap at large text
-// sizes.
+// reader's own filled in, over who reacted. Tapping one reacts, switches the
+// reader's reaction, or removes it. They share one line where they fit, and
+// wrap at large text sizes.
 struct ReactionStrip: View {
   let feed: FeedModel
   let target: ReactionTarget
   let summary: [ReactionSummary]
+  let viewer: String
   @ScaledMetric private var iconSize: CGFloat = 20
+  // As tall as a count, so the words line up beneath icons without one too.
+  @ScaledMetric(relativeTo: .footnote) private var countHeight: CGFloat = 18
   @Environment(\.posterPalette) private var palette
 
   var body: some View {
     if feed.reactionPicker == target {
-      ViewThatFits(in: .horizontal) {
-        HStack(spacing: 0) {
-          ForEach(ReactionKind.options, id: \.self) { kind in
-            reaction(kind)
-              .frame(maxWidth: .infinity)
+      VStack(alignment: .leading, spacing: 0) {
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 0) {
+            ForEach(ReactionKind.options, id: \.self) { kind in
+              reaction(kind)
+                .frame(maxWidth: .infinity)
+            }
           }
-        }
-        FlowLayout(spacing: 16, lineSpacing: 4) {
-          ForEach(ReactionKind.options, id: \.self) { kind in
-            reaction(kind)
+          FlowLayout(spacing: 16, lineSpacing: 4) {
+            ForEach(ReactionKind.options, id: \.self) { kind in
+              reaction(kind)
+            }
           }
+          .padding(.horizontal, 8)
+          .padding(.bottom, 8)
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 6)
+        WhoReacted(feed: feed, summary: summary, viewer: viewer)
+          .padding(.horizontal, 16)
       }
-      .padding(.horizontal, 6)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background(.white.opacity(PosterPalette.bandOpacity))
       .accessibilityElement(children: .contain)
@@ -84,7 +92,7 @@ struct ReactionStrip: View {
           }
         }
         .foregroundStyle(isOwn ? Color(palette.accent) : .white)
-        .frame(minHeight: 24)
+        .frame(minHeight: max(24, countHeight))
         Text(kind.label)
           .font(.caption2)
           .foregroundStyle(Color(isOwn ? palette.accent : palette.soft))

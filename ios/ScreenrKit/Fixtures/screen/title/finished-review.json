@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"phUAU6olAv4Ha3aEv0Cr1pTOGggN-iGwIOB1O83EspI\"",
+    "etag": "W/\"ZcDhh9IDZW2ctmp5RfsYOeKXt9Vl9_Ym5IAVQspt-o4\"",
     "body": {
       "kind": "title",
       "title": {
@@ -164,6 +164,14 @@
             {
               "kind": "like",
               "count": 1,
+              "people": [
+                {
+                  "photo": "8fc275dfeaca5cf8",
+                  "userId": "user-ben",
+                  "username": "ben",
+                  "displayName": "Ben Ortiz"
+                }
+              ],
               "reacted": false
             }
           ]

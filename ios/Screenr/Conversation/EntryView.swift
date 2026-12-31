@@ -69,7 +69,12 @@ struct EntryView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
       }
       if header != nil || !feed.isHidden(item) { actions(header) }
-      ReactionPicker(feed: feed, target: ReactionTarget(entry: item.id), summary: item.reactions)
+      ReactionPicker(
+        feed: feed,
+        target: ReactionTarget(entry: item.id),
+        summary: item.reactions,
+        viewer: viewer
+      )
       WriteFailure(message: feed.titleFailure(for: item, at: .status))
       WriteFailure(message: feed.titleFailure(for: item, at: .pick))
       WriteFailure(message: feed.state(of: ReactionTarget(entry: item.id)).failure)

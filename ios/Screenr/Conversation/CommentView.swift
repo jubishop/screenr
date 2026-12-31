@@ -34,7 +34,7 @@ struct CommentView: View {
       VStack(alignment: .leading, spacing: 6) { details(target) }
         .padding(.leading, textStart)
       if comment.isLive, look == .circle {
-        ReactionStrip(feed: feed, target: target, summary: comment.reactions)
+        ReactionStrip(feed: feed, target: target, summary: comment.reactions, viewer: viewer)
       }
     }
     .padding(.vertical, 6)
@@ -70,7 +70,7 @@ struct CommentView: View {
     if comment.isLive {
       actions(target)
       if look == .standard {
-        ReactionPicker(feed: feed, target: target, summary: comment.reactions)
+        ReactionPicker(feed: feed, target: target, summary: comment.reactions, viewer: viewer)
       }
       WriteFailure(message: feed.failure(for: .comment(comment.id)))
       WriteFailure(message: feed.state(of: target).failure)

@@ -160,6 +160,9 @@ public final class FeedModel {
   private var reactionStates: [ReactionTarget: WriteState] = [:]
   // The reactions whose picker is open beneath their action line.
   public private(set) var reactionPicker: ReactionTarget?
+  // Everyone who reacted, once the reader taps the line that names some of
+  // them, which the screen presents.
+  public var reactors: ReactorList?
   private var failures: [FeedPlace: String] = [:]
   // A full entry's title actions, the title page's own without the top 10:
   // Recommend, the status choices with the last-finished date, the friends to
