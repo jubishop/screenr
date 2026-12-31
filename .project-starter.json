@@ -100,7 +100,9 @@
     ".gitignore": "bac597e540eb98c6190b1853171e0ba3f4307832950858734087adde1dd99c19",
     "ios/AGENTS.md": "b5c66355e9dd6ebf27fe61276e306af4a4612174709670a2ea41f89b209cca56"
   },
-  "overrides": {},
+  "overrides": {
+    ".agents/test-suites.json": "Declares the iOS check alone, for the iOS files, since hosted CI runs the rest of bin/check --full before a merge."
+  },
   "bundles": {
     "ios-app": {
       "project": "ios/Screenr.xcodeproj",

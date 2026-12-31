@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "whole": {
+    "command": ["bin/check-ios", "--landing", "--reuse"],
+    "files": ["ios/*", "bin/simulator-relay"]
+  }
+}
