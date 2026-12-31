@@ -929,6 +929,32 @@ final class FeedTests: XCTestCase {
     }
   }
 
+  // The reader's own post shows above an entry whose composer they opened and
+  // closed, which scrolled the feed though they never did.
+  @MainActor
+  func testKeepsAnEntryStillAtTheReadersOwnPost() throws {
+    let fixtures = try FixtureLaunch.directoryWithOwnPost()
+    defer { try? FileManager.default.removeItem(at: fixtures) }
+    let update = FixtureUpdate("screen/profile/incoming")
+    let app = XCUIApplication()
+    app.launch(
+      with: FixtureLaunch(fixtures: fixtures, link: "screenr-dev://people/ben", update: update)
+    )
+    let entry = app.entry(FeedFixture.benRecommend)
+    XCTAssertTrue(entry.waitForExistence(timeout: 10))
+    entry.buttons["Comment"].tap()
+    app.expectAboveTheKeyboard(app.composerField("Add your reply"), entry.buttons["Post reply"])
+    entry.buttons["Cancel"].tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+    let place = entry.frame.minY
+
+    update.send()
+    let post = app.entry(FeedFixture.benNewPost)
+    XCTAssertTrue(post.waitForExistence(timeout: 10))
+    XCTAssertEqual(entry.frame.minY, place, accuracy: 1)
+    XCTAssertLessThan(post.frame.maxY, entry.frame.minY + 1)
+  }
+
   // Each friends feed fixture loads and shows its entries, its empty
   // message, its linked reply, or that its link is unavailable, without an
   // error.
