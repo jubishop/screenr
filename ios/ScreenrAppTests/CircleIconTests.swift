@@ -15,6 +15,38 @@ struct CircleIconTests {
   // the column.
   @Test(arguments: [8, 28, 128])
   func keepsWordsClearOfACount(count: Int) throws {
+    for post in posts(count: count) {
+      let edges = try edges(in: post)
+      #expect(try #require(edges.countStart) - edges.wordsEnd >= 8)
+    }
+  }
+
+  // Without a count, words run up to the icons' 44 points. In less room, a
+  // row's stars and year, or a spoiler's Reveal, wrap on a 390-point screen.
+  @Test func givesWordsTheRoomOfAMissingCount() throws {
+    for post in posts(count: 0) {
+      #expect(try edges(in: post).wordsEnd == 402 - 16 - 44)
+    }
+  }
+
+  // A heart that no one has tapped is as quiet as Reply and Report beside it.
+  // Once someone reacts, the icon and its count are white.
+  @Test func softensACommentsHeartUntilSomeoneReacts() throws {
+    let palette = PosterPalette(standInFor: "movie:104")
+    let quiet = try brightestAction(reactions: [], palette: palette)
+    #expect(abs(Double(quiet.red) / 255 - palette.soft.red) < 0.02)
+    #expect(abs(Double(quiet.green) / 255 - palette.soft.green) < 0.02)
+    #expect(abs(Double(quiet.blue) / 255 - palette.soft.blue) < 0.02)
+
+    let reacted = try brightestAction(
+      reactions: [["kind": "love", "count": 2, "reacted": false]],
+      palette: palette
+    )
+    #expect(min(reacted.red, reacted.green, reacted.blue) > 250)
+  }
+
+  // A row and a review with full lines of red words and this white count.
+  private func posts(count: Int) -> [AnyView] {
     let words = Color.red
     let icons = CircleIconLabel(count: count, isChosen: false, arrangement: .column) { _ in
       Color.clear
@@ -34,39 +66,24 @@ struct CircleIconTests {
       corner
       Color.clear.frame(width: 0, height: 0)
     }
-    #expect(try gap(in: row) >= 8)
-    #expect(try gap(in: review) >= 8)
+    return [AnyView(row), AnyView(review)]
   }
 
-  // A heart that no one has tapped is as quiet as Reply and Report beside it.
-  // Once someone reacts, the icon and its count are white.
-  @Test func softensACommentsHeartUntilSomeoneReacts() throws {
-    let palette = PosterPalette(standInFor: "movie:104")
-    let quiet = try brightestAction(reactions: [], palette: palette)
-    #expect(abs(Double(quiet.red) / 255 - palette.soft.red) < 0.02)
-    #expect(abs(Double(quiet.green) / 255 - palette.soft.green) < 0.02)
-    #expect(abs(Double(quiet.blue) / 255 - palette.soft.blue) < 0.02)
-
-    let reacted = try brightestAction(
-      reactions: [["kind": "love", "count": 2, "reacted": false]],
-      palette: palette
-    )
-    #expect(min(reacted.red, reacted.green, reacted.blue) > 250)
-  }
-
-  // The points between the red words and the white count in a post.
-  private func gap(in post: some View) throws -> CGFloat {
-    var (wordsEnd, countStart) = (0, Int.max)
+  // Where a post's words end and its count starts, in points from the leading
+  // edge.
+  private func edges(in post: AnyView) throws -> (wordsEnd: CGFloat, countStart: CGFloat?) {
+    var wordsEnd = 0
+    var countStart: Int?
     try Picture(of: post.background(.black))
       .forEachPixel { x, color in
         if color.green > 128 {
-          countStart = min(countStart, x)
+          countStart = min(countStart ?? x, x)
         } else if color.red > 128 {
-          wordsEnd = max(wordsEnd, x)
+          wordsEnd = max(wordsEnd, x + 1)
         }
       }
-    try #require(wordsEnd > 0 && countStart < .max)
-    return CGFloat(countStart - wordsEnd - 1) / Picture.scale
+    try #require(wordsEnd > 0)
+    return (CGFloat(wordsEnd) / Picture.scale, countStart.map { CGFloat($0) / Picture.scale })
   }
 
   // The brightest color among a comment's actions, which are its last 50 points.

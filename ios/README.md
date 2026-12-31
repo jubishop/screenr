@@ -2729,8 +2729,8 @@ and its embedded extensions, for what package tests cannot reach:
   that the poster goes above where a word doesn't fit beside it.
 - `CircleIconTests` draws [Circle's posts](#circles-posts) with counts of one,
   two, and three digits, and checks that full lines of words keep 8 points from
-  them. It also checks that a comment's heart has Reply's soft color until
-  someone reacts, then white.
+  them, and lose no room to the gap without a count. It also checks that a
+  comment's heart has Reply's soft color until someone reacts, then white.
 - `TrailerPlayerTests` shows a trailer's player in a window and checks that it
   starts with sound, which is a silent file, that closing it ends that, frees
   the web page, and returns the app to portrait, and that a title page closes it

@@ -127,7 +127,9 @@ struct CircleIconLabel<Icon: View>: View {
       .monospacedDigit()
       .fixedSize()
     HStack(spacing: 5) {
-      if arrangement == .column, count > 0 { number }
+      // The gap keeps a post's words clear of a count, which can fill the
+      // width. Without one, the icon's own width leaves more than that.
+      if arrangement == .column, count > 0 { number.padding(.leading, 8) }
       icon(size)
         .frame(width: size * 1.35)
       if arrangement == .line, count > 0 { number }
