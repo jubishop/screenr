@@ -4,8 +4,8 @@ import XCTest
 // What bin/simulator-relay does to this Simulator for a UI test, which cannot
 // run `xcrun simctl` itself: it delivers pushes with `xcrun simctl push`, sets
 // the text size with `xcrun simctl ui content_size`, and restarts iOS's
-// notification service with `launchctl` there. The scheme's test action
-// starts it before the tests, in every run of them. iOS shows a push
+// notification and sharing services with `launchctl` there. The scheme's test
+// action starts it before the tests, in every run of them. iOS shows a push
 // that `simctl` sends without running the notification extension, so its
 // alert stays generic, and it reaches the app delegate as a real push does. A
 // text size changes the Simulator's preferred text size, which an open app
@@ -67,6 +67,17 @@ struct SimulatorRelay {
   // requests to it from the 5 minutes before, which may show why it hung.
   func restartNotifications() throws -> String {
     try ask(Data(), as: "notifications", answered: "restarted", by: "launchctl kickstart")
+  }
+
+  // Restarts iOS's sharing service, and returns once it has the list of
+  // installed share extensions, so the share sheet offers Screenr Dev. When an
+  // app is installed while the service works out which apps take each kind of
+  // item, the service can leave it out for links until it restarts; see the
+  // toolchain notes in ios/README.md. So a test that looks for Screenr Dev in
+  // the share sheet calls this first, but only once it has launched the app,
+  // since a launch installs the app when nothing has yet.
+  func restartSharing() throws {
+    try ask(Data(), as: "sharing", answered: "restarted", by: "launchctl kickstart")
   }
 
   // Writes a request with the `kind` extension and returns the relay's
