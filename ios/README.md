@@ -991,11 +991,14 @@ rules, and the fixture API's request log marks the visit for `ShellTests`.
    stops the same way: at a list's end, as `app.performFindAudit()` does and
    `app.swipeToEnd(showing:)` does for any feed or list, or with
    `app.place(_:atY:)`, which drags from where a screen opens without a
-   fling. An audit between such drags changes the layout the same way in
-   every run: on 2026-12-16, each audit's elements had the same frames in
-   two runs, to the fraction of a point. A busy Mac can still fling a drag;
-   `place` then drags back, but only to within 20 points, so that run may
-   audit another layout.
+   fling. Open the screen anew before you place it for a second audit, as
+   `CirclePostTests` does. On 2026-12-30, an audit's Dynamic Type check sent
+   Circle back to its top in some runs and left it scrolled in others, so the
+   last drag to a post went down in some and up in others and stopped at a
+   different place. A change of 8 points in Circle's text width then put one
+   of the two places where the contrast check hangs, in 4 runs of 5. A busy
+   Mac can still fling a drag; `place` then drags back, but only to within 20
+   points, so that run may audit another layout.
    `performShellAudit()` passes over
    what the audit cannot measure in a scrolling screen, as
    [Conversations](#conversations) describes. While a list row or control
@@ -2728,6 +2731,10 @@ and its embedded extensions, for what package tests cannot reach:
 - `TitleHeadingTests` lays out a title page's poster, name, and status on
   screens 320 points wide, an iPhone's with Display Zoom, and 375, and checks
   that the poster goes above where a word doesn't fit beside it.
+- `CircleIconTests` draws [Circle's posts](#circles-posts) with counts of one,
+  two, and three digits, and checks that full lines of words keep 8 points from
+  them, and lose no room to the gap without a count. It also checks that a
+  comment's heart has Reply's soft color until someone reacts, then white.
 - `TrailerPlayerTests` shows a trailer's player in a window and checks that it
   starts with sound, which is a silent file, that closing it ends that, frees
   the web page, and returns the app to portrait, and that a title page closes it
