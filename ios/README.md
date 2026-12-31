@@ -1751,16 +1751,20 @@ ScreenContent(model: model) { screen in
     ([#1177](https://github.com/jubishop/screenr/issues/1177)). A link's scroll
     ended at the end of a short page, and about a second later SwiftUI took the
     page 132 points past it.
-  - **Which row:** the one that starts nearest the top of the screen, except as
-    the reader's own activity moves entries to the top of the feed
+  - **Which row:** the one that starts nearest the top of the screen, or the one
+    that fills at least a quarter of the screen from its top, however far above
+    it starts. Someone's new reply shows at the end of the entry that the reader
+    is deep in. Keeping the next entry instead moved what they were reading 234
+    points up, off the screen, at the default text size on 2026-12-31. The
+    reader's own activity also moves entries to the top of the feed
     (`FeedModel.change(from:to:viewer:)`). A read then keeps the entry they acted
     on, if it shows: the one they replied to, or whose title actions they used.
     Otherwise it passes over the entries it moves, since a Recommend, status, or
     review moves the reader's own entry for that title from wherever they gave
     it. Keeping one that barely showed at the screen's bottom moved a title page
-    400 points. A new text size resizes the row too, so a resize keeps the part of it
-    at the top of the screen, since smaller text could take a row held by a start
-    above the screen out of view.
+    400 points. A new text size resizes the row too, so a resize keeps the one
+    that starts nearest, and the part of it at the top of the screen, since
+    smaller text could take a row held by a start above the screen out of view.
   - **The top of the page:** what shows above the entries, such as a title page's
     details, stays put while the page rests at its top or it fills the screen,
     with new entries beneath it. A resize keeps the feed's offset while any of it

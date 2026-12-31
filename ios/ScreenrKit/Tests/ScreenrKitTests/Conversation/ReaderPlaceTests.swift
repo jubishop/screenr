@@ -37,6 +37,22 @@ struct ReaderPlaceTests {
     #expect(place(during: change, headerHeight: 500, top: 500) == .row(first))
   }
 
+  // New replies show at the end of the row that the reader is far down in, and
+  // would push what they read there off the screen were the next row kept.
+  @Test(arguments: [FeedChange.read(), .newActivity])
+  func keepsATallRowWhileItFillsAQuarterOfTheScreen(change: FeedChange) {
+    func place(top: Double) -> ReaderPlace {
+      ReaderPlace(
+        during: change,
+        rows: [first: 0...1200, second: 1200...1500],
+        headerHeight: 0,
+        window: FeedWindow(top: top, height: 700, contentHeight: 3000)
+      )
+    }
+    #expect(place(top: 1000) == .row(first))
+    #expect(place(top: 1050) == .row(second))
+  }
+
   // Were the row's own top kept where it is, above the screen, smaller text
   // could take the whole row there.
   @Test func keepsThePartOfTheRowAtTheTopOfTheScreenAsItsTextResizes() {

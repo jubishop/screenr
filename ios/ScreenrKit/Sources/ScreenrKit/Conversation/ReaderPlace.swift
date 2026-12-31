@@ -82,8 +82,19 @@ public enum ReaderPlace: Hashable, Sendable {
       keepsTop = atTop || headerHeight >= window.top + 1
     }
     // The one that starts nearest the top of the screen.
-    let row = candidates.min {
+    var row = candidates.min {
       abs($0.value.lowerBound - window.top) < abs($1.value.lowerBound - window.top)
+    }
+    // Or a taller one, begun far above, whose end the reader is in. Its new
+    // replies show there, and would push what they read off the screen were the
+    // next row kept. Less than a quarter of the screen is too little to be in.
+    if change != .resize,
+      let tall = candidates.first(where: {
+        $0.value.lowerBound <= window.top
+          && $0.value.upperBound >= window.top + window.height / 4
+      })
+    {
+      row = tall
     }
     guard !keepsTop, let row else {
       self = .top
