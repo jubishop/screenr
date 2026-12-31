@@ -119,11 +119,15 @@ restarts the pull request's CI.
 ## Allowing notifications in a Simulator
 
 `simctl privacy` has no notifications service, so allow them in a fresh
-Simulator at Springboard's prompt, as `allowNotifications()` in
-`ios/ScreenrUITests/PushQueries.swift` does. On 2026-11-05, beside another
-Simulator running UI tests at load averages of 40 to 190, the prompt came 3
-to 33 seconds after the bell in 8 runs, and later than 30 seconds, but within
-77, in 2 more, so a single short query may find no alert yet.
+Simulator at Springboard's prompt. [Push tests](../ios/README.md#push-tests)
+says how the UI tests wait for that prompt and for iOS's report of the
+permission, and how they recover when either is late. The incidents behind
+those waits follow.
+
+On 2026-11-05, beside another Simulator running UI tests at load averages of
+40 to 190, the prompt came 3 to 33 seconds after the bell in 8 runs, and
+later than 30 seconds, but within 77, in 2 more, so a single short query may
+find no alert yet.
 
 On 2026-12-27, in two `bin/check-ios` runs whose parallel tests started a new
 Simulator clone with `PushTests`, the prompt came 177 and 182 seconds after
@@ -135,20 +139,12 @@ belongs to SpringBoard, so it outlives relaunches and even the app's removal,
 and no app under it becomes active. Once iOS has the request, the prompt
 still comes after the app that asked is gone.
 
-So `allowNotifications()` waits 8 minutes, which ends only a hang, and then
-fails its test by naming the prompt. Every later launch first answers a
-prompt that came late, as `answerLatePrompt()` does. iOS ignores a tap on the
-prompt while it fades in, so both tap again if it stays.
-
 On 2026-12-29, iOS never reported the permission to an app that otherwise ran
 well, and the test waited 10 minutes
 ([#1146](https://github.com/jubishop/screenr/issues/1146)). iOS's log was
 gone, but a stopped `usernotificationsd` looks the same: the app launches, asks,
 and gets no answer, and neither does the next launch. An answer came 2 seconds
-after the service was killed, since launchd starts it again. So a launch with
-iOS's own push side waits a minute for the report, then restarts the service
-and launches again, as `awaitPermission(log:)` does. On a Simulator that just
-started, the first report took 22 seconds, and later ones 1.
+after the service was killed, since launchd starts it again.
 
 To hold a prompt back, stop the Simulator's `usernotificationsd` with
 `kill -STOP` once the app has read the permission, and later send
