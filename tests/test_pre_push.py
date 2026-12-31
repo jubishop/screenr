@@ -23,7 +23,7 @@ RECORD = """import sys
 sys.path.insert(0, "bin")
 import _ios_app as app
 settings = app.settings(*app.CHECKS)
-app.record(app.working_key(settings), app.toolchain(settings), "evidence")
+app.record(app.working_key(settings), app.toolchain(), "evidence")
 """
 
 
