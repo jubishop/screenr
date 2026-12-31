@@ -144,10 +144,12 @@ private struct HostedFeed {
     await showRead()
   }
 
-  // Waits for the next read, then renders what it changed.
+  // Waits for the next read, then renders what it changed. The feed shows a read
+  // in a task that rendering it starts, so this waits for a later one.
   private func showRead() async {
     for await _ in reads { break }
     window.layoutIfNeeded()
+    await Task { window.layoutIfNeeded() }.value
   }
 
   // A picture of the first post, from its menu down to the next post's, left of

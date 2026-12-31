@@ -119,6 +119,7 @@ struct FeedList<Header: View>: View {
             }
           }
           .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named(FeedContent())).minY }) {
+            resize()
             report.headerHeight = $0
           }
           if let history, history.older {
@@ -158,7 +159,6 @@ struct FeedList<Header: View>: View {
         if new.bottomInset > old.bottomInset { report.revealComposer(proxy) }
       }
       .onScrollPhaseChange { old, phase in
-        report.phase = phase
         switch phase {
         case .idle:
           if old == .animating { letGo() }
@@ -183,17 +183,8 @@ struct FeedList<Header: View>: View {
         if shown == nil { receive(latest) } else { show(latest) }
       }
       // Leaving the screen can end a scroll without a new scroll phase.
-      .onAppear {
-        report.phase = .idle
-        show(latest)
-      }
-      // The rows still have their old places here, and their new ones once this
-      // update ends.
-      .onChange(of: textSize) {
-        guard let place = report.place(during: .textSize) else { return }
-        name(place)
-        Task { putBack(place) }
-      }
+      .onAppear { show(latest) }
+      .onChange(of: textSize) { resize() }
       .onChange(of: scrollTarget, initial: true) { _, target in
         scroll(to: target, in: layout, proxy)
       }
@@ -246,21 +237,46 @@ struct FeedList<Header: View>: View {
   // action, or another update, SwiftUI reports the rows' new places only once
   // that ends.
   private func keepPlace(during change: FeedChange, through show: () -> Void) {
-    let place = report.place(during: change)
-    if let place { name(place) }
+    let place = hold(during: change)
     show()
     if let place { putBack(place) }
   }
 
-  // Has the list load the place's row wherever the change takes it, so that a
-  // composer in it stays open.
-  private func name(_ place: KeptPlace) {
-    if let row = place.row { position.scrollTo(id: row, anchor: .top) }
+  // Keeps the reader's place still as the text, or what shows above the entries,
+  // takes a new size. The feed and its rows still have their old places here,
+  // and their new ones once this update ends.
+  private func resize() {
+    guard !report.isMoving, let place = hold(during: .resize) else { return }
+    Task {
+      putBack(place)
+      report.resized = place
+    }
   }
 
+  // Notes the reader's place, and has the list load its row wherever the change
+  // takes it, so that a composer in it stays open.
+  private func hold(during change: FeedChange) -> KeptPlace? {
+    guard let place = report.hold(during: change) else { return nil }
+    if let row = place.row { position.scrollTo(id: row, anchor: .top) }
+    return place
+  }
+
+  // Scrolls the place back, which also lets go of its row. After a large change
+  // of text size, the list can take more than one pass to load the row.
   private func putBack(_ place: KeptPlace) {
     report.layOut()
-    if let top = report.top(for: place) { position.scrollTo(y: top) }
+    if let row = place.row {
+      for _ in 0..<3 where !report.loaded.contains(row) {
+        position.scrollTo(id: row, anchor: .top)
+        report.layOut()
+      }
+    }
+    if let old = report.top, let top = report.top(for: place),
+      place.row != nil || abs(top - old) >= 0.5
+    {
+      position.scrollTo(y: top)
+    }
+    report.letGo()
   }
 
   // Leaves the feed where it is, for the reader's next scroll or change.
@@ -362,7 +378,7 @@ private struct FeedRead: Equatable {
 // The coordinate space of the feed's content, header and all.
 nonisolated struct FeedContent: Hashable, Sendable {}
 
-// What a change to the feed's rows leaves where it is on the screen.
+// What a change to the feed leaves where it is on the screen.
 private struct KeptPlace {
   enum Kept {
     // An open composer that shows, wherever it is.
@@ -370,11 +386,11 @@ private struct KeptPlace {
     case place(ReaderPlace)
   }
 
-  let kept: Kept
-  // Its row, or nil above the entries.
+  // Each with how far down the screen it starts, from beneath the bar. The feed
+  // keeps the first that it still shows, since the change can close a composer.
+  let kept: [(Kept, distance: Double)]
+  // The first one's row, or nil above the entries.
   let row: FeedScrollTarget?
-  // How far down the screen it starts, from beneath the bar.
-  let distance: Double
 }
 
 // Tells the feed where a row is in its content while the list has it loaded.
@@ -418,7 +434,11 @@ private final class ScrollReport {
   var rows: [FeedScrollTarget: CGRect] = [:]
   var loaded: Set<FeedScrollTarget> = []
   var openComposers: [ComposerPlace] = []
-  var phase = ScrollPhase.idle
+  // The place that changes under way keep, and how many they are.
+  private var held: KeptPlace?
+  private var holds = 0
+  // The place that the last new size kept.
+  var resized: KeptPlace?
   // The height between the bars and the keyboard.
   var room = 0.0
   var composer: ComposerPlace?
@@ -442,11 +462,12 @@ private final class ScrollReport {
   // Where the part of the feed that shows starts in its content.
   var top: Double? { window?.top }
 
-  // Whether the reader or an animation is scrolling the feed. UIKit knows when
-  // the feed leaves the screen as it scrolls, which can end no scroll phase.
+  // Whether the reader or an animation is scrolling the feed. SwiftUI's scroll
+  // phase can't tell: it doesn't end when the feed leaves the screen as it
+  // scrolls, nor after an animated scroll to where the feed already is.
   var isMoving: Bool {
     guard let scrollView else { return false }
-    return scrollView.isTracking || scrollView.isDecelerating || phase == .animating
+    return scrollView.isTracking || scrollView.isDecelerating || scrollView.isScrollAnimating
   }
 
   // The open composer that is the reader's place: the one with focus while any
@@ -458,40 +479,61 @@ private final class ScrollReport {
     return openComposers.first { $0.frame.minY >= window.top && $0.frame.minY < window.bottom }
   }
 
-  // What a change should leave where it is: an open composer that shows, or
-  // else what `ReaderPlace` says.
-  func place(during change: FeedChange) -> KeptPlace? {
+  // Notes what a change should leave where it is, until `letGo()`. A change can
+  // come while another is under way, even as that one's rows are laid out, when
+  // the feed isn't at the reader's place, so it keeps the first one's. A new size
+  // also keeps the last one's while that is still in place, so that the feed
+  // comes back to it as the text does to its old size.
+  func hold(during change: FeedChange) -> KeptPlace? {
+    let last = change == .resize ? resized.flatMap { isInPlace($0) ? $0 : nil } : nil
+    guard let place = held ?? last ?? place(during: change) else { return nil }
+    held = place
+    holds += 1
+    return place
+  }
+
+  func letGo() {
+    holds -= 1
+    if holds == 0 { held = nil }
+  }
+
+  private func isInPlace(_ place: KeptPlace) -> Bool {
+    guard let window, let (kept, distance) = place.kept.first, let start = start(of: kept)
+    else { return false }
+    return abs(window.top(showing: start, at: distance) - window.top) < 1
+  }
+
+  // An open composer that shows, or else what `ReaderPlace` says.
+  private func place(during change: FeedChange) -> KeptPlace? {
     guard let window else { return nil }
     let rows = rows.filter { loaded.contains($0.key) }
-    if let composer = shownComposer(in: window) {
-      let start = composer.frame.minY
-      return KeptPlace(
-        kept: .composer(composer),
-        row: rows.first { $0.value.minY <= start && $0.value.maxY > start }?.key,
-        distance: start - window.top
-      )
-    }
     let place = ReaderPlace(
       during: change,
       rows: rows.mapValues { $0.minY...$0.maxY },
       headerHeight: headerHeight,
       window: window
     )
-    switch place {
-    case .top: return KeptPlace(kept: .place(place), row: nil, distance: -window.top)
-    case .row(let row, let part):
-      guard let frame = rows[row] else { return nil }
-      let start = frame.minY + part * frame.height
-      return KeptPlace(kept: .place(place), row: row, distance: start - window.top)
+    var kept = [KeptPlace.Kept.place(place)]
+    var row: FeedScrollTarget? = if case .row(let row, _) = place { row } else { nil }
+    if let composer = shownComposer(in: window) {
+      let start = composer.frame.minY
+      kept.insert(.composer(composer), at: 0)
+      row = rows.first { $0.value.minY <= start && $0.value.maxY > start }?.key
     }
+    return KeptPlace(
+      kept: kept.compactMap { kept in start(of: kept).map { (kept, $0 - window.top) } },
+      row: row
+    )
   }
 
   // Where the feed's top goes to bring the place back, or stays when the feed
   // no longer shows it.
   func top(for place: KeptPlace) -> Double? {
     guard let window else { return nil }
-    guard let start = start(of: place.kept) else { return window.top }
-    return window.top(showing: start, at: place.distance)
+    for (kept, distance) in place.kept {
+      if let start = start(of: kept) { return window.top(showing: start, at: distance) }
+    }
+    return window.top
   }
 
   // Lays out what the feed's state has just changed, without drawing it.
@@ -530,7 +572,7 @@ private final class ScrollReport {
   private func showComposer(_ proxy: ScrollViewProxy) {
     reveal = .done
     guard let composer else { return }
-    guard phase == .idle else {
+    guard !isMoving else {
       reveal = .waiting
       return
     }

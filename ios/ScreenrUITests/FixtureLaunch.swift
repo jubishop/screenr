@@ -185,11 +185,11 @@ struct FixtureLaunch {
     return copy
   }
 
-  // A copy of the fixtures whose new post in `screen/profile/incoming` is
-  // Alice's own, which shows without New activity. The caller removes it.
-  static func directoryWithOwnPost() throws -> URL {
+  // A copy of the fixtures whose new post in `incoming` is Alice's own, which
+  // shows without New activity. The caller removes it.
+  static func directoryWithOwnPost(in incoming: String = "profile/incoming") throws -> URL {
     let copy = try copyOfFixtures()
-    let file = copy.appending(path: "screen/profile/incoming.json")
+    let file = copy.appending(path: "screen/\(incoming).json")
     let screen = try String(contentsOf: file, encoding: .utf8)
     let own = screen.replacing(
       "\"owner_id\": \"user-ben\"",

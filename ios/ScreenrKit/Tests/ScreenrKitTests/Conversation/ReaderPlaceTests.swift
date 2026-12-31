@@ -40,18 +40,18 @@ struct ReaderPlaceTests {
   // Were the row's own top kept where it is, above the screen, smaller text
   // could take the whole row there.
   @Test func keepsThePartOfTheRowAtTheTopOfTheScreenAsItsTextResizes() {
-    #expect(place(during: .textSize, top: 75) == .row(first, part: 0.25))
-    #expect(place(during: .textSize, top: 200) == .row(second))
-    #expect(place(during: .textSize, top: 600) == .row(card, part: 0.25))
-    #expect(place(during: .textSize, headerHeight: 500, top: 500) == .row(first))
+    #expect(place(during: .resize, top: 75) == .row(first, part: 0.25))
+    #expect(place(during: .resize, top: 200) == .row(second))
+    #expect(place(during: .resize, top: 600) == .row(card, part: 0.25))
+    #expect(place(during: .resize, headerHeight: 500, top: 500) == .row(first))
   }
 
-  // New entries show above the row, beneath the header, while a new text size
-  // resizes the header itself.
+  // New entries show above the row, beneath the header, while a new size can be
+  // the header's own.
   @Test func keepsTheRowBeneathAHeaderThatPartlyShows() {
     #expect(place(during: .read(moved: []), headerHeight: 500, top: 100) == .row(first))
     #expect(place(during: .newActivity, headerHeight: 500, top: 100) == .row(first))
-    #expect(place(during: .textSize, headerHeight: 500, top: 100) == .top)
+    #expect(place(during: .resize, headerHeight: 500, top: 100) == .top)
   }
 
   // The reader's reply moves its entry to the top of the feed, wherever on the
@@ -67,7 +67,7 @@ struct ReaderPlaceTests {
 
   // A profile's first entry can show beneath its header, and a title page's
   // header can fill the screen even scrolled.
-  @Test(arguments: [FeedChange.read(moved: []), .newActivity, .textSize])
+  @Test(arguments: [FeedChange.read(moved: []), .newActivity, .resize])
   func keepsAHeaderAtTheTopOfThePageOrFillingTheScreen(change: FeedChange) {
     #expect(place(during: change, headerHeight: 500, top: 0) == .top)
     #expect(place(during: change, headerHeight: 900, top: 200) == .top)

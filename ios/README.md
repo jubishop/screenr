@@ -1717,10 +1717,11 @@ ScreenContent(model: model) { screen in
   replies wait behind the shell's New activity control in all three feeds. The
   reader's own entries and replies show at once, with the parents their replies
   need. Removals, withdrawn actions, and spoiler flags apply at once.
-- **Reading place:** as the feed's rows change, it keeps an open composer that
-  shows where it is, or else a row, or the top of the page (`ReaderPlace`), as
-  near as the content's ends allow. New activity, a new read, and a new text
-  size all do so through `FeedList.keepPlace(during:through:)`:
+- **Reading place:** as the feed changes, it keeps an open composer that shows
+  where it is, or else a row, or the top of the page (`ReaderPlace`), as near as
+  the content's ends allow. New activity and a new read do so through
+  `FeedList.keepPlace(during:through:)`, and a new size of the text, or of what
+  shows above the entries, through `resize()`:
   1. Note how far down the screen the place starts.
   2. Name its row in the feed's `ScrollPosition`, so that the lazy list has the
      row loaded wherever the change takes it, which keeps a composer in it open.
@@ -1730,7 +1731,10 @@ ScreenContent(model: model) { screen in
 
   All of it takes one turn of the main actor, so nothing draws out of place. The
   turn is a task's own, since within a button's action, SwiftUI reports the
-  rows' new places only once the action ends.
+  rows' new places only once the action ends. A resize notes the place as its
+  update runs, and puts it back in a task. A change that comes while another is
+  under way, as each text size of an accessibility audit can, keeps the first
+  one's place, since the feed isn't at the reader's then.
   - **Naming nothing otherwise:** SwiftUI moves the feed to hold what a scroll
     position names, or what a scroll last went to, by rules it doesn't document,
     so the feed names a row only within that turn, has no `scrollTargetLayout()`,
@@ -1748,17 +1752,22 @@ ScreenContent(model: model) { screen in
   - **Which row:** the reader's own reply moves its entry to the top of the feed,
     so a read keeps an entry that it moved (`FeedLayout.moved(since:)`) if that
     shows. Otherwise the feed keeps the row that starts nearest the top of the
-    screen. A new text size resizes the row too, so the feed then keeps the part
-    of it at the top of the screen, since smaller text could take a row held by
-    a start above the screen out of view.
+    screen. A new text size resizes the row too, so a resize keeps the part of it
+    at the top of the screen, since smaller text could take a row held by a start
+    above the screen out of view.
   - **The top of the page:** what shows above the entries, such as a title page's
     details, stays put while the page rests at its top or it fills the screen,
-    with new entries beneath it. A new text size resizes it too, so the feed
-    then keeps its offset while any of it shows. At the top of a feed that starts with its
-    entries, such as Circle, the reader's own new entry shows, while New activity
-    leaves the first entry where it is.
+    with new entries beneath it. A resize keeps the feed's offset while any of it
+    shows. At the top of a feed that starts with its entries, such as Circle, the
+    reader's own new entry shows, while New activity leaves the first entry where
+    it is.
+  - **What shows above the entries:** SwiftUI can take a feed at its top to its
+    end when that shrinks after the text changed size and back, as when Start a
+    conversation closes. It did so on 2026-12-31 in most runs, on `main` too.
   - **While the feed scrolls:** a new read waits for the scroll to end, since
-    showing it would stop the scroll.
+    showing it would stop the scroll. `UIScrollView` tells whether it scrolls:
+    after an animated scroll to where the feed already was, SwiftUI's scroll
+    phase stayed `.animating` for 40 seconds, until the test ended.
   - **Why `scrollTo(y:)`:** SwiftUI undid an offset set on the `UIScrollView` in
     the same turn as a named row.
   - **Where the feed is:** `FeedList` reads its offset from the `UIScrollView`
@@ -1768,10 +1777,12 @@ ScreenContent(model: model) { screen in
     header, and composers report their places in the feed's content, which
     scrolling doesn't change.
   - **Tests:** `ReaderPlaceTests` covers which place the feed keeps. In
-    `FeedTests`, `FixtureUpdate` sends New activity to a scrolled feed after a
-    text size change, beneath a profile's header, and around an open composer and
-    a linked entry; and the reader's own reply and post. `CirclePostTests` opens
-    reactions at the largest text size.
+    `ReadingPlaceTests`, `FixtureUpdate` sends New activity to a scrolled feed
+    after a text size change, beneath a profile's header, and around an open
+    composer and a linked entry; and the reader's own reply and post.
+    `CirclePostTests` opens reactions at the largest text size, and
+    `FeedTests.testMentionsFriends` closes Start a conversation after an audit
+    changed the text's size.
 - **Composers and the keyboard:** as a composer's field takes focus, the
   system scrolls only the caret's line into view, which left the rest of
   the field, Contains spoilers, and Post beneath the keyboard for a

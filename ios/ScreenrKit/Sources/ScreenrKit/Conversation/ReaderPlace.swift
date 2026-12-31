@@ -22,14 +22,15 @@ public struct FeedWindow: Hashable, Sendable {
   }
 }
 
-// What changes a feed's rows beneath the reader.
+// What changes a feed beneath the reader.
 public enum FeedChange: Hashable, Sendable {
   // A new read, which shows only the reader's own new entries and replies at
   // once, and the entries that those replies move up the feed.
   case read(moved: Set<FeedScrollTarget>)
   // New activity shows what waited behind it.
   case newActivity
-  case textSize
+  // The text, or what shows above the entries, takes a new size.
+  case resize
 }
 
 // What a feed without an open composer keeps where it is on the screen as its
@@ -59,8 +60,8 @@ public enum ReaderPlace: Hashable, Sendable {
       moved = entries
     case .newActivity:
       keepsTop = (atTop && headerHeight >= 1) || fillsScreen
-    // It resizes what shows above the entries too, which the reader sees first.
-    case .textSize:
+    // The reader sees what shows above the entries first.
+    case .resize:
       keepsTop = atTop || headerHeight >= window.top + 1
     }
     let shown = rows.filter {
@@ -75,10 +76,10 @@ public enum ReaderPlace: Hashable, Sendable {
       self = .top
       return
     }
-    // A new text size resizes the row, so what shows at the top of the screen
-    // stays there, rather than the row's own top above it.
+    // A new text size resizes the row too, so what shows at the top of the
+    // screen stays there, rather than the row's own top above it.
     let hidden = window.top - row.value.lowerBound
-    guard change == .textSize, hidden > 0 else {
+    guard change == .resize, hidden > 0 else {
       self = .row(row.key)
       return
     }
