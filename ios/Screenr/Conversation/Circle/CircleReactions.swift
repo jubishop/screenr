@@ -9,6 +9,8 @@ struct ReactionTallyButton: View {
   let target: ReactionTarget
   let summary: [ReactionSummary]
   var arrangement = CircleIconArrangement.line
+  // The heart's color before anyone reacts.
+  var emptyColor = Color.white
 
   var body: some View {
     let tally = ReactionTally(summary)
@@ -16,7 +18,12 @@ struct ReactionTallyButton: View {
     Button {
       feed.togglePicker(for: target)
     } label: {
-      CircleIconLabel(count: tally.total, isChosen: look == .filled, arrangement: arrangement) {
+      CircleIconLabel(
+        count: tally.total,
+        isChosen: look == .filled,
+        color: tally.choice == .none ? emptyColor : .white,
+        arrangement: arrangement
+      ) {
         ReactionIcon(kind: tally.kind, look: look, size: $0)
       }
     }
@@ -105,6 +112,8 @@ enum CircleIconArrangement {
 struct CircleIconLabel<Icon: View>: View {
   let count: Int
   let isChosen: Bool
+  // Its color unless it's chosen.
+  var color = Color.white
   let arrangement: CircleIconArrangement
   // Draws the icon at a symbol's point size.
   @ViewBuilder let icon: (CGFloat) -> Icon
@@ -118,12 +127,14 @@ struct CircleIconLabel<Icon: View>: View {
       .monospacedDigit()
       .fixedSize()
     HStack(spacing: 5) {
-      if arrangement == .column, count > 0 { number }
+      // The gap keeps a post's words clear of a count, which can fill the
+      // width. Without one, the icon's own width leaves more than that.
+      if arrangement == .column, count > 0 { number.padding(.leading, 8) }
       icon(size)
         .frame(width: size * 1.35)
       if arrangement == .line, count > 0 { number }
     }
-    .foregroundStyle(isChosen ? Color(palette.accent) : .white)
+    .foregroundStyle(isChosen ? Color(palette.accent) : color)
     .frame(minWidth: 44, minHeight: 44, alignment: arrangement == .column ? .trailing : .leading)
     .contentShape(Rectangle())
   }
