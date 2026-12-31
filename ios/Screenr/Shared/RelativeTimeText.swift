@@ -7,16 +7,18 @@ import SwiftUI
 struct RelativeTimeText: View {
   @Environment(\.minutes) private var minutes
   private let date: Date
-  private let text: (String) -> Text
+  private let text: @Sendable (String) -> Text
 
-  // `text` places the time among other words.
-  init(_ date: Date, text: @escaping (String) -> Text = { Text($0) }) {
+  // `text` places the time among other words. SwiftUI doesn't say which thread
+  // it starts a minute on, and off the main one, a closure on the main actor
+  // crashes the app.
+  init(_ date: Date, text: @escaping @Sendable (String) -> Text = { Text($0) }) {
     self.date = date
     self.text = text
   }
 
   var body: some View {
-    TimelineView(minutes) { context in
+    TimelineView(minutes) { @Sendable [date, text] context in
       text(RelativeTime.label(date, now: context.date))
     }
   }

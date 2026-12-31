@@ -59,7 +59,9 @@ private struct StandInPoster: View {
   let palette: PosterPalette
 
   var body: some View {
-    Canvas { context, size in
+    // SwiftUI doesn't say which thread it draws on, and off the main one, a
+    // closure on the main actor crashes the app.
+    Canvas { @Sendable [name, palette] context, size in
       let letter = name.first { $0.isLetter || $0.isNumber } ?? name.first ?? " "
       let text = context.resolve(
         Text(String(letter).uppercased())

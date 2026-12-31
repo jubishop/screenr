@@ -124,7 +124,7 @@ struct CircleByline: View {
 
 extension AttributedString {
   // A person's name, bold and white, before quieter text on the same line.
-  init(name: String, then rest: String) {
+  nonisolated init(name: String, then rest: String) {
     var line = AttributedString(name)
     line.foregroundColor = .white
     line.inlinePresentationIntent = .stronglyEmphasized
