@@ -32,13 +32,12 @@ enum FeedFixture {
 
 extension XCUIApplication {
   // Scrolls down from the page's top until its `header` leaves the screen, and
-  // back to the top.
-  func readDownAndBack(to header: XCUIElement) {
+  // `back` to the top.
+  func readDown(from header: XCUIElement, back: () -> Void) {
     let top = header.frame.minY
     swipeUp()
     XCTAssertFalse(header.isHittable)
-    swipeDown()
-    swipeDown()
+    back()
     XCTAssertTrue(waitUntil { abs(header.frame.minY - top) <= 1 })
   }
 

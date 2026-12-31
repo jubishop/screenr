@@ -1688,7 +1688,7 @@ ScreenContent(model: model) { screen in
 | --- | --- | --- |
 | `FeedList` | `Screenr/Conversation/` | The scrolling feed beneath a header: entries in visible-activity order, New activity, the permalink's scroll and highlight, "This activity is unavailable.", and the empty message. On a title page, `mentionedIn` places its mentioned-in cards among the entries, and their New activity count joins the entries'. Its screen attaches the title actions' sheets, `feedPrompts(_:)`, outside `ScreenContent`. A removal's confirmation shows at a reply's Delete or Remove, or at the entry's menu for its own Delete, through `feedConfirmation(_:at:)`, and the title actions' top 10 confirmation at the entry's menu or status button. `style: .compact` drops the poster, title, and title actions for title pages. Changing `headerRequests` scrolls back to the header, such as when Start a conversation opens. Its `ScrollPosition` keeps the reader's place; see Reading place below. It shows a composer that takes focus whole above the keyboard; see Composers and the keyboard below. |
 | `ComposerReveal` | ScreenrKit `Conversation/` | What the feed scrolls into view as a composer takes focus or the keyboard rises: the whole composer when it fits above the keyboard, its text field when only that fits, or nothing when even the field is taller, so the system's own scroll keeps the caret in view. |
-| `FeedAnchor` | ScreenrKit `Conversation/` | What the feed's scroll position names as the feed comes to rest and just before New activity shows: what it already names, the first entry before the reader scrolls, or nothing while the header above the entries is the reader's place. |
+| `FeedAnchor` | ScreenrKit `Conversation/` | What the feed's scroll position names just before a new read or New activity shows: what it already names, the first entry before the reader scrolls, or nothing while the header above the entries is the reader's place. |
 | `CirclePost` | `Screenr/Conversation/Circle/` | An entry in Circle, for `style: .circle`; see [Circle's posts](#circles-posts). |
 | `EntryView`, `ThreadView`, `CommentView` | `Screenr/Conversation/` | An entry on a profile or title page, its discussion, and one comment, the last two in Circle too. Beneath an entry are [three actions](../docs/interface-design.md#three-actions-under-each-post--2026-12-23): a full entry's watch status, which shows its icon alone where its name doesn't fit beside the others, React, and Comment. The ⋯ menu on its author line holds a full entry's Recommend and Rate or review, then Share, and Report or the author's Delete. React, Comment, and Reply are icons that keep their action's name as their accessibility label. At accessibility sizes an entry's poster moves above its byline and title, and the author's photo above their name and action, with the menu beside it. Each entry and comment carries the accessibility identifier `entry-<id>` or `comment-<id>`. |
 | `CommentComposer`, `DiscussionComposer`, `StartConversationComposer` | `Screenr/Conversation/` | The one composer form, bound to a reply or comment target, or to a `ConversationStarter` with Season and Episode pickers on a TV title. Its field takes focus as it opens, and not again when its screen reappears; see the [keyboard deadlock](#toolchain-notes). In a `FeedList`, it reports its focus, changes to its text and post state while focused, its IDs, and its heights through `\.composerFocus`. |
@@ -1720,14 +1720,18 @@ ScreenContent(model: model) { screen in
   put on its own, with new entries beneath it. Once the reader has scrolled, the
   position names the first entry even back at the top, so `FeedAnchor` drops the
   name while the page rests at its top beneath a header, or the header fills the
-  screen. It does so as the feed comes to rest, since the reader's own entries
-  show at once, and again at New activity. `FeedShowing` reads which of these
-  the screen shows from the entries' geometry, since on iOS 27.3
+  screen. It does so just before New activity shows, and before each new read
+  does, since the reader's own entries show at once: `FeedList` holds a new
+  read back until the position is set. The feed coming to rest is no cue, since
+  a tap on the status bar scrolls it to the top without a scroll phase.
+  `FeedShowing` reads which of these the screen shows from the entries'
+  geometry, since on iOS 27.3
   `onScrollTargetVisibilityChange` can name entries off screen after the text
   size changes without a scroll. `FeedTests` checks the second entry stays put
   after such a change, against `screen/feed/incoming`, and a profile's header
   after a scroll down and back, against `screen/profile/incoming`, as New
-  activity and as the reader's own post; `FixtureUpdate` sends both.
+  activity and, after a tap on the status bar, as the reader's own post;
+  `FixtureUpdate` sends both.
 - **Composers and the keyboard:** as a composer's field takes focus, the
   system scrolls only the caret's line into view, which left the rest of
   the field, Contains spoilers, and Post beneath the keyboard for a

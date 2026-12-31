@@ -728,7 +728,10 @@ final class FeedTests: XCTestCase {
     let first = app.entry(FeedFixture.benRecommend)
     XCTAssertTrue(first.waitForExistence(timeout: 10))
     let top = header.frame.minY
-    app.readDownAndBack(to: header)
+    app.readDown(from: header) {
+      app.swipeDown()
+      app.swipeDown()
+    }
 
     update.send()
     let newActivity = app.buttons["New activity"]
@@ -743,7 +746,8 @@ final class FeedTests: XCTestCase {
   }
 
   // The reader's own post shows beneath the header at once, without New
-  // activity, and leaves the header where it is too.
+  // activity, and leaves the header where it is too, here after a tap on the
+  // status bar brought them back to the top.
   @MainActor
   func testShowsTheReadersOwnPostBeneathAProfilesHeader() throws {
     let fixtures = try FixtureLaunch.directoryWithOwnPost()
@@ -759,7 +763,8 @@ final class FeedTests: XCTestCase {
     XCTAssertTrue(first.waitForExistence(timeout: 10))
     let top = header.frame.minY
     let place = first.frame
-    app.readDownAndBack(to: header)
+    // Unlike a swipe, this scrolls without a scroll phase.
+    app.readDown(from: header) { XCUIApplication.springboard.statusBars.firstMatch.tap() }
 
     update.send()
     let post = app.entry(FeedFixture.benNewPost)

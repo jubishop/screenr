@@ -47,11 +47,17 @@ struct FeedList<Header: View>: View {
   // above it.
   @State private var position = ScrollPosition(idType: FeedScrollTarget.self)
   @State private var report = ScrollReport()
+  // The read the feed shows, or nil before the first. Each new one shows once
+  // `position` names the reader's place, since the reader's own entries and
+  // cards show at once, without New activity.
+  @State private var shown: FeedRead?
   @State private var top = TopPost()
 
   var body: some View {
-    let layout = feed.layout(snapshot, viewer: viewer.userId)
-    let rows = feed.rows(layout, cards: mentionedIn?.cards ?? [], viewer: viewer.userId)
+    let latest = FeedRead(entries: snapshot, cards: mentionedIn?.cards)
+    let read = shown ?? latest
+    let layout = feed.layout(read.entries, viewer: viewer.userId)
+    let rows = feed.rows(layout, cards: read.cards ?? [], viewer: viewer.userId)
     let scrollTarget = feed.scrollTarget(target, in: layout)
     ScrollViewReader { proxy in
       ScrollView {
@@ -148,10 +154,7 @@ struct FeedList<Header: View>: View {
       .onScrollPhaseChange { _, phase in
         report.phase = phase
         switch phase {
-        case .idle:
-          // The reader's own entries show at once, without New activity.
-          keepPlace()
-          if report.reveal == .waiting { report.revealComposer(proxy) }
+        case .idle: if report.reveal == .waiting { report.revealComposer(proxy) }
         // The reader's own scroll goes where they take it.
         case .tracking, .interacting: report.reveal = .done
         default: break
@@ -168,6 +171,12 @@ struct FeedList<Header: View>: View {
       .incomingActivity(.activity, count: layout.incoming + rows.incoming) {
         keepPlace(in: rows)
         feed.showIncoming(snapshot, cards: mentionedIn?.cards, viewer: viewer.userId)
+      }
+      .onChange(of: latest, initial: true) { _, latest in
+        // A scroll the feed itself makes, such as to a friend's entry, already
+        // names the reader's place while the header still shows.
+        if report.phase != .animating { keepPlace() }
+        shown = latest
       }
       .onChange(of: snapshot, initial: true) { _, snapshot in
         feed.receive(snapshot, pickFriends: pickFriends, viewer: viewer.userId)
@@ -201,8 +210,8 @@ struct FeedList<Header: View>: View {
     }
   }
 
-  // Names the reader's place in `position` as the feed comes to rest, and just
-  // before New activity shows in `rows`.
+  // Names the reader's place in `position` just before a new read shows, or
+  // before New activity shows what waits, above the first of `rows`.
   private func keepPlace(in rows: MentionCardLayout? = nil) {
     var first: FeedScrollTarget?
     switch rows?.rows.first {
@@ -302,6 +311,13 @@ extension View {
 
 // The header's place in the scroll view.
 private struct Top: Hashable {}
+
+// What one read of the screen brings the feed: its entries, and a title page's
+// mentioned-in cards.
+private struct FeedRead: Equatable {
+  let entries: [FeedItem]
+  let cards: [MentionCard]?
+}
 
 // The coordinate space of the feed's content, header and all.
 private nonisolated struct FeedContent: Hashable, Sendable {}
