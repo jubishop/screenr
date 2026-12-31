@@ -66,9 +66,12 @@ struct CommentComposer<Context: View>: View {
     }
     .padding(12)
     .background(RoundedRectangle(cornerRadius: 12).strokeBorder(.separator))
-    .onGeometryChange(for: CGFloat.self, of: \.size.height) { place.height = $0 }
+    .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(FeedContent())) }) {
+      place.frame = $0
+    }
     .id(place.composer)
     .onAppear {
+      composerFocus?.opened(place)
       guard opening == .pending else { return }
       opening = .focused
       focused = true
@@ -82,16 +85,20 @@ struct CommentComposer<Context: View>: View {
     .onChange(of: text) { if focused { composerFocus?.changed(place) } }
     .onChange(of: mentions.suggestions) { if focused { composerFocus?.changed(place) } }
     .onChange(of: state) { if focused { composerFocus?.changed(place) } }
-    .onDisappear { composerFocus?.lost(place) }
+    .onDisappear {
+      composerFocus?.lost(place)
+      composerFocus?.closed(place)
+    }
   }
 }
 
-// Where a composer is, for a feed to scroll it into view: the IDs of the
-// composer and its text field, and their heights. Measuring changes no state,
-// so the composer does not render again.
+// Where a composer is, for a feed to scroll it into view and keep it still:
+// the IDs of the composer and its text field, the composer's place in the
+// feed's content, and the field's height. Measuring changes no state, so the
+// composer does not render again.
 final class ComposerPlace {
   private let id = UUID()
-  var height = 0.0
+  var frame = CGRect.zero
   var fieldHeight = 0.0
 
   var composer: ComposerScrollID { ComposerScrollID(composer: id, part: .composer) }
