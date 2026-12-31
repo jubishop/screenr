@@ -104,6 +104,25 @@ final class ReadingPlaceTests: XCTestCase {
     XCTAssertEqual(post.frame.minY, place.minY, accuracy: 1)
   }
 
+  // The reader's own post arrives while their finger rests on the feed, which
+  // waits as it does for a scroll, though a finger at rest has no scroll phase.
+  // The post shows once they lift it.
+  @MainActor
+  func testShowsTheReadersOwnPostOnceTheirFingerLifts() throws {
+    let fixtures = try FixtureLaunch.directoryWithOwnPost(in: "feed/incoming")
+    defer { try? FileManager.default.removeItem(at: fixtures) }
+    let update = FixtureUpdate("screen/feed/incoming")
+    let app = XCUIApplication()
+    app.launch(with: FixtureLaunch(fixtures: fixtures, update: update))
+    let first = app.entry(FeedFixture.benRecommend)
+    XCTAssertTrue(first.waitForExistence(timeout: 10))
+
+    // The press outlasts the poll, every three seconds, that brings the post.
+    DispatchQueue.global().asyncAfter(deadline: .now() + 1) { update.send() }
+    first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97)).press(forDuration: 5)
+    XCTAssertTrue(app.entry(FeedFixture.benNewPost).waitForExistence(timeout: 2))
+  }
+
   // Ben posts, and replies to his first entry, while the reader has a comment
   // on that entry open. Only the feed itself has scrolled, to show the composer
   // above the keyboard. New activity leaves the composer there, with the post
@@ -257,6 +276,52 @@ final class ReadingPlaceTests: XCTestCase {
       XCTAssertEqual(entry.frame.minY, place, accuracy: 1, id)
       app.terminate()
     }
+  }
+
+  // At the largest text size, the composer fills the space above the keyboard, so
+  // its top is above the screen as the reader taps Post. Its entry still shows
+  // once it closes, and so does their reply.
+  @MainActor
+  func testShowsAReplyFromAComposerThatStartsAboveTheScreen() throws {
+    let id = FeedFixture.aliceOrchard
+    let fixtures = try FixtureLaunch.directoryWithOwnReply(
+      to: id,
+      in: "feed/default",
+      as: "feed/incoming"
+    )
+    defer { try? FileManager.default.removeItem(at: fixtures) }
+    let update = FixtureUpdate("screen/feed/incoming")
+    let holds = FixtureHolds()
+    let app = XCUIApplication()
+    app.launch(
+      with: FixtureLaunch(
+        fixtures: fixtures,
+        textSize: "UICTContentSizeCategoryAccessibilityXXXL",
+        update: update,
+        holds: holds,
+        posters: .solid
+      )
+    )
+    let entry = app.entry(id)
+    let comment = entry.buttons(starting: "Comment")
+    XCTAssertTrue(app.navigationBars["Your circle"].waitForExistence(timeout: 10))
+    app.place(comment, atY: app.frame.midY)
+    comment.tap()
+    let field = app.composerField("Add your reply")
+    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    field.typeText("One")
+    XCTAssertTrue(app.otherElements["inputView"].waitForExistence(timeout: 10))
+    let post = entry.buttons["Post reply"]
+    app.scrollTo(post)
+
+    holds.hold("/api/screenr/comment")
+    post.tap()
+    XCTAssertTrue(entry.buttons["Posting…"].waitForExistence(timeout: 5))
+    update.send()
+    holds.release("/api/screenr/comment")
+    let reply = app.comment("100")
+    XCTAssertTrue(reply.waitForExistence(timeout: 10))
+    XCTAssertTrue(waitUntil { reply.isHittable })
   }
 
   // The reader's own post shows above an entry whose composer they opened and

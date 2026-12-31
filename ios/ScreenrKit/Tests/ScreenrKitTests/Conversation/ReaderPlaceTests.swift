@@ -29,7 +29,7 @@ struct ReaderPlaceTests {
     )
   }
 
-  @Test(arguments: [FeedChange.read(moved: []), .newActivity])
+  @Test(arguments: [FeedChange.read(), .newActivity])
   func keepsTheRowThatStartsNearestTheTopOfTheScreen(change: FeedChange) {
     #expect(place(during: change, top: 100) == .row(first))
     #expect(place(during: change, top: 200) == .row(second))
@@ -49,7 +49,7 @@ struct ReaderPlaceTests {
   // New entries show above the row, beneath the header, while a new size can be
   // the header's own.
   @Test func keepsTheRowBeneathAHeaderThatPartlyShows() {
-    #expect(place(during: .read(moved: []), headerHeight: 500, top: 100) == .row(first))
+    #expect(place(during: .read(), headerHeight: 500, top: 100) == .row(first))
     #expect(place(during: .newActivity, headerHeight: 500, top: 100) == .row(first))
     #expect(place(during: .resize, headerHeight: 500, top: 100) == .top)
   }
@@ -57,17 +57,27 @@ struct ReaderPlaceTests {
   // The reader's reply moves its entry to the top of the feed, wherever on the
   // screen it was.
   @Test func keepsTheEntryTheReaderRepliedTo() {
-    #expect(place(during: .read(moved: [second]), top: 100) == .row(second))
-    #expect(place(during: .read(moved: [card]), headerHeight: 500, top: 400) == .row(card))
+    let toSecond = FeedChange.read(acted: [second], moved: [second])
+    let toCard = FeedChange.read(acted: [card], moved: [card])
+    #expect(place(during: toSecond, top: 100) == .row(second))
+    #expect(place(during: toCard, headerHeight: 500, top: 400) == .row(card))
   }
 
   @Test func keepsTheScreensRowWhileARepliedEntryIsOffIt() {
-    #expect(place(during: .read(moved: [first]), top: 350) == .row(second))
+    #expect(place(during: .read(acted: [first], moved: [first]), top: 350) == .row(second))
+  }
+
+  // What the reader does about a title elsewhere moves their own entry for it
+  // away from what they are looking at, unless it is all that the screen shows.
+  @Test func keepsARowThatStaysAmongItsNeighbors() {
+    #expect(place(during: .read(moved: [card]), top: 100) == .row(first))
+    #expect(place(during: .read(moved: [first]), top: 100) == .row(second))
+    #expect(place(during: .read(moved: [first, second, card]), top: 100) == .row(first))
   }
 
   // A profile's first entry can show beneath its header, and a title page's
   // header can fill the screen even scrolled.
-  @Test(arguments: [FeedChange.read(moved: []), .newActivity, .resize])
+  @Test(arguments: [FeedChange.read(), .newActivity, .resize])
   func keepsAHeaderAtTheTopOfThePageOrFillingTheScreen(change: FeedChange) {
     #expect(place(during: change, headerHeight: 500, top: 0) == .top)
     #expect(place(during: change, headerHeight: 900, top: 200) == .top)
@@ -76,14 +86,21 @@ struct ReaderPlaceTests {
   // At the top of a feed that starts with its entries, the reader's own new
   // entry shows, while New activity leaves the first entry where it is.
   @Test func showsTheReadersOwnEntryAtTheTopOfThePage() {
-    #expect(place(during: .read(moved: []), top: 0) == .top)
-    #expect(place(during: .read(moved: [second]), top: 0) == .top)
+    #expect(place(during: .read(), top: 0) == .top)
+    #expect(place(during: .read(acted: [second], moved: [second]), top: 0) == .top)
     #expect(place(during: .newActivity, top: 0) == .row(first))
   }
 
   @Test func keepsTheTopOfAFeedWithoutRows() {
     let window = FeedWindow(top: 100, height: 700, contentHeight: 900)
     #expect(ReaderPlace(during: .newActivity, rows: [:], headerHeight: 0, window: window) == .top)
+  }
+
+  // The composer's last 400 points show, or it covers the screen.
+  @Test func keepsWhatFollowsAComposerThatClosesFromAboveTheScreen() {
+    let window = FeedWindow(top: 1000, height: 700, contentHeight: 3000)
+    #expect(window.top(closing: 900, height: 500, at: -100) == 500)
+    #expect(window.top(closing: 900, height: 1200, at: -100) == 200)
   }
 
   @Test func scrollsAsNearAsTheContentsEndsAllow() {

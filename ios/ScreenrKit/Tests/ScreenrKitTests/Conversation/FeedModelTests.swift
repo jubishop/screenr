@@ -362,6 +362,34 @@ struct FeedModelTests {
     #expect(feed.titleActions.write == .idle)
   }
 
+  // A reply moves its entry up the feed. A Recommend moves the reader's own entry
+  // for the title, whichever entry they gave it from.
+  @Test func tellsWhatTheReaderDidFromWhatANewReadMoves() async throws {
+    let feed = model(RecordingAPI(["activity": .success(["id": "new"])]), RefreshCounter())
+    feed.receive(snapshot, viewer: alice)
+    let later = JSONValue.string("2026-10-13T12:05:00Z")
+    func change(_ id: String, _ fields: [String: JSONValue]) throws -> FeedChange {
+      let changed = try FeedFixtures.entry(id, changing: fields)
+      let read = snapshot.map { $0.id == id ? changed : $0 }
+      return feed.change(from: snapshot, to: read, viewer: alice)
+    }
+    let own = FeedScrollTarget.entry(aliceLongWinter)
+    #expect(try change(aliceLongWinter, ["activity_at": later]) == .read(moved: [own]))
+
+    await feed.toggleRecommend(try entry(benWantToWatch).item, viewer: alice)
+
+    #expect(
+      try change(aliceLongWinter, ["activity_at": later])
+        == .read(acted: [.entry(benWantToWatch)], moved: [own])
+    )
+    let reply = FeedFixtures.comment("20", author: "alice").merging(["created_at": later])
+    let replied = FeedScrollTarget.entry(benRecommend)
+    #expect(
+      try change(benRecommend, ["comments": [reply]]) == .read(acted: [replied], moved: [replied])
+    )
+    #expect(try change(benRecommend, ["display_name": "Benjamin"]) == .read())
+  }
+
   // As on the title page, withdrawing a ranked Recommend asks first, and so
   // does switching it to Want to watch or Not interested, inside the status
   // choices.

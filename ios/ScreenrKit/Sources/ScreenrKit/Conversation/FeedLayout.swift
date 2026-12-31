@@ -87,15 +87,22 @@ public struct FeedLayout: Hashable, Sendable {
       }
   }
 
-  // The entries whose activity is later than in `old`, which places them higher
-  // in the feed. In a new read, only the reader's own replies do that.
-  public func moved(since old: FeedLayout) -> Set<String> {
-    let times = Dictionary(uniqueKeysWithValues: old.entries.map { ($0.id, $0.visibleActivity) })
-    return Set(
-      entries.lazy
-        .filter { entry in times[entry.id].map { $0 < entry.visibleActivity } ?? false }
-        .map(\.id)
-    )
+  // The entries that had earlier activity in `old`, which places them higher in
+  // the feed now, and those of them with a reply that `old` lacks. In a new read,
+  // the reader's own replies move an entry, and so does what they do about a
+  // title, such as a Recommend, from anywhere in the app: it moves their own
+  // entry for that title.
+  func moved(since old: FeedLayout) -> (all: Set<String>, replied: Set<String>) {
+    let before = Dictionary(old.entries.map { ($0.id, $0) }) { first, _ in first }
+    let moved = entries.filter { entry in
+      guard let old = before[entry.id] else { return false }
+      return old.visibleActivity < entry.visibleActivity
+    }
+    let replied = moved.filter { entry in
+      let comments = Set(before[entry.id]?.comments.map(\.id) ?? [])
+      return entry.comments.contains { !comments.contains($0.id) }
+    }
+    return (Set(moved.map(\.id)), Set(replied.map(\.id)))
   }
 
   private static func entry(

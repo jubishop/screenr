@@ -1734,7 +1734,9 @@ ScreenContent(model: model) { screen in
   rows' new places only once the action ends. A resize notes the place as its
   update runs, and puts it back in a task. A change that comes while another is
   under way, as each text size of an accessibility audit can, keeps the first
-  one's place, since the feed isn't at the reader's then.
+  one's place, since the feed isn't at the reader's then. One that comes later
+  in the same turn, before SwiftUI makes the scroll of step 4, takes its place
+  from where that scroll goes (`ScrollReport.ask(for:)`).
   - **Naming nothing otherwise:** SwiftUI moves the feed to hold what a scroll
     position names, or what a scroll last went to, by rules it doesn't document,
     so the feed names a row only within that turn, has no `scrollTargetLayout()`,
@@ -1749,10 +1751,14 @@ ScreenContent(model: model) { screen in
     ([#1177](https://github.com/jubishop/screenr/issues/1177)). A link's scroll
     ended at the end of a short page, and about a second later SwiftUI took the
     page 132 points past it.
-  - **Which row:** the reader's own reply moves its entry to the top of the feed,
-    so a read keeps an entry that it moved (`FeedLayout.moved(since:)`) if that
-    shows. Otherwise the feed keeps the row that starts nearest the top of the
-    screen. A new text size resizes the row too, so a resize keeps the part of it
+  - **Which row:** the one that starts nearest the top of the screen, except as
+    the reader's own activity moves entries to the top of the feed
+    (`FeedModel.change(from:to:viewer:)`). A read then keeps the entry they acted
+    on, if it shows: the one they replied to, or whose title actions they used.
+    Otherwise it passes over the entries it moves, since a Recommend, status, or
+    review moves the reader's own entry for that title from wherever they gave
+    it. Keeping one that barely showed at the screen's bottom moved a title page
+    400 points. A new text size resizes the row too, so a resize keeps the part of it
     at the top of the screen, since smaller text could take a row held by a start
     above the screen out of view.
   - **The top of the page:** what shows above the entries, such as a title page's
@@ -1761,13 +1767,23 @@ ScreenContent(model: model) { screen in
     shows. At the top of a feed that starts with its entries, such as Circle, the
     reader's own new entry shows, while New activity leaves the first entry where
     it is.
+  - **As a composer closes:** the feed stays where it is, unless the composer
+    began above the screen, as one can at the largest text size. Then what follows
+    the composer stays about where it shows (`FeedWindow.top(closing:height:at:)`).
+    Otherwise its whole entry could end above the screen, where a read wouldn't
+    keep it, and the reply just posted wouldn't show.
   - **What shows above the entries:** SwiftUI can take a feed at its top to its
     end when that shrinks after the text changed size and back, as when Start a
     conversation closes. It did so on 2026-12-31 in most runs, on `main` too.
-  - **While the feed scrolls:** a new read waits for the scroll to end, since
-    showing it would stop the scroll. `UIScrollView` tells whether it scrolls:
-    after an animated scroll to where the feed already was, SwiftUI's scroll
-    phase stayed `.animating` for 40 seconds, until the test ended.
+  - **While the feed moves:** a new read waits until the feed stands still, since
+    showing it would stop a scroll, and so does showing a composer above the
+    keyboard (`ScrollReport.standStill()`). It asks the `UIScrollView` at each
+    frame, since SwiftUI's scroll phase misses much of it, measured on iOS 27.3 on
+    2026-12-31. A finger resting on the feed, or a tap on the status bar, which
+    scrolls for 1.6 seconds from far down Circle, has no phase, so a read that
+    waited for the next one never showed. The phase of an animated scroll ended up
+    to 0.3 seconds before the scroll did, and after one to where the feed already
+    was, it stayed `.animating` for 40 seconds, until the test ended.
   - **Why `scrollTo(y:)`:** SwiftUI undid an offset set on the `UIScrollView` in
     the same turn as a named row.
   - **Where the feed is:** `FeedList` reads its offset from the `UIScrollView`
@@ -1776,10 +1792,12 @@ ScreenContent(model: model) { screen in
     `onScrollGeometryChange` and frames in `.scrollView` kept 12. Rows, the
     header, and composers report their places in the feed's content, which
     scrolling doesn't change.
-  - **Tests:** `ReaderPlaceTests` covers which place the feed keeps. In
+  - **Tests:** `ReaderPlaceTests` covers which place the feed keeps, and the
+    hosted `FeedPlaceTests` two changes in one turn. In
     `ReadingPlaceTests`, `FixtureUpdate` sends New activity to a scrolled feed
     after a text size change, beneath a profile's header, and around an open
-    composer and a linked entry; and the reader's own reply and post.
+    composer and a linked entry; and the reader's own reply, at the default and
+    the largest text size, and post, one of them as a finger rests on the feed.
     `CirclePostTests` opens reactions at the largest text size, and
     `FeedTests.testMentionsFriends` closes Start a conversation after an audit
     changed the text's size.

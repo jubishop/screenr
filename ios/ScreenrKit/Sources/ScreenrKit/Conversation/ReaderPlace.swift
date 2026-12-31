@@ -20,13 +20,23 @@ public struct FeedWindow: Hashable, Sendable {
   public func top(showing start: Double, at distance: Double) -> Double {
     max(0, min(start - distance, contentHeight - height))
   }
+
+  // Where the window's top goes as a composer closes that began above it,
+  // `distance` down the window, so less than 0, as one taller than the screen
+  // can. What follows the composer stays about where it shows, or comes to the
+  // window's bottom, so the end of what it was in shows above that. Were the
+  // window to stay, all of that could end above it, and with it a new reply.
+  public func top(closing start: Double, height composer: Double, at distance: Double) -> Double {
+    top(showing: start, at: min(distance + composer, height))
+  }
 }
 
 // What changes a feed beneath the reader.
 public enum FeedChange: Hashable, Sendable {
   // A new read, which shows only the reader's own new entries and replies at
-  // once, and the entries that those replies move up the feed.
-  case read(moved: Set<FeedScrollTarget>)
+  // once. `acted` are the entries that the reader just did something to, and
+  // `moved` those whose newer activity moves them up the feed.
+  case read(acted: Set<FeedScrollTarget> = [], moved: Set<FeedScrollTarget> = [])
   // New activity shows what waited behind it.
   case newActivity
   // The text, or what shows above the entries, takes a new size.
@@ -51,27 +61,30 @@ public enum ReaderPlace: Hashable, Sendable {
   ) {
     let atTop = window.top < 1
     let fillsScreen = headerHeight >= window.bottom
+    let shown = rows.filter {
+      $0.value.upperBound > window.top && $0.value.lowerBound < window.bottom
+    }
     let keepsTop: Bool
-    var moved: Set<FeedScrollTarget> = []
+    var candidates = shown
     switch change {
     // The reader's own new entry shows at the top of the page.
-    case .read(let entries):
+    case .read(let acted, let moved):
       keepsTop = atTop || fillsScreen
-      moved = entries
+      // The entry the reader just acted on, such as with a reply, wherever that
+      // moves it, or else one that stays among its neighbors, if any shows.
+      candidates = shown.filter { acted.contains($0.key) }
+      if candidates.isEmpty { candidates = shown.filter { !moved.contains($0.key) } }
+      if candidates.isEmpty { candidates = shown }
     case .newActivity:
       keepsTop = (atTop && headerHeight >= 1) || fillsScreen
     // The reader sees what shows above the entries first.
     case .resize:
       keepsTop = atTop || headerHeight >= window.top + 1
     }
-    let shown = rows.filter {
-      $0.value.upperBound > window.top && $0.value.lowerBound < window.bottom
+    // The one that starts nearest the top of the screen.
+    let row = candidates.min {
+      abs($0.value.lowerBound - window.top) < abs($1.value.lowerBound - window.top)
     }
-    // The entry the reader just replied to, or else the one that starts nearest
-    // the top of the screen.
-    let replied = shown.filter { moved.contains($0.key) }
-    let row = (replied.isEmpty ? shown : replied)
-      .min { abs($0.value.lowerBound - window.top) < abs($1.value.lowerBound - window.top) }
     guard !keepsTop, let row else {
       self = .top
       return
