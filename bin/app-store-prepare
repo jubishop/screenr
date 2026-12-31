@@ -176,7 +176,7 @@ class Check:
 def checks(found, version):
     """Return the iPhone's and the iPad's check of HEAD's code with this version set."""
     settings = app.settings(*app.CHECKS)
-    tools = app.toolchain(settings)
+    tools = app.toolchain()
     if not tools:
         raise asc.Failure("bin/check-ios needs macOS with Xcode.")
     versioned = rel.with_version((ROOT / found.version_file).read_text(), version)

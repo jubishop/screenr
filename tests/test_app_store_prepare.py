@@ -53,7 +53,7 @@ if device == "iPhone":
 urllib.request.urlopen(f"{os.environ['ASC_API_URL']}/checked/{device}/{os.getppid()}").close()
 if device in fails:
     sys.exit("a test failed")
-app.record(app.working_key(settings), app.toolchain(settings), run)
+app.record(app.working_key(settings), app.toolchain(), run)
 '''
 LISTING = RECORD + '''
 if "--screenshots" in sys.argv:
@@ -286,7 +286,7 @@ class AppStorePrepareTests(unittest.TestCase):
         # bin/appstore sets the version in a commit of its own, whose gate this check's pass covers.
         self.land({VERSION_FILE: "MARKETING_VERSION = 1.1\n"}, self.repo)
         subprocess.run([sys.executable, "-c", "import _ios_app as app; settings = app.settings(*app.CHECKS); "
-                        "assert app.passed(app.working_key(settings), app.toolchain(settings))"], check=True,
+                        "assert app.passed(app.working_key(settings), app.toolchain())"], check=True,
                        cwd=self.repo, env={**self.env, "PYTHONPATH": str(self.repo / "bin")})
 
     def test_a_rerun_reuses_the_passes_and_leaves_screenshots_alone_that_differ_only_in_the_clock(self):
