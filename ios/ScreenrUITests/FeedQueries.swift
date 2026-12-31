@@ -25,11 +25,22 @@ enum FeedFixture {
   // Ben's Harbor Lights card: his edited spoiler review holds it, with his
   // Recommend.
   static let benCard = "f0a222c0-d2f9-45e6-8f45-53413b726eed"
-  // Ben's new post in `screen/feed/incoming`, which sorts first.
+  // Ben's new post in `screen/feed/incoming` and `screen/profile/incoming`,
+  // which sorts first.
   static let benNewPost = "00000000-0000-4000-8000-000000000001"
 }
 
 extension XCUIApplication {
+  // Scrolls down from the page's top until its `header` leaves the screen, and
+  // `back` to the top.
+  func readDown(from header: XCUIElement, back: () -> Void) {
+    let top = header.frame.minY
+    swipeUp()
+    XCTAssertFalse(header.isHittable)
+    back()
+    XCTAssertTrue(waitUntil { abs(header.frame.minY - top) <= 1 })
+  }
+
   func entry(_ id: String) -> XCUIElement {
     otherElements["entry-\(id)"]
   }

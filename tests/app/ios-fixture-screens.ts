@@ -148,6 +148,18 @@ async function aliceAnswersHerAgent(world: World) {
 const demo = (path: string, description: string) =>
   changed(screen("demo_reviewer", path, description), seedDemo);
 
+// A read after Ben posts a discussion, as a poll brings it. Every fixture time
+// is the same instant, so his post, whose ID is the first numbered placeholder,
+// sorts above the other entries.
+const afterBenPosts = (item: Case) =>
+  changed(item, async (world) => {
+    await createDiscussionPost(
+      world.users.ben,
+      "Who wants to rewatch the Harbor Lights finale on Sunday?",
+      false,
+    );
+  });
+
 // Nora and Ben become friends, and Ben posts 51 times, so Nora's feed holds
 // more than a page (docs/title-feed.md#paged-histories): the newest page is
 // Ben's 50 latest posts, and the page before it his first post and the
@@ -334,24 +346,13 @@ export const screens: Record<MemberRoute["kind"], Record<string, Case>> = {
       "Alice's feed: Recommends with top 10 ranks, Want to watch, progress, an edited spoiler review, TV comments with season and episode labels, spoiler and removed replies, a blocked author's reply shown as unavailable, reactions, a post, and a deleted post that keeps its reply.",
     ),
     empty: screen("nora", "/", "A member with no friends or activity."),
-    // Every fixture time is the same instant, so Ben's new post, whose ID is
-    // the first numbered placeholder, sorts above the other entries.
-    incoming: {
-      ...screen(
+    incoming: afterBenPosts(
+      screen(
         "alice",
         "/",
         "Alice's feed after Ben posts a discussion, as a poll brings it while she reads.",
       ),
-      changesWorld: true,
-      request: async (world) => {
-        await createDiscussionPost(
-          world.users.ben,
-          "Who wants to rewatch the Harbor Lights finale on Sunday?",
-          false,
-        );
-        return { action: "screen", query: { path: "/" } };
-      },
-    },
+    ),
     posts: changed(
       screen(
         "alice",
@@ -1087,6 +1088,13 @@ export const screens: Record<MemberRoute["kind"], Record<string, Case>> = {
       "Alice's own profile, with a partial top 10 and her entries.",
     ),
     friend: screen("alice", "/people/ben", "A friend's profile and entries."),
+    incoming: afterBenPosts(
+      screen(
+        "alice",
+        "/people/ben",
+        "A friend's profile after he posts a discussion, as a poll brings it while Alice reads.",
+      ),
+    ),
     page: screen(
       "alice",
       "/people/ben?before=now",

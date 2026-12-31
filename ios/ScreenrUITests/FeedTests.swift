@@ -715,6 +715,65 @@ final class FeedTests: XCTestCase {
     XCTAssertLessThan(post.frame.maxY, reading.frame.minY)
   }
 
+  // Ben posts while the reader rests at the top of his profile, after reading
+  // down it and coming back. His post shows beneath the header, which stays
+  // where it is, though his first entry was on screen too.
+  @MainActor
+  func testShowsNewActivityBeneathAProfilesHeader() throws {
+    let update = FixtureUpdate("screen/profile/incoming")
+    let app = XCUIApplication()
+    app.launch(with: FixtureLaunch(link: "screenr-dev://people/ben", update: update))
+    let header = app.staticTexts["@ben"]
+    XCTAssertTrue(header.waitForExistence(timeout: 10))
+    let first = app.entry(FeedFixture.benRecommend)
+    XCTAssertTrue(first.waitForExistence(timeout: 10))
+    let top = header.frame.minY
+    app.readDown(from: header) {
+      app.swipeDown()
+      app.swipeDown()
+    }
+
+    update.send()
+    let newActivity = app.buttons["New activity"]
+    XCTAssertTrue(newActivity.waitForExistence(timeout: 10))
+    XCTAssertEqual(header.frame.minY, top, accuracy: 1)
+    let place = first.frame
+    newActivity.tap()
+
+    XCTAssertTrue(newActivity.waitForNonExistence(timeout: 5))
+    XCTAssertEqual(header.frame.minY, top, accuracy: 1)
+    XCTAssertEqual(app.entry(FeedFixture.benNewPost).frame.minY, place.minY, accuracy: 1)
+  }
+
+  // The reader's own post shows beneath the header at once, without New
+  // activity, and leaves the header where it is too, here after a tap on the
+  // status bar brought them back to the top.
+  @MainActor
+  func testShowsTheReadersOwnPostBeneathAProfilesHeader() throws {
+    let fixtures = try FixtureLaunch.directoryWithOwnPost()
+    defer { try? FileManager.default.removeItem(at: fixtures) }
+    let update = FixtureUpdate("screen/profile/incoming")
+    let app = XCUIApplication()
+    app.launch(
+      with: FixtureLaunch(fixtures: fixtures, link: "screenr-dev://people/ben", update: update)
+    )
+    let header = app.staticTexts["@ben"]
+    XCTAssertTrue(header.waitForExistence(timeout: 10))
+    let first = app.entry(FeedFixture.benRecommend)
+    XCTAssertTrue(first.waitForExistence(timeout: 10))
+    let top = header.frame.minY
+    let place = first.frame
+    // Unlike a swipe, this scrolls without a scroll phase.
+    app.readDown(from: header) { XCUIApplication.springboard.statusBars.firstMatch.tap() }
+
+    update.send()
+    let post = app.entry(FeedFixture.benNewPost)
+    XCTAssertTrue(post.waitForExistence(timeout: 10))
+    XCTAssertFalse(app.buttons["New activity"].exists)
+    XCTAssertEqual(header.frame.minY, top, accuracy: 1)
+    XCTAssertEqual(post.frame.minY, place.minY, accuracy: 1)
+  }
+
   // Each friends feed fixture loads and shows its entries, its empty
   // message, its linked reply, or that its link is unavailable, without an
   // error.
