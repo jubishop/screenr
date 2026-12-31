@@ -55,6 +55,7 @@
       "ios/ScreenrKit/Fixtures/actions/title-mention-suggestions/*",
       "ios/ScreenrKit/Fixtures/screen/conversation/*",
       "ios/ScreenrKit/Fixtures/screen/feed/*",
+      "ios/ScreenrKit/Fixtures/screen/profile/incoming.json",
       "ios/ScreenrKit/Sources/ScreenrKit/Conversation/*",
       "ios/ScreenrKit/Sources/ScreenrKit/Models/Feed.swift",
       "ios/ScreenrKit/Sources/ScreenrKit/Models/MentionCard.swift",

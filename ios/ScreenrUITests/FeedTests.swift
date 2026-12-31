@@ -715,6 +715,37 @@ final class FeedTests: XCTestCase {
     XCTAssertLessThan(post.frame.maxY, reading.frame.minY)
   }
 
+  // Ben posts while the reader rests at the top of his profile, after reading
+  // down it and coming back. His post shows beneath the header, which stays
+  // where it is, though his first entry was on screen too.
+  @MainActor
+  func testShowsNewActivityBeneathAProfilesHeader() throws {
+    let update = FixtureUpdate("screen/profile/incoming")
+    let app = XCUIApplication()
+    app.launch(with: FixtureLaunch(link: "screenr-dev://people/ben", update: update))
+    let header = app.staticTexts["@ben"]
+    XCTAssertTrue(header.waitForExistence(timeout: 10))
+    let first = app.entry(FeedFixture.benRecommend)
+    XCTAssertTrue(first.waitForExistence(timeout: 10))
+    let top = header.frame.minY
+    app.swipeUp()
+    XCTAssertFalse(header.isHittable)
+    app.swipeDown()
+    app.swipeDown()
+    XCTAssertTrue(waitUntil { abs(header.frame.minY - top) <= 1 })
+
+    update.send()
+    let newActivity = app.buttons["New activity"]
+    XCTAssertTrue(newActivity.waitForExistence(timeout: 10))
+    XCTAssertEqual(header.frame.minY, top, accuracy: 1)
+    let place = first.frame
+    newActivity.tap()
+
+    XCTAssertTrue(newActivity.waitForNonExistence(timeout: 5))
+    XCTAssertEqual(header.frame.minY, top, accuracy: 1)
+    XCTAssertEqual(app.entry(FeedFixture.benNewPost).frame.minY, place.minY, accuracy: 1)
+  }
+
   // Each friends feed fixture loads and shows its entries, its empty
   // message, its linked reply, or that its link is unavailable, without an
   // error.

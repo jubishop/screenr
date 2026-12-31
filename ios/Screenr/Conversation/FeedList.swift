@@ -309,7 +309,7 @@ extension FeedShowing {
     self.init(
       entriesTop: entries.frame(in: .scrollView).minY,
       height: height,
-      hasHeader: entries.frame(in: .named(FeedContent())).minY >= 1
+      headerHeight: entries.frame(in: .named(FeedContent())).minY
     )
   }
 }

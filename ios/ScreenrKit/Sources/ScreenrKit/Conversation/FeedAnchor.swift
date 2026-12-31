@@ -4,21 +4,23 @@ import Foundation
 public enum FeedShowing: Hashable, Sendable {
   // The feed begins with its first entry, and the reader is at its top.
   case start
-  // A header above the entries, such as a title page's details, fills the
-  // screen, with every entry beneath it.
-  case headerOnly
-  // Any other place: among the entries, or where a header, such as an open
-  // composer, shows above them.
+  // The header above the entries, such as a title page's details, is the
+  // reader's place: the page rests at its top, or the header fills the screen,
+  // with every entry beneath it.
+  case header
+  // Any other place: among the entries, or where the reader scrolled and only
+  // part of a header shows above them.
   case entries
 
   // `entriesTop` is how far down the scroll view's visible part the entries
   // start, negative once they start above it; `height` is that part's height;
-  // and `hasHeader` is whether anything shows above the entries.
-  public init(entriesTop: Double, height: Double, hasHeader: Bool) {
-    if hasHeader {
-      self = entriesTop >= height ? .headerOnly : .entries
+  // and `headerHeight` is the height of what shows above the entries, or 0.
+  public init(entriesTop: Double, height: Double, headerHeight: Double) {
+    let atTop = entriesTop > headerHeight - 1
+    if headerHeight >= 1 {
+      self = atTop || entriesTop >= height ? .header : .entries
     } else {
-      self = entriesTop > -1 ? .start : .entries
+      self = atTop ? .start : .entries
     }
   }
 }
@@ -37,8 +39,8 @@ public enum FeedAnchor: Hashable, Sendable {
   // Name this entry, the first, which starts the screen before the reader
   // scrolls, so it stays there.
   case pin(FeedScrollTarget)
-  // Name nothing, so the header on screen stays put: the position names an
-  // entry beneath a header that fills the screen.
+  // Name nothing, so the header stays put: the position names an entry, though
+  // the header is the reader's place.
   case release
 
   // `named` is what the scroll position names, `first` the feed's first
@@ -49,7 +51,7 @@ public enum FeedAnchor: Hashable, Sendable {
     case .comment:
       self = .kept
     case .entry, .card:
-      self = showing == .headerOnly ? .release : .kept
+      self = showing == .header ? .release : .kept
     case nil:
       if showing == .start, let first { self = .pin(first) } else { self = .kept }
     }
