@@ -16,16 +16,16 @@ struct FeedAnchorTests {
     #expect(FeedAnchor(named: card, first: first, showing: showing) == .kept)
   }
 
-  @Test(arguments: [FeedShowing.start, .headerOnly, .entries])
+  @Test(arguments: [FeedShowing.start, .header, .entries])
   func keepsTheReplyALinkShowed(showing: FeedShowing) {
     #expect(FeedAnchor(named: .comment("8"), first: first, showing: showing) == .kept)
   }
 
-  // A tall header, such as a title page's, fills the screen, and the scroll
-  // position names the first entry or card beneath it.
-  @Test func releasesAnEntryBeneathAHeaderThatFillsTheScreen() {
-    #expect(FeedAnchor(named: first, first: first, showing: .headerOnly) == .release)
-    #expect(FeedAnchor(named: card, first: card, showing: .headerOnly) == .release)
+  // Once the reader has scrolled, the scroll position names the first entry or
+  // card even while the header above it is the reader's place.
+  @Test func releasesAnEntryBeneathTheHeader() {
+    #expect(FeedAnchor(named: first, first: first, showing: .header) == .release)
+    #expect(FeedAnchor(named: card, first: card, showing: .header) == .release)
   }
 
   @Test func pinsTheFirstEntryBeforeTheReaderScrolls() {
@@ -35,7 +35,7 @@ struct FeedAnchorTests {
 
   // Before the reader scrolls, a header at the top stays put, and New
   // activity shows beneath it.
-  @Test(arguments: [FeedShowing.headerOnly, .entries])
+  @Test(arguments: [FeedShowing.header, .entries])
   func keepsAHeaderBeforeTheReaderScrolls(showing: FeedShowing) {
     #expect(FeedAnchor(named: nil, first: first, showing: showing) == .kept)
   }
@@ -45,15 +45,22 @@ struct FeedAnchorTests {
   }
 
   @Test func showsTheStartOnlyAtTheTopOfAFeedWithoutAHeader() {
-    #expect(FeedShowing(entriesTop: 0, height: 700, hasHeader: false) == .start)
-    #expect(FeedShowing(entriesTop: -240, height: 700, hasHeader: false) == .entries)
-    #expect(FeedShowing(entriesTop: 0, height: 700, hasHeader: true) == .entries)
+    #expect(FeedShowing(entriesTop: 0, height: 700, headerHeight: 0) == .start)
+    #expect(FeedShowing(entriesTop: -240, height: 700, headerHeight: 0) == .entries)
   }
 
-  // The header's height alone doesn't tell: the reader may have scrolled.
-  @Test func showsOnlyTheHeaderWhileNoEntryIsOnScreen() {
-    #expect(FeedShowing(entriesTop: 700, height: 700, hasHeader: true) == .headerOnly)
-    #expect(FeedShowing(entriesTop: 699, height: 700, hasHeader: true) == .entries)
-    #expect(FeedShowing(entriesTop: -1200, height: 700, hasHeader: true) == .entries)
+  // A profile's first entry can show beneath its header.
+  @Test func showsTheHeaderAtTheTopOfThePage() {
+    #expect(FeedShowing(entriesTop: 510, height: 700, headerHeight: 510) == .header)
+    #expect(FeedShowing(entriesTop: 917, height: 700, headerHeight: 917) == .header)
+    #expect(FeedShowing(entriesTop: 440, height: 700, headerHeight: 510) == .entries)
+    #expect(FeedShowing(entriesTop: 0, height: 700, headerHeight: 510) == .entries)
+  }
+
+  // A header's place alone doesn't tell: the reader may have scrolled.
+  @Test func showsTheHeaderWhileNoEntryIsOnScreen() {
+    #expect(FeedShowing(entriesTop: 700, height: 700, headerHeight: 917) == .header)
+    #expect(FeedShowing(entriesTop: 699, height: 700, headerHeight: 917) == .entries)
+    #expect(FeedShowing(entriesTop: -1200, height: 700, headerHeight: 917) == .entries)
   }
 }
