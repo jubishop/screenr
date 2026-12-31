@@ -432,6 +432,45 @@ which was the recommendation. Moving only the link and Report. Adding the top
   menu, since a long post can put the row off screen. A failed status change
   shows beneath the row.
 
+### Poster-led Circle feed — 2026-12-30
+
+**Decision:** Circle's posts are built around the title's poster, more a wall of
+movie posters than a reading list. Profiles and title pages keep their present
+look, to start:
+
+- **Written reviews** fill the width with the poster, with the review over it,
+  then the title, stars, and author.
+- **Everything else** is a row: a full-height poster, a large title, the
+  synopsis or the author's words, and the author.
+- **Color** comes from each poster, for its post's title and background. The top
+  bar and the wordmark's dot match the post at the top and change with
+  scrolling. Circle is dark in light mode too.
+- **Actions** are plain icons stacked at the right: watch status, one reaction
+  icon, and Comment. The ⋯ menu stays at the top right.
+- **Reactions** show as one icon with everyone's total. It is the reader's own,
+  filled in, or else the most common, outlined, or an outlined heart for none.
+  Tapping it opens a strip under the post with all seven and their counts.
+- **Reaction icons** are drawn in one line style. Five have no SF Symbol, so the
+  app draws them itself, an exception to its rule of SF Symbols only.
+
+[Issue #1155](https://github.com/jubishop/screenr/issues/1155) tracks it, with
+the mockups and the details decided while filing. In Circle, once built, it
+supersedes the row's layout and the watch status text in
+[three actions under each post](#three-actions-under-each-post--2026-12-23), the
+separate count for each [emoji reaction](title-feed.md#emoji-reactions), and
+following the
+[system appearance](archive/web-interface.md#dark-theme-follows-the-system-setting--2026-10-12).
+
+**Why:** A friend proposed it, and the user thought it looked great. Beyond that,
+the user gave no reason. They asked first what would take more taps, and chose
+one reaction icon knowing that joining a reaction then takes two taps rather
+than one. They chose Circle only as a place to start.
+
+**Rejected alternatives:** A separate icon and count for each reaction, which was
+the recommendation: it shows the split without a tap and joins a reaction in
+one, but takes more room. Changing profiles, which show the same posts beneath
+a light header, at the same time.
+
 ### Title page header — 2026-12-23
 
 **Decision:** On the web and in the iPhone app, the title page's header groups
