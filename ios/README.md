@@ -1694,7 +1694,7 @@ ScreenContent(model: model) { screen in
 | --- | --- | --- |
 | `FeedList` | `Screenr/Conversation/` | The scrolling feed beneath a header: entries in visible-activity order, New activity, the permalink's scroll and highlight, "This activity is unavailable.", and the empty message. On a title page, `mentionedIn` places its mentioned-in cards among the entries, and their New activity count joins the entries'. Its screen attaches the title actions' sheets, `feedPrompts(_:)`, outside `ScreenContent`. A removal's confirmation shows at a reply's Delete or Remove, or at the entry's menu for its own Delete, through `feedConfirmation(_:at:)`, and the title actions' top 10 confirmation at the entry's menu or status button. `style: .compact` drops the poster, title, and title actions for title pages. Changing `headerRequests` scrolls back to the header, such as when Start a conversation opens. Its `ScrollPosition` keeps the reader's place; see Reading place below. It shows a composer that takes focus whole above the keyboard; see Composers and the keyboard below. |
 | `ComposerReveal` | ScreenrKit `Conversation/` | What the feed scrolls into view as a composer takes focus or the keyboard rises: the whole composer when it fits above the keyboard, its text field when only that fits, or nothing when even the field is taller, so the system's own scroll keeps the caret in view. |
-| `FeedAnchor` | ScreenrKit `Conversation/` | What the feed's scroll position names just before a new read or New activity shows: what it already names, for New activity a row pinned where it is (`FeedPin`) when it names nothing, or nothing while the header above the entries is the reader's place. `FeedWindow`, the part of the feed that shows, works out the pin and how far to scroll back what still moved. |
+| `FeedAnchor` | ScreenrKit `Conversation/` | What the feed's scroll position names just before a new read or New activity shows: what it already names, for New activity the reader's row, pinned (`FeedPin`), when it names nothing, or nothing while the header above the entries is the reader's place. `FeedWindow`, the part of the feed that shows, works out the pin and how far to scroll back what still moved. |
 | `CirclePost` | `Screenr/Conversation/Circle/` | An entry in Circle, for `style: .circle`; see [Circle's posts](#circles-posts). |
 | `EntryView`, `ThreadView`, `CommentView` | `Screenr/Conversation/` | An entry on a profile or title page, its discussion, and one comment, the last two in Circle too. Beneath an entry are [three actions](../docs/interface-design.md#three-actions-under-each-post--2026-12-23): a full entry's watch status, which shows its icon alone where its name doesn't fit beside the others, React, and Comment. The ⋯ menu on its author line holds a full entry's Recommend and Rate or review, then Share, and Report or the author's Delete. React, Comment, and Reply are icons that keep their action's name as their accessibility label. At accessibility sizes an entry's poster moves above its byline and title, and the author's photo above their name and action, with the menu beside it. Each entry and comment carries the accessibility identifier `entry-<id>` or `comment-<id>`. |
 | `CommentComposer`, `DiscussionComposer`, `StartConversationComposer` | `Screenr/Conversation/` | The one composer form, bound to a reply or comment target, or to a `ConversationStarter` with Season and Episode pickers on a TV title. Its field takes focus as it opens, and not again when its screen reappears; see the [keyboard deadlock](#toolchain-notes). In a `FeedList`, it reports that it opened or closed, its focus, changes to its text and post state while focused, its IDs, and its place in the feed's content through `\.composerFocus`. |
@@ -1725,10 +1725,10 @@ ScreenContent(model: model) { screen in
   names nothing, though the feed may have scrolled itself, as to show a composer
   above the keyboard, so `FeedAnchor` then pins the reader's row: it names the
   row at the unit point the row and the screen already have in common, which
-  moves nothing. Only rows can be pinned: with 12 new posts above it, a pinned
-  composer's row wasn't loaded, so the composer closed. A header at the top,
-  such as a title page's details or its Start a conversation, stays put on its
-  own, with new entries beneath it.
+  moves nothing, or at the nearest point inside both. Only rows can be pinned:
+  with 12 new posts above it, a pinned composer's row wasn't loaded, so the
+  composer closed. A header at the top, such as a title page's details or its
+  Start a conversation, stays put on its own, with new entries beneath it.
   - **Dropping the name:** once the reader has scrolled, the position names the
     first entry even back at the top, so `FeedAnchor` drops the name while the
     page rests at its top beneath a header, the header fills the screen, or the
@@ -1750,6 +1750,12 @@ ScreenContent(model: model) { screen in
     49 points. `ScrollPosition` can't scroll past the end, so `FeedList` sets
     the `UIScrollView`'s offset. A row pinned in the same turn is pinned again
     instead, since SwiftUI scrolls to a new pin after any offset set before it.
+  - **Holding the row on screen:** the first pin applies to the row's new
+    height, so its point stays between 0 and 1 (`FeedWindow.hold`), where the
+    row shows whatever its height. The exact point of a row almost as tall as
+    the screen is far outside: at 10.8, a reply that made the row 140 points
+    taller scrolled it 1,300 points away, so SwiftUI unloaded it, and its
+    composer opened anew 234 points higher.
   - **Where the feed is:** `FeedList` reads its offset from the `UIScrollView`
     when it needs it, since SwiftUI's reports can go stale: as the keyboard rose
     on iOS 27.3, the offset went from 257 to 12 and back within one update, and

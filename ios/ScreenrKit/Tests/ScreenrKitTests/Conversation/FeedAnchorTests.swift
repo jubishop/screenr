@@ -56,6 +56,25 @@ struct FeedAnchorTests {
     #expect(window.pin(first, from: 350, height: 430) == nil)
   }
 
+  // Replies make the row 140 points taller as New activity shows. A row almost
+  // as tall as the screen would leave it at the row's exact point.
+  @Test(arguments: [(440.0, 426.0), (440.0, 436.0), (440.0, 430.0), (350.0, 100.0), (100.0, 740.0)])
+  func holdsARowOnTheScreenAsItGrows(top: Double, height: Double) {
+    let window = FeedWindow(top: 400, height: 430, contentHeight: 2000)
+    let point = window.hold(first, from: top, height: height).point
+    let grown = height + 140
+    let aligned = point * window.height - point * grown
+    #expect(aligned < window.height)
+    #expect(aligned + grown > 0)
+  }
+
+  @Test func holdsARowWhereItIsWhenItsPointIsInside() {
+    let window = FeedWindow(top: 400, height: 430, contentHeight: 2000)
+    #expect(
+      window.hold(first, from: 320, height: 526) == window.pin(first, from: 320, height: 526)
+    )
+  }
+
   @Test func scrollsBackWhatNewActivityMoved() {
     let old = FeedWindow(top: 400, height: 430, contentHeight: 2000)
     let new = FeedWindow(top: 580, height: 430, contentHeight: 2300)

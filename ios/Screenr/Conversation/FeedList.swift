@@ -243,11 +243,12 @@ struct FeedList<Header: View>: View {
   }
 
   // Scrolls the feed back where New activity still moved the reader's place: a
-  // new reply above a composer pushes it down, and SwiftUI pulls back a page
-  // that it had scrolled past its end for a link. A row that New activity
-  // pinned takes a new pin, since SwiftUI undoes any other scroll until it has
-  // drawn that one. Otherwise UIKit's own offset moves the feed, since only
-  // that can go past the end again.
+  // new reply above a composer pushes it down, its row's first pin can be only
+  // near its place, and SwiftUI pulls back a page that it had scrolled past its
+  // end for a link. A row that New activity pinned takes a new pin, now exact,
+  // since SwiftUI undoes any other scroll until it has drawn that one.
+  // Otherwise UIKit's own offset moves the feed, since only that can go past
+  // the end again.
   private func putBack(_ place: ReaderPlace) {
     guard let distance = report.distance(from: place) else { return }
     if let pinned = place.pin {
@@ -467,7 +468,9 @@ private final class ScrollReport {
     }
     guard let start = start(of: kept) else { return nil }
     var pin: FeedPin?
-    if named == nil, let row = row(at: start) { pin = self.pin(row, scrolling: 0) }
+    if named == nil, let row = row(at: start), let frame = rows[row] {
+      pin = window.hold(row, from: frame.minY, height: frame.height)
+    }
     return ReaderPlace(kept: kept, start: start, window: window, pin: pin)
   }
 

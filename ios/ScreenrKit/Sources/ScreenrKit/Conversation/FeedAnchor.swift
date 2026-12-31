@@ -33,6 +33,17 @@ public struct FeedWindow: Hashable, Sendable {
     return FeedPin(row: row, point: (rowTop - top) / slack)
   }
 
+  // Names a row where it is, or as near as a point inside both allows, while
+  // new activity shows. Inside both, the row still shows, and so stays loaded,
+  // whatever height a new reply gives it. The exact point of a row almost as
+  // tall as the window is far outside, and would scroll such a row away.
+  public func hold(_ row: FeedScrollTarget, from rowTop: Double, height rowHeight: Double)
+    -> FeedPin
+  {
+    let point = pin(row, from: rowTop, height: rowHeight)?.point ?? 0
+    return FeedPin(row: row, point: min(max(point, 0), 1))
+  }
+
   // How far to scroll down the feed to bring back what moved `distance` points
   // down the screen since the feed showed `old`, or up when negative. It stops
   // at the feed's top, and no further past its end than before.
@@ -61,8 +72,8 @@ public enum FeedShowing: Hashable, Sendable {
   }
 }
 
-// A row for the scroll position to name, and the unit point where it already
-// is, from `FeedWindow.pin(_:from:height:)`.
+// A row for the scroll position to name, and the unit point to name it at, from
+// `FeedWindow`.
 public struct FeedPin: Hashable, Sendable {
   public let row: FeedScrollTarget
   public let point: Double
@@ -87,8 +98,8 @@ public enum FeedAnchor: Hashable, Sendable {
   // The position already names the reader's place, or the scroll view keeps
   // still on its own, in the header.
   case kept
-  // Name this row where it is, so it stays there: the position names nothing,
-  // though a row is the reader's place.
+  // Name this row, so it stays loaded and near where it is: the position names
+  // nothing, though a row is the reader's place.
   case pin(FeedPin)
   // Name nothing, so the header stays put: the position names an entry, though
   // the header is the reader's place.
