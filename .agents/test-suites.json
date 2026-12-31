@@ -2,6 +2,12 @@
   "version": 1,
   "whole": {
     "command": ["bin/check-ios", "--landing", "--reuse"],
-    "files": ["ios/*", "bin/simulator-relay"]
+    "files": [
+      "ios/*",
+      "bin/simulator-relay",
+      ".swift-format",
+      "Packages/AppTelemetry/Package.swift",
+      "Packages/AppTelemetry/Sources/*"
+    ]
   }
 }
