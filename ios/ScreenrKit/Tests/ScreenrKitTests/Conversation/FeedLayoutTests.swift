@@ -84,19 +84,26 @@ struct FeedLayoutTests {
       ])
     )
     let accepted = AcceptedActivity([before])
+    let old = FeedLayout(snapshot: [before], accepted: accepted, viewer: alice)
 
     let waiting = FeedLayout(snapshot: [withBen], accepted: accepted, viewer: alice)
     #expect(waiting.incoming == 1)
     #expect(waiting.entries.first?.comments.map(\.id) == ["1", "2"])
+    #expect(waiting.moved(since: old).isEmpty)
 
     let withAlice = try FeedFixtures.decode(
       base.merging([
-        "comments": .array(comments + [FeedFixtures.comment("21", author: "alice")])
+        "comments": .array(
+          comments + [
+            FeedFixtures.comment("21", author: "alice").merging(["created_at": later(5)])
+          ]
+        )
       ])
     )
     let own = FeedLayout(snapshot: [withAlice], accepted: accepted, viewer: alice)
     #expect(own.incoming == 0)
     #expect(own.entries.first?.comments.map(\.id) == ["1", "2", "21"])
+    #expect(own.moved(since: old) == [benRecommend])
   }
 
   @Test func showsTheParentOfTheReadersOwnReply() throws {

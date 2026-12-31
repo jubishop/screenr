@@ -255,6 +255,36 @@ struct FixtureLaunch {
     return copy
   }
 
+  // A copy of the fixtures whose `incoming`, such as "feed/incoming", is
+  // `screen`, such as "feed/default", after Alice comments on `entry`, which
+  // moves it to the top. The caller removes it.
+  static func directoryWithOwnReply(to entry: String, in screen: String, as incoming: String)
+    throws -> URL
+  {
+    let copy = try copyOfFixtures()
+    var reply: [String: Any]?
+    try edit("feed/default", in: copy) { body in
+      let entries = body["conversations"] as? [[String: Any]]
+      let comments = entries?.flatMap { $0["comments"] as? [[String: Any]] ?? [] }
+      reply = comments?.first { $0["id"] as? String == "4" }
+    }
+    try edit(screen, as: incoming, in: copy) { body in
+      guard var entries = body["conversations"] as? [[String: Any]],
+        let index = entries.firstIndex(where: { $0["id"] as? String == entry }),
+        var comments = entries[index]["comments"] as? [[String: Any]], var reply
+      else { throw CocoaError(.fileReadCorruptFile) }
+      reply["id"] = "100"
+      reply["root_id"] = NSNull()
+      reply["addressed_username"] = NSNull()
+      reply["created_at"] = "2026-10-13T12:30:00.000000+00:00"
+      comments.append(reply)
+      entries[index]["comments"] = comments
+      entries[index]["visible_activity"] = "2026-10-13T12:30:00.000Z"
+      body["conversations"] = entries
+    }
+    return copy
+  }
+
   // Changes what a screen's fixture in a copy answers, or writes the changed
   // one as another fixture.
   private static func edit(

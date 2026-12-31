@@ -87,6 +87,17 @@ public struct FeedLayout: Hashable, Sendable {
       }
   }
 
+  // The entries whose activity is later than in `old`, which places them higher
+  // in the feed. In a new read, only the reader's own replies do that.
+  public func moved(since old: FeedLayout) -> Set<String> {
+    let times = Dictionary(uniqueKeysWithValues: old.entries.map { ($0.id, $0.visibleActivity) })
+    return Set(
+      entries.lazy
+        .filter { entry in times[entry.id].map { $0 < entry.visibleActivity } ?? false }
+        .map(\.id)
+    )
+  }
+
   private static func entry(
     _ item: FeedItem,
     previous: AcceptedActivity.Entry?,

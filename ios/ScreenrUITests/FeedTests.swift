@@ -851,9 +851,9 @@ final class FeedTests: XCTestCase {
     )
   }
 
-  // Ben comments on a movie after a link opened the reader at its first entry.
-  // The page is too short to scroll that far, so SwiftUI holds it past its end,
-  // and New activity still leaves the entry where it is.
+  // Ben comments on a movie after a link opened the reader at its first entry,
+  // with the page scrolled to its end, too short to bring the entry to the top.
+  // New activity leaves the entry where it is.
   @MainActor
   func testKeepsALinkedEntryStillAtNewActivity() throws {
     let fixtures = try FixtureLaunch.directoryWithTitleActivity(linked: FeedFixture.benRecommend)
@@ -868,10 +868,9 @@ final class FeedTests: XCTestCase {
         update: update
       )
     )
-    let bar = app.navigationBars["Night Crossing"]
-    XCTAssertTrue(bar.waitForExistence(timeout: 10))
+    XCTAssertTrue(app.navigationBars["Night Crossing"].waitForExistence(timeout: 10))
     let entry = app.entry(FeedFixture.benRecommend)
-    XCTAssertTrue(waitUntil { entry.exists && abs(entry.frame.minY - bar.frame.maxY) <= 1 })
+    XCTAssertTrue(waitUntil { entry.exists && entry.frame.maxY < app.frame.height * 0.75 })
 
     update.send()
     let newActivity = app.buttons["New activity"]
@@ -881,6 +880,53 @@ final class FeedTests: XCTestCase {
 
     XCTAssertTrue(newActivity.waitForNonExistence(timeout: 5))
     XCTAssertEqual(entry.frame.minY, place.minY, accuracy: 1)
+  }
+
+  // The reader replies to the second entry after a scroll too short to bring it
+  // near the top of the screen, and to one far down the feed. Their reply moves
+  // each to the top of the feed. It stays where it was, or as near as the page's
+  // top allows, with the reply showing.
+  @MainActor
+  func testKeepsAnEntryStillAsTheReaderRepliesToIt() throws {
+    for id in [FeedFixture.aliceOrchard, FeedFixture.alicePost] {
+      let fixtures = try FixtureLaunch.directoryWithOwnReply(
+        to: id,
+        in: "feed/default",
+        as: "feed/incoming"
+      )
+      defer { try? FileManager.default.removeItem(at: fixtures) }
+      let update = FixtureUpdate("screen/feed/incoming")
+      let holds = FixtureHolds()
+      let app = XCUIApplication()
+      app.launch(with: FixtureLaunch(fixtures: fixtures, update: update, holds: holds))
+      let entry = app.entry(id)
+      let comment = entry.buttons(starting: "Comment")
+      XCTAssertTrue(app.entry(FeedFixture.benRecommend).waitForExistence(timeout: 10))
+      if id == FeedFixture.aliceOrchard {
+        app.drag(entry, toY: entry.frame.midY - 60, within: 5)
+      } else {
+        app.place(comment, atY: app.frame.midY)
+      }
+      comment.tap()
+      let field = app.composerField("Add your reply")
+      XCTAssertTrue(field.waitForExistence(timeout: 5))
+      field.typeText("One")
+      let post = entry.buttons["Post reply"]
+      app.expectAboveTheKeyboard(field, post)
+      let place = min(entry.frame.minY, app.navigationBars["Your circle"].frame.maxY)
+
+      // The read that follows the post brings the reply as its composer closes.
+      holds.hold("/api/screenr/comment")
+      post.tap()
+      XCTAssertTrue(entry.buttons["Posting…"].waitForExistence(timeout: 5))
+      update.send()
+      holds.release("/api/screenr/comment")
+      let reply = app.comment("100")
+      XCTAssertTrue(reply.waitForExistence(timeout: 10), id)
+      XCTAssertTrue(waitUntil { reply.isHittable }, id)
+      XCTAssertEqual(entry.frame.minY, place, accuracy: 1, id)
+      app.terminate()
+    }
   }
 
   // Each friends feed fixture loads and shows its entries, its empty
