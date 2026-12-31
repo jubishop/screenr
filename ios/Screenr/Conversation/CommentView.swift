@@ -5,7 +5,9 @@ import SwiftUI
 // its text, behind a reveal when it is a spoiler. A removed comment keeps its
 // place as "Comment removed", and an unavailable one, such as a blocked
 // member's, shows no author or text. Live comments have Reply, Report for
-// another member's, Delete or Remove, and reactions.
+// another member's, Delete or Remove, and reactions. In Circle, the author and
+// time share one line, the text lines up beneath the name, and the actions are
+// plain icons.
 struct CommentView: View {
   let feed: FeedModel
   let comment: Comment
@@ -14,41 +16,102 @@ struct CommentView: View {
   // The comment a permalink names, which shows highlighted.
   var highlighted = false
   @Environment(\.pendingReplyScroll) private var pendingScroll
+  @Environment(\.conversationLook) private var look
+  @Environment(\.posterPalette) private var palette
+  @Environment(\.dynamicTypeSize) private var size
+  // The author's photo in Circle, past which the name and text start.
+  @ScaledMetric private var photoSize: CGFloat = 24
+  private static let photoGap: CGFloat = 8
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      heading
-      if !comment.unavailable, let addressed = comment.addressedUsername {
-        Text("Replying to @\(addressed)")
-          .font(.footnote)
-          .foregroundStyle(.muted)
+    let target = ReactionTarget(entry: entry.id, reply: comment.id)
+    let textStart = look == .circle && !size.isAccessibilitySize ? photoSize + Self.photoGap : 0
+    VStack(alignment: .leading, spacing: look == .circle ? 0 : 6) {
+      switch look {
+      case .standard: heading
+      case .circle: circleHeading
       }
-      content
-      if comment.isLive {
-        actions
-        ReactionPicker(
-          feed: feed,
-          target: ReactionTarget(entry: entry.id, reply: comment.id),
-          summary: comment.reactions
-        )
-        WriteFailure(message: feed.failure(for: .comment(comment.id)))
-        WriteFailure(
-          message: feed.state(of: ReactionTarget(entry: entry.id, reply: comment.id)).failure
-        )
+      VStack(alignment: .leading, spacing: 6) { details(target) }
+        .padding(.leading, textStart)
+      if comment.isLive, look == .circle {
+        ReactionStrip(feed: feed, target: target, summary: comment.reactions)
       }
     }
     .padding(.vertical, 6)
     .padding(.horizontal, highlighted ? 8 : 0)
     .background {
-      if highlighted {
-        RoundedRectangle(cornerRadius: 10).fill(Color.accentColor.opacity(0.12))
-      }
+      if highlighted { highlight }
     }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("comment-\(comment.id)")
     .id(FeedScrollTarget.comment(comment.id))
     .onAppear {
       if let pendingScroll, pendingScroll.comment == comment.id { pendingScroll.scroll(comment.id) }
+    }
+  }
+
+  @ViewBuilder private var highlight: some View {
+    let shape = RoundedRectangle(cornerRadius: 10)
+    switch look {
+    case .standard: shape.fill(Color.accentColor.opacity(0.12))
+    case .circle: shape.strokeBorder(Color(palette.accent), lineWidth: 2)
+    }
+  }
+
+  // Everything beneath the heading, but for Circle's open reactions.
+  @ViewBuilder
+  private func details(_ target: ReactionTarget) -> some View {
+    if !comment.unavailable, let addressed = comment.addressedUsername {
+      Text("Replying to @\(addressed)")
+        .font(.footnote)
+        .foregroundStyle(.muted)
+    }
+    content
+    if comment.isLive {
+      actions(target)
+      if look == .standard {
+        ReactionPicker(feed: feed, target: target, summary: comment.reactions)
+      }
+      WriteFailure(message: feed.failure(for: .comment(comment.id)))
+      WriteFailure(message: feed.state(of: target).failure)
+    }
+  }
+
+  // The author's photo and name with the time, such as "Ben Ortiz · Dec 28",
+  // or what a removed or unavailable comment says in their place. The photo
+  // opens the profile as the name does, so only the name shows in
+  // accessibility.
+  @ViewBuilder private var circleHeading: some View {
+    if let member = Avatar.Member(comment), let username = comment.username {
+      let profile = Destination.profile(username: username)
+      let photoSide = max(44, photoSize)
+      HStack(alignment: .bottom, spacing: 0) {
+        NavigationLink(value: profile) {
+          Avatar(member, size: 24)
+            .frame(width: photoSide, height: photoSide, alignment: .bottomLeading)
+            .contentShape(Rectangle())
+        }
+        .accessibilityHidden(true)
+        // The rest of the photo's hit area lies beneath the name's.
+        .padding(.trailing, photoSize + Self.photoGap - photoSide)
+        NavigationLink(value: profile) {
+          RelativeTimeText(comment.createdAt) { time in
+            Text(AttributedString(name: member.name, then: " · " + time))
+          }
+          .font(.footnote)
+          .foregroundStyle(Color(palette.soft))
+          .multilineTextAlignment(.leading)
+          .frame(minHeight: photoSize)
+          .frame(minHeight: 44, alignment: .bottom)
+          .contentShape(Rectangle())
+        }
+      }
+      .buttonStyle(.plain)
+      .padding(.bottom, 2)
+      // The hit areas reach up past the line, clear of the text beneath.
+      .padding(.top, -12)
+    } else {
+      heading
     }
   }
 
@@ -104,7 +167,7 @@ struct CommentView: View {
     }
   }
 
-  private var actions: some View {
+  private func actions(_ target: ReactionTarget) -> some View {
     FlowLayout {
       Button {
         feed.open(.reply(entry: entry.id, comment: comment.id))
@@ -128,14 +191,43 @@ struct CommentView: View {
         .feedConfirmation(feed, at: .comment(comment.id))
       }
       if !feed.isHidden(comment) {
-        ReactionControls(
-          feed: feed,
-          target: ReactionTarget(entry: entry.id, reply: comment.id),
-          summary: comment.reactions
-        )
+        switch look {
+        case .standard: ReactionControls(feed: feed, target: target, summary: comment.reactions)
+        case .circle: ReactionTallyButton(feed: feed, target: target, summary: comment.reactions)
+        }
       }
     }
-    .labelStyle(.titleAndIcon)
-    .buttonStyle(.feedAction)
+    .modifier(CommentActionLook(look: look))
+  }
+}
+
+// A comment's actions: capsules, or in Circle, plain icons.
+private struct CommentActionLook: ViewModifier {
+  let look: ConversationLook
+  @Environment(\.posterPalette) private var palette
+
+  func body(content: Content) -> some View {
+    switch look {
+    case .standard:
+      content
+        .labelStyle(.titleAndIcon)
+        .buttonStyle(.feedAction)
+    case .circle:
+      content
+        .labelStyle(.iconOnly)
+        .buttonStyle(CommentIconStyle(color: Color(palette.soft)))
+    }
+  }
+}
+
+private struct CommentIconStyle: ButtonStyle {
+  let color: Color
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .foregroundStyle(configuration.role == .destructive ? .danger : color)
+      .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+      .contentShape(Rectangle())
+      .opacity(configuration.isPressed ? 0.6 : 1)
   }
 }

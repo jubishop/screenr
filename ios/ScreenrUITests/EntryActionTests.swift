@@ -5,19 +5,19 @@ import XCTest
 // Delete. `ReportTests` covers its Report. Writes are checked in the fixture
 // API's request log, which records each write's body.
 final class EntryActionTests: XCTestCase {
-  // Beneath an entry, the watch status, React, and Comment share one line, at
-  // the largest text size too, where the status leaves out its name, which
-  // doesn't fit beside them. The entry's other actions wait in its menu.
+  // Beneath a profile's entry, the watch status, React, and Comment share one
+  // line, at the largest text size too, where the status leaves out its name,
+  // which doesn't fit beside them. The entry's other actions wait in its menu.
   @MainActor
   func testKeepsThreeActionsOnOneLine() throws {
     for textSize in [nil, "UICTContentSizeCategoryAccessibilityXXXL"] {
       let app = XCUIApplication()
-      app.launch(with: FixtureLaunch(textSize: textSize))
+      app.launch(with: FixtureLaunch(link: "screenr-dev://people/alice", textSize: textSize))
       // Alice wants to watch The Quiet Orchard, whose entry has no reactions
       // to count.
       let entry = app.entry(FeedFixture.aliceOrchard)
       let comment = entry.buttons["Comment"]
-      XCTAssertTrue(app.entry(FeedFixture.benRecommend).waitForExistence(timeout: 10))
+      XCTAssertTrue(app.navigationBars["Alice Park"].waitForExistence(timeout: 10))
       app.place(comment, atY: app.frame.midY)
       let named = entry.buttons["Want to watch"]
       XCTAssertEqual(named.exists, textSize == nil)
@@ -35,11 +35,11 @@ final class EntryActionTests: XCTestCase {
     }
   }
 
-  // A full entry, the reader's own included, offers its title's watch status
-  // beneath it, and Recommend and Rate or review in its menu, each showing the
-  // reader's choice, and no top 10. The status opens the title page's choices,
-  // which ask before a top 10 title switches to Want to watch, and Rate or
-  // review opens the review form from the reader's saved review.
+  // An entry in Circle, the reader's own included, offers its title's watch
+  // status beside it, and Recommend and Rate or review in its menu, each
+  // showing the reader's choice, and no top 10. The status opens the title
+  // page's choices, which ask before a top 10 title switches to Want to watch,
+  // and Rate or review opens the review form from the reader's saved review.
   @MainActor
   func testChangesAnEntrysTitle() throws {
     let log = RequestLog.temporary()
@@ -49,10 +49,9 @@ final class EntryActionTests: XCTestCase {
     let entry = app.entry(FeedFixture.benRecommend)
     XCTAssertTrue(entry.waitForExistence(timeout: 10))
     let status = entry.buttons["Watch"]
-    XCTAssertTrue(status.images["bookmark"].exists)
-    XCTAssertTrue(status.images["menu-chevron"].exists)
-    XCTAssertTrue(entry.buttons["React"].exists)
-    XCTAssertTrue(entry.buttons["Comment"].exists)
+    XCTAssertTrue(status.exists)
+    XCTAssertTrue(entry.buttons(starting: "React").exists)
+    XCTAssertTrue(entry.buttons(starting: "Comment").exists)
     try app.performShellAudit()
     app.openMenu(of: entry)
     XCTAssertEqual(app.menuLabels(), ["Recommended", "Rate or review", "Share"])
@@ -127,9 +126,7 @@ final class EntryActionTests: XCTestCase {
     // review.
     let own = app.entry(FeedFixture.aliceCard)
     app.scrollTo(own)
-    let finished = own.buttons["Finished"]
-    XCTAssertTrue(finished.images["checkmark.circle"].exists)
-    finished.tap()
+    own.buttons["Finished"].tap()
     let clear = app.buttons["Clear date"]
     XCTAssertTrue(clear.waitForExistence(timeout: 5))
     XCTAssertTrue(app.descendants(matching: .any)["Last finished"].firstMatch.exists)
@@ -156,8 +153,8 @@ final class EntryActionTests: XCTestCase {
     wait(for: [log.wrote("remove-review", #"{"title":"movie:102"}"#)], timeout: 10)
   }
 
-  // A Recommend that fails says why beneath the author line, by the menu that
-  // started it, so the reader sees it however long the entry's text is.
+  // A Recommend that fails says why above the title, by the menu that started
+  // it, so the reader sees it however long the entry's text is.
   @MainActor
   func testShowsAFailedRecommendByTheMenu() throws {
     let outage = FixtureOutage()
@@ -186,7 +183,8 @@ final class EntryActionTests: XCTestCase {
     XCTAssertTrue(failure.waitForExistence(timeout: 5))
     let menu = entry.buttons["More actions"].frame
     let title = entry.buttons(starting: "The Quiet Orchard").frame
-    XCTAssertGreaterThanOrEqual(failure.frame.minY, menu.midY)
+    XCTAssertLessThanOrEqual(failure.frame.minY, menu.maxY)
+    XCTAssertLessThanOrEqual(failure.frame.maxX, menu.maxX)
     XCTAssertLessThanOrEqual(failure.frame.maxY, title.minY)
     try app.performShellAudit()
   }

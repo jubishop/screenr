@@ -19,12 +19,12 @@ struct EntryMenuTests {
   @Test func staysOpenAsTheTimesMoveOn() async throws {
     let feed = try await HostedFeed()
     let list = try await feed.openMenu()
-    let time = try feed.authorLine()
+    let post = try feed.firstPost()
 
     await feed.nextMinute()
 
     #expect(feed.menuList === list)
-    #expect(try feed.authorLine() != time)
+    #expect(try feed.firstPost() != post)
   }
 
   // `HostedFeed` sets when its minutes start. The app's start with the clock's.
@@ -144,22 +144,28 @@ private struct HostedFeed {
     window.layoutIfNeeded()
   }
 
-  // A picture of the first entry's author line, which ends with its time,
-  // since SwiftUI draws its text without a view that names it.
-  func authorLine() throws -> Data {
+  // A picture of the first post, from its menu down to the next post's, left of
+  // both. Only its time, at its foot, changes by itself. SwiftUI draws its text
+  // without a view that names it.
+  func firstPost() throws -> Data {
     let feed = try #require(window.descendants(UIScrollView.self).first)
-    let button = try menuButton()
-    var line = button.convert(button.bounds, to: feed)
-    line = CGRect(x: 0, y: line.minY, width: line.minX, height: line.height)
-    let picture = UIGraphicsImageRenderer(bounds: line)
+    let menus = menuButtons.map { $0.convert($0.bounds, to: feed) }
+    let (first, next) = (try #require(menus.first), try #require(menus.dropFirst().first))
+    let post = CGRect(x: 0, y: first.minY, width: first.minX, height: next.minY - first.minY)
+    let picture = UIGraphicsImageRenderer(bounds: post)
       .image { _ in
         feed.drawHierarchy(in: feed.bounds, afterScreenUpdates: true)
       }
     return try #require(picture.pngData())
   }
 
-  private func menuButton() throws -> UIButton {
-    try #require(window.descendants(UIButton.self).first { $0.showsMenuAsPrimaryAction })
+  private func menuButton() throws -> UIButton { try #require(menuButtons.first) }
+
+  // Each post's ⋯, from the top.
+  private var menuButtons: [UIButton] {
+    window.descendants(UIButton.self)
+      .filter(\.showsMenuAsPrimaryAction)
+      .sorted { $0.convert($0.bounds, to: nil).minY < $1.convert($1.bounds, to: nil).minY }
   }
 }
 

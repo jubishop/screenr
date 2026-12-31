@@ -631,7 +631,8 @@ replies, reactions, removal, notifications, and account deletion read those
 facts from it, so a new kind adds one entry there beside its SQL migration
 and its own feature's code
 ([issue #593](https://github.com/jubishop/screenr/issues/593)). Items sort by the latest eligible activity at millisecond precision,
-then by item UUID for a stable tie. A removed or inaccessible direct comment
+then by item UUID for a stable tie. Each entry about a title carries the title's
+synopsis as `overview`, which only Circle shows. A removed or inaccessible direct comment
 remains as parent context only while it has eligible nested replies. It does
 not add activity or count as a live reply. Removed nested replies and empty
 parent placeholders are omitted. A withdrawn action with only removed or
@@ -839,8 +840,10 @@ in the iPhone app. The stored entries are unchanged, so nothing migrates.
   and added it to their top 10 at #3", with no finished date, followed by the
   card's one time and Edited when its review was edited. It takes the stars and
   text from the card's review, whichever entry holds the card, and the app's
-  `EntryView` shows them in the friends, title, and profile feeds. An
-  entry without `combined`, from a server without cards, shows alone.
+  `EntryView` shows them in the title and profile feeds. In Circle, `CirclePost`
+  shows them, and the author line leaves out what the post already shows
+  ([poster-led feed](interface-design.md#poster-led-circle-feed--2026-12-30)).
+  An entry without `combined`, from a server without cards, shows alone.
 - **New activity:** `FeedLayout` accepts a card's activity under each of its
   entries. When another entry comes to hold a card, such as a review joining an
   untouched Finished entry, the card keeps the place the reader accepted and
@@ -886,8 +889,14 @@ remain outside this feature. TV comments can carry a
 
 Issue [#18](https://github.com/jubishop/screenr/issues/18) adds Like, Love,
 Care, Haha, Wow, Sad, and Angry to existing feed entries and replies.
-The same controls and counts appear in title, friends, and profile feeds.
-Native emoji represent the seven named reactions.
+The same controls and counts appear in title and profile feeds, where native
+emoji represent the seven named reactions. Circle shows one icon with
+everyone's total instead, and drawn icons in place of emoji
+([poster-led feed](interface-design.md#poster-led-circle-feed--2026-12-30)): the
+reader's own reaction, filled in; or else the most common, outlined, with a tie
+going to the first in the order above; or an outlined heart for none. It opens
+and closes a strip beneath the entry or reply with all seven and their counts,
+and choosing one closes the strip.
 
 The implementation uses one reaction per person per entry or reply. Choosing
 another reaction replaces it; choosing the selected reaction removes it.

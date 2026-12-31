@@ -150,6 +150,8 @@ public final class FeedModel {
   private var revealedEntries: Set<String> = []
   private var revealedComments: Set<String> = []
   private var revealedCards: Set<String> = []
+  // The entries whose More the reader tapped.
+  private var openedWords: Set<String> = []
   private var threads: [String: ThreadState] = [:]
   private var drafts: [ComposerTarget: CommentDraft] = [:]
   // Each composer's @ suggestions, made as it first shows.
@@ -317,6 +319,16 @@ public final class FeedModel {
 
   public func reveal(_ card: MentionCard) {
     revealedCards.insert(card.id)
+  }
+
+  // MARK: - Long words
+
+  // Whether an entry's words show whole, after its More, where Circle would
+  // cut them off.
+  public func showsAllWords(of item: FeedItem) -> Bool { openedWords.contains(item.id) }
+
+  public func showAllWords(of item: FeedItem) {
+    openedWords.insert(item.id)
   }
 
   // MARK: - Discussions

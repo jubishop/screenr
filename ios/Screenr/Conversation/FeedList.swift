@@ -11,7 +11,8 @@ import SwiftUI
 // actions ask first, at the control that asked, in `feedConfirmation(_:at:)`;
 // title actions open their sheets, in `feedPrompts(_:)`; and a composer with
 // focus shows whole above the keyboard. The screen keeps `feed` and presents
-// its sheets across reads.
+// its sheets across reads. In Circle, each entry is a post built around its
+// title's poster, and the bar above takes the top post's colors.
 struct FeedList<Header: View>: View {
   let feed: FeedModel
   let snapshot: [FeedItem]
@@ -46,6 +47,7 @@ struct FeedList<Header: View>: View {
   // above it.
   @State private var position = ScrollPosition(idType: FeedScrollTarget.self)
   @State private var report = ScrollReport()
+  @State private var top = TopPost()
 
   var body: some View {
     let layout = feed.layout(snapshot, viewer: viewer.userId)
@@ -69,16 +71,29 @@ struct FeedList<Header: View>: View {
             ForEach(rows.rows) { row in
               switch row {
               case .entry(let entry):
+                let targetReply = target?.item == entry.id ? target?.reply : nil
+                let highlighted = target?.item == entry.id && target?.reply == nil
                 VStack(alignment: .leading, spacing: 0) {
-                  EntryView(
-                    feed: feed,
-                    entry: entry,
-                    viewer: viewer.userId,
-                    style: style,
-                    targetReply: target?.item == entry.id ? target?.reply : nil,
-                    highlighted: target?.item == entry.id && target?.reply == nil
-                  )
-                  Divider()
+                  if style == .circle {
+                    CirclePost(
+                      feed: feed,
+                      entry: entry,
+                      viewer: viewer.userId,
+                      top: top,
+                      targetReply: targetReply,
+                      highlighted: highlighted
+                    )
+                  } else {
+                    EntryView(
+                      feed: feed,
+                      entry: entry,
+                      viewer: viewer.userId,
+                      style: style,
+                      targetReply: targetReply,
+                      highlighted: highlighted
+                    )
+                    Divider()
+                  }
                 }
                 .id(FeedScrollTarget.entry(entry.id))
               case .card(let card):
@@ -116,6 +131,14 @@ struct FeedList<Header: View>: View {
           }
         }
         .coordinateSpace(.named(FeedContent()))
+      }
+      // The bar covers what scrolls beneath it, so it needs no blur there.
+      .scrollEdgeEffectHidden(style == .circle, for: .top)
+      .overlay(alignment: .top) {
+        if style == .circle { CircleBar(top: top) }
+      }
+      .onChange(of: rows.rows.isEmpty) { _, isEmpty in
+        if isEmpty { top.clear() }
       }
       .scrollPosition($position, anchor: .top)
       // Any part of an entry on screen counts.

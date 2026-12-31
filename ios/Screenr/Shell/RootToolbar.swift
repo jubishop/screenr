@@ -14,9 +14,12 @@ private struct RootToolbar: ViewModifier {
   @Environment(ShellModel.self) private var shell
   // The screen's own text size: a bar gives its items at most xxLarge.
   @Environment(\.dynamicTypeSize) private var textSize
+  // The accent of Circle's top post, which the wordmark's dot takes.
+  @State private var accent: RGBColor?
 
   func body(content: Content) -> some View {
     content
+      .onPreferenceChange(TopPostAccent.self) { accent = $0 }
       // Find's search field is always there, and iOS first opens a list under
       // one with a large title collapsed, so its title stays small.
       .toolbarTitleDisplayMode(tab == .circle || tab == .find ? .inline : .automatic)
@@ -25,8 +28,12 @@ private struct RootToolbar: ViewModifier {
           // Bars keep their size, so the large content viewer shows the
           // wordmark at large text sizes.
           ToolbarItem(placement: .principal) {
-            Wordmark(font: .system(.title2, weight: .heavy))
-              .accessibilityShowsLargeContentViewer()
+            Wordmark(
+              font: .system(.title2, weight: .heavy),
+              circleDot: Color(accent ?? PosterPalette.green.accent)
+            )
+            .animation(.smooth(duration: 0.4), value: accent)
+            .accessibilityShowsLargeContentViewer()
           }
         }
         if tab == .you {

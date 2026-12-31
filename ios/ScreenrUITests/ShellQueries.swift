@@ -203,20 +203,21 @@ extension XCUIApplication {
     }
   }
 
-  // The accessibility audit for screens in the tabs. It passes over two
-  // things the system sizes: navigation bars keep the wordmark's size, as
-  // they do their titles, and the large content viewer shows it larger; and
-  // the audit flags the system's search field, and on Find the text in it, as
-  // clipping at large text sizes. It also passes over what it cannot measure
-  // in a scrolling screen: the contrast and clipping of text beneath the glass
-  // bars or the keyboard or past the screen's edges, and Dynamic Type for
-  // scrolling text that larger text moves past the screen's ends, though not
-  // for scrolling text of a fixed size. The clipped-text check also flags a
-  // title page's synopsis and a person's bio, cut on purpose, whenever larger
-  // text would cut them, though More then shows all of them, as
-  // `TitleHeaderTests` and `FilmographyTests` check. Text that
-  // grows only up to a limit fails only at the largest text size, so launch
-  // with `FixtureLaunch(textSize:)` to audit a screen there too. `types`
+  // The accessibility audit for screens in the tabs. It passes over two things
+  // the system sizes: navigation bars keep the wordmark's size, as they do
+  // their titles, and the large content viewer shows it larger; and the audit
+  // flags the system's search field, and on Find the text in it, as clipping at
+  // large text sizes. It also passes over what it cannot measure in a scrolling
+  // screen: the contrast and clipping of text beneath the glass bars or the
+  // keyboard or past the screen's edges, and Dynamic Type for scrolling text
+  // that larger text moves past the screen's ends, though not for scrolling
+  // text of a fixed size. The clipped-text check also flags a title page's
+  // synopsis, a person's bio, and the words of a post in Circle, cut on
+  // purpose, whenever larger text would cut them, though More then shows all of
+  // them, as `TitleHeaderTests`, `FilmographyTests`, and `CirclePostTests`
+  // check, and a synopsis in Circle, which its title's page shows whole. Text
+  // that grows only up to a limit fails only at the largest text size, so
+  // launch with `FixtureLaunch(textSize:)` to audit a screen there too. `types`
   // narrows the checks, as for a screen where one hangs.
   func performShellAudit(
     for types: XCUIAccessibilityAuditType = .screenr,
@@ -281,9 +282,11 @@ extension XCUIApplication {
       // the page's color in its corners can outweigh a thin letter: on
       // 2026-11-09 a T covered 2.5% of an avatar and the white corners 21%,
       // and the check failed it, though the letter's own contrast with the
-      // avatar's color is about 16:1.
+      // avatar's color is about 16:1. A comment's avatar in Circle is a square
+      // link without a label, whose dark color the check takes for text on the
+      // dark post.
       let isAvatarInitial = { (element: XCUIElement) in
-        element.label.count == 1 && element.frame.width == element.frame.height
+        element.label.count <= 1 && element.frame.width == element.frame.height
       }
       return { issue in
         if let ignoring, ignoring(issue) { return true }
@@ -305,7 +308,7 @@ extension XCUIApplication {
           return true
         case .textClipped:
           if issue.element?.elementType == .searchField || covered { return true }
-          if let text = issue.element?.identifier, ["synopsis", "bio"].contains(text) {
+          if let text = issue.element?.identifier, ["synopsis", "bio", "words"].contains(text) {
             return true
           }
           guard issue.element == nil, unplacedClips > 0 else { return false }

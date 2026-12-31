@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"tGuyddLJve-3fqpXdebwlcA6WESwo8_5dLH3xCWyg2g\"",
+    "etag": "W/\"YMIIrbHQjnO6rDIiyILaHXwuEZeTBMaV11goji_EPjY\"",
     "body": {
       "kind": "title",
       "title": {
@@ -108,6 +108,7 @@
           "poster_path": "/winter-garden.jpg",
           "kind": "movie",
           "release_date": "2019-12-06",
+          "overview": "A botanist tends a greenhouse through the polar night.",
           "recommended": false,
           "want_to_watch": false,
           "viewer_want_to_watch": false,
@@ -147,6 +148,7 @@
           "poster_path": "/winter-garden.jpg",
           "kind": "movie",
           "release_date": "2019-12-06",
+          "overview": "A botanist tends a greenhouse through the polar night.",
           "recommended": false,
           "want_to_watch": true,
           "viewer_want_to_watch": false,
@@ -186,6 +188,7 @@
           "poster_path": "/winter-garden.jpg",
           "kind": "movie",
           "release_date": "2019-12-06",
+          "overview": "A botanist tends a greenhouse through the polar night.",
           "recommended": true,
           "want_to_watch": false,
           "viewer_want_to_watch": false,

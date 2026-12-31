@@ -79,6 +79,8 @@ public struct FixtureScenario: Hashable, Sendable {
     // Every poster path, and every photo path in a cast and crew, shows as
     // solid gray.
     case solid
+    // The same in white, on which white text is hardest to read.
+    case white
   }
 
   // What the invitation pickup finds before the first sign-in; see

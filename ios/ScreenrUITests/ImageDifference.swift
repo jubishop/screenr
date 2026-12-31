@@ -28,6 +28,17 @@ extension UIImage {
     return Double(marked) / Double(pixels.count)
   }
 
+  // The average of the color channels in `area`, in points, from 0 for black to
+  // 1 for white.
+  func brightness(in area: CGRect) throws -> Double {
+    let pixels = try pixels(in: area)
+    let total = pixels.reduce(0) { total, pixel in
+      total + pixel.reduce(0) { $0 + Int($1) }
+    }
+    // The fourth byte, for the alpha the screenshot doesn't have, is full.
+    return Double(total - 255 * pixels.count) / Double(pixels.count * 3 * 255)
+  }
+
   // The four bytes of each of the area's pixels, drawn anew at one per point.
   private func pixels(in area: CGRect) throws -> [Data] {
     let format = UIGraphicsImageRendererFormat()

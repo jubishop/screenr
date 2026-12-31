@@ -146,6 +146,9 @@ public struct FeedItem: Codable, Hashable, Sendable, Identifiable {
   public let posterPath: String?
   public let kind: TitleKind?
   public let releaseDate: String?
+  // The title's synopsis, which Circle shows, or empty when TMDB has none.
+  // Nil for a post without a title, and from a server without it.
+  public let overview: String?
   public let activityAt: Date
   public let visibleActivity: Date
   public let reactions: [ReactionSummary]

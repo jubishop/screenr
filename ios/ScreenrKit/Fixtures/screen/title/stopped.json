@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"cMLcvJV1AZHtDnrdc62H7is3bo4i5arA9csK4Orc6pU\"",
+    "etag": "W/\"BcpLevWZK8bw9TtnG6xn5hHrEYoWnWCO3aNXZAjL3qQ\"",
     "body": {
       "kind": "title",
       "title": {
@@ -89,6 +89,7 @@
           "poster_path": "/long-winter.jpg",
           "kind": "tv",
           "release_date": "2020-01-10",
+          "overview": "A mountain village waits out a winter that will not end.",
           "recommended": false,
           "want_to_watch": false,
           "viewer_want_to_watch": false,

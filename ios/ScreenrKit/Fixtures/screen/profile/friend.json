@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"ZXBXe-5c1YVyWvByqUPPvzRJVLGajSvlRYiMpuLY9PM\"",
+    "etag": "W/\"bbdfHOpV-HBA7mIWQysPTvD_KH9cAxk3-WyBbs4MTlM\"",
     "body": {
       "kind": "profile",
       "profile": {
@@ -85,6 +85,7 @@
           "poster_path": null,
           "kind": "movie",
           "release_date": "2022-08-19",
+          "overview": "",
           "recommended": false,
           "want_to_watch": true,
           "viewer_want_to_watch": true,
@@ -124,6 +125,7 @@
           "poster_path": "/quiet-orchard.jpg",
           "kind": "movie",
           "release_date": "2025-05-02",
+          "overview": "An orchard keeper hears the trees whispering.",
           "recommended": false,
           "want_to_watch": true,
           "viewer_want_to_watch": true,
@@ -188,6 +190,7 @@
           "poster_path": "/harbor-lights.jpg",
           "kind": "tv",
           "release_date": "2021-09-30",
+          "overview": "A lighthouse town keeps its secrets through the fog.",
           "recommended": true,
           "want_to_watch": false,
           "viewer_want_to_watch": false,
@@ -240,6 +243,7 @@
           "poster_path": "/night-crossing.jpg",
           "kind": "movie",
           "release_date": "2024-03-08",
+          "overview": "Two strangers share the last ferry across a frozen strait.",
           "recommended": true,
           "want_to_watch": false,
           "viewer_want_to_watch": false,
@@ -329,6 +333,7 @@
           "poster_path": "/winter-garden.jpg",
           "kind": "movie",
           "release_date": "2019-12-06",
+          "overview": "A botanist tends a greenhouse through the polar night.",
           "recommended": false,
           "want_to_watch": true,
           "viewer_want_to_watch": false,

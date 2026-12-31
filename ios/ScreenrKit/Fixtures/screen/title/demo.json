@@ -11,7 +11,7 @@
   },
   "response": {
     "status": 200,
-    "etag": "W/\"QfxL88C2ucqZreO4fA6s7UfIon63z0DYcnhechNOEjE\"",
+    "etag": "W/\"t922L6oZ0ofEdcVFHkwqDx2ftdMfdtffQubL0MmI5wk\"",
     "body": {
       "kind": "title",
       "title": {
@@ -82,6 +82,7 @@
           "poster_path": "/ted-lasso.jpg",
           "kind": "tv",
           "release_date": "2020-08-14",
+          "overview": "An American football coach takes over a struggling English soccer club.",
           "recommended": false,
           "want_to_watch": true,
           "viewer_want_to_watch": true,
@@ -138,6 +139,7 @@
           "poster_path": "/ted-lasso.jpg",
           "kind": "tv",
           "release_date": "2020-08-14",
+          "overview": "An American football coach takes over a struggling English soccer club.",
           "recommended": true,
           "want_to_watch": false,
           "viewer_want_to_watch": true,
@@ -177,6 +179,7 @@
           "poster_path": "/ted-lasso.jpg",
           "kind": "tv",
           "release_date": "2020-08-14",
+          "overview": "An American football coach takes over a struggling English soccer club.",
           "recommended": false,
           "want_to_watch": false,
           "viewer_want_to_watch": true,

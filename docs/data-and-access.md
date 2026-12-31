@@ -1466,10 +1466,11 @@ building the screen
 ([issue #373](https://github.com/jubishop/screenr/issues/373)). Every write
 to a table those screens read, access included, advances one database-wide
 change mark through a trigger (`db/040-screen-changes.sql`); a catalog
-refresh counts only when it changes a title's name, kind, poster, or release
-date. For each reader and screen path, the web process
-(`src/server/screen-versions.ts`) remembers the version of the body it last
-sent, with the mark it read before reading anything that body holds. A poll
+refresh counts only when it changes a title's name, kind, poster, release
+date, or synopsis (`db/070-synopsis-screen-change.sql`). For each reader and
+screen path, the web process (`src/server/screen-versions.ts`) remembers the
+version of the body it last sent, with the mark it read before reading anything
+that body holds. A poll
 that holds that version while the mark stands gets 304 after reading only
 the mark; one that lands after a write builds the screen and compares its
 body as before. The version stays a hash of the body, so a client sees only

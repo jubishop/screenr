@@ -311,7 +311,7 @@ final class NotificationsTests: XCTestCase {
     app.launch(with: FixtureLaunch(requestLog: log.file, animations: .on))
     let entry = app.entry(FeedFixture.benRecommend)
     XCTAssertTrue(entry.waitForExistence(timeout: 10))
-    entry.buttons["Comment"].tap()
+    entry.buttons(starting: "Comment").tap()
     let field = app.composerField("Add your reply")
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     field.typeText("Saw it twice.")
