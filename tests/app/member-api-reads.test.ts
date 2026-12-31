@@ -5,6 +5,7 @@ import {
   db,
   person,
   friend,
+  tallies,
   assertRouteError,
 } from "./social-fixture";
 import { makeKey, read, readAll, v1, withKey } from "./member-api-fixture";
@@ -269,6 +270,7 @@ test("reads follow the app's access rules as they run: blocks, unfriending, remo
   const alicesReply = await addComment(alice, recommend, "Agreed.", false);
   await setReaction(cam, post, null, "like");
   await setReaction(alice, post, null, "love");
+  await setReaction(cam, post, bensReply, "haha");
 
   assert.deepEqual(
     new Set(ids(await readAll(key, "/feed"))),
@@ -280,24 +282,31 @@ test("reads follow the app's access rules as they run: blocks, unfriending, remo
   );
   const entry = await read(key, `/entries/${post}`);
   assert.equal(entry.commentCount, 2);
-  assert.deepEqual(entry.reactions, [
+  assert.deepEqual(tallies(entry.reactions), [
     { kind: "like", count: 1, reacted: false },
     { kind: "love", count: 1, reacted: true },
   ]);
+  // Each names who reacted, a friend of a friend included.
+  const camPerson = { userId: cam, username: "cam", displayName: "cam" };
+  assert.deepEqual(entry.reactions[0].people, [camPerson]);
   // A friend of a friend takes part in the discussion.
   const replies = await readAll(key, `/entries/${post}/comments`);
   assert.deepEqual(ids(replies), [bensReply, camsReply]);
   assert.equal(replies[0].rootId, camsReply);
   assert.equal(replies[0].addressedTo.username, "cam");
+  assert.deepEqual(replies[0].reactions, [
+    { kind: "haha", count: 1, reacted: false, people: [camPerson] },
+  ]);
 
   // Blocking a friend of a friend hides their reply, reaction, and name.
   await changeRelationship(alice, cam, "block");
   const afterBlock = await readAll(key, `/entries/${post}/comments`);
   assert.deepEqual(ids(afterBlock), [bensReply]);
   assert.equal(afterBlock[0].addressedTo, null);
+  assert.deepEqual(afterBlock[0].reactions, []);
   const blocked = await read(key, `/entries/${post}`);
   assert.equal(blocked.commentCount, 1);
-  assert.deepEqual(blocked.reactions, [
+  assert.deepEqual(tallies(blocked.reactions), [
     { kind: "love", count: 1, reacted: true },
   ]);
   await assertRouteError(await v1("/people/cam", withKey(key)), {

@@ -96,15 +96,19 @@ private struct HostedFeed {
     )
     window = UIWindow(windowScene: scene)
     let host = AppearingHost(
-      rootView: NavigationStack { DestinationView(.feed()) }
-        .environment(shell)
-        .environment(\.screenrAPI, api)
-        .environment(\.minutes, schedule)
-        .overlay {
-          TimelineView(schedule) { context in
-            Color.clear.onChange(of: context.date) { minute.yield() }
+      rootView: NavigationStack {
+        DestinationView(.feed())
+          // Within the stack, so it updates together with the feed's times. The
+          // stack's screens update apart from what is around it.
+          .overlay {
+            TimelineView(schedule) { context in
+              Color.clear.onChange(of: context.date) { minute.yield() }
+            }
           }
-        }
+      }
+      .environment(shell)
+      .environment(\.screenrAPI, api)
+      .environment(\.minutes, schedule)
     )
     window.rootViewController = host
     window.makeKeyAndVisible()

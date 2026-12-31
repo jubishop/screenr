@@ -98,7 +98,9 @@ struct CirclePresentationTests {
   }
 
   private func tally(_ reactions: (ReactionKind, Int, Bool)...) -> ReactionTally {
-    ReactionTally(reactions.map { ReactionSummary(kind: $0, count: $1, reacted: $2) })
+    ReactionTally(
+      reactions.map { ReactionSummary(kind: $0, count: $1, reacted: $2, people: nil) }
+    )
   }
 
   @Test func showsOneIconForEveryReaction() {

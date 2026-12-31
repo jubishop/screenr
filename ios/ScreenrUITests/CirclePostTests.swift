@@ -72,7 +72,9 @@ final class CirclePostTests: XCTestCase {
     XCTAssertFalse(strip.exists)
     icon.tap()
     XCTAssertTrue(strip.waitForExistence(timeout: 5))
+    // Beneath the seven, `WhoReactedTests` covers who reacted.
     let reactions = strip.buttons.allElementsBoundByIndex
+      .filter { $0.identifier != "who-reacted" }
     XCTAssertEqual(
       reactions.map(\.label),
       ["Like", "Love, 1", "Care", "Haha, 1", "Wow", "Sad", "Angry"]
@@ -178,7 +180,7 @@ final class CirclePostTests: XCTestCase {
         app.place(strip, atY: app.frame.midY)
         XCTAssertGreaterThan(
           strip.buttons["Angry"].frame.minY,
-          strip.buttons["Like"].frame.maxY - 1
+          strip.buttons(starting: "Like").frame.maxY - 1
         )
       }
       // The audit's Dynamic Type check can scroll the post away.

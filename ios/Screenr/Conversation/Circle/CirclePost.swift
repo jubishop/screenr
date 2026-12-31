@@ -45,11 +45,14 @@ struct CirclePost: View {
     let look = TopPost.Look(entry: item.id, palette: poster.palette, glow: poster.glow)
     VStack(alignment: .leading, spacing: 0) {
       post(poster)
-      ReactionStrip(
-        feed: feed,
-        target: ReactionTarget(entry: item.id),
-        summary: item.reactions
-      )
+      if feed.showsReactions(of: item) {
+        ReactionStrip(
+          feed: feed,
+          target: ReactionTarget(entry: item.id),
+          summary: item.reactions,
+          viewer: viewer
+        )
+      }
       if !rowFailures.isEmpty {
         Failures(messages: rowFailures)
           .padding(.horizontal, 16)

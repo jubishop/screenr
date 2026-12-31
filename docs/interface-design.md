@@ -499,6 +499,56 @@ the pieces.
 - **Accessibility sizes:** the poster goes above the text, and the icons on a
   line beneath it, which ⋯ ends. A title without a poster has no stand-in there.
 
+### Who reacted — 2026-12-30
+
+**Decision:** Everyone who can see how many people reacted to a post or comment
+also sees who they are, and with what, for reactions already given too:
+
+- **Where:** one line beneath the seven open reactions, in Circle, on profiles,
+  and on title pages. Each person has their photo, a badge with their reaction,
+  and their name.
+- **Always one line:** it never wraps, so opening the reactions moves the feed
+  once, by the same amount for 3 people or 300, and nothing after that moves it.
+  For a small group, the line alone shows who chose what.
+- **The rest in a sheet:** when not everyone fits, the line shows as many whole
+  names as fit, then "21 more". Tapping anywhere on the line opens a sheet with
+  one person per row and their reaction, and tapping a person there opens their
+  profile.
+- **Order, in both:** the reader first, as "You", then people grouped by
+  reaction, the most common first.
+
+[Issue #1161](https://github.com/jubishop/screenr/issues/1161) holds the mockup
+and the details decided while filing.
+
+**Why:** The user had two hearts on a post and couldn't tell who the other one
+was from.
+
+**Rejected alternatives:**
+
+- Wrapping the names onto more lines, or expanding "21 more" in place, both of
+  which push the feed down while someone reads it.
+- A line of names alone, such as "Alice, Nina and you", which hides who chose
+  what behind a tap even for a small group.
+- Names under every post without a tap, which puts a band between the posters
+  all the way down the feed.
+- Showing names only to the post's author.
+
+**Implementation note:** `WhoReacted` draws the line and its sheet, and
+ScreenrKit's `ReactorLine` picks which names fit.
+
+- **Within a reaction,** the latest to choose it comes first. Two reactions as
+  common keep the order of the seven.
+- **Long names and large text:** a first name too long for the line is cut off
+  with "…". Where the text is so large that little of it would show, the line
+  says only how many people reacted.
+- **No line** when nobody has reacted. Whether it shows is settled as the
+  reactions open, so someone else's first reaction moves nothing meanwhile.
+- **Badges:** Circle's are its own filled icons, over the photo's corner.
+  Profiles and title pages keep their emoji, beside the photo and in the sheet.
+- **Names come with the counts,** from the same rows
+  ([emoji reactions](title-feed.md#emoji-reactions)), so the line needs no
+  read of its own.
+
 ### Title page header — 2026-12-23
 
 **Decision:** On the web and in the iPhone app, the title page's header groups

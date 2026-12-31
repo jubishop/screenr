@@ -14,7 +14,7 @@ export default function Privacy() {
     <article className="document">
       <h1>Privacy policy</h1>
       <p className="muted">
-        Effective <time dateTime="2026-12-27">December 27, 2026</time>
+        Effective <time dateTime="2026-12-31">December 31, 2026</time>
       </p>
       <p>
         Screenr is a private, invite-only social app for TV and movies. Justin
@@ -128,8 +128,9 @@ export default function Privacy() {
         </li>
         <li>
           <strong>Others in a conversation</strong> see the comments you write
-          on a friend&rsquo;s posts and activity, including that friend&rsquo;s
-          other friends. That does not show them your own activity.
+          and the reactions you give on a friend&rsquo;s posts and activity,
+          including that friend&rsquo;s other friends. That does not show them
+          your own activity.
         </li>
         <li>
           <strong>Any signed-in member</strong> can see your display name,

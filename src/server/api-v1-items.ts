@@ -1,5 +1,5 @@
 import { renderMentions, type MentionRef } from "./mention-text";
-import { reactionKinds, watchStatuses } from "../shared";
+import { reactionKinds, watchStatuses, type ReactionSummary } from "../shared";
 
 // The shapes of the member API's items (docs/data-and-access.md#member-api-reads):
 // each one's JSON Schema, which the OpenAPI description shares as a
@@ -68,7 +68,16 @@ export const titleJson = (table: string) =>
 // current display name, or a title's name, at each mention they can follow.
 const text = (body: string, refs: MentionRef[]) => renderMentions(body, refs);
 
-type Reaction = { kind: string; count: number; reacted: boolean };
+// Each kind of reaction, with who gave it as the API names them.
+const reactionsOf = (rows: ReactionSummary[]) =>
+  rows.map(({ people, ...reaction }) => ({
+    ...reaction,
+    people: people.map(({ userId, username, displayName }) => ({
+      userId,
+      username,
+      displayName,
+    })),
+  }));
 
 // A feed entry: a Recommend, Want to watch, watch status, review, title
 // comment, post, or top 10 place, as the friends feed, profiles, and title
@@ -89,7 +98,7 @@ export type EntryRow = {
   top_ten_rank: number | null;
   mentions: MentionRef[];
   comment_count: number;
-  reactions: Reaction[];
+  reactions: ReactionSummary[];
   created_at: Date;
   updated_at: Date | null;
 };
@@ -123,7 +132,7 @@ export function entry(row: EntryRow) {
     }),
     ...(row.type === "top_ten" && { rank: row.top_ten_rank }),
     commentCount: row.comment_count,
-    reactions: row.reactions,
+    reactions: reactionsOf(row.reactions),
     createdAt: iso(row.created_at),
     ...(row.updated_at && { updatedAt: iso(row.updated_at) }),
   };
@@ -139,7 +148,7 @@ export type CommentRow = {
   body: string;
   spoiler: boolean;
   mentions: MentionRef[];
-  reactions: Reaction[];
+  reactions: ReactionSummary[];
   created_at: Date;
 };
 export const comment = (row: CommentRow) => ({
@@ -150,7 +159,7 @@ export const comment = (row: CommentRow) => ({
   addressedTo: row.addressed && person(row.addressed),
   ...text(row.body, row.mentions),
   spoiler: row.spoiler,
-  reactions: row.reactions,
+  reactions: reactionsOf(row.reactions),
   createdAt: iso(row.created_at),
 });
 
@@ -260,14 +269,20 @@ const mentions = {
 const reactions = {
   type: "array",
   description:
-    "Each kind of reaction from people taking part, with how many and whether the member is one of them.",
+    "Each kind of reaction from people taking part, with how many, whether the member is one of them, and who they are.",
   items: {
     type: "object",
-    required: ["kind", "count", "reacted"],
+    required: ["kind", "count", "reacted", "people"],
     properties: {
       kind: { enum: reactionKinds },
       count: { type: "integer" },
       reacted: { type: "boolean" },
+      people: {
+        type: "array",
+        description:
+          "Everyone it counts, from the latest to choose it. A friend's friends can be among them.",
+        items: ref("Person"),
+      },
     },
   },
 };

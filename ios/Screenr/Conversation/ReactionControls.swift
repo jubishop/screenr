@@ -42,27 +42,32 @@ struct ReactionControls: View {
   }
 }
 
-// The seven reactions, beneath an action line while its React is open. The
-// reader's own reaction shows chosen, and choosing it again removes it.
+// The seven reactions, over who reacted, beneath an action line while its React
+// is open. The reader's own reaction shows chosen, and choosing it again removes
+// it.
 struct ReactionPicker: View {
   let feed: FeedModel
   let target: ReactionTarget
   let summary: [ReactionSummary]
+  let viewer: String
 
   var body: some View {
     if feed.reactionPicker == target {
-      FlowLayout {
-        ForEach(ReactionKind.options, id: \.self) { kind in
-          let chosen = summary.contains { $0.kind == kind && $0.reacted }
-          Button {
-            Task { await feed.react(kind, to: target, summary: summary) }
-          } label: {
-            Text("\(kind.emoji) \(kind.label)")
+      VStack(alignment: .leading, spacing: 10) {
+        FlowLayout {
+          ForEach(ReactionKind.options, id: \.self) { kind in
+            let chosen = summary.contains { $0.kind == kind && $0.reacted }
+            Button {
+              Task { await feed.react(kind, to: target, summary: summary) }
+            } label: {
+              Text("\(kind.emoji) \(kind.label)")
+            }
+            .buttonStyle(.feedAction(chosen: chosen))
+            .disabled(feed.state(of: target) == .saving)
+            .accessibilityLabel(kind.label)
           }
-          .buttonStyle(.feedAction(chosen: chosen))
-          .disabled(feed.state(of: target) == .saving)
-          .accessibilityLabel(kind.label)
         }
+        WhoReacted(feed: feed, summary: summary, viewer: viewer)
       }
       .accessibilityElement(children: .contain)
       .accessibilityIdentifier("reaction-picker")
