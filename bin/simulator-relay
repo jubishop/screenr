@@ -3,7 +3,7 @@
 
 Carry out what the iPhone app's UI tests ask of their Simulators and can't do themselves: deliver a push with
 xcrun simctl push, set the text size with xcrun simctl ui content_size, and restart iOS's notification service, which
-can hang.
+can hang, or its sharing service, whose list of the apps that take a link can miss the app.
 
 The Screenr scheme's test action runs start before its tests, so bin/check-ios, a hand-run xcodebuild test, and Xcode
 all have the relay. start leaves it running in the background until the xcodebuild or Xcode that started it exits, or
@@ -11,10 +11,11 @@ the next test action in this checkout starts another.
 
 A test, through ios/ScreenrUITests/SimulatorRelay.swift, writes a request in .build/xcode/simulator-relay/, in a folder
 named for the UDID of the Simulator it runs on: <id>.json holds a push's payload, <id>.textsize the process ID of the
-test's runner, a space, and a text size's name, and <id>.notifications, which is empty, asks for the restart. Each
-request is renamed into place whole. The relay removes it, then answers with <id>.sent, <id>.set, which holds the size
-it replaced, <id>.restarted, which holds the service's log, or <id>.failed, which says why. It carries out requests at
-the same time, so none waits for another Simulator's. It logs each one in .build/xcode/simulator-relay.log.
+test's runner, a space, and a text size's name, and <id>.notifications and <id>.sharing, which are empty, ask for a
+restart. Each request is renamed into place whole. The relay removes it, then answers with <id>.sent, <id>.set, which
+holds the size it replaced, <id>.restarted, which holds the service's log, or <id>.failed, which says why. It carries
+out requests at the same time, so none waits for another Simulator's. It logs each one in
+.build/xcode/simulator-relay.log.
 
 A test puts back the text size it changes. When its runner ends first, as when it crashes or someone stops the tests,
 the relay does, so the change can't reach later tests on that Simulator, or a later run of them.
@@ -43,14 +44,20 @@ NOTIFICATION_SERVICE = "user/foreground/com.apple.usernotificationsd"
 # What the service logs, and what the app logs of its requests to it.
 NOTIFICATION_LOG = ('process == "usernotificationsd" OR '
                     '(process == "Screenr" AND subsystem == "com.apple.UserNotifications")')
+SHARING_SERVICE = "user/foreground/com.apple.sharingd"
+# What the sharing service logs once it has the list of installed share extensions.
+SHARING_LISTED = "ExtensionsCache: received extensions update"
 RUNNERS = ("xcodebuild", "Xcode")
 POLL_SECONDS = 0.5
 # Simulator tools can hang under heavy load, so each simctl call gets CALL_SECONDS, except a push, which can take longer
 # than that on a busy Mac. After a listing of each device set, a request takes one push, a text size's three calls, or a
-# restart's two, 100 seconds in all at most. That stays shorter than the 120 seconds that SimulatorRelay.swift waits, so
-# the waiting test reports this reason, as long as no request waits for another to end. Tests shorten both.
+# restart's two, 100 seconds in all at most. A restarted sharing service gets SHARING_SECONDS to list the extensions,
+# plus the last look at its log, which comes to the same 100. That stays shorter than the 120 seconds that
+# SimulatorRelay.swift waits, so the waiting test reports this reason, as long as no request waits for another to end.
+# Tests shorten all three.
 CALL_SECONDS = float(os.environ.get("SCREENR_SIMULATOR_RELAY_CALL_SECONDS", 20))
 PUSH_SECONDS = float(os.environ.get("SCREENR_SIMULATOR_RELAY_PUSH_SECONDS", 60))
+SHARING_SECONDS = float(os.environ.get("SCREENR_SIMULATOR_RELAY_SHARING_SECONDS", 20))
 # xcodebuild runs parallel tests on clones that it keeps in Xcode's device set for testing.
 DEVICE_SETS = ((), ("--set", "testing"))
 # Each text size that a test has changed and not put back, by its Simulator's UDID: the process ID of the test's runner,
@@ -161,9 +168,28 @@ def restart_notifications(request):
     return logged
 
 
+def restart_sharing(request):
+    """Restart iOS's sharing service, and return its log once it has the list of installed share extensions.
+
+    A share before then would work out the link's apps from an empty list, which can stick just as the entry that this
+    replaces did; see the toolchain notes in ios/README.md.
+    """
+    udid = request.parent.name
+    options = device_set(udid)
+    process = simctl(*options, "spawn", udid, "launchctl", "kickstart", "-kp", SHARING_SERVICE).stdout.strip()
+    deadline = time.monotonic() + SHARING_SECONDS
+    while time.monotonic() < deadline:
+        logged = simctl(*options, "spawn", udid, "log", "show", "--last", "2m", "--style", "compact", "--predicate",
+                        f'processIdentifier == {process} AND eventMessage CONTAINS "{SHARING_LISTED}"').stdout
+        if SHARING_LISTED in logged:
+            return logged
+        time.sleep(POLL_SECONDS)
+    raise RelayFailure(f"the restarted sharing service listed no share extensions within {SHARING_SECONDS:g} seconds\n")
+
+
 # What carries out a request with each extension, and the extension of its answer.
 KINDS = {".json": (push, ".sent"), ".textsize": (resize, ".set"),
-         ".notifications": (restart_notifications, ".restarted")}
+         ".notifications": (restart_notifications, ".restarted"), ".sharing": (restart_sharing, ".restarted")}
 
 
 def log(line):

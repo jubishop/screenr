@@ -317,9 +317,9 @@ the gate since 2026-12-22
   on an iPhone Simulator. The [iPhone app guide](../ios/README.md#checks)
   describes each.
 - **Simulator relay:** a UI test asks the Mac to send a push, set a text size,
-  or restart iOS's notification service, which only `simctl` can do. The
-  scheme's test action starts `bin/simulator-relay` before the tests, wherever
-  they run, and it ends with them
+  or restart iOS's notification or sharing service, which only `simctl` can
+  do. The scheme's test action starts `bin/simulator-relay` before the tests,
+  wherever they run, and it ends with them
   ([push tests](../ios/README.md#push-tests)).
 - **Package cache:** after its iOS step, `bin/check-application` has
   `bin/ios-packages share` replace the check's copies of the packages with

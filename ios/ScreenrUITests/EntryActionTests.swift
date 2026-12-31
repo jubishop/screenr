@@ -261,6 +261,7 @@ final class EntryActionTests: XCTestCase {
     app.launch(with: FixtureLaunch())
     let entry = app.entry(FeedFixture.benRecommend)
     XCTAssertTrue(entry.waitForExistence(timeout: 10))
+    try SimulatorRelay().restartSharing()
     app.openMenu(of: entry)
     app.menuItem("Share").tap()
     XCTAssertTrue(app.cells["Screenr Dev"].waitForExistence(timeout: 20))

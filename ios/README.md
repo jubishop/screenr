@@ -425,7 +425,7 @@ such as testing an older revision or repeating a test.
 
 Don't run a test from Xcode in a checkout where `bin/check-ios` or
 `bin/test-ios` is running tests: it takes over the checkout's
-`bin/simulator-relay`, so their push and text size tests fail.
+`bin/simulator-relay`, so their push, text size, and share sheet tests fail.
 
 ## Run the Dev app
 
@@ -1310,10 +1310,11 @@ while the test waits. The scheme's test action starts the relay before the
 tests, however they run, and the relay ends with the `xcodebuild` or Xcode
 that ran them. It carries out requests from several Simulators at the same
 time, and logs each in `.build/xcode/simulator-relay.log`. It also restarts
-iOS's notification service, as the launch below may need, and sets the
-text size for a test, whose teardown puts it back. If the test's runner ends
-first, as in a crash or when someone stops the tests, the relay does, so later
-tests never meet the change.
+iOS's notification service, as the launch below may need, and its sharing
+service, for [tests of the share sheet](#toolchain-notes), and sets the text
+size for a test, whose teardown puts it back. If the test's runner ends first,
+as in a crash or when someone stops the tests, the relay does, so later tests
+never meet the change.
 The app launches with `FixtureLaunch(push: .system)`, and the launch waits
 until the request log's `PUSH` lines show the permission iOS reports. iOS's
 notification service can hang and never answer, so after a minute the launch
@@ -3148,3 +3149,21 @@ accent.
   process held back about 2 seconds, 16 of 30 taps on Screenr Dev did nothing
   with animations on, and none of 30 with them off. So leave them off in a
   test that taps in the share sheet.
+- **Screenr Dev missing from the share sheet:** the system process `sharingd`
+  keeps a list of the share extensions that take each kind of item, such as a
+  web link. Whenever an app with an extension comes or goes, and when
+  `sharingd` starts, it works the 24 lists out again, one at a time. If an app
+  is installed meanwhile, `sharingd` starts over with it, but keeps the list
+  it was working out, which lacks the app, until an extension changes again or
+  `sharingd` restarts. An open share sheet doesn't update either. A busy Mac
+  widens that window, since each list waits on `pkd`, a process of the lowest
+  priority. On 2026-12-30, on a new clone at a load average of 318,
+  `EntryActionTests.testSharesAnEntry` waited 20 seconds beside Reminders,
+  Safari, and More
+  ([#1167](https://github.com/jubishop/screenr/issues/1167)). That clone's
+  own log was gone, but the test failed the same way in the iOS 27.3
+  Simulator each time that holding `pkd` back made the install land on the
+  web link's list. So a test that looks for Screenr Dev in the share sheet
+  first calls `SimulatorRelay.restartSharing()`, once the app has launched: a
+  launch installs the app when nothing has yet, and an install after the
+  restart could be missed again.
