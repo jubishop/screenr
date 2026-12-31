@@ -1736,12 +1736,16 @@ ScreenContent(model: model) { screen in
     top without a scroll phase.
   - **Putting it back:** a named row isn't enough where a reply arrives above a
     composer in the same entry, or where a link left a short page scrolled past
-    its end. So once the new rows are laid out, and before they draw, `FeedList`
-    scrolls back what still moved. On iOS 27.3, SwiftUI put a linked entry at
+    its end. So `FeedList` lays out the new rows at once and scrolls back what
+    still moved, all in one turn of the main actor, so nothing draws between.
+    When a later task did the second step, 13 of 16 runs with animations on drew
+    a frame with the composer 24 or 91 points out of place. The turn is a task's
+    own, since within the button's action, SwiftUI reports the rows' new places
+    only once the action ends. On iOS 27.3, SwiftUI put a linked entry at
     the top of the screen by scrolling the page 132 points past its end, then
     allowed only 83 once New activity had made it longer, which moved the entry
     49 points. `ScrollPosition` can't scroll past the end, so `FeedList` sets
-    the `UIScrollView`'s offset. A row pinned in the same update is pinned again
+    the `UIScrollView`'s offset. A row pinned in the same turn is pinned again
     instead, since SwiftUI scrolls to a new pin after any offset set before it.
   - **Where the feed is:** `FeedList` reads its offset from the `UIScrollView`
     when it needs it, since SwiftUI's reports can go stale: as the keyboard rose

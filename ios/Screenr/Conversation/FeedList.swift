@@ -52,8 +52,6 @@ struct FeedList<Header: View>: View {
   // `position` names the reader's place, since the reader's own entries and
   // cards show at once, without New activity.
   @State private var shown: FeedRead?
-  // What the last New activity keeps where it is.
-  @State private var held: ReaderPlace?
   @State private var top = TopPost()
 
   var body: some View {
@@ -174,15 +172,7 @@ struct FeedList<Header: View>: View {
         )
       )
       .incomingActivity(.activity, count: layout.incoming + rows.incoming) {
-        held = report.readerPlace(named: position.viewID(type: FeedScrollTarget.self))
-        keepPlace(pinning: held?.pin)
-        feed.showIncoming(snapshot, cards: mentionedIn?.cards, viewer: viewer.userId)
-      }
-      // In the update that lays out the new rows, so the feed is corrected
-      // before it draws them.
-      .onChange(of: held) { _, held in
-        guard let held else { return }
-        Task { putBack(held) }
+        Task { showIncoming() }
       }
       .onChange(of: latest, initial: true) { _, latest in
         // A scroll the feed itself makes, such as to a friend's entry, already
@@ -220,6 +210,20 @@ struct FeedList<Header: View>: View {
         }
       }
     }
+  }
+
+  // Shows what waits behind New activity, with the reader's place still. It
+  // lays out the new rows and puts the place back in one turn of the main
+  // actor, so nothing draws between the two. That turn is a task's, since
+  // within a button's action, SwiftUI reports the rows' new places only once
+  // the action ends.
+  private func showIncoming() {
+    let place = report.readerPlace(named: position.viewID(type: FeedScrollTarget.self))
+    keepPlace(pinning: place?.pin)
+    feed.showIncoming(snapshot, cards: mentionedIn?.cards, viewer: viewer.userId)
+    guard let place else { return }
+    report.layOut()
+    putBack(place)
   }
 
   // Names the reader's place in `position` just before a new read shows, or
@@ -348,7 +352,7 @@ private struct FeedRead: Equatable {
 nonisolated struct FeedContent: Hashable, Sendable {}
 
 // What New activity leaves where it is on the screen, and where that was.
-private struct ReaderPlace: Equatable {
+private struct ReaderPlace {
   enum Kept {
     case composer(ComposerPlace)
     case row(FeedScrollTarget)
@@ -361,17 +365,6 @@ private struct ReaderPlace: Equatable {
   // Its row, for the scroll position to name, or nil where the position
   // already names one, or the place is a composer in the header.
   let pin: FeedPin?
-  private let id = UUID()
-
-  init(kept: Kept, start: Double, window: FeedWindow, pin: FeedPin?) {
-    self.kept = kept
-    self.start = start
-    self.window = window
-    self.pin = pin
-  }
-
-  // Each New activity has its own.
-  static func == (old: ReaderPlace, new: ReaderPlace) -> Bool { old.id == new.id }
 }
 
 // Tells the feed where a row is in its content while the list has it loaded.
@@ -490,6 +483,11 @@ private final class ScrollReport {
   func pin(_ row: FeedScrollTarget, scrolling distance: Double) -> FeedPin? {
     guard let window, let frame = rows[row] else { return nil }
     return window.pin(row, from: frame.minY - distance, height: frame.height)
+  }
+
+  // Lays out what the feed's state has just changed, without drawing it.
+  func layOut() {
+    scrollView?.window?.layoutIfNeeded()
   }
 
   func scroll(by distance: Double) {
