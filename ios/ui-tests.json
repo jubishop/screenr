@@ -26,6 +26,7 @@
     "AppStoreScreenshotTests": [],
     "CirclePostTests": [
       "ios/Screenr/Conversation/Circle/*",
+      "ios/Screenr/Conversation/FeedList.swift",
       "ios/ScreenrKit/Fixtures/screen/feed/posts.json",
       "ios/ScreenrKit/Sources/ScreenrKit/Conversation/EntryPresentation.swift",
       "ios/ScreenrKit/Sources/ScreenrKit/ImageSource.swift",
@@ -174,6 +175,17 @@
       "ios/ScreenrUITests/PushQueries.swift",
       "ios/ScreenrUITests/SimulatorRelay.swift",
       "ios/ScreenrUITests/SpringBoardWaits.swift"
+    ],
+    "ReadingPlaceTests": [
+      "ios/Screenr/Conversation/CommentComposer.swift",
+      "ios/Screenr/Conversation/FeedList.swift",
+      "ios/ScreenrKit/Fixtures/screen/feed/incoming.json",
+      "ios/ScreenrKit/Fixtures/screen/profile/incoming.json",
+      "ios/ScreenrKit/Fixtures/screen/title/movie.json",
+      "ios/ScreenrKit/Sources/ScreenrKit/Conversation/FeedLayout.swift",
+      "ios/ScreenrKit/Sources/ScreenrKit/Conversation/FeedModel.swift",
+      "ios/ScreenrKit/Sources/ScreenrKit/Conversation/ReaderPlace.swift",
+      "ios/ScreenrUITests/FeedQueries.swift"
     ],
     "ReportTests": [
       "ios/Screenr/Shared/ReportSheet.swift",
