@@ -1714,8 +1714,12 @@ ScreenContent(model: model) { screen in
   and SwiftUI keeps it still. Before the reader scrolls, the position names
   nothing, so `FeedAnchor` names the first entry when it starts the screen; a
   header at the top, such as an open composer or a title page's details, stays
-  put on its own, with new entries beneath it. `FeedTests` checks the second
-  entry stays put, against `screen/feed/incoming`, which `FixtureUpdate` sends.
+  put on its own, with new entries beneath it. `FeedShowing` reads which of
+  these the screen shows from the entries' geometry, since on iOS 27.3
+  `onScrollTargetVisibilityChange` can name entries off screen after the text
+  size changes without a scroll. `FeedTests` checks the second entry stays put
+  after such a change, against `screen/feed/incoming`, which `FixtureUpdate`
+  sends.
 - **Composers and the keyboard:** as a composer's field takes focus, the
   system scrolls only the caret's line into view, which left the rest of
   the field, Contains spoilers, and Post beneath the keyboard for a

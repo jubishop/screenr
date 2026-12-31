@@ -679,7 +679,8 @@ final class FeedTests: XCTestCase {
 
   // Ben posts while the reader is a little way down the feed, reading the
   // second entry. The post waits behind New activity, and showing it puts the
-  // post above that entry without moving the entry.
+  // post above that entry without moving the entry, though the text size has
+  // changed since the reader scrolled.
   @MainActor
   func testShowsNewActivityWithoutMovingTheReader() throws {
     let update = FixtureUpdate("screen/feed/incoming")
@@ -692,11 +693,12 @@ final class FeedTests: XCTestCase {
     update.send()
     let newActivity = app.buttons["New activity"]
     XCTAssertTrue(newActivity.waitForExistence(timeout: 10))
-    // The audit's Dynamic Type check can scroll the feed, so it comes first.
-    try app.performShellAudit()
-    XCTAssertGreaterThanOrEqual(try newActivity.labelContrast(), 4.5)
     // The entry rests just below the navigation bar.
     app.drag(reading, toY: bar + 40 + reading.frame.height / 2)
+    // The audit's Dynamic Type check changes the text size and back, with no
+    // scroll of the reader's after it. It can move the feed itself.
+    try app.performShellAudit()
+    XCTAssertGreaterThanOrEqual(try newActivity.labelContrast(), 4.5)
     let place = reading.frame
     XCTAssertGreaterThan(place.minY, bar)
     newActivity.tap()
