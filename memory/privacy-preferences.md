@@ -16,9 +16,11 @@ suggestion explanations. The authoritative product rule is the
 
 **Why — 2026-09-07:** The user rejected showing who supplied a
 friend-of-friend recommendation and explicitly asked to harden the privacy
-rule. Encounters with second-degree people belong in comments on a shared
-friend's content. Being connected through someone else is not permission
-to expose a person's activity elsewhere.
+rule. Encounters with second-degree people belong on a shared friend's
+content: in its comments and, since 2026-12-30, in
+[who reacted](../docs/interface-design.md#who-reacted--2026-12-30). Being
+connected through someone else is not permission to expose a person's
+activity elsewhere.
 
 **How to apply:** Read the product boundary before designing discovery,
 ranking, explanations, profiles, previews, or social interactions. Check

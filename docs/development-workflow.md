@@ -436,7 +436,8 @@ version, each as its `--help` describes, under the
 [release decision](ios-app.md#ci-checks-and-local-testflight-releases--2026-10-13)
 and the
 [shared release behavior decision](ios-app.md#release-commands-shared-with-podhaven--2026-11-09).
-The owner or an agent runs them from a clean checkout of `main`. They need
+The user picks each release, so merging an app change calls for none, and the
+user or an agent runs it from a clean checkout of `main`. The commands need
 Xcode 27 with an iOS 27 Simulator runtime, `sentry` and `gh` signed in, the
 `llm` CLI unless `--notes` gives the notes, Git access to push to `origin`,
 and the [App Store Connect API key](running-screenr.md#app-store-connect) in

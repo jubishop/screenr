@@ -53,16 +53,15 @@ landing page, documentation, and link pages, with nothing to sign in to; see
 
 ## Checks and Deployment
 
-`bin/check --full` runs
-[`bin/check-application`](docs/development-workflow.md#checks), which on a
-Mac also runs `bin/check-ios --landing --reuse` when the iOS files changed. CI
-runs the same checks, except iOS, in parallel jobs. Require successful full CI before
-merge and deployment, and follow the
-[validation policy](docs/development-workflow.md#local-and-ci-validation).
+Require successful full CI before merge and deployment, and follow the
+[validation policy](docs/development-workflow.md#local-and-ci-validation). CI
+runs all of [`bin/check --full`](docs/development-workflow.md#checks) but its
+iOS check, which runs only on a Mac.
 
-Commit, then run `bin/check-ios --landing --reuse`, before every push that
-changes the [iOS files](docs/development-workflow.md#ios-checks-before-a-push):
-`ios/`, except Markdown directly in it, and `bin/simulator-relay`. A pre-push hook
+So commit, then run that check, `bin/check-ios --landing --reuse`, before every
+push that changes the
+[iOS files](docs/development-workflow.md#ios-checks-before-a-push): `ios/`,
+except Markdown directly in it, and `bin/simulator-relay`. A pre-push hook
 enforces it, so never use `--no-verify`.
 
 Keep remote CI under 10 minutes of wall-clock time, both for pull request
@@ -71,12 +70,14 @@ over must cut it back in the same change, or file an issue at once. See
 [CI jobs](docs/development-workflow.md#ci-jobs).
 
 Each push to `main` deploys after CI unless every commit since the last
-deployment changes only Markdown and `deploySkipPaths`, or carries the skip
-trailers of the
+deployment changes only Markdown and `deploySkipPaths`, which are `app-store/`,
+`ios/`, and `tests/`, or carries the skip trailers of the
 [release workflow](docs/development-workflow.md#main-branch-delivery). Add
 them to any other change that touches nothing production runs; on a pull
-request's last commit, they speak for the whole pull request. The iPhone
-release commands may push their own version-file bump to `main` directly,
+request's last commit, they speak for the whole pull request.
+
+The user picks each iPhone release, so merging an app change calls for none.
+The release commands may push their own version-file bump to `main` directly,
 under the
 [shared release behavior decision](docs/ios-app.md#release-commands-shared-with-podhaven--2026-11-09).
 
