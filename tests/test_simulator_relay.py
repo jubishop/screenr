@@ -85,7 +85,8 @@ class SimulatorRelayTests(unittest.TestCase):
         self.env = {**os.environ, "PATH": f"{tools}:{Path(sys.executable).parent}:/usr/bin:/bin",
                     "RELAY_STATE": str(self.state), "RELAY_DEVICE": DEVICE, "RELAY_CLONE": CLONE,
                     "SCREENR_SIMULATOR_RELAY_CALL_SECONDS": str(HANG_SECONDS),
-                    "SCREENR_SIMULATOR_RELAY_PUSH_SECONDS": str(HANG_SECONDS)}
+                    "SCREENR_SIMULATOR_RELAY_PUSH_SECONDS": str(HANG_SECONDS),
+                    "SCREENR_SIMULATOR_RELAY_SHARING_SECONDS": str(HANG_SECONDS)}
         self.folder = self.repo / ".build/xcode/simulator-relay"
 
     def run_tests(self, **environment):
