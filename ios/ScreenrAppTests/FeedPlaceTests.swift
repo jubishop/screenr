@@ -13,7 +13,8 @@ import UIKit
 struct FeedPlaceTests {
   // The feed shows one change after the other in one turn of the main actor, the
   // second before SwiftUI has scrolled the feed for the first.
-  @Test func staysStillThroughTwoChangesAtOnce() async throws {
+  @Test(.timeLimit(.hang))
+  func staysStillThroughTwoChangesAtOnce() async throws {
     let feed = try await HostedFeed()
     await feed.scroll(to: 500)
     let menus = feed.menus
@@ -33,7 +34,8 @@ struct FeedPlaceTests {
   // A new holder moves the reader's card from the feed's end to its top, as they
   // write a reply there. The list takes the composer out and puts it back with
   // focus, which doesn't count as the reader opening it.
-  @Test func staysStillAsAComposerMovesWithItsCard() async throws {
+  @Test(.timeLimit(.hang))
+  func staysStillAsAComposerMovesWithItsCard() async throws {
     let feed = try await HostedFeed(textSize: .accessibility5)
     feed.model.open(.entry(HostedFeed.lastCard))
     try await feed.scrollToField()
@@ -53,7 +55,8 @@ struct FeedPlaceTests {
   // As the card moves, SwiftUI's own scroll to the caret takes the feed back to the
   // reader's place before the feed does, and then SwiftUI repeats its scroll to the
   // card's row. It does so only at times, so the test makes both scrolls itself.
-  @Test func staysStillAsSwiftUIRepeatsItsScrollToTheCard() async throws {
+  @Test(.timeLimit(.hang))
+  func staysStillAsSwiftUIRepeatsItsScrollToTheCard() async throws {
     let feed = try await HostedFeed(textSize: .accessibility1)
     feed.model.open(.entry(HostedFeed.lastCard))
     try await feed.scrollToField()
@@ -143,17 +146,26 @@ private struct HostedFeed {
     try #require(field != nil)
   }
 
-  // The field's place once it has stayed there for a second. After a field takes
-  // focus and the keyboard starts to rise, UIKit scrolls its caret into view with an
-  // animation, which a scroll made before then doesn't stop.
+  // The field's place once it has stayed there for 60 frames, about a second. After a
+  // field takes focus and the keyboard starts to rise, UIKit scrolls its caret into
+  // view with an animation, which a scroll made before then doesn't stop.
   func fieldAtRest() async throws -> CGRect {
+    let scene = try #require(window.windowScene)
+    let (frames, frame) = AsyncStream.makeStream(
+      of: Void.self,
+      bufferingPolicy: .bufferingNewest(1)
+    )
+    let link = UIUpdateLink(windowScene: scene) { _, _ in frame.yield() }
+    link.requiresContinuousUpdates = true
+    link.isEnabled = true
+    defer { link.isEnabled = false }
     var (place, still) = (field, 0)
-    for _ in 0..<200 where still < 20 {
-      try await Task.sleep(for: .milliseconds(50))
+    for await _ in frames {
       still = field == place ? still + 1 : 0
       place = field
+      if still == 60 { break }
     }
-    try #require(still == 20, "The field never came to rest")
+    try Task.checkCancellation()
     return try #require(place)
   }
 
