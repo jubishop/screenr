@@ -130,6 +130,48 @@ struct CardRowsTests {
     #expect(feed.draft(for: .entry(progress)).body == "So cold")
   }
 
+  // The same, but the status she finishes held an older card with her review. It
+  // leaves that card with its own discussion, so nothing goes on to the review.
+  @Test func keepsWhatIsOpenWithItsCardAsAnEntryGoesFromOneToAnother() throws {
+    let recommend = try FeedFixtures.entry(
+      progress,
+      changing: [
+        "id": "recommend", "item_type": "recommended",
+        "activity_at": .string("2026-10-16T12:00:00Z"),
+      ]
+    )
+    let review = try FeedFixtures.entry(
+      progress,
+      changing: ["id": "review", "item_type": "review"]
+    )
+    let held = try snapshot(
+      replacing: progress,
+      with: progress,
+      changing: ["combined": [combined("review", "review")]]
+    )
+    let feed = FeedModel(api: RecordingAPI(), refresh: {})
+    feed.receive([recommend] + held, viewer: alice)
+    feed.open(.entry("recommend"))
+    feed.setBody("So cold", for: .entry("recommend"))
+    feed.openStatus(recommend, viewer: alice)
+    let finished = try snapshot(
+      replacing: progress,
+      with: progress,
+      changing: ["combined": [combined("recommend", "recommended")]]
+    )
+
+    feed.receive(finished + [review], viewer: alice)
+
+    let entries = feed.layout(finished + [review], viewer: alice).entries
+    #expect(entries.first { $0.id == progress }?.row == "recommend")
+    #expect(entries.first { $0.id == "review" }?.row == progress)
+    #expect(feed.isOpen(.entry(progress)))
+    #expect(feed.draft(for: .entry(progress)).body == "So cold")
+    #expect(!feed.isOpen(.entry("review")))
+    let status = try #require(finished.first { $0.id == progress })
+    #expect(feed.actsForTitle(of: status))
+  }
+
   // Alice watches the show again days after the review that took over its card, so
   // her status leaves the card. The review keeps its row, with the reply she is
   // writing to a comment on it.

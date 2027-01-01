@@ -259,14 +259,15 @@ public final class FeedModel {
 
   // Notes the rows of the snapshot's cards. What the reader has open in a card,
   // and the title actions they used there, go with it to the entry that holds it
-  // now, unless a comment is posting, which ends with the entry it went to.
+  // now, unless a comment is posting, which ends with the entry it went to, or the
+  // one that held it holds another card now, which has its discussion.
   private func followCards(to snapshot: [FeedItem]) {
     let old = cardRows
     cardRows = old.following(snapshot, acted: titleActions.entry)
+    let holders = Set(snapshot.map(\.id))
     for item in snapshot {
-      guard let holder = old.holder(in: cardRows.row(of: item.id)), holder != item.id else {
-        continue
-      }
+      guard let holder = old.holder(in: cardRows.row(of: item.id)), !holders.contains(holder)
+      else { continue }
       if titleActions.entry == holder { titleActions.entry = item.id }
       let targets = Set(drafts.keys).union(composerStates.keys).filter { $0.entry == holder }
       guard !targets.contains(where: { state(of: $0) == .saving }) else { continue }

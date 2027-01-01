@@ -1784,11 +1784,11 @@ ScreenContent(model: model) { screen in
     card for a title gives way to another, such as from Want to watch to Watching
     (`CardRows`). So the feed moves that row by the rules above, and a composer
     open in it stays open: `FeedModel.receive` takes the card's drafts, open
-    discussion, and title actions along to its new holder. Rows named for the
-    holder's ID instead made the reader's own Recommend send their card off the
-    screen. When a card's entries part, the row stays with the one that held it
-    and has its discussion, and when two cards become one, it takes the row of
-    the one whose title actions the reader used.
+    discussion, and title actions along to its new holder, unless the old one now
+    holds another card. Rows named for the holder's ID instead made the reader's
+    own Recommend send their card off the screen. When a card's entries part, the
+    row stays with the one that held it and has its discussion, and when two cards
+    become one, it takes the row of the one whose title actions the reader used.
   - **The top of the page:** what shows above the entries, such as a title page's
     details, stays put while the page rests at its top or it fills the screen,
     with new entries beneath it. A resize keeps the feed's offset while any of it
