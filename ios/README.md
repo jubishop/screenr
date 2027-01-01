@@ -599,16 +599,17 @@ uses it when launched with these arguments; Release builds ignore them:
 | `-ScreenrOpenURL` | A link the app opens at launch, as if the system delivered it, such as `screenr-dev://titles/tv/201`. |
 | `-ScreenrAppearance` | `dark` or `light`, in place of the system's appearance, which a Simulator changes for its apps only after it restarts. |
 | `-ScreenrAnimations` | `off` turns UIKit's animations off, as UI tests do unless they need them; see [lost animation stops](#toolchain-notes). |
+| `-ScreenrTime` | A fixed time that [activity's times](#conversations) show against, such as `2026-10-15T12:00:00Z`, in place of the clock's. |
 | `-ScreenrPushTap` | A notification ID the app opens at launch, as if the member had tapped its push, such as `19`. |
 | `-ScreenrFixturePosters` | `placeholders` (default), so every poster shows its title's initial, or `solid` for a solid gray poster, from a data URL, for every poster path, or `white` for a white one, over which white words are hardest to read. Photos of the people in a [cast and crew](#cast-and-crew) follow it too. |
 | `-ScreenrAuditProbe` | Where to show one line of faint, cut-off text, which the accessibility audit must fail: `everyScreen`, `findResults` for a row of Find's search results, or `notificationsBottom` for the bottom of the Notifications sheet, over the tab bar's place. |
 
 In UI tests, `app.launch(with: FixtureLaunch(viewer: "nora"))` passes them,
 with the directory found from the test's source path; `requestLog`, `link`,
-`appearance`, `animations`, `pushTap`, `push`, `posters`, and `auditProbe`
-pass `-ScreenrFixtureLog`, `-ScreenrOpenURL`, `-ScreenrAppearance`,
-`-ScreenrAnimations`, `-ScreenrPushTap`, `-ScreenrFixturePush`,
-`-ScreenrFixturePosters`, and `-ScreenrAuditProbe`; and
+`appearance`, `animations`, `time`, `pushTap`, `push`, `posters`, and
+`auditProbe` pass `-ScreenrFixtureLog`, `-ScreenrOpenURL`,
+`-ScreenrAppearance`, `-ScreenrAnimations`, `-ScreenrTime`, `-ScreenrPushTap`,
+`-ScreenrFixturePush`, `-ScreenrFixturePosters`, and `-ScreenrAuditProbe`; and
 `update: FixtureUpdate("screen/feed/incoming")` passes the update arguments,
 whose fixtures answer once the test calls `update.send()`; and
 `outage: FixtureOutage()` passes the outage signal, which `outage.begin()`
@@ -1852,7 +1853,8 @@ ScreenContent(model: model) { screen in
     reply arrives above; and the reader's own reply, at the default and the
     largest text size, and post, one of them as a finger rests on the feed, and
     from Start a conversation; and a new holder for the reader's card. It also
-    opens a link far down Circle, and one to a reply on a title page.
+    opens a link far down Circle, and ones to a reply on a title page, as it is and
+    made too tall to fit.
     `CardRowsTests` covers which row a card has. `CirclePostTests` opens reactions
     at the largest text size, and `FeedTests.testMentionsFriends` closes Start a
     conversation after an audit
@@ -1980,6 +1982,10 @@ ScreenContent(model: model) { screen in
   27.3, SwiftUI calls a `TimelineView`'s closure on the main actor when a view's
   `body` made it, but not when it is straight in a hosting controller, as a
   test's can be.
+- **Fixed time:** every `FixtureLaunch` passes `-ScreenrTime`, two days after
+  the fixtures' activity, so times show as they did then. By the clock, every
+  fixture date gained its year on 2027-01-01, and some took another line, so UI
+  tests laid out differently.
 - **Open menus:** when SwiftUI renders a `Menu` again, it replaces an open
   one's list, and a tap in progress does nothing
   ([#1061](https://github.com/jubishop/screenr/issues/1061)). It does so

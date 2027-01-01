@@ -6,6 +6,7 @@ import SwiftUI
 // replaces its open menu, which loses a tap in progress.
 struct RelativeTimeText: View {
   @Environment(\.minutes) private var minutes
+  @Environment(\.fixedTime) private var fixedTime
   private let date: Date
   private let text: @Sendable (String) -> Text
 
@@ -18,8 +19,8 @@ struct RelativeTimeText: View {
   }
 
   var body: some View {
-    TimelineView(minutes) { @Sendable [date, text] context in
-      text(RelativeTime.label(date, now: context.date))
+    TimelineView(minutes) { @Sendable [date, text, fixedTime] context in
+      text(RelativeTime.label(date, now: fixedTime ?? context.date))
     }
   }
 }
@@ -31,4 +32,6 @@ extension EnvironmentValues {
     from: Date(timeIntervalSinceReferenceDate: 0),
     by: 60
   )
+  // The time that the launch shows times against in place of the clock's, if any.
+  @Entry var fixedTime: Date?
 }
