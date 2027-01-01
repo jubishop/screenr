@@ -1811,9 +1811,11 @@ ScreenContent(model: model) { screen in
     update that adds it has ended. A scroll made within that update went by the
     layout without the reply, and left it beneath the screen on a title page at
     Accessibility M. A reply too tall to fit between the bars goes to the top of
-    the screen instead (`ScrollReport.anchor(for:)`). In the middle, it started at
-    60 points at the largest text size on 2027-01-01, above the navigation bar's
-    end at 116, which hid its author.
+    the screen instead (`ScrollReport.show(reply:_:)`), since its author and first
+    lines would be above the screen in the middle: at Accessibility M on
+    2027-01-01, the longest reply to Circle's first post started at -960 points.
+    So a reply that the page shows at once scrolls in that task too, when its
+    height is known.
   - **What shows above the entries:** SwiftUI can take a feed at its top to its
     end when that shrinks after the text changed size and back, as when Start a
     conversation closes. It did so on 2026-12-31 in most runs, on `main` too.
@@ -1852,11 +1854,11 @@ ScreenContent(model: model) { screen in
     take each page through a new read and New activity at its top, at an entry,
     at a comment, and around an open composer; a reply arriving above the
     comment; the reader's own reply and card; links and the friend line, far
-    down the page too; Start a conversation; and a new text size, all but the
-    last at three text sizes. A landing check runs them only when
-    `PlaceMeasurementTests.swift` changes, since they take about 20 minutes. Run
-    them on the revision before the change, with the tests as they are now, and
-    on the change:
+    down the page and to the longest reply too; Start a conversation; and a new
+    text size, all but the last at three text sizes. A landing check runs them
+    only when `PlaceMeasurementTests.swift` changes, since they take about 20
+    minutes. Run them on the revision before the change, with the tests as they
+    are now, and on the change:
 
     ```sh
     bin/test-ios --at origin/main --with ios/ScreenrUITests \

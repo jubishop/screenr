@@ -315,9 +315,12 @@ struct MeasuredPage {
     let room = app.barBottom...app.bottomCover
     print("PLACE | \(name) | linked reply | \(size) | \(rounded(place)) in \(rounded(room))")
     XCTAssertTrue(comment.isHittable, "\(name), \(size), linked reply at \(place)")
-    XCTAssertGreaterThanOrEqual(place.minY, room.lowerBound - 1, "\(name), \(size), linked reply")
     if place.height < room.upperBound - room.lowerBound {
+      XCTAssertGreaterThanOrEqual(place.minY, room.lowerBound - 1, "\(name), \(size), linked reply")
       XCTAssertLessThanOrEqual(place.maxY, room.upperBound + 1, "\(name), \(size), linked reply")
+    } else {
+      // In Circle, the author's hit area starts 6 points above the reply.
+      XCTAssertEqual(place.minY, room.lowerBound, accuracy: 7, "\(name), \(size), linked reply")
     }
   }
 
@@ -325,6 +328,26 @@ struct MeasuredPage {
   static func measureTitleLink(at size: MeasuredSize) {
     let link = "screenr-dev://titles/tv/201?item=\(FeedFixture.aliceComment)&reply=5"
     measureLink(title.name, FixtureLaunch(viewer: "hana", link: link), showing: "5", at: size)
+  }
+
+  // A link opens the page at the longest reply, which its first entry shows at once.
+  @MainActor
+  func measureLongReply(at size: MeasuredSize) throws {
+    let fixtures = try FixtureLaunch.copyOfFixtures()
+    defer { try? FileManager.default.removeItem(at: fixtures) }
+    var reply = try reply(in: fixtures)
+    reply["id"] = "102"
+    reply["body"] = String(repeating: "I never saw that coming. ", count: 80)
+    try FixtureLaunch.edit(fixture, in: fixtures) { body in
+      guard var entries = body["conversations"] as? [[String: Any]],
+        let index = entries.firstIndex(where: { $0["id"] as? String == first })
+      else { throw CocoaError(.fileReadCorruptFile) }
+      entries[index]["comments"] = (entries[index]["comments"] as? [Any] ?? []) + [reply]
+      body["conversations"] = entries
+      body["target"] = ["item": first, "reply": "102"]
+    }
+    let launch = FixtureLaunch(fixtures: fixtures, overrides: ["screen/\(fixture)"], link: link)
+    Self.measureLink("\(name), the longest", launch, showing: "102", at: size)
   }
 
   // A link opens Circle at an entry, or at a reply in it, so far down that the list
@@ -490,14 +513,9 @@ struct MeasuredPage {
     try FixtureLaunch.edit("profile/incoming", in: fixtures) { body in
       post = (body["conversations"] as? [[String: Any]])?.first
     }
-    var reply: [String: Any]?
-    try FixtureLaunch.edit("feed/default", in: fixtures) { body in
-      let entries = body["conversations"] as? [[String: Any]]
-      reply = entries?.flatMap { $0["comments"] as? [[String: Any]] ?? [] }
-        .first { $0["id"] as? String == "3" }
-    }
+    var reply = try reply(in: fixtures)
     try FixtureLaunch.edit(fixture, as: next, in: fixtures) { body in
-      guard var entries = body["conversations"] as? [[String: Any]], var post, var reply,
+      guard var entries = body["conversations"] as? [[String: Any]], var post,
         // Entries of the same time go by their IDs.
         let first = entries.indices.min(by: {
           (entries[$0]["id"] as? String ?? "") < (entries[$1]["id"] as? String ?? "")
@@ -513,6 +531,18 @@ struct MeasuredPage {
       post["visible_activity"] = time
       body["conversations"] = [post] + entries
     }
+  }
+
+  // Ben's reply 3, to copy.
+  private func reply(in fixtures: URL) throws -> [String: Any] {
+    var reply: [String: Any]?
+    try FixtureLaunch.edit("feed/default", in: fixtures) { body in
+      let entries = body["conversations"] as? [[String: Any]]
+      reply = entries?.flatMap { $0["comments"] as? [[String: Any]] ?? [] }
+        .first { $0["id"] as? String == "3" }
+    }
+    guard let reply else { throw CocoaError(.fileReadCorruptFile) }
+    return reply
   }
 
   private func replaceHolder(with holder: String, in fixtures: URL) throws {

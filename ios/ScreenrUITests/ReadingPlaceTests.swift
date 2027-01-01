@@ -404,11 +404,13 @@ final class ReadingPlaceTests: XCTestCase {
   // The classes in PlaceMeasurementTests.swift measure these three on each page
   // that has them, at each text size.
 
-  // The list hasn't loaded the reply as the link opens the page. At the largest
-  // size, the reply is too tall to fit between the bars.
+  // The list hasn't loaded a title page's reply as the link opens the page. At the
+  // largest size, that reply is too tall to fit between the bars, and so is Circle's,
+  // which shows at once.
   @MainActor
-  func testShowsALinkedReplyAtLargeTextSizes() {
+  func testShowsALinkedReplyAtLargeTextSizes() throws {
     for size in [MeasuredSize.accessibilityM, .largest] { MeasuredPage.measureTitleLink(at: size) }
+    try MeasuredPage.circle.measureLongReply(at: .accessibilityM)
   }
 
   // The end of the page's details shows above the comment as the reader posts it.

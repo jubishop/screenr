@@ -73,6 +73,11 @@ final class CirclePlaceTests: XCTestCase {
   }
 
   @MainActor
+  func testLinkedLongReply() throws {
+    for size in MeasuredSize.allCases { try MeasuredPage.circle.measureLongReply(at: size) }
+  }
+
+  @MainActor
   func testLinkedReplyFarDown() throws {
     for size in MeasuredSize.allCases { try MeasuredPage.measureFarLink(toReply: "5", at: size) }
   }
@@ -206,6 +211,11 @@ final class TitlePagePlaceTests: XCTestCase {
   @MainActor
   func testLinkedReply() {
     for size in MeasuredSize.allCases { MeasuredPage.measureTitleLink(at: size) }
+  }
+
+  @MainActor
+  func testLinkedLongReply() throws {
+    for size in MeasuredSize.allCases { try MeasuredPage.title.measureLongReply(at: size) }
   }
 
   @MainActor
