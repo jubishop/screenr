@@ -274,7 +274,10 @@ public final class FeedModel {
       if let thread = threads.removeValue(forKey: holder) { threads[item.id] = thread }
       for target in targets {
         let new = target.moved(to: item.id)
-        if let draft = drafts.removeValue(forKey: target) { drafts[new] = draft }
+        // An empty draft doesn't replace one that the reader started there.
+        if let draft = drafts.removeValue(forKey: target), draft.isPostable || drafts[new] == nil {
+          drafts[new] = draft
+        }
         if let state = composerStates.removeValue(forKey: target) { composerStates[new] = state }
       }
     }

@@ -172,6 +172,29 @@ struct CardRowsTests {
     #expect(feed.actsForTitle(of: status))
   }
 
+  // Alice started a reply on her status, and erased one on the recommend that joins
+  // its card. Nothing is left of that one to take the other's place.
+  @Test func keepsAStartedDraftAsACardWithAnEmptyOneJoinsIt() throws {
+    let recommend = try FeedFixtures.entry(
+      progress,
+      changing: ["id": "recommend", "item_type": "recommended"]
+    )
+    let feed = FeedModel(api: RecordingAPI(), refresh: {})
+    feed.receive(snapshot + [recommend], viewer: alice)
+    feed.setBody("So cold", for: .entry(progress))
+    feed.setBody("", for: .entry("recommend"))
+    feed.openStatus(recommend, viewer: alice)
+    let read = try snapshot(
+      replacing: progress,
+      with: progress,
+      changing: ["combined": [combined("recommend", "recommended")]]
+    )
+
+    feed.receive(read, viewer: alice)
+
+    #expect(feed.draft(for: .entry(progress)).body == "So cold")
+  }
+
   // Alice watches the show again days after the review that took over its card, so
   // her status leaves the card. The review keeps its row, with the reply she is
   // writing to a comment on it.
