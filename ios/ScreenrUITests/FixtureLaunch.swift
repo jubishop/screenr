@@ -115,6 +115,9 @@ struct FixtureLaunch {
   // The color scheme in place of the Simulator's, which changes for its apps
   // only after it restarts.
   var appearance: Appearance?
+  // The time that activity's times show against, in place of the clock's. Two
+  // days after the fixtures' activity, it shows them as dates without a year.
+  var time = "2026-10-15T12:00:00Z"
   // UIKit's animations. XCTest waits for each to end before and after every
   // step, and can miss one's end as the keyboard rises, after which each step
   // of that launch takes a minute. Turn them on only for a test of what
@@ -366,6 +369,7 @@ struct FixtureLaunch {
     if let link { arguments += ["-ScreenrOpenURL", link] }
     if let textSize { arguments += ["-UIPreferredContentSizeCategoryName", textSize] }
     if let appearance { arguments += ["-ScreenrAppearance", appearance.rawValue] }
+    arguments += ["-ScreenrTime", time]
     arguments += animations.arguments
     if let pushTap { arguments += ["-ScreenrPushTap", pushTap] }
     if let push { arguments += ["-ScreenrFixturePush", push.rawValue] }

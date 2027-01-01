@@ -797,6 +797,19 @@ struct APISourceTests {
     )
   }
 
+  @Test func fixesTheTimeAtLaunchInDev() throws {
+    let fixed = ["Screenr", "-ScreenrTime", "2026-10-15T12:00:00Z"]
+    #expect(
+      try LaunchTime.fixed(in: fixed, variant: .dev) == Date(timeIntervalSince1970: 1_792_065_600)
+    )
+    #expect(try LaunchTime.fixed(in: fixed, variant: .release) == nil)
+    #expect(try LaunchTime.fixed(in: ["Screenr"], variant: .dev) == nil)
+    #expect(try LaunchTime.fixed(in: ["Screenr", "-ScreenrTime"], variant: .dev) == nil)
+    #expect(throws: (any Error).self) {
+      try LaunchTime.fixed(in: ["Screenr", "-ScreenrTime", "noon"], variant: .dev)
+    }
+  }
+
   @Test func showsTheAuditProbeAtLaunchInDev() {
     let arguments = ["Screenr", "-ScreenrAuditProbe", "findResults"]
     #expect(AuditProbe.launch(in: arguments, variant: .dev) == .findResults)

@@ -12,6 +12,7 @@ struct ScreenrApp: App {
   private let logFile: LogFile?
   private let telemetry: Telemetry
   private let colorScheme: ColorScheme?
+  private let fixedTime: Date?
   private let auditProbe: AuditProbe?
 
   init() {
@@ -134,6 +135,11 @@ struct ScreenrApp: App {
       shell.router.open(link)
     }
     colorScheme = LaunchAppearance.colorScheme(in: arguments, variant: configuration.variant)
+    do {
+      fixedTime = try LaunchTime.fixed(in: arguments, variant: configuration.variant)
+    } catch {
+      fatalError("The launch's fixed time is invalid: \(error)")
+    }
     auditProbe = AuditProbe.launch(in: arguments, variant: configuration.variant)
     if let tap = PushTap.launch(arguments, variant: configuration.variant) {
       Task { await push.open(tap) }
@@ -150,6 +156,7 @@ struct ScreenrApp: App {
         .preferredColorScheme(colorScheme)
         .overlay { AuditProbeView(place: .everyScreen) }
         .environment(\.auditProbe, auditProbe)
+        .environment(\.fixedTime, fixedTime)
     }
   }
 }

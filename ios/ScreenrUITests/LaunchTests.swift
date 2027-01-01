@@ -13,7 +13,8 @@ final class LaunchTests: XCTestCase {
   }
 
   // The app starts its client against the fixture API, which reads every
-  // fixture at launch and stops the app if it cannot.
+  // fixture at launch and stops the app if it cannot. The fixtures' activity
+  // shows its date without a year, whatever the Mac's date.
   @MainActor
   func testLaunchesAgainstTheFixtures() throws {
     let app = XCUIApplication()
@@ -21,6 +22,12 @@ final class LaunchTests: XCTestCase {
 
     XCTAssertTrue(app.staticTexts["screenr"].waitForExistence(timeout: 10))
     XCTAssertEqual(app.state, .runningForeground)
+    let recommend = app.entry(FeedFixture.benRecommend)
+    XCTAssertTrue(recommend.waitForExistence(timeout: 10))
+    XCTAssertEqual(
+      recommend.buttons(starting: "Ben Ortiz recommends").label,
+      "Ben Ortiz recommends · Oct 13"
+    )
   }
 
   // An audit check that cannot finish names itself and the test line that

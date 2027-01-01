@@ -216,8 +216,10 @@ final class TitlePagePlaceTests: XCTestCase {
   }
 
   @MainActor
-  func testLinkedReply() {
-    for size in MeasuredSize.allCases { MeasuredPage.measureTitleLink(at: size) }
+  func testLinkedReply() throws {
+    for size in MeasuredSize.allCases {
+      for isLong in [false, true] { try MeasuredPage.measureTitleLink(at: size, isLong: isLong) }
+    }
   }
 
   @MainActor

@@ -59,6 +59,9 @@ struct MeasuredPage {
     header: "watch-status"
   )
 
+  // The words of a reply too tall to fit between the bars at any text size.
+  private static let longWords = String(repeating: "I never saw that coming. ", count: 80)
+
   // The page's next read, which a measurement writes in its copy of the fixtures.
   private var next: String { fixture.split(separator: "/")[0] + "/measured" }
 
@@ -297,22 +300,48 @@ struct MeasuredPage {
     XCTAssertEqual(end, start, accuracy: 1, "\(name), \(size), a reply above")
   }
 
-  // A link opens the page at a reply.
+  // A link opens the page at a reply, which `isLong` says must be too tall to fit
+  // between the bars.
   @MainActor
   static func measureLink(
     _ name: String,
     _ launch: FixtureLaunch,
     showing reply: String,
+    isLong: Bool = false,
     at size: MeasuredSize
   ) {
     let app = open(launch, at: size)
-    app.expectBetweenBars(app.comment(reply), "\(name) | linked reply", size)
+    app.expectBetweenBars(app.comment(reply), "\(name) | linked reply", size, isLong: isLong)
   }
 
+  // A link opens a title page at a reply that its discussion's preview leaves out,
+  // as it is or made long.
   @MainActor
-  static func measureTitleLink(at size: MeasuredSize) {
-    let link = "screenr-dev://titles/tv/201?item=\(FeedFixture.aliceComment)&reply=5"
-    measureLink(title.name, FixtureLaunch(viewer: "hana", link: link), showing: "5", at: size)
+  static func measureTitleLink(at size: MeasuredSize, isLong: Bool = false) throws {
+    let fixtures = try FixtureLaunch.copyOfFixtures()
+    defer { try? FileManager.default.removeItem(at: fixtures) }
+    if isLong {
+      try FixtureLaunch.edit("title/linked-reply", in: fixtures) { body in
+        guard var entries = body["conversations"] as? [[String: Any]],
+          let index = entries.firstIndex(where: { $0["id"] as? String == FeedFixture.aliceComment }
+          ),
+          var comments = entries[index]["comments"] as? [[String: Any]],
+          let reply = comments.firstIndex(where: { $0["id"] as? String == "5" })
+        else { throw CocoaError(.fileReadCorruptFile) }
+        comments[reply]["body"] = longWords
+        // A spoiler would hide them.
+        comments[reply]["spoiler"] = false
+        entries[index]["comments"] = comments
+        body["conversations"] = entries
+      }
+    }
+    let launch = FixtureLaunch(
+      fixtures: fixtures,
+      viewer: "hana",
+      link: "screenr-dev://titles/tv/201?item=\(FeedFixture.aliceComment)&reply=5"
+    )
+    let name = isLong ? "\(title.name), made long" : title.name
+    measureLink(name, launch, showing: "5", isLong: isLong, at: size)
   }
 
   // A link opens the page at the longest reply, which its first entry shows at once.
@@ -322,7 +351,7 @@ struct MeasuredPage {
     defer { try? FileManager.default.removeItem(at: fixtures) }
     var reply = try reply(in: fixtures)
     reply["id"] = "102"
-    reply["body"] = String(repeating: "I never saw that coming. ", count: 80)
+    reply["body"] = Self.longWords
     try FixtureLaunch.edit(fixture, in: fixtures) { body in
       guard var entries = body["conversations"] as? [[String: Any]],
         let index = entries.firstIndex(where: { $0["id"] as? String == first })
@@ -332,7 +361,7 @@ struct MeasuredPage {
       body["target"] = ["item": first, "reply": "102"]
     }
     let launch = FixtureLaunch(fixtures: fixtures, overrides: ["screen/\(fixture)"], link: link)
-    Self.measureLink("\(name), the longest", launch, showing: "102", at: size)
+    Self.measureLink("\(name), the longest", launch, showing: "102", isLong: true, at: size)
   }
 
   // A link opens Circle at an entry, or at a reply in it, so far down that the list
@@ -603,12 +632,13 @@ extension XCUIApplication {
   }
 
   // Checks that what a link opened comes to rest between the bars, or starts there when
-  // it is taller than the room between them.
+  // it is taller than the room between them, as `isLong` says it must be.
   @MainActor
   fileprivate func expectBetweenBars(
     _ element: XCUIElement,
     _ what: String,
-    _ size: MeasuredSize
+    _ size: MeasuredSize,
+    isLong: Bool = false
   ) {
     guard element.waitForExistence(timeout: 10) else {
       return XCTFail("\(what), \(size), not loaded")
@@ -618,6 +648,7 @@ extension XCUIApplication {
     print("PLACE | \(what) | \(size) | \(rounded(place)) in \(rounded(room))")
     XCTAssertTrue(element.isHittable, "\(what), \(size), at \(place)")
     if place.height < room.upperBound - room.lowerBound {
+      XCTAssertFalse(isLong, "\(what), \(size), is short enough to fit")
       XCTAssertGreaterThanOrEqual(place.minY, room.lowerBound - 1, "\(what), \(size)")
       XCTAssertLessThanOrEqual(place.maxY, room.upperBound + 1, "\(what), \(size)")
     } else {
