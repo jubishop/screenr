@@ -329,6 +329,8 @@ struct MeasuredPage {
           let reply = comments.firstIndex(where: { $0["id"] as? String == "5" })
         else { throw CocoaError(.fileReadCorruptFile) }
         comments[reply]["body"] = longWords
+        // A spoiler would hide them.
+        comments[reply]["spoiler"] = false
         entries[index]["comments"] = comments
         body["conversations"] = entries
       }
