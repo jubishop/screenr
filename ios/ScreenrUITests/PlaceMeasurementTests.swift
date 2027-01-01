@@ -88,6 +88,13 @@ final class CirclePlaceTests: XCTestCase {
   }
 
   @MainActor
+  func testLinkedLastEntry() throws {
+    for size in MeasuredSize.allCases {
+      try MeasuredPage.circle.measureEntryLink(toLast: true, at: size)
+    }
+  }
+
+  @MainActor
   func testStartedConversation() throws {
     for size in MeasuredSize.allCases { try MeasuredPage.measureStartedPost(at: size) }
   }
@@ -216,6 +223,20 @@ final class TitlePagePlaceTests: XCTestCase {
   @MainActor
   func testLinkedLongReply() throws {
     for size in MeasuredSize.allCases { try MeasuredPage.title.measureLongReply(at: size) }
+  }
+
+  @MainActor
+  func testLinkedEntry() throws {
+    for size in MeasuredSize.allCases {
+      try MeasuredPage.title.measureEntryLink(toLast: false, at: size)
+    }
+  }
+
+  @MainActor
+  func testLinkedLastEntry() throws {
+    for size in MeasuredSize.allCases {
+      try MeasuredPage.title.measureEntryLink(toLast: true, at: size)
+    }
   }
 
   @MainActor

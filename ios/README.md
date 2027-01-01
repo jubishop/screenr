@@ -1862,11 +1862,11 @@ ScreenContent(model: model) { screen in
     take each page through a new read and New activity at its top, at an entry,
     at a comment, and around an open composer; a reply arriving above the
     comment; the reader's own reply and card; links and the friend line, far
-    down the page and to the longest reply too; Start a conversation; and a new
-    text size, all but the last at three text sizes. A landing check runs them
-    only when `PlaceMeasurementTests.swift` changes, since they take about 20
-    minutes. Run them on the revision before the change, with the tests as they
-    are now, and on the change:
+    down the page, to its last entry, and to the longest reply too; Start a
+    conversation; and a new text size, all but the last at three text sizes. A
+    landing check runs them only when `PlaceMeasurementTests.swift` changes,
+    since they take about 20 minutes. Run them on the revision before the
+    change, with the tests as they are now, and on the change:
 
     ```sh
     bin/test-ios --at origin/main --with ios/ScreenrUITests \

@@ -297,8 +297,7 @@ struct MeasuredPage {
     XCTAssertEqual(end, start, accuracy: 1, "\(name), \(size), a reply above")
   }
 
-  // A link opens the page at a reply, which shows between the bars, or starts
-  // there when it is taller than the room between them.
+  // A link opens the page at a reply.
   @MainActor
   static func measureLink(
     _ name: String,
@@ -307,21 +306,7 @@ struct MeasuredPage {
     at size: MeasuredSize
   ) {
     let app = open(launch, at: size)
-    let comment = app.comment(reply)
-    guard comment.waitForExistence(timeout: 10) else {
-      return XCTFail("\(name), \(size), no linked reply")
-    }
-    let place = comment.settledFrame()
-    let room = app.barBottom...app.bottomCover
-    print("PLACE | \(name) | linked reply | \(size) | \(rounded(place)) in \(rounded(room))")
-    XCTAssertTrue(comment.isHittable, "\(name), \(size), linked reply at \(place)")
-    if place.height < room.upperBound - room.lowerBound {
-      XCTAssertGreaterThanOrEqual(place.minY, room.lowerBound - 1, "\(name), \(size), linked reply")
-      XCTAssertLessThanOrEqual(place.maxY, room.upperBound + 1, "\(name), \(size), linked reply")
-    } else {
-      // In Circle, the author's hit area starts 6 points above the reply.
-      XCTAssertEqual(place.minY, room.lowerBound, accuracy: 7, "\(name), \(size), linked reply")
-    }
+    app.expectBetweenBars(app.comment(reply), "\(name) | linked reply", size)
   }
 
   @MainActor
@@ -362,6 +347,28 @@ struct MeasuredPage {
       measureLink("\(circle.name), far down", launch, showing: reply, at: size)
     } else {
       open(launch, at: size).expectAtTop(entry, "\(circle.name) | linked entry", size)
+    }
+  }
+
+  // A link opens the page at `reading`, which goes to the top of the screen, or at its
+  // last entry, which the page's end can keep from getting there.
+  @MainActor
+  func measureEntryLink(toLast: Bool, at size: MeasuredSize) throws {
+    let fixtures = try FixtureLaunch.copyOfFixtures()
+    defer { try? FileManager.default.removeItem(at: fixtures) }
+    if !toLast { try lengthen(in: fixtures) }
+    // The page orders its entries, all of the same time, by their IDs.
+    var target = reading
+    try FixtureLaunch.edit(fixture, in: fixtures) { body in
+      let entries = body["conversations"] as? [[String: Any]] ?? []
+      if toLast { target = entries.compactMap { $0["id"] as? String }.max() ?? target }
+      body["target"] = ["item": target, "reply": NSNull()]
+    }
+    let app = launch(FixtureLaunch(fixtures: fixtures, textSize: size.rawValue, animations: .on))
+    if toLast {
+      app.expectBetweenBars(app.entry(target), "\(name) | linked last entry", size)
+    } else {
+      app.expectAtTop(target, "\(name) | linked entry", size)
     }
   }
 
@@ -577,7 +584,8 @@ extension XCUIApplication {
   fileprivate var barBottom: CGFloat { navigationBars.firstMatch.frame.maxY }
 
   // Checks that an entry comes to rest at the top of the screen. `padding` is its
-  // own around what it shows, which accessibility leaves out of its frame.
+  // own around what it shows, which accessibility leaves out of its frame unless a
+  // link highlights it.
   @MainActor
   fileprivate func expectAtTop(
     _ id: String,
@@ -592,6 +600,30 @@ extension XCUIApplication {
     let place = entry.settledFrame()
     print("PLACE | \(what) | \(size) | \(rounded(place)), the bar ending at \(Int(barBottom))")
     XCTAssertEqual(place.minY, barBottom + padding, accuracy: 1, "\(what), \(size)")
+  }
+
+  // Checks that what a link opened comes to rest between the bars, or starts there when
+  // it is taller than the room between them.
+  @MainActor
+  fileprivate func expectBetweenBars(
+    _ element: XCUIElement,
+    _ what: String,
+    _ size: MeasuredSize
+  ) {
+    guard element.waitForExistence(timeout: 10) else {
+      return XCTFail("\(what), \(size), not loaded")
+    }
+    let place = element.settledFrame()
+    let room = barBottom...bottomCover
+    print("PLACE | \(what) | \(size) | \(rounded(place)) in \(rounded(room))")
+    XCTAssertTrue(element.isHittable, "\(what), \(size), at \(place)")
+    if place.height < room.upperBound - room.lowerBound {
+      XCTAssertGreaterThanOrEqual(place.minY, room.lowerBound - 1, "\(what), \(size)")
+      XCTAssertLessThanOrEqual(place.maxY, room.upperBound + 1, "\(what), \(size)")
+    } else {
+      // In Circle, the author's hit area starts 6 points above a reply.
+      XCTAssertEqual(place.minY, room.lowerBound, accuracy: 7, "\(what), \(size)")
+    }
   }
 
   // Scrolls an entry or comment, found by a button in it, to start about
