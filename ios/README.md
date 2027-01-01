@@ -1026,11 +1026,14 @@ rules, and the fixture API's request log marks the visit for `ShellTests`.
    poster's initial on a Watching page every time only the poster's top 2 to 64
    points showed at the screen's bottom, but right after a contrast check, as
    in `performShellAudit()`, only now and then. So use `app.place(_:atY:)` to
-   leave no poster cut off there. At the top of Friends, the check also reports
-   two fixed sizes without an element, though all the text there grows, and the
-   audit passes over those two while the username search shows. Further down,
-   or on any other screen, one without an element fails, since the check
-   sometimes reports a real fixed size that way.
+   leave no poster cut off there. The photos in Circle's line of who reacted stop
+   growing at 44 points, to leave the names room, and their initials with them. On
+   2027-01-01, the check alone reported that initial in 7 of 8 runs, but the whole
+   audit only now and then, so `CirclePostTests` passes over it. At the top of
+   Friends, the check also reports two fixed sizes without an element, though all
+   the text there grows, and the audit passes over those two while the username
+   search shows. Further down, or on any other screen, one without an element
+   fails, since the check sometimes reports a real fixed size that way.
    The clipped-text check fails text that a line limit cuts, and text that it
    would cut at larger sizes, so the audit passes over a title page's
    synopsis and a person's bio, whose More shows the rest.
