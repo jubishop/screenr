@@ -198,8 +198,9 @@ PostgreSQL tests, and the site tests. GitHub Actions runs the same checks in
 pushes to `main`. Follow the [local and CI validation policy](docs/development-workflow.md#local-and-ci-validation)
 when choosing checks during development.
 
-Use `git knowledge search "term"` from any subdirectory. Run `bin/qmd-index`
-after uncommitted knowledge edits; unchanged inputs skip indexing work.
+Use `git knowledge query "question" --no-rerank` from any subdirectory. Run
+`bin/qmd-index` after uncommitted knowledge edits; unchanged inputs skip
+indexing work.
 
 ## Project knowledge
 
