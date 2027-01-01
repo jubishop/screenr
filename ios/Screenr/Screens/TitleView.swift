@@ -75,6 +75,7 @@ private struct TitleScreen: View {
           targetUnavailable: title.targetUnavailable,
           style: .compact,
           emptyMessage: "Your entries and friends’ discussions will appear here.",
+          posted: starter.posted,
           entryRequest: entryRequest,
           mentionedIn: title.mentionedIn.map { MentionedIn(title: title.title.name, cards: $0) }
         ) {

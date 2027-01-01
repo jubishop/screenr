@@ -192,8 +192,17 @@ final class CirclePostTests: XCTestCase {
         )
       }
       // The audit's Dynamic Type check can scroll the post away.
-      try app.performShellAudit()
+      try app.performShellAudit(ignoring: Self.isCappedInitial)
     }
+  }
+
+  // Whether an audit reports the initial of a photo in the line of who reacted,
+  // where photos stop growing at 44 points to leave the names room, and their
+  // initials with them. The Dynamic Type check reports that in some runs only.
+  @MainActor
+  private static func isCappedInitial(_ issue: XCUIAccessibilityAuditIssue) -> Bool {
+    guard issue.auditType == .dynamicType, let photo = issue.element else { return false }
+    return photo.label.count == 1 && photo.frame.size == CGSize(width: 44, height: 44)
   }
 
   // Circle is dark in light mode, without entries too, while the sheets and

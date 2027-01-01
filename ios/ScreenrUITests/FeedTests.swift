@@ -661,7 +661,7 @@ final class FeedTests: XCTestCase {
     let newActivity = app.buttons["New activity"]
     XCTAssertTrue(newActivity.waitForExistence(timeout: 10))
     let place = field.frame
-    newActivity.tap()
+    newActivity.tapOnceStill()
     XCTAssertTrue(newActivity.waitForNonExistence(timeout: 5))
     XCTAssertEqual(field.frame.minY, place.minY, accuracy: 1)
 

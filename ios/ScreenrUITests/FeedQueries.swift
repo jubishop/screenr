@@ -10,6 +10,15 @@ enum FeedFixture {
   static let benRecommend = "0601645c-005d-450f-8b22-ae05a508119d"
   // Alice wants to watch The Quiet Orchard, the entry after Ben's recommend.
   static let aliceOrchard = "0901c192-5fc6-4968-8b1e-d3cd4dda8ab7"
+  // Alice wants to watch Glass Meridian, the entry after that on her profile.
+  static let aliceGlassMeridian = "0c266b83-8255-491f-8380-39761af9b4a1"
+  // Cam is watching Signal Fire, and then Alice The Long Winter, neither with
+  // replies.
+  static let camSignalFire = "2a690bd8-275e-4e5e-8fd2-1ea19ab27982"
+  static let aliceLongWinter = "398a02bb-53fa-4ee7-826e-9aa009db3b58"
+  // Alice recommends Harbor Lights, and Cam is caught up with it.
+  static let aliceHarborLights = "79e80b02-163a-48fa-8241-b4d4ce4d542b"
+  static let camHarborLights = "dda3a8e1-76d2-4624-8d8e-211af6b405ea"
   // Alice's Harbor Lights comment, Season 1, Episode 3: Ben's comment 3 with
   // Alice's reply 4 and Ben's spoiler reply 5, and Cam's removed comment 6.
   static let aliceComment = "e22cb5a7-a2dd-4582-8f62-db3e31f2761b"
@@ -226,7 +235,7 @@ extension XCUIApplication {
   // indicator and of the buttons that iPadOS shows in the corner of an iPhone
   // app's window.
   @MainActor
-  private var bottomCover: CGFloat {
+  var bottomCover: CGFloat {
     coverTop ?? windows.firstMatch.frame.maxY - 83
   }
 
@@ -346,6 +355,26 @@ func waitUntil(_ condition: @escaping @MainActor () -> Bool) -> Bool {
 }
 
 extension XCUIElement {
+  // Where an element is once it has stayed there for a second.
+  @MainActor
+  func settledFrame() -> CGRect {
+    var settled = frame
+    _ = waitUntil {
+      let last = settled
+      settled = self.frame
+      return settled == last
+    }
+    return settled
+  }
+
+  // Taps New activity once it has slid out from behind the navigation bar. A tap
+  // as it slides can land in the status bar, which takes the page to its top.
+  @MainActor
+  func tapOnceStill() {
+    _ = settledFrame()
+    tap()
+  }
+
   // Taps a control that an earlier change may still hold off. Controls that
   // wait while a change saves are off until the read after it answers, and the
   // request log has that read's line before then. A tap meanwhile does nothing.

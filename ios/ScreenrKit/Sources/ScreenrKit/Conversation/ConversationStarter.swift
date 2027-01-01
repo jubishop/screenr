@@ -51,6 +51,8 @@ public final class ConversationStarter {
   public private(set) var visibility = ComposerVisibility.closed
   public private(set) var draft = StarterDraft()
   public private(set) var state = WriteState.idle
+  // The entry that the last post or comment from here made.
+  public private(set) var posted: String?
   public private(set) var seasons = LoadedList<[Season]>.notNeeded
   private var episodes: [Int: LoadedList<[Episode]>] = [:]
   // The post or comment is the member's own, so @ can mention any friend.
@@ -184,31 +186,35 @@ public final class ConversationStarter {
 
   public func post() async {
     guard canPost else { return }
-    let posted = draft
+    let sent = draft
     state = .saving
     do throws(APIError) {
       switch subject {
       case .post:
-        _ = try await api.send(
-          .discussionPost(body: posted.body, spoiler: posted.spoiler, mentions: posted.mentions)
-        )
-      case .title(let id, _):
-        _ = try await api.send(
-          .titleComment(
-            title: id,
-            body: posted.body,
-            spoiler: posted.spoiler,
-            season: posted.season,
-            episode: posted.season == nil ? nil : posted.episode,
-            mentions: posted.mentions
+        posted =
+          try await api.send(
+            .discussionPost(body: sent.body, spoiler: sent.spoiler, mentions: sent.mentions)
           )
-        )
+          .id
+      case .title(let id, _):
+        posted =
+          try await api.send(
+            .titleComment(
+              title: id,
+              body: sent.body,
+              spoiler: sent.spoiler,
+              season: sent.season,
+              episode: sent.season == nil ? nil : sent.episode,
+              mentions: sent.mentions
+            )
+          )
+          .id
       }
     } catch {
       state = .failed(error.explanation)
       return
     }
-    if draft == posted {
+    if draft == sent {
       draft = StarterDraft()
       visibility = .closed
     }

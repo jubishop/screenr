@@ -45,7 +45,8 @@ struct SharedFeedLayoutTests {
         FeedEntry(
           item: try file.item(["id": .string(entry.id), "activity_at": .string(entry.activityAt)]),
           comments: [],
-          visibleActivity: try SharedFeedLayoutCases.date(entry.visibleActivity)
+          visibleActivity: try SharedFeedLayoutCases.date(entry.visibleActivity),
+          row: entry.id
         )
       }
       let layout = MentionCardLayout(

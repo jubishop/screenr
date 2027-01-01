@@ -230,9 +230,13 @@ struct FixtureLaunch {
   }
 
   // A copy of the fixtures whose `screen/title/incoming` is the movie page,
-  // `screen/title/movie`, after Ben comments on the movie. With `linked`, a
-  // link opened both at that entry. The caller removes it.
-  static func directoryWithTitleActivity(linked: String? = nil) throws -> URL {
+  // `screen/title/movie`, after Ben comments on the movie, or Alice, whose posts
+  // all get the ID of that comment. With `linked`, a link opened both at that
+  // entry. The caller removes it.
+  static func directoryWithTitleActivity(
+    by owner: String = "user-ben",
+    linked: String? = nil
+  ) throws -> URL {
     let copy = try copyOfFixtures()
     if let linked {
       try edit("title/movie", in: copy) { body in
@@ -247,6 +251,7 @@ struct FixtureLaunch {
       guard var entries = body["conversations"] as? [[String: Any]], var comment else {
         throw CocoaError(.fileReadCorruptFile)
       }
+      comment["owner_id"] = owner
       comment["item_type"] = "comment"
       comment["title_id"] = "movie:101"
       entries.insert(comment, at: 0)
@@ -285,12 +290,12 @@ struct FixtureLaunch {
     return copy
   }
 
-  // A copy of the fixtures whose friends feed a link opened at `entry`. The caller
-  // removes it.
-  static func directoryWithFeed(linked entry: String) throws -> URL {
+  // A copy of the fixtures whose friends feed a link opened at `entry`, or at a
+  // reply in it. The caller removes it.
+  static func directoryWithFeed(linked entry: String, reply: String? = nil) throws -> URL {
     let copy = try copyOfFixtures()
     try edit("feed/default", in: copy) { body in
-      body["target"] = ["item": entry, "reply": NSNull()]
+      body["target"] = ["item": entry, "reply": reply.map { $0 as Any } ?? NSNull()]
     }
     return copy
   }
@@ -300,7 +305,13 @@ struct FixtureLaunch {
   // as 101. The caller removes it.
   static func directoryWithNestedReply() throws -> URL {
     let copy = try copyOfFixtures()
-    try edit("feed/default", as: "feed/incoming", in: copy) { body in
+    try addNestedReply(to: "feed/default", as: "feed/incoming", in: copy)
+    return copy
+  }
+
+  // Writes `incoming` in a copy of the fixtures: `screen` with that reply.
+  static func addNestedReply(to screen: String, as incoming: String, in copy: URL) throws {
+    try edit(screen, as: incoming, in: copy) { body in
       guard var entries = body["conversations"] as? [[String: Any]],
         let index = entries.firstIndex(where: { $0["id"] as? String == FeedFixture.aliceComment }),
         var comments = entries[index]["comments"] as? [[String: Any]],
@@ -311,12 +322,11 @@ struct FixtureLaunch {
       entries[index]["comments"] = comments
       body["conversations"] = entries
     }
-    return copy
   }
 
   // Changes what a screen's fixture in a copy answers, or writes the changed
   // one as another fixture.
-  private static func edit(
+  static func edit(
     _ name: String,
     as other: String? = nil,
     in copy: URL,
@@ -337,7 +347,7 @@ struct FixtureLaunch {
       .write(to: screens.appending(path: "\(other ?? name).json"))
   }
 
-  private static func copyOfFixtures() throws -> URL {
+  static func copyOfFixtures() throws -> URL {
     let copy = FileManager.default.temporaryDirectory
       .appending(path: "fixtures-\(UUID().uuidString)", directoryHint: .isDirectory)
     try FileManager.default.copyItem(at: directory, to: copy)

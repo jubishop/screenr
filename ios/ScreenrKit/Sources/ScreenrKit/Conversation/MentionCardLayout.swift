@@ -8,7 +8,7 @@ public enum FeedRow: Hashable, Sendable, Identifiable {
 
   public var id: String {
     switch self {
-    case .entry(let entry): "entry-\(entry.id)"
+    case .entry(let entry): "entry-\(entry.row)"
     case .card(let card): "card-\(card.id)"
     }
   }

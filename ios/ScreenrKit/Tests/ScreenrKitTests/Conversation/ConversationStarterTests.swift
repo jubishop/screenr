@@ -27,6 +27,7 @@ struct ConversationStarterTests {
     #expect(starter.draft == StarterDraft())
     #expect(starter.state == .idle)
     #expect(starter.visibility == .closed)
+    #expect(starter.posted == "post")
     #expect(refreshes.count == 1)
   }
 

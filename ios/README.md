@@ -1026,11 +1026,14 @@ rules, and the fixture API's request log marks the visit for `ShellTests`.
    poster's initial on a Watching page every time only the poster's top 2 to 64
    points showed at the screen's bottom, but right after a contrast check, as
    in `performShellAudit()`, only now and then. So use `app.place(_:atY:)` to
-   leave no poster cut off there. At the top of Friends, the check also reports
-   two fixed sizes without an element, though all the text there grows, and the
-   audit passes over those two while the username search shows. Further down,
-   or on any other screen, one without an element fails, since the check
-   sometimes reports a real fixed size that way.
+   leave no poster cut off there. The photos in Circle's line of who reacted stop
+   growing at 44 points, to leave the names room, and their initials with them. On
+   2027-01-01, the check alone reported that initial in 7 of 8 runs, but the whole
+   audit only now and then, so `CirclePostTests` passes over it. At the top of
+   Friends, the check also reports two fixed sizes without an element, though all
+   the text there grows, and the audit passes over those two while the username
+   search shows. Further down, or on any other screen, one without an element
+   fails, since the check sometimes reports a real fixed size that way.
    The clipped-text check fails text that a line limit cuts, and text that it
    would cut at larger sizes, so the audit passes over a title page's
    synopsis and a person's bio, whose More shows the rest.
@@ -1737,6 +1740,13 @@ ScreenContent(model: model) { screen in
   one's place, since the feed isn't at the reader's then. One that comes later
   in the same turn, before SwiftUI makes the scroll of step 4, takes its place
   from where that scroll goes (`ScrollReport.ask(for:)`).
+  - **SwiftUI's late scrolls:** after that turn, SwiftUI can repeat its scroll to
+    the named row. When its own scroll to the caret had already taken the feed
+    back to the place, step 4 moved nothing, and the feed stayed at the row. That
+    left Post beneath the keyboard on a profile at Accessibility M, in a landing
+    check on 2026-12-31 and in 5 of 14 runs that tracing slowed, in the iOS 27.3
+    Simulator. So a task that runs after the repeat puts the place back again
+    (`FeedList.confirm(_:)`).
   - **Naming nothing otherwise:** SwiftUI moves the feed to hold what a scroll
     position names, or what a scroll last went to, by rules it doesn't document,
     so the feed names a row only within that turn, has no `scrollTargetLayout()`,
@@ -1759,24 +1769,36 @@ ScreenContent(model: model) { screen in
     reader's own activity also moves entries to the top of the feed
     (`FeedModel.change(from:to:viewer:)`). A read then keeps the entry they
     acted on, if it shows: the one they replied to, or whose title actions they
-    used. Otherwise it passes over the entries it moves, since a Recommend,
-    status, or review moves the reader's own entry for that title from wherever
-    they gave it. Keeping one that barely showed at the screen's bottom moved a
-    title page 400 points. In an entry that starts above the screen, a read or
-    New activity keeps the comment that the reader is at, by the same rule
-    (`ReaderPlace.comment(in:among:window:)`), or the entry's own top while they
-    are at its post. A nested reply can arrive above that comment, and keeping
-    the entry's top moved what they were reading down by the reply's height, 142
-    points at the default text size. A new text size resizes the row too, so a
-    resize keeps the one that starts nearest, and the part of it at the top of
-    the screen, since smaller text could take a row held by a start above the
-    screen out of view.
+    used. Otherwise it passes over the entries it moves above others, since a
+    Recommend, status, or review moves the reader's own entry for that title
+    from wherever they gave it. Keeping one that barely showed at the screen's
+    bottom moved a title page 400 points. Passing over one that was first
+    already moved a title page 31 points as it grew by a line. In an entry that
+    starts above the screen, a read or New activity keeps the comment that the
+    reader is at, by the same rule (`ReaderPlace.comment(in:among:window:)`), or
+    the entry's own top while they are at its post. A nested reply can arrive
+    above that comment, and keeping the entry's top moved what they were reading
+    down by the reply's height, 142 points at the default text size. A new text
+    size resizes the row too, so a resize keeps the one that starts nearest, and
+    the part of it at the top of the screen, since smaller text could take a row
+    held by a start above the screen out of view.
+  - **A card's row:** a [card](../docs/title-feed.md#combined-title-actions)
+    keeps one row as another of its entries comes to hold it, and as one person's
+    card for a title gives way to another, such as from Want to watch to Watching
+    (`CardRows`). So the feed moves that row by the rules above, and a composer
+    open in it stays open: `FeedModel.receive` takes the card's drafts, open
+    discussion, and title actions along to its new holder, unless the old one now
+    holds another card. Rows named for the holder's ID instead made the reader's
+    own Recommend send their card off the screen. When a card's entries part, the
+    row stays with the one that held it and has its discussion, and when two cards
+    become one, it takes the row of the one whose title actions the reader used.
   - **The top of the page:** what shows above the entries, such as a title page's
     details, stays put while the page rests at its top or it fills the screen,
     with new entries beneath it. A resize keeps the feed's offset while any of it
-    shows. At the top of a feed that starts with its entries, such as Circle, the
-    reader's own new entry shows, while New activity leaves the first entry where
-    it is.
+    shows, and so does the read that brings a comment from Start a conversation
+    (`ConversationStarter.posted`), which then shows in its composer's place. At
+    the top of a feed that starts with its entries, such as Circle, the reader's
+    own new entry shows, while New activity leaves the first entry where it is.
   - **As a composer closes:** the feed stays where it is, unless the composer
     began above the screen, as one can at the largest text size. Then what follows
     the composer stays about where it shows (`FeedWindow.top(closing:height:at:)`).
@@ -1787,7 +1809,20 @@ ScreenContent(model: model) { screen in
     short of it at the default text size, and without it on the screen at
     Accessibility M. So once the scroll for a link, or for a title page's friend
     line, stands still, `FeedList.bring(_:_:)` puts the entry at the top of the
-    screen, unless the reader has scrolled.
+    screen, unless the reader has scrolled. One scroll there can end short too,
+    since the content's height counts a guess for the rows that the list hasn't
+    loaded, and grows over the next frames as each scroll loads more: on
+    2027-01-01, 4 of 48 launches left the entry 188 to 524 points down the screen.
+    So `FeedList.reach(_:)` scrolls again at each frame until the entry is there,
+    which took up to 10. A linked reply that its discussion's preview left out
+    scrolls to the middle of the screen in a task, once the update that adds it
+    has ended. A scroll made within that update went by the layout without the
+    reply, and left it beneath the screen on a title page at Accessibility M. A
+    reply too tall to fit between the bars goes to the top of the screen instead
+    (`ScrollReport.show(reply:_:)`), since its author and first lines would be
+    above the screen in the middle: at Accessibility M on 2027-01-01, the longest
+    reply to Circle's first post started at -960 points. So a reply that the page
+    shows at once scrolls in that task too, when its height is known.
   - **What shows above the entries:** SwiftUI can take a feed at its top to its
     end when that shrinks after the text changed size and back, as when Start a
     conversation closes. It did so on 2026-12-31 in most runs, on `main` too.
@@ -1809,15 +1844,45 @@ ScreenContent(model: model) { screen in
     header, and composers report their places in the feed's content, which
     scrolling doesn't change.
   - **Tests:** `ReaderPlaceTests` covers which place the feed keeps, and the
-    hosted `FeedPlaceTests` two changes in one turn. In `ReadingPlaceTests`,
-    `FixtureUpdate` sends New activity to a scrolled feed after a text size
-    change, beneath a profile's header, and around an open composer, a linked
-    entry, and a comment that a reply arrives above; and the reader's own reply,
-    at the default and the largest text size, and post, one of them as a finger
-    rests on the feed. It also opens a link far down Circle. `CirclePostTests`
-    opens reactions at the largest text size, and
-    `FeedTests.testMentionsFriends` closes Start a conversation after an audit
+    hosted `FeedPlaceTests` two changes in one turn, a composer that the list
+    takes out and puts back as its card moves, SwiftUI's late scroll, and a link
+    whose content ends too soon. In `ReadingPlaceTests`, `FixtureUpdate` sends New
+    activity to a scrolled feed after a text size change, beneath a profile's
+    header, and around an open composer, a linked entry, and a comment that a
+    reply arrives above; and the reader's own reply, at the default and the
+    largest text size, and post, one of them as a finger rests on the feed, and
+    from Start a conversation; and a new holder for the reader's card. It also
+    opens a link far down Circle, and one to a reply on a title page.
+    `CardRowsTests` covers which row a card has. `CirclePostTests` opens reactions
+    at the largest text size, and `FeedTests.testMentionsFriends` closes Start a
+    conversation after an audit
     changed the text's size.
+  - **Measuring the place:** before and after changing these rules, measure
+    them. `CirclePlaceTests`, `ProfilePlaceTests`, and `TitlePagePlaceTests`
+    take each page through a new read and New activity at its top, at an entry,
+    at a comment, and around an open composer; a reply arriving above the
+    comment; the reader's own reply and card; links and the friend line, far
+    down the page, to its last entry, and to the longest reply too; Start a
+    conversation; and a new text size, all but the last at three text sizes. A
+    landing check runs them only when `PlaceMeasurementTests.swift` changes,
+    since they take about 20 minutes. Run them on the revision before the
+    change, with the tests as they are now, and on the change:
+
+    ```sh
+    bin/test-ios --at origin/main --with ios/ScreenrUITests \
+      -only-testing:ScreenrUITests/{CirclePlaceTests,ProfilePlaceTests,TitlePagePlaceTests}
+    bin/test-ios \
+      -only-testing:ScreenrUITests/{CirclePlaceTests,ProfilePlaceTests,TitlePagePlaceTests}
+    ```
+
+    Each measurement prints a line with how far down the screen things started,
+    in points, before and after, and a failure doesn't stop the rest. To list a
+    run's lines, give the folder that it named as its test evidence:
+
+    ```sh
+    grep -rah '^PLACE' <folder> --include=StandardOutputAndStandardError.txt |
+      sort -u
+    ```
 - **Composers and the keyboard:** as a composer's field takes focus, the
   system scrolls only the caret's line into view, which left the rest of
   the field, Contains spoilers, and Post beneath the keyboard for a
@@ -1839,7 +1904,11 @@ ScreenContent(model: model) { screen in
   finds the composer in place and does nothing, and the composer drops
   beneath the keyboard: 8 of 32 openings of a title page's composer on an
   iPad mini Simulator on 2026-12-24
-  ([#1065](https://github.com/jubishop/screenr/issues/1065)). While the feed
+  ([#1065](https://github.com/jubishop/screenr/issues/1065)). As a change moves
+  a composer's row, the list can take the composer out and put it back with
+  focus, which reveals nothing either (`ScrollReport.took(_:_:)`): the reveal
+  raced the scroll that puts the reader's place back, and moved Post over 500
+  points down, beneath the keyboard, in 3 of 12 runs on 2026-12-31. While the feed
   scrolls, such as to the header or a permalink, the reveal waits for it to
   stop; the reader's own drag cancels it. `FeedTests` checks a
   comment opened near the bottom of the screen, its refusal against

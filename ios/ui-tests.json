@@ -24,6 +24,7 @@
       "ios/ScreenrKit/Sources/ScreenrKit/FakeAPI/FixtureAgeAssurance.swift"
     ],
     "AppStoreScreenshotTests": [],
+    "CirclePlaceTests": [],
     "CirclePostTests": [
       "ios/Screenr/Conversation/Circle/*",
       "ios/Screenr/Conversation/FeedList.swift",
@@ -152,6 +153,7 @@
       "ios/ScreenrKit/Sources/ScreenrKit/Settings/ProblemReportsModel.swift",
       "ios/ScreenrKit/Sources/ScreenrKit/Telemetry/*"
     ],
+    "ProfilePlaceTests": [],
     "ProfileTests": [
       "ios/Screenr/People/Profile*",
       "ios/Screenr/Screens/ProfileView.swift",
@@ -183,10 +185,12 @@
       "ios/ScreenrKit/Fixtures/screen/feed/incoming.json",
       "ios/ScreenrKit/Fixtures/screen/profile/incoming.json",
       "ios/ScreenrKit/Fixtures/screen/title/movie.json",
+      "ios/ScreenrKit/Sources/ScreenrKit/Conversation/CardRows.swift",
       "ios/ScreenrKit/Sources/ScreenrKit/Conversation/FeedLayout.swift",
       "ios/ScreenrKit/Sources/ScreenrKit/Conversation/FeedModel.swift",
       "ios/ScreenrKit/Sources/ScreenrKit/Conversation/ReaderPlace.swift",
-      "ios/ScreenrUITests/FeedQueries.swift"
+      "ios/ScreenrUITests/FeedQueries.swift",
+      "ios/ScreenrUITests/MeasuredPage.swift"
     ],
     "ReportTests": [
       "ios/Screenr/Shared/ReportSheet.swift",
@@ -263,6 +267,7 @@
       "ios/ScreenrKit/Fixtures/screen/title/long-synopsis.json",
       "ios/ScreenrKit/Sources/ScreenrKit/TitlePage/TitleHeader.swift"
     ],
+    "TitlePagePlaceTests": [],
     "TitleTests": [
       "ios/Screenr/Screens/TitleView.swift",
       "ios/Screenr/TitlePage/AvailabilitySection.swift",
