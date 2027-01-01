@@ -27,7 +27,7 @@ final class SentryEnvelopeCapture: Sendable {
 
   struct Timeout: Error {}
 
-  // Nothing changes the options once the SDK has started.
+  // Once the SDK has started, only how long it waits to close changes, which no test reads.
   private struct Started: @unchecked Sendable {
     let options: Options
   }
@@ -43,7 +43,8 @@ final class SentryEnvelopeCapture: Sendable {
     CapturingURLProtocol.listen(for: host, continuation)
   }
 
-  // The options of each start of Sentry, which hold their final values once it has started.
+  // The options of each start of Sentry, which hold their final values once it has started, other
+  // than `shutdownTimeInterval`, which a change of the report choice sets.
   var starts: [Options] { started.withLock { $0 }.map(\.options) }
 
   // Whether requests fail, as they do on a phone with no connection.
