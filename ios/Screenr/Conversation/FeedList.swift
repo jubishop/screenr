@@ -337,7 +337,7 @@ struct FeedList<Header: View>: View {
         proxy.scrollTo(FeedScrollTarget.entry(entry.row), anchor: .top)
       }
       pendingReply = comment
-      withAnimation { proxy.scrollTo(target, anchor: .center) }
+      withAnimation { proxy.scrollTo(target, anchor: report.anchor(for: target)) }
     }
   }
 }
@@ -512,6 +512,13 @@ private final class ScrollReport {
 
   // Where the part of the feed that shows starts in its content.
   var top: Double? { window?.top }
+
+  // Where a linked reply goes: the middle of the screen, or the top when it's too
+  // tall to show whole, so that its author and first lines show.
+  func anchor(for reply: FeedScrollTarget) -> UnitPoint {
+    guard let frame = rows[reply], frame.height > room else { return .center }
+    return .top
+  }
 
   // Whether a finger is on the feed, or the feed scrolls.
   var isMoving: Bool {
@@ -765,9 +772,8 @@ private struct FeedScrolling: ViewModifier {
           // The reply joins the list in this update, which lays it out only as it
           // ends.
           Task {
-            withAnimation {
-              proxy.scrollTo(FeedScrollTarget.comment(comment), anchor: .center)
-            }
+            let reply = FeedScrollTarget.comment(comment)
+            withAnimation { proxy.scrollTo(reply, anchor: report.anchor(for: reply)) }
           }
         }
       )

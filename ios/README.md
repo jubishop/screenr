@@ -1810,7 +1810,10 @@ ScreenContent(model: model) { screen in
     preview left out scrolls to the middle of the screen in a task, once the
     update that adds it has ended. A scroll made within that update went by the
     layout without the reply, and left it beneath the screen on a title page at
-    Accessibility M.
+    Accessibility M. A reply too tall to fit between the bars goes to the top of
+    the screen instead (`ScrollReport.anchor(for:)`). In the middle, it started at
+    60 points at the largest text size on 2027-01-01, above the navigation bar's
+    end at 116, which hid its author.
   - **What shows above the entries:** SwiftUI can take a feed at its top to its
     end when that shrinks after the text changed size and back, as when Start a
     conversation closes. It did so on 2026-12-31 in most runs, on `main` too.
