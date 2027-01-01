@@ -1823,7 +1823,8 @@ ScreenContent(model: model) { screen in
     header, and composers report their places in the feed's content, which
     scrolling doesn't change.
   - **Tests:** `ReaderPlaceTests` covers which place the feed keeps, and the
-    hosted `FeedPlaceTests` two changes in one turn. In `ReadingPlaceTests`,
+    hosted `FeedPlaceTests` two changes in one turn, and a composer that the list
+    takes out and puts back as its card moves. In `ReadingPlaceTests`,
     `FixtureUpdate` sends New activity to a scrolled feed after a text size
     change, beneath a profile's header, and around an open composer, a linked
     entry, and a comment that a reply arrives above; and the reader's own reply,
@@ -1880,7 +1881,11 @@ ScreenContent(model: model) { screen in
   finds the composer in place and does nothing, and the composer drops
   beneath the keyboard: 8 of 32 openings of a title page's composer on an
   iPad mini Simulator on 2026-12-24
-  ([#1065](https://github.com/jubishop/screenr/issues/1065)). While the feed
+  ([#1065](https://github.com/jubishop/screenr/issues/1065)). As a change moves
+  a composer's row, the list can take the composer out and put it back with
+  focus, which reveals nothing either (`ScrollReport.took(_:_:)`): the reveal
+  raced the scroll that puts the reader's place back, and moved Post over 500
+  points down, beneath the keyboard, in 3 of 12 runs on 2026-12-31. While the feed
   scrolls, such as to the header or a permalink, the reveal waits for it to
   stop; the reader's own drag cancels it. `FeedTests` checks a
   comment opened near the bottom of the screen, its refusal against

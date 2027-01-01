@@ -5,12 +5,12 @@ import UIKit
 
 @testable import Screenr
 
-// The reader's place stays still through two changes that the feed shows one
-// after the other in one turn of the main actor, the second before SwiftUI has
-// scrolled the feed for the first. A UI test can't time a read for that, so this
-// makes both in a window.
+// The reader's place stays still through changes whose order a UI test can't
+// time, which these make in a window.
 @MainActor
 struct FeedPlaceTests {
+  // The feed shows one change after the other in one turn of the main actor, the
+  // second before SwiftUI has scrolled the feed for the first.
   @Test func staysStillThroughTwoChangesAtOnce() async throws {
     let feed = try await HostedFeed()
     await feed.scroll(to: 500)
@@ -27,24 +27,47 @@ struct FeedPlaceTests {
     #expect(!menus.isEmpty)
     #expect(feed.menus == menus)
   }
+
+  // A new holder moves the reader's card from the feed's end to its top, as they
+  // write a reply there. The list takes the composer out and puts it back with
+  // focus, which doesn't count as the reader opening it.
+  @Test func staysStillAsAComposerMovesWithItsCard() async throws {
+    let feed = try await HostedFeed(textSize: .accessibility5)
+    feed.model.open(.entry(HostedFeed.lastCard))
+    let field = try await feed.scrollToField()
+    await feed.scroll(by: field.maxY - 60)
+    let place = try #require(feed.field)
+    #expect(place.maxY < 100)
+
+    try feed.replaceLastHolder()
+    feed.render()
+    await feed.settle()
+
+    let moved = try #require(feed.field)
+    #expect(abs(moved.minY - place.minY) < 1)
+  }
 }
 
 // The fixture feed in a window, without the first of the reader's own entries.
 @MainActor
 private struct HostedFeed {
+  // The reader's own card that the fixture shows last.
+  static let lastCard = "e1989f51-e93f-414c-8ae3-30f8ac20f409"
+
   let shown: ShownFeed
+  let model = FeedModel(api: NoAPI(), refresh: {})
   let own: FeedItem
+  private let conversations: [[String: Any]]
   private let window: UIWindow
 
-  init() async throws {
+  init(textSize: DynamicTypeSize = .large) async throws {
     let file = RecordedPush.directory.appending(path: "screen/feed/default.json")
     let fixture = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any]
     let response = try #require(fixture?["response"] as? [String: Any])
+    let body = try #require(response["body"] as? [String: Any])
+    conversations = try #require(body["conversations"] as? [[String: Any]])
     let screen = try ScreenrJSON.decoder()
-      .decode(
-        Screen.self,
-        from: JSONSerialization.data(withJSONObject: try #require(response["body"]))
-      )
+      .decode(Screen.self, from: JSONSerialization.data(withJSONObject: body))
     guard case .feed(let page) = screen.content else { throw CocoaError(.coderInvalidValue) }
     let own = try #require(page.conversations.first { $0.ownerId == screen.user.userId })
     self.own = own
@@ -56,10 +79,11 @@ private struct HostedFeed {
     let host = AppearingHost(
       rootView: ShownFeedList(
         shown: shown,
-        feed: FeedModel(api: NoAPI(), refresh: {}),
+        feed: model,
         viewer: screen.user
       )
       .environment(ShellModel(api: NoAPI()))
+      .dynamicTypeSize(textSize)
     )
     window.rootViewController = host
     window.makeKeyAndVisible()
@@ -77,10 +101,47 @@ private struct HostedFeed {
       .sorted()
   }
 
+  // Where the open composer's field is in the window, while the list has it.
+  var field: CGRect? {
+    window.descendants(UITextView.self).first.map { $0.convert($0.bounds, to: nil) }
+  }
+
   func scroll(to offset: CGFloat) async {
-    window.descendants(UIScrollView.self).first?.contentOffset.y = offset
+    scrollView?.contentOffset.y = offset
     await settle()
   }
+
+  func scroll(by distance: CGFloat) async {
+    await scroll(to: (scrollView?.contentOffset.y ?? 0) + distance)
+  }
+
+  // Scrolls until the list loads the open composer, and gives its field's place.
+  func scrollToField() async throws -> CGRect {
+    for _ in 0..<100 where field == nil { await scroll(by: 300) }
+    return try #require(field)
+  }
+
+  // Has a new entry, the newest, hold the last card, with the old one in it.
+  func replaceLastHolder() throws {
+    guard var holder = conversations.first(where: { $0["id"] as? String == Self.lastCard }) else {
+      throw CocoaError(.fileReadCorruptFile)
+    }
+    let time = "2026-10-13T12:30:00.000Z"
+    let old: [String: Any] = [
+      "id": Self.lastCard, "item_type": holder["item_type"] ?? "", "status": NSNull(),
+      "rating": NSNull(), "body": NSNull(), "mentions": [Any](), "spoiler": false,
+      "edited": false, "top_ten_rank": NSNull(), "top_ten_added": false,
+    ]
+    holder["id"] = "00000000-0000-4000-8000-000000000002"
+    holder["activity_at"] = time
+    holder["visible_activity"] = time
+    holder["combined"] = (holder["combined"] as? [Any] ?? []) + [old]
+    let item = try ScreenrJSON.decoder()
+      .decode(FeedItem.self, from: JSONSerialization.data(withJSONObject: holder))
+    shown.entries = shown.entries.map { $0.id == Self.lastCard ? item : $0 }
+  }
+
+  private var scrollView: UIScrollView? { window.descendants(UIScrollView.self).first }
 
   // Renders what has changed, which starts the task that keeps the place.
   func render() { window.layoutIfNeeded() }

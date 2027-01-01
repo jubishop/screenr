@@ -462,6 +462,8 @@ private final class ScrollReport {
   // The place that changes under way keep, and how many they are.
   private var held: KeptPlace?
   private var holds = 0
+  // The composer that had focus as the first of them began.
+  private var heldComposer: ComposerPlace?
   // The scroll view's offset once SwiftUI makes a scroll the feed asked for,
   // which it does as it next lays out the feed. Kept until the offset changes.
   private var asked: (offset: Double, change: NSKeyValueObservation)?
@@ -536,22 +538,26 @@ private final class ScrollReport {
   func hold(during change: FeedChange) -> KeptPlace? {
     let last = change == .resize ? resized.flatMap { isInPlace($0) ? $0 : nil } : nil
     guard let place = held ?? last ?? place(during: change) else { return nil }
-    held = place
-    holds += 1
+    hold(place)
     return place
   }
 
   // The place of a row that starts at the top of the screen, wherever it is now.
   func hold(atTop row: FeedScrollTarget) -> KeptPlace {
     let place = KeptPlace(kept: [(.place(.row(row)), distance: 0)], row: row)
+    hold(place)
+    return place
+  }
+
+  private func hold(_ place: KeptPlace) {
+    if holds == 0 { heldComposer = composer }
     held = place
     holds += 1
-    return place
   }
 
   func letGo() {
     holds -= 1
-    if holds == 0 { held = nil }
+    if holds == 0 { (held, heldComposer) = (nil, nil) }
   }
 
   private func isInPlace(_ place: KeptPlace) -> Bool {
@@ -652,6 +658,15 @@ private final class ScrollReport {
     }
   }
 
+  // Notes that a composer took focus, and shows it, since the keyboard may already
+  // be up. As a change moves a row, the list can take the composer in it out and
+  // put it back, which gives it focus again. The reader didn't, so the feed stays
+  // at the place that the change keeps.
+  func took(_ composer: ComposerPlace, _ proxy: ScrollViewProxy) {
+    self.composer = composer
+    if composer !== heldComposer { revealComposer(proxy) }
+  }
+
   // Shows the composer with focus above the keyboard once SwiftUI's current
   // update ends, when the composer has its new place and height, and the feed
   // stands still. The update that reports a rising keyboard can end by undoing a
@@ -707,11 +722,7 @@ private struct FeedScrolling: ViewModifier {
           closed: { composer in
             if let top = report.close(composer) { position.scrollTo(y: top) }
           },
-          took: { composer in
-            report.composer = composer
-            // The keyboard may already be up.
-            report.revealComposer(proxy)
-          },
+          took: { report.took($0, proxy) },
           changed: { composer in
             if report.composer === composer { report.revealComposer(proxy) }
           },
