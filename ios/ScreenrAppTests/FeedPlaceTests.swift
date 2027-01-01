@@ -71,6 +71,23 @@ struct FeedPlaceTests {
     #expect(repeated())
     #expect(abs(moved.minY - place.minY) < 1)
   }
+
+  // A link opens the feed at an entry far down it, though the scroll there stops
+  // short, at the end of what the list has loaded, and the content grows only as the
+  // feed scrolls on. The list does so only at times, so the test ends it there itself.
+  @Test(.timeLimit(.hang))
+  func showsALinkedEntryAsTheContentEndsShort() async throws {
+    let whole = try await HostedFeed(linkedTo: HostedFeed.farEntry)
+    let place = try await whole.atRest { whole.menus }
+
+    let feed = try await HostedFeed(linkedTo: HostedFeed.farEntry)
+    let shortened = feed.endContentShort(by: 300)
+    let menus = try await feed.atRest { feed.menus }
+
+    #expect(shortened())
+    #expect(!place.isEmpty)
+    #expect(menus == place)
+  }
 }
 
 // The fixture feed in a window, without the first of the reader's own entries.
@@ -78,6 +95,8 @@ struct FeedPlaceTests {
 private struct HostedFeed {
   // The reader's own card that the fixture shows last.
   static let lastCard = "e1989f51-e93f-414c-8ae3-30f8ac20f409"
+  // An entry that the list doesn't load at the feed's top.
+  static let farEntry = "e22cb5a7-a2dd-4582-8f62-db3e31f2761b"
 
   let shown: ShownFeed
   let model = FeedModel(api: NoAPI(), refresh: {})
@@ -85,7 +104,7 @@ private struct HostedFeed {
   private let conversations: [[String: Any]]
   private let window: LaidOutWindow
 
-  init(textSize: DynamicTypeSize = .large) async throws {
+  init(textSize: DynamicTypeSize = .large, linkedTo entry: String? = nil) async throws {
     let file = RecordedPush.directory.appending(path: "screen/feed/default.json")
     let fixture = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any]
     let response = try #require(fixture?["response"] as? [String: Any])
@@ -97,6 +116,9 @@ private struct HostedFeed {
     let own = try #require(page.conversations.first { $0.ownerId == screen.user.userId })
     self.own = own
     shown = ShownFeed(entries: page.conversations.filter { $0 != own })
+    let target = try entry.map {
+      try JSONDecoder().decode(LinkTarget.self, from: JSONEncoder().encode(["item": $0]))
+    }
     let scene = try #require(
       UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
     )
@@ -105,7 +127,8 @@ private struct HostedFeed {
       rootView: ShownFeedList(
         shown: shown,
         feed: model,
-        viewer: screen.user
+        viewer: screen.user,
+        target: target
       )
       .environment(ShellModel(api: NoAPI()))
       .dynamicTypeSize(textSize)
@@ -146,10 +169,15 @@ private struct HostedFeed {
     try #require(field != nil)
   }
 
-  // The field's place once it has stayed there for 60 frames, about a second. After a
-  // field takes focus and the keyboard starts to rise, UIKit scrolls its caret into
-  // view with an animation, which a scroll made before then doesn't stop.
+  // The field's place once it rests. After a field takes focus and the keyboard
+  // starts to rise, UIKit scrolls its caret into view with an animation, which a
+  // scroll made before then doesn't stop.
   func fieldAtRest() async throws -> CGRect {
+    try #require(try await atRest { field })
+  }
+
+  // What `measure` gives once that has stayed the same for 60 frames, about a second.
+  func atRest<Value: Equatable>(_ measure: () -> Value) async throws -> Value {
     let scene = try #require(window.windowScene)
     let (frames, frame) = AsyncStream.makeStream(
       of: Void.self,
@@ -159,14 +187,37 @@ private struct HostedFeed {
     link.requiresContinuousUpdates = true
     link.isEnabled = true
     defer { link.isEnabled = false }
-    var (place, still) = (field, 0)
+    var (value, still) = (measure(), 0)
     for await _ in frames {
-      still = field == place ? still + 1 : 0
-      place = field
+      let last = value
+      value = measure()
+      still = value == last ? still + 1 : 0
       if still == 60 { break }
     }
     try Task.checkCancellation()
-    return try #require(place)
+    return value
+  }
+
+  // Once the feed stops scrolling, takes it back by `distance`, and from then on ends
+  // its content right beneath what it shows. Gives whether it has.
+  func endContentShort(by distance: CGFloat) -> () -> Bool {
+    var shortened = false
+    window.laidOut = {
+      guard let scrollView, !scrollView.isScrollAnimating else { return }
+      window.laidOut = nil
+      scrollView.contentOffset.y -= distance
+      scrollView.endContentBeneathScreen()
+      window.observations = [
+        scrollView.observe(\.contentSize) { scrollView, _ in
+          MainActor.assumeIsolated { scrollView.endContentBeneathScreen() }
+        },
+        scrollView.observe(\.contentOffset) { scrollView, _ in
+          MainActor.assumeIsolated { scrollView.endContentBeneathScreen() }
+        },
+      ]
+      shortened = true
+    }
+    return { shortened }
   }
 
   // Follows the next scroll that a layout makes with one that shows the field at
@@ -221,9 +272,18 @@ private struct HostedFeed {
   }
 }
 
+extension UIScrollView {
+  // Ends the content right beneath what shows.
+  fileprivate func endContentBeneathScreen() {
+    let end = bounds.maxY - adjustedContentInset.bottom
+    if contentSize.height != end { contentSize.height = end }
+  }
+}
+
 // Tells a test of each layout that the feed asks for.
 private final class LaidOutWindow: UIWindow {
   var laidOut: (() -> Void)?
+  var observations: [NSKeyValueObservation] = []
 
   override func layoutIfNeeded() {
     super.layoutIfNeeded()
@@ -244,9 +304,10 @@ private struct ShownFeedList: View {
   let shown: ShownFeed
   let feed: FeedModel
   let viewer: Person
+  let target: LinkTarget?
 
   var body: some View {
-    FeedList(feed: feed, snapshot: shown.entries, viewer: viewer) {
+    FeedList(feed: feed, snapshot: shown.entries, viewer: viewer, target: target) {
       Color.clear.frame(height: shown.headerHeight)
     }
   }

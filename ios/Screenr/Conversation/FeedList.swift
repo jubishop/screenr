@@ -313,7 +313,31 @@ struct FeedList<Header: View>: View {
       // SwiftUI starts the scroll as it lays out the feed.
       report.layOut()
       await report.standStill()
+      if !Task.isCancelled { await reach(row) }
       if !Task.isCancelled { putBack(report.hold(atTop: row)) }
+    }
+  }
+
+  // Scrolls on to a row as the list loads what's around it. The list guesses the
+  // height of the rows it hasn't loaded, so its content can end too soon for the row
+  // to reach the top of the screen, and grows over the next frames as each scroll
+  // loads more. Gives up once ten frames change nothing, as when the feed ends just
+  // beneath the row.
+  private func reach(_ row: FeedScrollTarget) async {
+    var (last, still) = (report.window, 0)
+    await report.eachFrame {
+      report.layOut()
+      let start = report.start(of: .place(.row(row)))
+      if let start, let top = report.top, abs(start - top) < 1 { return false }
+      still = report.window == last ? still + 1 : 0
+      last = report.window
+      if let start {
+        position.scrollTo(y: start)
+      } else {
+        position.scrollTo(id: row, anchor: .top)
+      }
+      report.layOut()
+      return still < 10
     }
   }
 
@@ -500,7 +524,7 @@ private final class ScrollReport {
   }
 
   // Nil while the feed is off the screen.
-  private var window: FeedWindow? {
+  var window: FeedWindow? {
     guard let scrollView, scrollView.window != nil else { return nil }
     let insets = scrollView.adjustedContentInset
     return FeedWindow(
@@ -537,7 +561,12 @@ private final class ScrollReport {
   // leaves the screen as it scrolls. UIKit announces no end that covers them
   // all, so this checks as each frame is drawn.
   func standStill() async {
-    guard isMoving, let scene = scrollView?.window?.windowScene else { return }
+    await eachFrame { isMoving }
+  }
+
+  // Runs `step` at once, and then as each frame is drawn, until it gives false.
+  func eachFrame(while step: () -> Bool) async {
+    guard step(), let scene = scrollView?.window?.windowScene else { return }
     let (frames, frame) = AsyncStream.makeStream(
       of: Void.self,
       bufferingPolicy: .bufferingNewest(1)
@@ -546,7 +575,7 @@ private final class ScrollReport {
     link.requiresContinuousUpdates = true
     link.isEnabled = true
     defer { link.isEnabled = false }
-    for await _ in frames where !isMoving { return }
+    for await _ in frames where !step() { return }
   }
 
   // The open composer that is the reader's place: the one with focus while any
@@ -675,7 +704,7 @@ private final class ScrollReport {
 
   // Where it starts in the feed's content, or nil once the feed no longer
   // shows it.
-  private func start(of kept: KeptPlace.Kept) -> Double? {
+  func start(of kept: KeptPlace.Kept) -> Double? {
     switch kept {
     case .composer(let composer):
       guard openComposers.contains(where: { $0 === composer }) else { return nil }

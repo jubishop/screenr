@@ -1809,16 +1809,20 @@ ScreenContent(model: model) { screen in
     short of it at the default text size, and without it on the screen at
     Accessibility M. So once the scroll for a link, or for a title page's friend
     line, stands still, `FeedList.bring(_:_:)` puts the entry at the top of the
-    screen, unless the reader has scrolled. A linked reply that its discussion's
-    preview left out scrolls to the middle of the screen in a task, once the
-    update that adds it has ended. A scroll made within that update went by the
-    layout without the reply, and left it beneath the screen on a title page at
-    Accessibility M. A reply too tall to fit between the bars goes to the top of
-    the screen instead (`ScrollReport.show(reply:_:)`), since its author and first
-    lines would be above the screen in the middle: at Accessibility M on
-    2027-01-01, the longest reply to Circle's first post started at -960 points.
-    So a reply that the page shows at once scrolls in that task too, when its
-    height is known.
+    screen, unless the reader has scrolled. One scroll there can end short too,
+    since the content's height counts a guess for the rows that the list hasn't
+    loaded, and grows over the next frames as each scroll loads more: on
+    2027-01-01, 4 of 48 launches left the entry 188 to 524 points down the screen.
+    So `FeedList.reach(_:)` scrolls again at each frame until the entry is there,
+    which took up to 10. A linked reply that its discussion's preview left out
+    scrolls to the middle of the screen in a task, once the update that adds it
+    has ended. A scroll made within that update went by the layout without the
+    reply, and left it beneath the screen on a title page at Accessibility M. A
+    reply too tall to fit between the bars goes to the top of the screen instead
+    (`ScrollReport.show(reply:_:)`), since its author and first lines would be
+    above the screen in the middle: at Accessibility M on 2027-01-01, the longest
+    reply to Circle's first post started at -960 points. So a reply that the page
+    shows at once scrolls in that task too, when its height is known.
   - **What shows above the entries:** SwiftUI can take a feed at its top to its
     end when that shrinks after the text changed size and back, as when Start a
     conversation closes. It did so on 2026-12-31 in most runs, on `main` too.
@@ -1841,16 +1845,17 @@ ScreenContent(model: model) { screen in
     scrolling doesn't change.
   - **Tests:** `ReaderPlaceTests` covers which place the feed keeps, and the
     hosted `FeedPlaceTests` two changes in one turn, a composer that the list
-    takes out and puts back as its card moves, and SwiftUI's late scroll. In
-    `ReadingPlaceTests`, `FixtureUpdate` sends New activity to a scrolled feed after a text size
-    change, beneath a profile's header, and around an open composer, a linked
-    entry, and a comment that a reply arrives above; and the reader's own reply,
-    at the default and the largest text size, and post, one of them as a finger
-    rests on the feed, and from Start a conversation; and a new holder for the
-    reader's card. It also opens a link far down Circle, and one to a reply on a
-    title page. `CardRowsTests` covers which row a card has. `CirclePostTests`
-    opens reactions at the largest text size, and
-    `FeedTests.testMentionsFriends` closes Start a conversation after an audit
+    takes out and puts back as its card moves, SwiftUI's late scroll, and a link
+    whose content ends too soon. In `ReadingPlaceTests`, `FixtureUpdate` sends New
+    activity to a scrolled feed after a text size change, beneath a profile's
+    header, and around an open composer, a linked entry, and a comment that a
+    reply arrives above; and the reader's own reply, at the default and the
+    largest text size, and post, one of them as a finger rests on the feed, and
+    from Start a conversation; and a new holder for the reader's card. It also
+    opens a link far down Circle, and one to a reply on a title page.
+    `CardRowsTests` covers which row a card has. `CirclePostTests` opens reactions
+    at the largest text size, and `FeedTests.testMentionsFriends` closes Start a
+    conversation after an audit
     changed the text's size.
   - **Measuring the place:** before and after changing these rules, measure
     them. `CirclePlaceTests`, `ProfilePlaceTests`, and `TitlePagePlaceTests`
