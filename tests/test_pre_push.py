@@ -88,7 +88,7 @@ class PrePushTests(unittest.TestCase):
             with self.subTest(file=name):
                 result = self.push(name)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("Run bin/check-ios --landing in this checkout", result.stderr)
+                self.assertIn("Run bin/check-ios --landing --reuse in this checkout", result.stderr)
                 subprocess.run([sys.executable, "-c", RECORD], cwd=self.repo, env=self.env, check=True,
                                timeout=HANG_SECONDS)
                 result = self.git("push", "--force", "origin", "change", check=False)
