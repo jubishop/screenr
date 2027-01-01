@@ -23,7 +23,7 @@ public struct AcceptedActivity: Hashable, Sendable {
 
   // The activity accepted for an entry or card, under any of its entries.
   func entry(for item: FeedItem) -> Entry? {
-    entries[item.id] ?? item.combined?.lazy.compactMap { entries[$0.id] }.first
+    item.cardEntries.lazy.compactMap { entries[$0] }.first
   }
 
   // This activity with every entry of `snapshot` no newer than `date` that
@@ -39,7 +39,7 @@ public struct AcceptedActivity: Hashable, Sendable {
 
   private mutating func accept(_ item: FeedItem) {
     let entry = Entry(activity: item.activityAt, comments: Set(item.comments.map(\.id)))
-    for id in [item.id] + (item.combined ?? []).map(\.id) where entries[id] == nil {
+    for id in item.cardEntries where entries[id] == nil {
       entries[id] = entry
     }
   }
@@ -52,6 +52,8 @@ public struct FeedEntry: Hashable, Sendable, Identifiable {
   public let comments: [Comment]
   // The latest activity the reader has accepted, which orders the feed.
   public let visibleActivity: Date
+  // The feed's row for its card, whichever of the card's entries holds it.
+  public let row: String
 
   public var id: String { item.id }
 }
@@ -68,7 +70,13 @@ public struct FeedLayout: Hashable, Sendable {
   // `viewer` is the reader's user ID. Without accepted activity, the
   // snapshot is accepted as a whole.
   public init(snapshot: [FeedItem], accepted: AcceptedActivity?, viewer: String) {
+    self.init(snapshot: snapshot, accepted: accepted, rows: CardRows(), viewer: viewer)
+  }
+
+  // `rows` are those of the feed's cards before this snapshot.
+  init(snapshot: [FeedItem], accepted: AcceptedActivity?, rows: CardRows, viewer: String) {
     let accepted = accepted ?? AcceptedActivity(snapshot)
+    let rows = rows.following(snapshot)
     incoming = snapshot.count { item in
       let previous = accepted.entry(for: item)
       if item.ownerId != viewer, previous?.activity != item.activityAt { return true }
@@ -79,7 +87,12 @@ public struct FeedLayout: Hashable, Sendable {
     }
     entries =
       snapshot.compactMap { item in
-        Self.entry(item, previous: accepted.entry(for: item), viewer: viewer)
+        Self.entry(
+          item,
+          row: rows.row(of: item.id),
+          previous: accepted.entry(for: item),
+          viewer: viewer
+        )
       }
       .sorted { left, right in
         left.visibleActivity == right.visibleActivity
@@ -87,26 +100,34 @@ public struct FeedLayout: Hashable, Sendable {
       }
   }
 
-  // The entries that had earlier activity in `old`, which places them higher in
-  // the feed now, and those of them with a reply that `old` lacks. In a new read,
-  // the reader's own replies move an entry, and so does what they do about a
-  // title, such as a Recommend, from anywhere in the app: it moves their own
-  // entry for that title.
-  func moved(since old: FeedLayout) -> (all: Set<String>, replied: Set<String>) {
-    let before = Dictionary(old.entries.map { ($0.id, $0) }) { first, _ in first }
-    let moved = entries.filter { entry in
-      guard let old = before[entry.id] else { return false }
-      return old.visibleActivity < entry.visibleActivity
+  // The rows with newer activity than in `old`, those of them with a reply that
+  // `old` lacks, and those that now come before a row they followed, as the first
+  // one can't. In a new read, the reader's own replies make a row newer, and so does
+  // what they do about a title, such as a Recommend, from anywhere in the app: it
+  // makes their own card for that title newer.
+  func newer(
+    than old: FeedLayout
+  ) -> (all: Set<String>, replied: Set<String>, moved: Set<String>) {
+    let places = Dictionary(old.entries.enumerated().map { ($1.row, $0) }) { first, _ in first }
+    var (all, replied, moved) = (Set<String>(), Set<String>(), Set<String>())
+    for (index, entry) in entries.enumerated() {
+      guard let place = places[entry.row] else { continue }
+      let before = old.entries[place]
+      guard before.visibleActivity < entry.visibleActivity else { continue }
+      all.insert(entry.row)
+      let comments = Set(before.comments.map(\.id))
+      if entry.comments.contains(where: { !comments.contains($0.id) }) {
+        replied.insert(entry.row)
+      }
+      let beneath = entries[(index + 1)...].compactMap { places[$0.row] }
+      if beneath.contains(where: { $0 < place }) { moved.insert(entry.row) }
     }
-    let replied = moved.filter { entry in
-      let comments = Set(before[entry.id]?.comments.map(\.id) ?? [])
-      return entry.comments.contains { !comments.contains($0.id) }
-    }
-    return (Set(moved.map(\.id)), Set(replied.map(\.id)))
+    return (all, replied, moved)
   }
 
   private static func entry(
     _ item: FeedItem,
+    row: String,
     previous: AcceptedActivity.Entry?,
     viewer: String
   ) -> FeedEntry? {
@@ -132,7 +153,7 @@ public struct FeedLayout: Hashable, Sendable {
       let activation = own ? item.activityAt : previous?.activity ?? item.activityAt
       visibleActivity = max(activation, times.max() ?? activation)
     }
-    return FeedEntry(item: item, comments: comments, visibleActivity: visibleActivity)
+    return FeedEntry(item: item, comments: comments, visibleActivity: visibleActivity, row: row)
   }
 }
 

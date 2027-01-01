@@ -20,6 +20,9 @@ struct MeasuredPage {
   // An entry with enough beneath it to scroll to the top of the screen, and
   // without replies.
   let reading: String
+  // A card of Alice's, and whether its menu has the title's actions.
+  let card: String
+  let hasTitleActions: Bool
   // The first entry, and what identifies a control above the entries, if any
   // shows at the page's top.
   let first: String
@@ -30,6 +33,8 @@ struct MeasuredPage {
     fixture: "feed/default",
     link: nil,
     reading: FeedFixture.camSignalFire,
+    card: FeedFixture.aliceLongWinter,
+    hasTitleActions: true,
     first: FeedFixture.benRecommend,
     header: nil
   )
@@ -38,6 +43,8 @@ struct MeasuredPage {
     fixture: "profile/own",
     link: "screenr-dev://people/alice",
     reading: FeedFixture.aliceGlassMeridian,
+    card: FeedFixture.aliceLongWinter,
+    hasTitleActions: true,
     first: FeedFixture.aliceOrchard,
     header: "@alice"
   )
@@ -46,6 +53,8 @@ struct MeasuredPage {
     fixture: "title/tv",
     link: "screenr-dev://titles/tv/201",
     reading: FeedFixture.camHarborLights,
+    card: FeedFixture.aliceHarborLights,
+    hasTitleActions: false,
     first: FeedFixture.aliceHarborLights,
     header: "watch-status"
   )
@@ -157,6 +166,81 @@ struct MeasuredPage {
       let highest = name == Self.circle.name ? app.barBottom : .infinity
       XCTAssertEqual(end, min(start, highest), accuracy: 1, "\(name), \(size), own reply")
     }
+  }
+
+  // The reader recommends a title from their own card, and a new entry comes to
+  // hold it. A title page's entries have no such action, so there the card changes
+  // after one elsewhere.
+  @MainActor
+  func measureCard(at size: MeasuredSize) throws {
+    let holder = "00000000-0000-4000-8000-000000000002"
+    let fixtures = try FixtureLaunch.copyOfFixtures()
+    defer { try? FileManager.default.removeItem(at: fixtures) }
+    try replaceHolder(with: holder, in: fixtures)
+    let update = FixtureUpdate("screen/\(next)")
+    let holds = FixtureHolds()
+    let app = launch(
+      FixtureLaunch(
+        fixtures: fixtures,
+        textSize: size.rawValue,
+        update: update,
+        holds: holds
+      )
+    )
+    let old = app.entry(card)
+    app.read(old, by: old.buttons["More actions"], below: 200)
+    if hasTitleActions {
+      app.openMenu(of: old)
+      holds.hold("/api/screenr/activity")
+      app.menuItem("Recommend").tap()
+      XCTAssertTrue(app.menuItem("Recommend").waitForNonExistence(timeout: 5), "\(name), \(size)")
+    }
+    let start = old.frame.minY
+    update.send()
+    if hasTitleActions { holds.release("/api/screenr/activity") }
+
+    let new = app.entry(holder)
+    guard new.waitForExistence(timeout: 10) else {
+      return XCTFail("\(name), \(size), own card not loaded, from \(start)")
+    }
+    let place = new.settledFrame()
+    report("own card", size, [start, place.minY])
+    XCTAssertTrue(new.isHittable, "\(name), \(size), own card at \(place)")
+    let highest = name == Self.circle.name ? app.barBottom : .infinity
+    XCTAssertEqual(place.minY, min(start, highest), accuracy: 1, "\(name), \(size), own card")
+  }
+
+  // Another entry comes to hold the reader's own card, such as one from their other
+  // device, as they write a reply there.
+  @MainActor
+  func measureCardComposer(at size: MeasuredSize) throws {
+    let holder = "00000000-0000-4000-8000-000000000002"
+    let fixtures = try FixtureLaunch.copyOfFixtures()
+    defer { try? FileManager.default.removeItem(at: fixtures) }
+    try replaceHolder(with: holder, in: fixtures)
+    let update = FixtureUpdate("screen/\(next)")
+    let app = launch(FixtureLaunch(fixtures: fixtures, textSize: size.rawValue, update: update))
+    let old = app.entry(card)
+    app.openComposer(in: old)
+    let start = app.buttons["Post reply"].frame.minY
+    let highest = name == Self.circle.name ? app.barBottom + start - old.frame.minY : .infinity
+    update.send()
+
+    let new = app.entry(holder)
+    let post = new.buttons["Post reply"]
+    guard new.waitForExistence(timeout: 10), post.exists else {
+      return XCTFail("\(name), \(size), own card's composer closed, from \(start)")
+    }
+    let end = post.settledFrame().minY
+    report("own card's composer", size, [start, end])
+    XCTAssertTrue(post.isHittable, "\(name), \(size), card's composer at \(end)")
+    XCTAssertEqual(end, min(start, highest), accuracy: 1, "\(name), \(size), card's composer")
+    XCTAssertEqual(
+      app.composerField("Add your reply").value as? String,
+      "One",
+      "\(name), \(size), card's composer"
+    )
+    XCTAssertTrue(app.keyboards.firstMatch.exists, "\(name), \(size), card's composer")
   }
 
   // The text grows to the largest size and returns to the one it had while the
@@ -313,6 +397,24 @@ struct MeasuredPage {
       post["activity_at"] = time
       post["visible_activity"] = time
       body["conversations"] = [post] + entries
+    }
+  }
+
+  private func replaceHolder(with holder: String, in fixtures: URL) throws {
+    try FixtureLaunch.edit(fixture, as: next, in: fixtures) { body in
+      guard var entries = body["conversations"] as? [[String: Any]],
+        let index = entries.firstIndex(where: { $0["id"] as? String == card })
+      else { throw CocoaError(.fileReadCorruptFile) }
+      let old: [String: Any] = [
+        "id": card, "item_type": entries[index]["item_type"] ?? "", "status": NSNull(),
+        "rating": NSNull(), "body": NSNull(), "mentions": [Any](), "spoiler": false,
+        "edited": false, "top_ten_rank": NSNull(), "top_ten_added": false,
+      ]
+      entries[index]["id"] = holder
+      entries[index]["combined"] = (entries[index]["combined"] as? [Any] ?? []) + [old]
+      entries[index]["activity_at"] = "2026-10-13T12:30:00.000Z"
+      entries[index]["visible_activity"] = "2026-10-13T12:30:00.000Z"
+      body["conversations"] = entries
     }
   }
 }

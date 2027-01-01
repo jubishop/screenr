@@ -12,8 +12,10 @@ enum FeedFixture {
   static let aliceOrchard = "0901c192-5fc6-4968-8b1e-d3cd4dda8ab7"
   // Alice wants to watch Glass Meridian, the entry after that on her profile.
   static let aliceGlassMeridian = "0c266b83-8255-491f-8380-39761af9b4a1"
-  // Cam is watching Signal Fire, without replies.
+  // Cam is watching Signal Fire, and then Alice The Long Winter, neither with
+  // replies.
   static let camSignalFire = "2a690bd8-275e-4e5e-8fd2-1ea19ab27982"
+  static let aliceLongWinter = "398a02bb-53fa-4ee7-826e-9aa009db3b58"
   // Alice recommends Harbor Lights, and Cam is caught up with it.
   static let aliceHarborLights = "79e80b02-163a-48fa-8241-b4d4ce4d542b"
   static let camHarborLights = "dda3a8e1-76d2-4624-8d8e-211af6b405ea"

@@ -12,6 +12,14 @@ public enum ComposerTarget: Hashable, Sendable {
     case .entry(let entry), .reply(let entry, _): entry
     }
   }
+
+  // The same place in the discussion of another entry, which took over its card.
+  func moved(to entry: String) -> ComposerTarget {
+    switch self {
+    case .entry: .entry(entry)
+    case .reply(_, let comment): .reply(entry: entry, comment: comment)
+    }
+  }
 }
 
 public struct CommentDraft: Hashable, Sendable {
@@ -63,8 +71,8 @@ public enum FeedPlace: Hashable, Sendable {
 }
 
 // What the scroll view moves to for a permalink, and the rows whose place
-// New activity keeps: entries, replies, and a title page's mentioned-in
-// cards.
+// New activity keeps: entries, by their `FeedEntry.row`, replies, and a title
+// page's mentioned-in cards.
 public enum FeedScrollTarget: Hashable, Sendable {
   case entry(String)
   case comment(String)
@@ -140,6 +148,7 @@ public final class FeedModel {
   @ObservationIgnored private let readOlder: @MainActor () async -> Void
 
   private var accepted: AcceptedActivity?
+  private var cardRows = CardRows()
   // The IDs of the title page's mentioned-in cards the reader accepted, or
   // nil before its first cards.
   private var acceptedCards: Set<String>?
@@ -207,7 +216,7 @@ public final class FeedModel {
 
   // What the feed shows of a snapshot. `viewer` is the reader's user ID.
   public func layout(_ snapshot: [FeedItem], viewer: String) -> FeedLayout {
-    FeedLayout(snapshot: snapshot, accepted: shown(snapshot), viewer: viewer)
+    FeedLayout(snapshot: snapshot, accepted: shown(snapshot), rows: cardRows, viewer: viewer)
   }
 
   // A title page's rows: the layout's entries with the mentioned-in `cards`
@@ -238,12 +247,35 @@ public final class FeedModel {
   ) {
     self.pickFriends = pickFriends
     accepted = shown(snapshot) ?? AcceptedActivity(snapshot)
+    followCards(to: snapshot)
     keepPreviews(snapshot, viewer: viewer)
     reconcileTitle(with: snapshot)
   }
 
-  // How a new read, before `receive`, changes the feed for its reader. What moves
-  // an entry without a reply is something they did about its title, here
+  // Notes the rows of the snapshot's cards. What the reader has open in a card,
+  // and the title actions they used there, go with it to the entry that holds it
+  // now, unless a comment is posting, which ends with the entry it went to.
+  private func followCards(to snapshot: [FeedItem]) {
+    let old = cardRows
+    cardRows = old.following(snapshot)
+    for item in snapshot {
+      guard let holder = old.holder(in: cardRows.row(of: item.id)), holder != item.id else {
+        continue
+      }
+      if titleActions.entry == holder { titleActions.entry = item.id }
+      let targets = Set(drafts.keys).union(composerStates.keys).filter { $0.entry == holder }
+      guard !targets.contains(where: { state(of: $0) == .saving }) else { continue }
+      if let thread = threads.removeValue(forKey: holder) { threads[item.id] = thread }
+      for target in targets {
+        let new = target.moved(to: item.id)
+        if let draft = drafts.removeValue(forKey: target) { drafts[new] = draft }
+        if let state = composerStates.removeValue(forKey: target) { composerStates[new] = state }
+      }
+    }
+  }
+
+  // How a new read, before `receive`, changes the feed for its reader. What makes
+  // an entry newer without a reply is something they did about its title, here
   // perhaps from another entry. `posted` is the entry they last posted above the feed's.
   public func change(
     from old: [FeedItem],
@@ -256,12 +288,14 @@ public final class FeedModel {
     {
       return .post
     }
-    let moved = layout(new, viewer: viewer).moved(since: layout(old, viewer: viewer))
-    var acted = moved.replied
-    if acted.isEmpty, !moved.all.isEmpty, let entry = titleActions.entry { acted = [entry] }
+    let newer = layout(new, viewer: viewer).newer(than: layout(old, viewer: viewer))
+    var acted = newer.replied
+    if acted.isEmpty, !newer.all.isEmpty, let entry = titleActions.entry {
+      acted = [cardRows.row(of: entry)]
+    }
     return .read(
       acted: Set(acted.map(FeedScrollTarget.entry)),
-      moved: Set(moved.all.map(FeedScrollTarget.entry))
+      moved: Set(newer.moved.map(FeedScrollTarget.entry))
     )
   }
 
@@ -289,11 +323,18 @@ public final class FeedModel {
   }
 
   // Shows an entry the reader chose elsewhere on the page, such as a title
-  // page's friend line, accepting waiting activity as New activity would.
-  public func show(entry: String, in snapshot: [FeedItem], viewer: String) {
+  // page's friend line, accepting waiting activity as New activity would. Gives
+  // where the feed scrolls to it.
+  public func show(
+    entry: String,
+    in snapshot: [FeedItem],
+    viewer: String
+  ) -> FeedScrollTarget {
     let shown = layout(snapshot, viewer: viewer).entries.contains { $0.id == entry }
-    guard !shown, snapshot.contains(where: { $0.id == entry }) else { return }
-    showIncoming(snapshot, viewer: viewer)
+    if !shown, snapshot.contains(where: { $0.id == entry }) {
+      showIncoming(snapshot, viewer: viewer)
+    }
+    return .entry(cardRows.row(of: entry))
   }
 
   private func keepPreviews(_ snapshot: [FeedItem], viewer: String) {
@@ -315,7 +356,7 @@ public final class FeedModel {
     {
       return .comment(reply)
     }
-    return .entry(entry.id)
+    return .entry(entry.row)
   }
 
   // MARK: - Spoilers

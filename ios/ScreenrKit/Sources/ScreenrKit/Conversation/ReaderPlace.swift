@@ -35,7 +35,7 @@ public struct FeedWindow: Hashable, Sendable {
 public enum FeedChange: Hashable, Sendable {
   // A new read, which shows only the reader's own new entries and replies at
   // once. `acted` are the entries that the reader just did something to, and
-  // `moved` those whose newer activity moves them up the feed.
+  // `moved` those whose newer activity moves them above others.
   case read(acted: Set<FeedScrollTarget> = [], moved: Set<FeedScrollTarget> = [])
   // The read that brings what the reader just posted above the entries, such as
   // from a title page's Start a conversation.

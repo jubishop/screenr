@@ -44,6 +44,16 @@ final class CirclePlaceTests: XCTestCase {
   }
 
   @MainActor
+  func testOwnCard() throws {
+    for size in MeasuredSize.allCases { try MeasuredPage.circle.measureCard(at: size) }
+  }
+
+  @MainActor
+  func testOwnCardsComposer() throws {
+    for size in MeasuredSize.allCases { try MeasuredPage.circle.measureCardComposer(at: size) }
+  }
+
+  @MainActor
   func testTextSizes() throws {
     try MeasuredPage.circle.measureTextSizes(in: self)
   }
@@ -96,6 +106,16 @@ final class ProfilePlaceTests: XCTestCase {
   }
 
   @MainActor
+  func testOwnCard() throws {
+    for size in MeasuredSize.allCases { try MeasuredPage.profile.measureCard(at: size) }
+  }
+
+  @MainActor
+  func testOwnCardsComposer() throws {
+    for size in MeasuredSize.allCases { try MeasuredPage.profile.measureCardComposer(at: size) }
+  }
+
+  @MainActor
   func testTextSizes() throws {
     try MeasuredPage.profile.measureTextSizes(in: self)
   }
@@ -135,6 +155,16 @@ final class TitlePagePlaceTests: XCTestCase {
   @MainActor
   func testOwnReply() throws {
     for size in MeasuredSize.allCases { try MeasuredPage.title.measureReply(at: size) }
+  }
+
+  @MainActor
+  func testOwnCard() throws {
+    for size in MeasuredSize.allCases { try MeasuredPage.title.measureCard(at: size) }
+  }
+
+  @MainActor
+  func testOwnCardsComposer() throws {
+    for size in MeasuredSize.allCases { try MeasuredPage.title.measureCardComposer(at: size) }
   }
 
   @MainActor

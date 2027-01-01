@@ -401,7 +401,7 @@ final class ReadingPlaceTests: XCTestCase {
     XCTAssertLessThan(post.frame.maxY, entry.frame.minY + 1)
   }
 
-  // The classes in PlaceMeasurementTests.swift measure these two on each page
+  // The classes in PlaceMeasurementTests.swift measure these three on each page
   // that has them, at each text size.
 
   // The list hasn't loaded the reply as the link opens the page.
@@ -414,5 +414,10 @@ final class ReadingPlaceTests: XCTestCase {
   @MainActor
   func testShowsTheReadersCommentWhereTheyWroteIt() throws {
     try MeasuredPage.measureStartedConversation(at: .accessibilityM)
+  }
+
+  @MainActor
+  func testKeepsTheReadersCardStillAsAnotherEntryComesToHoldIt() throws {
+    try MeasuredPage.circle.measureCard(at: .standard)
   }
 }

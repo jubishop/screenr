@@ -162,6 +162,9 @@ public struct FeedItem: Codable, Hashable, Sendable, Identifiable {
   // and a server without cards sends none.
   public let combined: [CombinedEntry]?
   public let comments: [Comment]
+
+  // The IDs of its card's entries, this one's first.
+  var cardEntries: [String] { [id] + (combined ?? []).map(\.id) }
 }
 
 // The viewer's current review of a feed entry's title: a rating from 1 to 5,

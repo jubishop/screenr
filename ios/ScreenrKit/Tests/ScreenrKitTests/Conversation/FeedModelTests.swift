@@ -362,8 +362,8 @@ struct FeedModelTests {
     #expect(feed.titleActions.write == .idle)
   }
 
-  // A reply moves its entry up the feed. A Recommend moves the reader's own entry
-  // for the title, whichever entry they gave it from.
+  // A reply moves its entry up the feed, unless it was first already. A Recommend
+  // moves the reader's own entry for the title, whichever entry they gave it from.
   @Test func tellsWhatTheReaderDidFromWhatANewReadMoves() async throws {
     let feed = model(RecordingAPI(["activity": .success(["id": "new"])]), RefreshCounter())
     feed.receive(snapshot, viewer: alice)
@@ -383,9 +383,13 @@ struct FeedModelTests {
         == .read(acted: [.entry(benWantToWatch)], moved: [own])
     )
     let reply = FeedFixtures.comment("20", author: "alice").merging(["created_at": later])
-    let replied = FeedScrollTarget.entry(benRecommend)
+    let replied = FeedScrollTarget.entry(benWantToWatch)
     #expect(
-      try change(benRecommend, ["comments": [reply]]) == .read(acted: [replied], moved: [replied])
+      try change(benWantToWatch, ["comments": [reply]])
+        == .read(acted: [replied], moved: [replied])
+    )
+    #expect(
+      try change(benRecommend, ["comments": [reply]]) == .read(acted: [.entry(benRecommend)])
     )
     #expect(try change(benRecommend, ["display_name": "Benjamin"]) == .read())
   }

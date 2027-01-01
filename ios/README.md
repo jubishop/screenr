@@ -1759,18 +1759,27 @@ ScreenContent(model: model) { screen in
     reader's own activity also moves entries to the top of the feed
     (`FeedModel.change(from:to:viewer:)`). A read then keeps the entry they
     acted on, if it shows: the one they replied to, or whose title actions they
-    used. Otherwise it passes over the entries it moves, since a Recommend,
-    status, or review moves the reader's own entry for that title from wherever
-    they gave it. Keeping one that barely showed at the screen's bottom moved a
-    title page 400 points. In an entry that starts above the screen, a read or
-    New activity keeps the comment that the reader is at, by the same rule
-    (`ReaderPlace.comment(in:among:window:)`), or the entry's own top while they
-    are at its post. A nested reply can arrive above that comment, and keeping
-    the entry's top moved what they were reading down by the reply's height, 142
-    points at the default text size. A new text size resizes the row too, so a
-    resize keeps the one that starts nearest, and the part of it at the top of
-    the screen, since smaller text could take a row held by a start above the
-    screen out of view.
+    used. Otherwise it passes over the entries it moves above others, since a
+    Recommend, status, or review moves the reader's own entry for that title
+    from wherever they gave it. Keeping one that barely showed at the screen's
+    bottom moved a title page 400 points. Passing over one that was first
+    already moved a title page 31 points as it grew by a line. In an entry that
+    starts above the screen, a read or New activity keeps the comment that the
+    reader is at, by the same rule (`ReaderPlace.comment(in:among:window:)`), or
+    the entry's own top while they are at its post. A nested reply can arrive
+    above that comment, and keeping the entry's top moved what they were reading
+    down by the reply's height, 142 points at the default text size. A new text
+    size resizes the row too, so a resize keeps the one that starts nearest, and
+    the part of it at the top of the screen, since smaller text could take a row
+    held by a start above the screen out of view.
+  - **A card's row:** a [card](../docs/title-feed.md#combined-title-actions)
+    keeps one row as another of its entries comes to hold it, and as one person's
+    card for a title gives way to another, such as from Want to watch to Watching
+    (`CardRows`). So the feed moves that row by the rules above, and a composer
+    open in it stays open: `FeedModel.receive` takes the card's drafts, open
+    discussion, and title actions along to its new holder. Rows named for the
+    holder's ID instead made the reader's own Recommend send their card off the
+    screen.
   - **The top of the page:** what shows above the entries, such as a title page's
     details, stays put while the page rests at its top or it fills the screen,
     with new entries beneath it. A resize keeps the feed's offset while any of it
@@ -1819,16 +1828,18 @@ ScreenContent(model: model) { screen in
     change, beneath a profile's header, and around an open composer, a linked
     entry, and a comment that a reply arrives above; and the reader's own reply,
     at the default and the largest text size, and post, one of them as a finger
-    rests on the feed, and from Start a conversation. It also opens a link far
-    down Circle, and one to a reply on a title page. `CirclePostTests` opens
-    reactions at the largest text size, and `FeedTests.testMentionsFriends`
-    closes Start a conversation after an audit changed the text's size.
+    rests on the feed, and from Start a conversation; and a new holder for the
+    reader's card. It also opens a link far down Circle, and one to a reply on a
+    title page. `CardRowsTests` covers which row a card has. `CirclePostTests`
+    opens reactions at the largest text size, and
+    `FeedTests.testMentionsFriends` closes Start a conversation after an audit
+    changed the text's size.
   - **Measuring the place:** before and after changing these rules, measure
     them. `CirclePlaceTests`, `ProfilePlaceTests`, and `TitlePagePlaceTests`
     take each page through a new read and New activity at its top, at an entry,
-    at a comment, and around an open composer; the reader's own reply; a link to
-    a reply; Start a conversation; and a new text size, all but the last at
-    three text sizes. A landing check runs them only when
+    at a comment, and around an open composer; the reader's own reply and card;
+    a link to a reply; Start a conversation; and a new text size, all but the
+    last at three text sizes. A landing check runs them only when
     `PlaceMeasurementTests.swift` changes, since they take about 20 minutes. Run
     them on the revision before the change, with the tests as they are now, and
     on the change:

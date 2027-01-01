@@ -109,8 +109,8 @@ struct FeedList<Header: View>: View {
                     Divider()
                   }
                 }
-                .modifier(RowMeasure(row: .entry(entry.id)))
-                .id(FeedScrollTarget.entry(entry.id))
+                .modifier(RowMeasure(row: .entry(entry.row)))
+                .id(FeedScrollTarget.entry(entry.row))
               case .card(let card):
                 VStack(alignment: .leading, spacing: 0) {
                   MentionCardView(feed: feed, card: card, title: mentionedIn?.title ?? "")
@@ -195,9 +195,9 @@ struct FeedList<Header: View>: View {
       .onChange(of: entryRequest) { _, request in
         guard let request else { return }
         receive(latest)
-        feed.show(entry: request.entry, in: snapshot, viewer: viewer.userId)
+        let row = feed.show(entry: request.entry, in: snapshot, viewer: viewer.userId)
         // The entry may join the list only as it renders again.
-        Task { bring(.entry(request.entry), proxy) }
+        Task { bring(row, proxy) }
       }
     }
   }
@@ -319,7 +319,7 @@ struct FeedList<Header: View>: View {
       if first,
         let entry = layout.entries.first(where: { $0.comments.contains { $0.id == comment } })
       {
-        proxy.scrollTo(FeedScrollTarget.entry(entry.id), anchor: .top)
+        proxy.scrollTo(FeedScrollTarget.entry(entry.row), anchor: .top)
       }
       pendingReply = comment
       withAnimation { proxy.scrollTo(target, anchor: .center) }
