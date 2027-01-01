@@ -31,7 +31,7 @@ final class ReadingPlaceTests: XCTestCase {
     XCTAssertGreaterThanOrEqual(try newActivity.labelContrast(), 4.5)
     let place = reading.frame
     XCTAssertGreaterThan(place.minY, bar)
-    newActivity.tap()
+    newActivity.tapOnceStill()
 
     XCTAssertTrue(newActivity.waitForNonExistence(timeout: 5))
     XCTAssertEqual(reading.frame.minY, place.minY, accuracy: 1)
@@ -68,7 +68,7 @@ final class ReadingPlaceTests: XCTestCase {
     XCTAssertTrue(newActivity.waitForExistence(timeout: 10))
     XCTAssertEqual(header.frame.minY, top, accuracy: 1)
     let place = first.frame
-    newActivity.tap()
+    newActivity.tapOnceStill()
 
     XCTAssertTrue(newActivity.waitForNonExistence(timeout: 5))
     XCTAssertEqual(header.frame.minY, top, accuracy: 1)
@@ -149,7 +149,7 @@ final class ReadingPlaceTests: XCTestCase {
     let newActivity = app.buttons["New activity"]
     XCTAssertTrue(newActivity.waitForExistence(timeout: 10))
     let place = field.frame
-    newActivity.tap()
+    newActivity.tapOnceStill()
 
     XCTAssertTrue(newActivity.waitForNonExistence(timeout: 5))
     XCTAssertTrue(app.comment("100").exists)
@@ -189,7 +189,7 @@ final class ReadingPlaceTests: XCTestCase {
     XCTAssertTrue(newActivity.waitForExistence(timeout: 10))
     let place = field.frame
     let entryPlace = first.frame
-    newActivity.tap()
+    newActivity.tapOnceStill()
 
     XCTAssertTrue(newActivity.waitForNonExistence(timeout: 5))
     XCTAssertEqual(field.frame.minY, place.minY, accuracy: 1)
@@ -225,7 +225,7 @@ final class ReadingPlaceTests: XCTestCase {
     let newActivity = app.buttons["New activity"]
     XCTAssertTrue(newActivity.waitForExistence(timeout: 10))
     let place = entry.frame
-    newActivity.tap()
+    newActivity.tapOnceStill()
 
     XCTAssertTrue(newActivity.waitForNonExistence(timeout: 5))
     XCTAssertEqual(entry.frame.minY, place.minY, accuracy: 1)
@@ -259,7 +259,7 @@ final class ReadingPlaceTests: XCTestCase {
     let newActivity = app.buttons["New activity"]
     XCTAssertTrue(newActivity.waitForExistence(timeout: 10))
     let place = last.frame.minY
-    newActivity.tap()
+    newActivity.tapOnceStill()
 
     XCTAssertTrue(newActivity.waitForNonExistence(timeout: 5))
     let reply = app.comment("101")
@@ -399,5 +399,12 @@ final class ReadingPlaceTests: XCTestCase {
     XCTAssertTrue(post.waitForExistence(timeout: 10))
     XCTAssertEqual(entry.frame.minY, place, accuracy: 1)
     XCTAssertLessThan(post.frame.maxY, entry.frame.minY + 1)
+  }
+
+  // The list hasn't loaded the reply as the link opens the page. The classes in
+  // PlaceMeasurementTests.swift measure this in Circle too, at each text size.
+  @MainActor
+  func testShowsALinkedReplyAtALargeTextSize() {
+    MeasuredPage.measureTitleLink(at: .accessibilityM)
   }
 }

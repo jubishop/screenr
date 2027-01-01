@@ -1787,7 +1787,11 @@ ScreenContent(model: model) { screen in
     short of it at the default text size, and without it on the screen at
     Accessibility M. So once the scroll for a link, or for a title page's friend
     line, stands still, `FeedList.bring(_:_:)` puts the entry at the top of the
-    screen, unless the reader has scrolled.
+    screen, unless the reader has scrolled. A linked reply that its discussion's
+    preview left out scrolls to the middle of the screen in a task, once the
+    update that adds it has ended. A scroll made within that update went by the
+    layout without the reply, and left it beneath the screen on a title page at
+    Accessibility M.
   - **What shows above the entries:** SwiftUI can take a feed at its top to its
     end when that shrinks after the text changed size and back, as when Start a
     conversation closes. It did so on 2026-12-31 in most runs, on `main` too.
@@ -1814,10 +1818,34 @@ ScreenContent(model: model) { screen in
     change, beneath a profile's header, and around an open composer, a linked
     entry, and a comment that a reply arrives above; and the reader's own reply,
     at the default and the largest text size, and post, one of them as a finger
-    rests on the feed. It also opens a link far down Circle. `CirclePostTests`
-    opens reactions at the largest text size, and
-    `FeedTests.testMentionsFriends` closes Start a conversation after an audit
-    changed the text's size.
+    rests on the feed. It also opens a link far down Circle, and one to a reply
+    on a title page. `CirclePostTests` opens reactions at the largest text size,
+    and `FeedTests.testMentionsFriends` closes Start a conversation after an
+    audit changed the text's size.
+  - **Measuring the place:** before and after changing these rules, measure
+    them. `CirclePlaceTests`, `ProfilePlaceTests`, and `TitlePagePlaceTests`
+    take each page through a new read and New activity at its top, at an entry,
+    at a comment, and around an open composer; the reader's own reply; a link to
+    a reply; and a new text size, all but the last at three text sizes. A
+    landing check runs them only when `PlaceMeasurementTests.swift` changes,
+    since they take about 20 minutes. Run them on the revision before the
+    change, with the tests as they are now, and on the change:
+
+    ```sh
+    bin/test-ios --at origin/main --with ios/ScreenrUITests \
+      -only-testing:ScreenrUITests/{CirclePlaceTests,ProfilePlaceTests,TitlePagePlaceTests}
+    bin/test-ios \
+      -only-testing:ScreenrUITests/{CirclePlaceTests,ProfilePlaceTests,TitlePagePlaceTests}
+    ```
+
+    Each measurement prints a line with how far down the screen things started,
+    in points, before and after, and a failure doesn't stop the rest. To list a
+    run's lines, give the folder that it named as its test evidence:
+
+    ```sh
+    grep -rah '^PLACE' <folder> --include=StandardOutputAndStandardError.txt |
+      sort -u
+    ```
 - **Composers and the keyboard:** as a composer's field takes focus, the
   system scrolls only the caret's line into view, which left the rest of
   the field, Contains spoilers, and Post beneath the keyboard for a

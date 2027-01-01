@@ -1,0 +1,149 @@
+import XCTest
+
+// Every change that can move a feed beneath its reader, on each page that shows
+// one and at three text sizes, for work on how `FeedList` keeps the reader's
+// place. Each measurement prints where things were and are, and a failure doesn't
+// stop the rest. Each page has a class of its own, so that they run at once. A
+// landing check runs them only when this file changes; ios/README.md says how to
+// run them and compare two revisions.
+
+final class CirclePlaceTests: XCTestCase {
+  override func setUp() {
+    continueAfterFailure = true
+  }
+
+  @MainActor
+  func testReadsAtTheTop() throws {
+    for size in MeasuredSize.allCases { try MeasuredPage.circle.measureReads(at: size, from: .top) }
+  }
+
+  @MainActor
+  func testReadsAtAnEntry() throws {
+    for size in MeasuredSize.allCases {
+      try MeasuredPage.circle.measureReads(at: size, from: .entry)
+    }
+  }
+
+  @MainActor
+  func testReadsAtAComment() throws {
+    for size in MeasuredSize.allCases {
+      try MeasuredPage.circle.measureReads(at: size, from: .comment)
+    }
+  }
+
+  @MainActor
+  func testReadsAtAComposer() throws {
+    for size in MeasuredSize.allCases {
+      try MeasuredPage.circle.measureReads(at: size, from: .composer)
+    }
+  }
+
+  @MainActor
+  func testOwnReply() throws {
+    for size in MeasuredSize.allCases { try MeasuredPage.circle.measureReply(at: size) }
+  }
+
+  @MainActor
+  func testTextSizes() throws {
+    try MeasuredPage.circle.measureTextSizes(in: self)
+  }
+
+  @MainActor
+  func testLinkedReply() {
+    let link = "screenr-dev:///?item=\(FeedFixture.alicePost)&reply=8"
+    for size in MeasuredSize.allCases {
+      MeasuredPage.measureLink("Circle", to: link, showing: "8", at: size)
+    }
+  }
+}
+
+final class ProfilePlaceTests: XCTestCase {
+  override func setUp() {
+    continueAfterFailure = true
+  }
+
+  @MainActor
+  func testReadsAtTheTop() throws {
+    for size in MeasuredSize.allCases {
+      try MeasuredPage.profile.measureReads(at: size, from: .top)
+    }
+  }
+
+  @MainActor
+  func testReadsAtAnEntry() throws {
+    for size in MeasuredSize.allCases {
+      try MeasuredPage.profile.measureReads(at: size, from: .entry)
+    }
+  }
+
+  @MainActor
+  func testReadsAtAComment() throws {
+    for size in MeasuredSize.allCases {
+      try MeasuredPage.profile.measureReads(at: size, from: .comment)
+    }
+  }
+
+  @MainActor
+  func testReadsAtAComposer() throws {
+    for size in MeasuredSize.allCases {
+      try MeasuredPage.profile.measureReads(at: size, from: .composer)
+    }
+  }
+
+  @MainActor
+  func testOwnReply() throws {
+    for size in MeasuredSize.allCases { try MeasuredPage.profile.measureReply(at: size) }
+  }
+
+  @MainActor
+  func testTextSizes() throws {
+    try MeasuredPage.profile.measureTextSizes(in: self)
+  }
+}
+
+final class TitlePagePlaceTests: XCTestCase {
+  override func setUp() {
+    continueAfterFailure = true
+  }
+
+  @MainActor
+  func testReadsAtTheTop() throws {
+    for size in MeasuredSize.allCases { try MeasuredPage.title.measureReads(at: size, from: .top) }
+  }
+
+  @MainActor
+  func testReadsAtAnEntry() throws {
+    for size in MeasuredSize.allCases {
+      try MeasuredPage.title.measureReads(at: size, from: .entry)
+    }
+  }
+
+  @MainActor
+  func testReadsAtAComment() throws {
+    for size in MeasuredSize.allCases {
+      try MeasuredPage.title.measureReads(at: size, from: .comment)
+    }
+  }
+
+  @MainActor
+  func testReadsAtAComposer() throws {
+    for size in MeasuredSize.allCases {
+      try MeasuredPage.title.measureReads(at: size, from: .composer)
+    }
+  }
+
+  @MainActor
+  func testOwnReply() throws {
+    for size in MeasuredSize.allCases { try MeasuredPage.title.measureReply(at: size) }
+  }
+
+  @MainActor
+  func testTextSizes() throws {
+    try MeasuredPage.title.measureTextSizes(in: self)
+  }
+
+  @MainActor
+  func testLinkedReply() {
+    for size in MeasuredSize.allCases { MeasuredPage.measureTitleLink(at: size) }
+  }
+}

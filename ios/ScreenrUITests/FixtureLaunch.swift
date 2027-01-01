@@ -316,7 +316,7 @@ struct FixtureLaunch {
 
   // Changes what a screen's fixture in a copy answers, or writes the changed
   // one as another fixture.
-  private static func edit(
+  static func edit(
     _ name: String,
     as other: String? = nil,
     in copy: URL,
@@ -337,7 +337,7 @@ struct FixtureLaunch {
       .write(to: screens.appending(path: "\(other ?? name).json"))
   }
 
-  private static func copyOfFixtures() throws -> URL {
+  static func copyOfFixtures() throws -> URL {
     let copy = FileManager.default.temporaryDirectory
       .appending(path: "fixtures-\(UUID().uuidString)", directoryHint: .isDirectory)
     try FileManager.default.copyItem(at: directory, to: copy)

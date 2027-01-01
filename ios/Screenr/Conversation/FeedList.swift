@@ -724,8 +724,12 @@ private struct FeedScrolling: ViewModifier {
         \.pendingReplyScroll,
         PendingReplyScroll(comment: pendingReply) { comment in
           pendingReply = nil
-          withAnimation {
-            proxy.scrollTo(FeedScrollTarget.comment(comment), anchor: .center)
+          // The reply joins the list in this update, which lays it out only as it
+          // ends.
+          Task {
+            withAnimation {
+              proxy.scrollTo(FeedScrollTarget.comment(comment), anchor: .center)
+            }
           }
         }
       )
