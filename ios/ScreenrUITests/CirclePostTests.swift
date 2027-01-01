@@ -183,6 +183,8 @@ final class CirclePostTests: XCTestCase {
         icon.tap()
         let strip = post.otherElements["reaction-picker"]
         XCTAssertTrue(strip.waitForExistence(timeout: 5))
+        XCTAssertEqual(icon.frame.midY, app.frame.midY, accuracy: 1)
+        XCTAssertEqual(strip.frame.minY, icon.frame.maxY, accuracy: 40)
         app.place(strip, atY: app.frame.midY)
         XCTAssertGreaterThan(
           strip.buttons["Angry"].frame.minY,

@@ -30,7 +30,11 @@ final class WhoReactedTests: XCTestCase {
       "Bartholomew Featherstonehaugh-Winterbottom, Care. \(Self.opens)"
     )
     XCTAssertEqual(one.strip.frame.height, two.height, accuracy: 0.5)
-    try app.performShellAudit()
+    // Larger text cuts a name this long off, and the sheet shows all of it.
+    try app.performShellAudit { issue in
+      issue.auditType == .textClipped
+        && issue.element?.label == "Bartholomew Featherstonehaugh-Winterbottom"
+    }
 
     app.launch()
     XCTAssertTrue(review.waitForExistence(timeout: 10))

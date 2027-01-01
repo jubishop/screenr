@@ -41,21 +41,25 @@ struct FeedList<Header: View>: View {
   @ViewBuilder var header: () -> Header
 
   @Environment(ShellModel.self) private var shell
+  @Environment(\.dynamicTypeSize) private var textSize
   @State private var scrolled: FeedScrollTarget?
   @State private var pendingReply: String?
-  // The entry at the top of the screen once the reader scrolls, or the row that
-  // New activity named, which stays where it is when New activity, or any other
-  // change, adds or moves entries above it.
+  // Names a row only within `keepPlace(during:through:)`. SwiftUI goes on
+  // holding what a scroll position names, or a scroll last went to, and can move
+  // the feed far to do so as rows change, so the feed lets go of each.
   @State private var position = ScrollPosition(idType: FeedScrollTarget.self)
   @State private var report = ScrollReport()
-  // The read the feed shows, or nil before the first. Each new one shows once
-  // `position` names the reader's place, since the reader's own entries and
-  // cards show at once, without New activity.
+  // The read the feed shows, or nil before the first. Each new one shows with
+  // the reader's place still, since the reader's own entries and cards show at
+  // once, without New activity.
   @State private var shown: FeedRead?
   @State private var top = TopPost()
 
+  private var latest: FeedRead {
+    FeedRead(entries: snapshot, cards: mentionedIn?.cards, pickFriends: pickFriends)
+  }
+
   var body: some View {
-    let latest = FeedRead(entries: snapshot, cards: mentionedIn?.cards)
     let read = shown ?? latest
     let layout = feed.layout(read.entries, viewer: viewer.userId)
     let rows = feed.rows(layout, cards: read.cards ?? [], viewer: viewer.userId)
@@ -72,8 +76,8 @@ struct FeedList<Header: View>: View {
               .foregroundStyle(.muted)
               .padding()
           }
-          // Entries and cards are the only scroll targets, so the place the
-          // scroll position keeps is never the header.
+          // Without a scroll target layout, so `position` never names the row
+          // that the reader scrolled to.
           LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(rows.rows) { row in
               switch row {
@@ -102,20 +106,20 @@ struct FeedList<Header: View>: View {
                     Divider()
                   }
                 }
-                .modifier(RowMeasure(row: .entry(entry.id), report: report))
+                .modifier(RowMeasure(row: .entry(entry.id)))
                 .id(FeedScrollTarget.entry(entry.id))
               case .card(let card):
                 VStack(alignment: .leading, spacing: 0) {
                   MentionCardView(feed: feed, card: card, title: mentionedIn?.title ?? "")
                   Divider()
                 }
-                .modifier(RowMeasure(row: .card(card.id), report: report))
+                .modifier(RowMeasure(row: .card(card.id)))
                 .id(FeedScrollTarget.card(card.id))
               }
             }
           }
-          .scrollTargetLayout()
           .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named(FeedContent())).minY }) {
+            resize()
             report.headerHeight = $0
           }
           if let history, history.older {
@@ -147,19 +151,20 @@ struct FeedList<Header: View>: View {
       .onChange(of: rows.rows.isEmpty) { _, isEmpty in
         if isEmpty { top.clear() }
       }
-      .scrollPosition($position, anchor: .top)
+      .scrollPosition($position)
       .scrollDismissesKeyboard(.interactively)
       .onScrollGeometryChange(for: FeedRoom.self, of: FeedRoom.init) { old, new in
         report.room = new.height
         // The keyboard rose, or grew.
         if new.bottomInset > old.bottomInset { report.revealComposer(proxy) }
       }
-      .onScrollPhaseChange { _, phase in
-        report.phase = phase
+      .onScrollPhaseChange { old, phase in
         switch phase {
-        case .idle: if report.reveal == .waiting { report.revealComposer(proxy) }
+        case .idle: if old == .animating { letGo() }
         // The reader's own scroll goes where they take it.
-        case .tracking, .interacting: report.reveal = .done
+        case .tracking, .interacting:
+          report.revealing?.cancel()
+          report.bringing?.cancel()
         default: break
         }
       }
@@ -175,87 +180,117 @@ struct FeedList<Header: View>: View {
         Task { showIncoming() }
       }
       .onChange(of: latest, initial: true) { _, latest in
-        // A scroll the feed itself makes, such as to a friend's entry, already
-        // names the reader's place while the header still shows.
-        if report.phase != .animating { keepPlace() }
-        shown = latest
+        if shown == nil { receive(latest) } else { show(latest) }
       }
-      .onChange(of: snapshot, initial: true) { _, snapshot in
-        feed.receive(snapshot, pickFriends: pickFriends, viewer: viewer.userId)
-        feed.restoreReplies(from: shell, in: snapshot, viewer: viewer.userId)
-      }
-      // They can change alone, such as with a new friend.
-      .onChange(of: pickFriends) { _, friends in
-        feed.receive(snapshot, pickFriends: friends, viewer: viewer.userId)
-      }
-      .onChange(of: mentionedIn?.cards, initial: true) { _, cards in
-        if let cards { feed.receive(cards: cards) }
-      }
+      .onChange(of: textSize) { resize() }
       .onChange(of: scrollTarget, initial: true) { _, target in
         scroll(to: target, in: layout, proxy)
       }
       .onChange(of: headerRequests) {
-        // The header, rather than an entry, is now the reader's place.
-        position = ScrollPosition(idType: FeedScrollTarget.self)
         withAnimation { proxy.scrollTo(Top(), anchor: .top) }
       }
       .onChange(of: entryRequest) { _, request in
         guard let request else { return }
+        receive(latest)
         feed.show(entry: request.entry, in: snapshot, viewer: viewer.userId)
         // The entry may join the list only as it renders again.
-        Task {
-          withAnimation {
-            position.scrollTo(id: FeedScrollTarget.entry(request.entry), anchor: .top)
-          }
-        }
+        Task { bring(.entry(request.entry), proxy) }
       }
     }
   }
 
-  // Shows what waits behind New activity, with the reader's place still. It
-  // lays out the new rows and puts the place back in one turn of the main
-  // actor, so nothing draws between the two. That turn is a task's, since
-  // within a button's action, SwiftUI reports the rows' new places only once
-  // the action ends.
+  // Shows what waits behind New activity.
   private func showIncoming() {
-    let place = report.readerPlace(named: position.viewID(type: FeedScrollTarget.self))
-    keepPlace(pinning: place?.pin)
-    feed.showIncoming(snapshot, cards: mentionedIn?.cards, viewer: viewer.userId)
-    guard let place else { return }
-    report.layOut()
-    putBack(place)
-  }
-
-  // Names the reader's place in `position` just before a new read shows, or
-  // before New activity shows what waits, which can pin a row.
-  private func keepPlace(pinning pin: FeedPin? = nil) {
-    let anchor = FeedAnchor(
-      named: position.viewID(type: FeedScrollTarget.self),
-      pin: pin,
-      showing: report.showing
-    )
-    switch anchor {
-    case .kept: break
-    case .pin(let pin):
-      position.scrollTo(id: pin.row, anchor: UnitPoint(x: 0, y: pin.point))
-    case .release: position = ScrollPosition(idType: FeedScrollTarget.self)
+    keepPlace(during: .newActivity) {
+      receive(latest)
+      feed.showIncoming(snapshot, cards: mentionedIn?.cards, viewer: viewer.userId)
     }
   }
 
-  // Scrolls the feed back where New activity still moved the reader's place: a
-  // new reply above a composer pushes it down, its row's first pin can be only
-  // near its place, and SwiftUI pulls back a page that it had scrolled past its
-  // end for a link. A row that New activity pinned takes a new pin, now exact,
-  // since SwiftUI undoes any other scroll until it has drawn that one.
-  // Otherwise UIKit's own offset moves the feed, since only that can go past
-  // the end again.
-  private func putBack(_ place: ReaderPlace) {
-    guard let distance = report.distance(from: place) else { return }
-    if let pinned = place.pin {
-      guard let pin = report.pin(pinned.row, scrolling: distance) else { return }
-      position.scrollTo(id: pin.row, anchor: UnitPoint(x: 0, y: pin.point))
-    } else {
-      report.scroll(by: distance)
+  // Shows a new read, in place of any that still waits, once the feed stands
+  // still: one that moved the feed as it scrolls would stop that scroll.
+  private func show(_ read: FeedRead) {
+    report.showing?.cancel()
+    report.showing = Task {
+      await report.standStill()
+      guard !Task.isCancelled, let shown, shown != read else { return }
+      let change = feed.change(from: shown.entries, to: read.entries, viewer: viewer.userId)
+      keepPlace(during: change) { receive(read) }
+    }
+  }
+
+  private func receive(_ read: FeedRead) {
+    feed.receive(read.entries, pickFriends: read.pickFriends, viewer: viewer.userId)
+    if let cards = read.cards { feed.receive(cards: cards) }
+    feed.restoreReplies(from: shell, in: read.entries, viewer: viewer.userId)
+    shown = read
+  }
+
+  // Changes the feed's rows with the reader's place still. It lays out the new
+  // rows and scrolls the place back in one turn of the main actor, so nothing
+  // draws between the two. That turn must be a task's, since within a button's
+  // action, or another update, SwiftUI reports the rows' new places only once
+  // that ends.
+  private func keepPlace(during change: FeedChange, through show: () -> Void) {
+    let place = hold(during: change)
+    show()
+    if let place { putBack(place) }
+  }
+
+  // Keeps the reader's place still as the text, or what shows above the entries,
+  // takes a new size. The feed and its rows still have their old places here,
+  // and their new ones once this update ends.
+  private func resize() {
+    guard !report.isMoving, let place = hold(during: .resize) else { return }
+    Task {
+      putBack(place)
+      report.resized = place
+    }
+  }
+
+  // Notes the reader's place, and has the list load its row wherever the change
+  // takes it, so that a composer in it stays open.
+  private func hold(during change: FeedChange) -> KeptPlace? {
+    guard let place = report.hold(during: change) else { return nil }
+    if let row = place.row { position.scrollTo(id: row, anchor: .top) }
+    return place
+  }
+
+  // Scrolls the place back, which also lets go of its row. After a large change
+  // of text size, the list can take more than one pass to load the row.
+  private func putBack(_ place: KeptPlace) {
+    report.layOut()
+    if let row = place.row {
+      for _ in 0..<3 where !report.loaded.contains(row) {
+        position.scrollTo(id: row, anchor: .top)
+        report.layOut()
+      }
+    }
+    if let old = report.top, let top = report.top(for: place),
+      place.row != nil || abs(top - old) >= 0.5
+    {
+      position.scrollTo(y: top)
+      report.ask(for: top)
+    }
+    report.letGo()
+  }
+
+  // Leaves the feed where it is, for the reader's next scroll or change.
+  private func letGo() {
+    if let top = report.top { position.scrollTo(y: top) }
+  }
+
+  // Scrolls a row to the top of the screen, unless the reader scrolls meanwhile.
+  // SwiftUI's scroll to a row that the list hasn't loaded can end far from it, so
+  // this then puts the row there.
+  private func bring(_ row: FeedScrollTarget, _ proxy: ScrollViewProxy) {
+    withAnimation { proxy.scrollTo(row, anchor: .top) }
+    report.bringing?.cancel()
+    report.bringing = Task {
+      // SwiftUI starts the scroll as it lays out the feed.
+      report.layOut()
+      await report.standStill()
+      if !Task.isCancelled { putBack(report.hold(atTop: row)) }
     }
   }
 
@@ -271,8 +306,7 @@ struct FeedList<Header: View>: View {
     let first = scrolled == nil
     scrolled = target
     switch target {
-    case .entry, .card:
-      withAnimation { position.scrollTo(id: target, anchor: .top) }
+    case .entry, .card: bring(target, proxy)
     case .comment(let comment):
       if first,
         let entry = layout.entries.first(where: { $0.comments.contains { $0.id == comment } })
@@ -280,7 +314,7 @@ struct FeedList<Header: View>: View {
         proxy.scrollTo(FeedScrollTarget.entry(entry.id), anchor: .top)
       }
       pendingReply = comment
-      withAnimation { position.scrollTo(id: target, anchor: .center) }
+      withAnimation { proxy.scrollTo(target, anchor: .center) }
     }
   }
 }
@@ -342,45 +376,52 @@ extension View {
 // The header's place in the scroll view.
 private struct Top: Hashable {}
 
-// What one read of the screen brings the feed: its entries, and a title page's
-// mentioned-in cards.
+// What one read of the screen brings the feed: its entries, a title page's
+// mentioned-in cards, and the friends whom titles can be saved to watch with.
 private struct FeedRead: Equatable {
   let entries: [FeedItem]
   let cards: [MentionCard]?
+  let pickFriends: PickFriends?
 }
 
 // The coordinate space of the feed's content, header and all.
 nonisolated struct FeedContent: Hashable, Sendable {}
 
-// What New activity leaves where it is on the screen, and where that was.
-private struct ReaderPlace {
+// What a change to the feed leaves where it is on the screen.
+private struct KeptPlace {
   enum Kept {
+    // An open composer that shows, wherever it is.
     case composer(ComposerPlace)
-    case row(FeedScrollTarget)
+    case place(ReaderPlace)
   }
 
-  let kept: Kept
-  // Where it started in the feed's content, and the part that showed.
-  let start: Double
-  let window: FeedWindow
-  // Its row, for the scroll position to name, or nil where the position
-  // already names one, or the place is a composer in the header.
-  let pin: FeedPin?
+  // Each with how far down the screen it starts, from beneath the bar. The feed
+  // keeps the first that it still shows, since the change can close a composer or
+  // remove a comment.
+  let kept: [(Kept, distance: Double)]
+  // The first one's row, or nil above the entries.
+  let row: FeedScrollTarget?
 }
 
-// Tells the feed where a row is in its content while the list has it loaded.
-private struct RowMeasure: ViewModifier {
+// Tells the feed where a row, or a comment in one, is in its content while the
+// list has it loaded.
+struct RowMeasure: ViewModifier {
   let row: FeedScrollTarget
-  let report: ScrollReport
+  @Environment(\.feedRows) private var rows
 
   func body(content: Content) -> some View {
     content
       .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(FeedContent())) }) {
-        report.rows[row] = $0
+        rows?.report.rows[row] = $0
       }
-      .onAppear { report.loaded.insert(row) }
-      .onDisappear { report.loaded.remove(row) }
+      .onAppear { rows?.report.loaded.insert(row) }
+      .onDisappear { rows?.report.loaded.remove(row) }
   }
+}
+
+// Where the feed's rows and their comments note their places.
+struct FeedRows {
+  fileprivate let report: ScrollReport
 }
 
 // An empty view in the feed's content, which finds the feed's scroll view.
@@ -406,41 +447,68 @@ private struct ScrollMarker: UIViewRepresentable {
 private final class ScrollReport {
   weak var marker: UIView?
   var headerHeight = 0.0
+  // Where the rows, and the comments in them, were last.
   var rows: [FeedScrollTarget: CGRect] = [:]
   var loaded: Set<FeedScrollTarget> = []
   var openComposers: [ComposerPlace] = []
-  var phase = ScrollPhase.idle
+  // The place that changes under way keep, and how many they are.
+  private var held: KeptPlace?
+  private var holds = 0
+  // The scroll view's offset once SwiftUI makes a scroll the feed asked for,
+  // which it does as it next lays out the feed. Kept until the offset changes.
+  private var asked: (offset: Double, change: NSKeyValueObservation)?
+  // The place that the last new size kept.
+  var resized: KeptPlace?
   // The height between the bars and the keyboard.
   var room = 0.0
   var composer: ComposerPlace?
-  var reveal = Reveal.done
+  // The new read, the composer, and the row a scroll goes to, that wait for the
+  // feed to stand still.
+  var showing: Task<Void, Never>?
+  var revealing: Task<Void, Never>?
+  var bringing: Task<Void, Never>?
 
   private var scrollView: UIScrollView? {
     sequence(first: marker, next: \.?.superview).lazy.compactMap { $0 as? UIScrollView }.first
   }
 
+  // Nil while the feed is off the screen.
   private var window: FeedWindow? {
-    guard let scrollView else { return nil }
+    guard let scrollView, scrollView.window != nil else { return nil }
     let insets = scrollView.adjustedContentInset
     return FeedWindow(
-      top: scrollView.contentOffset.y + insets.top,
+      top: (asked?.offset ?? scrollView.contentOffset.y) + insets.top,
       height: scrollView.bounds.height - insets.top - insets.bottom,
       contentHeight: scrollView.contentSize.height
     )
   }
 
-  // An open composer is the reader's place wherever it is, even at the page's
-  // top.
-  var showing: FeedShowing {
-    guard let window else { return .entries }
-    if let composer = shownComposer(in: window) {
-      return composer.frame.minY < headerHeight ? .header : .entries
-    }
-    return FeedShowing(
-      entriesTop: headerHeight - window.top,
-      height: window.height,
-      headerHeight: headerHeight
+  // Where the part of the feed that shows starts in its content.
+  var top: Double? { window?.top }
+
+  // Whether a finger is on the feed, or the feed scrolls.
+  var isMoving: Bool {
+    guard let scrollView else { return false }
+    return scrollView.isTracking || scrollView.isDecelerating || scrollView.isScrollAnimating
+  }
+
+  // Waits until nothing moves the feed. SwiftUI's scroll phase can't tell: it
+  // never starts for a finger that only rests on the feed, nor for a tap on the
+  // status bar, ends before UIKit's own animation does, and doesn't end at all
+  // after an animated scroll to where the feed already is, or when the feed
+  // leaves the screen as it scrolls. UIKit announces no end that covers them
+  // all, so this checks as each frame is drawn.
+  func standStill() async {
+    guard isMoving, let scene = scrollView?.window?.windowScene else { return }
+    let (frames, frame) = AsyncStream.makeStream(
+      of: Void.self,
+      bufferingPolicy: .bufferingNewest(1)
     )
+    let link = UIUpdateLink(windowScene: scene) { _, _ in frame.yield() }
+    link.requiresContinuousUpdates = true
+    link.isEnabled = true
+    defer { link.isEnabled = false }
+    for await _ in frames where !isMoving { return }
   }
 
   // The open composer that is the reader's place: the one with focus while any
@@ -452,92 +520,149 @@ private final class ScrollReport {
     return openComposers.first { $0.frame.minY >= window.top && $0.frame.minY < window.bottom }
   }
 
-  // What New activity should keep still: a composer that shows, or else the
-  // row that the scroll position names, or without one, the row at the top of
-  // the screen. Nil while the header is the reader's place, and for a reply
-  // that a link scrolled to, since the scroll view keeps both.
-  func readerPlace(named: FeedScrollTarget?) -> ReaderPlace? {
+  // Notes what a change should leave where it is, until `letGo()`. A change can
+  // come while another is under way, even as that one's rows are laid out, when
+  // the feed isn't at the reader's place, so it keeps the first one's. A new size
+  // also keeps the last one's while that is still in place, so that the feed
+  // comes back to it as the text does to its old size.
+  func hold(during change: FeedChange) -> KeptPlace? {
+    let last = change == .resize ? resized.flatMap { isInPlace($0) ? $0 : nil } : nil
+    guard let place = held ?? last ?? place(during: change) else { return nil }
+    held = place
+    holds += 1
+    return place
+  }
+
+  // The place of a row that starts at the top of the screen, wherever it is now.
+  func hold(atTop row: FeedScrollTarget) -> KeptPlace {
+    let place = KeptPlace(kept: [(.place(.row(row)), distance: 0)], row: row)
+    held = place
+    holds += 1
+    return place
+  }
+
+  func letGo() {
+    holds -= 1
+    if holds == 0 { held = nil }
+  }
+
+  private func isInPlace(_ place: KeptPlace) -> Bool {
+    guard let window, let (kept, distance) = place.kept.first, let start = start(of: kept)
+    else { return false }
+    return abs(window.top(showing: start, at: distance) - window.top) < 1
+  }
+
+  // An open composer that shows, or else what `ReaderPlace` says.
+  private func place(during change: FeedChange) -> KeptPlace? {
     guard let window else { return nil }
-    let kept: ReaderPlace.Kept
+    var rows: [FeedScrollTarget: ClosedRange<Double>] = [:]
+    var comments = rows
+    for (row, frame) in self.rows where loaded.contains(row) {
+      let place: ClosedRange<Double> = frame.minY...frame.maxY
+      if case .comment = row { comments[row] = place } else { rows[row] = place }
+    }
+    let place = ReaderPlace(
+      during: change,
+      rows: rows,
+      headerHeight: headerHeight,
+      window: window
+    )
+    var kept = [KeptPlace.Kept.place(place)]
+    var row: FeedScrollTarget? = if case .row(let row, _) = place { row } else { nil }
+    if change != .resize, let entry = row.flatMap({ rows[$0] }),
+      let comment = ReaderPlace.comment(in: entry, among: comments, window: window)
+    {
+      kept.insert(.place(.row(comment)), at: 0)
+    }
     if let composer = shownComposer(in: window) {
-      kept = .composer(composer)
-    } else if showing != .header, let row = named ?? row(at: window.top + 1) {
-      kept = .row(row)
-    } else {
-      return nil
+      let start = composer.frame.minY
+      kept.insert(.composer(composer), at: 0)
+      row = rows.first { $0.value.lowerBound <= start && $0.value.upperBound > start }?.key
     }
-    guard let start = start(of: kept) else { return nil }
-    var pin: FeedPin?
-    if named == nil, let row = row(at: start), let frame = rows[row] {
-      pin = window.hold(row, from: frame.minY, height: frame.height)
-    }
-    return ReaderPlace(kept: kept, start: start, window: window, pin: pin)
+    return KeptPlace(
+      kept: kept.compactMap { kept in start(of: kept).map { (kept, $0 - window.top) } },
+      row: row
+    )
   }
 
-  // How far to scroll the feed to bring back what New activity should have
-  // kept still, or nil when it did, or the feed is moving.
-  func distance(from place: ReaderPlace) -> Double? {
-    guard phase == .idle, let window, let start = start(of: place.kept) else { return nil }
-    let moved = (start - window.top) - (place.start - place.window.top)
-    return abs(moved) < 0.5 ? nil : window.scroll(undoing: moved, since: place.window)
+  // Where the feed's top goes to bring the place back, or stays when the feed
+  // no longer shows it.
+  func top(for place: KeptPlace) -> Double? {
+    guard let window else { return nil }
+    for (kept, distance) in place.kept {
+      if let start = start(of: kept) { return window.top(showing: start, at: distance) }
+      if case .composer(let composer) = kept, distance < 0 {
+        return window.top(closing: composer.frame.minY, height: composer.frame.height, at: distance)
+      }
+    }
+    return window.top
   }
 
-  // Names a row where it is once the feed scrolls down by `distance`.
-  func pin(_ row: FeedScrollTarget, scrolling distance: Double) -> FeedPin? {
-    guard let window, let frame = rows[row] else { return nil }
-    return window.pin(row, from: frame.minY - distance, height: frame.height)
+  // Notes that a composer closed. Gives where the feed's top goes if the composer
+  // began above the screen, unless a change under way sees to that, as when what
+  // shows above the entries shrinks with it.
+  func close(_ composer: ComposerPlace) -> Double? {
+    openComposers.removeAll { $0 === composer }
+    guard held == nil, let window, composer.frame.minY < window.top,
+      composer.frame.maxY > window.top
+    else { return nil }
+    let (start, height) = (composer.frame.minY, composer.frame.height)
+    return window.top(closing: start, height: height, at: start - window.top)
   }
 
   // Lays out what the feed's state has just changed, without drawing it.
   func layOut() {
     scrollView?.window?.layoutIfNeeded()
+    asked = nil
   }
 
-  func scroll(by distance: Double) {
-    scrollView?.contentOffset.y += distance
-  }
-
-  private func row(at y: Double) -> FeedScrollTarget? {
-    loaded.first { row in
-      guard let frame = rows[row] else { return false }
-      return frame.minY <= y && frame.maxY > y
+  // Notes that the feed asked SwiftUI to scroll its top there. Another change can
+  // come in the same turn, before SwiftUI does, and keeps the place from there.
+  func ask(for top: Double) {
+    guard let scrollView else { return }
+    // SwiftUI also sets the offset it has again.
+    let from = scrollView.contentOffset
+    let change = scrollView.observe(\.contentOffset) { [weak self] scrollView, _ in
+      MainActor.assumeIsolated {
+        if scrollView.contentOffset != from { self?.asked = nil }
+      }
     }
+    asked = (top - scrollView.adjustedContentInset.top, change)
   }
 
   // Where it starts in the feed's content, or nil once the feed no longer
   // shows it.
-  private func start(of kept: ReaderPlace.Kept) -> Double? {
+  private func start(of kept: KeptPlace.Kept) -> Double? {
     switch kept {
     case .composer(let composer):
       guard openComposers.contains(where: { $0 === composer }) else { return nil }
       return composer.frame.minY
-    case .row(let row):
+    case .place(.top): return 0
+    case .place(.row(let row, let part)):
       guard loaded.contains(row), let frame = rows[row] else { return nil }
-      return frame.minY
+      return frame.minY + part * frame.height
     }
   }
 
   // Shows the composer with focus above the keyboard once SwiftUI's current
-  // update ends, when the composer has its new place and height. The update
-  // that reports a rising keyboard can end by undoing a scroll that SwiftUI
-  // itself made for the keyboard, so within it the composer can seem to show
-  // already.
+  // update ends, when the composer has its new place and height, and the feed
+  // stands still. The update that reports a rising keyboard can end by undoing a
+  // scroll that SwiftUI itself made for the keyboard, so within it the composer
+  // can seem to show already.
   func revealComposer(_ proxy: ScrollViewProxy) {
-    Task { showComposer(proxy) }
+    revealing?.cancel()
+    revealing = Task {
+      await standStill()
+      if !Task.isCancelled { showComposer(proxy) }
+    }
   }
 
-  // Scrolls the composer with focus into view above the keyboard, or its
-  // field when the whole composer does not fit, once neither the reader nor
-  // an animation is moving the feed. The scroll has no animation: SwiftUI
+  // Scrolls the composer with focus into view above the keyboard, or its field
+  // when the whole composer does not fit. The scroll has no animation: SwiftUI
   // animating while the keyboard works for a field in a scroll view can
   // deadlock the app (see `keyboardSafeSheet(item:content:)`).
   private func showComposer(_ proxy: ScrollViewProxy) {
-    reveal = .done
     guard let composer else { return }
-    guard phase == .idle else {
-      reveal = .waiting
-      return
-    }
     let target: ComposerScrollID? =
       switch ComposerReveal(
         composer: composer.frame.height,
@@ -571,7 +696,9 @@ private struct FeedScrolling: ViewModifier {
         \.composerFocus,
         ComposerFocus(
           opened: { report.openComposers.append($0) },
-          closed: { composer in report.openComposers.removeAll { $0 === composer } },
+          closed: { composer in
+            if let top = report.close(composer) { position.scrollTo(y: top) }
+          },
           took: { composer in
             report.composer = composer
             // The keyboard may already be up.
@@ -585,6 +712,7 @@ private struct FeedScrolling: ViewModifier {
           }
         )
       )
+      .environment(\.feedRows, FeedRows(report: report))
       .environment(
         \.feedReveal,
         FeedReveal { id in
@@ -597,17 +725,11 @@ private struct FeedScrolling: ViewModifier {
         PendingReplyScroll(comment: pendingReply) { comment in
           pendingReply = nil
           withAnimation {
-            position.scrollTo(id: FeedScrollTarget.comment(comment), anchor: .center)
+            proxy.scrollTo(FeedScrollTarget.comment(comment), anchor: .center)
           }
         }
       )
   }
-}
-
-// Whether showing a composer waits for the feed to stop moving.
-private enum Reveal {
-  case done
-  case waiting
 }
 
 // The feed's bottom inset, which includes the keyboard while it's up, and its
@@ -661,4 +783,5 @@ extension EnvironmentValues {
   @Entry var pendingReplyScroll: PendingReplyScroll?
   @Entry var composerFocus: ComposerFocus?
   @Entry var feedReveal: FeedReveal?
+  @Entry var feedRows: FeedRows?
 }

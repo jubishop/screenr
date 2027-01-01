@@ -242,6 +242,19 @@ public final class FeedModel {
     reconcileTitle(with: snapshot)
   }
 
+  // How a new read, before `receive`, changes the feed for its reader. What moves
+  // an entry without a reply is something they did about its title, here perhaps
+  // from another entry.
+  public func change(from old: [FeedItem], to new: [FeedItem], viewer: String) -> FeedChange {
+    let moved = layout(new, viewer: viewer).moved(since: layout(old, viewer: viewer))
+    var acted = moved.replied
+    if acted.isEmpty, !moved.all.isEmpty, let entry = titleActions.entry { acted = [entry] }
+    return .read(
+      acted: Set(acted.map(FeedScrollTarget.entry)),
+      moved: Set(moved.all.map(FeedScrollTarget.entry))
+    )
+  }
+
   // The accepted activity, with the entries Show older brought.
   private func shown(_ snapshot: [FeedItem]) -> AcceptedActivity? {
     guard let accepted, let olderThan else { return accepted }

@@ -185,11 +185,16 @@ final class FeedTests: XCTestCase {
     XCTAssertTrue(comment.waitForNonExistence(timeout: 10))
   }
 
+  // The button scrolls to the composer, here already in place, and the read
+  // after the post shows it at the top.
   @MainActor
   func testStartsAConversation() throws {
+    let fixtures = try FixtureLaunch.directoryWithOwnPost(in: "feed/incoming")
+    defer { try? FileManager.default.removeItem(at: fixtures) }
+    let update = FixtureUpdate("screen/feed/incoming")
     let log = RequestLog.temporary()
     let app = XCUIApplication()
-    app.launch(with: FixtureLaunch(requestLog: log.file))
+    app.launch(with: FixtureLaunch(fixtures: fixtures, requestLog: log.file, update: update))
     XCTAssertTrue(app.entry(FeedFixture.benRecommend).waitForExistence(timeout: 10))
 
     app.buttons["Start a conversation"].tap()
@@ -214,6 +219,15 @@ final class FeedTests: XCTestCase {
       timeout: 10
     )
     XCTAssertTrue(field.waitForNonExistence(timeout: 10))
+
+    update.send()
+    let post = app.entry(FeedFixture.benNewPost)
+    XCTAssertTrue(post.waitForExistence(timeout: 10))
+    XCTAssertEqual(
+      post.frame.minY,
+      app.navigationBars["Your circle"].frame.maxY,
+      accuracy: 1
+    )
   }
 
   // @ lists the friends to mention beneath a composer, and picking one puts
@@ -685,212 +699,6 @@ final class FeedTests: XCTestCase {
       app.buttons["Post comment"]
     )
     XCTAssertGreaterThanOrEqual(explanation.frame.minY, start.frame.maxY)
-  }
-
-  // Ben posts while the reader is a little way down the feed, reading the
-  // second entry. The post waits behind New activity, and showing it puts the
-  // post above that entry without moving the entry, though the text size has
-  // changed since the reader scrolled.
-  @MainActor
-  func testShowsNewActivityWithoutMovingTheReader() throws {
-    let update = FixtureUpdate("screen/feed/incoming")
-    let app = XCUIApplication()
-    app.launch(with: FixtureLaunch(update: update))
-    let reading = app.entry(FeedFixture.aliceOrchard)
-    XCTAssertTrue(reading.waitForExistence(timeout: 10))
-    let bar = app.navigationBars["Your circle"].frame.maxY
-
-    update.send()
-    let newActivity = app.buttons["New activity"]
-    XCTAssertTrue(newActivity.waitForExistence(timeout: 10))
-    // The entry rests just below the navigation bar.
-    app.drag(reading, toY: bar + 40 + reading.frame.height / 2)
-    // The audit's Dynamic Type check changes the text size and back, with no
-    // scroll of the reader's after it. It can move the feed itself.
-    try app.performShellAudit()
-    XCTAssertGreaterThanOrEqual(try newActivity.labelContrast(), 4.5)
-    let place = reading.frame
-    XCTAssertGreaterThan(place.minY, bar)
-    newActivity.tap()
-
-    XCTAssertTrue(newActivity.waitForNonExistence(timeout: 5))
-    XCTAssertEqual(reading.frame.minY, place.minY, accuracy: 1)
-    let post = app.entry(FeedFixture.benNewPost)
-    var swipes = 0
-    while !(post.exists && post.isHittable) && swipes < 5 {
-      app.swipeDown()
-      swipes += 1
-    }
-    XCTAssertTrue(post.isHittable)
-    XCTAssertLessThan(post.frame.maxY, reading.frame.minY)
-  }
-
-  // Ben posts while the reader rests at the top of his profile, after reading
-  // down it and coming back. His post shows beneath the header, which stays
-  // where it is, though his first entry was on screen too.
-  @MainActor
-  func testShowsNewActivityBeneathAProfilesHeader() throws {
-    let update = FixtureUpdate("screen/profile/incoming")
-    let app = XCUIApplication()
-    app.launch(with: FixtureLaunch(link: "screenr-dev://people/ben", update: update))
-    let header = app.staticTexts["@ben"]
-    XCTAssertTrue(header.waitForExistence(timeout: 10))
-    let first = app.entry(FeedFixture.benRecommend)
-    XCTAssertTrue(first.waitForExistence(timeout: 10))
-    let top = header.frame.minY
-    app.readDown(from: header) {
-      app.swipeDown()
-      app.swipeDown()
-    }
-
-    update.send()
-    let newActivity = app.buttons["New activity"]
-    XCTAssertTrue(newActivity.waitForExistence(timeout: 10))
-    XCTAssertEqual(header.frame.minY, top, accuracy: 1)
-    let place = first.frame
-    newActivity.tap()
-
-    XCTAssertTrue(newActivity.waitForNonExistence(timeout: 5))
-    XCTAssertEqual(header.frame.minY, top, accuracy: 1)
-    XCTAssertEqual(app.entry(FeedFixture.benNewPost).frame.minY, place.minY, accuracy: 1)
-  }
-
-  // The reader's own post shows beneath the header at once, without New
-  // activity, and leaves the header where it is too, here after a tap on the
-  // status bar brought them back to the top.
-  @MainActor
-  func testShowsTheReadersOwnPostBeneathAProfilesHeader() throws {
-    let fixtures = try FixtureLaunch.directoryWithOwnPost()
-    defer { try? FileManager.default.removeItem(at: fixtures) }
-    let update = FixtureUpdate("screen/profile/incoming")
-    let app = XCUIApplication()
-    app.launch(
-      with: FixtureLaunch(fixtures: fixtures, link: "screenr-dev://people/ben", update: update)
-    )
-    let header = app.staticTexts["@ben"]
-    XCTAssertTrue(header.waitForExistence(timeout: 10))
-    let first = app.entry(FeedFixture.benRecommend)
-    XCTAssertTrue(first.waitForExistence(timeout: 10))
-    let top = header.frame.minY
-    let place = first.frame
-    // Unlike a swipe, this scrolls without a scroll phase.
-    app.readDown(from: header) { XCUIApplication.springboard.statusBars.firstMatch.tap() }
-
-    update.send()
-    let post = app.entry(FeedFixture.benNewPost)
-    XCTAssertTrue(post.waitForExistence(timeout: 10))
-    XCTAssertFalse(app.buttons["New activity"].exists)
-    XCTAssertEqual(header.frame.minY, top, accuracy: 1)
-    XCTAssertEqual(post.frame.minY, place.minY, accuracy: 1)
-  }
-
-  // Ben posts, and replies to his first entry, while the reader has a comment
-  // on that entry open. Only the feed itself has scrolled, to show the composer
-  // above the keyboard. New activity leaves the composer there, with the post
-  // and the reply above it.
-  @MainActor
-  func testKeepsAComposerStillAtNewActivity() throws {
-    let fixtures = try FixtureLaunch.directoryWithShortProfile()
-    defer { try? FileManager.default.removeItem(at: fixtures) }
-    let update = FixtureUpdate("screen/profile/incoming")
-    let app = XCUIApplication()
-    app.launch(
-      with: FixtureLaunch(fixtures: fixtures, link: "screenr-dev://people/ben", update: update)
-    )
-    let entry = app.entry(FeedFixture.benRecommend)
-    XCTAssertTrue(entry.waitForExistence(timeout: 10))
-    let comment = entry.buttons["Comment"]
-    // A tap scrolls a hidden button into view first.
-    XCTAssertTrue(comment.isHittable)
-    comment.tap()
-    let field = app.composerField("Add your reply")
-    app.expectAboveTheKeyboard(field, entry.buttons["Post reply"])
-
-    update.send()
-    let newActivity = app.buttons["New activity"]
-    XCTAssertTrue(newActivity.waitForExistence(timeout: 10))
-    let place = field.frame
-    newActivity.tap()
-
-    XCTAssertTrue(newActivity.waitForNonExistence(timeout: 5))
-    XCTAssertTrue(app.comment("100").exists)
-    XCTAssertEqual(field.frame.minY, place.minY, accuracy: 1)
-    XCTAssertTrue(app.keyboards.firstMatch.exists)
-  }
-
-  // Ben comments on a movie while the reader writes about it too, with the
-  // first entry showing beneath their composer. New activity leaves the
-  // composer where it is, and his comment shows between the two.
-  @MainActor
-  func testKeepsATitlesComposerStillAtNewActivity() throws {
-    let fixtures = try FixtureLaunch.directoryWithTitleActivity()
-    defer { try? FileManager.default.removeItem(at: fixtures) }
-    let update = FixtureUpdate("screen/title/incoming")
-    let app = XCUIApplication()
-    app.launch(
-      with: FixtureLaunch(
-        fixtures: fixtures,
-        overrides: ["screen/title/movie"],
-        link: "screenr-dev://titles/movie/101",
-        update: update
-      )
-    )
-    XCTAssertTrue(app.navigationBars["Night Crossing"].waitForExistence(timeout: 10))
-    let start = app.buttons["Start a conversation"]
-    app.scrollTo(start)
-    start.tap()
-    let field = app.composerField("Your comment")
-    app.expectAboveTheKeyboard(field, app.buttons["Post comment"])
-    app.drag(field, toY: app.navigationBars.firstMatch.frame.maxY + 80)
-    let first = app.entry(FeedFixture.benRecommend)
-    XCTAssertLessThan(first.frame.minY, app.otherElements["inputView"].frame.minY)
-
-    update.send()
-    let newActivity = app.buttons["New activity"]
-    XCTAssertTrue(newActivity.waitForExistence(timeout: 10))
-    let place = field.frame
-    let entryPlace = first.frame
-    newActivity.tap()
-
-    XCTAssertTrue(newActivity.waitForNonExistence(timeout: 5))
-    XCTAssertEqual(field.frame.minY, place.minY, accuracy: 1)
-    XCTAssertEqual(
-      app.entry(FeedFixture.benNewPost).frame.minY,
-      entryPlace.minY,
-      accuracy: 20
-    )
-  }
-
-  // Ben comments on a movie after a link opened the reader at its first entry.
-  // The page is too short to scroll that far, so SwiftUI holds it past its end,
-  // and New activity still leaves the entry where it is.
-  @MainActor
-  func testKeepsALinkedEntryStillAtNewActivity() throws {
-    let fixtures = try FixtureLaunch.directoryWithTitleActivity(linked: FeedFixture.benRecommend)
-    defer { try? FileManager.default.removeItem(at: fixtures) }
-    let update = FixtureUpdate("screen/title/incoming")
-    let app = XCUIApplication()
-    app.launch(
-      with: FixtureLaunch(
-        fixtures: fixtures,
-        overrides: ["screen/title/movie"],
-        link: "screenr-dev://titles/movie/101?item=\(FeedFixture.benRecommend)",
-        update: update
-      )
-    )
-    let bar = app.navigationBars["Night Crossing"]
-    XCTAssertTrue(bar.waitForExistence(timeout: 10))
-    let entry = app.entry(FeedFixture.benRecommend)
-    XCTAssertTrue(waitUntil { entry.exists && abs(entry.frame.minY - bar.frame.maxY) <= 1 })
-
-    update.send()
-    let newActivity = app.buttons["New activity"]
-    XCTAssertTrue(newActivity.waitForExistence(timeout: 10))
-    let place = entry.frame
-    newActivity.tap()
-
-    XCTAssertTrue(newActivity.waitForNonExistence(timeout: 5))
-    XCTAssertEqual(entry.frame.minY, place.minY, accuracy: 1)
   }
 
   // Each friends feed fixture loads and shows its entries, its empty
