@@ -220,6 +220,48 @@ struct MeasuredPage {
     measureLink(title.name, to: link, showing: "5", at: size)
   }
 
+  // The reader comments from a title page's Start a conversation. The comment shows
+  // right beneath it, in its composer's place.
+  @MainActor
+  static func measureStartedConversation(at size: MeasuredSize) throws {
+    let fixtures = try FixtureLaunch.directoryWithTitleActivity(by: "user-alice")
+    defer { try? FileManager.default.removeItem(at: fixtures) }
+    let update = FixtureUpdate("screen/title/incoming")
+    let holds = FixtureHolds()
+    let app = XCUIApplication()
+    app.launch(
+      with: FixtureLaunch(
+        fixtures: fixtures,
+        overrides: ["screen/title/movie"],
+        link: "screenr-dev://titles/movie/101",
+        textSize: size.rawValue,
+        update: update,
+        holds: holds,
+        posters: .solid
+      )
+    )
+    let start = app.buttons["Start a conversation"]
+    XCTAssertTrue(app.navigationBars["Night Crossing"].waitForExistence(timeout: 10), "\(size)")
+    app.scrollTo(start)
+    start.tap()
+    app.type("One", in: "Your comment", posting: app.buttons["Post comment"])
+    holds.hold("/api/screenr/title-comment")
+    app.buttons["Post comment"].tap()
+    XCTAssertTrue(app.buttons["Posting…"].waitForExistence(timeout: 5), "\(size)")
+    update.send()
+    holds.release("/api/screenr/title-comment")
+
+    let comment = app.entry(FeedFixture.benNewPost)
+    guard comment.waitForExistence(timeout: 10) else {
+      return XCTFail("\(size), the reader's comment isn't loaded")
+    }
+    let place = comment.settledFrame()
+    print("PLACE | \(title.name) | started conversation | \(size) | \(rounded(place))")
+    XCTAssertTrue(comment.isHittable, "\(size), the reader's comment at \(place)")
+    XCTAssertGreaterThanOrEqual(place.minY, app.barBottom - 1, "\(size), the reader's comment")
+    XCTAssertLessThan(place.minY, app.bottomCover, "\(size), the reader's comment")
+  }
+
   @MainActor
   private func launch(_ launch: FixtureLaunch) -> XCUIApplication {
     var launch = launch

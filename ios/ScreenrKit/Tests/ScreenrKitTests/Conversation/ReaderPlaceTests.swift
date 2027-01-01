@@ -90,6 +90,16 @@ struct ReaderPlaceTests {
     #expect(place(during: .resize, headerHeight: 500, top: 100) == .top)
   }
 
+  // The comment that the reader just posted above the entries takes its composer's
+  // place, beneath what shows there. It goes above the entries once none of that
+  // shows.
+  @Test func keepsWhatShowsAboveTheEntriesAsTheReaderPostsThere() {
+    #expect(place(during: .post, headerHeight: 500, top: 100) == .top)
+    #expect(place(during: .post, headerHeight: 500, top: 490) == .top)
+    #expect(place(during: .post, headerHeight: 500, top: 500) == .row(first))
+    #expect(place(during: .post, top: 0) == .top)
+  }
+
   // The reader's reply moves its entry to the top of the feed, wherever on the
   // screen it was.
   @Test func keepsTheEntryTheReaderRepliedTo() {

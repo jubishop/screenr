@@ -146,4 +146,9 @@ final class TitlePagePlaceTests: XCTestCase {
   func testLinkedReply() {
     for size in MeasuredSize.allCases { MeasuredPage.measureTitleLink(at: size) }
   }
+
+  @MainActor
+  func testStartedConversation() throws {
+    for size in MeasuredSize.allCases { try MeasuredPage.measureStartedConversation(at: size) }
+  }
 }

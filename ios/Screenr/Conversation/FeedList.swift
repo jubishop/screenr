@@ -28,6 +28,9 @@ struct FeedList<Header: View>: View {
   // Scrolls back to the header each time it changes, such as when Start a
   // conversation opens its composer there.
   var headerRequests = 0
+  // The entry the reader last posted from a composer in the header, which takes
+  // the composer's place.
+  var posted: String?
   // Shows and scrolls to an entry the screen names, such as a friend on a
   // title page's friend line, accepting waiting activity if it needs to.
   var entryRequest: EntryRequest?
@@ -214,7 +217,12 @@ struct FeedList<Header: View>: View {
     report.showing = Task {
       await report.standStill()
       guard !Task.isCancelled, let shown, shown != read else { return }
-      let change = feed.change(from: shown.entries, to: read.entries, viewer: viewer.userId)
+      let change = feed.change(
+        from: shown.entries,
+        to: read.entries,
+        viewer: viewer.userId,
+        posted: posted
+      )
       keepPlace(during: change) { receive(read) }
     }
   }

@@ -390,6 +390,22 @@ struct FeedModelTests {
     #expect(try change(benRecommend, ["display_name": "Benjamin"]) == .read())
   }
 
+  // Alice's comment from a title page's Start a conversation, in the read that
+  // first brings it, unlike one she posts elsewhere.
+  @Test func tellsWhatTheReaderPostedAboveTheEntries() throws {
+    let feed = model(RecordingAPI(), RefreshCounter())
+    let before = snapshot.filter { $0.id != aliceComment }
+    feed.receive(before, viewer: alice)
+    func change(from old: [FeedItem], posted: String?) -> FeedChange {
+      feed.change(from: old, to: snapshot, viewer: alice, posted: posted)
+    }
+
+    #expect(change(from: before, posted: aliceComment) == .post)
+    #expect(change(from: before, posted: nil) == .read())
+    #expect(change(from: before, posted: "still to come") == .read())
+    #expect(change(from: snapshot, posted: aliceComment) == .read())
+  }
+
   // As on the title page, withdrawing a ranked Recommend asks first, and so
   // does switching it to Want to watch or Not interested, inside the status
   // choices.

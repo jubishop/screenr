@@ -243,9 +243,19 @@ public final class FeedModel {
   }
 
   // How a new read, before `receive`, changes the feed for its reader. What moves
-  // an entry without a reply is something they did about its title, here perhaps
-  // from another entry.
-  public func change(from old: [FeedItem], to new: [FeedItem], viewer: String) -> FeedChange {
+  // an entry without a reply is something they did about its title, here
+  // perhaps from another entry. `posted` is the entry they last posted above the feed's.
+  public func change(
+    from old: [FeedItem],
+    to new: [FeedItem],
+    viewer: String,
+    posted: String? = nil
+  ) -> FeedChange {
+    if let posted, !old.contains(where: { $0.id == posted }),
+      new.contains(where: { $0.id == posted })
+    {
+      return .post
+    }
     let moved = layout(new, viewer: viewer).moved(since: layout(old, viewer: viewer))
     var acted = moved.replied
     if acted.isEmpty, !moved.all.isEmpty, let entry = titleActions.entry { acted = [entry] }

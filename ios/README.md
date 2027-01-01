@@ -1774,9 +1774,10 @@ ScreenContent(model: model) { screen in
   - **The top of the page:** what shows above the entries, such as a title page's
     details, stays put while the page rests at its top or it fills the screen,
     with new entries beneath it. A resize keeps the feed's offset while any of it
-    shows. At the top of a feed that starts with its entries, such as Circle, the
-    reader's own new entry shows, while New activity leaves the first entry where
-    it is.
+    shows, and so does the read that brings a comment from Start a conversation
+    (`ConversationStarter.posted`), which then shows in its composer's place. At
+    the top of a feed that starts with its entries, such as Circle, the reader's
+    own new entry shows, while New activity leaves the first entry where it is.
   - **As a composer closes:** the feed stays where it is, unless the composer
     began above the screen, as one can at the largest text size. Then what follows
     the composer stays about where it shows (`FeedWindow.top(closing:height:at:)`).
@@ -1818,18 +1819,19 @@ ScreenContent(model: model) { screen in
     change, beneath a profile's header, and around an open composer, a linked
     entry, and a comment that a reply arrives above; and the reader's own reply,
     at the default and the largest text size, and post, one of them as a finger
-    rests on the feed. It also opens a link far down Circle, and one to a reply
-    on a title page. `CirclePostTests` opens reactions at the largest text size,
-    and `FeedTests.testMentionsFriends` closes Start a conversation after an
-    audit changed the text's size.
+    rests on the feed, and from Start a conversation. It also opens a link far
+    down Circle, and one to a reply on a title page. `CirclePostTests` opens
+    reactions at the largest text size, and `FeedTests.testMentionsFriends`
+    closes Start a conversation after an audit changed the text's size.
   - **Measuring the place:** before and after changing these rules, measure
     them. `CirclePlaceTests`, `ProfilePlaceTests`, and `TitlePagePlaceTests`
     take each page through a new read and New activity at its top, at an entry,
     at a comment, and around an open composer; the reader's own reply; a link to
-    a reply; and a new text size, all but the last at three text sizes. A
-    landing check runs them only when `PlaceMeasurementTests.swift` changes,
-    since they take about 20 minutes. Run them on the revision before the
-    change, with the tests as they are now, and on the change:
+    a reply; Start a conversation; and a new text size, all but the last at
+    three text sizes. A landing check runs them only when
+    `PlaceMeasurementTests.swift` changes, since they take about 20 minutes. Run
+    them on the revision before the change, with the tests as they are now, and
+    on the change:
 
     ```sh
     bin/test-ios --at origin/main --with ios/ScreenrUITests \

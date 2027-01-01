@@ -37,6 +37,9 @@ public enum FeedChange: Hashable, Sendable {
   // once. `acted` are the entries that the reader just did something to, and
   // `moved` those whose newer activity moves them up the feed.
   case read(acted: Set<FeedScrollTarget> = [], moved: Set<FeedScrollTarget> = [])
+  // The read that brings what the reader just posted above the entries, such as
+  // from a title page's Start a conversation.
+  case post
   // New activity shows what waited behind it.
   case newActivity
   // The text, or what shows above the entries, takes a new size.
@@ -77,8 +80,9 @@ public enum ReaderPlace: Hashable, Sendable {
       if candidates.isEmpty { candidates = shown }
     case .newActivity:
       keepsTop = (atTop && headerHeight >= 1) || fillsScreen
-    // The reader sees what shows above the entries first.
-    case .resize:
+    // The reader sees what shows above the entries first. Their post takes the
+    // place of its composer there, beneath the rest.
+    case .post, .resize:
       keepsTop = atTop || headerHeight >= window.top + 1
     }
     // A new size resizes a tall row too, so its end could leave the screen.

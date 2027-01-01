@@ -230,9 +230,13 @@ struct FixtureLaunch {
   }
 
   // A copy of the fixtures whose `screen/title/incoming` is the movie page,
-  // `screen/title/movie`, after Ben comments on the movie. With `linked`, a
-  // link opened both at that entry. The caller removes it.
-  static func directoryWithTitleActivity(linked: String? = nil) throws -> URL {
+  // `screen/title/movie`, after Ben comments on the movie, or Alice, whose posts
+  // all get the ID of that comment. With `linked`, a link opened both at that
+  // entry. The caller removes it.
+  static func directoryWithTitleActivity(
+    by owner: String = "user-ben",
+    linked: String? = nil
+  ) throws -> URL {
     let copy = try copyOfFixtures()
     if let linked {
       try edit("title/movie", in: copy) { body in
@@ -247,6 +251,7 @@ struct FixtureLaunch {
       guard var entries = body["conversations"] as? [[String: Any]], var comment else {
         throw CocoaError(.fileReadCorruptFile)
       }
+      comment["owner_id"] = owner
       comment["item_type"] = "comment"
       comment["title_id"] = "movie:101"
       entries.insert(comment, at: 0)
